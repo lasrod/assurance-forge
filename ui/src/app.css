@@ -568,6 +568,20 @@
     color: var(--datum-text-secondary);
   }
 
+  /* A finding as the Review tab's row says it (#1098): its summary, its marks under it. */
+  .af-element-finding + .af-element-finding {
+    margin-block-start: var(--datum-space-4);
+  }
+
+  .af-element-finding-marks {
+    display: block;
+  }
+
+  /* Its marks break between them, never inside one ("element changed since"). */
+  .af-element-finding-mark {
+    white-space: nowrap;
+  }
+
   .af-element-actions {
     display: flex;
     flex-wrap: wrap;

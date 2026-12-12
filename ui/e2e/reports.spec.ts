@@ -655,8 +655,10 @@ test('a finding an agent filed says which agent filed it (MF8, RA3)', async ({ p
   json.marks = [{ node: filed.node, pass: 'structure', by: null, at: 1, sccgVersion: json.sccgVersion, filedAgainst: filed.filedAgainst, client: 'claude-code' }];
   await openReport(page, JSON.stringify(json));
   await expect(status(page)).toHaveText('Review opened: 1 finding, 1 check that found nothing and 0 proposals.');
-  // Element Properties: the finding and the pass say the agent (FI5).
-  await expect(page.getByTestId('element-finding-agent')).toHaveText(' · by the agent claude-code');
+  // Element Properties: the pass says the agent (FI5); the finding, as the
+  // Review tab's row, its summary and marks, not who filed it (#1098).
+  await expect(page.getByTestId('element-finding-summary')).toHaveText('Vague.');
+  await expect(page.getByTestId('element-review-findings')).not.toContainText('claude-code');
   await expect(page.locator('[data-testid=element-review-pass][data-pass=structure]')).toContainText('Nothing found · by the agent claude-code');
   // The Problems panel.
   const problems = /^Problems( \(\d+\))?$/;

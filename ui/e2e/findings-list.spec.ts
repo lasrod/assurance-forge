@@ -149,6 +149,21 @@ test('the Problems panel says a finding by the same summary', async ({ page }) =
   await expect(option).not.toContainText('Nor does');
 });
 
+test('Element Properties says a finding as the Review tab’s row does, who filed it left to the detail (#1098)', async ({ page }, info) => {
+  await opened(page);
+  const vague = await filed(page, 'G3', VAGUE);
+  await select(page, /\bG3$/);
+  const findings = page.getByTestId('element-review-findings');
+  await expect(findings.getByTestId('element-finding-summary')).toHaveText('The claim is vague, e.g. it names no hazard.');
+  await expect(findings.getByTestId('element-finding-marks')).toHaveText(new RegExp(`^${vague} · [A-Z]+\\.\\d+$`));
+  await expect(findings).not.toContainText('Nor does');
+  await expect(findings).not.toContainText('Claude Code');
+  // The same words as the row, but the element, which is the one selected.
+  await reviewTab(page);
+  await expect(reviewRow(list(page), vague)).toHaveAccessibleName('The claim is vague, e.g. it names no hazard.');
+  if (info.project.name === 'chromium') await page.getByTestId('element-review').screenshot({ path: `${SHOTS}/element-properties.png` });
+});
+
 test('in Japanese, a row is its first sentence', async ({ page }) => {
   await opened(page, 'ja');
   const id = await filed(page, 'G3', '主張が曖昧です。危険源が示されていません。');

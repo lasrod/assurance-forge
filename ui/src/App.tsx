@@ -687,6 +687,10 @@ function message(state: DocumentState, t: T, language: Language): { text: string
       return { text: t('agentsChallengesNotSet'), tone: 'error' };
     case 'findingConfirmed':
       return { text: t('findingStillApplies', { id: state.id }) };
+    case 'findingRemoved':
+      return { text: t('findingRemovedStatus', { id: state.id }) };
+    case 'proposalWhySaved':
+      return { text: t(state.cleared ? 'proposalWhyClearedStatus' : 'proposalWhySavedStatus', { id: state.id }) };
     case 'reviewCancelled':
       return { text: t(state.challenge ? 'challengeCancelledStatus' : 'reviewCancelledStatus', { id: state.id, count: state.findings }) };
     case 'reviewRequestRefused':
@@ -1345,7 +1349,14 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
       else doc.say({ kind: 'findingConfirmed', id });
       return null;
     },
-    remove: (id) => answered((on) => on.removeFinding(id)),
+    // Said once done (#1054), as focus goes on to another row; a mark it took is the more urgent news.
+    remove: async (id) => {
+      const result = await doc.changeReview((on) => on.removeFinding(id));
+      if (result.result === 'refused') return { removed: false, refusal: reviewRefusal(result.code, result.arguments, t) };
+      if (result.result === 'done' && result.unmarked.length > 0) sayUnmarked(result);
+      else doc.say({ kind: 'findingRemoved', id });
+      return { removed: true, refusal: null };
+    },
     openGuideline: (id, role) => openGuideline(id, role),
     // Set below, with the proposal open.
     propose: null,
@@ -1356,7 +1367,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
       reject: () => undefined,
       setWhy: () => Promise.resolve(null),
       remake: () => Promise.resolve(null),
-      remove: () => Promise.resolve(null),
+      remove: () => Promise.resolve({ removed: false, refusal: null }),
       openPattern: () => undefined,
     },
   };
@@ -1658,7 +1669,10 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     openPattern: (id) => openProposedPattern(id),
     setWhy: async (id, why) => {
       const result = await doc.changeReview((on) => on.setProposalWhy(id, why.trim() === '' ? null : why.trim()));
-      return result.result === 'done' ? null : reviewRefusal(result.code, result.arguments, t);
+      if (result.result !== 'done') return reviewRefusal(result.code, result.arguments, t);
+      // Said once done (#1054): the heading focus goes to says nothing new.
+      doc.say({ kind: 'proposalWhySaved', id, cleared: why.trim() === '' });
+      return null;
     },
     remake: async (id) => {
       const result = await doc.changeReview((on) => on.remakeProposal(id, Date.now()));
@@ -1692,10 +1706,14 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
         undefined,
         followEdit,
       );
-      if (outcome === 'applied') doc.say({ kind: 'proposalRemoved', id });
-      if (code === null) return null;
+      if (outcome === 'applied') {
+        doc.say({ kind: 'proposalRemoved', id });
+        return { removed: true, refusal: null };
+      }
+      // Not made: refused, said; or the edit dropped or superseded, which says nothing (#1054).
+      if (code === null) return { removed: false, refusal: null };
       const refused: string = code;
-      return refused.startsWith('AF-REVIEW-') ? reviewRefusal(refused, [], t) : refusalText(refused, null, t);
+      return { removed: false, refusal: refused.startsWith('AF-REVIEW-') ? reviewRefusal(refused, [], t) : refusalText(refused, null, t) };
     },
   };
   // A finding or a proposal opened from another panel: chosen in the Review tab.

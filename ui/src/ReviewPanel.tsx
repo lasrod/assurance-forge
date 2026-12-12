@@ -12,7 +12,7 @@
 // a counter goal (CR7), and one recorded whose counter goal is gone is open
 // again.
 
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { useAsksFocus } from './asksFocus';
 import { useBarFocus } from './barFocus';
 import type { ChallengeEnding, ChallengeOutcome, Doubt, FindingChange, Review, ReviewFinding, ReviewMark, ReviewProposal } from './core/Core';
@@ -82,11 +82,21 @@ export interface ProposalActions {
   acceptChain: (id: string) => void;
   remake: (id: string) => Promise<string | null>;
   /** The open one too: it is closed first (PP8). */
-  remove: (id: string) => Promise<string | null>;
+  remove: (id: string) => Promise<Removal>;
   /** Opens the new pattern an accepted proposal holds (TP18 b), asking first about the case open. */
   openPattern: (id: string) => void;
   /** Sets why a person's proposal is proposed (AU8); empty clears it. */
   setWhy: (id: string, why: string) => Promise<string | null>;
+}
+
+/**
+ * What a removal came to (#1054): made, or not, and why not in words when
+ * it was refused. An edit dropped or superseded is not made and says
+ * nothing: the item stays, and stays chosen.
+ */
+export interface Removal {
+  removed: boolean;
+  refusal: string | null;
 }
 
 /** What the tab can do to a finding; each answers why not, in words, or null. */
@@ -104,7 +114,7 @@ export interface ReviewActions {
   recordChallenge: (id: string, note: string, refuted?: boolean) => Promise<string | null>;
   reopen: (id: string) => Promise<string | null>;
   confirm: (id: string) => Promise<string | null>;
-  remove: (id: string) => Promise<string | null>;
+  remove: (id: string) => Promise<Removal>;
   /** Opens a guideline in the Guidelines tab, under the role the finding was filed against. */
   openGuideline: (id: string, role: string) => void;
   /**
@@ -242,7 +252,13 @@ export function proposalTag(proposal: ReviewProposal, open: string | null, t: T,
  * finding an agent said no longer applies says so too (#832).
  */
 export function findingTag(finding: ReviewFinding, t: T): string | null {
-  if (finding.state.state === 'orphaned') return t('reviewOrphanedTag');
+  const shown = findingTagParts(finding, t);
+  return shown.length > 0 ? shown.join(' · ') : null;
+}
+
+/** {@link findingTag}'s words, each apart. */
+export function findingTagParts(finding: ReviewFinding, t: T): string[] {
+  if (finding.state.state === 'orphaned') return [t('reviewOrphanedTag')];
   const said = stillAppliesShown(finding);
   const status = finding.status;
   const parts = [
@@ -260,8 +276,7 @@ export function findingTag(finding: ReviewFinding, t: T): string | null {
     // An agent's word, not a status: the person resolves it (#832).
     noLongerAppliesShown(finding) ? t('reviewNoLongerAppliesTag') : null,
   ];
-  const shown = parts.filter((part): part is string => part !== null);
-  return shown.length > 0 ? shown.join(' · ') : null;
+  return parts.filter((part): part is string => part !== null);
 }
 
 /**
@@ -272,16 +287,26 @@ export function findingTag(finding: ReviewFinding, t: T): string | null {
  * the By-element order (`element` false).
  */
 export function findingMarks(finding: ReviewFinding, t: T, unseen: boolean, element = true): string {
-  return [
+  return findingMarkParts(finding, t, unseen, element)
+    .map((part) => (typeof part === 'string' ? part : part.guidelines.join(', ')))
+    .join(' · ');
+}
+
+/**
+ * {@link findingMarks}'s marks, in their order, each apart, the guidelines
+ * as one mark of their ids: the one rule for the Review tab's row and
+ * Element Properties (#1098), which links each guideline.
+ */
+export function findingMarkParts(finding: ReviewFinding, t: T, unseen: boolean, element = true): Array<string | { guidelines: readonly string[] }> {
+  const parts: Array<string | { guidelines: readonly string[] } | null> = [
     finding.id,
     element ? (finding.node.identifier ?? finding.filedAgainst.identifier) : null,
-    finding.guidelines.join(', '),
+    finding.guidelines.length > 0 ? { guidelines: finding.guidelines } : null,
     finding.doubt ? t(DOUBT_TAGS[finding.doubt]) : null,
-    findingTag(finding, t),
+    ...findingTagParts(finding, t),
     unseen ? t('reviewNewTag') : null,
-  ]
-    .filter((part): part is string => part !== null && part !== '')
-    .join(' · ');
+  ];
+  return parts.filter((part): part is string | { guidelines: readonly string[] } => part !== null && part !== '');
 }
 
 /** A proposal that can be shown on the diagram: one that waits and applies to the case as it is (PP3). */
@@ -336,11 +361,56 @@ export function proposalOffers(proposal: ReviewProposal, open: string | null): P
 }
 
 /**
+ * The row to focus once the row `key` is removed (#1054): the one now in
+ * its place, the next of its group, else the previous of its group, else
+ * the nearest of its list. `lists` are the lists shown, each its groups of
+ * rows' keys in order; a group of the Challenges filter is a list of its
+ * own, so the row is never another's. Null when its list has no other row:
+ * focus then goes to the first list's stop, or the tab's bar.
+ */
+export function rowAfterRemoval(lists: ReadonlyArray<ReadonlyArray<ReadonlyArray<string>>>, key: string): string | null {
+  for (const list of lists) {
+    const group = list.find((each) => each.includes(key));
+    if (!group) continue;
+    const at = group.indexOf(key);
+    const inGroup = group[at + 1] ?? group[at - 1];
+    if (inGroup !== undefined) return inGroup;
+    const rows = list.flat();
+    const place = rows.indexOf(key);
+    return rows[place + 1] ?? rows[place - 1] ?? null;
+  }
+  return null;
+}
+
+/**
+ * Whether a key is pressed while an input method composes (#1054): its
+ * Escape drops what is not converted yet and its Enter converts, not ours.
+ * WebKit sends the key as composition ends, with the key code 229.
+ */
+function composing(event: ReactKeyboardEvent): boolean {
+  return event.nativeEvent.isComposing || event.keyCode === 229;
+}
+
+/**
+ * A row's label carrying the row's key, so that the row is found by its
+ * key, not by its place in the lists (#1054): DATUM's list item has no
+ * attribute of its own for it. The span adds nothing shown or said.
+ */
+function rowLabel(key: string, text: string): ReactNode {
+  return <span data-row-key={key}>{text}</span>;
+}
+
+/** Whether `element` is drawn: not in a pane hidden, as one is while only the other is shown. */
+function drawn(element: Element): boolean {
+  return typeof element.checkVisibility === 'function' ? element.checkVisibility() : element.getClientRects().length > 0;
+}
+
+/**
  * What is asked of the item chosen in place: a finding's note to resolve it,
  * a challenge's ending and note (CR7), a proposal's why, or whether to
  * remove it.
  */
-type Asking = 'resolve' | 'challenge' | 'why' | 'remove' | null;
+export type Asking = 'resolve' | 'challenge' | 'why' | 'remove' | null;
 
 export function ReviewPanel({
   review,
@@ -431,13 +501,15 @@ export function ReviewPanel({
   const [alsoRecord, setAlsoRecord] = useState(false);
   const asking = asked.key === chosen ? asked.asking : null;
   const refusal = asked.key === chosen ? asked.refusal : null;
-  // What opened what is asked, for focus to go back to when it is cancelled (#1043).
-  const opener = useRef<HTMLElement | null>(null);
+  // What opened what is asked, for focus to go back to when it is
+  // cancelled (#1043): of the item it was asked of, never another's (#1054),
+  // as the bar's buttons are the same from item to item.
+  const opener = useRef<{ key: string | null; element: HTMLElement } | null>(null);
   const ask = (what: Asking, from?: Element | null) => {
     if (what !== null && !acting) return;
     if (what !== null) {
       const now = from ?? document.activeElement;
-      opener.current = now instanceof HTMLElement && barFocus.bar.current?.contains(now) ? now : null;
+      opener.current = now instanceof HTMLElement && barFocus.bar.current?.contains(now) ? { key: chosen, element: now } : null;
     }
     setAsked({ key: chosen, asking: what, refusal: null });
     if (what === 'resolve' || what === 'challenge') setNote('');
@@ -451,7 +523,7 @@ export function ReviewPanel({
   /** Runs an action on the item chosen; a refusal is said beside it, and what was asked is done when it is not refused. */
   const chosenNow = useRef(chosen);
   chosenNow.current = chosen;
-  const run = (action: () => Promise<string | null>) => {
+  const run = (action: () => Promise<string | null>, done?: () => void) => {
     if (!acting) return;
     barFocus.hold();
     const key = chosen;
@@ -459,6 +531,7 @@ export function ReviewPanel({
       // Said of the item it was done to, if that is still the one chosen.
       if (chosenNow.current !== key) return;
       setAsked((before) => ({ key, asking: before.key === key && why !== null ? before.asking : null, refusal: why }));
+      if (why === null) done?.();
     });
   };
   // An action done from the bar that takes its own button away leaves focus
@@ -471,16 +544,68 @@ export function ReviewPanel({
   const detailPane = useRef<HTMLDivElement>(null);
   const asksFocus = useAsksFocus(() => detailPane.current?.querySelector<HTMLElement>('.af-review-asks'));
   const heading = () => detailPane.current?.querySelector<HTMLElement>('.af-finding > h3');
-  const listRow = () => listPane.current?.querySelector<HTMLElement>('[role="option"][tabindex="0"], button');
+  // A row of the list, never a button in it (#1054): the one chosen, else the list's stop.
+  const chosenRow = () => listPane.current?.querySelector<HTMLElement>('[role="option"][aria-selected="true"]');
+  const listRow = () => listPane.current?.querySelector<HTMLElement>('[role="option"][tabindex="0"]');
+  // The lists shown, each its groups of rows' keys, as the last render drew them.
+  const shownLists = useRef<string[][][]>([]);
+  /** The row of `key` in the lists shown, whether it is chosen or not: by the key its label carries ({@link rowLabel}). */
+  const rowOf = (key: string | null) => {
+    if (key === null) return null;
+    const marked = [...(listPane.current?.querySelectorAll<HTMLElement>('[data-row-key]') ?? [])].find((each) => each.dataset.rowKey === key);
+    return marked?.closest<HTMLElement>('[role="option"]') ?? null;
+  };
+  /** The key of the row `option`. */
+  const keyOf = (option: Element): string | null => option.querySelector<HTMLElement>('[data-row-key]')?.dataset.rowKey ?? null;
   const barButton = () => barFocus.bar.current?.querySelector<HTMLElement>('button');
   // While only the detail is shown, the list is hidden: its Back button is there.
   const back = () => detailPane.current?.querySelector<HTMLElement>('.af-glossary-back');
+  // The filter chosen, where nothing is left to review.
+  const panelRoot = useRef<HTMLDivElement>(null);
+  const filterStop = () => panelRoot.current?.querySelector<HTMLElement>('.af-glossary-bar input:checked') ?? panelRoot.current?.querySelector<HTMLElement>('.af-glossary-bar button');
   const focusAfter = {
-    done: () => asksFocus(() => [heading(), listRow(), barButton()]),
-    cancelled: () => asksFocus(() => [opener.current, barButton(), heading()]),
-    // Once the item has gone from the review, with its row and its bar.
-    removed: () => asksFocus(() => [listRow(), barButton(), back()], true),
+    done: () => asksFocus(() => [heading(), chosenRow(), listRow(), barButton()]),
+    cancelled: () => asksFocus(() => [opener.current?.key === chosen ? opener.current.element : null, barButton(), heading()]),
+    // Once the item has gone from the review, with its row and its bar: the
+    // row now in its place (#1054), chosen once the removal is done; never
+    // the removed one's row, still drawn while the review catches up.
+    removed: (gone: string | null, next: string | null) =>
+      asksFocus(() => {
+        const goneRow = rowOf(gone);
+        const row = (place: HTMLElement | null | undefined) => (place && place !== goneRow ? place : null);
+        const stop = [...(listPane.current?.querySelectorAll<HTMLElement>('[role="option"][tabindex="0"]') ?? [])].find((each) => each !== goneRow);
+        return [row(rowOf(next)), row(chosenRow()), stop, barButton(), back(), filterStop()];
+      }, true),
   };
+  /**
+   * Shows the list or the detail. While only one is shown (a narrow dock),
+   * focus in the one hidden would fall to the page (#1054): it goes to the
+   * detail's heading, or back to the row chosen.
+   */
+  const paneFocus = useRef<{ to: 'list' | 'detail'; holder: Element | null } | null>(null);
+  const showPane = (next: 'list' | 'detail') => {
+    // The item's actions in the bar go with its detail.
+    const leaving = (next === 'detail' ? [listPane.current] : [detailPane.current, barFocus.bar.current]).filter((each): each is HTMLDivElement => each !== null);
+    const now = document.activeElement;
+    // Also from what holds the pane, as WebKit leaves a clicked button unfocused and focuses the tab's panel.
+    const inside = now !== null && leaving.some((part) => part.contains(now));
+    const holder = now !== null && now !== document.body && leaving.some((part) => now.contains(part)) ? now : null;
+    paneFocus.current = next !== pane && (inside || holder) ? { to: next, holder } : null;
+    setPane(next);
+  };
+  useEffect(() => {
+    const asked = paneFocus.current;
+    paneFocus.current = null;
+    if (asked === null || asked.to !== pane) return;
+    const to = asked.to;
+    const now = document.activeElement;
+    if (now && now !== document.body && now !== asked.holder && drawn(now)) return;
+    for (const place of to === 'detail' ? [heading(), back()] : [chosenRow(), listRow()]) {
+      if (!place) continue;
+      place.focus();
+      if (document.activeElement === place) return;
+    }
+  }, [pane]);
   // Following a selection of nothing shows nothing: no node has this id.
   const only = selectedOnly ? (selected ?? '') : null;
 
@@ -521,6 +646,8 @@ export function ReviewPanel({
    * once the proposal is shown when it is previewed.
    */
   const choose = (key: string, select: boolean) => {
+    // A choice forgets the row a removal was to choose.
+    setChooseNext(null);
     setChosen(key);
     if (unseen.has(key)) onSeen?.(key);
     const node = select ? nodeOf(key) : null;
@@ -543,6 +670,20 @@ export function ReviewPanel({
     // Its node is selected once what it is on is shown.
     toDiagram(shown === 'case' ? null : shown.preview, node);
   };
+  // The row now in a removed one's place, chosen once the review read again
+  // no longer holds the removed one (#1054): the removal's answer comes
+  // before the review is read, and a choice made on the review as it was
+  // would preview there, or be chosen and never previewed (RT9).
+  const [chooseNext, setChooseNext] = useState<{ gone: string; next: string | null } | null>(null);
+  useEffect(() => {
+    if (chooseNext === null) return;
+    const listed = (key: string) => shownLists.current.some((list) => list.some((group) => group.includes(key)));
+    if (listed(chooseNext.gone)) return;
+    setChooseNext(null);
+    if (chooseNext.next !== null && listed(chooseNext.next)) choose(chooseNext.next, !selectedOnly);
+    // The review read again, or a new removal, asks.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [review, chooseNext]);
   // A finding or proposal asked for is chosen, and shown whatever the
   // filters; its node is selected when the reveal asks.
   useEffect(() => {
@@ -617,13 +758,13 @@ export function ReviewPanel({
     row.kind === 'finding'
       ? {
           value: itemKey('finding', row.finding.id),
-          label: findingSummary(row.finding.problem),
+          label: rowLabel(itemKey('finding', row.finding.id), findingSummary(row.finding.problem)),
           description: findingMarks(row.finding, t, unseen.has(itemKey('finding', row.finding.id)), !grouped),
         }
       : {
           value: itemKey('proposal', row.proposal.id),
           level: row.level,
-          label: `${row.proposal.id} · ${proposalSummary(row.proposal, t, words.termName)}`,
+          label: rowLabel(itemKey('proposal', row.proposal.id), `${row.proposal.id} · ${proposalSummary(row.proposal, t, words.termName)}`),
           meta: listed([
             fresh(itemKey('proposal', row.proposal.id)),
             proposalTag(row.proposal, open, t, proposalsChecking),
@@ -639,7 +780,7 @@ export function ReviewPanel({
           const passes = [...new Set(filings.map((filing) => words.passName(filing.profile, filing.pass)))];
           return {
             value: `node:${each.node}`,
-            label: `${elementName(filings[0].node, language)} — ${passes.join(', ')}`,
+            label: rowLabel(`node:${each.node}`, `${elementName(filings[0].node, language)} — ${passes.join(', ')}`),
             meta: listed([
               // Filed in some passes, not all: not yet checked (RP2). Not
               // said while its passes are not known.
@@ -662,6 +803,15 @@ export function ReviewPanel({
         }))
       : null;
   const value = items.some((item) => item.value === chosen) ? chosen : null;
+  // The lists drawn, each its groups, for the row now in a removed one's place (#1054).
+  shownLists.current =
+    filter === 'checked'
+      ? [[items.map((item) => item.value)]]
+      : groups
+        ? groups.filter((group) => group.rows.length > 0).map((group) => [group.rows.map((row) => rowItem(row).value)])
+        : byElement
+          ? [byElement.map((group) => group.items.map((item) => item.value)).filter((group) => group.length > 0)]
+          : [[items.map((item) => item.value)]];
   // What Export Findings… writes (CR9): the findings listed, in the order shown, groups and all.
   const listedFindings: ReviewFinding[] =
     filter === 'checked' ? [] : (groups ?? elementRows ?? [{ rows }]).flatMap((group) => group.rows).flatMap((row) => (row.kind === 'finding' ? [row.finding] : []));
@@ -871,15 +1021,31 @@ export function ReviewPanel({
         run(() => actions.proposals.setWhy(proposal.id, note));
       }}
       onRemove={() => {
-        focusAfter.removed();
-        if (finding) run(() => actions.remove(finding.id));
-        else if (proposal) run(() => actions.proposals.remove(proposal.id));
+        // The row now in its place is chosen, with the list shown, once it is removed (#1054).
+        const next = chosen === null ? null : rowAfterRemoval(shownLists.current, chosen);
+        focusAfter.removed(chosen, next);
+        // The list is shown without the pane's focus: what the removal leaves focuses the row.
+        const gone = chosen;
+        // Only a removal made shows the list and chooses another row.
+        let removed = false;
+        const removing = (removal: Promise<Removal>) => async () => {
+          const answer = await removal;
+          removed = answer.removed;
+          return answer.refusal;
+        };
+        const done = () => {
+          if (!removed) return;
+          setPane('list');
+          if (gone !== null) setChooseNext({ gone, next });
+        };
+        if (finding) run(() => removing(actions.remove(finding.id))(), done);
+        else if (proposal) run(() => removing(actions.proposals.remove(proposal.id))(), done);
       }}
     />
   );
 
   return (
-    <div className="af-review af-glossary" data-pane={pane} data-testid="review-panel">
+    <div ref={panelRoot} className="af-review af-glossary" data-pane={pane} data-testid="review-panel">
       <div className="af-glossary-bar">
         <SegmentedControl
           legend={t('reviewWhat')}
@@ -953,7 +1119,17 @@ export function ReviewPanel({
             {t('proposalNew')}
           </Button>
           {barFor && barId && (
-            <div ref={barFocus.bar} className="af-review-item-actions" role="group" aria-label={t('reviewActionsFor', { id: barId })} data-testid="review-actions">
+            <div
+              ref={barFocus.bar}
+              className="af-review-item-actions"
+              role="group"
+              aria-label={t('reviewActionsFor', { id: barId })}
+              data-testid="review-actions"
+              // The item's actions go with its detail: Escape there goes back to the list too (#1054), not what a menu of them closes.
+              onKeyDown={(event) => {
+                if (event.key === 'Escape' && !composing(event) && pane === 'detail' && !event.defaultPrevented && event.currentTarget.contains(event.target as Node)) showPane('list');
+              }}
+            >
               <span className="af-review-item-id datum-mono" aria-hidden="true">
                 {t('reviewActionsId', { id: barId })}
               </span>
@@ -973,10 +1149,16 @@ export function ReviewPanel({
             className={checkingClass(freshness, 'af-glossary-list')}
             data-testid="review-list"
             onKeyDown={(event) => {
-              if (event.key === 'Enter' && value) setPane('detail');
+              if (event.key !== 'Enter' || composing(event) || event.repeat || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+              // The row Enter is on: one focused but not chosen yet, as the list's first stop is before any choice, or another group's, is chosen first.
+              const focused = event.target instanceof Element ? event.target.closest('[role="option"]') : null;
+              const key = (focused ? keyOf(focused) : null) ?? value;
+              if (key === null) return;
+              if (key !== value) choose(key, !selectedOnly);
+              showPane('detail');
             }}
             onDoubleClick={() => {
-              if (value) setPane('detail');
+              if (value) showPane('detail');
             }}
           >
             {filter === 'checked' && (
@@ -1035,10 +1217,10 @@ export function ReviewPanel({
             data-testid="review-detail"
             onKeyDown={(event) => {
               const typing = event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement;
-              if (event.key === 'Escape' && pane === 'detail' && !typing) setPane('list');
+              if (event.key === 'Escape' && !composing(event) && pane === 'detail' && !typing) showPane('list');
             }}
           >
-            <Button variant="ghost" icon={<ChevronLeft />} className="af-glossary-back" onClick={() => setPane('list')}>
+            <Button variant="ghost" icon={<ChevronLeft />} className="af-glossary-back" onClick={() => showPane('list')}>
               {t('glossaryBack')}
             </Button>
             {finding ? (
@@ -1152,7 +1334,17 @@ export function ItemAsks({
   }, [asking]);
   if (asking === null && refusal === null) return null;
   return (
-    <div ref={top} className="af-review-asks">
+    // Escape cancels what is asked, from a field too, as it closes the other overlays (#1054); not what a popup of it closes.
+    <div
+      ref={top}
+      className="af-review-asks"
+      onKeyDown={(event) => {
+        if (event.key !== 'Escape' || composing(event) || asking === null || event.defaultPrevented || !event.currentTarget.contains(event.target as Node)) return;
+        event.preventDefault();
+        event.stopPropagation();
+        onCancel();
+      }}
+    >
       {asking === 'resolve' && (
         <form
           className="af-finding-resolve"
@@ -1796,7 +1988,7 @@ function CheckedDetail({
   const first = marks[0] ?? findings[0];
   return (
     <article className="af-finding" data-testid="review-checked">
-      <h3>
+      <h3 tabIndex={-1}>
         <ReferenceLink onClick={() => onShow(first.node.id)}>{elementName(first.node, language)}</ReferenceLink>
       </h3>
       <ul>

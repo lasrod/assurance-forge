@@ -17,6 +17,8 @@ import { findingMarks, ReviewPanel, type ReviewActions } from './ReviewPanel';
 const t = (key: MessageKey, values?: Record<string, string | number>) => translate('en', key, values);
 const none = () => {};
 const answered = async () => null;
+const REMOVED = { removed: true, refusal: null };
+const removedNow = async () => REMOVED;
 
 const finding = (id: string, node: string, more: Partial<ReviewFinding> = {}): ReviewFinding =>
   ({
@@ -64,10 +66,10 @@ const actions: ReviewActions = {
   recordChallenge: answered,
   reopen: answered,
   confirm: answered,
-  remove: answered,
+  remove: removedNow,
   openGuideline: none,
   propose: none,
-  proposals: { preview: async () => {}, accept: none, reject: none, acceptChain: none, remake: answered, remove: answered, openPattern: none, setWhy: answered },
+  proposals: { preview: async () => {}, accept: none, reject: none, acceptChain: none, remake: answered, remove: removedNow, openPattern: none, setWhy: answered },
 };
 
 const identifiers = new Map([
@@ -81,31 +83,33 @@ let root: Root;
 let shown: string[];
 
 function show(more: Partial<Parameters<typeof ReviewPanel>[0]> = {}, shownReview: Review = review) {
-  act(() =>
-    root.render(
-      <ReviewPanel
-        review={shownReview}
-        language="en"
-        t={t}
-        nodeOrder={['id-G1', 'id-G2']}
-        passesOf={() => []}
-        selected={null}
-        onShow={(node) => shown.push(node)}
-        reviewer={null}
-        onName={none}
-        actions={actions}
-        words={{
-          passName: () => 'Claim review',
-          guidelineTitle: (id) => ({ 'CL.1': 'Claims are propositions', 'CL.3': 'Claims are bounded', 'EV.4': 'Evidence is relevant' })[id] ?? null,
-          guidelineRule: (id) => (id === 'CL.3' ? 'A claim states its bounds.' : null),
-          statement: () => 'The brake is safe.',
-          termName: () => null,
-          nodeName: (id) => (identifiers.has(id.replace('id-', '')) ? `Goal ${id.replace('id-', '')}` : null),
-          identifiers,
-        }}
-        {...more}
-      />,
-    ),
+  act(() => root.render(panel(more, shownReview)));
+}
+
+function panel(more: Partial<Parameters<typeof ReviewPanel>[0]> = {}, shownReview: Review = review) {
+  return (
+    <ReviewPanel
+      review={shownReview}
+      language="en"
+      t={t}
+      nodeOrder={['id-G1', 'id-G2']}
+      passesOf={() => []}
+      selected={null}
+      onShow={(node) => shown.push(node)}
+      reviewer={null}
+      onName={none}
+      actions={actions}
+      words={{
+        passName: () => 'Claim review',
+        guidelineTitle: (id) => ({ 'CL.1': 'Claims are propositions', 'CL.3': 'Claims are bounded', 'EV.4': 'Evidence is relevant' })[id] ?? null,
+        guidelineRule: (id) => (id === 'CL.3' ? 'A claim states its bounds.' : null),
+        statement: () => 'The brake is safe.',
+        termName: () => null,
+        nodeName: (id) => (identifiers.has(id.replace('id-', '')) ? `Goal ${id.replace('id-', '')}` : null),
+        identifiers,
+      }}
+      {...more}
+    />
   );
 }
 
@@ -139,6 +143,16 @@ describe('a finding’s row (#1031)', () => {
     expect(description(findingRow('F3'))).toBe('F3 · CL.1 · amended · element changed since · said no longer to apply');
     // In another order, it is.
     expect(findingMarks(findings[0]!, t, true)).toBe('F1 · G2 · EV.4, CL.3 · undermining · new');
+  });
+});
+
+describe('a row’s key (#1054)', () => {
+  it('is on the row itself, so a row is found by what it shows, not by its place', () => {
+    show();
+    const keys = options().map((option) => option.querySelector<HTMLElement>('[data-row-key]')?.dataset.rowKey);
+    expect(keys).toEqual(['finding:F2', 'finding:F1', 'finding:F3', 'proposal:P1']);
+    // The key adds nothing to what is shown or said.
+    expect(label(findingRow('F1'))).toBe('The claim is vague, e.g. it names no hazard.');
   });
 });
 
@@ -222,5 +236,96 @@ describe('Export Findings, by element (#1031)', () => {
     const item = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((each) => each.textContent?.includes('Markdown'));
     act(() => item!.click());
     expect(written).toEqual(shown);
+  });
+});
+
+describe('the keyboard in the list (#1054)', () => {
+  it('opens the row Enter is pressed on, not the one chosen in another group', () => {
+    const open = finding('C1', 'G1', { problem: 'Open doubt.', doubt: 'undermining' });
+    const ended = finding('C2', 'G2', { problem: 'Ended doubt.', doubt: 'undermining', status: { status: 'resolved', at: 2, by: null, note: null, outcome: 'fixed' } as ReviewFinding['status'] });
+    // Shown by the Challenges filter with Show done: a list per group, C2 chosen.
+    show({ reveal: { kind: 'finding', id: 'C2', filter: 'challenges' } }, { ...review, findings: [open, ended], proposals: [] } as Review);
+    expect(host.querySelectorAll('[role="listbox"]')).toHaveLength(2);
+    const first = findingRow('C1');
+    expect(first.getAttribute('aria-selected')).toBe('false');
+    act(() => {
+      first.focus();
+      first.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    });
+    expect(host.querySelector('[data-testid="review-finding"] h3')?.textContent).toContain('C1');
+  });
+});
+
+describe('a proposal removed (#1054)', () => {
+  const waiting = (id: string) => ({ ...proposal, id, answers: null, chain: [id], renamed: [], added: [] }) as unknown as ReviewProposal;
+  const before = { ...review, findings: [], proposals: [waiting('P1'), waiting('P2')] } as unknown as Review;
+  const after = { ...before, proposals: [waiting('P1')] } as unknown as Review;
+  const row = (id: string) => options().find((option) => label(option).startsWith(`${id} `))!;
+
+  /** Chooses P2 and removes it, the core answering `answer` later, not in the click, and the review not read again yet. */
+  async function removeP2(removing: ReviewActions, confirming: () => void) {
+    show({ actions: removing }, before);
+    act(() => row('P2').click());
+    await act(async () => {});
+    act(() => host.querySelector<HTMLElement>('[data-testid="review-proposal-more"]')!.click());
+    await act(async () => {});
+    act(() => [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((each) => each.textContent?.includes('Remove'))!.click());
+    // Outside act, as in the page: renders come after the action's answer.
+    const environment = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+    environment.IS_REACT_ACT_ENVIRONMENT = false;
+    confirming();
+    try {
+      host.querySelector<HTMLElement>('[data-testid="review-proposal-remove-confirm"]')!.click();
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    } finally {
+      environment.IS_REACT_ACT_ENVIRONMENT = true;
+    }
+    await act(async () => {});
+  }
+
+  it('chooses the row now in its place only once the review read again no longer holds it, and previews it on that review', async () => {
+    const previewed: Array<{ id: string | null; on: string }> = [];
+    let shownReview = 'before';
+    const removing: ReviewActions = {
+      ...actions,
+      proposals: {
+        ...actions.proposals,
+        preview: async (id) => void previewed.push({ id, on: shownReview }),
+        remove: async () => {
+          await new Promise((resolve) => setTimeout(resolve, 0));
+          return REMOVED;
+        },
+      },
+    };
+    await removeP2(removing, () => (previewed.length = 0));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    await act(async () => {});
+    // The review as it was is still shown: nothing is chosen on it.
+    expect(previewed).toEqual([]);
+    shownReview = 'after';
+    show({ actions: removing }, after);
+    await act(async () => {});
+    expect(row('P1').getAttribute('aria-selected')).toBe('true');
+    expect(previewed).toEqual([{ id: 'P1', on: 'after' }]);
+  });
+
+  it('changes nothing when the removal was not made, as when the edit was dropped', async () => {
+    const removing: ReviewActions = {
+      ...actions,
+      proposals: {
+        ...actions.proposals,
+        remove: async () => {
+          await new Promise((resolve) => setTimeout(resolve, 0));
+          return { removed: false, refusal: null };
+        },
+      },
+    };
+    await removeP2(removing, () => {});
+    // Still there and chosen, with no refusal said; the review read again changes nothing either.
+    show({ actions: removing }, before);
+    await act(async () => {});
+    expect(row('P2').getAttribute('aria-selected')).toBe('true');
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+    expect(host.querySelector('[data-testid="review-proposal"] h3')?.textContent).toContain('P2');
   });
 });
