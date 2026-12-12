@@ -757,7 +757,8 @@ impl Server {
         let mut entries: Vec<(std::ffi::OsString, bool)> = entries
             .filter_map(Result::ok)
             .map(|entry| {
-                let link = entry.file_type().is_ok_and(|kind| kind.is_symlink());
+                // What cannot be told is taken for a link, and checked.
+                let link = entry.file_type().map_or(true, |kind| kind.is_symlink());
                 (entry.file_name(), link)
             })
             .collect();

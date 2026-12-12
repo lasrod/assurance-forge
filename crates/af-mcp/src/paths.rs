@@ -162,15 +162,30 @@ pub(crate) fn beside(path: &Path, allowed: &[PathBuf]) -> Beside {
 }
 
 /// Whether a link's `target` may be followed: [`reachable`], and on Windows
-/// never a path from a root with no drive (`\Device\Mup\host`), which the
-/// system reads as its own name for a device or a share.
+/// never a path from a root with no drive into the system's own names for
+/// devices and shares (`\Device\Mup\host`, `\??\UNC\host`,
+/// `\GLOBAL??\...`). Any other such target (`\data\cases`) is of the
+/// link's own drive, as Windows reads a relative link, and is walked on
+/// that drive (`PathBuf::join` keeps the drive): never followed by the
+/// system, so where it leads is checked part by part like any other.
 fn link_reachable(target: &Path, allowed: &[PathBuf]) -> bool {
+    use std::path::Component;
+    const SYSTEM: [&str; 6] = [
+        "device",
+        "??",
+        "global??",
+        "dosdevices",
+        "globalroot",
+        "global",
+    ];
+    let mut parts = target.components();
     if cfg!(windows)
         && target.has_root()
-        && !matches!(
-            target.components().next(),
-            Some(std::path::Component::Prefix(_))
-        )
+        && !matches!(parts.next(), Some(Component::Prefix(_)))
+        && parts.next().is_some_and(|first| {
+            let first = first.as_os_str().to_string_lossy().to_lowercase();
+            SYSTEM.contains(&first.as_str())
+        })
     {
         return false;
     }
@@ -199,23 +214,27 @@ fn share(path: &Path) -> Option<(String, String)> {
 /// (`\\?\Volume{...}`, where a folder a disk is mounted on leads) is.
 ///
 /// Written with `/`, as a client may give a resolved path
-/// (`//?/C:/cases/x`), the same prefixes are read as Windows reads them:
-/// `//?/C:` is a disk of this computer, never a share `C:` on a host `?`;
-/// `//./x`, and `//?/` before anything but a disk, are devices.
+/// (`//?/C:/cases/x`), the same prefixes are read as with `\`, as Windows
+/// reads them: `//?/C:` is a disk of this computer, never a share `C:` on
+/// a host `?`; `//?/UNC/host/share` is that share; `//./x` is a device.
 pub(crate) fn reachable(candidate: &Path, allowed: &[PathBuf]) -> bool {
     use std::path::{Component, Prefix};
-    let disk = |name: &std::ffi::OsStr| {
-        let name = name.to_string_lossy();
-        let bytes = name.as_bytes();
-        (bytes.len() == 2 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':')
-            || name.starts_with("Volume{")
-    };
+    if cfg!(windows) {
+        let text = candidate.to_string_lossy();
+        let bytes = text.as_bytes();
+        let slashed = bytes.len() >= 4
+            && bytes[..4].contains(&b'/')
+            && bytes[..2].iter().all(|byte| matches!(byte, b'/' | b'\\'))
+            && matches!(bytes[2], b'?' | b'.')
+            && matches!(bytes[3], b'/' | b'\\');
+        if slashed {
+            return reachable(Path::new(&text.replace('/', "\\")), allowed);
+        }
+    }
     let device = match candidate.components().next() {
         Some(Component::Prefix(prefix)) => match prefix.kind() {
             Prefix::DeviceNS(_) => true,
             Prefix::Verbatim(name) => !name.to_string_lossy().starts_with("Volume{"),
-            Prefix::UNC(host, name) if host == "?" => return disk(name),
-            Prefix::UNC(host, _) => host == ".",
             _ => false,
         },
         _ => false,
@@ -259,10 +278,19 @@ mod tests {
         assert!(!reachable(Path::new("//?/UNC/attacker/s/x.txt"), &allowed));
         assert!(!reachable(Path::new("//?/GLOBALROOT/x"), &allowed));
         assert!(!reachable(Path::new("//./pipe/x"), &allowed));
+        assert!(reachable(Path::new("//?/UNC/nas/safety/x.txt"), &allowed));
+        assert!(reachable(Path::new(r"\\?/C:/cases/x.txt"), &allowed));
         // A link's target from a root with no drive is the system's own
         // name for a device or a share.
         assert!(!link_reachable(Path::new(r"\Device\Mup\host\s"), &allowed));
+        assert!(!link_reachable(Path::new(r"\??\UNC\host\s"), &allowed));
+        assert!(!link_reachable(
+            Path::new(r"\GLOBAL??\UNC\host\s"),
+            &allowed
+        ));
         assert!(link_reachable(Path::new(r"C:\cases\y"), &allowed));
+        // A root with no drive otherwise is the link's own drive.
+        assert!(link_reachable(Path::new(r"\cases\y"), &allowed));
         assert!(link_reachable(Path::new(r"..\y"), &allowed));
         // A path on another computer is not looked at, and a relative
         // part of one not either.

@@ -161,6 +161,24 @@ fn a_link_that_stays_inside_is_followed_on_every_path() {
     file_a_finding(&mut server);
     let saved = answered(&mut server, "save", json!({}));
     assert_eq!(saved["review"], REPORT, "{saved}");
+    // On Windows, a folder linked by a path from the root with no drive,
+    // which is the link's own drive.
+    #[cfg(windows)]
+    {
+        let text = brake.to_string_lossy().into_owned();
+        if let Some(rooted) = text
+            .get(2..)
+            .filter(|_| text.as_bytes().get(1) == Some(&b':'))
+            && std::os::windows::fs::symlink_dir(rooted, scratch.allowed.join("rooted")).is_ok()
+        {
+            let opened = answered(
+                &mut server,
+                "open_case",
+                json!({ "path": "rooted/prechecks.sacm.xmi", "discard_review": true }),
+            );
+            assert_eq!(opened["review"], REPORT, "{opened}");
+        }
+    }
     // A file linked inside, relatively: its report goes beside the link.
     if link_file(
         &Path::new("brake").join(CASE),
