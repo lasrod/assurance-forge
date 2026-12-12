@@ -1237,9 +1237,14 @@ impl Desktop {
             && self.found.is_none()
             && !theirs
             && !self.foreign_copy
-            && !matches!(self.keep_recovery(self.core.revision()), KeepResult::Kept)
         {
-            recovery::remove(path);
+            match self.keep_recovery(self.core.revision()) {
+                KeepResult::Kept => {}
+                // Written, and a setting aside still to say: the page's
+                // next keep says it (#1088).
+                KeepResult::SetAside => self.set_aside_unsaid = true,
+                _ => recovery::remove(path),
+            }
         }
         done
     }
@@ -1437,6 +1442,11 @@ impl Desktop {
             self.foreign_copy = true;
         } else if moved || self.file.is_none() {
             self.foreign_copy = false;
+        }
+        // A copy set aside beside the old file and not yet said is that
+        // file's, offered when it is opened (I5): not said beside this one.
+        if moved {
+            self.set_aside_unsaid = false;
         }
         self.save_as_only = false;
         // In another folder, a relative reference names another file: the
@@ -6656,6 +6666,82 @@ mod tests {
         assert_eq!(keep(&mut desktop), KeepResult::SetAside);
         change(&mut desktop);
         assert_eq!(keep(&mut desktop), KeepResult::Kept);
+        let _ = std::fs::remove_dir_all(&directory);
+    }
+
+    /// Saves the open case over `other`, which holds another session's
+    /// copy, and keeps a change whose copy cannot be written after that
+    /// copy is set aside: the setting aside is still to be said. Answers
+    /// the folder beside `other`.
+    fn set_aside_unsaid(desktop: &mut Desktop, other: &Path) -> PathBuf {
+        let folder = recovery::working_folder(other).unwrap_or_default();
+        change(desktop);
+        let revision = desktop.core.revision();
+        assert!(matches!(
+            desktop.save_to(other, revision, true),
+            SaveResult::Saved { .. }
+        ));
+        let blocked = folder.join(format!(".recovery.json.af-save-{}", std::process::id()));
+        assert!(std::fs::create_dir_all(&blocked).is_ok());
+        change(desktop);
+        assert!(matches!(keep(desktop), KeepResult::Refused { .. }));
+        assert!(std::fs::remove_dir(&blocked).is_ok());
+        folder
+    }
+
+    #[test]
+    fn a_save_to_the_same_file_leaves_a_setting_aside_to_say() {
+        let (directory, file) = scratch("recovery-earlier-unsaid-save");
+        let other = directory.join("other.sacm.xmi");
+        assert!(std::fs::copy(&file, &other).is_ok());
+        crash_after_a_change(&other);
+        let mut desktop = opened(&file);
+        let folder = set_aside_unsaid(&mut desktop, &other);
+        // Saved again to the same file with the review unsaved: the page's
+        // next keep writes the review's copy and still says the setting
+        // aside.
+        review_change(&mut desktop);
+        let revision = desktop.core.revision();
+        let shown = desktop.core.review_revision().map(|now| now + 1);
+        assert!(matches!(
+            desktop.save_with_review(&other, revision, false, shown),
+            SavedThenReview::Done(SaveResult::Saved { .. })
+        ));
+        assert!(desktop.is_review_modified());
+        assert_eq!(keep(&mut desktop), KeepResult::SetAside);
+        assert!(folder.join("recovery.json").is_file());
+        assert_eq!(keep(&mut desktop), KeepResult::Kept);
+        let _ = std::fs::remove_dir_all(&directory);
+    }
+
+    #[test]
+    fn a_setting_aside_still_to_say_is_not_said_beside_another_file() {
+        let (directory, file) = scratch("recovery-earlier-unsaid-moved");
+        let other = directory.join("other.sacm.xmi");
+        let third = directory.join("third.sacm.xmi");
+        assert!(std::fs::copy(&file, &other).is_ok());
+        crash_after_a_change(&other);
+        let mut desktop = opened(&file);
+        let folder = set_aside_unsaid(&mut desktop, &other);
+        // Saved on to a third file with the review unsaved: its copy is
+        // kept beside it, and nothing is said there of the other file's
+        // copy, which that file offers when opened (I5).
+        review_change(&mut desktop);
+        let revision = desktop.core.revision();
+        let shown = desktop.core.review_revision().map(|now| now + 1);
+        assert!(matches!(
+            desktop.save_with_review(&third, revision, true, shown),
+            SavedThenReview::Done(SaveResult::Saved { .. })
+        ));
+        assert!(desktop.is_review_modified());
+        assert!(
+            directory
+                .join("third.sacm.xmi.af")
+                .join("recovery.json")
+                .is_file()
+        );
+        assert_eq!(keep(&mut desktop), KeepResult::Kept);
+        assert_eq!(earlier_copies(&folder).len(), 1);
         let _ = std::fs::remove_dir_all(&directory);
     }
 
