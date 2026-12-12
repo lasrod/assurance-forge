@@ -8,6 +8,7 @@ import { build, defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { buildViewer } from './website/viewer.mjs';
 import { previewHeaders } from '../deploy/web/site.mjs';
+import { measuredFaceSizes } from './src/design/measuredFaces.mjs';
 
 const testdata = resolve(__dirname, '../testdata/sacm');
 
@@ -94,22 +95,13 @@ const START_SIZES = startSizes();
  * wasm`): the splash then has no percentage for it.
  */
 function startSizes(): Record<string, number> {
-  const size = (path: string) => {
-    try {
-      return statSync(path).size;
-    } catch {
-      return 0;
-    }
-  };
-  const faces = resolve(__dirname, 'node_modules/@assurance-forge/datum-fonts/dist/measured');
-  return {
-    core: size(resolve(__dirname, 'src/wasm/af_wasm_bg.wasm')),
-    sansRegular: size(resolve(faces, 'IBMPlexSans-Regular.ttf')),
-    sansSemiBold: size(resolve(faces, 'IBMPlexSans-SemiBold.ttf')),
-    japaneseRegular: size(resolve(faces, 'IBMPlexSansJP-Regular.ttf')),
-    japaneseSemiBold: size(resolve(faces, 'IBMPlexSansJP-SemiBold.ttf')),
-    monoRegular: size(resolve(faces, 'IBMPlexMono-Regular.ttf')),
-  };
+  let core = 0;
+  try {
+    core = statSync(resolve(__dirname, 'src/wasm/af_wasm_bg.wasm')).size;
+  } catch {
+    // Not built yet.
+  }
+  return { core, ...measuredFaceSizes() };
 }
 
 /** A build knows the size of every file a start downloads (`startSizes`): built after `pnpm wasm`, never before. */

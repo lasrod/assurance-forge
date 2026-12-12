@@ -9,7 +9,7 @@
  * imports them, so the splash is DATUM's before the application's
  * stylesheet is there (the development server adds that from a script; the
  * build puts both in one file). The layers' order first, as
- * design/styles.css gives it: whichever of the two is read first, the order
+ * styles.css beside it gives it: whichever of the two is read first, the order
  * is the same.
  */
 @layer legacy, datum.tokens, datum.base, datum.components, app;

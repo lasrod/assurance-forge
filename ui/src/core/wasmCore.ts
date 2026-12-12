@@ -198,6 +198,9 @@ const CANCELLED: OpenResult = { result: 'refused', code: OPEN_CANCELLED, templat
 /** The core's worker: a new one each time Cancel stops one. */
 const newWorker = (): Port => new Worker(new URL('./wasm.worker.ts', import.meta.url), { type: 'module', name: 'assurance-forge-core' });
 
+/** The first workers that failed before a link took them (`loadingWorker`). */
+const failedEarly = new WeakSet<Port>();
+
 /**
  * The first worker, made as the page starts and asked at once to download
  * the core (#1110), so the core downloads while the fonts do, before
@@ -206,10 +209,26 @@ const newWorker = (): Port => new Worker(new URL('./wasm.worker.ts', import.meta
  */
 export function loadingWorker(heard: (download: CoreDownload) => void, make: () => Port = newWorker): Port {
   const port = make();
-  // Until the link takes the port over: the download, and nothing else, is heard.
-  port.onmessage = (event) => {
-    if ('loading' in event.data) heard(event.data.loading);
+  // A worker that failed before the link took it (its script not loaded, a
+  // deploy having swapped the files under the page) fails now, as a
+  // download that failed, and its start when it is asked for: the link,
+  // made after, would never hear it.
+  const fail = () => {
+    if (failedEarly.has(port)) return;
+    failedEarly.add(port);
+    heard({ loaded: 0, total: null, done: false, failed: true });
   };
+  // Until the link takes the port over: the download, and how it fails, is heard.
+  port.onmessage = (event) => {
+    const told = event.data;
+    if ('loading' in told) heard(told.loading);
+    else if ('lost' in told || 'poisoned' in told) fail();
+  };
+  port.onerror = (event) => {
+    event.preventDefault();
+    fail();
+  };
+  port.onmessageerror = fail;
   // Its own id, 0, which no call of the link's takes: the answer is no one's.
   port.postMessage({ id: 0, method: 'load', args: [] });
   return port;
@@ -229,6 +248,10 @@ export async function createWasmCore(fonts: FontBytes, language: string, port?: 
   const slowOpen = slowed('slowOpen');
   // A port given is the first worker; any after are new ones.
   let first = typeof port === 'object' ? port : null;
+  if (first && failedEarly.has(first)) {
+    first.terminate();
+    throw new StartError('core');
+  }
   const ports =
     typeof port === 'function'
       ? port

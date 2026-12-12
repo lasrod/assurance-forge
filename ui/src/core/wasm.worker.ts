@@ -156,7 +156,10 @@ async function download(): Promise<void> {
     tell({ loaded, total, done: false, failed: true });
     throw error;
   };
-  const response = await fetch(CORE_URL).then((answer) => (answer.ok ? answer : Promise.reject(new Error(`core-download:${answer.status}`))), failed);
+  // Refused by the server (a 404 after a deploy) is a download that failed, as no answer is.
+  const response = await fetch(CORE_URL)
+    .then((answer) => (answer.ok ? answer : Promise.reject(new Error(`core-download:${answer.status}`))))
+    .catch(failed);
   total = contentTotal(response);
   const copy = response.clone().body;
   await Promise.all([init({ module_or_path: response }), copy ? count(copy).catch(failed) : undefined]);

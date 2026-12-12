@@ -276,6 +276,20 @@ describe('the browser core on the page', () => {
     ]);
   });
 
+  it('fails the start of a first worker that failed before the link took it, and says so at once (#1110)', async () => {
+    const worker = fakePort();
+    const heard: unknown[] = [];
+    const first = loadingWorker((loading) => heard.push(loading), () => worker.port);
+    // Its script could not be loaded, while the fonts are still on their way.
+    worker.fail();
+    expect(worker.prevented()).toBe(true);
+    expect(heard).toEqual([{ loaded: 0, total: null, done: false, failed: true }]);
+    const { error } = (await settled(createWasmCore(fonts, 'en', first))) as { error: StartError };
+    expect(error).toBeInstanceOf(StartError);
+    expect(error.code).toBe('core');
+    expect(worker.terminated()).toBe(true);
+  });
+
   it('says which face the core could not read, as af-wasm names it', async () => {
     const worker = fakePort();
     const starting = settled(createWasmCore(fonts, 'en', worker.port));

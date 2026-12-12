@@ -1,7 +1,7 @@
 // The startup splash (#1110): the shield, the name and the start's progress
 // over the whole window, from the first paint until the application is
 // ready. index.html draws the same splash before any script runs (its
-// styles are src/splash.css, its words public/splash.js's); this takes over
+// styles are src/design/splash.css, its words public/splash.js's); this takes over
 // on the first render, in the same place with the same classes, so nothing
 // the eye sees changes, and it shows the bytes of the core and the faces
 // as they arrive (startProgress.ts), then "Starting…" while the core
@@ -18,7 +18,7 @@ import { percent, phase, stallDelay, stalled as stalledAt, type StartProgress, t
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 
-/** How long the splash takes to fade out: DATUM's layout duration, as src/splash.css has it. */
+/** How long the splash takes to fade out: DATUM's layout duration, as src/design/splash.css has it. */
 export const SPLASH_FADE_MS = 240;
 /** The splash index.html draws before any script runs. */
 export const STATIC_SPLASH_ID = 'af-splash';

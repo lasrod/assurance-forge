@@ -88,3 +88,10 @@ test('says the core could not be downloaded, with Reload focused', async ({ page
   await expect(splash(page).getByRole('button', { name: 'Reload page' })).toBeFocused();
   await expect(page.locator('#root')).toHaveAttribute('inert', '');
 });
+
+test('says the core could not be downloaded when the server refuses it, as after a deploy that removed it', async ({ page, context }) => {
+  await context.route('**/*.wasm', (route) => route.fulfill({ status: 404, body: 'gone' }));
+  await page.goto('/?lang=en');
+  await expect(splash(page)).toHaveAttribute('data-phase', 'failed');
+  await expect(splash(page).getByTestId('startup-failure').getByText('Error: the core could not be downloaded.', { exact: true })).toBeVisible();
+});
