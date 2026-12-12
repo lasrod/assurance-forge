@@ -81,31 +81,33 @@ let root: Root;
 let shown: string[];
 
 function show(more: Partial<Parameters<typeof ReviewPanel>[0]> = {}, shownReview: Review = review) {
-  act(() =>
-    root.render(
-      <ReviewPanel
-        review={shownReview}
-        language="en"
-        t={t}
-        nodeOrder={['id-G1', 'id-G2']}
-        passesOf={() => []}
-        selected={null}
-        onShow={(node) => shown.push(node)}
-        reviewer={null}
-        onName={none}
-        actions={actions}
-        words={{
-          passName: () => 'Claim review',
-          guidelineTitle: (id) => ({ 'CL.1': 'Claims are propositions', 'CL.3': 'Claims are bounded', 'EV.4': 'Evidence is relevant' })[id] ?? null,
-          guidelineRule: (id) => (id === 'CL.3' ? 'A claim states its bounds.' : null),
-          statement: () => 'The brake is safe.',
-          termName: () => null,
-          nodeName: (id) => (identifiers.has(id.replace('id-', '')) ? `Goal ${id.replace('id-', '')}` : null),
-          identifiers,
-        }}
-        {...more}
-      />,
-    ),
+  act(() => root.render(panel(more, shownReview)));
+}
+
+function panel(more: Partial<Parameters<typeof ReviewPanel>[0]> = {}, shownReview: Review = review) {
+  return (
+    <ReviewPanel
+      review={shownReview}
+      language="en"
+      t={t}
+      nodeOrder={['id-G1', 'id-G2']}
+      passesOf={() => []}
+      selected={null}
+      onShow={(node) => shown.push(node)}
+      reviewer={null}
+      onName={none}
+      actions={actions}
+      words={{
+        passName: () => 'Claim review',
+        guidelineTitle: (id) => ({ 'CL.1': 'Claims are propositions', 'CL.3': 'Claims are bounded', 'EV.4': 'Evidence is relevant' })[id] ?? null,
+        guidelineRule: (id) => (id === 'CL.3' ? 'A claim states its bounds.' : null),
+        statement: () => 'The brake is safe.',
+        termName: () => null,
+        nodeName: (id) => (identifiers.has(id.replace('id-', '')) ? `Goal ${id.replace('id-', '')}` : null),
+        identifiers,
+      }}
+      {...more}
+    />
   );
 }
 
@@ -222,5 +224,66 @@ describe('Export Findings, by element (#1031)', () => {
     const item = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((each) => each.textContent?.includes('Markdown'));
     act(() => item!.click());
     expect(written).toEqual(shown);
+  });
+});
+
+describe('the keyboard in the list (#1054)', () => {
+  it('opens the row Enter is pressed on, not the one chosen in another group', () => {
+    const open = finding('C1', 'G1', { problem: 'Open doubt.', doubt: 'undermining' });
+    const ended = finding('C2', 'G2', { problem: 'Ended doubt.', doubt: 'undermining', status: { status: 'resolved', at: 2, by: null, note: null, outcome: 'fixed' } as ReviewFinding['status'] });
+    // Shown by the Challenges filter with Show done: a list per group, C2 chosen.
+    show({ reveal: { kind: 'finding', id: 'C2', filter: 'challenges' } }, { ...review, findings: [open, ended], proposals: [] } as Review);
+    expect(host.querySelectorAll('[role="listbox"]')).toHaveLength(2);
+    const first = findingRow('C1');
+    expect(first.getAttribute('aria-selected')).toBe('false');
+    act(() => {
+      first.focus();
+      first.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    });
+    expect(host.querySelector('[data-testid="review-finding"] h3')?.textContent).toContain('C1');
+  });
+});
+
+describe('a proposal removed (#1054)', () => {
+  it('chooses the row now in its place once the review it changed is drawn, so it previews nothing while that is checked', async () => {
+    const waiting = (id: string) => ({ ...proposal, id, answers: null, chain: [id], renamed: [], added: [] }) as unknown as ReviewProposal;
+    const before = { ...review, findings: [], proposals: [waiting('P1'), waiting('P2')] } as unknown as Review;
+    const after = { ...before, proposals: [waiting('P1')] } as unknown as Review;
+    const previewed: Array<string | null> = [];
+    const removing: ReviewActions = {
+      ...actions,
+      proposals: {
+        ...actions.proposals,
+        preview: async (id) => void previewed.push(id),
+        // As the page does: the review is read again, and drawn, after the answer.
+        remove: async () => {
+          // The core answers later, not in the click.
+          await new Promise((resolve) => setTimeout(resolve, 0));
+          root.render(panel({ actions: removing, freshness: 'checking' }, after));
+          return null;
+        },
+      },
+    };
+    show({ actions: removing }, before);
+    const row = (id: string) => options().find((option) => label(option).startsWith(`${id} `))!;
+    act(() => row('P2').click());
+    await act(async () => {});
+    previewed.length = 0;
+    act(() => host.querySelector<HTMLElement>('[data-testid="review-proposal-more"]')!.click());
+    await act(async () => {});
+    act(() => [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((each) => each.textContent?.includes('Remove'))!.click());
+    // Outside act, as in the page: the review's new render comes after the action's answer.
+    const environment = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+    environment.IS_REACT_ACT_ENVIRONMENT = false;
+    try {
+      host.querySelector<HTMLElement>('[data-testid="review-proposal-remove-confirm"]')!.click();
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    } finally {
+      environment.IS_REACT_ACT_ENVIRONMENT = true;
+    }
+    await act(async () => {});
+    expect(row('P1').getAttribute('aria-selected')).toBe('true');
+    // Chosen on the review as it is now: being checked, it previews nothing.
+    expect(previewed).not.toContain('P1');
   });
 });

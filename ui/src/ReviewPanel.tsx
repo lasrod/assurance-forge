@@ -541,7 +541,7 @@ export function ReviewPanel({
   const back = () => detailPane.current?.querySelector<HTMLElement>('.af-glossary-back');
   // The filter chosen, where nothing is left to review.
   const panelRoot = useRef<HTMLDivElement>(null);
-  const filterStop = () => panelRoot.current?.querySelector<HTMLElement>('.af-glossary-bar input:checked, .af-glossary-bar button');
+  const filterStop = () => panelRoot.current?.querySelector<HTMLElement>('.af-glossary-bar input:checked') ?? panelRoot.current?.querySelector<HTMLElement>('.af-glossary-bar button');
   const focusAfter = {
     done: () => asksFocus(() => [heading(), chosenRow(), listRow(), barButton()]),
     cancelled: () => asksFocus(() => [opener.current?.key === chosen ? opener.current.element : null, barButton(), heading()]),
@@ -647,9 +647,17 @@ export function ReviewPanel({
     // Its node is selected once what it is on is shown.
     toDiagram(shown === 'case' ? null : shown.preview, node);
   };
-  // As the last render made it: an action's answer comes after the review it changed.
-  const chooseNow = useRef(choose);
-  chooseNow.current = choose;
+  // The row now in a removed one's place, chosen once the review the removal
+  // changed is drawn (#1054): its answer comes before that render, and a
+  // choice made then would preview on the review as it was.
+  const [chooseNext, setChooseNext] = useState<string | null>(null);
+  useEffect(() => {
+    if (chooseNext === null) return;
+    setChooseNext(null);
+    if (shownLists.current.some((list) => list.some((group) => group.includes(chooseNext)))) choose(chooseNext, !selectedOnly);
+    // Only a new removal asks.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chooseNext]);
   // A finding or proposal asked for is chosen, and shown whatever the
   // filters; its node is selected when the reveal asks.
   useEffect(() => {
@@ -993,7 +1001,7 @@ export function ReviewPanel({
         // The list is shown without the pane's focus: what the removal leaves focuses the row.
         const done = () => {
           setPane('list');
-          if (next !== null && shownLists.current.some((list) => list.some((group) => group.includes(next)))) chooseNow.current(next, !selectedOnly);
+          setChooseNext(next);
         };
         if (finding) run(() => actions.remove(finding.id), done);
         else if (proposal) run(() => actions.proposals.remove(proposal.id), done);
@@ -1106,10 +1114,10 @@ export function ReviewPanel({
             className={checkingClass(freshness, 'af-glossary-list')}
             data-testid="review-list"
             onKeyDown={(event) => {
-              if (event.key !== 'Enter') return;
-              // A row focused but not chosen yet, as the list's first stop is before any choice, is chosen first.
+              if (event.key !== 'Enter' || event.repeat || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+              // The row Enter is on: one focused but not chosen yet, as the list's first stop is before any choice, or another group's, is chosen first.
               const focused = event.target instanceof Element ? event.target.closest('[role="option"]') : null;
-              const key = value ?? (focused ? keyOf(focused) : null);
+              const key = (focused ? keyOf(focused) : null) ?? value;
               if (key === null) return;
               if (key !== value) choose(key, !selectedOnly);
               showPane('detail');
