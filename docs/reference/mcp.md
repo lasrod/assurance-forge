@@ -653,7 +653,7 @@ Reads only. Grant over a link: none. Case needed: no. Modes: on a file: yes; ove
 `guidelines`: each guideline whole, as the catalogue publishes it, when asked for by id; otherwise with the fields of `PACKET_GUIDELINE_FIELDS` (MF14).
 
 - `guideline_fields` (array of string, always): The fields each guideline has when it is not whole, as a review packet gives them; empty when it is.
-- `guidelines` (array of any JSON value, always): The guidelines asked for, in the catalogue's order, each as the catalogue publishes it.
+- `guidelines` (array of any JSON value, always): The guidelines asked for, in the catalogue's order: each as the catalogue publishes it when `whole`, else with only the fields of `guideline_fields`.
 - `sccg_version` (string, always): The version of the Safety Case Core Guidelines catalogue built in.
 - `whole` (boolean, always): Each guideline is whole; when false, it has the fields of `guideline_fields`.
 
@@ -682,7 +682,7 @@ Reads only. Grant over a link: read. Case needed: yes. Modes: on a file: yes; ov
 
 - `guideline_fields` (array of string, always): The fields each guideline of the packet has; the whole guideline is the answer of `guidelines` with its id.
 - `of` ([`Of`](#of-type), always)
-- `packet` (any JSON value, always): The packet as SCCG's contract shapes it: with `pass`, only that pass and its guidelines; with `passes_only`, only the node, its profile, its passes and `review_pass_merge`.
+- `packet` (any JSON value, always): The packet as SCCG's contract shapes it, each guideline with only the fields of `guideline_fields`: with `pass`, only that pass and its guidelines; with `passes_only`, only `sccg_version`, `schema_version`, the node (`element`), `profile`, `passes` and `review_pass_merge`.
 - `packet_ref` (string, always): The reference `file_finding`, `mark_nothing_found`, `cite_finding` and `no_longer_applies` take as `packet`: of the node, the catalogue's version and the case's `state`, opaque. Given after the case changed, it is refused (AF-MCP-006).
 
 **Refused with**
@@ -1109,7 +1109,7 @@ An architecture view (GSN v3 §1:4.5): derived from the case, nothing of it stor
 A named argument of a problem's code: the value its template fills in.
 
 - `name` (string, always): The name its template fills in.
-- `value` (string, always): Its value as text: a count in digits.
+- `value` (string, always): Its value as text: a text, such as an id, as it is; a count in digits.
 
 #### `Away` (type)
 
@@ -1130,17 +1130,17 @@ An `Artifact` a piece of evidence cites, with its version and date.
 
 #### `CitedResource` (type)
 
-A `Resource` a piece of evidence cites, and its location; empty when it has none.
+A `Resource` a piece of evidence cites, and its location.
 
 - `id` (string, always): The SACM id of the `Resource`.
-- `location` (string, always): Its location, in the language read; empty when it has none.
+- `location` (string, always): Its location, in the language read, else in the first language it holds; never empty.
 
 #### `Cites` (type)
 
 What a piece of evidence cites directly (V3, V4; §12.7).
 
 - `artifacts` (array of [`CitedArtifact`](#citedartifact-type), always): Each `Artifact`, once, in the order first cited, with its version and date (W53).
-- `resources` (array of [`CitedResource`](#citedresource-type), always): Each `Resource`, in the order cited, with its location (W45).
+- `resources` (array of [`CitedResource`](#citedresource-type), always): Each `Resource` with a location, in the order cited, with its location (W45). One with no location is not listed.
 
 #### `ContractParticipant` (type)
 
@@ -1463,7 +1463,7 @@ An element a proposal created, by its id and, for a node, identifier when the pr
 - `is` (string, always): Its SACM id now: a later proposal names it so.
 - `is_identifier` (string, may be absent): Its GSN identifier now; null for an element that is not a node.
 - `was` (string, always): Its SACM id when the proposal was filed.
-- `was_identifier` (string, may be absent): Its GSN identifier when the proposal was filed; null for an element that is not a node.
+- `was_identifier` (string, may be absent): Its GSN identifier when the proposal was filed; null when that is not known, as for an element that is not a node.
 
 #### `Requested` (type)
 
@@ -1822,14 +1822,14 @@ Set the name, text, definition or source of the term `element` (W41).
 - `element` (string, required): named in the description above.
 - `field` ([`TermField`](#termfield-type), required)
 - `language` (string, required): The interface language: which of a definition's language values it changed (W17).
-- `text` (string, required): What `field` is set to. A name, a text or a source is held without the space around it, and a source is removed when empty; an empty text is refused (AF-TERM-001).
+- `text` (string, required): What `field` is set to. A name, a text or a source is held without the space around it, and a source is removed when empty; an empty text is refused (AF-TERM-001). A definition sets its value in `language`.
 
 ### `setTermCategories`
 
 Set the categories of the term `element` (W41).
 
 - `as` (string, optional): A local name for the first element this command creates (the node an add adds), within this proposal: a later command of it names that element by the name after a `$` (`$g1` for an `as` of `g1`), wherever it takes an element's id, with no preview needed. A name is given once, before it is used, and only on a command that creates something. The answer's `named` gives the id each stands for.
-- `categories` (array of string, required): The SACM ids of its categories, in order, each once, in place of those it has. An id it names already is kept as it is; any other must be a category (AF-TERM-006).
+- `categories` (array of string, required): The SACM ids of its categories, in order, in place of those it has; an id given twice is kept once. An id it names already is kept as it is; any other must be a category (AF-TERM-006).
 - `element` (string, required): named in the description above.
 
 ### `removeTerm`

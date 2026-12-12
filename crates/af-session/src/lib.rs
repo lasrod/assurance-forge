@@ -552,7 +552,8 @@ pub enum Command {
         field: TermField,
         /// What `field` is set to. A name, a text or a source is held
         /// without the space around it, and a source is removed when empty;
-        /// an empty text is refused (AF-TERM-001).
+        /// an empty text is refused (AF-TERM-001). A definition sets its
+        /// value in `language`.
         text: String,
         /// The interface language: which of a definition's language values
         /// it changed (W17).
@@ -561,9 +562,9 @@ pub enum Command {
     /// Set the categories of the term `element` (W41).
     SetTermCategories {
         element: String,
-        /// The SACM ids of its categories, in order, each once, in place of
-        /// those it has. An id it names already is kept as it is; any other
-        /// must be a category (AF-TERM-006).
+        /// The SACM ids of its categories, in order, in place of those it
+        /// has; an id given twice is kept once. An id it names already is
+        /// kept as it is; any other must be a category (AF-TERM-006).
         categories: Vec<String>,
     },
     /// Remove the term `element` (W43).

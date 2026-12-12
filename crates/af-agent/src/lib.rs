@@ -1457,7 +1457,8 @@ pub struct Multiplicity {
 pub struct Argument {
     /// The name its template fills in.
     pub name: String,
-    /// Its value as text: a count in digits.
+    /// Its value as text: a text, such as an id, as it is; a count in
+    /// digits.
     pub value: String,
 }
 
@@ -1620,9 +1621,10 @@ pub struct Renamed {
     pub was: String,
     /// Its SACM id now: a later proposal names it so.
     pub is: String,
-    /// Its GSN identifier when the proposal was filed; null for an element
-    /// that is not a node.
+    /// Its GSN identifier when the proposal was filed; null when that is not
+    /// known, as for an element that is not a node.
     pub was_identifier: Option<String>,
+
     /// Its GSN identifier now; null for an element that is not a node.
     pub is_identifier: Option<String>,
 }
@@ -1787,20 +1789,21 @@ pub struct Away {
 /// What a piece of evidence cites directly (V3, V4; §12.7).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Cites {
-    /// Each `Resource`, in the order cited, with its location (W45).
+    /// Each `Resource` with a location, in the order cited, with its
+    /// location (W45). One with no location is not listed.
     pub resources: Vec<CitedResource>,
     /// Each `Artifact`, once, in the order first cited, with its version
     /// and date (W53).
     pub artifacts: Vec<CitedArtifact>,
 }
 
-/// A `Resource` a piece of evidence cites, and its location; empty when it
-/// has none.
+/// A `Resource` a piece of evidence cites, and its location.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct CitedResource {
     /// The SACM id of the `Resource`.
     pub id: String,
-    /// Its location, in the language read; empty when it has none.
+    /// Its location, in the language read, else in the first language it
+    /// holds; never empty.
     pub location: String,
 }
 
@@ -2001,8 +2004,9 @@ pub struct Guidelines {
     /// The fields each guideline has when it is not whole, as a review
     /// packet gives them; empty when it is.
     pub guideline_fields: Vec<String>,
-    /// The guidelines asked for, in the catalogue's order, each as the
-    /// catalogue publishes it.
+    /// The guidelines asked for, in the catalogue's order: each as the
+    /// catalogue publishes it when `whole`, else with only the fields of
+    /// `guideline_fields`.
     pub guidelines: Vec<Value>,
 }
 
@@ -2017,9 +2021,11 @@ pub struct Packet {
     /// catalogue's version and the case's `state`, opaque. Given after the
     /// case changed, it is refused (AF-MCP-006).
     pub packet_ref: String,
-    /// The packet as SCCG's contract shapes it: with `pass`, only that pass
-    /// and its guidelines; with `passes_only`, only the node, its profile,
-    /// its passes and `review_pass_merge`.
+    /// The packet as SCCG's contract shapes it, each guideline with only
+    /// the fields of `guideline_fields`: with `pass`, only that pass and its
+    /// guidelines; with `passes_only`, only `sccg_version`,
+    /// `schema_version`, the node (`element`), `profile`, `passes` and
+    /// `review_pass_merge`.
     pub packet: Value,
     /// The fields each guideline of the packet has; the whole guideline is
     /// the answer of `guidelines` with its id.
