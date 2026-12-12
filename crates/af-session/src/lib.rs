@@ -3204,6 +3204,24 @@ impl Session {
         record
     }
 
+    /// The revision of the state before the oldest command undo can take
+    /// back.
+    pub fn base(&self) -> u32 {
+        self.base
+    }
+
+    /// The record of the latest command undo can take back that created an
+    /// element `id`: what made the element of that id the document holds,
+    /// when it holds one; `None` when the state before the oldest command
+    /// did.
+    pub fn made_by(&self, id: &str) -> Option<&ChangeRecord> {
+        self.undo
+            .iter()
+            .rev()
+            .map(|step| &step.record)
+            .find(|record| record.created.iter().any(|created| created == id))
+    }
+
     /// The revision undo would take back, if any.
     pub fn can_undo(&self) -> Option<u32> {
         self.undo.last().map(|step| step.record.revision)

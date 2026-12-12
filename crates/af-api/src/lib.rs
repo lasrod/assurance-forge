@@ -3903,6 +3903,7 @@ impl Core {
         };
         let document = open.session.document().clone();
         open.review.replace(kept, &document);
+        retake(open);
         // The review is another: what a session filed is in it or not as
         // the report says, and an id may be another finding's.
         open.sessions = agent::Sessions::default();
@@ -4237,6 +4238,7 @@ impl Core {
             return match envelope.review {
                 Some(review) => {
                     open.review.restore(review, open.session.document());
+                    retake(open);
                     // Not the report's review any more: when that was saved
                     // is not when this one was (#1045).
                     open.review_saved_at = None;
@@ -5079,6 +5081,13 @@ impl Core {
                 return refused(edit_code(&error), Vec::new());
             }
         };
+        // Which change made the counter goals, to tell them from a node
+        // given their ids later (#1092).
+        open.review.recording(
+            id,
+            std::iter::once(counter_goal.as_str()).chain(countered_by.as_deref()),
+            record.revision,
+        );
         // Checked above, on the case as it was shown: not refused now.
         let _ = match &countered_by {
             Some(countered_by) => open.review.refuted_recorded(
@@ -5098,7 +5107,7 @@ impl Core {
         };
         open.problems = None;
         open.sessions.as_filed(&open.review);
-        match self.changed_recording(&record, Some(counter_goal.clone()), Some(id)) {
+        match self.changed(&record, Some(counter_goal.clone())) {
             EditResult::Applied {
                 revision,
                 created,
@@ -6159,36 +6168,9 @@ impl Core {
     /// After an accepted command: the new revision, and the view and diagram
     /// derived again from the document.
     fn changed(&mut self, record: &ChangeRecord, element: Option<String>) -> EditResult {
-        self.changed_recording(record, element, None)
-    }
-
-    /// [`Core::changed`], by recording the finding `recording` in the case
-    /// (CR7, CR8), which names what the change created.
-    fn changed_recording(
-        &mut self,
-        record: &ChangeRecord,
-        element: Option<String>,
-        recording: Option<&str>,
-    ) -> EditResult {
         self.revision = record.revision;
         self.layout += 1;
         if let Some(open) = self.open.as_mut() {
-            // A node new to the case that has the id of a counter goal a
-            // finding recorded, undone or removed, is not that counter goal:
-            // the finding is recorded no longer (#1092). Undo and Redo bring
-            // back the nodes they took, and Restore the review with its case.
-            if open.proposed.is_none()
-                && !matches!(
-                    record.command,
-                    af_session::Command::Undo { .. }
-                        | af_session::Command::Redo { .. }
-                        | af_session::Command::Restore
-                        | af_session::Command::Relink { .. }
-                )
-                && open.review.counter_goals_taken(&record.created, recording)
-            {
-                open.sessions.as_filed(&open.review);
-            }
             if open.proposed.is_some() {
                 // The proposal is its commands: an edit, an undo or a redo in
                 // it changes them (PP3). Its session holds only those it may.
@@ -6271,6 +6253,7 @@ impl Core {
                     }
                 }
             }
+            retake(open);
         }
     }
 
@@ -6905,6 +6888,25 @@ fn reads_back_as(xmi: &str, document: &sacm::model::Document) -> bool {
 
 /// The rewrites of a save to another folder that `command` made (SF8),
 /// each turned back when `back`, for an undo of it: none for any other.
+/// Each finding recorded in the case (CR7, CR8) whose counter goal's id a
+/// node that is not that counter goal has in the case shown, recorded no
+/// longer, and recorded again once none has, as the session's history says
+/// what made each node (`Review::retake`, #1092).
+fn retake(open: &mut Open) {
+    let session = &open.session;
+    let origin = |id: &str| match session.made_by(id) {
+        Some(record) => af_review::Origin::Made {
+            revision: record.revision,
+            restored: matches!(record.command, af_session::Command::Restore),
+        },
+        None => af_review::Origin::Base,
+    };
+    if open.review.retake(&open.view, session.base(), origin) {
+        open.problems = None;
+        open.sessions.as_filed(&open.review);
+    }
+}
+
 fn relink_of(command: Option<&af_session::Command>, back: bool) -> Vec<af_session::Relinked> {
     match command {
         Some(af_session::Command::Relink { documents }) => documents

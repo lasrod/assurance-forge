@@ -10,7 +10,7 @@ use af_gsn::view::{View, view};
 use af_review::challenge::Ending;
 use af_review::{
     CHALLENGE_OPEN, Case, Change, Content, DOUBT_NEEDED, Doubt, MARK_UNKNOWN,
-    NO_CHALLENGE_GUIDELINE, OUTCOME_NOT_OF_FINDING, Outcome, RECORDED_ALREADY,
+    NO_CHALLENGE_GUIDELINE, OUTCOME_NOT_OF_FINDING, Origin, Outcome, RECORDED_ALREADY,
     REFUTED_WITHOUT_NOTE, Refutation, RequestKind, RequestScope, Review, State, Status,
 };
 use af_sccg::{Catalogue, built_in};
@@ -736,9 +736,9 @@ fn cr7_a_proposal_that_answers_a_challenge_open_again_resolves_it_as_fixed() {
 }
 
 #[test]
-fn cr7_a_counter_goals_id_given_to_a_new_node_records_it_no_longer() {
+fn cr7_a_node_not_the_counter_goal_with_its_id_records_it_no_longer() {
     // An agent's word said before it was recorded is history; one said
-    // while it was open again stays live once it is open (#1092).
+    // while it was open again is live while it is open (#1092).
     for (said, kept) in [(1.5, false), (3.0, true)] {
         let mut session = Session::new(parse(), 1);
         let mut review = Review::new();
@@ -750,10 +750,6 @@ fn cr7_a_counter_goals_id_given_to_a_new_node_records_it_no_longer() {
             None,
             1.0,
         ));
-        let (added, _) = session
-            .challenge_stated(&before, Challenged::Node("G2"), "It may not hold.", "en")
-            .unwrap_or_else(|error| panic!("{error}"));
-        let counter_goal = added.element;
         if said < 2.0 {
             ok(review.no_longer_applies_by(
                 "F1",
@@ -765,10 +761,20 @@ fn cr7_a_counter_goals_id_given_to_a_new_node_records_it_no_longer() {
                 said,
             ));
         }
+        let (added, record) = session
+            .challenge_stated(&before, Challenged::Node("G2"), "It may not hold.", "en")
+            .unwrap_or_else(|error| panic!("{error}"));
+        let counter_goal = added.element;
+        review.recording("F1", [counter_goal.as_str()], record.revision);
         ok(review.recorded(&before, "F1", &counter_goal, None, None, 2.0));
+        let recorded = review
+            .finding("F1")
+            .cloned()
+            .unwrap_or_else(|| panic!("F1"));
+        let there = view(session.document(), "en");
         assert!(session.undo().is_some());
+        let undone = view(session.document(), "en");
         if said > 2.0 {
-            let undone = view(session.document(), "en");
             ok(review.no_longer_applies_in(
                 &undone,
                 "F1",
@@ -780,15 +786,47 @@ fn cr7_a_counter_goals_id_given_to_a_new_node_records_it_no_longer() {
                 said,
             ));
         }
+        let with_word = review
+            .finding("F1")
+            .cloned()
+            .unwrap_or_else(|| panic!("F1"));
         let revision = review.revision();
-        // Another id, or the finding recording it: nothing changes.
-        assert!(!review.counter_goals_taken(&["claim_9".to_owned()], None));
-        assert!(!review.counter_goals_taken(std::slice::from_ref(&counter_goal), Some("F1")));
+        let made = |revision: u32| {
+            move |_: &str| Origin::Made {
+                revision,
+                restored: false,
+            }
+        };
+        // Made by the recording, gone, or older than a history the
+        // recording is not later than: nothing changes.
+        assert!(!review.retake(&there, 1, made(record.revision)));
+        assert!(!review.retake(&undone, 1, made(record.revision + 5)));
+        assert!(!review.retake(&there, record.revision, |_: &str| Origin::Base));
         assert_eq!(review.revision(), revision);
-        assert!(review.counter_goals_taken(std::slice::from_ref(&counter_goal), None));
-        assert_eq!(review.revision(), revision + 1);
-        let finding = review.finding("F1").unwrap_or_else(|| panic!("F1"));
-        assert_eq!(finding.status, Status::Open);
-        assert_eq!(finding.no_longer_applies.is_some(), kept, "said at {said}");
+        // Made by another change, or older than a history that holds the
+        // recording: open.
+        for origin in [made(record.revision + 5), made(record.revision + 6)] {
+            assert!(review.retake(&there, 1, origin));
+            let finding = review.finding("F1").unwrap_or_else(|| panic!("F1"));
+            assert_eq!(finding.status, Status::Open);
+            assert_eq!(finding.no_longer_applies.is_some(), kept, "said at {said}");
+            // Gone again: recorded, with the word it had.
+            assert!(review.retake(&undone, 1, origin));
+            assert_eq!(review.finding("F1"), Some(&with_word));
+        }
+        assert!(review.retake(&there, 0, |_: &str| Origin::Base));
+        assert_eq!(
+            review.finding("F1").map(|finding| &finding.status),
+            Some(&Status::Open)
+        );
+        // Resolved by a person since: not given back.
+        ok(review.resolve_challenge(&there, "F1", Ending::Refuted, None, Some("No."), 4.0));
+        let resolved = review
+            .finding("F1")
+            .cloned()
+            .unwrap_or_else(|| panic!("F1"));
+        assert!(!review.retake(&undone, 1, made(record.revision)));
+        assert_eq!(review.finding("F1"), Some(&resolved));
+        assert_ne!(resolved.status, recorded.status, "setup");
     }
 }

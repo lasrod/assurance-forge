@@ -133,6 +133,45 @@ impl Outcome {
     }
 }
 
+/// What made an element of the case as it is, as the session's history
+/// holds it ([`Review::retake`], #1092).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Origin {
+    /// The state before the oldest change in the history: the file as read,
+    /// or what a change no longer in the history made.
+    Base,
+    /// The change that made `revision`; `restored` for the restore of a
+    /// recovery copy, which brings its own review.
+    Made { revision: u32, restored: bool },
+}
+
+/// A finding's status and agent's word once a node that is not its counter
+/// goal took the counter goal's id ([`Review::retake`]), from `was`, those
+/// it had recorded: a challenge open, with an agent's word said since it was
+/// recorded; a refutation refuted, not recorded in the case.
+fn taken_from(
+    was: &(Status, Option<crate::NoLongerApplies>),
+) -> (Status, Option<crate::NoLongerApplies>) {
+    match &was.0 {
+        Status::Resolved {
+            at,
+            by,
+            note,
+            outcome: Some(Outcome::Refuted { .. }),
+        } => (
+            Status::Resolved {
+                at: *at,
+                by: by.clone(),
+                note: note.clone(),
+                outcome: Some(Outcome::REFUTED),
+            },
+            was.1.clone(),
+        ),
+        Status::Resolved { at, .. } => (Status::Open, was.1.clone().filter(|said| said.at > *at)),
+        other => (other.clone(), was.1.clone()),
+    }
+}
+
 /// How a person ends a challenge without changing the case here: fixed or
 /// refuted. Recording makes a counter goal ([`Review::recorded`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -514,42 +553,92 @@ impl Review {
         Ok(self.resolve_at(index, by, note, Some(outcome), at))
     }
 
-    /// The findings recorded in the case (CR7, CR8), other than `kept`,
-    /// that name one of `created`, the SACM ids a change of the case has
-    /// just given to new nodes, recorded no longer (#1092): the node with
-    /// the id is not the counter goal recorded, which comes back only by
-    /// Undo or Redo of its own change. A counter goal undone leaves its id
-    /// free, and libSACM gives it to the next node of its kind. A challenge
-    /// recorded is open, as it was shown once its counter goal was gone,
-    /// with an agent's word said since it was recorded; a refutation stays
-    /// refuted, recorded in the case no longer. Whether the review changed.
-    pub fn counter_goals_taken(&mut self, created: &[String], kept: Option<&str>) -> bool {
-        let mut changed = false;
-        for finding in &mut self.findings {
-            let Status::Resolved {
-                at,
-                outcome: Some(outcome),
-                ..
-            } = &mut finding.status
-            else {
-                continue;
-            };
-            if Some(finding.id.as_str()) == kept
-                || !outcome
-                    .counter_goals()
-                    .any(|counter_goal| created.iter().any(|id| id == counter_goal))
-            {
-                continue;
+    /// The finding `id`, recorded in the case (CR7, CR8) as `counter_goals`
+    /// by the change that made `revision` in this opening: its record, for
+    /// [`Review::retake`] to tell those counter goals from other nodes
+    /// later given their ids (#1092).
+    pub fn recording<'a>(
+        &mut self,
+        id: &str,
+        counter_goals: impl IntoIterator<Item = &'a str>,
+        revision: u32,
+    ) {
+        for counter_goal in counter_goals {
+            self.recordings
+                .insert((id.to_owned(), counter_goal.to_owned()), revision);
+        }
+    }
+
+    /// Each finding recorded in the case (CR7, CR8) that a node of `view`
+    /// would show recorded but is not its counter goal, recorded no longer
+    /// (#1092); one taken so and not changed since, recorded again once no
+    /// such node is in `view`. Whether the review changed.
+    ///
+    /// A counter goal is named by its SACM id, and one undone leaves its id
+    /// free: libSACM gives it to the next node of its kind, and a case read
+    /// again any id removed. `origin` says what made each element of
+    /// `view`, as the session's history holds it; `base` is the revision of
+    /// the state before the oldest change in it. A node is its finding's
+    /// counter goal when the change that recorded it made the node, or the
+    /// node is older than the history and the recording is not later than
+    /// it. A challenge taken is open, as it was shown once its counter goal
+    /// was gone; a refutation taken stays refuted, recorded in the case no
+    /// longer. Not while a proposal is open, whose case is not the one
+    /// shown.
+    pub fn retake(&mut self, view: &View, base: u32, origin: impl Fn(&str) -> Origin) -> bool {
+        if self.open.is_some() {
+            return false;
+        }
+        let impostor = |finding: &str, counter_goal: &str| {
+            if !view.nodes.iter().any(|node| node.id == counter_goal) {
+                return false;
             }
-            match outcome {
-                Outcome::Refuted { recorded } => *recorded = None,
-                Outcome::Recorded { .. } | Outcome::Fixed => {
-                    let at = *at;
-                    finding.status = Status::Open;
-                    finding.no_longer_applies.take_if(|said| said.at <= at);
+            let recorded = self
+                .recordings
+                .get(&(finding.to_owned(), counter_goal.to_owned()));
+            match origin(counter_goal) {
+                Origin::Base => recorded.is_some_and(|revision| *revision > base),
+                Origin::Made { revision, restored } => {
+                    recorded.map_or(!restored, |recorded| *recorded != revision)
                 }
             }
-            changed = true;
+        };
+        let mut give_back = Vec::new();
+        let mut take = Vec::new();
+        for (index, finding) in self.findings.iter().enumerate() {
+            if let Some(was) = self.taken.get(&finding.id) {
+                let still =
+                    (finding.status.clone(), finding.no_longer_applies.clone()) == taken_from(was);
+                let impostors = matches!(&was.0, Status::Resolved { outcome: Some(outcome), .. }
+                    if outcome.counter_goals().any(|counter_goal| impostor(&finding.id, counter_goal)));
+                if !still || !impostors {
+                    give_back.push((index, still));
+                }
+            } else if let Status::Resolved {
+                outcome: Some(outcome),
+                ..
+            } = &finding.status
+                && outcome
+                    .counter_goals()
+                    .any(|counter_goal| impostor(&finding.id, counter_goal))
+            {
+                take.push(index);
+            }
+        }
+        let changed = take.len() + give_back.iter().filter(|(_, still)| *still).count() > 0;
+        for (index, still) in give_back {
+            let finding = &mut self.findings[index];
+            if let Some(was) = self.taken.remove(&finding.id)
+                && still
+            {
+                (finding.status, finding.no_longer_applies) = was;
+            }
+        }
+        for index in take {
+            let finding = &mut self.findings[index];
+            let was = (finding.status.clone(), finding.no_longer_applies.clone());
+            (finding.status, finding.no_longer_applies) = taken_from(&was);
+            self.taken.insert(finding.id.clone(), was);
         }
         if changed {
             self.revision += 1;
