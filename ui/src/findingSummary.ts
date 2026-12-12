@@ -31,12 +31,24 @@ function firstLine(text: string): string {
   );
 }
 
+/**
+ * What ends no sentence though the segmenter, which knows no abbreviations,
+ * ends one there when a capital follows, as a node's identifier does
+ * ("e.g. G3", "Rev. B"): a common abbreviation; and a list's number or
+ * letter at the start ("1. The claim"), not a number that ends a sentence.
+ */
+const UNFINISHED = /(?:(?:^|[\s(])(?:e\.g|i\.e|cf|viz|vs|incl|approx|fig|figs|sec|para|ref|refs|rev|ver|vol|eq|dr|mr|mrs|ms)|^(?:[0-9]+|[a-z]))\.$/i;
+
 /** The first sentence of `text`, whole; the first line where the browser has no segmenter. */
 function firstSentence(text: string): string {
   const line = firstLine(text);
   if (sentences === null) return line;
-  for (const { segment } of sentences.segment(line)) return segment.trim();
-  return line;
+  let sentence = '';
+  for (const { segment } of sentences.segment(line)) {
+    sentence += segment;
+    if (!UNFINISHED.test(sentence.trimEnd())) break;
+  }
+  return sentence.trim();
 }
 
 /** `text` as user-perceived characters. */
@@ -122,11 +134,12 @@ function whole(text: string, at: number, end: number, identifier: string): boole
   const first = identifier[0]!;
   const last = identifier[identifier.length - 1]!;
   const previous = [...before].pop();
-  // Not part of a longer word, nor of a longer dotted or dashed identifier.
-  if (previous !== undefined && LATIN.test(first) && (LATIN.test(previous) || /[.-]/.test(previous))) return false;
+  // Not part of a longer word, nor of a longer dotted identifier; a dash
+  // joins two, as a range does (`G1-G3`).
+  if (previous !== undefined && LATIN.test(first) && (LATIN.test(previous) || previous === '.')) return false;
   const next = [...after][0];
   if (next !== undefined && LATIN.test(last) && LATIN.test(next)) return false;
-  // A dot or dash goes on only when a letter or digit follows: `G3.1`; `G3.` ends a sentence.
-  if (next !== undefined && /[.-]/.test(next) && LATIN.test([...after][1] ?? '')) return false;
+  // A dot goes on only when a letter or digit follows: `G3.1`; `G3.` ends a sentence.
+  if (next === '.' && LATIN.test([...after][1] ?? '')) return false;
   return true;
 }

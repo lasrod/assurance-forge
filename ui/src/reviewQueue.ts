@@ -145,17 +145,22 @@ export interface ElementGroup {
 
 /**
  * The rows of the By-element order under their elements (#1031): a finding
- * under its element, a proposal under the finding it answers where it stands
- * there, any other under the first element it names that is drawn
- * (`proposalNode`). The groups come in the order of their first rows, so
- * what waits stays first and the argument's order holds among them; within
- * a group, the rows keep the list's order.
+ * under its element; a proposal under the element of the finding it
+ * answers, of `findings`, whether it stands under that finding or not; any
+ * other under the first element it names that is drawn (`proposalNode`).
+ * The groups come in the order of their first rows, so what waits stays
+ * first and the argument's order holds among them; within a group, the rows
+ * keep the list's order.
  */
-export function elementGroups(rows: readonly QueueItem[], proposalNode: (proposal: ReviewProposal) => string | null): ElementGroup[] {
+export function elementGroups(rows: readonly QueueItem[], proposalNode: (proposal: ReviewProposal) => string | null, findings: readonly ReviewFinding[]): ElementGroup[] {
   const groups = new Map<string | null, QueueItem[]>();
   let last: string | null = null;
+  const answered = (proposal: ReviewProposal) => {
+    const finding = proposal.answers === null ? undefined : findings.find((each) => each.id === proposal.answers);
+    return finding && finding.state.state !== 'orphaned' ? finding.node.id : null;
+  };
   for (const row of rows) {
-    const node: string | null = row.kind === 'finding' ? row.finding.node.id : row.level === 2 ? last : proposalNode(row.proposal);
+    const node: string | null = row.kind === 'finding' ? row.finding.node.id : row.level === 2 ? last : (answered(row.proposal) ?? proposalNode(row.proposal));
     if (row.kind === 'finding') last = node;
     const group = groups.get(node);
     if (group) group.push(row);

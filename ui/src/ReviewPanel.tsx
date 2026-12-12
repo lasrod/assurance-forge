@@ -598,7 +598,11 @@ export function ReviewPanel({
     if (node === null) return t('reviewNoElement');
     const filed = groupRows.find((row) => row.kind === 'finding');
     if (filed?.kind === 'finding') return elementName({ ...filed.finding.node, identifier: filed.finding.node.identifier ?? filed.finding.filedAgainst.identifier }, language);
-    return words.nodeName?.(node) ?? node;
+    // Proposals alone: the element as the case names it, or as the proposal does; never a SACM id.
+    const answered = findings.find((each) => each.node.id === node);
+    if (answered) return elementName({ ...answered.node, identifier: answered.node.identifier ?? answered.filedAgainst.identifier }, language);
+    const named = groupRows.flatMap((row) => (row.kind === 'proposal' ? row.proposal.changes.flatMap((change) => change.elements) : [])).find((element) => element.id === node);
+    return words.nodeName?.(node) ?? named?.identifier ?? t('reviewNoElement');
   };
   const listed = (parts: Array<string | null>) => parts.filter((part): part is string => part !== null).join(' · ');
 
@@ -648,9 +652,10 @@ export function ReviewPanel({
   // With Show done, the Challenges filter groups its rows by how each ended (CR10).
   const groups = filter === 'challenges' && showDone ? challengeGroups(rows) : null;
   // By element, the rows stand under their element's heading, in one list (#1031).
+  const elementRows = grouped ? elementGroups(rows, firstDrawn, findings) : null;
   const byElement: ListGroup<string>[] | null =
-    grouped
-      ? elementGroups(rows, firstDrawn).map((group) => ({
+    elementRows
+      ? elementRows.map((group) => ({
           id: group.node ?? '',
           heading: groupHeading(group.node, group.rows),
           items: group.rows.map(rowItem),
@@ -659,7 +664,7 @@ export function ReviewPanel({
   const value = items.some((item) => item.value === chosen) ? chosen : null;
   // What Export Findings… writes (CR9): the findings listed, in the order shown, groups and all.
   const listedFindings: ReviewFinding[] =
-    filter === 'checked' ? [] : (groups ? groups.flatMap((group) => group.rows) : rows).flatMap((row) => (row.kind === 'finding' ? [row.finding] : []));
+    filter === 'checked' ? [] : (groups ?? elementRows ?? [{ rows }]).flatMap((group) => group.rows).flatMap((row) => (row.kind === 'finding' ? [row.finding] : []));
   // The filter as the bar names it, counting the findings written: with Show done, more than wait.
   const written = listedFindings.length;
   const filterLabels: Record<ReviewFilter, string> = {

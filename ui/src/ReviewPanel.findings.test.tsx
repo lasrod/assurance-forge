@@ -80,11 +80,11 @@ let host: HTMLElement;
 let root: Root;
 let shown: string[];
 
-function show() {
+function show(more: Partial<Parameters<typeof ReviewPanel>[0]> = {}, shownReview: Review = review) {
   act(() =>
     root.render(
       <ReviewPanel
-        review={review}
+        review={shownReview}
         language="en"
         t={t}
         nodeOrder={['id-G1', 'id-G2']}
@@ -103,6 +103,7 @@ function show() {
           nodeName: (id) => (identifiers.has(id.replace('id-', '')) ? `Goal ${id.replace('id-', '')}` : null),
           identifiers,
         }}
+        {...more}
       />,
     ),
   );
@@ -203,5 +204,23 @@ describe('a finding’s detail (#1031)', () => {
     choose('F2');
     // G1 is its own element: nothing else named.
     expect(host.querySelector('[data-testid="review-finding-also-names"]')).toBeNull();
+  });
+});
+
+describe('Export Findings, by element (#1031)', () => {
+  it('writes the findings in the order the list shows them, groups and all', async () => {
+    const done = finding('F4', 'G1', { problem: 'Done.', status: { status: 'resolved', at: 2, by: null, note: null } });
+    const withDone = { ...review, findings: [...findings, done] } as Review;
+    let written: string[] = [];
+    const exporting = { ...actions, exportFindings: (listed: readonly ReviewFinding[]) => (written = listed.map((each) => each.id)) };
+    // Revealing a finding that is done shows what is done.
+    show({ actions: exporting, reveal: { kind: 'finding', id: 'F4' } }, withDone);
+    const shown = options().map((option) => description(option)?.split(' ')[0]).filter((id) => id?.startsWith('F'));
+    expect(shown).toEqual(['F2', 'F4', 'F1', 'F3']);
+    act(() => host.querySelector<HTMLElement>('[data-testid="review-export"]')!.click());
+    await act(async () => {});
+    const item = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((each) => each.textContent?.includes('Markdown'));
+    act(() => item!.click());
+    expect(written).toEqual(shown);
   });
 });

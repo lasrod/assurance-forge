@@ -16,6 +16,17 @@ describe('a finding’s summary: its problem’s first sentence (#1031)', () => 
     expect(findingSummary('Version v1.2 of the plan is cited, not v1.3. It is out of date.')).toBe('Version v1.2 of the plan is cited, not v1.3.');
   });
 
+  it('does not end at an abbreviation or a list number before a capital, as a node identifier is written', () => {
+    expect(findingSummary('The claim, e.g. G3, is vague. More.')).toBe('The claim, e.g. G3, is vague.');
+    expect(findingSummary('1. The claim is vague. 2. No hazard.')).toBe('1. The claim is vague.');
+    expect(findingSummary('Sn2 cites Rev. B of the plan. It is old.')).toBe('Sn2 cites Rev. B of the plan.');
+    expect(findingSummary('Cf. Sn4, which says the same. More.')).toBe('Cf. Sn4, which says the same.');
+    // A sentence that ends in a word is a sentence.
+    expect(findingSummary('The claim is vague. G3 says more.')).toBe('The claim is vague.');
+    expect(findingSummary('The tests number 12. The plan says 14.')).toBe('The tests number 12.');
+    expect(findingSummary('It cites plan A. That plan is old.')).toBe('It cites plan A.');
+  });
+
   it('is the whole first line of a problem with no full stop', () => {
     expect(findingSummary('No evidence for G3')).toBe('No evidence for G3');
     expect(findingSummary('No evidence for G3\nThe solution cites nothing.')).toBe('No evidence for G3');
@@ -78,6 +89,13 @@ describe('the case’s identifiers a finding also names (#1031)', () => {
   it('names only whole identifiers: not inside a longer one, nor a guideline id or a word that is not the case’s', () => {
     expect(alsoNames(['SG3, G30 and G3x are not G3.1; CL.3 and EV.4 are guidelines.'], null, ids)).toEqual([]);
     expect(alsoNames(['C1.2 is the context.'], null, ids)).toEqual([{ identifier: 'C1.2', id: 'id-c12' }]);
+  });
+
+  it('names both ends of a range', () => {
+    expect(alsoNames(['Goals G1-G3 lack context.'], null, ids)).toEqual([
+      { identifier: 'G1', id: 'id-g1' },
+      { identifier: 'G3', id: 'id-g3' },
+    ]);
   });
 
   it('finds them in Japanese text, beside kana', () => {
