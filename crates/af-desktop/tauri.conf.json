@@ -11,6 +11,7 @@
     "windows": [
       {
         "label": "main",
+        "create": false,
         "title": "Assurance Forge",
         "width": 1400,
         "height": 900,

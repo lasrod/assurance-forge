@@ -72,7 +72,11 @@ test('the catalogue’s credit and licence are at the foot', async ({ page }) =>
   const credit = page.getByTestId('guidelines-credit');
   await expect(credit).toContainText('Safety Case Core Guidelines 0.11.0');
   await expect(credit).toContainText('Jesper Brännström');
-  await expect(credit.getByRole('link', { name: 'Licensed under CC BY 4.0.' })).toHaveAttribute('href', 'https://creativecommons.org/licenses/by/4.0/');
+  // DATUM's External link, to a new tab with no handle on the page (#1081).
+  const licence = credit.getByRole('link', { name: 'Licensed under CC BY 4.0. (opens in a new tab)' });
+  await expect(licence).toHaveAttribute('href', 'https://creativecommons.org/licenses/by/4.0/');
+  await expect(licence).toHaveAttribute('target', '_blank');
+  await expect(licence).toHaveAttribute('rel', /^(?=.*\bnoopener\b)(?=.*\bnoreferrer\b)/);
 });
 
 test('the View menu shows and hides the tab', async ({ page }) => {

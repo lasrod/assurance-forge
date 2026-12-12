@@ -46,6 +46,14 @@ each heading, have more for most of them.
   arrow keys, Home and End move through the list and open nothing; before,
   the down arrow opened a file and Enter did nothing (#1066).
 
+### Security
+
+- **The desktop window stays on the application.** A link or a script in
+  the page can no longer take the window to another page or open a new
+  window; such a request is refused and logged. The Guidelines tab's
+  licence link opens in your browser through the application, which opens
+  only the product's own addresses that way (#1081).
+
 ## [0.4.0-alpha.1] - 2026-12-11
 
 0.4.0-alpha.1 is the first release of Assurance Forge rebuilt in Rust, which

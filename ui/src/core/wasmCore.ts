@@ -380,6 +380,7 @@ export async function createWasmCore(fonts: FontBytes, language: string, port?: 
     },
     closeGuard: null,
     openAddress: null,
+    openProductAddress: null,
     agents,
     dispose: () => {
       web?.dispose();

@@ -40,6 +40,28 @@ pub fn checked(core: &Core, address: &str) -> Result<String, &'static str> {
     Ok(href)
 }
 
+/// The product's own addresses, which the interface links to apart from a
+/// case (#1081, CS12): the SCCG catalogue's licence, the one there is now.
+/// A fixed list, built into the application with the catalogue: the page
+/// cannot add to it.
+pub fn product() -> Vec<String> {
+    af_sccg::built_in()
+        .map(|catalogue| vec![catalogue.document.license.url.clone()])
+        .unwrap_or_default()
+}
+
+/// `address` if the shell may open it as one of the product's own: an
+/// `http` or `https` address, as the parser writes it, on [`product`]'s
+/// list. Otherwise [`REFUSED`]: not an address the case holds, which only
+/// [`checked`] opens.
+pub fn checked_product(address: &str) -> Result<String, &'static str> {
+    let href = af_weblink::href(address).ok_or(REFUSED)?;
+    if href != address || !product().contains(&href) {
+        return Err(REFUSED);
+    }
+    Ok(href)
+}
+
 /// Hands `href`, checked, to the system's opener, on a thread of its own,
 /// as `open_agent_file` does: the browser may take a while to come up, and
 /// an answer not given in three seconds is taken as opened. A build for

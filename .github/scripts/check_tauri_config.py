@@ -154,6 +154,11 @@ def check_config(config: dict, problems: list[str]) -> None:
         url = window.get("url")
         if url is not None and (not isinstance(url, str) or ":" in url or url.startswith("//")):
             problems.append(f"window {window.get('label')} loads {url}; a window loads only the application's own page")
+        if window.get("create", True) is not False:
+            problems.append(
+                f"window {window.get('label')} is made by Tauri from the configuration; set create to false: "
+                "the shell makes it with the guard that keeps its webview on the application's own page (#1081)"
+            )
     labels = {window.get("label", "main") for window in windows}
     if labels - WINDOWS:
         problems.append(f"windows {sorted(map(str, labels - WINDOWS))} are not the main window: give each its capability first")
