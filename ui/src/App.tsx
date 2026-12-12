@@ -229,8 +229,8 @@ const ACP_NODE = 'acpNode';
 /** Ask an agent to review… (DL16). */
 const ASK_REVIEW = 'askReview';
 const ASK_CHALLENGE = 'askChallenge';
-/** The kinds of node a challenge request is offered on: those whose profile has SU.1 (CR6). */
-const CHALLENGED_KINDS: ReadonlySet<string> = new Set(['goal', 'strategy', 'solution', 'assumption']);
+/** The kinds of node a challenge request is offered on: those whose profile has SU.1 (CR6), the core's addition to an assumption's, justification's and context's among them (#1024). */
+const CHALLENGED_KINDS: ReadonlySet<string> = new Set(['goal', 'strategy', 'solution', 'assumption', 'justification', 'context']);
 /** Use pattern… on a Goal, or on the empty canvas (W80). */
 const USE_PATTERN = 'use-pattern';
 const INSTANTIATE = 'instantiate';
@@ -4940,8 +4940,8 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
               <MenuItem id={ASK_REVIEW}>{t('askReview')}</MenuItem>
             )}
             {/* Ask an agent to challenge…, where Ask an agent to review… is (CR3), on a
-                node whose profile has SU.1: a claim, strategy, evidence or assumption
-                of this case (CR6). */}
+                node whose profile has SU.1: a claim, strategy, evidence, assumption,
+                justification or context of this case (CR6, #1024). */}
             {addMenu?.parent && !moving && (!addMenu.reviewOnly || addMenu.askable) && agentsReach && !proposalOpen && menuNode && CHALLENGED_KINDS.has(menuNode.kind) && !menuNode.away && (
               <MenuItem id={ASK_CHALLENGE}>{t('askChallenge')}</MenuItem>
             )}

@@ -182,15 +182,16 @@ test('a challenge request: asked as a review is, its strip counting what was cha
   await expect(strip(page).getByTestId('review-request-open')).toHaveCount(0);
 });
 
-test('a challenge is offered only on a node whose profile has SU.1: not on a Context', async ({ page }) => {
+test('a challenge is offered on a node whose profile has SU.1: a Context too (#1024)', async ({ page }) => {
   await opened(page, 'en', 'light', 'sacm_example_core_argument.sacm.xmi');
+  // SCCG's context profile has no SU.1; the core adds it, so a Context is challenged.
   await clickNode(page, 'ctx_1', 'left');
   await expect.poll(async () => (await hook(page)).selected).toBe('ctx_1');
   await expect(page.getByTestId('element-review-ask')).toBeVisible();
-  await expect(page.getByTestId('element-challenge-ask')).toHaveCount(0);
+  await expect(page.getByTestId('element-challenge-ask')).toBeVisible();
   await rightClickNode(page, 'ctx_1');
   await expect(page.getByRole('menu').getByRole('menuitem', { name: 'Ask an agent to review…' })).toBeVisible();
-  await expect(page.getByRole('menu').getByRole('menuitem', { name: 'Ask an agent to challenge…' })).toHaveCount(0);
+  await expect(page.getByRole('menu').getByRole('menuitem', { name: 'Ask an agent to challenge…' })).toBeVisible();
   await page.keyboard.press('Escape');
   // A claim is.
   await clickNode(page, 'cl_top', 'left');

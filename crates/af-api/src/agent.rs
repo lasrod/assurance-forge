@@ -292,6 +292,83 @@ fn described<'v>(view: &'v af_gsn::view::View, id: &str) -> Option<(&'v af_gsn::
         })
 }
 
+/// The proposals waiting under each node (#1026): those neither accepted
+/// nor rejected whose commands name a node, and the lines down from a node
+/// by which another is under it, its support and its context.
+struct Waiting<'a> {
+    /// The open proposals naming each node, by node.
+    named: HashMap<&'a str, BTreeSet<&'a str>>,
+    /// The nodes each node's support and context lines reach.
+    below: HashMap<&'a str, Vec<&'a str>>,
+}
+
+impl<'a> Waiting<'a> {
+    fn new(open: Option<&'a crate::Open>) -> Self {
+        let mut named: HashMap<&str, BTreeSet<&str>> = HashMap::new();
+        let mut below: HashMap<&str, Vec<&str>> = HashMap::new();
+        let Some(open) = open else {
+            return Self { named, below };
+        };
+        for proposal in open.review.proposals() {
+            if proposal.status != af_review::ProposalStatus::Open || proposal.is_pattern() {
+                continue;
+            }
+            for step in &proposal.steps {
+                for id in step.command.ids() {
+                    if let Some(node) = open.view.nodes.iter().find(|node| node.id == id) {
+                        named
+                            .entry(node.id.as_str())
+                            .or_default()
+                            .insert(proposal.id.as_str());
+                    }
+                }
+            }
+        }
+        if !named.is_empty() {
+            for edge in &open.view.edges {
+                if matches!(
+                    edge.kind,
+                    af_gsn::view::EdgeKind::SupportedBy | af_gsn::view::EdgeKind::InContextOf
+                ) && !edge.to_relationship
+                {
+                    below
+                        .entry(edge.from.as_str())
+                        .or_default()
+                        .push(edge.to.as_str());
+                }
+            }
+        }
+        Self { named, below }
+    }
+
+    /// The proposals waiting on `node` or a node under it, in id order.
+    fn under(&self, node: &str) -> Vec<String> {
+        if self.named.is_empty() {
+            return Vec::new();
+        }
+        let mut found: BTreeSet<&str> = BTreeSet::new();
+        let mut seen: HashSet<&str> = HashSet::new();
+        let mut stack: Vec<&str> = vec![node];
+        while let Some(at) = stack.pop() {
+            if !seen.insert(at) {
+                continue;
+            }
+            if let Some(proposals) = self.named.get(at) {
+                found.extend(proposals);
+            }
+            stack.extend(self.below.get(at).into_iter().flatten());
+        }
+        let mut ids: Vec<String> = found.into_iter().map(str::to_owned).collect();
+        // P2 before P10.
+        ids.sort_by_key(|id| {
+            id.strip_prefix('P')
+                .and_then(|number| number.parse::<u32>().ok())
+                .unwrap_or(u32::MAX)
+        });
+        ids
+    }
+}
+
 fn refused(code: &str, arguments: Vec<String>) -> Refusal {
     Refusal::new(code, arguments)
 }
@@ -2151,6 +2228,7 @@ impl Core {
                 balls.entry(edge.to.as_str()).or_insert(ball);
             }
         }
+        let waiting = Waiting::new(self.open.as_ref());
         let mut chosen: Vec<TreeRow> = Vec::new();
         for (index, row) in rows.iter().enumerate().skip(start) {
             if index > start && asked.from.is_some() && row.level <= base + 1 {
@@ -2191,6 +2269,7 @@ impl Core {
                 contract_module: contracts
                     .get(row.id.as_str())
                     .and_then(|contract| contract_names.get(contract).cloned()),
+                proposals_waiting: waiting.under(&row.id),
             });
         }
         let (rows, next) = page(
@@ -2873,6 +2952,13 @@ fn agent_guidelines(asked: &af_agent::GuidelinesRequest) -> Result<Guidelines, R
             .iter()
             .find(|each| each.id == *profile)
             .ok_or_else(|| refused(af_review::NO_PROFILE, vec![profile.clone()]))?;
+        // As the packet gives it: SU.1 added where a challenge reaches a
+        // role its profile leaves it out of (#1024).
+        let found = af_review::CHALLENGED_TOO
+            .iter()
+            .filter_map(|role| af_review::review_profile(catalogue, *role))
+            .find(|each| each.id == found.id)
+            .unwrap_or(std::borrow::Cow::Borrowed(found));
         let ids = match &asked.pass {
             None => found.guideline_ids.clone(),
             Some(pass) => found

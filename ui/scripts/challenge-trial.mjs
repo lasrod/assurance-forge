@@ -1107,7 +1107,10 @@ async function stageWhile() {
       let fresh = [];
       for (;;) {
         const rows = await readTree(reader).catch(() => []);
-        fresh = rows.filter((row) => !row.reference && /goal|strategy|solution/i.test(row.node.kind ?? '') && (row.text || row.statement) && !challenged.has(row.node.id));
+        // A node with a proposal waiting under it is left for a later round,
+        // once what supports it is settled (#1026); assumptions,
+        // justifications and contexts are challenged too (#1024).
+        fresh = rows.filter((row) => !row.reference && /goal|strategy|solution|assumption|justification|context/i.test(row.node.kind ?? '') && (row.text || row.statement) && !challenged.has(row.node.id) && !(row.proposals_waiting?.length > 0));
         if (fresh.length >= (ended ? 1 : 3) || (ended && fresh.length === 0)) break;
         await wait(10_000);
       }

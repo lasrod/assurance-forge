@@ -20,8 +20,11 @@
 //! ([`Refutation`]); the refutation is a judgement kept in the review, so it
 //! stays refuted when they are gone, and nothing about them is derived.
 
+use std::borrow::Cow;
+
 use af_gsn::view::View;
-use af_sccg::{profile_of, role};
+use af_sccg::catalogue::{Pass, Profile};
+use af_sccg::{Catalogue, Role, profile_of, role};
 use serde::{Deserialize, Serialize};
 
 use crate::proposal::PROPOSING;
@@ -59,6 +62,79 @@ pub const OUTCOME_NOT_OF_FINDING: &str = "AF-REVIEW-050";
 /// A challenge recorded again while the counter goal it names is in the
 /// case (CR7): the finding's id and the counter goal's are the arguments.
 pub const RECORDED_ALREADY: &str = "AF-REVIEW-051";
+
+/// The roles a challenge reaches beyond the profiles SCCG gives SU.1: an
+/// Assumption, a Justification and a Context (#1024, decided by the user on
+/// 12 December 2026). GSN v3 lets a challenge target each (§1:6.3.5, Table
+/// 1:6-2; W29), and SU.1's own statement names "assumption, or stated
+/// scope"; SCCG 0.11.0's profiles for them leave it out, so the
+/// application adds it ([`review_profile`]). A counter goal's is left as
+/// SCCG publishes it.
+pub const CHALLENGED_TOO: [Role; 3] = [Role::Assumption, Role::Justification, Role::Context];
+
+/// The id of the pass [`review_profile`] adds for SU.1 to a profile that
+/// has passes and none with SU.1. SCCG 0.11.0 gives the profiles of
+/// [`CHALLENGED_TOO`] no passes, so none is added today.
+pub const CHALLENGE_PASS: &str = "challenge";
+
+/// The review profile of `role` as the application reviews against it: the
+/// catalogue's ([`profile_of`]), with SU.1 added for a role of
+/// [`CHALLENGED_TOO`] whose profile lacks it (#1024), as every packet gets
+/// the change history its profile lacks (#1040). SU.1 goes into the
+/// profile's guidelines before the first the catalogue lists after it; in
+/// a profile without passes it is then in its one pass, and in one with
+/// passes, none of them with it, it is a pass of its own,
+/// [`CHALLENGE_PASS`], named and asked by SU.1's own title and statement,
+/// so nothing in it is the application's sentence (PK1). Once SCCG gives
+/// such a profile SU.1, the profile is the catalogue's, and it is never
+/// there twice.
+pub fn review_profile(catalogue: &Catalogue, role: Role) -> Option<Cow<'_, Profile>> {
+    let profile = profile_of(catalogue, role)?;
+    let has = |ids: &[String]| ids.iter().any(|id| id == CHALLENGE_GUIDELINE);
+    let guideline = catalogue.guideline(CHALLENGE_GUIDELINE);
+    let (true, false, Some(guideline)) = (
+        CHALLENGED_TOO.contains(&role),
+        has(&profile.guideline_ids),
+        guideline,
+    ) else {
+        return Some(Cow::Borrowed(profile));
+    };
+    let order = |id: &str| catalogue.guidelines.iter().position(|each| each.id == id);
+    let mut added = profile.clone();
+    let at = added
+        .guideline_ids
+        .iter()
+        .position(|id| order(id) > order(CHALLENGE_GUIDELINE))
+        .unwrap_or(added.guideline_ids.len());
+    added
+        .guideline_ids
+        .insert(at, CHALLENGE_GUIDELINE.to_owned());
+    if !added.review_passes.is_empty()
+        && !added
+            .review_passes
+            .iter()
+            .any(|pass| has(&pass.guideline_ids))
+    {
+        added.review_passes.push(Pass {
+            id: CHALLENGE_PASS.to_owned(),
+            display_name: guideline.title.clone(),
+            question: guideline.statement.clone(),
+            guideline_ids: vec![CHALLENGE_GUIDELINE.to_owned()],
+        });
+    }
+    Some(Cow::Owned(added))
+}
+
+/// Whether the profile of `role`, as [`review_profile`] gives it, has SU.1:
+/// whether a node of that role is challenged (CR5, CR6).
+pub fn challenged(catalogue: &Catalogue, role: Role) -> bool {
+    review_profile(catalogue, role).is_some_and(|profile| {
+        profile
+            .guideline_ids
+            .iter()
+            .any(|id| id == CHALLENGE_GUIDELINE)
+    })
+}
 
 /// The kind of doubt a challenge is (CR4): the three kinds of defeater of
 /// eliminative argumentation, by where the answer is to be looked for.
@@ -294,7 +370,7 @@ impl Review {
         let filed_against = FiledAgainst::read(case, at_node)
             .ok_or_else(|| Refusal::new(NO_PROFILE, vec![node.to_owned()]))?;
         let profile = role(case.view, at_node)
-            .and_then(|found| profile_of(case.catalogue, found))
+            .and_then(|found| review_profile(case.catalogue, found))
             .ok_or_else(|| Refusal::new(NO_PROFILE, vec![node.to_owned()]))?;
         if !profile
             .guideline_ids
@@ -372,15 +448,8 @@ impl Review {
         if statement(case.document, &node.id) != then.statement {
             changes.push(Change::Statement);
         }
-        let challenged = role(case.view, node)
-            .and_then(|found| profile_of(case.catalogue, found))
-            .is_some_and(|profile| {
-                profile
-                    .guideline_ids
-                    .iter()
-                    .any(|id| id == CHALLENGE_GUIDELINE)
-            });
-        if !changes.contains(&Change::Role) && !challenged {
+        let has_su1 = role(case.view, node).is_some_and(|found| challenged(case.catalogue, found));
+        if !changes.contains(&Change::Role) && !has_su1 {
             changes.push(Change::Profile {
                 id: CHALLENGE_GUIDELINE.to_owned(),
             });
