@@ -12,6 +12,9 @@ struct Corpus {
 struct Case {
     text: String,
     candidates: Vec<String>,
+    // Read by the tests of `href`, built with the `check` feature, which
+    // af-desktop turns on (the workspace's tests on Windows).
+    #[cfg_attr(not(feature = "check"), allow(dead_code))]
     hrefs: Vec<String>,
 }
 

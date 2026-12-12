@@ -230,7 +230,7 @@ test.describe('the evidence register', () => {
     await opened(page);
     await register(page);
     await row(page, 'Sn1').evaluate((element) => element.scrollIntoView({ block: 'center' }));
-    const link = row(page, 'Sn1').getByRole('link', { name: new RegExp(HIL) });
+    const link = row(page, 'Sn1').getByRole('link', { name: `${HIL} (opens in a new tab)` });
     // The cell is one line, cut: a click on the part of the address shown.
     expect(await opensTab(page, () => link.click({ position: { x: 12, y: 6 } }))).toEqual({ url: HIL, opener: false });
     await expect.poll(async () => (await hook(page)).selected).toBe('Sn1');
