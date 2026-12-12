@@ -62,6 +62,20 @@ each heading, have more for most of them.
   licence link opens in your browser through the application, which opens
   only the product's own addresses that way (#1081).
 
+- **A source file's path with a space in a folder name is precise
+  evidence.** EV.4's pre-check took a location such as
+  `C:\My Cases\tests\core.rs` for a list, and asked for a section; a list
+  of files, or a path followed by prose, is still not one file (#1073).
+
+- **Underlines on the canvas are crisp.** The underlines of web addresses,
+  terms, other packages' names and module identifiers sit on whole device
+  pixels; on a screen at 100% they spread over two rows and read grey
+  (#1082).
+
+- **A web address with `|`, `{`, `}` or `^` in its path opens in the
+  desktop application on Windows.** The desktop refused it, as its browser
+  engine writes those characters escaped (#1086).
+
 ## [0.4.0-alpha.1] - 2026-12-11
 
 0.4.0-alpha.1 is the first release of Assurance Forge rebuilt in Rust, which
