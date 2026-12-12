@@ -3172,6 +3172,20 @@ fn record_challenge(
 }
 
 #[tauri::command]
+fn record_refutation(
+    id: String,
+    by: Option<String>,
+    note: Option<String>,
+    at: f64,
+    revision: u32,
+    state: Shared<'_>,
+) -> Result<af_api::contract::RecordResult, String> {
+    Ok(lock(&state)?
+        .core
+        .record_refutation(&id, by.as_deref(), note.as_deref(), at, revision))
+}
+
+#[tauri::command]
 fn withdraw_review_request(
     id: String,
     at: f64,
@@ -3910,6 +3924,7 @@ pub fn run(args: Args) -> i32 {
             file_challenge,
             resolve_challenge,
             record_challenge,
+            record_refutation,
             withdraw_review_request,
             dismiss_review_request,
             start_proposal,

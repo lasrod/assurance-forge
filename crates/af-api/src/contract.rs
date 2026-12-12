@@ -3458,11 +3458,18 @@ pub enum RecordResult {
     /// its problem as its statement, one change Undo takes back: the case
     /// is at `revision`, and the review, where the finding is recorded, at
     /// `reviewRevision`.
+    ///
+    /// A refuted challenge recorded in the case (CR8) gives `counteredBy`
+    /// too: the counter goal stating why it does not hold, which challenges
+    /// the line of `counterGoal`, marked defeated, in the same change.
     #[serde(rename_all = "camelCase")]
     Recorded {
         revision: u32,
         review_revision: u32,
         counter_goal: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(feature = "typescript", ts(optional))]
+        countered_by: Option<String>,
         created: Vec<String>,
         changed: Vec<String>,
         deleted: Vec<String>,
@@ -3974,11 +3981,18 @@ pub enum FindingStatus {
         #[serde(skip_serializing_if = "Option::is_none")]
         #[cfg_attr(feature = "typescript", ts(optional))]
         outcome: Option<ChallengeOutcome>,
-        /// The SACM id of the counter goal a challenge recorded is (CR7);
-        /// absent for any other.
+        /// The SACM id of the counter goal a challenge recorded is (CR7),
+        /// or a refuted challenge recorded in the case (CR8); absent for
+        /// any other.
         #[serde(skip_serializing_if = "Option::is_none")]
         #[cfg_attr(feature = "typescript", ts(optional))]
         counter_goal: Option<String>,
+        /// The SACM id of the counter goal that counters a refuted
+        /// challenge recorded in the case (CR8), challenging the line of
+        /// `counterGoal`, which is marked defeated; absent for any other.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(feature = "typescript", ts(optional))]
+        countered_by: Option<String>,
     },
 }
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Review, ReviewFinding, ReviewProposal } from './core/Core';
-import { diagramFor, filedKey, findingTag, madeKey, noLongerAppliesKey, proposalChecking, proposalDescribed, proposalOffers, proposalTag, stillAppliesKey } from './ReviewPanel';
+import { diagramFor, endLabel, filedKey, refutationParts, findingTag, madeKey, noLongerAppliesKey, proposalChecking, proposalDescribed, proposalOffers, proposalTag, stillAppliesKey } from './ReviewPanel';
 import { noLongerAppliesShown, queue, stillAppliesOffered, stillAppliesShown } from './reviewQueue';
 
 const finding = (id: string, node: string, guideline: string, extra: Partial<ReviewFinding> = {}): ReviewFinding => ({
@@ -172,6 +172,44 @@ describe('a challenge ended (CR7)', () => {
     expect(findingTag(challenge({ status: recorded, recordedGone: true }), t as never)).toBe('challengeOpenAgainTag');
     // A finding resolved before the round: resolved, as before.
     expect(findingTag(finding('F2', 'G3', 'CL.1', { status: { status: 'resolved', at: 1, by: null, note: null } }), t as never)).toBe('reviewResolvedTag');
+  });
+});
+
+describe('a refutation also recorded in the case (CR8)', () => {
+  const t = (key: string) => key;
+
+  it('says so on the button that ends it, and only for a refutation', () => {
+    expect(endLabel('refuted', false)).toBe('challengeResolveRefuted');
+    expect(endLabel('refuted', true)).toBe('challengeResolveRefutedRecorded');
+    // Kept while another ending is chosen, and then not said.
+    expect(endLabel('fixed', true)).toBe('challengeResolveFixed');
+    expect(endLabel('recorded', true)).toBe('challengeResolveRecorded');
+  });
+
+  it('puts its two counter goals where the language puts them, and says when they are gone', () => {
+    const ids = { counterGoal: 'claim_1', counteredBy: 'claim_2' };
+    const names: Record<string, string> = { claim_1: 'Goal CG1', claim_2: 'Goal CG2' };
+    const named = (id: string) => names[id] ?? null;
+    expect(refutationParts('In the case: {counterGoal} countered by {counteredBy}', ids, named)).toEqual([
+      'In the case: ',
+      { slot: 'counterGoal', id: 'claim_1', name: 'Goal CG1' },
+      ' countered by ',
+      { slot: 'counteredBy', id: 'claim_2', name: 'Goal CG2' },
+    ]);
+    expect(refutationParts('ケース内：{counterGoal}（{counteredBy} が反論）', ids, named)).toEqual([
+      'ケース内：',
+      { slot: 'counterGoal', id: 'claim_1', name: 'Goal CG1' },
+      '（',
+      { slot: 'counteredBy', id: 'claim_2', name: 'Goal CG2' },
+      ' が反論）',
+    ]);
+    // Either gone: not shown by an internal id.
+    expect(refutationParts('{counterGoal} {counteredBy}', ids, (id) => (id === 'claim_1' ? 'Goal CG1' : null))).toBeNull();
+  });
+
+  it('is tagged refuted, never open again, whatever became of its counter goals', () => {
+    const refuted = { status: 'resolved', at: 1, by: null, note: 'Tested.', outcome: 'refuted', counterGoal: 'CG1', counteredBy: 'CG2' } as const;
+    expect(findingTag(finding('F1', 'G3', 'SU.1', { doubt: 'rebutting', status: refuted }), t as never)).toBe('challengeRefutedTag');
   });
 });
 

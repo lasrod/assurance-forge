@@ -480,6 +480,14 @@ export interface Core {
    * case of `revision`; the finding names it.
    */
   recordChallenge(id: string, by: string | null, note: string | null, at: number, revision: number): Promise<RecordResult>;
+  /**
+   * Refutes the challenge `id` with `note`, its reason, and records it in
+   * the case (CR8): its counter goal, a second counter goal stating the
+   * note that challenges the first one's line, and that line marked
+   * defeated, as one undo step, from the case of `revision`; the finding is
+   * refuted, naming both.
+   */
+  recordRefutation(id: string, by: string | null, note: string | null, at: number, revision: number): Promise<RecordResult>;
   /** Withdraws the active review request `id` (DL16). */
   withdrawReviewRequest(id: string, at: number): Promise<ReviewResult>;
   /** Dismisses the active review request `id`, every node checked (DL16). */

@@ -16,7 +16,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useAsksFocus } from './asksFocus';
 import { useBarFocus } from './barFocus';
 import type { ChallengeEnding, ChallengeOutcome, Doubt, FindingChange, Review, ReviewFinding, ReviewMark, ReviewProposal } from './core/Core';
-import { Button, ChevronDown, ChevronLeft, ChoiceGroup, Field, HelpTip, ListBox, Menu, MenuItem, MenuSection, ReferenceLink, SegmentedControl } from './design';
+import { Button, Checkbox, ChevronDown, ChevronLeft, ChoiceGroup, Field, HelpTip, ListBox, Menu, MenuItem, MenuSection, ReferenceLink, SegmentedControl } from './design';
 import { findingOpen, isChallenge } from './challenges';
 import { DOUBT_LABELS } from './FindingDialog';
 import { firstLine } from './ElementProperties';
@@ -95,8 +95,12 @@ export interface ReviewActions {
   resolve: (id: string, note: string) => Promise<string | null>;
   /** Resolves a challenge as fixed or refuted, a refutation with its reason (CR7). */
   resolveChallenge: (id: string, ending: ChallengeEnding, note: string) => Promise<string | null>;
-  /** Records a challenge in the case: a counter goal on its node, one undo step (CR7). */
-  recordChallenge: (id: string, note: string) => Promise<string | null>;
+  /**
+   * Records a challenge in the case: a counter goal on its node, one undo step (CR7).
+   * With `refuted`, it is refuted with `note` and recorded so (CR8): a second counter goal
+   * stating the note challenges the first one's line, which is marked defeated.
+   */
+  recordChallenge: (id: string, note: string, refuted?: boolean) => Promise<string | null>;
   reopen: (id: string) => Promise<string | null>;
   confirm: (id: string) => Promise<string | null>;
   remove: (id: string) => Promise<string | null>;
@@ -398,6 +402,8 @@ export function ReviewPanel({
   const [note, setNote] = useState('');
   // How the challenge chosen ends, while that is asked (CR7).
   const [ending, setEnding] = useState<ChallengeOutcome>('fixed');
+  // Whether a refutation is also recorded in the case (CR8): off each time it is asked, kept while the ending changes.
+  const [alsoRecord, setAlsoRecord] = useState(false);
   const asking = asked.key === chosen ? asked.asking : null;
   const refusal = asked.key === chosen ? asked.refusal : null;
   // What opened what is asked, for focus to go back to when it is cancelled (#1043).
@@ -410,7 +416,10 @@ export function ReviewPanel({
     }
     setAsked({ key: chosen, asking: what, refusal: null });
     if (what === 'resolve' || what === 'challenge') setNote('');
-    if (what === 'challenge') setEnding('fixed');
+    if (what === 'challenge') {
+      setEnding('fixed');
+      setAlsoRecord(false);
+    }
     // A proposal's why is changed from what it says now (AU8).
     if (what === 'why') setNote(proposals.find((each) => itemKey('proposal', each.id) === chosen)?.why ?? '');
   };
@@ -797,11 +806,19 @@ export function ReviewPanel({
       }}
       ending={ending}
       onEnding={setEnding}
+      alsoRecord={alsoRecord}
+      onAlsoRecord={setAlsoRecord}
       challengedNode={finding ? elementName(finding.node, language) : ''}
       onEnd={() => {
         if (!finding) return;
         focusAfter.done();
-        run(() => (ending === 'recorded' ? actions.recordChallenge(finding.id, note) : actions.resolveChallenge(finding.id, ending, note)));
+        run(() =>
+          ending === 'recorded'
+            ? actions.recordChallenge(finding.id, note)
+            : ending === 'refuted' && alsoRecord
+              ? actions.recordChallenge(finding.id, note, true)
+              : actions.resolveChallenge(finding.id, ending, note),
+        );
       }}
       onWhy={() => {
         if (!proposal) return;
@@ -1021,7 +1038,8 @@ export function ReviewPanel({
  * What the bar's actions ask of the item chosen, at the top of its detail:
  * the note a finding is resolved with, with who it is recorded as (RT10);
  * for a challenge, how it ended too, each ending's meaning behind its (?)
- * (CR7); or whether to remove it; and why what was done was refused.
+ * (CR7), and for a refutation whether it is also recorded in the case (CR8);
+ * or whether to remove it; and why what was done was refused.
  */
 export function ItemAsks({
   asking,
@@ -1037,6 +1055,8 @@ export function ItemAsks({
   onResolve,
   ending,
   onEnding,
+  alsoRecord,
+  onAlsoRecord,
   challengedNode,
   onEnd,
   onWhy,
@@ -1057,6 +1077,9 @@ export function ItemAsks({
   /** How the challenge chosen ends (CR7). */
   ending: ChallengeOutcome;
   onEnding: (ending: ChallengeOutcome) => void;
+  /** A refutation is also recorded in the case (CR8): asked only while Refuted is chosen. */
+  alsoRecord: boolean;
+  onAlsoRecord: (also: boolean) => void;
   /** The challenge's node, as the interface names it: where recording puts the counter goal. */
   challengedNode: string;
   /** Ends the challenge as `ending` says. */
@@ -1122,12 +1145,24 @@ export function ItemAsks({
           />
           <Field
             ref={noteField}
+            className="af-challenge-note"
             label={t(ending === 'refuted' ? 'challengeRefutedNote' : 'reviewResolveNote')}
             value={note}
             autoComplete="off"
             onChange={(event) => onNote(event.target.value)}
             data-testid="review-resolve-note"
           />
+          {/* A refutation worth showing in the argument is recorded too (CR8), chosen each time: the note becomes the second counter goal's statement, so it comes after it. */}
+          {ending === 'refuted' && (
+            <Checkbox
+              className="af-challenge-also-record"
+              label={t('challengeAlsoRecord')}
+              toggletip={<HelpTip label={t('challengeAlsoRecordAbout')} text={t('challengeAlsoRecordTip', { node: challengedNode })} data-testid="review-challenge-also-record-tip" />}
+              checked={alsoRecord}
+              data-testid="review-challenge-also-record"
+              onChange={(event) => onAlsoRecord(event.target.checked)}
+            />
+          )}
           <Button onClick={onCancel}>{t('cancel')}</Button>
           {/* A refutation without a reason is a doubt set aside (CR7): it waits for one, saying so when tried. */}
           <Button
@@ -1137,7 +1172,7 @@ export function ItemAsks({
             reason={ending === 'refuted' && note.trim() === '' ? t('challengeRefutedNoteNeeded') : undefined}
             data-testid="review-challenge-end"
           >
-            {t(ending === 'fixed' ? 'challengeResolveFixed' : ending === 'refuted' ? 'challengeResolveRefuted' : 'challengeResolveRecorded')}
+            {t(endLabel(ending, alsoRecord))}
           </Button>
           <RecordedAs name={reviewer} t={t} onChange={onName} />
         </form>
@@ -1201,8 +1236,12 @@ function FindingDetail({
   const statement = gone ? null : words.statement(finding.node.id);
   const answering = (review?.proposals ?? []).filter((each) => each.answers === finding.id);
   const tag = findingTag(finding, t);
-  const recorded = finding.status.status === 'resolved' ? finding.status.counterGoal : undefined;
+  const resolved = finding.status.status === 'resolved' ? finding.status : null;
+  const recorded = resolved?.outcome === 'recorded' ? resolved.counterGoal : undefined;
   const counterGoal = recorded ? (words.nodeName?.(recorded) ?? recorded) : '';
+  // A refutation also recorded in the case (CR8): its counter goals, each a link, while the case draws both.
+  const refutation = resolved?.outcome === 'refuted' && resolved.counterGoal && resolved.counteredBy ? { counterGoal: resolved.counterGoal, counteredBy: resolved.counteredBy } : null;
+  const refutationShown = refutation ? refutationParts(t('challengeRefutationInCase'), refutation, words.nodeName ?? (() => null)) : null;
   return (
     <article className="af-finding" data-testid="review-finding" data-doubt={finding.doubt}>
       {/* Where focus goes when what is asked of it is done (#1043). */}
@@ -1358,6 +1397,21 @@ function FindingDetail({
           )}
         </p>
       )}
+      {refutation && (
+        <p data-testid="review-finding-refutation" data-gone={refutationShown === null || undefined}>
+          {refutationShown === null
+            ? t('challengeRefutationGone')
+            : refutationShown.map((part, index) =>
+                typeof part === 'string' ? (
+                  part
+                ) : (
+                  <ReferenceLink key={index} mono onClick={() => onShow(part.id)} data-testid={`review-finding-refutation-${part.slot === 'counterGoal' ? 'counter-goal' : 'countered-by'}`}>
+                    {part.name}
+                  </ReferenceLink>
+                ),
+              )}
+        </p>
+      )}
       {answering.length > 0 && (
         <p data-testid="review-finding-proposals">
           {t('proposalAnsweredBy')}:{' '}
@@ -1373,6 +1427,44 @@ function FindingDetail({
       )}
     </article>
   );
+}
+
+/** A slot of {@link refutationParts}: a counter goal, by its id and the name the interface gives it. */
+export interface RefutationSlot {
+  slot: 'counterGoal' | 'counteredBy';
+  id: string;
+  name: string;
+}
+
+/**
+ * The words of a refutation recorded in the case (CR8), `template` with its
+ * two slots, `{counterGoal}` and `{counteredBy}`, as text and the counter
+ * goals in the order the language puts them; null when the case no longer
+ * draws both (`nameOf` answers null), which is then said instead.
+ */
+export function refutationParts(template: string, ids: { counterGoal: string; counteredBy: string }, nameOf: (id: string) => string | null): (string | RefutationSlot)[] | null {
+  const names = { counterGoal: nameOf(ids.counterGoal), counteredBy: nameOf(ids.counteredBy) };
+  if (names.counterGoal === null || names.counteredBy === null) return null;
+  return template
+    .split(/(\{counterGoal\}|\{counteredBy\})/)
+    .filter((part) => part !== '')
+    .map((part) => {
+      if (part === '{counterGoal}') return { slot: 'counterGoal', id: ids.counterGoal, name: names.counterGoal! };
+      if (part === '{counteredBy}') return { slot: 'counteredBy', id: ids.counteredBy, name: names.counteredBy! };
+      return part;
+    });
+}
+
+/** The label of the button that ends a challenge: as it ends, a refutation also recorded saying so (CR8). */
+export function endLabel(ending: ChallengeOutcome, alsoRecord: boolean): MessageKey {
+  switch (ending) {
+    case 'fixed':
+      return 'challengeResolveFixed';
+    case 'refuted':
+      return alsoRecord ? 'challengeResolveRefutedRecorded' : 'challengeResolveRefuted';
+    case 'recorded':
+      return 'challengeResolveRecorded';
+  }
 }
 
 /** How a resolved finding ended, in words: a challenge by its ending (CR7), with who resolved it when named. */

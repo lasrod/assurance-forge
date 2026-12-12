@@ -376,15 +376,21 @@ pub(crate) fn finding(
                 note: note.clone(),
                 outcome: outcome.as_ref().map(|outcome| match outcome {
                     af_review::Outcome::Fixed => crate::contract::ChallengeOutcome::Fixed,
-                    af_review::Outcome::Refuted => crate::contract::ChallengeOutcome::Refuted,
+                    af_review::Outcome::Refuted { .. } => {
+                        crate::contract::ChallengeOutcome::Refuted
+                    }
                     af_review::Outcome::Recorded { .. } => {
                         crate::contract::ChallengeOutcome::Recorded
                     }
                 }),
-                counter_goal: match outcome {
-                    Some(af_review::Outcome::Recorded { counter_goal }) => {
-                        Some(counter_goal.clone())
-                    }
+                counter_goal: outcome
+                    .as_ref()
+                    .and_then(af_review::Outcome::counter_goal)
+                    .map(str::to_owned),
+                countered_by: match outcome {
+                    Some(af_review::Outcome::Refuted {
+                        recorded: Some(refutation),
+                    }) => Some(refutation.countered_by.clone()),
                     _ => None,
                 },
             },

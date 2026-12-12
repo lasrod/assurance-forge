@@ -29,7 +29,9 @@ const FORMAT: &str = "assurance-forge-recovery";
 /// `challenged` with nothing found; the challenge round, CR3 to CR7), version
 /// 14 a finding its reviewer amended or withdrew (its `amended`, the status
 /// `withdrawn`; #997), version 15 a finding an agent said no longer applies,
-/// with its `noLongerApplies` (#832); a copy
+/// with its `noLongerApplies` (#832), version 16 a refuted challenge also
+/// recorded in the case, with the counter goals its outcome names (CR8); a
+/// copy
 /// is written as the earliest version that holds it, so a build before what
 /// it holds reads it, and one that would lose it sets it aside.
 const VERSION: u32 = 1;
@@ -47,6 +49,7 @@ const VERSION_LINKED: u32 = 12;
 const VERSION_CHALLENGES: u32 = 13;
 const VERSION_AMENDED: u32 = 14;
 const VERSION_NO_LONGER: u32 = 15;
+const VERSION_REFUTED: u32 = 16;
 
 /// A recovery copy, as it is kept.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -62,7 +65,7 @@ pub(crate) struct Envelope {
     pub(crate) written_at: f64,
     /// The document, by the checked write (S1).
     pub(crate) xmi: String,
-    /// The review, in a version 2 to 15 copy.
+    /// The review, in a version 2 to 16 copy.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) review: Option<af_review::Review>,
     /// The linked files read beside the case when the copy was made, with
@@ -83,6 +86,7 @@ impl Envelope {
         Self {
             format: FORMAT.to_owned(),
             version: match &review {
+                Some(review) if review.holds_refutations_recorded() => VERSION_REFUTED,
                 Some(review) if review.holds_no_longer_applies() => VERSION_NO_LONGER,
                 Some(review) if review.holds_amendments() => VERSION_AMENDED,
                 Some(review) if review.holds_challenges() => VERSION_CHALLENGES,
@@ -157,6 +161,10 @@ impl Envelope {
         let linked =
             !envelope.linked.is_empty() || envelope.review.as_ref().is_some_and(linked_with);
         let known = match (envelope.version, &envelope.review) {
+            // Version 16 holds a refuted challenge recorded in the case, and
+            // whatever an earlier one holds; none before it holds one (CR8).
+            (VERSION_REFUTED, Some(review)) => review.holds_refutations_recorded(),
+            (_, Some(review)) if review.holds_refutations_recorded() => false,
             // Version 15 holds a finding an agent said no longer applies,
             // and whatever an earlier one holds; none before it holds one
             // (#832).

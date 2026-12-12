@@ -2137,6 +2137,12 @@
     flex-basis: 100%;
   }
 
+  /* A refutation also recorded in the case (CR8): on its own row, after the note it takes as a statement; the note across the row, as it may become a goal statement. */
+  .af-challenge-resolve > .af-challenge-also-record,
+  .af-challenge-resolve > .af-challenge-note {
+    flex-basis: 100%;
+  }
+
   /* The Challenges filter with Show done: each group's heading and count, then its list. */
   .af-review-group + .af-review-group {
     margin-block-start: var(--datum-space-8);

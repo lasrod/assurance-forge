@@ -4,7 +4,7 @@
 
 use af_gsn::ElementKind;
 use af_gsn::commands::{AddError, Challenged};
-use af_gsn::view::{NodeKind, view};
+use af_gsn::view::{EdgeKind, NodeKind, view};
 use af_session::{Command, Session};
 use sacm::xmi::{self, Mode, ReadOptions};
 
@@ -100,6 +100,96 @@ fn cr7_what_cannot_be_challenged_changes_nothing() {
     let before = session.document().clone();
     let shown = view(session.document(), "en");
     let refused = session.challenge_stated(&shown, Challenged::Node("G9"), "Doubt.", "en");
+    assert!(matches!(refused, Err(AddError::Refused(_))), "{refused:?}");
+    assert_eq!(session.document(), &before);
+    assert!(session.records().is_empty());
+}
+
+#[test]
+fn cr8_a_refuted_challenge_recorded_is_one_undo_step() {
+    for at in ["G1", "S1"] {
+        let mut session = session();
+        let before = session.document().clone();
+        let shown = view(session.document(), "en");
+        let (made, record) = session
+            .challenge_refuted(
+                &shown,
+                Challenged::Node(at),
+                "The brake may fade.",
+                "Fade is tested at 300 C.",
+                "en",
+            )
+            .unwrap_or_else(|error| panic!("{at}: {error}"));
+        // Recorded as W31's command on the node, as CR7's recording is.
+        assert_eq!(
+            record.command,
+            Command::Challenge {
+                at: at.to_owned(),
+                line: None,
+                kind: ElementKind::Goal,
+            }
+        );
+        let now = view(session.document(), "en");
+        let node = |id: &str| {
+            now.nodes
+                .iter()
+                .find(|node| node.id == id)
+                .unwrap_or_else(|| panic!("{at}: no {id}"))
+        };
+        assert_eq!(node(&made.counter_goal).identifier, "CG1");
+        assert_eq!(node(&made.counter_goal).kind, NodeKind::Goal);
+        assert_eq!(node(&made.countered_by).identifier, "CG2");
+        assert_eq!(node(&made.countered_by).kind, NodeKind::Goal);
+        assert_eq!(
+            statement(&session, &made.counter_goal).as_deref(),
+            Some("The brake may fade.")
+        );
+        assert_eq!(
+            statement(&session, &made.countered_by).as_deref(),
+            Some("Fade is tested at 300 C.")
+        );
+        // CG1 challenges what was challenged, on a line marked defeated;
+        // CG2 challenges that line (GSN v3 §1:6.3.13), and is not defeated.
+        let challenge_of = |id: &str| {
+            now.edges
+                .iter()
+                .find(|edge| edge.from == id && edge.kind == EdgeKind::Challenge)
+                .unwrap_or_else(|| panic!("{at}: {id} challenges nothing"))
+        };
+        let first = challenge_of(&made.counter_goal);
+        assert_eq!(first.relationship, made.relationship);
+        assert!(first.defeated, "{at}");
+        let second = challenge_of(&made.countered_by);
+        assert!(!second.defeated, "{at}");
+        let target = session
+            .document()
+            .get(&second.relationship)
+            .and_then(|relationship| relationship.target())
+            .map(|target| target.as_str().to_owned());
+        assert_eq!(target.as_deref(), Some(made.relationship.as_str()));
+        // One record, one undo step takes all of it back.
+        assert!(record.created.contains(&made.counter_goal));
+        assert!(record.created.contains(&made.countered_by));
+        assert!(record.created.contains(&made.relationship));
+        assert_eq!(session.records().len(), 1);
+        assert!(session.undo().is_some());
+        assert_eq!(session.document(), &before);
+        assert!(session.redo().is_some());
+        assert!(
+            view(session.document(), "en")
+                .edges
+                .iter()
+                .any(|edge| edge.relationship == made.relationship && edge.defeated)
+        );
+    }
+}
+
+#[test]
+fn cr8_what_cannot_be_challenged_changes_nothing() {
+    let mut session = session();
+    let before = session.document().clone();
+    let shown = view(session.document(), "en");
+    let refused = session.challenge_refuted(&shown, Challenged::Node("G9"), "Doubt.", "No.", "en");
     assert!(matches!(refused, Err(AddError::Refused(_))), "{refused:?}");
     assert_eq!(session.document(), &before);
     assert!(session.records().is_empty());

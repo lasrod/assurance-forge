@@ -671,8 +671,8 @@ fn rr3_each_refusal_fires_and_the_report_reads_without_it() {
         NOT_A_REPORT
     );
     assert_eq!(
-        refusal(&changed(|value| value["version"] = 13.into())),
-        (VERSION_UNKNOWN, vec!["13".to_owned()])
+        refusal(&changed(|value| value["version"] = 14.into())),
+        (VERSION_UNKNOWN, vec!["14".to_owned()])
     );
     // An unknown field, at the top, in a finding and in a command.
     assert_eq!(
@@ -1734,4 +1734,121 @@ fn an_earlier_version_holding_a_finding_said_no_longer_to_apply_is_refused() {
         refusal(&serde_json::to_vec(&blank).unwrap_or_default()),
         (MALFORMED, vec!["F1 noLongerApplies".to_owned()])
     );
+}
+
+/// [`no_longer`], with F5 a challenge on G1 refuted and recorded in the
+/// case as CG1, countered by CG2 (CR8).
+fn refuted_recorded() -> (Review, Session) {
+    let (mut review, case) = no_longer();
+    let shown = view(case.document(), "en");
+    let done = (|| {
+        with_case(case.document(), |at| {
+            review
+                .file(
+                    at,
+                    "G1",
+                    Content {
+                        guidelines: vec!["SU.1".to_owned()],
+                        problem: "It may not hold.".to_owned(),
+                        repair: Some("Show it.".to_owned()),
+                        doubt: Some(Doubt::Rebutting),
+                    },
+                    None,
+                    26.0,
+                )
+                .map(|_| ())
+        })?;
+        review
+            .refuted_recorded(
+                &shown,
+                "F5",
+                af_review::Refutation {
+                    counter_goal: "CG1".to_owned(),
+                    countered_by: "CG2".to_owned(),
+                },
+                Some("Bo"),
+                Some("Tested."),
+                27.0,
+            )
+            .map(|_| ())
+    })();
+    done.unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    (review, case)
+}
+
+#[test]
+fn cr8_a_review_with_a_refuted_challenge_recorded_is_version_13_and_reads_back() {
+    let (review, case) = refuted_recorded();
+    let bytes = written(&review, case.document());
+    fixture("report-v13.json", &bytes);
+    let value: Value = serde_json::from_slice(&bytes).unwrap_or_else(|error| panic!("{error}"));
+    assert_eq!(value["version"], 13);
+    let status = &value["findings"][4]["status"];
+    assert_eq!(status["outcome"], "refuted");
+    assert_eq!(status["counterGoal"], "CG1");
+    assert_eq!(status["counteredBy"], "CG2");
+    assert_eq!(status["note"], "Tested.");
+    let back = read_back(&bytes, case.document());
+    assert_eq!(back.findings(), review.findings());
+    assert!(back.holds_refutations_recorded());
+    // The fixture is read back by this build too.
+    let held = std::fs::read(format!(
+        "{}/tests/fixtures/report-v13.json",
+        env!("CARGO_MANIFEST_DIR")
+    ))
+    .unwrap_or_else(|error| panic!("{error}"));
+    assert_eq!(
+        read_back(&held, case.document()).findings(),
+        review.findings()
+    );
+    // A review with none is written as before: version 12.
+    let (plain, case) = no_longer();
+    let value: Value = serde_json::from_slice(&written(&plain, case.document()))
+        .unwrap_or_else(|error| panic!("{error}"));
+    assert_eq!(value["version"], 12);
+}
+
+#[test]
+fn cr8_an_earlier_version_or_a_half_named_refutation_is_refused() {
+    let (review, case) = refuted_recorded();
+    let thirteen: Value = serde_json::from_slice(&written(&review, case.document()))
+        .unwrap_or_else(|error| panic!("{error}"));
+    let mut as_twelve = thirteen.clone();
+    as_twelve["version"] = 12.into();
+    assert_eq!(
+        refusal(&serde_json::to_vec(&as_twelve).unwrap_or_default()),
+        (FIELD_UNKNOWN, vec!["counteredBy".to_owned(), String::new()])
+    );
+    // Without its counter goals, a refutation is as version 12 has it.
+    if let Some(status) = as_twelve["findings"][4]["status"].as_object_mut() {
+        status.remove("counterGoal");
+        status.remove("counteredBy");
+    }
+    let kept = with_case(case.document(), |at| {
+        report::read(&serde_json::to_vec(&as_twelve).unwrap_or_default(), at)
+    });
+    assert!(kept.is_ok(), "{kept:?}");
+    // Both or neither; never on another outcome; never blank.
+    for change in [
+        |value: &mut Value| {
+            value["findings"][4]["status"]
+                .as_object_mut()
+                .map(|status| status.remove("counterGoal"));
+        },
+        |value: &mut Value| {
+            value["findings"][4]["status"]
+                .as_object_mut()
+                .map(|status| status.remove("counteredBy"));
+        },
+        |value: &mut Value| value["findings"][4]["status"]["outcome"] = "recorded".into(),
+        |value: &mut Value| value["findings"][4]["status"]["outcome"] = "fixed".into(),
+        |value: &mut Value| value["findings"][4]["status"]["counteredBy"] = " ".into(),
+    ] {
+        let mut value = thirteen.clone();
+        change(&mut value);
+        assert_eq!(
+            refusal(&serde_json::to_vec(&value).unwrap_or_default()),
+            (MALFORMED, vec!["F5 outcome".to_owned()])
+        );
+    }
 }

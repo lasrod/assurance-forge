@@ -78,6 +78,7 @@ const FORWARDED: Record<Forwarded, true> = {
   fileChallenge: true,
   resolveChallenge: true,
   recordChallenge: true,
+  recordRefutation: true,
   withdrawReviewRequest: true,
   dismissReviewRequest: true,
   startProposal: true,

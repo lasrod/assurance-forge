@@ -28,6 +28,11 @@ each heading, have more for most of them.
   click still selects. The desktop opens only an address the open case
   holds; paths and other schemes stay text (#1038).
 
+- **A refuted challenge can be recorded in the case too.** Refuting a
+  challenge in the Review tab offers Also record in the case: its counter
+  goal, a second counter goal stating why it does not hold, and the
+  challenge's line marked defeated, in one step Undo takes back (#775).
+
 ### Changed
 
 - **An agent's questions say "For this session".** The questions that let

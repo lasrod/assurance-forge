@@ -12,6 +12,13 @@
 //! again. The counter goal itself is made by the session, with W31's
 //! command (`af-session`, `af-api`); here the finding is checked before and
 //! told after.
+//!
+//! A refuted challenge may also be recorded in the case (CR8): its counter
+//! goal, and a second counter goal stating why it does not hold, which
+//! challenges the first one's challenge line, marked defeated (GSN v3
+//! §1:6.3.13, §1:6.3.14; DF6). The finding stays refuted and names both
+//! ([`Refutation`]); the refutation is a judgement kept in the review, so it
+//! stays refuted when they are gone, and nothing about them is derived.
 
 use af_gsn::view::View;
 use af_sccg::{profile_of, role};
@@ -73,11 +80,57 @@ pub enum Doubt {
 pub enum Outcome {
     /// The case was changed to answer it.
     Fixed,
-    /// It does not hold; the resolution's note says why.
-    Refuted,
+    /// It does not hold; the resolution's note says why. Also recorded in
+    /// the case (CR8), it names the counter goals that show it there.
+    Refuted {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        recorded: Option<Refutation>,
+    },
     /// It holds and stays, as the counter goal `counter_goal`, by its SACM
     /// id, in the case.
     Recorded { counter_goal: String },
+}
+
+/// A refuted challenge recorded in the case (CR8), by the SACM ids of what
+/// it made.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Refutation {
+    /// The counter goal stating the doubt, on the finding's node, as CR7
+    /// records one; its challenge line is marked defeated.
+    pub counter_goal: String,
+    /// The counter goal stating why the doubt does not hold, the
+    /// resolution's note: it challenges the first one's challenge line.
+    pub countered_by: String,
+}
+
+impl Outcome {
+    /// Refuted, and not recorded in the case.
+    pub const REFUTED: Outcome = Outcome::Refuted { recorded: None };
+
+    /// The counter goal it names in the case, recorded (CR7) or refuted and
+    /// recorded (CR8).
+    pub fn counter_goal(&self) -> Option<&str> {
+        match self {
+            Outcome::Recorded { counter_goal } => Some(counter_goal),
+            Outcome::Refuted {
+                recorded: Some(refutation),
+            } => Some(&refutation.counter_goal),
+            _ => None,
+        }
+    }
+
+    /// Every counter goal it names in the case: the one recorded (CR7), or
+    /// both of a refutation recorded (CR8).
+    pub fn counter_goals(&self) -> impl Iterator<Item = &str> {
+        let countered_by = match self {
+            Outcome::Refuted {
+                recorded: Some(refutation),
+            } => Some(refutation.countered_by.as_str()),
+            _ => None,
+        };
+        self.counter_goal().into_iter().chain(countered_by)
+    }
 }
 
 /// How a person ends a challenge without changing the case here: fixed or
@@ -99,6 +152,26 @@ impl Finding {
                 ..
             } => !view.nodes.iter().any(|node| node.id == *counter_goal),
             _ => false,
+        }
+    }
+
+    /// The counter goal an agent is told it names in `view`, the case as it
+    /// is: a recorded one's, there or not (CR7: gone, it is open again,
+    /// [`Finding::recorded_gone`]); a refutation recorded's only while both
+    /// of its counter goals are nodes of `view` (CR8: gone, it stays
+    /// refuted, recorded no longer all there, as the Review tab says).
+    pub fn counter_goal_in(&self, view: &View) -> Option<&str> {
+        let Status::Resolved {
+            outcome: Some(outcome),
+            ..
+        } = &self.status
+        else {
+            return None;
+        };
+        let there = |id: &str| view.nodes.iter().any(|node| node.id == id);
+        match outcome {
+            Outcome::Refuted { recorded: Some(_) } if !outcome.counter_goals().all(there) => None,
+            _ => outcome.counter_goal(),
         }
     }
 
@@ -337,8 +410,52 @@ impl Review {
                 if text(note).is_none() {
                     return Err(Refusal::new(REFUTED_WITHOUT_NOTE, vec![id.to_owned()]));
                 }
-                Outcome::Refuted
+                Outcome::REFUTED
             }
+        };
+        Ok(self.resolve_at(index, by, note, Some(outcome), at))
+    }
+
+    /// Whether the challenge `id` may be refuted with `note` and recorded in
+    /// the case (CR8), before its counter goals are made: as
+    /// [`Review::recordable`] says, and a refutation's note is required.
+    ///
+    /// # Errors
+    ///
+    /// As [`Review::recordable`], and `AF-REVIEW-046` for no note.
+    pub fn refutable(
+        &self,
+        view: &View,
+        id: &str,
+        note: Option<&str>,
+    ) -> Result<&Finding, Refusal> {
+        let finding = self.recordable(view, id)?;
+        if text(note).is_none() {
+            return Err(Refusal::new(REFUTED_WITHOUT_NOTE, vec![id.to_owned()]));
+        }
+        Ok(finding)
+    }
+
+    /// The challenge `id` refuted, by `by`, with `note`, and recorded in the
+    /// case as `refutation`, which the session has just made (CR8).
+    ///
+    /// # Errors
+    ///
+    /// As [`Review::refutable`] says, of `view`, the case before the
+    /// counter goals were made.
+    pub fn refuted_recorded(
+        &mut self,
+        view: &View,
+        id: &str,
+        refutation: Refutation,
+        by: Option<&str>,
+        note: Option<&str>,
+        at: f64,
+    ) -> Result<&Finding, Refusal> {
+        self.refutable(view, id, note)?;
+        let index = self.challenge_index(id)?;
+        let outcome = Outcome::Refuted {
+            recorded: Some(refutation),
         };
         Ok(self.resolve_at(index, by, note, Some(outcome), at))
     }
@@ -350,20 +467,23 @@ impl Review {
     ///
     /// `AF-REVIEW-018` while a proposal is open, whose case is not the one
     /// shown; `AF-REVIEW-009` for no such finding; `AF-REVIEW-050` for one
-    /// with no kind of doubt; `AF-REVIEW-051` for one recorded whose counter
-    /// goal is a node of `view`, the case as it is.
+    /// with no kind of doubt; `AF-REVIEW-051` for one recorded, or refuted
+    /// and recorded (CR8), while a counter goal it names is a node of
+    /// `view`, the case as it is, naming the first that is.
     pub fn recordable(&self, view: &View, id: &str) -> Result<&Finding, Refusal> {
         self.not_proposing(PROPOSING)?;
         let finding = &self.findings[self.challenge_index(id)?];
         if let Status::Resolved {
-            outcome: Some(Outcome::Recorded { counter_goal }),
+            outcome: Some(outcome),
             ..
         } = &finding.status
-            && !finding.recorded_gone(view)
+            && let Some(counter_goal) = outcome
+                .counter_goals()
+                .find(|counter_goal| view.nodes.iter().any(|node| node.id == *counter_goal))
         {
             return Err(Refusal::new(
                 RECORDED_ALREADY,
-                vec![id.to_owned(), counter_goal.clone()],
+                vec![id.to_owned(), counter_goal.to_owned()],
             ));
         }
         Ok(finding)

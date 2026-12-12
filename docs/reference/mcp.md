@@ -1130,7 +1130,7 @@ A kind of doubt (CR4 of the challenge round): what a challenge says may fail, af
 A finding as an agent reads it.
 
 - `client` (string, may be absent): The MCP client that filed it, if an agent did (MF8).
-- `counter_goal` (string, may be absent): For a challenge recorded in the case, the counter goal's SACM id.
+- `counter_goal` (string, may be absent): For a challenge recorded in the case, the counter goal's SACM id. A `refuted` one recorded in the case (CR8) names it too, while it and the counter goal stating the note, which challenges its line, marked defeated, are both in the case.
 - `counter_goal_gone` (boolean, may be absent): A challenge recorded whose counter goal is no longer in the case: it is open again.
 - `doubt` (string, may be absent): For a challenge, its kind of doubt (CR4): `rebutting`, `undercutting` or `undermining`.
 - `guidelines` (array of string, always): *No description in the code.*
@@ -1426,7 +1426,7 @@ A node of a review request: its SACM id, identifier and kind, and the SCCG profi
 A finding resolved (FI3): by whom and how, if they said.
 
 - `by` (string, may be absent): *No description in the code.*
-- `counter_goal` (string, may be absent): For a challenge recorded in the case, the counter goal's SACM id.
+- `counter_goal` (string, may be absent): For a challenge recorded in the case, the counter goal's SACM id. A `refuted` one recorded in the case (CR8) names it too, while it and the counter goal stating the note, which challenges its line, marked defeated, are both in the case.
 - `id` (string, always): *No description in the code.*
 - `node` (string, always): The node it is on, by its SACM id.
 - `note` (string, may be absent): *No description in the code.*

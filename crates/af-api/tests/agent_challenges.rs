@@ -488,6 +488,88 @@ fn an_amended_challenge_keeps_its_kind_of_doubt() {
     );
 }
 
+/// A refuted challenge recorded in the case (CR8) names its counter goal to
+/// an agent, in `review` and in a packet, only while its counter goals are
+/// in the case: undone, it stays refuted, naming nothing that is not there,
+/// and is not open again.
+#[test]
+fn cr8_an_agent_is_told_a_refutations_counter_goal_only_while_it_is_there() {
+    let mut core = opened();
+    ask_challenge(&mut core, &["G3"]);
+    let id = challenge(&mut core, "G3", Some(Doubt::Rebutting))
+        .unwrap_or_else(|refused| panic!("{refused:?}"));
+    let revision = core.revision();
+    let RecordResult::Recorded { counter_goal, .. } =
+        core.record_refutation(&id, Some("Bo"), Some("Ice is tested."), AT + 1.0, revision)
+    else {
+        panic!("recorded");
+    };
+    let told = |core: &mut Core| {
+        let finding = review(core)
+            .findings
+            .into_iter()
+            .find(|finding| finding.id == id)
+            .unwrap_or_else(|| panic!("{id}"));
+        let packet = match asked_as(
+            core,
+            context_as("s2", AT + 2.0),
+            Request::ReviewPacket(PacketRequest {
+                node: "G3".to_owned(),
+                intent: None,
+                pass: None,
+                passes_only: None,
+            }),
+        ) {
+            Ok(Answer::Packet(packet)) => packet.packet,
+            other => panic!("{other:?}"),
+        };
+        let prior = packet["data_packages"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|package| package["id"] == "CHANGE_HISTORY")
+            .flat_map(|package| package["data"]["prior_findings"].as_array().cloned())
+            .flatten()
+            .find(|finding| finding["finding_id"] == id.as_str())
+            .unwrap_or_else(|| panic!("{id} not prior: {packet}"));
+        (
+            finding.status,
+            finding.outcome,
+            finding.counter_goal,
+            finding.counter_goal_gone,
+            prior["outcome"].as_str().map(str::to_owned),
+            prior["counter_goal"].as_str().map(str::to_owned),
+            prior.get("counter_goal_gone").cloned(),
+        )
+    };
+    let refuted = Some("refuted".to_owned());
+    assert_eq!(
+        told(&mut core),
+        (
+            "resolved".to_owned(),
+            refuted.clone(),
+            Some(counter_goal.clone()),
+            false,
+            refuted.clone(),
+            Some(counter_goal.clone()),
+            None
+        )
+    );
+    assert!(matches!(core.undo(), EditResult::Applied { .. }));
+    assert_eq!(
+        told(&mut core),
+        (
+            "resolved".to_owned(),
+            refuted.clone(),
+            None,
+            false,
+            refuted,
+            None,
+            None
+        )
+    );
+}
+
 /// A challenge in another session's packet, as SCCG's `prior_findings`
 /// (V29): with its kind of doubt and how it ended. Recorded, it is not
 /// cited; once its counter goal is gone it is open again there (G1's

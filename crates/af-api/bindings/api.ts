@@ -2488,10 +2488,17 @@ export type FindingStatus = { "status": "open" } | { "status": "withdrawn", at: 
  */
 outcome?: ChallengeOutcome, 
 /**
- * The SACM id of the counter goal a challenge recorded is (CR7);
- * absent for any other.
+ * The SACM id of the counter goal a challenge recorded is (CR7),
+ * or a refuted challenge recorded in the case (CR8); absent for
+ * any other.
  */
-counterGoal?: string, };
+counterGoal?: string, 
+/**
+ * The SACM id of the counter goal that counters a refuted
+ * challenge recorded in the case (CR8), challenging the line of
+ * `counterGoal`, which is marked defeated; absent for any other.
+ */
+counteredBy?: string, };
 
 export type StillApplies = { 
 /**
@@ -2992,7 +2999,7 @@ export type ChallengeOutcome = "fixed" | "refuted" | "recorded";
 
 export type ChallengeEnding = "fixed" | "refuted";
 
-export type RecordResult = { "result": "recorded", revision: number, reviewRevision: number, counterGoal: string, created: Array<string>, changed: Array<string>, deleted: Array<string>, } | { "result": "refused", code: string, arguments: Array<string>, };
+export type RecordResult = { "result": "recorded", revision: number, reviewRevision: number, counterGoal: string, counteredBy?: string, created: Array<string>, changed: Array<string>, deleted: Array<string>, } | { "result": "refused", code: string, arguments: Array<string>, };
 
 export type ReviewRequestKept = { id: string, scope: ReviewScope, nodes: Array<string>, by: string | null, at: number, status: ReviewRequestStatus, 
 /**

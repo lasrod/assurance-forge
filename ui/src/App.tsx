@@ -662,7 +662,7 @@ function message(state: DocumentState, t: T, language: Language): { text: string
     case 'challengeAsked':
       return { text: t('challengeAskedStatus', { id: state.id }) };
     case 'challengeRecorded':
-      return { text: t('challengeRecordedStatus', { id: state.finding, identifier: state.identifier }) };
+      return { text: t(state.refuted ? 'challengeRefutedRecordedStatus' : 'challengeRecordedStatus', { id: state.finding, identifier: state.identifier, counteredBy: state.counteredBy ?? '' }) };
     case 'pairingCopied':
       return { text: t('agentsPairingCopied') };
     case 'setupCopied':
@@ -1323,10 +1323,11 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     // refuted in the review, recorded as a counter goal in the case, one
     // undo step, which the diagram then shows selected.
     resolveChallenge: (id, ending, note) => answered((on) => on.resolveChallenge(id, ending, named, note.trim() === '' ? null : note, Date.now())),
-    recordChallenge: async (id, note) => {
+    // Refuted and also recorded in the case (CR8): the same, refuted with its note.
+    recordChallenge: async (id, note, refuted) => {
       if (!diagram) return t('reviewRefusedUnavailable');
       const node = review?.findings.find((each) => each.id === id)?.node.id ?? null;
-      const refused = await doc.recordChallenge(id, node, named, note.trim() === '' ? null : note, diagram.revision, followEdit);
+      const refused = await doc.recordChallenge(id, node, named, note.trim() === '' ? null : note, diagram.revision, followEdit, refuted);
       if (!refused) return null;
       // AF-REVIEW-047 and 051 name a node by its id second: said by its name.
       const said = refused.code === 'AF-REVIEW-047' || refused.code === 'AF-REVIEW-051' ? refused.arguments.map((each, index) => (index === 1 ? nodeName(each) : each)) : refused.arguments;
@@ -3693,7 +3694,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
             // The element's statement, as the finding's detail gives it: not its name.
             nodeText: (id: string) => outline.find((each) => each.id === id && !each.reference)?.statement || null,
             guidelineTitle: (id: string) => catalogue?.guidelines.find((each) => each.id === id)?.title ?? null,
-            identifierOf: (id: string) => outline.find((each) => each.id === id && !each.reference)?.identifier ?? id,
+            identifierOf: (id: string) => outline.find((each) => each.id === id && !each.reference)?.identifier ?? null,
             time: (at: number) => new Date(at).toLocaleString(language, { timeZoneName: 'short' }),
             t,
           };
