@@ -623,7 +623,7 @@ fn the_writing_guidance_reaches_each_workflow_that_writes() {
 
 #[test]
 fn pair_describes_the_code_as_the_page_shows_it() {
-    // 26 symbols of Crockford's base 32 (128 bits), in groups of four and a
+    // 26 symbols of Crockford's base 32 (130 bits), in groups of four and a
     // last of two (WL5, #920); a code of 16 is refused.
     let Some(pair) = tool("pair") else {
         panic!("pair is a tool");

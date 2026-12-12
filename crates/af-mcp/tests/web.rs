@@ -597,8 +597,10 @@ fn a_wrong_code_is_refused_and_after_five_wrong_proofs_dropped() {
     );
     drop(other);
     std::thread::sleep(Duration::from_millis(300));
-    // A page holding the code's first 16 symbols, the length of before, is
-    // refused the same way: no shorter code is read as the code.
+    // A page of before, holding a code of 16 symbols (here the code's first
+    // 16), finds af-mcp's proof wrong as for any other code: the socket
+    // carries proofs keyed by a code, never the code, so its length is
+    // checked only where the agent gives it to `pair`.
     let mut before = dial(port);
     assert_eq!(
         pair(&mut before, &BEFORE.replace('-', ""), None),

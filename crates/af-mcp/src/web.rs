@@ -881,10 +881,6 @@ mod tests {
             !page_proved("K7QM4TXD9PWRH2FB3NCE6V8GJB", "aa", "bb", &made),
             "another code"
         );
-        assert!(
-            !page_proved("K7QM4TXD9PWRH2FB", "aa", "bb", &made),
-            "its first 16 symbols, the length of before"
-        );
         assert!(!page_proved(CODE, "ab", "bb", &made), "another nonce");
         assert_ne!(
             made,
