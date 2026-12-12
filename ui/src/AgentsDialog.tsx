@@ -10,11 +10,11 @@
 // desktop, Save when I accept a proposal (SG9 of the agent save plan),
 // beside it, with its (?).
 
-import { useState } from 'react';
+import { Fragment, useState, type MouseEvent } from 'react';
 import { Button, Checkbox, ChoiceGroup, Dialog, HelpTip, SegmentedControl } from './design';
 import { SETUP_CLIENTS, setupForms, type SetupClient, type WindowsShell } from './agentSetup';
 import type { AgentChallenges, AgentClient, AgentFile, AgentServer, Agents, AgentsPairing } from './core/Core';
-import { shownCode } from './core/webAgents';
+import { codeGroups, shownCode } from './core/webAgents';
 import type { MessageKey } from './i18n/messages';
 import { clientName } from './agentNames';
 
@@ -24,6 +24,19 @@ function requestText(request: AgentClient['requests'][number], time: (at: number
   return request.code
     ? t('agentsRequestRefused', { tool: request.tool, time: time(request.at), code: request.code })
     : t('agentsRequest', { tool: request.tool, time: time(request.at) });
+}
+
+/** The code's groups in two halves, four groups and the rest, kept on a line each where the dialog is narrow. */
+function halves(groups: string[]): string[][] {
+  return [groups.slice(0, 4), groups.slice(4)];
+}
+
+/**
+ * The whole code selected by a click, a double-click or a triple-click, to copy by hand: in more than one text node,
+ * Firefox's double-click selects part of it despite `user-select: all` (#920).
+ */
+function selectWhole(event: MouseEvent<HTMLElement>) {
+  getSelection()?.selectAllChildren(event.currentTarget);
 }
 
 /** What the browser's pairing has come to, said in the status line (WL11). */
@@ -160,8 +173,27 @@ export function AgentsDialog({
             {t('agentsPairing')}
             <HelpTip label={t('agentsPairingAbout')} text={t('agentsPairingTip')} data-testid="agents-pairing-tip" />
           </span>{' '}
-          <code className="af-agents-code" data-testid="agents-pairing-code">
-            {shownCode(pairing.code)}
+          <code
+            className="af-agents-code"
+            data-testid="agents-pairing-code"
+            onMouseUp={selectWhole}
+            onDoubleClick={selectWhole}
+          >
+            {/* Each group whole with its dash, in two halves of four groups and three: a narrow dialog breaks
+                the code only after a dash, and between the halves first (#920). */}
+            {halves(codeGroups(pairing.code)).map((half, h) => (
+              <Fragment key={h}>
+                {h > 0 && <wbr />}
+                <span className="af-agents-code-half">
+                  {half.map((group, at) => (
+                    <Fragment key={at}>
+                      {at > 0 && <wbr />}
+                      <span className="af-agents-code-group">{group}</span>
+                    </Fragment>
+                  ))}
+                </span>
+              </Fragment>
+            ))}
           </code>{' '}
           {/* Named for what it copies, apart from the setup's Copy (#1121). */}
           <Button data-testid="agents-pairing-copy" aria-label={t('agentsPairingCopyLabel')} onClick={() => onCopy(shownCode(pairing.code))}>

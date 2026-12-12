@@ -119,9 +119,9 @@ test('the status bar says the request is waiting, in progress, quiet, without ag
   await expect(reviewStatus(page)).toHaveAttribute('data-tone', 'warning');
   // Paired once, then dialing again: lost. Before it was ever paired, the browser
   // dials until the agent is given the code, and that is waiting.
-  await page.evaluate(() => window.__assuranceForgeAgents!.link({ listening: true, failed: null, pairing: { code: 'K7QM4TXD9PWRH2FB', state: 'connected', refused: null } }));
+  await page.evaluate(() => window.__assuranceForgeAgents!.link({ listening: true, failed: null, pairing: { code: 'K7QM4TXD9PWRH2FB3NCE6V8GJA', state: 'connected', refused: null } }));
   await expect(reviewStatus(page)).toHaveAttribute('data-state', 'quiet');
-  await page.evaluate(() => window.__assuranceForgeAgents!.link({ listening: true, failed: null, pairing: { code: 'K7QM4TXD9PWRH2FB', state: 'dialing', refused: null } }));
+  await page.evaluate(() => window.__assuranceForgeAgents!.link({ listening: true, failed: null, pairing: { code: 'K7QM4TXD9PWRH2FB3NCE6V8GJA', state: 'dialing', refused: null } }));
   await expect(reviewStatus(page)).toHaveText('Review R1: pairing lost');
   await page.evaluate(() => window.__assuranceForgeAgents!.link({ pairing: null }));
   await page.getByRole('menuitem', { name: 'View', exact: true }).click();

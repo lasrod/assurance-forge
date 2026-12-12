@@ -628,9 +628,23 @@
 
   .af-agents-code {
     font-family: var(--datum-font-family-mono);
-    font-size: 1.25em;
+    font-size: var(--datum-type-prose-size);
+    line-height: var(--datum-type-prose-line-height);
     letter-spacing: 0.08em;
+    color: var(--datum-text-primary);
+    -webkit-user-select: all;
     user-select: all;
+  }
+
+  /* The code in two halves, four groups and three, each group with its
+     dash and never broken: where the dialog is narrow, the code wraps
+     between the halves, and only after a dash (#920). */
+  .af-agents-code-half {
+    display: inline-block;
+  }
+
+  .af-agents-code-group {
+    white-space: nowrap;
   }
 
   /* The setup of each client (milestone 5, step 4): the command or the

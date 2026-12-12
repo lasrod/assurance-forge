@@ -22,21 +22,29 @@ const PAIRING_KEY = 'assurance-forge.agents.pairing.v1';
 
 /** Crockford's base 32, which leaves out I, L, O and U: what af-mcp reads a code in. */
 const ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
-/** A code's length: 16 symbols, 80 bits (WL5). */
-export const CODE_LENGTH = 16;
+/** A code's length: 26 symbols of 5 bits, 130 bits, at least the 128 ASVS L2 asks (WL5, #920). */
+export const CODE_LENGTH = 26;
 
 /** AF-MCP-021: the code af-mcp proved is not this page's. */
 export const CODE_MISMATCH = 'AF-MCP-021';
 
-/** A new pairing code: 16 symbols, each of 32, from the browser's generator. */
+/**
+ * A new pairing code: 26 symbols, each of 32, from the browser's generator. Each symbol is one random byte's low
+ * five bits; 256 is 8 times 32, so every symbol is as likely as another, and the code holds 26 times 5, 130 bits.
+ */
 export function newCode(random: (bytes: Uint8Array) => Uint8Array = (bytes) => crypto.getRandomValues(bytes)): string {
   const bytes = random(new Uint8Array(CODE_LENGTH));
   return Array.from(bytes, (byte) => ALPHABET[byte % 32]).join('');
 }
 
-/** A code as the page shows it: four groups of four. */
+/** A code as the page shows it: groups of four, the last of two, joined by dashes. */
 export function shownCode(code: string): string {
   return code.match(/.{1,4}/g)?.join('-') ?? code;
+}
+
+/** The code as shown, in its groups, each with the dash after it: the dialog keeps each whole, so a line breaks only after a dash. */
+export function codeGroups(code: string): string[] {
+  return shownCode(code).match(/[^-]+-?/g) ?? [];
 }
 
 function hex(bytes: ArrayBuffer | Uint8Array): string {

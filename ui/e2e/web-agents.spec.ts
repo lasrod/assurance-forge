@@ -159,7 +159,7 @@ test('an agent pairs with the page, reads once the user lets it, and what it fil
   await shot(page, 'off-light-en');
   expect(dialled).toEqual([]);
   await turn(dialog, true);
-  await expect(dialog.getByTestId('agents-pairing-code')).toHaveText(/^[0-9A-HJKMNP-TV-Z]{4}(-[0-9A-HJKMNP-TV-Z]{4}){3}$/);
+  await expect(dialog.getByTestId('agents-pairing-code')).toHaveText(/^[0-9A-HJKMNP-TV-Z]{4}(-[0-9A-HJKMNP-TV-Z]{4}){5}-[0-9A-HJKMNP-TV-Z]{2}$/);
   await expect(dialog.getByTestId('agents-state')).toHaveText('On: waiting for your agent to pair with this code.');
   await expect.poll(() => dialled[0]).toBe(`ws://127.0.0.1:${port}/`);
   await shot(page, 'code-light-en');
@@ -314,6 +314,66 @@ test('the library choice in Japanese', async ({ page, baseURL }) => {
   const dialog = await agentsDialog(page, 'エージェント (MCP)', '表示', 'エージェント (MCP)…');
   await expect(dialog.getByTestId('agents-client-library')).toBeVisible();
   await shot(page, 'agents-library-ja');
+});
+
+test('in a narrow dialog the code breaks only after a dash, and stays inside it (#920)', async ({ page }) => {
+  // Digits after each dash: no browser breaks there by itself (UAX #14 keeps a hyphen with a number).
+  await page.addInitScript(() => sessionStorage.setItem('assurance-forge.agents.pairing.v1', '12345678901234567890123456'));
+  await opened(page, await freePort());
+  await page.setViewportSize({ width: 320, height: 640 });
+  const dialog = await agentsDialog(page);
+  await turn(dialog, true);
+  const code = dialog.getByTestId('agents-pairing-code');
+  await expect(code).toHaveText('1234-5678-9012-3456-7890-1234-56');
+  const laid = await code.evaluate((element) => {
+    // The lines a node's text is laid on: the distinct tops of its characters.
+    const lines = (node: Node) => {
+      const tops = new Set<number>();
+      const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+      for (let text = walker.nextNode(); text; text = walker.nextNode()) {
+        for (let at = 0; at < text.textContent!.length; at++) {
+          const range = document.createRange();
+          range.setStart(text, at);
+          range.setEnd(text, at + 1);
+          tops.add(Math.round(range.getBoundingClientRect().top));
+        }
+      }
+      return tops.size;
+    };
+    const box = element.getBoundingClientRect();
+    const around = element.closest('[role="dialog"]')!.getBoundingClientRect();
+    return {
+      rows: [...element.querySelectorAll('.af-agents-code-group')].map(lines),
+      inside: box.left >= around.left && box.right <= around.right,
+      lines: lines(element),
+    };
+  });
+  expect(laid.rows).toEqual([1, 1, 1, 1, 1, 1, 1]);
+  expect(laid.inside).toBe(true);
+  expect(laid.lines).toBeGreaterThan(1);
+  // On one line where it fits; where it wraps, in two halves, four groups and three, never leaving the last group alone.
+  for (const width of [320, 360, 400, 440, 480, 520]) {
+    await page.setViewportSize({ width, height: 640 });
+    const firsts = await code.evaluate((element) => {
+      const top = (group: Element) => Math.round(group.getBoundingClientRect().top);
+      const groups = [...element.querySelectorAll('.af-agents-code-group')];
+      return groups.filter((group) => top(group) === top(groups[0])).length;
+    });
+    expect([4, 7], `at ${width}`).toContain(firsts);
+  }
+});
+
+test('one, two or three clicks on the code select it whole, to copy by hand (#920)', async ({ page }) => {
+  await page.addInitScript(() => sessionStorage.setItem('assurance-forge.agents.pairing.v1', 'K7QM4TXD9PWRH2FB3NCE6V8GJA'));
+  await opened(page, await freePort());
+  const dialog = await agentsDialog(page);
+  await turn(dialog, true);
+  const code = dialog.getByTestId('agents-pairing-code');
+  for (const clickCount of [1, 2, 3]) {
+    await page.evaluate(() => getSelection()?.removeAllRanges());
+    await code.click({ clickCount });
+    expect(await page.evaluate(() => getSelection()?.toString().trim()), `${clickCount} click(s)`).toBe('K7QM-4TXD-9PWR-H2FB-3NCE-6V8G-JA');
+  }
 });
 
 test('the page dials while on, and stops when turned off', async ({ page, baseURL }) => {

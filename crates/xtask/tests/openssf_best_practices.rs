@@ -393,7 +393,7 @@ fn silver_problems(page: &str) -> Vec<String> {
 
 /// What is wrong with `## Unmet`: it must list, as bullets beginning with
 /// the id in backticks, exactly the criteria answered Unmet, each with its
-/// issue; with none, it says so.
+/// issue; with none, it says so, and with some, it does not.
 fn unmet_problems(page: &str, answered: &[Row]) -> Vec<String> {
     let Some(text) = section(page, "Unmet") else {
         return vec!["no section `## Unmet`".to_owned()];
@@ -450,6 +450,9 @@ fn unmet_problems(page: &str, answered: &[Row]) -> Vec<String> {
     }
     if unmet.is_empty() && !text.trim_start().starts_with("None") {
         problems.push("`## Unmet` should say None".to_owned());
+    }
+    if !bullets.is_empty() && text.lines().any(|line| line.starts_with("None")) {
+        problems.push("`## Unmet` says None beside its bullets".to_owned());
     }
     problems
 }
@@ -847,14 +850,58 @@ fn a_criterion_under_another_groups_heading_is_found() {
 
 #[test]
 fn an_unmet_answer_citing_only_the_tracking_issue_is_found() {
-    let only = changed(
-        "symmetric key through 2030. #920 (V11.2.3, V11.5.1) holds the choice.",
-        "symmetric key through 2030. See #1019.",
+    // `english` answered Unmet and listed, each citing only #1019.
+    let unmet = changed(
+        "| `english` | SHOULD | Met | The documentation is in English",
+        "| `english` | SHOULD | Unmet | See #1019. The documentation is in English",
+    );
+    let only = with_unmet(&unmet, "- `english`: see #1019.\n");
+    let problems = passing_problems(&only);
+    assert!(
+        problems
+            .iter()
+            .any(|problem| problem.contains("`## Unmet`: `english` cites no issue")),
+        "{problems:?}"
     );
     assert!(
-        passing_problems(&only)
+        problems
             .iter()
-            .any(|problem| problem.contains("`## Unmet`: `crypto_keylength` cites no issue"))
+            .any(|problem| problem.contains("`english` is Unmet and cites no issue")),
+        "{problems:?}"
+    );
+}
+
+/// `page` with the text of its `## Unmet` section replaced by `text`.
+fn with_unmet(page: &str, text: &str) -> String {
+    let heading = "\n## Unmet\n";
+    let start = page.find(heading).expect("a section `## Unmet`") + heading.len();
+    let end = page[start..]
+        .find("\n## ")
+        .map_or(page.len(), |end| start + end + 1);
+    format!("{}\n{text}\n{}", &page[..start], &page[end..])
+}
+
+#[test]
+fn none_beside_an_unmet_bullet_is_found() {
+    let unmet = changed(
+        "| `english` | SHOULD | Met | The documentation is in English",
+        "| `english` | SHOULD | Unmet | See #1031. The documentation is in English",
+    );
+    let section_problems = |page: &str| -> Vec<String> {
+        passing_problems(page)
+            .into_iter()
+            .filter(|problem| problem.contains("## Unmet"))
+            .collect()
+    };
+    let listed = with_unmet(&unmet, "- `english`: #1031.\n");
+    assert_none(&section_problems(&listed));
+    let both = with_unmet(&unmet, "- `english`: #1031.\n\nNone.\n");
+    assert!(
+        section_problems(&both)
+            .iter()
+            .any(|problem| problem.contains("`## Unmet` says None beside its bullets")),
+        "{:?}",
+        section_problems(&both)
     );
 }
 
