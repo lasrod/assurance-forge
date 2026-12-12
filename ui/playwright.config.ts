@@ -10,6 +10,11 @@ const port = Number(process.env.AF_E2E_PORT) || 4174;
 // it is 4187, 4197 or 4207, none of them a port another run takes (the
 // capture server's 4175, the nightly run's 4195 and 4196).
 const headersPort = port + 13;
+// The servers listen on IPv4 loopback, and the pages are opened there: by
+// the name localhost, Vite listened on ::1 alone while Firefox tried
+// 127.0.0.1 first, and under load a page could fail to open with
+// NS_ERROR_CONNECTION_REFUSED while its server was running (#912).
+const HOST = '127.0.0.1';
 
 // A WebKit process left by the browser on Windows can hold its pipes open
 // after the browser exits, and the worker then never exits (#916). Windows
@@ -35,7 +40,7 @@ export default defineConfig({
   // A failure keeps its trace, which `pnpm verify` puts in its report. Its
   // own folder: the capture run empties another.
   outputDir: 'test-results/e2e',
-  use: { baseURL: `http://localhost:${port}`, trace: 'retain-on-failure' },
+  use: { baseURL: `http://${HOST}:${port}`, trace: 'retain-on-failure' },
   // Chromium, Firefox and WebKit (the nearest stand-in for Tauri on macOS and Linux): plan decision D1.
   projects: [
     { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
@@ -44,15 +49,15 @@ export default defineConfig({
   ],
   webServer: [
     {
-      command: `pnpm exec vite preview --outDir dist-e2e --port ${port} --strictPort`,
-      port,
+      command: `pnpm exec vite preview --outDir dist-e2e --host ${HOST} --port ${port} --strictPort`,
+      url: `http://${HOST}:${port}/`,
       reuseExistingServer: false,
     },
     // The same build with the web application's headers (deploy/web/_headers,
     // #562), as the hosting sends them: e2e/csp.spec.ts runs on it.
     {
-      command: `pnpm exec vite preview --outDir dist-e2e --port ${headersPort} --strictPort`,
-      port: headersPort,
+      command: `pnpm exec vite preview --outDir dist-e2e --host ${HOST} --port ${headersPort} --strictPort`,
+      url: `http://${HOST}:${headersPort}/`,
       reuseExistingServer: false,
       env: { ...withoutUndefined(process.env), AF_PREVIEW_HEADERS: '1' },
     },

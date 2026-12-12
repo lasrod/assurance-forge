@@ -228,6 +228,49 @@ test.describe('saying what an edit replaced (UT3)', () => {
     await expect(page.getByTestId('status-undo')).toHaveCount(0);
   });
 
+  // A key or a press the moment the popup is drawn, before the page has done
+  // anything else: what a person quick on the key does, and what a test
+  // does on a busy machine (#912). It was lost, and the popup stayed open (#1125).
+  for (const what of ['Escape', 'a press elsewhere'] as const) {
+    test(`${what} as soon as the popup is drawn closes it`, async ({ page }) => {
+      await opened(page);
+      await select(page, 'G2');
+      await page.evaluate((what) => {
+        const observer = new MutationObserver(() => {
+          if (!document.querySelector('.datum-consequence[data-open]')) return;
+          observer.disconnect();
+          if (what === 'Escape') (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+          else document.querySelector('[data-testid="element-type"]')!.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true }));
+          document.body.dataset.sentAtOpening = 'yes';
+        });
+        observer.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-open'] });
+      }, what);
+      await option(page, 'Undeveloped').check();
+      await expect.poll(() => marks(page, 'G2')).toEqual(['undeveloped']);
+      await expect(page.locator('body')).toHaveAttribute('data-sent-at-opening', 'yes');
+      await expect(consequence(page)).toBeHidden();
+      // The status line's Undo stays.
+      await expect(page.getByTestId('status-undo')).toHaveText('Undo');
+    });
+  }
+
+  test('F6 as soon as the popup is drawn reaches its Undo', async ({ page }) => {
+    await opened(page);
+    await select(page, 'G2');
+    await page.evaluate(() => {
+      const observer = new MutationObserver(() => {
+        if (!document.querySelector('.datum-consequence[data-open]')) return;
+        observer.disconnect();
+        (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent('keydown', { key: 'F6', bubbles: true, cancelable: true }));
+        document.body.dataset.sentAtOpening = 'yes';
+      });
+      observer.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-open'] });
+    });
+    await option(page, 'Undeveloped').check();
+    await expect(page.locator('body')).toHaveAttribute('data-sent-at-opening', 'yes');
+    await expect(consequence(page).getByRole('button', { name: 'Undo' })).toBeFocused();
+  });
+
   test('Undo takes back that edit only: pressed twice, or after a field left by its click', async ({ page }) => {
     await opened(page);
     await select(page, 'G2');
