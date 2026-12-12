@@ -191,6 +191,33 @@ test('reading the files the case cites is asked apart, never for always, and Esc
   expect(await answered(page, third)).toBe('notNow');
 });
 
+// #1113: the warning by the title is not the start of the question's
+// description, which is its sentences, never a control or a (?) in it.
+test('a question is described by its sentences alone, not by the warning by its title nor its checkbox (#1113)', async ({ page }) => {
+  await opened(page);
+  await ask(page, 'Claude Code', 'citedFiles');
+  const cited = page.getByRole('alertdialog');
+  await expect(cited.getByTestId('agent-ask-name-tip').getByRole('button', { name: 'Warning about the name Claude Code' })).toBeVisible();
+  await expect(cited).toHaveAccessibleDescription('It reads them only in the folders it was allowed, and sends what it reads to its own model.');
+  await page.keyboard.press('Escape');
+  await expect(cited).toHaveCount(0);
+  // The read question: its sentence and the caution, and not the library's checkbox or its (?).
+  await ask(page, 'Claude Code', 'read');
+  const read = page.getByRole('alertdialog');
+  await expect(read.getByRole('checkbox', { name: 'Include my pattern library' })).toBeVisible();
+  await expect(read).toHaveAccessibleDescription(
+    'Claude Code sends what it reads to its own model. Warning: A case from someone else may mislead an agent, and Assurance Forge cannot control what the agent does with its own tools.',
+  );
+  await page.keyboard.press('Escape');
+  await expect(read).toHaveCount(0);
+  // A client that gives no name has no warning by the title: its question is described by its sentences too.
+  await ask(page, '', 'read');
+  const unnamed = page.getByRole('alertdialog');
+  await expect(unnamed.getByTestId('agent-ask-name-tip')).toHaveCount(0);
+  await expect(unnamed.getByRole('checkbox', { name: 'Include my pattern library' })).toBeVisible();
+  await expect(unnamed).toHaveAccessibleDescription(/^\S.* cannot control what the agent does with its own tools\.$/);
+});
+
 // Found by the accessibility audit of #1025: a question waiting behind the
 // one answered opens as a dialog of its own, the focus on it and not on the
 // button pressed, so a second Enter grants nothing unread.

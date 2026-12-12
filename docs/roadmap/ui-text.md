@@ -134,7 +134,7 @@ with its label row (`FieldLabel`), which were on this list:
 
 | Component | What it is | Today |
 |---|---|---|
-| A toggletip by a `Dialog`'s title | UT2 by a dialog's title (DA1, DR1, DPk1, DAA3) | `Dialog`'s title is a heading the dialog is named by: a toggletip in it joins the name. A stand-in in `ui/src/design/Dialog.tsx` since U5 puts it first in the body and draws it on the title's line. The body is the dialog's description, so the tip's label starts it; a slot by the title, outside both, would not |
+| A toggletip by a `Dialog`'s title | UT2 by a dialog's title (DA1, DR1, DPk1, DAA3) | `Dialog`'s title is a heading the dialog is named by: a toggletip in it joins the name. A stand-in in `ui/src/design/Dialog.tsx` since U5 puts it first in the body and draws it on the title's line. DATUM describes the dialog by its whole body, so the tip's label would start it: since #1113 the stand-in points the description at the body's paragraphs alone, for every alert dialog too. A slot by the title, outside both, would need neither (lasrod/datum-ui#95) |
 | A toggletip by a `Select`'s label | UT2 by Module (DA2) | `Select` has no `toggletip`, as `Field` and `Checkbox` have. Since U5 the away dialog hides the select's label and draws one of its own with the tip, which focuses the select when pressed |
 | A toggletip in a `ListBox` row | UT2 on a problem row (U8) | A row is an option, whose children a screen reader does not read as controls, and each (?) in it would be a Tab stop. Since U8 the Problems panel puts DATUM's `Toggletip` in the row's meta and `HelpTip` takes every one but that of the list's stop row (the chosen one, else the first) out of the Tab order; a slot in the row, reached from it as a grid's cell is, would be DATUM's |
 

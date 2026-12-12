@@ -11,7 +11,7 @@
 // beside it, with its (?).
 
 import { Fragment, useState, type MouseEvent } from 'react';
-import { Button, Checkbox, ChoiceGroup, Dialog, HelpTip, SegmentedControl } from './design';
+import { Button, Checkbox, ChoiceGroup, Dialog, HelpTip, SegmentedControl, Status } from './design';
 import { SETUP_CLIENTS, setupForms, type SetupClient, type WindowsShell } from './agentSetup';
 import type { AgentChallenges, AgentClient, AgentFile, AgentServer, Agents, AgentsPairing } from './core/Core';
 import { codeGroups, shownCode } from './core/webAgents';
@@ -108,10 +108,10 @@ export function AgentsDialog({
   /** A time in the interface language. */
   time: (at: number) => string;
   onSet: (on: boolean) => void;
-  /** Copies the pairing code as it is shown. */
-  onCopy: (code: string) => void;
-  /** Copies a client's setup as it is shown, naming the client. */
-  onCopySetup: (text: string, client: string) => void;
+  /** Copies the pairing code as it is shown: whether it was copied. */
+  onCopy: (code: string) => Promise<boolean>;
+  /** Copies a client's setup as it is shown, naming the client: whether it was copied. */
+  onCopySetup: (text: string, client: string) => Promise<boolean>;
   /** Has the shell open the bundle or the plugin's folder the package carries; the desktop's only (DI11). */
   onOpenFile?: (which: AgentFile) => void;
   /** The user stops sharing their pattern library with a client, by its MCP name. */
@@ -127,6 +127,28 @@ export function AgentsDialog({
   onClose: () => void;
 }) {
   const [client, setClient] = useState<SetupClient>('claudeCode');
+  // The last Copy's result, said beside its button as well as in the status
+  // line behind the scrim (#1133): of the text it copied, so it goes when
+  // that text does (a new code), cleared when another client is chosen, so
+  // choosing back does not say it again, and keyed so the same result twice
+  // is said twice.
+  const [copied, setCopied] = useState<{ text: string; copied: boolean; key: number } | null>(null);
+  const copy = (text: string, run: Promise<boolean>) => {
+    void run.then(
+      (done) => setCopied((last) => ({ text, copied: done, key: (last?.key ?? 0) + 1 })),
+      () => setCopied((last) => ({ text, copied: false, key: (last?.key ?? 0) + 1 })),
+    );
+  };
+  /** Beside a Copy: its result, once it has one for `text`. A live region from the start, so it is said. */
+  const copiedNote = (text: string, said: string, testId: string) => (
+    <span className="af-agents-copied" role="status" data-testid={testId}>
+      {copied?.text === text && (
+        <Status key={copied.key} tone={copied.copied ? 'success' : 'error'} data-copied={copied.copied}>
+          {copied.copied ? said : t('packetCopyFailed')}
+        </Status>
+      )}
+    </span>
+  );
   const forms = setupForms(client, server);
   const clientShown = setupClientName(client, t);
   // A place that does not last gives no path to copy (DI10); the bundle is
@@ -196,9 +218,14 @@ export function AgentsDialog({
             ))}
           </code>{' '}
           {/* Named for what it copies, apart from the setup's Copy (#1121). */}
-          <Button data-testid="agents-pairing-copy" aria-label={t('agentsPairingCopyLabel')} onClick={() => onCopy(shownCode(pairing.code))}>
+          <Button
+            data-testid="agents-pairing-copy"
+            aria-label={t('agentsPairingCopyLabel')}
+            onClick={() => copy(shownCode(pairing.code), onCopy(shownCode(pairing.code)))}
+          >
             {t('agentsPairingCopy')}
           </Button>
+          {copiedNote(shownCode(pairing.code), t('agentsPairingCopied'), 'agents-pairing-copied')}
         </p>
       )}
       <p className="datum-meta" role="status" data-testid="agents-state" data-pairing={pairing?.state}>
@@ -241,7 +268,10 @@ export function AgentsDialog({
         name="agents-setup-client"
         options={SETUP_CLIENTS.map((value) => ({ value, label: setupClientName(value, t) }))}
         value={client}
-        onChange={setClient}
+        onChange={(chosen) => {
+          setClient(chosen);
+          setCopied(null);
+        }}
       />
       <div className="af-agents-setups" data-testid="agents-setup" data-client={client}>
         {forms.map((form, index) => {
@@ -262,7 +292,7 @@ export function AgentsDialog({
                   <Button
                     data-testid="agents-setup-copy"
                     aria-label={t('agentsSetupCopyLabel', { client: named })}
-                    onClick={() => onCopySetup(form.text, named)}
+                    onClick={() => copy(form.text, onCopySetup(form.text, named))}
                   >
                     {t('agentsSetupCopy')}
                   </Button>
@@ -271,6 +301,7 @@ export function AgentsDialog({
                   )}
                 </span>
               </div>
+              {copiedNote(form.text, t('agentsSetupCopied', { client: named }), 'agents-setup-copied')}
             </div>
           );
         })}
