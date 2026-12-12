@@ -919,10 +919,11 @@ None.
 
 **Answer**
 
-`save_review`: the report written.
+`save_review`: the report written, and the save state after, in this shape in every mode.
 
 - `of` ([`Of`](#of-type), always)
-- `report` (string, always): *No description in the code.*
+- `report` (string, may be absent): The report written, by its file name: on a file always, beside the case, the case's name without its SACM extension then `.review.json`; in the application the review's report, and absent when nothing was written, the review having no changes not saved.
+- `save_state` ([`SaveState`](#savestate-type), always): The save state after the save, as `status` gives it (MF24): in the application the case may still be unsaved, as `save_review` writes the review alone.
 
 **Refused with**
 

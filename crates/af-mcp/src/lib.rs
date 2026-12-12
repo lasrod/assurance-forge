@@ -460,7 +460,7 @@ impl Server {
                     .ok_or_else(|| Refusal::new(codes::NO_CASE, Vec::new()))?
                     .review_unsaved;
                 let review = if unsaved {
-                    Some(self.save_review(client, at)?.report)
+                    self.save_review(client, at)?.report
                 } else {
                     None
                 };
@@ -962,7 +962,11 @@ impl Server {
         }
         Ok(Saved {
             of: self.of(client, at)?,
-            report: name,
+            report: Some(name),
+            save_state: self
+                .core
+                .save_state()
+                .ok_or_else(|| Refusal::new(codes::NO_CASE, Vec::new()))?,
         })
     }
 

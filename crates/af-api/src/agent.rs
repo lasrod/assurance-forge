@@ -1627,6 +1627,22 @@ impl Core {
         })
     }
 
+    /// Which case an answer the shell makes is of, as [`Self::answer`]
+    /// gives it (MF13): the desktop's to `save_review` (#1129). Of the case,
+    /// not of a proposal the user has open (DL11), whose session is in the
+    /// case's place until an answer puts the case in view.
+    ///
+    /// # Errors
+    ///
+    /// `AF-MCP-001` when nothing is open.
+    pub(crate) fn agent_of(&self, context: &Context<'_>) -> Result<Of, Refusal> {
+        let mut of = self.of(context)?;
+        if let Some(proposed) = self.open.as_ref().and_then(|open| open.proposed.as_ref()) {
+            of.state = format!("{}.{}", context.answerer, proposed.case.state());
+        }
+        Ok(of)
+    }
+
     /// Refused when the user stopped the review this call is part of (RP6,
     /// RP8 of `docs/roadmap/review-progress.md`), with AF-MCP-024: `nodes`
     /// are of the request the user cancelled, whichever session asks, until
