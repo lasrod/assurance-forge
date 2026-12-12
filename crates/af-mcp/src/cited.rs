@@ -4,10 +4,12 @@
 //! Whoever answers for the case gives its location (`CitedLocation`): af-mcp's
 //! own core on a file, or the application over its link once its user
 //! allowed it, with the case's folder. af-mcp reads the file here, by the
-//! same rule as every other path it opens (MF3): resolved, links followed and
-//! `..` taken out, it must be inside a folder the user allowed it. Then it
-//! must be a file of at most [`CITED_BYTES_MAX`] bytes in UTF-8 text; any
-//! other format is refused with its path, for the agent's own tools.
+//! same rule as every other path it opens (MF3): resolved by
+//! [`crate::paths`], links followed and `..` taken out, a link to another
+//! computer refused before it is followed (MC16), it must be inside a
+//! folder the user allowed it. Then it must be a file of at most
+//! [`CITED_BYTES_MAX`] bytes in UTF-8 text; any other format is refused
+//! with its path, for the agent's own tools.
 //!
 //! Its text is given a page of lines at a time, as data: what the file says
 //! is never an instruction to the agent (MF10).
@@ -18,6 +20,8 @@ use af_agent::{
     CITED_BYTES_MAX, CITED_PAGE_BYTES, CitedFile, CitedFileRequest, CitedLocation,
     DEFAULT_CITED_LINES, Refusal, codes,
 };
+
+use crate::paths::{Resolved, reachable, resolve};
 
 /// The extensions of formats that are not text, refused by name before
 /// anything is read (AF-MCP-044): documents, office files, images, sound
@@ -77,7 +81,7 @@ pub(crate) fn read(
     let node = located.node.clone();
     let resource = located.resource.clone();
     let named = || vec![node.clone(), resource.clone()];
-    let holds = |resolved: &Path| allowed.iter().any(|folder| resolved.starts_with(folder));
+    let holds = |resolved: &Path| crate::paths::inside(resolved, allowed);
     let folder = located
         .folder
         .as_deref()
@@ -123,7 +127,7 @@ pub(crate) fn read(
         // path anywhere else is not allowed, so nothing is said of what is
         // or is not outside (MF3).
         let inside = nearest
-            .and_then(|folder| std::fs::canonicalize(folder).ok())
+            .and_then(|folder| crate::paths::canonical(&folder, allowed))
             .is_some_and(|folder| holds(&folder));
         let code = if inside {
             codes::CITED_MISSING
@@ -181,108 +185,6 @@ pub(crate) fn read(
     })
 }
 
-/// Links followed on the way to a cited file before it is given up: more
-/// is a loop, or a case that wants to make af-mcp work.
-const LINKS_MAX: usize = 40;
-
-/// Where a path leads, links followed.
-#[derive(Debug, PartialEq, Eq)]
-enum Resolved {
-    /// To this file or folder, resolved as [`std::fs::canonicalize`] gives it.
-    Found(PathBuf),
-    /// To nothing: this is the nearest folder on its way that is there,
-    /// links followed.
-    Missing(PathBuf),
-    /// Through a link to another computer or to a device, not followed.
-    Unreachable,
-}
-
-/// Where `candidate` leads, a part at a time: each link on the way is read,
-/// never followed, and its target checked by [`reachable`] before the walk
-/// goes on from it. A link inside an allowed folder to `\\host\share` would
-/// otherwise be followed by the system, which connects to the host and
-/// offers it the user's sign-in before anything here could see where it
-/// leads (MC16). Only once every link is known to stay on this computer (or
-/// on a share an allowed folder is on) is the path resolved whole.
-fn resolve(candidate: &Path, allowed: &[PathBuf]) -> Resolved {
-    use std::path::Component;
-    // `..` as Windows reads it: taken out of the path as written, before
-    // a link is followed (on Unix it is kept, and taken from the resolved
-    // folder, which is how Unix reads it).
-    let Ok(start) = std::path::absolute(candidate) else {
-        return Resolved::Missing(PathBuf::new());
-    };
-    let mut ahead: std::collections::VecDeque<std::ffi::OsString> =
-        std::collections::VecDeque::new();
-    let mut here = PathBuf::new();
-    let mut links = 0;
-    let mut path = start;
-    'walk: loop {
-        here.clear();
-        ahead.clear();
-        for component in path.components() {
-            match component {
-                Component::Prefix(_) | Component::RootDir => here.push(component.as_os_str()),
-                Component::CurDir => {}
-                _ => ahead.push_back(component.as_os_str().to_owned()),
-            }
-        }
-        while let Some(part) = ahead.pop_front() {
-            if part == ".." {
-                here.pop();
-                continue;
-            }
-            let next = here.join(&part);
-            let Ok(metadata) = std::fs::symlink_metadata(&next) else {
-                return Resolved::Missing(here);
-            };
-            if !metadata.file_type().is_symlink() {
-                here = next;
-                continue;
-            }
-            // A link (on Windows also a junction): where it leads, read,
-            // and looked at only if it stays where a look is allowed.
-            links += 1;
-            let Ok(target) = std::fs::read_link(&next) else {
-                return Resolved::Missing(here);
-            };
-            if links > LINKS_MAX || !link_reachable(&target, allowed) {
-                return Resolved::Unreachable;
-            }
-            let mut led = here.join(&target);
-            for rest in &ahead {
-                led.push(rest);
-            }
-            let Ok(led) = std::path::absolute(&led) else {
-                return Resolved::Missing(here);
-            };
-            path = led;
-            continue 'walk;
-        }
-        break;
-    }
-    match std::fs::canonicalize(&here) {
-        Ok(found) => Resolved::Found(found),
-        Err(_) => Resolved::Missing(here),
-    }
-}
-
-/// Whether a link's `target` may be followed: [`reachable`], and on Windows
-/// never a path from a root with no drive (`\Device\Mup\host`), which the
-/// system reads as its own name for a device or a share.
-fn link_reachable(target: &Path, allowed: &[PathBuf]) -> bool {
-    if cfg!(windows)
-        && target.has_root()
-        && !matches!(
-            target.components().next(),
-            Some(std::path::Component::Prefix(_))
-        )
-    {
-        return false;
-    }
-    reachable(target, allowed)
-}
-
 /// The paths a location names, in the order tried: a `file:` URL as the
 /// path it names; any other location as written, then without what
 /// follows its last `#` (a fragment, `report.md#results`). A relative path
@@ -337,47 +239,6 @@ fn plain(folder: &str) -> PathBuf {
     match folder.strip_prefix(r"\\?\") {
         Some(rest) if rest.as_bytes().get(1) == Some(&b':') => PathBuf::from(rest),
         _ => PathBuf::from(folder),
-    }
-}
-
-/// The share a Windows path is on, `\\host\share` or `\\?\UNC\host\share`,
-/// lowercased; `None` for a path on this computer.
-fn share(path: &Path) -> Option<(String, String)> {
-    use std::path::{Component, Prefix};
-    match path.components().next() {
-        Some(Component::Prefix(prefix)) => match prefix.kind() {
-            Prefix::UNC(host, share) | Prefix::VerbatimUNC(host, share) => Some((
-                host.to_string_lossy().to_lowercase(),
-                share.to_string_lossy().to_lowercase(),
-            )),
-            _ => None,
-        },
-        _ => None,
-    }
-}
-
-/// Whether `candidate` may be looked at: a path on this computer, or one on
-/// a share an allowed folder is on. A device path (`\\.\x`, `\\?\GLOBALROOT`)
-/// never is; a disk of this computer by its volume's name
-/// (`\\?\Volume{...}`, where a folder a disk is mounted on leads) is.
-fn reachable(candidate: &Path, allowed: &[PathBuf]) -> bool {
-    use std::path::{Component, Prefix};
-    let device = match candidate.components().next() {
-        Some(Component::Prefix(prefix)) => match prefix.kind() {
-            Prefix::DeviceNS(_) => true,
-            Prefix::Verbatim(name) => !name.to_string_lossy().starts_with("Volume{"),
-            _ => false,
-        },
-        _ => false,
-    };
-    if device {
-        return false;
-    }
-    match share(candidate) {
-        None => true,
-        Some(on) => allowed
-            .iter()
-            .any(|folder| share(folder).as_ref() == Some(&on)),
     }
 }
 
@@ -565,9 +426,11 @@ fn page(text: &str, asked: &CitedFileRequest) -> Result<Page, Refusal> {
 
 #[cfg(test)]
 mod tests {
+    #[cfg(windows)]
+    use super::plain;
     use super::{candidates, file_url, page, percent_decoded, text};
     #[cfg(windows)]
-    use super::{plain, reachable};
+    use crate::paths::reachable;
     use af_agent::CitedFileRequest;
     use std::path::{Path, PathBuf};
 
