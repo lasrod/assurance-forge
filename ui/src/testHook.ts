@@ -52,6 +52,8 @@ declare global {
     __assuranceForge?: TestState;
     __assuranceForgeReads?: TestReads;
     __assuranceForgeSent?: TestSent[];
+    /** The page's rule for the addresses a text holds (`addressesIn`), run over the corpus in each browser (#1086). */
+    __assuranceForgeAddresses?: (text: string) => { text: string; href: string }[];
   }
 }
 
@@ -68,4 +70,13 @@ export function reportReads(reads: TestReads) {
 /** Records a call as the lanes send it, in the browser tests' build only. */
 export function reportSent(method: string, lane: 'first' | 'second') {
   if (import.meta.env.MODE === 'e2e') (window.__assuranceForgeSent ??= []).push({ method, lane });
+}
+
+/**
+ * Hands the browser tests the page's rule for the addresses a text holds,
+ * so that e2e/address-corpus.spec.ts runs it over the corpus in each
+ * engine's own URL parser (#1086).
+ */
+export function exposeAddresses(rule: (text: string) => { text: string; href: string }[]) {
+  if (import.meta.env.MODE === 'e2e') window.__assuranceForgeAddresses = rule;
 }

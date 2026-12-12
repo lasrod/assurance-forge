@@ -8,6 +8,7 @@
 // ASCII in punycode, and is what every place shows and opens.
 
 import { externalHref } from './design';
+import { exposeAddresses } from './testHook';
 
 /** The longest address that opens, in characters (af-weblink's ADDRESS_MAX). */
 export const ADDRESS_MAX = 8192;
@@ -112,3 +113,6 @@ export function addressesIn(text: string): Address[] {
 export function hrefOf(text: string): string | null {
   return externalHref(text);
 }
+
+// The browser tests run the rule over the corpus in each engine (#1086).
+exposeAddresses(addressesIn);

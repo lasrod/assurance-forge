@@ -115,3 +115,57 @@ fn an_address_off_the_products_list_is_refused_even_when_the_case_holds_it() {
         assert_eq!(checked_product(address), Err(REFUSED), "{address:?}");
     }
 }
+
+/// A case whose one Goal's statement is `statement`.
+fn holding(statement: &str) -> Core {
+    let xml = format!(
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
+  <name content="Case"/>
+  <argumentPackage xmi:id="p"><name content="P"/>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G1"><name content="G1"/>
+      <description xmi:id="d1"><content><value lang="en" content="{statement}"/></content></description>
+    </argumentElement>
+  </argumentPackage>
+</sacm:AssuranceCasePackage>"#
+    );
+    let mut core = Core::without_fonts(Style::default(), "en");
+    assert!(matches!(
+        core.open(xml.as_bytes()),
+        af_api::contract::OpenResult::Opened { .. }
+    ));
+    core
+}
+
+#[test]
+fn an_address_the_webview_encodes_further_opens_as_the_case_holds_it() {
+    // #1086: Chromium, WebView2's engine on Windows, writes the `|` of a
+    // path as `%7C`, where the url crate keeps it: RFC 3986 allows neither
+    // `{ } | ^` nor a backtick or `" < > \` in an address, so an engine's
+    // escape of one is the same address.
+    let core = holding("See https://ex.org/a{b}|c^d.");
+    for page in [
+        "https://ex.org/a%7Bb%7D%7Cc%5Ed",
+        "https://ex.org/a%7Bb%7D|c%5Ed",
+    ] {
+        assert_eq!(checked(&core, page), Ok(page.to_owned()), "{page}");
+    }
+    // Another address is still not held, nor one whose escape is of a
+    // character RFC 3986 reserves: `%2F` is not a `/`, nor `%27` a `'`.
+    for page in [
+        "https://ex.org/a%7Bb%7D%7Cc%5Ee",
+        "https://ex.org/a%7Bb%7D%7Cc%2Fd",
+    ] {
+        assert_eq!(checked(&core, page), Err(NOT_HELD), "{page}");
+    }
+    let quoted = holding("See https://ex.org/a'b.");
+    assert_eq!(
+        checked(&quoted, "https://ex.org/a%27b"),
+        Err(NOT_HELD),
+        "a reserved character's escape"
+    );
+    assert_eq!(
+        checked(&quoted, "https://ex.org/a'b"),
+        Ok("https://ex.org/a'b".to_owned())
+    );
+}

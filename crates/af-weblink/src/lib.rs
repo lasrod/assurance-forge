@@ -180,6 +180,33 @@ pub fn href(text: &str) -> Option<String> {
     Some(url.as_str().to_owned())
 }
 
+/// The characters RFC 3986 allows nowhere in an address as written, which
+/// a parser writes as they are or percent-encodes, each engine its own way
+/// (#1086): Chromium writes the `|` of a path as `%7C`, the url crate and
+/// WebKit keep it. Its escape is the same address.
+const UNWRITTEN: [char; 10] = [' ', '"', '<', '>', '\\', '^', '`', '{', '|', '}'];
+
+/// Whether `a` and `b` are one address, written by two URL parsers: the
+/// same but where one percent-encodes a character RFC 3986 allows nowhere
+/// (`UNWRITTEN`) that the other keeps as it is. An escape of any other
+/// character is another address: `%2F` is not a `/`, nor `%27` a `'`.
+pub fn same_address(a: &str, b: &str) -> bool {
+    fn written(address: &str) -> String {
+        let mut out = String::with_capacity(address.len());
+        for c in address.chars() {
+            if UNWRITTEN.contains(&c) {
+                // Each is ASCII: one byte, two hexadecimal digits.
+                out.push('%');
+                out.push_str(&format!("{:02X}", u32::from(c)));
+            } else {
+                out.push(c);
+            }
+        }
+        out
+    }
+    a == b || written(a) == written(b)
+}
+
 /// The addresses `texts` hold, each as [`href`] reads it, in order and once.
 #[cfg(feature = "check")]
 pub fn addresses<'t>(texts: impl IntoIterator<Item = &'t str>) -> Vec<String> {

@@ -1,5 +1,5 @@
 {
-  "about": "Web addresses in a case's text (#1038, docs/roadmap/clickable-solutions.md, CS2 and CS3): for each text, the candidates found, as written, and the addresses that open, as the parser serializes them. Read by crates/af-weblink/tests/corpus.rs and ui/src/addresses.test.ts, so the Rust rule and the TypeScript rule cannot drift.",
+  "about": "Web addresses in a case's text (#1038, docs/roadmap/clickable-solutions.md, CS2 and CS3): for each text, the candidates found, as written, and the addresses that open, as the parser serializes them, with the cases where serializations differ most (#1086): characters a query, a fragment or a path encodes or keeps, a percent-encoding already written, text that is not ASCII, a host in Unicode, dot segments, a default port, an empty query or fragment. Read by crates/af-weblink/tests/corpus.rs and ui/src/addresses.test.ts, so the Rust rule and the TypeScript rule cannot drift.",
   "cases": [
     { "text": "https://example.org/reports/brake-0412.pdf", "candidates": ["https://example.org/reports/brake-0412.pdf"], "hrefs": ["https://example.org/reports/brake-0412.pdf"] },
     { "text": "http://example.org/fta/esc", "candidates": ["http://example.org/fta/esc"], "hrefs": ["http://example.org/fta/esc"] },
@@ -70,6 +70,27 @@
     { "text": "bad https://trusted@evil.example then https://ex.org/ok", "candidates": ["https://trusted@evil.example", "https://ex.org/ok"], "hrefs": ["https://ex.org/ok"] },
     { "text": "https://ex.org/a\nhttps://ex.org/b", "candidates": ["https://ex.org/a", "https://ex.org/b"], "hrefs": ["https://ex.org/a", "https://ex.org/b"] },
     { "text": "end https://", "candidates": [], "hrefs": [] },
-    { "text": "end https://.", "candidates": [], "hrefs": [] }
+    { "text": "end https://.", "candidates": [], "hrefs": [] },
+
+    { "text": "https://ex.org/a?q='x'", "candidates": ["https://ex.org/a?q='x'"], "hrefs": ["https://ex.org/a?q=%27x%27"] },
+    { "text": "https://ex.org/a?q=\"x\"", "candidates": ["https://ex.org/a?q=\"x\""], "hrefs": ["https://ex.org/a?q=%22x%22"] },
+    { "text": "https://ex.org/a?q=<x>", "candidates": ["https://ex.org/a?q=<x>"], "hrefs": ["https://ex.org/a?q=%3Cx%3E"] },
+    { "text": "https://ex.org/a?q={x}|y^z", "candidates": ["https://ex.org/a?q={x}|y^z"], "hrefs": ["https://ex.org/a?q={x}|y^z"] },
+    { "text": "https://ex.org/a?q=`x`", "candidates": ["https://ex.org/a?q=`x`"], "hrefs": ["https://ex.org/a?q=`x`"] },
+    { "text": "https://ex.org/a#f'\"<>{}|^`", "candidates": ["https://ex.org/a#f'\"<>{}|^`"], "hrefs": ["https://ex.org/a#f'%22%3C%3E{}|^%60"] },
+    { "text": "https://ex.org/a{b}|c^d", "candidates": ["https://ex.org/a{b}|c^d"], "hrefs": ["https://ex.org/a%7Bb%7D|c%5Ed"] },
+    { "text": "https://ex.org/a`b", "candidates": ["https://ex.org/a`b"], "hrefs": ["https://ex.org/a%60b"] },
+    { "text": "https://ex.org/a%20b?q=%7Bx%7D#%3C", "candidates": ["https://ex.org/a%20b?q=%7Bx%7D#%3C"], "hrefs": ["https://ex.org/a%20b?q=%7Bx%7D#%3C"] },
+    { "text": "https://ex.org/a%2fb%zz?q=%zz", "candidates": ["https://ex.org/a%2fb%zz?q=%zz"], "hrefs": ["https://ex.org/a%2fb%zz?q=%zz"] },
+    { "text": "https://ex.org/報告?q=報告#報告", "candidates": ["https://ex.org/報告?q=報告#報告"], "hrefs": ["https://ex.org/%E5%A0%B1%E5%91%8A?q=%E5%A0%B1%E5%91%8A#%E5%A0%B1%E5%91%8A"] },
+    { "text": "https://Bücher.example/a", "candidates": ["https://Bücher.example/a"], "hrefs": ["https://xn--bcher-kva.example/a"] },
+    { "text": "https://ex.org/a/./b/../c", "candidates": ["https://ex.org/a/./b/../c"], "hrefs": ["https://ex.org/a/c"] },
+    { "text": "https://ex.org:443/a", "candidates": ["https://ex.org:443/a"], "hrefs": ["https://ex.org/a"] },
+    { "text": "http://ex.org:80/a", "candidates": ["http://ex.org:80/a"], "hrefs": ["http://ex.org/a"] },
+    { "text": "https://ex.org/a?", "candidates": ["https://ex.org/a?"], "hrefs": ["https://ex.org/a?"] },
+    { "text": "https://ex.org/a#", "candidates": ["https://ex.org/a#"], "hrefs": ["https://ex.org/a#"] },
+    { "text": "https://127.1/a", "candidates": ["https://127.1/a"], "hrefs": ["https://127.0.0.1/a"] },
+    { "text": "https://ex.org./a", "candidates": ["https://ex.org./a"], "hrefs": ["https://ex.org./a"] },
+    { "text": "https://ex.org/a?q=a b", "candidates": ["https://ex.org/a?q=a"], "hrefs": ["https://ex.org/a?q=a"] }
   ]
 }
