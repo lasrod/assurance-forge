@@ -147,8 +147,9 @@ done; the workflow's dry runs need none of it.
      have leaked: shown in a log, or held by someone who no longer has
      admin rights to the repository or the Cloudflare account.
 
-   Scoped to the one Worker, the daily token cannot deploy the released
-   site; neither token can change DNS or the account.
+   Each token is scoped to its one Worker (as set up on 12 December 2026),
+   so the daily token cannot deploy the released site; neither token can
+   change DNS or the account.
 5. **The account id**, from the account's overview page, for the secrets
    below.
 
