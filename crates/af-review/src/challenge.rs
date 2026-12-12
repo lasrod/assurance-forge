@@ -553,6 +553,28 @@ impl Review {
         Ok(self.resolve_at(index, by, note, Some(outcome), at))
     }
 
+    /// Every SACM id the review names as a counter goal recorded in the case
+    /// (CR7, CR8), whether a node holds it now or not: those of each
+    /// finding recorded, and of each one [`Review::retake`] has taken while
+    /// a node not its counter goal has the id. The core reserves them, so
+    /// that libSACM gives none to a new node (#1094).
+    pub fn counter_goals_named(&self) -> std::collections::BTreeSet<String> {
+        self.findings
+            .iter()
+            .map(|finding| &finding.status)
+            .chain(self.taken.values().map(|(status, _)| status))
+            .filter_map(|status| match status {
+                Status::Resolved {
+                    outcome: Some(outcome),
+                    ..
+                } => Some(outcome),
+                _ => None,
+            })
+            .flat_map(Outcome::counter_goals)
+            .map(str::to_owned)
+            .collect()
+    }
+
     /// The finding `id`, recorded in the case (CR7, CR8) as `counter_goals`
     /// by the change that made `revision` in this opening: its record, for
     /// [`Review::retake`] to tell those counter goals from other nodes

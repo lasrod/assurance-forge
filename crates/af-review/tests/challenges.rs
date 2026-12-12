@@ -830,3 +830,65 @@ fn cr7_a_node_not_the_counter_goal_with_its_id_records_it_no_longer() {
         assert_ne!(resolved.status, recorded.status, "setup");
     }
 }
+
+#[test]
+fn cr7_cr8_the_review_names_each_counter_goal_it_records_taken_or_not() {
+    // The ids the core reserves so that no new node is given one (#1094):
+    // a challenge recorded, both counter goals of a refutation recorded,
+    // and a finding taken by a node with its id still names its own.
+    let mut session = Session::new(parse(), 1);
+    let mut review = Review::new();
+    let before = view(session.document(), "en");
+    for (node, problem) in [("G1", "The brake may fade."), ("G2", "It may not hold.")] {
+        ok(review.file(
+            case(session.document(), &before),
+            node,
+            challenge(problem, Some(Doubt::Rebutting)),
+            None,
+            1.0,
+        ));
+    }
+    assert!(review.counter_goals_named().is_empty());
+    let (added, record) = session
+        .challenge_stated(&before, Challenged::Node("G2"), "It may not hold.", "en")
+        .unwrap_or_else(|error| panic!("{error}"));
+    let counter_goal = added.element;
+    review.recording("F2", [counter_goal.as_str()], record.revision);
+    ok(review.recorded(&before, "F2", &counter_goal, None, None, 2.0));
+    let shown = view(session.document(), "en");
+    let (made, _) = session
+        .challenge_refuted(
+            &shown,
+            Challenged::Node("G1"),
+            "The brake may fade.",
+            "Fade is tested.",
+            "en",
+        )
+        .unwrap_or_else(|error| panic!("{error}"));
+    let refutation = Refutation {
+        counter_goal: made.counter_goal.clone(),
+        countered_by: made.countered_by.clone(),
+    };
+    ok(review.refuted_recorded(&shown, "F1", refutation, None, Some("Fade is tested."), 3.0));
+    let all = [
+        counter_goal.as_str(),
+        made.counter_goal.as_str(),
+        made.countered_by.as_str(),
+    ];
+    let named = review.counter_goals_named();
+    assert_eq!(named.len(), 3, "{named:?}");
+    assert!(all.iter().all(|id| named.contains(*id)), "{named:?}");
+    // Taken by a node the change that recorded it did not make: open, and
+    // its counter goal named still.
+    let there = view(session.document(), "en");
+    let other = move |_: &str| Origin::Made {
+        revision: record.revision + 9,
+        restored: false,
+    };
+    assert!(review.retake(&there, 1, other));
+    assert_eq!(
+        review.finding("F2").map(|finding| &finding.status),
+        Some(&Status::Open)
+    );
+    assert_eq!(review.counter_goals_named(), named);
+}

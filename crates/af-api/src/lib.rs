@@ -4273,7 +4273,14 @@ impl Core {
                 self.changed(&record, None)
             }
             None => match reviewed {
-                Some(review_revision) => EditResult::Reviewed { review_revision },
+                // The document is the one open: no revision derives it
+                // again, so the review restored is taken here (#1094).
+                Some(_) => {
+                    retake(open);
+                    EditResult::Reviewed {
+                        review_revision: open.review.revision(),
+                    }
+                }
                 None => EditResult::Unchanged,
             },
         }
@@ -6891,8 +6898,18 @@ fn reads_back_as(xmi: &str, document: &sacm::model::Document) -> bool {
 /// Each finding recorded in the case (CR7, CR8) whose counter goal's id a
 /// node that is not that counter goal has in the case shown, recorded no
 /// longer, and recorded again once none has, as the session's history says
-/// what made each node (`Review::retake`, #1092).
+/// what made each node (`Review::retake`, #1092). First, every counter
+/// goal id the review names is reserved, in the case and in a proposal open
+/// beside it, so that no new node is given one (#1094): on each revision,
+/// so after a recording, an undo or a redo, and when a report is opened or
+/// a recovery copy restored.
 fn retake(open: &mut Open) {
+    let named = open.review.counter_goals_named();
+    let ids = || named.iter().map(String::as_str);
+    open.session.reserve_ids(ids());
+    if let Some(proposed) = open.proposed.as_mut() {
+        proposed.case.reserve_ids(ids());
+    }
     let session = &open.session;
     let origin = |id: &str| match session.made_by(id) {
         Some(record) => af_review::Origin::Made {
