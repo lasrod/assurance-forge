@@ -1472,7 +1472,7 @@ One row of the outline.
 - `multiplicity` ([`Multiplicity`](#multiplicity-type), may be absent): The ball on the line into the node: multiplicity or optionality (R18, E13).
 - `names` ([`Names`](#names-type), may be absent): A module or contract reference (MX17): what it names. It has nothing under it here.
 - `node` ([`NodeRef`](#noderef-type), always)
-- `proposals_waiting` (array of string, may be absent): The proposals waiting for the user, neither accepted nor rejected, that name this node or a node under it, by its support and context lines, by id (#1026): what is under it is not settled. A challenge made While it builds skips such a node, for a later round. Absent when none waits.
+- `proposals_waiting` (array of string, may be absent): The proposals waiting for the user, neither accepted nor rejected, that change this node or a node under it, by its support and context lines, by id (#1026): what is under it is not settled. A proposal changes the node it edits, or whose support or context it changes (the parent of what it adds, connects or cites, a line's parent end), never a child it connects or a node it cites. A challenge made While it builds skips such a node, for a later round. Absent when none waits.
 - `public` (boolean, may be absent): The public decorator: an interface of its module publishes the node (MX16).
 - `reference` (boolean, always): The node again under another parent (SP8).
 - `statement` (string, may be absent): Its statement, where `text` is its name (MF16): what the argument says, without asking for each node.

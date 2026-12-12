@@ -1643,10 +1643,13 @@ pub struct TreeRow {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub contract_module: Option<Names>,
     /// The proposals waiting for the user, neither accepted nor rejected,
-    /// that name this node or a node under it, by its support and context
-    /// lines, by id (#1026): what is under it is not settled. A challenge
-    /// made While it builds skips such a node, for a later round. Absent
-    /// when none waits.
+    /// that change this node or a node under it, by its support and context
+    /// lines, by id (#1026): what is under it is not settled. A proposal
+    /// changes the node it edits, or whose support or context it changes
+    /// (the parent of what it adds, connects or cites, a line's parent
+    /// end), never a child it connects or a node it cites. A challenge made
+    /// While it builds skips such a node, for a later round. Absent when
+    /// none waits.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub proposals_waiting: Vec<String>,
 }

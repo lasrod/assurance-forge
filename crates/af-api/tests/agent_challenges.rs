@@ -936,8 +936,65 @@ fn issue_1026_the_tree_names_the_proposals_waiting_under_each_node() {
             .iter()
             .all(|(_, waiting)| waiting.is_empty())
     );
+    // A second parent for G4 (connect) and an away goal citing G4 change
+    // what supports G3, not what is under G4: G3 and what it is under
+    // wait; G4, G2 above it and Sn1 under it do not.
+    let propose = |core: &mut Core, command: serde_json::Value| {
+        let state = match asked(core, Request::CaseOverview) {
+            Ok(Answer::Overview(overview)) => overview.of.state,
+            other => panic!("{other:?}"),
+        };
+        let proposed = asked(
+            core,
+            Request::Propose(ProposeRequest {
+                commands: vec![ProposedCommand(
+                    command.as_object().cloned().unwrap_or_default(),
+                )],
+                answers: None,
+                state,
+                preview: None,
+                reviewer: None,
+                after: None,
+                new_pattern: None,
+                why: None,
+            }),
+        );
+        assert!(proposed.is_ok(), "{command}: {proposed:?}");
+    };
+    propose(
+        &mut core,
+        serde_json::json!({ "command": "connect", "element": "G4", "to": "G3" }),
+    );
+    let rows = tree(&mut core);
+    for node in ["G3", "S1", "G1"] {
+        assert_eq!(waiting(&rows, node), ["P2"], "{node}");
+    }
+    for node in ["G4", "G2", "Sn1"] {
+        assert!(waiting(&rows, node).is_empty(), "{node}");
+    }
+    // modular.sacm.xmi: an away goal under G1 citing BG2, which BG1 (of
+    // the Braking module) is supported by: G1 waits, BG2 and BG1 do not.
+    let path = format!(
+        "{}/../../testdata/sacm/modular.sacm.xmi",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let bytes = std::fs::read(&path).unwrap_or_else(|error| panic!("setup: {path}: {error}"));
+    let mut modular = Core::without_fonts(Style::default(), "en");
+    assert!(matches!(modular.open(&bytes), OpenResult::Opened { .. }));
+    propose(
+        &mut modular,
+        serde_json::json!({
+            "command": "addAway", "parent": "G1", "kind": "Goal", "cites": "BG2",
+            "asContext": false
+        }),
+    );
+    let rows = tree(&mut modular);
+    assert_eq!(waiting(&rows, "G1"), ["P1"]);
+    for node in ["BG1", "BG2"] {
+        assert!(waiting(&rows, node).is_empty(), "{node}");
+    }
     // A proposal that names a line by its relationship alone (here, its
-    // declaration cleared): both ends of each of its lines wait.
+    // declaration cleared): its parent end waits, not its child.
     // removal-described.sacm.xmi: G4 over G5 and G6 by I2, declared
     // assumed; G1 over G2 and G3 apart.
     let path = format!(
@@ -969,10 +1026,63 @@ fn issue_1026_the_tree_names_the_proposals_waiting_under_each_node() {
     );
     assert!(proposed.is_ok(), "{proposed:?}");
     let rows = tree(&mut core);
-    for node in ["G4", "G5", "G6"] {
-        assert_eq!(waiting(&rows, node), ["P1"], "{node}");
-    }
-    for node in ["G1", "G2", "G3"] {
+    assert_eq!(waiting(&rows, "G4"), ["P1"]);
+    for node in ["G5", "G6", "G1", "G2", "G3"] {
         assert!(waiting(&rows, node).is_empty(), "{node}");
     }
+}
+
+#[test]
+fn issue_1024_the_sccg_resources_serve_the_profiles_as_the_review_reads_them() {
+    // sccg://profile/<id> and sccg://catalogue give an Assumption's, a
+    // Justification's and a Context's profile SU.1, once, as their packets
+    // and the guidelines tool do: one answer by resource as by tool. The
+    // others are as SCCG publishes them.
+    let read = |uri: &str| -> serde_json::Value {
+        let text =
+            af_api::agent_resource(uri).unwrap_or_else(|refusal| panic!("{uri}: {refusal:?}"));
+        serde_json::from_str(&text).unwrap_or_else(|error| panic!("{uri}: {error}"))
+    };
+    let published: serde_json::Value =
+        serde_json::from_str(af_sccg::built_in_source()).unwrap_or_else(|error| panic!("{error}"));
+    let catalogue = read("sccg://catalogue");
+    let su1 = |profile: &serde_json::Value| {
+        profile["guideline_ids"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|id| *id == "SU.1")
+            .count()
+    };
+    let of = |whole: &serde_json::Value, id: &str| {
+        whole["review_profiles"]
+            .as_array()
+            .and_then(|profiles| profiles.iter().find(|profile| profile["id"] == id))
+            .cloned()
+            .unwrap_or_else(|| panic!("no {id}"))
+    };
+    for id in [
+        "assumption_review",
+        "justification_review",
+        "context_review",
+    ] {
+        assert_eq!(su1(&of(&published, id)), 0, "SCCG's {id} has SU.1 now");
+        let profile = read(&format!("sccg://profile/{id}"));
+        assert_eq!(su1(&profile), 1, "{profile}");
+        assert_eq!(profile, of(&catalogue, id), "{id}");
+    }
+    for id in [
+        "claim_review",
+        "strategy_review",
+        "evidence_review",
+        "challenge_review",
+    ] {
+        assert_eq!(
+            read(&format!("sccg://profile/{id}")),
+            of(&published, id),
+            "{id}"
+        );
+    }
+    assert_eq!(su1(&of(&catalogue, "challenge_review")), 0);
+    assert_eq!(catalogue["guidelines"], published["guidelines"]);
 }
