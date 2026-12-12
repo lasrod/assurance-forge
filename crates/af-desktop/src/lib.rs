@@ -533,28 +533,31 @@ impl Desktop {
             .core
             .recovery_copy(&file_name(&file.path), recent::now() as f64)
         {
-            // A copy another session left beside the file this one was
-            // saved to is that file's own unsaved work (#1062): set aside
-            // whole before this session's is kept there, never written
-            // over. One that cannot be set aside keeps this copy out.
-            RecoveryCopy::Keep { .. }
+            RecoveryCopy::Keep { copy, .. } => {
+                // A copy another session left beside the file this one was
+                // saved to is that file's own unsaved work (#1062): set
+                // aside whole before this session's is kept there, never
+                // written over. One that cannot be set aside keeps this
+                // copy out. Set aside, it stays so though this copy then
+                // fails to be written: the next keep writes it.
                 if self.foreign_copy
                     && recovery::copy_path(&file.path).is_some_and(|copy| copy.exists())
-                    && recovery::set_aside_earlier(&file.path, recent::now()).is_none() =>
-            {
-                KeepResult::Refused {
-                    code: RECOVER_NOT_WRITTEN.to_owned(),
+                    && recovery::set_aside_earlier(&file.path, recent::now()).is_none()
+                {
+                    return KeepResult::Refused {
+                        code: RECOVER_NOT_WRITTEN.to_owned(),
+                    };
+                }
+                match recovery::keep(&file.path, copy.as_bytes()) {
+                    Ok(()) => {
+                        self.foreign_copy = false;
+                        KeepResult::Kept
+                    }
+                    Err(_) => KeepResult::Refused {
+                        code: RECOVER_NOT_WRITTEN.to_owned(),
+                    },
                 }
             }
-            RecoveryCopy::Keep { copy, .. } => match recovery::keep(&file.path, copy.as_bytes()) {
-                Ok(()) => {
-                    self.foreign_copy = false;
-                    KeepResult::Kept
-                }
-                Err(_) => KeepResult::Refused {
-                    code: RECOVER_NOT_WRITTEN.to_owned(),
-                },
-            },
             RecoveryCopy::Remove { .. } => {
                 if !self.foreign_copy {
                     recovery::remove(&file.path);

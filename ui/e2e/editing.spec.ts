@@ -183,6 +183,23 @@ test('Delete removes a node with nothing under it at once, and selects what it w
   await expect.poll(() => counts(page)).toEqual({ nodes: 8, edges: 7 });
 });
 
+// An agent's news after an edit from the canvas is the status line's; the
+// popup at the node keeps saying the edit its Undo takes back (#1075).
+test('an agent’s news leaves the popup at the node saying the edit', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('assurance-forge.agents.v1', JSON.stringify({ on: true, always: [] })));
+  await opened(page, '&agents=fake');
+  await (await menuOf(page, 'cl_sub_1')).getByRole('menuitem', { name: 'Remove' }).click();
+  await expect.poll(() => counts(page)).toEqual({ nodes: 5, edges: 4 });
+  const said = 'Goal cl_sub_1 and 2 elements under it removed.';
+  await expect(consequence(page)).toContainText(said);
+  await page.evaluate(() => window.__assuranceForgeAgents!.filed({ client: 'Claude Code', kind: 'finding', id: 'F1', node: 'cl_top' }));
+  await expect(status(page)).toHaveText(`Claude Code filed F1 on Goal cl_top · ${said}`);
+  await expect(consequence(page)).toContainText(said);
+  await expect(consequence(page)).not.toContainText('Claude Code');
+  await consequence(page).getByRole('button', { name: 'Undo' }).click();
+  await expect.poll(() => counts(page)).toEqual({ nodes: 8, edges: 7 });
+});
+
 test('removing a node with elements under it removes them at once, says so where it was, and Undo brings them back (R4)', async ({ page }) => {
   await opened(page);
   // A Context under the top claim, for Ctrl+Z to have something to take back.

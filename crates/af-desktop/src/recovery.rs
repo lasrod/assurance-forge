@@ -3,9 +3,10 @@
 //!
 //! The copy's bytes are the core's (`Core::recovery_copy`); this only puts
 //! them on disk whole or not at all, finds them again, removes them, and
-//! sets aside a copy the core cannot read (R7). The folder is made with the
+//! sets aside a copy the core cannot read (R7) or one another session left
+//! beside a file this one saved over (#1062). The folder is made with the
 //! first copy and removed when it is empty again, so ordinary use leaves
-//! nothing beside the file.
+//! nothing beside the file; a copy set aside stays in it.
 
 use std::path::{Path, PathBuf};
 
@@ -77,7 +78,8 @@ pub fn set_aside_earlier(path: &Path, now: u64) -> Option<PathBuf> {
 fn set_aside_as(path: &Path, why: &str, now: u64) -> Option<PathBuf> {
     let folder = working_folder(path)?;
     let aside = folder.join(format!("recovery.{why}-{now}.json"));
-    // Never over one set aside before, in the same second.
+    // Never over one set aside before at the same time (`now`, by
+    // `recent::now`); the check and the move are not one step.
     if aside.exists() {
         return None;
     }

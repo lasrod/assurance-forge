@@ -5156,7 +5156,8 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
             action={canvasSaid ? { label: t('undo'), onClick: () => void undoOf(canvasSaid.made) } : undefined}
             onDismiss={() => setCanvasSaid(null)}
           >
-            {canvasSaidShown ? status.text : null}
+            {/* The edit's own words, also beside an agent's news after it (#1075). */}
+            {canvasSaidShown ? (state.edit !== undefined ? message(state.edit, t, language).text : status.text) : null}
           </Consequence>
         )}
         {hasFile && development && packetFor && (
