@@ -46,8 +46,8 @@ pub fn keep(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
 /// What is kept for the file at `path`, if there is a copy that can be
 /// read: refused unread, by its length, when it is larger than the core
 /// reads a copy (SD14).
-pub fn find(path: &Path) -> Option<af_files::Capped> {
-    af_files::read_capped(&copy_path(path)?, af_api::RECOVERY_BYTES_MAX).ok()
+pub fn find(path: &Path) -> Reading {
+    copy_path(path).map_or(Reading::Gone, |copy| read(&copy))
 }
 
 /// Removes the copy of the file at `path`, and its working folder if that is
@@ -122,11 +122,51 @@ pub fn earlier_copies(path: &Path) -> Vec<PathBuf> {
     found.into_iter().map(|(_, path)| path).collect()
 }
 
-/// What the earlier copy at `aside` holds, if it can be read: refused
-/// unread, by its length, when it is larger than the core reads a copy
-/// (SD14), as `find` does.
-pub fn read_earlier(aside: &Path) -> Option<af_files::Capped> {
-    af_files::read_capped(aside, af_api::RECOVERY_BYTES_MAX).ok()
+/// What reading a copy came to (#1106, #1116).
+#[derive(Debug, PartialEq, Eq)]
+pub enum Reading {
+    /// What it holds, or its length when it is larger than the core reads a
+    /// copy (SD14), refused unread.
+    Read(af_files::Capped),
+    /// Not there.
+    Gone,
+    /// There, but not read just now, as one held open by another program (an
+    /// antivirus scan, a sync client), or not known to be lasting: left
+    /// where it is, untouched, to be read when the file is next opened.
+    NotRead,
+    /// There, but proven never to be read (a folder under its name, data
+    /// not to be read): set aside as one the core cannot read is (R7).
+    Unreadable,
+}
+
+/// What the copy at `copy` holds, if it can be read, and whether it is
+/// gone, not read just now, or not to be read when it cannot.
+fn read(copy: &Path) -> Reading {
+    match af_files::read_capped(copy, af_api::RECOVERY_BYTES_MAX) {
+        Ok(read) => Reading::Read(read),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Reading::Gone,
+        Err(error) if lasting(copy, &error) => Reading::Unreadable,
+        Err(_) => Reading::NotRead,
+    }
+}
+
+/// Whether a read of the copy at `copy` failed for good, so that the copy
+/// may be set aside (R7): only when that is proven, a folder under its name
+/// or data not to be read. Anything else may pass, a denied access too (5 on
+/// Windows, which a file being deleted or held a moment gives), and leaves
+/// the copy where it is (#1116).
+pub fn lasting(copy: &Path, error: &std::io::Error) -> bool {
+    use std::io::ErrorKind;
+    matches!(
+        error.kind(),
+        ErrorKind::IsADirectory | ErrorKind::InvalidData
+    ) || std::fs::symlink_metadata(copy).is_ok_and(|meta| meta.is_dir())
+}
+
+/// What the earlier copy at `aside` holds, if it can be read, and whether it
+/// is gone, not read just now, or not to be read when it cannot (#1106).
+pub fn read_earlier(aside: &Path) -> Reading {
+    read(aside)
 }
 
 /// Sets aside an earlier copy beside the file at `path` that the core
@@ -201,7 +241,7 @@ mod tests {
         assert!(keep(&file, b"second").is_ok());
         assert_eq!(
             find(&file),
-            Some(af_files::Capped::Bytes(b"second".to_vec()))
+            Reading::Read(af_files::Capped::Bytes(b"second".to_vec()))
         );
         // Nothing else is left in the folder by writing it whole.
         let entries = std::fs::read_dir(directory.join("case.sacm.xmi.af"))
@@ -209,7 +249,7 @@ mod tests {
             .unwrap_or_default();
         assert_eq!(entries, 1);
         remove(&file);
-        assert_eq!(find(&file), None);
+        assert_eq!(find(&file), Reading::Gone);
         assert!(!directory.join("case.sacm.xmi.af").exists());
         // Removing what is not there is nothing.
         remove(&file);
@@ -224,7 +264,7 @@ mod tests {
         let other = directory.join("case.sacm.xmi.af").join("draft.sacm");
         assert!(std::fs::write(&other, b"draft").is_ok());
         remove(&file);
-        assert_eq!(find(&file), None);
+        assert_eq!(find(&file), Reading::Gone);
         assert!(other.exists());
         let _ = std::fs::remove_dir_all(&directory);
     }
@@ -243,7 +283,7 @@ mod tests {
                     .join("recovery.unreadable-42.json")
             )
         );
-        assert_eq!(find(&file), None);
+        assert_eq!(find(&file), Reading::Gone);
         // Removing the copy leaves the one set aside, and so the folder.
         remove(&file);
         assert!(aside.is_some_and(|aside| std::fs::read(aside).is_ok_and(|b| b == b"unreadable")));
@@ -264,13 +304,13 @@ mod tests {
                     .join("recovery.earlier-7.json")
             )
         );
-        assert_eq!(find(&file), None);
+        assert_eq!(find(&file), Reading::Gone);
         // Another in the same second is not moved over it, and stays.
         assert!(keep(&file, b"second").is_ok());
         assert_eq!(set_aside_earlier(&file, 7), None);
         assert_eq!(
             find(&file),
-            Some(af_files::Capped::Bytes(b"second".to_vec()))
+            Reading::Read(af_files::Capped::Bytes(b"second".to_vec()))
         );
         assert!(aside.is_some_and(|aside| std::fs::read(aside).is_ok_and(|b| b == b"theirs")));
         let _ = std::fs::remove_dir_all(&directory);
@@ -329,6 +369,42 @@ mod tests {
     }
 
     #[test]
+    fn a_copy_is_set_aside_only_when_its_read_failed_for_good() {
+        use std::io::{Error, ErrorKind};
+        let directory = scratch("lasting");
+        let file = directory.join("recovery.json");
+        assert!(std::fs::write(&file, b"{}").is_ok());
+        // Proven: a folder under its name, data not to be read (R7).
+        assert!(lasting(
+            &directory,
+            &Error::from(ErrorKind::PermissionDenied)
+        ));
+        assert!(lasting(&file, &Error::from(ErrorKind::IsADirectory)));
+        assert!(lasting(&file, &Error::from(ErrorKind::InvalidData)));
+        // Anything else may pass, and leaves it where it is (#1116): held,
+        // locked, busy, or a denied access, as a file being deleted gives.
+        assert!(!lasting(&file, &Error::from(ErrorKind::PermissionDenied)));
+        assert!(!lasting(&file, &Error::from(ErrorKind::WouldBlock)));
+        assert!(!lasting(&file, &Error::from(ErrorKind::ResourceBusy)));
+        assert!(!lasting(&file, &Error::from(ErrorKind::Other)));
+        if cfg!(windows) {
+            assert!(
+                !lasting(&file, &Error::from_raw_os_error(32)),
+                "sharing violation"
+            );
+            assert!(
+                !lasting(&file, &Error::from_raw_os_error(33)),
+                "lock violation"
+            );
+            assert!(
+                !lasting(&file, &Error::from_raw_os_error(5)),
+                "access denied"
+            );
+        }
+        let _ = std::fs::remove_dir_all(&directory);
+    }
+
+    #[test]
     fn an_earlier_copy_is_put_back_never_over_a_copy_and_removed_alone() {
         let directory = scratch("put-back");
         let file = directory.join("case.sacm.xmi");
@@ -339,16 +415,19 @@ mod tests {
         assert!(keep(&file, b"mine").is_ok());
         // A copy is there: neither moves.
         assert!(!put_back(&file, &aside));
-        assert_eq!(find(&file), Some(af_files::Capped::Bytes(b"mine".to_vec())));
+        assert_eq!(
+            find(&file),
+            Reading::Read(af_files::Capped::Bytes(b"mine".to_vec()))
+        );
         assert_eq!(
             read_earlier(&aside),
-            Some(af_files::Capped::Bytes(b"earlier".to_vec()))
+            Reading::Read(af_files::Capped::Bytes(b"earlier".to_vec()))
         );
         remove(&file);
         assert!(put_back(&file, &aside));
         assert_eq!(
             find(&file),
-            Some(af_files::Capped::Bytes(b"earlier".to_vec()))
+            Reading::Read(af_files::Capped::Bytes(b"earlier".to_vec()))
         );
         assert!(!aside.exists());
         // Removed, the folder goes once nothing else is in it.
@@ -359,7 +438,7 @@ mod tests {
         assert!(keep(&file, b"mine").is_ok());
         remove_earlier(&aside);
         assert!(!aside.exists());
-        assert!(find(&file).is_some());
+        assert!(matches!(find(&file), Reading::Read(_)));
         remove(&file);
         assert!(!directory.join("case.sacm.xmi.af").exists());
         let _ = std::fs::remove_dir_all(&directory);

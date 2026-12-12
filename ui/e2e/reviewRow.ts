@@ -1,15 +1,13 @@
 // A row of the Review tab's list by its item's id (#1031). A proposal's row
-// is named by its id and summary; a finding's by its problem's first
-// sentence, its id leading the marks that describe it, its second line.
+// is named by its id and summary, as shown; a finding's by its id, heard
+// and not shown, then its problem's first sentence (#1104), its id leading
+// the marks that describe it, its second line.
 
 import type { Locator, Page } from '@playwright/test';
 
 /** The option of the item `id` (`F1`, `P2`) in `scope`. */
 export function reviewRow(scope: Page | Locator, id: string): Locator {
-  const page = 'page' in scope ? scope.page() : scope;
-  return scope
-    .getByRole('option', { name: new RegExp(`^${id} ·`) })
-    .or(scope.getByRole('option').filter({ has: page.getByText(new RegExp(`^${id} · `)) }));
+  return scope.getByRole('option', { name: new RegExp(`^${id}(?: · |: ?|： ?)`) });
 }
 
 /** What a row says, for a list's order: a finding's id and marks, a proposal's label. */

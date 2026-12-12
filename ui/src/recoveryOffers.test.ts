@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { FoundRecovery } from './core/Core';
 import { translate } from './i18n/messages';
-import { keepSaid, nextOffer } from './recoveryOffers';
+import { keepSaid, nextOffer, recoveryReason, unreadableSaid } from './recoveryOffers';
 
 const found = (writtenAt: number): FoundRecovery => ({
   result: 'found',
@@ -76,5 +76,62 @@ describe('what the status says of a keep', () => {
     expect(keepSaid({ result: 'kept' }, false)).toBeNull();
     expect(keepSaid({ result: 'removed' }, false)).toBeNull();
     expect(keepSaid({ result: 'skipped' }, false)).toBeNull();
+  });
+});
+
+describe('a keep refused while the file’s own copy is held open (#1116)', () => {
+  it('is said once, with why no copy is kept', () => {
+    const held = { result: 'refused', code: 'AF-RECOVER-009' } as const;
+    expect(keepSaid(held, false)).toEqual({ kind: 'recoveryNotKept', code: 'AF-RECOVER-009' });
+    expect(keepSaid(held, true)).toBeNull();
+    const t = (key: Parameters<typeof translate>[1], values?: Record<string, string | number>) => translate('en', key, values);
+    expect(t('recoveryNotKept', { reason: recoveryReason('AF-RECOVER-009', t) })).toBe(
+      'Changes cannot be kept against a crash. An earlier copy of changes to this file is held open by another program. Saving works as before.',
+    );
+    const ja = (key: Parameters<typeof translate>[1], values?: Record<string, string | number>) => translate('ja', key, values);
+    expect(recoveryReason('AF-RECOVER-009', ja)).toBe('以前のセッションのこのファイルへの変更のコピーを、別のプログラムが開いています。');
+  });
+});
+
+describe('what the status says of copies that cannot be read (R7, #1106)', () => {
+  const en = (key: Parameters<typeof translate>[1], values?: Record<string, string | number>) => translate('en', key, values);
+  const ja = (key: Parameters<typeof translate>[1], values?: Record<string, string | number>) => translate('ja', key, values);
+
+  it('says one set aside with its reason', () => {
+    expect(unreadableSaid(['AF-RECOVER-005'], en)).toBe('A copy of changes to this file was found but cannot be read, and was set aside. It is larger than Assurance Forge reads.');
+  });
+
+  it('says one not read just now as kept, to be offered again, not set aside', () => {
+    expect(unreadableSaid(['AF-RECOVER-007'], en)).toBe('A copy of changes to this file could not be read just now. It is kept, and offered again when the file is next opened.');
+    expect(unreadableSaid(['AF-RECOVER-007'], ja)).toBe('このファイルへの変更のコピーを今は読み取れませんでした。コピーは残し、次にファイルを開いたときにもう一度提示します。');
+  });
+
+  it('says how many were set aside, with the first one’s reason, not the last one’s alone', () => {
+    expect(unreadableSaid(['AF-RECOVER-002', 'AF-RECOVER-005'], en)).toBe(
+      '2 copies of changes to this file were found but cannot be read, and were set aside. The first: It is not a copy this version of Assurance Forge reads; a later version may.',
+    );
+    expect(unreadableSaid(['AF-RECOVER-002', 'AF-RECOVER-005'], ja)).toBe(
+      'このファイルへの変更のコピーが 2 件見つかりましたが読み取れないため、別に保管しました。最初のコピー：このバージョンの Assurance Forge が読めるコピーではありません。新しいバージョンなら読める可能性があります。',
+    );
+  });
+
+  it('says both, when some were set aside and others only not read', () => {
+    expect(unreadableSaid(['AF-RECOVER-007', 'AF-RECOVER-005', 'AF-RECOVER-007'], en)).toBe(
+      'A copy of changes to this file was found but cannot be read, and was set aside. It is larger than Assurance Forge reads. ' +
+        '2 copies of changes to this file could not be read just now. They are kept, and offered again when the file is next opened.',
+    );
+    expect(unreadableSaid(['AF-RECOVER-007', 'AF-RECOVER-005'], ja)).toBe(
+      'このファイルへの変更のコピーが見つかりましたが読み取れないため、別に保管しました。Assurance Forge が読める大きさを超えています。' +
+        'このファイルへの変更のコピーを今は読み取れませんでした。コピーは残し、次にファイルを開いたときにもう一度提示します。',
+    );
+  });
+
+  it('says one never to be read as set aside, with words that promise no later read', () => {
+    expect(unreadableSaid(['AF-RECOVER-008'], en)).toBe('A copy of changes to this file was found but cannot be read, and was set aside. It is not a file that can be read.');
+    expect(unreadableSaid(['AF-RECOVER-008'], ja)).toBe('このファイルへの変更のコピーが見つかりましたが読み取れないため、別に保管しました。読み取れるファイルではありません。');
+  });
+
+  it('says nothing of none', () => {
+    expect(unreadableSaid([], en)).toBeNull();
   });
 });

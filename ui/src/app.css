@@ -570,7 +570,7 @@
 
   /* A finding as the Review tab's row says it (#1098): its summary, its marks under it. */
   .af-element-finding + .af-element-finding {
-    margin-block-start: var(--datum-space-4);
+    margin-block-start: var(--datum-space-8);
   }
 
   .af-element-finding-marks {
@@ -580,6 +580,16 @@
   /* Its marks break between them, never inside one ("element changed since"). */
   .af-element-finding-mark {
     white-space: nowrap;
+  }
+
+  /* A pre-check candidate's marks, and File as finding set apart at the
+     line's end, a control (#1103); under them when the dock is narrow. */
+  .af-element-candidate-line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--datum-space-4) var(--datum-space-8);
   }
 
   .af-element-actions {
@@ -861,6 +871,13 @@
 
   .af-review :is([role='listbox'], [role='listbox'] > [role='group']) > .datum-list-item > .datum-list-item-label {
     flex: 1 1 12rem;
+  }
+
+  /* A row's label holds what only a screen reader hears (#1104): placed
+     within it, so that it scrolls with the row, never past the list
+     (DATUM's list item has no positioned box, lasrod/datum-ui#151). */
+  .af-review [data-row-key] {
+    position: relative;
   }
 
   .af-review :is([role='listbox'], [role='listbox'] > [role='group']) > .datum-list-item > .datum-list-item-meta {

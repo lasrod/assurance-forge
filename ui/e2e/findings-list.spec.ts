@@ -78,9 +78,10 @@ test('each finding is two lines, its first sentence and its marks, under its ele
   await expect(groups.nth(1)).toHaveAccessibleName('Goal G3');
   await expect(groups.nth(1).getByRole('option')).toHaveCount(2);
   const row = reviewRow(list(page), vague);
-  await expect(row).toHaveAccessibleName('The claim is vague, e.g. it names no hazard.');
+  // Named by its id, then its summary (#1104), the summary alone shown.
+  await expect(row).toHaveAccessibleName(`${vague}: The claim is vague, e.g. it names no hazard.`);
   await expect(row).toHaveAccessibleDescription(new RegExp(`^${vague} · [A-Z]+\\.\\d+ · new$`));
-  await expect(reviewRow(list(page), third)).toHaveAccessibleName('No evidence for the second half');
+  await expect(reviewRow(list(page), third)).toHaveAccessibleName(`${third}: No evidence for the second half`);
   // Who filed it is not in the row.
   await expect(list(page)).not.toContainText('Claude Code');
   if (info.project.name === 'chromium') await panel(page).screenshot({ path: `${SHOTS}/rows-by-element.png` });
@@ -207,7 +208,7 @@ test('Element Properties says a finding as the Review tab’s row does, who file
   await expect(findings).not.toContainText('Claude Code');
   // The same words as the row, but the element, which is the one selected.
   await reviewTab(page);
-  await expect(reviewRow(list(page), vague)).toHaveAccessibleName('The claim is vague, e.g. it names no hazard.');
+  await expect(reviewRow(list(page), vague)).toHaveAccessibleName(`${vague}: The claim is vague, e.g. it names no hazard.`);
   if (info.project.name === 'chromium') await page.getByTestId('element-review').screenshot({ path: `${SHOTS}/element-properties.png` });
 });
 
@@ -215,7 +216,7 @@ test('in Japanese, a row is its first sentence', async ({ page }) => {
   await opened(page, 'ja');
   const id = await filed(page, 'G3', '主張が曖昧です。危険源が示されていません。');
   await reviewTab(page);
-  await expect(reviewRow(list(page), id)).toHaveAccessibleName('主張が曖昧です。');
+  await expect(reviewRow(list(page), id)).toHaveAccessibleName(new RegExp(`^${id}： ?主張が曖昧です。$`));
   await expect(list(page).getByRole('group')).toHaveAccessibleName('ゴール G3');
 });
 

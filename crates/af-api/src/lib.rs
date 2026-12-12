@@ -6453,6 +6453,18 @@ pub const RECOVER_TOO_LARGE: &str = "AF-RECOVER-005";
 /// AF-RECOVER-006: the copy holds changes to a case, and the file open is
 /// read-only (GF-1), which takes none: not restored, and kept.
 const RECOVER_INTO_READ_ONLY: &str = "AF-RECOVER-006";
+/// AF-RECOVER-007: a copy is there but could not be read just now (held
+/// open by another program, say): a shell says so and leaves it where it
+/// is, to be offered again when its file is next opened (#1106).
+pub const RECOVER_NOT_READ: &str = "AF-RECOVER-007";
+/// AF-RECOVER-008: a copy is there but no later read will read it either
+/// (a folder under its name, say): set aside as one the core cannot read is
+/// (R7, #1106).
+pub const RECOVER_NOT_READABLE: &str = "AF-RECOVER-008";
+/// AF-RECOVER-009: no copy of the changes is kept, as the file's own copy
+/// from an earlier session is held open by another program and nothing may
+/// be written over it; kept again once it is read and set aside (#1116).
+pub const RECOVER_HELD: &str = "AF-RECOVER-009";
 /// The largest recovery copy read, and so the largest kept (SD14): 128 MiB,
 /// room for the largest case libSACM reads with each of its characters
 /// escaped in JSON, and a review as large as the largest report.

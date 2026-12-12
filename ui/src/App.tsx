@@ -38,6 +38,7 @@ import { CsePanel } from './CsePanel';
 import { EvidencePanel } from './EvidencePanel';
 import { LinkedFilesDialog, LinkedSaveDialog, linkedFileName, linkedIsOwnFile, linkedReason } from './LinkedFilesDialog';
 import { RecoveryDialog } from './RecoveryDialog';
+import { recoveryReason, unreadableSaid } from './recoveryOffers';
 import { ReportWaitingDialog } from './ReportWaitingDialog';
 import { BesideReviewDialog, LosingDialog, ReplaceReviewDialog, UnsavedDialog } from './UnsavedDialog';
 import { reviewMarkdown } from './reviewMarkdown';
@@ -325,11 +326,6 @@ function reportReason(code: string, args: readonly string[], t: T): string {
     return t(code, { 0: args[0] ?? '', 1: args[1] ?? '', 2: args[2] ?? '' });
   }
   return code.startsWith('AF-REVIEW-') ? reviewRefusal(code, args, t) : code;
-}
-
-/** An `AF-RECOVER-*` code in words; another code as it is. */
-function recoveryReason(code: string, t: T): string {
-  return /^AF-RECOVER-00[1-6]$/.test(code) ? t(code as MessageKey) : code;
 }
 
 /** What a line's removal says of the ball that went with it, on the node `identifier`: its mark stays. */
@@ -701,7 +697,7 @@ function message(state: DocumentState, t: T, language: Language): { text: string
     case 'reportDiscarded':
       return { text: t('reportDiscarded') };
     case 'recoverySetAside':
-      return { text: t('recoverySetAside', { reason: recoveryReason(state.code, t) }), tone: 'error' };
+      return { text: unreadableSaid(state.codes, t) ?? '', tone: 'error' };
     case 'recoveryNotKept':
       return { text: t('recoveryNotKept', { reason: recoveryReason(state.code, t) }), tone: 'error' };
     case 'recoveryEarlierSetAside':
