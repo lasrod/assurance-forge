@@ -169,11 +169,14 @@ jobs:
       # On macOS the application is signed ad hoc (no certificate): an
       # unsealed one downloaded to Apple silicon is called damaged, with no
       # way past Gatekeeper but the command line.
+      # On Linux the .deb alone: the AppImage, made by default since the icons
+      # are square (#563), is not published yet (DI13).
       - name: The package
         shell: bash
         env:
           APPLE_SIGNING_IDENTITY: ${{ matrix.system == 'macos' && '-' || '' }}
-        run: pnpm --dir ui package
+          BUNDLES: ${{ matrix.system == 'linux' && '--bundles deb' || '' }}
+        run: pnpm --dir ui package $BUNDLES
       - name: Named for the release
         shell: bash
         run: |

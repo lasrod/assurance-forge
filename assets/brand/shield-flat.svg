@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+	<title>Assurance Forge</title>
+	<defs>
+		<clipPath id="af-shield">
+			<path d="M50 3Q71 13.2 92 18.5C92 56 82 80 50 98.7C18 80 8 56 8 18.5Q29 13.2 50 3Z" />
+		</clipPath>
+	</defs>
+	<g clip-path="url(#af-shield)">
+		<rect width="50" height="100" fill="#2350C4" />
+		<rect x="50" width="50" height="100" fill="#4FA6F4" />
+		<path d="M100 32 30 100H100Z" fill="#1F45B5" />
+	</g>
+</svg>

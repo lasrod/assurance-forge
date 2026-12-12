@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+	<title>Assurance Forge</title>
+	<defs>
+		<clipPath id="af-shield">
+			<path d="M50 3Q71 13.2 92 18.5C92 56 82 80 50 98.7C18 80 8 56 8 18.5Q29 13.2 50 3Z" />
+		</clipPath>
+		<linearGradient id="af-left" x1="0" y1="0" x2="0.35" y2="1">
+			<stop offset="0" stop-color="#1E3DA6" />
+			<stop offset="1" stop-color="#2A62D6" />
+		</linearGradient>
+		<linearGradient id="af-right" x1="0" y1="1" x2="1" y2="0">
+			<stop offset="0" stop-color="#2F86F2" />
+			<stop offset="1" stop-color="#66CCFF" />
+		</linearGradient>
+		<linearGradient id="af-band" x1="0" y1="1" x2="1" y2="0">
+			<stop offset="0" stop-color="#1C3C9E" />
+			<stop offset="1" stop-color="#2D67DE" />
+		</linearGradient>
+	</defs>
+	<g clip-path="url(#af-shield)">
+		<rect width="50" height="100" fill="url(#af-left)" />
+		<path d="M50 57 0 87V100H50Z" fill="#2E6FE3" opacity=".5" />
+		<rect x="50" width="50" height="100" fill="url(#af-right)" />
+		<path d="M100 32 30 100H100Z" fill="url(#af-band)" />
+	</g>
+</svg>

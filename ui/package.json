@@ -12,7 +12,8 @@
     "check": "tsc --noEmit -p tsconfig.app.json && tsc --noEmit -p tsconfig.test.json && tsc --noEmit -p tsconfig.node.json && eslint . && vitest run",
     "e2e": "pnpm build:e2e && playwright test",
     "verify": "node scripts/verify.mjs",
-    "package": "node scripts/package.mjs"
+    "package": "node scripts/package.mjs",
+    "icons": "node scripts/icons.mjs"
   },
   "dependencies": {
     "@assurance-forge/datum-charts": "0.4.0-rc.8",
