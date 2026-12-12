@@ -27,6 +27,7 @@ import {
   hitTerm,
   hitTest,
   insideShape,
+  underline,
   MAX_SCALE,
   MIN_SCALE,
   pan,
@@ -639,6 +640,29 @@ describe('a review request', () => {
   });
 });
 
+describe('underline', () => {
+  // DATUM's Diagram canvas: straight lines on whole device pixels (#1082).
+  it('puts its top on a whole device pixel and makes it whole device pixels thick', () => {
+    // dpr 1, scale 1.5, offset 0.3: 40 * 1.5 + 0.3 + 2 = 62.3 rounds to 62; 1px is one row.
+    const one = underline(40, 2, 1, { scale: 1.5, offsetY: 0.3, dpr: 1 });
+    expect(one.y * 1.5 + 0.3).toBeCloseTo(62, 9);
+    expect(one.height * 1.5).toBeCloseTo(1, 9);
+    // dpr 1.25: 62.3 CSS px is device row 77.875, rounded to 78; 1px is 1.25 rows, rounded to 1.
+    const fractional = underline(40, 2, 1, { scale: 1.5, offsetY: 0.3, dpr: 1.25 });
+    expect((fractional.y * 1.5 + 0.3) * 1.25).toBeCloseTo(78, 9);
+    expect(fractional.height * 1.5 * 1.25).toBeCloseTo(1, 9);
+    // dpr 2: 2px of the hovered line is four rows.
+    const hovered = underline(40, 2, 2, { scale: 1.5, offsetY: 0.3, dpr: 2 });
+    expect((hovered.y * 1.5 + 0.3) * 2).toBeCloseTo(125, 9);
+    expect(hovered.height * 1.5 * 2).toBeCloseTo(4, 9);
+  });
+
+  it('is never thinner than one device pixel', () => {
+    const thin = underline(40, 2, 1, { scale: 1, offsetY: 0, dpr: 0.4 });
+    expect(thin.height * 0.4).toBeCloseTo(1, 9);
+  });
+});
+
 describe('terms', () => {
   // "Statement of G1" at x 0, baseline 40, size 14: "of" used at x 70, 14 wide.
   const marked: Diagram = {
@@ -665,6 +689,17 @@ describe('terms', () => {
       terms: { hovered: { node: 'G1', occurrence: 0 } },
     });
     expect(underlines(hovered.rects)).toEqual([{ style: '#000', x: 71, y: 41, width: 12, height: 1 }]);
+  });
+
+  it('snap to whole device pixels, its top and its thickness, wherever the view is (#1082)', () => {
+    // At scale 1.5 and offset 0.3 the unsnapped top, 40 * 1.5 + 0.3 + 2 =
+    // 62.3 CSS px, spreads a 1px line over two device rows.
+    const plain = recorder();
+    draw(plain.context, marked, { scale: 1.5, offsetX: 0, offsetY: 0.3 }, palette, families, screen, { selected: null, hovered: null, terms: { hovered: null } });
+    const [rect] = plain.rects.filter((each) => each.style !== palette.ground);
+    const device = (y: number) => y * 1.5 + 0.3;
+    expect(device(rect.y)).toBeCloseTo(62, 9);
+    expect(device(rect.y + rect.height)).toBeCloseTo(63, 9);
   });
 
   it('draws no underline where only identifiers are drawn', () => {
