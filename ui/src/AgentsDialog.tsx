@@ -10,7 +10,7 @@
 // desktop, Save when I accept a proposal (SG9 of the agent save plan),
 // beside it, with its (?).
 
-import { Fragment, useState, type MouseEvent } from 'react';
+import { Fragment, useRef, useState, type MouseEvent } from 'react';
 import { Button, Checkbox, ChoiceGroup, Dialog, HelpTip, SegmentedControl, Status } from './design';
 import { SETUP_CLIENTS, setupForms, type SetupClient, type WindowsShell } from './agentSetup';
 import type { AgentChallenges, AgentClient, AgentFile, AgentServer, Agents, AgentsPairing } from './core/Core';
@@ -133,11 +133,16 @@ export function AgentsDialog({
   // choosing back does not say it again, and keyed so the same result twice
   // is said twice.
   const [copied, setCopied] = useState<{ text: string; copied: boolean; key: number } | null>(null);
+  // The latest press, or choice of client: a copy that settles after a later
+  // one (a slow one behind the browser's permission prompt) says nothing.
+  const presses = useRef(0);
   const copy = (text: string, run: Promise<boolean>) => {
-    void run.then(
-      (done) => setCopied((last) => ({ text, copied: done, key: (last?.key ?? 0) + 1 })),
-      () => setCopied((last) => ({ text, copied: false, key: (last?.key ?? 0) + 1 })),
-    );
+    presses.current += 1;
+    const press = presses.current;
+    const settled = (done: boolean) => {
+      if (press === presses.current) setCopied((last) => ({ text, copied: done, key: (last?.key ?? 0) + 1 }));
+    };
+    void run.then(settled, () => settled(false));
   };
   /** Beside a Copy: its result, once it has one for `text`. A live region from the start, so it is said. */
   const copiedNote = (text: string, said: string, testId: string) => (
@@ -270,6 +275,7 @@ export function AgentsDialog({
         value={client}
         onChange={(chosen) => {
           setClient(chosen);
+          presses.current += 1;
           setCopied(null);
         }}
       />

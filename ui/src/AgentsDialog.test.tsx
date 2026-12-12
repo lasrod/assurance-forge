@@ -133,6 +133,39 @@ describe('a Copy’s result, beside its button in the dialog (#1133)', () => {
     expect(note('agents-setup-copied').textContent).toBe('Could not copy.');
   });
 
+  it('says the latest press’s result, not an earlier one that settles after it', async () => {
+    // The pairing code's copy waits (as behind a permission prompt); the setup's, pressed after it, does not.
+    let pairingSettles: (done: boolean) => void = () => undefined;
+    const t = (key: MessageKey, values?: Record<string, string | number>) => translate('en', key, values);
+    const agents: Agents = { on: true, listening: true, failed: null, asks: [], clients: [], always: [], activity: null, pairing: PAIRING };
+    act(() =>
+      root.render(
+        <AgentsDialog
+          agents={agents}
+          server={null}
+          web
+          t={t}
+          time={() => '12:00'}
+          onSet={() => undefined}
+          onCopy={() =>
+            new Promise<boolean>((resolve) => {
+              pairingSettles = resolve;
+            })
+          }
+          onCopySetup={async () => true}
+          onWithdrawLibrary={() => undefined}
+          onClose={() => undefined}
+        />,
+      ),
+    );
+    await pressed('agents-pairing-copy');
+    await pressed('agents-setup-copy');
+    expect(note('agents-setup-copied').textContent).toBe('Setup for Claude Code copied.');
+    await act(async () => pairingSettles(false));
+    expect(note('agents-pairing-copied').textContent).toBe('');
+    expect(note('agents-setup-copied').textContent).toBe('Setup for Claude Code copied.');
+  });
+
   it('forgets a setup’s result once another client is chosen, so choosing back does not say it again', async () => {
     shown([], 'en', undefined, PAIRING);
     await pressed('agents-setup-copy');

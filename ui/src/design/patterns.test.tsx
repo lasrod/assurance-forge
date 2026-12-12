@@ -316,7 +316,7 @@ describe('a toggletip beside a dialog’s title or a checkbox’s label (UT2)', 
     // A paragraph that comes later is said too; the checkbox and the (?)s never are.
     render(question(true));
     await act(async () => undefined);
-    expect(described()).toEqual(['It reads them only in the folders it was allowed.', 'A case from someone else may mislead an agent.']);
+    expect(described()).toEqual(['It reads them only in the folders it was allowed. A case from someone else may mislead an agent.']);
     render(question(false));
     await act(async () => undefined);
     expect(described()).toEqual(['It reads them only in the folders it was allowed.']);
@@ -336,6 +336,24 @@ describe('a toggletip beside a dialog’s title or a checkbox’s label (UT2)', 
     render(question(false));
     expect(described()).toEqual([document.querySelector('.datum-dialog-body')!.textContent]);
     expect(described()[0]).toContain('Include my pattern library');
+  });
+
+  it('describes by a paragraph’s sentences without a (?) inside it, as the recovery question’s warnings have (#1113)', async () => {
+    const question = (text: string) => (
+      <Dialog title={TITLE} role="alertdialog" open onOpenChange={() => undefined} actions={() => null}>
+        <p>Restore your changes?</p>
+        <p>
+          {text}
+          <HelpTip tone="warning" warningLead="Warning:" label="About restoring over a changed file" text="Restoring puts your changes back over it." />
+        </p>
+      </Dialog>
+    );
+    render(question('The file has changed since.'));
+    expect(described()).toEqual(['Restore your changes? The file has changed since.']);
+    // Its words change: so does what it is described by.
+    render(question('The file has changed on disk since.'));
+    await act(async () => undefined);
+    expect(described()).toEqual(['Restore your changes? The file has changed on disk since.']);
   });
 
   it('describes a dialog with no sentences by nothing, not by its controls (#1113)', () => {

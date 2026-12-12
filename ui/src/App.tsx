@@ -5455,33 +5455,24 @@ export function App({ start, initialLanguage, progress }: { start: (language: La
           onCopy={(code) => {
             // Said either way: a copy that fails leaves an older code to paste (#1121).
             // The dialog says it beside the Copy too (#1133).
-            const copied = navigator.clipboard ? navigator.clipboard.writeText(code) : Promise.reject(new Error('no clipboard'));
-            return copied.then(
-              () => {
-                doc.say({ kind: 'pairingCopied', copied: true });
-                return true;
-              },
-              () => {
-                doc.say({ kind: 'pairingCopied', copied: false });
-                return false;
-              },
+            // Whether it was copied is settled first, so the status line cannot change it.
+            const copied = (navigator.clipboard ? navigator.clipboard.writeText(code) : Promise.reject(new Error('no clipboard'))).then(
+              () => true,
+              () => false,
             );
+            void copied.then((done) => doc.say({ kind: 'pairingCopied', copied: done }));
+            return copied;
           }}
           server={agentServer}
           web={core?.agents?.web ?? true}
           onCopySetup={(text, client) => {
             // What the user pastes next is what was copied, or they are told it was not.
-            const copied = navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject(new Error('no clipboard'));
-            return copied.then(
-              () => {
-                doc.say({ kind: 'setupCopied', client, copied: true });
-                return true;
-              },
-              () => {
-                doc.say({ kind: 'setupCopied', client, copied: false });
-                return false;
-              },
+            const copied = (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject(new Error('no clipboard'))).then(
+              () => true,
+              () => false,
             );
+            void copied.then((done) => doc.say({ kind: 'setupCopied', client, copied: done }));
+            return copied;
           }}
           onOpenFile={
             core?.agents?.openFile
