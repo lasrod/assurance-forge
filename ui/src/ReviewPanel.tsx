@@ -287,9 +287,12 @@ export function findingTagParts(finding: ReviewFinding, t: T): string[] {
  * the By-element order (`element` false).
  */
 export function findingMarks(finding: ReviewFinding, t: T, unseen: boolean, element = true): string {
-  return findingMarkParts(finding, t, unseen, element)
-    .map((part) => (typeof part === 'string' ? part : part.guidelines.join(', ')))
-    .join(' · ');
+  return joinMarks(findingMarkParts(finding, t, unseen, element));
+}
+
+/** Marks joined as the row and Element Properties show them: the guidelines by ', ', the marks by ' · '. */
+function joinMarks(parts: ReadonlyArray<string | { guidelines: readonly string[] }>): string {
+  return parts.map((part) => (typeof part === 'string' ? part : part.guidelines.join(', '))).join(' · ');
 }
 
 /**
@@ -298,10 +301,7 @@ export function findingMarks(finding: ReviewFinding, t: T, unseen: boolean, elem
  * already says it (#1104). Element Properties keeps {@link findingMarks}.
  */
 function findingRowMarks(finding: ReviewFinding, t: T, unseen: boolean, element: boolean): ReactNode {
-  const rest = findingMarkParts(finding, t, unseen, element)
-    .slice(1)
-    .map((part) => (typeof part === 'string' ? part : part.guidelines.join(', ')))
-    .join(' · ');
+  const rest = joinMarks(findingMarkParts(finding, t, unseen, element).slice(1));
   return (
     <>
       <span aria-hidden="true">{rest === '' ? finding.id : `${finding.id} · `}</span>
