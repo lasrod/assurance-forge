@@ -131,8 +131,11 @@ pub fn read_earlier(aside: &Path) -> Option<af_files::Capped> {
 
 /// Sets aside an earlier copy beside the file at `path` that the core
 /// cannot read, as `set_aside` does the copy (R7): it is not offered again.
+/// Named for the first free time from `now`: the file's own may have been
+/// set aside as unreadable in the same millisecond.
 pub fn set_aside_unreadable(path: &Path, aside: &Path, now: u64) -> Option<PathBuf> {
-    move_aside(aside, &working_folder(path)?, "unreadable", now)
+    let folder = working_folder(path)?;
+    (now..now.saturating_add(64)).find_map(|time| move_aside(aside, &folder, "unreadable", time))
 }
 
 /// Puts the earlier copy at `aside` back as the copy of the file at
@@ -152,12 +155,12 @@ pub fn put_back(path: &Path, aside: &Path) -> bool {
 }
 
 /// Removes the earlier copy at `aside`, discarded by the user (#1088), and
-/// the working folder of the file at `path` if that is empty then.
-pub fn remove_earlier(path: &Path, aside: &Path) {
+/// the working folder it is in if that is empty then.
+pub fn remove_earlier(aside: &Path) {
     let _ = std::fs::remove_file(aside);
-    if let Some(folder) = working_folder(path) {
+    if let Some(folder) = aside.parent() {
         // Fails, and leaves it, when anything else is in it.
-        let _ = std::fs::remove_dir(&folder);
+        let _ = std::fs::remove_dir(folder);
     }
 }
 
@@ -304,6 +307,28 @@ mod tests {
     }
 
     #[test]
+    fn an_unreadable_earlier_copy_is_set_aside_beside_one_of_the_same_time() {
+        let directory = scratch("unreadable-same-time");
+        let file = directory.join("case.sacm.xmi");
+        assert!(keep(&file, b"own").is_ok());
+        assert!(set_aside(&file, 9).is_some());
+        assert!(keep(&file, b"earlier").is_ok());
+        let Some(aside) = set_aside_earlier(&file, 1) else {
+            panic!("not set aside");
+        };
+        let folder = directory.join("case.sacm.xmi.af");
+        assert_eq!(
+            set_aside_unreadable(&file, &aside, 9),
+            Some(folder.join("recovery.unreadable-10.json"))
+        );
+        assert!(!aside.exists());
+        assert!(
+            std::fs::read(folder.join("recovery.unreadable-9.json")).is_ok_and(|b| b == b"own")
+        );
+        let _ = std::fs::remove_dir_all(&directory);
+    }
+
+    #[test]
     fn an_earlier_copy_is_put_back_never_over_a_copy_and_removed_alone() {
         let directory = scratch("put-back");
         let file = directory.join("case.sacm.xmi");
@@ -332,7 +357,7 @@ mod tests {
             panic!("not set aside");
         };
         assert!(keep(&file, b"mine").is_ok());
-        remove_earlier(&file, &aside);
+        remove_earlier(&aside);
         assert!(!aside.exists());
         assert!(find(&file).is_some());
         remove(&file);
