@@ -74,13 +74,25 @@ test('opening a case, exporting and dialling the web link break no rule of the C
 
 test('the welcome page with its mark, and the favicon, break no rule of the CSP (#563)', async ({ page }) => {
   const seen = violations(page);
-  const icons: string[] = [];
-  page.on('response', (response) => {
-    if (/\/favicon\.(svg|ico)$/.test(response.url())) icons.push(`${new URL(response.url()).pathname} ${response.status()}`);
-  });
   await page.goto('/?lang=en');
   await expect(page.getByTestId('welcome').getByTestId('brand-mark')).toBeVisible();
-  await expect(page.locator('link[rel=icon]')).toHaveCount(2);
+  // Headless Chromium asks for no tab icon, so each icon the page links is
+  // loaded as an image under the page's CSP: img-src, a favicon's directive.
+  const links = page.locator('link[rel=icon]');
+  await expect(links).toHaveCount(2);
+  const widths = await page.evaluate(() =>
+    Promise.all(
+      Array.from(document.querySelectorAll<HTMLLinkElement>('link[rel=icon]'), (link) => {
+        const image = new Image();
+        return new Promise<string>((resolve) => {
+          image.onload = () => resolve(`${new URL(link.href).pathname} ${image.naturalWidth > 0 ? 'drawn' : 'empty'}`);
+          image.onerror = () => resolve(`${new URL(link.href).pathname} failed`);
+          image.src = link.href;
+        });
+      }),
+    ),
+  );
+  expect(widths.sort()).toEqual(['/favicon.ico drawn', '/favicon.svg drawn']);
   for (const [path, type] of [
     ['/favicon.svg', 'image/svg+xml'],
     ['/favicon.ico', 'image/'],
@@ -89,7 +101,6 @@ test('the welcome page with its mark, and the favicon, break no rule of the CSP 
     expect(response.status(), path).toBe(200);
     expect(response.headers()['content-type'], path).toContain(type);
   }
-  expect(icons.every((each) => each.endsWith(' 200')), icons.join(', ')).toBe(true);
   expect(seen).toEqual([]);
 });
 

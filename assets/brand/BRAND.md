@@ -2,7 +2,9 @@
 
 The application, its icons and the website share one mark: the blue shield
 (decided on 3 December 2026, #563). The two files here are its source. The
-website copies them, so their names and paths stay as they are.
+website, in lasrod/assurance-forge-site, copies them from these paths
+(assurance-forge-site#4), so their names and paths stay as they are: nothing
+in this repository checks that copy.
 
 ## The two forms
 
@@ -65,7 +67,7 @@ into the `.ico` and the `.icns` by `ui/scripts/icons.mjs`:
 ```bash
 pnpm --dir ui install          # once: the Tauri CLI that ui/package.json pins
 pnpm --dir ui icons            # writes every file below
-pnpm --dir ui icons --check    # makes them again and says whether they match
+pnpm --dir ui icons --check    # makes them again and says whether they match (CI's package jobs)
 ```
 
 | File | Sizes | For |
