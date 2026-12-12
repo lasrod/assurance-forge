@@ -4022,7 +4022,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     if (!reportAsks || reportAskedFor === opened) return;
     let frame = 0;
     const ask = () => {
-      if (document.querySelector('[role="alertdialog"]') !== null) {
+      if (document.querySelector('.af-recovery-question') !== null) {
         frame = requestAnimationFrame(ask);
         return;
       }
@@ -4149,7 +4149,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
       {/* The window's main landmark, between the menu bar's banner and the
           status bar: the welcome page or the case, its docks and their
           handles, so nothing is outside a landmark (#1068). */}
-      <main className="af-workspace" onDragOver={(event) => event.preventDefault()} onDrop={onDrop}>
+      <main className="af-workspace" aria-labelledby={welcome ? 'af-welcome-title' : undefined} onDragOver={(event) => event.preventDefault()} onDrop={onDrop}>
         {openingInCentre && doc.opening && (
           <div className="af-opening-centre">
             <OpeningProgress opening={doc.opening} inline={false} cancel={openingShown.cancel} t={t} onCancel={doc.cancelOpen} />

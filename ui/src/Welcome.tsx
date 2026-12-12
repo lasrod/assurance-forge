@@ -50,9 +50,9 @@ export function folderOf(location: string, name: string): string {
   const folder = location.slice(0, location.length - name.length);
   const last = folder.at(-1);
   if (last !== '/' && last !== '\\') return location;
-  // A root keeps its separator: `/`, `C:\`.
+  // A root keeps its separator: `/`, `C:\`, `\\?\C:\`.
   const trimmed = folder.slice(0, -1);
-  return trimmed === '' || /^[A-Za-z]:$/.test(trimmed) ? folder : trimmed;
+  return trimmed === '' || /^(\\\\\?\\)?[A-Za-z]:$/.test(trimmed) ? folder : trimmed;
 }
 
 /** Where a folder may break first: after each separator. */

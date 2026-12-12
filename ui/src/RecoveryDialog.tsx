@@ -55,6 +55,8 @@ export function RecoveryDialog({
   return (
     <Dialog
       role="alertdialog"
+      // The kept report's question waits until this has gone (#1071).
+      className="af-recovery-question"
       title={t('recoveryTitle', { name })}
       open={offered !== null}
       onOpenChange={(next) => {

@@ -13,6 +13,9 @@ describe('folderOf', () => {
   it('keeps a root its separator', () => {
     expect(folderOf('C:\\brakes.sacm', 'brakes.sacm')).toBe('C:\\');
     expect(folderOf('/brakes.sacm', 'brakes.sacm')).toBe('/');
+    // The desktop keeps the verbatim prefix on a path it cannot shorten.
+    expect(folderOf('\\\\?\\D:\\brakes.sacm', 'brakes.sacm')).toBe('\\\\?\\D:\\');
+    expect(folderOf('\\\\?\\D:\\cases\\brakes.sacm', 'brakes.sacm')).toBe('\\\\?\\D:\\cases');
   });
 
   it('shows a path whole that does not end in the name as a file of its own', () => {
