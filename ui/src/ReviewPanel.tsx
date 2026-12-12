@@ -12,7 +12,7 @@
 // a counter goal (CR7), and one recorded whose counter goal is gone is open
 // again.
 
-import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { useAsksFocus } from './asksFocus';
 import { useBarFocus } from './barFocus';
 import type { ChallengeEnding, ChallengeOutcome, Doubt, FindingChange, Review, ReviewFinding, ReviewMark, ReviewProposal } from './core/Core';
@@ -632,9 +632,12 @@ export function ReviewPanel({
   paneNow.current = pane;
   const bar = barFocus.bar;
   // Observed whenever it is drawn: it is not while nothing is left to review,
-  // and is drawn anew after (a callback ref, not an effect run once).
+  // and is drawn anew after (a callback ref, not an effect run once). The
+  // same callback from render to render, which reads all else through refs:
+  // a new one would observe anew at each render, and a new watch runs its
+  // repair at once, with no resize.
   const resized = useRef<ResizeObserver | null>(null);
-  const body = (at: HTMLDivElement | null) => {
+  const body = useCallback((at: HTMLDivElement | null) => {
     resized.current?.disconnect();
     resized.current = null;
     if (!at || typeof ResizeObserver === 'undefined') return;
@@ -651,7 +654,7 @@ export function ReviewPanel({
     });
     observer.observe(at);
     resized.current = observer;
-  };
+  }, [bar]);
   useEffect(() => () => resized.current?.disconnect(), []);
   // Following a selection of nothing shows nothing: no node has this id.
   const only = selectedOnly ? (selected ?? '') : null;

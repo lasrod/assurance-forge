@@ -174,6 +174,33 @@ describe('a finding’s row’s name (#1104)', () => {
   });
 });
 
+describe('the panes’ resize watch (#1102)', () => {
+  it('is made once for the panes drawn, not again at each render, which would run its repair with no resize', () => {
+    // The panes' watch among the others DATUM's parts keep.
+    const made: string[] = [];
+    const before = globalThis.ResizeObserver;
+    globalThis.ResizeObserver = class {
+      panes = false;
+      observe(target: Element) {
+        this.panes = target.classList.contains('af-glossary-body');
+        if (this.panes) made.push('observe');
+      }
+      unobserve() {}
+      disconnect() {
+        if (this.panes) made.push('disconnect');
+      }
+    } as unknown as typeof ResizeObserver;
+    try {
+      show();
+      show();
+      act(() => findingRow('F1').click());
+      expect(made).toEqual(['observe']);
+    } finally {
+      globalThis.ResizeObserver = before;
+    }
+  });
+});
+
 describe('a row’s key (#1054)', () => {
   it('is on the row itself, so a row is found by what it shows, not by its place', () => {
     show();

@@ -7,7 +7,7 @@ import type { Locator, Page } from '@playwright/test';
 
 /** The option of the item `id` (`F1`, `P2`) in `scope`. */
 export function reviewRow(scope: Page | Locator, id: string): Locator {
-  return scope.getByRole('option', { name: new RegExp(`^${id}(?: ·|[:：])(?: |$)`) });
+  return scope.getByRole('option', { name: new RegExp(`^${id}(?: · |: ?|： ?)`) });
 }
 
 /** What a row says, for a list's order: a finding's id and marks, a proposal's label. */
