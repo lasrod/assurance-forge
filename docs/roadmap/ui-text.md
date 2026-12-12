@@ -487,7 +487,9 @@ being true.
 | CS6 | `openItems.ts` | `openEvidenceNone` | Only an http or https address opens. | Open evidence unavailable: a solution with locations, none a web address | Why unavailable | (1) | The reason on click, as other unavailable items |
 | CS7 | `EvidencePanel.tsx` | `evidenceLinksHint` | F2 moves to the row's links, Escape goes back. | The evidence register, spoken (DATUM's `linksHint`) | How to reach a link by keyboard | Keep | |
 | CS8 | `App.tsx` | `addressOpeningBrowser`, `addressOpeningTab` | Opening {address} in your browser. / Opening {address} in a new tab. | Status, on opening | It opened, and where | (1) | |
-| CS9 | `App.tsx` | `addressUnopened`, `addressRefused` | {address} did not open: no program here opens web addresses. / {address} was not opened: the open file holds no such web address. | Status, the desktop refusing (`address-unopened`, `address-refused`, `address-not-held`) | Why nothing opened | (1) | |
+| CS9 | `App.tsx` | `addressUnopened` | {address} did not open: no program here opens web addresses. | Status, the desktop finding no opener (`address-unopened`) | Why nothing opened | (1) | |
+| CS10 | `App.tsx` | `addressNotHeld` | {address} was not opened: the open file holds no such web address. | Status, the desktop refusing an address the case does not hold (`address-not-held`) | Why nothing opened | (1) | |
+| CS11 | `App.tsx` | `addressRefused` | {address} was not opened: it is not a web address that opens. | Status, the desktop refusing what is not an http or https address as the parser writes it (`address-refused`) | Why nothing opened | (1) | |
 
 ## The redesigns
 

@@ -3,7 +3,9 @@
 //! what the desktop shell may open.
 
 use af_api::Core;
-use af_api::contract::{DiagramNode, OpenResult, TextRole};
+use af_api::contract::{
+    DiagramNode, EditResult, OpenResult, PatternBall, PatternUseAsk, PatternValue, TextRole,
+};
 use af_layout::{Fonts, Style};
 
 fn testdata(path: &str) -> Vec<u8> {
@@ -127,4 +129,128 @@ fn the_addresses_a_case_holds_are_its_locations_and_drawn_texts() {
 fn nothing_open_holds_no_address() {
     let core = Core::without_fonts(Style::default(), "en");
     assert!(core.addresses().is_empty());
+}
+
+/// Every address Element Properties lists for `ids` (each one's name and
+/// statement, as `element` gives them) is one the case holds, so the shell
+/// opens it (#1038, CS7 and CS9).
+fn listed_are_held(core: &Core, ids: &[String]) {
+    let held = core.addresses();
+    for id in ids {
+        let details = core.element(id).unwrap_or_else(|| panic!("{id} is read"));
+        for text in details.name.iter().chain(&details.statement) {
+            for range in af_weblink::candidates(text) {
+                assert!(
+                    held.iter().any(|address| *address == text[range.clone()]),
+                    "{id}: {} not in {held:?}",
+                    &text[range]
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn an_address_in_a_patterns_copy_is_held_whether_or_not_the_copy_is_shown() {
+    let mut core = core();
+    assert!(matches!(
+        core.new_case("Shell case", "Main argument"),
+        OpenResult::Opened { .. }
+    ));
+    let goal = core.outline().expect("open").rows[0].id.clone();
+    let pattern = String::from_utf8(testdata("sacm/pattern-use.sacm.xmi"))
+        .expect("setup: UTF-8")
+        .replace(
+            "The interface reaches the shell by no other way than its commands.",
+            "The interface reaches the shell by no other way, as https://ex.org/pattern/tests says.",
+        );
+    let instance = |command: &str| {
+        vec![PatternValue {
+            token: "{command}".to_owned(),
+            value: command.to_owned(),
+        }]
+    };
+    let ask = PatternUseAsk {
+        goal: Some(goal),
+        values: vec![PatternValue {
+            token: "{list}".to_owned(),
+            value: "the shell's command table".to_owned(),
+        }],
+        balls: vec![
+            PatternBall::Optional {
+                // Left out of the use, so only the copy holds its text.
+                element: "A1".to_owned(),
+                within: Vec::new(),
+                included: false,
+            },
+            PatternBall::Many {
+                element: "G2".to_owned(),
+                within: Vec::new(),
+                instances: vec![instance("open_case")],
+            },
+        ],
+        choices: Vec::new(),
+        take_statement: true,
+        instantiate: false,
+    };
+    let revision = core.revision();
+    assert!(matches!(
+        core.use_pattern(&pattern, &ask, revision),
+        EditResult::Applied { .. }
+    ));
+    let copy = core
+        .packages()
+        .into_iter()
+        .find(|package| package.pattern && package.opens)
+        .expect("the copy's row");
+    assert!(core.show_package(Some(&copy.id)));
+    let ids: Vec<String> = core
+        .diagram()
+        .expect("drawn")
+        .diagram
+        .nodes
+        .into_iter()
+        .map(|node| node.id)
+        .collect();
+    listed_are_held(&core, &ids);
+    // The case shown again, a node of the copy still read in Element
+    // Properties: its address still held.
+    assert!(core.show_package(None));
+    listed_are_held(&core, &ids);
+    assert!(
+        core.addresses()
+            .iter()
+            .any(|address| address == "https://ex.org/pattern/tests"),
+        "{:?}",
+        core.addresses()
+    );
+}
+
+#[test]
+fn an_address_an_away_element_shows_is_held() {
+    let mut core = core();
+    let text = String::from_utf8(testdata("sacm/modular.sacm.xmi"))
+        .expect("setup: UTF-8")
+        .replace(
+            "The braking system is acceptably safe.",
+            "The braking system is safe, as https://ex.org/braking argues.",
+        );
+    assert!(matches!(
+        core.open(text.as_bytes()),
+        OpenResult::Opened { .. }
+    ));
+    let nodes = core.diagram().expect("drawn").diagram.nodes;
+    assert!(
+        nodes.iter().any(|node| node.id == "away_goal_cited"),
+        "setup"
+    );
+    let ids: Vec<String> = nodes.into_iter().map(|node| node.id).collect();
+    listed_are_held(&core, &ids);
+    let away = core.element("away_goal_cited").expect("the away goal");
+    assert!(
+        away.statement
+            .as_deref()
+            .is_some_and(|statement| statement.contains("https://ex.org/braking")),
+        "the away goal shows what it cites: {away:?}"
+    );
 }

@@ -6,6 +6,7 @@
 // leaves the machine: every address outside the page is answered here.
 
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+import { readFileSync } from 'node:fs';
 import { toPage } from './canvasPoint';
 
 const SAMPLE = 'links.sacm.xmi';
@@ -155,6 +156,30 @@ test.describe('the node menu', () => {
     const link = page.getByRole('menu').getByRole('menuitem', { name: /^Open link/ });
     await expect(link).toContainText(PLAN);
     expect(await opensTab(page, () => link.click())).toEqual({ url: PLAN, opener: false });
+  });
+});
+
+test.describe('the node menu, read-only', () => {
+  test('a file open read-only offers what a node opens, and nothing that changes it', async ({ page }) => {
+    // A GSN Metamodel file opens read-only (GF-1); with no agent reached, its
+    // node menu has only what the node's text opens.
+    const text = readFileSync('../testdata/sacm/gsn-metamodel.xmi', 'utf8').replace(
+      'Brake test report BTR-7.',
+      'Brake test report at https://ex.org/btr-7 for the rig.',
+    );
+    await page.route('**/samples/gsn-metamodel.xmi', (route) => route.fulfill({ status: 200, contentType: 'application/xml', body: text }));
+    await offline(page.context());
+    await page.goto('/?sample=gsn-metamodel.xmi');
+    await expect.poll(async () => (await hook(page))?.revision ?? null).toBe(1);
+    await expect.poll(async () => (await hook(page))?.viewport?.scale ?? null).not.toBeNull();
+    const sn1 = (await hook(page)).diagram!.diagram.nodes.find((each) => each.links.length > 0)!;
+    await select(page, sn1.id);
+    await page.keyboard.press('Shift+F10');
+    const menu = page.getByRole('menu');
+    const item = menu.getByRole('menuitem', { name: /^Open (evidence|link)$/ });
+    await expect(item).toContainText('https://ex.org/btr-7');
+    await expect(menu.getByRole('menuitem')).toHaveCount(1);
+    expect(await opensTab(page, () => page.keyboard.press('Enter'))).toEqual({ url: 'https://ex.org/btr-7', opener: false });
   });
 });
 

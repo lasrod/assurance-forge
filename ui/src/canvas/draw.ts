@@ -270,7 +270,7 @@ export interface OpenLink {
   href: string;
 }
 
-/** The addresses that open, by the SACM id of the node they are drawn in. */
+/** The addresses that open, by the drawn node they are in (`drawnKey`: a shared leaf's copies apart). */
 export type OpenLinks = ReadonlyMap<string, readonly OpenLink[]>;
 
 /** The marks of `diagram` that open, as `hrefOf` reads each address: a candidate it refuses is text. */
@@ -280,15 +280,17 @@ export function openLinks(diagram: Diagram, hrefOf: (address: string) => string 
     for (const mark of node.links) {
       const href = hrefOf(mark.address);
       if (href === null) continue;
-      const kept = open.get(node.id) ?? [];
+      const key = drawnKey(node);
+      const kept = open.get(key) ?? [];
       kept.push({ mark, href });
-      open.set(node.id, kept);
+      open.set(key, kept);
     }
   }
   return open;
 }
 
 export interface LinkHit {
+  /** The drawn node (`drawnKey`). */
   node: string;
   link: OpenLink;
 }
@@ -1474,9 +1476,10 @@ function drawTerms(context: CanvasRenderingContext2D, node: DiagramNode, palette
  * out, where text is too small to read, none.
  */
 function drawLinks(context: CanvasRenderingContext2D, node: DiagramNode, palette: Palette, scale: number, marks: Marks) {
-  const links = marks.links?.open.get(node.id);
+  const key = drawnKey(node);
+  const links = marks.links?.open.get(key);
   if (!links || links.length === 0 || links[0].mark.size * scale < SMALLEST_TEXT_PX) return;
-  const hovered = marks.links?.hovered?.node === node.id ? marks.links.hovered.occurrence : null;
+  const hovered = marks.links?.hovered?.node === key ? marks.links.hovered.occurrence : null;
   context.fillStyle = palette.text;
   for (const { mark } of links) {
     context.fillRect(mark.x, mark.baseline + 2 / scale, mark.width, (mark.occurrence === hovered ? 2 : 1) / scale);
@@ -1490,7 +1493,7 @@ function drawLinks(context: CanvasRenderingContext2D, node: DiagramNode, palette
  */
 export function hitLink(diagram: Diagram, viewport: Viewport, open: OpenLinks, x: number, y: number): LinkHit | null {
   const node = hitTest(diagram, viewport, x, y);
-  const links = node ? open.get(node.id) : undefined;
+  const links = node ? open.get(drawnKey(node)) : undefined;
   if (!node || !links || links.length === 0) return null;
   if (links[0].mark.size * viewport.scale < SMALLEST_TEXT_PX) return null;
   const point = toDiagram(viewport, x, y);
@@ -1498,7 +1501,7 @@ export function hitLink(diagram: Diagram, viewport: Viewport, open: OpenLinks, x
     ({ mark }) =>
       point.x >= mark.x && point.x <= mark.x + mark.width && point.y >= mark.baseline - mark.size && point.y <= mark.baseline + mark.size * 0.4,
   );
-  return link ? { node: node.id, link } : null;
+  return link ? { node: drawnKey(node), link } : null;
 }
 
 /**

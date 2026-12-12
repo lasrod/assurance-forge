@@ -1183,7 +1183,7 @@ describe('links', () => {
   const hrefOf = (address: string) => (address.startsWith('https://') ? address : null);
   const open = openLinks(linked, hrefOf);
   const screen = { width: 800, height: 600, dpr: 1 };
-  const underlines = (rects: { style: string }[]) => rects.filter((rect) => rect.style !== palette.ground);
+  const underlines = <R extends { style: string }>(rects: R[]) => rects.filter((rect) => rect.style !== palette.ground);
 
   it('are the marks whose address opens; a candidate the rule refuses is text', () => {
     expect(open.get('G1')).toEqual([{ mark, href: 'https://ex.org/a' }]);
@@ -1211,5 +1211,21 @@ describe('links', () => {
     // The refused candidate is not a link.
     expect(hitLink(linked, viewport, open, 140, 35)).toBeNull();
     expect(hitLink(linked, { scale: 0.3, offsetX: 0, offsetY: 0 }, open, 27, 10.5)).toBeNull();
+  });
+
+  it('are each drawn copy’s own: pointing at one copy of a shared leaf marks that copy only', () => {
+    // A Solution under two goals is drawn twice with one SACM id (Shared leaves).
+    const copy = (under: string, x: number): DiagramNode => ({ ...node('Sn1', x), copyUnder: under, links: [{ ...mark, x: x + 70 }] });
+    const shared: Diagram = { ...diagram, nodes: [copy('G1', 0), copy('G2', 400)] };
+    const both = openLinks(shared, hrefOf);
+    expect([...both.keys()]).toEqual(['Sn1 G1', 'Sn1 G2']);
+    const viewport = { scale: 1, offsetX: 0, offsetY: 0 };
+    expect(hitLink(shared, viewport, both, 490, 35)?.node).toBe('Sn1 G2');
+    const hovered = recorder();
+    draw(hovered.context, shared, viewport, palette, families, screen, { selected: null, hovered: null, links: { open: both, hovered: { node: 'Sn1 G2', occurrence: 0 } } });
+    expect(underlines(hovered.rects).map((rect) => [rect.x, rect.height])).toEqual([
+      [70, 1],
+      [470, 2],
+    ]);
   });
 });

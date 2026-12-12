@@ -4332,18 +4332,33 @@ impl Core {
     /// The web addresses the open case holds, as written (#1038, CS9): each
     /// candidate (`af_weblink::candidates`) in its evidence locations and in
     /// the names and statements of the nodes it draws, in the interface
-    /// language, and of the pattern shown. What the desktop shell opens, and
+    /// language, of the package shown, and of every pattern's copy in it,
+    /// shown or not: every text Element Properties lists an address of
+    /// (`element_details` reads a node from these views). What the desktop shell opens, and
     /// nothing else: the shell reads each with the parser before comparing.
     /// Empty when nothing is open.
     pub fn addresses(&self) -> Vec<String> {
         let Some(open) = self.open.as_ref() else {
             return Vec::new();
         };
-        let shown = open.package.as_deref().and_then(|package| {
-            shown_view(open.session.document(), &open.view, package, &self.language)
-        });
+        let document = open.session.document();
+        let shown = open
+            .package
+            .as_deref()
+            .and_then(|package| shown_view(document, &open.view, package, &self.language));
+        // Every pattern's copy in the case, shown or not: Element Properties
+        // reads a node of one from its own view (`element_details`).
+        let copies: Vec<view::View> = af_terms::scope::pattern_packages(document)
+            .iter()
+            .filter_map(|package| {
+                view::pattern_view(document, package.id().as_str(), &self.language)
+            })
+            .collect();
         let mut texts: Vec<String> = Vec::new();
-        for view in std::iter::once(&open.view).chain(shown.as_ref()) {
+        for view in std::iter::once(&open.view)
+            .chain(shown.as_ref())
+            .chain(&copies)
+        {
             for node in view.nodes.iter().chain(&view.descriptions) {
                 texts.extend(node.name.iter().chain(&node.statement).cloned());
             }

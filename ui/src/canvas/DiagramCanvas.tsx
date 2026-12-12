@@ -50,7 +50,7 @@ export interface TermPointed {
   box: { x: number; y: number; width: number; height: number };
 }
 
-/** A web address drawn in a node's text under the pointer (#1038): the address that opens, and where it is on the page. */
+/** A web address drawn in a node's text under the pointer (#1038): the drawn node (`drawnKey`), the address that opens, and where it is on the page. */
 export interface LinkPointed {
   node: string;
   occurrence: number;

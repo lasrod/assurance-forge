@@ -670,7 +670,12 @@ function message(state: DocumentState, t: T, language: Language): { text: string
     case 'addressOpening':
       return { text: t(state.inBrowser ? 'addressOpeningBrowser' : 'addressOpeningTab', { address: state.address }) };
     case 'addressFailed':
-      return { text: t(state.code === 'address-unopened' ? 'addressUnopened' : 'addressRefused', { address: state.address }), tone: 'error' };
+      // The shell's codes (af_desktop::address): no opener, an address the
+      // case does not hold, or one that is not a web address that opens.
+      return {
+        text: t(state.code === 'address-unopened' ? 'addressUnopened' : state.code === 'address-not-held' ? 'addressNotHeld' : 'addressRefused', { address: state.address }),
+        tone: 'error',
+      };
     case 'agentFileOpened':
       if (state.which === 'bundle') return state.opened ? { text: t('agentsBundleOpened') } : { text: t('agentsBundleNotOpened'), tone: 'error' };
       return state.opened ? { text: t('agentsPluginShown') } : { text: t('agentsPluginNotShown'), tone: 'error' };
@@ -2023,8 +2028,14 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     acpNode?: boolean;
     /** A line's menu: the ACPs it carries, which it offers to remove. */
     acpsOn?: { claim: string; label: string; argument: number | null }[];
-    /** A node's menu in a file open read-only (GF-1): it asks an agent, and changes nothing. */
+    /**
+     * A node's menu in a file open read-only (GF-1) or a pattern's copy
+     * (TP14): it opens what the node's text holds (#1038, CS5), asks an
+     * agent where `askable`, and changes nothing.
+     */
     reviewOnly?: boolean;
+    /** A read-only menu that asks an agent to review or challenge (GF-1, DL16). */
+    askable?: boolean;
     /** A support or context line's menu offers Remove Line, which says why when it cannot. */
     removable?: boolean;
     /** A support or context line's balls (W55), each with why it cannot be chosen. */
@@ -2696,16 +2707,20 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     [core],
   );
   const { applyPattern } = doc;
-  // A file open read-only (GF-1) is reviewed, not changed: a node's menu
-  // asks an agent to review or challenge it, where one can be reached, and
-  // opens on nothing else.
+  // A file open read-only (GF-1) and a pattern's copy (TP14) are read, not
+  // changed: a node's menu opens what its text holds (#1038, CS5), and in a
+  // read-only file asks an agent to review or challenge it, where one can
+  // be reached. It opens on nothing else, and not at all with nothing to offer.
   const openReviewMenu = (parent: string | null, at: { x: number; y: number }, source: ContextMenuSource) => {
     const node = parent ? diagram?.diagram.nodes.find((each) => each.id === parent) : undefined;
-    if (!parent || !node || !diagram || !agentsReach || proposalOpen || node.kind === 'neutral' || node.kind === 'choice') return;
+    if (!parent || !node || !diagram || proposalOpen) return;
+    const askable = agentsReach && fileReadOnly !== null && shownCopy === null && node.kind !== 'neutral' && node.kind !== 'choice';
+    const opens = openItems(node, evidence?.rows.find((row) => row.id === parent), hrefOf, t);
+    if (!askable && opens.items.length === 0 && opens.none === null) return;
     menuRequest.current += 1;
     setSelected(parent);
     setMenuSelected(parent);
-    setAddMenu({ revision: diagram.revision, parent, about: node.kind, at, source, choices: [], reviewOnly: true });
+    setAddMenu({ revision: diagram.revision, parent, about: node.kind, at, source, choices: [], reviewOnly: true, askable });
   };
   const patternOffered = () => hasFile && !isPattern && !readOnlyView && proposalOpen === null;
   // Edit ▸ Use pattern… builds under the Goal selected, or a new Goal on the
@@ -4610,9 +4625,10 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
               selected={selected}
               onSelect={setSelected}
               onTextStyle={onTextStyle}
-              // The architecture view is read-only (CA13), and so is a
-              // pattern's copy (TP14): no menu, no removal, no drag.
-              onContextMenu={fileReadOnly !== null && !shownArchitecture && shownCopy === null ? openReviewMenu : readOnlyView ? noMenu : openAddMenu}
+              // The architecture view is read-only (CA13): no menu. A
+              // read-only file (GF-1) and a pattern's copy (TP14) have the
+              // read-only menu; none of the three removes or drags.
+              onContextMenu={(fileReadOnly !== null || shownCopy !== null) && !shownArchitecture ? openReviewMenu : readOnlyView ? noMenu : openAddMenu}
               onLineMenu={readOnlyView ? undefined : openLineMenu}
               onRemove={readOnlyView ? noRemoval : removeSelected}
               move={moveMarks}
@@ -4714,7 +4730,8 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                 {menuOpen.noneLabel}
               </MenuItem>
             )}
-            {menuOpen && (menuOpen.items.length > 0 || menuOpen.none) && <MenuSeparator />}
+            {/* Apart from what follows; a read-only menu that asks nothing has nothing after. */}
+            {menuOpen && (menuOpen.items.length > 0 || menuOpen.none) && (!addMenu?.reviewOnly || addMenu.askable) && <MenuSeparator />}
             {addMenu && addItems(addMenu.choices, t).map((item) => <MenuItem key={item.kind} id={item.kind}>{item.label}</MenuItem>)}
             {/* #940: a Goal a declared line refuses, offered unavailable with why. */}
             {addMenu &&
@@ -4856,13 +4873,13 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                 node of no known kind, a challenger, or a node under none. */}
             {addMenu?.parent && !moving && !addMenu.reviewOnly && addMenu.about !== 'choice' && connectable(addMenu.parent) && <MenuItem id={CONNECT}>{t('connect')}</MenuItem>}
             {/* Offered while an agent can be reached (DL16), as the MCP menu is. */}
-            {addMenu?.parent && !moving && agentsReach && !proposalOpen && menuNode?.kind !== 'neutral' && menuNode?.kind !== 'choice' && (
+            {addMenu?.parent && !moving && (!addMenu.reviewOnly || addMenu.askable) && agentsReach && !proposalOpen && menuNode?.kind !== 'neutral' && menuNode?.kind !== 'choice' && (
               <MenuItem id={ASK_REVIEW}>{t('askReview')}</MenuItem>
             )}
             {/* Ask an agent to challenge…, where Ask an agent to review… is (CR3), on a
                 node whose profile has SU.1: a claim, strategy, evidence or assumption
                 of this case (CR6). */}
-            {addMenu?.parent && !moving && agentsReach && !proposalOpen && menuNode && CHALLENGED_KINDS.has(menuNode.kind) && !menuNode.away && (
+            {addMenu?.parent && !moving && (!addMenu.reviewOnly || addMenu.askable) && agentsReach && !proposalOpen && menuNode && CHALLENGED_KINDS.has(menuNode.kind) && !menuNode.away && (
               <MenuItem id={ASK_CHALLENGE}>{t('askChallenge')}</MenuItem>
             )}
             {addMenu?.parent && !moving && addMenu.about === 'choice' && addMenu.choiceRemoval && (
