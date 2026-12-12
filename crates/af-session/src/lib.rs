@@ -552,8 +552,11 @@ pub enum Command {
         field: TermField,
         /// What `field` is set to. A name, a text or a source is held
         /// without the space around it, and a source is removed when empty;
-        /// an empty text is refused (AF-TERM-001). A definition sets its
-        /// value in `language`.
+        /// a definition is set in `language`. Among the refusals: an empty
+        /// text (AF-TERM-001), a text another term is written as
+        /// (AF-TERM-002), a source for an `Expression` (AF-TERM-004), and a
+        /// name or definition held as an `ExpressionLangString`
+        /// (AF-TERM-010).
         text: String,
         /// The interface language: which of a definition's language values
         /// it changed (W17).
@@ -583,9 +586,10 @@ pub enum Command {
     /// Rename the category `element` (W42).
     SetCategoryName {
         element: String,
-        /// The new name, held without the space around it: refused when
-        /// empty (AF-TERM-011) or another category of its package has it
-        /// (AF-TERM-003).
+        /// The new name, held without the space around it. Among the
+        /// refusals: an empty name (AF-TERM-011), one another category of
+        /// its package has (AF-TERM-003), and a name held as an
+        /// `ExpressionLangString` (AF-TERM-010).
         name: String,
     },
     /// Remove the category `element` (W43).
@@ -636,12 +640,13 @@ pub enum Command {
     /// W73).
     RenameModule {
         element: String,
-        /// The new name, held without the space around it: refused when
-        /// empty (AF-EDIT-058) or another module or contract module has it
-        /// as its name or id (AF-EDIT-059).
+        /// The new name, held without the space around it. Among the
+        /// refusals: an empty name (AF-EDIT-058), one another module (an
+        /// argument package or an interface) or contract module of the case
+        /// has as its name or id (AF-EDIT-059), and a name held as an
+        /// `ExpressionLangString` (AF-EDIT-014).
         name: String,
     },
-
     /// Remove the argument package or contract module `element`, which
     /// holds nothing and which nothing refers to or into (W59, W73).
     RemoveModule { element: String },

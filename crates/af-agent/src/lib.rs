@@ -40,8 +40,8 @@ pub mod codes {
     pub const NEEDS_APPLICATION: &str = "AF-MCP-008";
     /// The report beside the case changed since it was read.
     pub const REPORT_CHANGED: &str = "AF-MCP-010";
-    /// An argument the tool does not take, of the wrong type, missing, or
-    /// over its cap.
+    /// An argument the tool does not take, of the wrong type, missing, over
+    /// its cap, or a value it does not take.
     pub const ARGUMENT: &str = "AF-MCP-011";
     /// A cursor of another answer, case, opening or answerer; with `since`
     /// as its argument, a place `review_changes` was given of another
@@ -595,9 +595,12 @@ pub struct TreeRequest {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ProblemsRequest {
-    /// `error`, `warning` or `info`; all when absent.
+    /// `error`, `warning` or `info`; all when absent. Any other word is
+    /// refused (AF-MCP-011).
     pub severity: Option<Vec<String>>,
-    /// The sources, as the problem list names them; all when absent.
+    /// The sources, as a problem's `source` names them: `gsn`, `sacm`,
+    /// `read`, `diagram`, `evidence`, `glossary`, `cse`, `guidelines` or
+    /// `review`; all when absent. Any other word is refused (AF-MCP-011).
     pub source: Option<Vec<String>>,
     /// Rows in the page, 1 to 200; 50 when absent (MF6). 0 or more than
     /// 200 is refused (AF-MCP-011), not cut down.
@@ -1624,7 +1627,6 @@ pub struct Renamed {
     /// Its GSN identifier when the proposal was filed; null when that is not
     /// known, as for an element that is not a node.
     pub was_identifier: Option<String>,
-
     /// Its GSN identifier now; null for an element that is not a node.
     pub is_identifier: Option<String>,
 }
@@ -1802,8 +1804,9 @@ pub struct Cites {
 pub struct CitedResource {
     /// The SACM id of the `Resource`.
     pub id: String,
-    /// Its location, in the language read, else in the first language it
-    /// holds; never empty.
+    /// Its location, as the case's other texts are read: the value in the
+    /// language read, else one of the same primary language, else the
+    /// first; never empty.
     pub location: String,
 }
 
@@ -2348,7 +2351,6 @@ pub struct RequestedNode {
     /// when it has no packet (AF-REVIEW-021), as for an ACP's description
     /// or a node removed since.
     pub profile: Option<String>,
-
     /// An ACP's description (R17), as `NodeRef`'s: read it with `element`;
     /// it has no profile.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]

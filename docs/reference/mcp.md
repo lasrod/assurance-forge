@@ -208,7 +208,7 @@ None.
 
 **Refused with**
 
-- AF-MCP-011: An argument is unknown, of the wrong type, missing or over its cap. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.
+- AF-MCP-011: An argument is unknown, of the wrong type, missing, over its cap or a value it does not take. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.
 - AF-MCP-014: The link to the application closed during the call: a change may or may not have been made, and it is not sent again. Read the review again to see whether it was.
 
 ### `cases`
@@ -232,7 +232,7 @@ None.
 
 - AF-MCP-002: The path, resolved, is not inside a folder this server was allowed, or none was allowed; the user allows folders in the client's setup. Use a path that cases lists. When the path is a review report, the report beside the case would be outside those folders (the case was given by a link from outside, or its folder now leads outside), or is itself a link: open the case by the path cases lists, or ask the user to replace the link with a file. For cited\_file, the file the location of the node (the first argument) and resource (the second, when one follows) names is outside those folders, links followed, or this server was allowed none: nothing was read; the user may add its folder to this server's allowed folders. Go on without it, and say plainly where it matters that you could not read it.
 - AF-MCP-007: Several Assurance Forge applications are running with Agents (MCP) on, so none is chosen; how many is the argument. The user closes all but one, or turns Agents (MCP) off in the others.
-- AF-MCP-011: An argument is unknown, of the wrong type, missing or over its cap. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.
+- AF-MCP-011: An argument is unknown, of the wrong type, missing, over its cap or a value it does not take. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.
 - AF-MCP-013: The application decides which case is open: over the link, cases and open\_case are refused. The case is the one open in the application; to save it and its review, call save, which the user allows there.
 
 ### `open_case`
@@ -262,7 +262,7 @@ Changes something. Grant over a link: none. Case needed: no. Modes: on a file: y
 - AF-MCP-002: The path, resolved, is not inside a folder this server was allowed, or none was allowed; the user allows folders in the client's setup. Use a path that cases lists. When the path is a review report, the report beside the case would be outside those folders (the case was given by a link from outside, or its folder now leads outside), or is itself a link: open the case by the path cases lists, or ask the user to replace the link with a file. For cited\_file, the file the location of the node (the first argument) and resource (the second, when one follows) names is outside those folders, links followed, or this server was allowed none: nothing was read; the user may add its folder to this server's allowed folders. Go on without it, and say plainly where it matters that you could not read it.
 - AF-MCP-003: A file cannot be read, or is not one Assurance Forge opens: the SACM 2.3 case, or the review report beside it. The file's path is the first argument; the code of the reason, if there is one, follows it. Nothing the file says is given.
 - AF-MCP-007: Several Assurance Forge applications are running with Agents (MCP) on, so none is chosen; how many is the argument. The user closes all but one, or turns Agents (MCP) off in the others.
-- AF-MCP-011: An argument is unknown, of the wrong type, missing or over its cap. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.
+- AF-MCP-011: An argument is unknown, of the wrong type, missing, over its cap or a value it does not take. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.
 - AF-MCP-013: The application decides which case is open: over the link, cases and open\_case are refused. The case is the one open in the application; to save it and its review, call save, which the user allows there.
 - AF-MCP-016: The review has findings or marks that are not saved: save\_review first, or give discard\_review: true to drop them.
 - AF-MCP-031: The case holds no text in the language asked (the first argument); the arguments after it are the languages it holds, its own first; with none after it, the case's texts name no language. The case open was not changed. Open it with one of those as language, or without language to read it in its own.
@@ -302,7 +302,7 @@ None.
 - AF-MCP-004: The application is asking the user whether this client may read the case open there; the ask's id is the argument. Call outcome with it until the user has answered, then call again.
 - AF-MCP-005: The user did not allow it now, reading, filing or saving: it stays refused until the case is opened again in the application.
 - AF-MCP-007: Several Assurance Forge applications are running with Agents (MCP) on, so none is chosen; how many is the argument. The user closes all but one, or turns Agents (MCP) off in the others.
-- AF-MCP-011: An argument is unknown, of the wrong type, missing or over its cap. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.
+- AF-MCP-011: An argument is unknown, of the wrong type, missing, over its cap or a value it does not take. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.
 - AF-MCP-014: The link to the application closed during the call: a change may or may not have been made, and it is not sent again. Read the review again to see whether it was.
 
 ### `element`
@@ -348,7 +348,7 @@ Reads only. Grant over a link: read. Case needed: yes. Modes: on a file: yes; ov
 - AF-MCP-004: The application is asking the user whether this client may read the case open there; the ask's id is the argument. Call outcome with it until the user has answered, then call again.
 - AF-MCP-005: The user did not allow it now, reading, filing or saving: it stays refused until the case is opened again in the application.
 - AF-MCP-007: Several Assurance Forge applications are running with Agents (MCP) on, so none is chosen; how many is the argument. The user closes all but one, or turns Agents (MCP) off in the others.
-- AF-MCP-011: An argument is unknown, of the wrong type, missing or over its cap. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.
+- AF-MCP-011: An argument is unknown, of the wrong type, missing, over its cap or a value it does not take. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.
 - AF-MCP-014: The link to the application closed during the call: a change may or may not have been made, and it is not sent again. Read the review again to see whether it was.
 - AF-MCP-027: The id (the argument) is qualified as file\#id: an element of another file the case cites, which is read-only here and is not reviewed in this case. Read the away element that cites it instead: element on its id gives what it cites, with the file.
 
@@ -390,7 +390,7 @@ Reads only. Grant over a link: read, then read cited files. Case needed: yes. Mo
 - AF-MCP-004: The application is asking the user whether this client may read the case open there; the ask's id is the argument. Call outcome with it until the user has answered, then call again.
 - AF-MCP-005: The user did not allow it now, reading, filing or saving: it stays refused until the case is opened again in the application.
 - AF-MCP-007: Several Assurance Forge applications are running with Agents (MCP) on, so none is chosen; how many is the argument. The user closes all but one, or turns Agents (MCP) off in the others.
-- AF-MCP-011: An argument is unknown, of the wrong type, missing or over its cap. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.
+- AF-MCP-011: An argument is unknown, of the wrong type, missing, over its cap or a value it does not take. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.
 - AF-MCP-014: The link to the application closed during the call: a change may or may not have been made, and it is not sent again. Read the review again to see whether it was.
 - AF-MCP-027: The id (the argument) is qualified as file\#id: an element of another file the case cites, which is read-only here and is not reviewed in this case. Read the away element that cites it instead: element on its id gives what it cites, with the file.
 - AF-MCP-036: Reading the files the case cites is not allowed yet: the application is asking the user whether you may. The argument is the request; call outcome with it, and call cited\_file again once it says allowed.
@@ -431,7 +431,7 @@ Reads only. Grant over a link: read. Case needed: yes. Modes: on a file: yes; ov
 - AF-MCP-004: The application is asking the user whether this client may read the case open there; the ask's id is the argument. Call outcome with it until the user has answered, then call again.
 - AF-MCP-005: The user did not allow it now, reading, filing or saving: it stays refused until the case is opened again in the application.
 - AF-MCP-007: Several Assurance Forge applications are running with Agents (MCP) on, so none is chosen; how many is the argument. The user closes all but one, or turns Agents (MCP) off in the others.
-- AF-MCP-011: An argument is unknown, of the wrong type, missing or over its cap. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.
+- AF-MCP-011: An argument is unknown, of the wrong type, missing, over its cap or a value it does not take. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.
 - AF-MCP-012: The cursor is of another answer, case or opening: ask again without a cursor. With since as the argument, review\_changes was given a place of another review, opening or answerer, or one it never gave: read review again and use its since.
 - AF-MCP-014: The link to the application closed during the call: a change may or may not have been made, and it is not sent again. Read the review again to see whether it was.
 
@@ -445,8 +445,8 @@ Reads only. Grant over a link: read. Case needed: yes. Modes: on a file: yes; ov
 
 - `cursor` (string, optional): The `next` of the page before, to go on from it; absent for the first page. A cursor of another tool or `state` is refused (AF-MCP-012).
 - `limit` (integer, not negative, optional): Rows in the page, 1 to 200; 50 when absent (MF6). 0 or more than 200 is refused (AF-MCP-011), not cut down.
-- `severity` (array of string, optional): `error`, `warning` or `info`; all when absent.
-- `source` (array of string, optional): The sources, as the problem list names them; all when absent.
+- `severity` (array of string, optional): `error`, `warning` or `info`; all when absent. Any other word is refused (AF-MCP-011).
+- `source` (array of string, optional): The sources, as a problem's `source` names them: `gsn`, `sacm`, `read`, `diagram`, `evidence`, `glossary`, `cse`, `guidelines` or `review`; all when absent. Any other word is refused (AF-MCP-011).
 
 **Answer**
 
@@ -462,7 +462,7 @@ Reads only. Grant over a link: read. Case needed: yes. Modes: on a file: yes; ov
 - AF-MCP-004: The application is asking the user whether this client may read the case open there; the ask's id is the argument. Call outcome with it until the user has answered, then call again.
 - AF-MCP-005: The user did not allow it now, reading, filing or saving: it stays refused until the case is opened again in the application.
 - AF-MCP-007: Several Assurance Forge applications are running with Agents (MCP) on, so none is chosen; how many is the argument. The user closes all but one, or turns Agents (MCP) off in the others.
-- AF-MCP-011: An argument is unknown, of the wrong type, missing or over its cap. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.
+- AF-MCP-011: An argument is unknown, of the wrong type, missing, over its cap or a value it does not take. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.
 - AF-MCP-012: The cursor is of another answer, case or opening: ask again without a cursor. With since as the argument, review\_changes was given a place of another review, opening or answerer, or one it never gave: read review again and use its since.
 - AF-MCP-014: The link to the application closed during the call: a change may or may not have been made, and it is not sent again. Read the review again to see whether it was.
 
@@ -491,7 +491,7 @@ None.
 - AF-MCP-004: The application is asking the user whether this client may read the case open there; the ask's id is the argument. Call outcome with it until the user has answered, then call again.
 - AF-MCP-005: The user did not allow it now, reading, filing or saving: it stays refused until the case is opened again in the application.
 - AF-MCP-007: Several Assurance Forge applications are running with Agents (MCP) on, so none is chosen; how many is the argument. The user closes all but one, or turns Agents (MCP) off in the others.
-- AF-MCP-011: An argument is unknown, of the wrong type, missing or over its cap. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.
+- AF-MCP-011: An argument is unknown, of the wrong type, missing, over its cap or a value it does not take. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.
 - AF-MCP-014: The link to the application closed during the call: a change may or may not have been made, and it is not sent again. Read the review again to see whether it was.
 
 ### `pattern`
@@ -532,7 +532,7 @@ With `path`, af-mcp answers it itself, in every mode, with no grant and no case 
 - AF-MCP-004: The application is asking the user whether this client may read the case open there; the ask's id is the argument. Call outcome with it until the user has answered, then call again.
 - AF-MCP-005: The user did not allow it now, reading, filing or saving: it stays refused until the case is opened again in the application.
 - AF-MCP-007: Several Assurance Forge applications are running with Agents (MCP) on, so none is chosen; how many is the argument. The user closes all but one, or turns Agents (MCP) off in the others.
-- AF-MCP-011: An argument is unknown, of the wrong type, missing or over its cap. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.
+- AF-MCP-011: An argument is unknown, of the wrong type, missing, over its cap or a value it does not take. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.
 - AF-MCP-014: The link to the application closed during the call: a change may or may not have been made, and it is not sent again. Read the review again to see whether it was.
 - AF-MCP-025: No pattern of the application's library has this key (the argument): the library changed since patterns listed it, so list them again; or af-mcp is on a file, where there is no application and so no library.
 - AF-MCP-026: The user has not shared their pattern library with you, so the pattern with this key (the argument) is not read and patterns lists no library. They share it only by ticking Include my pattern library when they allow you to read the case. Use the patterns in the case and the files patterns lists; if you need the library, ask the user, and do not try another key.
@@ -566,7 +566,7 @@ Reads only. Grant over a link: read. Case needed: yes. Modes: on a file: yes; ov
 - AF-MCP-004: The application is asking the user whether this client may read the case open there; the ask's id is the argument. Call outcome with it until the user has answered, then call again.
 - AF-MCP-005: The user did not allow it now, reading, filing or saving: it stays refused until the case is opened again in the application.
 - AF-MCP-007: Several Assurance Forge applications are running with Agents (MCP) on, so none is chosen; how many is the argument. The user closes all but one, or turns Agents (MCP) off in the others.
-- AF-MCP-011: An argument is unknown, of the wrong type, missing or over its cap. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.
+- AF-MCP-011: An argument is unknown, of the wrong type, missing, over its cap or a value it does not take. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.
 - AF-MCP-012: The cursor is of another answer, case or opening: ask again without a cursor. With since as the argument, review\_changes was given a place of another review, opening or answerer, or one it never gave: read review again and use its since.
 - AF-MCP-014: The link to the application closed during the call: a change may or may not have been made, and it is not sent again. Read the review again to see whether it was.
 
@@ -603,7 +603,7 @@ Reads only. Grant over a link: read. Case needed: yes. Modes: on a file: yes; ov
 - AF-MCP-004: The application is asking the user whether this client may read the case open there; the ask's id is the argument. Call outcome with it until the user has answered, then call again.
 - AF-MCP-005: The user did not allow it now, reading, filing or saving: it stays refused until the case is opened again in the application.
 - AF-MCP-007: Several Assurance Forge applications are running with Agents (MCP) on, so none is chosen; how many is the argument. The user closes all but one, or turns Agents (MCP) off in the others.
-- AF-MCP-011: An argument is unknown, of the wrong type, missing or over its cap. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.
+- AF-MCP-011: An argument is unknown, of the wrong type, missing, over its cap or a value it does not take. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.
 - AF-MCP-012: The cursor is of another answer, case or opening: ask again without a cursor. With since as the argument, review\_changes was given a place of another review, opening or answerer, or one it never gave: read review again and use its since.
 - AF-MCP-014: The link to the application closed during the call: a change may or may not have been made, and it is not sent again. Read the review again to see whether it was.
 
@@ -631,7 +631,7 @@ Reads only. Grant over a link: read. Case needed: yes. Modes: on a file: no, AF-
 - AF-MCP-004: The application is asking the user whether this client may read the case open there; the ask's id is the argument. Call outcome with it until the user has answered, then call again.
 - AF-MCP-005: The user did not allow it now, reading, filing or saving: it stays refused until the case is opened again in the application.
 - AF-MCP-007: Several Assurance Forge applications are running with Agents (MCP) on, so none is chosen; how many is the argument. The user closes all but one, or turns Agents (MCP) off in the others.
-- AF-MCP-011: An argument is unknown, of the wrong type, missing or over its cap. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.
+- AF-MCP-011: An argument is unknown, of the wrong type, missing, over its cap or a value it does not take. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.
 - AF-MCP-014: The link to the application closed during the call: a change may or may not have been made, and it is not sent again. Read the review again to see whether it was.
 - AF-MCP-017: Only the Assurance Forge application has a selection and the user's review requests; on a case file there are none. Ask the user which nodes to review, or to turn on Agents (MCP) in the application. If the application is open and answers say waiting, save\_review first: the next call goes to it.
 - AF-MCP-018: The review request named (the first argument) is not the user's active one in Assurance Forge: they asked again since, and the active one is the second argument, or, with none, they withdrew it or opened or closed a case and there is no request. Nothing was answered: ask the user which to review before reviewing anything.
@@ -660,7 +660,7 @@ Reads only. Grant over a link: none. Case needed: no. Modes: on a file: yes; ove
 **Refused with**
 
 - AF-MCP-007: Several Assurance Forge applications are running with Agents (MCP) on, so none is chosen; how many is the argument. The user closes all but one, or turns Agents (MCP) off in the others.
-- AF-MCP-011: An argument is unknown, of the wrong type, missing or over its cap. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.
+- AF-MCP-011: An argument is unknown, of the wrong type, missing, over its cap or a value it does not take. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.
 - AF-MCP-014: The link to the application closed during the call: a change may or may not have been made, and it is not sent again. Read the review again to see whether it was.
 
 ### `review_packet`
@@ -691,7 +691,7 @@ Reads only. Grant over a link: read. Case needed: yes. Modes: on a file: yes; ov
 - AF-MCP-004: The application is asking the user whether this client may read the case open there; the ask's id is the argument. Call outcome with it until the user has answered, then call again.
 - AF-MCP-005: The user did not allow it now, reading, filing or saving: it stays refused until the case is opened again in the application.
 - AF-MCP-007: Several Assurance Forge applications are running with Agents (MCP) on, so none is chosen; how many is the argument. The user closes all but one, or turns Agents (MCP) off in the others.
-- AF-MCP-011: An argument is unknown, of the wrong type, missing or over its cap. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.
+- AF-MCP-011: An argument is unknown, of the wrong type, missing, over its cap or a value it does not take. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.
 - AF-MCP-014: The link to the application closed during the call: a change may or may not have been made, and it is not sent again. Read the review again to see whether it was.
 - AF-MCP-024: The user stopped this review in Assurance Forge: they cancelled the review request the first argument names, or asked again, the second argument being the new request. Stop now and file nothing more for it; tell the user what you filed. Review the new request only if the user asks you to, calling review\_request first.
 - AF-MCP-027: The id (the argument) is qualified as file\#id: an element of another file the case cites, which is read-only here and is not reviewed in this case. Read the away element that cites it instead: element on its id gives what it cites, with the file.
@@ -729,7 +729,7 @@ Changes something. Grant over a link: read, then file. Case needed: yes. Modes: 
 - AF-MCP-006: The case has changed, or another case or opening of it is open, since the state given (the first argument; the state now is the second): read again (for a finding, review\_packet) and use the new state. For propose from an earlier state, the third argument says why it was not made against the case now: answerer (another application, or it started again), opening (another opening of the case) or history (the history no longer holds that state), so read again; or conflict (a change since touched the element whose id follows), command (the command whose place from 1 follows would now do what it did not: change or delete the element that follows, or, with none, create another number of elements or change nothing), refused (the command whose place from 1 follows is refused on the case now, by the rule whose code follows, if one), empty (it changes nothing on the case now) or after (the proposal it is built on, which follows, does not run on the case as it was then, as when one it was built on has been accepted since), so read what it names again and propose from the state now.
 - AF-MCP-007: Several Assurance Forge applications are running with Agents (MCP) on, so none is chosen; how many is the argument. The user closes all but one, or turns Agents (MCP) off in the others.
 - AF-MCP-009: The application is asking the user whether this client may file findings, marks and proposals; the ask's id is the argument. Call outcome with it until the user has answered, then file again.
-- AF-MCP-011: An argument is unknown, of the wrong type, missing or over its cap. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.
+- AF-MCP-011: An argument is unknown, of the wrong type, missing, over its cap or a value it does not take. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.
 - AF-MCP-014: The link to the application closed during the call: a change may or may not have been made, and it is not sent again. Read the review again to see whether it was.
 - AF-MCP-024: The user stopped this review in Assurance Forge: they cancelled the review request the first argument names, or asked again, the second argument being the new request. Stop now and file nothing more for it; tell the user what you filed. Review the new request only if the user asks you to, calling review\_request first.
 - AF-MCP-029: The finding has a kind of doubt (a challenge), the mark says the node was challenged with nothing found, or the finding cited or said no longer to apply is a challenge, and the user's setting for when an agent may challenge (the first argument) does not take it on this node (the second argument). With whenAsked, an agent challenges only when the user asks: on a node of their active review request of kind challenge, which review\_request gives. With never, no agent challenges. Nothing was filed. File a problem that is no challenge without doubt, or tell the user; only they change the setting, in Assurance Forge.
@@ -764,7 +764,7 @@ Changes something. Grant over a link: read, then file. Case needed: yes. Modes: 
 - AF-MCP-006: The case has changed, or another case or opening of it is open, since the state given (the first argument; the state now is the second): read again (for a finding, review\_packet) and use the new state. For propose from an earlier state, the third argument says why it was not made against the case now: answerer (another application, or it started again), opening (another opening of the case) or history (the history no longer holds that state), so read again; or conflict (a change since touched the element whose id follows), command (the command whose place from 1 follows would now do what it did not: change or delete the element that follows, or, with none, create another number of elements or change nothing), refused (the command whose place from 1 follows is refused on the case now, by the rule whose code follows, if one), empty (it changes nothing on the case now) or after (the proposal it is built on, which follows, does not run on the case as it was then, as when one it was built on has been accepted since), so read what it names again and propose from the state now.
 - AF-MCP-007: Several Assurance Forge applications are running with Agents (MCP) on, so none is chosen; how many is the argument. The user closes all but one, or turns Agents (MCP) off in the others.
 - AF-MCP-009: The application is asking the user whether this client may file findings, marks and proposals; the ask's id is the argument. Call outcome with it until the user has answered, then file again.
-- AF-MCP-011: An argument is unknown, of the wrong type, missing or over its cap. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.
+- AF-MCP-011: An argument is unknown, of the wrong type, missing, over its cap or a value it does not take. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.
 - AF-MCP-014: The link to the application closed during the call: a change may or may not have been made, and it is not sent again. Read the review again to see whether it was.
 - AF-MCP-024: The user stopped this review in Assurance Forge: they cancelled the review request the first argument names, or asked again, the second argument being the new request. Stop now and file nothing more for it; tell the user what you filed. Review the new request only if the user asks you to, calling review\_request first.
 - AF-MCP-029: The finding has a kind of doubt (a challenge), the mark says the node was challenged with nothing found, or the finding cited or said no longer to apply is a challenge, and the user's setting for when an agent may challenge (the first argument) does not take it on this node (the second argument). With whenAsked, an agent challenges only when the user asks: on a node of their active review request of kind challenge, which review\_request gives. With never, no agent challenges. Nothing was filed. File a problem that is no challenge without doubt, or tell the user; only they change the setting, in Assurance Forge.
@@ -799,7 +799,7 @@ Changes something. Grant over a link: read, then file. Case needed: yes. Modes: 
 - AF-MCP-006: The case has changed, or another case or opening of it is open, since the state given (the first argument; the state now is the second): read again (for a finding, review\_packet) and use the new state. For propose from an earlier state, the third argument says why it was not made against the case now: answerer (another application, or it started again), opening (another opening of the case) or history (the history no longer holds that state), so read again; or conflict (a change since touched the element whose id follows), command (the command whose place from 1 follows would now do what it did not: change or delete the element that follows, or, with none, create another number of elements or change nothing), refused (the command whose place from 1 follows is refused on the case now, by the rule whose code follows, if one), empty (it changes nothing on the case now) or after (the proposal it is built on, which follows, does not run on the case as it was then, as when one it was built on has been accepted since), so read what it names again and propose from the state now.
 - AF-MCP-007: Several Assurance Forge applications are running with Agents (MCP) on, so none is chosen; how many is the argument. The user closes all but one, or turns Agents (MCP) off in the others.
 - AF-MCP-009: The application is asking the user whether this client may file findings, marks and proposals; the ask's id is the argument. Call outcome with it until the user has answered, then file again.
-- AF-MCP-011: An argument is unknown, of the wrong type, missing or over its cap. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.
+- AF-MCP-011: An argument is unknown, of the wrong type, missing, over its cap or a value it does not take. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.
 - AF-MCP-014: The link to the application closed during the call: a change may or may not have been made, and it is not sent again. Read the review again to see whether it was.
 - AF-MCP-023: The finding (the argument) was filed in the review this session is doing, not an earlier review, so it is not cited or said no longer to apply: only a prior finding of the packet is. Correct your own finding with amend\_finding, or withdraw it with withdraw\_finding.
 - AF-MCP-024: The user stopped this review in Assurance Forge: they cancelled the review request the first argument names, or asked again, the second argument being the new request. Stop now and file nothing more for it; tell the user what you filed. Review the new request only if the user asks you to, calling review\_request first.
@@ -836,7 +836,7 @@ Changes something. Grant over a link: read, then file. Case needed: yes. Modes: 
 - AF-MCP-006: The case has changed, or another case or opening of it is open, since the state given (the first argument; the state now is the second): read again (for a finding, review\_packet) and use the new state. For propose from an earlier state, the third argument says why it was not made against the case now: answerer (another application, or it started again), opening (another opening of the case) or history (the history no longer holds that state), so read again; or conflict (a change since touched the element whose id follows), command (the command whose place from 1 follows would now do what it did not: change or delete the element that follows, or, with none, create another number of elements or change nothing), refused (the command whose place from 1 follows is refused on the case now, by the rule whose code follows, if one), empty (it changes nothing on the case now) or after (the proposal it is built on, which follows, does not run on the case as it was then, as when one it was built on has been accepted since), so read what it names again and propose from the state now.
 - AF-MCP-007: Several Assurance Forge applications are running with Agents (MCP) on, so none is chosen; how many is the argument. The user closes all but one, or turns Agents (MCP) off in the others.
 - AF-MCP-009: The application is asking the user whether this client may file findings, marks and proposals; the ask's id is the argument. Call outcome with it until the user has answered, then file again.
-- AF-MCP-011: An argument is unknown, of the wrong type, missing or over its cap. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.
+- AF-MCP-011: An argument is unknown, of the wrong type, missing, over its cap or a value it does not take. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.
 - AF-MCP-014: The link to the application closed during the call: a change may or may not have been made, and it is not sent again. Read the review again to see whether it was.
 - AF-MCP-023: The finding (the argument) was filed in the review this session is doing, not an earlier review, so it is not cited or said no longer to apply: only a prior finding of the packet is. Correct your own finding with amend\_finding, or withdraw it with withdraw\_finding.
 - AF-MCP-024: The user stopped this review in Assurance Forge: they cancelled the review request the first argument names, or asked again, the second argument being the new request. Stop now and file nothing more for it; tell the user what you filed. Review the new request only if the user asks you to, calling review\_request first.
@@ -871,7 +871,7 @@ Changes something. Grant over a link: read, then file. Case needed: yes. Modes: 
 - AF-MCP-005: The user did not allow it now, reading, filing or saving: it stays refused until the case is opened again in the application.
 - AF-MCP-007: Several Assurance Forge applications are running with Agents (MCP) on, so none is chosen; how many is the argument. The user closes all but one, or turns Agents (MCP) off in the others.
 - AF-MCP-009: The application is asking the user whether this client may file findings, marks and proposals; the ask's id is the argument. Call outcome with it until the user has answered, then file again.
-- AF-MCP-011: An argument is unknown, of the wrong type, missing or over its cap. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.
+- AF-MCP-011: An argument is unknown, of the wrong type, missing, over its cap or a value it does not take. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.
 - AF-MCP-014: The link to the application closed during the call: a change may or may not have been made, and it is not sent again. Read the review again to see whether it was.
 - AF-MCP-024: The user stopped this review in Assurance Forge: they cancelled the review request the first argument names, or asked again, the second argument being the new request. Stop now and file nothing more for it; tell the user what you filed. Review the new request only if the user asks you to, calling review\_request first.
 - AF-MCP-028: The finding (the argument) is not one this session filed in the review under way: another client's or session's, an earlier review's, or one the user edited, confirmed or removed since. Only a finding this session filed is amended or withdrawn by it; to say an earlier one still applies, cite\_finding it.
@@ -902,7 +902,7 @@ Changes something. Grant over a link: read, then file. Case needed: yes. Modes: 
 - AF-MCP-005: The user did not allow it now, reading, filing or saving: it stays refused until the case is opened again in the application.
 - AF-MCP-007: Several Assurance Forge applications are running with Agents (MCP) on, so none is chosen; how many is the argument. The user closes all but one, or turns Agents (MCP) off in the others.
 - AF-MCP-009: The application is asking the user whether this client may file findings, marks and proposals; the ask's id is the argument. Call outcome with it until the user has answered, then file again.
-- AF-MCP-011: An argument is unknown, of the wrong type, missing or over its cap. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.
+- AF-MCP-011: An argument is unknown, of the wrong type, missing, over its cap or a value it does not take. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.
 - AF-MCP-014: The link to the application closed during the call: a change may or may not have been made, and it is not sent again. Read the review again to see whether it was.
 - AF-MCP-024: The user stopped this review in Assurance Forge: they cancelled the review request the first argument names, or asked again, the second argument being the new request. Stop now and file nothing more for it; tell the user what you filed. Review the new request only if the user asks you to, calling review\_request first.
 - AF-MCP-028: The finding (the argument) is not one this session filed in the review under way: another client's or session's, an earlier review's, or one the user edited, confirmed or removed since. Only a finding this session filed is amended or withdrawn by it; to say an earlier one still applies, cite\_finding it.
@@ -932,7 +932,7 @@ None.
 - AF-MCP-005: The user did not allow it now, reading, filing or saving: it stays refused until the case is opened again in the application.
 - AF-MCP-007: Several Assurance Forge applications are running with Agents (MCP) on, so none is chosen; how many is the argument. The user closes all but one, or turns Agents (MCP) off in the others.
 - AF-MCP-010: The review report beside the case has changed since it was read, so it is not written over. Open the case again to read it (discard\_review drops what is not saved) and file again.
-- AF-MCP-011: An argument is unknown, of the wrong type, missing or over its cap. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.
+- AF-MCP-011: An argument is unknown, of the wrong type, missing, over its cap or a value it does not take. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.
 - AF-MCP-014: The link to the application closed during the call: a change may or may not have been made, and it is not sent again. Read the review again to see whether it was.
 - AF-MCP-032: Saving is not allowed yet: the application is asking the user whether you may save the case and its review. The argument is the request; call outcome with it, and save again once it says allowed.
 - AF-MCP-033: The case has no file Save writes (it was dropped in, is new, or holds a recovery copy restored over its file), so saving it would open the save dialog, which no agent answers. The case was not written; the review was, if it has a report to go to (save\_state says). Ask the user to save the case with Save As….
@@ -973,7 +973,7 @@ None.
 - AF-MCP-005: The user did not allow it now, reading, filing or saving: it stays refused until the case is opened again in the application.
 - AF-MCP-007: Several Assurance Forge applications are running with Agents (MCP) on, so none is chosen; how many is the argument. The user closes all but one, or turns Agents (MCP) off in the others.
 - AF-MCP-010: The review report beside the case has changed since it was read, so it is not written over. Open the case again to read it (discard\_review drops what is not saved) and file again.
-- AF-MCP-011: An argument is unknown, of the wrong type, missing or over its cap. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.
+- AF-MCP-011: An argument is unknown, of the wrong type, missing, over its cap or a value it does not take. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.
 - AF-MCP-014: The link to the application closed during the call: a change may or may not have been made, and it is not sent again. Read the review again to see whether it was.
 - AF-MCP-032: Saving is not allowed yet: the application is asking the user whether you may save the case and its review. The argument is the request; call outcome with it, and save again once it says allowed.
 - AF-MCP-033: The case has no file Save writes (it was dropped in, is new, or holds a recovery copy restored over its file), so saving it would open the save dialog, which no agent answers. The case was not written; the review was, if it has a report to go to (save\_state says). Ask the user to save the case with Save As….
@@ -1007,7 +1007,7 @@ Changes something. Grant over a link: none. Case needed: no. Modes: answered by 
 
 **Refused with**
 
-- AF-MCP-011: An argument is unknown, of the wrong type, missing or over its cap. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.
+- AF-MCP-011: An argument is unknown, of the wrong type, missing, over its cap or a value it does not take. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.
 - AF-MCP-019: af-mcp cannot listen for the web page: its port on 127.0.0.1, the argument, is taken, by another af-mcp (another client of the user's, or another session) or another program. Close the other client's session, or ask the user which agent should pair.
 
 ### `outcome`
@@ -1030,7 +1030,7 @@ Reads only. Grant over a link: none. Case needed: no. Modes: on a file: no, AF-M
 **Refused with**
 
 - AF-MCP-007: Several Assurance Forge applications are running with Agents (MCP) on, so none is chosen; how many is the argument. The user closes all but one, or turns Agents (MCP) off in the others.
-- AF-MCP-011: An argument is unknown, of the wrong type, missing or over its cap. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.
+- AF-MCP-011: An argument is unknown, of the wrong type, missing, over its cap or a value it does not take. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.
 - AF-MCP-014: The link to the application closed during the call: a change may or may not have been made, and it is not sent again. Read the review again to see whether it was.
 
 ### `propose`
@@ -1074,7 +1074,7 @@ Changes something. Grant over a link: read, then file (read for a preview). Case
 - AF-MCP-007: Several Assurance Forge applications are running with Agents (MCP) on, so none is chosen; how many is the argument. The user closes all but one, or turns Agents (MCP) off in the others.
 - AF-MCP-008: Proposals need the Assurance Forge application open; on a case file they are refused.
 - AF-MCP-009: The application is asking the user whether this client may file findings, marks and proposals; the ask's id is the argument. Call outcome with it until the user has answered, then file again.
-- AF-MCP-011: An argument is unknown, of the wrong type, missing or over its cap. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.
+- AF-MCP-011: An argument is unknown, of the wrong type, missing, over its cap or a value it does not take. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.
 - AF-MCP-014: The link to the application closed during the call: a change may or may not have been made, and it is not sent again. Read the review again to see whether it was.
 - AF-MCP-024: The user stopped this review in Assurance Forge: they cancelled the review request the first argument names, or asked again, the second argument being the new request. Stop now and file nothing more for it; tell the user what you filed. Review the new request only if the user asks you to, calling review\_request first.
 - AF-MCP-030: The proposal challenges (its command at the place given by the second argument is challenge, a counter goal or counter evidence), and the user's setting for when an agent may challenge (the first argument) does not take a challenge while you build: with whenAsked, doubts are filed as findings when the user asks for a challenge, and with never, not at all. Nothing was proposed. Propose it without the challenge; leave a claim you cannot support undeveloped. Only the user changes the setting, in Assurance Forge.
@@ -1133,7 +1133,7 @@ An `Artifact` a piece of evidence cites, with its version and date.
 A `Resource` a piece of evidence cites, and its location.
 
 - `id` (string, always): The SACM id of the `Resource`.
-- `location` (string, always): Its location, in the language read, else in the first language it holds; never empty.
+- `location` (string, always): Its location, as the case's other texts are read: the value in the language read, else one of the same primary language, else the first; never empty.
 
 #### `Cites` (type)
 
@@ -1822,7 +1822,7 @@ Set the name, text, definition or source of the term `element` (W41).
 - `element` (string, required): named in the description above.
 - `field` ([`TermField`](#termfield-type), required)
 - `language` (string, required): The interface language: which of a definition's language values it changed (W17).
-- `text` (string, required): What `field` is set to. A name, a text or a source is held without the space around it, and a source is removed when empty; an empty text is refused (AF-TERM-001). A definition sets its value in `language`.
+- `text` (string, required): What `field` is set to. A name, a text or a source is held without the space around it, and a source is removed when empty; a definition is set in `language`. Among the refusals: an empty text (AF-TERM-001), a text another term is written as (AF-TERM-002), a source for an `Expression` (AF-TERM-004), and a name or definition held as an `ExpressionLangString` (AF-TERM-010).
 
 ### `setTermCategories`
 
@@ -1854,7 +1854,7 @@ Rename the category `element` (W42).
 
 - `as` (string, optional): A local name for the first element this command creates (the node an add adds), within this proposal: a later command of it names that element by the name after a `$` (`$g1` for an `as` of `g1`), wherever it takes an element's id, with no preview needed. A name is given once, before it is used, and only on a command that creates something. The answer's `named` gives the id each stands for.
 - `element` (string, required): named in the description above.
-- `name` (string, required): The new name, held without the space around it: refused when empty (AF-TERM-011) or another category of its package has it (AF-TERM-003).
+- `name` (string, required): The new name, held without the space around it. Among the refusals: an empty name (AF-TERM-011), one another category of its package has (AF-TERM-003), and a name held as an `ExpressionLangString` (AF-TERM-010).
 
 ### `removeCategory`
 
@@ -1914,7 +1914,7 @@ Rename the argument package or contract module `element` (W58, W73).
 
 - `as` (string, optional): A local name for the first element this command creates (the node an add adds), within this proposal: a later command of it names that element by the name after a `$` (`$g1` for an `as` of `g1`), wherever it takes an element's id, with no preview needed. A name is given once, before it is used, and only on a command that creates something. The answer's `named` gives the id each stands for.
 - `element` (string, required): named in the description above.
-- `name` (string, required): The new name, held without the space around it: refused when empty (AF-EDIT-058) or another module or contract module has it as its name or id (AF-EDIT-059).
+- `name` (string, required): The new name, held without the space around it. Among the refusals: an empty name (AF-EDIT-058), one another module (an argument package or an interface) or contract module of the case has as its name or id (AF-EDIT-059), and a name held as an `ExpressionLangString` (AF-EDIT-014).
 
 ### `removeModule`
 
@@ -2157,7 +2157,7 @@ The 351 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside
 | AF-MCP-008 | Proposals need the Assurance Forge application open; on a case file they are refused. |
 | AF-MCP-009 | The application is asking the user whether this client may file findings, marks and proposals; the ask's id is the argument. Call outcome with it until the user has answered, then file again. |
 | AF-MCP-010 | The review report beside the case has changed since it was read, so it is not written over. Open the case again to read it (discard\_review drops what is not saved) and file again. |
-| AF-MCP-011 | An argument is unknown, of the wrong type, missing or over its cap. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given. |
+| AF-MCP-011 | An argument is unknown, of the wrong type, missing, over its cap or a value it does not take. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given. |
 | AF-MCP-012 | The cursor is of another answer, case or opening: ask again without a cursor. With since as the argument, review\_changes was given a place of another review, opening or answerer, or one it never gave: read review again and use its since. |
 | AF-MCP-013 | The application decides which case is open: over the link, cases and open\_case are refused. The case is the one open in the application; to save it and its review, call save, which the user allows there. |
 | AF-MCP-014 | The link to the application closed during the call: a change may or may not have been made, and it is not sent again. Read the review again to see whether it was. |

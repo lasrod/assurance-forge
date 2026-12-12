@@ -719,6 +719,54 @@ fn ids_only(code: &str, mut arguments: Vec<String>, first: usize) -> Vec<String>
     arguments
 }
 
+/// The severities a problem has, by the words an agent is given them in:
+/// what `problems` takes as `severity`.
+fn severity_words() -> Vec<String> {
+    use contract::ProblemSeverity as S;
+    let every = [S::Error, S::Warning, S::Info];
+    // Exhaustive: a severity added stops this building until it is matched
+    // here, and listed in `every` with it.
+    for severity in every {
+        match severity {
+            S::Error | S::Warning | S::Info => {}
+        }
+    }
+    every.iter().map(word).collect()
+}
+
+/// The sources of a problem, by the words an agent is given them in: what
+/// `problems` takes as `source`.
+fn source_words() -> Vec<String> {
+    use contract::ProblemSource as S;
+    let every = [
+        S::Gsn,
+        S::Sacm,
+        S::Read,
+        S::Diagram,
+        S::Evidence,
+        S::Glossary,
+        S::Cse,
+        S::Guidelines,
+        S::Review,
+    ];
+    // Exhaustive: a source added stops this building until it is matched
+    // here, and listed in `every` with it.
+    for source in every {
+        match source {
+            S::Gsn
+            | S::Sacm
+            | S::Read
+            | S::Diagram
+            | S::Evidence
+            | S::Glossary
+            | S::Cse
+            | S::Guidelines
+            | S::Review => {}
+        }
+    }
+    every.iter().map(word).collect()
+}
+
 /// An argument's value as text: a text as it is, a count in digits.
 fn argument_value(value: &contract::ArgumentValue) -> String {
     match value {
@@ -2521,6 +2569,19 @@ impl Core {
         of: Of,
         asked: af_agent::ProblemsRequest,
     ) -> Result<Problems, Refusal> {
+        // A word no problem has is refused (#592): filtered by it, the list
+        // would be empty, and read as no such problem.
+        for (argument, given, known) in [
+            ("severity", &asked.severity, severity_words()),
+            ("source", &asked.source, source_words()),
+        ] {
+            if let Some(unknown) = given.iter().flatten().find(|word| !known.contains(word)) {
+                return Err(refused(
+                    codes::ARGUMENT,
+                    vec![argument.to_owned(), unknown.clone()],
+                ));
+            }
+        }
         let rows: Vec<Problem> = self
             .agent_problem_rows(&Current::default())
             .into_iter()
