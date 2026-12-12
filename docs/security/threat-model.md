@@ -170,7 +170,7 @@ configuration** job).
 | What | Used for | Made by | Protects a secret |
 |---|---|---|---|
 | A 256-bit token from the operating system's generator (`getrandom` 0.4) | af-link's authentication (DL1) | `af-link` | Yes; compared in constant time by `subtle`'s `ConstantTimeEq` (`af_link::same`; SD11, SR5) |
-| An 80-bit pairing code from `crypto.getRandomValues` | The web link's authentication (WL5) | The page | Yes; never sent over the socket (the user gives it to the agent) |
+| A 130-bit pairing code from `crypto.getRandomValues`: 26 symbols, each a random byte's low five bits (#920) | The web link's authentication (WL5) | The page | Yes; never sent over the socket (the user gives it to the agent) |
 | HMAC-SHA-256 over 256-bit nonces (`hmac` 0.13, `sha2` 0.11, `getrandom` 0.4; WebCrypto in the page) | Each side proving the pairing code, checked in constant time (`Mac::verify_slice`) (WL5, WL12) | `af-mcp`, the page | Yes |
 | SHA-256 (`sha2`) | A case's digest: the recovery copy's base, a proposal's case (RR4); the hashes of the interactive page's one script and one style in its policy (DX14) | The core | No |
 | A 64-bit non-cryptographic hash (`DefaultHasher`) | Whether a file changed on disk since it was read, within one run (S5) | `af-desktop` | No: it guards against another program's change, not an adversary |

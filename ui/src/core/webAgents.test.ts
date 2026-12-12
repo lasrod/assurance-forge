@@ -3,6 +3,9 @@ import type { AgentFiled } from '../../../crates/af-api/bindings/api';
 import { AGENTS_PORT, CODE_LENGTH, createWebAgents, newCode, proof, shownCode, type Socket, type WorkerAgents } from './webAgents';
 import type { ShellAgents } from './Core';
 
+/** The code the page shows in these tests: 26 symbols (WL5). */
+const CODE = 'K7QM4TXD9PWRH2FB3NCE6V8GJA';
+
 /** A WebSocket in the test: what the page sent, and af-mcp's side to drive. */
 function fakeSocket(url: string) {
   const sent: string[] = [];
@@ -66,7 +69,7 @@ function memoryStorage() {
 }
 
 /** The page's link with everything it reaches stood in for: sockets dialled, the clock, the storage. */
-function setUp(code = 'K7QM4TXD9PWRH2FB') {
+function setUp(code = CODE) {
   const sockets: ReturnType<typeof fakeSocket>[] = [];
   const timers: (() => void)[] = [];
   const { worker, asked } = fakeWorker();
@@ -117,19 +120,29 @@ async function pair(made: ReturnType<typeof fakeSocket>, code: string): Promise<
 }
 
 describe('the pairing code (WL5)', () => {
-  it('is 16 symbols of Crockford’s base 32, shown in four groups', () => {
+  it('is 26 symbols of Crockford’s base 32, 130 bits from the browser’s generator, shown in groups of four and a last of two', () => {
     const code = newCode();
-    expect(code).toMatch(/^[0-9A-HJKMNP-TV-Z]{16}$/);
+    expect(code).toMatch(/^[0-9A-HJKMNP-TV-Z]{26}$/);
     expect(code).toHaveLength(CODE_LENGTH);
-    expect(shownCode('K7QM4TXD9PWRH2FB')).toBe('K7QM-4TXD-9PWR-H2FB');
-    // Every byte reaches a symbol: none is left out or favoured.
-    expect(newCode((bytes) => bytes.map((_, at) => at * 16 + 31))).toBe('ZFZFZFZFZFZFZFZF');
+    // One random byte to a symbol, its low five bits: 26 symbols of 5 bits each, at least the 128 bits ASVS L2 asks (V11.5.1).
+    const asked: number[] = [];
+    newCode((bytes) => {
+      asked.push(bytes.length);
+      return crypto.getRandomValues(bytes);
+    });
+    expect(asked).toEqual([26]);
+    expect(CODE_LENGTH * Math.log2(32)).toBeGreaterThanOrEqual(128);
+    // Every byte reaches a symbol, and every symbol is reached: none is left out or favoured.
+    expect(newCode((bytes) => bytes.map((_, at) => at * 16 + 31))).toBe('ZFZFZFZFZFZFZFZFZFZFZFZFZF');
+    expect(newCode((bytes) => bytes.map((_, at) => at + 32 * (at % 8)))).toBe('0123456789ABCDEFGHJKMNPQRS');
+    expect(newCode((bytes) => bytes.map((_, at) => 6 + at))).toBe('6789ABCDEFGHJKMNPQRSTVWXYZ');
+    expect(shownCode(CODE)).toBe('K7QM-4TXD-9PWR-H2FB-3NCE-6V8G-JA');
   });
 
   it('is proved as af-mcp proves it: HMAC-SHA-256 of the label and both nonces', async () => {
     // The same values af-mcp's own test holds (crates/af-mcp/src/web.rs).
-    expect(await proof('K7QM4TXD9PWRH2FB', 'page', 'aa', 'bb')).toBe('12965f175f2c5347691f1700dc3d12ff8b62c4767c091ea82459e03b1afc3b43');
-    expect(await proof('K7QM4TXD9PWRH2FB', 'af-mcp', 'aa', 'bb')).toBe('42bcd32fb5e3b42e9b1f04cb2ecebcc8b309e9f5f89821f99527ce4f2041e211');
+    expect(await proof(CODE, 'page', 'aa', 'bb')).toBe('496fcb152807a24f50b7f9c0e5eaad68e396e2b7cc072493dd3c6b0f1326bc76');
+    expect(await proof(CODE, 'af-mcp', 'aa', 'bb')).toBe('cabcc59d63cc4481799d1f644974c51e2ced5efd4918292fdc7c7b7e64ab20d0');
   });
 });
 
@@ -140,7 +153,7 @@ describe('the web link', () => {
     expect(sockets).toHaveLength(0);
     const on = await link.set(true, []);
     expect(sockets.map((made) => made.url)).toEqual(['ws://127.0.0.1:47999/']);
-    expect(on.pairing).toEqual({ code: 'K7QM4TXD9PWRH2FB', state: 'dialing', refused: null });
+    expect(on.pairing).toEqual({ code: CODE, state: 'dialing', refused: null });
     expect(kept.size).toBe(1);
     // Nothing answers: it dials again, a while later.
     sockets[0].drop();
@@ -166,7 +179,7 @@ describe('the web link', () => {
     );
     await link.set(true, ['Codex']);
     expect(asked[0]).toEqual({ method: 'set', args: [true, ['Codex']] });
-    expect(await pair(sockets[0], 'K7QM4TXD9PWRH2FB')).toBe(true);
+    expect(await pair(sockets[0], CODE)).toBe(true);
     const state = await link.state();
     expect(state.pairing?.state).toBe('connected');
     expect(state.listening).toBe(true);
@@ -181,18 +194,23 @@ describe('the web link', () => {
     expect(changes).toBeGreaterThan(1);
     // The page reloaded keeps its code for this tab: a link made again dials with it.
     const again = setUp();
-    again.kept.set('assurance-forge.agents.pairing.v1', 'ZZZZ4TXD9PWRH2FB');
-    expect((await again.link.set(true, [])).pairing?.code).toBe('ZZZZ4TXD9PWRH2FB');
+    again.kept.set('assurance-forge.agents.pairing.v1', 'ZZZZ4TXD9PWRH2FB3NCE6V8GJA');
+    expect((await again.link.set(true, [])).pairing?.code).toBe('ZZZZ4TXD9PWRH2FB3NCE6V8GJA');
+    // A code of 16 symbols kept by the version before (80 bits, #920) is not dialled with: a new one is made.
+    const before = setUp();
+    before.kept.set('assurance-forge.agents.pairing.v1', 'ZZZZ4TXD9PWRH2FB');
+    expect((await before.link.set(true, [])).pairing?.code).toBe(CODE);
+    expect(before.kept.get('assurance-forge.agents.pairing.v1')).toBe(CODE);
   });
 
   it('proves nothing to a program that cannot prove the code first', async () => {
     const { link, sockets } = setUp();
     await link.set(true, []);
-    expect(await pair(sockets[0], 'ANOTHERCODE00000')).toBe(false);
+    expect(await pair(sockets[0], 'ANOTHERC0DE000000000000000')).toBe(false);
     // Its hello only: no proof was sent, and the connection is closed.
     expect(sockets[0].sent).toHaveLength(1);
     expect(sockets[0].closed()).toBe(true);
-    expect((await link.state()).pairing).toEqual({ code: 'K7QM4TXD9PWRH2FB', state: 'refused', refused: 'AF-MCP-021' });
+    expect((await link.state()).pairing).toEqual({ code: CODE, state: 'refused', refused: 'AF-MCP-021' });
   });
 
   it('says why af-mcp refused it, and dials again', async () => {
@@ -204,8 +222,8 @@ describe('the web link', () => {
     tick();
     expect(sockets).toHaveLength(2);
     // Paired after all: what it says follows.
-    expect(await pair(sockets[1], 'K7QM4TXD9PWRH2FB')).toBe(true);
-    expect((await link.state()).pairing).toEqual({ code: 'K7QM4TXD9PWRH2FB', state: 'connected', refused: null });
+    expect(await pair(sockets[1], CODE)).toBe(true);
+    expect((await link.state()).pairing).toEqual({ code: CODE, state: 'connected', refused: null });
     // af-mcp gone: dialling again.
     sockets[1].drop();
     expect((await link.state()).pairing?.state).toBe('dialing');
@@ -256,7 +274,7 @@ describe('the web link', () => {
   it('turned off, sends the worker no call af-mcp makes after, even while the worker takes the setting', async () => {
     const { link, sockets, asked, worker } = setUp();
     await link.set(true, []);
-    expect(await pair(sockets[0], 'K7QM4TXD9PWRH2FB')).toBe(true);
+    expect(await pair(sockets[0], CODE)).toBe(true);
     // The worker takes a while to take the setting, as it does behind a long call.
     worker.set = () => new Promise((done) => setTimeout(done, 50));
     const off = link.set(false, []);
@@ -270,7 +288,7 @@ describe('the web link', () => {
   it('says it is not paired once it ends a paired connection itself', async () => {
     const { link, sockets, worker } = setUp();
     await link.set(true, []);
-    expect(await pair(sockets[0], 'K7QM4TXD9PWRH2FB')).toBe(true);
+    expect(await pair(sockets[0], CODE)).toBe(true);
     // The core's worker failed: the call cannot be answered, and the connection is ended.
     worker.reply = async () => {
       throw new Error('core-poisoned');

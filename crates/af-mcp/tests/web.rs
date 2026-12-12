@@ -21,8 +21,11 @@ use tungstenite::{Message, WebSocket};
 
 /// The origin the scripted page says it is: let in with `--web-origin`.
 const ORIGIN: &str = "http://localhost:4199";
-const CODE: &str = "K7QM-4TXD-9PWR-H2FB";
-const READ: &str = "K7QM4TXD9PWRH2FB";
+const CODE: &str = "K7QM-4TXD-9PWR-H2FB-3NCE-6V8G-JA";
+const READ: &str = "K7QM4TXD9PWRH2FB3NCE6V8GJA";
+/// A code of the 16 symbols (80 bits) pairing took before #920: the first
+/// 16 of [`READ`].
+const BEFORE: &str = "K7QM-4TXD-9PWR-H2FB";
 
 /// The ports the tests listen on: below the ephemeral range of each system
 /// as it is set by default (Linux's from 32768, Windows' and macOS's from
@@ -506,6 +509,12 @@ fn nothing_listens_before_pair_and_a_code_that_is_not_one_is_refused() {
         ("AF-MCP-011".to_owned(), vec!["code".to_owned()])
     );
     assert!(!listens(port), "a code that is not one starts nothing");
+    // A code of the 16 symbols pairing took before is not one either.
+    assert_eq!(
+        client.refused("pair", json!({ "code": BEFORE })),
+        ("AF-MCP-011".to_owned(), vec!["code".to_owned()])
+    );
+    assert!(!listens(port), "a code of before starts nothing");
     // Paired, with no page to dial: it listens, and waits for one.
     let paired = client.answered("pair", json!({ "code": CODE }));
     assert_eq!(paired, json!({ "page": "waiting", "port": port }));
@@ -583,17 +592,30 @@ fn a_wrong_code_is_refused_and_after_five_wrong_proofs_dropped() {
     // nothing: leaving with af-mcp's proof counts as a wrong proof.
     let mut other = dial(port);
     assert_eq!(
-        pair(&mut other, "ANOTHERC0DE00000", None),
+        pair(&mut other, "ANOTHERC0DE000000000000000", None),
         Paired::WrongProof
     );
     drop(other);
     std::thread::sleep(Duration::from_millis(300));
-    // One that sends a proof anyway is refused, four more times; then the
+    // A page holding the code's first 16 symbols, the length of before, is
+    // refused the same way: no shorter code is read as the code.
+    let mut before = dial(port);
+    assert_eq!(
+        pair(&mut before, &BEFORE.replace('-', ""), None),
+        Paired::WrongProof
+    );
+    drop(before);
+    std::thread::sleep(Duration::from_millis(300));
+    // One that sends a proof anyway is refused, three more times; then the
     // code is dropped, and the right one is refused too until paired again.
-    for _ in 0..4 {
+    for _ in 0..3 {
         let mut guessing = dial(port);
         assert_eq!(
-            pair(&mut guessing, "ANOTHERC0DE00000", Some(&"00".repeat(32))),
+            pair(
+                &mut guessing,
+                "ANOTHERC0DE000000000000000",
+                Some(&"00".repeat(32))
+            ),
             Paired::Refused("AF-MCP-021".to_owned())
         );
     }
@@ -974,7 +996,10 @@ fn a_new_code_lets_the_page_paired_with_the_last_go() {
     // Another tab's code: the first page is let go, and no page is said to
     // be connected until one proves the new code.
     assert_eq!(
-        client.answered("pair", json!({ "code": "ZZZZ-4TXD-9PWR-H2FB" }))["page"],
+        client.answered(
+            "pair",
+            json!({ "code": "ZZZZ-4TXD-9PWR-H2FB-3NCE-6V8G-JA" })
+        )["page"],
         "waiting"
     );
     assert!(
@@ -982,7 +1007,10 @@ fn a_new_code_lets_the_page_paired_with_the_last_go() {
         "the page paired with the last code is still connected"
     );
     let mut second = dial(port);
-    assert_eq!(pair(&mut second, "ZZZZ4TXD9PWRH2FB", None), Paired::Welcome);
+    assert_eq!(
+        pair(&mut second, "ZZZZ4TXD9PWRH2FB3NCE6V8GJA", None),
+        Paired::Welcome
+    );
 }
 
 #[test]

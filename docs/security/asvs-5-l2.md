@@ -62,14 +62,14 @@ Counted from the rows below.
 | [V8 Authorization](#v8-authorization) | 7 | 3 | 1 | 0 | 3 |
 | [V9 Self-contained Tokens](#v9-self-contained-tokens) | 7 | 0 | 0 | 0 | 7 |
 | [V10 OAuth and OIDC](#v10-oauth-and-oidc) | 29 | 0 | 0 | 0 | 29 |
-| [V11 Cryptography](#v11-cryptography) | 14 | 4 | 4 | 0 | 6 |
+| [V11 Cryptography](#v11-cryptography) | 14 | 6 | 2 | 0 | 6 |
 | [V12 Secure Communication](#v12-secure-communication) | 9 | 0 | 1 | 5 | 3 |
 | [V13 Configuration](#v13-configuration) | 13 | 7 | 4 | 2 | 0 |
 | [V14 Data Protection](#v14-data-protection) | 9 | 4 | 1 | 1 | 3 |
 | [V15 Secure Coding and Architecture](#v15-secure-coding-and-architecture) | 13 | 8 | 2 | 0 | 3 |
 | [V16 Security Logging and Error Handling](#v16-security-logging-and-error-handling) | 16 | 8 | 7 | 0 | 1 |
 | [V17 WebRTC](#v17-webrtc) | 7 | 0 | 0 | 0 | 7 |
-| **All** | **253** | **64** | **31** | **10** | **148** |
+| **All** | **253** | **66** | **29** | **10** | **148** |
 
 ## Where the gaps go
 
@@ -78,7 +78,7 @@ Counted from the rows below.
 | SR6, the desktop's configuration and the web build's headers (SD15, SD16) | V3.4.1, V3.4.3, V3.4.4, V3.4.5, V3.4.6, V12.2.1, V13.2.4, V13.4.2, V15.2.3 |
 | #562, the hosting live (its build, deploy and #906's checks built; the maintainer's setup, [web hosting](web-hosting.md)) | V3.4.1, V3.4.3, V3.4.4, V3.4.5, V3.4.6, V3.5.4, V13.2.4, V13.3.1, V13.4.1 |
 | SR15, the release checkpoint (SD6, SD9) | V15.2.1 |
-| #920, gaps no step closed | V1.4.2, V2.4.1, V3.4.3, V4.1.1, V4.4.1, V5.1.1, V11.1.1, V11.2.2, V11.2.3, V11.5.1, V12.1.1, V12.1.2, V12.2.1, V12.2.2, V12.3.1, V12.3.3, V13.4.3, V13.4.4, V14.1.2, V16.3.1 (the once-a-minute line), V16.3.4 |
+| #920, gaps no step closed | V1.4.2, V2.4.1, V3.4.3, V4.1.1, V4.4.1, V5.1.1, V11.1.1, V11.2.2, V12.1.1, V12.1.2, V12.2.1, V12.2.2, V12.3.1, V12.3.3, V13.4.3, V13.4.4, V14.1.2, V16.3.1 (the once-a-minute line), V16.3.4 |
 | Kept as they are by a decision | V8.2.2 (SD10 for filing; reading out of scope under SECURITY.md); V16.2.1, V16.2.4, V16.3.1, V16.3.2, V16.3.3 (SD13; for the web link's pairing, its plan, SD20) |
 | Proposed to be kept as they are ([below](#decisions-proposed-by-this-page)) | V5.2.2 (AS2), V13.3.1 (AS3), V14.3.3 (AS4; SR13 documents it), V16.4.2 (AS5) |
 | Waiting on the user's decision of WL3 | V3.5.1, V15.2.3 in part |
@@ -229,7 +229,7 @@ them say how they compare. Reading V6 and V7 so is proposed (AS1).
 | V6.5.1 | 2 | Lookup secrets and one-time codes usable once | not applicable | No multi-factor login. The pairing code stays good for its page to dial again (WL5, WL6); each proof is good for one connection, being over fresh nonces |
 | V6.5.2 | 2 | Weak lookup secrets hashed in the backend | not applicable | No lookup secrets are stored. The pairing code is held in af-mcp's memory and the tab's `sessionStorage` ([data][tm-data]) |
 | V6.5.3 | 2 | One-time secrets from a CSPRNG | not applicable | No multi-factor login. The pairing code comes from `crypto.getRandomValues` ([cryptography][tm-crypto]) |
-| V6.5.4 | 2 | Lookup secrets and codes of at least 20 bits | not applicable | No multi-factor login. The pairing code has 80 bits (V11.5.1) |
+| V6.5.4 | 2 | Lookup secrets and codes of at least 20 bits | not applicable | No multi-factor login. The pairing code has 130 bits (V11.5.1) |
 | V6.5.5 | 2 | Out-of-band codes live at most 10 minutes | not applicable | No out-of-band login. An unused pairing code expires after 10 minutes (`a_code_no_page_used_in_time_expires`, `the_web_links_limits_hold_their_values`) |
 | V6.6.1 | 2 | Phone OTPs only with a validated number | not applicable | No phone or SMS |
 | V6.6.2 | 2 | Out-of-band codes bound to their request | not applicable | No out-of-band login. Each pairing proof is bound to both sides' nonces for that connection (WL5) |
@@ -342,7 +342,7 @@ nothing.
 | V11.1.2 | 2 | Cryptographic inventory kept | met | [Cryptography][tm-crypto]: each key, algorithm and use, and whether it protects a secret |
 | V11.2.1 | 2 | Industry-validated implementations | met | No cryptography of the project's own: `getrandom`, `hmac`, `sha2` and `subtle` (RustCrypto) and WebCrypto in the page ([cryptography][tm-crypto]). No FIPS-validated module is claimed |
 | V11.2.2 | 2 | Crypto agility: algorithms and keys replaceable | partly | The token and the code are made anew for each instance and each pairing, so they can always be replaced. Missing: the algorithms are fixed in code, with no version in the pairing, and change only by releasing af-mcp and the interface together: #920 |
-| V11.2.3 | 2 | At least 128 bits of security | partly | The token and the nonces have 256 bits; HMAC-SHA-256 and SHA-256. Missing: HMAC is keyed by the 80-bit pairing code, so a proof seen bounds an offline search at 80 bits (WL5, proposed): #920 |
+| V11.2.3 | 2 | At least 128 bits of security | met | The token and the nonces have 256 bits; HMAC-SHA-256 and SHA-256; HMAC's key, the pairing code, has 130 bits, so a proof seen leaves an offline search of 130 bits (WL5; #920): `a_code_is_read_as_the_page_writes_it`, 'is 26 symbols of Crockford’s base 32, 130 bits from the browser’s generator, shown in groups of four and a last of two' (`ui/src/core/webAgents.test.ts`) |
 | V11.3.1 | 1 | No insecure block modes or padding | not applicable | Nothing is encrypted by the project; TLS will be the host's |
 | V11.3.2 | 1 | Only approved ciphers and modes | not applicable | Nothing is encrypted by the project |
 | V11.3.3 | 2 | Encrypted data protected against change | not applicable | Nothing is encrypted by the project |
@@ -350,7 +350,7 @@ nothing.
 | V11.4.2 | 2 | Passwords stored with a password hashing function | not applicable | No passwords |
 | V11.4.3 | 2 | Integrity hashes collision-resistant, 256 bits | met | A case's state is named by SHA-256 of its strict XMI (`af_review::report::digest`, RR4; checked against the case by `rr4_what_comes_back_is_checked_against_the_case_as_it_is`), and the recovery copy's base likewise (`the_digest_is_sha256_in_hex`, of the recovery copy's digest). The 64-bit `DefaultHasher` guards against another program's change, not an adversary (S5) |
 | V11.4.4 | 2 | Keys from passwords by a key-stretching KDF | not applicable | No key is derived from a password. The pairing code is 80 random bits used as HMAC's key, not a password a person chose |
-| V11.5.1 | 2 | Non-guessable values from a CSPRNG, 128 bits | partly | af-link's token, 256 bits from `getrandom`; the web link's nonces, 256 bits ([cryptography][tm-crypto]). Missing: the pairing code has 80 bits ('is 16 symbols of Crockford’s base 32, shown in four groups', `ui/src/core/webAgents.test.ts`; WL5, proposed): #920 |
+| V11.5.1 | 2 | Non-guessable values from a CSPRNG, 128 bits | met | af-link's token, 256 bits from `getrandom`; the web link's nonces, 256 bits ([cryptography][tm-crypto]). The pairing code, 26 symbols of 5 bits, 130 bits from `crypto.getRandomValues` ('is 26 symbols of Crockford’s base 32, 130 bits from the browser’s generator, shown in groups of four and a last of two', `ui/src/core/webAgents.test.ts`; WL5; #920) |
 | V11.6.1 | 2 | Approved public-key algorithms | not applicable | No public-key cryptography of the project's; TLS will be the host's |
 
 ## V12 Secure Communication

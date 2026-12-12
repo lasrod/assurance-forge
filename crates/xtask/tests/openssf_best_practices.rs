@@ -847,14 +847,30 @@ fn a_criterion_under_another_groups_heading_is_found() {
 
 #[test]
 fn an_unmet_answer_citing_only_the_tracking_issue_is_found() {
-    let only = changed(
-        "symmetric key through 2030. #920 (V11.2.3, V11.5.1) holds the choice.",
-        "symmetric key through 2030. See #1019.",
+    // `english` answered Unmet and listed, each citing only #1019.
+    let unmet = changed(
+        "| `english` | SHOULD | Met | The documentation is in English",
+        "| `english` | SHOULD | Unmet | See #1019. The documentation is in English",
+    );
+    let section = "\n## Unmet\n\nNone.";
+    assert_eq!(
+        unmet.matches(section).count(),
+        1,
+        "`{section}` once in the page"
+    );
+    let only = unmet.replacen(section, "\n## Unmet\n\n- `english`: see #1019.\n\nNone.", 1);
+    let problems = passing_problems(&only);
+    assert!(
+        problems
+            .iter()
+            .any(|problem| problem.contains("`## Unmet`: `english` cites no issue")),
+        "{problems:?}"
     );
     assert!(
-        passing_problems(&only)
+        problems
             .iter()
-            .any(|problem| problem.contains("`## Unmet`: `crypto_keylength` cites no issue"))
+            .any(|problem| problem.contains("`english` is Unmet and cites no issue")),
+        "{problems:?}"
     );
 }
 

@@ -159,7 +159,7 @@ test('an agent pairs with the page, reads once the user lets it, and what it fil
   await shot(page, 'off-light-en');
   expect(dialled).toEqual([]);
   await turn(dialog, true);
-  await expect(dialog.getByTestId('agents-pairing-code')).toHaveText(/^[0-9A-HJKMNP-TV-Z]{4}(-[0-9A-HJKMNP-TV-Z]{4}){3}$/);
+  await expect(dialog.getByTestId('agents-pairing-code')).toHaveText(/^[0-9A-HJKMNP-TV-Z]{4}(-[0-9A-HJKMNP-TV-Z]{4}){5}-[0-9A-HJKMNP-TV-Z]{2}$/);
   await expect(dialog.getByTestId('agents-state')).toHaveText('On: waiting for your agent to pair with this code.');
   await expect.poll(() => dialled[0]).toBe(`ws://127.0.0.1:${port}/`);
   await shot(page, 'code-light-en');

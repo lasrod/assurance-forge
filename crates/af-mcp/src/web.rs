@@ -143,7 +143,7 @@ pub const MCP_PROOF: &str = "af-mcp";
 pub const PAGE_PROOF: &str = "page";
 
 /// HMAC-SHA-256 of `label`, `page` and `mcp`, one to a line, keyed by the
-/// pairing code as given (16 letters and digits), as hex. The page computes
+/// pairing code as given (26 letters and digits), as hex. The page computes
 /// the same with Web Crypto (`ui/src/core/webAgents.ts`).
 pub fn proof(code: &str, label: &str, page: &str, mcp: &str) -> String {
     hex(&mac(code, label, page, mcp).finalize().into_bytes())
@@ -199,8 +199,10 @@ fn nonce() -> io::Result<String> {
 /// The letters a code is written in: Crockford's base 32, which leaves out
 /// I, L, O and U.
 const ALPHABET: &[u8] = b"0123456789ABCDEFGHJKMNPQRSTVWXYZ";
-/// A code's length: 16 symbols, 80 bits (WL5, proposed).
-pub const CODE_LENGTH: usize = 16;
+/// A code's length: 26 symbols of 5 bits, 130 bits, which the page draws
+/// from its generator (WL5, #920). A code of any other length, such as the
+/// 16 symbols of before, is not one.
+pub const CODE_LENGTH: usize = 26;
 
 /// The code as given, read as the page writes it: upper case, without the
 /// dashes and spaces between its groups, I and L read as 1 and O as 0.
@@ -814,21 +816,44 @@ mod tests {
     #[test]
     fn a_code_is_read_as_the_page_writes_it() {
         assert_eq!(
-            read_code("k7qm-4txd-9pwr-h2fb").as_deref(),
-            Some("K7QM4TXD9PWRH2FB")
+            read_code("k7qm-4txd-9pwr-h2fb-3nce-6v8g-ja").as_deref(),
+            Some("K7QM4TXD9PWRH2FB3NCE6V8GJA")
         );
         assert_eq!(
-            read_code("K7QM 4TXD 9PWR H2FB").as_deref(),
-            Some("K7QM4TXD9PWRH2FB")
+            read_code("K7QM 4TXD 9PWR H2FB 3NCE 6V8G JA").as_deref(),
+            Some("K7QM4TXD9PWRH2FB3NCE6V8GJA")
+        );
+        assert_eq!(
+            read_code("K7QM4TXD9PWRH2FB3NCE6V8GJA").as_deref(),
+            Some("K7QM4TXD9PWRH2FB3NCE6V8GJA"),
+            "without its dashes"
         );
         // I and L are 1, O is 0, as Crockford's base 32 reads them.
         assert_eq!(
-            read_code("IL0O-0000-0000-0000").as_deref(),
-            Some("1100000000000000")
+            read_code("IL0O-0000-0000-0000-0000-0000-00").as_deref(),
+            Some("11000000000000000000000000")
         );
-        assert_eq!(read_code("K7QM-4TXD-9PWR"), None, "too short");
-        assert_eq!(read_code("K7QM-4TXD-9PWR-H2FU"), None, "U is not a symbol");
-        assert_eq!(read_code("K7QM-4TXD-9PWR-H2FB-1"), None, "too long");
+        assert_eq!(CODE_LENGTH, 26);
+        assert_eq!(
+            read_code("K7QM-4TXD-9PWR-H2FB"),
+            None,
+            "16 symbols, the code of before (80 bits)"
+        );
+        assert_eq!(
+            read_code("K7QM-4TXD-9PWR-H2FB-3NCE-6V8G-J"),
+            None,
+            "too short"
+        );
+        assert_eq!(
+            read_code("K7QM-4TXD-9PWR-H2FB-3NCE-6V8G-JU"),
+            None,
+            "U is not a symbol"
+        );
+        assert_eq!(
+            read_code("K7QM-4TXD-9PWR-H2FB-3NCE-6V8G-JA1"),
+            None,
+            "too long"
+        );
     }
 
     #[test]
@@ -840,30 +865,32 @@ mod tests {
             hex(&mac.finalize().into_bytes()),
             "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843"
         );
-        let made = proof("K7QM4TXD9PWRH2FB", PAGE_PROOF, "aa", "bb");
+        const CODE: &str = "K7QM4TXD9PWRH2FB3NCE6V8GJA";
+        let made = proof(CODE, PAGE_PROOF, "aa", "bb");
         // The page's Web Crypto makes the same (ui/src/core/webAgents.test.ts).
         assert_eq!(
             made,
-            "12965f175f2c5347691f1700dc3d12ff8b62c4767c091ea82459e03b1afc3b43"
+            "496fcb152807a24f50b7f9c0e5eaad68e396e2b7cc072493dd3c6b0f1326bc76"
         );
         assert_eq!(
-            proof("K7QM4TXD9PWRH2FB", MCP_PROOF, "aa", "bb"),
-            "42bcd32fb5e3b42e9b1f04cb2ecebcc8b309e9f5f89821f99527ce4f2041e211"
+            proof(CODE, MCP_PROOF, "aa", "bb"),
+            "cabcc59d63cc4481799d1f644974c51e2ced5efd4918292fdc7c7b7e64ab20d0"
         );
-        assert!(page_proved("K7QM4TXD9PWRH2FB", "aa", "bb", &made));
+        assert!(page_proved(CODE, "aa", "bb", &made));
         assert!(
-            !page_proved("K7QM4TXD9PWRH2FC", "aa", "bb", &made),
+            !page_proved("K7QM4TXD9PWRH2FB3NCE6V8GJB", "aa", "bb", &made),
             "another code"
         );
         assert!(
-            !page_proved("K7QM4TXD9PWRH2FB", "ab", "bb", &made),
-            "another nonce"
+            !page_proved("K7QM4TXD9PWRH2FB", "aa", "bb", &made),
+            "its first 16 symbols, the length of before"
         );
+        assert!(!page_proved(CODE, "ab", "bb", &made), "another nonce");
         assert_ne!(
             made,
-            proof("K7QM4TXD9PWRH2FB", MCP_PROOF, "aa", "bb"),
+            proof(CODE, MCP_PROOF, "aa", "bb"),
             "the labels differ"
         );
-        assert!(!page_proved("K7QM4TXD9PWRH2FB", "aa", "bb", "zz"));
+        assert!(!page_proved(CODE, "aa", "bb", "zz"));
     }
 }

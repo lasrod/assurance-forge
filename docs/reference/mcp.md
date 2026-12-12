@@ -931,7 +931,7 @@ Changes something. Grant over a link: none. Case needed: no. Modes: answered by 
 
 **Arguments**
 
-- `code` (string, required): The code Assurance Forge shows in the browser, under View, Agents (MCP): 16 letters and digits, in groups of four.
+- `code` (string, required): The code Assurance Forge shows in the browser, under View, Agents (MCP): 26 letters and digits, in groups of four and a last of two. A code of 16 is from an earlier version and is refused: ask the user for the code the page shows now.
 
 **Answer**
 

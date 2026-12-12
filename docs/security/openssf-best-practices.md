@@ -7,14 +7,15 @@ status for 1.0 of each of the 55 [silver](https://www.bestpractices.dev/en/crite
 criteria. The maintainer decided on 10 December 2026 to bring the passing
 badge before 1.0 (#1019). Read against the repository on 10 December 2026,
 and on 11 December again for `release_notes`, `release_notes_vulns`,
-`maintenance_or_update` and `achieve_passing` (#1028).
+`maintenance_or_update` and `achieve_passing` (#1028), and on 12 December
+for `crypto_keylength` (#920).
 
-Passing: 61 Met, 5 N/A, 1 Unmet, 0 Maintainer.
+Passing: 62 Met, 5 N/A, 0 Unmet, 0 Maintainer.
 
 Silver: 26 Met, 6 N/A, 17 Before 1.0, 6 Open.
 
-Assurance Forge has no entry on bestpractices.dev yet. The badge is passing
-once each Unmet answer below is Met. Silver is not within reach for 1.0: three of its MUSTs need what
+Assurance Forge has no entry on bestpractices.dev yet. No answer is Unmet:
+the badge is passing once the entry is made and the answers pasted ([By hand](#by-hand)). Silver is not within reach for 1.0: three of its MUSTs need what
 one maintainer cannot give alone ([Silver](#silver)).
 
 A test, `crates/xtask/tests/openssf_best_practices.rs`, keeps this page
@@ -25,11 +26,9 @@ cited in the repository exists.
 
 ## Unmet
 
-Each is a MUST of the passing level, with the issue that closes it:
-
-- `crypto_keylength`: the web link's pairing code is HMAC-SHA-256's key
-  and has 80 bits, below the 112 bits that NIST's minimum sets for a
-  symmetric key through 2030. #920 (V11.2.3, V11.5.1) holds the choice.
+None. `crypto_keylength`, the last, is Met since the web link's pairing
+code, HMAC-SHA-256's key, became 130 bits (#920; it had 80, below NIST's
+112 for a symmetric key through 2030).
 
 ## The maintainer's answers
 
@@ -48,10 +47,7 @@ four were answered by the maintainer on 10 December 2026:
 
 ### Questions for the maintainer
 
-1. **`crypto_keylength`:** #920's choice decides it. A pairing code of 112
-   bits or more meets it. Keeping 80 bits leaves a MUST unmet, and with it
-   the badge.
-2. **Silver:** whether to adopt the Developer Certificate of Origin
+1. **Silver:** whether to adopt the Developer Certificate of Origin
    (`dco`); whether GitHub's artifact attestations, once SR12 makes them,
    are the signature `signed_releases` asks for; and who could carry on
    the project if you could not (`access_continuity`).
@@ -67,15 +63,13 @@ four were answered by the maintainer on 10 December 2026:
    GitHub: the repository `https://github.com/lasrod/assurance-forge`, the
    website `https://lasrod.github.io/assurance-forge/`.
 4. **Paste the answers** from the tables below, criterion by criterion.
-5. **When #920 is closed**, set its answer to Met on the
-   site, as this page will say (the test counts the answers again).
-6. **The README badge**, once the badge is held. The README has no
+5. **The README badge**, once the badge is held. The README has no
    Scorecard badge yet; the two can go side by side, as libSACM has them.
-7. **The records #1019 lists** once the badge is held: #712's Priority 2,
+6. **The records #1019 lists** once the badge is held: #712's Priority 2,
    the "After 1.0" list of [Security for 1.0](../roadmap/security-1-0.md),
    #897, the Scorecard alert in [owasp.md](owasp.md) and the
    [threat model](threat-model.md).
-8. **Keep it true.** Read the answers again before each release. Four
+7. **Keep it true.** Read the answers again before each release. Four
    depend on the date: `report_responses`, `enhancement_responses`,
    `vulnerability_report_response` and `vulnerabilities_fixed_60_days`.
 
@@ -151,7 +145,7 @@ four were answered by the maintainer on 10 December 2026:
 | `crypto_published` | MUST | Met | Only published algorithms: HMAC-SHA-256 and SHA-256, and the system's random generator: https://github.com/lasrod/assurance-forge/blob/main/docs/security/threat-model.md#cryptography-v1112 |
 | `crypto_call` | SHOULD | Met | No cryptography of the project's own: RustCrypto's `hmac`, `sha2` and `subtle`, `getrandom`, and the browser's WebCrypto: https://github.com/lasrod/assurance-forge/blob/main/docs/security/threat-model.md#cryptography-v1112 |
 | `crypto_floss` | MUST | Met | RustCrypto and getrandom are FLOSS, and WebCrypto is in the FLOSS browsers: https://github.com/lasrod/assurance-forge/blob/main/Cargo.lock |
-| `crypto_keylength` | MUST | Unmet | The desktop link's token and the nonces have 256 bits, but the web link's pairing code, which keys HMAC-SHA-256, has 80 bits. #920 decides a longer code: https://github.com/lasrod/assurance-forge/blob/main/docs/security/threat-model.md#cryptography-v1112 |
+| `crypto_keylength` | MUST | Met | The desktop link's token and the nonces have 256 bits, and the web link's pairing code, which keys HMAC-SHA-256, has 130 bits (26 symbols of 5 bits from the browser's generator), above the 112 bits NIST's minimum sets for a symmetric key through 2030: https://github.com/lasrod/assurance-forge/blob/main/docs/security/threat-model.md#cryptography-v1112 |
 | `crypto_working` | MUST | Met | No broken algorithm. SHA-1 appears only inside the WebSocket handshake, which the protocol requires and which protects nothing; the threat model records it: https://github.com/lasrod/assurance-forge/blob/main/docs/security/threat-model.md#cryptography-v1112 |
 | `crypto_weaknesses` | SHOULD | Met | No security mechanism depends on SHA-1 or another weak algorithm or mode; SHA-1 is only in the WebSocket handshake: https://github.com/lasrod/assurance-forge/blob/main/docs/security/threat-model.md#cryptography-v1112 |
 | `crypto_pfs` | SHOULD | N/A | Assurance Forge has no key agreement protocol: the web link proves a shared code and derives no session key, and TLS is the web host's. |
