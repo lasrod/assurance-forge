@@ -1342,3 +1342,46 @@ fn a_choice_its_label_and_its_removal_are_each_one_command_that_undo_restores() 
     assert!(session.undo().is_some());
     assert!(*session.document() == case);
 }
+
+#[test]
+fn an_id_reserved_is_given_in_no_state_of_the_history() {
+    // A review names elements by id, and the core reserves those ids
+    // (#1094): every state undo and redo return to keeps the reservation.
+    let mut session = Session::new(sample(), 1);
+    let first = add_solution(&mut session);
+    add_solution(&mut session);
+    assert!(session.undo().is_some());
+    session.reserve_ids([first.as_str()]);
+    session.reserve_ids([first.as_str()]);
+    for state in 1..=3 {
+        let document = session
+            .document_at(state)
+            .unwrap_or_else(|| panic!("setup: state {state}"));
+        assert!(document.is_id_reserved(&first), "state {state}");
+    }
+    // Back before the add, whose state was kept before the reservation:
+    // the next Solution is given another id.
+    assert!(session.undo().is_some());
+    assert!(session.document().get(&first).is_none());
+    let again = add_solution(&mut session);
+    assert_ne!(again, first);
+}
+
+#[test]
+fn a_document_taken_whole_keeps_the_ids_reserved() {
+    // A recovery copy restored, or a proposal accepted, replaces the
+    // document by one that holds no reservation of the session's (#1094).
+    let takes: [fn(&mut Session, Document) -> bool; 2] = [
+        |session, document| session.restore(document).is_some(),
+        |session, document| session.accept(document, "P1").is_some(),
+    ];
+    for take in takes {
+        let mut session = Session::new(sample(), 1);
+        let first = add_solution(&mut session);
+        session.reserve_ids([first.as_str()]);
+        assert!(take(&mut session, sample()), "setup");
+        assert!(session.document().is_id_reserved(&first));
+        let again = add_solution(&mut session);
+        assert_ne!(again, first);
+    }
+}
