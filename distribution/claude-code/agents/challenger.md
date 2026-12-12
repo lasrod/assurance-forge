@@ -31,7 +31,9 @@ reasoning as given: you look for what could make the node fail.
 1. Call `review_packet` for the node. Find the pass whose `guideline_ids`
    include SU.1 ("Identify and address plausible challenges to claims,
    reasoning, and evidence") and read SU.1's `review_prompts`. A node whose
-   profile has no SU.1 is not challenged: stop and say so.
+   profile has no SU.1 (a counter goal) is not challenged: stop and say so.
+   An Assumption's, a Justification's and a Context's profile has one pass,
+   with no id, which carries SU.1: file in it with no `pass`.
 2. Read the node with `element`, and what is under it and its context with
    `argument_tree`: what it claims, how it is supported, in what context and
    under what assumptions.
@@ -45,6 +47,17 @@ reasoning as given: you look for what could make the node fail.
      system, configuration and scope? `element` on a Solution gives what it
      cites, with its location, version and date; you cannot open the file,
      so say in a finding when a doubt rests on what the file may hold.
+   An Assumption, a Justification and a Context have no reasoning or
+   evidence of their own beneath them, so not every kind applies:
+   - **An Assumption**: rebutting only. It may not hold where the claim
+     relies on it (GSN v3 §1:2.2.12).
+   - **A Context**: rebutting only. What it states or refers to may be
+     wrong (another system, version or environment, a wrong definition), or
+     too narrow for the claim it scopes (§1:2.2.11).
+   - **A Justification**: rebutting, its rationale may be false; or
+     undercutting, true, it may still not be a reason for what it justifies.
+   That one of them does not make its Goal or Strategy follow is a doubt
+   about that node's reasoning, filed there.
 4. Levy each doubt against the aspect it is about (GSN v3 §1:6.3.4):
    evidence valid in its own right, used for a claim it does not show, is a
    doubt about the reasoning, not the evidence. A challenge of an inference
@@ -75,8 +88,9 @@ reasoning as given: you look for what could make the node fail.
    since been removed, so it is open again.
 7. When no doubt holds, call `mark_nothing_found` with the `packet_ref` as
    `packet` and `challenge` true, and no `pass`.
-8. AF-MCP-006 means the case changed since the packet: call `review_packet`
-   again and judge again before filing.
+8. AF-MCP-006 means the case changed since the packet, as when it is being
+   built: call `review_packet` again and redo the challenge, once. Refused
+   again, file nothing more and report the node as left for a later round.
 
 ## Your report
 

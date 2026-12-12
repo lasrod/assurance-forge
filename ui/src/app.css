@@ -1853,10 +1853,20 @@
     border-block-end: var(--datum-stroke-structural) solid var(--datum-line-divider);
   }
 
+  /*
+   * The shield, on its 100 by 100 square (BrandMark.tsx), locked up with the
+   * name: from the title's cap line to the tagline's foot, not centred on the
+   * three lines. Optical corrections: the square's 8 units beside the shield
+   * are taken back, so its ink starts on the rule's start below it; and it
+   * starts a step down, where the title's capitals do.
+   */
   .af-welcome-mark {
     flex: none;
-    inline-size: 3rem;
-    block-size: auto;
+    align-self: start;
+    inline-size: 3.5rem;
+    block-size: 3.5rem;
+    margin-block-start: var(--datum-space-8);
+    margin-inline-start: calc(3.5rem * -0.08);
   }
 
   .af-welcome-name {

@@ -1494,6 +1494,175 @@ fn on_a_file_an_agent_challenges_only_as_the_command_line_lets_it() {
     let _ = std::fs::remove_dir_all(&folder);
 }
 
+/// #1024 over af-mcp: an Assumption, a Justification and a Context are
+/// challenged. Each one's packet has one pass, with SU.1 in it; a
+/// challenge is filed there with no pass, and a node is marked as
+/// challenged with nothing found. A counter goal is refused with
+/// AF-REVIEW-048, and its meaning names what is challenged.
+#[test]
+fn an_agent_challenges_an_assumption_a_justification_and_a_context() {
+    let folder = scratch("challenge-assumption", &["review-packets.sacm.xmi"]);
+    let mut client = Client::start_with(
+        &[&folder],
+        STATELESS,
+        None,
+        &["--challenges", "whileBuilding"],
+    );
+    client.answered(
+        "open_case",
+        json!({ "path": text(&folder.join("review-packets.sacm.xmi")) }),
+    );
+    for (node, doubt) in [
+        ("A1", "rebutting"),
+        ("J1", "undercutting"),
+        ("C1", "rebutting"),
+    ] {
+        let packet = client.answered("review_packet", json!({ "node": node }));
+        let passes = packet["packet"]["passes"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default();
+        assert_eq!(passes.len(), 1, "{node}: {packet}");
+        assert!(passes[0]["id"].is_null(), "{node}");
+        assert!(
+            passes[0]["guideline_ids"]
+                .as_array()
+                .is_some_and(|ids| ids.iter().any(|id| id == "SU.1")),
+            "{node}: {packet}"
+        );
+        let filed = client.answered(
+            "file_finding",
+            json!({
+                "packet": packet["packet_ref"], "guidelines": ["SU.1"],
+                "problem": "It may not hold in service.", "doubt": doubt
+            }),
+        );
+        assert!(filed["finding"].is_string(), "{node}: {filed}");
+    }
+    let packet = client.answered("review_packet", json!({ "node": "CG1" }));
+    let (refused, said) = client.tool(
+        "mark_nothing_found",
+        json!({ "packet": packet["packet_ref"], "challenge": true }),
+    );
+    assert!(refused, "{said}");
+    assert_eq!(said["code"], "AF-REVIEW-048", "{said}");
+    assert!(
+        said["meaning"]
+            .as_str()
+            .is_some_and(|meaning| meaning.ends_with("assumptions, justifications and contexts.")),
+        "{said}"
+    );
+    let review = client.answered("review", json!({}));
+    let doubts: Vec<&str> = review["findings"]
+        .as_array()
+        .map(|findings| {
+            findings
+                .iter()
+                .filter_map(|finding| finding["doubt"].as_str())
+                .collect()
+        })
+        .unwrap_or_default();
+    assert_eq!(
+        doubts,
+        ["rebutting", "undercutting", "rebutting"],
+        "{review}"
+    );
+    drop(client);
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+/// #1026 over af-mcp in the application, While it builds: `argument_tree`
+/// names the proposals waiting under a node, for the round to skip it; and
+/// a packet the case moved past in the middle of a round is still refused
+/// with AF-MCP-006, then taken once read again.
+#[test]
+fn in_the_application_a_round_while_it_builds_sees_what_waits_and_a_stale_packet_is_refused() {
+    let dir = instances("challenge-while");
+    let app = application(&dir, "prechecks.sacm.xmi", Fail::Never);
+    let folder = scratch("challenge-while-application", &[]);
+    let mut client = Client::start_in(&[&folder], STATELESS, Some(&dir));
+    let core = || {
+        app.core
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    };
+    core().set_agent_challenges(af_agent::ChallengeSetting::WhileBuilding);
+    let waiting = |client: &mut Client| -> Vec<(String, Value)> {
+        let tree = client.answered("argument_tree", json!({ "depth": 6 }));
+        tree["rows"]
+            .as_array()
+            .map(|rows| {
+                rows.iter()
+                    .filter(|row| row["reference"] != true)
+                    .map(|row| {
+                        (
+                            row["node"]["id"].as_str().unwrap_or_default().to_owned(),
+                            row["proposals_waiting"].clone(),
+                        )
+                    })
+                    .collect()
+            })
+            .unwrap_or_default()
+    };
+    assert!(waiting(&mut client).iter().all(|(_, each)| each.is_null()));
+    // The builder proposes a Solution under G3.
+    let state = client.answered("case_overview", json!({}))["of"]["state"].clone();
+    let proposed = client.answered(
+        "propose",
+        json!({
+            "state": state,
+            "commands": [{ "command": "add", "kind": "Solution", "parent": "G3", "package": null }]
+        }),
+    );
+    let id = proposed["proposal"].as_str().unwrap_or_default().to_owned();
+    assert!(!id.is_empty(), "{proposed}");
+    let rows = waiting(&mut client);
+    let of = |node: &str| {
+        rows.iter()
+            .find(|(each, _)| each == node)
+            .map(|(_, waits)| waits.clone())
+            .unwrap_or_else(|| panic!("no row {node}"))
+    };
+    assert_eq!(of("G3"), json!([id]));
+    assert_eq!(of("G1"), json!([id]));
+    assert!(of("G2").is_null());
+    // A packet of G5 read, then the user accepts the proposal: the case has
+    // moved on, and the filing is refused with AF-MCP-006.
+    let packet = client.answered("review_packet", json!({ "node": "G5" }));
+    let pass = packet["packet"]["passes"]
+        .as_array()
+        .and_then(|passes| {
+            passes.iter().find(|pass| {
+                pass["guideline_ids"]
+                    .as_array()
+                    .is_some_and(|ids| ids.iter().any(|id| id == "SU.1"))
+            })
+        })
+        .map(|pass| pass["id"].clone())
+        .unwrap_or_else(|| panic!("no pass with SU.1: {packet}"));
+    let accepted = core().accept_proposal(&id, None, None, 2.0);
+    assert!(
+        matches!(accepted, af_api::contract::EditResult::Applied { .. }),
+        "{accepted:?}"
+    );
+    let filing = |packet: &Value| {
+        json!({
+            "packet": packet["packet_ref"], "pass": pass, "guidelines": ["SU.1"],
+            "problem": "The claim may not hold in rain.", "doubt": "rebutting"
+        })
+    };
+    let (refused, said) = client.tool("file_finding", filing(&packet));
+    assert!(refused, "{said}");
+    assert_eq!(said["code"], "AF-MCP-006", "{said}");
+    assert!(waiting(&mut client).iter().all(|(_, each)| each.is_null()));
+    // Read again, the challenge is taken.
+    let again = client.answered("review_packet", json!({ "node": "G5" }));
+    assert!(client.answered("file_finding", filing(&again))["finding"].is_string());
+    drop((client, app));
+    let _ = std::fs::remove_dir_all(&dir);
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
 /// The user stops a review in the application (RP6, RP8 of the review
 /// progress plan), over af-mcp on a pipe: a session that took R1 is refused
 /// once the user asks again, until it takes R2; once R2 is cancelled, a

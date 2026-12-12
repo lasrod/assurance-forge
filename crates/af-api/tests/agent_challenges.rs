@@ -737,3 +737,352 @@ fn issue_832_saying_a_challenge_no_longer_holds_checks_the_node_as_the_setting_s
     assert_eq!(say(&mut core), Ok(()));
     assert_eq!(checked(&mut core), [Some(true)]);
 }
+
+/// review-packets.sacm.xmi: G1 with its Context C1 and Assumption A1,
+/// argued over S1 with its Justification J1; CG1 a counter goal of G2.
+fn opened_packets() -> Core {
+    let path = format!(
+        "{}/../../testdata/sacm/review-packets.sacm.xmi",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let bytes = std::fs::read(&path).unwrap_or_else(|error| panic!("setup: {path}: {error}"));
+    let mut core = Core::without_fonts(Style::default(), "en");
+    assert!(
+        matches!(core.open(&bytes), OpenResult::Opened { .. }),
+        "setup"
+    );
+    core
+}
+
+/// #1024: an agent challenges an Assumption, a Justification and a Context
+/// of a challenge request: its packet's one pass carries SU.1, a challenge
+/// is filed in it with no pass, a node is marked as challenged with nothing
+/// found, and the request counts them checked. A counter goal is still not
+/// challenged (AF-REVIEW-048).
+#[test]
+fn issue_1024_an_agent_challenges_an_assumption_a_justification_and_a_context() {
+    let mut core = opened_packets();
+    ask_challenge(&mut core, &["A1", "J1", "C1", "CG1"]);
+    let packet_of = |core: &mut Core, node: &str| match asked(
+        core,
+        Request::ReviewPacket(PacketRequest {
+            node: node.to_owned(),
+            intent: None,
+            pass: None,
+            passes_only: None,
+        }),
+    ) {
+        Ok(Answer::Packet(packet)) => packet,
+        other => panic!("{other:?}"),
+    };
+    for (node, doubt) in [("A1", Doubt::Rebutting), ("J1", Doubt::Undercutting)] {
+        let packet = packet_of(&mut core, node);
+        let passes = packet.packet["passes"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default();
+        assert_eq!(passes.len(), 1, "{node}");
+        assert!(passes[0]["id"].is_null());
+        assert!(
+            passes[0]["guideline_ids"]
+                .as_array()
+                .is_some_and(|ids| ids.iter().any(|id| id == "SU.1")),
+            "{node}"
+        );
+        let filed = asked(
+            &mut core,
+            Request::FileFinding(FileFinding {
+                packet: packet.packet_ref,
+                pass: None,
+                guidelines: vec!["SU.1".to_owned()],
+                problem: "It may not hold.".to_owned(),
+                repair: Some("Show that it holds.".to_owned()),
+                reviewer: None,
+                doubt: Some(doubt),
+            }),
+        );
+        assert!(matches!(filed, Ok(Answer::Filed(_))), "{node}: {filed:?}");
+    }
+    let mark = |core: &mut Core, node: &str| {
+        let packet = packet_of(core, node).packet_ref;
+        asked(
+            core,
+            Request::MarkNothingFound(MarkRequest {
+                packet,
+                pass: None,
+                reviewer: None,
+                challenge: Some(true),
+            }),
+        )
+        .map(|_| ())
+    };
+    assert_eq!(mark(&mut core, "C1"), Ok(()));
+    assert_eq!(
+        mark(&mut core, "CG1"),
+        Err((
+            "AF-REVIEW-048".to_owned(),
+            vec!["CG1".to_owned(), "challenge_review".to_owned()]
+        ))
+    );
+    let checked: Vec<(String, Option<bool>)> = core
+        .review()
+        .unwrap_or_else(|| panic!("review"))
+        .request_nodes
+        .iter()
+        .map(|node| (node.id.clone(), node.challenged))
+        .collect();
+    assert_eq!(
+        checked,
+        [
+            ("A1".to_owned(), Some(true)),
+            ("J1".to_owned(), Some(true)),
+            ("C1".to_owned(), Some(true)),
+            ("CG1".to_owned(), None),
+        ]
+    );
+    // The guidelines tool gives the profile as the packet does.
+    let listed = asked(
+        &mut core,
+        Request::Guidelines(af_agent::GuidelinesRequest {
+            profile: Some("context_review".to_owned()),
+            ..Default::default()
+        }),
+    );
+    let Ok(Answer::Guidelines(listed)) = listed else {
+        panic!("{listed:?}");
+    };
+    assert!(
+        listed
+            .guidelines
+            .iter()
+            .any(|guideline| guideline["id"] == "SU.1"),
+        "{listed:?}"
+    );
+}
+
+/// #1026: `argument_tree` names, on each row, the proposals waiting for the
+/// user on its node or under it, by its support and context lines; a
+/// proposal accepted or rejected waits no more. A While it builds round
+/// skips such a node.
+#[test]
+fn issue_1026_the_tree_names_the_proposals_waiting_under_each_node() {
+    let mut core = opened();
+    core.set_agent_challenges(ChallengeSetting::WhileBuilding);
+    let tree = |core: &mut Core| -> Vec<(String, Vec<String>)> {
+        match asked(
+            core,
+            Request::ArgumentTree(af_agent::TreeRequest {
+                depth: Some(6),
+                ..Default::default()
+            }),
+        ) {
+            Ok(Answer::Tree(tree)) => tree
+                .rows
+                .into_iter()
+                .filter(|row| !row.reference)
+                .map(|row| (row.node.id, row.proposals_waiting))
+                .collect(),
+            other => panic!("{other:?}"),
+        }
+    };
+    let waiting = |rows: &[(String, Vec<String>)], node: &str| {
+        rows.iter()
+            .find(|(id, _)| id == node)
+            .map(|(_, waiting)| waiting.clone())
+            .unwrap_or_else(|| panic!("no row {node}"))
+    };
+    assert!(
+        tree(&mut core)
+            .iter()
+            .all(|(_, waiting)| waiting.is_empty())
+    );
+    // An agent proposes a Solution under G3.
+    let state = match asked(&mut core, Request::CaseOverview) {
+        Ok(Answer::Overview(overview)) => overview.of.state,
+        other => panic!("{other:?}"),
+    };
+    let add = serde_json::json!({
+        "command": "add", "kind": "Solution", "parent": "G3", "package": null
+    });
+    let proposed = asked(
+        &mut core,
+        Request::Propose(ProposeRequest {
+            commands: vec![ProposedCommand(
+                add.as_object().cloned().unwrap_or_default(),
+            )],
+            answers: None,
+            state,
+            preview: None,
+            reviewer: None,
+            after: None,
+            new_pattern: None,
+            why: None,
+        }),
+    );
+    assert!(proposed.is_ok(), "{proposed:?}");
+    let rows = tree(&mut core);
+    // G3 and what it is under wait; G2, beside it, and G4 under G2 do not.
+    assert_eq!(waiting(&rows, "G3"), ["P1"]);
+    assert_eq!(waiting(&rows, "G1"), ["P1"]);
+    assert!(waiting(&rows, "G2").is_empty());
+    assert!(waiting(&rows, "G4").is_empty());
+    // Rejected, it waits no more.
+    assert!(matches!(
+        core.reject_proposal("P1", None, None, AT + 1.0),
+        af_api::contract::ReviewResult::Done { .. }
+    ));
+    assert!(
+        tree(&mut core)
+            .iter()
+            .all(|(_, waiting)| waiting.is_empty())
+    );
+    // A second parent for G4 (connect) and an away goal citing G4 change
+    // what supports G3, not what is under G4: G3 and what it is under
+    // wait; G4, G2 above it and Sn1 under it do not.
+    let propose = |core: &mut Core, command: serde_json::Value| {
+        let state = match asked(core, Request::CaseOverview) {
+            Ok(Answer::Overview(overview)) => overview.of.state,
+            other => panic!("{other:?}"),
+        };
+        let proposed = asked(
+            core,
+            Request::Propose(ProposeRequest {
+                commands: vec![ProposedCommand(
+                    command.as_object().cloned().unwrap_or_default(),
+                )],
+                answers: None,
+                state,
+                preview: None,
+                reviewer: None,
+                after: None,
+                new_pattern: None,
+                why: None,
+            }),
+        );
+        assert!(proposed.is_ok(), "{command}: {proposed:?}");
+    };
+    propose(
+        &mut core,
+        serde_json::json!({ "command": "connect", "element": "G4", "to": "G3" }),
+    );
+    let rows = tree(&mut core);
+    for node in ["G3", "S1", "G1"] {
+        assert_eq!(waiting(&rows, node), ["P2"], "{node}");
+    }
+    for node in ["G4", "G2", "Sn1"] {
+        assert!(waiting(&rows, node).is_empty(), "{node}");
+    }
+    // modular.sacm.xmi: an away goal under G1 citing BG2, which BG1 (of
+    // the Braking module) is supported by: G1 waits, BG2 and BG1 do not.
+    let path = format!(
+        "{}/../../testdata/sacm/modular.sacm.xmi",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let bytes = std::fs::read(&path).unwrap_or_else(|error| panic!("setup: {path}: {error}"));
+    let mut modular = Core::without_fonts(Style::default(), "en");
+    assert!(matches!(modular.open(&bytes), OpenResult::Opened { .. }));
+    propose(
+        &mut modular,
+        serde_json::json!({
+            "command": "addAway", "parent": "G1", "kind": "Goal", "cites": "BG2",
+            "asContext": false
+        }),
+    );
+    let rows = tree(&mut modular);
+    assert_eq!(waiting(&rows, "G1"), ["P1"]);
+    for node in ["BG1", "BG2"] {
+        assert!(waiting(&rows, node).is_empty(), "{node}");
+    }
+    // A proposal that names a line by its relationship alone (here, its
+    // declaration cleared): its parent end waits, not its child.
+    // removal-described.sacm.xmi: G4 over G5 and G6 by I2, declared
+    // assumed; G1 over G2 and G3 apart.
+    let path = format!(
+        "{}/../../testdata/sacm/removal-described.sacm.xmi",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let bytes = std::fs::read(&path).unwrap_or_else(|error| panic!("setup: {path}: {error}"));
+    let mut core = Core::without_fonts(Style::default(), "en");
+    assert!(matches!(core.open(&bytes), OpenResult::Opened { .. }));
+    let state = match asked(&mut core, Request::CaseOverview) {
+        Ok(Answer::Overview(overview)) => overview.of.state,
+        other => panic!("{other:?}"),
+    };
+    let clear = serde_json::json!({ "command": "clearDeclaration", "relationship": "I2" });
+    let proposed = asked(
+        &mut core,
+        Request::Propose(ProposeRequest {
+            commands: vec![ProposedCommand(
+                clear.as_object().cloned().unwrap_or_default(),
+            )],
+            answers: None,
+            state,
+            preview: None,
+            reviewer: None,
+            after: None,
+            new_pattern: None,
+            why: None,
+        }),
+    );
+    assert!(proposed.is_ok(), "{proposed:?}");
+    let rows = tree(&mut core);
+    assert_eq!(waiting(&rows, "G4"), ["P1"]);
+    for node in ["G5", "G6", "G1", "G2", "G3"] {
+        assert!(waiting(&rows, node).is_empty(), "{node}");
+    }
+}
+
+#[test]
+fn issue_1024_the_sccg_resources_serve_the_profiles_as_the_review_reads_them() {
+    // sccg://profile/<id> and sccg://catalogue give an Assumption's, a
+    // Justification's and a Context's profile SU.1, once, as their packets
+    // and the guidelines tool do: one answer by resource as by tool. The
+    // others are as SCCG publishes them.
+    let read = |uri: &str| -> serde_json::Value {
+        let text =
+            af_api::agent_resource(uri).unwrap_or_else(|refusal| panic!("{uri}: {refusal:?}"));
+        serde_json::from_str(&text).unwrap_or_else(|error| panic!("{uri}: {error}"))
+    };
+    let published: serde_json::Value =
+        serde_json::from_str(af_sccg::built_in_source()).unwrap_or_else(|error| panic!("{error}"));
+    let catalogue = read("sccg://catalogue");
+    let su1 = |profile: &serde_json::Value| {
+        profile["guideline_ids"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|id| *id == "SU.1")
+            .count()
+    };
+    let of = |whole: &serde_json::Value, id: &str| {
+        whole["review_profiles"]
+            .as_array()
+            .and_then(|profiles| profiles.iter().find(|profile| profile["id"] == id))
+            .cloned()
+            .unwrap_or_else(|| panic!("no {id}"))
+    };
+    for id in [
+        "assumption_review",
+        "justification_review",
+        "context_review",
+    ] {
+        assert_eq!(su1(&of(&published, id)), 0, "SCCG's {id} has SU.1 now");
+        let profile = read(&format!("sccg://profile/{id}"));
+        assert_eq!(su1(&profile), 1, "{profile}");
+        assert_eq!(profile, of(&catalogue, id), "{id}");
+    }
+    for id in [
+        "claim_review",
+        "strategy_review",
+        "evidence_review",
+        "challenge_review",
+    ] {
+        assert_eq!(
+            read(&format!("sccg://profile/{id}")),
+            of(&published, id),
+            "{id}"
+        );
+    }
+    assert_eq!(su1(&of(&catalogue, "challenge_review")), 0);
+    assert_eq!(catalogue["guidelines"], published["guidelines"]);
+}

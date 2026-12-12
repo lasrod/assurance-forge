@@ -64,7 +64,7 @@ jobs:
           packages=false
           assurance=false
           # distribution/ and what the bundle and the plugin carry beside af-mcp.
-          if echo "$changed" | grep -qE '^(crates/|Cargo\.(toml|lock)$|\.cargo/|rust-toolchain\.toml$|rustfmt\.toml$|testdata/|distribution/|LICENSE\.md$|THIRD-PARTY-NOTICES\.md$|assets/icon\.png$|external/safety-case-core-guidelines$|\.github/workflows/ci\.yml$)'; then rust=true; fi
+          if echo "$changed" | grep -qE '^(crates/|Cargo\.(toml|lock)$|\.cargo/|rust-toolchain\.toml$|rustfmt\.toml$|testdata/|distribution/|LICENSE\.md$|THIRD-PARTY-NOTICES\.md$|assets/|external/safety-case-core-guidelines$|\.github/workflows/ci\.yml$)'; then rust=true; fi
           if echo "$changed" | grep -qE '^(docs/|mkdocs\.yml$|requirements-docs\.txt$|overrides/|\.github/workflows/)'; then docs=true; fi
           # The capability file and the pages it cites (docs/), the tests it
           # cites (Rust and the interface's) and the tool that checks it.
@@ -72,14 +72,15 @@ jobs:
           # The interface, the core it runs on as WebAssembly, and the samples it
           # bundles and its browser tests open (testdata/).
           # deploy/web/: its header file, which e2e/csp.spec.ts serves the build with (#562).
-          if echo "$changed" | grep -qE '^(ui/|crates/|testdata/|deploy/web/|Cargo\.(toml|lock)$|\.cargo/|rust-toolchain\.toml$|external/safety-case-core-guidelines$|\.github/workflows/ci\.yml$)'; then ui=true; fi
+          # assets/: the brand mark the welcome page and the favicon are held to (#563).
+          if echo "$changed" | grep -qE '^(ui/|crates/|testdata/|deploy/web/|assets/|Cargo\.(toml|lock)$|\.cargo/|rust-toolchain\.toml$|external/safety-case-core-guidelines$|\.github/workflows/ci\.yml$)'; then ui=true; fi
           # The website's files (docs/af/): what makes them, the core, the
           # viewer and the words of ui/, the samples, and the files themselves.
           if echo "$changed" | grep -qE '^(crates/|Cargo\.(toml|lock)$|\.cargo/|rust-toolchain\.toml$|testdata/|ui/|docs/af/|external/safety-case-core-guidelines$|\.github/workflows/ci\.yml$)'; then website=true; fi
           # The desktop packages (#793, DI11): the shell, af-mcp and its link,
           # the locked dependencies, the bundle, the plugin, the icons and the
           # notices they carry, and what makes them.
-          if echo "$changed" | grep -qE '^(crates/(af-desktop|af-mcp|af-link|xtask)/|Cargo\.(toml|lock)$|assets/|distribution/|LICENSE\.md$|THIRD-PARTY-NOTICES\.md$|ui/scripts/package\.mjs$|ui/package\.json$|ui/pnpm-lock\.yaml$|\.github/workflows/ci\.yml$)'; then packages=true; fi
+          if echo "$changed" | grep -qE '^(crates/(af-desktop|af-mcp|af-link|xtask)/|Cargo\.(toml|lock)$|assets/|distribution/|LICENSE\.md$|THIRD-PARTY-NOTICES\.md$|ui/scripts/(package|icons)\.mjs$|ui/public/favicon\.(ico|svg)$|ui/package\.json$|ui/pnpm-lock\.yaml$|\.github/workflows/ci\.yml$)'; then packages=true; fi
           # The security assurance case (SR14) and what its evidence locates:
           # the pages, the interface's tests and lint, the workflows, the
           # crates and the policies; and the OpenSSF Best Practices answers
@@ -375,6 +376,8 @@ jobs:
           cache-dependency-path: ui/pnpm-lock.yaml
       # The Tauri CLI, pinned in ui/package.json.
       - run: pnpm --dir ui install --frozen-lockfile
+      # The icons are what the brand mark makes, never edited by hand (#563).
+      - run: pnpm --dir ui icons --check
       - name: Placeholder page
         shell: bash
         run: |
@@ -406,8 +409,7 @@ jobs:
   # system look, af-mcp asked to initialize, the application started under
   # xvfb (where it says what it finds), a `.sacm` file opened through the
   # association, and purged (`packaging/linux-package-cycle.sh`). Then the
-  # AppImage, over a square stand-in for the icon made on the runner alone,
-  # as the bundler wants a square one and assets/icon.png is not (#563):
+  # AppImage, made beside it by default since the icons are square (#563):
   # unpacked, looked through, and started from its mount (DI10). Only the
   # .deb is kept, three days, as the run's artifact; nothing is signed or
   # published. af-desktop is built on Linux only here: WebKitGTK.
@@ -424,13 +426,13 @@ jobs:
       # af-sccg builds the SCCG catalogue in from this submodule (SG2).
       - run: git submodule update --init --depth 1 external/safety-case-core-guidelines
       # Tauri's prerequisites on Linux; xvfb, gio, desktop-file-validate and
-      # FUSE to try the packages; ImageMagick for the stand-in icon.
+      # FUSE to try the packages.
       - name: System packages
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev build-essential curl wget file \
             libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev \
-            xvfb xauth libglib2.0-bin desktop-file-utils shared-mime-info libfuse2t64 imagemagick
+            xvfb xauth libglib2.0-bin desktop-file-utils shared-mime-info libfuse2t64
       - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
         with:
           toolchain: stable
@@ -445,6 +447,8 @@ jobs:
           cache-dependency-path: ui/pnpm-lock.yaml
       # The Tauri CLI, pinned in ui/package.json.
       - run: pnpm --dir ui install --frozen-lockfile
+      # The icons are what the brand mark makes, never edited by hand (#563).
+      - run: pnpm --dir ui icons --check
       - name: Placeholder page
         run: |
           mkdir -p ui/dist
@@ -460,14 +464,6 @@ jobs:
           name: desktop-package-linux
           path: target/release/bundle/deb/*.deb
           retention-days: 3
-      # On the runner alone, never committed: the icon padded to a square,
-      # transparent around it, so the bundler makes the AppImage at all.
-      - name: Square stand-in for the icon
-        run: |
-          side=$(identify -format '%[fx:max(w,h)]' assets/icon.png)
-          convert assets/icon.png -background none -gravity center -extent "${side}x${side}" assets/icon.png
-          identify assets/icon.png
-      - run: pnpm --dir ui package --bundles appimage
       - name: The AppImage looked through and started from its mount
         run: |
           image=$(ls target/release/bundle/appimage/*.AppImage | head -n 1)

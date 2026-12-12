@@ -123,10 +123,10 @@ The commands are written for a POSIX shell or PowerShell; in `cmd.exe` the
 last is `target\release\af-desktop.exe` with the same argument.
 
 An installable package, unsigned, from the Tauri bundler (an NSIS installer
-on Windows, `.app` and `.dmg` on macOS, `.deb` on Linux, which opens `.sacm`
-files in the application), with af-mcp beside the application and the Claude
-Desktop bundle and the Claude Code plugin inside, written to
-`target/release/bundle/` (the AppImage waits on a square icon, #563):
+on Windows, `.app` and `.dmg` on macOS, `.deb`, which opens `.sacm` files in
+the application, and an AppImage on Linux), with af-mcp beside the
+application and the Claude Desktop bundle and the Claude Code plugin inside,
+written to `target/release/bundle/`:
 
 ```bash
 pnpm --dir ui build
