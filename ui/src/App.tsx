@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type DragEvent } from 'react';
+import { createPortal } from 'react-dom';
 import { AgentAskDialog } from './AgentAskDialog';
 import { ArgumentNavigator } from './ArgumentNavigator';
+import { StartupSplash } from './StartupSplash';
+import type { StartProgress } from './startProgress';
 import { AskReviewDialog, type AskReviewFor } from './AskReviewDialog';
 import { challengeable, findingOpen } from './challenges';
 import { AgentsDialog } from './AgentsDialog';
@@ -714,7 +717,12 @@ function message(state: DocumentState, t: T, language: Language): { text: string
   }
 }
 
-export function App({ start, initialLanguage }: { start: (language: Language) => Promise<Core>; initialLanguage: Language }) {
+/**
+ * The application. `progress`, the start's (#1110), shows the startup
+ * splash over it until the core is ready; without it, as in the tests that
+ * render the application, there is none.
+ */
+export function App({ start, initialLanguage, progress }: { start: (language: Language) => Promise<Core>; initialLanguage: Language; progress?: StartProgress }) {
   const [language, setLanguage] = useState<Language>(initialLanguage);
   const [layout, setLayout] = useState<WorkspaceLayout>(loadLayout);
   const [theme, setTheme] = useState<ThemeChoice>(() => initialTheme(location.search));
@@ -5496,6 +5504,20 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
         {reviewFinished ? t(reviewFinished.kind === 'challenge' ? 'challengeStatusFinished' : 'reviewStatusFinished', reviewFinished) : noticeText(shownNews, t, newsNames)}
       </Notice>
       <AgentAskDialog ask={agents?.asks[0] ?? null} caseName={fileName ?? ''} t={t} onAnswer={answerAgent} />
+      {/* Over the window until the core is ready and the shell has said whether it opens a file (#1110). */}
+      {progress &&
+        createPortal(
+          <StartupSplash
+            progress={progress}
+            ready={core !== null && asked}
+            failure={state.kind === 'failed' ? { code: state.code, detail: state.detail } : null}
+            t={t}
+            language={language}
+            theme={theme === 'system' ? undefined : theme}
+            page={document.getElementById('root')}
+          />,
+          document.body,
+        )}
     </DatumRoot>
   );
 }

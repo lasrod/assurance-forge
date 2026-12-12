@@ -1,6 +1,6 @@
 /// <reference types="vitest/config" />
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import type { Connect, Plugin } from 'vite';
@@ -84,6 +84,45 @@ function buildInfo(): BuildInfo {
 }
 
 const BUILD = buildInfo();
+const START_SIZES = startSizes();
+
+/**
+ * The sizes of the files a start downloads (#1110): the core's WebAssembly
+ * and the five measured faces, as `__AF_START_SIZES__`. The splash counts
+ * the bytes read against them: a compressed response says only its
+ * compressed length. 0 for a file not there (a check run before `pnpm
+ * wasm`): the splash then has no percentage for it.
+ */
+function startSizes(): Record<string, number> {
+  const size = (path: string) => {
+    try {
+      return statSync(path).size;
+    } catch {
+      return 0;
+    }
+  };
+  const faces = resolve(__dirname, 'node_modules/@assurance-forge/datum-fonts/dist/measured');
+  return {
+    core: size(resolve(__dirname, 'src/wasm/af_wasm_bg.wasm')),
+    sansRegular: size(resolve(faces, 'IBMPlexSans-Regular.ttf')),
+    sansSemiBold: size(resolve(faces, 'IBMPlexSans-SemiBold.ttf')),
+    japaneseRegular: size(resolve(faces, 'IBMPlexSansJP-Regular.ttf')),
+    japaneseSemiBold: size(resolve(faces, 'IBMPlexSansJP-SemiBold.ttf')),
+    monoRegular: size(resolve(faces, 'IBMPlexMono-Regular.ttf')),
+  };
+}
+
+/** A build knows the size of every file a start downloads (`startSizes`): built after `pnpm wasm`, never before. */
+function startSizesKnown(): Plugin {
+  return {
+    name: 'assurance-forge-start-sizes',
+    apply: 'build',
+    buildStart() {
+      const missing = Object.entries(START_SIZES).filter(([, size]) => size === 0);
+      if (missing.length > 0) throw new Error(`vite.config.ts: no size for ${missing.map(([name]) => name).join(', ')} (run pnpm wasm first)`);
+    },
+  };
+}
 
 /** `/version.json`: what the build says it is, read by a person or a script without opening the page. */
 function version(): Plugin {
@@ -130,8 +169,8 @@ function viewer(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [react(), samples(), viewer(), version()],
-  define: { __AF_BUILD__: JSON.stringify(BUILD) },
+  plugins: [react(), samples(), viewer(), version(), startSizesKnown()],
+  define: { __AF_BUILD__: JSON.stringify(BUILD), __AF_START_SIZES__: JSON.stringify(START_SIZES) },
   // Its own port, and only that one: the desktop application's debug build
   // loads this address (crates/af-desktop/tauri.conf.json), and must never be
   // shown another project's page that happens to hold Vite's default port.
