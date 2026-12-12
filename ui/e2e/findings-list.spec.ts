@@ -1,6 +1,7 @@
 // The Review tab's findings (#1031): each row two lines, the problem's first
 // sentence and its marks, who filed it left to the detail; in the
-// By-element order, the rows under their elements' headings in one list;
+// By-element order, the rows under their elements' headings in one list,
+// and a row that moves to another heading keeping the focus (#1097);
 // the detail in the decided order, with each guideline's short rule behind
 // a (?), the case's own identifiers its text names as links, and its
 // history collapsed; the Problems panel saying the same summary; and the
@@ -99,6 +100,52 @@ test('each finding is two lines, its first sentence and its marks, under its ele
   await expect(list(page).getByRole('option')).toHaveCount(3);
   // Its element said in its marks, with no heading to say it.
   await expect(reviewRow(list(page), vague)).toHaveAccessibleDescription(new RegExp(`^${vague} · G3 · `));
+});
+
+test('a row that moves to another element’s heading keeps the focus, and the arrows go on from it (#1097)', async ({ page }) => {
+  await opened(page);
+  // P1, by the agent, names G5 first and G2 after: under G5 while G5 is drawn.
+  const read = await call(page, 'element', { id: 'G1' });
+  const state = (read.answer as { of: { state: string } }).of.state;
+  const proposed = await call(page, 'propose', {
+    commands: [
+      { command: 'setText', element: 'G5', field: 'Statement', text: 'The driver is warned within 1 s.', language: 'en' },
+      { command: 'setText', element: 'G2', field: 'Statement', text: 'Loss of braking is detected and mitigated.', language: 'en' },
+    ],
+    state,
+  });
+  expect(proposed.code).toBeNull();
+  const two = await filed(page, 'G2', 'Two claims in one.');
+  await filed(page, 'G3', VAGUE);
+  // G5 removed: P1 stands under G2, its first element drawn, beside F on G2.
+  await select(page, /\bG5$/);
+  await page.locator('canvas.af-canvas').focus();
+  await page.keyboard.press('Delete');
+  await expect.poll(async () => (await hook(page)).revision).toBe(2);
+  await reviewTab(page);
+  const groups = list(page).getByRole('group');
+  await expect(groups).toHaveCount(2);
+  await expect(groups.nth(0)).toHaveAccessibleName('Goal G2');
+  const p1 = reviewRow(groups.nth(0), 'P1');
+  await expect(p1).toHaveCount(1);
+
+  // The focus on P1's row, nothing chosen: no preview, so Ctrl+Z is the case's.
+  await p1.focus();
+  await expect(p1).toBeFocused();
+  await expect(p1).toHaveAttribute('aria-selected', 'false');
+  // Undone, G5 is drawn again: P1 moves to G5's heading, with the focus.
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect.poll(async () => (await hook(page)).revision).toBe(3);
+  await expect(groups).toHaveCount(3);
+  await expect(groups.nth(0)).toHaveAccessibleName('Goal G5');
+  const moved = reviewRow(groups.nth(0), 'P1');
+  await expect(moved).toHaveCount(1);
+  await expect(moved).toBeFocused();
+  // The arrows go on from it: down to F on G2, and back up.
+  await page.keyboard.press('ArrowDown');
+  await expect(reviewRow(list(page), two)).toBeFocused();
+  await page.keyboard.press('ArrowUp');
+  await expect(reviewRow(list(page), 'P1')).toBeFocused();
 });
 
 test('the detail says the finding in the decided order, its elements and guidelines linked, its history collapsed', async ({ page }, info) => {
