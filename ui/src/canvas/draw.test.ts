@@ -643,18 +643,37 @@ describe('a review request', () => {
 describe('underline', () => {
   // DATUM's Diagram canvas: straight lines on whole device pixels (#1082).
   it('puts its top on a whole device pixel and makes it whole device pixels thick', () => {
-    // dpr 1, scale 1.5, offset 0.3: 40 * 1.5 + 0.3 + 2 = 62.3 rounds to 62; 1px is one row.
+    // dpr 1, scale 1.5, offset 0.3: (40 + 2) * 1.5 + 0.3 = 63.3 rounds to 63; 1px is one row.
     const one = underline(40, 2, 1, { scale: 1.5, offsetY: 0.3, dpr: 1 });
-    expect(one.y * 1.5 + 0.3).toBeCloseTo(62, 9);
+    expect(one.y * 1.5 + 0.3).toBeCloseTo(63, 9);
     expect(one.height * 1.5).toBeCloseTo(1, 9);
-    // dpr 1.25: 62.3 CSS px is device row 77.875, rounded to 78; 1px is 1.25 rows, rounded to 1.
+    // dpr 1.25: 63.3 CSS px is device row 79.125, rounded to 79; 1px is 1.25 rows, rounded to 1.
     const fractional = underline(40, 2, 1, { scale: 1.5, offsetY: 0.3, dpr: 1.25 });
-    expect((fractional.y * 1.5 + 0.3) * 1.25).toBeCloseTo(78, 9);
+    expect((fractional.y * 1.5 + 0.3) * 1.25).toBeCloseTo(79, 9);
     expect(fractional.height * 1.5 * 1.25).toBeCloseTo(1, 9);
     // dpr 2: 2px of the hovered line is four rows.
     const hovered = underline(40, 2, 2, { scale: 1.5, offsetY: 0.3, dpr: 2 });
-    expect((hovered.y * 1.5 + 0.3) * 2).toBeCloseTo(125, 9);
+    expect((hovered.y * 1.5 + 0.3) * 2).toBeCloseTo(127, 9);
     expect(hovered.height * 1.5 * 2).toBeCloseTo(4, 9);
+  });
+
+  // DATUM's Diagram canvas: baseline + 2px at 100%, the offset scaling with
+  // the text, so the line neither cuts descenders zoomed in nor floats
+  // below the text zoomed out (design review of #1089).
+  it('keeps its gap below the baseline in proportion to the text', () => {
+    const gapAt = (scale: number) => underline(40, 2, 1, { scale, offsetY: 0, dpr: 1 }).y * scale - 40 * scale;
+    expect(gapAt(4)).toBeCloseTo(8, 9);
+    expect(gapAt(0.5)).toBeCloseTo(1, 9);
+  });
+
+  // At a fractional ratio the line under the pointer stays twice the line at
+  // rest: at 1.5 the rest line is 2 rows, the hovered one 4, not 3.
+  it('keeps the hovered line twice as thick as the line at rest', () => {
+    for (const dpr of [1, 1.25, 1.5, 2, 3]) {
+      const rest = underline(40, 2, 1, { scale: 1, offsetY: 0, dpr }).height * dpr;
+      const hovered = underline(40, 2, 2, { scale: 1, offsetY: 0, dpr }).height * dpr;
+      expect(hovered, `dpr ${dpr}`).toBeCloseTo(2 * rest, 9);
+    }
   });
 
   it('is never thinner than one device pixel', () => {
@@ -679,8 +698,9 @@ describe('terms', () => {
   it('underlines each use 1px in the secondary colour, and the hovered one 2px in the text colour', () => {
     const plain = recorder();
     draw(plain.context, marked, { scale: 2, offsetX: 0, offsetY: 0 }, palette, families, screen, { selected: null, hovered: null, terms: { hovered: null } });
-    // At baseline + 2 screen px, inset 1 unit at both ends, 1 screen px high.
-    expect(underlines(plain.rects)).toEqual([{ style: '#666', x: 71, y: 41, width: 12, height: 0.5 }]);
+    // At baseline + 2 units (2px at 100%, 4 screen px at scale 2: the gap
+    // scales with the text), inset 1 unit at both ends, 1 screen px high.
+    expect(underlines(plain.rects)).toEqual([{ style: '#666', x: 71, y: 42, width: 12, height: 0.5 }]);
 
     const hovered = recorder();
     draw(hovered.context, marked, { scale: 2, offsetX: 0, offsetY: 0 }, palette, families, screen, {
@@ -688,18 +708,18 @@ describe('terms', () => {
       hovered: null,
       terms: { hovered: { node: 'G1', occurrence: 0 } },
     });
-    expect(underlines(hovered.rects)).toEqual([{ style: '#000', x: 71, y: 41, width: 12, height: 1 }]);
+    expect(underlines(hovered.rects)).toEqual([{ style: '#000', x: 71, y: 42, width: 12, height: 1 }]);
   });
 
   it('snap to whole device pixels, its top and its thickness, wherever the view is (#1082)', () => {
-    // At scale 1.5 and offset 0.3 the unsnapped top, 40 * 1.5 + 0.3 + 2 =
-    // 62.3 CSS px, spreads a 1px line over two device rows.
+    // At scale 1.5 and offset 0.3 the unsnapped top, (40 + 2) * 1.5 + 0.3 =
+    // 63.3 CSS px, spreads a 1px line over two device rows.
     const plain = recorder();
     draw(plain.context, marked, { scale: 1.5, offsetX: 0, offsetY: 0.3 }, palette, families, screen, { selected: null, hovered: null, terms: { hovered: null } });
     const [rect] = plain.rects.filter((each) => each.style !== palette.ground);
     const device = (y: number) => y * 1.5 + 0.3;
-    expect(device(rect.y)).toBeCloseTo(62, 9);
-    expect(device(rect.y + rect.height)).toBeCloseTo(63, 9);
+    expect(device(rect.y)).toBeCloseTo(63, 9);
+    expect(device(rect.y + rect.height)).toBeCloseTo(64, 9);
   });
 
   it('draws no underline where only identifiers are drawn', () => {
@@ -1228,10 +1248,10 @@ describe('links', () => {
   it('underline an address 1px in the text colour, and the hovered one 2px, its whole width', () => {
     const plain = recorder();
     draw(plain.context, linked, { scale: 2, offsetX: 0, offsetY: 0 }, palette, families, screen, { selected: null, hovered: null, links: { open, hovered: null } });
-    expect(underlines(plain.rects)).toEqual([{ style: '#000', x: 70, y: 41, width: 50, height: 0.5 }]);
+    expect(underlines(plain.rects)).toEqual([{ style: '#000', x: 70, y: 42, width: 50, height: 0.5 }]);
     const hovered = recorder();
     draw(hovered.context, linked, { scale: 2, offsetX: 0, offsetY: 0 }, palette, families, screen, { selected: null, hovered: null, links: { open, hovered: { node: 'G1', occurrence: 0 } } });
-    expect(underlines(hovered.rects)).toEqual([{ style: '#000', x: 70, y: 41, width: 50, height: 1 }]);
+    expect(underlines(hovered.rects)).toEqual([{ style: '#000', x: 70, y: 42, width: 50, height: 1 }]);
     // Far out, where text cannot be read, none.
     const far = recorder();
     draw(far.context, linked, { scale: 0.3, offsetX: 0, offsetY: 0 }, palette, families, screen, { selected: null, hovered: null, links: { open, hovered: null } });

@@ -1458,21 +1458,24 @@ export interface Pixels {
   dpr: number;
 }
 
-/** How far below the baseline an underline's top is, in CSS px. */
+/** How far below the baseline an underline's top is, in CSS px at 100%. */
 const UNDERLINE_GAP = 2;
 
 /**
  * An underline's top and thickness in diagram units, snapped to whole
  * device pixels (#1082; DATUM's Diagram canvas asks for straight lines on
- * whole device pixels): its top `gap` CSS px below `baseline`, rounded to
- * a device row, and `thickness` CSS px rounded to whole rows, at least one.
+ * whole device pixels): its top `gap` below `baseline`, in CSS px at 100%
+ * and scaling with the text as the contract asks, rounded to a device row;
+ * and `thickness` times the rows a 1px line takes (one CSS px rounded to
+ * whole rows, at least one), so the 2px line under the pointer stays twice
+ * the 1px line at rest at a fractional ratio (1.5: 2 rows and 4, not 3).
  * Unsnapped, a 1px line at a fractional row spreads over two and reads
  * grey.
  */
 export function underline(baseline: number, gap: number, thickness: number, pixels: Pixels): { y: number; height: number } {
   const { scale, offsetY, dpr } = pixels;
-  const top = Math.round((baseline * scale + offsetY + gap) * dpr);
-  const rows = Math.max(1, Math.round(thickness * dpr));
+  const top = Math.round(((baseline + gap) * scale + offsetY) * dpr);
+  const rows = thickness * Math.max(1, Math.round(dpr));
   return { y: (top / dpr - offsetY) / scale, height: rows / dpr / scale };
 }
 
