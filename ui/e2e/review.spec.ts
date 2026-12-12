@@ -354,6 +354,54 @@ test('Escape cancels what a finding’s detail asks, leaving focus on what opene
   await expect(detail(page).locator('h3')).toContainText('F2 on Goal G2');
 });
 
+test('the last finding removed while only the detail is shown leaves focus in the tab’s bar, not the page (#1054)', async ({ page }) => {
+  await opened(page);
+  await select(page, /\bG3$/, 'G3');
+  await file(page, 'CL.1', 'Vague.');
+  await page.setViewportSize({ width: 820, height: 900 });
+  await reviewTab(page);
+  await rows(page).first().click();
+  await page.keyboard.press('Enter');
+  await expect(panel(page)).toHaveAttribute('data-pane', 'detail');
+  await page.getByTestId('review-more').click();
+  await page.getByRole('menuitem', { name: 'Remove…' }).click();
+  await page.getByTestId('review-remove-confirm').focus();
+  await page.keyboard.press('Enter');
+  await expect(panel(page)).toContainText('Nothing to review yet.');
+  await expect(page.getByTestId('status')).toHaveText('Finding F1 removed.');
+  // On the filter chosen, in the bar that is still there.
+  await expect(panel(page).getByRole('radio', { name: /^All/ })).toBeFocused();
+});
+
+test('Enter on a row focused but not yet chosen chooses it and shows its detail (#1054)', async ({ page }) => {
+  await threeFindings(page);
+  await page.setViewportSize({ width: 820, height: 900 });
+  // Nothing chosen: Tab reaches the first row, the list's stop.
+  await rows(page).first().focus();
+  await expect(rows(page).first()).toHaveAttribute('aria-selected', 'false');
+  await page.keyboard.press('Enter');
+  await expect(panel(page)).toHaveAttribute('data-pane', 'detail');
+  await expect(detail(page).locator('h3')).toBeFocused();
+  await expect(detail(page).locator('h3')).toContainText('F2 on Goal G2');
+});
+
+test('while only the detail is shown, Escape on its actions, or Back clicked, shows the list with focus on the row (#1054)', async ({ page }) => {
+  await threeFindings(page);
+  await page.setViewportSize({ width: 820, height: 900 });
+  await rows(page).nth(1).click();
+  await page.keyboard.press('Enter');
+  await page.getByTestId('review-resolve-start').focus();
+  await page.keyboard.press('Escape');
+  await expect(panel(page)).toHaveAttribute('data-pane', 'list');
+  await expect(rows(page).nth(1)).toBeFocused();
+  // Back by the mouse, which focuses nothing in WebKit.
+  await page.keyboard.press('Enter');
+  await expect(detail(page).locator('h3')).toBeFocused();
+  await page.getByTestId('review-detail').getByRole('button', { name: 'Back to the list' }).click();
+  await expect(panel(page)).toHaveAttribute('data-pane', 'list');
+  await expect(rows(page).nth(1)).toBeFocused();
+});
+
 test('a finding whose node is gone counts apart, and says why it cannot be edited', async ({ page }) => {
   await opened(page);
   await select(page, /\bG3$/, 'G3');

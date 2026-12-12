@@ -577,6 +577,11 @@
     display: block;
   }
 
+  /* Its marks break between them, never inside one ("element changed since"). */
+  .af-element-finding-mark {
+    white-space: nowrap;
+  }
+
   .af-element-actions {
     display: flex;
     flex-wrap: wrap;

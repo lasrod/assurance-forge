@@ -242,7 +242,13 @@ export function proposalTag(proposal: ReviewProposal, open: string | null, t: T,
  * finding an agent said no longer applies says so too (#832).
  */
 export function findingTag(finding: ReviewFinding, t: T): string | null {
-  if (finding.state.state === 'orphaned') return t('reviewOrphanedTag');
+  const shown = findingTagParts(finding, t);
+  return shown.length > 0 ? shown.join(' · ') : null;
+}
+
+/** {@link findingTag}'s words, each apart. */
+export function findingTagParts(finding: ReviewFinding, t: T): string[] {
+  if (finding.state.state === 'orphaned') return [t('reviewOrphanedTag')];
   const said = stillAppliesShown(finding);
   const status = finding.status;
   const parts = [
@@ -260,8 +266,7 @@ export function findingTag(finding: ReviewFinding, t: T): string | null {
     // An agent's word, not a status: the person resolves it (#832).
     noLongerAppliesShown(finding) ? t('reviewNoLongerAppliesTag') : null,
   ];
-  const shown = parts.filter((part): part is string => part !== null);
-  return shown.length > 0 ? shown.join(' · ') : null;
+  return parts.filter((part): part is string => part !== null);
 }
 
 /**
@@ -272,16 +277,26 @@ export function findingTag(finding: ReviewFinding, t: T): string | null {
  * the By-element order (`element` false).
  */
 export function findingMarks(finding: ReviewFinding, t: T, unseen: boolean, element = true): string {
-  return [
+  return findingMarkParts(finding, t, unseen, element)
+    .map((part) => (typeof part === 'string' ? part : part.guidelines.join(', ')))
+    .join(' · ');
+}
+
+/**
+ * {@link findingMarks}'s marks, in their order, each apart, the guidelines
+ * as one mark of their ids: the one rule for the Review tab's row and
+ * Element Properties (#1098), which links each guideline.
+ */
+export function findingMarkParts(finding: ReviewFinding, t: T, unseen: boolean, element = true): Array<string | { guidelines: readonly string[] }> {
+  const parts: Array<string | { guidelines: readonly string[] } | null> = [
     finding.id,
     element ? (finding.node.identifier ?? finding.filedAgainst.identifier) : null,
-    finding.guidelines.join(', '),
+    finding.guidelines.length > 0 ? { guidelines: finding.guidelines } : null,
     finding.doubt ? t(DOUBT_TAGS[finding.doubt]) : null,
-    findingTag(finding, t),
+    ...findingTagParts(finding, t),
     unseen ? t('reviewNewTag') : null,
-  ]
-    .filter((part): part is string => part !== null && part !== '')
-    .join(' · ');
+  ];
+  return parts.filter((part): part is string | { guidelines: readonly string[] } => part !== null && part !== '');
 }
 
 /** A proposal that can be shown on the diagram: one that waits and applies to the case as it is (PP3). */
@@ -340,7 +355,8 @@ export function proposalOffers(proposal: ReviewProposal, open: string | null): P
  * its place, the next of its group, else the previous of its group, else
  * the nearest of its list. `lists` are the lists shown, each its groups of
  * rows' keys in order; a group of the Challenges filter is a list of its
- * own, so focus never goes to another. Null when its list has no other row.
+ * own, so the row is never another's. Null when its list has no other row:
+ * focus then goes to the first list's stop, or the tab's bar.
  */
 export function rowAfterRemoval(lists: ReadonlyArray<ReadonlyArray<ReadonlyArray<string>>>, key: string): string | null {
   for (const list of lists) {
@@ -513,6 +529,13 @@ export function ReviewPanel({
     const list = listPane.current?.querySelectorAll('[role="listbox"]')[at];
     return list?.querySelectorAll<HTMLElement>('[role="option"]')[shownLists.current[at]!.flat().indexOf(key)] ?? null;
   };
+  /** The key of the row `option`, as the lists shown draw it. */
+  const keyOf = (option: Element): string | null => {
+    const list = option.closest('[role="listbox"]');
+    const at = list ? [...(listPane.current?.querySelectorAll('[role="listbox"]') ?? [])].indexOf(list) : -1;
+    if (!list || at < 0) return null;
+    return shownLists.current[at]?.flat()[[...list.querySelectorAll('[role="option"]')].indexOf(option)] ?? null;
+  };
   const barButton = () => barFocus.bar.current?.querySelector<HTMLElement>('button');
   // While only the detail is shown, the list is hidden: its Back button is there.
   const back = () => detailPane.current?.querySelector<HTMLElement>('.af-glossary-back');
@@ -523,27 +546,39 @@ export function ReviewPanel({
     done: () => asksFocus(() => [heading(), chosenRow(), listRow(), barButton()]),
     cancelled: () => asksFocus(() => [opener.current?.key === chosen ? opener.current.element : null, barButton(), heading()]),
     // Once the item has gone from the review, with its row and its bar: the
-    // row now in its place (#1054), chosen once the removal is done.
-    removed: (next: string | null) => asksFocus(() => [rowOf(next), chosenRow(), listRow(), barButton(), back(), filterStop()], true),
+    // row now in its place (#1054), chosen once the removal is done; never
+    // the removed one's row, still drawn while the review catches up.
+    removed: (gone: string | null, next: string | null) =>
+      asksFocus(() => {
+        const goneRow = rowOf(gone);
+        const row = (place: HTMLElement | null | undefined) => (place && place !== goneRow ? place : null);
+        const stop = [...(listPane.current?.querySelectorAll<HTMLElement>('[role="option"][tabindex="0"]') ?? [])].find((each) => each !== goneRow);
+        return [row(rowOf(next)), row(chosenRow()), stop, barButton(), back(), filterStop()];
+      }, true),
   };
   /**
    * Shows the list or the detail. While only one is shown (a narrow dock),
    * focus in the one hidden would fall to the page (#1054): it goes to the
    * detail's heading, or back to the row chosen.
    */
-  const paneFocus = useRef<'list' | 'detail' | null>(null);
+  const paneFocus = useRef<{ to: 'list' | 'detail'; holder: Element | null } | null>(null);
   const showPane = (next: 'list' | 'detail') => {
-    const leaving = next === 'detail' ? listPane.current : detailPane.current;
+    // The item's actions in the bar go with its detail.
+    const leaving = (next === 'detail' ? [listPane.current] : [detailPane.current, barFocus.bar.current]).filter((each): each is HTMLDivElement => each !== null);
     const now = document.activeElement;
-    paneFocus.current = next !== pane && leaving && now && leaving.contains(now) ? next : null;
+    // Also from what holds the pane, as WebKit leaves a clicked button unfocused and focuses the tab's panel.
+    const inside = now !== null && leaving.some((part) => part.contains(now));
+    const holder = now !== null && now !== document.body && leaving.some((part) => now.contains(part)) ? now : null;
+    paneFocus.current = next !== pane && (inside || holder) ? { to: next, holder } : null;
     setPane(next);
   };
   useEffect(() => {
-    const to = paneFocus.current;
+    const asked = paneFocus.current;
     paneFocus.current = null;
-    if (to === null || to !== pane) return;
+    if (asked === null || asked.to !== pane) return;
+    const to = asked.to;
     const now = document.activeElement;
-    if (now && now !== document.body && drawn(now)) return;
+    if (now && now !== document.body && now !== asked.holder && drawn(now)) return;
     for (const place of to === 'detail' ? [heading(), back()] : [chosenRow(), listRow()]) {
       if (!place) continue;
       place.focus();
@@ -954,9 +989,10 @@ export function ReviewPanel({
       onRemove={() => {
         // The row now in its place is chosen, with the list shown, once it is removed (#1054).
         const next = chosen === null ? null : rowAfterRemoval(shownLists.current, chosen);
-        focusAfter.removed(next);
+        focusAfter.removed(chosen, next);
+        // The list is shown without the pane's focus: what the removal leaves focuses the row.
         const done = () => {
-          showPane('list');
+          setPane('list');
           if (next !== null && shownLists.current.some((list) => list.some((group) => group.includes(next)))) chooseNow.current(next, !selectedOnly);
         };
         if (finding) run(() => actions.remove(finding.id), done);
@@ -1040,7 +1076,17 @@ export function ReviewPanel({
             {t('proposalNew')}
           </Button>
           {barFor && barId && (
-            <div ref={barFocus.bar} className="af-review-item-actions" role="group" aria-label={t('reviewActionsFor', { id: barId })} data-testid="review-actions">
+            <div
+              ref={barFocus.bar}
+              className="af-review-item-actions"
+              role="group"
+              aria-label={t('reviewActionsFor', { id: barId })}
+              data-testid="review-actions"
+              // The item's actions go with its detail: Escape there goes back to the list too (#1054), not what a menu of them closes.
+              onKeyDown={(event) => {
+                if (event.key === 'Escape' && pane === 'detail' && !event.defaultPrevented && event.currentTarget.contains(event.target as Node)) showPane('list');
+              }}
+            >
               <span className="af-review-item-id datum-mono" aria-hidden="true">
                 {t('reviewActionsId', { id: barId })}
               </span>
@@ -1060,7 +1106,13 @@ export function ReviewPanel({
             className={checkingClass(freshness, 'af-glossary-list')}
             data-testid="review-list"
             onKeyDown={(event) => {
-              if (event.key === 'Enter' && value) showPane('detail');
+              if (event.key !== 'Enter') return;
+              // A row focused but not chosen yet, as the list's first stop is before any choice, is chosen first.
+              const focused = event.target instanceof Element ? event.target.closest('[role="option"]') : null;
+              const key = value ?? (focused ? keyOf(focused) : null);
+              if (key === null) return;
+              if (key !== value) choose(key, !selectedOnly);
+              showPane('detail');
             }}
             onDoubleClick={() => {
               if (value) showPane('detail');

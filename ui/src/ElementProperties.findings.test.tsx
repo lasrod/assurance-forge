@@ -90,4 +90,10 @@ describe('a finding in Element Properties (#1098)', () => {
     expect(host.querySelector('[data-testid="element-finding-marks"]')?.textContent).toBe('F1 · EV.4, CL.3 · amended · element changed since');
     expect(host.querySelector('[data-testid="element-finding-status"]')?.textContent).toBe('amended · element changed since');
   });
+
+  it('breaks a line only between its marks, never inside one (#1098)', () => {
+    show(finding({ doubt: 'undermining', state: { state: 'stale', changes: [{ change: 'statement' }] } as ReviewFinding['state'] }));
+    const marks = [...host.querySelectorAll<HTMLElement>('.af-element-finding-mark')];
+    expect(marks.map((mark) => mark.textContent)).toEqual(['F1', 'EV.4', 'CL.3', 'undermining', 'element changed since']);
+  });
 });

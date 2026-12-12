@@ -24,7 +24,7 @@ import { isMessageKey, type Language, type MessageKey } from './i18n/messages';
 import { roleText } from './GuidelinesPanel';
 import { proposalSummary, staleTag, type TermName } from './proposalWords';
 import { findingSummary } from './findingSummary';
-import { DOUBT_TAGS, findingTag } from './ReviewPanel';
+import { findingMarkParts, findingTagParts } from './ReviewPanel';
 import { wordProblem } from './i18n/problems';
 import { TextProperty } from './TextProperty';
 import type { TextOutcome } from './textDraft';
@@ -672,28 +672,47 @@ export interface GuidelinesShown {
  * which the Review tab's detail says.
  */
 export function ElementFinding({ finding, t, onOpen }: { finding: ReviewFinding; t: T; onOpen: (guideline: string) => void }) {
-  const tag = findingTag(finding, t);
+  // The row's marks, by the row's rule; "new" is the Review tab's, where it is chosen.
+  const parts = findingMarkParts(finding, t, false, false);
+  // Its status, the last of them, in the row's words.
+  const status = findingTagParts(finding, t);
+  const before = parts.slice(0, parts.length - status.length);
+  // A line breaks between marks, never inside one.
+  const mark = (text: string, mono = false) => <span className={mono ? 'af-element-finding-mark datum-mono' : 'af-element-finding-mark'}>{text}</span>;
   return (
     <li className="af-element-finding">
       <span className="af-element-finding-summary" data-testid="element-finding-summary">
         {findingSummary(finding.problem)}
       </span>
       <span className="af-element-finding-marks datum-meta" data-testid="element-finding-marks">
-        <span className="datum-mono">{finding.id}</span>
-        {finding.guidelines.length > 0 && ' · '}
-        {finding.guidelines.map((id, index) => (
-          <Fragment key={id}>
-            {index > 0 && ', '}
-            <ReferenceLink mono onClick={() => onOpen(id)}>
-              {id}
-            </ReferenceLink>
+        {before.map((part, index) => (
+          <Fragment key={index}>
+            {index > 0 && ' · '}
+            {typeof part !== 'string'
+              ? part.guidelines.map((id, at) => (
+                  <Fragment key={id}>
+                    {at > 0 && ', '}
+                    <span className="af-element-finding-mark">
+                      <ReferenceLink mono onClick={() => onOpen(id)}>
+                        {id}
+                      </ReferenceLink>
+                    </span>
+                  </Fragment>
+                ))
+              : mark(part, index === 0)}
           </Fragment>
         ))}
-        {finding.doubt && ` · ${t(DOUBT_TAGS[finding.doubt])}`}
-        {tag && (
+        {status.length > 0 && (
           <>
             {' · '}
-            <span data-testid="element-finding-status">{tag}</span>
+            <span data-testid="element-finding-status">
+              {status.map((part, index) => (
+                <Fragment key={part}>
+                  {index > 0 && ' · '}
+                  {mark(part)}
+                </Fragment>
+              ))}
+            </span>
           </>
         )}
       </span>

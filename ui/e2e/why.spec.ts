@@ -91,6 +91,8 @@ test('a person says why of their own proposal, and clears it', async ({ page }) 
   await field.fill('');
   await field.press('Enter');
   await expect(page.getByTestId('review-proposal-why')).toHaveCount(0);
+  // Said as cleared, not saved (#1054).
+  await expect(page.getByTestId('status')).toHaveText('Cleared why P2 is proposed.');
   await expect(page.getByTestId('proposal-why')).toHaveCount(0);
 });
 

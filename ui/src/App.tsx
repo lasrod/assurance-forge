@@ -690,7 +690,7 @@ function message(state: DocumentState, t: T, language: Language): { text: string
     case 'findingRemoved':
       return { text: t('findingRemovedStatus', { id: state.id }) };
     case 'proposalWhySaved':
-      return { text: t('proposalWhySavedStatus', { id: state.id }) };
+      return { text: t(state.cleared ? 'proposalWhyClearedStatus' : 'proposalWhySavedStatus', { id: state.id }) };
     case 'reviewCancelled':
       return { text: t(state.challenge ? 'challengeCancelledStatus' : 'reviewCancelledStatus', { id: state.id, count: state.findings }) };
     case 'reviewRequestRefused':
@@ -1669,7 +1669,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
       const result = await doc.changeReview((on) => on.setProposalWhy(id, why.trim() === '' ? null : why.trim()));
       if (result.result !== 'done') return reviewRefusal(result.code, result.arguments, t);
       // Said once done (#1054): the heading focus goes to says nothing new.
-      doc.say({ kind: 'proposalWhySaved', id });
+      doc.say({ kind: 'proposalWhySaved', id, cleared: why.trim() === '' });
       return null;
     },
     remake: async (id) => {
