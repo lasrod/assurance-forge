@@ -113,3 +113,57 @@ fn the_linux_desktop_entry_and_mime_type_name_the_sacm_association() {
         "{mime}"
     );
 }
+
+/// A PNG's width and height, from its header.
+fn png_size(bytes: &[u8]) -> (u32, u32) {
+    assert_eq!(&bytes[..8], b"\x89PNG\r\n\x1a\n", "not a PNG");
+    assert_eq!(&bytes[12..16], b"IHDR", "a PNG with no header first");
+    let word = |at: usize| u32::from_be_bytes(bytes[at..at + 4].try_into().expect("four bytes"));
+    (word(16), word(20))
+}
+
+/// The icons the bundler takes (#563): each one there, every PNG square (the
+/// AppImage's bundler stops without a square one), the largest first, as
+/// Tauri makes the first PNG the window's icon on Linux and macOS, and an
+/// .ico for Windows and an .icns for macOS. They are made from the brand
+/// mark by `pnpm --dir ui icons` (assets/brand/BRAND.md).
+#[test]
+fn the_icons_are_there_and_square() {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let tauri = read_json(&dir.join("tauri.conf.json"));
+    let icons: Vec<&str> = tauri["bundle"]["icon"]
+        .as_array()
+        .expect("tauri.conf.json names no icons")
+        .iter()
+        .map(|icon| icon.as_str().expect("an icon's path"))
+        .collect();
+    let mut sides = Vec::new();
+    for icon in &icons {
+        let bytes = std::fs::read(dir.join(icon)).unwrap_or_else(|error| panic!("{icon}: {error}"));
+        if icon.ends_with(".png") {
+            let (width, height) = png_size(&bytes);
+            assert_eq!(width, height, "{icon} is {width} by {height}, not square");
+            sides.push(width);
+        } else if icon.ends_with(".ico") {
+            assert_eq!(&bytes[..4], b"\0\0\x01\0", "{icon} is not an .ico");
+        } else if icon.ends_with(".icns") {
+            assert_eq!(&bytes[..4], b"icns", "{icon} is not an .icns");
+        } else {
+            panic!("{icon}: an icon the bundler takes is a .png, an .ico or an .icns");
+        }
+    }
+    assert!(
+        icons.iter().any(|icon| icon.ends_with(".ico")),
+        "no .ico for Windows"
+    );
+    assert!(
+        icons.iter().any(|icon| icon.ends_with(".icns")),
+        "no .icns for macOS"
+    );
+    assert_eq!(
+        sides.first(),
+        sides.iter().max(),
+        "the first PNG, the window's icon, is not the largest"
+    );
+    assert!(sides.first() >= Some(&512), "no PNG of 512 px or more");
+}
