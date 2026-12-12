@@ -34,6 +34,7 @@ use rmcp::model::{
 use rmcp::service::{MaybeSendFuture, RequestContext, RoleServer};
 use serde_json::Value;
 
+mod cited;
 pub mod web;
 
 /// AF-SAVE-005: the system refused to write the file (the desktop's code
@@ -205,6 +206,24 @@ impl Server {
         // af-mcp's own, in any mode: the web page's code (WL5).
         if let Call::Pair(asked) = &call {
             return to_value(&self.web.pair(&asked.code)?);
+        }
+        // The file a Solution or a Context cites (#1025): its location from
+        // whoever answers for the case, the application once its user
+        // allowed it; the file read here, inside the allowed folders (MF3).
+        if let Call::CitedFile(asked) = &call {
+            // Allowed no folder, af-mcp reads no cited file: refused before
+            // the application is called, so its user is asked nothing for
+            // a read that could not be made. A page paired refuses it with
+            // its own code (AF-MCP-037), whatever the folders: no folder
+            // added would let the browser read one.
+            if self.allowed.is_empty() && !self.web.connected() {
+                return Err(Refusal::new(codes::NOT_ALLOWED, vec![asked.node.clone()]));
+            }
+            let asked = asked.clone();
+            let located = self.dispatch(name, arguments, call, client, at)?;
+            let located: af_agent::CitedLocation = serde_json::from_value(located)
+                .map_err(|_| Refusal::new(codes::NO_CASE, Vec::new()))?;
+            return to_value(&cited::read(&self.allowed, located, &asked)?);
         }
         // A pattern file in an allowed folder is af-mcp's to read, in any
         // mode (MF3; TP15): the application is allowed no folder.
@@ -455,6 +474,33 @@ impl Server {
                 })
             }
             Call::Propose(_) => Err(Refusal::new(codes::NEEDS_APPLICATION, Vec::new())),
+            // The location the case cites, with the case's folder, for
+            // `answer` to read (#1025). Nothing is asked on a file: the
+            // folders the user allowed are the consent (MF3, RA8).
+            Call::CitedFile(asked) => {
+                let context = AgentContext {
+                    answerer: self.open.as_ref().map_or("", |open| &open.answerer),
+                    case: self.open.as_ref().map_or("", |open| &open.name),
+                    client,
+                    session: &self.instance,
+                    at,
+                    mode: af_agent::modes::FILE,
+                };
+                let folder = self
+                    .open
+                    .as_ref()
+                    .and_then(|open| open.path.parent())
+                    // Without `\\?\`, under which `/` and `..` in the
+                    // location would not be read as a path's parts.
+                    .map(shown);
+                match self.core.answer(Request::CitedFile(asked), context)? {
+                    af_agent::Answer::Cited(mut located) => {
+                        located.folder = folder;
+                        to_value(&located)
+                    }
+                    _ => Err(Refusal::new(codes::NO_CASE, Vec::new())),
+                }
+            }
             // Answered before any mode is chosen (`answer`).
             Call::Pair(_) => Err(Refusal::new(codes::ARGUMENT, vec!["name".to_owned()])),
             // Nothing is asked on a file: no ask has an outcome here.

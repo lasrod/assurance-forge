@@ -914,6 +914,31 @@ pub fn plugin_problems(files: &[File]) -> Vec<String> {
                 "{path}: does not say to wait for the user's answer in Assurance Forge"
             ));
         }
+        // A cited file the user did not allow stops nothing (#1025): the
+        // agent goes on without it and says so. Only the questions to read
+        // and to file stop the work, so the cited files' question is never
+        // in a sentence that says to stop.
+        if body.contains("cited_file") {
+            let joined = body.split_whitespace().collect::<Vec<_>>().join(" ");
+            if !body.contains("AF-MCP-045") {
+                problems.push(format!(
+                    "{path}: does not say to go on without a cited file the user did not allow"
+                ));
+            }
+            let stops = |sentence: &str| {
+                sentence
+                    .split(|c: char| !c.is_alphanumeric())
+                    .any(|word| word.eq_ignore_ascii_case("stop"))
+            };
+            if joined
+                .split(". ")
+                .any(|sentence| sentence.contains("AF-MCP-036") && stops(sentence))
+            {
+                problems.push(format!(
+                    "{path}: stops the work when the user does not allow the cited files"
+                ));
+            }
+        }
         // A skill that starts pass reviewers starts them one after another
         // (DI5): step 5's live review saw them started all at once when the
         // skill said only "one at a time": several in one message, or in
@@ -1396,6 +1421,32 @@ mod tests {
                 "agents/pass-reviewer.md: does not say to wait for the user's answer in Assurance Forge"
             ]
         );
+        // A refused cited file goes on (#1025), in each file that reads one.
+        for path in [
+            "skills/review/SKILL.md",
+            "skills/challenge/SKILL.md",
+            "agents/pass-reviewer.md",
+            "agents/challenger.md",
+        ] {
+            assert_eq!(
+                broken(path, &|t| t.replace("AF-MCP-045", "AF-MCP-04x")),
+                vec![format!(
+                    "{path}: does not say to go on without a cited file the user did not allow"
+                )],
+                "{path}"
+            );
+            assert_eq!(
+                broken(path, &|t| t.replacen(
+                    "AF-MCP-005",
+                    "AF-MCP-005, AF-MCP-036",
+                    1
+                )),
+                vec![format!(
+                    "{path}: stops the work when the user does not allow the cited files"
+                )],
+                "{path}"
+            );
+        }
         assert_eq!(
             broken("agents/pass-reviewer.md", &|t| t.replacen(
                 "tools: ",

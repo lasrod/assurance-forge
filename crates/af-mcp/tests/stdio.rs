@@ -308,6 +308,7 @@ fn both_revisions_list_the_tools_with_their_schemas() {
                 "open_case",
                 "case_overview",
                 "element",
+                "cited_file",
                 "argument_tree",
                 "problems",
                 "patterns",
@@ -530,6 +531,62 @@ fn a_path_out_of_the_allowed_folders_is_refused() {
     assert_eq!(cases["more"], false);
     let _ = std::fs::remove_dir_all(&allowed);
     let _ = std::fs::remove_dir_all(&other);
+}
+
+// #1025: over stdio, on a file, the text a Solution cites is given as data,
+// paged; a format Assurance Forge does not read, and a file outside the
+// allowed folders, are refused with what they mean.
+#[test]
+fn on_a_file_the_text_a_solution_cites_is_read_and_the_rest_refused() {
+    let folder = scratch("cited", &[]);
+    std::fs::copy(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/cited/cited.sacm.xmi"),
+        folder.join("cited.sacm.xmi"),
+    )
+    .unwrap_or_else(|error| panic!("setup: {error}"));
+    std::fs::create_dir_all(folder.join("evidence")).unwrap_or_else(|error| panic!("{error}"));
+    std::fs::write(
+        folder.join("evidence/report.txt"),
+        "line 1\nline 2\nline 3\n",
+    )
+    .unwrap_or_else(|error| panic!("{error}"));
+    std::fs::write(folder.join("evidence/audit.pdf"), b"%PDF-1.7\n%\xE2\xE3\n")
+        .unwrap_or_else(|error| panic!("{error}"));
+    let mut client = Client::start(&[&folder], LEGACY);
+    client.answered("open_case", json!({ "path": "cited.sacm.xmi" }));
+    let read = client.answered("cited_file", json!({ "node": "Sn1", "limit": 2 }));
+    assert_eq!(read["text"], "line 1\nline 2\n", "{read}");
+    assert_eq!(read["lines"], 3);
+    assert_eq!(read["more"], true);
+    assert_eq!(read["resource"], "RES_text");
+    let rest = client.answered("cited_file", json!({ "node": "Sn1", "from_line": 3 }));
+    assert_eq!(rest["text"], "line 3\n", "{rest}");
+    assert_eq!(rest["more"], false);
+    let (code, arguments) = client.refused("cited_file", json!({ "node": "Sn3" }));
+    assert_eq!(code, "AF-MCP-044");
+    assert!(arguments[1].ends_with("audit.pdf"), "{arguments:?}");
+    let (_, said) = client.tool("cited_file", json!({ "node": "Sn3" }));
+    assert!(
+        said["meaning"]
+            .as_str()
+            .unwrap_or_default()
+            .contains("your own"),
+        "{said}"
+    );
+    // RES_out names ../outside/secret.txt: there or not, outside is outside.
+    assert_eq!(
+        client.refused("cited_file", json!({ "node": "Sn5" })).0,
+        "AF-MCP-002"
+    );
+    assert_eq!(
+        client.refused("cited_file", json!({ "node": "Sn4" })).0,
+        "AF-MCP-041"
+    );
+    assert_eq!(
+        client.refused("cited_file", json!({ "node": "G1" })).0,
+        "AF-MCP-038"
+    );
+    let _ = std::fs::remove_dir_all(&folder);
 }
 
 /// A link at `link` to the file `target`. Making one needs a right Windows
@@ -2968,6 +3025,12 @@ fn application_with(instances: &Path, held: Held, fail: Fail) -> Application {
             Ok(Call::Propose(asked)) => core
                 .answer(Request::Propose(asked), context)
                 .map(|answer| answer.to_value()),
+            // The location the case cites, as the desktop gives it once
+            // allowed (#1025): here with no folder, as for a case with no
+            // file.
+            Ok(Call::CitedFile(asked)) => core
+                .answer(Request::CitedFile(asked), context)
+                .map(|answer| answer.to_value()),
             // As the desktop holds them: the user asked for the nodes held
             // (G3 in most tests), and the first is selected (DL16). Once the
             // core holds requests, the one active there, or none.
@@ -3618,6 +3681,25 @@ const ENTRIES: &[Entry] = &[
             "contracts.*.consistent.*.element.identifier",
             "contracts.*.references.*.element.identifier",
         ],
+    },
+    // The file a node cites (#1025): its text is the file's, and its path
+    // where the location led; a refusal carries ids, and the path only of
+    // a file found inside an allowed folder (AF-MCP-043, AF-MCP-044). No
+    // sample's cited file is there, so each call here is refused, and the
+    // refusals are checked to carry none of the case's text; what an
+    // answer carries is cited_file.rs's.
+    Entry {
+        tool: "cited_file",
+        calls: |probe| {
+            let mut calls: Vec<Value> = probe
+                .nodes
+                .iter()
+                .map(|node| json!({ "node": node }))
+                .collect();
+            calls.push(json!({ "node": "NOPE" }));
+            calls
+        },
+        case_text: NONE,
     },
     Entry {
         tool: "element",

@@ -330,7 +330,8 @@ fn the_challenger_may_call_only_what_the_pass_reviewer_may() {
 /// What the pass reviewer may call: af-mcp's tools, and of them only those
 /// a reviewer of one pass needs (no `propose`, no `save_review`, no
 /// `open_case`; no `review`, `problems` or `case_overview`, which give what
-/// the other passes of its review filed, MF17), by the plugin's server and
+/// the other passes of its review filed, MF17; `cited_file`, for what a
+/// Solution's or Context's file shows, #1025), by the plugin's server and
 /// by the name the MCP dialog registers it under.
 #[test]
 fn the_pass_reviewer_may_call_only_af_mcps_reading_and_filing_tools() {
@@ -347,6 +348,7 @@ fn the_pass_reviewer_may_call_only_af_mcps_reading_and_filing_tools() {
     let reviewing: BTreeSet<&str> = [
         "status",
         "element",
+        "cited_file",
         "argument_tree",
         "guidelines",
         "review_packet",

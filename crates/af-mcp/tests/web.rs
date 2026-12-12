@@ -684,6 +684,12 @@ fn the_page_answers_once_the_user_lets_the_agent_read_and_file_and_applies_nothi
     for tool in ["save", "save_review"] {
         assert_eq!(client.refused(tool, json!({})).0, "AF-MCP-035", "{tool}");
     }
+    // Nor can it reach the files a case cites (#1025): refused with a code
+    // of its own, and nothing asked.
+    assert_eq!(
+        client.refused("cited_file", json!({ "node": "Sn1" })),
+        ("AF-MCP-037".to_owned(), Vec::new())
+    );
     assert!(lock().side.agents(true, true, None).asks.is_empty());
 
     // Nothing is read before the user lets it.
@@ -704,6 +710,12 @@ fn the_page_answers_once_the_user_lets_the_agent_read_and_file_and_applies_nothi
     let overview = client.answered("case_overview", json!({}));
     assert_eq!(overview["of"]["case"], "prechecks.sacm.xmi", "{overview}");
     assert_eq!(overview["of"]["mode"], "application");
+    // Read allowed or not, the browser does not reach the files cited.
+    assert_eq!(
+        client.refused("cited_file", json!({ "node": "Sn1" })).0,
+        "AF-MCP-037"
+    );
+    assert!(lock().side.agents(true, true, None).asks.is_empty());
     let mut case_text = Vec::new();
     texts_in(&overview, &mut case_text);
 

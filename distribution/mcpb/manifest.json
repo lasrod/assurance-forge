@@ -30,6 +30,7 @@
     { "name": "open_case" },
     { "name": "case_overview" },
     { "name": "element" },
+    { "name": "cited_file" },
     { "name": "argument_tree" },
     { "name": "problems" },
     { "name": "patterns" },

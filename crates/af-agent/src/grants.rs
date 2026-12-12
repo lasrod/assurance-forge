@@ -4,13 +4,17 @@
 //!
 //! An agent reaches the case the application has open only once the user
 //! grants it: reading per client and per case, filing per client, and
-//! saving per client and per case (SG7 of the agent save plan). The first
+//! saving per client and per case (SG7 of the agent save plan), and reading
+//! the files the case cites per client and per case (#1025). The first
 //! call that needs a grant asks the user and is answered with the ask's id
-//! (AF-MCP-004 to read, AF-MCP-009 to file, AF-MCP-032 to save); the agent
+//! (AF-MCP-004 to read, AF-MCP-009 to file, AF-MCP-032 to save, AF-MCP-036
+//! to read a cited file); the agent
 //! learns how the ask ended with `outcome`. **Not now** refuses
-//! (AF-MCP-005) until the case is opened again. Saving is never allowed
+//! (AF-MCP-005; AF-MCP-045 for the cited files, which stops no review)
+//! until the case is opened again. Saving is never allowed
 //! **Always**: a grant that outlived the case would let a later
-//! conversation write the user's files unasked.
+//! conversation write the user's files unasked. Nor is reading the files a
+//! case cites: another case may cite other files.
 //!
 //! The user's pattern library (TP15, #900) is read only when the user also
 //! ticked **Include my pattern library** in the question to read: a grant
@@ -44,6 +48,9 @@ pub enum Need {
     /// To save the case and its review, as the user's File ▸ Save does
     /// (SG6, SG7 of the agent save plan).
     Save,
+    /// To read the files the case's Solutions and Contexts cite, inside
+    /// the folders af-mcp was allowed (#1025).
+    CitedFiles,
 }
 
 /// The user's answer to an ask (DL6, DL7).
@@ -119,6 +126,9 @@ pub struct Grants {
     library: BTreeMap<String, Vec<Grant>>,
     /// Saving, per client, for the case open now: never kept (SG7).
     save: BTreeMap<String, Vec<Grant>>,
+    /// Reading the files the case cites, per client, for the case open
+    /// now: never kept (#1025).
+    cited: BTreeMap<String, Vec<Grant>>,
     always: BTreeSet<String>,
     asks: Vec<Ask>,
     last_ask: u32,
@@ -150,9 +160,11 @@ impl Grants {
     ///
     /// # Errors
     ///
-    /// AF-MCP-005 when the user answered **Not now** for the case open;
-    /// AF-MCP-004 (reading), AF-MCP-009 (filing) or AF-MCP-032 (saving)
-    /// with the ask's id when not yet answered: the ask is made, or the
+    /// AF-MCP-005 when the user answered **Not now** for the case open
+    /// (AF-MCP-045 for reading a cited file);
+    /// AF-MCP-004 (reading), AF-MCP-009 (filing), AF-MCP-032 (saving) or
+    /// AF-MCP-036 (reading a cited file) with the ask's id when not yet
+    /// answered: the ask is made, or the
     /// one waiting named again.
     pub fn check(&mut self, client: &str, session: &str, need: Need) -> Result<(), Refusal> {
         if need == Need::File && self.always.contains(client) {
@@ -162,9 +174,16 @@ impl Grants {
             Need::Read => self.read.get(client),
             Need::File => self.file.get(client),
             Need::Save => self.save.get(client),
+            Need::CitedFiles => self.cited.get(client),
         };
         if grants.is_some_and(|grants| grants.contains(&Grant::Refused)) {
-            return Err(Refusal::new(codes::NOT_NOW, Vec::new()));
+            // The cited files refused stop no review: a code of their own.
+            let code = if need == Need::CitedFiles {
+                codes::CITED_NOT_NOW
+            } else {
+                codes::NOT_NOW
+            };
+            return Err(Refusal::new(code, Vec::new()));
         }
         if grants.is_some_and(|grants| {
             grants.iter().any(|grant| match grant {
@@ -179,6 +198,7 @@ impl Grants {
             Need::Read => codes::ASKED_TO_READ,
             Need::File => codes::ASKED_TO_FILE,
             Need::Save => codes::ASKED_TO_SAVE,
+            Need::CitedFiles => codes::ASKED_TO_READ_FILES,
         };
         // One question per client and need: a session that asks while it
         // waits is handed it too, and its answer is for each of them.
@@ -206,9 +226,10 @@ impl Grants {
 
     /// The user's `answer` to the ask `id`: **Once** is for the sessions it
     /// was handed to. **Always** is for filing and **While this case is open**
-    /// for reading and saving; either other way is taken as for every
-    /// session of the client while the case is open, so saving is never
-    /// kept past the case (SG7).
+    /// for reading, saving and reading cited files; either other way is
+    /// taken as for every session of the client while the case is open, so
+    /// saving and reading cited files are never kept past the case (SG7,
+    /// #1025).
     ///
     /// # Errors
     ///
@@ -262,6 +283,7 @@ impl Grants {
             Need::Read => &mut self.read,
             Need::File => &mut self.file,
             Need::Save => &mut self.save,
+            Need::CitedFiles => &mut self.cited,
         };
         grants.entry(ask.client.clone()).or_default().extend(given);
         Ok(())
@@ -370,13 +392,15 @@ impl Grants {
     }
 
     /// The case open changed: grants and refusals for the case go, the
-    /// library's with the reading it was given with, and saving, as do the
-    /// asks not answered; filing allowed always stays (DL6, DL7, SG7).
+    /// library's with the reading it was given with, saving and reading
+    /// cited files, as do the asks not answered; filing allowed always
+    /// stays (DL6, DL7, SG7, #1025).
     pub fn case_changed(&mut self) {
         self.read.clear();
         self.file.clear();
         self.library.clear();
         self.save.clear();
+        self.cited.clear();
         for ask in &mut self.asks {
             if ask.outcome == Outcome::Waiting {
                 ask.outcome = Outcome::Refused;

@@ -72,6 +72,13 @@ pub mod codes {
     /// A client's `save` was refused before it wrote anything, with the
     /// refusal's code.
     pub const SAVE_REFUSED: &str = "AF-SEC-013";
+    /// A client's `cited_file` was answered: the application gave af-mcp
+    /// the location of a file the case cites, which af-mcp reads inside its
+    /// allowed folders (#1025). Never the location.
+    pub const CITED_GIVEN: &str = "AF-SEC-014";
+    /// A client's `cited_file` was refused by the application, with the
+    /// refusal's code.
+    pub const CITED_REFUSED: &str = "AF-SEC-015";
 }
 
 /// One line of the log.
@@ -84,7 +91,7 @@ pub struct Entry {
     pub client: Option<String>,
     /// Its session.
     pub session: Option<String>,
-    /// A grant's need: `read`, `file` or `save`.
+    /// A grant's need: `read`, `file`, `save` or `citedFiles`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub need: Option<String>,
     /// A grant's answer: `once`, `whileOpen`, `always` or `notNow`.
@@ -223,6 +230,30 @@ impl Entry {
             ..Self::new(code)
         }
     }
+
+    /// The event of the `cited_file` `call` answered with `reply` (#1025):
+    /// the location given to af-mcp, or refused with its code. Never the
+    /// location or the node's text.
+    #[must_use]
+    pub fn cited(call: &af_link::Call, reply: &af_link::Reply) -> Self {
+        let (code, refusal) = match reply {
+            af_link::Reply::Answer { .. } => (codes::CITED_GIVEN, None),
+            af_link::Reply::Refused { code, .. } => (codes::CITED_REFUSED, Some(code.clone())),
+        };
+        Self {
+            client: call.client.clone(),
+            session: call.session.clone(),
+            tool: Some(call.tool.clone()),
+            refusal,
+            ..Self::new(code)
+        }
+    }
+}
+
+/// Whether `call` reads a file the case cites (#1025).
+#[must_use]
+pub fn reads_cited(call: &af_link::Call) -> bool {
+    call.tool == "cited_file"
 }
 
 /// Whether `call` saves the user's files (SG6 of the agent save plan):
