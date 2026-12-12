@@ -346,7 +346,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-REVIEW-048",
-        "The node (the first argument) is not marked as challenged with nothing found: its review profile (the second argument) has no SU.1, the guideline a challenge applies. Challenge claims, strategies and evidence.",
+        "The node (the first argument) is not marked as challenged with nothing found: its review profile (the second argument) has no SU.1, the guideline a challenge applies: a counter goal is not challenged. Challenge claims, strategies, evidence, assumptions, justifications and contexts.",
     ),
     (
         "AF-REVIEW-049",

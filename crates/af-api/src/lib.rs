@@ -4781,16 +4781,23 @@ impl Core {
                 .active_request()
                 .map(|request| {
                     let roles = af_sccg::roles(case_now);
-                    let mut profiles = std::collections::HashMap::new();
+                    // Each role's profile once, as the application reviews
+                    // against it: SU.1 added where it is lacking (#1024).
+                    let profiles: std::collections::HashMap<_, _> = roles
+                        .values()
+                        .copied()
+                        .collect::<std::collections::HashSet<_>>()
+                        .into_iter()
+                        .map(|role| (role, af_review::review_profile(catalogue, role)))
+                        .collect();
                     request
                         .nodes
                         .iter()
                         .map(|id| {
-                            let profile = roles.get(id.as_str()).and_then(|&role| {
-                                *profiles
-                                    .entry(role)
-                                    .or_insert_with(|| af_sccg::profile_of(catalogue, role))
-                            });
+                            let profile = roles
+                                .get(id.as_str())
+                                .and_then(|role| profiles.get(role))
+                                .and_then(|found| found.as_deref());
                             contract::ReviewRequestNode {
                                 // Only a node whose profile has SU.1 is
                                 // challenged (CR5, CR6): any other is not
@@ -6473,6 +6480,21 @@ fn guidelines() -> Option<contract::Guidelines> {
             .map(|role| role.as_str().to_owned())
             .collect()
     };
+    // Each profile as the application reviews against it: SU.1 added where
+    // a challenge reaches a role its profile leaves it out of (#1024), so
+    // the finding dialog and Ask an agent to challenge… go by what the core
+    // takes.
+    let reviewed: Vec<std::borrow::Cow<'_, af_sccg::catalogue::Profile>> = catalogue
+        .review_profiles
+        .iter()
+        .map(|profile| {
+            roles
+                .iter()
+                .filter_map(|role| af_review::review_profile(catalogue, *role))
+                .find(|found| found.id == profile.id)
+                .unwrap_or(std::borrow::Cow::Borrowed(profile))
+        })
+        .collect();
     let source_name = |id: &str| {
         catalogue
             .reference_sources
@@ -6542,8 +6564,7 @@ fn guidelines() -> Option<contract::Guidelines> {
                         note: other.note.clone(),
                     })
                     .collect(),
-                roles: catalogue
-                    .review_profiles
+                roles: reviewed
                     .iter()
                     .filter(|profile| profile.guideline_ids.contains(&guideline.id))
                     .flat_map(|profile| roles_of(&profile.id))
@@ -6571,8 +6592,7 @@ fn guidelines() -> Option<contract::Guidelines> {
                 interpretation: precheck.interpretation.clone(),
             })
             .collect(),
-        profiles: catalogue
-            .review_profiles
+        profiles: reviewed
             .iter()
             .map(|profile| contract::GuidelineProfile {
                 id: profile.id.clone(),

@@ -16,7 +16,7 @@ use std::collections::{BTreeSet, HashSet};
 use af_gsn::view::{Edge, EdgeKind, Node, NodeKind, View};
 use af_sccg::catalogue::{AvailabilityState, DataPackage, Guideline, Profile, WhenAbsent};
 use af_sccg::prechecks::{Candidate, cited, prechecks};
-use af_sccg::{Catalogue, Role, profile_of, role};
+use af_sccg::{Catalogue, Role, role};
 use af_terms::{Glossary, Matcher};
 use serde::Serialize;
 use serde_json::{Map, Value, json};
@@ -214,7 +214,7 @@ pub fn packet(
 ) -> Result<Packet, Refusal> {
     let at = case.node(node).ok_or_else(|| case.not_a_node(node))?;
     let (node_role, profile) = role(case.view, at)
-        .and_then(|found| Some((found, profile_of(case.catalogue, found)?)))
+        .and_then(|found| Some((found, crate::review_profile(case.catalogue, found)?)))
         .ok_or_else(|| {
             // An away element is reviewed where it belongs (V14): the
             // element it repeats follows, for the reviewer to go to.
@@ -231,9 +231,9 @@ pub fn packet(
         intent,
     };
     let acp_of = builder.acp_of();
-    let built = builder.packages(profile, &acp_of);
+    let built = builder.packages(&profile, &acp_of);
     let candidates = prechecks(case.document, case.view, catalogue);
-    let prechecks = precheck_results(catalogue, profile, &built, &candidates, at);
+    let prechecks = precheck_results(catalogue, &profile, &built, &candidates, at);
     Ok(Packet {
         sccg_version: catalogue.sccg_version.clone(),
         schema_version: catalogue.schema_version.clone(),
@@ -253,7 +253,7 @@ pub fn packet(
         when_unavailable: catalogue.when_unavailable.clone(),
         availability_states: catalogue.availability_states.clone(),
         review_pass_merge: catalogue.review_pass_merge.clone(),
-        passes: passes(profile, catalogue.review_pass_instruction.as_deref()),
+        passes: passes(&profile, catalogue.review_pass_instruction.as_deref()),
         guidelines: profile
             .guideline_ids
             .iter()

@@ -17,7 +17,7 @@
 use std::collections::{BTreeSet, HashSet};
 
 use af_sccg::catalogue::Profile;
-use af_sccg::{Catalogue, Role, profile_of};
+use af_sccg::{Catalogue, Role};
 use af_session::{Command, Step};
 use sacm::model::Document;
 use sacm::xmi::{self, Mode, WriteOptions};
@@ -1119,9 +1119,9 @@ fn in_profile(
     let profile = ROLES
         .iter()
         .find(|each| each.as_str() == role)
-        .and_then(|each| profile_of(catalogue, *each))
+        .and_then(|each| crate::review_profile(catalogue, *each))
         .ok_or_else(|| OutOfProfile::Role(role.to_owned()))?;
-    if has_pass(profile, pass) {
+    if has_pass(&profile, pass) {
         Ok(())
     } else {
         Err(OutOfProfile::Pass(pass.unwrap_or_default().to_owned()))

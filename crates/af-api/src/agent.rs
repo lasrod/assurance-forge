@@ -292,6 +292,225 @@ fn described<'v>(view: &'v af_gsn::view::View, id: &str) -> Option<(&'v af_gsn::
         })
 }
 
+/// The proposals waiting under each node (#1026): those neither accepted
+/// nor rejected, on the nodes their commands change and on every node
+/// those are under, by support or by context.
+struct Waiting<'a> {
+    /// The open proposals waiting on or under each node.
+    under: HashMap<&'a str, BTreeSet<&'a str>>,
+}
+
+/// What a command changes, for [`Waiting`]: the node it edits, or whose
+/// support or context it changes (`At`), and, for a move, the parents the
+/// node leaves (`ParentsOf`). Never a child a line already reaches, a node
+/// a citation names, or the far end of a line: what is under those is not
+/// changed.
+enum Changed<'a> {
+    At(&'a str),
+    ParentsOf(&'a str),
+}
+
+/// Each id of `command` that [`Changed`] says, by the command's kind. A
+/// line's own id or a node's part is read by [`Waiting::new`] as the node
+/// it belongs to.
+fn changed(command: &af_session::Command) -> Vec<Changed<'_>> {
+    use Changed::{At, ParentsOf};
+    use af_session::Command as C;
+    match command {
+        C::Add { parent, .. } => parent.iter().map(|parent| At(parent)).collect(),
+        C::SetText { element, .. }
+        | C::Remove { element }
+        | C::SetUndeveloped { element, .. }
+        | C::SetUninstantiated { element, .. }
+        | C::SetPublic { element, .. }
+        | C::SetSupportedByContract { element, .. }
+        | C::FoldStrategy { element }
+        | C::AddChoice { element }
+        | C::RemoveChoice { element }
+        | C::ClearDeclaration {
+            relationship: element,
+        }
+        | C::SetTermText { element, .. }
+        | C::RemoveTerm { element }
+        | C::SetCategoryName { element, .. }
+        | C::RemoveCategory { element }
+        | C::RemoveResource { resource: element }
+        | C::RenameModule { element, .. }
+        | C::RemoveModule { element }
+        | C::RemovePattern { element }
+        | C::SetTermCategories { element, .. }
+        | C::SetEvidenceLocation {
+            evidence: element, ..
+        }
+        | C::SetEvidenceArtifact {
+            evidence: element, ..
+        }
+        | C::AddTermContext { node: element, .. }
+        | C::AddAway {
+            parent: element, ..
+        }
+        | C::AddModuleReference {
+            parent: element, ..
+        }
+        | C::Connect { to: element, .. }
+        | C::RepairJoin {
+            relationship: element,
+            ..
+        }
+        | C::Challenge { at: element, .. }
+        | C::SetDefeated { at: element, .. }
+        | C::RemoveAcp {
+            relationship: element,
+            ..
+        } => vec![At(element)],
+        C::Move { element, to } => std::iter::once(ParentsOf(element.as_str()))
+            .chain(to.iter().map(|to| At(to)))
+            .collect(),
+        // The challenge it moves, and the line it moves it to, by the
+        // line's parent end.
+        C::MoveToLine { element, from, .. } => vec![At(element), At(from)],
+        C::AddAcp { from, .. }
+        | C::RemoveLine { from, .. }
+        | C::SetMultiplicity { from, .. }
+        | C::LinkAcp { from, .. } => vec![At(from)],
+        C::UsePattern { goal, .. } => goal.iter().map(|goal| At(goal)).collect(),
+        C::Renumber { elements } => elements.iter().map(|element| At(element)).collect(),
+        // The branch it turns into a pattern's use, each element its
+        // answers name with it.
+        C::Instantiate {
+            element,
+            balls,
+            choices,
+            ..
+        } => std::iter::once(At(element.as_str()))
+            .chain(balls.iter().map(|ball| match ball {
+                af_session::PatternBall::Many { element, .. }
+                | af_session::PatternBall::Optional { element, .. } => At(element.as_str()),
+            }))
+            .chain(choices.iter().map(|choice| At(choice.element.as_str())))
+            .collect(),
+        C::AddModule { .. }
+        | C::AddModuleInside { .. }
+        | C::AddContractModule { .. }
+        | C::AddTerm { .. }
+        | C::AddCategory { .. }
+        | C::SetPatternText { .. }
+        | C::DeclareParameter { .. }
+        | C::Restore
+        | C::Relink { .. }
+        | C::Accept { .. }
+        | C::Undo { .. }
+        | C::Redo { .. } => Vec::new(),
+    }
+}
+
+impl<'a> Waiting<'a> {
+    fn new(open: Option<&'a crate::Open>) -> Self {
+        let mut under: HashMap<&str, BTreeSet<&str>> = HashMap::new();
+        let Some(open) = open else {
+            return Self { under };
+        };
+        let edges = &open.view.edges;
+        let structural = |edge: &af_gsn::view::Edge| {
+            matches!(
+                edge.kind,
+                af_gsn::view::EdgeKind::SupportedBy | af_gsn::view::EdgeKind::InContextOf
+            ) && !edge.to_relationship
+        };
+        let nodes: HashSet<&str> = open
+            .view
+            .nodes
+            .iter()
+            .map(|node| node.id.as_str())
+            .collect();
+        let document = open.session.document();
+        // A node; a line, by its parent end; or a part of a node, by the
+        // node. An id a proposal it is built on (`after`) creates is in no
+        // node yet: that one, waiting too, names the node.
+        let resolve = |id: &str| -> Vec<&'a str> {
+            if let Some(node) = nodes.get(id) {
+                return vec![*node];
+            }
+            let ends: Vec<&str> = edges
+                .iter()
+                .filter(|edge| edge.relationship == id)
+                .map(|edge| edge.from.as_str())
+                .collect();
+            if !ends.is_empty() {
+                return ends;
+            }
+            let mut at = document.get(id).and_then(|found| found.parent());
+            while let Some(element) = at {
+                if let Some(node) = nodes.get(element.id().as_str()) {
+                    return vec![*node];
+                }
+                at = element.parent();
+            }
+            Vec::new()
+        };
+        let mut named: HashMap<&str, BTreeSet<&str>> = HashMap::new();
+        for proposal in open.review.proposals() {
+            if proposal.status != af_review::ProposalStatus::Open || proposal.is_pattern() {
+                continue;
+            }
+            for step in &proposal.steps {
+                for change in changed(&step.command) {
+                    let reached = match change {
+                        Changed::At(id) => resolve(id),
+                        Changed::ParentsOf(id) => edges
+                            .iter()
+                            .filter(|edge| structural(edge) && edge.to == id)
+                            .map(|edge| edge.from.as_str())
+                            .collect(),
+                    };
+                    for node in reached {
+                        named.entry(node).or_default().insert(proposal.id.as_str());
+                    }
+                }
+            }
+        }
+        if named.is_empty() {
+            return Self { under };
+        }
+        // Up from each node a proposal changes, once: each node above it
+        // by support or context has it under it.
+        let mut parents: HashMap<&str, Vec<&str>> = HashMap::new();
+        for edge in edges.iter().filter(|edge| structural(edge)) {
+            parents
+                .entry(edge.to.as_str())
+                .or_default()
+                .push(edge.from.as_str());
+        }
+        for (node, proposals) in named {
+            let mut seen: HashSet<&str> = HashSet::new();
+            let mut stack = vec![node];
+            while let Some(at) = stack.pop() {
+                if !seen.insert(at) {
+                    continue;
+                }
+                under.entry(at).or_default().extend(&proposals);
+                stack.extend(parents.get(at).into_iter().flatten());
+            }
+        }
+        Self { under }
+    }
+
+    /// The proposals waiting on `node` or a node under it, in id order.
+    fn under(&self, node: &str) -> Vec<String> {
+        let Some(found) = self.under.get(node) else {
+            return Vec::new();
+        };
+        let mut ids: Vec<String> = found.iter().map(|id| (*id).to_owned()).collect();
+        // P2 before P10.
+        ids.sort_by_key(|id| {
+            id.strip_prefix('P')
+                .and_then(|number| number.parse::<u32>().ok())
+                .unwrap_or(u32::MAX)
+        });
+        ids
+    }
+}
+
 fn refused(code: &str, arguments: Vec<String>) -> Refusal {
     Refusal::new(code, arguments)
 }
@@ -2243,6 +2462,7 @@ impl Core {
                 balls.entry(edge.to.as_str()).or_insert(ball);
             }
         }
+        let waiting = Waiting::new(self.open.as_ref());
         let mut chosen: Vec<TreeRow> = Vec::new();
         for (index, row) in rows.iter().enumerate().skip(start) {
             if index > start && asked.from.is_some() && row.level <= base + 1 {
@@ -2283,6 +2503,7 @@ impl Core {
                 contract_module: contracts
                     .get(row.id.as_str())
                     .and_then(|contract| contract_names.get(contract).cloned()),
+                proposals_waiting: waiting.under(&row.id),
             });
         }
         let (rows, next) = page(
@@ -2895,7 +3116,8 @@ fn filed(of: Of, result: contract::ReviewResult) -> Result<Answer, Refusal> {
 }
 
 /// The resource at `uri` (MF11), as JSON text: the catalogue built in,
-/// whole as SCCG publishes it, or one guideline or review profile of it.
+/// whole as SCCG publishes it, or one guideline or review profile of it,
+/// each profile as the review reads it (#1024, [`reviewed_catalogue`]).
 /// Readable before anything is open; nothing of a case is in it.
 ///
 /// # Errors
@@ -2903,9 +3125,8 @@ fn filed(of: Of, result: contract::ReviewResult) -> Result<Answer, Refusal> {
 /// [`af_review::GUIDELINE_UNKNOWN`] or [`af_review::NO_PROFILE`] for an id
 /// the catalogue has not; [`codes::ARGUMENT`] (`uri`) for another URI.
 pub fn resource(uri: &str) -> Result<String, Refusal> {
-    let source = af_sccg::built_in_source();
     if uri == "sccg://catalogue" {
-        return Ok(source.to_owned());
+        return Ok(reviewed_catalogue()?.to_string());
     }
     let (list, id, unknown) = if let Some(id) = uri.strip_prefix("sccg://guideline/") {
         ("guidelines", id, af_review::GUIDELINE_UNKNOWN)
@@ -2914,13 +3135,59 @@ pub fn resource(uri: &str) -> Result<String, Refusal> {
     } else {
         return Err(refused(codes::ARGUMENT, vec!["uri".to_owned()]));
     };
-    let catalogue: serde_json::Value =
-        serde_json::from_str(source).map_err(|_| refused(crate::REVIEW_UNAVAILABLE, Vec::new()))?;
+    let catalogue = reviewed_catalogue()?;
     catalogue[list]
         .as_array()
         .and_then(|items| items.iter().find(|item| item["id"] == id))
         .map(serde_json::Value::to_string)
         .ok_or_else(|| refused(unknown, vec![id.to_owned()]))
+}
+
+/// The catalogue built in, as SCCG publishes it, each review profile as
+/// the review reads it (#1024): SU.1, and a pass for it where the profile
+/// has passes, in an Assumption's, a Justification's and a Context's that
+/// lack it, as their packets carry it. The one answer an agent gets, by
+/// resource as by tool.
+fn reviewed_catalogue() -> Result<Value, Refusal> {
+    let unavailable = || refused(crate::REVIEW_UNAVAILABLE, Vec::new());
+    let mut whole: Value =
+        serde_json::from_str(af_sccg::built_in_source()).map_err(|_| unavailable())?;
+    let catalogue = af_sccg::built_in().map_err(|_| unavailable())?;
+    for role in af_review::CHALLENGED_TOO {
+        let Some(std::borrow::Cow::Owned(profile)) = af_review::review_profile(catalogue, role)
+        else {
+            continue;
+        };
+        let Some(item) = whole["review_profiles"].as_array_mut().and_then(|items| {
+            items
+                .iter_mut()
+                .find(|item| item["id"] == profile.id.as_str())
+        }) else {
+            continue;
+        };
+        item["guideline_ids"] = serde_json::json!(profile.guideline_ids);
+        // Its own passes as SCCG publishes them; the one added after them.
+        for pass in &profile.review_passes {
+            let passes = &mut item["review_passes"];
+            let has = passes
+                .as_array()
+                .is_some_and(|passes| passes.iter().any(|each| each["id"] == pass.id.as_str()));
+            if !has {
+                if !passes.is_array() {
+                    *passes = Value::Array(Vec::new());
+                }
+                if let Some(passes) = passes.as_array_mut() {
+                    passes.push(serde_json::json!({
+                        "id": pass.id,
+                        "display_name": pass.display_name,
+                        "question": pass.question,
+                        "guideline_ids": pass.guideline_ids,
+                    }));
+                }
+            }
+        }
+    }
+    Ok(whole)
 }
 
 /// What a packet asked for with `passes_only` keeps (#807): enough to start
@@ -2965,6 +3232,13 @@ fn agent_guidelines(asked: &af_agent::GuidelinesRequest) -> Result<Guidelines, R
             .iter()
             .find(|each| each.id == *profile)
             .ok_or_else(|| refused(af_review::NO_PROFILE, vec![profile.clone()]))?;
+        // As the packet gives it: SU.1 added where a challenge reaches a
+        // role its profile leaves it out of (#1024).
+        let found = af_review::CHALLENGED_TOO
+            .iter()
+            .filter_map(|role| af_review::review_profile(catalogue, *role))
+            .find(|each| each.id == found.id)
+            .unwrap_or(std::borrow::Cow::Borrowed(found));
         let ids = match &asked.pass {
             None => found.guideline_ids.clone(),
             Some(pass) => found

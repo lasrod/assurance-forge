@@ -54,6 +54,11 @@ Each refusal comes with its code and a `meaning`; act on the meaning.
   --challenges whileBuilding): find the nodes with `argument_tree`.
   Otherwise AF-MCP-029 says the setting does not take it: ask the user to
   ask for a challenge in Assurance Forge.
+- **While the case is being built** (While it builds, no request): skip
+  each node whose `argument_tree` row gives `proposals_waiting`. A proposal
+  on it or under it waits for the user to accept or reject it, so what
+  supports it is not settled; it is challenged in a later round. Tell the
+  user which nodes you skipped and why.
 - **Nothing open**: `status` says so. On a file, list `cases` and open the
   one the user chooses with `open_case`. In a browser, the user gives you a
   pairing code from Assurance Forge: call `pair` with it.
@@ -68,8 +73,10 @@ the case's texts as they read them, and you sum up in it.
 
 ## Each node
 
-1. Skip a node with no review profile, and a node marked `description` (an
-   assurance claim point's description): neither is challenged.
+1. Skip a node with no review profile, a counter goal, and a node marked
+   `description` (an assurance claim point's description): none is
+   challenged. Claims, strategies, evidence, assumptions, justifications
+   and contexts are.
 2. Start a **challenger** agent (`assurance-forge:challenger`) for the node
    and wait for its report before you start the next. One at a time: never
    several in one message and never in the background. Give it only the
@@ -99,5 +106,6 @@ argument, which a fresh challenger has not.
 - Call `review` to list what was filed.
 - Tell the user, node by node, each doubt filed (its kind and what is
   doubted, in a line), the earlier findings cited, the nodes challenged with
-  nothing found, and any refusal with its meaning. Say that nothing was
+  nothing found, the nodes skipped or left for a later round, and any
+  refusal with its meaning. Say that nothing was
   changed: each doubt waits for them to fix, refute or record.
