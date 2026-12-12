@@ -26,7 +26,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-MCP-002",
-        "The path, resolved, is not inside a folder this server was allowed, or none was allowed; the user allows folders in the client's setup. Use a path that cases lists. When the path is a review report, the report beside the case would be outside those folders (the case was given by a link from outside, or its folder now leads outside), or is itself a link: open the case by the path cases lists, or ask the user to replace the link with a file.",
+        "The path, resolved, is not inside a folder this server was allowed, or none was allowed; the user allows folders in the client's setup. Use a path that cases lists. When the path is a review report, the report beside the case would be outside those folders (the case was given by a link from outside, or its folder now leads outside), or is itself a link: open the case by the path cases lists, or ask the user to replace the link with a file. For cited_file, the file the location of the node (the first argument) and resource (the second, when one follows) names is outside those folders, links followed, or this server was allowed none: nothing was read; the user may add its folder to this server's allowed folders. Go on without it, and say plainly where it matters that you could not read it.",
     ),
     (
         "AF-MCP-003",
@@ -62,7 +62,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-MCP-011",
-        "An argument is unknown, of the wrong type, missing or over its cap. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.",
+        "An argument is unknown, of the wrong type, missing, over its cap or a value it does not take. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.",
     ),
     (
         "AF-MCP-012",
@@ -159,6 +159,46 @@ pub const MEANINGS: &[(&str, &str)] = &[
     (
         "AF-MCP-035",
         "A web browser cannot save for an agent: a save there is a download the user takes. Nothing was written. Ask the user to save with File, Save, which downloads the case; save_state says when it is done.",
+    ),
+    (
+        "AF-MCP-036",
+        "Reading the files the case cites is not allowed yet: the application is asking the user whether you may. The argument is the request; call outcome with it, and call cited_file again once it says allowed.",
+    ),
+    (
+        "AF-MCP-037",
+        "Assurance Forge in a web browser cannot reach the files on the user's computer, so it reads no cited file for you. Nothing was asked. Read the file with your own tools if you have them and the user allows it; otherwise say plainly that you could not read it.",
+    ),
+    (
+        "AF-MCP-038",
+        "The node, whose id is the argument, is not a Solution or a Context, so it cites no file to read.",
+    ),
+    (
+        "AF-MCP-039",
+        "The Solution or Context, whose id is the first argument, gives no location to read; or, when a second argument follows, the resource it names is not one the node cites with a location (AF-MCP-040 lists those, and element under evidence.resources for a Solution). There is no file to read: say so where it matters.",
+    ),
+    (
+        "AF-MCP-040",
+        "The node, the first argument, cites several resources with a location, whose ids follow: call cited_file again with resource naming the one to read.",
+    ),
+    (
+        "AF-MCP-041",
+        "The location of the node (the first argument) and resource (the second) is a web address, not a file on this computer: Assurance Forge does not fetch it. Read it with your own tools if you have them and the user allows it; otherwise say plainly that you could not read it.",
+    ),
+    (
+        "AF-MCP-042",
+        "No file is where the location of the node (the first argument) and resource (the second) names, inside the folders this server was allowed: the file is missing, the location is not a path (prose, or a document number), or, for a relative location, the case has no file to be read beside. Nothing was read: say plainly that the cited file could not be read.",
+    ),
+    (
+        "AF-MCP-043",
+        "The cited file is larger than Assurance Forge reads: the node is the first argument, the file's path the second, its size in bytes the third and the most read the fourth. Nothing was read. Read it with your own tools if you have them and the user allows it; otherwise say plainly that you could not read it.",
+    ),
+    (
+        "AF-MCP-044",
+        "Assurance Forge reads only UTF-8 text files, and the file the node (the first argument) cites, at the path that is the second argument, is in another format (such as PDF, Word, Excel or an image) or is a folder. Nothing was read. Read that path with your own client's tools if you have them and the user allows it; otherwise say plainly in what you file that you could not read it, and do not guess what it says.",
+    ),
+    (
+        "AF-MCP-045",
+        "The user did not allow reading the files the case cites now: cited_file stays refused until the case is opened again in the application. Only the cited files are refused: go on with the review or challenge without them, judge the evidence on what the case says, and say in what you file that the cited file could not be read. Do not ask again.",
     ),
     // The review (milestone 4).
     (
@@ -306,7 +346,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-REVIEW-048",
-        "The node (the first argument) is not marked as challenged with nothing found: its review profile (the second argument) has no SU.1, the guideline a challenge applies. Challenge claims, strategies and evidence.",
+        "The node (the first argument) is not marked as challenged with nothing found: its review profile (the second argument) has no SU.1, the guideline a challenge applies: a counter goal is not challenged. Challenge claims, strategies, evidence, assumptions, justifications and contexts.",
     ),
     (
         "AF-REVIEW-049",

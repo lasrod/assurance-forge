@@ -12,7 +12,7 @@
 // a counter goal (CR7), and one recorded whose counter goal is gone is open
 // again.
 
-import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { useAsksFocus } from './asksFocus';
 import { useBarFocus } from './barFocus';
 import type { ChallengeEnding, ChallengeOutcome, Doubt, FindingChange, Review, ReviewFinding, ReviewMark, ReviewProposal } from './core/Core';
@@ -287,9 +287,27 @@ export function findingTagParts(finding: ReviewFinding, t: T): string[] {
  * the By-element order (`element` false).
  */
 export function findingMarks(finding: ReviewFinding, t: T, unseen: boolean, element = true): string {
-  return findingMarkParts(finding, t, unseen, element)
-    .map((part) => (typeof part === 'string' ? part : part.guidelines.join(', ')))
-    .join(' · ');
+  return joinMarks(findingMarkParts(finding, t, unseen, element));
+}
+
+/** Marks joined as the row and Element Properties show them: the guidelines by ', ', the marks by ' · '. */
+function joinMarks(parts: ReadonlyArray<string | { guidelines: readonly string[] }>): string {
+  return parts.map((part) => (typeof part === 'string' ? part : part.guidelines.join(', '))).join(' · ');
+}
+
+/**
+ * A finding's marks as its row shows them, its description (#1117): the id
+ * shown first but hidden from the accessibility tree, since the row's name
+ * already says it (#1104). Element Properties keeps {@link findingMarks}.
+ */
+function findingRowMarks(finding: ReviewFinding, t: T, unseen: boolean, element: boolean): ReactNode {
+  const rest = joinMarks(findingMarkParts(finding, t, unseen, element).slice(1));
+  return (
+    <>
+      <span aria-hidden="true">{rest === '' ? finding.id : `${finding.id} · `}</span>
+      {rest}
+    </>
+  );
 }
 
 /**
@@ -394,10 +412,17 @@ function composing(event: ReactKeyboardEvent): boolean {
 /**
  * A row's label carrying the row's key, so that the row is found by its
  * key, not by its place in the lists (#1054): DATUM's list item has no
- * attribute of its own for it. The span adds nothing shown or said.
+ * attribute of its own for it. The span adds nothing shown. `heard` leads
+ * the row's name, unseen: a finding's id, which people refer to it by
+ * (#1104), shown under the summary as the first of its marks.
  */
-function rowLabel(key: string, text: string): ReactNode {
-  return <span data-row-key={key}>{text}</span>;
+function rowLabel(key: string, text: string, heard?: string): ReactNode {
+  return (
+    <span data-row-key={key}>
+      {heard !== undefined && <span className="af-visually-hidden">{heard}</span>}
+      {text}
+    </span>
+  );
 }
 
 /** Whether `element` is drawn: not in a pane hidden, as one is while only the other is shown. */
@@ -582,7 +607,7 @@ export function ReviewPanel({
    * focus in the one hidden would fall to the page (#1054): it goes to the
    * detail's heading, or back to the row chosen.
    */
-  const paneFocus = useRef<{ to: 'list' | 'detail'; holder: Element | null } | null>(null);
+  const paneFocus = useRef<{ to: 'list' | 'detail'; holder: Element | null; restore?: HTMLElement } | null>(null);
   const showPane = (next: 'list' | 'detail') => {
     // The item's actions in the bar go with its detail.
     const leaving = (next === 'detail' ? [listPane.current] : [detailPane.current, barFocus.bar.current]).filter((each): each is HTMLDivElement => each !== null);
@@ -598,6 +623,12 @@ export function ReviewPanel({
     paneFocus.current = null;
     if (asked === null || asked.to !== pane) return;
     const to = asked.to;
+    // What held focus as a resize hid its pane, shown again (#1102).
+    const restore = asked.restore;
+    if (restore && restore.isConnected && drawn(restore)) {
+      if (document.activeElement !== restore) restore.focus();
+      if (document.activeElement === restore) return;
+    }
     const now = document.activeElement;
     if (now && now !== document.body && now !== asked.holder && drawn(now)) return;
     for (const place of to === 'detail' ? [heading(), back()] : [chosenRow(), listRow()]) {
@@ -606,6 +637,47 @@ export function ReviewPanel({
       if (document.activeElement === place) return;
     }
   }, [pane]);
+  /**
+   * The dock become one pane by a resize or a zoom (#1102): the container
+   * query hides the pane `pane` does not name, which Enter and Escape change
+   * unseen while both are shown. Focus there would fall to the page: the
+   * pane that holds it is shown instead, and it keeps it. What held focus is
+   * remembered while it stays in the tab, as the pane hidden may have
+   * dropped it to the page before the resize is heard.
+   */
+  const focusHeld = useRef<HTMLElement | null>(null);
+  const paneNow = useRef(pane);
+  paneNow.current = pane;
+  const bar = barFocus.bar;
+  // Observed whenever it is drawn: it is not while nothing is left to review,
+  // and is drawn anew after (a callback ref, not an effect run once). The
+  // same callback from render to render, which reads all else through refs:
+  // a new one would observe anew at each render, and a new watch runs its
+  // repair at once, with no resize.
+  const resized = useRef<ResizeObserver | null>(null);
+  const body = useCallback((at: HTMLDivElement | null) => {
+    resized.current?.disconnect();
+    resized.current = null;
+    if (!at || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(() => {
+      // A tab hidden or collapsed has no size to lay its panes out in: the
+      // pane it shows is its own, not one the dock chose.
+      const box = at.getBoundingClientRect();
+      if (box.width === 0 || box.height === 0 || !drawn(at)) return;
+      const held = focusHeld.current;
+      if (!held || !held.isConnected || drawn(held)) return;
+      // Focus gone on elsewhere is not the tab's.
+      const now = document.activeElement;
+      if (now !== held && now !== null && now !== document.body) return;
+      const to = listPane.current?.contains(held) ? 'list' : detailPane.current?.contains(held) || bar.current?.contains(held) ? 'detail' : null;
+      if (to === null || to === paneNow.current) return;
+      paneFocus.current = { to, holder: null, restore: held };
+      setPane(to);
+    });
+    observer.observe(at);
+    resized.current = observer;
+  }, [bar]);
+  useEffect(() => () => resized.current?.disconnect(), []);
   // Following a selection of nothing shows nothing: no node has this id.
   const only = selectedOnly ? (selected ?? '') : null;
 
@@ -758,8 +830,8 @@ export function ReviewPanel({
     row.kind === 'finding'
       ? {
           value: itemKey('finding', row.finding.id),
-          label: rowLabel(itemKey('finding', row.finding.id), findingSummary(row.finding.problem)),
-          description: findingMarks(row.finding, t, unseen.has(itemKey('finding', row.finding.id)), !grouped),
+          label: rowLabel(itemKey('finding', row.finding.id), findingSummary(row.finding.problem), t('reviewRowId', { id: row.finding.id })),
+          description: findingRowMarks(row.finding, t, unseen.has(itemKey('finding', row.finding.id)), !grouped),
         }
       : {
           value: itemKey('proposal', row.proposal.id),
@@ -1045,7 +1117,23 @@ export function ReviewPanel({
   );
 
   return (
-    <div ref={panelRoot} className="af-review af-glossary" data-pane={pane} data-testid="review-panel">
+    <div
+      ref={panelRoot}
+      className="af-review af-glossary"
+      data-pane={pane}
+      data-testid="review-panel"
+      onFocus={(event) => {
+        if (event.target instanceof HTMLElement) focusHeld.current = event.target;
+      }}
+      onBlur={(event) => {
+        // Gone on out of the tab, or to the page by a click on nothing, while
+        // still drawn: not the tab's to keep. Dropped to the page as its pane
+        // is hidden, or with the window, it is (#1102).
+        const out = event.relatedTarget instanceof Node && !event.currentTarget.contains(event.relatedTarget);
+        const away = event.relatedTarget === null && drawn(event.target) && document.activeElement !== event.target;
+        if (out || away) focusHeld.current = null;
+      }}
+    >
       <div className="af-glossary-bar">
         <SegmentedControl
           legend={t('reviewWhat')}
@@ -1143,7 +1231,7 @@ export function ReviewPanel({
       {empty ? (
         <p className="datum-meta af-dock-empty">{t('reviewNone')}</p>
       ) : (
-        <div className="af-glossary-body">
+        <div ref={body} className="af-glossary-body">
           <div
             ref={listPane}
             className={checkingClass(freshness, 'af-glossary-list')}
@@ -1501,7 +1589,7 @@ function FindingDetail({
         ) : (
           <>
             {t('reviewOn')}{' '}
-            <ReferenceLink onClick={() => onShow(finding.node.id)} data-testid="review-finding-node">
+            <ReferenceLink className="af-finding-node" onClick={() => onShow(finding.node.id)} data-testid="review-finding-node">
               {elementName(finding.node, language)}
             </ReferenceLink>
           </>

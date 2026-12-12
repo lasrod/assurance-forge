@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type DragEvent } from 'react';
+import { createPortal } from 'react-dom';
 import { AgentAskDialog } from './AgentAskDialog';
 import { ArgumentNavigator } from './ArgumentNavigator';
+import { StartupSplash } from './StartupSplash';
+import type { StartProgress } from './startProgress';
 import { AskReviewDialog, type AskReviewFor } from './AskReviewDialog';
-import { findingOpen } from './challenges';
+import { challengeable, findingOpen } from './challenges';
 import { AgentsDialog } from './AgentsDialog';
 import { clientName } from './agentNames';
 import { noticeTarget, noticeText, unsettledNews, waitingNews, withNews, type AgentNews } from './agentNotice';
@@ -35,6 +38,7 @@ import { CsePanel } from './CsePanel';
 import { EvidencePanel } from './EvidencePanel';
 import { LinkedFilesDialog, LinkedSaveDialog, linkedFileName, linkedIsOwnFile, linkedReason } from './LinkedFilesDialog';
 import { RecoveryDialog } from './RecoveryDialog';
+import { recoveryReason, unreadableSaid } from './recoveryOffers';
 import { ReportWaitingDialog } from './ReportWaitingDialog';
 import { BesideReviewDialog, LosingDialog, ReplaceReviewDialog, UnsavedDialog } from './UnsavedDialog';
 import { reviewMarkdown } from './reviewMarkdown';
@@ -229,8 +233,6 @@ const ACP_NODE = 'acpNode';
 /** Ask an agent to review… (DL16). */
 const ASK_REVIEW = 'askReview';
 const ASK_CHALLENGE = 'askChallenge';
-/** The kinds of node a challenge request is offered on: those whose profile has SU.1 (CR6). */
-const CHALLENGED_KINDS: ReadonlySet<string> = new Set(['goal', 'strategy', 'solution', 'assumption']);
 /** Use pattern… on a Goal, or on the empty canvas (W80). */
 const USE_PATTERN = 'use-pattern';
 const INSTANTIATE = 'instantiate';
@@ -324,11 +326,6 @@ function reportReason(code: string, args: readonly string[], t: T): string {
     return t(code, { 0: args[0] ?? '', 1: args[1] ?? '', 2: args[2] ?? '' });
   }
   return code.startsWith('AF-REVIEW-') ? reviewRefusal(code, args, t) : code;
-}
-
-/** An `AF-RECOVER-*` code in words; another code as it is. */
-function recoveryReason(code: string, t: T): string {
-  return /^AF-RECOVER-00[1-6]$/.test(code) ? t(code as MessageKey) : code;
 }
 
 /** What a line's removal says of the ball that went with it, on the node `identifier`: its mark stays. */
@@ -664,7 +661,7 @@ function message(state: DocumentState, t: T, language: Language): { text: string
     case 'challengeRecorded':
       return { text: t(state.refuted ? 'challengeRefutedRecordedStatus' : 'challengeRecordedStatus', { id: state.finding, identifier: state.identifier, counteredBy: state.counteredBy ?? '' }) };
     case 'pairingCopied':
-      return { text: t('agentsPairingCopied') };
+      return state.copied ? { text: t('agentsPairingCopied') } : { text: t('packetCopyFailed'), tone: 'error' };
     case 'setupCopied':
       return state.copied ? { text: t('agentsSetupCopied', { client: state.client }) } : { text: t('packetCopyFailed'), tone: 'error' };
     case 'addressOpening':
@@ -700,7 +697,7 @@ function message(state: DocumentState, t: T, language: Language): { text: string
     case 'reportDiscarded':
       return { text: t('reportDiscarded') };
     case 'recoverySetAside':
-      return { text: t('recoverySetAside', { reason: recoveryReason(state.code, t) }), tone: 'error' };
+      return { text: unreadableSaid(state.codes, t) ?? '', tone: 'error' };
     case 'recoveryNotKept':
       return { text: t('recoveryNotKept', { reason: recoveryReason(state.code, t) }), tone: 'error' };
     case 'recoveryEarlierSetAside':
@@ -716,7 +713,12 @@ function message(state: DocumentState, t: T, language: Language): { text: string
   }
 }
 
-export function App({ start, initialLanguage }: { start: (language: Language) => Promise<Core>; initialLanguage: Language }) {
+/**
+ * The application. `progress`, the start's (#1110), shows the startup
+ * splash over it until the core is ready; without it, as in the tests that
+ * render the application, there is none.
+ */
+export function App({ start, initialLanguage, progress }: { start: (language: Language) => Promise<Core>; initialLanguage: Language; progress?: StartProgress }) {
   const [language, setLanguage] = useState<Language>(initialLanguage);
   const [layout, setLayout] = useState<WorkspaceLayout>(loadLayout);
   const [theme, setTheme] = useState<ThemeChoice>(() => initialTheme(location.search));
@@ -4940,9 +4942,9 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
               <MenuItem id={ASK_REVIEW}>{t('askReview')}</MenuItem>
             )}
             {/* Ask an agent to challenge…, where Ask an agent to review… is (CR3), on a
-                node whose profile has SU.1: a claim, strategy, evidence or assumption
-                of this case (CR6). */}
-            {addMenu?.parent && !moving && (!addMenu.reviewOnly || addMenu.askable) && agentsReach && !proposalOpen && menuNode && CHALLENGED_KINDS.has(menuNode.kind) && !menuNode.away && (
+                node whose profile has SU.1: a claim, strategy, evidence, assumption,
+                justification or context of this case, never a counter goal (CR6, #1024). */}
+            {addMenu?.parent && !moving && (!addMenu.reviewOnly || addMenu.askable) && agentsReach && !proposalOpen && menuNode && challengeable(menuNode, diagram?.diagram.edges ?? [], guidelines && guidelines !== 'unavailable' ? guidelines.profiles : null) && (
               <MenuItem id={ASK_CHALLENGE}>{t('askChallenge')}</MenuItem>
             )}
             {addMenu?.parent && !moving && addMenu.about === 'choice' && addMenu.choiceRemoval && (
@@ -5447,9 +5449,11 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
           saveOnAccept={saveOnAccept}
           onSaveOnAccept={savesOnAccept ? setSaveOnAccept : undefined}
           onCopy={(code) => {
-            navigator.clipboard?.writeText(code).then(
-              () => doc.say({ kind: 'pairingCopied' }),
-              () => undefined,
+            // Said either way: a copy that fails leaves an older code to paste (#1121).
+            const copied = navigator.clipboard ? navigator.clipboard.writeText(code) : Promise.reject(new Error('no clipboard'));
+            copied.then(
+              () => doc.say({ kind: 'pairingCopied', copied: true }),
+              () => doc.say({ kind: 'pairingCopied', copied: false }),
             );
           }}
           server={agentServer}
@@ -5498,6 +5502,20 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
         {reviewFinished ? t(reviewFinished.kind === 'challenge' ? 'challengeStatusFinished' : 'reviewStatusFinished', reviewFinished) : noticeText(shownNews, t, newsNames)}
       </Notice>
       <AgentAskDialog ask={agents?.asks[0] ?? null} caseName={fileName ?? ''} t={t} onAnswer={answerAgent} />
+      {/* Over the window until the core is ready and the shell has said whether it opens a file (#1110). */}
+      {progress &&
+        createPortal(
+          <StartupSplash
+            progress={progress}
+            ready={core !== null && asked}
+            failure={state.kind === 'failed' ? { code: state.code, detail: state.detail } : null}
+            t={t}
+            language={language}
+            theme={theme === 'system' ? undefined : theme}
+            page={document.getElementById('root')}
+          />,
+          document.body,
+        )}
     </DatumRoot>
   );
 }

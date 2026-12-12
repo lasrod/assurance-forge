@@ -22,7 +22,7 @@ af-sccg = { path = "../af-sccg" }
 af-terms = { path = "../af-terms" }
 # The official SDK, pinned (MF2). chrono is left out (RUSTSEC-2026-0543).
 # libSACM's catalogue of codes and templates, for what each means (MF15).
-sacm = "0.7.1"
+sacm = "0.7.2"
 rmcp = { version = "=3.12.1", default-features = false, features = ["base64", "server", "transport-io"] }
 serde = "1.0.229"
 serde_json = "1.0.154"

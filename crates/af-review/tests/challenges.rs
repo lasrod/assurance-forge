@@ -252,15 +252,13 @@ fn cr6_a_node_challenged_with_nothing_found_is_marked_so() {
     let mut review = Review::new();
     let at = case(session.document(), &shown);
     // Claims, strategies and evidence have SU.1; an assumption's profile
-    // does not.
-    for node in ["G1", "S1", "Sn1"] {
+    // is given it (#1024).
+    for node in ["G1", "S1", "Sn1", "A1"] {
         ok(review.mark_challenged(at, node, Some("Ana"), 1.0));
     }
-    assert_eq!(review.challenge_marks().len(), 3);
+    assert_eq!(review.challenge_marks().len(), 4);
     assert_eq!(review.challenge_marks()[0].pass, None);
-    let (refused, arguments) = code(review.mark_challenged(at, "A1", None, 1.0));
-    assert_eq!(refused, NO_CHALLENGE_GUIDELINE);
-    assert_eq!(arguments[0], "A1");
+    ok(review.remove_challenge_mark("A1"));
     // Beside the pass marks, not among them.
     assert!(review.marks().is_empty());
     // A challenge filed on a node takes its mark away; while it is open the
@@ -891,4 +889,190 @@ fn cr7_cr8_the_review_names_each_counter_goal_it_records_taken_or_not() {
         Some(&Status::Open)
     );
     assert_eq!(review.counter_goals_named(), named);
+}
+
+const PACKETS: &str = include_str!("../../../testdata/sacm/review-packets.sacm.xmi");
+
+/// #1024: an Assumption, a Justification and a Context are challenged, as
+/// claims, strategies and evidence are: a challenge citing SU.1, in the one
+/// pass of their profiles, with each kind of doubt the challenge plan gives
+/// them; marked as challenged with nothing found; checked in a challenge
+/// request; and recorded in the case as a counter goal on the node (W29,
+/// W31), which Undo takes back. A counter goal is still not challenged
+/// (AF-REVIEW-048).
+#[test]
+fn issue_1024_an_assumption_justification_and_context_are_challenged_and_recorded() {
+    let document = match xmi::read(
+        PACKETS.as_bytes(),
+        &ReadOptions::default().with_mode(Mode::Strict),
+    ) {
+        Ok(output) => output.into_document(),
+        Err(error) => panic!("setup: {error:?}"),
+    };
+    let mut session = Session::new(document, 1);
+    let shown = view(session.document(), "en");
+    let at = case(session.document(), &shown);
+    let mut review = Review::new();
+    let nodes = ["A1", "J1", "C1"];
+    for node in nodes {
+        ok(review.mark_challenged(at, node, None, 1.0));
+    }
+    assert_eq!(
+        code(review.mark_challenged(at, "CG1", None, 1.0)),
+        (
+            NO_CHALLENGE_GUIDELINE,
+            vec!["CG1".to_owned(), "challenge_review".to_owned()]
+        )
+    );
+    ok(review.ask_for(
+        at,
+        RequestKind::Challenge,
+        RequestScope::Case,
+        nodes.iter().map(|node| (*node).to_owned()).collect(),
+        None,
+        2.0,
+    ));
+    let request = review
+        .active_request()
+        .cloned()
+        .unwrap_or_else(|| panic!("R1"));
+    for (node, doubt) in [
+        ("A1", Doubt::Rebutting),
+        ("J1", Doubt::Undercutting),
+        ("C1", Doubt::Rebutting),
+    ] {
+        let filed = ok(review.file(
+            at,
+            node,
+            challenge("It may not hold.", Some(doubt)),
+            None,
+            3.0,
+        ));
+        assert_eq!(
+            (filed.pass.as_deref(), filed.guidelines.clone()),
+            (None, su1()),
+            "{node}"
+        );
+        assert!(review.challenge_checked(&request, node), "{node}");
+    }
+    // Each recorded in the case: a counter goal on the node itself.
+    for (index, node) in nodes.iter().enumerate() {
+        let id = format!("F{}", index + 1);
+        let before = view(session.document(), "en");
+        ok(review.recordable(&before, &id));
+        let (added, _) = session
+            .challenge_stated(&before, Challenged::Node(node), "It may not hold.", "en")
+            .unwrap_or_else(|error| panic!("{node}: {error}"));
+        ok(review.recorded(&before, &id, &added.element, None, None, 4.0));
+        let recorded = view(session.document(), "en");
+        assert!(
+            recorded
+                .edges
+                .iter()
+                .any(|edge| edge.kind == af_gsn::view::EdgeKind::Challenge
+                    && edge.from == added.element
+                    && edge.to == *node),
+            "{node}"
+        );
+        let finding = review
+            .finding(&id)
+            .cloned()
+            .unwrap_or_else(|| panic!("{id}"));
+        assert!(!finding.is_open_in(&recorded), "{node}");
+        assert!(session.undo().is_some());
+        assert!(
+            finding.is_open_in(&view(session.document(), "en")),
+            "{node}"
+        );
+        assert!(session.redo().is_some());
+    }
+}
+
+/// #1024: SU.1 is added to an Assumption's, a Justification's and a
+/// Context's profile only while SCCG leaves it out, never twice; in a
+/// profile with passes, none with SU.1, it is a pass of its own, named and
+/// asked by SU.1's own words. A counter goal's profile is SCCG's.
+#[test]
+fn issue_1024_su1_is_added_where_the_profile_lacks_it_and_never_twice() {
+    use af_review::{CHALLENGE_PASS, challenged, review_profile};
+    use af_sccg::Role;
+    let built_in = catalogue();
+    for role in [Role::Assumption, Role::Justification, Role::Context] {
+        assert!(challenged(built_in, role), "{role:?}");
+    }
+    assert!(!challenged(built_in, Role::Challenge));
+    let claim = review_profile(built_in, Role::Claim).unwrap_or_else(|| panic!("claim"));
+    assert!(matches!(claim, std::borrow::Cow::Borrowed(_)));
+    // A catalogue whose assumption profile has passes, none with SU.1.
+    let mut json: serde_json::Value =
+        serde_json::from_str(af_sccg::built_in_source()).unwrap_or_else(|error| panic!("{error}"));
+    let profiles = json["review_profiles"]
+        .as_array_mut()
+        .unwrap_or_else(|| panic!("profiles"));
+    let assumption = profiles
+        .iter_mut()
+        .find(|profile| profile["id"] == "assumption_review")
+        .unwrap_or_else(|| panic!("assumption_review"));
+    let ids = assumption["guideline_ids"].clone();
+    assumption["review_passes"] = serde_json::json!([
+        { "id": "all", "display_name": "All", "question": "Is it sound?", "guideline_ids": ids }
+    ]);
+    let with_passes = af_sccg::read(&json.to_string()).unwrap_or_else(|error| panic!("{error:?}"));
+    let profile =
+        review_profile(&with_passes, Role::Assumption).unwrap_or_else(|| panic!("assumption"));
+    let su1 = with_passes
+        .guideline("SU.1")
+        .unwrap_or_else(|| panic!("SU.1"));
+    let passes: Vec<(&str, &str, &str, Vec<String>)> = profile
+        .review_passes
+        .iter()
+        .map(|pass| {
+            (
+                pass.id.as_str(),
+                pass.display_name.as_str(),
+                pass.question.as_str(),
+                pass.guideline_ids.clone(),
+            )
+        })
+        .collect();
+    assert_eq!(passes.len(), 2);
+    assert_eq!(
+        passes[1],
+        (
+            CHALLENGE_PASS,
+            su1.title.as_str(),
+            su1.statement.as_str(),
+            vec!["SU.1".to_owned()]
+        )
+    );
+    // And once SCCG gives it SU.1, the profile is SCCG's.
+    let assumption = json["review_profiles"]
+        .as_array_mut()
+        .and_then(|profiles| {
+            profiles
+                .iter_mut()
+                .find(|profile| profile["id"] == "assumption_review")
+        })
+        .unwrap_or_else(|| panic!("assumption_review"));
+    assumption["guideline_ids"]
+        .as_array_mut()
+        .unwrap_or_else(|| panic!("ids"))
+        .push(serde_json::json!("SU.1"));
+    assumption["review_passes"][0]["guideline_ids"]
+        .as_array_mut()
+        .unwrap_or_else(|| panic!("ids"))
+        .push(serde_json::json!("SU.1"));
+    let upstream = af_sccg::read(&json.to_string()).unwrap_or_else(|error| panic!("{error:?}"));
+    let profile =
+        review_profile(&upstream, Role::Assumption).unwrap_or_else(|| panic!("assumption"));
+    assert!(matches!(profile, std::borrow::Cow::Borrowed(_)));
+    assert_eq!(
+        profile
+            .guideline_ids
+            .iter()
+            .filter(|id| *id == "SU.1")
+            .count(),
+        1
+    );
+    assert_eq!(profile.review_passes.len(), 1);
 }

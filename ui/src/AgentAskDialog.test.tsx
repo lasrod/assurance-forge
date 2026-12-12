@@ -97,3 +97,41 @@ describe('the question to read and the pattern library (#900)', () => {
     expect(translate('ja', 'agentsAskLibraryTip', { client: 'Claude Code' })).toContain('Claude Code とそのモデル提供者');
   });
 });
+
+// The question to read the files a case cites (#1025, the user's decision of
+// 12 December 2026): a question of its own, like the save question, with
+// For this session, While this case is open and Not now, never Always, and
+// no pattern library.
+describe('the question to read the files a case cites (#1025)', () => {
+  it('names the client and the case, and offers no Always and no library', () => {
+    shown(asked('A1', 'citedFiles'));
+    expect(document.querySelector('[role="alertdialog"]')?.textContent).toContain(
+      'Allow Claude Code to read the files brakes.sacm cites?',
+    );
+    expect(document.querySelector('[data-testid="agent-ask-text"]')?.textContent).toBe(
+      'It reads them only in the folders it was allowed, and sends what it reads to its own model.',
+    );
+    expect(box()).toBeNull();
+    expect(document.querySelector('[data-testid="agent-ask-caution"]')).toBeNull();
+    expect(document.querySelector('[data-testid="agent-ask-lasting"]')?.textContent).toBe('While this case is open');
+    expect(document.body.textContent).not.toContain('Always');
+  });
+
+  it.each([
+    ['agent-ask-once', 'once'],
+    ['agent-ask-lasting', 'whileOpen'],
+    ['agent-ask-not-now', 'notNow'],
+  ] as const)('answers %s as %s', (button, answer) => {
+    shown(asked('A1', 'citedFiles'));
+    click(button);
+    expect(answers).toEqual([['A1', answer, false]]);
+  });
+
+  it('is asked in Japanese', () => {
+    shown(asked('A1', 'citedFiles'), 'ja');
+    expect(document.querySelector('[role="alertdialog"]')?.textContent).toContain(
+      'Claude Code に brakes.sacm が引用するファイルの読み取りを許可しますか？',
+    );
+    expect(document.querySelector('[data-testid="agent-ask-lasting"]')?.textContent).toBe('このケースを開いている間');
+  });
+});

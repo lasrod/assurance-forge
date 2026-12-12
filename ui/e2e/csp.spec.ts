@@ -13,7 +13,7 @@ const HEADERS = previewHeaders();
 const SAMPLE = 'sacm_example_core_argument.sacm.xmi';
 
 // The second server's port, as playwright.config.ts gives it.
-test.use({ baseURL: `http://localhost:${(Number(process.env.AF_E2E_PORT) || 4174) + 13}` });
+test.use({ baseURL: `http://127.0.0.1:${(Number(process.env.AF_E2E_PORT) || 4174) + 13}` });
 
 const hook = (page: Page) => page.evaluate(() => window.__assuranceForge!);
 
@@ -101,6 +101,20 @@ test('the welcome page with its mark, and the favicon, break no rule of the CSP 
     expect(response.status(), path).toBe(200);
     expect(response.headers()['content-type'], path).toContain(type);
   }
+  expect(seen).toEqual([]);
+});
+
+test('the startup splash, its stylesheet and its script, break no rule of the CSP (#1110)', async ({ page, context }) => {
+  const seen = violations(page);
+  // The splash as the first paint has it, before the application's script: its words are its script's.
+  await context.route('**/assets/*.js', (route) => route.abort());
+  await page.goto('/?lang=en');
+  await expect(page.getByTestId('startup-splash').getByRole('progressbar', { name: 'Loading', exact: true })).toBeVisible();
+  await context.unroute('**/assets/*.js');
+  // Then the application's, which takes its place and goes once the welcome page is ready.
+  await page.goto('/?lang=en');
+  await expect(page.getByTestId('welcome')).toBeVisible();
+  await expect(page.getByTestId('startup-splash')).toHaveCount(0);
   expect(seen).toEqual([]);
 });
 

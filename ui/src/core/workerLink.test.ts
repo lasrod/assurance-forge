@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createWasmCore } from './wasmCore';
+import { createWasmCore, loadingWorker } from './wasmCore';
 import { StartError, type FontBytes } from './start';
 import { WORKER_DISPOSED, POISONED, createLink, crossing, type Call, type FromWorker, type Lost, type Poisoned, type Port } from './workerLink';
 
@@ -129,6 +129,21 @@ describe('the link to the worker', () => {
     expect(await opened).toEqual({ result: 'opened' });
   });
 
+  it('tells the core’s download as the worker reads it (#1110), and answers calls as before', async () => {
+    const worker = fakePort();
+    const heard: unknown[] = [];
+    const link = createLink(worker.port, undefined, (loading) => heard.push(loading));
+    const history = link.call('history', []);
+    worker.answer({ loading: { loaded: 10, total: null, done: false, failed: false } });
+    worker.answer({ loading: { loaded: 20, total: null, done: true, failed: false } });
+    expect(heard).toEqual([
+      { loaded: 10, total: null, done: false, failed: false },
+      { loaded: 20, total: null, done: true, failed: false },
+    ]);
+    worker.answer({ id: worker.sent[0].id, ok: true, value: { revision: 1 } });
+    expect(await history).toEqual({ revision: 1 });
+  });
+
   it('goes on in a new worker when one is stopped: the open answered at once, the rest sent there after its start, in order', async () => {
     const old = fakePort();
     const heard: string[] = [];
@@ -238,6 +253,53 @@ describe('the browser core on the page', () => {
     expect(core.agents).not.toBeNull();
     expect(worker.sent.slice(4)).toEqual([]);
     expect(core.saveAs).toBeNull();
+  });
+
+  it('starts the first worker downloading the core before the fonts arrive, and hears it before and after the link (#1110)', async () => {
+    const worker = fakePort();
+    const heard: unknown[] = [];
+    const first = loadingWorker((loading) => heard.push(loading), () => worker.port);
+    expect(first).toBe(worker.port);
+    // Asked to download at once, with an id no call of the link's takes.
+    expect(worker.sent).toEqual([{ id: 0, method: 'load', args: [] }]);
+    worker.answer({ loading: { loaded: 5, total: 50, done: false, failed: false } });
+    // Its answer to the download is no call's.
+    worker.answer({ id: 0, ok: true, value: undefined });
+    const starting = createWasmCore(fonts, 'en', first, (loading) => heard.push(loading));
+    worker.answer({ loading: { loaded: 50, total: 50, done: true, failed: false } });
+    worker.answer({ id: worker.sent[1].id, ok: true, value: undefined });
+    await starting;
+    expect(worker.sent[1].method).toBe('start');
+    expect(heard).toEqual([
+      { loaded: 5, total: 50, done: false, failed: false },
+      { loaded: 50, total: 50, done: true, failed: false },
+    ]);
+  });
+
+  it('fails the start of a first worker that failed before the link took it, and says so at once (#1110)', async () => {
+    const worker = fakePort();
+    const heard: unknown[] = [];
+    const first = loadingWorker((loading) => heard.push(loading), () => worker.port);
+    // Its script could not be loaded, while the fonts are still on their way.
+    worker.fail();
+    expect(worker.prevented()).toBe(true);
+    expect(heard).toEqual([{ loaded: 0, total: null, done: false, failed: true }]);
+    const { error } = (await settled(createWasmCore(fonts, 'en', first))) as { error: StartError };
+    expect(error).toBeInstanceOf(StartError);
+    expect(error.code).toBe('core');
+    expect(worker.terminated()).toBe(true);
+  });
+
+  it('keeps a port given for the worker, and starts again in it after a cancel, as a test’s stand-in', async () => {
+    const worker = fakePort();
+    const starting = createWasmCore(fonts, 'en', worker.port);
+    worker.answer({ id: worker.sent[0].id, ok: true, value: undefined });
+    const core = await starting;
+    const opened = core.open(new Uint8Array([1]), 'case.sacm');
+    await core.cancelOpen();
+    expect((await opened).result).toBe('refused');
+    // The same port, given the settings again: no worker of the browser's was made.
+    expect(worker.sent.filter((call) => call.method === 'start')).toHaveLength(2);
   });
 
   it('says which face the core could not read, as af-wasm names it', async () => {

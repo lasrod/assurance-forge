@@ -203,6 +203,18 @@ impl Client {
             assert!(said["meaning"].is_string(), "{name}: {answer}");
         } else {
             assert_eq!(said, result["structuredContent"], "{name}");
+            // What the tool's output schema says, as af-mcp lists it: a
+            // client may validate the answer against it (#1129).
+            let listed = af_mcp::tools()
+                .into_iter()
+                .find(|tool| tool.name == name)
+                .and_then(|tool| tool.output_schema)
+                .map(|schema| Value::Object((*schema).clone()));
+            if let Some(schema) = listed
+                && let Err(wrong) = af_agent::conforms::check(&schema, &said)
+            {
+                panic!("{name} answered {said}, not its output schema: {wrong:?}");
+            }
         }
         // Past the text, and the structured content that is the same.
         let mut rest = answer.clone();
@@ -308,6 +320,7 @@ fn both_revisions_list_the_tools_with_their_schemas() {
                 "open_case",
                 "case_overview",
                 "element",
+                "cited_file",
                 "argument_tree",
                 "problems",
                 "patterns",
@@ -530,6 +543,62 @@ fn a_path_out_of_the_allowed_folders_is_refused() {
     assert_eq!(cases["more"], false);
     let _ = std::fs::remove_dir_all(&allowed);
     let _ = std::fs::remove_dir_all(&other);
+}
+
+// #1025: over stdio, on a file, the text a Solution cites is given as data,
+// paged; a format Assurance Forge does not read, and a file outside the
+// allowed folders, are refused with what they mean.
+#[test]
+fn on_a_file_the_text_a_solution_cites_is_read_and_the_rest_refused() {
+    let folder = scratch("cited", &[]);
+    std::fs::copy(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/cited/cited.sacm.xmi"),
+        folder.join("cited.sacm.xmi"),
+    )
+    .unwrap_or_else(|error| panic!("setup: {error}"));
+    std::fs::create_dir_all(folder.join("evidence")).unwrap_or_else(|error| panic!("{error}"));
+    std::fs::write(
+        folder.join("evidence/report.txt"),
+        "line 1\nline 2\nline 3\n",
+    )
+    .unwrap_or_else(|error| panic!("{error}"));
+    std::fs::write(folder.join("evidence/audit.pdf"), b"%PDF-1.7\n%\xE2\xE3\n")
+        .unwrap_or_else(|error| panic!("{error}"));
+    let mut client = Client::start(&[&folder], LEGACY);
+    client.answered("open_case", json!({ "path": "cited.sacm.xmi" }));
+    let read = client.answered("cited_file", json!({ "node": "Sn1", "limit": 2 }));
+    assert_eq!(read["text"], "line 1\nline 2\n", "{read}");
+    assert_eq!(read["lines"], 3);
+    assert_eq!(read["more"], true);
+    assert_eq!(read["resource"], "RES_text");
+    let rest = client.answered("cited_file", json!({ "node": "Sn1", "from_line": 3 }));
+    assert_eq!(rest["text"], "line 3\n", "{rest}");
+    assert_eq!(rest["more"], false);
+    let (code, arguments) = client.refused("cited_file", json!({ "node": "Sn3" }));
+    assert_eq!(code, "AF-MCP-044");
+    assert!(arguments[1].ends_with("audit.pdf"), "{arguments:?}");
+    let (_, said) = client.tool("cited_file", json!({ "node": "Sn3" }));
+    assert!(
+        said["meaning"]
+            .as_str()
+            .unwrap_or_default()
+            .contains("your own"),
+        "{said}"
+    );
+    // RES_out names ../outside/secret.txt: there or not, outside is outside.
+    assert_eq!(
+        client.refused("cited_file", json!({ "node": "Sn5" })).0,
+        "AF-MCP-002"
+    );
+    assert_eq!(
+        client.refused("cited_file", json!({ "node": "Sn4" })).0,
+        "AF-MCP-041"
+    );
+    assert_eq!(
+        client.refused("cited_file", json!({ "node": "G1" })).0,
+        "AF-MCP-038"
+    );
+    let _ = std::fs::remove_dir_all(&folder);
 }
 
 /// A link at `link` to the file `target`. Making one needs a right Windows
@@ -1491,6 +1560,175 @@ fn on_a_file_an_agent_challenges_only_as_the_command_line_lets_it() {
         .status()
         .unwrap_or_else(|error| panic!("{error}"));
     assert_eq!(status.code(), Some(2));
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+/// #1024 over af-mcp: an Assumption, a Justification and a Context are
+/// challenged. Each one's packet has one pass, with SU.1 in it; a
+/// challenge is filed there with no pass, and a node is marked as
+/// challenged with nothing found. A counter goal is refused with
+/// AF-REVIEW-048, and its meaning names what is challenged.
+#[test]
+fn an_agent_challenges_an_assumption_a_justification_and_a_context() {
+    let folder = scratch("challenge-assumption", &["review-packets.sacm.xmi"]);
+    let mut client = Client::start_with(
+        &[&folder],
+        STATELESS,
+        None,
+        &["--challenges", "whileBuilding"],
+    );
+    client.answered(
+        "open_case",
+        json!({ "path": text(&folder.join("review-packets.sacm.xmi")) }),
+    );
+    for (node, doubt) in [
+        ("A1", "rebutting"),
+        ("J1", "undercutting"),
+        ("C1", "rebutting"),
+    ] {
+        let packet = client.answered("review_packet", json!({ "node": node }));
+        let passes = packet["packet"]["passes"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default();
+        assert_eq!(passes.len(), 1, "{node}: {packet}");
+        assert!(passes[0]["id"].is_null(), "{node}");
+        assert!(
+            passes[0]["guideline_ids"]
+                .as_array()
+                .is_some_and(|ids| ids.iter().any(|id| id == "SU.1")),
+            "{node}: {packet}"
+        );
+        let filed = client.answered(
+            "file_finding",
+            json!({
+                "packet": packet["packet_ref"], "guidelines": ["SU.1"],
+                "problem": "It may not hold in service.", "doubt": doubt
+            }),
+        );
+        assert!(filed["finding"].is_string(), "{node}: {filed}");
+    }
+    let packet = client.answered("review_packet", json!({ "node": "CG1" }));
+    let (refused, said) = client.tool(
+        "mark_nothing_found",
+        json!({ "packet": packet["packet_ref"], "challenge": true }),
+    );
+    assert!(refused, "{said}");
+    assert_eq!(said["code"], "AF-REVIEW-048", "{said}");
+    assert!(
+        said["meaning"]
+            .as_str()
+            .is_some_and(|meaning| meaning.ends_with("assumptions, justifications and contexts.")),
+        "{said}"
+    );
+    let review = client.answered("review", json!({}));
+    let doubts: Vec<&str> = review["findings"]
+        .as_array()
+        .map(|findings| {
+            findings
+                .iter()
+                .filter_map(|finding| finding["doubt"].as_str())
+                .collect()
+        })
+        .unwrap_or_default();
+    assert_eq!(
+        doubts,
+        ["rebutting", "undercutting", "rebutting"],
+        "{review}"
+    );
+    drop(client);
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+/// #1026 over af-mcp in the application, While it builds: `argument_tree`
+/// names the proposals waiting under a node, for the round to skip it; and
+/// a packet the case moved past in the middle of a round is still refused
+/// with AF-MCP-006, then taken once read again.
+#[test]
+fn in_the_application_a_round_while_it_builds_sees_what_waits_and_a_stale_packet_is_refused() {
+    let dir = instances("challenge-while");
+    let app = application(&dir, "prechecks.sacm.xmi", Fail::Never);
+    let folder = scratch("challenge-while-application", &[]);
+    let mut client = Client::start_in(&[&folder], STATELESS, Some(&dir));
+    let core = || {
+        app.core
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    };
+    core().set_agent_challenges(af_agent::ChallengeSetting::WhileBuilding);
+    let waiting = |client: &mut Client| -> Vec<(String, Value)> {
+        let tree = client.answered("argument_tree", json!({ "depth": 6 }));
+        tree["rows"]
+            .as_array()
+            .map(|rows| {
+                rows.iter()
+                    .filter(|row| row["reference"] != true)
+                    .map(|row| {
+                        (
+                            row["node"]["id"].as_str().unwrap_or_default().to_owned(),
+                            row["proposals_waiting"].clone(),
+                        )
+                    })
+                    .collect()
+            })
+            .unwrap_or_default()
+    };
+    assert!(waiting(&mut client).iter().all(|(_, each)| each.is_null()));
+    // The builder proposes a Solution under G3.
+    let state = client.answered("case_overview", json!({}))["of"]["state"].clone();
+    let proposed = client.answered(
+        "propose",
+        json!({
+            "state": state,
+            "commands": [{ "command": "add", "kind": "Solution", "parent": "G3", "package": null }]
+        }),
+    );
+    let id = proposed["proposal"].as_str().unwrap_or_default().to_owned();
+    assert!(!id.is_empty(), "{proposed}");
+    let rows = waiting(&mut client);
+    let of = |node: &str| {
+        rows.iter()
+            .find(|(each, _)| each == node)
+            .map(|(_, waits)| waits.clone())
+            .unwrap_or_else(|| panic!("no row {node}"))
+    };
+    assert_eq!(of("G3"), json!([id]));
+    assert_eq!(of("G1"), json!([id]));
+    assert!(of("G2").is_null());
+    // A packet of G5 read, then the user accepts the proposal: the case has
+    // moved on, and the filing is refused with AF-MCP-006.
+    let packet = client.answered("review_packet", json!({ "node": "G5" }));
+    let pass = packet["packet"]["passes"]
+        .as_array()
+        .and_then(|passes| {
+            passes.iter().find(|pass| {
+                pass["guideline_ids"]
+                    .as_array()
+                    .is_some_and(|ids| ids.iter().any(|id| id == "SU.1"))
+            })
+        })
+        .map(|pass| pass["id"].clone())
+        .unwrap_or_else(|| panic!("no pass with SU.1: {packet}"));
+    let accepted = core().accept_proposal(&id, None, None, 2.0);
+    assert!(
+        matches!(accepted, af_api::contract::EditResult::Applied { .. }),
+        "{accepted:?}"
+    );
+    let filing = |packet: &Value| {
+        json!({
+            "packet": packet["packet_ref"], "pass": pass, "guidelines": ["SU.1"],
+            "problem": "The claim may not hold in rain.", "doubt": "rebutting"
+        })
+    };
+    let (refused, said) = client.tool("file_finding", filing(&packet));
+    assert!(refused, "{said}");
+    assert_eq!(said["code"], "AF-MCP-006", "{said}");
+    assert!(waiting(&mut client).iter().all(|(_, each)| each.is_null()));
+    // Read again, the challenge is taken.
+    let again = client.answered("review_packet", json!({ "node": "G5" }));
+    assert!(client.answered("file_finding", filing(&again))["finding"].is_string());
+    drop((client, app));
+    let _ = std::fs::remove_dir_all(&dir);
     let _ = std::fs::remove_dir_all(&folder);
 }
 
@@ -2784,8 +3022,9 @@ fn application_with(instances: &Path, held: Held, fail: Fail) -> Application {
                 Err(Refusal::new(codes::APPLICATION_DECIDES, Vec::new()))
             }
             // The application's own save (SG6, SG8), as the desktop answers
-            // it once allowed: here it writes nothing and says so.
-            Ok(Call::Save | Call::SaveReview) => core
+            // it once allowed: here it writes nothing and says so, each in
+            // its tool's shape (#1129).
+            Ok(Call::Save) => core
                 .save_state()
                 .map(|save_state| {
                     serde_json::to_value(af_agent::SaveAnswer {
@@ -2796,8 +3035,29 @@ fn application_with(instances: &Path, held: Held, fail: Fail) -> Application {
                     .unwrap_or_default()
                 })
                 .ok_or_else(|| Refusal::new(codes::NO_CASE, Vec::new())),
+            Ok(Call::SaveReview) => {
+                let save_state = core.save_state();
+                core.answer(Request::CaseOverview, context)
+                    .and_then(|answer| match (answer, save_state) {
+                        (af_agent::Answer::Overview(overview), Some(save_state)) => {
+                            Ok(serde_json::to_value(af_agent::Saved {
+                                of: overview.of,
+                                report: None,
+                                save_state,
+                            })
+                            .unwrap_or_default())
+                        }
+                        _ => Err(Refusal::new(codes::NO_CASE, Vec::new())),
+                    })
+            }
             Ok(Call::Propose(asked)) => core
                 .answer(Request::Propose(asked), context)
+                .map(|answer| answer.to_value()),
+            // The location the case cites, as the desktop gives it once
+            // allowed (#1025): here with no folder, as for a case with no
+            // file.
+            Ok(Call::CitedFile(asked)) => core
+                .answer(Request::CitedFile(asked), context)
                 .map(|answer| answer.to_value()),
             // As the desktop holds them: the user asked for the nodes held
             // (G3 in most tests), and the first is selected (DL16). Once the
@@ -3449,6 +3709,25 @@ const ENTRIES: &[Entry] = &[
             "contracts.*.consistent.*.element.identifier",
             "contracts.*.references.*.element.identifier",
         ],
+    },
+    // The file a node cites (#1025): its text is the file's, and its path
+    // where the location led; a refusal carries ids, and the path only of
+    // a file found inside an allowed folder (AF-MCP-043, AF-MCP-044). No
+    // sample's cited file is there, so each call here is refused, and the
+    // refusals are checked to carry none of the case's text; what an
+    // answer carries is cited_file.rs's.
+    Entry {
+        tool: "cited_file",
+        calls: |probe| {
+            let mut calls: Vec<Value> = probe
+                .nodes
+                .iter()
+                .map(|node| json!({ "node": node }))
+                .collect();
+            calls.push(json!({ "node": "NOPE" }));
+            calls
+        },
+        case_text: NONE,
     },
     Entry {
         tool: "element",

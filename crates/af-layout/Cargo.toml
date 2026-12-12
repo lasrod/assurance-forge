@@ -22,7 +22,7 @@ unicode-linebreak = "0.1.5"
 # The gallery and the preview write the SVG export's files.
 af-export = { path = "../af-export", features = ["pack"] }
 # Reads the samples in tests.
-sacm = "0.7.1"
+sacm = "0.7.2"
 
 [lints]
 workspace = true

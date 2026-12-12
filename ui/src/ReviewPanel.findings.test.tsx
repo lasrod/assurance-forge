@@ -114,8 +114,26 @@ function panel(more: Partial<Parameters<typeof ReviewPanel>[0]> = {}, shownRevie
 }
 
 const options = () => [...host.querySelectorAll<HTMLElement>('[role="option"]')];
-const label = (option: HTMLElement) => option.querySelector('.datum-list-item-label')?.textContent ?? '';
+/** What a row's label shows: not the words only a screen reader hears. */
+const label = (option: HTMLElement) => {
+  const copy = option.querySelector('.datum-list-item-label')?.cloneNode(true) as HTMLElement | undefined;
+  copy?.querySelectorAll('.af-visually-hidden').forEach((hidden) => hidden.remove());
+  return copy?.textContent ?? '';
+};
+/** What names a row: its label's words, those only heard too (`aria-labelledby`). */
+const named = (option: HTMLElement) =>
+  (option.getAttribute('aria-labelledby') ?? '')
+    .split(' ')
+    .map((id) => document.getElementById(id)?.textContent ?? '')
+    .join(' ')
+    .trim();
 const description = (option: HTMLElement) => document.getElementById(option.getAttribute('aria-describedby') ?? '')?.textContent ?? null;
+/** What a screen reader hears of a row's description: not what is hidden from it (`aria-hidden`). */
+const heard = (option: HTMLElement) => {
+  const copy = document.getElementById(option.getAttribute('aria-describedby') ?? '')?.cloneNode(true) as HTMLElement | undefined;
+  copy?.querySelectorAll('[aria-hidden="true"]').forEach((hidden) => hidden.remove());
+  return copy?.textContent ?? null;
+};
 const findingRow = (id: string) => options().find((option) => description(option)?.startsWith(`${id} `))!;
 
 beforeEach(() => {
@@ -143,6 +161,89 @@ describe('a finding’s row (#1031)', () => {
     expect(description(findingRow('F3'))).toBe('F3 · CL.1 · amended · element changed since · said no longer to apply');
     // In another order, it is.
     expect(findingMarks(findings[0]!, t, true)).toBe('F1 · G2 · EV.4, CL.3 · undermining · new');
+  });
+});
+
+describe('a finding’s row’s name (#1104)', () => {
+  it('leads with the finding’s id, as people refer to it, while the row shows its summary alone', () => {
+    show();
+    expect(named(findingRow('F1'))).toBe('F1: The claim is vague, e.g. it names no hazard.');
+    expect(label(findingRow('F1'))).toBe('The claim is vague, e.g. it names no hazard.');
+    expect(named(findingRow('F2'))).toBe('F2: No evidence for G1');
+    // A proposal's row shows its id already: nothing more is said.
+    const proposal = options().find((option) => label(option).startsWith('P1 '))!;
+    expect(proposal.querySelector('.af-visually-hidden')).toBeNull();
+  });
+
+  it('in Japanese too', () => {
+    expect(translate('ja', 'reviewRowId', { id: 'F2' })).toBe('F2：');
+  });
+
+  it('is not said again by its description, which still shows it (#1117)', () => {
+    show();
+    expect(description(findingRow('F1'))).toBe('F1 · EV.4, CL.3 · undermining');
+    expect(heard(findingRow('F1'))).toBe('EV.4, CL.3 · undermining');
+    expect(heard(findingRow('F3'))).toBe('CL.1 · amended · element changed since · said no longer to apply');
+  });
+});
+
+describe('the panes’ resize watch (#1102)', () => {
+  it('is made once for the panes drawn, not again at each render, which would run its repair with no resize', () => {
+    // The panes' watch among the others DATUM's parts keep.
+    const made: string[] = [];
+    const before = globalThis.ResizeObserver;
+    globalThis.ResizeObserver = class {
+      panes = false;
+      observe(target: Element) {
+        this.panes = target.classList.contains('af-glossary-body');
+        if (this.panes) made.push('observe');
+      }
+      unobserve() {}
+      disconnect() {
+        if (this.panes) made.push('disconnect');
+      }
+    } as unknown as typeof ResizeObserver;
+    try {
+      show();
+      show();
+      act(() => findingRow('F1').click());
+      expect(made).toEqual(['observe']);
+    } finally {
+      globalThis.ResizeObserver = before;
+    }
+  });
+});
+
+describe('the panes’ resize watch on a tab not drawn (#1102)', () => {
+  it('switches no pane while the tab’s body has no size, as a hidden or collapsed tab has', () => {
+    // happy-dom lays nothing out, so the body has no size; the element
+    // holding focus is said to be not drawn, as one in a pane hidden is.
+    const watched: (() => void)[] = [];
+    const before = globalThis.ResizeObserver;
+    globalThis.ResizeObserver = class {
+      constructor(private readonly call: () => void) {}
+      observe(target: Element) {
+        if (target.classList.contains('af-glossary-body')) watched.push(this.call);
+      }
+      unobserve() {}
+      disconnect() {}
+    } as unknown as typeof ResizeObserver;
+    try {
+      show();
+      act(() => findingRow('F1').click());
+      const panes = host.querySelector<HTMLElement>('[data-pane]')!;
+      expect(panes.dataset.pane).toBe('list');
+      // Focus held in the detail, which a one-pane dock showing the list hides.
+      const inDetail = host.querySelector<HTMLElement>('[data-testid="review-detail"] button')!;
+      act(() => inDetail.focus());
+      expect(document.activeElement).toBe(inDetail);
+      inDetail.checkVisibility = () => false;
+      expect(watched).toHaveLength(1);
+      act(() => watched[0]!());
+      expect(panes.dataset.pane).toBe('list');
+    } finally {
+      globalThis.ResizeObserver = before;
+    }
   });
 });
 

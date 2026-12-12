@@ -182,20 +182,33 @@ test('a challenge request: asked as a review is, its strip counting what was cha
   await expect(strip(page).getByTestId('review-request-open')).toHaveCount(0);
 });
 
-test('a challenge is offered only on a node whose profile has SU.1: not on a Context', async ({ page }) => {
+test('a challenge is offered on a node whose profile has SU.1: a Context too (#1024)', async ({ page }) => {
   await opened(page, 'en', 'light', 'sacm_example_core_argument.sacm.xmi');
+  // SCCG's context profile has no SU.1; the core adds it, so a Context is challenged.
   await clickNode(page, 'ctx_1', 'left');
   await expect.poll(async () => (await hook(page)).selected).toBe('ctx_1');
   await expect(page.getByTestId('element-review-ask')).toBeVisible();
-  await expect(page.getByTestId('element-challenge-ask')).toHaveCount(0);
+  await expect(page.getByTestId('element-challenge-ask')).toBeVisible();
   await rightClickNode(page, 'ctx_1');
   await expect(page.getByRole('menu').getByRole('menuitem', { name: 'Ask an agent to review…' })).toBeVisible();
-  await expect(page.getByRole('menu').getByRole('menuitem', { name: 'Ask an agent to challenge…' })).toHaveCount(0);
+  await expect(page.getByRole('menu').getByRole('menuitem', { name: 'Ask an agent to challenge…' })).toBeVisible();
   await page.keyboard.press('Escape');
   // A claim is.
   await clickNode(page, 'cl_top', 'left');
   await expect.poll(async () => (await hook(page)).selected).toBe('cl_top');
   await expect(page.getByTestId('element-challenge-ask')).toBeVisible();
+});
+
+test('a counter goal is not offered a challenge: its profile has no SU.1 (CR6)', async ({ page }) => {
+  await opened(page, 'en', 'light', 'defeat.sacm.xmi');
+  // CG1 challenges G2; the core would refuse it (AF-REVIEW-048).
+  await rightClickNode(page, 'CG1');
+  await expect(page.getByRole('menu').getByRole('menuitem', { name: 'Ask an agent to review…' })).toBeVisible();
+  await expect(page.getByRole('menu').getByRole('menuitem', { name: 'Ask an agent to challenge…' })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  // The goal it challenges is.
+  await rightClickNode(page, 'G2');
+  await expect(page.getByRole('menu').getByRole('menuitem', { name: 'Ask an agent to challenge…' })).toBeVisible();
 });
 
 test('the Challenges filter, the three endings, a counter goal that Undo takes back, and a person’s kind of doubt', async ({ page }) => {

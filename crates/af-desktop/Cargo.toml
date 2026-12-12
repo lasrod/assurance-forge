@@ -52,7 +52,7 @@ open = { version = "=5.4.5", features = ["shellexecute-on-windows"] }
 [dev-dependencies]
 # A connection that never greets, for the security log's test (SD13).
 interprocess = "=2.4.11"
-sacm = "0.7.1"
+sacm = "0.7.2"
 # The mock runtime, for the commands' dispatch off the main thread (P4).
 tauri = { version = "=2.12.7", features = ["test"] }
 # Reads the commands' sources, for the check that none takes a path from the

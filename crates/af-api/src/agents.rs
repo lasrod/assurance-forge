@@ -12,7 +12,11 @@
 //! It saves what the user accepted only once the user allows it, and only
 //! in a shell that writes files (SG6 to SG8 of the agent save plan): the
 //! desktop writes them ([`AgentSide::reply_or_save`], then
-//! [`AgentSide::saved`]); the browser refuses (AF-MCP-035). Pure: the shell
+//! [`AgentSide::saved`]); the browser refuses (AF-MCP-035). It reads a
+//! file the case cites only once the user allows it, and only in a shell
+//! that reaches the user's files (#1025): the desktop gives the case's
+//! folder ([`AgentSide::cited`]) and af-mcp reads the file inside its
+//! allowed folders; the browser refuses (AF-MCP-037). Pure: the shell
 //! gives the case's name and the instance answering, carries the messages
 //! and tells the page.
 
@@ -49,6 +53,10 @@ pub struct SaveAsked {
     /// `save_review` over the link: the review alone (SG8).
     pub review_only: bool,
     call: Call,
+    /// The case's name and the instance answering, as `reply_or_save` was
+    /// given them: what `save_review`'s answer names the case by (MF13).
+    case: Option<String>,
+    instance: String,
 }
 
 /// What a shell's save of a [`SaveAsked`] wrote, each by its file name,
@@ -61,11 +69,22 @@ pub struct SaveWritten {
     pub refused: Option<Refusal>,
 }
 
-/// [`AgentSide::reply_or_save`]'s answer: the reply, or a save to write.
+/// A `cited_file` the user allowed (#1025): the location the case cites,
+/// for the shell to give the case's folder with ([`AgentSide::cited`]).
+/// af-mcp reads the file, inside the folders it was allowed.
+#[derive(Clone, Debug, PartialEq)]
+pub struct CitedAsked {
+    pub located: af_agent::CitedLocation,
+    call: Call,
+}
+
+/// [`AgentSide::reply_or_save`]'s answer: the reply, a save to write, or a
+/// cited file's location to give the case's folder with.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Replying {
     Reply(Reply),
     Save(SaveAsked),
+    Cited(CitedAsked),
 }
 
 /// What the user let agents do, and what they asked: the grants, each
@@ -84,8 +103,9 @@ pub struct AgentSide {
     /// What agents did on that request, once one called for it (step 2 of
     /// `docs/roadmap/review-progress.md`).
     activity: Option<Activity>,
-    /// Whether the shell writes files for an agent's `save` (the desktop);
-    /// the browser does not (AF-MCP-035).
+    /// Whether the shell has the user's files: it writes them for an
+    /// agent's `save`, and gives the case's folder for `cited_file` (the
+    /// desktop); the browser does neither (AF-MCP-035, AF-MCP-037).
     writes_files: bool,
 }
 
@@ -115,6 +135,12 @@ impl AgentSide {
     ) -> Reply {
         match self.reply_or_save(core, case, instance, call) {
             Replying::Reply(reply) => reply,
+            // Handed only to a shell that has files (the browser's call is
+            // refused before, AF-MCP-037): one that answers here gives the
+            // location back with no folder, so a relative one names nothing
+            // and af-mcp still reads only inside its own folders. Never the
+            // browser's refusal, recorded in the desktop.
+            Replying::Cited(asked) => self.cited(core, asked, None),
             // Only a shell that writes files is handed a save to write.
             Replying::Save(asked) => self.saved(
                 core,
@@ -127,8 +153,10 @@ impl AgentSide {
         }
     }
 
-    /// The shell writes files for an agent's `save` (the desktop, SG6);
-    /// without, `save` is refused (AF-MCP-035, the browser).
+    /// The shell has the user's files (the desktop): it writes them for an
+    /// agent's `save` (SG6) and gives the case's folder for `cited_file`
+    /// (#1025); without, both are refused (AF-MCP-035, AF-MCP-037, the
+    /// browser), asking nothing.
     pub fn set_writes_files(&mut self, writes: bool) {
         self.writes_files = writes;
     }
@@ -168,8 +196,36 @@ impl AgentSide {
                                 client: shown(&call),
                                 review_only: call.tool == "save_review",
                                 call,
+                                case: case.map(str::to_owned),
+                                instance: instance.to_owned(),
                             });
                         }
+                        Err(refusal) => Err(refusal),
+                    }
+                }
+            }
+            (Some(session), Ok(Tool::CitedFile(asked))) => {
+                // The browser cannot reach the user's files (#1025): it asks
+                // the user nothing.
+                if !self.writes_files {
+                    Err(Refusal::new(codes::BROWSER_CANNOT_READ_FILES, Vec::new()))
+                } else {
+                    // Read first, then the location, then the files: a node
+                    // that cites no file on this computer asks nothing more.
+                    match self
+                        .granted_need(core, &client, &session, Need::Read)
+                        .and_then(|()| {
+                            answer_core(core, case, instance, Request::CitedFile(asked), &call)
+                        })
+                        .and_then(|answered| match answered {
+                            af_agent::Answer::Cited(located) => Ok(located),
+                            _ => Err(Refusal::new(codes::NO_CASE, Vec::new())),
+                        })
+                        .and_then(|located| {
+                            self.granted_need(core, &client, &session, Need::CitedFiles)
+                                .map(|()| located)
+                        }) {
+                        Ok(located) => return Replying::Cited(CitedAsked { located, call }),
                         Err(refusal) => Err(refusal),
                     }
                 }
@@ -180,10 +236,21 @@ impl AgentSide {
         Replying::Reply(self.recorded(core, &call, answered))
     }
 
+    /// The answer to the `cited_file` `asked`, with `folder` the folder of
+    /// the case's file, where a relative location is read from, if it has
+    /// one (#1025): the location for af-mcp to read, inside its allowed
+    /// folders.
+    pub fn cited(&mut self, core: &Core, asked: CitedAsked, folder: Option<String>) -> Reply {
+        let CitedAsked { mut located, call } = asked;
+        located.folder = folder;
+        self.recorded(core, &call, json(&located))
+    }
+
     /// The answer to the `save` `asked`, once the shell wrote what it
     /// could: what it wrote, with the save state after (SG6), or the
-    /// refusal that stopped it. The page is told what was written, even
-    /// when a refusal stopped the rest.
+    /// refusal that stopped it; to `save_review`, in the shape it answers
+    /// on a file, the case it is of and the report written (#1129). The
+    /// page is told what was written, even when a refusal stopped the rest.
     pub fn saved(&mut self, core: &Core, asked: SaveAsked, written: SaveWritten) -> Reply {
         if written.case.is_some() || written.review.is_some() {
             self.events.push(AgentEvent::Saved(AgentSaved {
@@ -195,6 +262,23 @@ impl AgentSide {
         let answered = match written.refused {
             Some(refusal) => Err(refusal),
             None => match core.save_state() {
+                Some(save_state) if asked.review_only => {
+                    let context = AgentContext {
+                        answerer: &asked.instance,
+                        case: asked.case.as_deref().unwrap_or_default(),
+                        client: None,
+                        session: asked.call.session.as_deref().unwrap_or_default(),
+                        at: asked.call.at,
+                        mode: modes::APPLICATION,
+                    };
+                    core.agent_of(&context).and_then(|of| {
+                        json(&af_agent::Saved {
+                            of,
+                            report: written.review,
+                            save_state,
+                        })
+                    })
+                }
                 Some(save_state) => json(&af_agent::SaveAnswer {
                     case: written.case,
                     review: written.review,
@@ -276,6 +360,7 @@ impl AgentSide {
             Tool::Save | Tool::SaveReview => {
                 Err(Refusal::new(codes::BROWSER_CANNOT_SAVE, Vec::new()))
             }
+            Tool::CitedFile(_) => Err(Refusal::new(codes::BROWSER_CANNOT_READ_FILES, Vec::new())),
             // What the user asked to be reviewed, and the selection: of the
             // case, so under the read grant (DL6, DL16).
             Tool::ReviewRequest(which) => {
@@ -419,7 +504,12 @@ impl AgentSide {
         };
         let waits_on_user = matches!(
             refused,
-            Some(codes::ASKED_TO_READ | codes::ASKED_TO_FILE | codes::ASKED_TO_SAVE)
+            Some(
+                codes::ASKED_TO_READ
+                    | codes::ASKED_TO_FILE
+                    | codes::ASKED_TO_SAVE
+                    | codes::ASKED_TO_READ_FILES
+            )
         );
         if (refused.is_some() && !waits_on_user) || call.at < asked.at as f64 {
             return;
@@ -593,6 +683,7 @@ impl AgentSide {
                         Need::Read => AgentNeed::Read,
                         Need::File => AgentNeed::File,
                         Need::Save => AgentNeed::Save,
+                        Need::CitedFiles => AgentNeed::CitedFiles,
                     },
                 })
                 .collect(),
@@ -741,7 +832,8 @@ fn json(value: &impl serde::Serialize) -> Result<serde_json::Value, Refusal> {
 fn named_node(call: &Call) -> Option<String> {
     let arguments = call.arguments.as_ref()?;
     match call.tool.as_str() {
-        "review_packet" => arguments.get("node")?.as_str().map(str::to_owned),
+        // A cited file read for a node of the request is work on it (#1025).
+        "review_packet" | "cited_file" => arguments.get("node")?.as_str().map(str::to_owned),
         "file_finding" | "mark_nothing_found" | "cite_finding" | "no_longer_applies" => {
             packet_node(arguments.get("packet")?.as_str()?)
         }

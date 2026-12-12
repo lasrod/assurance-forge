@@ -596,6 +596,89 @@ fn pk2_the_intent_and_the_history_are_the_users_and_the_reviews() {
     assert_eq!(state(&sn3, "CHANGE_HISTORY"), Availability::Empty);
 }
 
+/// An Assumption, a Justification and a Context are challenged (#1024):
+/// SCCG 0.11.0's profiles for them have no SU.1, so their packets get it,
+/// whole, in the profile's one pass, after the profile's own guidelines of
+/// its category's place; never twice, and the profile's own once SCCG adds
+/// it. A counter goal's profile is left as SCCG publishes it.
+#[test]
+fn issue_1024_an_assumption_justification_and_context_packet_carry_su1() {
+    let held = Held::sample();
+    for (node, profile_id) in [
+        ("A1", "assumption_review"),
+        ("J1", "justification_review"),
+        ("C1", "context_review"),
+    ] {
+        let built = held.built(node);
+        assert_eq!(built.profile.id, profile_id);
+        let profile = catalogue()
+            .review_profiles
+            .iter()
+            .find(|profile| profile.id == profile_id)
+            .unwrap_or_else(|| panic!("no {profile_id}"));
+        let sent: Vec<&str> = built
+            .guidelines
+            .iter()
+            .map(|guideline| guideline.id.as_str())
+            .collect();
+        assert_eq!(
+            sent.iter().filter(|id| **id == "SU.1").count(),
+            1,
+            "{node}: {sent:?}"
+        );
+        assert_eq!(
+            built
+                .guidelines
+                .iter()
+                .find(|guideline| guideline.id == "SU.1"),
+            catalogue().guideline("SU.1")
+        );
+        // The profile's own guidelines, in its order, with SU.1 among them.
+        let own: Vec<&str> = sent.iter().copied().filter(|id| *id != "SU.1").collect();
+        assert_eq!(own, profile.guideline_ids, "{node}");
+        if !profile.guideline_ids.iter().any(|id| id == "SU.1") {
+            // Before the first of the profile's guidelines that the
+            // catalogue lists after it (SU.2 of an assumption's, RD.1 of a
+            // context's).
+            let at = sent.iter().position(|id| *id == "SU.1").unwrap_or(0);
+            let order = |id: &str| {
+                catalogue()
+                    .guidelines
+                    .iter()
+                    .position(|guideline| guideline.id == id)
+            };
+            assert!(sent[..at].iter().all(|id| order(id) < order("SU.1")));
+            assert!(sent[at + 1..].iter().all(|id| order(id) > order("SU.1")));
+        }
+        // The one pass carries it: a challenge cites it there, with no pass.
+        let challenge_pass: Vec<Option<&str>> = built
+            .passes
+            .iter()
+            .filter(|pass| pass.guideline_ids.iter().any(|id| id == "SU.1"))
+            .map(|pass| pass.id.as_deref())
+            .collect();
+        assert_eq!(challenge_pass, [None], "{node}");
+        assert_eq!(built.passes.len(), 1);
+        assert_eq!(built.passes[0].guideline_ids, sent);
+        ok_check(&held, &built, node);
+    }
+    // A counter goal is not challenged: its profile is SCCG's.
+    let cg1 = held.built("CG1");
+    assert_eq!(cg1.profile.id, "challenge_review");
+    assert!(
+        !cg1.guidelines
+            .iter()
+            .any(|guideline| guideline.id == "SU.1")
+    );
+}
+
+/// A challenge citing SU.1 from `built`, in its one pass, passes the checks
+/// of a finding filed from a packet (PK9).
+fn ok_check(held: &Held, built: &Packet, node: &str) {
+    check_from_packet(held.case(), built, node, None, &["SU.1".to_owned()])
+        .unwrap_or_else(|refusal| panic!("{node}: {refusal:?}"));
+}
+
 /// A profile that does not name the history still gets it (#1040): SCCG's
 /// `context_review` lists no `CHANGE_HISTORY`, and a context's packet then
 /// hid its open prior findings from an agent told to cite them or say they

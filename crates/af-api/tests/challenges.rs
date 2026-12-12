@@ -465,11 +465,14 @@ fn a_copy_and_a_report_of_the_build_before_challenges_still_read() {
 
 #[test]
 fn cr6_a_node_whose_profile_has_no_su1_is_not_counted_in_a_challenge_request() {
-    // sacm_example_core_argument.sacm.xmi: ctx_1 is the Context of cl_top,
-    // whose profile (context_review) has no SU.1; cl_top's (claim_review)
-    // and ev_1's (evidence_review) have it.
-    let mut core = opened_with(&testdata("sacm_example_core_argument.sacm.xmi"));
-    let nodes = ["cl_top", "ctx_1", "ev_1"].map(str::to_owned).to_vec();
+    // review-packets.sacm.xmi: CG1 is a counter goal, whose profile
+    // (challenge_review) has no SU.1; G1's (claim_review) and Sn1's
+    // (evidence_review) have it, and A1's, J1's and C1's are given it
+    // (#1024).
+    let mut core = opened_with(&testdata("review-packets.sacm.xmi"));
+    let nodes = ["G1", "A1", "J1", "C1", "Sn1", "CG1"]
+        .map(str::to_owned)
+        .to_vec();
     assert!(done(core.ask_challenge(ReviewScope::Case, nodes, None, AT)).is_ok());
     let review = core.review().unwrap_or_else(|| panic!("review"));
     let challenged: Vec<(&str, Option<&str>, Option<bool>)> = review
@@ -480,11 +483,101 @@ fn cr6_a_node_whose_profile_has_no_su1_is_not_counted_in_a_challenge_request() {
     assert_eq!(
         challenged,
         [
-            ("cl_top", Some("claim_review"), Some(false)),
-            ("ctx_1", Some("context_review"), None),
-            ("ev_1", Some("evidence_review"), Some(false)),
+            ("G1", Some("claim_review"), Some(false)),
+            ("A1", Some("assumption_review"), Some(false)),
+            ("J1", Some("justification_review"), Some(false)),
+            ("C1", Some("context_review"), Some(false)),
+            ("Sn1", Some("evidence_review"), Some(false)),
+            ("CG1", Some("challenge_review"), None),
         ]
     );
+}
+
+/// #1024: a person's challenge of an Assumption, a Justification and a
+/// Context cites SU.1, which the catalogue the interface reads gives their
+/// profiles, and is recorded in the case as a counter goal on the node, one
+/// change Undo takes back (W29, W31, CR7).
+#[test]
+fn issue_1024_an_assumption_justification_and_context_challenge_is_recorded_in_the_case() {
+    let guidelines = opened()
+        .guidelines()
+        .unwrap_or_else(|| panic!("guidelines"));
+    for profile in [
+        "assumption_review",
+        "justification_review",
+        "context_review",
+    ] {
+        let found = guidelines
+            .profiles
+            .iter()
+            .find(|each| each.id == profile)
+            .unwrap_or_else(|| panic!("{profile}"));
+        assert_eq!(
+            found
+                .guideline_ids
+                .iter()
+                .filter(|id| *id == "SU.1")
+                .count(),
+            1,
+            "{profile}"
+        );
+    }
+    let su1 = guidelines
+        .guidelines
+        .iter()
+        .find(|guideline| guideline.id == "SU.1")
+        .unwrap_or_else(|| panic!("SU.1"));
+    for role in ["assumption", "justification", "context"] {
+        assert!(su1.roles.iter().any(|each| each == role), "{role}");
+    }
+    assert!(!su1.roles.iter().any(|each| each == "challenge"));
+    for node in ["A1", "J1", "C1"] {
+        let mut core = opened_with(&testdata("review-packets.sacm.xmi"));
+        let id = filed(&mut core, node, "It may not hold.", Doubt::Rebutting);
+        let revision = core.revision();
+        let recorded = core.record_challenge(&id, Some("Bo"), None, AT + 1.0, revision);
+        let RecordResult::Recorded { counter_goal, .. } = recorded else {
+            panic!("{node}: {recorded:?}");
+        };
+        assert_eq!(
+            statement(&core, &counter_goal).as_deref(),
+            Some("It may not hold.")
+        );
+        // Read as an agent reads it: the counter goal's line challenges the node.
+        let read = core.answer(
+            af_agent::Request::Element(af_agent::ElementRequest {
+                id: counter_goal.clone(),
+            }),
+            af_api::AgentContext {
+                answerer: "app-1",
+                case: "review-packets.sacm.xmi",
+                client: Some("Claude Code"),
+                session: "s1",
+                at: AT,
+                mode: af_agent::modes::APPLICATION,
+            },
+        );
+        let Ok(af_agent::Answer::Element(element)) = read else {
+            panic!("{node}: {read:?}");
+        };
+        assert!(
+            element
+                .below
+                .iter()
+                .any(|line| line.kind == "challenge" && line.node.id == node),
+            "{node}: {element:?}"
+        );
+        assert!(matches!(
+            finding(&core, &id).status,
+            FindingStatus::Resolved {
+                outcome: Some(ChallengeOutcome::Recorded),
+                ..
+            }
+        ));
+        assert!(matches!(core.undo(), EditResult::Applied { .. }));
+        assert!(core.element(&counter_goal).is_none());
+        assert_eq!(finding(&core, &id).recorded_gone, Some(true), "{node}");
+    }
 }
 
 #[test]

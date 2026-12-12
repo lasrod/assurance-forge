@@ -34,6 +34,8 @@ use rmcp::model::{
 use rmcp::service::{MaybeSendFuture, RequestContext, RoleServer};
 use serde_json::Value;
 
+mod cited;
+mod paths;
 pub mod web;
 
 /// AF-SAVE-005: the system refused to write the file (the desktop's code
@@ -205,6 +207,24 @@ impl Server {
         // af-mcp's own, in any mode: the web page's code (WL5).
         if let Call::Pair(asked) = &call {
             return to_value(&self.web.pair(&asked.code)?);
+        }
+        // The file a Solution or a Context cites (#1025): its location from
+        // whoever answers for the case, the application once its user
+        // allowed it; the file read here, inside the allowed folders (MF3).
+        if let Call::CitedFile(asked) = &call {
+            // Allowed no folder, af-mcp reads no cited file: refused before
+            // the application is called, so its user is asked nothing for
+            // a read that could not be made. A page paired refuses it with
+            // its own code (AF-MCP-037), whatever the folders: no folder
+            // added would let the browser read one.
+            if self.allowed.is_empty() && !self.web.connected() {
+                return Err(Refusal::new(codes::NOT_ALLOWED, vec![asked.node.clone()]));
+            }
+            let asked = asked.clone();
+            let located = self.dispatch(name, arguments, call, client, at)?;
+            let located: af_agent::CitedLocation = serde_json::from_value(located)
+                .map_err(|_| Refusal::new(codes::NO_CASE, Vec::new()))?;
+            return to_value(&cited::read(&self.allowed, located, &asked)?);
         }
         // A pattern file in an allowed folder is af-mcp's to read, in any
         // mode (MF3; TP15): the application is allowed no folder.
@@ -441,7 +461,7 @@ impl Server {
                     .ok_or_else(|| Refusal::new(codes::NO_CASE, Vec::new()))?
                     .review_unsaved;
                 let review = if unsaved {
-                    Some(self.save_review(client, at)?.report)
+                    self.save_review(client, at)?.report
                 } else {
                     None
                 };
@@ -455,6 +475,33 @@ impl Server {
                 })
             }
             Call::Propose(_) => Err(Refusal::new(codes::NEEDS_APPLICATION, Vec::new())),
+            // The location the case cites, with the case's folder, for
+            // `answer` to read (#1025). Nothing is asked on a file: the
+            // folders the user allowed are the consent (MF3, RA8).
+            Call::CitedFile(asked) => {
+                let context = AgentContext {
+                    answerer: self.open.as_ref().map_or("", |open| &open.answerer),
+                    case: self.open.as_ref().map_or("", |open| &open.name),
+                    client,
+                    session: &self.instance,
+                    at,
+                    mode: af_agent::modes::FILE,
+                };
+                let folder = self
+                    .open
+                    .as_ref()
+                    .and_then(|open| open.path.parent())
+                    // Without `\\?\`, under which `/` and `..` in the
+                    // location would not be read as a path's parts.
+                    .map(shown);
+                match self.core.answer(Request::CitedFile(asked), context)? {
+                    af_agent::Answer::Cited(mut located) => {
+                        located.folder = folder;
+                        to_value(&located)
+                    }
+                    _ => Err(Refusal::new(codes::NO_CASE, Vec::new())),
+                }
+            }
             // Answered before any mode is chosen (`answer`).
             Call::Pair(_) => Err(Refusal::new(codes::ARGUMENT, vec!["name".to_owned()])),
             // Nothing is asked on a file: no ask has an outcome here.
@@ -504,7 +551,8 @@ impl Server {
 
     /// The path `given` names, if it is inside an allowed folder, as given
     /// and resolved: links followed and `..` taken out first, so neither
-    /// leads out (MF3). A relative path is of an allowed folder.
+    /// leads out (MF3), and a link to another computer refused before it is
+    /// followed (`paths`, MC16). A relative path is of an allowed folder.
     ///
     /// # Errors
     ///
@@ -521,18 +569,21 @@ impl Server {
         };
         let mut missing = false;
         for candidate in candidates {
-            match std::fs::canonicalize(&candidate) {
-                Ok(resolved) if self.allowed_holds(&resolved) => {
+            match paths::resolve(&candidate, &self.allowed) {
+                paths::Resolved::Found(resolved) if self.allowed_holds(&resolved) => {
                     return Ok((candidate, resolved));
                 }
-                Ok(_) => {}
+                // Outside, or on the way to another computer: not followed.
+                paths::Resolved::Found(_) | paths::Resolved::Unreachable => {}
                 // Nothing there: inside a folder allowed, it is a path
                 // that cannot be read, not one outside.
-                Err(_) => {
-                    missing |= candidate
-                        .parent()
-                        .and_then(|parent| std::fs::canonicalize(parent).ok())
-                        .is_some_and(|parent| self.allowed_holds(&parent));
+                // Told by the nearest folder there on its way, links
+                // followed, as for a cited file: a link inside to a file
+                // outside is outside whether or not that file is there, so
+                // nothing is said of what lies outside (MF3).
+                paths::Resolved::Missing(nearest) => {
+                    missing |= paths::canonical(&nearest, &self.allowed)
+                        .is_some_and(|folder| self.allowed_holds(&folder));
                 }
             }
         }
@@ -561,30 +612,36 @@ impl Server {
             let Some(target) = af_api::linked_path(folder, &file.document) else {
                 continue;
             };
-            let code = match std::fs::canonicalize(&target) {
+            let code = match paths::resolve(&target, &self.allowed) {
                 // The case's own file is never read beside it as another
                 // (#970).
-                Ok(resolved) if std::fs::canonicalize(path).is_ok_and(|own| own == resolved) => {
+                paths::Resolved::Found(resolved)
+                    if paths::canonical(path, &self.allowed).is_some_and(|own| own == resolved) =>
+                {
                     contract::LINKED_OWN_FILE
                 }
-                Ok(resolved) if self.allowed_holds(&resolved) => {
-                    match af_files::read_capped(&resolved, af_api::case_bytes_max()) {
-                        Ok(af_files::Capped::Bytes(bytes)) => {
+                paths::Resolved::Found(resolved) if self.allowed_holds(&resolved) => {
+                    match read_resolved(&resolved, af_api::case_bytes_max()) {
+                        Read::Bytes(bytes) => {
                             core.link_file(&file.document, &bytes);
                             continue;
                         }
-                        Ok(af_files::Capped::TooLarge(_)) | Err(_) => contract::LINKED_UNREADABLE,
+                        // A link put there since it was resolved: not
+                        // followed (MC16).
+                        Read::Link => contract::LINKED_NOT_ALLOWED,
+                        Read::TooLarge | Read::Unreadable => contract::LINKED_UNREADABLE,
                     }
                 }
-                Ok(_) => contract::LINKED_NOT_ALLOWED,
+                // Outside, or on the way to another computer, not followed
+                // (MC16).
+                paths::Resolved::Found(_) | paths::Resolved::Unreachable => {
+                    contract::LINKED_NOT_ALLOWED
+                }
                 // Nothing there: missing only when where it would be is
                 // inside an allowed folder, by the nearest folder on its way
                 // that is there; anywhere else is not allowed.
-                Err(_) => {
-                    let inside = target
-                        .ancestors()
-                        .skip(1)
-                        .find_map(|folder| std::fs::canonicalize(folder).ok())
+                paths::Resolved::Missing(nearest) => {
+                    let inside = paths::canonical(&nearest, &self.allowed)
                         .is_some_and(|folder| self.allowed_holds(&folder));
                     if inside {
                         contract::LINKED_MISSING
@@ -598,9 +655,7 @@ impl Server {
     }
 
     fn allowed_holds(&self, resolved: &Path) -> bool {
-        self.allowed
-            .iter()
-            .any(|folder| resolved.starts_with(folder))
+        paths::inside(resolved, &self.allowed)
     }
 
     /// Where the report named `report` is read and written: in its folder
@@ -608,27 +663,23 @@ impl Server {
     /// through a link of its own (MF3, MF7). A case opened by a link from
     /// outside has its report outside: refused. Asked again before each
     /// read and write, and the answer used for it, so a link or junction
-    /// put on the way since leads nowhere outside (#693).
+    /// put on the way since leads nowhere outside (#693), and one to
+    /// another computer is not followed (`paths::beside`, MC16).
     ///
     /// # Errors
     ///
-    /// [`codes::NOT_ALLOWED`], naming the report, for a folder outside or a
-    /// report that is a link; [`NOT_WRITABLE`], naming it as `save_review`
-    /// does, for a folder no longer there.
+    /// [`codes::NOT_ALLOWED`], naming the report, for a folder outside, or
+    /// reached through a link to another computer, or a report that is a
+    /// link; [`NOT_WRITABLE`], naming it as `save_review` does, for a
+    /// folder no longer there.
     fn report_at(&self, report: &Path) -> Result<PathBuf, Refusal> {
-        let refused = || Refusal::new(codes::NOT_ALLOWED, vec![shown(report)]);
-        let folder = report
-            .parent()
-            .and_then(|parent| std::fs::canonicalize(parent).ok())
-            .ok_or_else(|| Refusal::new(NOT_WRITABLE, vec![report_name(report)]))?;
-        if !self.allowed_holds(&folder) {
-            return Err(refused());
+        match paths::beside(report, &self.allowed) {
+            paths::Beside::At(at) => Ok(at),
+            paths::Beside::Outside | paths::Beside::Link => {
+                Err(Refusal::new(codes::NOT_ALLOWED, vec![shown(report)]))
+            }
+            paths::Beside::Missing => Err(Refusal::new(NOT_WRITABLE, vec![report_name(report)])),
         }
-        let at = folder.join(report.file_name().ok_or_else(refused)?);
-        if std::fs::symlink_metadata(&at).is_ok_and(|found| found.file_type().is_symlink()) {
-            return Err(refused());
-        }
-        Ok(at)
     }
 
     /// The pattern files of the allowed folders (TP15; T8), as `cases`
@@ -639,7 +690,7 @@ impl Server {
     fn pattern_files(&self) -> (Vec<af_agent::PatternListed>, bool) {
         let mut found = Vec::new();
         for folder in &self.allowed {
-            self.walk(folder, 0, &mut found);
+            self.walk(folder, folder, 0, &mut found);
         }
         found.sort();
         found.dedup();
@@ -668,10 +719,12 @@ impl Server {
         }
         let (_, resolved) = self.resolve(Path::new(given), given)?;
         let not_one = || Refusal::new(codes::NOT_A_CASE, vec![given.to_owned()]);
-        // Its length first, then at most the cap and one byte (SD14).
-        match af_files::read_capped(&resolved, PATTERN_BYTES_MAX) {
-            Ok(af_files::Capped::Bytes(bytes)) => String::from_utf8(bytes).map_err(|_| not_one()),
-            Ok(af_files::Capped::TooLarge(_)) | Err(_) => Err(not_one()),
+        // Its length first, then at most the cap and one byte (SD14),
+        // where it was resolved.
+        match read_resolved(&resolved, PATTERN_BYTES_MAX) {
+            Read::Bytes(bytes) => String::from_utf8(bytes).map_err(|_| not_one()),
+            Read::Link => Err(Refusal::new(codes::NOT_ALLOWED, vec![given.to_owned()])),
+            Read::TooLarge | Read::Unreadable => Err(not_one()),
         }
     }
 
@@ -688,7 +741,7 @@ impl Server {
         }
         let mut cases = Vec::new();
         for folder in &self.allowed {
-            self.walk(folder, 0, &mut cases);
+            self.walk(folder, folder, 0, &mut cases);
         }
         cases.sort();
         cases.dedup();
@@ -699,17 +752,26 @@ impl Server {
 
     /// The case files under `folder`, in the order of their names, so a
     /// list cut at [`CASES_MAX`] is the same each time; one more than that
-    /// says there are more.
-    fn walk(&self, folder: &Path, depth: usize, cases: &mut Vec<String>) {
-        let Ok(entries) = std::fs::read_dir(folder) else {
+    /// says there are more. `resolved` is `folder` resolved, inside an
+    /// allowed folder: an entry in it that is no link is resolved as it
+    /// lies, and a link is resolved a part at a time (`paths`, MC16).
+    fn walk(&self, folder: &Path, resolved: &Path, depth: usize, cases: &mut Vec<String>) {
+        let Ok(entries) = std::fs::read_dir(resolved) else {
             return;
         };
-        let mut entries: Vec<PathBuf> = entries
+        // Each entry's name and whether it is a link, as the folder lists
+        // it: never followed to find out.
+        let mut entries: Vec<(std::ffi::OsString, bool)> = entries
             .filter_map(Result::ok)
-            .map(|entry| entry.path())
+            .map(|entry| {
+                // What cannot be told is taken for a link, and checked.
+                let link = entry.file_type().map_or(true, |kind| kind.is_symlink());
+                (entry.file_name(), link)
+            })
             .collect();
         entries.sort();
-        for path in entries {
+        for (entry, link) in entries {
+            let path = folder.join(&entry);
             if cases.len() > CASES_MAX {
                 return;
             }
@@ -720,13 +782,19 @@ impl Server {
             if name.starts_with('.') {
                 continue;
             }
-            // A link out of an allowed folder is not followed.
-            let Ok((_, resolved)) = self.resolve(&path, "") else {
-                continue;
+            // A link out of an allowed folder, or to another computer, is
+            // not followed.
+            let here = if link {
+                let Ok((_, here)) = self.resolve(&path, "") else {
+                    continue;
+                };
+                here
+            } else {
+                resolved.join(&entry)
             };
-            if resolved.is_dir() {
+            if here.is_dir() {
                 if depth + 1 < CASES_DEPTH {
-                    self.walk(&path, depth + 1, cases);
+                    self.walk(&path, &here, depth + 1, cases);
                 }
             } else if CASE_SUFFIXES.iter().any(|suffix| name.ends_with(suffix)) {
                 // Listed as it is named, a link by its own name, as
@@ -760,13 +828,15 @@ impl Server {
             Refusal::new(codes::NOT_A_CASE, arguments)
         };
         // At most libSACM's cap and one byte, its length read first (SD14):
-        // a case larger is refused as libSACM refuses it, by its code.
-        let bytes = match af_files::read_capped(&resolved, af_api::case_bytes_max()) {
-            Ok(af_files::Capped::Bytes(bytes)) => bytes,
-            Ok(af_files::Capped::TooLarge(_)) => {
+        // a case larger is refused as libSACM refuses it, by its code. Read
+        // where it was resolved: a link put there since is not followed.
+        let bytes = match read_resolved(&resolved, af_api::case_bytes_max()) {
+            Read::Bytes(bytes) => bytes,
+            Read::TooLarge => {
                 return Err(not_a_case(vec![CASE_TOO_LARGE.to_owned()]));
             }
-            Err(_) => return Err(not_a_case(Vec::new())),
+            Read::Link => return Err(Refusal::new(codes::NOT_ALLOWED, vec![given.to_owned()])),
+            Read::Unreadable => return Err(not_a_case(Vec::new())),
         };
         // A new core: one that refuses leaves the case open as it was. Its
         // language is the case's, set once the case is read.
@@ -916,7 +986,11 @@ impl Server {
         }
         Ok(Saved {
             of: self.of(client, at)?,
-            report: name,
+            report: Some(name),
+            save_state: self
+                .core
+                .save_state()
+                .ok_or_else(|| Refusal::new(codes::NO_CASE, Vec::new()))?,
         })
     }
 
@@ -970,6 +1044,33 @@ fn read_report(at: &Path, report: &Path) -> Result<std::io::Result<Option<Vec<u8
             Err(error) => Err(error),
         },
     )
+}
+
+/// What [`read_resolved`] found.
+#[derive(Debug, PartialEq, Eq)]
+enum Read {
+    /// All of it, at most the cap.
+    Bytes(Vec<u8>),
+    /// More than the cap: not read past it (SD14).
+    TooLarge,
+    /// A link (on Windows also a junction) where `paths` resolved a file,
+    /// put there since: not followed (MC16).
+    Link,
+    /// Nothing there, no regular file, or what the system refused.
+    Unreadable,
+}
+
+/// The file at `resolved`, a path `paths` resolved just now, read where it
+/// is and never through a link put there since, at most `cap` bytes and its
+/// length first (`af_files::read_here`, SD14): the case, the files it cites
+/// by `href`, and pattern files.
+fn read_resolved(resolved: &Path, cap: u64) -> Read {
+    match af_files::read_here(resolved, cap) {
+        Ok(af_files::Here::File(bytes)) => Read::Bytes(bytes),
+        Ok(af_files::Here::TooLarge(_)) => Read::TooLarge,
+        Ok(af_files::Here::Link) => Read::Link,
+        Ok(af_files::Here::Nothing) | Err(_) => Read::Unreadable,
+    }
 }
 
 fn report_name(report: &Path) -> String {
@@ -1478,7 +1579,9 @@ impl From<rmcp::model::Implementation> for Client {
 
 #[cfg(test)]
 mod tests {
-    use super::{LOGGED_ERROR_CHARACTERS, Server, logged, logged_within, read_report};
+    use super::{
+        LOGGED_ERROR_CHARACTERS, Read, Server, logged, logged_within, read_report, read_resolved,
+    };
     use af_api::contract::LinkedState;
 
     #[test]
@@ -1559,6 +1662,100 @@ mod tests {
         let line = logged_within(&error, LOGGED_ERROR_CHARACTERS);
         assert!(!line.contains('\n') && line.ends_with("..."));
         assert_eq!(line.len(), 2 * LOGGED_ERROR_CHARACTERS + 2 + 3);
+    }
+
+    /// The report's folder, resolved before each read and write, made a
+    /// link to another computer's share, or a junction to a link to one:
+    /// refused before it is followed, within 2 s (MC16, #1123). 192.0.2.0/24
+    /// is kept for documentation, so a folder followed there waits for its
+    /// connection to time out.
+    #[cfg(windows)]
+    #[test]
+    fn a_reports_folder_linked_to_another_computer_is_refused_before_it_is_followed() {
+        let root = std::env::temp_dir().join(format!("af-mcp-report-share-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let allowed = root.join("allowed");
+        let hop = root.join("hop");
+        assert!(std::fs::create_dir_all(&allowed).is_ok());
+        assert!(std::fs::create_dir_all(&hop).is_ok());
+        let server = Server::new(std::slice::from_ref(&allowed), "test");
+        // A host of its own for each way, as `tests/paths.rs` explains.
+        let share = |host: u8| std::path::PathBuf::from(format!(r"\\192.0.2.{host}\share"));
+        let folder = allowed.join("brake");
+        let report = folder.join("prechecks.review.json");
+        // What is wrong, if anything, each way told apart.
+        let not_refused_at_once = || {
+            let started = std::time::Instant::now();
+            let refused = server.report_at(&report).err().map(|refusal| refusal.code);
+            let took = started.elapsed();
+            if took >= std::time::Duration::from_secs(2) {
+                Some(format!("followed, {took:?}"))
+            } else if refused.as_deref() == Some("AF-MCP-002") {
+                None
+            } else {
+                Some(format!("{refused:?}"))
+            }
+        };
+        let mut ways = Vec::new();
+        if std::os::windows::fs::symlink_dir(share(51), &folder).is_ok() {
+            ways.push(("a link", not_refused_at_once()));
+            let _ = std::fs::remove_dir(&folder);
+        }
+        // The junction made to a folder first, which then becomes the
+        // link: `mklink /J` looks at its target, and would connect.
+        let onward = hop.join("share");
+        let junction = std::fs::create_dir_all(&onward).is_ok()
+            && std::process::Command::new("cmd")
+                .arg("/C")
+                .arg("mklink")
+                .arg("/J")
+                .arg(&folder)
+                .arg(&onward)
+                .output()
+                .is_ok_and(|made| made.status.success())
+            && std::fs::remove_dir(&onward).is_ok()
+            && std::os::windows::fs::symlink_dir(share(52), &onward).is_ok();
+        if junction {
+            ways.push(("a junction to a link", not_refused_at_once()));
+        }
+        if ways.is_empty() {
+            eprintln!("no link could be made here: skipped");
+        }
+        let _ = std::fs::remove_dir_all(&root);
+        let wrong: Vec<_> = ways.iter().filter(|(_, wrong)| wrong.is_some()).collect();
+        assert!(wrong.is_empty(), "{wrong:?}");
+    }
+
+    /// The case, the files it cites and pattern files are read where they
+    /// were resolved: a link put there since is refused, not followed
+    /// (MC16, #1123).
+    #[test]
+    fn a_file_resolved_is_read_where_it_is_never_through_a_link() {
+        let folder =
+            std::env::temp_dir().join(format!("af-mcp-read-resolved-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&folder);
+        assert!(std::fs::create_dir_all(&folder).is_ok());
+        let case = folder.join("brake.sacm.xmi");
+        assert!(std::fs::write(&case, b"<case/>").is_ok());
+        assert_eq!(read_resolved(&case, 64), Read::Bytes(b"<case/>".to_vec()));
+        assert_eq!(read_resolved(&case, 3), Read::TooLarge);
+        assert_eq!(
+            read_resolved(&folder.join("gone.sacm.xmi"), 64),
+            Read::Unreadable
+        );
+        let linked = folder.join("linked.sacm.xmi");
+        #[cfg(unix)]
+        let made = std::os::unix::fs::symlink(&case, &linked).is_ok();
+        #[cfg(windows)]
+        let made = std::os::windows::fs::symlink_file(&case, &linked).is_ok();
+        if made {
+            assert_eq!(read_resolved(&linked, 64), Read::Link);
+        } else {
+            eprintln!(
+                "no symbolic link made: skipped (Windows gives the right only to some users)"
+            );
+        }
+        let _ = std::fs::remove_dir_all(&folder);
     }
 
     #[test]

@@ -34,10 +34,3 @@ debug = "line-tables-only"
 
 [profile.dev.package."*"]
 debug = false
-
-# TEMPORARY, for development of #1094 only: libSACM main with
-# Document::reserve_ids (lasrod/libSACM#179, merged in #180), until 0.7.2 is
-# released. cargo deny refuses this git source (deny.toml [sources]): replace
-# it by `sacm = "0.7.2"` in each crate before the pull request merges.
-[patch.crates-io]
-sacm = { git = "https://github.com/lasrod/libSACM", rev = "8bdfb983179e1f30c76c90f52f1846516edead88" }

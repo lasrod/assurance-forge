@@ -12,7 +12,7 @@ publish = false
 af-gsn = { path = "../af-gsn" }
 af-registers = { path = "../af-registers" }
 af-terms = { path = "../af-terms" }
-sacm = "0.7.1"
+sacm = "0.7.2"
 # The commands' schema, which an agent proposes in (milestone 5, DL9).
 schemars = "1.2.3"
 serde = { version = "1.0.229", features = ["derive"] }

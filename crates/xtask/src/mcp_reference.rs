@@ -11,7 +11,8 @@
 //! `cargo xtask mcp-reference` writes the page; with `--check` it writes
 //! nothing and fails when the page is not the one the code makes, as CI
 //! runs it. A field, a type or a command with no description in the code
-//! is a gap: the page says so where it is, and the task lists each.
+//! is a gap: the page says so where it is, the task lists each and fails,
+//! and a test here fails too (#592).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
@@ -114,7 +115,9 @@ modes:
   (WL1), so the same tools are refused and the same grants asked, but for
   `save` and `save_review`: the browser cannot save for an agent, and
   refuses them with AF-MCP-035 before asking anything; the agent asks the
-  user to save (question 4 of the agent save plan).
+  user to save (question 4 of the agent save plan); and for `cited_file`,
+  refused with AF-MCP-037, as the browser cannot reach the user's files
+  (#1025).
 
 **What the user grants, and when.** Over either link, the application
 asks its user the first time a client needs it (DL6, DL7, DL14):
@@ -134,13 +137,21 @@ asks its user the first time a client needs it (DL6, DL7, DL14):
   the first save: **For this session**, **While this case is open** or
   **Not now**, never kept past the case; refused with AF-MCP-032 until
   answered (SG7). In the desktop only.
+- **Reading cited files** (`cited_file`): the files the case's Solutions
+  and Contexts cite, per client and per case, asked apart at the first
+  read: **For this session**, **While this case is open** or **Not now**,
+  never kept past the case; refused with AF-MCP-036 until answered, and
+  **Not now** with AF-MCP-045, which stops no review (#1025). af-mcp
+  reads the file itself, only inside its allowed folders, links followed.
+  In the desktop only; on a file the allowed folders are the consent, as
+  for `save_review`.
 - **The pattern library**: shown to a client only when the user ticks
   **Include my pattern library** in the question to read, for as long as
   that reading lasts, and stopped apart from it (TP15, #900).
 
-**Not now** refuses (AF-MCP-005) until the case is opened again; a new
-case takes every grant for the case away, but **Always** for filing stays
-(DL6, DL7). A grant is to the name the client gives itself in MCP's
+**Not now** refuses (AF-MCP-005; AF-MCP-045 for the cited files) until
+the case is opened again; a new case takes every grant for the case away,
+but **Always** for filing stays (DL6, DL7). A grant is to the name the client gives itself in MCP's
 `clientInfo`, which nothing proves (DL7, DL19).
 
 **Nothing changes the case without the user's accept.** A finding, a mark
@@ -323,6 +334,7 @@ fn grant_word(access: &Access) -> &'static str {
         Grant::File => "read, then file",
         Grant::FileUnlessPreview => "read, then file (read for a preview)",
         Grant::Save => "read, then save",
+        Grant::CitedFiles => "read, then read cited files",
     }
 }
 
@@ -339,12 +351,13 @@ fn access_of(name: &str) -> &'static Access {
 
 /// The web link's column: the desktop link's, `link`, but for the tools
 /// under save's grant, which the browser refuses (AF-MCP-035, question 4
-/// of the agent save plan).
+/// of the agent save plan), and `cited_file`, which it refuses as it
+/// cannot reach the user's files (AF-MCP-037, #1025).
 fn web_word(access: &Access, link: &str) -> String {
-    if access.grant == Grant::Save {
-        format!("no, {}", af_agent::codes::BROWSER_CANNOT_SAVE)
-    } else {
-        link.to_owned()
+    match access.grant {
+        Grant::Save => format!("no, {}", af_agent::codes::BROWSER_CANNOT_SAVE),
+        Grant::CitedFiles => format!("no, {}", af_agent::codes::BROWSER_CANNOT_READ_FILES),
+        _ => link.to_owned(),
     }
 }
 
@@ -390,9 +403,11 @@ answered there, or the code it is refused with.\n",
   because both are answered by the same code, `af_api::agents::AgentSide`
   (WL1), and af-mcp refuses the same tools before sending a call over either
   (`Server::over_link` and `Server::over_web` in `crates/af-mcp/src/lib.rs`).
-  The one difference is saving: the browser cannot save for an agent, so
-  `AgentSide` refuses the tools under save's grant there with AF-MCP-035
-  before asking anything (question 4 of the agent save plan).
+  The differences are saving and cited files: the browser cannot save for
+  an agent, so `AgentSide` refuses the tools under save's grant there with
+  AF-MCP-035 before asking anything (question 4 of the agent save plan);
+  nor can it reach the user's files, so it refuses `cited_file` with
+  AF-MCP-037 before asking anything (#1025).
   af-api's `tests/access.rs` holds the link column and the grants to what
   `AgentSide` does, and its `tests/agent_save.rs` the browser's refusal;
   af-mcp's `tests/access.rs` holds the file column.
@@ -914,7 +929,21 @@ pub fn gap_lines(gaps: &[String]) -> String {
 mod tests {
     use std::collections::BTreeSet;
 
-    use super::render;
+    use super::{gap_lines, render};
+
+    /// Each tool, argument, command field and answer field an agent sees
+    /// says what it means (#592): a new one with no description in the
+    /// code fails here, as `cargo xtask mcp-reference` does.
+    #[test]
+    fn the_code_describes_everything_an_agent_sees() {
+        let gaps = render().gaps;
+        assert!(
+            gaps.is_empty(),
+            "{} gap(s) in the code's descriptions:\n{}",
+            gaps.len(),
+            gap_lines(&gaps)
+        );
+    }
 
     /// A heading's anchor as MkDocs (Python-Markdown's `toc`) makes it, and
     /// GitHub too for these: the text without its marks, lower case, each

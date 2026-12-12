@@ -2484,7 +2484,10 @@ pub enum FoundRecovery {
     },
     /// A copy that cannot be read (R7): not a recovery copy this version
     /// reads (`AF-RECOVER-002`), SACM a strict read refuses
-    /// (`AF-RECOVER-003`), or larger than is read (`AF-RECOVER-005`, SD14);
+    /// (`AF-RECOVER-003`), larger than is read (`AF-RECOVER-005`, SD14), or
+    /// not a file that can be read at all (`AF-RECOVER-008`), each set aside;
+    /// not read now, held open by another program or its access refused for
+    /// a moment (`AF-RECOVER-007`), left in place to be offered again (I5);
     /// `AF-RECOVER-001` when nothing is open.
     Unreadable { code: String },
 }
@@ -2507,7 +2510,10 @@ pub enum KeepResult {
     /// Nothing was done: the document is no longer at the revision asked
     /// for, or a copy found on open is still to be decided (R5).
     Skipped,
-    /// No copy could be written (`AF-RECOVER-004`, R8), or the core made none.
+    /// No copy could be written (`AF-RECOVER-004`, R8), or the core made
+    /// none; or the copy found on open could not be read and is still held
+    /// open (`AF-RECOVER-009`, I5), so this session's copy is not written
+    /// over it until it can be set aside whole.
     Refused { code: String },
 }
 
@@ -4154,6 +4160,9 @@ pub enum AgentNeed {
     File,
     /// To save the case and its review (SG7 of the agent save plan).
     Save,
+    /// To read the files the case's Solutions and Contexts cite, inside
+    /// the folders its af-mcp was allowed (#1025).
+    CitedFiles,
 }
 
 /// A client that has called (DL10).
