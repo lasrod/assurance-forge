@@ -70,7 +70,7 @@ on the maintainer's machine and ships nothing; the documentation site.
 | `af-link` | The link between af-mcp and the desktop: a named pipe or Unix socket, an instance record with a token | Inside `af-desktop` (server) and `af-mcp` (client) | The record's folder and the pipe or socket |
 | `af-files` | A file written whole or not at all (`write_whole`, which the desktop's save uses, following a link as S4 says); for af-mcp, a file written and read at a path checked just before, never through a link (`replace_whole`, `read_here`) | Inside `af-desktop` and `af-mcp` | The file system |
 | The desktop packages, the plugin and the bundle | NSIS, `.app`/`.dmg`, `.deb`/AppImage from the Tauri bundler; a Claude Code plugin and a Claude Desktop bundle carrying af-mcp (DI1 to DI15) | Installed by the user, for the user alone | Not published yet; unsigned |
-| The web application's hosting | `app.assurance-forge.com` (releases) and `daily.assurance-forge.com` (`main`), static, built and deployed from this repository (SD20; decided by the user on 8 December 2026, #562): a Cloudflare Worker with no script, only the built interface and its headers (`deploy/web/`, [web hosting](web-hosting.md)) | A static host | Built (the **Web application** workflow); **not live** until the maintainer sets up Cloudflare and GitHub's environments |
+| The web application's hosting | `app.assurance-forge.com` (releases) and `daily.assurance-forge.com` (`main`), static, built and deployed from this repository (SD20; decided by the user on 8 December 2026, #562): a Cloudflare Worker with no script, only the built interface and its headers (`deploy/web/`, [web hosting](web-hosting.md)) | A static host | Built (the **Web application** workflow); `daily.` live since 12 December 2026, `app.` from the next published release |
 
 ## The data flows and the trust boundaries
 
@@ -353,8 +353,9 @@ application** workflow, `.github/workflows/web.yml`, and `deploy/web/`;
 own Worker, and the deploy verifies the site's attestation against the
 workflow, the ref and the commit before it deploys it. The daily deploy of
 `main` runs unattended, when `main` changed and its checks passed; each
-release's is approved by the maintainer. Not live until the maintainer sets
-up Cloudflare and GitHub's environments.
+release's is approved by the maintainer. `daily.assurance-forge.com` is live
+since 12 December 2026; `app.assurance-forge.com` serves a placeholder until
+the next published release is approved.
 
 | | STRIDE | Threat | Mitigation | Held by |
 |---|---|---|---|---|

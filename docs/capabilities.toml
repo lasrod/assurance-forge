@@ -355,7 +355,7 @@ docs = ["docs/roadmap/rust-rebuild-phase-0.md", "ARCHITECTURE.md#distribution"]
 [[capability]]
 id = "AF-PLAT-110"
 title = "The web application, hosted"
-description = "The web application is built and deployed from this repository as static files with a strict content security policy: each night's build of main at daily.assurance-forge.com, each published release at app.assurance-forge.com, and each build names its version, its date and its commit. The sites are not live until the maintainer sets up Cloudflare and GitHub's environments."
+description = "The web application is built and deployed from this repository as static files with a strict content security policy: each night's build of main at daily.assurance-forge.com, each published release at app.assurance-forge.com, and each build names its version, its date and its commit. daily.assurance-forge.com is live since 12 December 2026; app.assurance-forge.com serves the next published release once the maintainer approves its deploy."
 status = "in-progress"
 milestone = 1
 tests = [
