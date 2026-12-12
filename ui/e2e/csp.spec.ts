@@ -72,6 +72,27 @@ test('opening a case, exporting and dialling the web link break no rule of the C
   expect(seen).toEqual([]);
 });
 
+test('the welcome page with its mark, and the favicon, break no rule of the CSP (#563)', async ({ page }) => {
+  const seen = violations(page);
+  const icons: string[] = [];
+  page.on('response', (response) => {
+    if (/\/favicon\.(svg|ico)$/.test(response.url())) icons.push(`${new URL(response.url()).pathname} ${response.status()}`);
+  });
+  await page.goto('/?lang=en');
+  await expect(page.getByTestId('welcome').getByTestId('brand-mark')).toBeVisible();
+  await expect(page.locator('link[rel=icon]')).toHaveCount(2);
+  for (const [path, type] of [
+    ['/favicon.svg', 'image/svg+xml'],
+    ['/favicon.ico', 'image/'],
+  ]) {
+    const response = await page.request.get(path);
+    expect(response.status(), path).toBe(200);
+    expect(response.headers()['content-type'], path).toContain(type);
+  }
+  expect(icons.every((each) => each.endsWith(' 200')), icons.join(', ')).toBe(true);
+  expect(seen).toEqual([]);
+});
+
 test('a connection the CSP does not allow is reported, so the check above can fail', async ({ page }) => {
   const seen = violations(page);
   await page.goto(`/?sample=${SAMPLE}&lang=en`);

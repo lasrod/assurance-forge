@@ -9,12 +9,11 @@
 
 import { Fragment, useLayoutEffect, useRef, useState, type DragEvent, type ReactNode } from 'react';
 import type { RecentFile } from './core/Core';
+import { BrandMark } from './BrandMark';
 import { buildLine } from './build';
 import { Button, FilePlus, FileText, FolderOpen, HelpTip, ListBox } from './design';
 import type { Language, MessageKey } from './i18n/messages';
 import { newCaseKeyShortcuts, newCaseShortcut as newCaseKey, openKeyShortcuts, openShortcut } from './shortcuts';
-// The application's mark (assets/icon.png), 96 px high: drawn at 48.
-import markUrl from './welcome-mark.png';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 
@@ -138,8 +137,8 @@ export function Welcome({ t, language, ready, onOpen, onNewCase, onNewPattern, n
     >
       <div className="af-welcome-block" data-dropping={dragging || undefined}>
         <header className="af-welcome-header">
-          {/* Decoration: the heading beside it already names the product. */}
-          <img className="af-welcome-mark" src={markUrl} alt="" width={93} height={96} />
+          {/* The product's mark, hidden: the heading beside it already names the product. */}
+          <BrandMark className="af-welcome-mark" />
           <div className="af-welcome-name">
             <h1 id="af-welcome-title" className="af-welcome-title">
               Assurance Forge

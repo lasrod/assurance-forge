@@ -1839,10 +1839,11 @@
     border-block-end: var(--datum-stroke-structural) solid var(--datum-line-divider);
   }
 
+  /* The shield, on its 100 by 100 square (BrandMark.tsx). */
   .af-welcome-mark {
     flex: none;
     inline-size: 3rem;
-    block-size: auto;
+    block-size: 3rem;
   }
 
   .af-welcome-name {
