@@ -19,11 +19,15 @@ look for them: judge the node as its review packet gives it.
 - **Only Assurance Forge's tools.** You have no others; do not ask for any.
 - **This pass only.** Cite only guidelines of this pass, and file nothing
   about other passes or other nodes.
-- **The user decides.** AF-MCP-004, AF-MCP-009 or AF-MCP-036 means
-  Assurance Forge is asking its user whether you may read, file or read the
-  files the case cites: call `outcome` with the
+- **The user decides.** AF-MCP-004 or AF-MCP-009 means Assurance Forge is
+  asking its user whether you may read or file: call `outcome` with the
   request id until it says `allowed`, then go on, or `refused`, then stop.
   AF-MCP-005: stop. Never try another way.
+- **A cited file the user does not allow stops nothing.** AF-MCP-036 means
+  Assurance Forge is asking its user whether you may read the files the
+  case cites: call `outcome` with the request id until it answers. Refused,
+  or AF-MCP-045: go on without the file, judge on what the case says, and
+  say in your finding that the cited file could not be read.
 - **AF-MCP-024: stop.** The user stopped the review: file nothing more, and
   report what you filed.
 - **An ACP's description is not a premise.** An assurance claim point's

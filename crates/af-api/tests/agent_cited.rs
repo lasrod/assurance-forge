@@ -167,6 +167,42 @@ fn the_desktop_asks_once_apart_from_reading_then_hands_the_location_to_the_shell
     assert_eq!(code, "AF-MCP-004");
 }
 
+/// `reply`, the browser's, called by a shell that has files once the user
+/// allowed the files: the location handed back with no folder, never the
+/// browser's refusal recorded in the desktop.
+#[test]
+fn reply_with_files_hands_the_location_back_and_records_no_browser_refusal() {
+    let (mut core, mut side) = reading();
+    let (_, asked) = refused(side.reply_or_save(
+        &mut core,
+        Some(CASE),
+        "app-1",
+        call("s1", json!({ "node": "Sn1" })),
+    ));
+    side.answer_ask(&asked[0], Answer::Once, false)
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    let reply = side.reply(
+        &mut core,
+        Some(CASE),
+        "app-1",
+        call("s1", json!({ "node": "Sn1" })),
+    );
+    let Reply::Answer { answer } = reply else {
+        panic!("{reply:?}")
+    };
+    assert_eq!(answer["location"], "evidence/report.txt", "{answer}");
+    assert!(answer.get("folder").is_none(), "{answer}");
+    let agents = side.agents(true, true, None);
+    assert!(
+        !agents.clients[0]
+            .requests
+            .iter()
+            .any(|request| request.code.as_deref() == Some("AF-MCP-037")),
+        "{:?}",
+        agents.clients[0].requests
+    );
+}
+
 #[test]
 fn while_this_case_is_open_and_not_now() {
     let (mut core, mut side) = reading();
@@ -220,7 +256,7 @@ fn while_this_case_is_open_and_not_now() {
             call("s1", json!({ "node": "Sn1" })),
         ))
         .0,
-        "AF-MCP-005"
+        "AF-MCP-045"
     );
     let element = side.reply(
         &mut core,
@@ -298,6 +334,7 @@ fn on_a_file_the_core_gives_the_location_and_refuses_what_is_no_file() {
             node: node.to_owned(),
             resource: None,
             from_line: None,
+            from_byte: None,
             limit: None,
         })
     };

@@ -23,12 +23,15 @@ the node's review profile, each pass judged by a reviewer of its own.
    Context cites is read with `cited_file`; one in a format Assurance Forge
    does not read (AF-MCP-044) you may read with your own tools only where
    the user allows it, and otherwise say plainly that it could not be read.
-3. **The user decides in Assurance Forge.** A call answered with AF-MCP-004,
-   AF-MCP-009 or AF-MCP-036 means Assurance Forge is asking its user whether
-   you may read the case, file in its review or read the files it cites: tell the user, then call `outcome`
+3. **The user decides in Assurance Forge.** A call answered with AF-MCP-004
+   or AF-MCP-009 means Assurance Forge is asking its user whether you may
+   read the case or file in its review: tell the user, then call `outcome`
    with the request id until it says `allowed` or `refused`. Refused, or
-   AF-MCP-005: stop, and tell the user. Never try to reach the case another
-   way, and never ask the user to allow more than the review needs.
+   AF-MCP-005: stop, and tell the user. AF-MCP-036 asks the same of the
+   files the case cites; refused, or AF-MCP-045, stops nothing: go on
+   without the file and say in the finding that it could not be read.
+   Never try to reach the case another way, and never ask the user to allow
+   more than the review needs.
    AF-MCP-024: the user stopped the review; stop, start no more reviewers,
    and tell the user what was filed.
 4. **Nothing you file changes the case.** Findings and marks wait in the

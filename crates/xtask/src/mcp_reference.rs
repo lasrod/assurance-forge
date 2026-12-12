@@ -139,17 +139,18 @@ asks its user the first time a client needs it (DL6, DL7, DL14):
 - **Reading cited files** (`cited_file`): the files the case's Solutions
   and Contexts cite, per client and per case, asked apart at the first
   read: **For this session**, **While this case is open** or **Not now**,
-  never kept past the case; refused with AF-MCP-036 until answered
-  (#1025). af-mcp reads the file itself, only inside its allowed folders,
-  links followed. In the desktop only; on a file the allowed folders are
-  the consent, as for `save_review`.
+  never kept past the case; refused with AF-MCP-036 until answered, and
+  **Not now** with AF-MCP-045, which stops no review (#1025). af-mcp
+  reads the file itself, only inside its allowed folders, links followed.
+  In the desktop only; on a file the allowed folders are the consent, as
+  for `save_review`.
 - **The pattern library**: shown to a client only when the user ticks
   **Include my pattern library** in the question to read, for as long as
   that reading lasts, and stopped apart from it (TP15, #900).
 
-**Not now** refuses (AF-MCP-005) until the case is opened again; a new
-case takes every grant for the case away, but **Always** for filing stays
-(DL6, DL7). A grant is to the name the client gives itself in MCP's
+**Not now** refuses (AF-MCP-005; AF-MCP-045 for the cited files) until
+the case is opened again; a new case takes every grant for the case away,
+but **Always** for filing stays (DL6, DL7). A grant is to the name the client gives itself in MCP's
 `clientInfo`, which nothing proves (DL7, DL19).
 
 **Nothing changes the case without the user's accept.** A finding, a mark

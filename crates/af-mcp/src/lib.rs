@@ -211,6 +211,14 @@ impl Server {
         // whoever answers for the case, the application once its user
         // allowed it; the file read here, inside the allowed folders (MF3).
         if let Call::CitedFile(asked) = &call {
+            // Allowed no folder, af-mcp reads no cited file: refused before
+            // the application is called, so its user is asked nothing for
+            // a read that could not be made. A page paired refuses it with
+            // its own code (AF-MCP-037), whatever the folders: no folder
+            // added would let the browser read one.
+            if self.allowed.is_empty() && !self.web.connected() {
+                return Err(Refusal::new(codes::NOT_ALLOWED, vec![asked.node.clone()]));
+            }
             let asked = asked.clone();
             let located = self.dispatch(name, arguments, call, client, at)?;
             let located: af_agent::CitedLocation = serde_json::from_value(located)

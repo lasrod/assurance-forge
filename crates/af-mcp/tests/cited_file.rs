@@ -223,6 +223,39 @@ fn a_page_of_lines_at_a_time() {
         refused(&mut server, json!({ "node": "Sn1", "from_line": 0 })),
         ("AF-MCP-011".to_owned(), strings(&["from_line", "0"]))
     );
+    // A line longer than a page goes on from the byte its answer gives.
+    let long = format!("{}\nend\n", "z".repeat(100 * 1024));
+    scratch.write("evidence/report.txt", long.as_bytes());
+    let mut server = scratch.server();
+    let start = read(&mut server, json!({ "node": "Sn1" }));
+    assert_eq!(
+        (
+            start["cut"].clone(),
+            start["more"].clone(),
+            start["next_byte"].clone()
+        ),
+        (json!(true), json!(true), json!(64 * 1024))
+    );
+    let rest = read(
+        &mut server,
+        json!({ "node": "Sn1", "from_line": 1, "from_byte": 64 * 1024 }),
+    );
+    assert_eq!(
+        rest["text"],
+        format!("{}\nend\n", "z".repeat(100 * 1024 - 64 * 1024))
+    );
+    assert_eq!(
+        (rest["cut"].clone(), rest["more"].clone()),
+        (json!(false), json!(false))
+    );
+    assert!(rest.get("next_byte").is_none(), "{rest}");
+    assert_eq!(
+        refused(
+            &mut server,
+            json!({ "node": "Sn1", "from_line": 2, "from_byte": 4 })
+        ),
+        ("AF-MCP-011".to_owned(), strings(&["from_byte", "4"]))
+    );
 }
 
 #[test]
@@ -306,6 +339,89 @@ fn a_way_out_of_the_allowed_folders_is_refused() {
         opened.err().map(|refusal| refusal.code).as_deref(),
         Some("AF-MCP-002")
     );
+}
+
+/// A link that stays inside the allowed folders is followed to the file,
+/// each link on the way read where it is: a folder linked (a junction on
+/// Windows), a file linked relatively, and a link to a link.
+#[test]
+fn a_link_that_stays_inside_is_followed() {
+    let scratch = Scratch::new("inside-link");
+    let evidence = scratch.allowed.join("evidence");
+    let mut locations = Vec::new();
+    if link_folder(&evidence, &scratch.allowed.join("alias")) {
+        locations.push("alias/report.txt");
+        locations.push("alias/../evidence/report.txt");
+        if link_file(Path::new("report.txt"), &evidence.join("again.txt")) {
+            locations.push("evidence/again.txt");
+            if link_file(Path::new("again.txt"), &evidence.join("twice.txt")) {
+                locations.push("alias/twice.txt");
+            }
+        }
+    }
+    for location in locations {
+        scratch.case(&with_out_location(location));
+        let mut server = scratch.server();
+        let answer = read(&mut server, json!({ "node": "Sn5" }));
+        assert_eq!(answer["text"], REPORT, "{location}: {answer}");
+        assert!(
+            answer["path"]
+                .as_str()
+                .is_some_and(|path| path.ends_with("report.txt")),
+            "{location}: {answer}"
+        );
+    }
+}
+
+/// A link inside an allowed folder to another computer's share is refused
+/// before it is followed: following it would connect to the host and offer
+/// it the user's sign-in (MC16). 192.0.2.1 is an address no host has, so a
+/// look would wait for its connection to time out.
+#[cfg(windows)]
+#[test]
+fn a_link_to_another_computers_share_is_refused_before_it_is_followed() {
+    use std::os::windows::fs::{symlink_dir, symlink_file};
+    let scratch = Scratch::new("share-link");
+    let share = Path::new(r"\\192.0.2.1\share");
+    let evidence = scratch.allowed.join("evidence");
+    // A link to the share, one to a file on it, and a junction (which
+    // needs no right, but only reaches this computer's disks) to a folder
+    // here that holds a link to the share.
+    let hop = scratch.root.join("hop");
+    std::fs::create_dir_all(&hop).unwrap_or_else(|e| panic!("{e}"));
+    let mut locations = Vec::new();
+    if symlink_dir(share, evidence.join("share")).is_ok() {
+        locations.push("evidence/share/report.txt");
+        locations.push("evidence/./share/report.txt");
+    }
+    if symlink_file(share.join("report.txt"), evidence.join("remote.txt")).is_ok() {
+        locations.push("evidence/remote.txt");
+    }
+    if symlink_dir(share, hop.join("share")).is_ok()
+        && link_folder(&hop, &scratch.allowed.join("hop"))
+    {
+        locations.push("hop/share/report.txt");
+    }
+    if locations.is_empty() {
+        eprintln!("no link could be made here: skipped");
+        return;
+    }
+    for location in locations {
+        scratch.case(&with_out_location(location));
+        let mut server = scratch.server();
+        let started = std::time::Instant::now();
+        let refusal = refused(&mut server, json!({ "node": "Sn5" }));
+        assert!(
+            started.elapsed() < std::time::Duration::from_secs(2),
+            "{location}: followed, {:?}",
+            started.elapsed()
+        );
+        assert_eq!(
+            refusal,
+            ("AF-MCP-002".to_owned(), strings(&["Sn5", "RES_out"])),
+            "{location}"
+        );
+    }
 }
 
 #[test]
@@ -525,14 +641,23 @@ fn over_the_desktop_link_the_user_is_asked_once_and_af_mcp_reads_inside_its_fold
         refused(&mut other, json!({ "node": "Sn1" })).0,
         "AF-MCP-004"
     );
-    // An af-mcp allowed no folder reads nothing, even once the user allows it.
+    // An af-mcp allowed no folder reads nothing: refused before the
+    // application is called, so the user is asked nothing for it.
     let mut bare = Server::new(&[], "cited-bare").with_instances(Some(dir.clone()));
-    let (_, asked) = refused(&mut bare, json!({ "node": "Sn1" }));
-    app.answer(&asked[0], Answer::WhileOpen);
-    let (code, asked) = refused(&mut bare, json!({ "node": "Sn1" }));
-    assert_eq!(code, "AF-MCP-036");
-    app.answer(&asked[0], Answer::WhileOpen);
-    assert_eq!(refused(&mut bare, json!({ "node": "Sn1" })).0, "AF-MCP-002");
+    let waiting = |app: &Application| {
+        app.side
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .agents(true, true, None)
+            .asks
+            .len()
+    };
+    let before = waiting(&app);
+    assert_eq!(
+        refused(&mut bare, json!({ "node": "Sn1" })),
+        ("AF-MCP-002".to_owned(), strings(&["Sn1"]))
+    );
+    assert_eq!(waiting(&app), before, "the user was asked for nothing");
     // Not now refuses until the case is opened again.
     app.side
         .lock()
@@ -544,7 +669,7 @@ fn over_the_desktop_link_the_user_is_asked_once_and_af_mcp_reads_inside_its_fold
     app.answer(&asked[0], Answer::NotNow);
     assert_eq!(
         refused(&mut server, json!({ "node": "Sn1" })).0,
-        "AF-MCP-005"
+        "AF-MCP-045"
     );
 }
 

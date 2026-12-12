@@ -100,10 +100,21 @@ pub(crate) fn read(
         return Err(Refusal::new(code, named()));
     };
     let mut resolved = None;
+    let mut nearest = None;
     for candidate in &candidates {
-        if let Ok(found) = std::fs::canonicalize(candidate) {
-            resolved = Some(found);
-            break;
+        match resolve(candidate, allowed) {
+            Resolved::Found(found) => {
+                resolved = Some(found);
+                break;
+            }
+            Resolved::Missing(there) => {
+                if nearest.is_none() && candidate == &first {
+                    nearest = Some(there);
+                }
+            }
+            // A link on the way to another computer, or to a device: not
+            // followed, and refused as a way out (MC16).
+            Resolved::Unreachable => return Err(Refusal::new(codes::NOT_ALLOWED, named())),
         }
     }
     let Some(resolved) = resolved else {
@@ -111,10 +122,8 @@ pub(crate) fn read(
         // allowed folder, by the nearest folder on its way that is there; a
         // path anywhere else is not allowed, so nothing is said of what is
         // or is not outside (MF3).
-        let inside = first
-            .ancestors()
-            .skip(1)
-            .find_map(|folder| std::fs::canonicalize(folder).ok())
+        let inside = nearest
+            .and_then(|folder| std::fs::canonicalize(folder).ok())
             .is_some_and(|folder| holds(&folder));
         let code = if inside {
             codes::CITED_MISSING
@@ -167,8 +176,111 @@ pub(crate) fn read(
         to: page.to,
         more: page.more,
         cut: page.cut,
+        next_byte: page.next_byte,
         text: page.text,
     })
+}
+
+/// Links followed on the way to a cited file before it is given up: more
+/// is a loop, or a case that wants to make af-mcp work.
+const LINKS_MAX: usize = 40;
+
+/// Where a path leads, links followed.
+#[derive(Debug, PartialEq, Eq)]
+enum Resolved {
+    /// To this file or folder, resolved as [`std::fs::canonicalize`] gives it.
+    Found(PathBuf),
+    /// To nothing: this is the nearest folder on its way that is there,
+    /// links followed.
+    Missing(PathBuf),
+    /// Through a link to another computer or to a device, not followed.
+    Unreachable,
+}
+
+/// Where `candidate` leads, a part at a time: each link on the way is read,
+/// never followed, and its target checked by [`reachable`] before the walk
+/// goes on from it. A link inside an allowed folder to `\\host\share` would
+/// otherwise be followed by the system, which connects to the host and
+/// offers it the user's sign-in before anything here could see where it
+/// leads (MC16). Only once every link is known to stay on this computer (or
+/// on a share an allowed folder is on) is the path resolved whole.
+fn resolve(candidate: &Path, allowed: &[PathBuf]) -> Resolved {
+    use std::path::Component;
+    // `..` as Windows reads it: taken out of the path as written, before
+    // a link is followed (on Unix it is kept, and taken from the resolved
+    // folder, which is how Unix reads it).
+    let Ok(start) = std::path::absolute(candidate) else {
+        return Resolved::Missing(PathBuf::new());
+    };
+    let mut ahead: std::collections::VecDeque<std::ffi::OsString> =
+        std::collections::VecDeque::new();
+    let mut here = PathBuf::new();
+    let mut links = 0;
+    let mut path = start;
+    'walk: loop {
+        here.clear();
+        ahead.clear();
+        for component in path.components() {
+            match component {
+                Component::Prefix(_) | Component::RootDir => here.push(component.as_os_str()),
+                Component::CurDir => {}
+                _ => ahead.push_back(component.as_os_str().to_owned()),
+            }
+        }
+        while let Some(part) = ahead.pop_front() {
+            if part == ".." {
+                here.pop();
+                continue;
+            }
+            let next = here.join(&part);
+            let Ok(metadata) = std::fs::symlink_metadata(&next) else {
+                return Resolved::Missing(here);
+            };
+            if !metadata.file_type().is_symlink() {
+                here = next;
+                continue;
+            }
+            // A link (on Windows also a junction): where it leads, read,
+            // and looked at only if it stays where a look is allowed.
+            links += 1;
+            let Ok(target) = std::fs::read_link(&next) else {
+                return Resolved::Missing(here);
+            };
+            if links > LINKS_MAX || !link_reachable(&target, allowed) {
+                return Resolved::Unreachable;
+            }
+            let mut led = here.join(&target);
+            for rest in &ahead {
+                led.push(rest);
+            }
+            let Ok(led) = std::path::absolute(&led) else {
+                return Resolved::Missing(here);
+            };
+            path = led;
+            continue 'walk;
+        }
+        break;
+    }
+    match std::fs::canonicalize(&here) {
+        Ok(found) => Resolved::Found(found),
+        Err(_) => Resolved::Missing(here),
+    }
+}
+
+/// Whether a link's `target` may be followed: [`reachable`], and on Windows
+/// never a path from a root with no drive (`\Device\Mup\host`), which the
+/// system reads as its own name for a device or a share.
+fn link_reachable(target: &Path, allowed: &[PathBuf]) -> bool {
+    if cfg!(windows)
+        && target.has_root()
+        && !matches!(
+            target.components().next(),
+            Some(std::path::Component::Prefix(_))
+        )
+    {
+        return false;
+    }
+    reachable(target, allowed)
 }
 
 /// The paths a location names, in the order tried: a `file:` URL as the
@@ -246,13 +358,16 @@ fn share(path: &Path) -> Option<(String, String)> {
 
 /// Whether `candidate` may be looked at: a path on this computer, or one on
 /// a share an allowed folder is on. A device path (`\\.\x`, `\\?\GLOBALROOT`)
-/// never is.
+/// never is; a disk of this computer by its volume's name
+/// (`\\?\Volume{...}`, where a folder a disk is mounted on leads) is.
 fn reachable(candidate: &Path, allowed: &[PathBuf]) -> bool {
     use std::path::{Component, Prefix};
     let device = match candidate.components().next() {
-        Some(Component::Prefix(prefix)) => {
-            matches!(prefix.kind(), Prefix::DeviceNS(_) | Prefix::Verbatim(_))
-        }
+        Some(Component::Prefix(prefix)) => match prefix.kind() {
+            Prefix::DeviceNS(_) => true,
+            Prefix::Verbatim(name) => !name.to_string_lossy().starts_with("Volume{"),
+            _ => false,
+        },
         _ => false,
     };
     if device {
@@ -282,6 +397,10 @@ fn file_url(location: &str) -> Option<String> {
             let (host, path) = after.split_at(after.find('/').unwrap_or(after.len()));
             if host.is_empty() || host.eq_ignore_ascii_case("localhost") {
                 path.to_owned()
+            } else if cfg!(windows) && drive(host) {
+                // `file://C:/x`: a drive where a host would be is the
+                // start of a path on this computer, never a share `\\C:`.
+                format!("{}:{path}", &host[..1])
             } else if cfg!(windows) {
                 format!(r"\\{host}{}", path.replace('/', "\\"))
             } else {
@@ -303,6 +422,12 @@ fn file_url(location: &str) -> Option<String> {
         return Some(decoded[1..].to_owned());
     }
     Some(decoded)
+}
+
+/// Whether `host` is a drive, `C:` or `C|` (as old `file:` URLs write it).
+fn drive(host: &str) -> bool {
+    let bytes = host.as_bytes();
+    bytes.len() == 2 && bytes[0].is_ascii_alphabetic() && matches!(bytes[1], b':' | b'|')
 }
 
 /// `text` with each `%XX` decoded, or `None` when what it decodes to is
@@ -342,14 +467,18 @@ fn not_text(path: &Path) -> bool {
 }
 
 /// `bytes` as text: UTF-8, a byte order mark taken off, with no NUL and no
-/// control character but tab, line feed, form feed, carriage return and
-/// escape. `None` for anything else, which is not a text this reads.
+/// control character but tab, line feed, vertical tab, form feed, carriage
+/// return, backspace and escape, and an end-of-file mark (Ctrl-Z, which
+/// old editors write) as its last byte alone. `None` for anything else,
+/// which is not a text this reads: a control character more is a sign of
+/// a binary format, whose bytes happen to be UTF-8.
 fn text(bytes: &[u8]) -> Option<&str> {
     let bytes = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(bytes);
     let text = std::str::from_utf8(bytes).ok()?;
-    let binary = text
-        .chars()
-        .any(|c| c.is_ascii_control() && !matches!(c, '\t' | '\n' | '\x0C' | '\r' | '\x1B'));
+    let body = text.strip_suffix('\x1A').unwrap_or(text);
+    let binary = body.chars().any(|c| {
+        c.is_ascii_control() && !matches!(c, '\t' | '\n' | '\x0B' | '\x0C' | '\r' | '\x08' | '\x1B')
+    });
     (!binary).then_some(text)
 }
 
@@ -359,18 +488,23 @@ struct Page {
     from: u32,
     to: u32,
     more: bool,
-    /// Its one line was longer than a page, and is given cut there.
+    /// Its last line was longer than a page, and is given cut there.
     cut: bool,
+    /// When cut, the byte of its last line where the rest starts.
+    next_byte: Option<u32>,
     text: String,
 }
 
-/// The page of `text` `asked` names: from its `from_line`, at most its
-/// `limit` of lines, and before the line that would take the page past
-/// [`CITED_PAGE_BYTES`], but never without its first line.
+/// The page of `text` `asked` names: from its `from_line` (at its
+/// `from_byte`), at most its `limit` of lines, and before the line that
+/// would take the page past [`CITED_PAGE_BYTES`], but never without its
+/// first line, which is given cut at that many bytes when it is longer.
 ///
 /// # Errors
 ///
-/// AF-MCP-011 (`from_line`) for a first line past the last.
+/// AF-MCP-011 (`from_line`) for a first line past the last; AF-MCP-011
+/// (`from_byte`) for a byte at or past the end of that line, or inside a
+/// character.
 fn page(text: &str, asked: &CitedFileRequest) -> Result<Page, Refusal> {
     let all: Vec<&str> = text.split_inclusive('\n').collect();
     let lines = u32::try_from(all.len()).unwrap_or(u32::MAX);
@@ -381,25 +515,37 @@ fn page(text: &str, asked: &CitedFileRequest) -> Result<Page, Refusal> {
             vec!["from_line".to_owned(), from.to_string()],
         ));
     }
+    let start = asked.from_byte.unwrap_or(0) as usize;
+    if start > 0 {
+        let line = all.get(from as usize - 1).copied().unwrap_or_default();
+        if start >= line.len() || !line.is_char_boundary(start) {
+            return Err(Refusal::new(
+                codes::ARGUMENT,
+                vec!["from_byte".to_owned(), start.to_string()],
+            ));
+        }
+    }
     let limit = asked.limit.unwrap_or(DEFAULT_CITED_LINES) as usize;
     let mut page = String::new();
     let mut given = 0usize;
-    let mut cut = false;
+    let mut next_byte = None;
     for line in all.iter().skip(from as usize - 1).take(limit) {
+        let line = if given == 0 { &line[start..] } else { line };
         if given > 0 && page.len() + line.len() > CITED_PAGE_BYTES {
             break;
         }
         if line.len() > CITED_PAGE_BYTES {
             // One line longer than a page (a minified JSON file, a log
-            // with no line breaks): its start, cut where a character ends,
-            // never the whole of it in one answer (MF14).
+            // with no line breaks): a page of it, cut where a character
+            // ends, never the whole of it in one answer (MF14); the rest
+            // from the byte where it was cut.
             let mut end = CITED_PAGE_BYTES;
             while !line.is_char_boundary(end) {
                 end -= 1;
             }
             page.push_str(&line[..end]);
             given += 1;
-            cut = true;
+            next_byte = Some(u32::try_from(start + end).unwrap_or(u32::MAX));
             break;
         }
         page.push_str(line);
@@ -410,8 +556,9 @@ fn page(text: &str, asked: &CitedFileRequest) -> Result<Page, Refusal> {
         lines,
         from,
         to,
-        more: to < lines,
-        cut,
+        more: to < lines || next_byte.is_some(),
+        cut: next_byte.is_some(),
+        next_byte,
         text: page,
     })
 }
@@ -427,6 +574,7 @@ mod tests {
             node: "Sn1".to_owned(),
             resource: None,
             from_line,
+            from_byte: None,
             limit,
         }
     }
@@ -459,6 +607,19 @@ mod tests {
             assert_eq!(file_url("FILE://localhost/C:/x").as_deref(), Some("C:/x"));
         }
         assert_eq!(file_url("reports/x.txt"), None);
+        if cfg!(windows) {
+            // A drive where a host would be is the start of a path on this
+            // computer, never a share named `C:`.
+            assert_eq!(
+                file_url("file://C:/cases/x.txt").as_deref(),
+                Some("C:/cases/x.txt")
+            );
+            assert_eq!(file_url("file://d:/x%20y.md").as_deref(), Some("d:/x y.md"));
+            assert_eq!(
+                candidates("file://C:/cases/x.txt", None),
+                vec![PathBuf::from("C:/cases/x.txt")]
+            );
+        }
         assert_eq!(percent_decoded("%E3%81%82"), Some("あ".to_owned()));
         assert_eq!(percent_decoded("%FF"), None);
         assert_eq!(
@@ -479,6 +640,16 @@ mod tests {
         assert_eq!(text(b"%PDF-1.7\n\x00\x01"), None);
         assert_eq!(text(b"\xFF\xFEh\x00i\x00"), None);
         assert_eq!(text(b"bell\x07"), None);
+        // Old editors' end-of-file mark, last; vertical tab and backspace
+        // as some tools' logs hold them.
+        assert_eq!(
+            text(b"run 0412 passed\r\n\x1A"),
+            Some("run 0412 passed\r\n\x1A")
+        );
+        assert_eq!(text(b"a\x0Bb\x08c\n"), Some("a\x0Bb\x08c\n"));
+        // An end-of-file mark before the end is not text's, nor NUL.
+        assert_eq!(text(b"a\x1Ab\n"), None);
+        assert_eq!(text(b"a\x00b\n"), None);
     }
 
     #[test]
@@ -509,7 +680,7 @@ mod tests {
         let start = page(&huge, &asked(None, None)).unwrap_or_else(|r| panic!("{r:?}"));
         assert_eq!(
             (start.to, start.more, start.text.len(), start.cut),
-            (1, false, 64 * 1024, true)
+            (1, true, 64 * 1024, true)
         );
     }
 
@@ -543,5 +714,45 @@ mod tests {
         assert_eq!((first.from, first.to, first.more), (1, 1, true));
         let next = page(&long, &asked(Some(2), None)).unwrap_or_else(|_| panic!("page"));
         assert_eq!((next.text.as_str(), next.cut), ("next\n", false));
+    }
+
+    #[test]
+    fn a_cut_line_goes_on_from_the_byte_its_answer_gives() {
+        // A line of three pages and a bit, then one more line: each page
+        // goes on where the last stopped, and the whole line is had.
+        let line = format!("{}é\n", "x".repeat(3 * af_agent::CITED_PAGE_BYTES));
+        let text = format!("{line}last\n");
+        let mut read = String::new();
+        let mut from_byte = None;
+        for _ in 0..4 {
+            let mut asking = asked(Some(1), Some(1));
+            asking.from_byte = from_byte;
+            let given = page(&text, &asking).unwrap_or_else(|r| panic!("{r:?}"));
+            read.push_str(&given.text);
+            assert!(given.more);
+            if !given.cut {
+                assert_eq!(given.next_byte, None);
+                break;
+            }
+            assert_eq!(given.to, 1);
+            from_byte = given.next_byte;
+            assert_eq!(
+                from_byte,
+                Some(u32::try_from(read.len()).unwrap_or(u32::MAX)),
+                "the byte where the page stopped"
+            );
+        }
+        assert_eq!(read, line);
+        // The last line cut is said to have more, not that nothing follows.
+        let huge = "y".repeat(100 * 1024);
+        let start = page(&huge, &asked(None, None)).unwrap_or_else(|r| panic!("{r:?}"));
+        assert_eq!((start.more, start.next_byte), (true, Some(64 * 1024)));
+        // A byte inside a character, or past the line's end, is refused.
+        let mut inside = asked(Some(1), None);
+        inside.from_byte = Some(u32::try_from(3 * af_agent::CITED_PAGE_BYTES + 1).unwrap_or(0));
+        assert!(page(&text, &inside).is_err());
+        let mut past = asked(Some(2), None);
+        past.from_byte = Some(6);
+        assert!(page(&text, &past).is_err());
     }
 }

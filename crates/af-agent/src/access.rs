@@ -109,6 +109,7 @@ impl Access {
                 codes::ASKED_TO_READ,
                 codes::ASKED_TO_READ_FILES,
                 codes::NOT_NOW,
+                codes::CITED_NOT_NOW,
             ]),
         }
         for mode in [self.file, self.link] {

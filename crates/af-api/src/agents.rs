@@ -131,15 +131,12 @@ impl AgentSide {
     ) -> Reply {
         match self.reply_or_save(core, case, instance, call) {
             Replying::Reply(reply) => reply,
-            // Only a shell that has files is handed a cited file's location.
-            Replying::Cited(asked) => {
-                let call = asked.call;
-                self.recorded(
-                    core,
-                    &call,
-                    Err(Refusal::new(codes::BROWSER_CANNOT_READ_FILES, Vec::new())),
-                )
-            }
+            // Handed only to a shell that has files (the browser's call is
+            // refused before, AF-MCP-037): one that answers here gives the
+            // location back with no folder, so a relative one names nothing
+            // and af-mcp still reads only inside its own folders. Never the
+            // browser's refusal, recorded in the desktop.
+            Replying::Cited(asked) => self.cited(core, asked, None),
             // Only a shell that writes files is handed a save to write.
             Replying::Save(asked) => self.saved(
                 core,

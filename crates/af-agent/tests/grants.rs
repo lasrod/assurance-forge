@@ -324,7 +324,7 @@ fn reading_cited_files_is_asked_apart_and_never_kept_beyond_the_case() {
     assert!(grants.answer(&asked[0], Answer::NotNow).is_ok());
     assert_eq!(
         code(grants.check("Claude Code", "s2", Need::CitedFiles)).0,
-        "AF-MCP-005"
+        "AF-MCP-045"
     );
     assert!(grants.check("Claude Code", "s2", Need::Read).is_ok());
 }

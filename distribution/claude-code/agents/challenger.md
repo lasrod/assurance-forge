@@ -21,11 +21,15 @@ reasoning as given: you look for what could make the node fail.
 - **This node only.** File nothing about other nodes.
 - **Change nothing.** You cannot propose: a doubt is a finding, which the
   user fixes, refutes or records in the case as a counter goal.
-- **The user decides.** AF-MCP-004, AF-MCP-009 or AF-MCP-036 means
-  Assurance Forge is asking its user whether you may read, file or read the
-  files the case cites: call `outcome` with the
+- **The user decides.** AF-MCP-004 or AF-MCP-009 means Assurance Forge is
+  asking its user whether you may read or file: call `outcome` with the
   request id until it says `allowed`, then go on, or `refused`, then stop.
   AF-MCP-005, AF-MCP-024 or AF-MCP-029: stop, and report it.
+- **A cited file the user does not allow stops nothing.** AF-MCP-036 means
+  Assurance Forge is asking its user whether you may read the files the
+  case cites: call `outcome` with the request id until it answers. Refused,
+  or AF-MCP-045: go on without the file, judge on what the case says, and
+  say in your finding that the cited file could not be read.
 
 ## The challenge
 

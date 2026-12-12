@@ -25,11 +25,13 @@ MCP server, af-mcp: `status`, `review_request`, `argument_tree`, `element`,
    Context cites is read with `cited_file`; one in a format Assurance Forge
    does not read (AF-MCP-044) you may read with your own tools only where
    the user allows it, and otherwise say plainly that it could not be read.
-3. **The user decides in Assurance Forge.** AF-MCP-004, AF-MCP-009 or
-   AF-MCP-036 means Assurance Forge is asking its user whether you may read
-   the case, file in its review or read the files it cites: tell the user, then call `outcome` with the request id
+3. **The user decides in Assurance Forge.** AF-MCP-004 or AF-MCP-009 means
+   Assurance Forge is asking its user whether you may read the case or file
+   in its review: tell the user, then call `outcome` with the request id
    until it says `allowed` or `refused`. Refused, or AF-MCP-005: stop, and
-   tell the user. AF-MCP-024: the user stopped the challenge; stop, start no
+   tell the user. AF-MCP-036 asks the same of the files the case cites;
+   refused, or AF-MCP-045, stops nothing: go on without the file and say
+   in the finding that it could not be read. AF-MCP-024: the user stopped the challenge; stop, start no
    more challengers, and tell the user what was filed.
 4. **Change nothing.** Propose no counter goal or counter evidence, and no
    other change: a doubt is a finding, and the user judges it. AF-MCP-029

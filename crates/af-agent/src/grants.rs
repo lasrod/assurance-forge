@@ -10,7 +10,8 @@
 //! (AF-MCP-004 to read, AF-MCP-009 to file, AF-MCP-032 to save, AF-MCP-036
 //! to read a cited file); the agent
 //! learns how the ask ended with `outcome`. **Not now** refuses
-//! (AF-MCP-005) until the case is opened again. Saving is never allowed
+//! (AF-MCP-005; AF-MCP-045 for the cited files, which stops no review)
+//! until the case is opened again. Saving is never allowed
 //! **Always**: a grant that outlived the case would let a later
 //! conversation write the user's files unasked. Nor is reading the files a
 //! case cites: another case may cite other files.
@@ -159,7 +160,8 @@ impl Grants {
     ///
     /// # Errors
     ///
-    /// AF-MCP-005 when the user answered **Not now** for the case open;
+    /// AF-MCP-005 when the user answered **Not now** for the case open
+    /// (AF-MCP-045 for reading a cited file);
     /// AF-MCP-004 (reading), AF-MCP-009 (filing), AF-MCP-032 (saving) or
     /// AF-MCP-036 (reading a cited file) with the ask's id when not yet
     /// answered: the ask is made, or the
@@ -175,7 +177,13 @@ impl Grants {
             Need::CitedFiles => self.cited.get(client),
         };
         if grants.is_some_and(|grants| grants.contains(&Grant::Refused)) {
-            return Err(Refusal::new(codes::NOT_NOW, Vec::new()));
+            // The cited files refused stop no review: a code of their own.
+            let code = if need == Need::CitedFiles {
+                codes::CITED_NOT_NOW
+            } else {
+                codes::NOT_NOW
+            };
+            return Err(Refusal::new(code, Vec::new()));
         }
         if grants.is_some_and(|grants| {
             grants.iter().any(|grant| match grant {

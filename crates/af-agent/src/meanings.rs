@@ -26,7 +26,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-MCP-002",
-        "The path, resolved, is not inside a folder this server was allowed, or none was allowed; the user allows folders in the client's setup. Use a path that cases lists. When the path is a review report, the report beside the case would be outside those folders (the case was given by a link from outside, or its folder now leads outside), or is itself a link: open the case by the path cases lists, or ask the user to replace the link with a file. For cited_file, the file the location of the node (the first argument) and resource (the second) names is outside those folders, links followed: nothing was read; the user may add its folder to this server's allowed folders, or say plainly that you could not read it.",
+        "The path, resolved, is not inside a folder this server was allowed, or none was allowed; the user allows folders in the client's setup. Use a path that cases lists. When the path is a review report, the report beside the case would be outside those folders (the case was given by a link from outside, or its folder now leads outside), or is itself a link: open the case by the path cases lists, or ask the user to replace the link with a file. For cited_file, the file the location of the node (the first argument) and resource (the second, when one follows) names is outside those folders, links followed, or this server was allowed none: nothing was read; the user may add its folder to this server's allowed folders. Go on without it, and say plainly where it matters that you could not read it.",
     ),
     (
         "AF-MCP-003",
@@ -38,7 +38,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-MCP-005",
-        "The user did not allow it now, reading, filing, saving or reading the files the case cites: it stays refused until the case is opened again in the application.",
+        "The user did not allow it now, reading, filing or saving: it stays refused until the case is opened again in the application.",
     ),
     (
         "AF-MCP-006",
@@ -195,6 +195,10 @@ pub const MEANINGS: &[(&str, &str)] = &[
     (
         "AF-MCP-044",
         "Assurance Forge reads only UTF-8 text files, and the file the node (the first argument) cites, at the path that is the second argument, is in another format (such as PDF, Word, Excel or an image) or is a folder. Nothing was read. Read that path with your own client's tools if you have them and the user allows it; otherwise say plainly in what you file that you could not read it, and do not guess what it says.",
+    ),
+    (
+        "AF-MCP-045",
+        "The user did not allow reading the files the case cites now: cited_file stays refused until the case is opened again in the application. Only the cited files are refused: go on with the review or challenge without them, judge the evidence on what the case says, and say in what you file that the cited file could not be read. Do not ask again.",
     ),
     // The review (milestone 4).
     (
