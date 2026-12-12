@@ -1,5 +1,5 @@
 //! An agent's `save` on the application's side (#1045, option 2 of
-//! `docs/roadmap/agent-save.md`, SG6 to SG8): refused in the browser with a
+//! the agent save plan, SG6 to SG8, in `ARCHITECTURE.md`): refused in the browser with a
 //! code of its own and nothing asked; in the desktop asked apart from
 //! reading, then handed to the shell to write, and answered with what it
 //! wrote and the save state after.
