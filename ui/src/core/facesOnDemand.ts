@@ -10,6 +10,23 @@
 
 import type { Core } from './Core';
 
+/**
+ * The characters the Japanese faces have, as the build tells them (each
+ * range as the gap before it and its length less one), as the core takes
+ * them: each range's first and last code point in turn.
+ */
+export function coverageOf(told: readonly number[]): Uint32Array {
+  const flat = new Uint32Array(told.length - (told.length % 2));
+  let last = -1;
+  for (let at = 0; at + 1 < told.length; at += 2) {
+    const first = last + 1 + told[at];
+    last = first + told[at + 1];
+    flat[at] = first;
+    flat[at + 1] = last;
+  }
+  return flat;
+}
+
 /** What the core says when a layout wants the Japanese faces (af-api's `FACES_WANTED`). */
 export const FACES_WANTED = 'faces-wanted';
 

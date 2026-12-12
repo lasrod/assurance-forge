@@ -122,7 +122,7 @@ export const measuredFontUrls = { sansRegular, sansSemiBold, monoRegular };
  * in Japanese or a text needs them (#1124), and their sizes (0 outside a
  * build, where the server says them).
  */
-export { japaneseFontUrls, japaneseFontSizes } from 'virtual:af-japanese-faces';
+export { japaneseCoverage, japaneseFontUrls, japaneseFontSizes } from 'virtual:af-japanese-faces';
 
 /**
  * The families declared by `@assurance-forge/datum-fonts/measured.css`, in fallback order:

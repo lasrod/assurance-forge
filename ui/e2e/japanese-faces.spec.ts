@@ -119,11 +119,29 @@ test('an English case opened while the faces come for the interface does not say
   const card = page.getByTestId('opening-card');
   await expect(card).toBeVisible();
   // Through the open's phases the faces are still on their way, and the
-  // open says its own phases, not theirs.
-  for (let i = 0; i < 6; i += 1) {
-    await expect(card).not.toContainText('日本語フォントを読み込んでいます');
-    await page.waitForTimeout(250);
+  // open says its own phases, not theirs, for as long as it is shown.
+  let seen = 0;
+  for (let i = 0; i < 12; i += 1) {
+    const said = await card.textContent({ timeout: 100 }).catch(() => null);
+    if (said === null) break;
+    expect(said).not.toContain('日本語フォントを読み込んでいます');
+    seen += 1;
+    await page.waitForTimeout(150);
   }
+  expect(seen).toBeGreaterThan(0);
   release();
   await expect.poll(async () => (await hook(page))?.drawn).toEqual({ nodes: 8, edges: 7 });
+});
+
+test('an English case with characters the Japanese faces lack does not ask for them', async ({ page }) => {
+  // An emoji, a tab and a zero-width space, which no measured face has.
+  const text = readFileSync('../testdata/sacm/sacm_example_core_argument.sacm.xmi', 'utf8').replace('The braking function', 'The braking &#128512;&#9;&#8203; function');
+  const asked = watched(page);
+  await page.goto('/?lang=en');
+  await expect(page.getByTestId('welcome')).toBeVisible();
+  await page.getByTestId('open-file').setInputFiles({ name: 'emoji.sacm.xmi', mimeType: 'application/xml', buffer: Buffer.from(text) });
+  await expect.poll(async () => (await hook(page))?.drawn).toEqual({ nodes: 8, edges: 7 });
+  await page.waitForLoadState('networkidle');
+  expect(asked).toEqual([]);
+  expect((await hook(page))?.diagram?.diagram.nodes.some((node) => node.text.some((line) => line.text.includes('\u{1F600}')))).toBe(true);
 });

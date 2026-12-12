@@ -16,21 +16,20 @@ fn testdata(path: &str) -> Vec<u8> {
 }
 
 fn fonts(japanese: bool) -> Fonts {
-    let (regular, semibold) = if japanese {
-        (
+    let sans_regular = testdata("fonts/IBMPlexSans-Regular.ttf");
+    let sans_semibold = testdata("fonts/IBMPlexSans-SemiBold.ttf");
+    let mono = testdata("fonts/IBMPlexMono-Regular.ttf");
+    if japanese {
+        Fonts::new(
+            sans_regular,
+            sans_semibold,
             testdata("fonts/AFTestSansJP-Regular.ttf"),
             testdata("fonts/AFTestSansJP-SemiBold.ttf"),
+            mono,
         )
     } else {
-        (Vec::new(), Vec::new())
-    };
-    Fonts::new(
-        testdata("fonts/IBMPlexSans-Regular.ttf"),
-        testdata("fonts/IBMPlexSans-SemiBold.ttf"),
-        regular,
-        semibold,
-        testdata("fonts/IBMPlexMono-Regular.ttf"),
-    )
+        Fonts::japanese_later(sans_regular, sans_semibold, mono, None)
+    }
     .unwrap_or_else(|error| panic!("setup: {error:?}"))
 }
 

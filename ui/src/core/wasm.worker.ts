@@ -184,7 +184,7 @@ async function start(fonts: FontBytes, language: string, slowTexts: number, slow
   await load();
   // af-wasm refuses a face as `font-unreadable:<FaceName>`: the page words it.
   // The Japanese faces are empty until the page fetches them (#1124).
-  const core = new WasmCore(fonts.sansRegular, fonts.sansSemiBold, fonts.japaneseRegular, fonts.japaneseSemiBold, fonts.monoRegular, language);
+  const core = new WasmCore(fonts.sansRegular, fonts.sansSemiBold, fonts.japaneseRegular, fonts.japaneseSemiBold, fonts.monoRegular, language, fonts.japaneseCoverage ?? new Uint32Array());
   // An open's phases are told to the page as each starts, while the open runs (RS9).
   const tell = (phase: string, open: number) => self.postMessage({ phase, open } satisfies Phase);
   const held = guarded(core);

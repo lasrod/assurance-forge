@@ -138,27 +138,68 @@ const JAPANESE_FILES = { japaneseRegular: 'IBMPlexSansJP-Regular', japaneseSemiB
 /** Where the development server serves them. */
 const JAPANESE_SERVED = '/@af-fonts/';
 
-/** The WOFF2 files made in this run, by the TrueType file's path. */
+/** The WOFF2 files made in this run, by the TrueType file's path and the quality. */
 const madeWoff2 = new Map<string, Promise<Uint8Array>>();
+/** Brotli's quality for the WOFF2 files: its best for a build; fast for the development server, which makes them as it starts. */
+const BUILT = 11;
+const SERVED = 4;
+
+/** Where a file made from `inputs` is kept between runs: node_modules/.cache, named by their SHA-256 and `kind`. */
+async function keptName(inputs: string[], kind: string): Promise<string> {
+  const hash = createHash('sha256');
+  for (const file of inputs) hash.update(await readFile(file));
+  return resolve(__dirname, 'node_modules/.cache/af-woff2', `${hash.digest('hex')}.${kind}`);
+}
 
 /**
- * The WOFF2 of the TrueType face at `path` (scripts/woff2.mjs), made once:
- * Brotli at its best takes some 20 s for a Japanese face, so each is kept in
- * node_modules/.cache, named by the SHA-256 of the face and of the code that
- * makes it.
+ * The WOFF2 of the TrueType face at `path` (scripts/woff2.mjs), its Brotli
+ * at `quality`, made once: at its best Brotli takes some 20 s for a Japanese
+ * face, so each is kept, named by the face, the code that makes it and the
+ * quality.
  */
-function woff2Kept(path: string): Promise<Uint8Array> {
-  let made = madeWoff2.get(path);
+function woff2Kept(path: string, quality: number): Promise<Uint8Array> {
+  const key = `${path}:${quality}`;
+  let made = madeWoff2.get(key);
   if (!made) {
     made = (async () => {
-      const hash = createHash('sha256');
-      for (const file of [path, resolve(__dirname, 'src/fonts/woff2.ts'), resolve(__dirname, 'scripts/woff2.mjs')]) hash.update(await readFile(file));
-      const kept = resolve(__dirname, 'node_modules/.cache/af-woff2', `${hash.digest('hex')}.woff2`);
-      return keptOnce(kept, () => woff2Of(path));
+      const kept = await keptName([path, resolve(__dirname, 'src/fonts/woff2.ts'), resolve(__dirname, 'scripts/woff2.mjs')], `q${quality}.woff2`);
+      return keptOnce(kept, () => woff2Of(path, quality));
     })();
-    madeWoff2.set(path, made);
+    madeWoff2.set(key, made);
   }
   return made;
+}
+
+/** The coverage made in this run. */
+let madeCoverage: Promise<number[]> | null = null;
+
+/**
+ * The characters the two Japanese faces have, as the core's shaper finds
+ * them (#1124; af-layout's `Coverage::of`), as ranges' first and last code
+ * points in turn, told as `coverageOf` reads it: made by the core itself, af-wasm run here, so it is the
+ * very test the core makes of a face it has, and kept, named by the faces
+ * and the core. The page hands it to a core started without the faces, so
+ * a character they lack never wants them.
+ */
+function coverageKept(): Promise<number[]> {
+  madeCoverage ??= (async () => {
+    const paths = japaneseFacePaths();
+    const wasm = resolve(__dirname, 'src/wasm/af_wasm_bg.wasm');
+    const kept = await keptName([paths.japaneseRegular, paths.japaneseSemiBold, wasm], 'coverage');
+    const bytes = await keptOnce(kept, async () => {
+      const core = await import('./src/wasm/af_wasm.js');
+      core.initSync({ module: await readFile(wasm) });
+      const flat = core.japaneseCoverage(await readFile(paths.japaneseRegular), await readFile(paths.japaneseSemiBold));
+      return new Uint8Array(flat.buffer, flat.byteOffset, flat.byteLength);
+    });
+    // Each range as the gap before it and its length less one, which are
+    // small numbers: some 20 kB in the page's script, 5 kB in transit.
+    const flat = new Uint32Array(bytes.slice().buffer);
+    const told: number[] = [];
+    for (let at = 0, last = -1; at < flat.length; last = flat[at + 1], at += 2) told.push(flat[at] - last - 1, flat[at + 1] - flat[at]);
+    return told;
+  })();
+  return madeCoverage;
 }
 
 /**
@@ -180,28 +221,38 @@ function japaneseFaces(): Plugin {
     async load(id) {
       if (id !== `\0${JAPANESE}`) return null;
       const names = Object.keys(JAPANESE_FILES) as Array<keyof typeof JAPANESE_FILES>;
-      if (command !== 'build') {
+      // The unit tests start no core: nothing is made for them.
+      if (process.env.VITEST) {
         const urls = Object.fromEntries(names.map((name) => [name, `${JAPANESE_SERVED}${JAPANESE_FILES[name]}.woff2`]));
-        return `export const japaneseFontUrls = ${JSON.stringify(urls)};\nexport const japaneseFontSizes = { japaneseRegular: 0, japaneseSemiBold: 0 };\n`;
+        return `export const japaneseFontUrls = ${JSON.stringify(urls)};\nexport const japaneseFontSizes = { japaneseRegular: 0, japaneseSemiBold: 0 };\nexport const japaneseCoverage = [];\n`;
       }
       const paths = japaneseFacePaths();
+      const coverage = `export const japaneseCoverage = ${JSON.stringify(await coverageKept())};`;
+      if (command !== 'build') {
+        const sizes = await Promise.all(names.map(async (name) => [name, (await woff2Kept(paths[name], SERVED)).byteLength]));
+        const urls = Object.fromEntries(names.map((name) => [name, `${JAPANESE_SERVED}${JAPANESE_FILES[name]}.woff2`]));
+        return `export const japaneseFontUrls = ${JSON.stringify(urls)};\nexport const japaneseFontSizes = ${JSON.stringify(Object.fromEntries(sizes))};\n${coverage}\n`;
+      }
       const faces = await Promise.all(
         names.map(async (name) => {
-          const source = await woff2Kept(paths[name]);
+          const source = await woff2Kept(paths[name], BUILT);
           return { name, size: source.byteLength, file: this.emitFile({ type: 'asset', name: `${JAPANESE_FILES[name]}.woff2`, source }) };
         }),
       );
       return [
         `export const japaneseFontUrls = { ${faces.map((face) => `${face.name}: import.meta.ROLLUP_FILE_URL_${face.file}`).join(', ')} };`,
         `export const japaneseFontSizes = ${JSON.stringify(Object.fromEntries(faces.map((face) => [face.name, face.size])))};`,
+        coverage,
         '',
       ].join('\n');
     },
     configureServer(server) {
+      // Made as the server starts, fast, rather than on the first request.
+      if (!process.env.VITEST) for (const path of Object.values(japaneseFacePaths())) void woff2Kept(path, SERVED).catch(() => undefined);
       server.middlewares.use((request, response, next) => {
         const name = (Object.keys(JAPANESE_FILES) as Array<keyof typeof JAPANESE_FILES>).find((each) => request.url === `${JAPANESE_SERVED}${JAPANESE_FILES[each]}.woff2`);
         if (!name) return next();
-        woff2Kept(japaneseFacePaths()[name]).then(
+        woff2Kept(japaneseFacePaths()[name], SERVED).then(
           (bytes) => {
             response.setHeader('Content-Type', 'font/woff2');
             response.setHeader('Content-Length', String(bytes.byteLength));

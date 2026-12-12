@@ -47,7 +47,7 @@ pub use model::{
     LineStyle, LinkMark, MultiplicityMark, OffDiagram, Placement, Point, Rect, Shape, ShapeKind,
     TermMark, TextLine, TextRole,
 };
-pub use text::{FaceName, FaceUse, Font, FontError, Fonts, Line, TextUse, Weight};
+pub use text::{Coverage, FaceName, FaceUse, Font, FontError, Fonts, Line, TextUse, Weight};
 
 /// Text sizes, in CSS pixels. They come from DATUM's type tokens and follow
 /// the user's text size, so the shell passes them in.
@@ -81,8 +81,11 @@ pub struct Engine {
     shared: SharedLeaves,
     cache: Cache,
     widths: Widths,
-    /// Whether the last measure needed a face not handed in (#1124).
+    /// Whether the last layout needed a face not handed in (#1124).
     wanting: Cell<bool>,
+    /// Whether the last measure outside a layout did: its own, so a measure
+    /// between a layout and its check does not hide the layout's want.
+    measuring: Cell<bool>,
     /// How many layouts it has run ([`Engine::layouts`]).
     layouts: u64,
 }
@@ -104,6 +107,7 @@ impl Engine {
             cache: HashMap::new(),
             widths: HashMap::new(),
             wanting: Cell::new(false),
+            measuring: Cell::new(false),
             layouts: 0,
         }
     }
@@ -115,8 +119,17 @@ impl Engine {
     /// or kept (what was measured before it is right, and kept), and once
     /// the faces are handed in ([`Engine::add_japanese`]) the same call
     /// measures the text as it always has.
+    ///
+    /// It says the last layout's want, and the last measure's since: a
+    /// layout clears both, a measure outside one only its own.
     pub fn wants_faces(&self) -> bool {
-        self.wanting.get()
+        self.wanting.get() || self.measuring.get()
+    }
+
+    /// A layout's start: nothing wanted yet.
+    fn unmark(&self) {
+        self.wanting.set(false);
+        self.measuring.set(false);
     }
 
     /// Adds the two Japanese faces ([`Fonts::add_japanese`]). What was
@@ -129,13 +142,15 @@ impl Engine {
     pub fn add_japanese(&mut self, regular: Vec<u8>, semibold: Vec<u8>) -> Result<(), FontError> {
         self.fonts.add_japanese(regular, semibold)?;
         self.wanting.set(false);
+        self.measuring.set(false);
         Ok(())
     }
 
-    /// The shaper for one call: what it marks wanting starts unmarked.
+    /// The shaper for one measure outside a layout: what it marks wanting
+    /// starts unmarked, and is its own.
     fn shaper(&self) -> text::Shaper<'_> {
-        self.wanting.set(false);
-        text::Shaper::new(&self.fonts, &self.wanting)
+        self.measuring.set(false);
+        text::Shaper::new(&self.fonts, &self.measuring)
     }
 
     /// How many layouts it has run, of any kind: what a test counts to
@@ -191,7 +206,7 @@ impl Engine {
 
     /// The diagram for `view`. The same view gives the same diagram.
     pub fn layout(&mut self, view: &af_gsn::view::View) -> Diagram {
-        self.wanting.set(false);
+        self.unmark();
         let shaper = text::Shaper::new(&self.fonts, &self.wanting);
         let laid = layout::layout(view, &shaper, self.style, &mut self.cache, &[], self.shared);
         self.layouts += 1;
@@ -206,7 +221,7 @@ impl Engine {
         &mut self,
         architecture: &af_gsn::architecture::Architecture,
     ) -> Diagram {
-        self.wanting.set(false);
+        self.unmark();
         let shaper = text::Shaper::new(&self.fonts, &self.wanting);
         let laid = architecture::layout(architecture, &shaper, self.style, &mut self.cache);
         self.layouts += 1;
@@ -223,7 +238,7 @@ impl Engine {
         view: &af_gsn::view::View,
         off_diagram: &[OffDiagram],
     ) -> Diagram {
-        self.wanting.set(false);
+        self.unmark();
         let shaper = text::Shaper::new(&self.fonts, &self.wanting);
         let laid = layout::layout(
             view,
@@ -297,10 +312,10 @@ impl Engine {
     /// of the time a diagram with a glossary took (H5 of
     /// `docs/roadmap/responsiveness.md`).
     pub fn term_marker(&mut self) -> TermMarker<'_> {
-        self.wanting.set(false);
+        self.measuring.set(false);
         TermMarker {
             fonts: &self.fonts,
-            wanting: &self.wanting,
+            wanting: &self.measuring,
             shaper: None,
             widths: &mut self.widths,
         }

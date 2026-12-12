@@ -1,10 +1,10 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
-import { createFacesWait } from './core/facesOnDemand';
+import { coverageOf, createFacesWait } from './core/facesOnDemand';
 import { StartError } from './core/start';
 import { createTauriCore, inDesktop } from './core/tauriCore';
-import { japaneseFontSizes, japaneseFontUrls, measuredFontUrls } from './design';
+import { japaneseCoverage, japaneseFontSizes, japaneseFontUrls, measuredFontUrls } from './design';
 import { initialLanguage, type Language } from './i18n/messages';
 import { contentTotal, createStartProgress, readAll, type StartProgress } from './startProgress';
 import type { Port } from './core/workerLink';
@@ -127,7 +127,8 @@ async function start(language: Language) {
     ...(japaneseAtStart ? japaneseFaces(japaneseRegular, japaneseSemiBold) : []),
     ['MonoRegular', new FontFace('DATUM Measured Mono', monoRegular, { weight: '400', display: 'block' })],
   ]);
-  const fonts = { sansRegular, sansSemiBold, japaneseRegular, japaneseSemiBold, monoRegular };
+  // What the Japanese faces have, so a character they lack never fetches them.
+  const fonts = { sansRegular, sansSemiBold, japaneseRegular, japaneseSemiBold, monoRegular, japaneseCoverage: coverageOf(japaneseCoverage) };
   // The desktop application's core is Rust in its shell; the browser's is
   // WebAssembly, loaded only there.
   if (!wasm) return createTauriCore(fonts, language);

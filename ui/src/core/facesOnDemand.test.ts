@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
-import { relayoutFailed } from '../useDocument';
-import type { Core } from './Core';
-import { createFacesWait, FACES_WANTED, facesOnDemand, wantsFaces } from './facesOnDemand';
+import { relayoutFailed, showInstead } from '../useDocument';
+import type { Core, DiagramAt } from './Core';
+import { coverageOf, createFacesWait, FACES_WANTED, facesOnDemand, wantsFaces } from './facesOnDemand';
 import { StartError } from './start';
 
 /** A core whose layouts want the Japanese faces until `faces` has handed them in, as af-wasm's do (#1124). */
@@ -107,8 +107,32 @@ describe('the Japanese faces on demand (#1124)', () => {
   });
 
   it('says a layout failed for want of the faces as the fonts’ failure', () => {
-    expect(relayoutFailed(new StartError('font-unreadable', 'JapaneseRegular'))).toEqual({ kind: 'fontsFailed' });
+    expect(relayoutFailed(new StartError('font-unreadable', 'JapaneseRegular'))).toEqual({ kind: 'fontsFailed', open: true });
+    // With nothing open, only the fonts.
+    expect(relayoutFailed(new StartError('font-missing', 'japanese'), false)).toEqual({ kind: 'fontsFailed', open: false });
     expect(relayoutFailed(new Error('core-serialize'))).toEqual({ kind: 'relayoutFailed' });
+  });
+
+  it('shows another package only once its diagram is laid out, else puts the core back and says why', async () => {
+    const at = (pkg: string | null) => ({ revision: 1, layout: 1, package: pkg, architecture: false, diagram: { nodes: [], edges: [] } }) as unknown as DiagramAt;
+    const core = {
+      showPackage: vi.fn(async () => true),
+      showArchitecture: vi.fn(async () => true),
+      diagram: vi.fn().mockRejectedValueOnce(new StartError('font-missing', 'japanese')).mockResolvedValueOnce(at('P1')),
+    } as unknown as Core;
+    const shown = await showInstead(core, (on) => on.showPackage('P2'), at('P1'));
+    expect(shown).toEqual({ shown: false, next: at('P1'), failed: { kind: 'fontsFailed', open: true } });
+    expect(vi.mocked(core.showPackage).mock.calls).toEqual([['P2'], ['P1']]);
+
+    // Laid out: shown.
+    vi.mocked(core.diagram).mockResolvedValueOnce(at('P2'));
+    await expect(showInstead(core, (on) => on.showPackage('P2'), at('P1'))).resolves.toEqual({ shown: true, next: at('P2') });
+  });
+
+  it('reads the coverage the build tells as the ranges the core takes', () => {
+    // 0x41–0x5A, 0x3042, 0x4E00–0x9FFF: gaps and lengths less one.
+    expect([...coverageOf([0x41, 0x19, 0x3042 - 0x5a - 1, 0, 0x4e00 - 0x3042 - 1, 0x9fff - 0x4e00])]).toEqual([0x41, 0x5a, 0x3042, 0x3042, 0x4e00, 0x9fff]);
+    expect([...coverageOf([])]).toEqual([]);
   });
 
   it('knows the core’s word for it', () => {

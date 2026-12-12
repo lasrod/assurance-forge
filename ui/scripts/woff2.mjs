@@ -10,19 +10,21 @@ import { brotliCompress, constants } from 'node:zlib';
 import { encode } from '../src/fonts/woff2.ts';
 
 /**
- * Brotli at its best, in its mode for fonts, with the largest window WOFF2
- * allows: what the application fetches is made once, at the build.
+ * Brotli in its mode for fonts, with the largest window WOFF2 allows: at
+ * its best (`quality` 11) by default, for what the application fetches,
+ * made once, at the build; the development server asks for a fast one.
  * @param {Uint8Array} data
+ * @param {number} [quality]
  * @returns {Promise<Uint8Array>}
  */
-export function fontBrotli(data) {
+export function fontBrotli(data, quality = 11) {
   return new Promise((resolve, reject) =>
     brotliCompress(
       data,
       {
         params: {
           [constants.BROTLI_PARAM_MODE]: constants.BROTLI_MODE_FONT,
-          [constants.BROTLI_PARAM_QUALITY]: 11,
+          [constants.BROTLI_PARAM_QUALITY]: quality,
           [constants.BROTLI_PARAM_LGWIN]: 24,
           [constants.BROTLI_PARAM_SIZE_HINT]: data.byteLength,
         },
@@ -33,11 +35,12 @@ export function fontBrotli(data) {
 }
 
 /**
- * The WOFF2 of the TrueType file at `path`.
+ * The WOFF2 of the TrueType file at `path`, its Brotli at `quality`.
  * @param {string} path
+ * @param {number} [quality]
  */
-export async function woff2Of(path) {
-  return encode(new Uint8Array(await readFile(path)), fontBrotli);
+export async function woff2Of(path, quality = 11) {
+  return encode(new Uint8Array(await readFile(path)), (data) => fontBrotli(data, quality));
 }
 
 /**

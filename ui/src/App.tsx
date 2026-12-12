@@ -386,7 +386,7 @@ function message(state: DocumentState, t: T, language: Language): { text: string
     case 'fontsMissing':
       return { text: t('fontsMissing'), tone: 'error' };
     case 'fontsFailed':
-      return { text: t('fontsFailed'), tone: 'error' };
+      return { text: t(state.open ? 'fontsFailed' : 'fontsNotLoaded'), tone: 'error' };
     case 'added': {
       const said = [
         state.module

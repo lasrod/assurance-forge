@@ -6,7 +6,7 @@
 
 use af_gsn::view::{View, view};
 use af_layout::woff2::{Woff2Error, decode};
-use af_layout::{Engine, FaceName, Font, FontError, Fonts, Style};
+use af_layout::{Coverage, Engine, FaceName, Font, FontError, Fonts, Style};
 use sacm::xmi::{self, Mode, ReadOptions};
 use std::collections::BTreeMap;
 
@@ -43,16 +43,54 @@ const TTF: [&str; 2] = ["AFTestSansJP-Regular.ttf", "AFTestSansJP-SemiBold.ttf"]
 /// The same faces as the build makes them (`ui/scripts/woff2.mjs`).
 const WOFF2: [&str; 2] = ["AFTestSansJP-Regular.woff2", "AFTestSansJP-SemiBold.woff2"];
 
-/// The Latin and mono faces alone: the web application's start.
+/// The Latin and mono faces alone, with nothing known of the Japanese
+/// ones: any character the Latin faces lack wants them.
 fn latin() -> Fonts {
-    Fonts::new(
-        sans_regular(),
-        sans_semibold(),
-        Vec::new(),
-        Vec::new(),
-        mono(),
-    )
+    Fonts::japanese_later(sans_regular(), sans_semibold(), mono(), None)
+        .unwrap_or_else(|error| panic!("setup: {error:?}"))
+}
+
+/// What the test's Japanese faces have, as the build says it of DATUM's.
+fn coverage() -> Coverage {
+    Coverage::of(&[
+        (
+            FaceName::JapaneseRegular,
+            testdata(&format!("fonts/{}", TTF[0])),
+        ),
+        (
+            FaceName::JapaneseSemiBold,
+            testdata(&format!("fonts/{}", TTF[1])),
+        ),
+    ])
     .unwrap_or_else(|error| panic!("setup: {error:?}"))
+}
+
+/// The Latin and mono faces alone, as the web application starts: told what
+/// the Japanese faces have.
+fn covered() -> Fonts {
+    Fonts::japanese_later(sans_regular(), sans_semibold(), mono(), Some(coverage()))
+        .unwrap_or_else(|error| panic!("setup: {error:?}"))
+}
+
+/// The sample's view with `extra` put into its top claim's statement.
+fn english_with(extra: &str) -> View {
+    let name = "sacm_example_core_argument.sacm.xmi";
+    let text = String::from_utf8(testdata(&format!("sacm/{name}")))
+        .unwrap_or_else(|error| panic!("setup: {error}"));
+    let from = "The braking function is acceptably safe";
+    assert!(text.contains(from), "setup: the statement");
+    let bytes = text.replacen(
+        from,
+        &format!("The braking{extra}function is acceptably safe"),
+        1,
+    );
+    match xmi::read(
+        bytes.as_bytes(),
+        &ReadOptions::default().with_mode(Mode::Strict),
+    ) {
+        Ok(output) => view(output.document(), "en"),
+        Err(error) => panic!("setup: {error:?}"),
+    }
 }
 
 fn sample_view(name: &str, language: &str) -> View {
@@ -268,5 +306,102 @@ fn a_layout_that_wants_the_japanese_faces_keeps_what_was_measured_right() {
         engine.cached_texts()
     );
     assert_eq!(engine.layout(&english), drawn);
+    assert!(!engine.wants_faces());
+}
+
+#[test]
+fn a_character_the_japanese_faces_lack_does_not_want_them() {
+    // An emoji, a tab and a zero-width space, which neither Plex Sans nor
+    // the Japanese faces have: measured with the Latin face's missing glyph
+    // with the Japanese faces in or not, so they are not fetched for them.
+    let coverage = coverage();
+    for c in ['\u{1F600}', '\t', '\u{200B}'] {
+        assert!(
+            !coverage.contains(c),
+            "setup: the Japanese faces lack {c:?}"
+        );
+    }
+    assert!(coverage.contains('自'), "setup: the Japanese faces have 自");
+    let whole = Engine::new(fonts(TTF), Style::default());
+    let engine = Engine::new(covered(), Style::default());
+    for text in ["Safe \u{1F600}", "a\tb", "zero\u{200B}width"] {
+        for font in [Font::Regular, Font::SemiBold, Font::Mono] {
+            assert_eq!(
+                engine.measure(text, 14.0, font),
+                whole.measure(text, 14.0, font),
+                "{text:?}"
+            );
+            assert!(!engine.wants_faces(), "{text:?} wants no Japanese face");
+        }
+    }
+    // A case with them is laid out without the faces as with them.
+    let view = english_with(" &#128512;&#9;&#8203; ");
+    let mut engine = Engine::new(covered(), Style::default());
+    let diagram = engine.layout(&view);
+    assert!(!engine.wants_faces(), "the case wants no Japanese face");
+    assert_eq!(
+        diagram,
+        Engine::new(fonts(TTF), Style::default()).layout(&view)
+    );
+    // A Japanese character still wants them.
+    engine.measure("自", 14.0, Font::Regular);
+    assert!(engine.wants_faces());
+}
+
+#[test]
+fn the_coverage_is_the_same_of_the_woff2_files_and_survives_the_page() {
+    let woff2 = Coverage::of(&[
+        (
+            FaceName::JapaneseRegular,
+            testdata(&format!("fonts/{}", WOFF2[0])),
+        ),
+        (
+            FaceName::JapaneseSemiBold,
+            testdata(&format!("fonts/{}", WOFF2[1])),
+        ),
+    ])
+    .unwrap_or_else(|error| panic!("{error:?}"));
+    let ttf = coverage();
+    assert_eq!(woff2, ttf);
+    assert!(ttf.len() > 100, "setup: a face of many characters");
+    assert_eq!(Coverage::from_flat(&ttf.to_flat()), Some(ttf));
+    // Not ranges in order: not a coverage.
+    assert_eq!(Coverage::from_flat(&[5, 4]), None);
+    assert_eq!(Coverage::from_flat(&[1, 4, 5, 6]), None, "touching");
+    assert_eq!(Coverage::from_flat(&[1]), None);
+}
+
+#[test]
+fn the_desktop_s_five_faces_are_all_needed() {
+    // Only a shell that asks for the Japanese faces later starts without
+    // them (Fonts::japanese_later): the desktop would draw a blank canvas.
+    let error = Fonts::new(
+        sans_regular(),
+        sans_semibold(),
+        Vec::new(),
+        Vec::new(),
+        mono(),
+    )
+    .err();
+    assert_eq!(
+        error,
+        Some(FontError {
+            face: FaceName::JapaneseRegular
+        })
+    );
+}
+
+#[test]
+fn a_measure_after_a_layout_does_not_hide_its_want() {
+    let view = sample_view("gallery-japanese.sacm.xmi", "ja");
+    let mut engine = Engine::new(covered(), Style::default());
+    let _ = engine.layout(&view);
+    assert!(engine.wants_faces(), "setup: the case wants them");
+    // An English measure between the layout and its check.
+    assert!(engine.measure("Safe", 14.0, Font::Regular) > 0.0);
+    assert!(engine.wants_faces(), "the layout still wants them");
+    // The next layout says its own.
+    let english = sample_view("sacm_example_core_argument.sacm.xmi", "en");
+    let _ = engine.layout(&english);
     assert!(!engine.wants_faces());
 }
