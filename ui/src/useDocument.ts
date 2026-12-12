@@ -2670,8 +2670,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     const keep = () => {
       core.recovery.keep(name, revision).then(
         (kept) => {
-          if (request !== latest.current) return;
-          const said = keepSaid(kept, notKeptSaid.current);
+          const said = keepSaid(kept, notKeptSaid.current, request === latest.current);
           if (said === null) return;
           if (said.kind === 'recoveryNotKept') notKeptSaid.current = true;
           setState(said);

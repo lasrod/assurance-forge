@@ -65,6 +65,11 @@ describe('what the status says of a keep', () => {
     expect(translate('ja', 'recoveryEarlierSetAside')).toBe('以前のセッションの保存されていないコピーを、ファイルの隣に別に保管しました。');
   });
 
+  it('says a setting aside though the request has moved on, as the shell says it once; not a copy not kept', () => {
+    expect(keepSaid({ result: 'setAside' }, false, false)).toEqual({ kind: 'recoveryEarlierSetAside' });
+    expect(keepSaid({ result: 'refused', code: 'AF-RECOVER-004' }, false, false)).toBeNull();
+  });
+
   it('says a copy not kept once, and nothing of a copy kept, removed or skipped (R8)', () => {
     expect(keepSaid({ result: 'refused', code: 'AF-RECOVER-004' }, false)).toEqual({ kind: 'recoveryNotKept', code: 'AF-RECOVER-004' });
     expect(keepSaid({ result: 'refused', code: 'AF-RECOVER-004' }, true)).toBeNull();

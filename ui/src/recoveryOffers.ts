@@ -48,9 +48,18 @@ export async function nextOffer(recovery: Pick<Recovery, 'next'>): Promise<NextO
   }
 }
 
-/** What the status says of a keep (R8, #1088): a copy refused, once (`notKeptSaid`), or an earlier one set aside. */
-export function keepSaid(kept: KeepResult, notKeptSaid: boolean): { kind: 'recoveryEarlierSetAside' } | { kind: 'recoveryNotKept'; code: string } | null {
+/**
+ * What the status says of a keep (R8, #1088): a copy refused, once
+ * (`notKeptSaid`), while its request is still the `current` one, or an
+ * earlier one set aside, whatever request came since: the shell says that
+ * once, and the copy was set aside all the same.
+ */
+export function keepSaid(
+  kept: KeepResult,
+  notKeptSaid: boolean,
+  current = true,
+): { kind: 'recoveryEarlierSetAside' } | { kind: 'recoveryNotKept'; code: string } | null {
   if (kept.result === 'setAside') return { kind: 'recoveryEarlierSetAside' };
-  if (kept.result === 'refused' && !notKeptSaid) return { kind: 'recoveryNotKept', code: kept.code };
+  if (kept.result === 'refused' && !notKeptSaid && current) return { kind: 'recoveryNotKept', code: kept.code };
   return null;
 }

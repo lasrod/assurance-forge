@@ -801,7 +801,10 @@ are only in the recovery copy is an unsaved review.
   and the status line says "An unsaved copy from an earlier session was
   set aside beside the file."; a keep that sets one aside and then cannot
   write its own answers AF-RECOVER-004 as R8 says, and the next keep that
-  writes answers `SetAside`. Opening the file in the desktop asks the
+  writes beside that file answers `SetAside` (a save's own keep passes it
+  on to the page's; a save to another file drops it, and the copy is
+  offered when its file is opened); the page says it even when another
+  request has come since, as the shell says it once. Opening the file in the desktop asks the
   recovery question (R5) of the file's own `recovery.json` first, then of
   each `recovery.earlier-<time>.json` beside it, newest first by the time
   in its name, one at a time (`Desktop::recovery_next`, the page's
