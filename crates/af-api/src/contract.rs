@@ -2496,6 +2496,11 @@ pub enum FoundRecovery {
 pub enum KeepResult {
     /// The copy is written.
     Kept,
+    /// The copy is written, after the copy an earlier session left beside
+    /// the file, that file's own unsaved work, was set aside whole as
+    /// `recovery.earlier-<time>.json` (#1062), which the status says
+    /// (#1088). The desktop's alone: the browser meets no other file's copy.
+    SetAside,
     /// There are no changes that are not saved: the copy is removed, or there
     /// was none.
     Removed,

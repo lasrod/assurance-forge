@@ -4,9 +4,11 @@
 //! The copy's bytes are the core's (`Core::recovery_copy`); this only puts
 //! them on disk whole or not at all, finds them again, removes them, and
 //! sets aside a copy the core cannot read (R7) or one another session left
-//! beside a file this one saved over (#1062). The folder is made with the
-//! first copy and removed when it is empty again, so ordinary use leaves
-//! nothing beside the file; a copy set aside stays in it.
+//! beside a file this one saved over (#1062), and lists, puts back and
+//! removes those earlier copies when the file is opened again (#1088). The
+//! folder is made with the first copy and removed when it is empty again,
+//! so ordinary use leaves nothing beside the file; a copy set aside stays
+//! in it.
 
 use std::path::{Path, PathBuf};
 
@@ -77,14 +79,86 @@ pub fn set_aside_earlier(path: &Path, now: u64) -> Option<PathBuf> {
 
 fn set_aside_as(path: &Path, why: &str, now: u64) -> Option<PathBuf> {
     let folder = working_folder(path)?;
+    move_aside(&folder.join(COPY), &folder, why, now)
+}
+
+/// Moves `from` to `recovery.<why>-<now>.json` in `folder`.
+fn move_aside(from: &Path, folder: &Path, why: &str, now: u64) -> Option<PathBuf> {
     let aside = folder.join(format!("recovery.{why}-{now}.json"));
     // Never over one set aside before at the same time (`now`, by
     // `recent::now`); the check and the move are not one step.
     if aside.exists() {
         return None;
     }
-    std::fs::rename(folder.join(COPY), &aside).ok()?;
+    std::fs::rename(from, &aside).ok()?;
     Some(aside)
+}
+
+/// The copies set aside beside the file at `path` by `set_aside_earlier`,
+/// each another session's unsaved work for it (#1062), newest first by the
+/// time in its name (#1088). A name not of that form is not one.
+pub fn earlier_copies(path: &Path) -> Vec<PathBuf> {
+    let Some(folder) = working_folder(path) else {
+        return Vec::new();
+    };
+    let Ok(entries) = std::fs::read_dir(&folder) else {
+        return Vec::new();
+    };
+    let mut found: Vec<(u64, PathBuf)> = entries
+        .filter_map(Result::ok)
+        .filter_map(|entry| {
+            let name = entry.file_name();
+            let time = name
+                .to_str()?
+                .strip_prefix("recovery.earlier-")?
+                .strip_suffix(".json")?;
+            if time.is_empty() || !time.bytes().all(|byte| byte.is_ascii_digit()) {
+                return None;
+            }
+            Some((time.parse().ok()?, entry.path()))
+        })
+        .collect();
+    found.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| b.1.cmp(&a.1)));
+    found.into_iter().map(|(_, path)| path).collect()
+}
+
+/// What the earlier copy at `aside` holds, if it can be read: refused
+/// unread, by its length, when it is larger than the core reads a copy
+/// (SD14), as `find` does.
+pub fn read_earlier(aside: &Path) -> Option<af_files::Capped> {
+    af_files::read_capped(aside, af_api::RECOVERY_BYTES_MAX).ok()
+}
+
+/// Sets aside an earlier copy beside the file at `path` that the core
+/// cannot read, as `set_aside` does the copy (R7): it is not offered again.
+pub fn set_aside_unreadable(path: &Path, aside: &Path, now: u64) -> Option<PathBuf> {
+    move_aside(aside, &working_folder(path)?, "unreadable", now)
+}
+
+/// Puts the earlier copy at `aside` back as the copy of the file at
+/// `path`, once it is restored (#1088): the session's own from then on, as
+/// a restored copy is, so the next keep writes over it. Never over a copy
+/// that is there: `false`, and both stay.
+pub fn put_back(path: &Path, aside: &Path) -> bool {
+    let Some(copy) = copy_path(path) else {
+        return false;
+    };
+    // The check and the move are not one step; nothing else writes there
+    // while a copy is offered.
+    if copy.exists() {
+        return false;
+    }
+    std::fs::rename(aside, copy).is_ok()
+}
+
+/// Removes the earlier copy at `aside`, discarded by the user (#1088), and
+/// the working folder of the file at `path` if that is empty then.
+pub fn remove_earlier(path: &Path, aside: &Path) {
+    let _ = std::fs::remove_file(aside);
+    if let Some(folder) = working_folder(path) {
+        // Fails, and leaves it, when anything else is in it.
+        let _ = std::fs::remove_dir(&folder);
+    }
 }
 
 #[cfg(test)]
@@ -196,6 +270,73 @@ mod tests {
             Some(af_files::Capped::Bytes(b"second".to_vec()))
         );
         assert!(aside.is_some_and(|aside| std::fs::read(aside).is_ok_and(|b| b == b"theirs")));
+        let _ = std::fs::remove_dir_all(&directory);
+    }
+
+    #[test]
+    fn earlier_copies_are_listed_newest_first_and_nothing_else() {
+        let directory = scratch("listed");
+        let file = directory.join("case.sacm.xmi");
+        assert_eq!(earlier_copies(&file), Vec::<PathBuf>::new());
+        let folder = directory.join("case.sacm.xmi.af");
+        assert!(std::fs::create_dir_all(&folder).is_ok());
+        for name in [
+            "recovery.earlier-9.json",
+            "recovery.earlier-100.json",
+            "recovery.earlier-20.json",
+            "recovery.json",
+            "recovery.unreadable-500.json",
+            "recovery.earlier-.json",
+            "recovery.earlier-7x.json",
+            "draft.sacm",
+        ] {
+            assert!(std::fs::write(folder.join(name), b"x").is_ok());
+        }
+        assert_eq!(
+            earlier_copies(&file),
+            vec![
+                folder.join("recovery.earlier-100.json"),
+                folder.join("recovery.earlier-20.json"),
+                folder.join("recovery.earlier-9.json"),
+            ]
+        );
+        let _ = std::fs::remove_dir_all(&directory);
+    }
+
+    #[test]
+    fn an_earlier_copy_is_put_back_never_over_a_copy_and_removed_alone() {
+        let directory = scratch("put-back");
+        let file = directory.join("case.sacm.xmi");
+        assert!(keep(&file, b"earlier").is_ok());
+        let Some(aside) = set_aside_earlier(&file, 3) else {
+            panic!("not set aside");
+        };
+        assert!(keep(&file, b"mine").is_ok());
+        // A copy is there: neither moves.
+        assert!(!put_back(&file, &aside));
+        assert_eq!(find(&file), Some(af_files::Capped::Bytes(b"mine".to_vec())));
+        assert_eq!(
+            read_earlier(&aside),
+            Some(af_files::Capped::Bytes(b"earlier".to_vec()))
+        );
+        remove(&file);
+        assert!(put_back(&file, &aside));
+        assert_eq!(
+            find(&file),
+            Some(af_files::Capped::Bytes(b"earlier".to_vec()))
+        );
+        assert!(!aside.exists());
+        // Removed, the folder goes once nothing else is in it.
+        assert!(keep(&file, b"other").is_ok());
+        let Some(aside) = set_aside_earlier(&file, 4) else {
+            panic!("not set aside");
+        };
+        assert!(keep(&file, b"mine").is_ok());
+        remove_earlier(&file, &aside);
+        assert!(!aside.exists());
+        assert!(find(&file).is_some());
+        remove(&file);
+        assert!(!directory.join("case.sacm.xmi.af").exists());
         let _ = std::fs::remove_dir_all(&directory);
     }
 }
