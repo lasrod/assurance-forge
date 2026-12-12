@@ -1100,13 +1100,13 @@ impl<'a> Builder<'a> {
                     } = &finding.status
                     {
                         // A refuted one recorded in the case (CR8) names
-                        // its counter goal too.
+                        // its counter goal too, while both are there.
                         let how = match outcome {
                             crate::Outcome::Fixed => "fixed",
                             crate::Outcome::Refuted { .. } => "refuted",
                             crate::Outcome::Recorded { .. } => "recorded",
                         };
-                        let counter_goal = outcome.counter_goal();
+                        let counter_goal = finding.counter_goal_in(self.case.view);
                         fields.insert("outcome".to_owned(), json!(how));
                         if let Some(counter_goal) = counter_goal {
                             fields.insert("counter_goal".to_owned(), json!(counter_goal));

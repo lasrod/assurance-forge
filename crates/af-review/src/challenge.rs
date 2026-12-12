@@ -155,6 +155,26 @@ impl Finding {
         }
     }
 
+    /// The counter goal an agent is told it names in `view`, the case as it
+    /// is: a recorded one's, there or not (CR7: gone, it is open again,
+    /// [`Finding::recorded_gone`]); a refutation recorded's only while both
+    /// of its counter goals are nodes of `view` (CR8: gone, it stays
+    /// refuted, recorded no longer all there, as the Review tab says).
+    pub fn counter_goal_in(&self, view: &View) -> Option<&str> {
+        let Status::Resolved {
+            outcome: Some(outcome),
+            ..
+        } = &self.status
+        else {
+            return None;
+        };
+        let there = |id: &str| view.nodes.iter().any(|node| node.id == id);
+        match outcome {
+            Outcome::Refuted { recorded: Some(_) } if !outcome.counter_goals().all(there) => None,
+            _ => outcome.counter_goal(),
+        }
+    }
+
     /// Whether it is open against `view`, the case as it is: open, or
     /// recorded with its counter goal gone ([`Finding::recorded_gone`]).
     pub fn is_open_in(&self, view: &View) -> bool {

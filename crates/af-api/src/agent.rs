@@ -717,7 +717,7 @@ impl Core {
                 && !finding.recorded_gone(&open.view)
                 && let af_review::Status::Resolved { by, note, .. } = &finding.status
             {
-                let (outcome, counter_goal) = outcome_words(&finding.status);
+                let (outcome, counter_goal) = outcome_words(finding, &open.view);
                 answer.resolved.push(af_agent::Resolved {
                     id: finding.id.clone(),
                     node: finding.node.clone(),
@@ -1760,7 +1760,7 @@ impl Core {
             .filter(|finding| node.is_none_or(|node| finding.node == node))
             .filter(|finding| !current.findings.contains(&finding.id))
             .map(|finding| {
-                let (outcome, counter_goal) = outcome_words(&finding.status);
+                let (outcome, counter_goal) = outcome_words(finding, &open.view);
                 Finding {
                     id: finding.id.clone(),
                     node: self.node_ref(&finding.node),
@@ -3249,8 +3249,13 @@ fn doubt_word(doubt: af_review::Doubt) -> &'static str {
 /// How a challenge ended, as an agent reads it (CR7): `fixed`, `refuted` or
 /// `recorded`, and for one recorded, or refuted and recorded in the case
 /// (CR8), its counter goal's SACM id.
-fn outcome_words(status: &af_review::Status) -> (Option<String>, Option<String>) {
-    match status {
+/// How a challenge ended, and the counter goal it names in `view`
+/// ([`af_review::Finding::counter_goal_in`]).
+fn outcome_words(
+    finding: &af_review::Finding,
+    view: &af_gsn::view::View,
+) -> (Option<String>, Option<String>) {
+    match &finding.status {
         af_review::Status::Resolved {
             outcome: Some(outcome),
             ..
@@ -3262,7 +3267,7 @@ fn outcome_words(status: &af_review::Status) -> (Option<String>, Option<String>)
             };
             (
                 Some(how.to_owned()),
-                outcome.counter_goal().map(str::to_owned),
+                finding.counter_goal_in(view).map(str::to_owned),
             )
         }
         _ => (None, None),

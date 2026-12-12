@@ -1313,8 +1313,9 @@ pub struct Finding {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub outcome: Option<String>,
     /// For a challenge recorded in the case, the counter goal's SACM id. A
-    /// `refuted` one recorded in the case (CR8) names it too: there another
-    /// counter goal, the note, challenges its line, marked defeated.
+    /// `refuted` one recorded in the case (CR8) names it too, while it and
+    /// the counter goal stating the note, which challenges its line, marked
+    /// defeated, are both in the case.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub counter_goal: Option<String>,
     /// A challenge recorded whose counter goal is no longer in the case: it
@@ -1719,8 +1720,9 @@ pub struct Resolved {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub outcome: Option<String>,
     /// For a challenge recorded in the case, the counter goal's SACM id. A
-    /// `refuted` one recorded in the case (CR8) names it too: there another
-    /// counter goal, the note, challenges its line, marked defeated.
+    /// `refuted` one recorded in the case (CR8) names it too, while it and
+    /// the counter goal stating the note, which challenges its line, marked
+    /// defeated, are both in the case.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub counter_goal: Option<String>,
 }
