@@ -7,6 +7,7 @@
 // element as a link with its statement, and its guidelines' titles.
 
 import { expect, test, type Page } from '@playwright/test';
+import { reviewRow } from './reviewRow';
 
 const SAMPLE = 'prechecks.sacm.xmi';
 const PROPOSED = 'Unintended braking is detected within 50 ms.';
@@ -233,4 +234,50 @@ test('in Japanese', async ({ page }) => {
   await rows(page).first().click();
   await expect(page.getByTestId('review-resolve-start')).toHaveText('解決…');
   await expect(page.getByTestId('review-propose')).toHaveText('修正を提案…');
+});
+
+// #1132: at 640×450 (1280×900 at 200%) the narrow tier's bottom dock and the
+// centre's minimum need more height than the bars leave. The region between
+// the menu bar and the status bar scrolls then, as DATUM's short stacked
+// workspace asks of its container (decision 0022.7), never the window's root:
+// a focused row moved the menu bar out of the window and drew the status bar
+// over the dock's rows (WCAG 1.4.10, 2.4.11).
+test('in a short narrow window a focused row scrolls the workspace, not the window, and nothing covers it', async ({ page }) => {
+  await opened(page);
+  await select(page, /\bG3$/, 'G3');
+  await file(page, 'CL.1', 'Vague.');
+  await select(page, /\bG2$/, 'G2');
+  await file(page, 'CL.2', 'Two claims in one.');
+  await page.setViewportSize({ width: 640, height: 450 });
+  await reviewTab(page);
+  await expect(page.locator('.datum-workspace')).toHaveAttribute('data-tier', 'narrow');
+  for (const id of ['F2', 'F1']) {
+    const row = reviewRow(panel(page), id);
+    await row.focus();
+    await expect(row).toBeFocused();
+    const layout = await page.evaluate(() => {
+      const box = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
+      const root = document.querySelector('.datum-app')!;
+      const focused = document.activeElement!;
+      const row = focused.getBoundingClientRect();
+      const hit = document.elementFromPoint(row.left + row.width / 2, row.top + row.height / 2);
+      return {
+        rootScroll: root.scrollTop,
+        rootOverflow: root.scrollHeight - root.clientHeight,
+        menuTop: box('.datum-menubar').top,
+        statusTop: box('.datum-statusbar').top,
+        mainBottom: box('main.af-workspace').bottom,
+        rowBottom: row.bottom,
+        // What is drawn at the row's centre is the row, not the status bar over it.
+        hit: hit !== null && focused.contains(hit),
+      };
+    });
+    expect(layout.rootScroll).toBe(0);
+    expect(layout.rootOverflow).toBe(0);
+    expect(layout.menuTop).toBe(0);
+    // The status bar starts where the workspace ends, and the row is inside the workspace, above the bar.
+    expect(layout.statusTop).toBeGreaterThanOrEqual(layout.mainBottom - 0.5);
+    expect(layout.rowBottom).toBeLessThanOrEqual(layout.mainBottom + 0.5);
+    expect(layout.hit).toBe(true);
+  }
 });
