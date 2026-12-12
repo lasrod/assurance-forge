@@ -760,10 +760,16 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
           if (past.revision === shown.current) setHistory((now) => (now === null || now.revision === past.revision ? past : now));
         },
         (error: unknown) => {
-          // With nothing open, only the fonts are said to have failed.
-          if (current) setState(relayoutFailed(error, shown.current !== null));
+          if (current) setState(relayoutFailed(error));
         },
       );
+    // With nothing open no diagram wants the Japanese faces the switch
+    // fetches (#1124): a fetch that failed is said on its own.
+    if (language === 'ja' && shown.current === null) {
+      core.japaneseFaces?.().catch((error: unknown) => {
+        if (current && shown.current === null) setState(relayoutFailed(error, false));
+      });
+    }
     return () => {
       current = false;
     };

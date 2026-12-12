@@ -369,6 +369,12 @@ fn the_coverage_is_the_same_of_the_woff2_files_and_survives_the_page() {
     assert_eq!(Coverage::from_flat(&[5, 4]), None);
     assert_eq!(Coverage::from_flat(&[1, 4, 5, 6]), None, "touching");
     assert_eq!(Coverage::from_flat(&[1]), None);
+    // Past Unicode: not a coverage, and no length overflows.
+    assert_eq!(Coverage::from_flat(&[0, 0x11_0000]), None);
+    assert_eq!(Coverage::from_flat(&[0x11_0000, u32::MAX]), None);
+    let all = Coverage::from_flat(&[0, 0x10_FFFF]).unwrap_or_else(|| panic!("all of Unicode"));
+    assert_eq!(all.len(), 0x11_0000);
+    assert!(all.contains('\u{10FFFF}'));
 }
 
 #[test]

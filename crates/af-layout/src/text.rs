@@ -257,7 +257,9 @@ impl Coverage {
             .chunks_exact(2)
             .map(|pair| (pair[0], pair[1]))
             .collect();
-        let ordered = ranges.iter().all(|(first, last)| first <= last)
+        let ordered = ranges
+            .iter()
+            .all(|(first, last)| first <= last && *last <= 0x10FFFF)
             && ranges
                 .windows(2)
                 .all(|pair| pair[0].1.saturating_add(1) < pair[1].0);
@@ -275,7 +277,7 @@ impl Coverage {
     pub fn len(&self) -> usize {
         self.ranges
             .iter()
-            .map(|(first, last)| (last - first + 1) as usize)
+            .map(|(first, last)| (u64::from(*last) - u64::from(*first) + 1) as usize)
             .sum()
     }
 

@@ -145,3 +145,31 @@ test('an English case with characters the Japanese faces lack does not ask for t
   expect(asked).toEqual([]);
   expect((await hook(page))?.diagram?.diagram.nodes.some((node) => node.text.some((line) => line.text.includes('\u{1F600}')))).toBe(true);
 });
+
+/** View ▸ Appearance ▸ Language ▸ 日本語. */
+async function toJapanese(page: Page) {
+  await page.getByRole('menuitem', { name: 'View', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Appearance' }).click();
+  await page.getByRole('menuitem', { name: 'Language' }).click();
+  await page.getByRole('menuitemradio', { name: '日本語' }).click();
+}
+
+test('the switch to Japanese finishes when the faces cannot be fetched, for a case that does not want them', async ({ page, context }) => {
+  await context.route(JAPANESE, (route) => route.abort());
+  await page.goto('/?sample=sacm_example_core_argument.sacm.xmi&lang=en');
+  await expect.poll(async () => (await hook(page))?.drawn).toEqual({ nodes: 8, edges: 7 });
+  const before = (await hook(page))?.diagram?.layout ?? 0;
+  await toJapanese(page);
+  // Laid out again in the Japanese interface, and no failure said.
+  await expect.poll(async () => (await hook(page))?.diagram?.layout ?? 0).toBeGreaterThan(before);
+  expect((await hook(page))?.drawn).toEqual({ nodes: 8, edges: 7 });
+  await expect(page.getByText('日本語フォントを読み込めませんでした')).toHaveCount(0);
+});
+
+test('the switch to Japanese with nothing open says when the faces cannot be fetched', async ({ page, context }) => {
+  await context.route(JAPANESE, (route) => route.abort());
+  await page.goto('/?lang=en');
+  await expect(page.getByTestId('welcome')).toBeVisible();
+  await toJapanese(page);
+  await expect(page.getByText('日本語フォントを読み込めませんでした。', { exact: true })).toBeVisible();
+});

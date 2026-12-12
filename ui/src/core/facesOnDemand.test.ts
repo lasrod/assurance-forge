@@ -72,12 +72,14 @@ describe('the Japanese faces on demand (#1124)', () => {
     expect(core.setLanguage).toHaveBeenLastCalledWith('ja');
   });
 
-  it('fails the switch to Japanese when they cannot be fetched, so the page says so', async () => {
+  it('finishes the switch to Japanese when they cannot be fetched: only a diagram that wants them fails', async () => {
     const { core, faces, wrapped } = stub(true);
-    faces.mockRejectedValueOnce(new StartError('font-missing', 'japanese'));
-    await expect(wrapped.setLanguage('ja')).rejects.toThrow('font-missing');
-    // The core's language is changed all the same.
+    faces.mockRejectedValue(new StartError('font-missing', 'japanese'));
+    await expect(wrapped.setLanguage('ja')).resolves.toBeUndefined();
     expect(core.setLanguage).toHaveBeenLastCalledWith('ja');
+    await expect(wrapped.diagram()).rejects.toThrow('font-missing');
+    // The page, with nothing open, asks the fetch itself to say it failed.
+    await expect(wrapped.japaneseFaces?.()).rejects.toThrow('font-missing');
   });
 
   it('tells while the diagram waits for them, not while the switch to Japanese fetches them', async () => {

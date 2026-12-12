@@ -69,8 +69,8 @@ export function createFacesWait(): FacesWait & { begin(): void; end(): void } {
  * fetched them and handed them in, and asked again: once, since the faces
  * are then in. `faces` gives the same promise to every call until it fails.
  * The interface turned to Japanese fetches them at once, whatever the case,
- * and its answer waits for them, so a fetch that failed is said as a
- * layout's is. `wait` hears while the diagram waits for them.
+ * without waiting for them; `japaneseFaces` gives the same fetch. `wait`
+ * hears while the diagram waits for them.
  */
 export function facesOnDemand(core: Core, faces: () => Promise<void>, wait?: { begin(): void; end(): void }): Core {
   /** The faces, `wait` told meanwhile if `told`. */
@@ -107,11 +107,11 @@ export function facesOnDemand(core: Core, faces: () => Promise<void>, wait?: { b
     exportSvg: again(core.exportSvg, refused),
     exportPage: again(core.exportPage, refused),
     setLanguage: async (language) => {
-      // Fetched at once, beside the core's own change; a fetch that failed
-      // fails the change, which the page says as a layout's failure.
-      if (language !== 'ja') return core.setLanguage(language);
-      const [, answer] = await Promise.all([faces(), core.setLanguage(language)]);
-      return answer;
+      // Fetched at once, not waited for: the change always finishes, and a
+      // diagram that wants them waits for them, and fails if they fail.
+      if (language === 'ja') faces().catch(() => undefined);
+      return core.setLanguage(language);
     },
+    japaneseFaces: faces,
   };
 }

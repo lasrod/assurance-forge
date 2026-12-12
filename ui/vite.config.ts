@@ -181,8 +181,22 @@ let madeCoverage: Promise<number[]> | null = null;
  * and the core. The page hands it to a core started without the faces, so
  * a character they lack never wants them.
  */
-function coverageKept(): Promise<number[]> {
-  madeCoverage ??= (async () => {
+function coverageKept(command: 'build' | 'serve'): Promise<number[]> {
+  madeCoverage ??= coverageMade().catch((error: unknown) => {
+    // A build ships the coverage, or a character the Japanese faces lack
+    // would fetch them: it fails without a current af-wasm (`pnpm wasm`).
+    // The development server goes on without it, any character the Latin
+    // faces lack then wanting the faces, so a checkout whose af-wasm is
+    // missing or older still serves the page (the desktop's debug window).
+    if (command === 'build') throw error;
+    console.warn(`The Japanese faces' coverage could not be made (${String(error)}): run \`pnpm wasm\`. Until then any character the Latin faces lack fetches them.`);
+    return [];
+  });
+  return madeCoverage;
+}
+
+function coverageMade(): Promise<number[]> {
+  return (async () => {
     const paths = japaneseFacePaths();
     const wasm = resolve(__dirname, 'src/wasm/af_wasm_bg.wasm');
     const kept = await keptName([paths.japaneseRegular, paths.japaneseSemiBold, wasm], 'coverage');
@@ -199,7 +213,6 @@ function coverageKept(): Promise<number[]> {
     for (let at = 0, last = -1; at < flat.length; last = flat[at + 1], at += 2) told.push(flat[at] - last - 1, flat[at + 1] - flat[at]);
     return told;
   })();
-  return madeCoverage;
 }
 
 /**
@@ -227,7 +240,7 @@ function japaneseFaces(): Plugin {
         return `export const japaneseFontUrls = ${JSON.stringify(urls)};\nexport const japaneseFontSizes = { japaneseRegular: 0, japaneseSemiBold: 0 };\nexport const japaneseCoverage = [];\n`;
       }
       const paths = japaneseFacePaths();
-      const coverage = `export const japaneseCoverage = ${JSON.stringify(await coverageKept())};`;
+      const coverage = `export const japaneseCoverage = ${JSON.stringify(await coverageKept(command))};`;
       if (command !== 'build') {
         const sizes = await Promise.all(names.map(async (name) => [name, (await woff2Kept(paths[name], SERVED)).byteLength]));
         const urls = Object.fromEntries(names.map((name) => [name, `${JAPANESE_SERVED}${JAPANESE_FILES[name]}.woff2`]));

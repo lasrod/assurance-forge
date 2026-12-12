@@ -92,7 +92,9 @@ type OnThePage =
   | 'save'
   | 'saveReview'
   | 'onOpenPhase'
-  | 'cancelOpen';
+  | 'cancelOpen'
+  // The Japanese faces' fetch (#1124): facesOnDemand.ts.
+  | 'japaneseFaces';
 
 /** The calls of `Core` the worker answers as `Core` names them, by the same name and arguments. */
 export type Forwarded = Exclude<keyof Core, OnThePage>;

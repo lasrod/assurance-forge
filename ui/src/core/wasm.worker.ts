@@ -93,9 +93,13 @@ export function packing(core: WasmCore, load: () => Promise<typeof import('../wa
       );
       packer = null;
     }
+    if (!packer) {
+      // Said as the packer is asked for, not once it is made: another
+      // export meanwhile waits for this one rather than making its own.
+      japanese = core.hasFace(JAPANESE_REGULAR);
+    }
     packer ??= load().then(async (module) => {
       await module.default();
-      japanese = core.hasFace(JAPANESE_REGULAR);
       const [a, b, c, d, e] = [0, 1, 2, 3, 4].map((face) => core.fontBytes(face));
       return new module.Packer(a, b, c, d, e);
     });

@@ -3044,6 +3044,10 @@ impl Core {
             return refused(contract::FACES_WANTED);
         }
         mark_terms(engine, &document, &branch, &self.language, &mut laid);
+        // A term's width wants them as a text does (#1124).
+        if engine.wants_faces() {
+            return refused(contract::FACES_WANTED);
+        }
         contract::PatternPreview::Preview {
             diagram: Box::new(convert::diagram(&laid)),
             added,
