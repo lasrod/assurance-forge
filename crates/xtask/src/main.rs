@@ -17,7 +17,8 @@
 //! `cargo xtask mcp-reference` writes `docs/reference/mcp.md`, what af-mcp
 //! lets an agent do, from `af-agent`; with `--check` it writes nothing and
 //! fails when the page is not the one the code makes. Each field, type or
-//! command the code does not describe is printed as a gap.
+//! command the code does not describe is printed as a gap, and fails it
+//! (#592): what an agent sees says what it means.
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -204,10 +205,17 @@ fn mcp_reference(only_check: bool) -> ExitCode {
         }
         eprintln!("{} written", mcp_reference::OUTPUT);
     }
+    if !page.gaps.is_empty() {
+        eprintln!(
+            "{}: {} gap(s) in the code's descriptions: describe each in the code",
+            mcp_reference::OUTPUT,
+            page.gaps.len()
+        );
+        return ExitCode::FAILURE;
+    }
     eprintln!(
-        "{}: current, {} gap(s) in the code's descriptions",
-        mcp_reference::OUTPUT,
-        page.gaps.len()
+        "{}: current, no gap in the code's descriptions",
+        mcp_reference::OUTPUT
     );
     ExitCode::SUCCESS
 }
