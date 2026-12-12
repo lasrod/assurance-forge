@@ -32,6 +32,7 @@
 
 pub mod address;
 pub mod agent_setup;
+pub mod guard;
 pub mod library;
 pub mod opening;
 pub mod recent;
@@ -2873,6 +2874,16 @@ fn open_address(state: Shared<'_>, address: String) -> Result<(), String> {
     address::open(href).map_err(str::to_owned)
 }
 
+/// Opens one of the product's own addresses in the system's browser
+/// (#1081, CS12): only one on the fixed list the shell holds
+/// ([`address::product`]), such as the SCCG catalogue's licence. Never a
+/// path, and never an address of the page's choosing.
+#[tauri::command]
+fn open_product_address(address: String) -> Result<(), String> {
+    let href = address::checked_product(&address)?;
+    address::open(href).map_err(str::to_owned)
+}
+
 /// The agents: the setting, the questions waiting, the clients and their
 /// latest requests (milestone 5, step 2, DL5, DL10).
 #[tauri::command]
@@ -3877,6 +3888,41 @@ fn set_style(style: TextStyle, state: Shared<'_>) -> Result<(), String> {
     Ok(())
 }
 
+/// Builds the main window as the configuration describes it (`create` is
+/// off there), its webview kept on the application's own page: a
+/// navigation elsewhere and every new window refused and logged, nothing
+/// opened (`guard`, #1081, CS11).
+fn main_window(app: &tauri::App) -> tauri::Result<()> {
+    let Some(config) = app
+        .config()
+        .app
+        .windows
+        .iter()
+        .find(|window| window.label == "main")
+        .cloned()
+    else {
+        return Err(tauri::Error::WindowNotFound);
+    };
+    let development = tauri::is_dev()
+        .then(|| app.config().build.dev_url.clone())
+        .flatten();
+    let own = guard::own_page(development.as_ref(), config.use_https_scheme);
+    tauri::WebviewWindowBuilder::from_config(app.handle(), &config)?
+        .on_navigation(move |url| {
+            let allowed = own.as_ref().is_some_and(|own| guard::allowed(url, own));
+            if !allowed {
+                eprintln!("{}", guard::refused_line("navigation", url));
+            }
+            allowed
+        })
+        .on_new_window(|url, _| {
+            eprintln!("{}", guard::refused_line("window", &url));
+            tauri::webview::NewWindowResponse::Deny
+        })
+        .build()?;
+    Ok(())
+}
+
 /// Starts the application with `args`. Returns the process's exit code.
 pub fn run(args: Args) -> i32 {
     let (desktop, line) = Desktop::start(&args);
@@ -3902,6 +3948,7 @@ pub fn run(args: Args) -> i32 {
             agents_server,
             open_agent_file,
             open_address,
+            open_product_address,
             set_agents,
             tell_agents,
             tell_agents_patterns,
@@ -4084,6 +4131,9 @@ pub fn run(args: Args) -> i32 {
             _ => {}
         })
         .setup(move |app| {
+            // The main window, made here rather than from the configuration
+            // alone, so its webview has the guard (#1081, CS11).
+            main_window(app)?;
             // A smoke run leaves the user's recent files alone.
             if !smoke {
                 if let Ok(directory) = app.path().app_config_dir() {

@@ -7,8 +7,9 @@
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Guideline, Guidelines } from './core/Core';
-import { Button, ChevronLeft, ReferenceLink, SegmentedControl, Tree, type TreeNode } from './design';
+import { Button, ChevronLeft, ExternalLink, ReferenceLink, SegmentedControl, Tree, type TreeNode } from './design';
 import type { Language, MessageKey } from './i18n/messages';
+import type { AddressOpener } from './openAddress';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 
@@ -100,6 +101,7 @@ export function GuidelinesPanel({
   reveal = null,
   onRevealed,
   fileOn = null,
+  opener,
 }: {
   /** The catalogue; null while it is asked for, `unavailable` when it could not be had. */
   guidelines: Guidelines | null | 'unavailable';
@@ -111,6 +113,11 @@ export function GuidelinesPanel({
   onRevealed?: () => void;
   /** The node selected, when it has a profile: a guideline of it can be filed as a finding on it (FI8). */
   fileOn?: FileOn | null;
+  /**
+   * Opens the licence, one of the product's own addresses (#1081): through
+   * the desktop's shell, or a new tab in the browser.
+   */
+  opener: AddressOpener;
 }) {
   const catalogue = guidelines === 'unavailable' ? null : guidelines;
   // The row chosen: a group, or a guideline under one.
@@ -267,9 +274,9 @@ export function GuidelinesPanel({
           )}
           <p className="datum-meta af-guidelines-credit" data-testid="guidelines-credit">
             {t('sccgCredit', { title: catalogue.title, version: catalogue.sccgVersion, copyright: catalogue.copyright })}{' '}
-            <a href={catalogue.licence.url} target="_blank" rel="noreferrer">
+            <ExternalLink href={catalogue.licence.url} {...opener.link(catalogue.licence.url)}>
               {t('sccgLicence', { licence: catalogue.licence.id.replace(/-/g, ' ') })}
-            </a>
+            </ExternalLink>
           </p>
         </div>
       </div>

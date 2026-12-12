@@ -301,6 +301,7 @@ export async function createTauriCore(fonts: FontBytes, language: string): Promi
       quit: () => invoke('quit'),
     },
     openAddress: (href) => invoke('open_address', { address: href }),
+    openProductAddress: (href) => invoke('open_product_address', { address: href }),
     agents: {
       web: false,
       state: () => invoke<Agents>('agents'),

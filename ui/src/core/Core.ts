@@ -998,6 +998,14 @@ export interface Core {
    * browser, where a link opens a new tab itself (`noopener noreferrer`).
    */
   readonly openAddress: ((href: string) => Promise<void>) | null;
+  /**
+   * Opens one of the product's own addresses, such as the SCCG catalogue's
+   * licence, in the system's browser (#1081, CS12): the desktop's shell,
+   * which opens only an address on the fixed list it holds and refuses
+   * anything else with `address-refused`. Null in the browser, where the
+   * link opens a new tab itself (`noopener noreferrer`).
+   */
+  readonly openProductAddress: ((href: string) => Promise<void>) | null;
   /** A BCP 47 tag such as `en` or `ja`: the node text follows it. */
   setLanguage(language: string): Promise<void>;
   /**

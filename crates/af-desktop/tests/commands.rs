@@ -55,6 +55,12 @@ const ALLOWED: &[(&str, &str, &str)] = &[
         "address",
         "a web address, handed to the system's browser only when the parser reads it as http or https, written as the parser writes it, and the open case holds it (`address::checked`); a path, a file or another scheme is refused",
     ),
+    // One of the product's own addresses, never a path (#1081, CS12).
+    (
+        "open_product_address",
+        "address",
+        "a web address, handed to the system's browser only when the parser reads it as http or https, written as the parser writes it, and it is on the fixed list of the product's own addresses the shell holds (`address::checked_product`); a path, a file, another scheme or any other address is refused",
+    ),
     // Tickets: the page's number for an open it may cancel (RS8).
     ("open_dialog", "ticket", "the open's number, to cancel it"),
     ("open_recent", "ticket", "the open's number, to cancel it"),

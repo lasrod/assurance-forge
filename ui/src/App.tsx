@@ -1786,6 +1786,12 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     () => addressOpener(core?.openAddress ?? null, doc.say, { browser: t('opensInBrowser'), tab: t('opensInTab') }),
     [core, doc.say, t],
   );
+  // Opens one of the product's own addresses, the Guidelines tab's licence
+  // (#1081): the desktop's shell, which opens only those, or a new tab.
+  const productOpener = useMemo(
+    () => addressOpener(core?.openProductAddress ?? null, doc.say, { browser: t('opensInBrowser'), tab: t('opensInTab') }),
+    [core, doc.say, t],
+  );
   // The selected Solution's row, whose locations Element Properties edits (EV10).
   const selectedEvidence: EvidenceShown = {
     opener,
@@ -4502,6 +4508,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                       onOrder={setGuidelinesOrder}
                       reveal={guidelineReveal}
                       onRevealed={forgetGuidelineReveal}
+                      opener={productOpener}
                       fileOn={
                         selectedElement?.sccg?.profile && !proposalOpen
                           ? {

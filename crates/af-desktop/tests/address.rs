@@ -2,7 +2,7 @@
 //! or `https` address as the parser writes it, that the open case holds.
 
 use af_api::Core;
-use af_desktop::address::{NOT_HELD, REFUSED, checked};
+use af_desktop::address::{NOT_HELD, REFUSED, checked, checked_product, product};
 use af_layout::Style;
 
 fn opened() -> Core {
@@ -79,5 +79,39 @@ fn what_is_not_a_web_address_is_refused_before_the_case_is_read() {
         "",
     ] {
         assert_eq!(checked(&core, address), Err(REFUSED), "{address:?}");
+    }
+}
+
+#[test]
+fn the_products_own_addresses_are_a_fixed_list_holding_the_licence() {
+    let catalogue = af_sccg::built_in().unwrap_or_else(|error| panic!("{error:?}"));
+    let licence = catalogue.document.license.url.clone();
+    assert_eq!(product(), std::slice::from_ref(&licence));
+    assert_eq!(checked_product(&licence), Ok(licence));
+}
+
+#[test]
+fn an_address_off_the_products_list_is_refused_even_when_the_case_holds_it() {
+    // The case's addresses open only by `checked`, which reads the case.
+    let core = opened();
+    let held = "https://example.org/safety/plan";
+    assert_eq!(checked(&core, held), Ok(held.to_owned()));
+    for address in [
+        held,
+        "https://evil.example/",
+        // The licence's site, but not the licence.
+        "https://creativecommons.org/",
+        "https://creativecommons.org/licenses/by/4.0",
+        "https://creativecommons.org/licenses/by/4.0/?x",
+        // Written otherwise than the parser writes it.
+        "HTTPS://creativecommons.org/licenses/by/4.0/",
+        " https://creativecommons.org/licenses/by/4.0/",
+        "https://user@creativecommons.org/licenses/by/4.0/",
+        // Not a web address.
+        "file:///C:/Windows/System32/calc.exe",
+        "javascript:alert(1)",
+        "",
+    ] {
+        assert_eq!(checked_product(address), Err(REFUSED), "{address:?}");
     }
 }

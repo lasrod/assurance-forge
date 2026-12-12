@@ -109,6 +109,15 @@ class LinuxPackages(unittest.TestCase):
         # absolute, so the join keeps it.
         self.assertTrue(any(gate.CONFIG in p and "an alias of" in p for p in problems), problems)
 
+    def test_a_window_tauri_makes_without_the_guard_is_refused(self) -> None:
+        for window in ({"label": "main"}, {"label": "main", "create": True}):
+            problems: list[str] = []
+            gate.check_config({"build": {"frontendDist": gate.FRONTEND_DIST}, "app": {"windows": [window]}}, problems)
+            self.assertTrue(any("set create to false" in p for p in problems), problems)
+        problems = []
+        gate.check_config({"build": {"frontendDist": gate.FRONTEND_DIST}, "app": {"windows": [{"label": "main", "create": False}]}}, problems)
+        self.assertFalse(any("set create to false" in p for p in problems), problems)
+
     def test_the_repository_configuration_passes(self) -> None:
         for name in (gate.CONFIG, gate.PACKAGES):
             config = json.loads((gate.DESKTOP / name).read_text(encoding="utf-8"))

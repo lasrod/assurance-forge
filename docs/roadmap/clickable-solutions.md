@@ -38,13 +38,11 @@ the diagram, the register or the properties, many times a session.
 | CS8 | **The evidence register's** Location cell renders each location on its own, its addresses External links, the rest text; one line, cut, the whole on hover. A click on a link opens it and chooses its row; F2 on a row moves to its links, ← and → along them, Enter opens one, Escape back (DATUM's `linksHint` says so). Enter on a row still puts the focus in its location (EV10) | DATUM's Table with links in a cell (decisions/0046) |
 | CS9 | **The desktop opens through the shell, by a command that takes no path:** `open_address(address)` opens only an address the WHATWG parser reads as `http` or `https`, written exactly as the parser writes it, that the open case holds (`Core::addresses`: its locations, and the names and statements it draws, in the interface language, of the package shown and of every pattern's copy, shown or not: each text Element Properties lists an address of). Anything else is refused (`address-refused`, `address-not-held`) before anything reaches the system's opener, which is `open` on its own thread, as `open_agent_file`. The webview itself never navigates: an External link's default is prevented and the shell is asked | A script in the page cannot use the shell to open what it likes, and nothing but a web address reaches ShellExecute (`search-ms:`, `ms-msdt:`, `file:`), which could run something. TM2 holds the command to that (`ALLOWED`) |
 | CS10 | **In the browser** a new tab opens it, `rel="noopener noreferrer"` (an External link's own default; `window.open` with `noopener,noreferrer` from the menu and the canvas), inside the click or key, never after an await. The status line says "Opening … in a new tab." or, on the desktop, "Opening … in your browser."; a failure, in the error tone, why | The site learns neither the application's origin nor a handle on it. WebKit drops the user's activation across an await |
+| CS11 | **The desktop's webview stays on the application's page** (#1081). The shell makes the main window itself (`create` off in `tauri.conf.json`, held by the Desktop configuration job) with Tauri's `on_navigation` and `on_new_window`: a navigation is let through only to the scheme, host and port of the page's own address (the development server in a build that loads it, else `http://tauri.localhost` on Windows and `tauri://localhost` elsewhere), and every new window is refused (`target="_blank"`, `window.open`, a shifted or middle click). A refusal does nothing the user sees and writes `af-desktop navigation-refused` or `window-refused` with the scheme and host to standard error; the address is not handed to the system's browser (`guard`) | A link that misses the shell would otherwise take the window away from the interface, or open a webview window with the page's privileges gone astray. Opening the refused address in the browser instead would let the page open what CS9 and CS12 refuse |
+| CS12 | **The product's own links go through the shell too, by a fixed list.** The Guidelines tab's licence is DATUM's External link: in the browser a new tab, `noopener noreferrer`; on the desktop `open_product_address(address)`, which opens only an `http` or `https` address, as the parser writes it, on the list the shell holds (`address::product`: the built-in SCCG catalogue's licence, the only link of the interface to a page of its own now), and refuses anything else with `address-refused`. The status line says it is opening, as for a case's address | The licence is not the case's, so `open_address` would refuse it; a command that opened any address would undo CS9. A list built in with the catalogue cannot be added to by the page |
 
 ## What is not done here
 
-- **A guard on the desktop's webview** refusing a navigation away from the
-  application and a new window, and the Guidelines panel's licence link
-  routed through the shell, as the designer's security notes propose:
-  [#1081](https://github.com/lasrod/assurance-forge/issues/1081).
 - **The export** keeps its own rule (`ui/src/viewer/locations.ts`), which
   links `mailto:` too (DX15).
 - **An agent opens nothing:** no MCP tool opens an address.
@@ -54,7 +52,11 @@ the diagram, the register or the properties, many times a session.
 - `af-weblink`'s corpus test and `ui/src/addresses.test.ts`, on one corpus.
 - `crates/af-api/tests/links.rs`: the marks on their lines, a wrapped
   address on each line, what a case holds.
-- `crates/af-desktop/tests/address.rs`: the shell's refusals;
+- `crates/af-desktop/tests/address.rs`: the shell's refusals, and the
+  product's fixed list (CS12); `guard`'s tests in `src/guard.rs`: the
+  navigations let through and refused (CS11);
+  `ui/src/GuidelinesPanel.links.test.tsx`: the licence through the shell on
+  the desktop, a new tab in the browser;
   `tests/commands.rs` (TM2) names the command and why it takes no path.
 - `ui/e2e/clickable-solutions.spec.ts`, in Chromium, Firefox and WebKit:
   each of the four places by pointer and keyboard, the canvas's click

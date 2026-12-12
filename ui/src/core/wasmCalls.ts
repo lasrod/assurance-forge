@@ -74,6 +74,7 @@ type OnThePage =
   | 'reviewBeside'
   | 'closeGuard'
   | 'openAddress'
+  | 'openProductAddress'
   | 'agents'
   | 'recent'
   | 'library'
