@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import type { WasmCore } from '../wasm/af_wasm';
 import type { Pack } from './wasmCalls';
-import type { Answer, Call, Lost, Phase, Poisoned } from './workerLink';
+import type { Answer, Call, Loading, Lost, Phase, Poisoned } from './workerLink';
 
 /** What the stand-in core was told was saved: the case's revisions, the review's. */
 const saves: number[] = [];
@@ -82,7 +82,7 @@ vi.mock('../wasm/af_wasm', () => ({
 }));
 
 /** The worker's scope, in the test: the answers it posts. */
-type Posted = Answer | Lost | Poisoned | Phase;
+type Posted = Answer | Lost | Poisoned | Phase | Loading;
 const posted: Posted[] = [];
 const ORIGIN = 'http://localhost:4174';
 const scope = globalThis as unknown as {
@@ -96,7 +96,21 @@ const scope = globalThis as unknown as {
 let trapped: (error: unknown) => boolean;
 let packing: (core: WasmCore, load: () => Promise<typeof import('../wasm-export/af_export_wasm')>) => Pack;
 
+// The core's WebAssembly, as the worker downloads it: ten bytes in two pieces.
+const fetched = vi.hoisted(() => ({ count: 0 }));
+
 beforeAll(async () => {
+  vi.stubGlobal('fetch', async () => {
+    fetched.count += 1;
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new Uint8Array(4));
+        controller.enqueue(new Uint8Array(6));
+        controller.close();
+      },
+    });
+    return new Response(body, { headers: { 'content-type': 'application/wasm', 'content-length': '10' } });
+  });
   scope.self = { location: { origin: ORIGIN }, onmessage: null, onmessageerror: null, postMessage: (message) => void posted.push(message) };
   ({ trapped, packing } = await import('./wasm.worker'));
 });
@@ -114,6 +128,15 @@ async function send(id: number, method: string, args: unknown[] = []): Promise<A
 const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
 
 describe('the core in its worker', () => {
+  it('downloads the core when the page asks, telling the bytes as they arrive, and once only (#1110)', async () => {
+    expect(await send(900, 'load')).toMatchObject({ ok: true });
+    const told = posted.filter((message) => 'loading' in message).map((message) => (message as Loading).loading);
+    expect(told.at(-1)).toEqual({ loaded: 10, total: 10, done: true, failed: false });
+    expect(told.every((each) => each.total === 10 && !each.failed)).toBe(true);
+    expect(await send(901, 'load')).toMatchObject({ ok: true });
+    expect(fetched.count).toBe(1);
+  });
+
   it('answers no call before it is started, and none it does not have', async () => {
     expect(await send(1, 'history')).toMatchObject({ ok: false, thrown: { message: 'core-not-started' } });
     const fonts = { sansRegular: new Uint8Array(), sansSemiBold: new Uint8Array(), japaneseRegular: new Uint8Array(), japaneseSemiBold: new Uint8Array(), monoRegular: new Uint8Array() };

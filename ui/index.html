@@ -7,9 +7,61 @@
     <!-- The flat shield (assets/brand/shield-flat.svg), and its .ico for a browser without SVG icons: pnpm icons. -->
     <link rel="icon" href="/favicon.ico" sizes="any" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <!-- The startup splash's styles (#1110): a stylesheet, as the CSP allows no inline style. -->
+    <link rel="stylesheet" href="/src/design/splash.css" />
   </head>
   <body>
-    <div id="root"></div>
+    <!--
+      The startup splash (#1110), drawn before any script runs: the shield
+      (assets/brand/shield.svg), the name and the start's progress, in DATUM's
+      progress bar's markup. src/StartupSplash.tsx draws the same in its place
+      once the script is running (StartupSplash.test.tsx holds the two alike),
+      and shows the download's progress. Its words are public/splash.js's,
+      in the browser's language, until then; before they arrive the bar is
+      named by the product's name alone, which needs no translation.
+    -->
+    <div id="af-splash" class="af-splash" data-datum="" data-testid="startup-splash" data-phase="loading">
+      <div class="af-splash-block">
+        <div class="af-splash-lockup">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" class="af-splash-mark" focusable="false" aria-hidden="true">
+            <defs>
+              <clipPath id="af-splash-shield">
+                <path d="M50 3Q71 13.2 92 18.5C92 56 82 80 50 98.7C18 80 8 56 8 18.5Q29 13.2 50 3Z" />
+              </clipPath>
+              <linearGradient id="af-splash-left" x1="0" y1="0" x2="0.35" y2="1">
+                <stop offset="0" stop-color="#1E3DA6" />
+                <stop offset="1" stop-color="#2A62D6" />
+              </linearGradient>
+              <linearGradient id="af-splash-right" x1="0" y1="1" x2="1" y2="0">
+                <stop offset="0" stop-color="#2F86F2" />
+                <stop offset="1" stop-color="#66CCFF" />
+              </linearGradient>
+              <linearGradient id="af-splash-band" x1="0" y1="1" x2="1" y2="0">
+                <stop offset="0" stop-color="#1C3C9E" />
+                <stop offset="1" stop-color="#2D67DE" />
+              </linearGradient>
+            </defs>
+            <g clip-path="url(#af-splash-shield)">
+              <rect width="50" height="100" fill="url(#af-splash-left)" />
+              <path d="M50 57 0 87V100H50Z" fill="#2E6FE3" opacity=".5" />
+              <rect x="50" width="50" height="100" fill="url(#af-splash-right)" />
+              <path d="M100 32 30 100H100Z" fill="url(#af-splash-band)" />
+            </g>
+          </svg>
+          <h1 class="af-splash-name">Assurance Forge</h1>
+        </div>
+        <div class="datum-progress af-splash-progress" role="progressbar" aria-labelledby="af-splash-label" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-valuetext="0%">
+          <span class="datum-progress-label" id="af-splash-label"></span>
+          <span class="datum-progress-value"><span class="datum-progress-value-sizer" aria-hidden="true">100%</span><span>0%</span></span>
+          <span class="datum-progress-track"><span class="datum-progress-fill"></span></span>
+          <span class="datum-progress-detail" id="af-splash-detail" hidden></span>
+        </div>
+        <button type="button" class="datum-button af-splash-reload" id="af-splash-reload" data-testid="startup-reload" hidden></button>
+        <span class="af-visually-hidden" role="status" id="af-splash-said"></span>
+      </div>
+    </div>
+    <div id="root" inert aria-busy="true"></div>
+    <script src="/splash.js"></script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

@@ -12,7 +12,7 @@ import { createWebRecent } from './webRecent';
 import { createWebPatterns } from './webPatterns';
 import { StartError, type FontBytes } from './start';
 import type { Forwarded, WasmCalls, Written } from './wasmCalls';
-import { createLink, type Port } from './workerLink';
+import { createLink, type CoreDownload, type Port } from './workerLink';
 
 /** When the page last handed over a download, by `performance.now()`. */
 let lastDownload = Number.NEGATIVE_INFINITY;
@@ -198,27 +198,88 @@ const CANCELLED: OpenResult = { result: 'refused', code: OPEN_CANCELLED, templat
 /** The core's worker: a new one each time Cancel stops one. */
 const newWorker = (): Port => new Worker(new URL('./wasm.worker.ts', import.meta.url), { type: 'module', name: 'assurance-forge-core' });
 
+/** The first workers `loadingWorker` made, and those of them that failed before a link took them. */
+const firstWorkers = new WeakSet<Port>();
+const failedEarly = new WeakSet<Port>();
+
+/**
+ * The first worker, made as the page starts and asked at once to download
+ * the core (#1110), so the core downloads while the fonts do, before
+ * `createWasmCore` links it. `heard` hears the download until then. `make`
+ * stands in for the worker in the tests.
+ */
+export function loadingWorker(heard: (download: CoreDownload) => void, make: () => Port = newWorker): Port {
+  const port = make();
+  firstWorkers.add(port);
+  // A worker that failed before the link took it (its script not loaded, a
+  // deploy having swapped the files under the page) fails now, as a
+  // download that failed, and its start when it is asked for: the link,
+  // made after, would never hear it.
+  const fail = () => {
+    if (failedEarly.has(port)) return;
+    failedEarly.add(port);
+    heard({ loaded: 0, total: null, done: false, failed: true });
+  };
+  // Until the link takes the port over: the download, and how it fails, is heard.
+  port.onmessage = (event) => {
+    const told = event.data;
+    if ('loading' in told) heard(told.loading);
+    else if ('lost' in told || 'poisoned' in told) fail();
+  };
+  port.onerror = (event) => {
+    event.preventDefault();
+    fail();
+  };
+  port.onmessageerror = fail;
+  // Its own id, 0, which no call of the link's takes: the answer is no one's.
+  port.postMessage({ id: 0, method: 'load', args: [] });
+  return port;
+}
+
 /**
  * Starts the browser's core in its worker. In the tests, `port` stands in
- * for the worker: a port, or what makes one for each worker started.
+ * for the worker: a port, used for every worker started, or what makes one
+ * for each. A port from `loadingWorker` is the first worker only: a core
+ * started in place of one stopped is in a new one. `heard` hears the core's
+ * download (#1110).
  */
-export async function createWasmCore(fonts: FontBytes, language: string, port?: Port | (() => Port)): Promise<Core> {
+export async function createWasmCore(fonts: FontBytes, language: string, port?: Port | (() => Port), heard?: (download: CoreDownload) => void): Promise<Core> {
   // The browser tests' build slows a text's answer, every derived read (P6), or each phase of an open (P7), when the page asks.
   const slowed = (name: string) => (import.meta.env.MODE === 'e2e' ? Number(new URLSearchParams(location.search).get(name) ?? 0) || 0 : 0);
   const slowTexts = slowed('slowTexts');
   const slowChecks = slowed('slowChecks');
   const slowOpen = slowed('slowOpen');
-  const ports = typeof port === 'function' ? port : port ? () => port : newWorker;
+  // loadingWorker's port is the first worker, and any after are new ones; another port given is every worker.
+  let first = typeof port === 'object' && firstWorkers.has(port) ? port : null;
+  if (first && failedEarly.has(first)) {
+    first.terminate();
+    throw new StartError('core');
+  }
+  const given = typeof port === 'object' && first === null ? port : null;
+  const ports =
+    typeof port === 'function'
+      ? port
+      : given
+        ? () => given
+        : () => {
+            const made = first ?? newWorker();
+            first = null;
+            return made;
+          };
   // Each phase of an open heard, from whichever worker runs it (RS9).
   const hearing = new Set<(heard: OpenPhaseHeard) => void>();
   // The opens sent to the worker running now, counted as it counts them:
   // a phase is heard only of the last, not of one the page has since
   // given up for another (RS9).
   let opens = 0;
-  const link = createLink(ports(), (phase, open) => {
-    if (open !== opens) return;
-    for (const heard of hearing) heard({ phase: phase as OpenPhase, name: null });
-  });
+  const link = createLink(
+    ports(),
+    (phase, open) => {
+      if (open !== opens) return;
+      for (const heard of hearing) heard({ phase: phase as OpenPhase, name: null });
+    },
+    heard,
+  );
   // The fonts are copied to the worker: the page draws with the same bytes.
   const start = { method: 'start', args: [fonts, language, slowTexts, slowChecks, slowOpen] };
   try {

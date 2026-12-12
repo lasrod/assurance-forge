@@ -1,0 +1,142 @@
+/*
+ * The startup splash (#1110): index.html links this stylesheet, so the
+ * splash it draws before any script runs is styled from the first paint
+ * (the CSP allows no inline style), and src/StartupSplash.tsx, which takes
+ * its place, draws with the same classes.
+ *
+ * What the splash takes from DATUM is DATUM's own: its tokens, its base,
+ * the progress bar and the button, imported here, as datum-css's index
+ * imports them, so the splash is DATUM's before the application's
+ * stylesheet is there (the development server adds that from a script; the
+ * build puts both in one file). The layers' order first, as
+ * styles.css beside it gives it: whichever of the two is read first, the order
+ * is the same.
+ */
+@layer legacy, datum.tokens, datum.base, datum.components, app;
+@import "@assurance-forge/datum-tokens/datum.css" layer(datum.tokens);
+@import "@assurance-forge/datum-css/base.css";
+@import "@assurance-forge/datum-css/components/progress-bar.css";
+@import "@assurance-forge/datum-css/components/button.css";
+
+@layer app {
+  /* Over the whole window, on the frame: the page under it is inert until it
+     goes. The block starts where the welcome page's does, so lines added
+     below the bar grow downward and move nothing above them, and a block
+     taller than the window (a short window, zoomed) scrolls. */
+  .af-splash {
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    display: grid;
+    place-items: start center;
+    overflow: auto;
+    padding: clamp(var(--datum-space-24), 8vh, var(--datum-space-64)) var(--datum-space-16) var(--datum-space-24);
+    background: var(--datum-surface-frame);
+    opacity: 1;
+    transition: opacity var(--datum-motion-duration-layout) var(--datum-motion-ease-standard);
+    font-size: var(--datum-type-control-size);
+    line-height: var(--datum-type-control-line-height);
+  }
+
+  /* A page to read, as the welcome page is, not a dense panel: DATUM's own
+     sizes, which app.css sets tighter on every DATUM root ([data-datum], in
+     this layer too). The data-datum here outweighs that rule wherever the
+     two meet, so the sizes are the same before app.css and after it. */
+  .af-splash[data-datum] {
+    --datum-type-control-size: 0.875rem;
+    --datum-type-control-line-height: 1.25rem;
+    --datum-type-metadata-size: 0.75rem;
+    --datum-type-metadata-line-height: 1rem;
+    --datum-control-height: var(--datum-control-min-height-compact);
+    --datum-control-pad-inline: var(--datum-space-12);
+  }
+
+  /* Leaving: the page under it already takes the pointer and the keyboard. */
+  .af-splash[data-leaving] {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  /* One block of panel on the frame, as the welcome page's, which follows it. */
+  .af-splash-block {
+    display: grid;
+    gap: var(--datum-space-24);
+    inline-size: min(100%, 20rem);
+    padding: var(--datum-space-24);
+    background: var(--datum-surface-panel);
+    border-radius: var(--datum-radius-structural);
+  }
+
+  /* The shield locked up with the name, as on the welcome page: the square's
+     8 units beside the shield are taken back, so its ink starts on the block's edge. */
+  .af-splash-lockup {
+    display: flex;
+    align-items: center;
+    gap: var(--datum-space-12);
+  }
+
+  .af-splash-mark {
+    flex: none;
+    inline-size: 2.5rem;
+    block-size: 2.5rem;
+    margin-inline-start: calc(2.5rem * -0.08);
+  }
+
+  .af-splash-name {
+    margin: 0;
+    font-size: var(--datum-type-heading-size);
+    line-height: var(--datum-type-heading-line-height);
+    font-weight: var(--datum-font-weight-semibold);
+  }
+
+  /* Failed: the bar gives way to what failed, its first line the strongest
+     on the block after the name, its second in the error colour and words. */
+  .af-splash-failure {
+    display: grid;
+    gap: var(--datum-space-4);
+  }
+
+  .af-splash-failure > p {
+    margin: 0;
+  }
+
+  .af-splash-failure-title {
+    font-weight: var(--datum-font-weight-semibold);
+  }
+
+  .af-splash-failure-detail {
+    font-size: var(--datum-type-metadata-size);
+    line-height: var(--datum-type-metadata-line-height);
+    color: var(--datum-status-error);
+  }
+
+  /* Before its words arrive, the label keeps its line. */
+  .af-splash .datum-progress-label:empty::before {
+    content: "\00a0";
+  }
+
+  .af-splash-reload {
+    justify-self: start;
+  }
+
+  /* Its words for a screen reader, hidden as app.css hides them, before that is loaded. */
+  .af-splash .af-visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .af-splash-reload[hidden],
+  .af-splash .datum-progress-detail[hidden] {
+    display: none;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .af-splash {
+      transition: none;
+    }
+  }
+}

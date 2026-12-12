@@ -104,6 +104,20 @@ test('the welcome page with its mark, and the favicon, break no rule of the CSP 
   expect(seen).toEqual([]);
 });
 
+test('the startup splash, its stylesheet and its script, break no rule of the CSP (#1110)', async ({ page, context }) => {
+  const seen = violations(page);
+  // The splash as the first paint has it, before the application's script: its words are its script's.
+  await context.route('**/assets/*.js', (route) => route.abort());
+  await page.goto('/?lang=en');
+  await expect(page.getByTestId('startup-splash').getByRole('progressbar', { name: 'Loading', exact: true })).toBeVisible();
+  await context.unroute('**/assets/*.js');
+  // Then the application's, which takes its place and goes once the welcome page is ready.
+  await page.goto('/?lang=en');
+  await expect(page.getByTestId('welcome')).toBeVisible();
+  await expect(page.getByTestId('startup-splash')).toHaveCount(0);
+  expect(seen).toEqual([]);
+});
+
 test('a connection the CSP does not allow is reported, so the check above can fail', async ({ page }) => {
   const seen = violations(page);
   await page.goto(`/?sample=${SAMPLE}&lang=en`);
