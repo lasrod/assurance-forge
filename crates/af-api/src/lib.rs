@@ -6936,6 +6936,9 @@ fn reserve_named(open: &mut Open) {
     let named = open.review.counter_goals_named();
     let ids = || named.iter().map(String::as_str);
     open.session.reserve_ids(ids());
+    // Defensive: no path names a new counter goal while a proposal is open
+    // (recording is refused, a report closes it, a restore is refused), and
+    // the case set aside shares the session's reserved ids already.
     if let Some(proposed) = open.proposed.as_mut() {
         proposed.case.reserve_ids(ids());
     }
