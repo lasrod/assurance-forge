@@ -14,6 +14,7 @@ import {
   absoluteLinks,
   allowedLicences,
   changelogSection,
+  leftFragments,
   checksumsText,
   datumVersion,
   debianVersion,
@@ -433,4 +434,9 @@ test('manifests that disagree, or a system missing or not built, are refused', (
   assert.throws(() => mergeManifests([part('windows'), part('linux', { datum: { version: '0.4.0-rc.6', packages: [] } })], systems), /different DATUM/);
   assert.throws(() => mergeManifests([part('windows')], systems), /no manifest from linux/);
   assert.throws(() => mergeManifests([part('windows'), part('linux'), part('macos')], systems), /from macos, which is not built/);
+});
+
+test('a tag is refused while a changelog fragment is left in changes/', () => {
+  assert.deepEqual(leftFragments(['README.md']), []);
+  assert.deepEqual(leftFragments(['README.md', '1081.security.md', '775.added.md', '.gitkeep']), ['1081.security.md', '775.added.md']);
 });

@@ -43,11 +43,14 @@ application.
 
 - One purpose per pull request.
 - Say what changed for a user, and how you checked it.
-- A change a user would notice adds a line under `## [Unreleased]` in
-  [`CHANGELOG.md`](CHANGELOG.md), in its group (Added, Changed, Deprecated,
-  Removed, Fixed or Security), in words for a user rather than for a
-  developer. A fix of a vulnerability names its advisory. A change to what a
-  file holds, or to which files are read, says under Upgrading what it does
+- A change a user would notice adds a changelog fragment: a file of its
+  own in [`changes/`](changes/README.md), `<issue>.<group>.md`, its group
+  one of Added, Changed, Deprecated, Removed, Fixed or Security, its text
+  the entry in words for a user rather than for a developer. Never edit
+  `## [Unreleased]` in [`CHANGELOG.md`](CHANGELOG.md): two pull requests
+  then never change the same lines, and a release folds the fragments in.
+  A fix of a vulnerability names its advisory. A change to what a file
+  holds, or to which files are read, says in an `upgrading` fragment what it does
   to existing files.
 - Do not edit files under `external/` or `examples/`; they are submodules.
 
@@ -64,8 +67,10 @@ The maintainer releases; a release is built by the **Release** workflow
 [Security for 1.0](docs/roadmap/security-1-0.md)), never on a machine.
 
 1. A release pull request sets the version in `Cargo.toml` and
-   `crates/af-desktop/tauri.conf.json` (`0.4.0-alpha.1`: no `v`), dates its
-   section in `CHANGELOG.md` (`## [0.4.0-alpha.1] - YYYY-MM-DD`), and makes
+   `crates/af-desktop/tauri.conf.json` (`0.4.0-alpha.1`: no `v`), writes its
+   section in `CHANGELOG.md` from the fragments
+   (`cargo xtask changelog release 0.4.0-alpha.1 YYYY-MM-DD`, which removes
+   them), and makes
    the capabilities and the website's files again. Run the Release
    workflow on its branch by hand (Actions, Release, Run workflow): the
    same build and checks as a tag's, with no release.

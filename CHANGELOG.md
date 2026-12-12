@@ -9,8 +9,10 @@ step of the release checkpoint (SR15 of
 [Security for 1.0](docs/roadmap/security-1-0.md)). A
 section names each vulnerability the release fixes, with its advisory, and
 says under **Upgrading** what the release does to the files of the one
-before. A pull request that changes what a user sees adds a line under
-Unreleased ([CONTRIBUTING.md](CONTRIBUTING.md#pull-requests)).
+before. A pull request that changes what a user sees adds a fragment in
+[`changes/`](changes/README.md), and a release folds them into its section
+([CONTRIBUTING.md](CONTRIBUTING.md#pull-requests)), so Unreleased stays
+empty here; `cargo xtask changelog` shows what the next release says.
 
 Releases up to 0.3.0-alpha.3 are of the legacy C++ application, now on the
 [`cpp` branch](https://github.com/lasrod/assurance-forge/tree/cpp). Their
