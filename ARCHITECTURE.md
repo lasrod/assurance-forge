@@ -1159,8 +1159,8 @@ write permission.
 
 **The web application's hosting** (#562, SD16 and SD20 of
 [Security for 1.0](docs/roadmap/security-1-0.md), decided by the user on 5
-and 8 December 2026, built on 12 December 2026; not live until the
-maintainer sets up Cloudflare and GitHub, [docs/security/web-hosting.md](docs/security/web-hosting.md)).
+and 8 December 2026, built on 12 December 2026; `daily.` live since 12 December 2026, `app.`
+from the next published release, [docs/security/web-hosting.md](docs/security/web-hosting.md)).
 The **Web application** workflow (`.github/workflows/web.yml`) builds the
 interface from this repository and Cloudflare serves it as static assets
 from a Worker with no script (`deploy/web/`): each night's build of `main`,

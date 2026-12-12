@@ -139,10 +139,16 @@ done; the workflow's dry runs need none of it.
      permission groups, **Account** › **Workers Scripts** › **Edit**, for
      this account only;
    - nothing on a zone, DNS, the account's settings or members;
-   - an expiry (a year), and a reminder to make the next before it.
+   - no expiry: decided by the maintainer on 12 December 2026, so that the
+     deploys never stop on a forgotten renewal. An expiry is ASVS 5.0's
+     V13.3.4, a Level 3 requirement; Level 2, this project's target, asks
+     only that the lifetime be written down (V11.1.1), which this is. A
+     token is made again, and the old one revoked in Cloudflare, when it may
+     have leaked: shown in a log, or held by someone who no longer has
+     admin rights to the repository or the Cloudflare account.
 
-   The daily token cannot deploy the released site, and neither can change
-   DNS or the account.
+   Scoped to the one Worker, the daily token cannot deploy the released
+   site; neither token can change DNS or the account.
 5. **The account id**, from the account's overview page, for the secrets
    below.
 
