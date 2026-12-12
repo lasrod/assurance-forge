@@ -1227,7 +1227,7 @@ tests = [
   "ui/e2e/agents.spec.ts::what an agent saves is said in the status bar",
   "ui/e2e/agents.spec.ts::what an agent saves while a dialog is open is heard",
 ]
-docs = ["docs/roadmap/agent-save.md"]
+docs = ["ARCHITECTURE.md#saving-what-an-agents-work-changed"]
 
 [[capability]]
 id = "AF-AI-118"
@@ -1250,7 +1250,7 @@ tests = [
   "ui/e2e/save-on-accept.spec.ts::the browser offers no Save when I accept a proposal in the Agents dialog",
   "ui/e2e/save-on-accept.spec.ts::a setting kept as on saves nothing on accept in the browser",
 ]
-docs = ["docs/roadmap/agent-save.md"]
+docs = ["ARCHITECTURE.md#saving-what-an-agents-work-changed"]
 
 [[capability]]
 id = "AF-AI-110"

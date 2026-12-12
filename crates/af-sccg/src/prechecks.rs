@@ -460,15 +460,19 @@ const PORTIONS: [&str; 62] = [
 /// `~` or a drive. So `crates/sacm/tests/serde.rs` and `data/runs.csv`;
 /// not `reports/vr-04.pdf`, `docs/threat-model.md`, `bundle.zip` or
 /// `x/y.git`, which a fragment makes precise or which are wholes, not
-/// `serde.rs`, inside nothing named, and not a folder.
+/// `serde.rs`, inside nothing named, and not a folder. A space is allowed
+/// only inside a folder's name of a path that starts as one (issue #1073,
+/// `one_spaced_path`), so `C:\My Cases\tests\core.rs` is one file and
+/// `./reports/vr-04.pdf, tests/core.rs` is not.
 fn names_portion(location: &str) -> bool {
     let location = unpunctuated(location.trim());
     let (path, _) = split_address(location, location.contains("://"));
+    let whole = path;
     let path = match path.split_once("://") {
         Some((_, after)) => host_and_rest(after).1,
         None => path,
     };
-    if path.contains(char::is_whitespace) {
+    if path.contains(char::is_whitespace) && !one_spaced_path(whole, path) {
         return false;
     }
     let Some((folders, name)) = path.rsplit_once(['/', '\\']) else {
@@ -481,6 +485,36 @@ fn names_portion(location: &str) -> bool {
         !stem.is_empty() && PORTIONS.contains(&extension.to_ascii_lowercase().as_str())
     });
     folder && file
+}
+
+/// Whether a path with a space in it (`path`, of the address `whole`, its
+/// query and fragment taken off) is still one path (issue #1073): `whole`
+/// starts as a file's path (a drive, a root or `./`; not a URL, which holds
+/// no space, so what follows one is prose or another address), nothing in
+/// it lists (`,` or `;`), the file's name at its end has no space, and each
+/// space is inside a folder's name, between two words of it: none at a
+/// name's start or end (`reports/ tests`), and no word that is a file's
+/// name, a drive, another address or the start of one (`vr-04.pdf and
+/// tests`, `cases /srv`, `cases ./srv`, `cases ~/srv`). So
+/// `C:\My Cases\tests\core.rs`.
+fn one_spaced_path(whole: &str, path: &str) -> bool {
+    if !starts_as_address(whole) || whole.contains("://") || path.contains([',', ';']) {
+        return false;
+    }
+    let Some((folders, name)) = path.rsplit_once(['/', '\\']) else {
+        return false;
+    };
+    !name.contains(char::is_whitespace)
+        && folders.split(['/', '\\']).all(|folder| {
+            !folder.contains(char::is_whitespace)
+                || (folder.trim() == folder
+                    && folder.split_whitespace().all(|word| {
+                        !matches!(word, "." | ".." | "~")
+                            && !word.ends_with(':')
+                            && !word.contains("://")
+                            && !file_name(word)
+                    }))
+        })
 }
 
 /// Whether a location (lower case) holds one of `terms` (V17, issue #925).
@@ -568,12 +602,19 @@ fn is_address(part: &str) -> bool {
         || path.matches('/').count() >= 2
         || path.ends_with('/')
         || parameter
-        || last.rsplit_once('.').is_some_and(|(stem, extension)| {
-            !stem.is_empty()
-                && (2..=5).contains(&extension.len())
-                && extension.chars().all(|c| c.is_ascii_alphanumeric())
-                && extension.chars().any(|c| c.is_ascii_alphabetic())
-        })
+        || file_name(last)
+}
+
+/// Whether a part with no separator in it is a file's name: a stem and an
+/// extension of two to five letters or digits, one a letter (`page.rs`;
+/// not `Rev.3`).
+fn file_name(part: &str) -> bool {
+    part.rsplit_once('.').is_some_and(|(stem, extension)| {
+        !stem.is_empty()
+            && (2..=5).contains(&extension.len())
+            && extension.chars().all(|c| c.is_ascii_alphanumeric())
+            && extension.chars().any(|c| c.is_ascii_alphabetic())
+    })
 }
 
 /// Which whole parts of a path or URL are read for a marker.

@@ -761,7 +761,7 @@ export function draw(
     // drawn in full; while a split is, only the nodes it may be cut at.
     if (move) context.globalAlpha = node.id === move.source || move.allowed.has(node.id) ? 1 : FAINT;
     else if (cuts) context.globalAlpha = cuts.candidates.has(node.id) ? 1 : FAINT;
-    drawNode(context, node, palette, families, scale, marks);
+    drawNode(context, node, palette, families, scale, marks, { scale, offsetY, dpr: size.dpr });
     drawn.nodes += 1;
   }
   context.globalAlpha = 1;
@@ -1272,7 +1272,7 @@ function shapePath(context: CanvasRenderingContext2D, node: DiagramNode) {
  * identifier, drawn as a link, since a click on it opens the module. One
  * read through to a linked file opens nothing, so is not underlined.
  */
-function drawAway(context: CanvasRenderingContext2D, node: DiagramNode, palette: Palette, families: Families, scale: number, far: boolean) {
+function drawAway(context: CanvasRenderingContext2D, node: DiagramNode, palette: Palette, families: Families, pixels: Pixels, far: boolean) {
   const away = node.away;
   if (!away) return;
   const { x, width } = node.shape.rect;
@@ -1299,7 +1299,7 @@ function drawAway(context: CanvasRenderingContext2D, node: DiagramNode, palette:
     context.fillStyle = palette.secondary;
     context.font = `${line.weight} ${line.size}px ${families.identifier}`;
     context.fillText(line.text, line.x, line.baseline);
-    if (away.file === null) context.fillRect(line.x, line.baseline + 2 / scale, line.width, 1 / scale);
+    if (away.file === null) underlineAt(context, line.x, line.baseline, line.width, 1, pixels);
   }
 }
 
@@ -1310,6 +1310,7 @@ function drawNode(
   families: Families,
   scale: number,
   marks: Marks,
+  pixels: Pixels,
 ) {
   // Selected and hovered are told apart by fill and outline, never by the
   // outline's colour alone (DATUM's list treatment).
@@ -1418,7 +1419,7 @@ function drawNode(
     }
   }
 
-  drawAway(context, node, palette, families, scale, far);
+  drawAway(context, node, palette, families, pixels, far);
   // GSN's defeated cross (Table 1:6-1; DF3, DF7), over the shape and its
   // text, in the outline's colour; far out too, as the shape is drawn.
   const crossed = () => {
@@ -1434,8 +1435,8 @@ function drawNode(
     crossed();
     return;
   }
-  drawTerms(context, node, palette, scale, marks);
-  drawLinks(context, node, palette, scale, marks);
+  drawTerms(context, node, palette, marks, pixels);
+  drawLinks(context, node, palette, marks, pixels);
   for (const line of node.text) {
     const metadata = line.role === 'identifier' || line.role === 'package';
     context.fillStyle = metadata ? palette.secondary : palette.text;
@@ -1444,10 +1445,44 @@ function drawNode(
     // The other package's name opens it, as a module reference's module
     // identifier opens its module: drawn as a link is.
     if (line.role === 'package' || (line.role === 'identifier' && node.opensModule)) {
-      context.fillRect(line.x, line.baseline + 2 / scale, line.width, 1 / scale);
+      underlineAt(context, line.x, line.baseline, line.width, 1, pixels);
     }
   }
   crossed();
+}
+
+/** What places a line on the device's pixels: the view's scale and vertical offset (CSS px), and the device pixel ratio. */
+export interface Pixels {
+  scale: number;
+  offsetY: number;
+  dpr: number;
+}
+
+/** How far below the baseline an underline's top is, in CSS px at 100%. */
+const UNDERLINE_GAP = 2;
+
+/**
+ * An underline's top and thickness in diagram units, snapped to whole
+ * device pixels (#1082; DATUM's Diagram canvas asks for straight lines on
+ * whole device pixels): its top `gap` below `baseline`, in CSS px at 100%
+ * and scaling with the text as the contract asks, rounded to a device row;
+ * and `thickness` times the rows a 1px line takes (one CSS px rounded to
+ * whole rows, at least one), so the 2px line under the pointer stays twice
+ * the 1px line at rest at a fractional ratio (1.5: 2 rows and 4, not 3).
+ * Unsnapped, a 1px line at a fractional row spreads over two and reads
+ * grey.
+ */
+export function underline(baseline: number, gap: number, thickness: number, pixels: Pixels): { y: number; height: number } {
+  const { scale, offsetY, dpr } = pixels;
+  const top = Math.round(((baseline + gap) * scale + offsetY) * dpr);
+  const rows = thickness * Math.max(1, Math.round(dpr));
+  return { y: (top / dpr - offsetY) / scale, height: rows / dpr / scale };
+}
+
+/** Fills an underline under a stretch of text, `thickness` CSS px, snapped (`underline`). */
+function underlineAt(context: CanvasRenderingContext2D, x: number, baseline: number, width: number, thickness: number, pixels: Pixels) {
+  const { y, height } = underline(baseline, UNDERLINE_GAP, thickness, pixels);
+  context.fillRect(x, y, width, height);
 }
 
 /**
@@ -1457,14 +1492,14 @@ function drawNode(
  * terms side by side read as two. The use under the pointer is 2px in the
  * text's colour, on every line it is on.
  */
-function drawTerms(context: CanvasRenderingContext2D, node: DiagramNode, palette: Palette, scale: number, marks: Marks) {
+function drawTerms(context: CanvasRenderingContext2D, node: DiagramNode, palette: Palette, marks: Marks, pixels: Pixels) {
   if (!marks.terms || node.terms.length === 0) return;
   const hovered = marks.terms.hovered?.node === node.id ? marks.terms.hovered.occurrence : null;
   for (const mark of node.terms) {
     const heavy = mark.occurrence === hovered;
     context.fillStyle = heavy ? palette.text : palette.secondary;
     const inset = Math.min(1, mark.width / 4);
-    context.fillRect(mark.x + inset, mark.baseline + 2 / scale, mark.width - 2 * inset, (heavy ? 2 : 1) / scale);
+    underlineAt(context, mark.x + inset, mark.baseline, mark.width - 2 * inset, heavy ? 2 : 1, pixels);
   }
 }
 
@@ -1475,14 +1510,14 @@ function drawTerms(context: CanvasRenderingContext2D, node: DiagramNode, palette
  * address is on; the one under the pointer 2px, all its lines at once. Far
  * out, where text is too small to read, none.
  */
-function drawLinks(context: CanvasRenderingContext2D, node: DiagramNode, palette: Palette, scale: number, marks: Marks) {
+function drawLinks(context: CanvasRenderingContext2D, node: DiagramNode, palette: Palette, marks: Marks, pixels: Pixels) {
   const key = drawnKey(node);
   const links = marks.links?.open.get(key);
-  if (!links || links.length === 0 || links[0].mark.size * scale < SMALLEST_TEXT_PX) return;
+  if (!links || links.length === 0 || links[0].mark.size * pixels.scale < SMALLEST_TEXT_PX) return;
   const hovered = marks.links?.hovered?.node === key ? marks.links.hovered.occurrence : null;
   context.fillStyle = palette.text;
   for (const { mark } of links) {
-    context.fillRect(mark.x, mark.baseline + 2 / scale, mark.width, (mark.occurrence === hovered ? 2 : 1) / scale);
+    underlineAt(context, mark.x, mark.baseline, mark.width, mark.occurrence === hovered ? 2 : 1, pixels);
   }
 }
 

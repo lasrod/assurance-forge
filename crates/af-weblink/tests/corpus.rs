@@ -68,6 +68,51 @@ fn an_address_opens_only_as_the_parser_writes_it() {
     assert_eq!(af_weblink::href(&long), None);
 }
 
+#[cfg(feature = "check")]
+#[test]
+fn an_engine_that_escapes_what_no_address_allows_writes_the_same_address() {
+    // #1086: a webview may percent-encode a character RFC 3986 allows
+    // nowhere where the url crate keeps it. Each corpus address with all of
+    // them escaped is the same address, and the parser keeps it as written,
+    // so the desktop opens what the page shows.
+    let escaped = |href: &str| {
+        href.replace('{', "%7B")
+            .replace('}', "%7D")
+            .replace('|', "%7C")
+            .replace('^', "%5E")
+            .replace('`', "%60")
+            .replace('"', "%22")
+            .replace('<', "%3C")
+            .replace('>', "%3E")
+    };
+    for case in corpus().cases {
+        for href in &case.hrefs {
+            let page = escaped(href);
+            assert!(af_weblink::same_address(href, &page), "{href}");
+            assert_eq!(
+                af_weblink::href(&page).as_deref(),
+                Some(page.as_str()),
+                "{href}"
+            );
+        }
+    }
+    assert!(af_weblink::same_address(
+        "https://ex.org/a%7Bb%7D|c%5Ed",
+        "https://ex.org/a%7Bb%7D%7Cc%5Ed"
+    ));
+    // An escape of a character RFC 3986 reserves, or of a letter, is
+    // another address.
+    for (a, b) in [
+        ("https://ex.org/a/b", "https://ex.org/a%2Fb"),
+        ("https://ex.org/a'b", "https://ex.org/a%27b"),
+        ("https://ex.org/a?b=c", "https://ex.org/a?b%3Dc"),
+        ("https://ex.org/a", "https://ex.org/%61"),
+        ("https://ex.org/a|b", "https://ex.org/a%7cb"),
+    ] {
+        assert!(!af_weblink::same_address(a, b), "{a} {b}");
+    }
+}
+
 #[test]
 fn every_character_the_page_refuses_ends_an_address() {
     for c in [

@@ -5,8 +5,9 @@
 //! The page asks with the address its rule found and DATUM's `externalHref`
 //! read. The shell trusts none of it: it opens an address only when the
 //! WHATWG parser reads it as an `http` or `https` address written exactly
-//! as the parser writes it (so the address the page showed is the one that
-//! opens), and when the open case holds it, in a location or in a drawn
+//! as the parser writes it, up to the escape of a character RFC 3986 allows
+//! nowhere, which the webview's parser may make where the url crate does
+//! not (#1086; so the address the page showed is the one that opens), and when the open case holds it, in a location or in a drawn
 //! name or statement. A script in the page cannot use the shell to open an
 //! address of its choosing, and nothing but a web address reaches the
 //! system's opener: no path, no file, no other scheme (`search-ms:`,
@@ -28,13 +29,22 @@ pub const OPENED_VARIABLE: &str = "ASSURANCE_FORGE_OPENED_ADDRESSES";
 /// `address` if the shell may open it: an `http` or `https` address, as
 /// the parser writes it, that the case open in `core` holds. Otherwise the
 /// code of the refusal.
+///
+/// The page's parser is the webview's (Chromium's in WebView2, WebKit's on
+/// macOS and Linux), which may percent-encode a character RFC 3986 allows
+/// nowhere where the url crate keeps it (`|` in a path, #1086): such an
+/// escape is the same address ([`af_weblink::same_address`]). What opens is
+/// the parser's writing of the page's address: the address the page showed.
 pub fn checked(core: &Core, address: &str) -> Result<String, &'static str> {
     let href = af_weblink::href(address).ok_or(REFUSED)?;
-    if href != address {
+    if !af_weblink::same_address(&href, address) {
         return Err(REFUSED);
     }
     let held = core.addresses();
-    if !af_weblink::addresses(held.iter().map(String::as_str)).contains(&href) {
+    if !af_weblink::addresses(held.iter().map(String::as_str))
+        .iter()
+        .any(|held| af_weblink::same_address(held, &href))
+    {
         return Err(NOT_HELD);
     }
     Ok(href)

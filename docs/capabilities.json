@@ -1353,7 +1353,7 @@
         "ui/e2e/agents.spec.ts::what an agent saves while a dialog is open is heard"
       ],
       "docs": [
-        "docs/roadmap/agent-save.md"
+        "ARCHITECTURE.md#saving-what-an-agents-work-changed"
       ]
     },
     {
@@ -1378,7 +1378,7 @@
         "ui/e2e/save-on-accept.spec.ts::a setting kept as on saves nothing on accept in the browser"
       ],
       "docs": [
-        "docs/roadmap/agent-save.md"
+        "ARCHITECTURE.md#saving-what-an-agents-work-changed"
       ]
     },
     {

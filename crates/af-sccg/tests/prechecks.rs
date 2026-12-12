@@ -334,7 +334,33 @@ fn an_address_with_a_space_in_its_path_is_no_one_file_for_ev4() {
     all_fire(&[
         "./reports/vr-04.pdf, tests/core.rs",
         "https://example.org/reports/vr-04.pdf and tests/core.rs",
+        "C:\\cases\\vr-04.pdf; C:\\cases\\tests\\core.rs",
+        "C:\\cases\\report.pdf see tests\\core.rs",
+        "./reports/ tests/core.rs",
+        "/home/me/cases /srv/tests/core.rs",
+        "/home/me/cases ./srv/tests/core.rs",
+        "/home/me/cases ../srv/tests/core.rs",
+        "/home/me/cases ~/srv/tests/core.rs",
+        "./a/x\n./b/core.rs",
+        // A URL holds no space: what follows one is prose or another path.
+        "https://example.org/reports and tests/core.rs",
+        "My Cases\\tests\\core.rs",
+        "C:\\My Cases\\tests\\core.rs and the fuzz targets",
     ]);
+}
+
+#[test]
+fn a_path_with_a_space_in_a_folder_name_is_one_file_for_ev4() {
+    // V17, issue #1073: a path that starts as one (a drive, a root or
+    // `./`) and has a space only inside a folder's name still names one
+    // source, test or data file. Each is silent.
+    let precise = [
+        "C:\\My Cases\\tests\\core.rs",
+        "/home/me/My Cases/tests/core.rs",
+        "./Braking Runs/2026-11/runs.csv",
+        "(C:\\My Cases\\tests\\core.rs).",
+    ];
+    assert_eq!(ev4_on(&precise), Vec::<String>::new());
 }
 
 #[test]

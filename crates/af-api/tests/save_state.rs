@@ -1,5 +1,5 @@
 //! What an agent is told of saving (#1045, option 4 of
-//! `docs/roadmap/agent-save.md`): whether the case and the review on disk
+//! the agent save plan, SG4, in `ARCHITECTURE.md`): whether the case and the review on disk
 //! are what the application holds, and when each was last saved, by the
 //! shell's clock. The core keeps the flags and the times; `status` gives
 //! them once the client may read, and `review_changes` always.
