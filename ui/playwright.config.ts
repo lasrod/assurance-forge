@@ -5,6 +5,11 @@ import { releaseExitedBrowserPipes } from './e2e/browserPipes';
 // (docs/testing/nightly.md): its own port, so a preview left on 4174 by
 // another checkout cannot stop it, and fewer workers, so the machine stays usable.
 const port = Number(process.env.AF_E2E_PORT) || 4174;
+// The server with the web application's headers (e2e/csp.spec.ts), 13 above:
+// from 4174, 4184 (another checkout's scratch port) or the nightly run's 4194,
+// it is 4187, 4197 or 4207, none of them a port another run takes (the
+// capture server's 4175, the nightly run's 4195 and 4196).
+const headersPort = port + 13;
 
 // A WebKit process left by the browser on Windows can hold its pipes open
 // after the browser exits, and the worker then never exits (#916). Windows
@@ -37,9 +42,24 @@ export default defineConfig({
     { name: 'firefox', use: { ...devices['Desktop Firefox'] } },
     { name: 'webkit', use: { ...devices['Desktop Safari'] } },
   ],
-  webServer: {
-    command: `pnpm exec vite preview --outDir dist-e2e --port ${port} --strictPort`,
-    port,
-    reuseExistingServer: false,
-  },
+  webServer: [
+    {
+      command: `pnpm exec vite preview --outDir dist-e2e --port ${port} --strictPort`,
+      port,
+      reuseExistingServer: false,
+    },
+    // The same build with the web application's headers (deploy/web/_headers,
+    // #562), as the hosting sends them: e2e/csp.spec.ts runs on it.
+    {
+      command: `pnpm exec vite preview --outDir dist-e2e --port ${headersPort} --strictPort`,
+      port: headersPort,
+      reuseExistingServer: false,
+      env: { ...withoutUndefined(process.env), AF_PREVIEW_HEADERS: '1' },
+    },
+  ],
 });
+
+/** The environment with its unset names left out, as a server's `env` takes it. */
+function withoutUndefined(env: NodeJS.ProcessEnv): Record<string, string> {
+  return Object.fromEntries(Object.entries(env).filter((entry): entry is [string, string] => entry[1] !== undefined));
+}

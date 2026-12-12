@@ -54,7 +54,7 @@ Counted from the rows below.
 |---|---|---|---|---|---|
 | [V1 Encoding and Sanitization](#v1-encoding-and-sanitization) | 27 | 14 | 1 | 0 | 12 |
 | [V2 Validation and Business Logic](#v2-validation-and-business-logic) | 11 | 9 | 1 | 0 | 1 |
-| [V3 Web Frontend Security](#v3-web-frontend-security) | 19 | 3 | 2 | 5 | 9 |
+| [V3 Web Frontend Security](#v3-web-frontend-security) | 19 | 3 | 7 | 0 | 9 |
 | [V4 API and Web Service](#v4-api-and-web-service) | 10 | 2 | 0 | 2 | 6 |
 | [V5 File Handling](#v5-file-handling) | 9 | 2 | 2 | 0 | 5 |
 | [V6 Authentication](#v6-authentication) | 35 | 0 | 0 | 0 | 35 |
@@ -69,16 +69,16 @@ Counted from the rows below.
 | [V15 Secure Coding and Architecture](#v15-secure-coding-and-architecture) | 13 | 8 | 2 | 0 | 3 |
 | [V16 Security Logging and Error Handling](#v16-security-logging-and-error-handling) | 16 | 8 | 7 | 0 | 1 |
 | [V17 WebRTC](#v17-webrtc) | 7 | 0 | 0 | 0 | 7 |
-| **All** | **253** | **64** | **26** | **15** | **148** |
+| **All** | **253** | **64** | **31** | **10** | **148** |
 
 ## Where the gaps go
 
 | Goes to | Rows |
 |---|---|
 | SR6, the desktop's configuration and the web build's headers (SD15, SD16) | V3.4.1, V3.4.3, V3.4.4, V3.4.5, V3.4.6, V12.2.1, V13.2.4, V13.4.2, V15.2.3 |
-| #906, the hosting's build and deploy (SR6, #562) | V3.5.4, V13.3.1, V13.4.1 |
+| #562, the hosting live (its build, deploy and #906's checks built; the maintainer's setup, [web hosting](web-hosting.md)) | V3.4.1, V3.4.3, V3.4.4, V3.4.5, V3.4.6, V3.5.4, V13.2.4, V13.3.1, V13.4.1 |
 | SR15, the release checkpoint (SD6, SD9) | V15.2.1 |
-| #920, gaps no step closed | V1.4.2, V2.4.1, V3.4.1, V3.4.3, V4.1.1, V4.4.1, V5.1.1, V11.1.1, V11.2.2, V11.2.3, V11.5.1, V12.1.1, V12.1.2, V12.2.1, V12.2.2, V12.3.1, V12.3.3, V13.4.3, V13.4.4, V14.1.2, V16.3.1 (the once-a-minute line), V16.3.4 |
+| #920, gaps no step closed | V1.4.2, V2.4.1, V3.4.3, V4.1.1, V4.4.1, V5.1.1, V11.1.1, V11.2.2, V11.2.3, V11.5.1, V12.1.1, V12.1.2, V12.2.1, V12.2.2, V12.3.1, V12.3.3, V13.4.3, V13.4.4, V14.1.2, V16.3.1 (the once-a-minute line), V16.3.4 |
 | Kept as they are by a decision | V8.2.2 (SD10 for filing; reading out of scope under SECURITY.md); V16.2.1, V16.2.4, V16.3.1, V16.3.2, V16.3.3 (SD13; for the web link's pairing, its plan, SD20) |
 | Proposed to be kept as they are ([below](#decisions-proposed-by-this-page)) | V5.2.2 (AS2), V13.3.1 (AS3), V14.3.3 (AS4; SR13 documents it), V16.4.2 (AS5) |
 | Waiting on the user's decision of WL3 | V3.5.1, V15.2.3 in part |
@@ -145,16 +145,16 @@ protocol, not over HTTP. Neither sets a cookie.
 | V3.3.2 | 2 | Cookies' `SameSite` set by purpose | not applicable | No cookies |
 | V3.3.3 | 2 | Cookies `__Host-` prefixed | not applicable | No cookies |
 | V3.3.4 | 2 | Cookies `HttpOnly` where scripts need not read them | not applicable | No cookies |
-| V3.4.1 | 1 | HSTS on every response, a year, subdomains | not yet | The web build is not deployed; SD16 sends HSTS (SR6, [GP8][tm-gaps]). SD16 does not name the year's `max-age` or `includeSubDomains`: #920 |
+| V3.4.1 | 1 | HSTS on every response, a year, subdomains | partly | The web build's header file sends `Strict-Transport-Security: max-age=63072000; includeSubDomains` on every response (`deploy/web/_headers`, held by `crates/xtask/tests/web_hosting.rs` and the page under it by `ui/e2e/csp.spec.ts` ([web hosting](web-hosting.md)); SR6). Missing: the hosting is not live (#562), and the deployment's own check is SR15's |
 | V3.4.2 | 1 | CORS `Access-Control-Allow-Origin` fixed or allowlisted | not applicable | Nothing the project serves sets `Access-Control-Allow-Origin`. The web link's WebSocket checks `Origin` itself (V4.4.2) |
-| V3.4.3 | 2 | CSP with `object-src 'none'`, `base-uri 'none'` and an allowlist | partly | The desktop's CSP is an allowlist (`default-src 'self'`, no remote source, no `'unsafe-eval'`), held by the **Desktop configuration** job, but for `style-src 'unsafe-inline'`, for React's and DATUM's element styles ([PG1][tm-b2]). Missing: `base-uri 'none'` on the desktop (SD15, SR6); `object-src 'none'` on both, which neither SD15 nor SD16 names, and `base-uri 'none'` on the web build, which SD16 does not name (#920); the web build has no CSP (SD16, SR6) |
-| V3.4.4 | 2 | `X-Content-Type-Options: nosniff` | not yet | The web build's headers: SD16, SR6 |
-| V3.4.5 | 2 | A referrer policy | not yet | The web build's headers: SD16, SR6 |
-| V3.4.6 | 2 | CSP `frame-ancestors` on every response | not yet | The desktop's (SD15) and the web build's (SD16): SR6, [GP7, GP8][tm-gaps] |
+| V3.4.3 | 2 | CSP with `object-src 'none'`, `base-uri 'none'` and an allowlist | partly | The desktop's CSP is an allowlist (`default-src 'self'`, no remote source, no `'unsafe-eval'`), held by the **Desktop configuration** job, but for `style-src 'unsafe-inline'`, for React's and DATUM's element styles ([PG1][tm-b2]). The web build's CSP is `default-src 'none'` (so `object-src` is none), `base-uri 'none'`, and nothing off the origin but the web link (`deploy/web/_headers`, held by `crates/xtask/tests/web_hosting.rs` and the page under it by `ui/e2e/csp.spec.ts` ([web hosting](web-hosting.md))). Missing: `base-uri 'none'` on the desktop (SD15, SR6), and `object-src 'none'` there, which SD15 does not name (#920); the web build's hosting is not live (#562) |
+| V3.4.4 | 2 | `X-Content-Type-Options: nosniff` | partly | On every response of the web build (`deploy/web/_headers`, held by `crates/xtask/tests/web_hosting.rs` and the page under it by `ui/e2e/csp.spec.ts` ([web hosting](web-hosting.md))). Missing: the hosting is not live (#562) |
+| V3.4.5 | 2 | A referrer policy | partly | `Referrer-Policy: no-referrer` on every response of the web build (`deploy/web/_headers`, held by `crates/xtask/tests/web_hosting.rs` and the page under it by `ui/e2e/csp.spec.ts` ([web hosting](web-hosting.md))). Missing: the hosting is not live (#562) |
+| V3.4.6 | 2 | CSP `frame-ancestors` on every response | partly | The web build's: `frame-ancestors 'none'` (`deploy/web/_headers`, held by `crates/xtask/tests/web_hosting.rs` and the page under it by `ui/e2e/csp.spec.ts` ([web hosting](web-hosting.md))). Missing: the desktop's (SD15, SR6, [GP7][tm-gaps]); the hosting is not live (#562) |
 | V3.5.1 | 1 | Cross-origin requests not relying on preflight are checked | partly | The one entry another origin can reach, the web link, checks `Origin` and `Host`, then the pairing code (WL3, WL5): `only_an_allowed_origin_to_the_loopback_host_at_the_root_is_let_in`, `a_wrong_code_is_refused_and_after_five_wrong_proofs_dropped`. Missing: the shipped af-mcp also allows the development server's origins, so any page served on that local port passes the `Origin` check and needs only the code ([WB1][tm-b6]); WL3, proposed, waits on the user |
 | V3.5.2 | 1 | Functionality relying on preflight cannot be called without it | not applicable | Nothing relies on CORS preflight |
 | V3.5.3 | 1 | Sensitive functions not on safe HTTP methods | not applicable | No HTTP request performs a sensitive function. The web link's one HTTP request is the WebSocket opening `GET` RFC 6455 requires, which grants nothing until the pairing code is proved (WL5) |
-| V3.5.4 | 2 | Separate applications on separate hostnames | not yet | Decided: `app.` and `daily.` on hosts of their own (SD20, #562); not built. #906 checks that each origin serves only its build |
+| V3.5.4 | 2 | Separate applications on separate hostnames | partly | `app.` and `daily.` on hosts of their own (SD20, #562): two Workers, each deployed only from the **Web application** workflow with a token for it alone, held by `crates/xtask/tests/web_hosting.rs` (#906); each deploy checks that its host serves the commit deployed ([web hosting](web-hosting.md)). Missing: the hosting is not live |
 | V3.5.5 | 2 | `postMessage` from untrusted origins or of bad syntax discarded | met | The core's worker takes a message only from its own origin and only when it is a call: `ui/src/core/wasmWorker.test.ts` ('takes no message from another origin, and none that is not a call') |
 | V3.7.1 | 2 | Only supported client-side technology | met | React, TypeScript and WebAssembly in current browsers and the system WebView; no plugin technology. The browser tests run in Chromium, Firefox and WebKit (**Interface** job; Chromium on a pull request, all three on `main`) |
 | V3.7.2 | 2 | Automatic redirects only to an allowlist | not applicable | The application redirects nowhere. A link from an export's evidence location is the reader's click, and only to `https:`, `http:` or `mailto:` ([EX2][tm-b9]); a web address in the application opens only on the user's click, only `https:` or `http:`, and on the desktop only one the open case holds ([NB5][tm-b3]) or one of the product's own on a fixed list; the desktop's webview refuses any navigation away from the application's page and any new window ([NB6][tm-b3], #1081) |
@@ -378,11 +378,11 @@ No code of the project's makes a network connection beyond the computer
 | V13.2.1 | 2 | Components authenticated by short-term or per-service credentials | met | af-link by a token made for each instance (DL1, DL2): `a_wrong_token_or_another_instance_is_not_let_in`; the web link by a code made for each `pair` (WL5): `a_wrong_code_is_refused_and_after_five_wrong_proofs_dropped`; af-mcp on stdio is its agent's child |
 | V13.2.2 | 2 | Components run with least privilege | met | The page has `core:default` alone ([PG2][tm-b2]; **Desktop configuration** job); af-mcp reaches only the allowed folders (MF3, `a_path_out_of_the_allowed_folders_is_refused`); the pipe is its owner's and SYSTEM's alone ([LK1][tm-b5]) |
 | V13.2.3 | 2 | No default credentials | met | No credential is shipped: the token is made per instance (DL1) and the code per `pair` (WL5); `a_wrong_token_or_another_instance_is_not_let_in` |
-| V13.2.4 | 2 | An allowlist of external resources | partly | The desktop's `connect-src` allows its own origin and IPC alone (**Desktop configuration** job); af-mcp opens only the allowed folders (MF3). Missing: the web build has no CSP to hold its `connect-src` (SD16, SR6) |
+| V13.2.4 | 2 | An allowlist of external resources | partly | The desktop's `connect-src` allows its own origin and IPC alone (**Desktop configuration** job); af-mcp opens only the allowed folders (MF3). The web build's CSP allows its own origin and the web link's loopback address alone (`deploy/web/_headers`, `crates/xtask/tests/web_hosting.rs`, `deploy/web/site.test.mjs`). Missing: the hosting is not live (#562) |
 | V13.2.5 | 2 | The server's sources and destinations allowlisted | met | af-mcp loads files only from the allowed folders (MF3; [MC1][tm-b4]) and sends nothing but its answers; its web link listens only once `pair` is called, binding 127.0.0.1 (WL4; `nothing_listens_before_pair_and_a_code_that_is_not_one_is_refused`). af-desktop's af-link server reads nothing but its connections' lines and the files the user opens |
-| V13.3.1 | 2 | Secrets in a secrets manager; none in source or artifacts | partly | No secret in the repository or its history (**gitleaks**). af-link's token is made at run time and kept in a record only its owner can read ([LK10][tm-b5]), not in an operating system's secret store, proposed as enough for a secret that lives while Agents (MCP) is on (AS3). Missing: the host's deploy token, to be held in a GitHub Environment by the deploy job alone (#906) |
+| V13.3.1 | 2 | Secrets in a secrets manager; none in source or artifacts | partly | No secret in the repository or its history (**gitleaks**). af-link's token is made at run time and kept in a record only its owner can read ([LK10][tm-b5]), not in an operating system's secret store, proposed as enough for a secret that lives while Agents (MCP) is on (AS3). The host's deploy tokens are GitHub Environment secrets, one to an environment, each able to edit one Worker, seen only by that environment's deploy job (held by `crates/xtask/tests/web_hosting.rs`, #906). Missing: the maintainer has not set them yet ([web hosting](web-hosting.md)) |
 | V13.3.2 | 2 | Access to secrets least privilege | met | The instance record its owner's and SYSTEM's alone on Windows, a folder of mode 700 elsewhere: `the_pipe_and_the_record_are_the_users_alone`, `the_folder_the_record_and_the_socket_are_the_users_alone`; the pairing code in its tab's `sessionStorage`. The host's token, when it exists, is #906's |
-| V13.4.1 | 1 | No source control metadata deployed | partly | The desktop package embeds `ui/dist` alone (`frontendDist`, held by the **Desktop configuration** job). Missing: the hosting is not built; #906 checks each origin serves only its build |
+| V13.4.1 | 1 | No source control metadata deployed | partly | The desktop package embeds `ui/dist` alone (`frontendDist`, held by the **Desktop configuration** job). The web build's site is `ui/dist`, its header file and nothing else (`deploy/web/site.mjs stage`, tested by `deploy/web/site.test.mjs`); its Worker serves `public/` alone. Missing: the hosting is not live (#562) |
 | V13.4.2 | 2 | Debug modes off in production | partly | The interface's test-only switches act only in the `e2e` build, `?sample=` in development too, and the bundler leaves their code out of any other (TM3, proposed): `pnpm --dir ui build` fails when `ui/dist` names one (`ui/scripts/check-dist.mjs`, run in the **Interface** job; #902). The shells' three variables kept for the tests, `ASSURANCE_FORGE_INSTANCES` (af-link, where the instance record is kept), `ASSURANCE_FORGE_PAIRING_LIFETIME` and `ASSURANCE_FORGE_WEB_SILENCE` (af-mcp), are read only through `af_link::test_variable`, which a shipped build (release, without the `test-variables` feature the local desktop scripts use) compiles to nothing read (TM3, #920): `the_release_build_reads_no_test_variable`, `test_variable_reads_only_in_a_build_for_the_tests`. Missing: a release built without `custom-protocol` loads the development URL, and devtools being off is not checked (SD15, SR6, [GP7][tm-gaps]) |
 | V13.4.3 | 2 | No directory listings | not yet | The host's, not built: #920. The desktop and af-mcp serve no directory |
 | V13.4.4 | 2 | HTTP `TRACE` not supported | not yet | The host's, not built: #920. af-mcp's web link takes only a WebSocket opening (`tungstenite`), with no test of other methods |
@@ -477,7 +477,7 @@ user to confirm or change; a row resting on one names it.
 [tm-b5]: threat-model.md#b5-af-mcp-and-the-desktop-over-af-link
 [tm-b6]: threat-model.md#b6-af-mcp-and-the-page-over-the-web-link
 [tm-b7]: threat-model.md#b7-browser-storage
-[tm-b8]: threat-model.md#b8-the-hosting-and-its-deploy-planned
+[tm-b8]: threat-model.md#b8-the-hosting-and-its-deploy
 [tm-b9]: threat-model.md#b9-exports-and-copies-the-user-gives-away
 [tm-b10]: threat-model.md#b10-dependencies-datum-and-the-catalogue
 [tm-data]: threat-model.md#data-v1411-v1412

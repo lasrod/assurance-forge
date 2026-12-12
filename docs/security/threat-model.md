@@ -70,7 +70,7 @@ on the maintainer's machine and ships nothing; the documentation site.
 | `af-link` | The link between af-mcp and the desktop: a named pipe or Unix socket, an instance record with a token | Inside `af-desktop` (server) and `af-mcp` (client) | The record's folder and the pipe or socket |
 | `af-files` | A file written whole or not at all (`write_whole`, which the desktop's save uses, following a link as S4 says); for af-mcp, a file written and read at a path checked just before, never through a link (`replace_whole`, `read_here`) | Inside `af-desktop` and `af-mcp` | The file system |
 | The desktop packages, the plugin and the bundle | NSIS, `.app`/`.dmg`, `.deb`/AppImage from the Tauri bundler; a Claude Code plugin and a Claude Desktop bundle carrying af-mcp (DI1 to DI15) | Installed by the user, for the user alone | Not published yet; unsigned |
-| The web application's hosting | `app.assurance-forge.com` (releases) and `daily.assurance-forge.com` (`main`), static, built and deployed from this repository (SD20; decided by the user on 8 December 2026, #562) | A static host | **Not built yet** |
+| The web application's hosting | `app.assurance-forge.com` (releases) and `daily.assurance-forge.com` (`main`), static, built and deployed from this repository (SD20; decided by the user on 8 December 2026, #562): a Cloudflare Worker with no script, only the built interface and its headers (`deploy/web/`, [web hosting](web-hosting.md)) | A static host | Built (the **Web application** workflow); **not live** until the maintainer sets up Cloudflare and GitHub's environments |
 
 ## The data flows and the trust boundaries
 
@@ -111,7 +111,7 @@ flowchart LR
 | B5 | **af-mcp and the desktop over af-link** | One JSON line per call and per reply; the token in the first | Only a process of the same user that holds the token (DL1, DL2) |
 | B6 | **af-mcp and the page over the web link** | The pairing proofs, then af-mcp's calls and the page's replies over a loopback WebSocket | Only a page of an allowed origin (WL3) that proves the pairing code (WL5) |
 | B7 | **Browser storage** on the two hosting origins | Copies of case files, recovery copies, pattern copies, settings, the pairing code | The page's origin alone (the browser's same-origin policy) |
-| B8 | **The hosting and its deploy** | The built interface, from CI to the host, then to the user's browser over HTTPS | Planned: CI's build job holds no secret; a deploy job in GitHub Environments holds the host's token |
+| B8 | **The hosting and its deploy** | The built interface, from CI to the host, then to the user's browser over HTTPS | CI's build job holds no secret; a deploy job in a GitHub Environment holds the host's token and deploys only the attested site (built, not yet live) |
 | B9 | **Exports and copies the user gives away** | A case's text in SVG, an interactive page, a website kit, Markdown, a review report | The reader of an export is someone else, on their own browser or site |
 | B10 | **Dependencies, DATUM and the catalogue** | Crates from crates.io, packages from npm (DATUM's `@assurance-forge/datum-*` among them), GitHub Actions, the SCCG submodule | Each is checked and pinned; none is trusted beyond what the checks show |
 | B11 | **The build and release path** | Source to CI to packages, the plugin, the bundle and the web build | The repository's ruleset and CI; release builds in CI from the tag with attestations (SD18) are not built yet (SR12) |
@@ -248,7 +248,7 @@ until the user removes it (R7).
 
 | | STRIDE | Threat | Mitigation | Held by |
 |---|---|---|---|---|
-| PG1 | E, I, T | A case's text, or a dependency, gets script to run in the page, with its commands and its storage | No HTML from data: the diagram on a canvas, React's escaping, no `dangerouslySetInnerHTML`, `innerHTML`, `eval` or `new Function` in `ui/src`; on the desktop a CSP of `default-src 'self'`, no `unsafe-eval`, no remote source, but `style-src 'unsafe-inline'` for React's and DATUM's element styles (SD15; owasp.md V1, V3) | The **Desktop configuration** job (`.github/scripts/check_tauri_config.py`, with its own tests); **CodeQL** (`security-extended`) on TypeScript. `pnpm --dir ui check` refuses an HTML or eval sink added to `ui/src` (`ui/eslint.config.js`, closed GP15). **The web build has no CSP yet: GP8**. Residual: inline styles are allowed, so text that reached a style context could restyle the page; no script runs from it |
+| PG1 | E, I, T | A case's text, or a dependency, gets script to run in the page, with its commands and its storage | No HTML from data: the diagram on a canvas, React's escaping, no `dangerouslySetInnerHTML`, `innerHTML`, `eval` or `new Function` in `ui/src`; on the desktop a CSP of `default-src 'self'`, no `unsafe-eval`, no remote source, but `style-src 'unsafe-inline'` for React's and DATUM's element styles (SD15; owasp.md V1, V3) | The **Desktop configuration** job (`.github/scripts/check_tauri_config.py`, with its own tests); **CodeQL** (`security-extended`) on TypeScript. `pnpm --dir ui check` refuses an HTML or eval sink added to `ui/src` (`ui/eslint.config.js`, closed GP15). The web build's CSP (`deploy/web/_headers`, HO3; closed GP8): no inline or `eval`'d script, one inline style element by its hash. Residual: on the desktop inline styles are allowed, so text that reached a style context could restyle the page; no script runs from it |
 | PG2 | E | The page reaches more of the shell than the interface needs | Capabilities `core:default` alone, for the main window, no remote URL, no global Tauri object, no asset protocol (SD15) | The **Desktop configuration** job |
 | PG3 | D | A command that panics or runs long freezes the window, or a core that trapped answers wrongly | The page's commands on a thread of their own, in order; a panic refused and the thread goes on (RS4, P4); in the browser, a core that trapped refuses every call after with `core-poisoned` (P4) | `an_unknown_command_and_a_panic_are_refused_and_the_thread_goes_on`, `a_long_call_holds_neither_the_thread_it_came_on_nor_close_heard`, `commands_are_answered_in_the_order_they_arrived`; `ui/src/core/wasmWorker.test.ts` ('tells the page at once when a call traps, and refuses every call after as poisoned') |
 | PG4 | E, T | A release build loads the development URL, or opens devtools; the CSP lacks `form-action`, `base-uri`, `frame-ancestors` | A release without `custom-protocol` fails to compile; devtools off checked once; the three directives added (SD15) | **Not built: GP7** (SR6) |
@@ -332,11 +332,11 @@ on the user. No security event is kept in the browser (SD13).
 
 | | STRIDE | Threat | Mitigation | Held by |
 |---|---|---|---|---|
-| BS1 | I | Another site's page reads the copies the browser keeps | The page keeps them in its own origin's storage, no cookies, no server (R4, TP9); the daily and released builds on origins of their own (SD20, #562) | The browser's same-origin policy. **The hosting is not built; nothing checks that the two origins serve only this build: GP19** (SR6) |
-| BS2 | I, T | A script on the origin (PG1) reads the case copies or the pairing code, or adds a client to "always allowed" | PG1's mitigations; the web build's CSP (SD16) | PG1's lint (closed GP15). **GP8** (SR6) |
+| BS1 | I | Another site's page reads the copies the browser keeps | The page keeps them in its own origin's storage, no cookies, no server (R4, TP9); the daily and released builds on origins of their own (SD20, #562) | The browser's same-origin policy. The two origins are two Workers, each deployed only from the **Web application** workflow with a token for it alone (HO1); that they serve only this build is checked at each deploy (`site.mjs live`, the commit's `version.json`), not between deploys |
+| BS2 | I, T | A script on the origin (PG1) reads the case copies or the pairing code, or adds a client to "always allowed" | PG1's mitigations; the web build's CSP (SD16): no inline or `eval`'d script, nothing off the origin | PG1's lint (closed GP15); the CSP's file and the page under it (HO3) |
 | BS3 | I | A shared browser profile keeps case copies after the user is done | Recent files the latest 10 (`webRecent.ts`); patterns until removed (TP9); recovery copies until saved or closed (R3) | `ui/src/core/webRecent.test.ts`, `ui/src/core/webRecovery.test.ts`. Residual: a recovery copy set aside is never deleted (R7); removing what the application keeps is SR13's guide |
 
-### B8. The hosting and its deploy (planned)
+### B8. The hosting and its deploy
 
 Decided by the user on 8 December 2026 (#562): the web application is built
 and deployed **from this repository**. One job builds `ui/dist` with a
@@ -347,13 +347,20 @@ from a release tag, with the maintainer's approval of each deploy (a
 required reviewer). Code from a fork's pull request never gets the token,
 and `pull_request_target` is not used. The host's token is the narrowest it
 allows: it deploys, and cannot change DNS or the account. The site is static:
-no server code, cookies or analytics. Nothing of this is built yet.
+no server code, cookies or analytics. Built on 12 December 2026 (the **Web
+application** workflow, `.github/workflows/web.yml`, and `deploy/web/`;
+[web hosting](web-hosting.md)): each environment's token can edit only its
+own Worker, and the deploy verifies the site's attestation against the
+workflow, the ref and the commit before it deploys it. The daily deploy of
+`main` runs unattended, when `main` changed and its checks passed; each
+release's is approved by the maintainer. Not live until the maintainer sets
+up Cloudflare and GitHub's environments.
 
 | | STRIDE | Threat | Mitigation | Held by |
 |---|---|---|---|---|
-| HO1 | T, E | A pull request, or a workflow step, reaches the host's token and deploys its own page | The 8 December decision above (SD20, SD18) | **Not built. Scorecard's Token-Permissions and Dangerous-Workflow checks read the workflows on `main`, and report only: GP19** (SR6) |
-| HO2 | T | A build nobody approved reaches the released site | `production` from a tag, with the maintainer's approval (SD20) | **GP19** (SR6) |
-| HO3 | I, T | The deployment sends no CSP, HSTS or framing headers | SD16's headers, one file the hosting is made from, checked in CI, by the nightly ZAP baseline, and against the deployment before 1.0 and after each release | **Not built: GP8** (SR6, SR15) |
+| HO1 | T, E | A pull request, or a workflow step, reaches the host's token and deploys its own page | The 8 December decision above (SD20, SD18): the token only in the two deploy jobs, each in its environment, which check out nothing and deploy only the attested site; no `pull_request_target` | `crates/xtask/tests/web_hosting.rs` (`the_hosting_holds_the_decisions_of_5_and_8_december`, each rule shown to fire); the environments' branch and tag rules are GitHub's, set by the maintainer ([web hosting](web-hosting.md)), and read by no test |
+| HO2 | T | A build nobody approved reaches the released site | `production` from a published release's tag on `main`, never one older than the latest published release (`site.mjs release`) and only once its commit's CI and Security runs passed, with the maintainer's approval (SD20); the deploy verifies the attestation against the tag and its commit | `web_hosting.rs` (the production deploy's environment and condition); the required reviewer and the tag rule are the environment's, set by the maintainer |
+| HO3 | I, T | The deployment sends no CSP, HSTS or framing headers | SD16's headers, one file the hosting is made from (`deploy/web/_headers`), checked in CI, by the nightly ZAP baseline, and against the deployment before 1.0 and after each release | `web_hosting.rs` and `deploy/web/site.test.mjs` (the file); `ui/e2e/csp.spec.ts` (the page under it, no violation); `site.mjs live`, each deploy's last step (the deployment sends every header of the file). The deployment's ZAP scan: SR15 |
 
 ### B9. Exports and copies the user gives away
 
@@ -397,12 +404,12 @@ user's (RA1, RA11).
 
 | # | #712's threat | Here | Rows | Residual risk | Owner |
 |---|---|---|---|---|---|
-| 1 | Unauthorized access to sensitive engineering data | A case read by an agent the user did not allow, another account or site, or a script in the page | MC1, MC2, LK1, LK2, LK4, LK10, WB1 to WB6, BS1, BS2, PG1 | A process of the same user, which with the token and a granted client's name reads the open case unasked (SD10, LK3; out of scope); the web build's CSP and the hosting not built (GP8, GP19) | The maintainer |
+| 1 | Unauthorized access to sensitive engineering data | A case read by an agent the user did not allow, another account or site, or a script in the page | MC1, MC2, LK1, LK2, LK4, LK10, WB1 to WB6, BS1, BS2, PG1 | A process of the same user, which with the token and a granted client's name reads the open case unasked (SD10, LK3; out of scope); the hosting not yet live, and its environments' rules GitHub settings no test reads (B8) | The maintainer |
 | 2 | Unintended transmission of proprietary information to AI providers | The application calls no provider and holds no key (RA1); a case reaches a model only through an agent the user granted (DL6) or a folder the user allowed (MF3); the user's pattern library only through an agent the user granted it to, apart from the case (TP15, #900) | MC1, LK4, WB6 | What the user's agent sends to its model once granted (RA11) | The user |
 | 3 | Prompt injection through documents, evidence or MCP responses | A case's or report's text written to mislead the user's agent | MC5, FL6, EX1, EX5 | Assurance Forge cannot stop a case's text from misleading the agent, nor what the agent does with its other tools (DL6) | The user, for their agent; the maintainer, for MF10 |
 | 4 | Malicious or compromised MCP clients and tools | A client that lies about its name, sends wrong arguments, or tries to apply its own proposal | MC4, MC6, MC7, LK3, LK5, LK11, WB2, WB6 | A forged client name gets that client's grants: it reads while the case is open and files under the name (SD10, LK3) | The maintainer |
 | 5 | Unauthorized modification of assurance arguments | The case changed by an agent, a script, a stale save or a crash | MC3, MC4, LK5, PG1, FL3, FL4, FL5 | A person accepts a harmful proposal: a judgement, shown before it is made | The user |
-| 6 | Credential theft and secret exposure | The only secrets are af-link's token and the pairing code; no provider key exists (RA1); the host's token is planned (B8) | LK2, LK3, LK10, WB2, WB4, BS2, HO1, RL1 | The token readable by the user's own processes (SD10); GP19 | The maintainer |
+| 6 | Credential theft and secret exposure | The only secrets are af-link's token and the pairing code; no provider key exists (RA1); the host's token, one to an environment and each for one Worker (B8) | LK2, LK3, LK10, WB2, WB4, BS2, HO1, RL1 | The token readable by the user's own processes (SD10); the host's tokens kept as GitHub environment secrets, which the maintainer sets and rotates | The maintainer |
 | 7 | Vulnerabilities in third-party dependencies | Crates, npm packages, Actions, the WebView | DE1 to DE4, NB1, NB3, NB4 | #690 on Linux (SD9); fuzzing reaches only the dependencies the five targets read through (NB3) | The maintainer |
 | 8 | Malicious SACM/XML files or other imported data | A case, a report, a recovery copy or a pattern written to attack the reader | FL1, FL2, FL6, PG1, EX1, EX5, MC7, NB3 | A pattern file is not fuzzed apart (it is a case file, read as `xmi_open` reads one); fuzzing finds what its time and seeds reach, not every input | The maintainer |
 | 9 | Loss, corruption or incorrect interpretation of assurance data | A save, a read, a crash or a proposal that changes what the argument says | FL3, FL4, FL5, MC3, MC8, LK7, WB7 | A recovery copy that cannot be read is kept, not restored (R7) | The maintainer |
@@ -423,7 +430,7 @@ step it joins.
 | GP5 | The Windows instance record inherits its folder's ACL | LK10 | Closed by SR5: `the_pipe_and_the_record_are_the_users_alone` |
 | GP6 | No security event log the user can audit | LK9 | Closed by SR5 (SD13): the tests in LK9 |
 | GP7 | The desktop's CSP lacks `form-action`, `base-uri`, `frame-ancestors`; a release without `custom-protocol` builds; devtools not checked | PG4 | SR6, SD15 (planned) |
-| GP8 | The web build has no CSP or security headers | PG1, BS2, HO3 | SR6, SD16 (planned) |
+| GP8 | The web build has no CSP or security headers | PG1, BS2, HO3 | Closed by #562 (SR6, SD16): `deploy/web/_headers`, held as HO3 says; the deployment's own scan at SR15 |
 | GP9 | The readers of untrusted input are not fuzzed; dependencies' `unsafe` code not run under a sanitizer | NB3 | Closed by SR9 (SD12): the five targets in NB3 |
 | GP10 | No release artifacts, checksums, attestations or per-artifact SBOM | RL3 | Closed by SR12 (SD18): the **Release** workflow, run on the tag 0.4.0-alpha.1 (#1041) |
 | GP11 | No test that no sequence of af-mcp's tools on a file changes the case's bytes | MC3 | Closed by SR11: `no_sequence_of_af_mcps_tools_on_a_file_changes_the_case` |
@@ -434,7 +441,7 @@ step it joins.
 | GP16 | No test that af-mcp's standard error carries no case text | MC10 | Closed by SR11 (#903): the log checks in MC10 |
 | GP17 | Nothing reads back the Windows pipe's access list, or that a remote client is rejected | LK1 | Closed by SR5 (#904): the tests in LK1 |
 | GP18 | af-link's 16 MiB line, and the web link's 16 MiB message, 4 handshakes at once and 45 s silence, are held by no test; the 5 s greeting and 60 s reply waits and the code's 10 minutes are tested only as mechanisms, with shorter values | LK8, WB8 | Closed by SR5 (#905): the tests in LK8 and WB8 |
-| GP19 | The hosting's build and deploy (8 December decision) has no check: the build job without secrets, the deploy job's environments and approval, no `pull_request_target`, the two origins | BS1, HO1, HO2 | Filed: #906 (SR6, #562) |
+| GP19 | The hosting's build and deploy (8 December decision) has no check: the build job without secrets, the deploy job's environments and approval, no `pull_request_target`, the two origins | BS1, HO1, HO2 | Closed by #906: `crates/xtask/tests/web_hosting.rs`. The environments' rules and reviewer are GitHub settings no test reads |
 | GP20 | Nothing checks that no Tauri command of the desktop's takes a path from the page (TM2) but the pattern library's tests | FL7 | Closed by SR11 (#908): `no_command_takes_a_path_from_the_page` |
 
 ## Decisions proposed by this page

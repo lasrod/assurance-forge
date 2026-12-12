@@ -1136,7 +1136,7 @@
       </taggedValue>
       <description xmi:id="description_63">
         <content>
-          <value lang="en" content="The hosting is decided (SD20, 8 December 2026) and not built; until it is, the browser's same-origin policy is all that holds this." />
+          <value lang="en" content="The hosting is built (SD20, #562: two Workers on daily. and app., deployed only from the Web application workflow, held by crates/xtask/tests/web_hosting.rs) and not yet live; until it is, and the deployment is checked (SR15), the browser's same-origin policy is all that holds this." />
         </content>
       </description>
     </argumentElement>

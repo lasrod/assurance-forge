@@ -106,6 +106,16 @@ the Claude Desktop bundle and the Claude Code plugin in its resources
 pnpm --dir ui build && pnpm --dir ui package   # --bundles <list> for other formats
 ```
 
+The web application is deployed from CI only, by the **Web application**
+workflow, to `daily.` (main, nightly) and `app.` (a published release, once
+approved), as `docs/security/web-hosting.md` says; never deploy by hand. Its
+response headers are `deploy/web/_headers`, and what holds the decisions:
+
+```bash
+node --test deploy/web/site.test.mjs      # the header file, the staged site
+cargo test -p xtask --test web_hosting    # the workflow keeps its secrets in the deploy jobs' environments
+```
+
 af-mcp is the MCP server an agent launches; it opens case files only in the
 folders allowed it:
 

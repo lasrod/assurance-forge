@@ -352,6 +352,19 @@ tests = [
 ]
 docs = ["docs/roadmap/rust-rebuild-phase-0.md", "ARCHITECTURE.md#distribution"]
 
+[[capability]]
+id = "AF-PLAT-110"
+title = "The web application, hosted"
+description = "The web application is built and deployed from this repository as static files with a strict content security policy: each night's build of main at daily.assurance-forge.com, each published release at app.assurance-forge.com, and each build names its version, its date and its commit. The sites are not live until the maintainer sets up Cloudflare and GitHub's environments."
+status = "in-progress"
+milestone = 1
+tests = [
+  "ui/e2e/csp.spec.ts::opening a case, exporting and dialling the web link break no rule of the CSP",
+  "ui/src/build.test.ts::says a daily build is one, with its version, date and commit",
+  "crates/xtask/tests/web_hosting.rs::the_hosting_holds_the_decisions_of_5_and_8_december",
+]
+docs = ["docs/security/web-hosting.md", "ARCHITECTURE.md#distribution"]
+
 # Milestone 2: edit
 
 [[capability]]

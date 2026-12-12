@@ -1,0 +1,24 @@
+# The web application's response headers (SD16 of
+# docs/roadmap/security-1-0.md, #562): the one file the hosting is made
+# from. `node deploy/web/site.mjs stage` copies it into the site, where
+# Cloudflare's static assets read it (it is not served); `vite preview`
+# sends the same headers when AF_PREVIEW_HEADERS=1, for the browser tests
+# and the nightly ZAP baseline. Why each value is what it is:
+# docs/security/web-hosting.md. Checked by crates/xtask/tests/web_hosting.rs
+# and deploy/web/site.test.mjs; a line is at most 2,000 characters.
+
+/*
+  Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self' ws://127.0.0.1:47613; style-src 'self' 'sha256-38RhXrc7EdReTKsOm23ZPOCUgniTUUcjky8QOOrQx6o='; img-src 'self' data:; font-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+  X-Content-Type-Options: nosniff
+  Strict-Transport-Security: max-age=63072000; includeSubDomains
+  Referrer-Policy: no-referrer
+  Permissions-Policy: accelerometer=(), camera=(), display-capture=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), midi=(), payment=(), usb=()
+  Cross-Origin-Opener-Policy: same-origin
+  Cross-Origin-Resource-Policy: same-origin
+  Cache-Control: no-cache
+
+# Vite's output: each file named by a hash of its content, so a name is
+# never served with other bytes and the browser keeps it for good.
+/assets/*
+  ! Cache-Control
+  Cache-Control: public, max-age=31536000, immutable

@@ -9,6 +9,7 @@
 
 import { Fragment, useLayoutEffect, useRef, useState, type DragEvent, type ReactNode } from 'react';
 import type { RecentFile } from './core/Core';
+import { buildLine } from './build';
 import { Button, FilePlus, FileText, FolderOpen, HelpTip, ListBox } from './design';
 import type { Language, MessageKey } from './i18n/messages';
 import { newCaseKeyShortcuts, newCaseShortcut as newCaseKey, openKeyShortcuts, openShortcut } from './shortcuts';
@@ -144,6 +145,10 @@ export function Welcome({ t, language, ready, onOpen, onNewCase, onNewPattern, n
               Assurance Forge
             </h1>
             <p className="af-welcome-tagline">{t('tagline')}</p>
+            {/* Which build this is (#562): the version, the commit's date, the commit. */}
+            <p className="datum-meta af-welcome-build" data-testid="welcome-build">
+              {buildLine(t)}
+            </p>
           </div>
         </header>
         <div className="af-welcome-columns">
