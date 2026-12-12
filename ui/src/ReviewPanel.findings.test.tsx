@@ -114,7 +114,19 @@ function panel(more: Partial<Parameters<typeof ReviewPanel>[0]> = {}, shownRevie
 }
 
 const options = () => [...host.querySelectorAll<HTMLElement>('[role="option"]')];
-const label = (option: HTMLElement) => option.querySelector('.datum-list-item-label')?.textContent ?? '';
+/** What a row's label shows: not the words only a screen reader hears. */
+const label = (option: HTMLElement) => {
+  const copy = option.querySelector('.datum-list-item-label')?.cloneNode(true) as HTMLElement | undefined;
+  copy?.querySelectorAll('.af-visually-hidden').forEach((hidden) => hidden.remove());
+  return copy?.textContent ?? '';
+};
+/** What names a row: its label's words, those only heard too (`aria-labelledby`). */
+const named = (option: HTMLElement) =>
+  (option.getAttribute('aria-labelledby') ?? '')
+    .split(' ')
+    .map((id) => document.getElementById(id)?.textContent ?? '')
+    .join(' ')
+    .trim();
 const description = (option: HTMLElement) => document.getElementById(option.getAttribute('aria-describedby') ?? '')?.textContent ?? null;
 const findingRow = (id: string) => options().find((option) => description(option)?.startsWith(`${id} `))!;
 
@@ -143,6 +155,22 @@ describe('a finding’s row (#1031)', () => {
     expect(description(findingRow('F3'))).toBe('F3 · CL.1 · amended · element changed since · said no longer to apply');
     // In another order, it is.
     expect(findingMarks(findings[0]!, t, true)).toBe('F1 · G2 · EV.4, CL.3 · undermining · new');
+  });
+});
+
+describe('a finding’s row’s name (#1104)', () => {
+  it('leads with the finding’s id, as people refer to it, while the row shows its summary alone', () => {
+    show();
+    expect(named(findingRow('F1'))).toBe('F1: The claim is vague, e.g. it names no hazard.');
+    expect(label(findingRow('F1'))).toBe('The claim is vague, e.g. it names no hazard.');
+    expect(named(findingRow('F2'))).toBe('F2: No evidence for G1');
+    // A proposal's row shows its id already: nothing more is said.
+    const proposal = options().find((option) => label(option).startsWith('P1 '))!;
+    expect(proposal.querySelector('.af-visually-hidden')).toBeNull();
+  });
+
+  it('in Japanese too', () => {
+    expect(translate('ja', 'reviewRowId', { id: 'F2' })).toBe('F2：');
   });
 });
 

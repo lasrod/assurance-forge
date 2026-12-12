@@ -11,7 +11,7 @@
 // A node of a pattern's copy in the case reads as the pattern has it, read
 // only (TP14): nothing there edits, files, proposes or asks for a review.
 
-import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type FocusEvent, type KeyboardEvent, type RefObject } from 'react';
+import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type FocusEvent, type KeyboardEvent, type RefObject } from 'react';
 import type { ArtifactField, Declaration, DiagramEdge, EdgeKind, ElementDetails, ElementInstance, EvidenceRow, GlossaryTerm, Guidelines, NodeKind, Problem, RelationshipDetails, RelationshipEnd, ReviewFinding, ReviewMark, ReviewProposal, TextField } from './core/Core';
 import { passStanding, standingText } from './PacketDialog';
 import { citesText } from './EvidencePanel';
@@ -721,6 +721,70 @@ export function ElementFinding({ finding, t, onOpen }: { finding: ReviewFinding;
 }
 
 /**
+ * One of the pre-checks' candidates about the selected node (SG5, SG6), as
+ * a finding above it reads (#1103): its words, then its marks under them,
+ * the guideline a link to the Guidelines tab, and File as finding set apart
+ * on that line, a control, not run on after the sentence. Its words are
+ * whole: here is the only place they are read beside the node, and the
+ * finding filed starts from them. `onFile` is null where it cannot be
+ * filed (its guideline is not the node's profile's); `unavailable` says why
+ * it cannot be now, as File finding… beside it does (a proposal previewed).
+ */
+export function ElementCandidate({
+  candidate,
+  language,
+  t,
+  onOpen,
+  onFile,
+  unavailable,
+}: {
+  candidate: Problem;
+  language: Language;
+  t: T;
+  onOpen: (guideline: string) => void;
+  onFile: (() => void) | null;
+  unavailable?: string;
+}) {
+  const words = wordProblem(candidate, language);
+  const summary = useId();
+  const guideline = candidate.requirement;
+  return (
+    <li className="af-element-finding">
+      <span className="af-element-finding-summary" id={summary} data-testid="element-candidate-summary">
+        {words}
+      </span>
+      {(guideline || onFile) && (
+        <span className="af-element-candidate-line">
+          {guideline && (
+            <span className="af-element-finding-marks datum-meta" data-testid="element-candidate-marks">
+              <span className="af-element-finding-mark">
+                <ReferenceLink mono onClick={() => onOpen(guideline)}>
+                  {guideline}
+                </ReferenceLink>
+              </span>
+            </span>
+          )}
+          {/* Described by its candidate: each says the same words. */}
+          {onFile && (
+            <Button
+              data-testid="element-candidate-file"
+              aria-describedby={summary}
+              unavailable={unavailable !== undefined}
+              reason={unavailable}
+              onClick={() => {
+                if (unavailable === undefined) onFile();
+              }}
+            >
+              {t('reviewFileAsFinding')}
+            </Button>
+          )}
+        </span>
+      )}
+    </li>
+  );
+}
+
+/**
  * The selected node's review (FI7): its role and profile on one line, the
  * profile's guidelines a link away in the Guidelines tab; its open findings;
  * its pre-check candidates, each of which can be filed as a finding; and
@@ -798,24 +862,22 @@ function ReviewSection({
                   <HelpTip label={t('sccgCandidatesAbout')} text={interpretations.join(' ')} lang="en" data-testid="element-sccg-interpretation" />
                 )}
               </div>
-              <ul className="af-element-guidelines">
-                {guidelines.candidates.map((candidate) => (
-                  <li key={candidate.code}>
-                    {candidate.requirement && (
-                      <>
-                        <ReferenceLink mono onClick={() => guidelines.onOpen(candidate.requirement ?? '', sccg.role)}>
-                          {candidate.requirement}
-                        </ReferenceLink>{' '}
-                      </>
-                    )}
-                    {wordProblem(candidate, language)}{' '}
-                    {guidelines.onPropose && candidate.requirement && profile.guidelineIds.includes(candidate.requirement) && (
-                      <Button variant="ghost" data-testid="element-candidate-file" onClick={() => guidelines.onFile([candidate.requirement ?? ''], wordProblem(candidate, language))}>
-                        {t('reviewFileAsFinding')}
-                      </Button>
-                    )}
-                  </li>
-                ))}
+              <ul className="af-element-findings">
+                {guidelines.candidates.map((candidate) => {
+                  const guideline = candidate.requirement;
+                  const fileable = guideline !== null && profile.guidelineIds.includes(guideline);
+                  return (
+                    <ElementCandidate
+                      key={candidate.code}
+                      candidate={candidate}
+                      language={language}
+                      t={t}
+                      onOpen={(id) => guidelines.onOpen(id, sccg.role)}
+                      onFile={fileable ? () => guidelines.onFile([guideline], wordProblem(candidate, language)) : null}
+                      unavailable={previewing ? t('previewingReason') : undefined}
+                    />
+                  );
+                })}
               </ul>
             </div>
           )}

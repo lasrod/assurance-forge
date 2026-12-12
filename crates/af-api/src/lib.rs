@@ -6446,6 +6446,10 @@ pub const RECOVER_TOO_LARGE: &str = "AF-RECOVER-005";
 /// AF-RECOVER-006: the copy holds changes to a case, and the file open is
 /// read-only (GF-1), which takes none: not restored, and kept.
 const RECOVER_INTO_READ_ONLY: &str = "AF-RECOVER-006";
+/// AF-RECOVER-007: a copy is there but could not be read just now (held
+/// open by another program, say): a shell says so and leaves it where it
+/// is, to be offered again when its file is next opened (#1106).
+pub const RECOVER_NOT_READ: &str = "AF-RECOVER-007";
 /// The largest recovery copy read, and so the largest kept (SD14): 128 MiB,
 /// room for the largest case libSACM reads with each of its characters
 /// escaped in JSON, and a review as large as the largest report.

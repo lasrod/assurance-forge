@@ -122,11 +122,27 @@ pub fn earlier_copies(path: &Path) -> Vec<PathBuf> {
     found.into_iter().map(|(_, path)| path).collect()
 }
 
-/// What the earlier copy at `aside` holds, if it can be read: refused
-/// unread, by its length, when it is larger than the core reads a copy
-/// (SD14), as `find` does.
-pub fn read_earlier(aside: &Path) -> Option<af_files::Capped> {
-    af_files::read_capped(aside, af_api::RECOVERY_BYTES_MAX).ok()
+/// What reading an earlier copy came to (#1106).
+#[derive(Debug, PartialEq, Eq)]
+pub enum Earlier {
+    /// What it holds, or its length when it is larger than the core reads a
+    /// copy (SD14), refused unread, as `find` does.
+    Read(af_files::Capped),
+    /// Not there: gone since the file opened.
+    Gone,
+    /// There, but not read just now (held open by another program, say):
+    /// left where it is, to be offered when the file is next opened.
+    NotRead,
+}
+
+/// What the earlier copy at `aside` holds, if it can be read, and whether
+/// it is gone or only not read when it cannot (#1106).
+pub fn read_earlier(aside: &Path) -> Earlier {
+    match af_files::read_capped(aside, af_api::RECOVERY_BYTES_MAX) {
+        Ok(read) => Earlier::Read(read),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Earlier::Gone,
+        Err(_) => Earlier::NotRead,
+    }
 }
 
 /// Sets aside an earlier copy beside the file at `path` that the core
@@ -342,7 +358,7 @@ mod tests {
         assert_eq!(find(&file), Some(af_files::Capped::Bytes(b"mine".to_vec())));
         assert_eq!(
             read_earlier(&aside),
-            Some(af_files::Capped::Bytes(b"earlier".to_vec()))
+            Earlier::Read(af_files::Capped::Bytes(b"earlier".to_vec()))
         );
         remove(&file);
         assert!(put_back(&file, &aside));

@@ -578,7 +578,9 @@ impl Desktop {
     /// loaded again asks anew); `None` while the file's own copy is
     /// undecided, once one is restored, when none is left, or once the case
     /// is saved to another file. One the core cannot read is set aside as
-    /// unreadable (R7) and said, once.
+    /// unreadable (R7) and said, once; one that is there but cannot be read
+    /// just now is said, and left to be offered when the file is next
+    /// opened; only one gone since the file opened is passed unsaid (#1106).
     pub fn recovery_next(&mut self) -> Option<FoundRecovery> {
         if self.found.is_some() {
             return if self.found_at.is_some() {
@@ -595,8 +597,15 @@ impl Desktop {
             let aside = self.earlier.remove(0);
             let said = match recovery::read_earlier(&aside) {
                 // Gone since the file opened: nothing to offer.
-                None => continue,
-                Some(Capped::Bytes(bytes)) => {
+                recovery::Earlier::Gone => continue,
+                // There, but not read just now: said, and left where it is,
+                // offered again when the file is next opened (#1106).
+                recovery::Earlier::NotRead => {
+                    return Some(FoundRecovery::Unreadable {
+                        code: af_api::RECOVER_NOT_READ.to_owned(),
+                    });
+                }
+                recovery::Earlier::Read(Capped::Bytes(bytes)) => {
                     let said = self.core.read_recovery(&bytes);
                     if matches!(said, FoundRecovery::Found { .. }) {
                         self.found = Some(bytes);
@@ -606,7 +615,7 @@ impl Desktop {
                     }
                     said
                 }
-                Some(Capped::TooLarge(_)) => FoundRecovery::Unreadable {
+                recovery::Earlier::Read(Capped::TooLarge(_)) => FoundRecovery::Unreadable {
                     code: af_api::RECOVER_TOO_LARGE.to_owned(),
                 },
             };
@@ -6592,6 +6601,61 @@ mod tests {
         ));
         desktop.discard_recovery();
         assert_eq!(desktop.recovery_next(), None, "said once");
+        let _ = std::fs::remove_dir_all(&directory);
+    }
+
+    #[test]
+    fn a_copy_set_aside_that_cannot_be_read_now_is_said_and_left_to_be_offered_again() {
+        let (directory, file) = scratch("recovery-earlier-not-read");
+        let folder = directory.join("case.sacm.xmi.af");
+        set_aside_after(&file, 1, 100);
+        // A copy there that cannot be read: a folder under a copy's name
+        // fails as a copy held open by another program does (#1106).
+        let held = folder.join("recovery.earlier-300.json");
+        assert!(std::fs::create_dir(&held).is_ok());
+        // And one gone since the file opened.
+        let gone = folder.join("recovery.earlier-400.json");
+        assert!(std::fs::write(&gone, b"gone").is_ok());
+        let mut desktop = opened(&file);
+        assert!(std::fs::remove_file(&gone).is_ok());
+        // The one gone is passed without a word; the one not read is said,
+        // and left where it is, not set aside as unreadable.
+        assert_eq!(
+            desktop.recovery_next(),
+            Some(FoundRecovery::Unreadable {
+                code: af_api::RECOVER_NOT_READ.to_owned()
+            })
+        );
+        assert!(held.is_dir(), "left where it is");
+        let unreadable = std::fs::read_dir(&folder)
+            .map(|entries| {
+                entries
+                    .filter_map(Result::ok)
+                    .filter(|entry| {
+                        entry
+                            .file_name()
+                            .to_string_lossy()
+                            .starts_with("recovery.unreadable-")
+                    })
+                    .count()
+            })
+            .unwrap_or_default();
+        assert_eq!(unreadable, 0, "not set aside as unreadable");
+        // The next is offered after it.
+        assert!(matches!(
+            desktop.recovery_next(),
+            Some(FoundRecovery::Found { .. })
+        ));
+        desktop.close();
+        // Offered again at the next open, said again while it cannot be read.
+        let mut desktop = opened(&file);
+        assert_eq!(
+            desktop.recovery_next(),
+            Some(FoundRecovery::Unreadable {
+                code: af_api::RECOVER_NOT_READ.to_owned()
+            })
+        );
+        desktop.close();
         let _ = std::fs::remove_dir_all(&directory);
     }
 
