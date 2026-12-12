@@ -149,12 +149,12 @@ fn at(root: &Value, schema: &Value, value: &Value, path: &str, wrong: &mut Vec<S
         }
     }
     if let Some(allowed) = schema.get("enum").and_then(Value::as_array)
-        && !allowed.contains(value)
+        && !allowed.iter().any(|each| same(each, value))
     {
         wrong.push(format!("{path}: {value} is not one of {allowed:?}"));
     }
     if let Some(constant) = schema.get("const")
-        && constant != value
+        && !same(constant, value)
     {
         wrong.push(format!("{path}: {value} is not {constant}"));
     }
@@ -269,6 +269,34 @@ fn number_bounds(schema: &Map<String, Value>, number: f64, path: &str, wrong: &m
     }
 }
 
+/// Whether two values are equal as JSON Schema has it: numbers by their
+/// value, so `1` is `1.0`, as `integer` takes `1.0`; lists and objects by
+/// what they hold.
+fn same(one: &Value, other: &Value) -> bool {
+    match (one, other) {
+        (Value::Number(one), Value::Number(other)) => match (one.as_i64(), other.as_i64()) {
+            (Some(one), Some(other)) => one == other,
+            _ => match (one.as_u64(), other.as_u64()) {
+                (Some(one), Some(other)) => one == other,
+                _ => one
+                    .as_f64()
+                    .zip(other.as_f64())
+                    .is_some_and(|(one, other)| one == other),
+            },
+        },
+        (Value::Array(one), Value::Array(other)) => {
+            one.len() == other.len() && one.iter().zip(other).all(|(one, other)| same(one, other))
+        }
+        (Value::Object(one), Value::Object(other)) => {
+            one.len() == other.len()
+                && one
+                    .iter()
+                    .all(|(name, field)| other.get(name).is_some_and(|each| same(field, each)))
+        }
+        _ => one == other,
+    }
+}
+
 /// The schema a `$ref` of `root` names: `#` or a JSON pointer from it.
 fn resolved<'a>(root: &'a Value, reference: &str) -> Option<&'a Value> {
     let pointer = reference.strip_prefix('#')?;
@@ -356,6 +384,19 @@ mod tests {
                 "{bad}: {wrong:?}"
             );
         }
+    }
+
+    #[test]
+    fn enum_and_const_compare_numbers_by_their_value() {
+        assert_eq!(check(&json!({ "enum": [1, 2] }), &json!(1.0)), Ok(()));
+        assert_eq!(check(&json!({ "const": 2.0 }), &json!(2)), Ok(()));
+        assert_eq!(
+            check(&json!({ "const": { "a": [1] } }), &json!({ "a": [1.0] })),
+            Ok(())
+        );
+        assert!(check(&json!({ "enum": [1, 2] }), &json!(1.5)).is_err());
+        assert!(check(&json!({ "const": [1] }), &json!([1, 1])).is_err());
+        assert!(check(&json!({ "const": 1 }), &json!("1")).is_err());
     }
 
     #[test]
