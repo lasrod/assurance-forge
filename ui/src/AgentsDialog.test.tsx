@@ -16,6 +16,15 @@ let host: HTMLDivElement;
 let root: Root;
 let stopped: string[];
 let chosen: AgentChallenges[];
+/** What each Copy hands over, and whether the clipboard takes it. */
+let copies: string[];
+let clipboardTakes: boolean;
+const copied = async (text: string) => {
+  copies.push(text);
+  return clipboardTakes;
+};
+const copyPairing = copied;
+const copySetup = copied;
 
 beforeEach(() => {
   host = document.createElement('div');
@@ -23,6 +32,8 @@ beforeEach(() => {
   root = createRoot(host);
   stopped = [];
   chosen = [];
+  copies = [];
+  clipboardTakes = true;
 });
 
 afterEach(() => {
@@ -44,8 +55,8 @@ function shown(clients: Agents['clients'], language: Language = 'en', challenges
         t={t}
         time={() => '12:00'}
         onSet={() => undefined}
-        onCopy={() => undefined}
-        onCopySetup={() => undefined}
+        onCopy={copyPairing}
+        onCopySetup={copySetup}
         onWithdrawLibrary={(name) => stopped.push(name)}
         challenges={challenges}
         onChallenges={(setting) => chosen.push(setting)}
@@ -67,6 +78,103 @@ describe('the pairing code (WL5, #920)', () => {
     expect(code.querySelectorAll('wbr')).toHaveLength(6);
     const halves = [...code.querySelectorAll('.af-agents-code-half')].map((half) => half.textContent);
     expect(halves).toEqual(['K7QM-4TXD-9PWR-H2FB-', '3NCE-6V8G-JA']);
+  });
+});
+
+describe('a Copy’s result, beside its button in the dialog (#1133)', () => {
+  const PAIRING = { code: 'K7QM4TXD9PWRH2FB', state: 'dialing', refused: null } as const;
+  const button = (testId: string) => document.querySelector<HTMLButtonElement>(`[data-testid="${testId}"]`)!;
+  /** The live region beside it, and the DATUM status it shows. */
+  const note = (testId: string) => document.querySelector(`[data-testid="${testId}"]`)!;
+  const pressed = async (testId: string) => {
+    await act(async () => button(testId).click());
+  };
+
+  it('says the pairing code was copied, or not, in a live region beside its Copy, with DATUM’s sign for each', async () => {
+    shown([], 'en', undefined, PAIRING);
+    const region = note('agents-pairing-copied');
+    expect(region.getAttribute('role')).toBe('status');
+    expect(region.textContent).toBe('');
+    // Beside the Copy, in the pairing code's line.
+    expect(region.parentElement).toBe(button('agents-pairing-copy').parentElement);
+    await pressed('agents-pairing-copy');
+    expect(copies).toEqual(['K7QM-4TXD-9PWR-H2FB']);
+    expect(region.textContent).toBe('Pairing code copied.');
+    expect(region.querySelector('.datum-status')!.getAttribute('data-tone')).toBe('success');
+    clipboardTakes = false;
+    await pressed('agents-pairing-copy');
+    expect(region.textContent).toBe('Could not copy.');
+    expect(region.querySelector('.datum-status')!.getAttribute('data-tone')).toBe('error');
+    // The same result twice is a new message, so it is said again.
+    const first = region.firstElementChild;
+    await pressed('agents-pairing-copy');
+    expect(region.textContent).toBe('Could not copy.');
+    expect(region.firstElementChild).not.toBe(first);
+  });
+
+  it('says it in Japanese', async () => {
+    shown([], 'ja', undefined, PAIRING);
+    await pressed('agents-pairing-copy');
+    expect(note('agents-pairing-copied').textContent).toBe('ペアリングコードをコピーしました。');
+    clipboardTakes = false;
+    await pressed('agents-pairing-copy');
+    expect(note('agents-pairing-copied').textContent).toBe('コピーできませんでした。');
+  });
+
+  it('says a setup was copied beside its own Copy, and not beside the pairing code’s', async () => {
+    shown([], 'en', undefined, PAIRING);
+    await pressed('agents-setup-copy');
+    expect(copies).toEqual(['claude mcp add -s user assurance-forge -- af-mcp']);
+    expect(note('agents-setup-copied').textContent).toBe('Setup for Claude Code copied.');
+    expect(note('agents-setup-copied').getAttribute('role')).toBe('status');
+    expect(note('agents-pairing-copied').textContent).toBe('');
+    clipboardTakes = false;
+    await pressed('agents-setup-copy');
+    expect(note('agents-setup-copied').textContent).toBe('Could not copy.');
+  });
+
+  it('says the latest press’s result, not an earlier one that settles after it', async () => {
+    // The pairing code's copy waits (as behind a permission prompt); the setup's, pressed after it, does not.
+    let pairingSettles: (done: boolean) => void = () => undefined;
+    const t = (key: MessageKey, values?: Record<string, string | number>) => translate('en', key, values);
+    const agents: Agents = { on: true, listening: true, failed: null, asks: [], clients: [], always: [], activity: null, pairing: PAIRING };
+    act(() =>
+      root.render(
+        <AgentsDialog
+          agents={agents}
+          server={null}
+          web
+          t={t}
+          time={() => '12:00'}
+          onSet={() => undefined}
+          onCopy={() =>
+            new Promise<boolean>((resolve) => {
+              pairingSettles = resolve;
+            })
+          }
+          onCopySetup={async () => true}
+          onWithdrawLibrary={() => undefined}
+          onClose={() => undefined}
+        />,
+      ),
+    );
+    await pressed('agents-pairing-copy');
+    await pressed('agents-setup-copy');
+    expect(note('agents-setup-copied').textContent).toBe('Setup for Claude Code copied.');
+    await act(async () => pairingSettles(false));
+    expect(note('agents-pairing-copied').textContent).toBe('');
+    expect(note('agents-setup-copied').textContent).toBe('Setup for Claude Code copied.');
+  });
+
+  it('forgets a setup’s result once another client is chosen, so choosing back does not say it again', async () => {
+    shown([], 'en', undefined, PAIRING);
+    await pressed('agents-setup-copy');
+    expect(note('agents-setup-copied').textContent).toBe('Setup for Claude Code copied.');
+    const radio = (value: string) => document.querySelector<HTMLInputElement>(`input[name="agents-setup-client"][value="${value}"]`)!;
+    act(() => radio('vscode').click());
+    expect(note('agents-setup-copied').textContent).toBe('');
+    act(() => radio('claudeCode').click());
+    expect(note('agents-setup-copied').textContent).toBe('');
   });
 });
 
@@ -133,8 +241,8 @@ describe('Save when I accept a proposal (SG9 of the agent save plan)', () => {
           t={t}
           time={() => '12:00'}
           onSet={() => undefined}
-          onCopy={() => undefined}
-          onCopySetup={() => undefined}
+          onCopy={async () => true}
+          onCopySetup={async () => true}
           onWithdrawLibrary={() => undefined}
           onChallenges={() => undefined}
           saveOnAccept={saveOnAccept}

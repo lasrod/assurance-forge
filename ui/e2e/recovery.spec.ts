@@ -94,6 +94,21 @@ test('a copy of changes to other content says so in a short line, with what rest
   await expect(await toggletipSaid(tip)).toHaveText('Warning: The changes were made to another file. Restored, they replace what this one holds.');
 });
 
+// #1113: the question is described by its sentences, the warning's among them, and not by the label of the
+// warning sign inside that paragraph.
+test('the question with a warning is described by its sentences, not by its warning sign’s label (#1113)', async ({ page, context }) => {
+  const again = await crashAfterAChange(page, context);
+  await again.goto('/?lang=en');
+  const other = readFileSync(fileURLToPath(new URL('../../testdata/sacm/prechecks.sacm.xmi', import.meta.url)));
+  await again.getByTestId('open-file').setInputFiles({ name: SAMPLE, mimeType: 'application/xml', buffer: other });
+  const question = dialog(again);
+  await expect(question.getByTestId('recovery-base-changed-tip').getByRole('button', { name: 'Warning about the file' })).toBeVisible();
+  const intro = (await question.getByTestId('recovery-intro').textContent())!;
+  const also = question.getByTestId('recovery-also');
+  const counts = (await also.count()) > 0 ? ` ${await also.textContent()}` : '';
+  await expect(question).toHaveAccessibleDescription(`${intro} The file opened holds other content.${counts}`);
+});
+
 test('Escape restores, since Undo takes it back', async ({ page, context }) => {
   const again = await crashAfterAChange(page, context);
   await opened(again);

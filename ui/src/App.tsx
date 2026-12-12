@@ -3922,7 +3922,11 @@ export function App({ start, initialLanguage, progress }: { start: (language: La
   const propertiesSays = propertiesSaid !== null && state.made === propertiesSaid.made && selectedElement?.id === propertiesSaid.id;
   // News beside an edit is the agent's, said by no popup.
   if ((canvasSaidShown || propertiesSays) && state.edit === undefined) saidAtControl.add(state);
-  const statusQuiet = saidAtControl.has(state);
+  // A Copy's result in Agents (MCP) is said beside the Copy, in the dialog
+  // (#1133): the status line is quiet about it while the dialog is open, and
+  // holds it for assistive technology again once it is closed.
+  const agentsSays = agentsShown && (state.kind === 'pairingCopied' || state.kind === 'setupCopied');
+  const statusQuiet = saidAtControl.has(state) || agentsSays;
   // Its text, hidden from assistive technology while quiet, still describes its Undo.
   const statusTextId = useId();
   // A message the status line holds while a dialog hides the page from
@@ -5450,21 +5454,25 @@ export function App({ start, initialLanguage, progress }: { start: (language: La
           onSaveOnAccept={savesOnAccept ? setSaveOnAccept : undefined}
           onCopy={(code) => {
             // Said either way: a copy that fails leaves an older code to paste (#1121).
-            const copied = navigator.clipboard ? navigator.clipboard.writeText(code) : Promise.reject(new Error('no clipboard'));
-            copied.then(
-              () => doc.say({ kind: 'pairingCopied', copied: true }),
-              () => doc.say({ kind: 'pairingCopied', copied: false }),
+            // The dialog says it beside the Copy too (#1133).
+            // Whether it was copied is settled first, so the status line cannot change it.
+            const copied = (navigator.clipboard ? navigator.clipboard.writeText(code) : Promise.reject(new Error('no clipboard'))).then(
+              () => true,
+              () => false,
             );
+            void copied.then((done) => doc.say({ kind: 'pairingCopied', copied: done }));
+            return copied;
           }}
           server={agentServer}
           web={core?.agents?.web ?? true}
           onCopySetup={(text, client) => {
             // What the user pastes next is what was copied, or they are told it was not.
-            const copied = navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject(new Error('no clipboard'));
-            copied.then(
-              () => doc.say({ kind: 'setupCopied', client, copied: true }),
-              () => doc.say({ kind: 'setupCopied', client, copied: false }),
+            const copied = (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject(new Error('no clipboard'))).then(
+              () => true,
+              () => false,
             );
+            void copied.then((done) => doc.say({ kind: 'setupCopied', client, copied: done }));
+            return copied;
           }}
           onOpenFile={
             core?.agents?.openFile

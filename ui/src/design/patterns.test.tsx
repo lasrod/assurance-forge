@@ -295,9 +295,80 @@ describe('a toggletip beside a dialog’s title or a checkbox’s label (UT2)', 
     expect(document.querySelector('.af-dialog-titled')).not.toBeNull();
   });
 
+  /** What the dialog is described by: the text of each element its `aria-describedby` names. */
+  const described = () =>
+    (document.querySelector('[role="dialog"], [role="alertdialog"]')!.getAttribute('aria-describedby') ?? '')
+      .split(' ')
+      .filter(Boolean)
+      .map((id) => document.getElementById(id)!.textContent);
+
+  it('leaves the tip out of the dialog’s description, which is the body’s sentences alone (#1113)', async () => {
+    const tip = <HelpTip tone="warning" warningLead="Warning:" label="Warning about the name Claude Code" text="The agent names itself." />;
+    const question = (caution: boolean) => (
+      <Dialog title={TITLE} titleTip={tip} role="alertdialog" open onOpenChange={() => undefined} actions={() => null}>
+        <p>It reads them only in the folders it was allowed.</p>
+        {caution && <p>A case from someone else may mislead an agent.</p>}
+        <Checkbox label="Include my pattern library" toggletip={<HelpTip label="About the library" text="Its patterns go too." />} />
+      </Dialog>
+    );
+    render(question(false));
+    expect(described()).toEqual(['It reads them only in the folders it was allowed.']);
+    // A paragraph that comes later is said too; the checkbox and the (?)s never are.
+    render(question(true));
+    await act(async () => undefined);
+    expect(described()).toEqual(['It reads them only in the folders it was allowed. A case from someone else may mislead an agent.']);
+    render(question(false));
+    await act(async () => undefined);
+    expect(described()).toEqual(['It reads them only in the folders it was allowed.']);
+  });
+
+  it('describes an alert dialog by its sentences without a tip too, and by its body when it has none (#1113)', () => {
+    const question = (sentence: boolean) => (
+      <Dialog title={TITLE} role="alertdialog" open onOpenChange={() => undefined} actions={() => null}>
+        {sentence && <p>Claude Code sends what it reads to its own model.</p>}
+        <Checkbox label="Include my pattern library" toggletip={<HelpTip label="About the library" text="Its patterns go too." />} />
+      </Dialog>
+    );
+    render(question(true));
+    expect(described()).toEqual(['Claude Code sends what it reads to its own model.']);
+    act(() => root.unmount());
+    root = createRoot(host);
+    render(question(false));
+    expect(described()).toEqual([document.querySelector('.datum-dialog-body')!.textContent]);
+    expect(described()[0]).toContain('Include my pattern library');
+  });
+
+  it('describes by a paragraph’s sentences without a (?) inside it, as the recovery question’s warnings have (#1113)', async () => {
+    const question = (text: string) => (
+      <Dialog title={TITLE} role="alertdialog" open onOpenChange={() => undefined} actions={() => null}>
+        <p>Restore your changes?</p>
+        <p>
+          {text}
+          <HelpTip tone="warning" warningLead="Warning:" label="About restoring over a changed file" text="Restoring puts your changes back over it." />
+        </p>
+      </Dialog>
+    );
+    render(question('The file has changed since.'));
+    expect(described()).toEqual(['Restore your changes? The file has changed since.']);
+    // Its words change: so does what it is described by.
+    render(question('The file has changed on disk since.'));
+    await act(async () => undefined);
+    expect(described()).toEqual(['Restore your changes? The file has changed on disk since.']);
+  });
+
+  it('describes a dialog with no sentences by nothing, not by its controls (#1113)', () => {
+    render(
+      <Dialog title={TITLE} titleTip={<HelpTip label="About module references" text="It stands for another module’s whole argument." />} open onOpenChange={() => undefined} actions={() => null}>
+        <Checkbox label="Public" />
+      </Dialog>,
+    );
+    expect(described()).toEqual([]);
+  });
+
   it('leaves DATUM’s dialog as it is without one', () => {
     render(dialog());
     expect(named().textContent).toBe(TITLE);
+    expect(described()).toEqual(['Its body.']);
     expect(document.querySelector('.af-dialog-titled')).toBeNull();
     expect(document.querySelector('.af-dialog-title-tip')).toBeNull();
   });
