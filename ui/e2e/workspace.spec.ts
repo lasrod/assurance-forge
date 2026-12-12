@@ -241,3 +241,18 @@ test('a resize does not open a dock the user closed to keep focus in it (#1118)'
   expect(await open()).toBe(false);
   await expect(page.getByRole('tree', { name: 'Argument Navigator' })).toBeHidden();
 });
+
+test('a resize does not show again a stacked panel the user hid to keep focus in it (#1118)', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await opened(page);
+  await page.getByRole('button', { name: 'Hide case explorer', exact: true }).click();
+  await expect(page.getByRole('region', { name: 'Case Explorer' })).toBeHidden();
+  // At the medium width every side panel is a tab, the hidden one too: focus in it.
+  await resized(page, 820, 900);
+  await page.getByRole('tab', { name: 'Case Explorer', exact: true }).click();
+  await page.getByRole('tree', { name: 'Case Explorer' }).getByRole('treeitem').first().click();
+  await resized(page, 1280, 900);
+  await expect(page.getByRole('region', { name: 'Case Explorer' })).toBeHidden();
+  const hidden = async () => JSON.parse((await page.evaluate(() => localStorage.getItem('assurance-forge.workspace.v3'))) ?? '{}').hidden ?? [];
+  expect(await hidden()).toContain('caseExplorer');
+});
