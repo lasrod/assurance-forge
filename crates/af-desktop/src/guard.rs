@@ -36,7 +36,9 @@ pub fn own_page(development: Option<&Url>, https: bool) -> Option<Url> {
 }
 
 /// Whether the webview may go to `url`: only to the scheme, host and port
-/// of `own`, the application's own page. `tauri://localhost` has an opaque
+/// of `own`, the application's own page. Any path there is allowed: the
+/// embedded interface serves nothing else, and in a development build the
+/// development server's origin is trusted whole (Vite's `/@fs/` among it). `tauri://localhost` has an opaque
 /// origin, which equals nothing, so the three are compared, not origins.
 pub fn allowed(url: &Url, own: &Url) -> bool {
     url.host_str().is_some()
