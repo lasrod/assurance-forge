@@ -2,17 +2,26 @@
 // resize regroups the docks (#1118): its stand-in. DATUM rescues focus lost
 // to the page on a tier change, onto the first dock's selected tab; this
 // chooses the view that held it, wherever the new tier puts it, and focuses
-// the same control there, or the view's own place to start.
+// the same control there, or the view's own place to start. A closed dock
+// is not opened for it, and focus on a rail is left to DATUM's rescue.
 
 import { useEffect, useRef, type RefObject } from 'react';
 import type { WorkspaceHandle, WorkspaceMeasure } from '@assurance-forge/datum-react';
 
 type Tier = WorkspaceMeasure['tier'];
 
-/** What held focus in a view: the view, and the control by its role and words, to find it again once the view is drawn anew. */
+/**
+ * What held focus in a view: the view, and the control, as itself and by
+ * what finds it again once the view is drawn anew: its test id, its role
+ * (or its element's name, for a native control) and its words. A text
+ * field's caret is read from the element itself when it is restored, also
+ * once it is drawn no more: it is where the user left it.
+ */
 export interface HeldFocus {
   view: string;
-  role: string | null;
+  element: Element;
+  testId: string | null;
+  role: string;
   text: string;
 }
 
@@ -31,41 +40,79 @@ export function viewHolding(element: Element | null, measure: WorkspaceMeasure):
   return shown.length === 1 ? shown[0]!.id : null;
 }
 
-/** Where the view `view` is drawn: its block in a stack, its tab's panel, or its dock alone. */
+/** Where the view `view` is drawn: its block in a stack, or its dock, tabs and all. */
 function viewPlace(view: string, measure: WorkspaceMeasure): HTMLElement | null {
   const workspace = root();
   if (!workspace) return null;
   const stacked = [...workspace.querySelectorAll<HTMLElement>('.datum-workspace-stack-view[data-view]')].find((each) => each.dataset.view === view);
   if (stacked) return stacked;
   const dock = measure.docks.find((each) => each.views.some((shown) => shown.id === view && shown.shown));
-  const block = dock ? workspace.querySelector<HTMLElement>(`:scope > .datum-workspace-dock[data-dock="${dock.id}"]`) : null;
-  return block?.querySelector<HTMLElement>('[role="tabpanel"]') ?? block ?? null;
+  return dock ? workspace.querySelector<HTMLElement>(`:scope > .datum-workspace-dock[data-dock="${dock.id}"]`) : null;
 }
 
-const words = (element: Element) => (element.getAttribute('aria-label') ?? element.textContent ?? '').trim();
+/** What a control says: its label, its field's label, or its text. */
+function words(element: Element): string {
+  const labelled = element.getAttribute('aria-labelledby');
+  const label =
+    element.getAttribute('aria-label') ??
+    (labelled ? labelled.split(' ').map((id) => document.getElementById(id)?.textContent ?? '').join(' ') : null) ??
+    ((element as HTMLInputElement).labels?.[0]?.textContent || null) ??
+    element.textContent;
+  return (label ?? '').trim();
+}
+
+const roleOf = (element: Element) => element.getAttribute('role') ?? element.tagName.toLowerCase();
+
+/** What finds `element` again in `view`. */
+export function heldFocus(view: string, element: Element): HeldFocus {
+  return { view, element, testId: element.getAttribute('data-testid'), role: roleOf(element), text: words(element) };
+}
+
+/** The caret of `from`, a text field, put in `to`, the same field drawn anew, while it holds the same text. */
+function keepCaret(from: Element, to: Element | null) {
+  const field = (element: Element | null) => (element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement ? element : null);
+  const [was, now] = [field(from), field(to)];
+  if (!was || !now || was === now || was.value !== now.value) return;
+  try {
+    if (was.selectionStart !== null && was.selectionEnd !== null) now.setSelectionRange(was.selectionStart, was.selectionEnd, was.selectionDirection ?? undefined);
+  } catch {
+    // A field of a type with no caret.
+  }
+}
+
+/** Whether `element` is the control `held` names: itself, or one drawn anew in its place. */
+export function sameControl(element: Element | null, held: HeldFocus): boolean {
+  if (!element) return false;
+  if (element === held.element) return true;
+  return roleOf(element) === held.role && element.getAttribute('data-testid') === held.testId && words(element) === held.text;
+}
 
 const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 /**
- * The control in `place` to focus for `held`: the one of the same role and
- * words, else the item a list or a tree keeps its Tab stop on, else the
- * first control there.
+ * The control in `place` to focus for `held`: the same control, its tab
+ * included; else the item a list or a tree keeps its Tab stop on; else the
+ * first control in the view's panel.
  */
 export function focusTarget(place: HTMLElement, held: HeldFocus): HTMLElement | null {
-  if (held.role) {
-    const same = [...place.querySelectorAll<HTMLElement>(`[role="${held.role}"]`)].find((each) => words(each) === held.text);
-    if (same) return same;
-  }
+  const controls = [...place.querySelectorAll<HTMLElement>(held.testId ? `[data-testid="${CSS.escape(held.testId)}"]` : FOCUSABLE + ', [role]')];
+  const same = controls.find((each) => sameControl(each, held)) ?? (held.testId ? controls.find((each) => roleOf(each) === held.role) : undefined);
+  if (same) return same;
+  const panel = place.querySelector<HTMLElement>('[role="tabpanel"]') ?? place;
   return (
-    place.querySelector<HTMLElement>('[role="treeitem"][tabindex="0"], [role="option"][tabindex="0"], [role="row"][tabindex="0"]') ??
-    place.querySelector<HTMLElement>(FOCUSABLE)
+    panel.querySelector<HTMLElement>('[role="treeitem"][tabindex="0"], [role="option"][tabindex="0"], [role="row"][tabindex="0"]') ??
+    panel.querySelector<HTMLElement>(FOCUSABLE)
   );
 }
+
+/** How many measures a restore waits for its view to be drawn. */
+const WAIT = 3;
 
 /**
  * Keeps focus in the view that held it across a resize that regroups the
  * docks (#1118, WCAG 2.4.3): that view's tab is chosen and focus goes back
- * inside it. Nothing is done when focus stayed in the view, or was not in one.
+ * to the same control in it. Nothing is done when focus stayed on the
+ * control, was not in a view, or was lost to the page before the resize.
  */
 export function useWorkspaceFocusKept(workspace: RefObject<WorkspaceHandle | null>, measure: WorkspaceMeasure | null) {
   const measured = useRef(measure);
@@ -74,19 +121,25 @@ export function useWorkspaceFocusKept(workspace: RefObject<WorkspaceHandle | nul
   // the focus DATUM moves once the tier has changed does not replace it.
   const held = useRef<Partial<Record<Tier, HeldFocus | null>>>({});
   const tier = useRef<Tier | null>(null);
-  const restoring = useRef<HeldFocus | null>(null);
-  /** Notes what `target` holds, at the tier drawn, while the measure is of that tier: not while a tier is being drawn. */
-  const keep = (target: Element | null) => {
-    const now = measured.current;
-    const at = root()?.dataset.tier as Tier | undefined;
-    if (!now || !at || at !== now.tier) return;
-    const view = viewHolding(target, now);
-    held.current[at] = view && target ? { view, role: target.getAttribute('role'), text: words(target) } : null;
-  };
+  const restoring = useRef<{ held: HeldFocus; waits: number } | null>(null);
+  const moving = useRef(false);
+  const keepRef = useRef<(target: Element | null) => void>(() => {});
 
   useEffect(() => {
-    const onFocus = (event: FocusEvent) => keep(event.target instanceof Element ? event.target : null);
-    // Until its view is drawn, which may take more than one measure; never once the user acts.
+    /** Notes what `target` holds, at the tier drawn, while the measure is of that tier: not while a tier is being drawn. */
+    const keep = (target: Element | null) => {
+      const now = measured.current;
+      const at = root()?.dataset.tier as Tier | undefined;
+      if (!now || !at || at !== now.tier) return;
+      const view = viewHolding(target, now);
+      held.current[at] = view && target ? heldFocus(view, target) : null;
+    };
+    keepRef.current = keep;
+    const onFocus = (event: FocusEvent) => {
+      // Focus moved by anything but this restore: the restore is not wanted now.
+      if (!moving.current && root()?.dataset.tier === measured.current?.tier) restoring.current = null;
+      keep(event.target instanceof Element ? event.target : null);
+    };
     const onAct = () => (restoring.current = null);
     document.addEventListener('focusin', onFocus);
     document.addEventListener('pointerdown', onAct, true);
@@ -103,21 +156,36 @@ export function useWorkspaceFocusKept(workspace: RefObject<WorkspaceHandle | nul
     const before = tier.current;
     tier.current = measure.tier;
     if (before !== null && before !== measure.tier) {
+      restoring.current = null;
       const was = held.current[before] ?? null;
-      restoring.current = was && viewHolding(document.activeElement, measure) !== was.view ? was : null;
-      // Its tab chosen, wherever this tier holds it; drawn at the next measure.
-      if (restoring.current && !measure.docks.some((dock) => dock.views.some((view) => view.id === was!.view && view.shown))) {
-        workspace.current?.showView(restoring.current.view);
-        return;
+      const active = document.activeElement;
+      // DATUM moves focus only when the workspace held it: focus on the page
+      // now was lost before the resize, and is not taken back.
+      const rescued = active !== null && active !== document.body && (root()?.contains(active) ?? false);
+      if (was && rescued && !sameControl(active, was)) {
+        const dock = measure.docks.find((each) => each.views.some((view) => view.id === was.view));
+        // Never a dock the user closed.
+        if (dock?.open) {
+          restoring.current = { held: was, waits: WAIT };
+          if (!dock.views.some((view) => view.id === was.view && view.shown)) workspace.current?.showView(was.view);
+        }
       }
     }
     const wanted = restoring.current;
-    const place = wanted ? viewPlace(wanted.view, measure) : null;
+    const place = wanted ? viewPlace(wanted.held.view, measure) : null;
     if (wanted && place) {
       restoring.current = null;
-      focusTarget(place, wanted)?.focus();
+      const target = focusTarget(place, wanted.held);
+      moving.current = true;
+      target?.focus();
+      moving.current = false;
+      keepCaret(wanted.held.element, target);
+    } else if (wanted) {
+      // Its view drawn at a measure soon, or never: then given up.
+      wanted.waits -= 1;
+      if (wanted.waits <= 0) restoring.current = null;
     }
     // Again with this measure, whose views a tab chosen since may have changed.
-    else if (!wanted) keep(document.activeElement);
+    else keepRef.current(document.activeElement);
   }, [measure, workspace]);
 }

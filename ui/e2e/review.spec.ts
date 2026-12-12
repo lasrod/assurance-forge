@@ -516,6 +516,9 @@ test('a resize to the compact layout keeps the Review tab chosen and focus on th
   await expect(rows(page).nth(1)).toBeFocused();
   // 640×450, 1280 at 200%: every panel in one dock, Element Properties' tab chosen until now.
   await page.setViewportSize({ width: 640, height: 450 });
+  // Settled: focus a regrouping moves, moves a moment after the resize.
+  await expect(page.locator('.datum-workspace')).toHaveAttribute('data-tier', 'narrow');
+  await page.waitForTimeout(400);
   await expect(page.getByRole('tab', { name: /^Review \(\d+\)$/ })).toHaveAttribute('aria-selected', 'true');
   await expect(rows(page).nth(1)).toBeFocused();
   await expect(rows(page).nth(1)).toHaveAccessibleName(/^F3: /);
