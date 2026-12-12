@@ -329,7 +329,11 @@ in `crates/af-mcp`) are the web link's test vectors (RFC 4231 and the shared
 pairing code's), dismissed as used in tests with the user's approval on
 6 December 2026. Alert 36, opened on 9 December 2026, is another of them
 (the test's pairing code in `crates/af-mcp/tests/web.rs`), dismissed as
-used in tests with the maintainer's approval on 10 December 2026.
+used in tests with the maintainer's approval on 10 December 2026. Alerts
+40 to 45, opened by the 128-bit pairing code (#920, #1115), are the same
+kind: the test vectors in `crates/af-mcp/tests/web.rs` and in the test
+module of `crates/af-mcp/src/web.rs`, dismissed as used in tests with the
+maintainer's approval on 12 December 2026.
 
 An exception in `deny.toml`, `osv-scanner.toml` or `.gitleaksignore` names
 its finding, why it does not reach what is shipped, and its issue. The
