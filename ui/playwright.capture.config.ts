@@ -2,6 +2,8 @@ import { defineConfig, devices } from '@playwright/test';
 
 // Its own port, which the nightly run sets (docs/testing/nightly.md).
 const port = Number(process.env.AF_CAPTURE_PORT) || 4175;
+// IPv4 loopback, not the name localhost, as playwright.config.ts says (#912).
+const HOST = '127.0.0.1';
 
 // Screenshots for review (e2e/capture), run by `pnpm verify`: one browser,
 // one worker, the pixel ratio fixed at 1, so two runs compare image to image.
@@ -15,11 +17,11 @@ export default defineConfig({
   // Every timed case written as not measured, once per run, before the
   // timings replace them (e2e/capture/timing-setup.ts).
   globalSetup: './e2e/capture/timing-setup.ts',
-  use: { baseURL: `http://localhost:${port}`, deviceScaleFactor: 1, trace: 'retain-on-failure' },
+  use: { baseURL: `http://${HOST}:${port}`, deviceScaleFactor: 1, trace: 'retain-on-failure' },
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'], deviceScaleFactor: 1 } }],
   webServer: {
-    command: `pnpm exec vite preview --outDir dist-e2e --port ${port} --strictPort`,
-    port,
+    command: `pnpm exec vite preview --outDir dist-e2e --host ${HOST} --port ${port} --strictPort`,
+    url: `http://${HOST}:${port}/`,
     reuseExistingServer: false,
   },
 });

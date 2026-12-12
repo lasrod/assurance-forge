@@ -13,7 +13,7 @@ const HEADERS = previewHeaders();
 const SAMPLE = 'sacm_example_core_argument.sacm.xmi';
 
 // The second server's port, as playwright.config.ts gives it.
-test.use({ baseURL: `http://localhost:${(Number(process.env.AF_E2E_PORT) || 4174) + 13}` });
+test.use({ baseURL: `http://127.0.0.1:${(Number(process.env.AF_E2E_PORT) || 4174) + 13}` });
 
 const hook = (page: Page) => page.evaluate(() => window.__assuranceForge!);
 

@@ -21,7 +21,7 @@ const row = (page: Page, id: string) => table(page).locator(`tbody tr[data-id="$
 
 /** Every address outside the page is answered here, so a tab that opens loads nothing from the network. */
 async function offline(context: BrowserContext) {
-  await context.route(/^https?:\/\/(?!localhost[:/])/, (route) => route.fulfill({ status: 200, contentType: 'text/html', body: '<title>evidence</title>' }));
+  await context.route(/^https?:\/\/(?!(?:localhost|127\.0\.0\.1)[:/])/, (route) => route.fulfill({ status: 200, contentType: 'text/html', body: '<title>evidence</title>' }));
 }
 
 async function opened(page: Page) {
