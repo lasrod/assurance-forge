@@ -11,7 +11,8 @@
 //! `cargo xtask mcp-reference` writes the page; with `--check` it writes
 //! nothing and fails when the page is not the one the code makes, as CI
 //! runs it. A field, a type or a command with no description in the code
-//! is a gap: the page says so where it is, and the task lists each.
+//! is a gap: the page says so where it is, the task lists each and fails,
+//! and a test here fails too (#592).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
@@ -928,7 +929,21 @@ pub fn gap_lines(gaps: &[String]) -> String {
 mod tests {
     use std::collections::BTreeSet;
 
-    use super::render;
+    use super::{gap_lines, render};
+
+    /// Each tool, argument, command field and answer field an agent sees
+    /// says what it means (#592): a new one with no description in the
+    /// code fails here, as `cargo xtask mcp-reference` does.
+    #[test]
+    fn the_code_describes_everything_an_agent_sees() {
+        let gaps = render().gaps;
+        assert!(
+            gaps.is_empty(),
+            "{} gap(s) in the code's descriptions:\n{}",
+            gaps.len(),
+            gap_lines(&gaps)
+        );
+    }
 
     /// A heading's anchor as MkDocs (Python-Markdown's `toc`) makes it, and
     /// GitHub too for these: the text without its marks, lower case, each

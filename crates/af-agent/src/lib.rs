@@ -302,7 +302,11 @@ impl Refusal {
 /// request that changes the review carry the state they were made from.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Of {
+    /// The case, by its file name.
     pub case: String,
+    /// Opaque: who answered, which opening of the case and its revision. It
+    /// changes when the case changes or another is opened, not with the
+    /// review. `propose` takes it as `state`.
     pub state: String,
     /// Who answered (DL3): `file`, af-mcp on a case file, or
     /// `application`, the Assurance Forge application open.
@@ -591,7 +595,7 @@ pub struct TreeRequest {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ProblemsRequest {
-    /// `error`, `warning` or `information`; all when absent.
+    /// `error`, `warning` or `info`; all when absent.
     pub severity: Option<Vec<String>>,
     /// The sources, as the problem list names them; all when absent.
     pub source: Option<Vec<String>>,
@@ -920,7 +924,8 @@ pub struct ProposeRequest {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct OutcomeRequest {
-    /// The ask's id, as AF-MCP-004 or AF-MCP-009 gave it.
+    /// The ask's id, as AF-MCP-004, AF-MCP-009, AF-MCP-032 or AF-MCP-036
+    /// gave it.
     pub request: String,
 }
 
@@ -1006,7 +1011,11 @@ pub struct Status {
     pub case: Option<String>,
     /// Whether a case is open: said before any grant (DL6).
     pub case_open: bool,
+    /// The version of the Safety Case Core Guidelines catalogue built in,
+    /// which review packets and `guidelines` are of.
     pub sccg_version: String,
+    /// The version of Assurance Forge answering, such as `0.4.0-alpha.1`:
+    /// af-mcp's on a file, the application's over a link.
     pub server_version: String,
     /// How many folders af-mcp was allowed (MF3).
     pub allowed_folders: u32,
@@ -1046,12 +1055,18 @@ pub struct Paired {
     /// `connected`, or `waiting` for the page to dial (it does every few
     /// seconds while Agents (MCP) is on there).
     pub page: String,
+    /// The port af-mcp listens on, on 127.0.0.1: 47613 unless af-mcp was
+    /// started with `--web-port`.
     pub port: u16,
 }
 
 /// `cases`: the SACM files in the allowed folders, by path.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Cases {
+    /// The case files, by path as `open_case` takes it, in order: each file
+    /// named `*.sacm.xmi`, `*.sacm.xml`, `*.sacm` or `*.xmi` in an allowed
+    /// folder or up to three folders below it, those named with a leading
+    /// `.` left out; at most 500.
     pub cases: Vec<String>,
     /// More case files are there than are listed.
     pub more: bool,
@@ -1061,6 +1076,7 @@ pub struct Cases {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Opened {
     pub of: Of,
+    /// How many nodes the diagram draws.
     pub nodes: u32,
     /// The report beside the case, opened as the review so far (RR6).
     pub review: Option<String>,
@@ -1077,6 +1093,8 @@ pub struct Opened {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Saved {
     pub of: Of,
+    /// The report written beside the case, by its file name: the case's
+    /// name without its SACM extension, then `.review.json`.
     pub report: String,
 }
 
@@ -1097,7 +1115,13 @@ pub struct SaveAnswer {
 /// Counts by name.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Count {
+    /// What is counted: a package, as `case_overview`'s `packages` names
+    /// it; a GSN kind, such as `goal`, for its `nodes` and `away`; a
+    /// severity for its `problems`.
     pub name: String,
+    /// How many: for a package, the elements it holds directly, its
+    /// descriptions, notes and tagged values aside; otherwise the nodes or
+    /// problems of that name.
     pub count: u32,
 }
 
@@ -1119,9 +1143,16 @@ pub struct Overview {
     pub away: Vec<Count>,
     /// The problems, by severity.
     pub problems: Vec<Count>,
+    /// How many findings of the review are open, a challenge recorded whose
+    /// counter goal is no longer in the case among them.
     pub findings_open: u32,
+    /// How many findings of the review are not open: resolved, or withdrawn
+    /// by their reviewer.
     pub findings_resolved: u32,
+    /// How many marks the review holds: passes marked as having found
+    /// nothing (PK7) and nodes challenged with nothing found (CR6).
     pub marks: u32,
+    /// How many proposals the review holds: open, accepted and rejected.
     pub proposals: u32,
     /// The language the case's texts are read in (#806): the one
     /// `open_case` was given on a file; over a link, the one Assurance
@@ -1235,7 +1266,10 @@ pub struct TableElement {
     pub away: String,
     /// The SACM id of the element repeated.
     pub element: String,
+    /// The element's GSN identifier, as the away element draws it.
     pub identifier: String,
+    /// The element's GSN kind, such as `goal` or `solution`, as the away
+    /// element draws it.
     pub kind: String,
     /// The module that declares it.
     pub module: Names,
@@ -1345,17 +1379,22 @@ pub struct NodeToken {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct PatternText {
     pub topic: af_session::PatternTopic,
+    /// The topic's text, in the language read.
     pub text: String,
 }
 
 /// A node as an agent reads it: its texts are the case's, data.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct NodeRef {
+    /// The SACM id of the node, or of an ACP's description.
     pub id: String,
     /// Its GSN identifier as the whole case shows it: `[Module]G1` where a
     /// node of another module has the same identifier, which each module
     /// may (GSN v3 §1:4.2.2, §2:9.6.4). The id names the node.
     pub identifier: Option<String>,
+    /// Its GSN kind, such as `goal`, `strategy` or `solution`. Null, as
+    /// `identifier` is, when no node of the case has the id, as for one
+    /// removed since.
     pub kind: Option<String>,
     /// An ACP's description (R17): the text an assurance claim point shows,
     /// a claim not drawn as a node, its kind `goal` as the case holds it.
@@ -1416,7 +1455,9 @@ pub struct Multiplicity {
 /// A named argument of a problem's code: the value its template fills in.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Argument {
+    /// The name its template fills in.
     pub name: String,
+    /// Its value as text: a count in digits.
     pub value: String,
 }
 
@@ -1424,12 +1465,18 @@ pub struct Argument {
 /// name.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Problem {
+    /// Its code, such as `AF-GSN-001`, `SACM-REF-001` or `AF-VIEW-003`.
     pub code: String,
+    /// `error`, `warning` or `info`.
     pub severity: String,
+    /// Where it comes from: `gsn`, `sacm`, `read`, `diagram`, `evidence`,
+    /// `glossary`, `cse`, `guidelines` or `review`.
     pub source: String,
     /// libSACM's template id, such as `SACM-MULT-001/too-many`: which form
     /// of a libSACM code it is. None for the other problems.
     pub template: Option<String>,
+    /// The SACM ids of the elements it is about, the one it is chiefly
+    /// about first.
     pub elements: Vec<String>,
     pub arguments: Vec<Argument>,
     /// What the code means, in English, added by af-mcp (MF15): the core
@@ -1441,11 +1488,18 @@ pub struct Problem {
 /// A finding as an agent reads it.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Finding {
+    /// Its id in the review, `F1`, `F2`, …: never reused in it.
     pub id: String,
     pub node: NodeRef,
+    /// The ids of the SCCG guidelines it cites, in the profile's order.
     pub guidelines: Vec<String>,
+    /// The pass of the node's profile it was filed in; null where the
+    /// profile has none.
     pub pass: Option<String>,
+    /// What is wrong, as the reviewer wrote it.
     pub problem: String,
+    /// How to repair it, if the reviewer said: for a challenge, what would
+    /// settle the doubt. Null otherwise.
     pub repair: Option<String>,
     /// `open`, `resolved`, or `withdrawn` by the reviewer that filed it
     /// (#997). A challenge recorded in the case is open
@@ -1453,6 +1507,7 @@ pub struct Finding {
     pub status: String,
     /// `current`, `stale` or `orphaned` (FI4).
     pub state: String,
+    /// Who filed it, if they gave a name; null otherwise.
     pub reviewer: Option<String>,
     /// The MCP client that filed it, if an agent did (MF8).
     pub client: Option<String>,
@@ -1500,8 +1555,13 @@ pub struct SaidNoLonger {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Mark {
     pub node: NodeRef,
+    /// The pass that found nothing; null where the profile has none, and
+    /// for a challenge.
     pub pass: Option<String>,
+    /// `current`, `stale` or `orphaned` (FI4), as a finding's.
     pub state: String,
+    /// The MCP client that filed it, if an agent did (MF8); null for a
+    /// person's.
     pub client: Option<String>,
     /// True for a challenge that found nothing (CR6), which has no pass.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -1511,7 +1571,9 @@ pub struct Mark {
 /// A proposal as an agent reads it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Proposal {
+    /// Its id in the review, `P1`, `P2`, …: never reused in it.
     pub id: String,
+    /// The id of the finding it answers; null when it answers none.
     pub answers: Option<String>,
     /// `open`, `accepted` or `rejected`.
     pub status: String,
@@ -1521,6 +1583,8 @@ pub struct Proposal {
     pub state: String,
     /// Each change by its command's name.
     pub commands: Vec<String>,
+    /// The MCP client that filed it, if an agent did (MF8); null for a
+    /// person's.
     pub client: Option<String>,
     /// The ids its commands created, in order, as they are now: made again
     /// after the case changed, they may differ from those `propose` gave
@@ -1552,9 +1616,14 @@ pub struct Proposal {
 /// when the proposal was filed and now (AU3).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Renamed {
+    /// Its SACM id when the proposal was filed.
     pub was: String,
+    /// Its SACM id now: a later proposal names it so.
     pub is: String,
+    /// Its GSN identifier when the proposal was filed; null for an element
+    /// that is not a node.
     pub was_identifier: Option<String>,
+    /// Its GSN identifier now; null for an element that is not a node.
     pub is_identifier: Option<String>,
 }
 
@@ -1562,8 +1631,12 @@ pub struct Renamed {
 /// af-mcp (MF15).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Reason {
+    /// The code, such as `AF-REVIEW-030`.
     pub code: String,
+    /// Its arguments, in the order its meaning names them.
     pub arguments: Vec<String>,
+    /// What the code means, in English, added by af-mcp (MF15): the core
+    /// leaves it out.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub meaning: Option<String>,
 }
@@ -1573,8 +1646,16 @@ pub struct Reason {
 pub struct Element {
     pub of: Of,
     pub node: NodeRef,
+    /// Its name as drawn, in the language read: for a term context, its
+    /// term's while it has none of its own. Null when it has none.
     pub name: Option<String>,
+    /// Its statement as drawn, in the language read: for a term context,
+    /// its term's definition while it has none of its own. Null when it has
+    /// none.
     pub statement: Option<String>,
+    /// GSN's undeveloped decorator, the hollow diamond: the node needs
+    /// support not yet given. Never set with `supported_by_contract`.
+    /// `propose` sets and clears it with `setUndeveloped`.
     pub undeveloped: bool,
     /// GSN's defeated decorator, the cross over the node (GSN v3 §1:6.2.4;
     /// challenges plan DF3, DF7, DF10): a challenge of the goal, assumption
@@ -1717,15 +1798,21 @@ pub struct Cites {
 /// has none.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct CitedResource {
+    /// The SACM id of the `Resource`.
     pub id: String,
+    /// Its location, in the language read; empty when it has none.
     pub location: String,
 }
 
 /// An `Artifact` a piece of evidence cites, with its version and date.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct CitedArtifact {
+    /// The SACM id of the `Artifact`.
     pub id: String,
+    /// Its version, as the case holds it; null when it has none.
     pub version: Option<String>,
+    /// Its date, as the case holds it, in no set form (SACM gives a date
+    /// none); null when it has none.
     pub date: Option<String>,
 }
 
@@ -1737,10 +1824,15 @@ pub struct Acp {
     /// The relationship's kind as its line is drawn: `supportedBy` or
     /// `inContextOf` (E11 draws an ACP on no other).
     pub kind: String,
+    /// The SACM id of the node the line leaves.
     pub from: String,
+    /// The SACM id of the node the line points at.
     pub to: String,
     /// The SACM id of its confidence Claim, and its label as drawn.
     pub claim: String,
+    /// Its label as drawn: the Claim's GSN identifier, with the name of the
+    /// Claim's argument package when that is another than the
+    /// relationship's (GSN v3 §1:5.2.3).
     pub label: String,
     /// The claim is the ACP's description (R17): text, not a node. Read it
     /// with `element`; it has no review packet (AF-REVIEW-040).
@@ -1821,6 +1913,7 @@ pub struct Tree {
 pub struct Problems {
     pub of: Of,
     pub rows: Vec<Problem>,
+    /// The cursor of the next page, which `cursor` takes; null on the last.
     pub next: Option<String>,
 }
 
@@ -1828,10 +1921,12 @@ pub struct Problems {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Review {
     pub of: Of,
+    /// The version of the Safety Case Core Guidelines catalogue built in.
     pub sccg_version: String,
     pub findings: Vec<Finding>,
     pub marks: Vec<Mark>,
     pub proposals: Vec<Proposal>,
+    /// The cursor of the next page, which `cursor` takes; null on the last.
     pub next: Option<String>,
     /// The review's place now: what `review_changes` takes as `since`
     /// (AU7).
@@ -1874,10 +1969,13 @@ pub struct ReviewChanges {
 /// A finding resolved (FI3): by whom and how, if they said.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Resolved {
+    /// The finding's id.
     pub id: String,
     /// The node it is on, by its SACM id.
     pub node: String,
+    /// Who resolved it, if they gave a name; null otherwise.
     pub by: Option<String>,
+    /// How it was resolved, if they said; null otherwise.
     pub note: Option<String>,
     /// For a challenge (CR7): `fixed`, `refuted` or `recorded`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1895,11 +1993,16 @@ pub struct Resolved {
 /// (MF14).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Guidelines {
+    /// The version of the Safety Case Core Guidelines catalogue built in.
     pub sccg_version: String,
     /// Each guideline is whole; when false, it has the fields of
     /// `guideline_fields`.
     pub whole: bool,
+    /// The fields each guideline has when it is not whole, as a review
+    /// packet gives them; empty when it is.
     pub guideline_fields: Vec<String>,
+    /// The guidelines asked for, in the catalogue's order, each as the
+    /// catalogue publishes it.
     pub guidelines: Vec<Value>,
 }
 
@@ -1909,7 +2012,14 @@ pub struct Guidelines {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Packet {
     pub of: Of,
+    /// The reference `file_finding`, `mark_nothing_found`, `cite_finding`
+    /// and `no_longer_applies` take as `packet`: of the node, the
+    /// catalogue's version and the case's `state`, opaque. Given after the
+    /// case changed, it is refused (AF-MCP-006).
     pub packet_ref: String,
+    /// The packet as SCCG's contract shapes it: with `pass`, only that pass
+    /// and its guidelines; with `passes_only`, only the node, its profile,
+    /// its passes and `review_pass_merge`.
     pub packet: Value,
     /// The fields each guideline of the packet has; the whole guideline is
     /// the answer of `guidelines` with its id.
@@ -1950,10 +2060,13 @@ pub struct Proposed {
     pub of: Of,
     /// The proposal's id; absent for a preview.
     pub proposal: Option<String>,
-    /// The nodes (by SACM id) and lines (by relationship id) it adds and
-    /// changes, and the nodes it removes.
+    /// The nodes (by SACM id) and lines (by relationship id) it adds.
     pub added: Vec<String>,
+    /// The nodes (by SACM id) and lines (by relationship id) it changes:
+    /// the nodes at the ends of a line it removes among them.
     pub changed: Vec<String>,
+    /// The nodes it removes, by SACM id. A line removed with its nodes
+    /// kept is not listed: its nodes are in `changed`.
     pub removed: Vec<String>,
     /// The SACM ids each command created, in order, an add's node first.
     /// To name a new element in a later command, give its command a local
@@ -2031,10 +2144,16 @@ pub struct PatternListed {
     /// (files the user added, browser).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source: Option<String>,
+    /// The name of its root package: the pattern's name. Absent when it
+    /// has none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
+    /// Its identifier, as a pattern catalogue knows it: the tagged value
+    /// `assuranceForge.pattern.identifier`. Absent when it has none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub identifier: Option<String>,
+    /// Its version, the author's text: `assuranceForge.pattern.version`.
+    /// Absent when it has none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub version: Option<String>,
     /// What it is for (GSN v3 1:3.4.2), in the language read.
@@ -2069,6 +2188,8 @@ pub struct Patterns {
 pub struct FormParameter {
     /// The token, braces and all, such as `{command}`: a value's `token`.
     pub token: String,
+    /// What it means: its term's definition, in the language read. Absent
+    /// when it has none, or no term declares it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub definition: Option<String>,
 }
@@ -2086,6 +2207,8 @@ pub struct FormBall {
     /// one entry per instance, each the values of `columns`) or `optional`
     /// (a hollow ball: `{"ball": "optional", "included": true|false}`).
     pub kind: String,
+    /// The statement of the element below the ball, in the language read.
+    /// Absent when it has none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub statement: Option<String>,
     /// A solid ball's label: what the count must satisfy, which the tool
@@ -2122,6 +2245,8 @@ pub struct FormChoice {
     pub element: String,
     /// The GSN identifier of the Goal above the choice.
     pub goal: String,
+    /// Its label, such as "1 of 3", in the language read. Absent when it
+    /// has none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub label: Option<String>,
     /// How many to choose, exactly: `m` of a label "m of n". Absent for any
@@ -2132,6 +2257,8 @@ pub struct FormChoice {
     /// As a ball's `within` and `alternative`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub within: Option<String>,
+    /// When `within` is a choice: the alternative whose branch holds this
+    /// choice.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub alternative: Option<String>,
 }
@@ -2141,7 +2268,9 @@ pub struct FormChoice {
 pub struct FormAlternative {
     /// Its SACM id: what a choice's answer gives in `chosen`.
     pub element: String,
+    /// Its GSN identifier in the pattern.
     pub identifier: String,
+    /// Its statement, in the language read. Absent when it has none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub statement: Option<String>,
 }
@@ -2154,18 +2283,22 @@ pub struct PatternRead {
     /// For a copy: the case it is in.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub of: Option<Of>,
+    /// For a copy: the SACM id of its pattern package, as asked.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub copy: Option<String>,
+    /// For a pattern file: its path, as asked.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub path: Option<String>,
     /// For a pattern of the application's library: its key.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub library: Option<String>,
     pub pattern: PatternSummary,
-    /// The SACM id of the pattern's top Goal, and its statement, tokens and
-    /// all: what the Goal a use is made on stands for, and takes with
-    /// `takeStatement`.
+    /// The SACM id of the pattern's top Goal: what the Goal a use is made
+    /// on stands for.
     pub top: String,
+    /// The top Goal's statement, tokens and all, in the language read: what
+    /// the Goal a use is made on takes with `takeStatement`. Absent when it
+    /// has none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub top_statement: Option<String>,
     /// The parameters asked once: `usePattern`'s `values`.
@@ -2186,6 +2319,8 @@ pub struct PatternRead {
 /// answered, `allowed` or `refused`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct OutcomeAnswer {
+    /// The ask's id, as given to `outcome`, or as the refusal that asked
+    /// gave it.
     pub request: String,
     pub outcome: grants::Outcome,
 }
@@ -2195,10 +2330,19 @@ pub struct OutcomeAnswer {
 /// (AF-REVIEW-021).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct RequestedNode {
+    /// The node's SACM id.
     pub id: String,
+    /// Its GSN identifier as the whole case shows it, as `NodeRef`'s; null
+    /// for a node removed since.
     pub identifier: Option<String>,
+    /// Its GSN kind, such as `goal` or `solution`; null for a node removed
+    /// since.
     pub kind: Option<String>,
+    /// The id of the SCCG review profile its packet is built from; null
+    /// when it has no packet (AF-REVIEW-021), as for an ACP's description
+    /// or a node removed since.
     pub profile: Option<String>,
+
     /// An ACP's description (R17), as `NodeRef`'s: read it with `element`;
     /// it has no profile.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]

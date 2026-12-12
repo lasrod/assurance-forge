@@ -60,7 +60,10 @@ pub enum Origin {
 )]
 #[serde(rename_all = "camelCase")]
 pub struct PatternValue {
+    /// The parameter's token, braces and all, such as `{command}`, as
+    /// `pattern` lists it.
     pub token: String,
+    /// What replaces the token in the texts of the instance.
     pub value: String,
 }
 
@@ -92,6 +95,7 @@ pub enum PatternBall {
         element: String,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         within: Vec<usize>,
+        /// True builds the hollow ball's branch; false leaves it out.
         included: bool,
     },
 }
@@ -420,19 +424,29 @@ pub enum Command {
         to: String,
     },
     /// Mark the Goal `element` undeveloped, or clear the mark.
-    SetUndeveloped { element: String, undeveloped: bool },
+    SetUndeveloped {
+        element: String,
+        /// True marks it; false clears the mark.
+        undeveloped: bool,
+    },
     /// Mark the node `element` uninstantiated, or clear the mark (W54).
     SetUninstantiated {
         element: String,
+        /// True marks it; false clears the mark.
         uninstantiated: bool,
     },
     /// Make the node `element` public, or clear the mark (W67; modular plan
     /// MX16): a citation of it in its module's interface.
-    SetPublic { element: String, public: bool },
+    SetPublic {
+        element: String,
+        /// True makes it public; false clears the mark.
+        public: bool,
+    },
     /// Mark the Goal `element` to be supported by contract, or clear the
     /// mark (W70; modular plan MX18).
     SetSupportedByContract {
         element: String,
+        /// True marks it; false clears the mark.
         supported_by_contract: bool,
     },
     /// Set the ball of multiplicity (`many`) or optionality (`optional`) on
@@ -536,6 +550,9 @@ pub enum Command {
     SetTermText {
         element: String,
         field: TermField,
+        /// What `field` is set to. A name, a text or a source is held
+        /// without the space around it, and a source is removed when empty;
+        /// an empty text is refused (AF-TERM-001).
         text: String,
         /// The interface language: which of a definition's language values
         /// it changed (W17).
@@ -544,18 +561,32 @@ pub enum Command {
     /// Set the categories of the term `element` (W41).
     SetTermCategories {
         element: String,
+        /// The SACM ids of its categories, in order, each once, in place of
+        /// those it has. An id it names already is kept as it is; any other
+        /// must be a category (AF-TERM-006).
         categories: Vec<String>,
     },
     /// Remove the term `element` (W43).
     RemoveTerm { element: String },
     /// Add a category named `name`, placed as a term is (W42).
     AddCategory {
+        /// The SACM id of the terminology package to add it to; when null,
+        /// the file's one, refused when it has several (AF-TERM-008), or a
+        /// new one when it has none.
         package: Option<String>,
+        /// The name of the terminology package made for it when the file
+        /// has none.
         new_package_name: String,
         name: String,
     },
     /// Rename the category `element` (W42).
-    SetCategoryName { element: String, name: String },
+    SetCategoryName {
+        element: String,
+        /// The new name, held without the space around it: refused when
+        /// empty (AF-TERM-011) or another category of its package has it
+        /// (AF-TERM-003).
+        name: String,
+    },
     /// Remove the category `element` (W43).
     RemoveCategory { element: String },
     /// Set the location of the evidence `evidence`, in the `Resource`
@@ -565,6 +596,9 @@ pub enum Command {
         resource: Option<String>,
         /// The name of the `ArtifactPackage` made when the file has none.
         new_package_name: String,
+        /// The location, such as a file's path or a web address, held
+        /// without the space around it. Empty clears the value read in
+        /// `language` (W46).
         text: String,
         /// The interface language: which of the location's values it
         /// changed (W17).
@@ -599,7 +633,14 @@ pub enum Command {
     AddModuleInside { inside: String, name: String },
     /// Rename the argument package or contract module `element` (W58,
     /// W73).
-    RenameModule { element: String, name: String },
+    RenameModule {
+        element: String,
+        /// The new name, held without the space around it: refused when
+        /// empty (AF-EDIT-058) or another module or contract module has it
+        /// as its name or id (AF-EDIT-059).
+        name: String,
+    },
+
     /// Remove the argument package or contract module `element`, which
     /// holds nothing and which nothing refers to or into (W59, W73).
     RemoveModule { element: String },
@@ -850,7 +891,10 @@ impl Command {
 )]
 #[serde(rename_all = "camelCase")]
 pub struct Relinked {
+    /// The document part of an `href`, the file's path before `#`, as the
+    /// case wrote it.
     pub from: String,
+    /// The same file's path from the folder the case is saved to.
     pub to: String,
 }
 
