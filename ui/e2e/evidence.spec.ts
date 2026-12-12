@@ -45,7 +45,8 @@ test('each Solution is a row, counter evidence marked, with what it cites, where
     'Sn1',
     'BrakeTestReport',
     'Artifact “Brake test report, issue 3”; Resource “Report file”',
-    'https://example.org/reports/brake-0412.pdf',
+    // A web address, a link that says where it opens (#1038).
+    'https://example.org/reports/brake-0412.pdf (opens in a new tab)',
     'G2',
   ]);
   // Two Goals supported; cites nothing, so has no location.
@@ -144,7 +145,7 @@ test('in Japanese: the headings, the words, and each location in the interface l
   await expect(ja('Sn7').nth(2)).toHaveText('引用なし');
   await expect(ja('CE1').nth(4)).toHaveText('G1 に異議');
   // A location with no Japanese value is read as T3 reads a text.
-  await expect(ja('Sn1').nth(3)).toHaveText('https://example.org/reports/brake-0412.pdf');
+  await expect(ja('Sn1').nth(3)).toHaveText('https://example.org/reports/brake-0412.pdf（新しいタブで開きます）');
 });
 
 test('a case with no evidence says so', async ({ page }) => {
@@ -166,11 +167,11 @@ test('a location is changed in Element Properties, the row follows, and Undo tak
   await location(page).press('Enter');
   await expect.poll(() => revision(page)).toBe(2);
   await expect(status(page)).toHaveText('Location changed.');
-  await expect(cells(page, 'Sn1').nth(3)).toHaveText('https://example.org/reports/brake-0413.pdf');
+  await expect(cells(page, 'Sn1').nth(3)).toHaveText('https://example.org/reports/brake-0413.pdf (opens in a new tab)');
   await page.locator('canvas.af-canvas').focus();
   await page.keyboard.press('ControlOrMeta+z');
   await expect.poll(() => revision(page)).toBe(3);
-  await expect(cells(page, 'Sn1').nth(3)).toHaveText('https://example.org/reports/brake-0412.pdf');
+  await expect(cells(page, 'Sn1').nth(3)).toHaveText('https://example.org/reports/brake-0412.pdf (opens in a new tab)');
   await expect(location(page)).toHaveValue('https://example.org/reports/brake-0412.pdf');
 });
 

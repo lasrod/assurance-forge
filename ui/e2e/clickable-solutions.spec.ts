@@ -26,8 +26,9 @@ async function offline(context: BrowserContext) {
 async function opened(page: Page) {
   await offline(page.context());
   await page.goto(`/?sample=${SAMPLE}`);
-  await expect.poll(async () => (await hook(page)).revision).toBe(1);
-  await expect.poll(async () => (await hook(page)).viewport?.scale ?? null).not.toBeNull();
+  // The hook is set once the page has started: undefined before.
+  await expect.poll(async () => (await hook(page))?.revision ?? null).toBe(1);
+  await expect.poll(async () => (await hook(page))?.viewport?.scale ?? null).not.toBeNull();
 }
 
 /** The tab a step opens: its address, and that it has no handle on the application. */
