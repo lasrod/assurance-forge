@@ -9,6 +9,7 @@
 // agent is the scripted one of `?agents=fake`, whose calls go to the core.
 
 import { expect, test, type Page } from '@playwright/test';
+import { reviewRow } from './reviewRow';
 
 const SAMPLE = 'prechecks.sacm.xmi';
 // Screenshots for the pull request, not compared: under test-results, which is not committed.
@@ -122,7 +123,7 @@ async function fileChallenge(page: Page, doubt: RegExp, problem: string) {
 
 /** Ends the challenge `id` as the Review tab asks: fixed, refuted with `note`, or recorded. */
 async function end(page: Page, id: string, ending: RegExp, note = '') {
-  await panel(page).getByRole('option', { name: new RegExp(`^${id} ·`) }).click();
+  await reviewRow(panel(page), id).click();
   await page.getByTestId('review-resolve-start').click();
   const form = page.getByTestId('review-challenge-resolve');
   await form.getByRole('radio', { name: ending }).check();
@@ -226,12 +227,12 @@ test('the Challenges filter, the three endings, a counter goal that Undo takes b
   await expect(rows).toHaveCount(4);
   // By kind of doubt: rebutting, undercutting, undermining.
   await viewMenu(page, /^By kind of doubt/);
-  await expect(rows).toHaveText([new RegExp(`^${rain} · `), new RegExp(`^${own.id} · `), /^F\d+ · /, /^F\d+ · /]);
+  await expect(rows).toHaveText([new RegExp(`${rain} · `), new RegExp(`${own.id} · `), /F\d+ · /, /F\d+ · /]);
   await expect(rows.first()).toContainText('rebutting');
 
   // Fixed, then refuted: a reason is needed before it is taken.
   await end(page, rain, /^Fixed$/);
-  await panel(page).getByRole('option', { name: new RegExp(`^${dry} ·`) }).click();
+  await reviewRow(panel(page), dry).click();
   await page.getByTestId('review-resolve-start').click();
   const form = page.getByTestId('review-challenge-resolve');
   await form.getByRole('radio', { name: /^Refuted$/ }).check();
@@ -255,7 +256,7 @@ test('the Challenges filter, the three endings, a counter goal that Undo takes b
   await viewMenu(page, /^Show done/);
   const groups = panel(page).getByTestId('review-challenge-group');
   await expect(groups.locator('h4')).toHaveText(['Open 1', 'Fixed 1', 'Refuted 1', 'Recorded 1']);
-  await expect(groups.and(page.locator('[data-state="refuted"]')).getByRole('option')).toHaveText([new RegExp(`^${dry} · `)]);
+  await expect(groups.and(page.locator('[data-state="refuted"]')).getByRole('option')).toHaveText([new RegExp(`${dry} · `)]);
   await groups.and(page.locator('[data-state="recorded"]')).getByRole('option').click();
   await expect(page.getByTestId('review-finding-resolved')).toHaveAttribute('data-outcome', 'recorded');
   await expect(page.getByTestId('review-finding-counter-goal')).toBeVisible();
@@ -265,7 +266,7 @@ test('the Challenges filter, the three endings, a counter goal that Undo takes b
   await page.keyboard.press('Control+z');
   await expect.poll(async () => (await hook(page)).diagram!.diagram.nodes.some((node) => node.id === counter)).toBe(false);
   await expect(groups.locator('h4')).toHaveText(['Open 2', 'Fixed 1', 'Refuted 1', 'Recorded 0']);
-  await groups.and(page.locator('[data-state="open"]')).getByRole('option', { name: new RegExp(`^${wet} ·`) }).click();
+  await reviewRow(groups.and(page.locator('[data-state="open"]')), wet).click();
   await expect(page.getByTestId('review-finding-open-again')).toBeVisible();
   await expect(page.getByTestId('review-resolve-start')).toBeVisible();
   await expect(filter.getByRole('radio', { name: 'Challenges 2' })).toBeVisible();

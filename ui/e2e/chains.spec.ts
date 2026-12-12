@@ -10,6 +10,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { toggletipSaid } from './patterns';
+import { reviewRow } from './reviewRow';
 
 const SAMPLE = 'prechecks.sacm.xmi';
 const REPORT = readFileSync(fileURLToPath(new URL('./fixtures/chain.review.json', import.meta.url)), 'utf-8');
@@ -19,10 +20,11 @@ const panel = (page: Page) => page.getByTestId('review-panel');
 const rows = (page: Page) => panel(page).getByRole('listbox', { name: /^(Review|レビュー)$/ }).getByRole('option');
 const banner = (page: Page) => page.getByTestId('proposal-banner');
 /** The row of proposal `id`. */
-const row = (page: Page, id: string) => rows(page).and(page.getByRole('option', { name: new RegExp(`^${id} ·`) }));
+const row = (page: Page, id: string) => rows(page).and(reviewRow(page, id));
 /** Chooses proposal `id`'s row, scrolled into the list's view first. */
 async function choose(page: Page, id: string) {
-  await row(page, id).scrollIntoViewIfNeeded();
+  // A row moves to another element's group as what it names leaves the case (#1031): retried until it stays.
+  await expect(async () => row(page, id).scrollIntoViewIfNeeded({ timeout: 1000 })).toPass();
   await row(page, id).click();
 }
 
@@ -167,7 +169,7 @@ for (const [name, size, width, query] of [
 ] as const) {
   test(`a row nested under its finding keeps its label readable beside long tags: ${name}`, async ({ page }) => {
     await opened(page, { report: nested(), size, width, query });
-    await expect(rows(page)).toHaveText([/^P1 · /, /^P3 · /, /^F1 · /, /^P2 · /]);
+    await expect(rows(page)).toHaveText([/^P1 · /, /F1 · /, /^P2 · /, /^P3 · /]);
     // The list beside the detail, as in the issue: not one pane at a time.
     await expect(page.getByTestId('review-detail')).toBeVisible();
     const p2 = row(page, 'P2');

@@ -73,7 +73,9 @@ test('the tab lists the findings by node, under the reviewer’s name, and choos
   await expect(page.getByRole('tab', { name: 'Review (2)' })).toBeVisible();
   // In the argument's order: G2 is above G3.
   await expect(rows(page)).toHaveCount(2);
-  await expect(rows(page).first()).toContainText('F2 · Goal G2 — Two claims in one.');
+  await expect(rows(page).first()).toHaveAccessibleName('Two claims in one.');
+  await expect(rows(page).first()).toHaveAccessibleDescription(/^F2 · /);
+  await expect(panel(page).getByRole('listbox', { name: 'Review' }).getByRole('group').first()).toHaveAccessibleName('Goal G2');
   await rows(page).nth(1).click();
   await expect.poll(async () => (await hook(page)).selected).toBe('G3');
   await expect(detail(page)).toContainText('F1 on Goal G3');
@@ -333,5 +335,5 @@ test('in Japanese', async ({ page }) => {
   await page.getByTestId('finding-problem').fill('曖昧です。');
   await page.getByTestId('finding-file').click();
   await page.getByRole('button', { name: 'レビュー（1）' }).click();
-  await expect(panel(page).getByRole('listbox', { name: 'レビュー' }).getByRole('option')).toContainText('F1 · ゴール G3 — 曖昧です。');
+  await expect(panel(page).getByRole('listbox', { name: 'レビュー' }).getByRole('option')).toHaveAccessibleName('曖昧です。');
 });

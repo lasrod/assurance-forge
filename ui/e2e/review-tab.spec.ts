@@ -76,7 +76,7 @@ test('one list: proposals to decide first, a proposal under the finding it answe
   await opened(page);
   await filled(page);
   await expect(page.getByRole('tab', { name: 'Review (4)' })).toBeVisible();
-  await expect(rows(page)).toHaveText([/^P2 · /, /^F2 · Goal G2/, /^F1 · Goal G3/, /^P1 · /]);
+  await expect(rows(page)).toHaveText([/^P2 · /, /F2 · /, /F1 · /, /^P1 · /]);
   // The filters count what waits.
   const filter = panel(page);
   // A claim is checked once all its passes have filed (RP2): one finding each is not.
@@ -84,7 +84,7 @@ test('one list: proposals to decide first, a proposal under the finding it answe
   await filter.getByRole('radio', { name: 'Proposals 2' }).click();
   await expect(rows(page)).toHaveText([/^P1 · .*for finding F1/, /^P2 · /]);
   await filter.getByRole('radio', { name: 'Findings 2' }).click();
-  await expect(rows(page)).toHaveText([/^F2 · /, /^F1 · /]);
+  await expect(rows(page)).toHaveText([/F2 · /, /F1 · /]);
   await filter.getByRole('radio', { name: 'From agents 0' }).click();
   // Nothing waits, and nothing is done: no Show done beside it (RV3).
   await expect(page.getByTestId('review-none-open')).toHaveText('Nothing open.', { useInnerText: true });
@@ -125,9 +125,9 @@ test('Show done and Selected element only', async ({ page }) => {
   await viewOption(page, /^(Show done|完了も表示)/);
   // On G3: F1, and P1 under it.
   await select(page, /\bG3$/, 'G3');
-  await expect(rows(page)).toHaveText([/^F1 · /, /^P1 · /]);
+  await expect(rows(page)).toHaveText([/F1 · /, /^P1 · /]);
   await select(page, /\bG2$/, 'G2');
-  await expect(rows(page)).toHaveText([/^F2 · /]);
+  await expect(rows(page)).toHaveText([/F2 · /]);
 });
 
 test('while the list follows the selection, choosing a row leaves the selection where it is', async ({ page }) => {
@@ -144,11 +144,11 @@ test('while the list follows the selection, choosing a row leaves the selection 
   await page.getByTestId('proposal-close').click();
   await select(page, /\bG2$/, 'G2');
   await viewOption(page, /^Selected element only/);
-  await expect(rows(page)).toHaveText([/^F1 · /, /^P1 · /]);
+  await expect(rows(page)).toHaveText([/F1 · /, /^P1 · /]);
   await rows(page).filter({ hasText: 'P1 ·' }).click();
   await expect(page.getByTestId('review-proposal')).toContainText('Proposal P1');
   expect((await hook(page)).selected).toBe('G2');
-  await expect(rows(page)).toHaveText([/^F1 · /, /^P1 · /]);
+  await expect(rows(page)).toHaveText([/F1 · /, /^P1 · /]);
 });
 
 test('how far the review got, and the Checked filter', async ({ page }) => {

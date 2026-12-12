@@ -1720,14 +1720,24 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   // quiet, is cancelled or loses its agents, so nothing filed is left
   // unannounced (RP11).
   const shownNews = holdsNotices(reviewState) ? [] : waitingNews(agentNews, review);
+  // The case's nodes drawn, by identifier: those a finding names are linked in its detail (#1031).
+  // An identifier two nodes share names neither: it is not linked.
+  const reviewIdentifiers = useMemo(() => {
+    const drawn = (outline ?? []).filter((row) => !row.reference && row.identifier);
+    const ids = new Map<string, string | null>();
+    for (const row of drawn) ids.set(row.identifier, ids.has(row.identifier) && ids.get(row.identifier) !== row.id ? null : row.id);
+    return new Map([...ids].filter((entry): entry is [string, string] => entry[1] !== null));
+  }, [outline]);
   // What the Review tab says in words: checks by their published names,
   // guidelines with their titles, a node's statement as it is now.
   const reviewWords = {
     passName: (profile: string | null, pass: string | null) => passName(profile, pass),
     guidelineTitle: (id: string) => (guidelines && guidelines !== 'unavailable' ? (guidelines.guidelines.find((each) => each.id === id)?.title ?? null) : null),
+    guidelineRule: (id: string) => (guidelines && guidelines !== 'unavailable' ? guidelines.guidelines.find((each) => each.id === id)?.shortRule || null : null),
     statement: (id: string) => outline?.find((row) => row.id === id && !row.reference)?.statement ?? null,
     termName,
     nodeName: (id: string) => (outline?.some((row) => row.id === id && !row.reference) ? nodeName(id) : null),
+    identifiers: reviewIdentifiers,
   };
   const viewAgentNews = () => {
     const target = noticeTarget(shownNews);

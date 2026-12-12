@@ -51,6 +51,8 @@ export {
 export type {
   ButtonProps,
   ContextMenuSource,
+  ListGroup,
+  ListItem,
   QuantityDef,
   SelectItem,
   SelectOption,

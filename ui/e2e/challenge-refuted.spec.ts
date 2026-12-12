@@ -9,6 +9,7 @@
 
 import { expect, test, type Page } from '@playwright/test';
 import { zoomInOn } from './canvasPoint';
+import { reviewRow } from './reviewRow';
 
 const SAMPLE = 'prechecks.sacm.xmi';
 // Screenshots for the pull request, not compared: under test-results, which is not committed.
@@ -68,7 +69,7 @@ async function reviewTab(page: Page) {
 /** Opens the resolve form of the one challenge listed, with Refuted chosen. */
 async function refuting(page: Page) {
   await reviewTab(page);
-  await panel(page).getByRole('option', { name: /^F1 ·/ }).click();
+  await reviewRow(panel(page), 'F1').click();
   await page.getByTestId('review-resolve-start').click();
   const form = page.getByTestId('review-challenge-resolve');
   await form.getByRole('radio').nth(1).check();
@@ -131,7 +132,7 @@ test('refuting offers Also record in the case: one edit, the line crossed, Undo 
 
   // The finding: refuted with its reason, naming both; each a link to its node.
   await showDone(page);
-  await panel(page).getByRole('option', { name: /^F1 ·/ }).click();
+  await reviewRow(panel(page), 'F1').click();
   await expect(page.getByTestId('review-finding-resolved')).toHaveAttribute('data-outcome', 'refuted');
   await expect(page.getByTestId('review-finding-resolved')).toContainText('Rain is covered by test T7.');
   const inCase = page.getByTestId('review-finding-refutation');
@@ -145,7 +146,7 @@ test('refuting offers Also record in the case: one edit, the line crossed, Undo 
   const undone = (await findings(page)).find((finding) => finding.id === 'F1')!;
   expect([undone.status, undone.outcome, undone.counter_goal_gone]).toEqual(['resolved', 'refuted', undefined]);
   await reviewTab(page);
-  await panel(page).getByRole('option', { name: /^F1 ·/ }).click();
+  await reviewRow(panel(page), 'F1').click();
   await expect(page.getByTestId('review-finding-resolved')).toHaveAttribute('data-outcome', 'refuted');
   // Their identifiers are not known once gone: it says so, and names no internal id.
   await expect(page.getByTestId('review-finding-refutation')).toHaveAttribute('data-gone', 'true');

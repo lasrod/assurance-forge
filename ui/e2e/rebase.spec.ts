@@ -16,6 +16,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { reviewRow } from './reviewRow';
 
 // Each derived read, a proposal made again among them, holds the core this long.
 const SLOW = 800;
@@ -34,7 +35,7 @@ const hook = (page: Page) => page.evaluate(() => window.__assuranceForge!);
 const revision = async (page: Page) => (await hook(page))?.revision;
 const panel = (page: Page) => page.getByTestId('review-panel');
 const rows = (page: Page) => panel(page).getByRole('listbox', { name: 'Review' }).getByRole('option');
-const row = (page: Page, id: string) => rows(page).and(page.getByRole('option', { name: new RegExp(`^${id} ·`) }));
+const row = (page: Page, id: string) => rows(page).and(reviewRow(page, id));
 const banner = (page: Page) => page.getByTestId('proposal-banner');
 const accept = (page: Page) => page.getByTestId('review-proposal-accept');
 /** The case's revision the review shown was read at. */

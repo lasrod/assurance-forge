@@ -6,8 +6,10 @@
 //
 // The interactive export's viewer words the problems it carries with these
 // same words (X7 of docs/roadmap/diagram-export.md), so this module imports
-// nothing but types: the viewer holds nothing of the app's design system (DX20).
+// nothing but types and a finding's summary, which imports nothing: the
+// viewer holds nothing of the app's design system (DX20).
 
+import { findingSummary } from '../findingSummary';
 import type { NodeKind, Problem, ProblemElement } from '../core/Core';
 import type { Language } from './messages';
 
@@ -393,9 +395,10 @@ export function wordProblem(problem: WordedProblem, language: Language): string 
       count: String(problem.elements.length),
       // What libSACM's validation lists at most, in bytes, as MiB (SACM-SEC-004).
       limit: `${Math.round(Number(argument('max') ?? 0) / (1024 * 1024))} MiB`,
-      // A review finding (FI10): its id and its problem's first line.
+      // A review finding (FI10): its id, and its problem's first line, which
+      // the core gives, said as its summary, as the Review tab's row says it (#1031).
       finding: String(argument('finding') ?? ''),
-      problem: String(argument('problem') ?? ''),
+      problem: findingSummary(String(argument('problem') ?? '')),
       // The agent that filed it, if one did (FI5).
       // One with no name, which the core stamps blank (#965), as one.
       client: String(argument('client') ?? '').trim() === '' ? UNNAMED_AGENT[language] : String(argument('client')),

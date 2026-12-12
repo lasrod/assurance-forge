@@ -389,12 +389,16 @@ describe('DATUM stays out (DX20)', () => {
     }
   });
 
-  it('the app’s words for problems, which the viewer shares (X7), import nothing at run time', () => {
+  it('the app’s words for problems, which the viewer shares (X7), import nothing at run time but a finding’s summary, which imports nothing', () => {
     const text = readFileSync(resolve(folder, `${SHARED}.ts`), 'utf-8');
     const statements = [...text.matchAll(/^\s*(?:import|export)\b[^;]*\bfrom\b[^;]*;/gm)].map((match) => match[0].trim());
     expect(statements.length).toBeGreaterThan(0);
-    for (const statement of statements) expect(statement).toMatch(/^import type\b/);
+    // The one rule for a finding's summary (#1031), shared with the Review tab.
+    const SUMMARY = "import { findingSummary } from '../findingSummary';";
+    for (const statement of statements) if (statement !== SUMMARY) expect(statement).toMatch(/^import type\b/);
     expect(text).not.toMatch(/\bimport\s*\(|\brequire\s*\(|@assurance-forge|datum-|--datum|\/design\b|react/i);
+    const summary = readFileSync(resolve(folder, '../findingSummary.ts'), 'utf-8');
+    expect(summary).not.toMatch(/^\s*(?:import|export)\b[^;]*\bfrom\b|\bimport\s*\(|\brequire\s*\(|@assurance-forge|datum-|--datum|react/im);
   });
 
   it('the built viewer is one script the page can hold, with nothing of DATUM or React in it', async () => {

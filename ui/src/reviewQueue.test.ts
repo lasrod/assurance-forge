@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Review, ReviewFinding, ReviewMark, ReviewProposal } from './core/Core';
-import { checkedByNode, coverage, doneCount, queue, waitingCounts, type QueueOptions } from './reviewQueue';
+import { checkedByNode, coverage, doneCount, elementGroups, queue, waitingCounts, type QueueOptions } from './reviewQueue';
 import { challengeGroups } from './reviewQueue';
 import { requestProgress } from './reviewRequest';
 
@@ -354,5 +354,26 @@ describe('coverage', () => {
       ['Sn1', 'checked', 0, 1],
     ]);
     expect(checkedByNode(covered, order, 'G3').map((each) => each.node)).toEqual(['G3']);
+  });
+});
+
+describe('the By-element order’s groups (#1031)', () => {
+  const groups = (shown: ReturnType<typeof queue>, findings: readonly ReviewFinding[]) =>
+    elementGroups(shown, () => null, findings).map((group) => `${group.node ?? '-'}: ${rows(group.rows).map((row) => row.trim()).join(' ')}`);
+
+  it('puts a proposal under the element of the finding it answers, also where it stands loose', () => {
+    const f3 = finding('F3', 'G2');
+    const p1 = proposal('P1', { answers: 'F3' });
+    // Under its finding: nested.
+    const nested = review([f3], [p1]);
+    expect(groups(queue(nested, all), nested.findings)).toEqual(['G2: F3 P1']);
+    // Accepted while its finding stays open: loose, still under G2.
+    const loose = review([f3], [{ ...p1, status: { status: 'accepted', at: 1, by: null } } as ReviewProposal]);
+    expect(groups(queue(loose, { ...all, showDone: true }), loose.findings)).toEqual(['G2: F3 P1']);
+    // Proposals alone: the finding not listed, the proposal still under its element.
+    expect(groups(queue(nested, { ...all, filter: 'proposals' }), nested.findings)).toEqual(['G2: P1']);
+    // Answering no finding, and naming nothing drawn: no element.
+    const none = review([f3], [proposal('P2')]);
+    expect(groups(queue(none, all), none.findings)).toEqual(['-: P2', 'G2: F3']);
   });
 });

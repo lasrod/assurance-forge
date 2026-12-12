@@ -7,6 +7,7 @@
 
 import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
+import { rowMarks } from './reviewRow';
 
 const SAMPLE = 'prechecks.sacm.xmi';
 // Screenshots for the pull request, not compared: under test-results, which is not committed.
@@ -76,7 +77,7 @@ test('Export Findings… writes what the list shows, as Markdown and as CSV', as
   // In the list's order: by element, in the argument's order.
   const options = panel(page).getByRole('listbox', { name: 'Review' }).getByRole('option');
   await expect(options).toHaveCount(2);
-  const listed = (await options.allTextContents()).map((text) => text.split(' · ')[0]);
+  const listed = (await rowMarks(options)).map((text) => text.split(' · ')[0]);
   expect([...listed].sort()).toEqual([rain, formula].sort());
 
   // Markdown: what is shown, the table, then each in full; the challenges alone.
@@ -85,10 +86,12 @@ test('Export Findings… writes what the list shows, as Markdown and as CSV', as
   const lines = md.text.split('\n');
   expect(lines[0]).toBe('# Findings: prechecks.sacm.xmi');
   expect(lines[2]).toBe('Listed: Challenges 2 · By element');
-  expect(lines[4]).toBe('| ID | Element | Statement | Kind of doubt | Guidelines | Problem | What would settle it | Outcome | Note | Filed by | Filed |');
+  expect(lines[4]).toBe('| ID | Element | Statement | Kind of doubt | Guidelines | Summary | What would settle it | Outcome | Note | Filed by | Filed |');
   const rows = lines.filter((line) => /^\| F\d+ /.test(line));
   expect(rows.map((line) => line.split(' | ')[0].slice(2))).toEqual(listed);
   expect(md.text).toContain(`## ${rain} · G3`);
+  // Each by its summary, as the list words it (#1031).
+  expect(rows.find((line) => line.startsWith(`| ${rain} `))).toContain('| The claim may not hold in rain. |');
   expect(md.text).not.toContain(plain);
   await expect(page.getByTestId('status')).toHaveText('Downloaded prechecks.findings.md.');
 
@@ -97,7 +100,7 @@ test('Export Findings… writes what the list shows, as Markdown and as CSV', as
   expect(csv.name).toBe('prechecks.findings.csv');
   expect(csv.text.charCodeAt(0)).toBe(0xfeff);
   const records = csv.text.slice(1).split('\r\n');
-  expect(records[0]).toBe('ID,Element,Statement,Kind of doubt,Guidelines,Problem,What would settle it,Outcome,Note,Filed by,Filed');
+  expect(records[0]).toBe('ID,Element,Statement,Kind of doubt,Guidelines,Summary,Problem,What would settle it,Outcome,Note,Filed by,Filed');
   expect(records.filter((line) => /^F\d+,/.test(line)).map((line) => line.split(',')[0])).toEqual(listed);
   expect(records.find((line) => line.startsWith(`${formula},`))).toContain(`"'=HYPERLINK(""http://example.invalid"",""open"")"`);
   // The element's identifier and its statement.

@@ -5,6 +5,7 @@
 // calls go to the core itself.
 
 import { expect, test, type Page } from '@playwright/test';
+import { reviewRow } from './reviewRow';
 
 const SAMPLE = 'prechecks.sacm.xmi';
 // Screenshots for the pull request, not compared: under test-results, which is not committed.
@@ -51,8 +52,8 @@ async function reviewTab(page: Page) {
 }
 
 for (const [language, amendedTag, earlier, withdrawnTag, withdrawnBy, showDone] of [
-  ['en', 'amended', 'Earlier text', 'withdrawn', 'Withdrawn by the agent Claude Code', /^Show done/],
-  ['ja', '訂正済み', '訂正前の記述', '取り下げ済み', 'エージェント Claude Code が', /^完了も表示/],
+  ['en', 'amended', 'History', 'withdrawn', 'Withdrawn by the agent Claude Code', /^Show done/],
+  ['ja', '訂正済み', '履歴', '取り下げ済み', 'エージェント Claude Code が', /^完了も表示/],
 ] as const) {
   test(`a finding its agent amended keeps what it said, and one withdrawn is done (${language})`, async ({ page }, info) => {
     await opened(page, language);
@@ -65,14 +66,18 @@ for (const [language, amendedTag, earlier, withdrawnTag, withdrawnBy, showDone] 
     await reviewTab(page);
 
     // The amended finding waits, tagged amended; the withdrawn one is not listed.
-    const row = panel(page).getByRole('option', { name: new RegExp(`^${first} ·`) });
+    const row = reviewRow(panel(page), first);
     await expect(row).toContainText(amendedTag);
-    await expect(panel(page).getByRole('option', { name: new RegExp(`^${second} ·`) })).toHaveCount(0);
+    await expect(reviewRow(panel(page), second)).toHaveCount(0);
     await row.click();
     const detail = page.getByTestId('review-finding');
     await expect(page.getByTestId('review-finding-problem')).toHaveText('Cites clippy.toml at the repository root.');
+    // Its history, collapsed (#1031), opened.
     const before = page.getByTestId('review-finding-amended');
-    await expect(before).toContainText(earlier);
+    const history = before.getByRole('button', { name: earlier });
+    await expect(history).toHaveAttribute('aria-expanded', 'false');
+    await history.click();
+    await expect(history).toHaveAttribute('aria-expanded', 'true');
     await expect(before).toContainText('Cites crates/sacm/clippy.toml.');
     await expect(page.getByTestId('review-finding-earlier')).toHaveCount(1);
     if (info.project.name === 'chromium') {
@@ -83,10 +88,10 @@ for (const [language, amendedTag, earlier, withdrawnTag, withdrawnBy, showDone] 
     await page.getByTestId('review-view').click();
     await page.getByRole('menuitemcheckbox', { name: showDone }).click();
     if (await page.getByRole('menu').isVisible()) await page.keyboard.press('Escape');
-    const gone = panel(page).getByRole('option', { name: new RegExp(`^${second} ·`) });
+    const gone = reviewRow(panel(page), second);
     await expect(gone).toContainText(withdrawnTag);
     const options = panel(page).getByRole('option');
-    await expect(options.last()).toHaveAccessibleName(new RegExp(`^${second} ·`));
+    await expect(options.last()).toHaveAccessibleDescription(new RegExp(`^${second} · `));
     await gone.click();
     await expect(page.getByTestId('review-finding-withdrawn')).toContainText(withdrawnBy);
     // Its withdrawal stays: the person does not reopen it.
@@ -103,7 +108,7 @@ test('a finding the person resolved is not amended by its agent', async ({ page 
   await opened(page, 'en');
   const id = await filed(page, 'Vague.');
   await reviewTab(page);
-  await panel(page).getByRole('option', { name: new RegExp(`^${id} ·`) }).click();
+  await reviewRow(panel(page), id).click();
   await page.getByTestId('review-resolve-start').click();
   await page.getByTestId('review-resolve').click();
   await expect.poll(async () => (await call(page, 'amend_finding', { finding: id, problem: 'Too late.' })).code).toBe('AF-REVIEW-055');
