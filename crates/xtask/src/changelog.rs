@@ -218,8 +218,11 @@ pub fn body(fragments: &[Fragment]) -> String {
 pub fn unreleased_problems(changelog: &str) -> Vec<String> {
     let text = changelog.replace("\r\n", "\n");
     let lines: Vec<&str> = text.lines().collect();
-    let Some(start) = lines.iter().position(|line| *line == "## [Unreleased]") else {
-        return Vec::new();
+    let Some(start) = lines
+        .iter()
+        .position(|line| line.trim_end() == "## [Unreleased]")
+    else {
+        return vec![format!("{CHANGELOG} has no `## [Unreleased]`")];
     };
     let held: Vec<usize> = lines[start + 1..]
         .iter()
@@ -251,15 +254,15 @@ pub fn release(
     fragments: &[Fragment],
 ) -> Result<String, String> {
     if fragments.is_empty() {
-        return Err(format!(
-            "{FOLDER}/ has no fragments: a release needs notes"
-        ));
+        return Err(format!("{FOLDER}/ has no fragments: a release needs notes"));
     }
     if !is_date(date) {
         return Err(format!("{date}: give the date as YYYY-MM-DD"));
     }
     if version.is_empty() || version.starts_with('v') || version.contains(char::is_whitespace) {
-        return Err(format!("{version}: give the version as Cargo.toml has it, with no `v`"));
+        return Err(format!(
+            "{version}: give the version as Cargo.toml has it, with no `v`"
+        ));
     }
     let text = changelog.replace("\r\n", "\n");
     if let Some(problem) = unreleased_problems(&text).into_iter().next() {
@@ -270,7 +273,10 @@ pub fn release(
         return Err(format!("{CHANGELOG} already has `{heading}`"));
     }
     let mut lines: Vec<String> = text.lines().map(str::to_owned).collect();
-    let Some(start) = lines.iter().position(|line| line == "## [Unreleased]") else {
+    let Some(start) = lines
+        .iter()
+        .position(|line| line.trim_end() == "## [Unreleased]")
+    else {
         return Err(format!("{CHANGELOG} has no `## [Unreleased]`"));
     };
     let end = lines[start + 1..]
@@ -284,7 +290,10 @@ pub fn release(
 
     let unreleased = format!("[Unreleased]: {REPOSITORY}/compare/{version}...main");
     let reference = format!("[{version}]: {REPOSITORY}/releases/tag/{version}");
-    match lines.iter().position(|line| line.starts_with("[Unreleased]: ")) {
+    match lines
+        .iter()
+        .position(|line| line.starts_with("[Unreleased]: "))
+    {
         Some(at) => {
             lines[at] = unreleased;
             lines.insert(at + 1, reference);
@@ -380,7 +389,8 @@ mod tests {
 
     #[test]
     fn the_readme_is_no_fragment_and_every_problem_is_told() {
-        let found = fragments(&[named(README, "# anything"), named("2.fixed.md", "- b\n")]).unwrap();
+        let found =
+            fragments(&[named(README, "# anything"), named("2.fixed.md", "- b\n")]).unwrap();
         assert_eq!(found.len(), 1);
         let problems = fragments(&[named("x.md", "- a\n"), named("3.fixed.md", "")]).unwrap_err();
         assert_eq!(problems.len(), 2, "{problems:?}");
@@ -427,14 +437,25 @@ mod tests {
         assert!(release(BEFORE, "0.4.0-alpha.2", "2026-02-30", &found).is_err());
         assert!(release(BEFORE, "v0.4.0-alpha.2", "2026-12-20", &found).is_err());
         assert!(release(BEFORE, "0.4.0-alpha.1", "2026-12-20", &found).is_err());
-        let held = BEFORE.replace("## [Unreleased]\n", "## [Unreleased]\n\n### Fixed\n\n- direct\n");
+        let held = BEFORE.replace(
+            "## [Unreleased]\n",
+            "## [Unreleased]\n\n### Fixed\n\n- direct\n",
+        );
         assert!(release(&held, "0.4.0-alpha.2", "2026-12-20", &found).is_err());
     }
 
     #[test]
     fn unreleased_must_hold_nothing() {
         assert!(unreleased_problems(BEFORE).is_empty());
-        let held = BEFORE.replace("## [Unreleased]\n", "## [Unreleased]\n\n### Fixed\n\n- direct\n");
+        // A heading written with a space after it still counts, and a
+        // missing one is a problem, not a pass.
+        let spaced = BEFORE.replace("## [Unreleased]\n", "## [Unreleased] \n\n- direct\n");
+        assert_eq!(unreleased_problems(&spaced).len(), 1);
+        assert_eq!(unreleased_problems("# Changelog\n").len(), 1);
+        let held = BEFORE.replace(
+            "## [Unreleased]\n",
+            "## [Unreleased]\n\n### Fixed\n\n- direct\n",
+        );
         let problems = unreleased_problems(&held);
         assert_eq!(problems.len(), 1);
         assert!(problems[0].starts_with("CHANGELOG.md:7:"), "{problems:?}");

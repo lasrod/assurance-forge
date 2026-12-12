@@ -116,7 +116,11 @@ fn changelog_check(preview: bool) -> ExitCode {
             if preview {
                 print!("{}", changelog::body(&found));
             }
-            eprintln!("{}/: {} fragment(s) checked", changelog::FOLDER, found.len());
+            eprintln!(
+                "{}/: {} fragment(s) checked",
+                changelog::FOLDER,
+                found.len()
+            );
             ExitCode::SUCCESS
         }
         Err(problems) => {
@@ -149,12 +153,27 @@ fn changelog_release(version: &str, date: &str) -> ExitCode {
         eprintln!("{}: {error}", changelog::CHANGELOG);
         return ExitCode::FAILURE;
     }
-    for fragment in &found {
-        let path = root().join(changelog::FOLDER).join(&fragment.name);
-        if let Err(error) = std::fs::remove_file(&path) {
-            eprintln!("{}: {error}", path.display());
-            return ExitCode::FAILURE;
+    // Every removal is tried: a section written with fragments left would be
+    // refused when run again, so each one left is named for removing by hand.
+    let left: Vec<String> = found
+        .iter()
+        .filter_map(|fragment| {
+            let path = root().join(changelog::FOLDER).join(&fragment.name);
+            std::fs::remove_file(&path)
+                .err()
+                .map(|error| format!("{}: {error}", path.display()))
+        })
+        .collect();
+    if !left.is_empty() {
+        for problem in &left {
+            eprintln!("{problem}");
         }
+        eprintln!(
+            "{}: `## [{version}] - {date}` is written; remove the {} fragment(s) above by hand",
+            changelog::CHANGELOG,
+            left.len()
+        );
+        return ExitCode::FAILURE;
     }
     eprintln!(
         "{}: `## [{version}] - {date}` written from {} fragment(s), which are removed",

@@ -368,9 +368,8 @@ fn the_changelog_is_in_keep_a_changelog_shape() {
 #[test]
 fn the_fragments_are_well_formed_and_unreleased_holds_none() {
     use xtask::changelog;
-    let files = changelog::read(&root().join(changelog::FOLDER)).unwrap_or_else(|problems| {
-        panic!("{}", problems.join("\n"))
-    });
+    let files = changelog::read(&root().join(changelog::FOLDER))
+        .unwrap_or_else(|problems| panic!("{}", problems.join("\n")));
     let mut problems = changelog::fragments(&files).err().unwrap_or_default();
     problems.extend(changelog::unreleased_problems(&changelog()));
     assert_none(&problems);
