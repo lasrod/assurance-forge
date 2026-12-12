@@ -100,7 +100,8 @@ and `.dmg` on macOS, `.deb` and the AppImage on Linux, each with af-mcp
 beside the application and the Claude Desktop bundle and the Claude Code
 plugin in its resources (ARCHITECTURE.md, "Distribution", DI11, DI13). They
 are written to
-`<target>/release/bundle/`:
+`<target>/release/bundle/` (the AppImage needs FUSE, `libfuse2`, and
+downloads linuxdeploy as it builds):
 
 ```bash
 pnpm --dir ui build && pnpm --dir ui package   # --bundles <list> for other formats

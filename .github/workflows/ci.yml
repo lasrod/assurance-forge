@@ -80,7 +80,7 @@ jobs:
           # The desktop packages (#793, DI11): the shell, af-mcp and its link,
           # the locked dependencies, the bundle, the plugin, the icons and the
           # notices they carry, and what makes them.
-          if echo "$changed" | grep -qE '^(crates/(af-desktop|af-mcp|af-link|xtask)/|Cargo\.(toml|lock)$|assets/|distribution/|LICENSE\.md$|THIRD-PARTY-NOTICES\.md$|ui/scripts/(package|icons)\.mjs$|ui/package\.json$|ui/pnpm-lock\.yaml$|\.github/workflows/ci\.yml$)'; then packages=true; fi
+          if echo "$changed" | grep -qE '^(crates/(af-desktop|af-mcp|af-link|xtask)/|Cargo\.(toml|lock)$|assets/|distribution/|LICENSE\.md$|THIRD-PARTY-NOTICES\.md$|ui/scripts/(package|icons)\.mjs$|ui/public/favicon\.(ico|svg)$|ui/package\.json$|ui/pnpm-lock\.yaml$|\.github/workflows/ci\.yml$)'; then packages=true; fi
           # The security assurance case (SR14) and what its evidence locates:
           # the pages, the interface's tests and lint, the workflows, the
           # crates and the policies; and the OpenSSF Best Practices answers

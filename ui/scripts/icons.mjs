@@ -6,6 +6,10 @@
 //   pnpm --dir ui icons      # writes the files below
 //   pnpm --dir ui icons --check   # makes them again in a scratch folder and compares
 //
+// --check compares bytes, and those bytes are the Tauri CLI's drawing on this
+// platform: make the icons on x86-64 Windows or Linux (as CI checks them), and
+// make them again whenever the pinned Tauri CLI changes in ui/package.json.
+//
 // The Tauri CLI's `icon` command draws each size from the SVG (resvg); this
 // script only pads the drawing to a square and packs the sizes into the .ico
 // and the .icns. Under 32 px the flat drawing is used (shield-flat.svg), at
@@ -155,7 +159,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       }
     }
     if (differ.length > 0) {
-      console.error(`icons: not what the mark makes: ${differ.join(', ')}\nrun \`pnpm --dir ui icons\``);
+      console.error(`icons: not what the mark makes: ${differ.join(', ')}\nrun \`pnpm --dir ui icons\` on x86-64 Windows or Linux, also after the Tauri CLI changes`);
       process.exit(1);
     }
     if (check) console.error(`icons: all ${files.size} files are what the mark makes`);
