@@ -1306,6 +1306,9 @@ const en = {
   recentGone: 'That file is no longer there, and is off the list.',
   libraryGone: 'That pattern file is no longer there.',
   recentMeta: '{nodes}, {edges}',
+  recentOpened: 'Opened {date}',
+  /** Heard between a recent file's name, its folder or date, and its counts; never shown. */
+  recentPause: ', ',
   pkgAssuranceCase: 'Assurance case',
   pkgArgument: 'Argument',
   pkgConfidence: 'Confidence argument',
@@ -3248,6 +3251,8 @@ const ja: Record<MessageKey | PatternKey, string> = {
   recentGone: 'そのファイルはもうありません。一覧から外しました。',
   libraryGone: 'そのパターンファイルはもうありません。',
   recentMeta: '{nodes}、{edges}',
+  recentOpened: '{date}に開いた',
+  recentPause: '、',
   pkgAssuranceCase: 'アシュアランスケース',
   pkgArgument: '論証',
   pkgConfidence: '確信論証',

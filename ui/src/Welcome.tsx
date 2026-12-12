@@ -7,7 +7,7 @@
 // block, which takes it (R11), and what a pattern is and what the browser
 // keeps are behind a (?).
 
-import { useLayoutEffect, useRef, useState, type DragEvent } from 'react';
+import { Fragment, useLayoutEffect, useRef, useState, type DragEvent, type ReactNode } from 'react';
 import type { RecentFile } from './core/Core';
 import { Button, FilePlus, FileText, FolderOpen, HelpTip, ListBox } from './design';
 import type { Language, MessageKey } from './i18n/messages';
@@ -39,6 +39,46 @@ interface WelcomeProps {
 /** Whether a drag carries files: a drag of text or of a link is not dropped here. */
 function carriesFiles(event: DragEvent): boolean {
   return Array.from(event.dataTransfer?.types ?? []).includes('Files');
+}
+
+/**
+ * The folder a recent file is in, from its path: the name beside it says
+ * the rest (#1079). A path that does not end in the name is shown whole.
+ */
+export function folderOf(location: string, name: string): string {
+  if (name === '' || !location.endsWith(name)) return location;
+  const folder = location.slice(0, location.length - name.length);
+  const last = folder.at(-1);
+  if (last !== '/' && last !== '\\') return location;
+  // A root keeps its separator: `/`, `C:\`.
+  const trimmed = folder.slice(0, -1);
+  return trimmed === '' || /^[A-Za-z]:$/.test(trimmed) ? folder : trimmed;
+}
+
+/** Where a folder may break first: after each separator. */
+const PATH_BREAKS = /(?<=[\\/])/;
+/** Where a file's name may break first: after an underscore, a full stop or a hyphen. */
+const NAME_BREAKS = /(?<=[_.-])/;
+
+/**
+ * `text` with a place to break after each of `after`, so a folder wraps
+ * between its parts and a name between its words, before either breaks
+ * inside one; the rest may still break anywhere, as a word longer than the
+ * line must. The words heard are the same.
+ */
+function breakable(text: string, after: RegExp): ReactNode {
+  const parts = text.split(after);
+  return parts.map((part, index) => (
+    <Fragment key={index}>
+      {part}
+      {index < parts.length - 1 && <wbr />}
+    </Fragment>
+  ));
+}
+
+/** `text` with no break between its words: "8 nodes" stays one piece. */
+function unbroken(text: string): string {
+  return text.replaceAll(' ', '\u00a0');
 }
 
 /** When a file was opened, as a date in the interface language. */
@@ -77,9 +117,9 @@ export function Welcome({ t, language, ready, onOpen, onNewCase, onNewPattern, n
     setDragging(false);
   };
   return (
-    <main
+    // In the window's main landmark (#1068), as the case is.
+    <div
       className="af-welcome"
-      aria-labelledby="af-welcome-title"
       data-testid="welcome"
       onDragEnter={(event) => {
         if (!carriesFiles(event)) return;
@@ -178,21 +218,31 @@ export function Welcome({ t, language, ready, onOpen, onNewCase, onNewPattern, n
                   className="af-welcome-recent"
                   onAction={onRecent}
                   items={recent.map((file) => {
-                    const where = file.location ?? openedOn(file.openedAt, language);
+                    const where = file.location !== null ? folderOf(file.location, file.name) : t('recentOpened', { date: openedOn(file.openedAt, language) });
+                    // Heard as one name until DATUM's items take a description
+                    // (lasrod/datum-ui#136): the parts kept apart by a pause
+                    // only a screen reader hears (#1079).
+                    const pause = <span className="af-visually-hidden">{t('recentPause')}</span>;
                     return {
                       value: file.id,
                       icon: <FileText aria-hidden="true" />,
                       label: (
                         <span className="af-recent">
-                          <span className="af-recent-name">{file.name}</span>
-                          {/* A long path is cut short; pointing at it shows the rest. */}
-                          <span className="datum-meta af-recent-where" title={where}>
-                            {where}
+                          <span className="af-recent-name">
+                            {breakable(file.name, NAME_BREAKS)}
+                            {pause}
+                          </span>
+                          {/* Whole, wrapped as the name is: nothing is behind a pointer (#1078). */}
+                          <span className="datum-meta af-recent-where">
+                            {breakable(where, PATH_BREAKS)}
+                            {pause}
                           </span>
                         </span>
                       ),
-                      // On one line: beside a long path it would shrink to a word a line.
-                      meta: <span className="af-tree-meta">{t('recentMeta', { nodes: t('countNodes', { count: file.nodes }), edges: t('countEdges', { count: file.edges }) })}</span>,
+                      // On one line where there is room: beside a long folder it
+                      // would shrink to a word a line. Where the block is narrow
+                      // it gives way between the counts, never inside one (#1078).
+                      meta: <span className="af-tree-meta">{t('recentMeta', { nodes: unbroken(t('countNodes', { count: file.nodes })), edges: unbroken(t('countEdges', { count: file.edges })) })}</span>,
                       disabled: !ready,
                     };
                   })}
@@ -207,6 +257,6 @@ export function Welcome({ t, language, ready, onOpen, onNewCase, onNewPattern, n
           </section>
         </div>
       </div>
-    </main>
+    </div>
   );
 }

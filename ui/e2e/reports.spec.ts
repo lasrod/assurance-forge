@@ -485,6 +485,40 @@ for (const [answer, after] of [
   });
 }
 
+// The recovery copy's question and then the report's, answered one after
+// the other from an open on the welcome page, by the keyboard: focus ends on
+// the diagram, as after either question alone (#1071, #1060).
+for (const answer of ['report-waiting-open', 'report-waiting-discard', 'Escape'] as const) {
+  test(`the recovery copy’s Discard and then the report’s ${answer === 'report-waiting-open' ? 'Open it' : answer === 'Escape' ? 'Escape' : 'Discard'}, from the welcome page, return focus to the canvas (#1071)`, async ({ page }) => {
+    await opened(page);
+    await select(page, /\bG3$/, 'G3');
+    await file(page, 'CL.1', 'Vague.');
+    await changeCase(page);
+    const [, saved] = await downloads(page, () => fileMenu(page, 'Save'), 2, () => expect(status(page)).toHaveText(/Downloaded prechecks\.review\.json\.$/));
+    await expect.poll(() => reports(page)).toEqual([SAMPLE]);
+    // A change after the Save: a recovery copy beside the report kept.
+    await page.getByTestId('element-statement').fill('Unintended braking is detected within 60 ms.');
+    await page.locator('canvas.af-canvas').focus();
+    await expect.poll(() => copies(page)).toEqual([SAMPLE]);
+
+    const again = await crashed(page);
+    const open = again.getByRole('button', { name: 'Open a file…' });
+    await expect(open).not.toHaveAttribute('aria-disabled', 'true');
+    const chooser = again.waitForEvent('filechooser');
+    await open.focus();
+    await again.keyboard.press('Enter');
+    await (await chooser).setFiles({ name: SAMPLE, mimeType: 'application/xml', buffer: Buffer.from(saved.text) });
+    const asked = again.getByRole('alertdialog');
+    await expect(asked).toHaveAccessibleName('Restore the changes to prechecks.sacm.xmi?');
+    await asked.getByTestId('recovery-discard').press('Enter');
+    await expect(asked).toHaveAccessibleName('Open the review of prechecks.sacm.xmi?');
+    if (answer === 'Escape') await again.keyboard.press('Escape');
+    else await asked.getByTestId(answer).press('Enter');
+    await expect(asked).toHaveCount(0);
+    await expect(again.locator('canvas.af-canvas')).toBeFocused();
+  });
+}
+
 test('two cases of one name each keep the report their File ▸ Save handed over', async ({ page }) => {
   await opened(page);
   await select(page, /\bG3$/, 'G3');

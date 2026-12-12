@@ -1859,6 +1859,8 @@
   }
 
   .af-welcome-files {
+    /* The counts below ask how wide the list is. */
+    container: af-recent-files / inline-size;
     padding-inline-start: var(--datum-space-32);
     border-inline-start: var(--datum-stroke-structural) solid var(--datum-line-divider);
   }
@@ -1936,7 +1938,11 @@
     color: var(--datum-text-secondary);
   }
 
-  /* The rows' text starts under the heading; their hover reaches past it. */
+  /* The rows' text starts under the heading; their hover reaches past it.
+     DATUM's list fills a panel edge to edge, with square rows; this one
+     stands inset on the block, where a square hover would read as a band
+     cut from the panel, so its rows take a control's corners. Until DATUM
+     has an inset list (lasrod/datum-ui#141). */
   .af-welcome-recent {
     margin-inline: calc(-1 * var(--datum-space-12));
     padding: 0;
@@ -1953,16 +1959,21 @@
     padding-block: var(--datum-space-4);
   }
 
-  /* The name wraps, as DATUM's names do: cut short, two files could read
-     the same. The path gives way instead. */
-  .af-recent-name {
+  /* The name and the folder wrap, as DATUM's names do: cut short, two
+     files could read the same, and the rest of a folder would be behind a
+     pointer (#1078). */
+  .af-recent-name,
+  .af-recent-where {
     overflow-wrap: anywhere;
   }
 
-  .af-recent-where {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+  /* Where the list is narrow, the counts give way before the name, as in
+     DATUM's list, between the counts: in Japanese too, not a character a line. */
+  @container af-recent-files (width < 28rem) {
+    .af-welcome-recent .af-tree-meta {
+      white-space: normal;
+      word-break: keep-all;
+    }
   }
 
   /* The way to empty the list, at its end. */

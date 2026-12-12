@@ -7,7 +7,7 @@
 import { fakeAgents } from './fakeAgents';
 import { createWebAgents, type AgentReplied, type WebAgents } from './webAgents';
 import { findingsName, reviewName } from '../reviewFile';
-import { OPEN_CANCELLED, type AgentsLink, type Core, type OpenPhase, type OpenPhaseHeard, type OpenResult, type SaveResult } from './Core';
+import { OPEN_CANCELLED, type AgentsLink, type Core, type OpenPhase, type OpenPhaseHeard, type OpenResult, type Recent, type SaveResult } from './Core';
 import { createWebRecent } from './webRecent';
 import { createWebPatterns } from './webPatterns';
 import { StartError, type FontBytes } from './start';
@@ -274,7 +274,12 @@ export async function createWasmCore(fonts: FontBytes, language: string, port?: 
     if (web && (OPENS.has(method) || method === 'close')) void answer.finally(() => web?.caseChanged()).catch(() => undefined);
     return answer;
   });
-  const recent = createWebRecent(calls.open);
+  const kept = createWebRecent(calls.open);
+  // The desktop's recent files say where each is; the browser's do not. The
+  // browser tests stand one in (`?recentFolder=<folder>`), in a build made
+  // for them, to try the welcome page with a desktop's paths (#1078).
+  const folder = import.meta.env.MODE === 'e2e' ? testing?.get('recentFolder') : null;
+  const recent: Recent = folder ? { ...kept, list: async () => (await kept.list()).map((file) => ({ ...file, location: `${folder}\\${file.name}` })) } : kept;
   return {
     ...calls,
     setLanguage: setting('setLanguage') as Core['setLanguage'],

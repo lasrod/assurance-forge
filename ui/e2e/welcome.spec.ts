@@ -180,6 +180,107 @@ test('a recent file opens again after the page is loaded again, most recent firs
   await expect.poll(async () => (await hook(page))?.drawn).toEqual({ nodes: 8, edges: 7 });
 });
 
+/** A long folder, as a desktop's can be: the browser tests stand it in for each recent file's (#1078). */
+const FOLDER = 'C:\\Users\\reviewer\\Documents\\Projects\\Automatic emergency braking\\Safety case\\Release 2026-12\\Arguments';
+
+/** The recent files in any language. */
+const files = (page: Page) => welcome(page).getByRole('listbox');
+
+/** The welcome page with the two samples listed, each in FOLDER as the desktop lists them. */
+async function twoInFolder(page: Page, query = '') {
+  await twoRecent(page);
+  await page.goto(`/?recentFolder=${encodeURIComponent(FOLDER)}${query}`);
+  await expect(files(page).getByRole('option')).toHaveCount(2);
+}
+
+/**
+ * The lines `selector`'s text takes in each recent file's row, as drawn: its
+ * own text, not the pause a screen reader hears after it.
+ */
+const lineTexts = (page: Page, selector: string) =>
+  files(page)
+    .locator(selector)
+    .evaluateAll((all) =>
+      all.map((element) => {
+        const lines = new Map<number, string>();
+        const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+        for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
+          if (node.parentElement?.closest('.af-visually-hidden')) continue;
+          const text = node.textContent ?? '';
+          for (let at = 0; at < text.length; at += 1) {
+            const range = document.createRange();
+            range.setStart(node, at);
+            range.setEnd(node, at + 1);
+            const rect = range.getClientRects()[0];
+            if (!rect) continue;
+            const top = Math.round(rect.top);
+            lines.set(top, (lines.get(top) ?? '') + text[at]);
+          }
+        }
+        return [...lines.entries()].sort(([a], [b]) => a - b).map(([, line]) => line);
+      }),
+    );
+const lines = async (page: Page, selector: string) => (await lineTexts(page, selector)).map((each) => each.length);
+
+for (const [size, large] of [
+  [{ width: 320, height: 800 }, false],
+  [{ width: 1280, height: 800 }, true],
+] as const) {
+  test(`a recent file's folder is shown whole, in a window ${size.width} px wide${large ? ' with text at 200%' : ''}, and its name is not broken inside a word (#1078)`, async ({ page }) => {
+    await page.setViewportSize(size);
+    await twoInFolder(page);
+    if (large) await page.addStyleTag({ content: 'html { font-size: 200% !important; }' });
+    const where = files(page).locator('.af-recent-where');
+    // The folder, not the path again with the file's name (#1079).
+    for (const each of await where.all()) {
+      await expect(each).toContainText(FOLDER);
+      await expect(each).not.toContainText('.sacm.xmi');
+    }
+    // None of it is cut: it wraps, as the name does.
+    for (const cut of await where.evaluateAll((all) => all.map((element) => element.scrollWidth - element.clientWidth))) expect(cut).toBeLessThanOrEqual(0);
+    // Broken between its folders, not inside a folder's name.
+    for (const folder of await lineTexts(page, '.af-recent-where')) {
+      const whole = folder.join('');
+      let at = 0;
+      for (const line of folder.slice(0, -1)) {
+        at += line.length;
+        expect(`${line}|${whole.slice(at, at + 8)}`).toMatch(/[\\ ]\||\| /);
+      }
+    }
+    // sample.sacm.xmi, short enough for its line, is not broken inside a word.
+    expect((await lines(page, '.af-recent-name'))[1]).toBe(1);
+  });
+}
+
+test(`a recent file's counts give way before its name in Japanese, a word a line at most (#1078)`, async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 800 });
+  await twoInFolder(page, '&lang=ja');
+  expect((await lines(page, '.af-recent-name'))[1]).toBe(1);
+  // "ノード 8 個、エッジ 7 本" on a line or two, between the counts, not a word a line.
+  for (const count of await lines(page, '.datum-list-item-meta')) expect(count).toBeLessThanOrEqual(2);
+});
+
+/** A name heard as `parts`, the pauses between them as each browser spaces them. */
+const heard = (...parts: string[]) =>
+  new RegExp(`^${parts.map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replaceAll(' ', '[\\s\\u00a0]+')).join('\\s*')}$`);
+
+test(`a recent file is named by its name, then when it was opened and its counts, each part apart (#1079)`, async ({ page }) => {
+  await twoRecent(page);
+  await page.goto('/?lang=en');
+  const options = files(page).getByRole('option');
+  await expect(options).toHaveCount(2);
+  const date = new Intl.DateTimeFormat('en', { dateStyle: 'medium' }).format(new Date());
+  await expect(options.first()).toHaveAccessibleName(heard(SAMPLE, ',', `Opened ${date}`, ',', '8 nodes, 7 edges'));
+  await page.goto('/?lang=ja');
+  const ja = new Intl.DateTimeFormat('ja', { dateStyle: 'medium' }).format(new Date());
+  await expect(page.getByRole('listbox', { name: '最近使ったファイル' }).getByRole('option').first()).toHaveAccessibleName(heard(SAMPLE, '、', `${ja}に開いた`, '、', 'ノード 8 個、エッジ 7 本'));
+});
+
+test(`a desktop's recent file is named by its name, then its folder and its counts, the name said once (#1079)`, async ({ page }) => {
+  await twoInFolder(page, '&lang=en');
+  await expect(files(page).getByRole('option').first()).toHaveAccessibleName(heard(SAMPLE, ',', FOLDER, ',', '8 nodes, 7 edges'));
+});
+
 /**
  * Counts the copies of recent files read from IndexedDB: one each time a
  * recent file is opened. Before the page loads, so every read is counted.
