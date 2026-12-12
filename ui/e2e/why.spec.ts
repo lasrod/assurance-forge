@@ -115,6 +115,8 @@ test('Say why, saved or cancelled by keyboard, leaves focus on what is still the
   await expect(field).toHaveCount(0);
   await expect(page.getByTestId('review-proposal').locator('h3')).toBeFocused();
   expect(await page.evaluate(() => document.activeElement?.tagName)).not.toBe('BODY');
+  // The heading focused says nothing new: the status line says it was saved (#1054).
+  await expect(page.getByTestId('status')).toHaveText('Saved why P2 is proposed.');
   // Saved by mouse too, where a click focuses nothing (WebKit).
   await more.click();
   await page.getByRole('menuitem', { name: 'Say why…' }).click();

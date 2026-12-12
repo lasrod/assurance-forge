@@ -2,13 +2,15 @@
 //
 // Remove… is asked from its Cancel, the safe one, as it is asked; a removal
 // refused keeps focus on Remove, so that Enter retries rather than cancels
-// (#1043). The browser check is in e2e/review.spec.ts.
+// (#1043). Escape cancels what is asked, and a row removed leaves focus on
+// the nearest of its own list (#1054). The browser checks are in
+// e2e/review.spec.ts.
 
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { translate, type MessageKey } from './i18n/messages';
-import { ItemAsks } from './ReviewPanel';
+import { ItemAsks, rowAfterRemoval, type Asking } from './ReviewPanel';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -17,12 +19,13 @@ const none = () => {};
 
 let host: HTMLElement;
 let root: Root;
+let cancelled: number;
 
-function show(refusal: string | null) {
+function show(refusal: string | null, asking: Asking = 'remove') {
   act(() =>
     root.render(
       <ItemAsks
-        asking="remove"
+        asking={asking}
         refusal={refusal}
         id="F1"
         kind="finding"
@@ -31,7 +34,7 @@ function show(refusal: string | null) {
         t={t}
         reviewer={null}
         onName={none}
-        onCancel={none}
+        onCancel={() => (cancelled += 1)}
         onResolve={none}
         ending="fixed"
         onEnding={none}
@@ -51,6 +54,7 @@ beforeEach(() => {
   host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
+  cancelled = 0;
 });
 afterEach(() => {
   act(() => root.unmount());
@@ -66,5 +70,43 @@ describe('Remove… asked of a finding', () => {
     remove.focus();
     show('The review is being read again.');
     expect(document.activeElement).toBe(remove);
+  });
+});
+
+describe('Escape in what is asked (#1054)', () => {
+  const escape = (target: Element) => act(() => void target.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })));
+
+  it('cancels it, from a field as from a button', () => {
+    for (const asking of ['resolve', 'challenge', 'why', 'remove'] as const) {
+      show(null, asking);
+      cancelled = 0;
+      const field = host.querySelector('input[type="text"], input:not([type]), textarea');
+      escape(field ?? host.querySelector('button')!);
+      expect(cancelled, asking).toBe(1);
+    }
+  });
+
+  it('does nothing while nothing is asked, only a refusal said', () => {
+    show('Refused.', null);
+    escape(host.querySelector('[role="alert"]')!);
+    expect(cancelled).toBe(0);
+  });
+});
+
+describe('the row focused once one is removed (#1054)', () => {
+  it('is the next of its group, else the previous, else the nearest of its list', () => {
+    const byElement = [[['F2', 'F3'], ['F1']]];
+    expect(rowAfterRemoval(byElement, 'F2')).toBe('F3');
+    expect(rowAfterRemoval(byElement, 'F3')).toBe('F2');
+    expect(rowAfterRemoval(byElement, 'F1')).toBe('F3');
+    expect(rowAfterRemoval([[['F1'], ['F2']]], 'F1')).toBe('F2');
+  });
+
+  it('stays in its own list: a group of the Challenges filter is a list of its own', () => {
+    const groups = [[['F1', 'F2']], [['F3']]];
+    expect(rowAfterRemoval(groups, 'F3')).toBeNull();
+    expect(rowAfterRemoval(groups, 'F2')).toBe('F1');
+    expect(rowAfterRemoval([[['F1']]], 'F1')).toBeNull();
+    expect(rowAfterRemoval(groups, 'F9')).toBeNull();
   });
 });

@@ -300,6 +300,10 @@ type Said =
   | { kind: 'agentChallengesNotSet' }
   /** A stale finding said to still apply (RV5). */
   | { kind: 'findingConfirmed'; id: string }
+  /** A finding removed in the Review tab: said, as focus goes on to another row (#1054). */
+  | { kind: 'findingRemoved'; id: string }
+  /** Why a proposal is proposed, saved (AU8): said, as the heading focus goes to says nothing new (#1054). */
+  | { kind: 'proposalWhySaved'; id: string }
   /** The review request cancelled in the Review tab (DL16, RP4), with the findings filed for it, kept (RP9). */
   | { kind: 'reviewCancelled'; id: string; findings: number; challenge?: boolean }
   /** Asking, withdrawing or dismissing a review request refused (DL16): why, in words. */

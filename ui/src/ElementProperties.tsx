@@ -15,7 +15,6 @@ import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type F
 import type { ArtifactField, Declaration, DiagramEdge, EdgeKind, ElementDetails, ElementInstance, EvidenceRow, GlossaryTerm, Guidelines, NodeKind, Problem, RelationshipDetails, RelationshipEnd, ReviewFinding, ReviewMark, ReviewProposal, TextField } from './core/Core';
 import { passStanding, standingText } from './PacketDialog';
 import { citesText } from './EvidencePanel';
-import { agentName } from './agentNames';
 import { distinctAddresses } from './AddressText';
 import { Button, Checkbox, Consequence, ExternalLink, FieldLabelRow, HelpTip, PropertyGrid, PropertyRow, ReferenceLink, Section, SegmentedControl } from './design';
 import type { AddressOpener } from './openAddress';
@@ -24,6 +23,8 @@ import { definitionOf } from './terms';
 import { isMessageKey, type Language, type MessageKey } from './i18n/messages';
 import { roleText } from './GuidelinesPanel';
 import { proposalSummary, staleTag, type TermName } from './proposalWords';
+import { findingSummary } from './findingSummary';
+import { DOUBT_TAGS, findingTag } from './ReviewPanel';
 import { wordProblem } from './i18n/problems';
 import { TextProperty } from './TextProperty';
 import type { TextOutcome } from './textDraft';
@@ -663,6 +664,44 @@ export interface GuidelinesShown {
 }
 
 /**
+ * One of the selected node's open findings in its Review section (FI7), as
+ * the Review tab's row says it (FI15, #1098): its summary, then its marks,
+ * the id, the guidelines (each a link to the Guidelines tab), the kind of
+ * doubt and the status, in the row's words. Not the element, which is the
+ * one selected, as under its heading in the Review tab; nor who filed it,
+ * which the Review tab's detail says.
+ */
+export function ElementFinding({ finding, t, onOpen }: { finding: ReviewFinding; t: T; onOpen: (guideline: string) => void }) {
+  const tag = findingTag(finding, t);
+  return (
+    <li className="af-element-finding">
+      <span className="af-element-finding-summary" data-testid="element-finding-summary">
+        {findingSummary(finding.problem)}
+      </span>
+      <span className="af-element-finding-marks datum-meta" data-testid="element-finding-marks">
+        <span className="datum-mono">{finding.id}</span>
+        {finding.guidelines.length > 0 && ' · '}
+        {finding.guidelines.map((id, index) => (
+          <Fragment key={id}>
+            {index > 0 && ', '}
+            <ReferenceLink mono onClick={() => onOpen(id)}>
+              {id}
+            </ReferenceLink>
+          </Fragment>
+        ))}
+        {finding.doubt && ` · ${t(DOUBT_TAGS[finding.doubt])}`}
+        {tag && (
+          <>
+            {' · '}
+            <span data-testid="element-finding-status">{tag}</span>
+          </>
+        )}
+      </span>
+    </li>
+  );
+}
+
+/**
  * The selected node's review (FI7): its role and profile on one line, the
  * profile's guidelines a link away in the Guidelines tab; its open findings;
  * its pre-check candidates, each of which can be filed as a finding; and
@@ -726,29 +765,7 @@ function ReviewSection({
               <h4>{t('reviewFindingsCount', { count: guidelines.findings.length })}</h4>
               <ul className="af-element-findings">
                 {guidelines.findings.map((finding) => (
-                  <li key={finding.id}>
-                    <span className="datum-mono">{finding.id}</span>{' '}
-                    {finding.guidelines.map((id) => (
-                      <Fragment key={id}>
-                        <ReferenceLink mono onClick={() => guidelines.onOpen(id, sccg.role)}>
-                          {id}
-                        </ReferenceLink>{' '}
-                      </Fragment>
-                    ))}
-                    {firstLine(finding.problem)}
-                    {finding.client && (
-                      <span className="af-finding-tag" data-testid="element-finding-agent">
-                        {' · '}
-                        {t('reviewAgentTag', { client: agentName(finding.client, t) })}
-                      </span>
-                    )}
-                    {finding.state.state !== 'current' && (
-                      <span className="af-finding-tag" data-testid="element-finding-stale">
-                        {' '}
-                        {t(finding.state.state === 'stale' ? 'reviewStale' : 'reviewOrphaned')}
-                      </span>
-                    )}
-                  </li>
+                  <ElementFinding key={finding.id} finding={finding} t={t} onOpen={(id) => guidelines.onOpen(id, sccg.role)} />
                 ))}
               </ul>
             </div>
@@ -861,11 +878,6 @@ function ReviewSection({
 export function instancePattern(instance: ElementInstance, t: T): string {
   const name = instance.name ?? instance.identifier ?? instance.package;
   return instance.version ? t('instanceOfVersion', { name, version: instance.version }) : name;
-}
-
-/** A text's first line that says something: what a list shows of a finding. */
-export function firstLine(text: string): string {
-  return text.split('\n').find((line) => line.trim() !== '')?.trim() ?? '';
 }
 
 function ElementSection({

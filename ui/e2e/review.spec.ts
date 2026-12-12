@@ -177,7 +177,7 @@ test('a finding whose node changed is stale until it still applies; one filed by
   await statement.fill('Unintended braking is detected within 50 ms.');
   await page.locator('canvas.af-canvas').focus();
   await expect.poll(async () => (await hook(page)).revision).toBe(2);
-  await expect(page.getByTestId('element-finding-stale')).toBeVisible();
+  await expect(page.getByTestId('element-finding-status')).toBeVisible();
   await reviewTab(page);
   await rows(page).first().click();
   await expect(rows(page).first()).toContainText('element changed since');
@@ -245,7 +245,7 @@ test('a finding resolved or removed by keyboard, or either cancelled, leaves foc
   expect(await focusedTag()).not.toBe('BODY');
 });
 
-test('while only the detail is shown, a finding removed by keyboard leaves focus on Back (#1043)', async ({ page }) => {
+test('while only the detail is shown, a finding removed by keyboard shows the list, with focus on the row now in its place (#1043, #1054)', async ({ page }) => {
   await opened(page);
   await select(page, /\bG3$/, 'G3');
   await file(page, 'CL.1', 'Vague.');
@@ -261,7 +261,97 @@ test('while only the detail is shown, a finding removed by keyboard leaves focus
   await page.getByTestId('review-remove-confirm').focus();
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('review-remove-confirm')).toHaveCount(0);
-  await expect(page.getByTestId('review-detail').getByRole('button', { name: 'Back to the list' })).toBeFocused();
+  // The detail of what is gone has nothing to show: the list, on the row now where it was.
+  await expect(panel(page)).toHaveAttribute('data-pane', 'list');
+  await expect(rows(page)).toHaveCount(1);
+  await expect(rows(page).first()).toBeFocused();
+  await expect(rows(page).first()).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByTestId('status')).toHaveText('Finding F2 removed.');
+});
+
+/** Files F1 on G3, then F2 and F3 on G2: by element, the list is F2, F3, F1. */
+async function threeFindings(page: Page) {
+  await opened(page);
+  await select(page, /\bG3$/, 'G3');
+  await file(page, 'CL.1', 'Vague.');
+  await select(page, /\bG2$/, 'G2');
+  await file(page, 'CL.2', 'Two claims in one.');
+  await file(page, 'CL.1', 'Unbounded.');
+  await reviewTab(page);
+  await expect(rows(page)).toHaveCount(3);
+  await expect(rows(page).nth(0)).toHaveAccessibleDescription(/^F2 · /);
+  await expect(rows(page).nth(1)).toHaveAccessibleDescription(/^F3 · /);
+  await expect(rows(page).nth(2)).toHaveAccessibleDescription(/^F1 · /);
+}
+
+test('a finding removed from the middle of the list leaves focus on the row now in its place, and says it was removed (#1054)', async ({ page }) => {
+  await threeFindings(page);
+  await rows(page).nth(0).click();
+  await page.getByTestId('review-more').click();
+  await page.getByRole('menuitem', { name: 'Remove…' }).click();
+  await page.getByTestId('review-remove-confirm').focus();
+  await page.keyboard.press('Enter');
+  await expect(rows(page)).toHaveCount(2);
+  // F3, next in F2's group, is where F2 was: focused and chosen, its detail shown.
+  await expect(rows(page).nth(0)).toHaveAccessibleDescription(/^F3 · /);
+  await expect(rows(page).nth(0)).toBeFocused();
+  await expect(rows(page).nth(0)).toHaveAttribute('aria-selected', 'true');
+  await expect(detail(page)).toContainText('F3 on Goal G2');
+  await expect(page.getByTestId('status')).toHaveText('Finding F2 removed.');
+  // The keyboard goes on from there.
+  await page.keyboard.press('ArrowDown');
+  await expect(rows(page).nth(1)).toBeFocused();
+  await expect(detail(page)).toContainText('F1 on Goal G3');
+});
+
+test('while only one pane is shown, Enter shows the detail with focus on its heading, and Escape or Back the list with focus on the row (#1054)', async ({ page }) => {
+  await threeFindings(page);
+  await page.setViewportSize({ width: 820, height: 900 });
+  await rows(page).nth(1).click();
+  await page.keyboard.press('Enter');
+  await expect(panel(page)).toHaveAttribute('data-pane', 'detail');
+  await expect(detail(page).locator('h3')).toBeFocused();
+  await expect(detail(page).locator('h3')).toContainText('F3 on Goal G2');
+  // Escape: back on the row chosen.
+  await page.keyboard.press('Escape');
+  await expect(panel(page)).toHaveAttribute('data-pane', 'list');
+  await expect(rows(page).nth(1)).toBeFocused();
+  // Back, by keyboard: the same.
+  await page.keyboard.press('Enter');
+  await expect(detail(page).locator('h3')).toBeFocused();
+  await page.getByTestId('review-detail').getByRole('button', { name: 'Back to the list' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(panel(page)).toHaveAttribute('data-pane', 'list');
+  await expect(rows(page).nth(1)).toBeFocused();
+});
+
+test('Escape cancels what a finding’s detail asks, leaving focus on what opened it (#1054)', async ({ page }) => {
+  await threeFindings(page);
+  await page.setViewportSize({ width: 820, height: 900 });
+  await rows(page).nth(0).click();
+  await page.keyboard.press('Enter');
+  const start = page.getByTestId('review-resolve-start');
+  await start.focus();
+  await page.keyboard.press('Enter');
+  const note = page.getByTestId('review-resolve-note');
+  await expect(note).toBeFocused();
+  await note.fill('Half written.');
+  // From the field: cancelled, and the detail stays shown.
+  await page.keyboard.press('Escape');
+  await expect(note).toHaveCount(0);
+  await expect(start).toBeFocused();
+  await expect(panel(page)).toHaveAttribute('data-pane', 'detail');
+  // Remove…, from its Cancel: back on More.
+  const more = page.getByTestId('review-more');
+  await more.click();
+  await page.getByRole('menuitem', { name: 'Remove…' }).click();
+  await expect(page.getByTestId('review-remove-confirm')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('review-remove-confirm')).toHaveCount(0);
+  await expect(more).toBeFocused();
+  await expect(panel(page)).toHaveAttribute('data-pane', 'detail');
+  // Nothing was removed.
+  await expect(detail(page).locator('h3')).toContainText('F2 on Goal G2');
 });
 
 test('a finding whose node is gone counts apart, and says why it cannot be edited', async ({ page }) => {
