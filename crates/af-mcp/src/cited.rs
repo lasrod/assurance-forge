@@ -565,7 +565,9 @@ fn page(text: &str, asked: &CitedFileRequest) -> Result<Page, Refusal> {
 
 #[cfg(test)]
 mod tests {
-    use super::{candidates, file_url, page, percent_decoded, plain, reachable, text};
+    use super::{candidates, file_url, page, percent_decoded, text};
+    #[cfg(windows)]
+    use super::{plain, reachable};
     use af_agent::CitedFileRequest;
     use std::path::{Path, PathBuf};
 
