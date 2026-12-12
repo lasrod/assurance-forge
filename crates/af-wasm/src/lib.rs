@@ -8,7 +8,7 @@
 use af_api::Core;
 use af_api::agents::{AgentEvent, AgentSide};
 use af_api::contract::{AgentFiled, ElementKind, ReviewAsk};
-use af_layout::{Fonts, Style};
+use af_layout::{Coverage, FaceName, Fonts, Style};
 use serde::Serialize;
 use wasm_bindgen::prelude::*;
 
@@ -37,6 +37,24 @@ impl af_api::OpenWatch for Told<'_> {
     fn cancelled(&mut self) -> bool {
         false
     }
+}
+
+/// The characters the two Japanese faces have, as the shaper finds them
+/// ([`Coverage::of`]), as ranges' first and last code points in turn: the
+/// web application's build makes it from the faces' files (#1124), and the
+/// page hands it to [`WasmCore::new`] for a core started without them.
+///
+/// # Errors
+///
+/// When a face is not one the shaper reads: `font-unreadable:<face>`.
+#[wasm_bindgen(js_name = japaneseCoverage)]
+pub fn japanese_coverage(regular: Vec<u8>, semibold: Vec<u8>) -> Result<Vec<u32>, JsError> {
+    Coverage::of(&[
+        (FaceName::JapaneseRegular, regular),
+        (FaceName::JapaneseSemiBold, semibold),
+    ])
+    .map(|coverage| coverage.to_flat())
+    .map_err(|error| JsError::new(&format!("font-unreadable:{:?}", error.face)))
 }
 
 /// The core, as the page holds it.
@@ -85,7 +103,13 @@ fn json<T: Serialize>(value: &T) -> Result<String, JsError> {
 #[wasm_bindgen]
 impl WasmCore {
     /// A core with nothing open, laying text out with the five measured faces
-    /// (whole TrueType files) and naming the interface language.
+    /// (whole TrueType files, or WOFF2 files of them) and naming the
+    /// interface language. The two Japanese faces may both be empty: the
+    /// page fetches them only once a text needs them (#1124, `addJapanese`),
+    /// and `japanese_coverage` says the characters they have
+    /// (`japaneseCoverage`), so a character they lack does not want them;
+    /// empty, or not ranges in order, any character the Latin faces lack
+    /// wants them.
     ///
     /// # Errors
     ///
@@ -98,14 +122,22 @@ impl WasmCore {
         japanese_semibold: Vec<u8>,
         mono_regular: Vec<u8>,
         language: &str,
+        japanese_coverage: Vec<u32>,
     ) -> Result<WasmCore, JsError> {
-        let fonts = Fonts::new(
-            sans_regular,
-            sans_semibold,
-            japanese_regular,
-            japanese_semibold,
-            mono_regular,
-        )
+        let fonts = if japanese_regular.is_empty() && japanese_semibold.is_empty() {
+            let coverage = Some(japanese_coverage)
+                .filter(|flat| !flat.is_empty())
+                .and_then(|flat| Coverage::from_flat(&flat));
+            Fonts::japanese_later(sans_regular, sans_semibold, mono_regular, coverage)
+        } else {
+            Fonts::new(
+                sans_regular,
+                sans_semibold,
+                japanese_regular,
+                japanese_semibold,
+                mono_regular,
+            )
+        }
         .map_err(|error| JsError::new(&format!("font-unreadable:{:?}", error.face)))?;
         let mut core = Core::new(fonts, Style::default(), language);
         // The page asks for the open proposals made again after each change
@@ -307,8 +339,40 @@ impl WasmCore {
     }
 
     /// `DiagramAt` as JSON, or `None` when nothing is open.
+    ///
+    /// # Errors
+    ///
+    /// `faces-wanted` when a text of it needs the Japanese faces, not
+    /// handed in yet (#1124): the page fetches them, hands them in
+    /// (`addJapanese`) and asks again.
     pub fn diagram(&mut self) -> Result<Option<String>, JsError> {
-        self.core.diagram_ref().map(|at| json(&at)).transpose()
+        match self.core.laid_out() {
+            Ok(at) => at.map(|at| json(&at)).transpose(),
+            Err(af_api::FacesWanted) => Err(JsError::new(af_api::contract::FACES_WANTED)),
+        }
+    }
+
+    /// Adds the two Japanese faces, WOFF2 or TrueType files, which the page
+    /// fetches only once a text needs them (#1124).
+    ///
+    /// # Errors
+    ///
+    /// When a face is not one the shaper reads: `font-unreadable:<face>`,
+    /// as the constructor names it; the faces are then as they were.
+    #[wasm_bindgen(js_name = addJapanese)]
+    pub fn add_japanese(&mut self, regular: Vec<u8>, semibold: Vec<u8>) -> Result<(), JsError> {
+        self.core
+            .add_japanese(regular, semibold)
+            .map_err(|error| JsError::new(&format!("font-unreadable:{:?}", error.face)))
+    }
+
+    /// Whether the face at `index` of `FaceName::ALL` has been handed in:
+    /// the export module's faces are copied again once the Japanese ones are.
+    #[wasm_bindgen(js_name = hasFace)]
+    pub fn has_face(&self, index: usize) -> bool {
+        af_layout::FaceName::ALL
+            .get(index)
+            .is_some_and(|face| self.core.has_face(*face))
     }
 
     /// `ElementDetails` as JSON, or `None` when no node has the id.

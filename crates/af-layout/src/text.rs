@@ -17,6 +17,7 @@
 //! (goal G7) holds both against these faces.
 
 use harfrust::{Buffer, Feature, GlyphId, ShapeOptions, ShaperFont, Tag};
+use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
@@ -88,6 +89,12 @@ impl FaceName {
         FaceName::JapaneseSemiBold,
         FaceName::MonoRegular,
     ];
+
+    /// Whether it is one of the two Japanese faces, which the web
+    /// application hands in only once a text needs them (#1124).
+    pub fn is_japanese(self) -> bool {
+        matches!(self, FaceName::JapaneseRegular | FaceName::JapaneseSemiBold)
+    }
 
     /// Its index among the shaper's faces.
     fn index(self) -> usize {
@@ -164,20 +171,136 @@ pub struct FontError {
 }
 
 /// The five faces, as bytes the shell hands in: whole TrueType or OpenType
-/// files, not woff2. Each is read once, here; a clone shares the bytes and
-/// what the shaper has read of them.
+/// files, or WOFF2 files of them (#1124), read back into the TrueType file
+/// they hold (`woff2`). Each is read once, here; a clone shares the bytes
+/// and what the shaper has read of them.
+///
+/// The two Japanese faces may be handed in later ([`Fonts::japanese_later`],
+/// [`Fonts::add_japanese`]): the web application fetches them only once a
+/// text needs them. Until then a text with a character the Latin faces of
+/// its stack lack, and the Japanese faces have ([`Coverage`]), is not
+/// measured with any face in place of them: the measure is marked wanting
+/// (`Engine::wants_faces`) and the shell hands the faces in first.
 #[derive(Clone)]
 pub struct Fonts {
-    /// In the order of the `*_REGULAR` and `*_SEMIBOLD` indices.
+    /// In the order of the `*_REGULAR` and `*_SEMIBOLD` indices. A face not
+    /// handed in holds the Latin face of its weight in its place, which is
+    /// never shaped with (`present`).
     faces: [harfrust::Font; 5],
-    /// The files the faces are read from, in the same order.
+    /// The files the faces are read from, in the same order, as TrueType;
+    /// empty for a face not handed in.
     bytes: [Arc<Vec<u8>>; 5],
+    /// Whether each face has been handed in.
+    present: [bool; 5],
+    /// The characters the Japanese faces not handed in have, as the shell
+    /// says; `None`: any character may be theirs.
+    coverage: Option<Arc<Coverage>>,
+}
+
+/// The characters some faces have a glyph for, as the shaper finds them
+/// (#1124): what the web application knows of the Japanese faces before it
+/// fetches them, made by the build from the same files with
+/// [`Coverage::of`]. A character outside it is measured without them as
+/// with them, so it never wants them.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Coverage {
+    /// Inclusive ranges of code points, in order, apart and not touching.
+    ranges: Vec<(u32, u32)>,
+}
+
+impl Coverage {
+    /// The characters any of `faces` has a glyph for, as [`Fonts`] reads
+    /// and the shaper maps them.
+    ///
+    /// # Errors
+    ///
+    /// A [`FontError`] naming the first that cannot be read, as `face`.
+    pub fn of(faces: &[(FaceName, Vec<u8>)]) -> Result<Self, FontError> {
+        let read = faces
+            .iter()
+            .map(|(face, bytes)| read_as(*face, bytes.clone()).map(|(_, font)| font))
+            .collect::<Result<Vec<_>, _>>()?;
+        let shapers: Vec<_> = read.iter().map(ShaperFont::new).collect();
+        let mut ranges: Vec<(u32, u32)> = Vec::new();
+        for c in (0..=0x10FFFF_u32).filter_map(char::from_u32) {
+            let code = u32::from(c);
+            if !shapers
+                .iter()
+                .any(|font| font.nominal_glyph(code).is_some())
+            {
+                continue;
+            }
+            match ranges.last_mut() {
+                Some((_, end)) if *end + 1 == code => *end = code,
+                _ => ranges.push((code, code)),
+            }
+        }
+        Ok(Self { ranges })
+    }
+
+    /// The ranges as the page hands them over: each range's first and last
+    /// code point, in turn.
+    pub fn to_flat(&self) -> Vec<u32> {
+        self.ranges
+            .iter()
+            .flat_map(|&(first, last)| [first, last])
+            .collect()
+    }
+
+    /// The coverage `flat` says ([`Coverage::to_flat`]); `None` when it is
+    /// not pairs of ranges in order, apart.
+    pub fn from_flat(flat: &[u32]) -> Option<Self> {
+        if flat.len() % 2 != 0 {
+            return None;
+        }
+        let ranges: Vec<(u32, u32)> = flat
+            .chunks_exact(2)
+            .map(|pair| (pair[0], pair[1]))
+            .collect();
+        let ordered = ranges
+            .iter()
+            .all(|(first, last)| first <= last && *last <= 0x10FFFF)
+            && ranges
+                .windows(2)
+                .all(|pair| pair[0].1.saturating_add(1) < pair[1].0);
+        ordered.then_some(Self { ranges })
+    }
+
+    /// Whether `c` is covered.
+    pub fn contains(&self, c: char) -> bool {
+        let code = u32::from(c);
+        let at = self.ranges.partition_point(|&(_, last)| last < code);
+        self.ranges.get(at).is_some_and(|&(first, _)| first <= code)
+    }
+
+    /// How many characters it holds.
+    pub fn len(&self) -> usize {
+        self.ranges
+            .iter()
+            .map(|(first, last)| (u64::from(*last) - u64::from(*first) + 1) as usize)
+            .sum()
+    }
+
+    /// Whether it holds no character.
+    pub fn is_empty(&self) -> bool {
+        self.ranges.is_empty()
+    }
 }
 
 impl std::fmt::Debug for Fonts {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let sizes = self.bytes.each_ref().map(|bytes| bytes.len());
         f.debug_struct("Fonts").field("bytes", &sizes).finish()
+    }
+}
+
+/// `bytes` as a TrueType or OpenType file: a WOFF2 file read back into the
+/// one it holds, any other as it is.
+fn whole(bytes: Vec<u8>) -> Option<Vec<u8>> {
+    if crate::woff2::is_woff2(&bytes) {
+        crate::woff2::decode(&bytes).ok()
+    } else {
+        Some(bytes)
     }
 }
 
@@ -195,12 +318,21 @@ fn read_face(bytes: &Arc<Vec<u8>>) -> Option<harfrust::Font> {
     readable.then_some(font)
 }
 
+/// `bytes` read as `face`: its TrueType file and what the shaper reads of it.
+fn read_as(face: FaceName, bytes: Vec<u8>) -> Result<(Arc<Vec<u8>>, harfrust::Font), FontError> {
+    let bytes = Arc::new(whole(bytes).ok_or(FontError { face })?);
+    let font = read_face(&bytes).ok_or(FontError { face })?;
+    Ok((bytes, font))
+}
+
 impl Fonts {
-    /// DATUM's measured faces: Plex Sans, Plex Sans JP and Plex Mono.
+    /// DATUM's measured faces: Plex Sans, Plex Sans JP and Plex Mono, all
+    /// five, as the desktop has them.
     ///
     /// # Errors
     ///
-    /// A [`FontError`] naming the first file the shaper cannot read.
+    /// A [`FontError`] naming the first file the shaper cannot read; an
+    /// empty file is not one.
     pub fn new(
         sans_regular: Vec<u8>,
         sans_semibold: Vec<u8>,
@@ -208,25 +340,113 @@ impl Fonts {
         japanese_semibold: Vec<u8>,
         mono_regular: Vec<u8>,
     ) -> Result<Self, FontError> {
-        let bytes = [
+        Self::read(
             sans_regular,
             sans_semibold,
-            japanese_regular,
-            japanese_semibold,
+            Some((japanese_regular, japanese_semibold)),
             mono_regular,
-        ]
-        .map(Arc::new);
-        // `FaceName::ALL` is in the order of the files.
-        let read = |index: usize| {
-            read_face(&bytes[index]).ok_or(FontError {
-                face: FaceName::ALL[index],
-            })
-        };
-        let faces = [read(0)?, read(1)?, read(2)?, read(3)?, read(4)?];
-        Ok(Self { faces, bytes })
+            None,
+        )
     }
 
-    /// The file of `face`, as it was handed in.
+    /// The Latin and mono faces, the two Japanese ones to be handed in
+    /// later ([`Fonts::add_japanese`]), as the web application starts
+    /// (#1124). `coverage` says the characters the Japanese faces have;
+    /// without it any character the Latin faces lack wants them.
+    ///
+    /// # Errors
+    ///
+    /// A [`FontError`] naming the first file the shaper cannot read.
+    pub fn japanese_later(
+        sans_regular: Vec<u8>,
+        sans_semibold: Vec<u8>,
+        mono_regular: Vec<u8>,
+        coverage: Option<Coverage>,
+    ) -> Result<Self, FontError> {
+        Self::read(sans_regular, sans_semibold, None, mono_regular, coverage)
+    }
+
+    fn read(
+        sans_regular: Vec<u8>,
+        sans_semibold: Vec<u8>,
+        japanese: Option<(Vec<u8>, Vec<u8>)>,
+        mono_regular: Vec<u8>,
+        coverage: Option<Coverage>,
+    ) -> Result<Self, FontError> {
+        let (sans_regular_bytes, sans_regular) = read_as(FaceName::SansRegular, sans_regular)?;
+        let (sans_semibold_bytes, sans_semibold) = read_as(FaceName::SansSemiBold, sans_semibold)?;
+        // In the order of the files, so the first that cannot be read is named.
+        let japanese = japanese
+            .map(|(regular, semibold)| {
+                Ok((
+                    read_as(FaceName::JapaneseRegular, regular)?,
+                    read_as(FaceName::JapaneseSemiBold, semibold)?,
+                ))
+            })
+            .transpose()?;
+        let (mono_bytes, mono) = read_as(FaceName::MonoRegular, mono_regular)?;
+        let empty = Arc::new(Vec::new());
+        let mut fonts = Self {
+            faces: [
+                sans_regular.clone(),
+                sans_semibold.clone(),
+                sans_regular,
+                sans_semibold,
+                mono,
+            ],
+            bytes: [
+                sans_regular_bytes,
+                sans_semibold_bytes,
+                empty.clone(),
+                empty,
+                mono_bytes,
+            ],
+            present: [true, true, false, false, true],
+            coverage: coverage.map(Arc::new),
+        };
+        if let Some((regular, semibold)) = japanese {
+            fonts.set_japanese(regular, semibold);
+        }
+        Ok(fonts)
+    }
+
+    /// Adds the two Japanese faces, which the web application fetches only
+    /// once a text needs them (#1124). Nothing measured before changes: a
+    /// text was measured only with faces handed in, and the Japanese faces
+    /// come after the Latin ones in every stack.
+    ///
+    /// # Errors
+    ///
+    /// A [`FontError`] naming the first file the shaper cannot read; the
+    /// faces are then as they were.
+    pub fn add_japanese(&mut self, regular: Vec<u8>, semibold: Vec<u8>) -> Result<(), FontError> {
+        let regular = read_as(FaceName::JapaneseRegular, regular)?;
+        let semibold = read_as(FaceName::JapaneseSemiBold, semibold)?;
+        self.set_japanese(regular, semibold);
+        Ok(())
+    }
+
+    /// The two Japanese faces, read.
+    fn set_japanese(
+        &mut self,
+        (regular_bytes, regular): (Arc<Vec<u8>>, harfrust::Font),
+        (semibold_bytes, semibold): (Arc<Vec<u8>>, harfrust::Font),
+    ) {
+        self.faces[JAPANESE_REGULAR] = regular;
+        self.faces[JAPANESE_SEMIBOLD] = semibold;
+        self.bytes[JAPANESE_REGULAR] = regular_bytes;
+        self.bytes[JAPANESE_SEMIBOLD] = semibold_bytes;
+        self.present[JAPANESE_REGULAR] = true;
+        self.present[JAPANESE_SEMIBOLD] = true;
+    }
+
+    /// Whether `face` has been handed in.
+    pub fn has(&self, face: FaceName) -> bool {
+        self.present[face.index()]
+    }
+
+    /// The file of `face`, as TrueType: as it was handed in, or the file a
+    /// WOFF2 file held. Empty for a face not handed in.
     pub fn bytes(&self, face: FaceName) -> &[u8] {
         &self.bytes[face.index()]
     }
@@ -243,12 +463,23 @@ pub struct Line {
 pub(crate) struct Shaper<'a> {
     /// In the order of the `*_REGULAR` and `*_SEMIBOLD` indices.
     faces: [ShaperFont<'a, 'static>; 5],
+    /// Whether each face has been handed in.
+    present: [bool; 5],
+    /// Set when a character needed a face not handed in (#1124).
+    wanting: &'a Cell<bool>,
+    /// What the faces not handed in have ([`Fonts`]'s `coverage`).
+    coverage: Option<&'a Coverage>,
 }
 
 impl<'a> Shaper<'a> {
-    pub(crate) fn new(fonts: &'a Fonts) -> Self {
+    /// The faces of `fonts`; a character that needs a face not handed in
+    /// sets `wanting`.
+    pub(crate) fn new(fonts: &'a Fonts, wanting: &'a Cell<bool>) -> Self {
         Self {
             faces: fonts.faces.each_ref().map(ShaperFont::new),
+            present: fonts.present,
+            wanting,
+            coverage: fonts.coverage.as_deref(),
         }
     }
 
@@ -278,18 +509,41 @@ impl<'a> Shaper<'a> {
     }
 
     /// The first face of `font`'s stack that has a glyph for `c`, else the
-    /// stack's first face, whose missing glyph is then drawn.
+    /// stack's first face, whose missing glyph is then drawn. A face not
+    /// handed in, reached before one that has it, may have it: unless its
+    /// coverage says it has not, the measure is marked wanting (#1124), and
+    /// the stack's first face stands in for a measure that is not to be
+    /// used. One known not to have it is passed over, as when it is in.
     fn face_for(&self, c: char, font: Font) -> usize {
         let stack = font.stack();
-        stack
-            .iter()
-            .copied()
-            .find(|&face| self.glyph(face, c).is_some())
-            .unwrap_or(stack[0])
+        for &face in stack {
+            if !self.present[face] {
+                if self.coverage.is_some_and(|coverage| !coverage.contains(c)) {
+                    continue;
+                }
+                self.wanting.set(true);
+                return stack[0];
+            }
+            if self.glyph(face, c).is_some() {
+                return face;
+            }
+        }
+        stack[0]
     }
 
-    /// The width of `text` on one line, in CSS pixels at `size`.
+    /// Whether a character has needed a face not handed in since `wanting`
+    /// was last cleared: what is measured from then on is not used, so it
+    /// is not shaped (#1124).
+    pub(crate) fn wants_faces(&self) -> bool {
+        self.wanting.get()
+    }
+
+    /// The width of `text` on one line, in CSS pixels at `size`; 0 once a
+    /// face is wanted ([`Shaper::wants_faces`]).
     pub(crate) fn width(&self, text: &str, size: f32, font: Font) -> f32 {
+        if self.wants_faces() {
+            return 0.0;
+        }
         let mut total = 0.0;
         self.each_run(text, font, |run, key| {
             total += self.run_width(run, key, size)
@@ -479,6 +733,9 @@ impl<'a> Shaper<'a> {
     /// line; an empty line between two is kept, and one at the start or end
     /// is not. Spaces at the start of a line are not part of it either.
     pub(crate) fn wrap(&self, text: &str, size: f32, font: Font, max_width: f32) -> Vec<Line> {
+        if self.wants_faces() {
+            return Vec::new();
+        }
         let mut lines = Vec::new();
         let mut line = String::new();
         // The widths of the segments in `line`, to decide without shaping the
@@ -740,7 +997,8 @@ mod tests {
         // a browser drawing the export kerns Japanese no tighter than the
         // layout (#1015): い then い by +15, す then 。 by nothing.
         let fonts = fonts();
-        let shaper = Shaper::new(&fonts);
+        let wanting = std::cell::Cell::new(false);
+        let shaper = Shaper::new(&fonts, &wanting);
         let mut using = TextUse::default();
         shaper.text_use("いい。す。", Font::Regular, &mut using);
         let face = using.face(FaceName::JapaneseRegular);
@@ -757,7 +1015,8 @@ mod tests {
     #[test]
     fn a_line_too_wide_ends_at_the_last_break_that_fits_and_keeps_the_space() {
         let fonts = fonts();
-        let shaper = Shaper::new(&fonts);
+        let wanting = std::cell::Cell::new(false);
+        let shaper = Shaper::new(&fonts, &wanting);
         let width = |text: &str| shaper.width(text, 14.0, Font::Regular);
         // Wide enough for "aaa bbb", not for "aaa bbb ccc".
         let max = width("aaa bbb") + 1.0;

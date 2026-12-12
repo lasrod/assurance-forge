@@ -13,6 +13,7 @@ import { createWebPatterns } from './webPatterns';
 import { StartError, type FontBytes } from './start';
 import type { Forwarded, WasmCalls, Written } from './wasmCalls';
 import { createLink, type CoreDownload, type Port } from './workerLink';
+import { facesOnDemand, type createFacesWait } from './facesOnDemand';
 
 /** When the page last handed over a download, by `performance.now()`. */
 let lastDownload = Number.NEGATIVE_INFINITY;
@@ -241,9 +242,19 @@ export function loadingWorker(heard: (download: CoreDownload) => void, make: () 
  * for the worker: a port, used for every worker started, or what makes one
  * for each. A port from `loadingWorker` is the first worker only: a core
  * started in place of one stopped is in a new one. `heard` hears the core's
- * download (#1110).
+ * download (#1110). `japanese` fetches the two Japanese faces, for a core
+ * started without them (#1124): it is asked once a layout wants them, and
+ * what it gives is handed to the core, as a setting is, before the layout
+ * is asked again.
  */
-export async function createWasmCore(fonts: FontBytes, language: string, port?: Port | (() => Port), heard?: (download: CoreDownload) => void): Promise<Core> {
+export async function createWasmCore(
+  fonts: FontBytes,
+  language: string,
+  port?: Port | (() => Port),
+  heard?: (download: CoreDownload) => void,
+  japanese?: () => Promise<{ regular: Uint8Array; semiBold: Uint8Array }>,
+  wait?: ReturnType<typeof createFacesWait>,
+): Promise<Core> {
   // The browser tests' build slows a text's answer, every derived read (P6), or each phase of an open (P7), when the page asks.
   const slowed = (name: string) => (import.meta.env.MODE === 'e2e' ? Number(new URLSearchParams(location.search).get(name) ?? 0) || 0 : 0);
   const slowTexts = slowed('slowTexts');
@@ -293,7 +304,7 @@ export async function createWasmCore(fonts: FontBytes, language: string, port?: 
   // in place of one stopped (RS8), before anything else reaches it.
   const settings = new Map<string, unknown[]>();
   const setting =
-    (method: 'setLanguage' | 'setStyle' | 'setCseProblems' | 'setSharedLeaves' | 'setAgents' | 'setAgentChallenges' | 'tellAgentsPatterns') =>
+    (method: 'setLanguage' | 'setStyle' | 'setCseProblems' | 'setSharedLeaves' | 'setAgents' | 'setAgentChallenges' | 'tellAgentsPatterns' | 'addJapanese') =>
     (...args: unknown[]) => {
       settings.set(method, args);
       return link.call(method, args);
@@ -341,7 +352,27 @@ export async function createWasmCore(fonts: FontBytes, language: string, port?: 
   // for them, to try the welcome page with a desktop's paths (#1078).
   const folder = import.meta.env.MODE === 'e2e' ? testing?.get('recentFolder') : null;
   const recent: Recent = folder ? { ...kept, list: async () => (await kept.list()).map((file) => ({ ...file, location: `${folder}\\${file.name}` })) } : kept;
-  return {
+  // The Japanese faces, handed to the core once (#1124), and again to a core
+  // started in place of one stopped, as a setting is. A fetch that failed is
+  // tried again at the next layout that wants them.
+  const handIn = setting('addJapanese') as WasmCalls['addJapanese'];
+  let handed: Promise<void> | null = fonts.japaneseRegular.length > 0 ? Promise.resolve() : null;
+  const faces = () => {
+    handed ??= (async () => {
+      if (!japanese) throw new StartError('font-missing', 'japanese');
+      const { regular, semiBold } = await japanese();
+      // A face the core cannot read is named, as one at the start is.
+      await handIn(regular, semiBold).catch((error: unknown) => {
+        const match = /font-unreadable:(\w+)/.exec(String(error));
+        throw match ? new StartError('font-unreadable', match[1]) : error;
+      });
+    })().catch((error: unknown) => {
+      handed = null;
+      throw error;
+    });
+    return handed;
+  };
+  return facesOnDemand({
     ...calls,
     setLanguage: setting('setLanguage') as Core['setLanguage'],
     setStyle: setting('setStyle') as Core['setStyle'],
@@ -478,5 +509,5 @@ export async function createWasmCore(fonts: FontBytes, language: string, port?: 
       discard: worker('handedOverDiscard'),
       keeps: worker('handedOverKeeps'),
     },
-  };
+  }, faces, wait);
 }

@@ -92,7 +92,9 @@ type OnThePage =
   | 'save'
   | 'saveReview'
   | 'onOpenPhase'
-  | 'cancelOpen';
+  | 'cancelOpen'
+  // The Japanese faces' fetch (#1124): facesOnDemand.ts.
+  | 'japaneseFaces';
 
 /** The calls of `Core` the worker answers as `Core` names them, by the same name and arguments. */
 export type Forwarded = Exclude<keyof Core, OnThePage>;
@@ -191,6 +193,8 @@ export interface WasmCalls extends Pick<Core, Forwarded> {
   tellAgents(asked: ReviewAsk | null, selected: string | null, caseName: string | null): Promise<void>;
   /** The library's patterns, for an agent's `patterns` and `pattern` over the web link (TP15, #900). */
   tellAgentsPatterns(patterns: LibraryPattern[]): Promise<void>;
+  /** The two Japanese faces, fetched once a text needs them (#1124): refused as `font-unreadable:<face>`. */
+  addJapanese(regular: Uint8Array, semiBold: Uint8Array): Promise<void>;
 }
 
 /**
@@ -553,6 +557,7 @@ export function createWasmCalls(
     handedOverDiscard: () => recovery.confirmed(),
     handedOverKeeps: async () => recovery.keepsReports(),
     setLanguage: async (language) => core.setLanguage(language),
+    addJapanese: async (regular, semiBold) => core.addJapanese(regular, semiBold),
     setCseProblems: async (on) => core.setCseProblems(on),
     setSharedLeaves: async (once) => core.setSharedLeaves(once),
     setStyle: async (style) =>

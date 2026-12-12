@@ -9,6 +9,7 @@ hands `af-layout` DATUM's measured faces as bytes.
 | `IBMPlexSans-Regular.ttf`, `IBMPlexSans-SemiBold.ttf` | DATUM's measured faces (`@assurance-forge/datum-fonts`, `measured/`), unchanged: IBM's `@ibm/plex-sans` 1.1.0 |
 | `IBMPlexMono-Regular.ttf` | DATUM's measured face for identifiers, unchanged: IBM's `@ibm/plex-mono` 1.1.0 |
 | `AFTestSansJP-Regular.ttf`, `AFTestSansJP-SemiBold.ttf` | Subsets of DATUM's measured IBM Plex Sans JP (`@ibm/plex-sans-jp` 3.0.0): only the characters of the sample cases' Japanese text, kana, CJK punctuation and full-width forms |
+| `AFTestSansJP-Regular.woff2`, `AFTestSansJP-SemiBold.woff2` | The same two faces as WOFF2, as the web application's build makes the whole Japanese faces (#1124): `node ui/scripts/woff2.mjs testdata/fonts/AFTestSansJP-Regular.ttf testdata/fonts/AFTestSansJP-Regular.woff2`, and the same for SemiBold. The core's tests read them back and measure with them |
 
 The Japanese faces are about 5.7 MB each, so the tests use subsets of them.
 A subset keeps each kept glyph's advance and the kerning between kept glyphs.

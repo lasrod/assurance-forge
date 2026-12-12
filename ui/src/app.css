@@ -1825,6 +1825,14 @@
     min-inline-size: 20rem;
   }
 
+  /* The Japanese faces on their way after the start (#1124), with no open
+     waiting for them: its label never changes, so no width is set. */
+  .af-faces-progress {
+    display: flex;
+    align-items: center;
+    min-inline-size: 0;
+  }
+
   .af-opening-centre {
     display: grid;
     place-items: center;

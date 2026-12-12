@@ -139,6 +139,8 @@ import { Welcome } from './Welcome';
 import { ContractTableView } from './ContractTableView';
 import { ZoomBar } from './ZoomBar';
 import { OpeningProgress, openingLabel, useOpeningShown } from './OpeningProgress';
+import { FacesProgress, useFacesShown, useFacesWaiting } from './FacesProgress';
+import type { FacesWait } from './core/facesOnDemand';
 import { CASE_BYTES_MAX, PATTERN_BYTES_MAX, REPORT_BYTES_MAX, readCapped, reportTooLarge } from './fileCaps';
 
 // The page: the workspace and what is in it. What it shows comes from two
@@ -381,6 +383,10 @@ function message(state: DocumentState, t: T, language: Language): { text: string
       return { text: t('unreadable'), tone: 'error' };
     case 'relayoutFailed':
       return { text: t('relayoutFailed'), tone: 'error' };
+    case 'fontsMissing':
+      return { text: t('fontsMissing'), tone: 'error' };
+    case 'fontsFailed':
+      return { text: t(state.open ? 'fontsFailed' : 'fontsNotLoaded'), tone: 'error' };
     case 'added': {
       const said = [
         state.module
@@ -718,7 +724,21 @@ function message(state: DocumentState, t: T, language: Language): { text: string
  * splash over it until the core is ready; without it, as in the tests that
  * render the application, there is none.
  */
-export function App({ start, initialLanguage, progress }: { start: (language: Language) => Promise<Core>; initialLanguage: Language; progress?: StartProgress }) {
+export function App({
+  start,
+  initialLanguage,
+  progress,
+  japaneseProgress,
+  facesWait,
+}: {
+  start: (language: Language) => Promise<Core>;
+  initialLanguage: Language;
+  progress?: StartProgress;
+  /** The Japanese faces fetched after the start (#1124). */
+  japaneseProgress?: StartProgress;
+  /** Whether the diagram waits for them, which an open then says (#1124). */
+  facesWait?: FacesWait;
+}) {
   const [language, setLanguage] = useState<Language>(initialLanguage);
   const [layout, setLayout] = useState<WorkspaceLayout>(loadLayout);
   const [theme, setTheme] = useState<ThemeChoice>(() => initialTheme(location.search));
@@ -4071,6 +4091,10 @@ export function App({ start, initialLanguage, progress }: { start: (language: La
   // An open on its way (RS9): in the middle of the canvas while nothing is
   // shown, else in the status bar; its Cancel wherever it is (RS8).
   const openingInCentre = openingShown.progress && !hasFile;
+  const facesShown = useFacesShown(japaneseProgress);
+  // An open says it waits for the faces only while its diagram does.
+  const diagramWaitsForFaces = useFacesWaiting(facesWait);
+  const openWaitsForFaces = facesShown.shown && diagramWaitsForFaces;
   return (
     <DatumRoot app className="af-app" lang={language} theme={theme === 'system' ? undefined : theme}>
       <MenuBar
@@ -4188,7 +4212,7 @@ export function App({ start, initialLanguage, progress }: { start: (language: La
       <main className="af-workspace" aria-labelledby={welcome ? 'af-welcome-title' : undefined} onDragOver={(event) => event.preventDefault()} onDrop={onDrop}>
         {openingInCentre && doc.opening && (
           <div className="af-opening-centre">
-            <OpeningProgress opening={doc.opening} inline={false} cancel={openingShown.cancel} t={t} onCancel={doc.cancelOpen} />
+            <OpeningProgress opening={doc.opening} inline={false} cancel={openingShown.cancel} t={t} onCancel={doc.cancelOpen} fonts={openWaitsForFaces} />
           </div>
         )}
         {welcome && (
@@ -5290,8 +5314,10 @@ export function App({ start, initialLanguage, progress }: { start: (language: La
       </main>
       <StatusBar>
         {openingShown.progress && doc.opening && (
-          <OpeningProgress opening={doc.opening} inline cancel={openingShown.cancel && !openingInCentre} t={t} onCancel={doc.cancelOpen} />
+          <OpeningProgress opening={doc.opening} inline cancel={openingShown.cancel && !openingInCentre} t={t} onCancel={doc.cancelOpen} fonts={openWaitsForFaces} />
         )}
+        {/* The Japanese faces on their way with no open waiting for them, as after the interface turned to Japanese (#1124). */}
+        {facesShown.shown && !(openingShown.progress && doc.opening) && <FacesProgress value={facesShown.value} t={t} />}
         {/* The bar's flexible middle: the message, and Undo while it is the
             last edit's (UT3). Kept mounted, as its live region must be in the
             page before its text; empty while a file opens. */}

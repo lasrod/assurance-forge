@@ -1,5 +1,6 @@
 /// <reference types="vitest/config" />
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { readFileSync, statSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
@@ -8,7 +9,8 @@ import { build, defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { buildViewer } from './website/viewer.mjs';
 import { previewHeaders } from '../deploy/web/site.mjs';
-import { measuredFaceSizes } from './src/design/measuredFaces.mjs';
+import { japaneseFacePaths, measuredFaceSizes } from './src/design/measuredFaces.mjs';
+import { keptOnce, woff2Of } from './scripts/woff2.mjs';
 
 const testdata = resolve(__dirname, '../testdata/sacm');
 
@@ -89,7 +91,9 @@ const START_SIZES = startSizes();
 
 /**
  * The sizes of the files a start downloads (#1110): the core's WebAssembly
- * and the five measured faces, as `__AF_START_SIZES__`. The splash counts
+ * and the three measured faces every start downloads, as
+ * `__AF_START_SIZES__`; the Japanese faces' are `japaneseFontSizes`
+ * (`japaneseFaces`, #1124). The splash counts
  * the bytes read against them: a compressed response says only its
  * compressed length. 0 for a file not there (a check run before `pnpm
  * wasm`): the splash then has no percentage for it.
@@ -123,6 +127,156 @@ function version(): Plugin {
     apply: 'build',
     generateBundle() {
       this.emitFile({ type: 'asset', fileName: 'version.json', source: `${JSON.stringify({ product: 'Assurance Forge', ...BUILD }, null, 2)}\n` });
+    },
+  };
+}
+
+/** The Japanese measured faces as WOFF2 (#1124), as `virtual:af-japanese-faces` gives them. */
+const JAPANESE = 'virtual:af-japanese-faces';
+/** Each Japanese face by the name the page gives it, and its file's name. */
+const JAPANESE_FILES = { japaneseRegular: 'IBMPlexSansJP-Regular', japaneseSemiBold: 'IBMPlexSansJP-SemiBold' } as const;
+/** Where the development server serves them. */
+const JAPANESE_SERVED = '/@af-fonts/';
+
+/** The WOFF2 files made in this run, by the TrueType file's path and the quality. */
+const madeWoff2 = new Map<string, Promise<Uint8Array>>();
+/** Brotli's quality for the WOFF2 files: its best for a build; fast for the development server, which makes them as it starts. */
+const BUILT = 11;
+const SERVED = 4;
+
+/** Where a file made from `inputs` is kept between runs: node_modules/.cache, named by their SHA-256 and `kind`. */
+async function keptName(inputs: string[], kind: string): Promise<string> {
+  const hash = createHash('sha256');
+  for (const file of inputs) hash.update(await readFile(file));
+  return resolve(__dirname, 'node_modules/.cache/af-woff2', `${hash.digest('hex')}.${kind}`);
+}
+
+/**
+ * The WOFF2 of the TrueType face at `path` (scripts/woff2.mjs), its Brotli
+ * at `quality`, made once: at its best Brotli takes some 20 s for a Japanese
+ * face, so each is kept, named by the face, the code that makes it and the
+ * quality.
+ */
+function woff2Kept(path: string, quality: number): Promise<Uint8Array> {
+  const key = `${path}:${quality}`;
+  let made = madeWoff2.get(key);
+  if (!made) {
+    made = (async () => {
+      const kept = await keptName([path, resolve(__dirname, 'src/fonts/woff2.ts'), resolve(__dirname, 'scripts/woff2.mjs')], `q${quality}.woff2`);
+      return keptOnce(kept, () => woff2Of(path, quality));
+    })();
+    madeWoff2.set(key, made);
+  }
+  return made;
+}
+
+/** The coverage made in this run. */
+let madeCoverage: Promise<number[]> | null = null;
+
+/**
+ * The characters the two Japanese faces have, as the core's shaper finds
+ * them (#1124; af-layout's `Coverage::of`), as ranges' first and last code
+ * points in turn, told as `coverageOf` reads it: made by the core itself, af-wasm run here, so it is the
+ * very test the core makes of a face it has, and kept, named by the faces
+ * and the core. The page hands it to a core started without the faces, so
+ * a character they lack never wants them.
+ */
+function coverageKept(command: 'build' | 'serve'): Promise<number[]> {
+  madeCoverage ??= coverageMade().catch((error: unknown) => {
+    // A build ships the coverage, or a character the Japanese faces lack
+    // would fetch them: it fails without a current af-wasm (`pnpm wasm`).
+    // The development server goes on without it, any character the Latin
+    // faces lack then wanting the faces, so a checkout whose af-wasm is
+    // missing or older still serves the page (the desktop's debug window).
+    if (command === 'build') throw error;
+    console.warn(`The Japanese faces' coverage could not be made (${String(error)}): run \`pnpm wasm\`. Until then any character the Latin faces lack fetches them.`);
+    return [];
+  });
+  return madeCoverage;
+}
+
+function coverageMade(): Promise<number[]> {
+  return (async () => {
+    const paths = japaneseFacePaths();
+    const wasm = resolve(__dirname, 'src/wasm/af_wasm_bg.wasm');
+    const kept = await keptName([paths.japaneseRegular, paths.japaneseSemiBold, wasm], 'coverage');
+    const bytes = await keptOnce(kept, async () => {
+      const core = await import('./src/wasm/af_wasm.js');
+      core.initSync({ module: await readFile(wasm) });
+      const flat = core.japaneseCoverage(await readFile(paths.japaneseRegular), await readFile(paths.japaneseSemiBold));
+      return new Uint8Array(flat.buffer, flat.byteOffset, flat.byteLength);
+    });
+    // Each range as the gap before it and its length less one, which are
+    // small numbers: some 20 kB in the page's script, 5 kB in transit.
+    const flat = new Uint32Array(bytes.slice().buffer);
+    const told: number[] = [];
+    for (let at = 0, last = -1; at < flat.length; last = flat[at + 1], at += 2) told.push(flat[at] - last - 1, flat[at + 1] - flat[at]);
+    return told;
+  })();
+}
+
+/**
+ * The two Japanese measured faces as WOFF2 files (#1124), made from DATUM's
+ * TrueType files: the page fetches them only when the interface is in
+ * Japanese or a text needs them, and the core reads the TrueType tables back
+ * out of them (af-layout's `woff2`). A build emits them as assets beside
+ * the others, with their sizes for the progress; the development server
+ * serves them at /@af-fonts/, saying their lengths itself.
+ */
+function japaneseFaces(): Plugin {
+  let command: 'build' | 'serve' = 'serve';
+  return {
+    name: 'assurance-forge-japanese-faces',
+    configResolved(config) {
+      command = config.command;
+    },
+    resolveId: (id) => (id === JAPANESE ? `\0${JAPANESE}` : null),
+    async load(id) {
+      if (id !== `\0${JAPANESE}`) return null;
+      const names = Object.keys(JAPANESE_FILES) as Array<keyof typeof JAPANESE_FILES>;
+      // The unit tests start no core: nothing is made for them.
+      if (process.env.VITEST) {
+        const urls = Object.fromEntries(names.map((name) => [name, `${JAPANESE_SERVED}${JAPANESE_FILES[name]}.woff2`]));
+        return `export const japaneseFontUrls = ${JSON.stringify(urls)};\nexport const japaneseFontSizes = { japaneseRegular: 0, japaneseSemiBold: 0 };\nexport const japaneseCoverage = [];\n`;
+      }
+      const paths = japaneseFacePaths();
+      const coverage = `export const japaneseCoverage = ${JSON.stringify(await coverageKept(command))};`;
+      if (command !== 'build') {
+        const sizes = await Promise.all(names.map(async (name) => [name, (await woff2Kept(paths[name], SERVED)).byteLength]));
+        const urls = Object.fromEntries(names.map((name) => [name, `${JAPANESE_SERVED}${JAPANESE_FILES[name]}.woff2`]));
+        return `export const japaneseFontUrls = ${JSON.stringify(urls)};\nexport const japaneseFontSizes = ${JSON.stringify(Object.fromEntries(sizes))};\n${coverage}\n`;
+      }
+      const faces = await Promise.all(
+        names.map(async (name) => {
+          const source = await woff2Kept(paths[name], BUILT);
+          return { name, size: source.byteLength, file: this.emitFile({ type: 'asset', name: `${JAPANESE_FILES[name]}.woff2`, source }) };
+        }),
+      );
+      return [
+        `export const japaneseFontUrls = { ${faces.map((face) => `${face.name}: import.meta.ROLLUP_FILE_URL_${face.file}`).join(', ')} };`,
+        `export const japaneseFontSizes = ${JSON.stringify(Object.fromEntries(faces.map((face) => [face.name, face.size])))};`,
+        coverage,
+        '',
+      ].join('\n');
+    },
+    configureServer(server) {
+      // Made as the server starts, fast, rather than on the first request.
+      if (!process.env.VITEST) for (const path of Object.values(japaneseFacePaths())) void woff2Kept(path, SERVED).catch(() => undefined);
+      server.middlewares.use((request, response, next) => {
+        const name = (Object.keys(JAPANESE_FILES) as Array<keyof typeof JAPANESE_FILES>).find((each) => request.url === `${JAPANESE_SERVED}${JAPANESE_FILES[each]}.woff2`);
+        if (!name) return next();
+        woff2Kept(japaneseFacePaths()[name], SERVED).then(
+          (bytes) => {
+            response.setHeader('Content-Type', 'font/woff2');
+            response.setHeader('Content-Length', String(bytes.byteLength));
+            response.end(Buffer.from(bytes));
+          },
+          () => {
+            response.statusCode = 500;
+            response.end();
+          },
+        );
+      });
     },
   };
 }
@@ -161,7 +315,7 @@ function viewer(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [react(), samples(), viewer(), version(), startSizesKnown()],
+  plugins: [react(), samples(), viewer(), japaneseFaces(), version(), startSizesKnown()],
   define: { __AF_BUILD__: JSON.stringify(BUILD), __AF_START_SIZES__: JSON.stringify(START_SIZES) },
   // Its own port, and only that one: the desktop application's debug build
   // loads this address (crates/af-desktop/tauri.conf.json), and must never be

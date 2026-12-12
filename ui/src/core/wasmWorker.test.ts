@@ -293,7 +293,7 @@ describe('the core in its worker', () => {
 
   it('loads the export module on the first export only, and again after a load that failed', async () => {
     // af-wasm's faces, copied into the module once.
-    const core = { fontBytes: (face: number) => new Uint8Array([face]) } as unknown as WasmCore;
+    const core = { fontBytes: (face: number) => new Uint8Array([face]), hasFace: () => true } as unknown as WasmCore;
     const handed: Uint8Array[][] = [];
     let loads = 0;
     let reachable = false;
@@ -325,8 +325,79 @@ describe('the core in its worker', () => {
     expect(handed).toEqual([[0, 1, 2, 3, 4].map((face) => new Uint8Array([face]))]);
   });
 
+  it('copies the faces into the export module again once the Japanese faces have come (#1124)', async () => {
+    let japanese = false;
+    const core = {
+      fontBytes: (face: number) => (face === 2 || face === 3) && !japanese ? new Uint8Array() : new Uint8Array([face]),
+      hasFace: (face: number) => (face === 2 || face === 3 ? japanese : true),
+    } as unknown as WasmCore;
+    const handed: number[][] = [];
+    const freed: number[] = [];
+    let loads = 0;
+    const load = async () => {
+      loads += 1;
+      return {
+        default: async () => undefined,
+        Packer: class {
+          readonly made = handed.length;
+          constructor(...fonts: Uint8Array[]) {
+            handed.push(fonts.map((font) => font.length));
+          }
+          free() {
+            freed.push(this.made);
+          }
+          pack() {
+            return { refused: undefined, name: 'case.svg', bytes: new Uint8Array(), free: () => undefined };
+          }
+        },
+      } as unknown as typeof import('../wasm-export/af_export_wasm');
+    };
+    const pack = packing(core, load);
+    await pack('english');
+    await pack('english again');
+    expect(handed).toEqual([[1, 1, 0, 0, 1]]);
+    japanese = true;
+    await pack('japanese');
+    await pack('japanese again');
+    expect(handed).toEqual([
+      [1, 1, 0, 0, 1],
+      [1, 1, 1, 1, 1],
+    ]);
+    // The module's glue is the worker's: its WebAssembly is set up again, not fetched.
+    expect(loads).toBe(2);
+    // The first, with its copies of the faces, is freed; the second is in use.
+    expect(freed).toEqual([0]);
+  });
+
+  it('makes the export module again once when two exports follow the Japanese faces (#1124)', async () => {
+    let japanese = false;
+    const core = {
+      fontBytes: (face: number) => new Uint8Array([face]),
+      hasFace: (face: number) => (face === 2 || face === 3 ? japanese : true),
+    } as unknown as WasmCore;
+    let made = 0;
+    const load = async () =>
+      ({
+        default: async () => undefined,
+        Packer: class {
+          constructor() {
+            made += 1;
+          }
+          free() {}
+          pack() {
+            return { refused: undefined, name: 'case.svg', bytes: new Uint8Array(), free: () => undefined };
+          }
+        },
+      }) as unknown as typeof import('../wasm-export/af_export_wasm');
+    const pack = packing(core, load);
+    await pack('english');
+    japanese = true;
+    await Promise.all([pack('one'), pack('two')]);
+    expect(made).toBe(2);
+  });
+
   it('calls an export module that trapped no more, and asks for a reload', async () => {
-    const core = { fontBytes: () => new Uint8Array() } as unknown as WasmCore;
+    const core = { fontBytes: () => new Uint8Array(), hasFace: () => true } as unknown as WasmCore;
     const packed: string[] = [];
     const load = async () =>
       ({
