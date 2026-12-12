@@ -911,7 +911,7 @@ Changes something. Grant over a link: read, then file. Case needed: yes. Modes: 
 
 Changes something. Grant over a link: read, then save. Case needed: yes. Modes: on a file: yes; over the desktop link: yes; over the web link: no, AF-MCP-035.
 
-> Writes the review as a report beside the case, which Assurance Forge opens. The case file is never written. In the application it is save of the review alone, under save's grant.
+> Writes the review as a report beside the case, which Assurance Forge opens, and answers the report written with save\_state. The case file is never written. In the application it is save of the review alone, under save's grant: the review is written only when save\_state says it is unsaved, and report is absent when it was not.
 
 **Arguments**
 

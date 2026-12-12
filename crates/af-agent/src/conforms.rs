@@ -58,6 +58,18 @@ const CHECKED: &[&str] = &[
     "exclusiveMaximum",
 ];
 
+/// The keywords of [`CHECKED`] that bound a number, a length or a count.
+const BOUNDS: &[&str] = &[
+    "minItems",
+    "maxItems",
+    "minLength",
+    "maxLength",
+    "minimum",
+    "maximum",
+    "exclusiveMinimum",
+    "exclusiveMaximum",
+];
+
 /// Whether `value` is what `schema` says, `schema` the root its `$ref`s
 /// point into: `Err` with each place it is not, by its JSON pointer.
 ///
@@ -103,9 +115,14 @@ fn at(root: &Value, schema: &Value, value: &Value, path: &str, wrong: &mut Vec<S
             return;
         }
     };
-    for keyword in schema.keys() {
+    for (keyword, given) in schema {
         if !ANNOTATIONS.contains(&keyword.as_str()) && !CHECKED.contains(&keyword.as_str()) {
             wrong.push(format!("{path}: keyword {keyword} is not checked"));
+        }
+        // A bound that is no number (draft 4's boolean exclusiveMinimum)
+        // is not checked either.
+        if BOUNDS.contains(&keyword.as_str()) && !given.is_number() {
+            wrong.push(format!("{path}: keyword {keyword} is not checked: {given}"));
         }
     }
     if let Some(reference) = schema.get("$ref") {
@@ -347,6 +364,12 @@ mod tests {
         let wrong = check(&schema, &json!("b")).err().unwrap_or_default();
         assert!(
             wrong.iter().any(|each| each.contains("pattern")),
+            "{wrong:?}"
+        );
+        let schema = json!({ "type": "integer", "minimum": 0, "exclusiveMinimum": true });
+        let wrong = check(&schema, &json!(0)).err().unwrap_or_default();
+        assert!(
+            wrong.iter().any(|each| each.contains("exclusiveMinimum")),
             "{wrong:?}"
         );
     }

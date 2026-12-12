@@ -2527,7 +2527,7 @@ pub const TOOLS: &[Tool] = &[
         false,
         Nothing,
         Saved,
-        "Writes the review as a report beside the case, which Assurance Forge opens. The case file is never written. In the application it is save of the review alone, under save's grant."
+        "Writes the review as a report beside the case, which Assurance Forge opens, and answers the report written with save_state. The case file is never written. In the application it is save of the review alone, under save's grant: the review is written only when save_state says it is unsaved, and report is absent when it was not."
     ),
     tool!(
         "save",
