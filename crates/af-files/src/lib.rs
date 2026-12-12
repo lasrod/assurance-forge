@@ -140,7 +140,10 @@ pub enum Here {
 /// following a final link (`O_NOFOLLOW` on Unix, the reparse point itself on
 /// Windows), checked to be a regular file from the handle opened, and read
 /// from that handle, at most `cap` bytes of it, as [`read_capped`] reads
-/// (SD14). For a path checked just before it is read, such as af-mcp's
+/// (SD14). On Windows only a reparse point that names another file (a
+/// symbolic link, a junction) is a link; a filter's own, such as a cloud
+/// placeholder (OneDrive), is opened again through its filter, which
+/// fetches its data, and read only if it is the same file. For a path checked just before it is read, such as af-mcp's
 /// report in an allowed folder (MF3), so that a link put there since leads
 /// nowhere else.
 ///
@@ -155,6 +158,9 @@ pub fn read_here(path: &Path, cap: u64) -> std::io::Result<Here> {
     std::os::unix::fs::OpenOptionsExt::custom_flags(&mut options, libc::O_NOFOLLOW);
     #[cfg(windows)]
     std::os::windows::fs::OpenOptionsExt::custom_flags(&mut options, FILE_FLAG_OPEN_REPARSE_POINT);
+    // On Windows the handle read from is the one below, which may be
+    // another opening of the same file.
+    #[cfg_attr(windows, allow(unused_mut))]
     let mut file = match options.open(path) {
         Ok(file) => file,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Here::Nothing),
@@ -171,6 +177,19 @@ pub fn read_here(path: &Path, cap: u64) -> std::io::Result<Here> {
     if found.file_type().is_symlink() {
         return Ok(Here::Link);
     }
+    // A filter's reparse point, a cloud placeholder among them, is read
+    // through its filter, as the same file.
+    #[cfg(windows)]
+    let (mut file, found) = match opened_as(
+        std::os::windows::fs::MetadataExt::file_attributes(&found),
+        found.file_type().is_symlink(),
+    ) {
+        Opened::ThroughFilter => match through_filter(path, file)? {
+            Some(again) => again,
+            None => return Ok(Here::Link),
+        },
+        Opened::Plain | Opened::Link => (file, found),
+    };
     if !found.is_file() {
         return Err(std::io::ErrorKind::InvalidInput.into());
     }
@@ -180,10 +199,84 @@ pub fn read_here(path: &Path, cap: u64) -> std::io::Result<Here> {
     })
 }
 
+/// The file at `path`, whose handle `first` was opened as itself and found
+/// a filter's reparse point (a cloud placeholder, such as OneDrive's file
+/// not yet on this computer), opened again through its filter, which
+/// fetches its data: opened as itself its data may not be there. Read only
+/// if it is the same file as `first`, by its volume's serial and its index
+/// (`same_file`): `None` for another, or a link, put there since. `first`
+/// is held open until then. A link put there between the two opens is
+/// followed by the second before it is told apart, as a folder on the way
+/// swapped for one is (MC16).
+///
+/// # Errors
+///
+/// What the system refused.
+#[cfg(windows)]
+fn through_filter(
+    path: &Path,
+    first: std::fs::File,
+) -> std::io::Result<Option<(std::fs::File, std::fs::Metadata)>> {
+    let first = same_file::Handle::from_file(first)?;
+    let again = same_file::Handle::from_file(std::fs::File::open(path)?)?;
+    if again != first {
+        return Ok(None);
+    }
+    let metadata = again.as_file().metadata()?;
+    if metadata.file_type().is_symlink() {
+        return Ok(None);
+    }
+    // `same_file::Handle` keeps its file; this one, the same, is read from.
+    Ok(Some((again.as_file().try_clone()?, metadata)))
+}
+
 /// Opens a reparse point itself, a link or junction, not what it names
 /// (`winbase.h`).
 #[cfg(windows)]
 const FILE_FLAG_OPEN_REPARSE_POINT: u32 = 0x0020_0000;
+
+/// A file with a reparse point (`winnt.h`).
+#[cfg(any(windows, test))]
+const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x0000_0400;
+
+/// What a file opened as itself, its final reparse point not followed, is
+/// to [`read_here`] on Windows.
+#[cfg(any(windows, test))]
+#[derive(Debug, PartialEq, Eq)]
+enum Opened {
+    /// No reparse point: read from the handle opened.
+    Plain,
+    /// A reparse point that names another file (a name surrogate): a
+    /// symbolic link, a junction, a mount point. Not followed.
+    Link,
+    /// A reparse point that is no name for another file, but a filter's
+    /// own: a cloud placeholder (OneDrive's `IO_REPARSE_TAG_CLOUD_*`), a
+    /// deduplicated or WIM-backed file. Opened again through its filter,
+    /// which fetches its data, and read only if it is the same file.
+    ThroughFilter,
+}
+
+/// What a file of `attributes`, whose reparse tag is a name surrogate or
+/// not, is to [`read_here`]. On Windows `name_surrogate` is std's
+/// `FileType::is_symlink`, which is that bit of the tag
+/// ([`name_surrogate`]).
+#[cfg(any(windows, test))]
+fn opened_as(attributes: u32, name_surrogate: bool) -> Opened {
+    if attributes & FILE_ATTRIBUTE_REPARSE_POINT == 0 {
+        Opened::Plain
+    } else if name_surrogate {
+        Opened::Link
+    } else {
+        Opened::ThroughFilter
+    }
+}
+
+/// Whether a reparse tag names another file (`IsReparseTagNameSurrogate`,
+/// `winnt.h`).
+#[cfg(test)]
+fn name_surrogate(tag: u32) -> bool {
+    tag & 0x2000_0000 != 0
+}
 
 #[cfg(test)]
 mod tests {
@@ -299,6 +392,31 @@ mod tests {
         }
         assert_eq!(read_here(&link, 6).ok(), Some(Here::Link));
         let _ = std::fs::remove_dir_all(&folder);
+    }
+
+    /// On Windows, a link (a name surrogate) is not followed; a filter's
+    /// reparse point, such as a cloud placeholder, is read through its
+    /// filter; a file with none is read as it was opened.
+    #[test]
+    fn a_reparse_point_is_a_link_only_when_it_names_another_file() {
+        use super::{FILE_ATTRIBUTE_REPARSE_POINT, Opened, name_surrogate, opened_as};
+        const ARCHIVE: u32 = 0x20;
+        let reparse = ARCHIVE | FILE_ATTRIBUTE_REPARSE_POINT;
+        for (what, tag, opened) in [
+            ("a symbolic link", 0xA000_000C, Opened::Link),
+            ("a junction", 0xA000_0003, Opened::Link),
+            ("a cloud placeholder", 0x9000_001A, Opened::ThroughFilter),
+            (
+                "a cloud placeholder in a folder",
+                0x9000_101A,
+                Opened::ThroughFilter,
+            ),
+            ("a deduplicated file", 0x8000_0013, Opened::ThroughFilter),
+            ("a WIM-backed file", 0x8000_0008, Opened::ThroughFilter),
+        ] {
+            assert_eq!(opened_as(reparse, name_surrogate(tag)), opened, "{what}");
+        }
+        assert_eq!(opened_as(ARCHIVE, false), Opened::Plain, "no reparse point");
     }
 
     #[test]
