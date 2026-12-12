@@ -270,3 +270,61 @@ fn saving_is_asked_apart_and_never_kept_beyond_the_case() {
         "AF-MCP-032"
     );
 }
+
+/// #1025: reading the files the case cites is asked apart from reading the
+/// case, filing and saving, for a session or while the case is open, never
+/// always, and goes with the case.
+#[test]
+fn reading_cited_files_is_asked_apart_and_never_kept_beyond_the_case() {
+    let mut grants = Grants::new([]);
+    let _ = grants.check("Claude Code", "s1", Need::Read);
+    assert!(grants.answer("A1", Answer::WhileOpen).is_ok());
+    // Reading the case does not allow it, nor does saving.
+    assert_eq!(
+        code(grants.check("Claude Code", "s1", Need::CitedFiles)),
+        ("AF-MCP-036".to_owned(), vec!["A2".to_owned()])
+    );
+    // Asked once: another session asking meanwhile is handed the same.
+    assert_eq!(
+        code(grants.check("Claude Code", "s2", Need::CitedFiles)),
+        ("AF-MCP-036".to_owned(), vec!["A2".to_owned()])
+    );
+    assert!(grants.answer("A2", Answer::Once).is_ok());
+    assert!(grants.check("Claude Code", "s1", Need::CitedFiles).is_ok());
+    assert!(grants.check("Claude Code", "s2", Need::CitedFiles).is_ok());
+    assert_eq!(
+        code(grants.check("Claude Code", "s3", Need::CitedFiles)).1,
+        vec!["A3"]
+    );
+    // Nor does it allow saving or filing.
+    assert_eq!(
+        code(grants.check("Claude Code", "s1", Need::Save)).0,
+        "AF-MCP-032"
+    );
+    assert_eq!(
+        code(grants.check("Claude Code", "s1", Need::File)).0,
+        "AF-MCP-009"
+    );
+    // An Always, which the question does not offer, is never kept.
+    assert!(grants.answer("A3", Answer::Always).is_ok());
+    assert_eq!(grants.always().count(), 0);
+    assert!(grants.check("Claude Code", "s3", Need::CitedFiles).is_ok());
+    // Gone with the case.
+    grants.case_changed();
+    let _ = grants.check("Claude Code", "s1", Need::Read);
+    let reread = grants.waiting().last().map(|ask| ask.id.clone());
+    assert!(
+        grants
+            .answer(&reread.unwrap_or_default(), Answer::WhileOpen)
+            .is_ok()
+    );
+    let (code_now, asked) = code(grants.check("Claude Code", "s1", Need::CitedFiles));
+    assert_eq!(code_now, "AF-MCP-036");
+    // Not now: refused until the case is opened again, reading kept.
+    assert!(grants.answer(&asked[0], Answer::NotNow).is_ok());
+    assert_eq!(
+        code(grants.check("Claude Code", "s2", Need::CitedFiles)).0,
+        "AF-MCP-005"
+    );
+    assert!(grants.check("Claude Code", "s2", Need::Read).is_ok());
+}

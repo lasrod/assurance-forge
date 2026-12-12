@@ -33,6 +33,9 @@ pub enum Grant {
     /// Reading, then saving the case and its review, per client and per
     /// case, never kept past it (SG7 of the agent save plan).
     Save,
+    /// Reading, then reading the files the case cites, per client and per
+    /// case, never kept past it (#1025).
+    CitedFiles,
 }
 
 /// Whether a tool is answered in a mode, or refused there with a code.
@@ -102,6 +105,11 @@ impl Access {
             Grant::Save => {
                 said.extend([codes::ASKED_TO_READ, codes::ASKED_TO_SAVE, codes::NOT_NOW])
             }
+            Grant::CitedFiles => said.extend([
+                codes::ASKED_TO_READ,
+                codes::ASKED_TO_READ_FILES,
+                codes::NOT_NOW,
+            ]),
         }
         for mode in [self.file, self.link] {
             if let Mode::Refused(code) = mode {
@@ -165,6 +173,23 @@ const SAVE_REFUSALS: &[&str] = &[
     "AF-REPORT-010",
 ];
 
+/// What `cited_file` is refused with, beside its grant (#1025): the
+/// application's, of the node and its location (AF-MCP-038 to 041) and the
+/// browser's (AF-MCP-037); af-mcp's, of the file it reads (AF-MCP-002,
+/// 042 to 044).
+const CITED_REFUSALS: &[&str] = &[
+    codes::NOT_ALLOWED,
+    codes::BROWSER_CANNOT_READ_FILES,
+    codes::CITES_NO_FILE,
+    codes::NO_LOCATION,
+    codes::SEVERAL_LOCATIONS,
+    codes::WEB_ADDRESS,
+    codes::CITED_MISSING,
+    codes::CITED_TOO_LARGE,
+    codes::FORMAT_NOT_READ,
+    codes::LINKED_ELEMENT,
+];
+
 /// Each tool of [`crate::TOOLS`], in its order.
 pub const ACCESS: &[Access] = &[
     Access {
@@ -226,6 +251,19 @@ pub const ACCESS: &[Access] = &[
         own: false,
         own_form: None,
         particular: &[codes::LINKED_ELEMENT],
+    },
+    // On a file nothing is asked: the folders the user gave af-mcp are the
+    // consent (MF3, RA8), as for save_review.
+    Access {
+        tool: "cited_file",
+        grant: Grant::CitedFiles,
+        library: false,
+        case: true,
+        file: ANSWERED,
+        link: ANSWERED,
+        own: false,
+        own_form: None,
+        particular: CITED_REFUSALS,
     },
     Access {
         tool: "argument_tree",

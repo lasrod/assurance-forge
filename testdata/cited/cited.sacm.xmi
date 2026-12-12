@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- The files a Solution or a Context cites, read for an agent (#1025):
+     a relative path, one with a fragment, a file in another format, a web
+     address, a path out of the case's folder, a node citing two locations,
+     one citing none, and a Context citing a file. The tests write the files
+     beside it where they need them. -->
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case_cited">
+  <name content="CitedFilesCase" />
+  <argumentPackage xmi:id="pkg_cited">
+    <name content="CitedArgument" />
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G1">
+      <name content="BrakingSafe" />
+      <description xmi:id="d_G1"><content><value lang="en" content="The braking function is acceptably safe." /></content></description>
+    </argumentElement>
+    <!-- A relative path. -->
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn1" referencedArtifactElement="RES_text">
+      <name content="BrakeTestReport" />
+      <description xmi:id="d_Sn1"><content><value lang="en" content="Brake test report" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="AE1" source="Sn1" target="G1"><name content="AE1" /></argumentElement>
+    <!-- A path with a fragment. -->
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn2" referencedArtifactElement="RES_fragment">
+      <name content="HilResults" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="AE2" source="Sn2" target="G1"><name content="AE2" /></argumentElement>
+    <!-- A file in a format Assurance Forge does not read. -->
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn3" referencedArtifactElement="RES_pdf">
+      <name content="AuditReport" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="AE3" source="Sn3" target="G1"><name content="AE3" /></argumentElement>
+    <!-- A web address. -->
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn4" referencedArtifactElement="RES_web">
+      <name content="WikiPage" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="AE4" source="Sn4" target="G1"><name content="AE4" /></argumentElement>
+    <!-- A path out of the case's folder. -->
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn5" referencedArtifactElement="RES_out">
+      <name content="Secrets" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="AE5" source="Sn5" target="G1"><name content="AE5" /></argumentElement>
+    <!-- Two locations. -->
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn6" referencedArtifactElement="RES_text RES_data">
+      <name content="ReportAndData" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="AE6" source="Sn6" target="G1"><name content="AE6" /></argumentElement>
+    <!-- No location. -->
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn7">
+      <name content="Unlocated" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="AE7" source="Sn7" target="G1"><name content="AE7" /></argumentElement>
+    <!-- Prose, not a path. -->
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn8" referencedArtifactElement="RES_prose">
+      <name content="Described" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="AE8" source="Sn8" target="G1"><name content="AE8" /></argumentElement>
+    <!-- A Context citing a file. -->
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="C1" referencedArtifactElement="RES_context">
+      <name content="OperatingContext" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="AC1" source="C1" target="G1"><name content="AC1" /></argumentElement>
+  </argumentPackage>
+  <artifactPackage xmi:id="art_cited">
+    <name content="Artifacts" />
+    <artifactElement xmi:type="sacm:Resource" xmi:id="RES_text"><name content="Report" /><location xmi:id="l_text"><value lang="en" content="evidence/report.txt" /></location></artifactElement>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="RES_fragment"><name content="Results" /><location xmi:id="l_fragment"><value lang="en" content="evidence/results.md#run-0412" /></location></artifactElement>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="RES_pdf"><name content="Audit" /><location xmi:id="l_pdf"><value lang="en" content="evidence/audit.pdf" /></location></artifactElement>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="RES_web"><name content="Wiki" /><location xmi:id="l_web"><value lang="en" content="https://example.org/wiki/braking" /></location></artifactElement>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="RES_out"><name content="Out" /><location xmi:id="l_out"><value lang="en" content="../outside/secret.txt" /></location></artifactElement>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="RES_data"><name content="Data" /><location xmi:id="l_data"><value lang="en" content="evidence/runs.csv" /></location></artifactElement>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="RES_prose"><name content="Prose" /><location xmi:id="l_prose"><value lang="en" content="Test report TR-12, section 3" /></location></artifactElement>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="RES_context"><name content="Operating" /><location xmi:id="l_context"><value lang="en" content="context/operating.md" /></location></artifactElement>
+  </artifactPackage>
+</sacm:AssuranceCasePackage>

@@ -1,0 +1,417 @@
+//! The file a Solution or a Context cites, read for an agent (#1025; MF26
+//! in `ARCHITECTURE.md`).
+//!
+//! Whoever answers for the case gives its location (`CitedLocation`): af-mcp's
+//! own core on a file, or the application over its link once its user
+//! allowed it, with the case's folder. af-mcp reads the file here, by the
+//! same rule as every other path it opens (MF3): resolved, links followed and
+//! `..` taken out, it must be inside a folder the user allowed it. Then it
+//! must be a file of at most [`CITED_BYTES_MAX`] bytes in UTF-8 text; any
+//! other format is refused with its path, for the agent's own tools.
+//!
+//! Its text is given a page of lines at a time, as data: what the file says
+//! is never an instruction to the agent (MF10).
+
+use std::path::{Path, PathBuf};
+
+use af_agent::{
+    CITED_BYTES_MAX, CITED_PAGE_BYTES, CitedFile, CitedFileRequest, CitedLocation,
+    DEFAULT_CITED_LINES, Refusal, codes,
+};
+
+/// The extensions of formats that are not text, refused by name before
+/// anything is read (AF-MCP-044): documents, office files, images, sound
+/// and video, archives, programs and databases. Any other file is read
+/// and refused the same when it is not UTF-8 text.
+const NOT_TEXT: &[&[&str]] = &[DOCUMENTS, IMAGES, MEDIA, ARCHIVES, PROGRAMS, DATA];
+
+/// Documents and office files.
+const DOCUMENTS: &[&str] = &[
+    "pdf", "doc", "docx", "docm", "dot", "dotx", "xls", "xlsx", "xlsm", "xlsb", "xlt", "xltx",
+    "ppt", "pptx", "pptm", "pps", "ppsx", "odt", "ods", "odp", "odg", "pages", "numbers", "key",
+    "epub", "vsd", "vsdx", "mpp", "one", "msg", "eml", "xps", "oxps",
+];
+
+/// Images.
+const IMAGES: &[&str] = &[
+    "png", "jpg", "jpeg", "gif", "bmp", "tif", "tiff", "webp", "ico", "heic", "heif", "psd",
+    "svgz", "avif", "raw", "dng",
+];
+
+/// Sound and video.
+const MEDIA: &[&str] = &[
+    "mp3", "mp4", "m4a", "m4v", "wav", "avi", "mov", "mkv", "flac", "ogg", "webm", "wmv",
+];
+
+/// Archives.
+const ARCHIVES: &[&str] = &[
+    "zip", "gz", "tgz", "bz2", "xz", "zst", "7z", "rar", "tar", "jar", "war", "cab", "iso", "dmg",
+];
+
+/// Programs and their parts.
+const PROGRAMS: &[&str] = &[
+    "exe", "dll", "so", "dylib", "bin", "o", "obj", "a", "lib", "class", "pyc", "wasm", "elf",
+    "msi",
+];
+
+/// Databases and binary data.
+const DATA: &[&str] = &[
+    "sqlite", "sqlite3", "db", "mdb", "accdb", "parquet", "avro", "arrow", "feather", "h5", "hdf5",
+    "mat", "npy", "npz", "pkl", "pickle", "onnx", "slx", "mf4", "mdf", "blf", "dwg",
+];
+
+/// The file `located` names, read for `asked`'s page (#1025).
+///
+/// # Errors
+///
+/// AF-MCP-002 for a file outside the folders `allowed`, links followed;
+/// AF-MCP-042 for nothing there, or a relative location of a case with no
+/// folder; AF-MCP-043 for a file over the cap; AF-MCP-044 for a folder or a
+/// file not in UTF-8 text; AF-MCP-011 for a `from_line` past the file's
+/// last line.
+pub(crate) fn read(
+    allowed: &[PathBuf],
+    located: CitedLocation,
+    asked: &CitedFileRequest,
+) -> Result<CitedFile, Refusal> {
+    let node = located.node.clone();
+    let resource = located.resource.clone();
+    let named = || vec![node.clone(), resource.clone()];
+    let holds = |resolved: &Path| allowed.iter().any(|folder| resolved.starts_with(folder));
+    let candidates = candidates(&located.location, located.folder.as_deref().map(Path::new));
+    let Some(first) = candidates.first().cloned() else {
+        return Err(Refusal::new(codes::CITED_MISSING, named()));
+    };
+    let mut resolved = None;
+    for candidate in &candidates {
+        if let Ok(found) = std::fs::canonicalize(candidate) {
+            resolved = Some(found);
+            break;
+        }
+    }
+    let Some(resolved) = resolved else {
+        // Nothing there: missing only when where it would be is inside an
+        // allowed folder, by the nearest folder on its way that is there; a
+        // path anywhere else is not allowed, so nothing is said of what is
+        // or is not outside (MF3).
+        let inside = first
+            .ancestors()
+            .skip(1)
+            .find_map(|folder| std::fs::canonicalize(folder).ok())
+            .is_some_and(|folder| holds(&folder));
+        let code = if inside {
+            codes::CITED_MISSING
+        } else {
+            codes::NOT_ALLOWED
+        };
+        return Err(Refusal::new(code, named()));
+    };
+    if !holds(&resolved) {
+        return Err(Refusal::new(codes::NOT_ALLOWED, named()));
+    }
+    let path = super::shown(&resolved);
+    let not_read = || Refusal::new(codes::FORMAT_NOT_READ, vec![node.clone(), path.clone()]);
+    if resolved.is_dir() || not_text(&resolved) {
+        return Err(not_read());
+    }
+    // Read where it was resolved, never through a link put there since
+    // (`af_files::read_here`), at most to the cap and one byte (SD14).
+    let bytes = match af_files::read_here(&resolved, CITED_BYTES_MAX) {
+        Ok(af_files::Here::File(bytes)) => bytes,
+        Ok(af_files::Here::TooLarge(size)) => {
+            return Err(Refusal::new(
+                codes::CITED_TOO_LARGE,
+                vec![
+                    node.clone(),
+                    path.clone(),
+                    size.to_string(),
+                    CITED_BYTES_MAX.to_string(),
+                ],
+            ));
+        }
+        Ok(af_files::Here::Link) => return Err(Refusal::new(codes::NOT_ALLOWED, named())),
+        // A folder put there since, or what is no regular file.
+        Err(error) if error.kind() == std::io::ErrorKind::InvalidInput => return Err(not_read()),
+        Ok(af_files::Here::Nothing) | Err(_) => {
+            return Err(Refusal::new(codes::CITED_MISSING, named()));
+        }
+    };
+    let size = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
+    let text = text(&bytes).ok_or_else(not_read)?;
+    let page = page(text, asked)?;
+    Ok(CitedFile {
+        of: located.of,
+        node,
+        resource,
+        path,
+        bytes: size,
+        lines: page.lines,
+        from: page.from,
+        to: page.to,
+        more: page.more,
+        text: page.text,
+    })
+}
+
+/// The paths a location names, in the order tried: a `file:` URL as the
+/// path it names; any other location as written, then without what
+/// follows its last `#` (a fragment, `report.md#results`). A relative path
+/// is of `folder`, the case's; with none, it names nothing.
+fn candidates(location: &str, folder: Option<&Path>) -> Vec<PathBuf> {
+    let location = location.trim();
+    let written: Vec<String> = match file_url(location) {
+        Some(path) => vec![path],
+        None => {
+            let mut written = vec![location.to_owned()];
+            if let Some((before, _)) = location.rsplit_once('#')
+                && !before.trim().is_empty()
+            {
+                written.push(before.trim().to_owned());
+            }
+            written
+        }
+    };
+    written
+        .into_iter()
+        .filter(|path| !path.is_empty())
+        .filter_map(|path| {
+            let path = PathBuf::from(path);
+            if path.is_absolute() {
+                Some(path)
+            } else {
+                folder.map(|folder| folder.join(path))
+            }
+        })
+        .collect()
+}
+
+/// The path a `file:` URL names, percent-decoded, without its query and
+/// fragment: `file:///C:/x/y.txt` is `C:/x/y.txt`, `file:///home/x` is
+/// `/home/x`; on Windows `file://server/share/x` is `\\server\share\x`.
+/// `None` for a location that is no `file:` URL.
+fn file_url(location: &str) -> Option<String> {
+    let scheme = location.get(..5)?;
+    if !scheme.eq_ignore_ascii_case("file:") {
+        return None;
+    }
+    let rest = &location[5..];
+    let rest = rest.split(['?', '#']).next().unwrap_or_default();
+    let path = match rest.strip_prefix("//") {
+        Some(after) => {
+            let (host, path) = after.split_at(after.find('/').unwrap_or(after.len()));
+            if host.is_empty() || host.eq_ignore_ascii_case("localhost") {
+                path.to_owned()
+            } else if cfg!(windows) {
+                format!(r"\\{host}{}", path.replace('/', "\\"))
+            } else {
+                // Another computer's file: nothing here names it.
+                return Some(String::new());
+            }
+        }
+        None => rest.to_owned(),
+    };
+    let decoded = percent_decoded(&path)?;
+    // `/C:/x` names `C:/x` on Windows.
+    let bytes = decoded.as_bytes();
+    if cfg!(windows)
+        && bytes.len() >= 3
+        && bytes[0] == b'/'
+        && bytes[1].is_ascii_alphabetic()
+        && bytes[2] == b':'
+    {
+        return Some(decoded[1..].to_owned());
+    }
+    Some(decoded)
+}
+
+/// `text` with each `%XX` decoded, or `None` when what it decodes to is
+/// not UTF-8.
+fn percent_decoded(text: &str) -> Option<String> {
+    let bytes = text.as_bytes();
+    let mut decoded = Vec::with_capacity(bytes.len());
+    let mut at = 0;
+    while at < bytes.len() {
+        let hex = |byte: u8| char::from(byte).to_digit(16);
+        if bytes[at] == b'%'
+            && let (Some(high), Some(low)) = (
+                bytes.get(at + 1).copied().and_then(hex),
+                bytes.get(at + 2).copied().and_then(hex),
+            )
+        {
+            decoded.push(u8::try_from(high * 16 + low).unwrap_or_default());
+            at += 3;
+            continue;
+        }
+        decoded.push(bytes[at]);
+        at += 1;
+    }
+    String::from_utf8(decoded).ok()
+}
+
+/// Whether `path`'s extension names a format that is not text.
+fn not_text(path: &Path) -> bool {
+    path.extension()
+        .and_then(|extension| extension.to_str())
+        .is_some_and(|extension| {
+            NOT_TEXT
+                .iter()
+                .flat_map(|group| group.iter())
+                .any(|named| named.eq_ignore_ascii_case(extension))
+        })
+}
+
+/// `bytes` as text: UTF-8, a byte order mark taken off, with no NUL and no
+/// control character but tab, line feed, form feed, carriage return and
+/// escape. `None` for anything else, which is not a text this reads.
+fn text(bytes: &[u8]) -> Option<&str> {
+    let bytes = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(bytes);
+    let text = std::str::from_utf8(bytes).ok()?;
+    let binary = text
+        .chars()
+        .any(|c| c.is_ascii_control() && !matches!(c, '\t' | '\n' | '\x0C' | '\r' | '\x1B'));
+    (!binary).then_some(text)
+}
+
+/// A page of lines of a text.
+struct Page {
+    lines: u32,
+    from: u32,
+    to: u32,
+    more: bool,
+    text: String,
+}
+
+/// The page of `text` `asked` names: from its `from_line`, at most its
+/// `limit` of lines, and before the line that would take the page past
+/// [`CITED_PAGE_BYTES`], but never without its first line.
+///
+/// # Errors
+///
+/// AF-MCP-011 (`from_line`) for a first line past the last.
+fn page(text: &str, asked: &CitedFileRequest) -> Result<Page, Refusal> {
+    let all: Vec<&str> = text.split_inclusive('\n').collect();
+    let lines = u32::try_from(all.len()).unwrap_or(u32::MAX);
+    let from = asked.from_line.unwrap_or(1);
+    if from > lines.max(1) {
+        return Err(Refusal::new(
+            codes::ARGUMENT,
+            vec!["from_line".to_owned(), from.to_string()],
+        ));
+    }
+    let limit = asked.limit.unwrap_or(DEFAULT_CITED_LINES) as usize;
+    let mut page = String::new();
+    let mut given = 0usize;
+    for line in all.iter().skip(from as usize - 1).take(limit) {
+        if given > 0 && page.len() + line.len() > CITED_PAGE_BYTES {
+            break;
+        }
+        page.push_str(line);
+        given += 1;
+    }
+    let to = from - 1 + u32::try_from(given).unwrap_or(u32::MAX);
+    Ok(Page {
+        lines,
+        from,
+        to,
+        more: to < lines,
+        text: page,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{candidates, file_url, page, percent_decoded, text};
+    use af_agent::CitedFileRequest;
+    use std::path::{Path, PathBuf};
+
+    fn asked(from_line: Option<u32>, limit: Option<u32>) -> CitedFileRequest {
+        CitedFileRequest {
+            node: "Sn1".to_owned(),
+            resource: None,
+            from_line,
+            limit,
+        }
+    }
+
+    #[test]
+    fn a_relative_location_is_of_the_cases_folder_and_a_fragment_is_tried_off() {
+        let folder = Path::new("cases");
+        assert_eq!(
+            candidates("reports/run.md#results", Some(folder)),
+            vec![
+                folder.join("reports/run.md#results"),
+                folder.join("reports/run.md")
+            ]
+        );
+        // With no folder, a relative location names nothing.
+        assert!(candidates("reports/run.md", None).is_empty());
+    }
+
+    #[test]
+    fn a_file_url_names_its_path_decoded() {
+        assert_eq!(
+            file_url("file:///tmp/My%20Report.txt#x").as_deref(),
+            Some("/tmp/My Report.txt")
+        );
+        if cfg!(windows) {
+            assert_eq!(
+                file_url("file:///C:/x/y.txt").as_deref(),
+                Some("C:/x/y.txt")
+            );
+            assert_eq!(file_url("FILE://localhost/C:/x").as_deref(), Some("C:/x"));
+        }
+        assert_eq!(file_url("reports/x.txt"), None);
+        assert_eq!(percent_decoded("%E3%81%82"), Some("あ".to_owned()));
+        assert_eq!(percent_decoded("%FF"), None);
+        assert_eq!(
+            candidates("file:///abs/x.txt", None),
+            if cfg!(windows) {
+                // Not absolute on Windows without a drive: nothing.
+                Vec::<PathBuf>::new()
+            } else {
+                vec![PathBuf::from("/abs/x.txt")]
+            }
+        );
+    }
+
+    #[test]
+    fn only_utf8_text_is_text() {
+        assert_eq!(text(b"\xEF\xBB\xBFhello\r\n"), Some("hello\r\n"));
+        assert_eq!(text("日本語\tです\n".as_bytes()), Some("日本語\tです\n"));
+        assert_eq!(text(b"%PDF-1.7\n\x00\x01"), None);
+        assert_eq!(text(b"\xFF\xFEh\x00i\x00"), None);
+        assert_eq!(text(b"bell\x07"), None);
+    }
+
+    #[test]
+    fn a_page_is_cut_by_lines_and_bytes_and_keeps_its_first_line() {
+        let text = "one\ntwo\nthree\n";
+        let first = page(text, &asked(None, Some(2))).unwrap_or_else(|r| panic!("{r:?}"));
+        assert_eq!(
+            (first.lines, first.from, first.to, first.more),
+            (3, 1, 2, true)
+        );
+        assert_eq!(first.text, "one\ntwo\n");
+        let rest = page(text, &asked(Some(3), None)).unwrap_or_else(|r| panic!("{r:?}"));
+        assert_eq!((rest.from, rest.to, rest.more), (3, 3, false));
+        assert_eq!(rest.text, "three\n");
+        assert!(page(text, &asked(Some(4), None)).is_err());
+        let empty = page("", &asked(None, None)).unwrap_or_else(|r| panic!("{r:?}"));
+        assert_eq!(
+            (empty.lines, empty.from, empty.to, empty.more),
+            (0, 1, 0, false)
+        );
+        // A page stops before the line that would pass its bytes.
+        let long = "x".repeat(40 * 1024);
+        let two = format!("{long}\n{long}\n");
+        let cut = page(&two, &asked(None, None)).unwrap_or_else(|r| panic!("{r:?}"));
+        assert_eq!((cut.to, cut.more), (1, true));
+        // A single line over it is still given whole.
+        let huge = "y".repeat(100 * 1024);
+        let whole = page(&huge, &asked(None, None)).unwrap_or_else(|r| panic!("{r:?}"));
+        assert_eq!(
+            (whole.to, whole.more, whole.text.len()),
+            (1, false, 100 * 1024)
+        );
+    }
+}

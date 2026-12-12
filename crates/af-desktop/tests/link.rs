@@ -1836,3 +1836,103 @@ fn an_agents_save_refuses_what_would_need_a_dialog() {
     drop(open);
     let _ = std::fs::remove_dir_all(&folder);
 }
+
+/// #1025: an agent reads a file the case cites only once the user allows
+/// it, apart from reading the case; the desktop gives af-mcp the folder of
+/// the case's file, where af-mcp reads inside its own allowed folders, and
+/// logs each without the location (SD13).
+#[test]
+fn a_cited_file_is_given_with_the_cases_folder_once_the_user_allows_it() {
+    let folder = std::env::temp_dir().join(format!("af-desktop-cited-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    std::fs::create_dir_all(&folder).unwrap_or_else(|error| panic!("setup: {error}"));
+    let case = folder.join("cited.sacm.xmi");
+    std::fs::copy(
+        format!(
+            "{}/../../testdata/cited/cited.sacm.xmi",
+            env!("CARGO_MANIFEST_DIR")
+        ),
+        &case,
+    )
+    .unwrap_or_else(|error| panic!("setup: {error}"));
+    let open = open_file("cited", case.clone());
+    let log = open.dir.join("log");
+    open.desktop
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .keep_security_log_in(log.clone());
+    let mut link = open.link();
+    let (code, asked) = refused(call(
+        &mut link,
+        "s1",
+        "cited_file",
+        json!({ "node": "Sn1" }),
+    ));
+    assert_eq!(code, "AF-MCP-004");
+    open.answer(&asked[0], Answer::Once);
+    let (code, asked) = refused(call(
+        &mut link,
+        "s1",
+        "cited_file",
+        json!({ "node": "Sn1" }),
+    ));
+    assert_eq!(code, "AF-MCP-036");
+    // The page is asked, as for the other questions.
+    let agents = open
+        .desktop
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .agents();
+    assert_eq!(agents.asks.len(), 1);
+    assert_eq!(agents.asks[0].need, af_api::contract::AgentNeed::CitedFiles);
+    open.answer(&asked[0], Answer::Once);
+    let located = answer(call(
+        &mut link,
+        "s1",
+        "cited_file",
+        json!({ "node": "Sn1" }),
+    ));
+    assert_eq!(located["location"], "evidence/report.txt", "{located}");
+    assert_eq!(
+        located["folder"].as_str().map(std::path::PathBuf::from),
+        case.parent().map(std::path::Path::to_path_buf),
+        "{located}"
+    );
+    // A web address is refused before af-mcp is given anything.
+    assert_eq!(
+        refused(call(
+            &mut link,
+            "s1",
+            "cited_file",
+            json!({ "node": "Sn4" })
+        ))
+        .0,
+        "AF-MCP-041"
+    );
+    // Every cited_file call is logged, its refusals with their code.
+    let lines = logged(&log, 6);
+    assert_eq!(
+        codes(&lines),
+        [
+            "AF-SEC-015",
+            "AF-SEC-007",
+            "AF-SEC-015",
+            "AF-SEC-007",
+            "AF-SEC-014",
+            "AF-SEC-015"
+        ],
+        "{lines:?}"
+    );
+    assert_eq!(lines[0]["refusal"], "AF-MCP-004");
+    assert_eq!(lines[2]["refusal"], "AF-MCP-036");
+    assert_eq!(lines[3]["need"], "citedFiles");
+    assert_eq!(lines[4]["tool"], "cited_file");
+    assert_eq!(lines[5]["refusal"], "AF-MCP-041");
+    let text =
+        std::fs::read_to_string(log.join(af_desktop::security_log::FILE)).unwrap_or_default();
+    for said in ["evidence", "report", "example.org", "Sn1", "cited.sacm"] {
+        assert!(!text.contains(said), "{said} in the log: {text}");
+    }
+    drop(open);
+    let _ = std::fs::remove_dir_all(&folder);
+}

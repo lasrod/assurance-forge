@@ -8,7 +8,10 @@
 //! open is the user's: an agent cannot open or list (AF-MCP-013). It saves
 //! what the user accepted, as File ▸ Save does with no dialog, once the user
 //! allows it (SG6, SG7 of the agent save plan; [`Desktop::agent_save`]).
-//! What changed is queued as events for the page.
+//! It gives af-mcp the folder of the case's file for a file the case cites,
+//! once the user allows reading those (#1025): af-mcp reads it, only inside
+//! the folders it was allowed. What changed is queued as events for the
+//! page.
 
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -62,6 +65,8 @@ impl Desktop {
         // A filing or a save, allowed or refused, is a security event (SD13).
         let filing = security_log::files(&call).then(|| call.clone());
         let saving = security_log::saves(&call).then(|| call.clone());
+        // So is a cited file's location given to af-mcp, or refused (#1025).
+        let citing = security_log::reads_cited(&call).then(|| call.clone());
         let mut wrote = None;
         let reply =
             match self
@@ -70,6 +75,17 @@ impl Desktop {
                 .reply_or_save(&mut self.core, case.as_deref(), instance, call)
             {
                 Replying::Reply(reply) => reply,
+                // Allowed (#1025): the location, with the folder of the
+                // case's file, which af-mcp reads inside its own allowed
+                // folders. A case with no file has none.
+                Replying::Cited(asked) => {
+                    let folder = self
+                        .file
+                        .as_ref()
+                        .and_then(|file| file.path.parent())
+                        .map(|folder| folder.to_string_lossy().into_owned());
+                    self.agents.side.cited(&self.core, asked, folder)
+                }
                 // Allowed: written here, under the page's lock (DL12).
                 Replying::Save(asked) => {
                     let written = self.agent_save(asked.review_only);
@@ -82,6 +98,9 @@ impl Desktop {
         }
         if let Some(entry) = saving.and_then(|call| Entry::saving(&call, wrote.as_ref(), &reply)) {
             self.security.record(entry);
+        }
+        if let Some(call) = citing {
+            self.security.record(Entry::cited(&call, &reply));
         }
         reply
     }

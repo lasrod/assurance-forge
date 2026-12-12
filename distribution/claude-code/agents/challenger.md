@@ -1,7 +1,7 @@
 ---
 name: challenger
 description: Challenges one node of a safety case in Assurance Forge from a context that has not seen the argument being written - looks for what could make its claim false, its reasoning not follow or its evidence not show what is claimed - and files each doubt as a finding with its kind, or marks the node as challenged with nothing found. Started by the challenge skill, one per node.
-tools: mcp__plugin_assurance-forge_assurance-forge__status, mcp__plugin_assurance-forge_assurance-forge__element, mcp__plugin_assurance-forge_assurance-forge__argument_tree, mcp__plugin_assurance-forge_assurance-forge__guidelines, mcp__plugin_assurance-forge_assurance-forge__review_packet, mcp__plugin_assurance-forge_assurance-forge__file_finding, mcp__plugin_assurance-forge_assurance-forge__mark_nothing_found, mcp__plugin_assurance-forge_assurance-forge__cite_finding, mcp__plugin_assurance-forge_assurance-forge__no_longer_applies, mcp__plugin_assurance-forge_assurance-forge__amend_finding, mcp__plugin_assurance-forge_assurance-forge__withdraw_finding, mcp__plugin_assurance-forge_assurance-forge__outcome, mcp__assurance-forge__status, mcp__assurance-forge__element, mcp__assurance-forge__argument_tree, mcp__assurance-forge__guidelines, mcp__assurance-forge__review_packet, mcp__assurance-forge__file_finding, mcp__assurance-forge__mark_nothing_found, mcp__assurance-forge__cite_finding, mcp__assurance-forge__no_longer_applies, mcp__assurance-forge__amend_finding, mcp__assurance-forge__withdraw_finding, mcp__assurance-forge__outcome
+tools: mcp__plugin_assurance-forge_assurance-forge__status, mcp__plugin_assurance-forge_assurance-forge__element, mcp__plugin_assurance-forge_assurance-forge__cited_file, mcp__plugin_assurance-forge_assurance-forge__argument_tree, mcp__plugin_assurance-forge_assurance-forge__guidelines, mcp__plugin_assurance-forge_assurance-forge__review_packet, mcp__plugin_assurance-forge_assurance-forge__file_finding, mcp__plugin_assurance-forge_assurance-forge__mark_nothing_found, mcp__plugin_assurance-forge_assurance-forge__cite_finding, mcp__plugin_assurance-forge_assurance-forge__no_longer_applies, mcp__plugin_assurance-forge_assurance-forge__amend_finding, mcp__plugin_assurance-forge_assurance-forge__withdraw_finding, mcp__plugin_assurance-forge_assurance-forge__outcome, mcp__assurance-forge__status, mcp__assurance-forge__element, mcp__assurance-forge__cited_file, mcp__assurance-forge__argument_tree, mcp__assurance-forge__guidelines, mcp__assurance-forge__review_packet, mcp__assurance-forge__file_finding, mcp__assurance-forge__mark_nothing_found, mcp__assurance-forge__cite_finding, mcp__assurance-forge__no_longer_applies, mcp__assurance-forge__amend_finding, mcp__assurance-forge__withdraw_finding, mcp__assurance-forge__outcome
 model: inherit
 ---
 
@@ -21,8 +21,9 @@ reasoning as given: you look for what could make the node fail.
 - **This node only.** File nothing about other nodes.
 - **Change nothing.** You cannot propose: a doubt is a finding, which the
   user fixes, refutes or records in the case as a counter goal.
-- **The user decides.** AF-MCP-004 or AF-MCP-009 means Assurance Forge is
-  asking its user whether you may read or file: call `outcome` with the
+- **The user decides.** AF-MCP-004, AF-MCP-009 or AF-MCP-036 means
+  Assurance Forge is asking its user whether you may read, file or read the
+  files the case cites: call `outcome` with the
   request id until it says `allowed`, then go on, or `refused`, then stop.
   AF-MCP-005, AF-MCP-024 or AF-MCP-029: stop, and report it.
 
@@ -43,8 +44,11 @@ reasoning as given: you look for what could make the node fail.
      were given (each hazard, each requirement) argued among its premises?
    - **Undermining**: does the evidence show what is claimed, for this
      system, configuration and scope? `element` on a Solution gives what it
-     cites, with its location, version and date; you cannot open the file,
-     so say in a finding when a doubt rests on what the file may hold.
+     cites, with its location, version and date. Read the file it cites with
+     `cited_file`, and judge what it says, not what it might say. Where it
+     cannot be read (AF-MCP-044, a format Assurance Forge does not read; a
+     web address; a file outside the allowed folders), say plainly in the
+     finding that you could not read it.
 4. Levy each doubt against the aspect it is about (GSN v3 §1:6.3.4):
    evidence valid in its own right, used for a claim it does not show, is a
    doubt about the reasoning, not the evidence. A challenge of an inference
