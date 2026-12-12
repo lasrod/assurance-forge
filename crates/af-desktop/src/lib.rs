@@ -30,6 +30,7 @@
 //! the application finds af-mcp, the bundle and the plugin (`agent_setup`),
 //! which CI's package jobs check in the installed application.
 
+pub mod address;
 pub mod agent_setup;
 pub mod library;
 pub mod opening;
@@ -2863,6 +2864,15 @@ fn open_agent_file(app: tauri::AppHandle, which: AgentFile) -> Result<(), String
     }
 }
 
+/// Opens a web address in the system's browser (#1038, CS9): only an
+/// `http` or `https` address, as the parser writes it, that the open case
+/// holds ([`address::checked`]). Never a path or a file.
+#[tauri::command]
+fn open_address(state: Shared<'_>, address: String) -> Result<(), String> {
+    let href = address::checked(&lock(&state)?.core, &address)?;
+    address::open(href).map_err(str::to_owned)
+}
+
 /// The agents: the setting, the questions waiting, the clients and their
 /// latest requests (milestone 5, step 2, DL5, DL10).
 #[tauri::command]
@@ -3877,6 +3887,7 @@ pub fn run(args: Args) -> i32 {
             agents,
             agents_server,
             open_agent_file,
+            open_address,
             set_agents,
             tell_agents,
             tell_agents_patterns,

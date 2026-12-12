@@ -373,6 +373,7 @@ pub(crate) fn layout(
             shape,
             text,
             terms: Vec::new(),
+            links: Vec::new(),
             decorators,
             away: None,
             opens_module: Some(node.id.clone()),

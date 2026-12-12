@@ -1424,6 +1424,7 @@ fn translate(node: &Node, sized: &Sized, origin: Point) -> DiagramNode {
         id: node.id.clone(),
         copy_under: None,
         terms: Vec::new(),
+        links: Vec::new(),
         package: node
             .elsewhere
             .as_ref()
@@ -4332,6 +4333,7 @@ mod tests {
             },
             text: Vec::new(),
             terms: Vec::new(),
+            links: Vec::new(),
             decorators,
             away: None,
             opens_module: None,

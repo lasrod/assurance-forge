@@ -370,6 +370,28 @@ pub struct TermMark {
     pub size: f32,
 }
 
+/// A stretch of a node's drawn name or statement that is a web address
+/// (#1038, CS4 of `docs/roadmap/clickable-solutions.md`), on one of its
+/// lines: where its underline is drawn, and where the pointer finds it. An
+/// address that wraps is one mark on each line, with the same `occurrence`.
+/// It is a candidate (`af_weblink::candidates`): the page links it only if
+/// its parser reads it as an address.
+#[derive(Clone, Debug, PartialEq)]
+pub struct LinkMark {
+    /// The whole address, as the text writes it.
+    pub address: String,
+    /// Which address of the node, from 0: the name's, then the statement's,
+    /// in text order.
+    pub occurrence: u32,
+    /// Left of the stretch.
+    pub x: f32,
+    /// The line's baseline.
+    pub baseline: f32,
+    pub width: f32,
+    /// The line's text size.
+    pub size: f32,
+}
+
 /// GSN's defeated decorator (GSN v3 §1:6.2.4, Tables 1:6-1 and 1:6-2): a
 /// cross, two strokes, each drawn from its first point to its second. Over
 /// a node, from corner to corner of its shape, each end on the outline;
@@ -521,6 +543,9 @@ pub struct DiagramNode {
     /// Where its statement uses terms, in text order: none until
     /// [`crate::Engine::term_marks`] is asked.
     pub terms: Vec<TermMark>,
+    /// The web addresses its drawn name and statement hold, in text order:
+    /// none until [`crate::Engine::link_marks`] is asked.
+    pub links: Vec<LinkMark>,
     pub decorators: Vec<Decorator>,
     /// An away element's module compartment (GSN v3 Table 1:4-1): `None`
     /// for any other node.

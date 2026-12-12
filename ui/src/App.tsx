@@ -14,7 +14,7 @@ import { kitReadme } from './export/kitReadme';
 import { asked as readingAsked, loadReading, saveReading } from './exportReading';
 import { ExportSvgDialog, moduleFiles } from './ExportSvgDialog';
 import { NO_SPLIT, caseKey, loadSplit, saveSplit, splitRequest, viewKey, type KeptSplit } from './exportSplit';
-import { DiagramCanvas, ZOOM_STEP, type ProblemPointed, type TermPointed } from './canvas/DiagramCanvas';
+import { DiagramCanvas, ZOOM_STEP, type LinkPointed, type ProblemPointed, type TermPointed } from './canvas/DiagramCanvas';
 import type { DragEnd } from './canvas/drag';
 import { useViewport } from './canvas/useViewport';
 import type { TextOutcome } from './textDraft';
@@ -117,6 +117,9 @@ import { report, reportReads } from './testHook';
 import { useFreshness } from './checking';
 import { ballsOffered, choiceOffered, choiceRemovalOffered, markOffered, PATTERN_TOPICS } from './patternEditor';
 import { useCse, useDetails, useDocument, useEvidence, useGlossary, useGuidelines, useProposing, useReview, useTermUses, type DocumentState, type EditShown } from './useDocument';
+import { addressOpener } from './openAddress';
+import { openItems } from './openItems';
+import { hrefOf } from './addresses';
 import { FindingDialog, reviewRefusal, type Filing, type FindingRefusal } from './FindingDialog';
 import { PacketDialog, type PacketFor } from './PacketDialog';
 import { loadReviewer, saveReviewer } from './reviewer';
@@ -147,8 +150,14 @@ const noRemoval = () => undefined;
 // (L5): chosen in the spike over DATUM's 600 ms, since the definition is what
 // pointing at a term is for.
 const TERM_DELAY_MS = 300;
+/** How long the pointer rests on a web address drawn in a node before the address shows (#1038, CS6). */
+const LINK_DELAY_MS = 600;
 /** The menu item that removes the node; the others are the kinds to add. */
 const REMOVE = 'remove';
+/** The menu item that opens a web address (#1038, CS5): its id is this, then the address. */
+const OPEN_ADDRESS = 'open-address:';
+/** Open evidence where no location is a web address: unavailable, with why. */
+const OPEN_NONE = 'open-none';
 /** Remove an ACP of the line, by its Claim's SACM id. */
 const REMOVE_ACP = 'removeAcp:';
 /** Remove an ACP of the line and its confidence argument, by its Claim's SACM id (R6). */
@@ -658,6 +667,10 @@ function message(state: DocumentState, t: T, language: Language): { text: string
       return { text: t('agentsPairingCopied') };
     case 'setupCopied':
       return state.copied ? { text: t('agentsSetupCopied', { client: state.client }) } : { text: t('packetCopyFailed'), tone: 'error' };
+    case 'addressOpening':
+      return { text: t(state.inBrowser ? 'addressOpeningBrowser' : 'addressOpeningTab', { address: state.address }) };
+    case 'addressFailed':
+      return { text: t(state.code === 'address-unopened' ? 'addressUnopened' : 'addressRefused', { address: state.address }), tone: 'error' };
     case 'agentFileOpened':
       if (state.which === 'bundle') return state.opened ? { text: t('agentsBundleOpened') } : { text: t('agentsBundleNotOpened'), tone: 'error' };
       return state.opened ? { text: t('agentsPluginShown') } : { text: t('agentsPluginNotShown'), tone: 'error' };
@@ -1761,8 +1774,15 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     if (state.kind === 'libraryGone' || state.kind === 'saved') void refreshLibrary();
   }, [state, refreshLibrary]);
   const [evidenceSort, setEvidenceSort] = useState<TableSort | null>(null);
+  // Opens a web address out of the case, in the four places (#1038): the
+  // desktop's shell, or a new tab, with the status line saying so.
+  const opener = useMemo(
+    () => addressOpener(core?.openAddress ?? null, doc.say, { browser: t('opensInBrowser'), tab: t('opensInTab') }),
+    [core, doc.say, t],
+  );
   // The selected Solution's row, whose locations Element Properties edits (EV10).
   const selectedEvidence: EvidenceShown = {
+    opener,
     row: details?.type === 'element' ? (evidence?.rows.find((row) => row.id === details.element.id) ?? null) : null,
     rows: evidence?.rows ?? [],
     revision: evidence?.revision ?? null,
@@ -1826,6 +1846,8 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   // just clicked, whose definition does not show again until the pointer
   // has left it.
   const [termPointed, setTermPointed] = useState<TermPointed | null>(null);
+  // A web address drawn in a node's text under the pointer (#1038): its tooltip.
+  const [linkPointed, setLinkPointed] = useState<LinkPointed | null>(null);
   // The problem mark under the pointer, and a problem a mark asked the panel to choose (PL5).
   const [problemPointed, setProblemPointed] = useState<ProblemPointed | null>(null);
   const [problemReveal, setProblemReveal] = useState<{ revision: number; row: number } | null>(null);
@@ -2777,6 +2799,11 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     setAddMenu(null);
     if (!menu) return;
     const point = menu.at ? { x: menu.at.x, y: menu.at.y, width: 0, height: 0 } : null;
+    // Opened inside the choice, as a click opens a link (CS5).
+    if (id.startsWith(OPEN_ADDRESS)) {
+      opener.open(id.slice(OPEN_ADDRESS.length));
+      return;
+    }
     if (id === REMOVE) {
       if (menu.parent) askRemove(menu.parent, point);
       return;
@@ -3902,6 +3929,8 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   // The add menu is named after what it adds to: "Goal G3", or "Add" on the empty canvas.
   const menuNode = addMenu?.parent ? diagram?.diagram.nodes.find((node) => node.id === addMenu.parent) : undefined;
   const menuOutline = addMenu?.parent ? outline.find((row) => row.id === addMenu.parent) : undefined;
+  // What the node's menu opens, first and apart from the edits (#1038, CS5).
+  const menuOpen = addMenu?.parent && !moving && menuNode ? openItems(menuNode, evidence?.rows.find((row) => row.id === addMenu.parent), hrefOf, t) : null;
   const addMenuLabel = addMenu?.line
     ? t('lineMenu')
     : menuNode && menuOutline
@@ -4437,6 +4466,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                       selected={selected}
                       onShow={showNode}
                       onEdit={editLocation}
+                      opener={opener}
                       sort={evidenceSort}
                       onSort={setEvidenceSort}
                       freshness={evidenceFreshness}
@@ -4600,6 +4630,8 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
               onDragEnd={endDrag}
               onTermHover={pointTerm}
               onTermClick={clickTerm}
+              onLinkHover={setLinkPointed}
+              onLinkOpen={opener.open}
               problems={problemMarks}
               proposed={proposalOpen ? proposedMarks : null}
               requested={proposalOpen ? null : requestedMarks}
@@ -4621,6 +4653,21 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
         {hasFile && (
           <AnchoredTooltip anchor={termPointed?.box ?? null} subject={termPointed && pointedTerm ? termKey(termPointed) : null} delay={TERM_DELAY_MS} data-testid="term-definition">
             {pointedTerm ? (definitionOf(pointedTerm) ?? t('termNoDefinition')) : null}
+          </AnchoredTooltip>
+        )}
+        {hasFile && (
+          // The address a link drawn in a node opens, after a delay (CS6).
+          <AnchoredTooltip
+            anchor={linkPointed?.box ?? null}
+            subject={linkPointed ? `${linkPointed.node}|${linkPointed.occurrence}` : null}
+            delay={LINK_DELAY_MS}
+            data-testid="link-address"
+          >
+            {linkPointed ? (
+              <span className="datum-mono" data-break="anywhere">
+                {linkPointed.href}
+              </span>
+            ) : null}
           </AnchoredTooltip>
         )}
         {hasFile && (
@@ -4657,6 +4704,17 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
             }}
             onAction={(id) => chooseMenu(String(id))}
           >
+            {menuOpen?.items.map((item) => (
+              <MenuItem key={`open-${item.href}`} id={`${OPEN_ADDRESS}${item.href}`} textValue={item.label} note={item.href} noteMono>
+                {item.label}
+              </MenuItem>
+            ))}
+            {menuOpen?.none && (
+              <MenuItem id={OPEN_NONE} unavailable reason={menuOpen.none}>
+                {menuOpen.noneLabel}
+              </MenuItem>
+            )}
+            {menuOpen && (menuOpen.items.length > 0 || menuOpen.none) && <MenuSeparator />}
             {addMenu && addItems(addMenu.choices, t).map((item) => <MenuItem key={item.kind} id={item.kind}>{item.label}</MenuItem>)}
             {/* #940: a Goal a declared line refuses, offered unavailable with why. */}
             {addMenu &&

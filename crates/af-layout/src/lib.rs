@@ -42,8 +42,8 @@ pub use copies::SharedLeaves;
 pub use layout::{OutlineRow, outline};
 pub use model::{
     AcpMark, Arrowhead, AwayMark, Cross, Decorator, Diagram, DiagramEdge, DiagramNode, Head,
-    LineStyle, MultiplicityMark, OffDiagram, Placement, Point, Rect, Shape, ShapeKind, TermMark,
-    TextLine, TextRole,
+    LineStyle, LinkMark, MultiplicityMark, OffDiagram, Placement, Point, Rect, Shape, ShapeKind,
+    TermMark, TextLine, TextRole,
 };
 pub use text::{FaceName, FaceUse, Font, FontError, Fonts, Line, TextUse, Weight};
 
@@ -221,6 +221,21 @@ impl Engine {
         })
     }
 
+    /// Where `node`'s drawn name, `name`, and statement, `statement`, hold
+    /// web addresses (#1038): one mark on each line an address is on, found
+    /// as [`Engine::term_marks`] finds a term's lines.
+    pub fn link_marks(
+        &self,
+        node: &DiagramNode,
+        name: Option<&str>,
+        statement: Option<&str>,
+    ) -> Vec<LinkMark> {
+        let shaper = text::Shaper::new(&self.fonts);
+        link_marks(node, name, statement, |text, size, font| {
+            shaper.width(text, size, font)
+        })
+    }
+
     /// [`Engine::term_marks`] for the nodes of a diagram: one shaper for all
     /// of them, made only if a width is not kept, and the widths kept
     /// between diagrams until the cache is dropped. Making a shaper for each
@@ -316,6 +331,94 @@ impl TermMarker<'_> {
                 })
         })
     }
+}
+
+impl TermMarker<'_> {
+    /// What [`Engine::link_marks`] gives for `node`, with the widths kept.
+    pub fn link_marks(
+        &mut self,
+        node: &DiagramNode,
+        name: Option<&str>,
+        statement: Option<&str>,
+    ) -> Vec<LinkMark> {
+        let Self {
+            fonts,
+            shaper,
+            widths,
+        } = self;
+        link_marks(node, name, statement, |text, size, font| {
+            *widths
+                .entry((text.to_owned(), size.to_bits(), font))
+                .or_insert_with(|| {
+                    shaper
+                        .get_or_insert_with(|| text::Shaper::new(fonts))
+                        .width(text, size, font)
+                })
+        })
+    }
+}
+
+/// The lines of `node` in `role`, each with the bytes of `text` it draws:
+/// each found in `text` after the one before, as the breaks leave out the
+/// spaces at them. A line not found (a text cut short) ends the search.
+fn lines_in<'n>(node: &'n DiagramNode, role: TextRole, text: &str) -> Vec<(usize, &'n TextLine)> {
+    let mut placed = Vec::new();
+    let mut cursor = 0;
+    for line in node.text.iter().filter(|line| line.role == role) {
+        let Some(at) = text
+            .get(cursor..)
+            .and_then(|rest| rest.find(line.text.as_str()))
+        else {
+            break;
+        };
+        placed.push((cursor + at, line));
+        cursor += at + line.text.len();
+    }
+    placed
+}
+
+/// Where `node`'s name and statement hold web addresses
+/// ([`Engine::link_marks`]), with `width` measuring a text at a size in a
+/// font. A statement drawn as the name has no lines of its own, so no marks.
+fn link_marks(
+    node: &DiagramNode,
+    name: Option<&str>,
+    statement: Option<&str>,
+    mut width: impl FnMut(&str, f32, Font) -> f32,
+) -> Vec<LinkMark> {
+    let mut marks = Vec::new();
+    let mut occurrence: u32 = 0;
+    for (role, text) in [(TextRole::Name, name), (TextRole::Statement, statement)] {
+        let Some(text) = text else {
+            continue;
+        };
+        let found = af_weblink::candidates(text);
+        if found.is_empty() {
+            continue;
+        }
+        let font = role.font();
+        let lines = lines_in(node, role, text);
+        for range in found {
+            for (start, line) in &lines {
+                let end = start + line.text.len();
+                let from = range.start.max(*start);
+                let to = range.end.min(end);
+                if from >= to {
+                    continue;
+                }
+                marks.push(LinkMark {
+                    address: text[range.clone()].to_owned(),
+                    occurrence,
+                    x: line.x + width(&line.text[..from - start], line.size, font),
+                    baseline: line.baseline,
+                    width: width(&line.text[from - start..to - start], line.size, font),
+                    size: line.size,
+                });
+            }
+            occurrence = occurrence.saturating_add(1);
+        }
+    }
+    marks
 }
 
 /// Where `node`'s statement uses terms ([`Engine::term_marks`]), with

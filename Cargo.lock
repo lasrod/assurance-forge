@@ -35,6 +35,7 @@ dependencies = [
  "af-sccg",
  "af-session",
  "af-terms",
+ "af-weblink",
  "cap",
  "sacm",
  "serde",
@@ -55,6 +56,7 @@ dependencies = [
  "af-link",
  "af-review",
  "af-sccg",
+ "af-weblink",
  "interprocess",
  "open",
  "sacm",
@@ -116,6 +118,7 @@ version = "0.4.0-alpha.1"
 dependencies = [
  "af-export",
  "af-gsn",
+ "af-weblink",
  "harfrust",
  "sacm",
  "unicode-linebreak",
@@ -238,6 +241,15 @@ dependencies = [
  "serde",
  "serde_json",
  "wasm-bindgen",
+]
+
+[[package]]
+name = "af-weblink"
+version = "0.4.0-alpha.1"
+dependencies = [
+ "serde",
+ "serde_json",
+ "url",
 ]
 
 [[package]]

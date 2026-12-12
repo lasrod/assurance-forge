@@ -856,6 +856,26 @@
       "docs": []
     },
     {
+      "id": "AF-ENG-111",
+      "title": "Open a web address from the case",
+      "description": "An http or https address in a Solution's location, or written in a node's name or statement, opens in a new tab or the system's browser from Element Properties, the node's menu, the canvas and the evidence register; the desktop opens only an address the open case holds, and anything else stays text.",
+      "status": "available",
+      "milestone": 3,
+      "tests": [
+        "crates/af-weblink/tests/corpus.rs::each_text_has_the_candidates_the_corpus_gives",
+        "crates/af-api/tests/links.rs::an_address_that_wraps_is_a_mark_on_each_line_with_one_occurrence",
+        "crates/af-desktop/tests/address.rs::an_address_the_case_does_not_hold_is_refused",
+        "crates/af-desktop/tests/address.rs::what_is_not_a_web_address_is_refused_before_the_case_is_read",
+        "ui/e2e/clickable-solutions.spec.ts::a location that is a web address has a link under its field, which opens it in a new tab",
+        "ui/e2e/clickable-solutions.spec.ts::Open evidence shows its address and opens it, from the keyboard",
+        "ui/e2e/clickable-solutions.spec.ts::a plain click on an address drawn in a node opens it; Ctrl or ⌘ click selects the node",
+        "ui/e2e/clickable-solutions.spec.ts::a click on an address in a Location cell opens it and chooses its row"
+      ],
+      "docs": [
+        "docs/roadmap/clickable-solutions.md"
+      ]
+    },
+    {
       "id": "AF-ENG-009",
       "title": "Claims and evidence (CSE) register",
       "description": "The Claims and evidence tab lists, read-only, each pairing of a piece of evidence with a claim it supports or challenges.",

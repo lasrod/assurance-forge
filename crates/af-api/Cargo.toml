@@ -24,6 +24,8 @@ af-registers = { path = "../af-registers" }
 af-review = { path = "../af-review" }
 af-sccg = { path = "../af-sccg" }
 af-terms = { path = "../af-terms" }
+# The web addresses a case holds (#1038).
+af-weblink = { path = "../af-weblink" }
 af-session = { path = "../af-session" }
 sacm = "0.7.1"
 serde = { version = "1.0.229", features = ["derive"] }

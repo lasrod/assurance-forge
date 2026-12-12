@@ -16,7 +16,9 @@ import type { ArtifactField, Declaration, DiagramEdge, EdgeKind, ElementDetails,
 import { passStanding, standingText } from './PacketDialog';
 import { citesText } from './EvidencePanel';
 import { agentName } from './agentNames';
-import { Button, Checkbox, Consequence, FieldLabelRow, HelpTip, PropertyGrid, PropertyRow, ReferenceLink, Section, SegmentedControl } from './design';
+import { distinctAddresses } from './AddressText';
+import { Button, Checkbox, Consequence, ExternalLink, FieldLabelRow, HelpTip, PropertyGrid, PropertyRow, ReferenceLink, Section, SegmentedControl } from './design';
+import type { AddressOpener } from './openAddress';
 import { citerNames, heldLineName, publicOffered, reasonPhrase, refusalText } from './addMenu';
 import { definitionOf } from './terms';
 import { isMessageKey, type Language, type MessageKey } from './i18n/messages';
@@ -432,6 +434,8 @@ export interface EvidenceShown {
   onLocation: (evidence: string, resource: string | null, text: string, shared?: string[]) => Promise<TextOutcome>;
   /** Sets the version or the date of the Artifact `artifact`, or of a new one (W53), as `onLocation` the location. */
   onArtifact: (evidence: string, artifact: string | null, field: ArtifactField, text: string, shared?: string[]) => Promise<TextOutcome>;
+  /** Opens a web address a location holds (#1038, CS7). */
+  opener: AddressOpener;
 }
 
 /** The version and date of an Artifact the evidence cites (null for a first one, made by the first set), and the others citing it. */
@@ -487,8 +491,9 @@ export function locationFields(row: EvidenceRow, rows: readonly EvidenceRow[]): 
 
 /**
  * The evidence a Solution is (EV10): a location for each `Resource` it
- * cites, typed in full and never opened (EV12), with the others whose
- * location it is too (EV8); and what it cites.
+ * cites, typed in full, with the others whose location it is too (EV8);
+ * under it each web address the stored location holds, a link that opens
+ * it (#1038, CS7, replacing EV12); and what it cites.
  */
 function EvidenceSection({
   row,
@@ -496,6 +501,7 @@ function EvidenceSection({
   revision,
   onLocation,
   onArtifact,
+  opener,
   waiting,
   t,
 }: {
@@ -504,6 +510,7 @@ function EvidenceSection({
   revision: number | null;
   onLocation: EvidenceShown['onLocation'];
   onArtifact: EvidenceShown['onArtifact'];
+  opener: AddressOpener;
   /** Another element is selected, whose details are still being read: nothing is typed in. */
   waiting: boolean;
   t: T;
@@ -542,25 +549,41 @@ function EvidenceSection({
     <Section title={t('sectionEvidence')}>
       {/* Keyed by the evidence, so a draft never moves to another. */}
       <div className="af-text-properties" key={row.id} data-testid="element-evidence">
-        {fields.map((field, index) => (
+        {fields.map((field, index) => {
+          const label = fields.length > 1 ? t('locationNumbered', { n: index + 1 }) : t('propertyLocation');
+          // The stored location's addresses, which open: the field above is
+          // the editor, and a draft not yet applied opens nothing new (CS7).
+          const links = distinctAddresses(field.text);
+          return (
           <Fragment key={key(field)}>
             <TextProperty
-              label={fields.length > 1 ? t('locationNumbered', { n: index + 1 }) : t('propertyLocation')}
+              label={label}
               value={field.text}
               of={revision}
               waiting={waiting}
               onCommit={commit(field)}
               hint={`${t('fieldHint')} ${t('locationHint')}`}
+              help={index === 0 ? <HelpTip label={t('locationAbout')} text={t('locationOpens')} data-testid="element-location-tip" /> : undefined}
               mono
               data-testid="element-location"
             />
+            {links.length > 0 && (
+              <ul className="af-location-links" aria-label={t('locationLinks', { location: label })} data-testid="location-links">
+                {links.map((link) => (
+                  <li key={link.href}>
+                    <ExternalLink href={link.href} mono {...opener.link(link.href)} />
+                  </li>
+                ))}
+              </ul>
+            )}
             {field.sharedWith.length > 0 && (
               <p className="datum-meta af-location-shared" data-testid="location-shared">
                 {t('sharedWith', { identifiers: field.sharedWith.join(', ') })}
               </p>
             )}
           </Fragment>
-        ))}
+          );
+        })}
         {dated.map((pair, index) => (
           <Fragment key={`artifact-${artifactKey(pair)}`}>
             <TextProperty
@@ -1052,6 +1075,10 @@ function ElementSection({
   // (MX16): said at the checkbox and in the status line (UT3).
   const publicOffer = away === null && !readOnly ? publicOffered(details, marks.modules) : null;
   const supportRow = !readOnly && supportShown(details);
+  // Each address once, its name's first, read from each text as the canvas reads it.
+  const textLinks = [...distinctAddresses(details.name ?? ''), ...distinctAddresses(details.statement ?? '')].filter(
+    (link, index, all) => all.findIndex((each) => each.href === link.href) === index,
+  );
   const publicRow = publicOffer !== null;
   useLayoutEffect(() => {
     if (!focusInMark.current) return;
@@ -1299,6 +1326,18 @@ function ElementSection({
               />
             </>
           )}
+          {/* The web addresses drawn in its name and description, which open
+              from here as from the canvas (CS6; DATUM's Diagram canvas, "An
+              address out of the product"). */}
+          {textLinks.length > 0 && (
+            <ul className="af-location-links" data-under="prose" aria-label={t('textLinks')} data-testid="text-links">
+              {textLinks.map((link) => (
+                <li key={link.href}>
+                  <ExternalLink href={link.href} mono {...evidence.opener.link(link.href)} />
+                </li>
+              ))}
+            </ul>
+          )}
           {/* The ball on the line into it (R18), set from the line's menu
               (W55); a solid ball's label is typed here (W56). */}
           {details.multiplicity && (
@@ -1418,7 +1457,7 @@ function ElementSection({
           )}
         </div>
       </Section>
-      {!readOnly && evidence.row && evidence.row.id === details.id && <EvidenceSection row={evidence.row} rows={evidence.rows} revision={evidence.revision} onLocation={evidence.onLocation} onArtifact={evidence.onArtifact} waiting={behind} t={t} />}
+      {!readOnly && evidence.row && evidence.row.id === details.id && <EvidenceSection row={evidence.row} rows={evidence.rows} revision={evidence.revision} onLocation={evidence.onLocation} onArtifact={evidence.onArtifact} opener={evidence.opener} waiting={behind} t={t} />}
       {terms.terms && terms.terms.length > 0 && <TermsSection {...terms} terms={terms.terms} details={details} behind={behind} t={t} />}
       {(!readOnly || fileReadOnly) && (
         <ReviewSection details={details} guidelines={guidelines} t={t} language={language} proposeReason={fileReadOnly ? t('AF-EDIT-126') : undefined} />

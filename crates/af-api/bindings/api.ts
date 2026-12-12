@@ -1042,6 +1042,16 @@ term: string,
  */
 occurrence: number, x: number, baseline: number, width: number, size: number, };
 
+export type LinkMark = { 
+/**
+ * The whole address, as the text writes it.
+ */
+address: string, 
+/**
+ * Which address of the node, from 0: the name's, then the statement's.
+ */
+occurrence: number, x: number, baseline: number, width: number, size: number, };
+
 export type Cross = { strokes: [[Point, Point], [Point, Point]], };
 
 export type Decorator = { "type": "undeveloped", centre: Point, half: number, } | { "type": "defeated", cross: Cross, } | { "type": "uninstantiated", centre: Point, half: number, } | { "type": "choiceLabel", label: TextLine, } | { "type": "letter", text: string, x: number, baseline: number, size: number, } | { "type": "public", symbol: Rect, tab: Rect, } | { "type": "contract", symbol: Rect, tabs: [Rect, Rect], } | { "type": "connector", square: Rect, label: TextLine, 
@@ -1100,7 +1110,12 @@ package: string | null, kind: NodeKind, shape: Shape, text: Array<TextLine>,
 /**
  * Where its statement uses terms, in text order.
  */
-terms: Array<TermMark>, decorators: Array<Decorator>, 
+terms: Array<TermMark>, 
+/**
+ * The web addresses its drawn name and statement hold, in text order
+ * (#1038).
+ */
+links: Array<LinkMark>, decorators: Array<Decorator>, 
 /**
  * An away element's module compartment, or null (R19, MX14).
  */

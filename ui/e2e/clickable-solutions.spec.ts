@@ -1,0 +1,254 @@
+// Clickable solutions (#1038, docs/roadmap/clickable-solutions.md): an http
+// or https address in a location, or drawn in a node's name or statement,
+// opens in four places: Element Properties, the node's menu (Open evidence,
+// Open link), the canvas and the evidence register. In the browser a new
+// tab opens it, `noopener noreferrer`; anything else is text. No request
+// leaves the machine: every address outside the page is answered here.
+
+import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+import { toPage } from './canvasPoint';
+
+const SAMPLE = 'links.sacm.xmi';
+const HIL = 'https://wiki.example.org/display/SAF/HIL-run-0412';
+const PLAN = 'https://example.org/safety/plan';
+
+const hook = (page: Page) => page.evaluate(() => window.__assuranceForge!);
+const status = (page: Page) => page.getByTestId('status');
+const canvas = (page: Page) => page.locator('canvas.af-canvas');
+const table = (page: Page) => page.getByRole('grid', { name: 'Evidence' });
+const row = (page: Page, id: string) => table(page).locator(`tbody tr[data-id="${id}"]`);
+
+/** Every address outside the page is answered here, so a tab that opens loads nothing from the network. */
+async function offline(context: BrowserContext) {
+  await context.route(/^https?:\/\/(?!localhost[:/])/, (route) => route.fulfill({ status: 200, contentType: 'text/html', body: '<title>evidence</title>' }));
+}
+
+async function opened(page: Page) {
+  await offline(page.context());
+  await page.goto(`/?sample=${SAMPLE}`);
+  await expect.poll(async () => (await hook(page)).revision).toBe(1);
+  await expect.poll(async () => (await hook(page)).viewport?.scale ?? null).not.toBeNull();
+}
+
+/** The tab a step opens: its address, and that it has no handle on the application. */
+async function opensTab(page: Page, step: () => Promise<void>): Promise<{ url: string; opener: boolean }> {
+  const tab = page.context().waitForEvent('page');
+  await step();
+  const opened = await tab;
+  await opened.waitForLoadState();
+  const result = { url: opened.url(), opener: await opened.evaluate(() => window.opener !== null) };
+  await opened.close();
+  return result;
+}
+
+/** A node selected by a click on its identifier, away from any address in its text. */
+async function select(page: Page, id: string) {
+  const node = (await hook(page)).diagram!.diagram.nodes.find((each) => each.id === id)!;
+  const line = node.text.find((each) => each.role === 'identifier')!;
+  const point = await toPage(page, { x: line.x + 2, y: line.baseline - line.size / 3 });
+  await page.mouse.click(point.x, point.y);
+  await expect.poll(async () => (await hook(page)).selected).toBe(id);
+}
+
+/** The middle of the first line of the address drawn in `id`, on the page. */
+async function addressOn(page: Page, id: string) {
+  // Close enough to read and click.
+  await canvas(page).focus();
+  const node = (await hook(page)).diagram!.diagram.nodes.find((each) => each.id === id)!;
+  const mark = node.links[0];
+  expect(mark, `${id} draws an address`).toBeDefined();
+  return toPage(page, { x: mark.x + mark.width / 2, y: mark.baseline - mark.size / 3 });
+}
+
+/** Zooms until the drawn text is readable, so its links are live. */
+async function readable(page: Page) {
+  await canvas(page).focus();
+  for (let step = 0; step < 6 && (await hook(page)).viewport!.scale < 1; step += 1) await page.keyboard.press('+');
+}
+
+test.describe('Element Properties', () => {
+  test('a location that is a web address has a link under its field, which opens it in a new tab', async ({ page }) => {
+    await opened(page);
+    await select(page, 'Sn1');
+    const links = page.getByTestId('location-links');
+    const link = links.getByRole('link', { name: `${HIL} (opens in a new tab)` });
+    await expect(link).toBeVisible();
+    await expect(link).toHaveAttribute('href', HIL);
+    await expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+    expect(await opensTab(page, () => link.click())).toEqual({ url: HIL, opener: false });
+    await expect(status(page)).toHaveText(`Opening ${HIL} in a new tab.`);
+    // By the keyboard: Tab from the field reaches it, and Enter opens it.
+    await page.getByTestId('element-location').focus();
+    await page.keyboard.press('Tab');
+    await expect(link).toBeFocused();
+    expect(await opensTab(page, () => page.keyboard.press('Enter'))).toEqual({ url: HIL, opener: false });
+  });
+
+  test('each address in a location is a link, a host not in ASCII in punycode; a path is none', async ({ page }) => {
+    await opened(page);
+    await select(page, 'Sn2');
+    const lists = page.getByTestId('location-links');
+    // Locations 1 and 2 hold addresses; location 3, a Windows path, none.
+    await expect(lists).toHaveCount(2);
+    await expect(lists.nth(0).getByRole('link')).toHaveText(['https://ex.org/r/0412 (opens in a new tab)', 'https://ex.org/r/0412/annex-b (opens in a new tab)']);
+    await expect(lists.nth(1).getByRole('link')).toHaveAttribute('href', 'https://xn--r8jz45g.jp/%E5%A0%B1%E5%91%8A');
+    await expect(lists.nth(1).getByRole('link')).toContainText('https://xn--r8jz45g.jp/');
+    await expect(page.getByRole('list', { name: 'Web addresses in Location 3' })).toHaveCount(0);
+    // One (?) says what opens, on the first location.
+    await expect(page.getByTestId('element-location-tip')).toHaveCount(1);
+    // A script is text everywhere.
+    await select(page, 'Sn4');
+    await expect(page.getByTestId('location-links')).toHaveCount(0);
+  });
+});
+
+test.describe('Element Properties, the drawn text', () => {
+  test('an address in a name or description is a link under the description, as the canvas draws it', async ({ page }) => {
+    await opened(page);
+    await select(page, 'G1');
+    const list = page.getByRole('list', { name: 'Web addresses in its name and description' });
+    const link = list.getByRole('link', { name: `${PLAN} (opens in a new tab)` });
+    await expect(link).toHaveAttribute('href', PLAN);
+    expect(await opensTab(page, () => link.click())).toEqual({ url: PLAN, opener: false });
+    // In prose, the bracket and the stop are not the address's.
+    await select(page, 'C1');
+    await expect(list.getByRole('link')).toHaveAttribute('href', 'https://www.iso.org/standard/68383.html');
+    // A node with none in its text has no list.
+    await select(page, 'Sn1');
+    await expect(page.getByTestId('text-links')).toHaveCount(0);
+  });
+});
+
+test.describe('the node menu', () => {
+  test('Open evidence shows its address and opens it, from the keyboard', async ({ page }) => {
+    await opened(page);
+    await select(page, 'Sn1');
+    await page.keyboard.press('Shift+F10');
+    const menu = page.getByRole('menu');
+    const item = menu.getByRole('menuitem', { name: 'Open evidence' });
+    // First, and its address said and shown before it is chosen.
+    await expect(item).toBeFocused();
+    await expect(item).toContainText(HIL);
+    expect(await opensTab(page, () => page.keyboard.press('Enter'))).toEqual({ url: HIL, opener: false });
+    await expect(status(page)).toHaveText(`Opening ${HIL} in a new tab.`);
+  });
+
+  test('several addresses each have an item, told apart by the address; none that opens is Open evidence unavailable; another node has Open link', async ({ page }) => {
+    await opened(page);
+    await select(page, 'Sn2');
+    await page.keyboard.press('Shift+F10');
+    const menu = page.getByRole('menu');
+    const items = menu.getByRole('menuitem', { name: /^Open evidence$/ });
+    await expect(items).toHaveCount(3);
+    await expect(items.nth(2)).toContainText('https://xn--r8jz45g.jp/');
+    await page.keyboard.press('Escape');
+
+    await select(page, 'Sn3');
+    await page.keyboard.press('Shift+F10');
+    const none = page.getByRole('menu').getByRole('menuitem', { name: /^Open evidence/ });
+    await expect(none).toHaveAttribute('aria-disabled', 'true');
+    await page.keyboard.press('Escape');
+
+    await select(page, 'G1');
+    await page.keyboard.press('Shift+F10');
+    const link = page.getByRole('menu').getByRole('menuitem', { name: /^Open link/ });
+    await expect(link).toContainText(PLAN);
+    expect(await opensTab(page, () => link.click())).toEqual({ url: PLAN, opener: false });
+  });
+});
+
+test.describe('the canvas', () => {
+  test('a plain click on an address drawn in a node opens it; Ctrl or ⌘ click selects the node', async ({ page, browserName }) => {
+    await opened(page);
+    await readable(page);
+    const at = await addressOn(page, 'G1');
+    // Its address shows on pointing.
+    await page.mouse.move(at.x, at.y);
+    await expect(page.getByTestId('link-address')).toHaveText(PLAN);
+    await expect(page.getByTestId('link-address').locator('.datum-mono')).toHaveText(PLAN);
+    expect(await opensTab(page, () => page.mouse.click(at.x, at.y))).toEqual({ url: PLAN, opener: false });
+    // The click was the link's, not the node's.
+    expect((await hook(page)).selected).toBeNull();
+    await expect(status(page)).toHaveText(`Opening ${PLAN} in a new tab.`);
+
+    const pages = page.context().pages().length;
+    const modifier = browserName === 'webkit' ? 'Meta' : 'Control';
+    await page.keyboard.down(modifier);
+    await page.mouse.click(at.x, at.y);
+    await page.keyboard.up(modifier);
+    await expect.poll(async () => (await hook(page)).selected).toBe('G1');
+    expect(page.context().pages().length).toBe(pages);
+  });
+
+  test('the address shown on pointing goes when the pointer leaves the canvas', async ({ page }) => {
+    await opened(page);
+    await readable(page);
+    const at = await addressOn(page, 'G1');
+    await page.mouse.move(at.x, at.y);
+    await expect(page.getByTestId('link-address')).toHaveText(PLAN);
+    const box = (await canvas(page).boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y - 4);
+    await expect(page.getByTestId('link-address')).toBeHidden();
+  });
+
+  test('an address that wraps opens from any of its lines', async ({ page }) => {
+    await opened(page);
+    // Fitted, the case is drawn large enough for its text to be read and its links live.
+    const node = (await hook(page)).diagram!.diagram.nodes.find((each) => each.id === 'Sn5')!;
+    expect(node.links.length).toBeGreaterThan(1);
+    expect(node.links[0].size * (await hook(page)).viewport!.scale).toBeGreaterThanOrEqual(7);
+    const last = node.links[node.links.length - 1];
+    const at = await toPage(page, { x: last.x + last.width / 2, y: last.baseline - last.size / 3 });
+    const url = 'https://wiki.example.org/display/SAF/field-data-of-the-shuttle-fleet-collected-over-the-whole-of-2026';
+    expect(await opensTab(page, () => page.mouse.click(at.x, at.y))).toEqual({ url, opener: false });
+  });
+});
+
+test.describe('the canvas, by touch', () => {
+  test.use({ hasTouch: true });
+
+  test('a tap on an address selects its node and opens nothing', async ({ page }) => {
+    await opened(page);
+    await readable(page);
+    const at = await addressOn(page, 'G1');
+    const pages = page.context().pages().length;
+    await page.touchscreen.tap(at.x, at.y);
+    await expect.poll(async () => (await hook(page)).selected).toBe('G1');
+    await page.waitForTimeout(300);
+    expect(page.context().pages().length).toBe(pages);
+  });
+});
+
+test.describe('the evidence register', () => {
+  async function register(page: Page) {
+    await page.getByRole('button', { name: 'Evidence', exact: true }).click();
+    await expect(page.getByTestId('evidence-panel')).toBeVisible();
+  }
+
+  test('a click on an address in a Location cell opens it and chooses its row', async ({ page }) => {
+    await opened(page);
+    await register(page);
+    await row(page, 'Sn1').evaluate((element) => element.scrollIntoView({ block: 'center' }));
+    const link = row(page, 'Sn1').getByRole('link', { name: new RegExp(HIL) });
+    // The cell is one line, cut: a click on the part of the address shown.
+    expect(await opensTab(page, () => link.click({ position: { x: 12, y: 6 } }))).toEqual({ url: HIL, opener: false });
+    await expect.poll(async () => (await hook(page)).selected).toBe('Sn1');
+    // A path is text.
+    await expect(row(page, 'Sn3').getByRole('link')).toHaveCount(0);
+    await expect(row(page, 'Sn4').getByRole('link')).toHaveCount(0);
+  });
+
+  test('F2 on a row reaches its links, and Enter opens one', async ({ page }) => {
+    await opened(page);
+    await register(page);
+    await row(page, 'Sn2').evaluate((element) => element.scrollIntoView({ block: 'center' }));
+    await row(page, 'Sn2').locator('th, td').first().click();
+    await expect.poll(async () => (await hook(page)).selected).toBe('Sn2');
+    await page.keyboard.press('F2');
+    const first = row(page, 'Sn2').getByRole('link').first();
+    await expect(first).toBeFocused();
+    await page.keyboard.press('ArrowRight');
+    await expect(row(page, 'Sn2').getByRole('link').nth(1)).toBeFocused();
+    expect(await opensTab(page, () => page.keyboard.press('Enter'))).toEqual({ url: 'https://ex.org/r/0412/annex-b', opener: false });
+  });
+});

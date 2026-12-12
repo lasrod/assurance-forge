@@ -3,7 +3,7 @@
 // shapes, text and arrowheads scale (DATUM's rule for a diagram canvas).
 
 import type {
-  AcpMark, Cross, Diagram, DiagramEdge, DiagramNode, Point, Rect, TermMark } from '../core/Core';
+  AcpMark, Cross, Diagram, DiagramEdge, DiagramNode, LinkMark, Point, Rect, TermMark } from '../core/Core';
 
 /**
  * The diagram's own colours (`--af-diagram-*` in app.css): a ground apart
@@ -59,6 +59,11 @@ export interface Marks {
    * under the pointer, drawn heavier on every line it is on.
    */
   terms?: { hovered: { node: string; occurrence: number } | null } | null;
+  /**
+   * The web addresses drawn in the nodes' text that open (#1038, CS6), by
+   * node, and the one under the pointer, drawn heavier on every line.
+   */
+  links?: { open: OpenLinks; hovered: { node: string; occurrence: number } | null } | null;
   /** The nodes with an error or a warning, each with its worst (PL4). */
   problems?: ReadonlyMap<string, ProblemMarkSeverity> | null;
   /**
@@ -257,6 +262,35 @@ export function hitProblemMark(
 export interface TermHit {
   node: string;
   mark: TermMark;
+}
+
+/** A web address drawn in a node's text that opens: a mark, and the address it opens. */
+export interface OpenLink {
+  mark: LinkMark;
+  href: string;
+}
+
+/** The addresses that open, by the SACM id of the node they are drawn in. */
+export type OpenLinks = ReadonlyMap<string, readonly OpenLink[]>;
+
+/** The marks of `diagram` that open, as `hrefOf` reads each address: a candidate it refuses is text. */
+export function openLinks(diagram: Diagram, hrefOf: (address: string) => string | null): OpenLinks {
+  const open = new Map<string, OpenLink[]>();
+  for (const node of diagram.nodes) {
+    for (const mark of node.links) {
+      const href = hrefOf(mark.address);
+      if (href === null) continue;
+      const kept = open.get(node.id) ?? [];
+      kept.push({ mark, href });
+      open.set(node.id, kept);
+    }
+  }
+  return open;
+}
+
+export interface LinkHit {
+  node: string;
+  link: OpenLink;
 }
 
 export interface MoveMarks {
@@ -1399,6 +1433,7 @@ function drawNode(
     return;
   }
   drawTerms(context, node, palette, scale, marks);
+  drawLinks(context, node, palette, scale, marks);
   for (const line of node.text) {
     const metadata = line.role === 'identifier' || line.role === 'package';
     context.fillStyle = metadata ? palette.secondary : palette.text;
@@ -1432,6 +1467,41 @@ function drawTerms(context: CanvasRenderingContext2D, node: DiagramNode, palette
 }
 
 /**
+ * The underlines of the web addresses in a node's text that open (#1038,
+ * CS6; DATUM's "An address out of the product"): 1 CSS px at baseline + 2px
+ * in the text's own colour, as another package's name, on every line the
+ * address is on; the one under the pointer 2px, all its lines at once. Far
+ * out, where text is too small to read, none.
+ */
+function drawLinks(context: CanvasRenderingContext2D, node: DiagramNode, palette: Palette, scale: number, marks: Marks) {
+  const links = marks.links?.open.get(node.id);
+  if (!links || links.length === 0 || links[0].mark.size * scale < SMALLEST_TEXT_PX) return;
+  const hovered = marks.links?.hovered?.node === node.id ? marks.links.hovered.occurrence : null;
+  context.fillStyle = palette.text;
+  for (const { mark } of links) {
+    context.fillRect(mark.x, mark.baseline + 2 / scale, mark.width, (mark.occurrence === hovered ? 2 : 1) / scale);
+  }
+}
+
+/**
+ * The web address under the canvas point that opens: on its glyphs' stretch
+ * of a line, the line box, never the node's padding. Null where the text is
+ * too small to read.
+ */
+export function hitLink(diagram: Diagram, viewport: Viewport, open: OpenLinks, x: number, y: number): LinkHit | null {
+  const node = hitTest(diagram, viewport, x, y);
+  const links = node ? open.get(node.id) : undefined;
+  if (!node || !links || links.length === 0) return null;
+  if (links[0].mark.size * viewport.scale < SMALLEST_TEXT_PX) return null;
+  const point = toDiagram(viewport, x, y);
+  const link = links.find(
+    ({ mark }) =>
+      point.x >= mark.x && point.x <= mark.x + mark.width && point.y >= mark.baseline - mark.size && point.y <= mark.baseline + mark.size * 0.4,
+  );
+  return link ? { node: node.id, link } : null;
+}
+
+/**
  * The use of a term under the canvas point: on a mark's stretch of its line,
  * the whole line box. Null where the text is too small to read, or on no use.
  */
@@ -1451,7 +1521,7 @@ export function hitTerm(diagram: Diagram, viewport: Viewport, x: number, y: numb
 }
 
 /** A mark's stretch of its line, in CSS px of the canvas. */
-export function termBox(mark: TermMark, viewport: Viewport): Rect {
+export function termBox(mark: Pick<TermMark, 'x' | 'baseline' | 'width' | 'size'>, viewport: Viewport): Rect {
   return {
     x: mark.x * viewport.scale + viewport.offsetX,
     y: (mark.baseline - mark.size) * viewport.scale + viewport.offsetY,

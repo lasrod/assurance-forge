@@ -30,6 +30,7 @@ function node(id: string, kind: Diagram['nodes'][number]['kind'], away = false):
       { text: `Name of ${id}`, role: 'name', x: 0, baseline: 0, width: 1, size: 14, weight: 600 },
     ],
     terms: [],
+    links: [],
     decorators: [],
     away: away ? ({} as Diagram['nodes'][number]['away']) : null,
     opensModule: null,

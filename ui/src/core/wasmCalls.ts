@@ -73,6 +73,7 @@ type OnThePage =
   | 'openReviewDialog'
   | 'reviewBeside'
   | 'closeGuard'
+  | 'openAddress'
   | 'agents'
   | 'recent'
   | 'library'

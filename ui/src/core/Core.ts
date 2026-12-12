@@ -982,6 +982,14 @@ export interface Core {
    * in the browser, where the page asks through `beforeunload`.
    */
   readonly closeGuard: { listen(ask: () => void): Promise<() => void>; quit(): Promise<void> } | null;
+  /**
+   * Opens a web address in the system's browser (#1038, CS9): the desktop's
+   * shell, which opens only an http or https address, as the parser writes
+   * it, that the open case holds, and refuses anything else with a code
+   * (`address-refused`, `address-not-held`, `address-unopened`). Null in the
+   * browser, where a link opens a new tab itself (`noopener noreferrer`).
+   */
+  readonly openAddress: ((href: string) => Promise<void>) | null;
   /** A BCP 47 tag such as `en` or `ja`: the node text follows it. */
   setLanguage(language: string): Promise<void>;
   /**
