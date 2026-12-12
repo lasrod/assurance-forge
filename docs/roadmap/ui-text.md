@@ -471,6 +471,26 @@ change.
 | `AF-EDIT-064` | 28 | Away dialog |
 | `AF-VIEW-004` | 27 | Problems |
 
+### Clickable solutions (#1038)
+
+New texts of the [clickable solutions plan](clickable-solutions.md), written
+to these rules; `locationHint` loses "It is not opened.", which stopped
+being true.
+
+| # | Where | Key | English | When | What it tries to say | Treatment | New text |
+|---|---|---|---|---|---|---|---|
+| CS1 | `ElementProperties.tsx` | `locationHint` | A path or a URL, in full. | Under each evidence location | What to write | Shorten | "It is not opened." removed |
+| CS2 | `ElementProperties.tsx` | `locationAbout`, `locationOpens` | An http or https address in it opens in your browser. Paths and other addresses stay text. | Behind the (?) of the first location | What opens | (2) | |
+| CS3 | `ElementProperties.tsx` | `locationLinks`, `textLinks` | Web addresses in {location} / Web addresses in its name and description | The list of a location's links, and of those in the name and description, spoken only | Which links these are | Keep | |
+| CS4 | `AddressText.tsx`, `ElementProperties.tsx` | `opensInBrowser`, `opensInTab` | (opens in your browser) / (opens in a new tab) | Each link, spoken only (DATUM's `ExternalLink`) | Where it opens | Keep | |
+| CS5 | `openItems.ts` | `openEvidence`, `openLink` | Open evidence / Open link | The node menu, one item per address, the address as the item's note | An action | Keep | |
+| CS6 | `openItems.ts` | `openEvidenceNone` | Only an http or https address opens. | Open evidence unavailable: a solution with locations, none a web address | Why unavailable | (1) | The reason on click, as other unavailable items |
+| CS7 | `EvidencePanel.tsx` | `evidenceLinksHint` | F2 moves to the row's links, Escape goes back. | The evidence register, spoken (DATUM's `linksHint`) | How to reach a link by keyboard | Keep | |
+| CS8 | `App.tsx` | `addressOpeningBrowser`, `addressOpeningTab` | Opening {address} in your browser. / Opening {address} in a new tab. | Status, on opening | It opened, and where | (1) | |
+| CS9 | `App.tsx` | `addressUnopened` | {address} did not open: no program here opens web addresses. | Status, the desktop finding no opener (`address-unopened`) | Why nothing opened | (1) | |
+| CS10 | `App.tsx` | `addressNotHeld` | {address} was not opened: the open file holds no such web address. | Status, the desktop refusing an address the case does not hold (`address-not-held`) | Why nothing opened | (1) | |
+| CS11 | `App.tsx` | `addressRefused` | {address} was not opened: it is not a web address that opens. | Status, the desktop refusing what is not an http or https address as the parser writes it (`address-refused`) | Why nothing opened | (1) | |
+
 ## The redesigns
 
 Places where a control can say what the text says, so that no text is

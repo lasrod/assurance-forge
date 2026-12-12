@@ -5,9 +5,13 @@
 // sorts them (EV11). The selection is the canvas's: choosing a row shows its
 // node as choosing a problem does (M4), and a Solution selected on the
 // diagram is the row chosen here. Enter on a row puts the focus in its
-// location in Element Properties (EV10).
+// location in Element Properties (EV10). A web address in a location is a
+// link out (#1038, CS8): a click opens it and chooses its row, and F2 on a
+// row reaches its links.
 
-import { useMemo } from 'react';
+import { Fragment, useMemo } from 'react';
+import { AddressText } from './AddressText';
+import type { AddressOpener } from './openAddress';
 import type { EvidenceAway, EvidenceCited, EvidenceRegister, EvidenceRow, EvidenceTarget } from './core/Core';
 import { CircleMinus, Table, type TableColumn, type TableSort } from './design';
 import type { Language, MessageKey } from './i18n/messages';
@@ -142,6 +146,7 @@ export function EvidencePanel({
   sort,
   onSort,
   onEdit,
+  opener,
   freshness = 'current',
 }: {
   register: EvidenceRegister | null;
@@ -155,6 +160,8 @@ export function EvidencePanel({
   onSort: (sort: TableSort) => void;
   /** Enter on a row, or a double click: its location, ready to type. */
   onEdit: (id: string) => void;
+  /** Opens a web address in a location (#1038). */
+  opener: AddressOpener;
   /** Whether the register is of the revision on screen: while it is made again, a row is not edited from it (RS10). */
   freshness?: Freshness;
 }) {
@@ -180,15 +187,27 @@ export function EvidencePanel({
       {
         id: 'location',
         header: t('evidenceLocation'),
-        cell: (row) => locationText(row) || <span className="datum-meta">{t('evidenceNoLocation')}</span>,
+        // Each location on its own, its addresses links; one line, the whole on hover (CS8).
+        cell: (row) =>
+          row.locations.length === 0 ? (
+            <span className="datum-meta">{t('evidenceNoLocation')}</span>
+          ) : (
+            row.locations.map((location, index) => (
+              <Fragment key={location.resource}>
+                {index > 0 && '; '}
+                <AddressText text={location.text} opener={opener} />
+              </Fragment>
+            ))
+          ),
         share: 2,
         minWidth: '9rem',
         truncate: true,
         sortable: true,
+        links: true,
       },
       { id: 'argues', header: t('evidenceArgues'), cell: (row) => arguesText(row, t), share: 1.5, minWidth: '8rem', sortable: true },
     ],
-    [t],
+    [t, opener],
   );
   const keys = useMemo(() => sortKeys(t), [t]);
   const rows = useMemo(() => sortedRows(register?.rows ?? [], sort, keys, language), [register, sort, keys, language]);
@@ -213,6 +232,7 @@ export function EvidencePanel({
           if (actionable(freshness)) onEdit(id);
         }}
         actionHint={t('evidenceActionHint')}
+        linksHint={t('evidenceLinksHint')}
         emptyLabel={t('evidenceNone')}
         sortedLabel={(column, direction) => t('evidenceSorted', { column, direction: t(direction === 'ascending' ? 'sortAscending' : 'sortDescending') })}
       />

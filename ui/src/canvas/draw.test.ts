@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import type { Diagram, DiagramEdge, DiagramNode } from '../core/Core';
 import {
   boundsOf,
+  hitLink,
+  openLinks,
   copyToShow,
   cutEdge,
   drawnKey,
@@ -157,6 +159,7 @@ function node(id: string, x: number): DiagramNode {
       { text: `Statement of ${id}`, role: 'statement', x, baseline: 40, width: 100, size: 14, weight: 400 },
     ],
     terms: [],
+    links: [],
     decorators: [],
     away: null,
     opensModule: null,
@@ -1170,5 +1173,59 @@ describe('the split picture’s cut mark (X2)', () => {
   });
   it('fits a diagram of any size when asked, below the canvas’s least zoom', () => {
     expect(fit({ x: 0, y: 0, width: 1e5, height: 10 }, 1016, 600, 0).scale).toBeCloseTo(0.01);
+  });
+});
+
+describe('links', () => {
+  // "Statement of G1" holds no address; a mark stands for one at x 70, 50 wide, on its line.
+  const mark = { address: 'https://ex.org/a', occurrence: 0, x: 70, baseline: 40, width: 50, size: 14 };
+  const linked: Diagram = { ...diagram, nodes: [{ ...node('G1', 0), links: [mark, { ...mark, address: 'javascript:alert(1)', occurrence: 1, x: 130 }] }, node('G2', 5000)] };
+  const hrefOf = (address: string) => (address.startsWith('https://') ? address : null);
+  const open = openLinks(linked, hrefOf);
+  const screen = { width: 800, height: 600, dpr: 1 };
+  const underlines = <R extends { style: string }>(rects: R[]) => rects.filter((rect) => rect.style !== palette.ground);
+
+  it('are the marks whose address opens; a candidate the rule refuses is text', () => {
+    expect(open.get('G1')).toEqual([{ mark, href: 'https://ex.org/a' }]);
+    expect(open.has('G2')).toBe(false);
+  });
+
+  it('underline an address 1px in the text colour, and the hovered one 2px, its whole width', () => {
+    const plain = recorder();
+    draw(plain.context, linked, { scale: 2, offsetX: 0, offsetY: 0 }, palette, families, screen, { selected: null, hovered: null, links: { open, hovered: null } });
+    expect(underlines(plain.rects)).toEqual([{ style: '#000', x: 70, y: 41, width: 50, height: 0.5 }]);
+    const hovered = recorder();
+    draw(hovered.context, linked, { scale: 2, offsetX: 0, offsetY: 0 }, palette, families, screen, { selected: null, hovered: null, links: { open, hovered: { node: 'G1', occurrence: 0 } } });
+    expect(underlines(hovered.rects)).toEqual([{ style: '#000', x: 70, y: 41, width: 50, height: 1 }]);
+    // Far out, where text cannot be read, none.
+    const far = recorder();
+    draw(far.context, linked, { scale: 0.3, offsetX: 0, offsetY: 0 }, palette, families, screen, { selected: null, hovered: null, links: { open, hovered: null } });
+    expect(underlines(far.rects)).toEqual([]);
+  });
+
+  it('are found on their glyphs’ stretch of the line, never the node’s padding, nor where text is too small', () => {
+    const viewport = { scale: 1, offsetX: 0, offsetY: 0 };
+    expect(hitLink(linked, viewport, open, 90, 35)?.link.href).toBe('https://ex.org/a');
+    expect(hitLink(linked, viewport, open, 60, 35)).toBeNull();
+    expect(hitLink(linked, viewport, open, 90, 70)).toBeNull();
+    // The refused candidate is not a link.
+    expect(hitLink(linked, viewport, open, 140, 35)).toBeNull();
+    expect(hitLink(linked, { scale: 0.3, offsetX: 0, offsetY: 0 }, open, 27, 10.5)).toBeNull();
+  });
+
+  it('are each drawn copy’s own: pointing at one copy of a shared leaf marks that copy only', () => {
+    // A Solution under two goals is drawn twice with one SACM id (Shared leaves).
+    const copy = (under: string, x: number): DiagramNode => ({ ...node('Sn1', x), copyUnder: under, links: [{ ...mark, x: x + 70 }] });
+    const shared: Diagram = { ...diagram, nodes: [copy('G1', 0), copy('G2', 400)] };
+    const both = openLinks(shared, hrefOf);
+    expect([...both.keys()]).toEqual(['Sn1 G1', 'Sn1 G2']);
+    const viewport = { scale: 1, offsetX: 0, offsetY: 0 };
+    expect(hitLink(shared, viewport, both, 490, 35)?.node).toBe('Sn1 G2');
+    const hovered = recorder();
+    draw(hovered.context, shared, viewport, palette, families, screen, { selected: null, hovered: null, links: { open: both, hovered: { node: 'Sn1 G2', occurrence: 0 } } });
+    expect(underlines(hovered.rects).map((rect) => [rect.x, rect.height])).toEqual([
+      [70, 1],
+      [470, 2],
+    ]);
   });
 });

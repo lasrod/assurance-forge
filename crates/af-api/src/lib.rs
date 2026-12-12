@@ -865,6 +865,7 @@ impl Core {
             let view = shown.as_ref().unwrap_or(&open.view);
             let mut laid = engine.layout(view);
             mark_terms(engine, open.session.document(), view, language, &mut laid);
+            mark_links(engine, view, &mut laid);
             convert::diagram(&laid)
         });
         Some(DiagramAtRef {
@@ -4328,6 +4329,54 @@ impl Core {
         kept(&open.kept.evidence, || self.evidence_made())
     }
 
+    /// The web addresses the open case holds, as written (#1038, CS9): each
+    /// candidate (`af_weblink::candidates`) in its evidence locations and in
+    /// the names and statements of the nodes it draws, in the interface
+    /// language, of the package shown, and of every pattern's copy in it,
+    /// shown or not: every text Element Properties lists an address of
+    /// (`element_details` reads a node from these views). What the desktop shell opens, and
+    /// nothing else: the shell reads each with the parser before comparing.
+    /// Empty when nothing is open.
+    pub fn addresses(&self) -> Vec<String> {
+        let Some(open) = self.open.as_ref() else {
+            return Vec::new();
+        };
+        let document = open.session.document();
+        let shown = open
+            .package
+            .as_deref()
+            .and_then(|package| shown_view(document, &open.view, package, &self.language));
+        // Every pattern's copy in the case, shown or not: Element Properties
+        // reads a node of one from its own view (`element_details`).
+        let copies: Vec<view::View> = af_terms::scope::pattern_packages(document)
+            .iter()
+            .filter_map(|package| {
+                view::pattern_view(document, package.id().as_str(), &self.language)
+            })
+            .collect();
+        let mut texts: Vec<String> = Vec::new();
+        for view in std::iter::once(&open.view)
+            .chain(shown.as_ref())
+            .chain(&copies)
+        {
+            for node in view.nodes.iter().chain(&view.descriptions) {
+                texts.extend(node.name.iter().chain(&node.statement).cloned());
+            }
+        }
+        if let Some(register) = self.evidence() {
+            for row in register.rows {
+                texts.extend(row.locations.into_iter().map(|location| location.text));
+            }
+        }
+        let mut found = std::collections::BTreeSet::new();
+        for text in &texts {
+            for range in af_weblink::candidates(text) {
+                found.insert(text[range].to_owned());
+            }
+        }
+        found.into_iter().collect()
+    }
+
     /// The evidence register, made from the document shown (`evidence`).
     fn evidence_made(&self) -> Option<contract::EvidenceRegister> {
         let open = self.open.as_ref()?;
@@ -6978,6 +7027,37 @@ fn mark_terms(
             .collect();
         if !uses.is_empty() {
             node.terms = marker.term_marks(node, statement, &uses);
+        }
+    }
+}
+
+/// Marks the web addresses the drawn names and statements of `laid`'s
+/// nodes hold (#1038, CS4), on the lines `engine` set them on.
+fn mark_links(engine: &mut Engine, view: &View, laid: &mut af_layout::Diagram) {
+    let texts: std::collections::HashMap<&str, (Option<&str>, Option<&str>)> = view
+        .nodes
+        .iter()
+        .chain(&view.descriptions)
+        .filter(|node| {
+            [&node.name, &node.statement]
+                .into_iter()
+                .flatten()
+                .any(|text| text.contains("http://") || text.contains("https://"))
+        })
+        .map(|node| {
+            (
+                node.id.as_str(),
+                (node.name.as_deref(), node.statement.as_deref()),
+            )
+        })
+        .collect();
+    if texts.is_empty() {
+        return;
+    }
+    let mut marker = engine.term_marker();
+    for node in &mut laid.nodes {
+        if let Some((name, statement)) = texts.get(node.id.as_str()) {
+            node.links = marker.link_marks(node, *name, *statement);
         }
     }
 }

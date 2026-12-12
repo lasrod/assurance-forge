@@ -49,6 +49,12 @@ const ALLOWED: &[(&str, &str, &str)] = &[
         "request",
         "a review report's bytes the page read; nothing is written beside a file from it",
     ),
+    // A web address, never a path (#1038, CS9).
+    (
+        "open_address",
+        "address",
+        "a web address, handed to the system's browser only when the parser reads it as http or https, written as the parser writes it, and the open case holds it (`address::checked`); a path, a file or another scheme is refused",
+    ),
     // Tickets: the page's number for an open it may cancel (RS8).
     ("open_dialog", "ticket", "the open's number, to cancel it"),
     ("open_recent", "ticket", "the open's number, to cancel it"),

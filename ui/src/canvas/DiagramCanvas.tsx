@@ -3,6 +3,7 @@ import type {
   AcpMark, DiagramAt, DiagramEdge, DiagramNode, TextStyle } from '../core/Core';
 import type { ContextMenuSource } from '../design';
 import { measuredFamilies, watchCanvasStyle, type CanvasStyle } from '../design';
+import { hrefOf } from '../addresses';
 import { report } from '../testHook';
 import { badgeLabel, comesWith, edgePan, HOLD_MS, readableAt, type DragEnd } from './drag';
 import {
@@ -35,6 +36,10 @@ import {
   type RequestedMarks,
   type TermHit,
   type Viewport,
+  hitLink,
+  openLinks,
+  type LinkHit,
+  type OpenLink,
 } from './draw';
 
 /** A use of a term the pointer is on (L5), with its stretch of the line in client px. */
@@ -42,6 +47,14 @@ export interface TermPointed {
   node: string;
   term: string;
   occurrence: number;
+  box: { x: number; y: number; width: number; height: number };
+}
+
+/** A web address drawn in a node's text under the pointer (#1038): the drawn node (`drawnKey`), the address that opens, and where it is on the page. */
+export interface LinkPointed {
+  node: string;
+  occurrence: number;
+  href: string;
   box: { x: number; y: number; width: number; height: number };
 }
 
@@ -182,6 +195,8 @@ export function DiagramCanvas({
   onDragEnd,
   onTermHover,
   onTermClick,
+  onLinkHover,
+  onLinkOpen,
   problems = null,
   proposed = null,
   requested = null,
@@ -225,6 +240,14 @@ export function DiagramCanvas({
   onTermHover?: (pointed: TermPointed | null) => void;
   /** A click on a use of a term, which takes the click from the node's selection. */
   onTermClick?: (pointed: TermPointed) => void;
+  /** The pointer came onto a web address drawn in a node's text, or left it (#1038, CS6). */
+  onLinkHover?: (pointed: LinkPointed | null) => void;
+  /**
+   * A plain click with a mouse on a web address drawn in a node's text: it
+   * is opened, inside the click. Ctrl or ⌘ click selects, and a tap or a
+   * pen selects too, since nothing showed the address first (CS6).
+   */
+  onLinkOpen?: (href: string) => void;
   /** The nodes with an error or a warning, each with its worst: marked (PL4). */
   problems?: ReadonlyMap<string, ProblemMarkSeverity> | null;
   /** What the proposal open adds and changes: marked (PP4). */
@@ -243,6 +266,9 @@ export function DiagramCanvas({
   const colours = useMemo(() => (canvas.current && style ? palette(canvas.current, style) : null), [style]);
   const [hovered, setHovered] = useState<string | null>(null);
   const [termHover, setTermHover] = useState<TermHit | null>(null);
+  const [linkHover, setLinkHover] = useState<LinkHit | null>(null);
+  // The addresses drawn that open, read once a diagram (#1038).
+  const openAddresses = useMemo(() => (diagram ? openLinks(diagram.diagram, hrefOf) : new Map<string, readonly OpenLink[]>()), [diagram]);
   const [panning, setPanning] = useState(false);
   // The node being dragged, and where the pointer is (CSS px of the canvas).
   const [drag, setDrag] = useState<{ id: string; pointer: { x: number; y: number } } | null>(null);
@@ -292,6 +318,7 @@ export function DiagramCanvas({
       move,
       badge,
       terms: { hovered: termHover ? { node: termHover.node, occurrence: termHover.mark.occurrence } : null },
+      links: { open: openAddresses, hovered: linkHover ? { node: linkHover.node, occurrence: linkHover.link.mark.occurrence } : null },
       problems,
       proposed,
       requested,
@@ -308,7 +335,7 @@ export function DiagramCanvas({
       // As drawn: none while a proposal's marks are.
       requested: requested && !proposed ? { nodes: [...requested.nodes], checked: [...requested.checked], being: [...(requested.being ?? [])] } : null,
     });
-  }, [diagram, size, style, colours, viewport, selected, shownHover, move, drag, dragLabel, termHover, problems, proposed, requested]);
+  }, [diagram, size, style, colours, viewport, selected, shownHover, move, drag, dragLabel, termHover, linkHover, openAddresses, problems, proposed, requested]);
 
   // The problem mark under the pointer, told once each time it changes; the
   // view or the diagram changing takes the pointer off it, as for a term.
@@ -365,6 +392,37 @@ export function DiagramCanvas({
     if (!had) return;
     setTermHover(null);
     onTermHover?.(null);
+  }, [viewport, diagram]); // eslint-disable-line react-hooks/exhaustive-deps
+  // The web address under the pointer, told as a term's use is.
+  const linkHovered = useRef<LinkHit | null | undefined>(null);
+  const pointLink = (hit: LinkHit | null) => {
+    const before = linkHovered.current;
+    const same = before && hit && before.node === hit.node && before.link.mark.occurrence === hit.link.mark.occurrence;
+    if (before !== undefined && (same || (!before && !hit))) return;
+    linkHovered.current = hit;
+    setLinkHover(hit);
+    if (!onLinkHover) return;
+    if (!hit || !viewport) return onLinkHover(null);
+    const rect = canvas.current?.getBoundingClientRect();
+    // The box of every line the address is drawn on, so the tooltip covers none of it.
+    const lines = (openAddresses.get(hit.node) ?? []).filter(({ mark }) => mark.occurrence === hit.link.mark.occurrence);
+    const boxes = (lines.length > 0 ? lines : [hit.link]).map(({ mark }) => termBox(mark, viewport));
+    const left = Math.min(...boxes.map((each) => each.x));
+    const top = Math.min(...boxes.map((each) => each.y));
+    const box = {
+      x: left,
+      y: top,
+      width: Math.max(...boxes.map((each) => each.x + each.width)) - left,
+      height: Math.max(...boxes.map((each) => each.y + each.height)) - top,
+    };
+    onLinkHover({ node: hit.node, occurrence: hit.link.mark.occurrence, href: hit.link.href, box: { ...box, x: box.x + (rect?.left ?? 0), y: box.y + (rect?.top ?? 0) } });
+  };
+  useEffect(() => {
+    const had = linkHovered.current;
+    linkHovered.current = undefined;
+    if (!had) return;
+    setLinkHover(null);
+    onLinkHover?.(null);
   }, [viewport, diagram]); // eslint-disable-line react-hooks/exhaustive-deps
   const pointedOf = (hit: TermHit): TermPointed => {
     const rect = canvas.current?.getBoundingClientRect();
@@ -510,7 +568,10 @@ export function DiagramCanvas({
         const mark = move ? null : hitProblemMark(diagram.diagram, viewport, point.x, point.y, problems);
         pointProblem(mark);
         setHovered(mark ? mark.id : move?.lines ? (node?.id ?? (line ? edgeKey(line) : null)) : hitId(diagram.diagram, viewport, point.x, point.y));
-        pointTerm(onTermHover && !move && !mark ? hitTerm(diagram.diagram, viewport, point.x, point.y) : null);
+        // An address is a link, and a term inside it is not marked (CS6).
+        const link = onLinkOpen && !move && !mark ? hitLink(diagram.diagram, viewport, openAddresses, point.x, point.y) : null;
+        pointLink(link);
+        pointTerm(onTermHover && !move && !mark && !link ? hitTerm(diagram.diagram, viewport, point.x, point.y) : null);
       }
       return;
     }
@@ -631,6 +692,15 @@ export function DiagramCanvas({
     const elsewhere = hitPackage(diagram.diagram, viewport, point.x, point.y);
     if (elsewhere && onOpenPackage) {
       onOpenPackage(elsewhere);
+      return;
+    }
+    // A web address drawn in the text opens (#1038, CS6): a plain click with
+    // a mouse, never a tap or a pen, which select; with Ctrl or ⌘ the click
+    // is the node's.
+    const address =
+      onLinkOpen && !event.ctrlKey && !event.metaKey && event.pointerType === 'mouse' ? hitLink(diagram.diagram, viewport, openAddresses, point.x, point.y) : null;
+    if (address && onLinkOpen) {
+      onLinkOpen(address.link.href);
       return;
     }
     // A use of a term opens it (L5); with Ctrl or ⌘ the click is the node's.
@@ -819,6 +889,7 @@ export function DiagramCanvas({
           setHovered(null);
           pointTerm(null);
           pointProblem(null);
+          pointLink(null);
         }}
         onAuxClick={(event) => event.preventDefault()}
         onContextMenu={onContext}

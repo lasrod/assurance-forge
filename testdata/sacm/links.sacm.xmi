@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case_links">
+  <name content="LinksCase" />
+  <argumentPackage xmi:id="pkg_links">
+    <name content="LinksArgument" />
+    <!-- A Goal whose statement holds an address (#1038, CS4: any node type). -->
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G1">
+      <name content="SafeOperation" />
+      <description xmi:id="d_G1"><content><value lang="en" content="The shuttle operates safely, as the plan at https://example.org/safety/plan argues." /></content></description>
+    </argumentElement>
+    <!-- A Context whose statement holds an address in prose. -->
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="C1">
+      <name content="Standard" />
+      <description xmi:id="d_C1"><content><value lang="en" content="ISO 26262 (https://www.iso.org/standard/68383.html)." /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="AC1" source="C1" target="G1"><name content="AC1" /></argumentElement>
+    <!-- Evidence with one location, a web address. -->
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn1" referencedArtifactElement="RES_web">
+      <name content="HilResults" />
+      <description xmi:id="d_Sn1"><content><value lang="en" content="HIL test results, run 0412" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="AE1" source="Sn1" target="G1"><name content="AE1" /></argumentElement>
+    <!-- Evidence with three locations: prose with two addresses, a host
+         that is not ASCII, and a Windows path. -->
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn2">
+      <name content="BrakeAnalysis" />
+      <referencedArtifactElement xmi:idref="RES_prose" />
+      <referencedArtifactElement xmi:idref="RES_idn" />
+      <referencedArtifactElement xmi:idref="RES_path" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="AE2" source="Sn2" target="G1"><name content="AE2" /></argumentElement>
+    <!-- Evidence whose one location is a path: nothing opens. -->
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn3" referencedArtifactElement="RES_relative">
+      <name content="FmeaSheet" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="AE3" source="Sn3" target="G1"><name content="AE3" /></argumentElement>
+    <!-- Evidence whose location runs something: text, never a link. -->
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn4" referencedArtifactElement="RES_script">
+      <name content="Scripted" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="AE4" source="Sn4" target="G1"><name content="AE4" /></argumentElement>
+    <!-- Evidence with no location, whose statement is a long address that
+         wraps over several lines. -->
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn5">
+      <name content="FieldData" />
+      <description xmi:id="d_Sn5"><content><value lang="en" content="https://wiki.example.org/display/SAF/field-data-of-the-shuttle-fleet-collected-over-the-whole-of-2026" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="AE5" source="Sn5" target="G1"><name content="AE5" /></argumentElement>
+  </argumentPackage>
+  <artifactPackage xmi:id="arp_links">
+    <name content="Artifacts" />
+    <artifactElement xmi:type="sacm:Resource" xmi:id="RES_web"><name content="HIL page" /><location xmi:id="l_web"><value lang="en" content="https://wiki.example.org/display/SAF/HIL-run-0412" /></location></artifactElement>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="RES_prose"><name content="Report" /><location xmi:id="l_prose"><value lang="en" content="Report 0412 §3, see https://ex.org/r/0412 and https://ex.org/r/0412/annex-b." /></location></artifactElement>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="RES_idn"><name content="Japanese report" /><location xmi:id="l_idn"><value lang="en" content="https://例え.jp/報告" /></location></artifactElement>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="RES_path"><name content="Run file" /><location xmi:id="l_path"><value lang="en" content="C:\Reports\hil\run-0412.pdf" /></location></artifactElement>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="RES_relative"><name content="FMEA" /><location xmi:id="l_relative"><value lang="en" content="reports/fmea/brake.xlsx" /></location></artifactElement>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="RES_script"><name content="Script" /><location xmi:id="l_script"><value lang="en" content="javascript:alert(1)" /></location></artifactElement>
+  </artifactPackage>
+</sacm:AssuranceCasePackage>

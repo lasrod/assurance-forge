@@ -1,0 +1,73 @@
+//! Opening a web address in the system's browser (#1038, CS9 of
+//! `docs/roadmap/clickable-solutions.md`; TM2 and the threat model's row
+//! "The page asks the shell to open an address").
+//!
+//! The page asks with the address its rule found and DATUM's `externalHref`
+//! read. The shell trusts none of it: it opens an address only when the
+//! WHATWG parser reads it as an `http` or `https` address written exactly
+//! as the parser writes it (so the address the page showed is the one that
+//! opens), and when the open case holds it, in a location or in a drawn
+//! name or statement. A script in the page cannot use the shell to open an
+//! address of its choosing, and nothing but a web address reaches the
+//! system's opener: no path, no file, no other scheme (`search-ms:`,
+//! `ms-msdt:`, `file:`), which on Windows could run something.
+
+use af_api::Core;
+
+/// The address is not an `http` or `https` address as the parser writes it.
+pub const REFUSED: &str = "address-refused";
+/// The open case holds no such address, or nothing is open.
+pub const NOT_HELD: &str = "address-not-held";
+/// The system has no program that opens it, or did not start one.
+pub const UNOPENED: &str = "address-unopened";
+
+/// The variable a test names a file in, to which each address is written
+/// in place of opening it: read only in a build for the tests (TM3).
+pub const OPENED_VARIABLE: &str = "ASSURANCE_FORGE_OPENED_ADDRESSES";
+
+/// `address` if the shell may open it: an `http` or `https` address, as
+/// the parser writes it, that the case open in `core` holds. Otherwise the
+/// code of the refusal.
+pub fn checked(core: &Core, address: &str) -> Result<String, &'static str> {
+    let href = af_weblink::href(address).ok_or(REFUSED)?;
+    if href != address {
+        return Err(REFUSED);
+    }
+    let held = core.addresses();
+    if !af_weblink::addresses(held.iter().map(String::as_str)).contains(&href) {
+        return Err(NOT_HELD);
+    }
+    Ok(href)
+}
+
+/// Hands `href`, checked, to the system's opener, on a thread of its own,
+/// as `open_agent_file` does: the browser may take a while to come up, and
+/// an answer not given in three seconds is taken as opened. A build for
+/// the tests with [`OPENED_VARIABLE`] set writes it to that file instead.
+pub fn open(href: String) -> Result<(), &'static str> {
+    if let Some(file) = af_link::test_variable(OPENED_VARIABLE) {
+        use std::io::Write as _;
+        return std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(file)
+            .and_then(|mut file| writeln!(file, "{href}"))
+            .map_err(|_| UNOPENED);
+    }
+    let (answer, answered) = std::sync::mpsc::channel();
+    std::thread::Builder::new()
+        .name("open-address".to_owned())
+        .spawn(move || {
+            let opened = if cfg!(target_os = "macos") {
+                open::that(&href)
+            } else {
+                open::that_detached(&href)
+            };
+            let _ = answer.send(opened.is_ok());
+        })
+        .map_err(|_| UNOPENED)?;
+    match answered.recv_timeout(std::time::Duration::from_secs(3)) {
+        Ok(true) | Err(std::sync::mpsc::RecvTimeoutError::Timeout) => Ok(()),
+        Ok(false) | Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => Err(UNOPENED),
+    }
+}

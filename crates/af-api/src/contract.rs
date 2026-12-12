@@ -1194,6 +1194,24 @@ pub struct TermMark {
     pub size: f32,
 }
 
+/// A stretch of a node's drawn name or statement that is a web address, on
+/// one line (#1038, CS4): its underline, and where the pointer finds it. An
+/// address that wraps is a mark on each line, with the same `occurrence`.
+/// The page links it only if its parser reads `address` as one (CS3).
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct LinkMark {
+    /// The whole address, as the text writes it.
+    pub address: String,
+    /// Which address of the node, from 0: the name's, then the statement's.
+    pub occurrence: u32,
+    pub x: f32,
+    pub baseline: f32,
+    pub width: f32,
+    pub size: f32,
+}
+
 /// GSN's defeated decorator (Tables 1:6-1 and 1:6-2): two strokes, each
 /// drawn from its first point to its second, in the line's colour.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
@@ -1265,6 +1283,9 @@ pub struct DiagramNode {
     pub text: Vec<TextLine>,
     /// Where its statement uses terms, in text order.
     pub terms: Vec<TermMark>,
+    /// The web addresses its drawn name and statement hold, in text order
+    /// (#1038).
+    pub links: Vec<LinkMark>,
     pub decorators: Vec<Decorator>,
     /// An away element's module compartment, or null (R19, MX14).
     pub away: Option<AwayMark>,
@@ -4516,6 +4537,7 @@ pub fn typescript() -> String {
         BallGone::decl(&cfg),
         TextLine::decl(&cfg),
         TermMark::decl(&cfg),
+        LinkMark::decl(&cfg),
         Cross::decl(&cfg),
         Decorator::decl(&cfg),
         AwayMark::decl(&cfg),

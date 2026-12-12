@@ -19,6 +19,15 @@ each heading, have more for most of them.
 
 ## [Unreleased]
 
+### Added
+
+- **Web addresses in a case open.** An http or https address in an
+  evidence location, or in a node's drawn name or statement, opens in the
+  browser: from Element Properties, the node menu's Open evidence, the
+  evidence register, or a click on the canvas, where Ctrl or Cmd with the
+  click still selects. The desktop opens only an address the open case
+  holds; paths and other schemes stay text (#1038).
+
 ### Fixed
 
 - **The welcome page's recent files open by Enter, Space or a click.** The

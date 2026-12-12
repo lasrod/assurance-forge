@@ -10,6 +10,8 @@ publish = false
 
 [dependencies]
 af-gsn = { path = "../af-gsn" }
+# Where a drawn text holds a web address (#1038).
+af-weblink = { path = "../af-weblink" }
 # Shapes text as HarfBuzz does, so widths match the browser's (canvas spike):
 # HarfBuzz's own Rust port, reading the faces with read-fonts.
 harfrust = "0.16.2"

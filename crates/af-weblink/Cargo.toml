@@ -1,0 +1,27 @@
+[package]
+name = "af-weblink"
+description = "Web addresses in a case's text: where a text holds an http or https address, and, for the desktop shell, the address that opens (#1038)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[features]
+# The address that opens (`href`), read by a WHATWG URL parser: the desktop
+# shell's check before it hands an address to the system (#1038). The core
+# finds addresses without it, so the WebAssembly build carries no parser:
+# the page checks with the browser's own.
+check = ["dep:url"]
+
+[dependencies]
+# The WHATWG URL parser, already in the desktop's tree through Tauri. Pinned.
+url = { version = "=2.5.9", optional = true }
+
+[dev-dependencies]
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+
+[lints]
+workspace = true

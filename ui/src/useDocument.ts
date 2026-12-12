@@ -283,6 +283,10 @@ type Said =
   | { kind: 'setupCopied'; client: string; copied: boolean }
   /** The bundle or the plugin's folder the desktop package carries, opened by the shell or not (DI11). */
   | { kind: 'agentFileOpened'; which: 'bundle' | 'plugin'; opened: boolean }
+  /** A web address being opened (#1038, CS10): in the system's browser (the desktop) or a new tab. */
+  | { kind: 'addressOpening'; address: string; inBrowser: boolean }
+  /** A web address the desktop did not open: its code, `address-unopened` or a refusal. */
+  | { kind: 'addressFailed'; address: string; code: string }
   /** The review request's words copied for the user's agent, or not (R9 of the UI text plan). */
   | { kind: 'requestCopied'; copied: boolean }
   /** Agents (MCP) turned on from the review request (R10). */

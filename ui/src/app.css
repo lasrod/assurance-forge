@@ -168,6 +168,24 @@
     margin: 0;
   }
 
+  /* Under a location, each web address it holds, a link out, one a line (#1038, CS7). */
+  .af-location-links {
+    /* At the field's text, nearer the field above than the row below. */
+    grid-column: 2 / -1;
+    display: flex;
+    flex-direction: column;
+    gap: var(--datum-space-4);
+    margin: 0 0 var(--datum-space-4);
+    padding: 0;
+    list-style: none;
+    min-inline-size: 0;
+  }
+
+  /* Under a description, whose field spans the grid. */
+  .af-location-links[data-under="prose"] {
+    grid-column: 1 / -1;
+  }
+
   /* The repair of the problem chosen, above the list. */
   .af-problem-repair {
     display: flex;

@@ -14,6 +14,7 @@ export {
   Checkbox,
   ContextMenu,
   DatumRoot,
+  ExternalLink,
   Field,
   FieldLabel,
   ListBox,
@@ -44,6 +45,7 @@ export {
   Tooltip,
   Tree,
   Workspace,
+  externalHref,
   useContextMenu,
 } from '@assurance-forge/datum-react';
 export type {

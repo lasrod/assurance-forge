@@ -287,6 +287,18 @@ pub(crate) fn diagram(diagram: &layout::Diagram) -> Diagram {
                         size: mark.size,
                     })
                     .collect(),
+                links: node
+                    .links
+                    .iter()
+                    .map(|mark| crate::contract::LinkMark {
+                        address: mark.address.clone(),
+                        occurrence: mark.occurrence,
+                        x: mark.x,
+                        baseline: mark.baseline,
+                        width: mark.width,
+                        size: mark.size,
+                    })
+                    .collect(),
                 decorators: node.decorators.iter().filter_map(decorator).collect(),
                 away: node.away.as_ref().map(|away| crate::contract::AwayMark {
                     divider: away.divider,

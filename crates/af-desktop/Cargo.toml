@@ -38,6 +38,8 @@ af-layout = { path = "../af-layout" }
 af-link = { path = "../af-link" }
 af-review = { path = "../af-review" }
 af-sccg = { path = "../af-sccg" }
+# Reads an address with the WHATWG parser before the system opens it (#1038).
+af-weblink = { path = "../af-weblink", features = ["check"] }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
 tauri = { version = "=2.12.7", features = [] }

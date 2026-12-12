@@ -84,6 +84,7 @@ nav:
     - "Diagram export: SVG, and an interactive diagram for the web (plan)": roadmap/diagram-export.md
     - "Security for 1.0 (plan)": roadmap/security-1-0.md
     - "The challenge round: finding the gaps in a case (plan)": roadmap/challenge-round.md
+    - "Clickable solutions: opening a web address from the case (plan)": roadmap/clickable-solutions.md
     - "GSN v3 coverage": roadmap/gsn-coverage.md
     - Canvas spike findings: spikes/canvas.md
     - Desktop shell spike findings: spikes/desktop-shell.md
