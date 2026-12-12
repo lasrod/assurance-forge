@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { undoable } from './statusUndo';
+import { besideEdit, undoable } from './statusUndo';
 
 describe('the status line’s Undo (UT3)', () => {
   const marked = { kind: 'undevelopedSet', undeveloped: true, identifier: 'G3', made: 4 } as const;
@@ -21,5 +21,27 @@ describe('the status line’s Undo (UT3)', () => {
     expect(undoable({ kind: 'saved', name: 'brake.sacm', downloaded: false }, { revision: 4, canUndo: true })).toBeNull();
     expect(undoable({ kind: 'editRefused', code: 'AF-EDIT-009', about: null }, { revision: 4, canUndo: true })).toBeNull();
     expect(undoable({ ...marked, made: undefined }, { revision: 4, canUndo: true })).toBeNull();
+  });
+});
+
+describe('news beside the last edit (#1075)', () => {
+  const edit = { kind: 'textChanged', field: 'statement', made: 4 } as const;
+  const filed = { kind: 'agentFiled', client: 'Claude Code', what: 'finding', id: 'F1', node: 'G3' } as const;
+  const saved = { kind: 'agentSaved', client: 'Claude Code', case: 'brake.sacm', review: null } as const;
+
+  it('keeps the edit, and so its Undo, beside an agent’s news', () => {
+    const said = besideEdit(edit, filed);
+    expect(said).toEqual({ ...filed, made: 4, edit });
+    expect(undoable(said, { revision: 4, canUndo: true })).toBe(4);
+  });
+
+  it('keeps the same edit through news after news', () => {
+    const said = besideEdit(besideEdit(edit, filed), saved);
+    expect(said).toEqual({ ...saved, made: 4, edit });
+  });
+
+  it('is the news alone after a message of no edit', () => {
+    expect(besideEdit({ kind: 'saved', name: 'brake.sacm', downloaded: false }, filed)).toBe(filed);
+    expect(besideEdit({ kind: 'undone' }, saved)).toBe(saved);
   });
 });
