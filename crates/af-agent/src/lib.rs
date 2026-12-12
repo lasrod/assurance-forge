@@ -14,6 +14,7 @@
 //! tool's description, a prompt or an instruction (MF10).
 
 pub mod access;
+pub mod conforms;
 pub mod grants;
 pub mod link;
 pub mod meanings;
@@ -1092,13 +1093,22 @@ pub struct Opened {
     pub languages: Vec<String>,
 }
 
-/// `save_review`: the report written.
+/// `save_review`: the report written, and the save state after, in this
+/// shape in every mode.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Saved {
     pub of: Of,
-    /// The report written beside the case, by its file name: the case's
-    /// name without its SACM extension, then `.review.json`.
-    pub report: String,
+    /// The report written, by its file name. On a file it is always given,
+    /// beside the case: the case's name without its SACM extension, then
+    /// `.review.json`. In the application it is the review's report, and
+    /// absent when nothing was written, the review having no changes not
+    /// saved.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub report: Option<String>,
+    /// The save state after the save, as `status` gives it (MF24): in the
+    /// application the case may still be unsaved, as `save_review` writes
+    /// the review alone.
+    pub save_state: SaveState,
 }
 
 /// `save` (SG6 of the agent save plan): what it wrote, each by its file
@@ -2668,7 +2678,7 @@ pub const TOOLS: &[Tool] = &[
         false,
         Nothing,
         Saved,
-        "Writes the review as a report beside the case, which Assurance Forge opens. The case file is never written. In the application it is save of the review alone, under save's grant."
+        "Writes the review as a report beside the case, which Assurance Forge opens, and answers the report written with save_state. The case file is never written. In the application it is save of the review alone, under save's grant: the review is written only when save_state says it is unsaved, and report is absent when it was not."
     ),
     tool!(
         "save",

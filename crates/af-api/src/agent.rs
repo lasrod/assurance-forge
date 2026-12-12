@@ -776,20 +776,6 @@ fn argument_value(value: &contract::ArgumentValue) -> String {
 }
 
 impl Core {
-    /// The `state` of the open case for `answerer` (MF13): it changes when
-    /// the case changes or another is opened, not with the review. It is
-    /// the case's own state, the revision of the command that made its
-    /// document (`Session::state`), read with the case in view (DL11):
-    /// opening, editing or closing a proposal does not move it, so an
-    /// agent's packets and state stay good while the user looks (AU5).
-    fn agent_state(&self, answerer: &str) -> String {
-        let revision = self
-            .open
-            .as_ref()
-            .map_or(self.revision, |open| open.session.state());
-        format!("{answerer}.{revision}")
-    }
-
     /// Looks at the review for agents (AU7): each proposal and resolved
     /// finding that differs from when it was last looked at is recorded as
     /// changed at the next place. The first look records them as they are.
@@ -1658,21 +1644,34 @@ impl Core {
     /// # Errors
     ///
     /// `AF-MCP-001` when nothing is open.
+    /// Within [`Self::answer`], which has put the case in view.
     fn of(&self, context: &Context<'_>) -> Result<Of, Refusal> {
-        if self.open.is_none() {
-            return Err(refused(codes::NO_CASE, Vec::new()));
-        }
-        Ok(Of {
-            case: context.case.to_owned(),
-            state: self.agent_state(context.answerer),
-            mode: context.mode.to_owned(),
-            waiting: false,
-            read_only: self
-                .open
-                .as_ref()
-                .is_some_and(|open| open.read_only)
-                .then(|| crate::gsn_metamodel::READ_ONLY.to_owned()),
-        })
+        let open = self
+            .open
+            .as_ref()
+            .ok_or_else(|| refused(codes::NO_CASE, Vec::new()))?;
+        Ok(case_of(context, open, &open.session))
+    }
+
+    /// Which case an answer the shell makes is of, outside
+    /// [`Self::answer`]: the desktop's to `save_review` (#1129). The same
+    /// [`case_of`] of the case's session, which while the user has a
+    /// proposal open is put by in its `Proposed` (DL11), where
+    /// `case_in_view` takes it from for an answer.
+    ///
+    /// # Errors
+    ///
+    /// `AF-MCP-001` when nothing is open.
+    pub(crate) fn agent_of(&self, context: &Context<'_>) -> Result<Of, Refusal> {
+        let open = self
+            .open
+            .as_ref()
+            .ok_or_else(|| refused(codes::NO_CASE, Vec::new()))?;
+        let case = open
+            .proposed
+            .as_ref()
+            .map_or(&open.session, |proposed| &proposed.case);
+        Ok(case_of(context, open, case))
     }
 
     /// Refused when the user stopped the review this call is part of (RP6,
@@ -3698,5 +3697,24 @@ fn outcome_words(
             )
         }
         _ => (None, None),
+    }
+}
+
+/// Which case an answer is of (MF13), `case` the case's session. Its
+/// `state` for the answerer changes when the case changes or another is
+/// opened, not with the review: the case's own state, the revision of the
+/// command that made its document (`Session::state`), read from the case,
+/// never from a proposal open (DL11), so opening, editing or closing a
+/// proposal does not move it and an agent's packets and state stay good
+/// while the user looks (AU5).
+fn case_of(context: &Context<'_>, open: &crate::Open, case: &af_session::Session) -> Of {
+    Of {
+        case: context.case.to_owned(),
+        state: format!("{}.{}", context.answerer, case.state()),
+        mode: context.mode.to_owned(),
+        waiting: false,
+        read_only: open
+            .read_only
+            .then(|| crate::gsn_metamodel::READ_ONLY.to_owned()),
     }
 }

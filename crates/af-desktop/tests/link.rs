@@ -11,16 +11,29 @@ use af_desktop::{Args, Desktop};
 use af_link::{Call, Found, Reply, Server, find};
 use serde_json::{Value, json};
 
+/// `tool` called over the link: an answer is checked to be what the tool's
+/// output schema says, which af-mcp lists and passes the answer on under
+/// (#1129). But `cited_file`'s: the desktop gives af-mcp the location, and
+/// af-mcp reads the file and answers the agent (#1025).
 fn call(link: &mut af_link::Link, session: &str, tool: &str, arguments: Value) -> Reply {
-    link.call(&Call {
-        tool: tool.to_owned(),
-        arguments: Some(arguments),
-        client: Some("scripted".to_owned()),
-        title: Some("Scripted client".to_owned()),
-        session: Some(session.to_owned()),
-        at: 1_764_000_000_000.0,
-    })
-    .unwrap_or_else(|error| panic!("{tool}: {error}"))
+    let reply = link
+        .call(&Call {
+            tool: tool.to_owned(),
+            arguments: Some(arguments),
+            client: Some("scripted".to_owned()),
+            title: Some("Scripted client".to_owned()),
+            session: Some(session.to_owned()),
+            at: 1_764_000_000_000.0,
+        })
+        .unwrap_or_else(|error| panic!("{tool}: {error}"));
+    if let Reply::Answer { answer } = &reply
+        && tool != "cited_file"
+        && af_agent::tool(tool).is_some()
+        && let Err(wrong) = af_agent::conforms::answer(tool, answer)
+    {
+        panic!("{tool} answered {answer}, not its output schema: {wrong:?}");
+    }
+    reply
 }
 
 fn answer(reply: Reply) -> Value {
@@ -1733,6 +1746,46 @@ fn an_agent_saves_what_the_user_accepted_once_they_allow_it() {
             ("AF-SEC-013", "", "AF-MCP-005"),
             ("AF-SEC-013", "", "AF-MCP-005"),
         ]
+    );
+    drop(open);
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+/// SG8: over the link `save_review` is `save` of the review alone, and it
+/// answers as its output schema says, as af-mcp's does on a file (#1129):
+/// the case it is of, the report written, and the save state after.
+#[test]
+fn save_review_over_the_link_writes_the_review_alone_and_answers_its_schema() {
+    let (folder, case) = copy_of_sample("agent-save-review");
+    let open = open_file("agent-save-review", case.clone());
+    let mut link = open.link();
+    let (code, asked) = refused(call(&mut link, "s1", "save_review", json!({})));
+    assert_eq!(code, "AF-MCP-004");
+    open.answer(&asked[0], Answer::WhileOpen);
+    let (code, asked) = refused(call(&mut link, "s1", "save_review", json!({})));
+    assert_eq!(code, "AF-MCP-032");
+    open.answer(&asked[0], Answer::Once);
+    // Nothing unsaved: nothing written, and no report named.
+    let nothing = answer(call(&mut link, "s1", "save_review", json!({})));
+    assert!(nothing.get("report").is_none(), "{nothing}");
+    assert_eq!(nothing["of"]["mode"], "application", "{nothing}");
+    assert_eq!(nothing["save_state"]["review_unsaved"], false, "{nothing}");
+    assert!(!folder.join("prechecks.review.json").exists());
+
+    // The user edits and asks for a review: the review is written, the case
+    // is not.
+    edit_and_ask_review(&open, "Detected within 50 ms.");
+    let saved = answer(call(&mut link, "s1", "save_review", json!({})));
+    assert_eq!(saved["report"], "prechecks.review.json", "{saved}");
+    assert_eq!(saved["of"]["case"], "prechecks.sacm.xmi", "{saved}");
+    assert_eq!(saved["save_state"]["case_unsaved"], true, "{saved}");
+    assert_eq!(saved["save_state"]["review_unsaved"], false, "{saved}");
+    assert!(folder.join("prechecks.review.json").is_file());
+    assert!(
+        !std::fs::read_to_string(&case)
+            .unwrap_or_default()
+            .contains("Detected within 50 ms."),
+        "the case is not written"
     );
     drop(open);
     let _ = std::fs::remove_dir_all(&folder);
