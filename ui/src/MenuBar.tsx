@@ -84,7 +84,19 @@ interface MenuBarProps {
   onSharedOnceChange: (on: boolean) => void;
 }
 
-export function MenuBar({
+/**
+ * The window's banner: a landmark, so a screen reader that moves by
+ * landmark reaches the menus as it does the page and the status bar (#1068).
+ */
+export function MenuBar(props: MenuBarProps) {
+  return (
+    <header>
+      <Menus {...props} />
+    </header>
+  );
+}
+
+function Menus({
   t,
   canOpen,
   starting,

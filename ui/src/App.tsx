@@ -4013,12 +4013,24 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   // after the recovery copy's question, once the case's focus has settled;
   // with focus on the page as it opens, focus goes to the diagram first, so
   // its answer returns there (#1060), as the report beside the case does.
+  // Answered just before, the recovery copy's question is still going: this
+  // one waits until it has gone, frame by frame, or it would open with focus
+  // on the page, behind that question, and return it there (#1071).
   const reportAsks = questionsMayOpen && doc.reportWaiting && doc.recovery === null;
   const [reportAskedFor, setReportAskedFor] = useState<number | null>(null);
   useLayoutEffect(() => {
     if (!reportAsks || reportAskedFor === opened) return;
-    if (document.activeElement === null || document.activeElement === document.body) focusCanvas();
-    setReportAskedFor(opened);
+    let frame = 0;
+    const ask = () => {
+      if (document.querySelector('.af-recovery-question') !== null) {
+        frame = requestAnimationFrame(ask);
+        return;
+      }
+      if (document.activeElement === null || document.activeElement === document.body) focusCanvas();
+      setReportAskedFor(opened);
+    };
+    ask();
+    return () => cancelAnimationFrame(frame);
   }, [reportAsks, reportAskedFor, opened]);
   // An open on its way (RS9): in the middle of the canvas while nothing is
   // shown, else in the status bar; its Cancel wherever it is (RS8).
@@ -4134,7 +4146,10 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
           event.target.value = '';
         }}
       />
-      <div className="af-workspace" onDragOver={(event) => event.preventDefault()} onDrop={onDrop}>
+      {/* The window's main landmark, between the menu bar's banner and the
+          status bar: the welcome page or the case, its docks and their
+          handles, so nothing is outside a landmark (#1068). */}
+      <main className="af-workspace" aria-labelledby={welcome ? 'af-welcome-title' : undefined} onDragOver={(event) => event.preventDefault()} onDrop={onDrop}>
         {openingInCentre && doc.opening && (
           <div className="af-opening-centre">
             <OpeningProgress opening={doc.opening} inline={false} cancel={openingShown.cancel} t={t} onCancel={doc.cancelOpen} />
@@ -5236,7 +5251,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
             onFile={fileFinding}
           />
         )}
-      </div>
+      </main>
       <StatusBar>
         {openingShown.progress && doc.opening && (
           <OpeningProgress opening={doc.opening} inline cancel={openingShown.cancel && !openingInCentre} t={t} onCancel={doc.cancelOpen} />

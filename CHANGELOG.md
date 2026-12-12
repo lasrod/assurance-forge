@@ -53,6 +53,21 @@ each heading, have more for most of them.
   status bar says the agent's news beside your edit, and its Undo stays,
   with the focus on it; before, the news replaced both and Enter undid
   nothing (#1075).
+- **Focus returns to the diagram after two questions in a row.** In the
+  browser, the recovery copy's question and then the question about the
+  review kept from the last Save, answered one after the other, left focus
+  on the page; it now goes back to the diagram, as after either alone
+  (#1071).
+- **The menu bar is in a landmark.** It is the window's banner, and the
+  welcome page or the open case its main part, so a screen reader that
+  moves by landmark reaches everything (#1068).
+- **A recent file's folder can be read whole.** On the welcome page of the
+  desktop application a recent file's folder wraps instead of being cut,
+  and shows the folder without the file's name again; in a narrow window
+  the counts give way before the name (#1078).
+- **A recent file is heard in parts.** A screen reader hears a recent
+  file's name, its folder or when it was opened ("Opened" before the date,
+  now also shown), and its counts with a pause between each (#1079).
 
 ### Security
 
