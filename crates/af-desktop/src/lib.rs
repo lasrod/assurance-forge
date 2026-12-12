@@ -6569,6 +6569,29 @@ mod tests {
     }
 
     #[test]
+    fn a_copy_set_aside_that_holds_what_the_file_holds_goes_and_the_next_is_offered() {
+        let (directory, file) = scratch("recovery-earlier-unchanged");
+        let folder = directory.join("case.sacm.xmi.af");
+        let older = set_aside_after(&file, 2, 100);
+        let edited = set_aside_after(&file, 1, 200);
+        // The newest's changes were saved since: the file holds them.
+        assert!(write_whole(&file, edited.as_bytes()).is_ok());
+        let mut desktop = opened(&file);
+        assert!(desktop.recovery_next().is_some());
+        assert_eq!(desktop.restore_recovery(), EditResult::Unchanged);
+        assert!(!folder.join("recovery.earlier-200.json").exists());
+        assert!(!folder.join("recovery.json").exists());
+        // Nothing was restored: the older one is offered.
+        assert!(desktop.recovery_next().is_some());
+        assert!(matches!(
+            desktop.restore_recovery(),
+            EditResult::Applied { .. }
+        ));
+        assert_eq!(held(&mut desktop), older);
+        let _ = std::fs::remove_dir_all(&directory);
+    }
+
+    #[test]
     fn a_copy_of_other_content_is_flagged_and_save_asks_where() {
         let (directory, file) = scratch("recovery-base");
         crash_after_a_change(&file);
