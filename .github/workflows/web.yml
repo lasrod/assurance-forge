@@ -11,7 +11,10 @@ name: Web application
 #                                                     its CI and Security
 #                                                     runs passed
 #   production   https://app.assurance-forge.com     a published release,
-#                                                     from its tag, once the
+#                                                     from its tag, when no
+#                                                     later one is published
+#                                                     and its CI and Security
+#                                                     runs passed, once the
 #                                                     maintainer approves
 #
 # Safe in a public repository: the job that builds holds no secret and a
@@ -54,9 +57,10 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # What this run builds, and whether it deploys: a release is deployed when
-  # its tag is the workspace's version and on main; main when it changed
-  # since the last daily deploy and its checks passed. No secret.
+  # What this run builds, and whether it deploys: a release when its tag is
+  # the workspace's version, on main, no older than the latest published
+  # release, and its commit passed its checks; main when it changed since
+  # the last daily deploy and its checks passed. No secret.
   gate:
     name: What to build
     runs-on: ubuntu-latest
@@ -87,6 +91,18 @@ jobs:
         run: |
           version=$(sed -n '/^\[workspace\.package\]/,/^\[/s/^version *= *"\(.*\)"/\1/p' Cargo.toml)
           echo "the workspace's version: $version"
+          # The latest run of each workflow on the commit's push to main (a
+          # release's tag is on main, so its commit was pushed there too).
+          checks_passed() {
+            local passed=true workflow result
+            for workflow in ci.yml security.yml; do
+              result=$(gh api "repos/$GH_REPO/actions/workflows/$workflow/runs?head_sha=$SHA&event=push&per_page=1" \
+                --jq '.workflow_runs[0] | if . == null then "none" else "\(.status)/\(.conclusion)" end')
+              echo "$workflow on $SHA: $result"
+              [ "$result" = completed/success ] || passed=false
+            done
+            [ "$passed" = true ]
+          }
           channel=daily
           deploy=false
           if [ "$EVENT" = release ]; then
@@ -95,7 +111,18 @@ jobs:
               { echo "::error::the release's tag $REF_NAME is not the workspace's version $version"; exit 1; }
             git merge-base --is-ancestor "$SHA" origin/main ||
               { echo "::error::the tag's commit $SHA is not on main"; exit 1; }
-            deploy=true
+            # Production serves the latest release, pre-releases included
+            # (before 1.0 every release is one): an older one published
+            # after it, a 0.3.2 fix after 0.4.1, is built and not deployed.
+            gh api --paginate "repos/$GH_REPO/releases?per_page=100" --jq '.[] | {tag_name, draft} | tojson' > "$RUNNER_TEMP/releases.jsonl"
+            if ! node deploy/web/site.mjs release "$REF_NAME" < "$RUNNER_TEMP/releases.jsonl"; then
+              echo "::warning::$REF_NAME is older than the latest published release: app. keeps that one"
+            elif ! checks_passed; then
+              echo "::error::the release's commit $SHA has not passed its CI and Security runs: re-run this workflow once they have"
+              exit 1
+            else
+              deploy=true
+            fi
           elif { [ "$EVENT" = schedule ] || [ "$EVENT" = workflow_dispatch ]; } && [ "$REF" = refs/heads/main ]; then
             # The last daily deploy that succeeded, by its commit.
             last=""
@@ -105,17 +132,9 @@ jobs:
               if [ "$state" = success ]; then last=$sha; break; fi
             done < <(gh api "repos/$GH_REPO/deployments?environment=daily&per_page=30" --jq '.[] | "\(.id) \(.sha)"')
             echo "the last daily deploy: ${last:-none}"
-            # The latest run of each workflow on this commit's push to main.
-            green=true
-            for workflow in ci.yml security.yml; do
-              result=$(gh api "repos/$GH_REPO/actions/workflows/$workflow/runs?head_sha=$SHA&event=push&per_page=1" \
-                --jq '.workflow_runs[0] | if . == null then "none" else "\(.status)/\(.conclusion)" end')
-              echo "$workflow on $SHA: $result"
-              [ "$result" = completed/success ] || green=false
-            done
             if [ "$last" = "$SHA" ]; then
               echo "::notice::main ($SHA) is what daily serves already: nothing to deploy"
-            elif [ "$green" != true ]; then
+            elif ! checks_passed; then
               echo "::warning::main ($SHA) has not passed its CI and Security runs: daily keeps ${last:-what it has}"
             else
               deploy=true

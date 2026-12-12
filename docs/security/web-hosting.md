@@ -10,7 +10,7 @@ hosts of its own, so that each keeps its browser storage apart (BS1):
 | Environment | Address | What it serves | Deployed |
 |---|---|---|---|
 | `daily` | `https://daily.assurance-forge.com` | `main` | each night at 03:41 UTC, when `main` changed since the last daily deploy and its **CI** and **Security** runs passed |
-| `production` | `https://app.assurance-forge.com` | the latest published release | when a release is published, from its tag, once the maintainer approves |
+| `production` | `https://app.assurance-forge.com` | the latest published release, pre-releases included | when a release is published, from its tag, if no later release is published and its commit's **CI** and **Security** runs passed, once the maintainer approves |
 
 Each build names itself: the version, the date of its commit (UTC), the
 commit, and whether it is the daily build, on the welcome page and in
@@ -31,7 +31,12 @@ A run goes like this:
 
 1. **What to build** (`gate`; read-only token, no secret). A published
    release is deployed when its tag is the workspace's version and on
-   `main`. `main` is deployed when its commit is not the one the last
+   `main`, no release of a later version is published (SemVer precedence,
+   `node deploy/web/site.mjs release`: a 0.3.2 fix published after 0.4.1
+   is built and not deployed, and app. keeps 0.4.1; a pre-release counts,
+   since before 1.0 every release is one), and its commit's latest **CI**
+   and **Security** runs on the push to `main` passed (if they have not
+   finished, the run fails: re-run it once they have). `main` is deployed when its commit is not the one the last
    successful daily deploy recorded and its latest **CI** and **Security**
    runs on the push to `main` passed; otherwise the run builds and stops.
 2. **Build the site** (`build`; `contents: read`, no secret, no cache). The

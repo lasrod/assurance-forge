@@ -8,6 +8,9 @@
 //
 //   node deploy/web/site.mjs check [<_headers>]
 //       the header file holds what SD16 asks, and nothing off the origin
+//   node deploy/web/site.mjs release <tag> < <releases, one JSON object to a line>
+//       the tag is a version, and no release of a later one is published:
+//       production serves the latest release, never an older one
 //   node deploy/web/site.mjs stage --dist ui/dist --out <dir> --channel daily|release [--commit <sha>] [--version <v>]
 //       <dir>/public: the build and the header file; beside it the Worker's
 //       configuration and the lockfile of the Wrangler that deploys it.
@@ -84,15 +87,24 @@ export function previewHeaders(file = HEADERS_FILE) {
   return everyResponse(readFileSync(file, 'utf8'));
 }
 
-/** A CSP's directives: each name, in lower case, to its sources as written. */
+/**
+ * A CSP's directives: each name, in lower case, to its sources as written,
+ * the first copy of each; `repeated` names those given again.
+ */
 export function directives(policy) {
   const found = new Map();
+  const repeated = [];
   for (const part of policy.split(';')) {
     const [name, ...sources] = part.trim().split(/\s+/);
     if (!name) continue;
-    found.set(name.toLowerCase(), sources);
+    const key = name.toLowerCase();
+    // A browser enforces the first and ignores the rest (CSP 3, "parse a
+    // serialized CSP"), so the first is the one kept, and a second is
+    // reported: it reads as if it counted.
+    if (found.has(key)) repeated.push(key);
+    else found.set(key, sources);
   }
-  return found;
+  return Object.assign(found, { repeated });
 }
 
 /**
@@ -136,6 +148,7 @@ export function headerProblems(text) {
     problems.push('no Content-Security-Policy on every response');
   } else {
     const found = directives(policy);
+    for (const name of found.repeated) problems.push(`${name} is given twice: a browser enforces only the first`);
     const defaults = found.get('default-src');
     if (!defaults || defaults.join(' ') !== "'none'") problems.push("default-src is not 'none'");
     const script = found.get('script-src') ?? [];
@@ -156,6 +169,62 @@ export function headerProblems(text) {
   if (!headers.get('referrer-policy')) problems.push('no Referrer-Policy');
   if (!headers.get('permissions-policy')) problems.push('no Permissions-Policy');
   return problems;
+}
+
+/**
+ * A version as SemVer 2.0.0 writes it (an optional leading `v`), its core
+ * and its pre-release identifiers; null for anything else.
+ */
+export function parseVersion(text) {
+  const match = /^v?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-((?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*)(?:\.(?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*))*))?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/.exec(text ?? '');
+  if (!match) return null;
+  return { core: match.slice(1, 4).map(BigInt), pre: match[4] ? match[4].split('.') : [] };
+}
+
+/**
+ * SemVer 2.0.0 precedence (its section 11): below zero when `a` comes
+ * before `b`, zero when they rank the same (build metadata is ignored),
+ * above zero when after. A pre-release comes before its release;
+ * identifiers compare numerically when both are numbers, a number before
+ * a word, words in ASCII order, and a shorter list first when the rest
+ * are equal.
+ */
+export function compareVersions(a, b) {
+  const [x, y] = [parseVersion(a), parseVersion(b)];
+  if (!x || !y) throw new Error(`not a version: ${x ? b : a}`);
+  for (let at = 0; at < 3; at++) {
+    if (x.core[at] !== y.core[at]) return x.core[at] < y.core[at] ? -1 : 1;
+  }
+  if (x.pre.length === 0 && y.pre.length === 0) return 0;
+  if (x.pre.length === 0 || y.pre.length === 0) return x.pre.length === 0 ? 1 : -1;
+  for (let at = 0; at < Math.min(x.pre.length, y.pre.length); at++) {
+    const [p, q] = [x.pre[at], y.pre[at]];
+    if (p === q) continue;
+    const [pn, qn] = [/^\d+$/.test(p), /^\d+$/.test(q)];
+    if (pn && qn) return BigInt(p) < BigInt(q) ? -1 : 1;
+    if (pn !== qn) return pn ? -1 : 1;
+    return p < q ? -1 : 1;
+  }
+  return Math.sign(x.pre.length - y.pre.length);
+}
+
+/**
+ * Why a published release may not go to production: its tag is not a
+ * version, or a release of a later version is published already, which
+ * app. serves or will (an older fix published after it, 0.3.2 after
+ * 0.4.1, would roll app. back). `releases` are the repository's, as
+ * GitHub lists them (`tag_name`, `draft`); drafts and tags that are not
+ * versions are not releases of the application. A pre-release counts as a
+ * release: before 1.0 every release is one.
+ */
+export function releaseProblems(tag, releases) {
+  if (!parseVersion(tag)) return [`the tag ${tag} is not a version`];
+  const later = releases
+    .filter((release) => !release.draft && parseVersion(release.tag_name))
+    .filter((release) => compareVersions(release.tag_name, tag) > 0)
+    .map((release) => release.tag_name)
+    .sort(compareVersions);
+  return later.length === 0 ? [] : [`${later.at(-1)} is published, later than ${tag}: app. keeps the latest release`];
 }
 
 /** The value of `--name` in `args`, or undefined. */
@@ -232,6 +301,20 @@ async function main(args) {
     console.log(`site: ${file} holds SD16's headers`);
     return 0;
   }
+  if (command === 'release') {
+    // The repository's releases, one JSON object to a line, on stdin.
+    const tag = rest[0];
+    if (!tag) throw new Error('release <tag> < releases (one JSON object to a line)');
+    const releases = readFileSync(0, 'utf8')
+      .split(/\r?\n/)
+      .filter((line) => line.trim())
+      .map((line) => JSON.parse(line));
+    const problems = releaseProblems(tag, releases);
+    for (const problem of problems) console.error(`site: ${problem}`);
+    if (problems.length > 0) return 1;
+    console.log(`site: ${tag} is the latest of ${releases.length} releases`);
+    return 0;
+  }
   if (command === 'stage') {
     const named = stage({
       dist: resolve(option(rest, 'dist') ?? 'ui/dist'),
@@ -263,7 +346,7 @@ async function main(args) {
       await new Promise((done) => setTimeout(done, 10000));
     }
   }
-  console.error('site: check | stage | live (see the comment at the top of deploy/web/site.mjs)');
+  console.error('site: check | release | stage | live (see the comment at the top of deploy/web/site.mjs)');
   return 2;
 }
 

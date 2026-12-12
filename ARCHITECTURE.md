@@ -1129,7 +1129,8 @@ interface from this repository and Cloudflare serves it as static assets
 from a Worker with no script (`deploy/web/`): each night's build of `main`,
 when it changed since the last daily deploy and its CI and Security runs
 passed, at `daily.assurance-forge.com`, and each published release, from
-its tag, once the maintainer approves, at `app.assurance-forge.com`: two
+its tag, when no later release is published and its CI and Security runs
+passed, once the maintainer approves, at `app.assurance-forge.com`: two
 origins, so each keeps its browser storage apart. The job that builds holds
 no secret and a read-only token; a job of its own attests the site; the two
 deploy jobs, each in its GitHub Environment, alone see the Cloudflare token,

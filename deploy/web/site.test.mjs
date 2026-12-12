@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
-import { DEPLOY_FILES, HEADERS_FILE, everyResponse, headerProblems, liveProblems, parseHeaders, previewHeaders, stage } from './site.mjs';
+import { DEPLOY_FILES, HEADERS_FILE, compareVersions, directives, everyResponse, headerProblems, liveProblems, parseHeaders, parseVersion, previewHeaders, releaseProblems, stage } from './site.mjs';
 
 const HEADERS = readFileSync(HEADERS_FILE, 'utf8');
 const COMMIT = 'ec8f18f68f007add996cf348a3b08236e163ce32';
@@ -42,6 +42,9 @@ test('each of its rules fires', () => {
     [changed("worker-src 'self'", "worker-src 'self' blob:"), /worker-src allows blob:/],
     [changed("img-src 'self' data:", "img-src 'self' data: https:"), /img-src allows https:/],
     [changed("frame-ancestors 'none'", "frame-ancestors 'none'; upgrade-insecure-requests"), /upgrade-insecure-requests/],
+    [changed("frame-ancestors 'none'", "frame-ancestors 'none'; frame-ancestors *"), /frame-ancestors is given twice/],
+    // The first copy is the one a browser enforces, not the last.
+    [changed("default-src 'none'", "default-src 'none'; frame-ancestors *"), /frame-ancestors is not 'none'/],
     [changed('X-Content-Type-Options: nosniff', 'X-Content-Type-Options: sniff'), /nosniff/],
     [changed('max-age=63072000', 'max-age=600'), /Strict-Transport-Security/],
     [changed('  Referrer-Policy:', '  X-Referrer:'), /no Referrer-Policy/],
@@ -133,4 +136,41 @@ test('the deployed site is checked for its commit and every header', async () =>
   const { 'Content-Security-Policy': _gone, ...rest } = all;
   const bare = await liveProblems('https://daily.assurance-forge.com', COMMIT, { fetcher: site(COMMIT, rest) });
   assert.deepEqual(bare, ['Content-Security-Policy: not sent']);
+});
+
+test('a repeated directive keeps its first copy, as a browser does', () => {
+  const found = directives("default-src 'none'; frame-ancestors *; FRAME-ANCESTORS 'none'");
+  assert.deepEqual(found.get('frame-ancestors'), ['*']);
+  assert.deepEqual(found.repeated, ['frame-ancestors']);
+});
+
+test('versions rank by SemVer precedence, pre-releases and all', () => {
+  // SemVer 2.0.0, section 11's own example, in order, and around it.
+  const ordered = ['0.3.2', '0.4.0-alpha', '0.4.0-alpha.1', '0.4.0-alpha.beta', '0.4.0-beta', '0.4.0-beta.2', '0.4.0-beta.11', '0.4.0-rc.1', '0.4.0', '0.4.1', '0.10.0', '1.0.0-alpha.1', '1.0.0'];
+  for (let a = 0; a < ordered.length; a++) {
+    for (let b = 0; b < ordered.length; b++) {
+      assert.equal(Math.sign(compareVersions(ordered[a], ordered[b])), Math.sign(a - b), `${ordered[a]} against ${ordered[b]}`);
+    }
+  }
+  assert.equal(compareVersions('v0.4.0+build.7', '0.4.0'), 0);
+  for (const text of ['0.4', '0.4.0.1', '00.4.0', '0.4.0-01', 'latest', '']) assert.equal(parseVersion(text), null, text);
+});
+
+test('production takes the latest release only: an older one published later is refused', () => {
+  const releases = [
+    { tag_name: '0.3.1', draft: false },
+    { tag_name: '0.4.0-alpha.1', draft: false },
+    { tag_name: '0.4.1', draft: false },
+    { tag_name: '0.5.0', draft: true },
+    { tag_name: 'website-2026', draft: false },
+  ];
+  assert.deepEqual(releaseProblems('0.4.1', releases), []);
+  // A later pre-release goes too: before 1.0 every release is one.
+  assert.deepEqual(releaseProblems('0.4.2-alpha.1', [...releases, { tag_name: '0.4.2-alpha.1', draft: false }]), []);
+  const older = releaseProblems('0.3.2', [...releases, { tag_name: '0.3.2', draft: false }]);
+  assert.equal(older.length, 1);
+  assert.match(older[0], /0\.4\.1 is published, later than 0\.3\.2/);
+  // A pre-release of the version already released is older than it.
+  assert.match(releaseProblems('0.4.1-rc.1', releases)[0], /0\.4\.1 is published/);
+  assert.match(releaseProblems('nightly', releases)[0], /not a version/);
 });

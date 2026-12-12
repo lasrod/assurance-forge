@@ -289,8 +289,11 @@ function Invoke-Zap {
         # Named, so a scan stopped at its limit is removed with its container,
         # which killing the Docker client alone would leave running.
         $null = Get-Native 'docker' @('rm', '-f', $ZapContainer)
+        # The header rules the preview's headers answer FAIL, not WARN
+        # (zap-rules.tsv, SD16): ZAP reads its rules from its work folder.
+        Copy-Item (Join-Path $Checkout 'scripts\nightly\zap-rules.tsv') (Join-Path $zapDir 'zap-rules.tsv')
         $command = 'docker run --rm --name ' + $ZapContainer + ' --add-host af-nightly.localhost:host-gateway -v "' + $zapDir + ':/zap/wrk:rw" ' + $ZapImage +
-            ' zap-baseline.py -t http://af-nightly.localhost:' + $ZapPort + '/ -J zap.json -w zap.md -r zap.html'
+            ' zap-baseline.py -t http://af-nightly.localhost:' + $ZapPort + '/ -c zap-rules.tsv -J zap.json -w zap.md -r zap.html'
         $minutes = [math]::Max(1, [math]::Min(30, (& $left)))
         $code = Invoke-Logged $command $log $minutes $Checkout
         $alerts = @()
@@ -381,7 +384,7 @@ function Show-Plan {
     Show-Check 'disk space' ($free -gt $MinFreeGb) "$free GB free on $([System.IO.Path]::GetPathRoot($freeAt)) (needs more than $MinFreeGb)"
     $checkoutState = if (Test-Path (Join-Path $Checkout '.git')) { 'exists; ' + (Get-Native 'git' @('-C', $Checkout, 'log', '-1', '--format=%h %s')).Out } else { 'absent: the first run clones it' }
     Show-Check 'checkout' $true $checkoutState
-    foreach ($port in @($E2ePort, $CapturePort, $ZapPort)) {
+    foreach ($port in @($E2ePort, ($E2ePort + 13), $CapturePort, $ZapPort)) {
         $held = @(Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue).Count -gt 0
         Show-Check "port $port" (-not $held) $(if ($held) { 'held by another process now' } else { 'free' })
     }

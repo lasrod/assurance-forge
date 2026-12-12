@@ -7,6 +7,10 @@
 //   daily        daily.assurance-forge.com   the daily build of main
 //   production   app.assurance-forge.com     the latest published release
 //
+// "The latest" by SemVer precedence, pre-releases included (before 1.0
+// every release is one): a release published after a later one, a 0.3.2
+// fix after 0.4.1, is not deployed, and app. keeps 0.4.1.
+//
 // Deployed only by the Web application workflow (.github/workflows/web.yml),
 // always with --env, from the folder `node deploy/web/site.mjs stage` makes,
 // where this file sits beside public/. The custom domains are the

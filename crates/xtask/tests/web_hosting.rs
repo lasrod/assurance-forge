@@ -5,6 +5,8 @@
 //! - a workflow triggers on `pull_request_target`;
 //! - the job that builds the site (`build` in `.github/workflows/web.yml`)
 //!   gains a secret, or more than `contents: read`;
+//! - the gate lets a release older than the latest published one, or one
+//!   whose commit has not passed its checks, through to production;
 //! - a job that sees a secret, or deploys, loses its GitHub Environment,
 //!   checks out code, or deploys without the attested site;
 //! - the Cloudflare token reaches any job but the two deploys, each in its
@@ -81,9 +83,53 @@ fn indent(line: &str) -> usize {
     line.len() - line.trim_start().len()
 }
 
-/// A workflow's code lines, comments gone.
+/// A workflow's code lines, comments gone, but for a block scalar's
+/// (`run: |`, `key: >-`): every line of one is text that GitHub expands
+/// `${{ }}` in, a shell's `#` comment included, so each is kept whole.
 fn lines(text: &str) -> Vec<&str> {
-    text.lines().filter_map(code).collect()
+    let mut kept = Vec::new();
+    // The indent of the key whose block scalar the lines are in.
+    let mut block: Option<usize> = None;
+    for line in text.lines() {
+        if let Some(key) = block {
+            if line.trim().is_empty() {
+                continue;
+            }
+            if indent(line) > key {
+                kept.push(line.trim_end());
+                continue;
+            }
+            block = None;
+        }
+        let Some(code) = code(line) else { continue };
+        if opens_block(code) {
+            block = Some(indent(line));
+        }
+        kept.push(code);
+    }
+    kept
+}
+
+/// Whether a code line is a key whose value is a block scalar: `key: |`,
+/// `- run: >-`, with a chomping or an indentation indicator or none.
+fn opens_block(code: &str) -> bool {
+    code.rsplit_once(' ').is_some_and(|(key, value)| {
+        key.ends_with(':')
+            && value.starts_with(['|', '>'])
+            && value[1..]
+                .chars()
+                .all(|c| c == '-' || c == '+' || c.is_ascii_digit())
+    })
+}
+
+/// Whether a line names the word `secrets`, however a secret is read:
+/// `secrets.NAME`, `secrets['NAME']`, `toJSON(secrets)`, `secrets: inherit`.
+fn names_secrets(line: &str) -> bool {
+    line.match_indices("secrets").any(|(at, word)| {
+        let part = |c: char| c.is_ascii_alphanumeric() || c == '_' || c == '-';
+        !line[..at].chars().next_back().is_some_and(part)
+            && !line[at + word.len()..].chars().next().is_some_and(part)
+    })
 }
 
 /// A job: its id and its code lines, the id's own line first.
@@ -142,17 +188,10 @@ impl Job<'_> {
         self.lines.iter().any(|line| line.contains(text))
     }
 
-    /// Whether the job reads a secret, however it is written:
-    /// `secrets.NAME`, `secrets['NAME']`, `toJSON(secrets)` or
-    /// `secrets: inherit`: the word `secrets` anywhere in its code.
+    /// Whether the job reads a secret, however it is written: the word
+    /// `secrets` anywhere in its code or its scripts.
     fn uses_secrets(&self) -> bool {
-        self.lines.iter().any(|line| {
-            line.match_indices("secrets").any(|(at, word)| {
-                let part = |c: char| c.is_ascii_alphanumeric() || c == '_' || c == '-';
-                !line[..at].chars().next_back().is_some_and(part)
-                    && !line[at + word.len()..].chars().next().is_some_and(part)
-            })
-        })
+        self.lines.iter().any(|line| names_secrets(line))
     }
 
     fn needs(&self) -> String {
@@ -212,6 +251,17 @@ fn workflow_problems(workflows: &[(String, String)]) -> Vec<String> {
         problems.push(format!("no {WEB}"));
         return problems;
     };
+    // What every job inherits: the workflow's own env, defaults and the like.
+    let preamble = lines(web);
+    let preamble = &preamble[..preamble
+        .iter()
+        .position(|line| *line == "jobs:")
+        .unwrap_or(preamble.len())];
+    if preamble.iter().any(|line| names_secrets(line)) {
+        problems.push(format!(
+            "{WEB}: the workflow names a secret outside its jobs, which every job sees"
+        ));
+    }
     if !lines(web).contains(&"permissions: {}") {
         problems.push(format!(
             "{WEB}: the workflow's token is not `permissions: {{}}`"
@@ -233,6 +283,28 @@ fn workflow_problems(workflows: &[(String, String)]) -> Vec<String> {
                 problems.push(format!(
                     "{WEB}: the build job's token is {:?}, not contents: read alone",
                     build.permissions()
+                ));
+            }
+        }
+    }
+    // A release goes to production only when it is the latest, and, as
+    // main does to daily, only once its commit's checks passed.
+    match jobs.iter().find(|job| job.id == "gate") {
+        None => problems.push(format!("{WEB}: no gate job")),
+        Some(gate) => {
+            if !gate.names("node deploy/web/site.mjs release") {
+                problems.push(format!(
+                    "{WEB}: the gate does not refuse a release older than the latest"
+                ));
+            }
+            let checked = gate
+                .lines
+                .iter()
+                .filter(|line| line.contains("! checks_passed"))
+                .count();
+            if checked < 2 {
+                problems.push(format!(
+                    "{WEB}: the gate does not check both channels' CI and Security runs"
                 ));
             }
         }
@@ -421,6 +493,28 @@ fn a_build_job_that_gains_a_secret_or_a_wider_token_fails() {
             "the build job uses a secret",
         );
     }
+    // In a script, after a shell's `#` or on a comment line of its own:
+    // GitHub expands it there all the same.
+    for planted in [
+        "          true # ${{ secrets.CLOUDFLARE_API_TOKEN }}\n",
+        "          # ${{ secrets.CLOUDFLARE_API_TOKEN }}\n",
+    ] {
+        fires(
+            workflow_problems(&with_web(
+                "          rm -rf \"$RUNNER_TEMP/site/node_modules\"",
+                &format!("{planted}          rm -rf \"$RUNNER_TEMP/site/node_modules\""),
+            )),
+            "the build job uses a secret",
+        );
+    }
+    // In the workflow's own env, which the build job inherits.
+    fires(
+        workflow_problems(&with_web(
+            "\npermissions: {}\n",
+            "\npermissions: {}\n\nenv:\n  TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}\n",
+        )),
+        "names a secret outside its jobs",
+    );
     // A name that only holds the word is no secret.
     assert!(
         !workflow_problems(&with_web(
@@ -436,6 +530,24 @@ fn a_build_job_that_gains_a_secret_or_a_wider_token_fails() {
             "    permissions:\n      contents: read\n      id-token: write\n    env:\n      CHANNEL",
         )),
         "the build job's token",
+    );
+}
+
+#[test]
+fn a_release_gate_without_the_latest_or_the_checks_fails() {
+    fires(
+        workflow_problems(&with_web(
+            "if ! node deploy/web/site.mjs release",
+            "if ! true",
+        )),
+        "the gate does not refuse a release older than the latest",
+    );
+    fires(
+        workflow_problems(&with_web(
+            "            elif ! checks_passed; then\n              echo \"::error::",
+            "            elif false; then\n              echo \"::error::",
+        )),
+        "the gate does not check both channels' CI and Security runs",
     );
 }
 
