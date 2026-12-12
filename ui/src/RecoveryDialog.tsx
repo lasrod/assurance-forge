@@ -21,6 +21,8 @@ export interface OfferedRecovery {
   requests: number;
   /** It holds a review alone, of a file of this name open read-only with other content (#1027). */
   reviewOfOtherFile: boolean;
+  /** An earlier session's, set aside beside the file by the desktop (#1062), offered after the file's own (#1088). */
+  earlier?: boolean;
 }
 
 /**
@@ -74,7 +76,7 @@ export function RecoveryDialog({
         </>
       )}
     >
-      <p>{t('recoveryIntro', { time })}</p>
+      <p data-testid="recovery-intro">{t(offered?.earlier ? 'recoveryIntroEarlier' : 'recoveryIntro', { time })}</p>
       {/* A risk: said in a short line, with what restoring then does behind its warning sign (DRc2). */}
       {/* A review alone, of another file of this name (#1027): restored, it changes no content, but its findings go on other elements. */}
       {offered?.reviewOfOtherFile && (

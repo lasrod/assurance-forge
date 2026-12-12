@@ -699,6 +699,8 @@ function message(state: DocumentState, t: T, language: Language): { text: string
       return { text: t('recoverySetAside', { reason: recoveryReason(state.code, t) }), tone: 'error' };
     case 'recoveryNotKept':
       return { text: t('recoveryNotKept', { reason: recoveryReason(state.code, t) }), tone: 'error' };
+    case 'recoveryEarlierSetAside':
+      return { text: t('recoveryEarlierSetAside') };
     case 'result': {
       const result = state.result;
       // The counts come with the problem list, after the diagram (RS7).

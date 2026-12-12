@@ -321,6 +321,20 @@ pub struct Desktop {
     found: Option<Vec<u8>>,
     /// What the page is told of the copy found: offered, or set aside.
     found_said: Option<FoundRecovery>,
+    /// Where the copy found is when it is one set aside beside the file by
+    /// an earlier session (#1062), offered after the file's own (#1088);
+    /// `None` for the file's own copy.
+    found_at: Option<PathBuf>,
+    /// The copies set aside beside the file by earlier sessions, newest
+    /// first, still to be offered once the copy found is answered (#1088).
+    earlier: Vec<PathBuf>,
+    /// The file `earlier` and `found_at` are beside: a save to another
+    /// file neither offers them as its own nor puts one back beside it.
+    earlier_of: Option<PathBuf>,
+    /// A keep set another session's copy aside (#1062) and then could not
+    /// write its own: the next keep that writes says the setting aside
+    /// (#1088).
+    set_aside_unsaid: bool,
     /// The copy restored was of other content than the file holds (R6):
     /// File ▸ Save is Save As… until the case is saved.
     save_as_only: bool,
@@ -408,6 +422,10 @@ impl Desktop {
             patterns: PatternFolders::default(),
             found: None,
             found_said: None,
+            found_at: None,
+            earlier: Vec::new(),
+            earlier_of: None,
+            set_aside_unsaid: false,
             save_as_only: false,
             ended: false,
             quit_chosen: false,
@@ -426,9 +444,16 @@ impl Desktop {
     fn look_for_recovery(&mut self) {
         self.found = None;
         self.found_said = None;
+        self.found_at = None;
+        self.earlier = Vec::new();
+        self.earlier_of = None;
+        self.set_aside_unsaid = false;
         let Some(path) = self.file.as_ref().map(|file| file.path.clone()) else {
             return;
         };
+        // Offered after the file's own copy, one at a time (#1088).
+        self.earlier = recovery::earlier_copies(&path);
+        self.earlier_of = Some(path.clone());
         let (said, bytes) = match recovery::find(&path) {
             None => return,
             Some(Capped::Bytes(bytes)) => (self.core.read_recovery(&bytes), bytes),
@@ -465,17 +490,30 @@ impl Desktop {
         }
         self.foreign_copy = false;
         self.found_said = None;
+        self.found_at = None;
+        self.earlier = Vec::new();
+        self.earlier_of = None;
+        self.set_aside_unsaid = false;
         self.save_as_only = false;
     }
 
     /// What the page is told of a recovery copy of the file just opened:
     /// one to offer, until it is restored or discarded, or one set aside,
-    /// once.
+    /// once. One set aside by an earlier session is the page's to ask for
+    /// with `recovery_next`, which says it is one (#1088).
     pub fn recovery_found(&mut self) -> Option<FoundRecovery> {
+        if self.found_at.is_some() {
+            return None;
+        }
         match &self.found_said {
             Some(FoundRecovery::Unreadable { .. }) => self.found_said.take(),
             said => said.clone(),
         }
+    }
+
+    /// Whether the open file is the one the copies set aside are beside.
+    fn beside_earlier(&self) -> bool {
+        self.file.as_ref().map(|file| &file.path) == self.earlier_of.as_ref()
     }
 
     /// Restores the recovery copy found on open, as one command undo takes
@@ -502,8 +540,20 @@ impl Desktop {
                 self.save_as_only = true;
             }
             // The copy is the session's now: the next one is written over it.
+            // One set aside is put back as the file's copy for that, and
+            // stays where it is when it cannot be (#1088).
+            // Beside another file since (a Save As…), it stays where it
+            // is, that file's, offered when it is opened again.
+            let beside = self.beside_earlier();
+            if let (Some(aside), Some(file), true) = (self.found_at.take(), &self.file, beside) {
+                recovery::put_back(&file.path, &aside);
+            }
             self.found = None;
             self.found_said = None;
+            // The others set aside stay beside the file, offered when it is
+            // opened again: restoring one over this would leave this one in
+            // Undo alone (#1088).
+            self.earlier = Vec::new();
         }
         result
     }
@@ -511,11 +561,61 @@ impl Desktop {
     /// Discards the recovery copy found on open: the only way one is deleted.
     pub fn discard_recovery(&mut self) {
         if self.found.take().is_some() {
-            if let Some(file) = &self.file {
-                recovery::remove(&file.path);
+            match (self.found_at.take(), &self.file) {
+                // The copy shown, beside whichever file it is.
+                (Some(aside), _) => recovery::remove_earlier(&aside),
+                (None, Some(file)) => recovery::remove(&file.path),
+                (None, None) => {}
             }
         }
+        self.found_at = None;
         self.found_said = None;
+    }
+
+    /// The next copy an earlier session set aside beside the file (#1062),
+    /// newest first, offered as the copy found once the one before it is
+    /// answered (#1088): the same one again while it is undecided (a page
+    /// loaded again asks anew); `None` while the file's own copy is
+    /// undecided, once one is restored, when none is left, or once the case
+    /// is saved to another file. One the core cannot read is set aside as
+    /// unreadable (R7) and said, once.
+    pub fn recovery_next(&mut self) -> Option<FoundRecovery> {
+        if self.found.is_some() {
+            return if self.found_at.is_some() {
+                self.found_said.clone()
+            } else {
+                None
+            };
+        }
+        if !self.beside_earlier() {
+            return None;
+        }
+        let path = self.file.as_ref()?.path.clone();
+        while !self.earlier.is_empty() {
+            let aside = self.earlier.remove(0);
+            let said = match recovery::read_earlier(&aside) {
+                // Gone since the file opened: nothing to offer.
+                None => continue,
+                Some(Capped::Bytes(bytes)) => {
+                    let said = self.core.read_recovery(&bytes);
+                    if matches!(said, FoundRecovery::Found { .. }) {
+                        self.found = Some(bytes);
+                        self.found_at = Some(aside);
+                        self.found_said = Some(said.clone());
+                        return Some(said);
+                    }
+                    said
+                }
+                Some(Capped::TooLarge(_)) => FoundRecovery::Unreadable {
+                    code: af_api::RECOVER_TOO_LARGE.to_owned(),
+                },
+            };
+            // One that cannot be moved stays where it is, said again when
+            // the file is next opened.
+            let _ = recovery::set_aside_unreadable(&path, &aside, recent::now());
+            return Some(said);
+        }
+        None
     }
 
     /// Keeps a recovery copy of the document at `revision`, or removes it
@@ -540,18 +640,26 @@ impl Desktop {
                 // written over. One that cannot be set aside keeps this
                 // copy out. Set aside, it stays so though this copy then
                 // fails to be written: the next keep writes it.
-                if self.foreign_copy
-                    && recovery::copy_path(&file.path).is_some_and(|copy| copy.exists())
-                    && recovery::set_aside_earlier(&file.path, recent::now()).is_none()
-                {
-                    return KeepResult::Refused {
-                        code: RECOVER_NOT_WRITTEN.to_owned(),
-                    };
+                let theirs = self.foreign_copy
+                    && recovery::copy_path(&file.path).is_some_and(|copy| copy.exists());
+                if theirs {
+                    if recovery::set_aside_earlier(&file.path, recent::now()).is_none() {
+                        return KeepResult::Refused {
+                            code: RECOVER_NOT_WRITTEN.to_owned(),
+                        };
+                    }
+                    self.set_aside_unsaid = true;
                 }
                 match recovery::keep(&file.path, copy.as_bytes()) {
                     Ok(()) => {
                         self.foreign_copy = false;
-                        KeepResult::Kept
+                        // The status says so, though a keep between failed
+                        // to write this one (#1088).
+                        if std::mem::take(&mut self.set_aside_unsaid) {
+                            KeepResult::SetAside
+                        } else {
+                            KeepResult::Kept
+                        }
                     }
                     Err(_) => KeepResult::Refused {
                         code: RECOVER_NOT_WRITTEN.to_owned(),
@@ -1129,9 +1237,14 @@ impl Desktop {
             && self.found.is_none()
             && !theirs
             && !self.foreign_copy
-            && !matches!(self.keep_recovery(self.core.revision()), KeepResult::Kept)
         {
-            recovery::remove(path);
+            match self.keep_recovery(self.core.revision()) {
+                KeepResult::Kept => {}
+                // Written, and a setting aside still to say: the page's
+                // next keep says it (#1088).
+                KeepResult::SetAside => self.set_aside_unsaid = true,
+                _ => recovery::remove(path),
+            }
         }
         done
     }
@@ -1329,6 +1442,11 @@ impl Desktop {
             self.foreign_copy = true;
         } else if moved || self.file.is_none() {
             self.foreign_copy = false;
+        }
+        // A copy set aside beside the old file and not yet said is that
+        // file's, offered when it is opened (I5): not said beside this one.
+        if moved {
+            self.set_aside_unsaid = false;
         }
         self.save_as_only = false;
         // In another folder, a relative reference names another file: the
@@ -3844,6 +3962,13 @@ fn discard_recovery(state: Shared<'_>) -> Result<(), String> {
     Ok(())
 }
 
+/// The next copy an earlier session set aside beside the open file, to
+/// offer once the one before it is answered (#1088).
+#[tauri::command]
+fn recovery_next(state: Shared<'_>) -> Result<Option<FoundRecovery>, String> {
+    Ok(lock(&state)?.recovery_next())
+}
+
 /// Keeps a recovery copy of the document at `revision`, or removes it (R2).
 #[tauri::command]
 fn keep_recovery(revision: u32, state: Shared<'_>) -> Result<KeepResult, String> {
@@ -4121,6 +4246,7 @@ pub fn run(args: Args) -> i32 {
             recovery_found,
             restore_recovery,
             discard_recovery,
+            recovery_next,
             keep_recovery,
             quit,
             close_heard,
@@ -6251,8 +6377,9 @@ mod tests {
         // The next change, kept by the page's timer a second later: this
         // session's copy is kept beside the file it saves to, and the other
         // session's unsaved work is set aside whole, not written over.
+        // The status says so (#1088).
         change(&mut desktop);
-        assert_eq!(keep(&mut desktop), KeepResult::Kept);
+        assert_eq!(keep(&mut desktop), KeepResult::SetAside);
         let ours = std::fs::read(&theirs).unwrap_or_default();
         assert!(ours != before, "this session's copy is kept");
         assert!(earlier_copies(&folder) == vec![before.clone()]);
@@ -6270,6 +6397,201 @@ mod tests {
         assert_eq!(keep(&mut desktop), KeepResult::Removed);
         assert!(!theirs.exists());
         assert!(earlier_copies(&folder) == vec![before]);
+        let _ = std::fs::remove_dir_all(&directory);
+    }
+
+    /// Edits the file at `path` `changes` times and keeps a copy, ends
+    /// without a close, and sets the copy aside as an earlier session's at
+    /// `time` (#1062): what a crash and then another session's Save As…
+    /// over the file leave. Answers what the copy holds.
+    fn set_aside_after(path: &Path, changes: usize, time: u64) -> String {
+        let mut desktop = opened(path);
+        for _ in 0..changes {
+            change(&mut desktop);
+        }
+        assert_eq!(keep(&mut desktop), KeepResult::Kept);
+        let WriteResult::Written { xmi, .. } = desktop.core.write() else {
+            panic!("not written");
+        };
+        assert!(recovery::set_aside_earlier(path, time).is_some());
+        xmi
+    }
+
+    /// What the open case holds, as written.
+    fn held(desktop: &mut Desktop) -> String {
+        let WriteResult::Written { xmi, .. } = desktop.core.write() else {
+            panic!("not written");
+        };
+        xmi
+    }
+
+    #[test]
+    fn copies_set_aside_are_offered_after_the_files_own_newest_first() {
+        let (directory, file) = scratch("recovery-earlier-order");
+        let folder = directory.join("case.sacm.xmi.af");
+        let oldest = set_aside_after(&file, 1, 100);
+        let newest = set_aside_after(&file, 2, 200);
+        crash_after_a_change(&file);
+        assert!(oldest != newest);
+
+        let mut desktop = opened(&file);
+        // The file's own first; nothing more while it is undecided.
+        assert!(matches!(
+            desktop.recovery_found(),
+            Some(FoundRecovery::Found { .. })
+        ));
+        assert_eq!(desktop.recovery_next(), None);
+        desktop.discard_recovery();
+        assert!(!folder.join("recovery.json").exists());
+        // Then the newest set aside, offered as a copy found is: kept from
+        // being written over, and left by a close.
+        assert!(matches!(
+            desktop.recovery_next(),
+            Some(FoundRecovery::Found { .. })
+        ));
+        // Asked again while it is undecided (a page loaded again), the
+        // same one, as one set aside; the file's own question has none.
+        assert_eq!(desktop.recovery_next(), desktop.found_said.clone());
+        assert_eq!(desktop.recovery_found(), None);
+        assert_eq!(keep(&mut desktop), KeepResult::Skipped);
+        desktop.close();
+        assert!(folder.join("recovery.earlier-200.json").is_file());
+
+        let mut desktop = opened(&file);
+        assert_eq!(desktop.recovery_found(), None);
+        assert!(desktop.recovery_next().is_some());
+        // Discarded, it alone goes; the next is the older one.
+        desktop.discard_recovery();
+        assert!(!folder.join("recovery.earlier-200.json").exists());
+        assert!(folder.join("recovery.earlier-100.json").is_file());
+        assert!(desktop.recovery_next().is_some());
+        assert!(matches!(
+            desktop.restore_recovery(),
+            EditResult::Applied { .. }
+        ));
+        assert_eq!(held(&mut desktop), oldest, "the oldest restored");
+        assert!(desktop.is_modified());
+        assert_eq!(desktop.recovery_next(), None);
+        // Put back as the file's copy, the session's now, as a restored
+        // copy is: written over by the next keep, and gone with a save.
+        assert!(!folder.join("recovery.earlier-100.json").exists());
+        assert!(folder.join("recovery.json").is_file());
+        assert_eq!(keep(&mut desktop), KeepResult::Kept);
+        let revision = desktop.core.revision();
+        assert!(matches!(
+            desktop.save_to(&file, revision, false),
+            SaveResult::Saved { .. }
+        ));
+        assert!(!folder.exists());
+        let _ = std::fs::remove_dir_all(&directory);
+    }
+
+    #[test]
+    fn a_copy_set_aside_restores_the_case_and_its_review() {
+        let (directory, file) = scratch("recovery-earlier-review");
+        let mut desktop = opened(&file);
+        change(&mut desktop);
+        review_change(&mut desktop);
+        assert_eq!(keep(&mut desktop), KeepResult::Kept);
+        let edited = held(&mut desktop);
+        assert!(recovery::set_aside_earlier(&file, 5).is_some());
+
+        let mut desktop = opened(&file);
+        assert_eq!(desktop.recovery_found(), None);
+        let Some(FoundRecovery::Found { findings, .. }) = desktop.recovery_next() else {
+            panic!("not offered");
+        };
+        assert_eq!(findings, 1);
+        assert!(matches!(
+            desktop.restore_recovery(),
+            EditResult::Applied { .. }
+        ));
+        assert_eq!(held(&mut desktop), edited);
+        assert!(desktop.is_review_modified(), "its review restored (FI12)");
+        let _ = std::fs::remove_dir_all(&directory);
+    }
+
+    #[test]
+    fn restoring_one_leaves_the_others_set_aside_for_the_next_open() {
+        let (directory, file) = scratch("recovery-earlier-restore");
+        let folder = directory.join("case.sacm.xmi.af");
+        set_aside_after(&file, 1, 100);
+        let newest = set_aside_after(&file, 2, 200);
+        crash_after_a_change(&file);
+
+        let mut desktop = opened(&file);
+        // The file's own restored: none set aside is offered over it.
+        assert!(matches!(
+            desktop.restore_recovery(),
+            EditResult::Applied { .. }
+        ));
+        assert_eq!(desktop.recovery_next(), None);
+        assert!(folder.join("recovery.earlier-100.json").is_file());
+        assert!(folder.join("recovery.earlier-200.json").is_file());
+        // Its changes saved, the file opened again offers them.
+        let revision = desktop.core.revision();
+        assert!(matches!(
+            desktop.save_to(&file, revision, false),
+            SaveResult::Saved { .. }
+        ));
+        desktop.close();
+        let mut desktop = opened(&file);
+        assert_eq!(desktop.recovery_found(), None);
+        assert!(desktop.recovery_next().is_some());
+        assert!(matches!(
+            desktop.restore_recovery(),
+            EditResult::Applied { .. }
+        ));
+        assert_eq!(held(&mut desktop), newest);
+        assert_eq!(desktop.recovery_next(), None);
+        assert!(folder.join("recovery.earlier-100.json").is_file());
+        let _ = std::fs::remove_dir_all(&directory);
+    }
+
+    #[test]
+    fn a_copy_set_aside_that_cannot_be_read_is_said_once_and_passed() {
+        let (directory, file) = scratch("recovery-earlier-unreadable");
+        let folder = directory.join("case.sacm.xmi.af");
+        set_aside_after(&file, 1, 100);
+        assert!(
+            std::fs::write(
+                folder.join("recovery.earlier-300.json"),
+                b"{\"format\":\"assurance-forge-recovery\",\"version\":99}"
+            )
+            .is_ok()
+        );
+        let mut desktop = opened(&file);
+        assert!(matches!(
+            desktop.recovery_next(),
+            Some(FoundRecovery::Unreadable { .. })
+        ));
+        assert!(!folder.join("recovery.earlier-300.json").exists());
+        let unreadable = std::fs::read_dir(&folder)
+            .map(|entries| {
+                entries
+                    .filter_map(Result::ok)
+                    .filter(|entry| {
+                        entry
+                            .file_name()
+                            .to_string_lossy()
+                            .starts_with("recovery.unreadable-")
+                    })
+                    .count()
+            })
+            .unwrap_or_default();
+        assert_eq!(unreadable, 1, "set aside as unreadable, kept (R7)");
+        assert!(matches!(
+            desktop.recovery_next(),
+            Some(FoundRecovery::Found { .. })
+        ));
+        desktop.close();
+        let mut desktop = opened(&file);
+        assert!(matches!(
+            desktop.recovery_next(),
+            Some(FoundRecovery::Found { .. })
+        ));
+        desktop.discard_recovery();
+        assert_eq!(desktop.recovery_next(), None, "said once");
         let _ = std::fs::remove_dir_all(&directory);
     }
 
@@ -6291,6 +6613,179 @@ mod tests {
         assert_eq!(desktop.restore_recovery(), EditResult::Unchanged);
         assert_eq!(desktop.save_path(), Some(file.as_path()));
         assert!(!directory.join("case.sacm.xmi.af").exists());
+        let _ = std::fs::remove_dir_all(&directory);
+    }
+
+    #[test]
+    fn a_copy_set_aside_that_holds_what_the_file_holds_goes_and_the_next_is_offered() {
+        let (directory, file) = scratch("recovery-earlier-unchanged");
+        let folder = directory.join("case.sacm.xmi.af");
+        let older = set_aside_after(&file, 2, 100);
+        let edited = set_aside_after(&file, 1, 200);
+        // The newest's changes were saved since: the file holds them.
+        assert!(write_whole(&file, edited.as_bytes()).is_ok());
+        let mut desktop = opened(&file);
+        assert!(desktop.recovery_next().is_some());
+        assert_eq!(desktop.restore_recovery(), EditResult::Unchanged);
+        assert!(!folder.join("recovery.earlier-200.json").exists());
+        assert!(!folder.join("recovery.json").exists());
+        // Nothing was restored: the older one is offered.
+        assert!(desktop.recovery_next().is_some());
+        assert!(matches!(
+            desktop.restore_recovery(),
+            EditResult::Applied { .. }
+        ));
+        assert_eq!(held(&mut desktop), older);
+        let _ = std::fs::remove_dir_all(&directory);
+    }
+
+    #[test]
+    fn a_copy_set_aside_by_a_keep_that_then_fails_is_said_by_the_next_keep() {
+        let (directory, file) = scratch("recovery-earlier-unsaid");
+        let other = directory.join("other.sacm.xmi");
+        assert!(std::fs::copy(&file, &other).is_ok());
+        crash_after_a_change(&other);
+        let folder = directory.join("other.sacm.xmi.af");
+        let mut desktop = opened(&file);
+        change(&mut desktop);
+        let revision = desktop.core.revision();
+        assert!(matches!(
+            desktop.save_to(&other, revision, true),
+            SaveResult::Saved { .. }
+        ));
+        // Set aside, and then this session's copy cannot be written: its
+        // temporary name is taken by a folder.
+        let blocked = folder.join(format!(".recovery.json.af-save-{}", std::process::id()));
+        assert!(std::fs::create_dir_all(&blocked).is_ok());
+        change(&mut desktop);
+        assert!(matches!(keep(&mut desktop), KeepResult::Refused { .. }));
+        assert_eq!(earlier_copies(&folder).len(), 1);
+        // The next keep that writes says it, once.
+        assert!(std::fs::remove_dir(&blocked).is_ok());
+        change(&mut desktop);
+        assert_eq!(keep(&mut desktop), KeepResult::SetAside);
+        change(&mut desktop);
+        assert_eq!(keep(&mut desktop), KeepResult::Kept);
+        let _ = std::fs::remove_dir_all(&directory);
+    }
+
+    /// Saves the open case over `other`, which holds another session's
+    /// copy, and keeps a change whose copy cannot be written after that
+    /// copy is set aside: the setting aside is still to be said. Answers
+    /// the folder beside `other`.
+    fn set_aside_unsaid(desktop: &mut Desktop, other: &Path) -> PathBuf {
+        let folder = recovery::working_folder(other).unwrap_or_default();
+        change(desktop);
+        let revision = desktop.core.revision();
+        assert!(matches!(
+            desktop.save_to(other, revision, true),
+            SaveResult::Saved { .. }
+        ));
+        let blocked = folder.join(format!(".recovery.json.af-save-{}", std::process::id()));
+        assert!(std::fs::create_dir_all(&blocked).is_ok());
+        change(desktop);
+        assert!(matches!(keep(desktop), KeepResult::Refused { .. }));
+        assert!(std::fs::remove_dir(&blocked).is_ok());
+        folder
+    }
+
+    #[test]
+    fn a_save_to_the_same_file_leaves_a_setting_aside_to_say() {
+        let (directory, file) = scratch("recovery-earlier-unsaid-save");
+        let other = directory.join("other.sacm.xmi");
+        assert!(std::fs::copy(&file, &other).is_ok());
+        crash_after_a_change(&other);
+        let mut desktop = opened(&file);
+        let folder = set_aside_unsaid(&mut desktop, &other);
+        // Saved again to the same file with the review unsaved: the page's
+        // next keep writes the review's copy and still says the setting
+        // aside.
+        review_change(&mut desktop);
+        let revision = desktop.core.revision();
+        let shown = desktop.core.review_revision().map(|now| now + 1);
+        assert!(matches!(
+            desktop.save_with_review(&other, revision, false, shown),
+            SavedThenReview::Done(SaveResult::Saved { .. })
+        ));
+        assert!(desktop.is_review_modified());
+        assert_eq!(keep(&mut desktop), KeepResult::SetAside);
+        assert!(folder.join("recovery.json").is_file());
+        assert_eq!(keep(&mut desktop), KeepResult::Kept);
+        let _ = std::fs::remove_dir_all(&directory);
+    }
+
+    #[test]
+    fn a_setting_aside_still_to_say_is_not_said_beside_another_file() {
+        let (directory, file) = scratch("recovery-earlier-unsaid-moved");
+        let other = directory.join("other.sacm.xmi");
+        let third = directory.join("third.sacm.xmi");
+        assert!(std::fs::copy(&file, &other).is_ok());
+        crash_after_a_change(&other);
+        let mut desktop = opened(&file);
+        let folder = set_aside_unsaid(&mut desktop, &other);
+        // Saved on to a third file with the review unsaved: its copy is
+        // kept beside it, and nothing is said there of the other file's
+        // copy, which that file offers when opened (I5).
+        review_change(&mut desktop);
+        let revision = desktop.core.revision();
+        let shown = desktop.core.review_revision().map(|now| now + 1);
+        assert!(matches!(
+            desktop.save_with_review(&third, revision, true, shown),
+            SavedThenReview::Done(SaveResult::Saved { .. })
+        ));
+        assert!(desktop.is_review_modified());
+        assert!(
+            directory
+                .join("third.sacm.xmi.af")
+                .join("recovery.json")
+                .is_file()
+        );
+        assert_eq!(keep(&mut desktop), KeepResult::Kept);
+        assert_eq!(earlier_copies(&folder).len(), 1);
+        let _ = std::fs::remove_dir_all(&directory);
+    }
+
+    #[test]
+    fn copies_set_aside_stay_beside_their_file_through_a_save_as() {
+        let (directory, file) = scratch("recovery-earlier-save-as");
+        let folder = directory.join("case.sacm.xmi.af");
+        let other = directory.join("other.sacm.xmi");
+        let other_folder = directory.join("other.sacm.xmi.af");
+        set_aside_after(&file, 1, 100);
+        set_aside_after(&file, 2, 200);
+
+        // Saved to another file while one is offered, then restored: it
+        // stays beside its own file, and no more are offered for the other.
+        let mut desktop = opened(&file);
+        assert!(desktop.recovery_next().is_some());
+        let revision = desktop.core.revision();
+        assert!(matches!(
+            desktop.save_to(&other, revision, true),
+            SaveResult::Saved { .. }
+        ));
+        // The other file's folder is there, so a copy could be moved in.
+        assert!(std::fs::create_dir_all(&other_folder).is_ok());
+        assert!(matches!(
+            desktop.restore_recovery(),
+            EditResult::Applied { .. }
+        ));
+        assert!(folder.join("recovery.earlier-200.json").is_file());
+        assert!(!other_folder.join("recovery.json").exists());
+        assert_eq!(desktop.recovery_next(), None);
+        desktop.close();
+        assert!(std::fs::remove_file(&other).is_ok());
+        let _ = std::fs::remove_dir_all(&other_folder);
+
+        // Saved to another file before any is offered: none is.
+        let mut desktop = opened(&file);
+        let revision = desktop.core.revision();
+        assert!(matches!(
+            desktop.save_to(&other, revision, true),
+            SaveResult::Saved { .. }
+        ));
+        assert_eq!(desktop.recovery_next(), None);
+        assert!(folder.join("recovery.earlier-200.json").is_file());
+        assert!(folder.join("recovery.earlier-100.json").is_file());
         let _ = std::fs::remove_dir_all(&directory);
     }
 
