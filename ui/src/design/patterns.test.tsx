@@ -387,6 +387,20 @@ describe('a toggletip beside a dialog’s title or a checkbox’s label (UT2)', 
       </Dialog>,
     );
     expect(described()).toEqual([]);
+    // Should DATUM write its description again, it is taken away again.
+    act(() => document.querySelector('[role="dialog"]')!.setAttribute('aria-describedby', document.querySelector('.datum-dialog-body')!.id));
+    await act(async () => undefined);
+    expect(described()).toEqual([]);
+  });
+
+  it('describes an alert dialog by its sentences even when it says undescribed: its message is what it asks', () => {
+    render(
+      <Dialog title={TITLE} role="alertdialog" undescribed open onOpenChange={() => undefined} actions={() => null}>
+        <p>Restore your changes?</p>
+        <Checkbox label="Keep a copy" />
+      </Dialog>,
+    );
+    expect(described()).toEqual(['Restore your changes?']);
   });
 
   it('leaves DATUM’s dialog as it is without one', () => {

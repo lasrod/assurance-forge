@@ -21,7 +21,8 @@ export type DialogProps = ComponentProps<typeof DatumDialog> & {
   titleTip?: ReactNode;
   /**
    * Described by nothing, as the APG's dialog pattern has a dialog of controls and lists: its title says what
-   * it is, and its paragraphs, such as a status line, are no sentences about it (#1139).
+   * it is, and its paragraphs, such as a status line, are no sentences about it (#1139). Not an alert
+   * dialog, which is described all the same.
    */
   undescribed?: boolean;
 };
@@ -73,22 +74,30 @@ function describedBySentences(said: HTMLElement | null) {
   };
 }
 
-/** From a hidden element in the body: the dialog described by nothing, and DATUM's again without the stand-in. */
+/**
+ * From a hidden element in the body: the dialog described by nothing, kept so should DATUM write its
+ * description again (a re-render with another value), and DATUM's again without the stand-in.
+ */
 function describedByNothing(said: HTMLElement | null) {
   const dialog = said?.parentElement?.closest('[role="dialog"], [role="alertdialog"]');
-  const bodyId = said?.parentElement?.id;
-  if (!dialog || !bodyId) return undefined;
-  // DATUM's attribute is written once, as its value never changes, so it stays removed.
+  const datums = dialog?.getAttribute('aria-describedby');
+  if (!dialog) return undefined;
   dialog.removeAttribute('aria-describedby');
+  const watch = new MutationObserver(() => {
+    if (dialog.hasAttribute('aria-describedby')) dialog.removeAttribute('aria-describedby');
+  });
+  watch.observe(dialog, { attributes: true, attributeFilter: ['aria-describedby'] });
   return () => {
-    if (dialog.isConnected) dialog.setAttribute('aria-describedby', bodyId);
+    watch.disconnect();
+    if (dialog.isConnected && datums) dialog.setAttribute('aria-describedby', datums);
   };
 }
 
 export function Dialog({ titleTip, undescribed = false, className, children, ...props }: DialogProps) {
   const saidId = useId();
   // Last in the body and drawn nowhere, so it moves nothing; never given children, so its text is the stand-in's.
-  const said = undescribed ? (
+  // An alert dialog is always described: its message is what it asks.
+  const said = undescribed && props.role !== 'alertdialog' ? (
     <span hidden ref={describedByNothing} />
   ) : (
     (titleTip || props.role === 'alertdialog') && <span hidden id={saidId} ref={describedBySentences} />
