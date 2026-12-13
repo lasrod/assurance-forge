@@ -26,6 +26,7 @@ import { proposalSummary, staleTag, type TermName } from './proposalWords';
 import { findingSummary } from './findingSummary';
 import { findingMarkParts, findingTagParts } from './ReviewPanel';
 import { wordCandidate } from './i18n/candidates';
+import { findingOpen } from './challenges';
 import { TextProperty } from './TextProperty';
 import type { TextOutcome } from './textDraft';
 import { applyShortcut } from './shortcuts';
@@ -639,8 +640,11 @@ export interface GuidelinesShown {
   findings: readonly ReviewFinding[];
   /** Open a guideline in the Guidelines tab, under the node's role. */
   onOpen: (id: string, role: string) => void;
-  /** File a finding on the node, with these guidelines and this problem to start from. */
-  onFile: (guidelines: string[], problem: string) => void;
+  /**
+   * File a finding on the node, with these guidelines and this problem to start from; `ended` is told
+   * whether that filing filed a finding or was given up (#1150).
+   */
+  onFile: (guidelines: string[], problem: string, ended?: (filed: boolean) => void) => void;
   /**
    * Start a proposal with the node selected (milestone 4, step 2); null
    * while one is open, when findings wait too: they are filed on the case
@@ -721,6 +725,27 @@ export function ElementFinding({ finding, t, onOpen }: { finding: ReviewFinding;
 }
 
 /**
+ * The open findings that already answer a pre-check's candidate (#1150): on
+ * its node, citing its guideline, open as the user sees it, and no challenge.
+ * A finding keeps no record of the candidate it was filed from, so one filed
+ * from File finding… with that guideline answers it too. One resolved or
+ * withdrawn does not: the pre-check still finds it, and it is a candidate
+ * again. Nor does a challenge, a doubt about the argument (CR4), which is not
+ * the problem the pre-check found.
+ */
+export function filedAs(candidate: Problem, findings: readonly ReviewFinding[]): string[] {
+  const guideline = candidate.requirement;
+  const node = candidate.elements[0]?.id;
+  if (!guideline || !node) return [];
+  return findings.filter((finding) => finding.node.id === node && findingOpen(finding) && finding.doubt === undefined && finding.guidelines.includes(guideline)).map((finding) => finding.id);
+}
+
+/** A candidate's identity among the node's: its check, its guideline and what it found, as each row keeps its own state. */
+function candidateKey(candidate: Problem): string {
+  return [candidate.code, candidate.requirement ?? '', ...candidate.arguments.map((argument) => `${argument.name}=${JSON.stringify(argument.value)}`)].join('|');
+}
+
+/**
  * One of the pre-checks' candidates about the selected node (SG5, SG6), as
  * a finding above it reads (#1103): its words, then its marks under them,
  * the guideline a link to the Guidelines tab, and File as finding set apart
@@ -730,6 +755,8 @@ export function ElementFinding({ finding, t, onOpen }: { finding: ReviewFinding;
  * is null where it cannot be filed (its guideline is not the node's
  * profile's); `unavailable` says why
  * it cannot be now, as File finding… beside it does (a proposal previewed).
+ * Once an open finding answers it, it says which in place of File as
+ * finding (`filed`, #1150), and the focus its button had goes there.
  */
 export function ElementCandidate({
   candidate,
@@ -738,24 +765,69 @@ export function ElementCandidate({
   onOpen,
   onFile,
   unavailable,
+  filed = [],
 }: {
   candidate: Problem;
   language: Language;
   t: T;
   onOpen: (guideline: string) => void;
-  onFile: (() => void) | null;
+  /** Files it; `ended` is told whether the filing it starts filed a finding or was given up. */
+  onFile: ((ended: (filed: boolean) => void) => void) | null;
   unavailable?: string;
+  /** The ids of the open findings that answer it (`filedAs`). */
+  filed?: readonly string[];
 }) {
   const words = wordCandidate(candidate, language);
   const summary = useId();
   const marks = useId();
   const guideline = candidate.requirement;
+  const answered = filed.length > 0;
+  const filedLine = useRef<HTMLSpanElement>(null);
+  const answeredNow = useRef(answered);
+  answeredNow.current = answered;
+  // The filing File as finding started: while it is open, and once it has
+  // filed, the focus its button had goes to what replaces it, whether the
+  // finding comes before the dialog closes or after. Given up, nothing moves.
+  const handing = useRef<'asked' | 'filed' | null>(null);
+  const lost = () => {
+    const now = document.activeElement;
+    return now === null || now === document.body || !now.isConnected;
+  };
+  const handOver = () => {
+    if (handing.current !== 'filed' || !answeredNow.current) return false;
+    if (lost()) filedLine.current?.focus();
+    // Focus that is somewhere, and not in a dialog, is the user's: left there.
+    else if (document.activeElement?.closest('[role="dialog"], [role="alertdialog"]')) return false;
+    handing.current = null;
+    return true;
+  };
+  useLayoutEffect(() => {
+    if (answered) handOver();
+  });
+  const ended = (done: boolean) => {
+    if (handing.current !== 'asked') return;
+    if (!done) {
+      handing.current = null;
+      return;
+    }
+    handing.current = 'filed';
+    // The dialog closes after this, and gives the focus back to a button
+    // that may be gone by then: watched a few frames, until it is handed over.
+    let frames = 0;
+    const watch = () => {
+      if (handOver() || handing.current !== 'filed') return;
+      frames += 1;
+      if (frames < 120) requestAnimationFrame(watch);
+      else handing.current = null;
+    };
+    requestAnimationFrame(watch);
+  };
   return (
     <li className="af-element-finding">
       <span className="af-element-finding-summary" id={summary} data-testid="element-candidate-summary">
         {words}
       </span>
-      {(guideline || onFile) && (
+      {(guideline || onFile || answered) && (
         <span className="af-element-candidate-line">
           {guideline && (
             <span className="af-element-finding-marks datum-meta" id={marks} data-testid="element-candidate-marks">
@@ -767,18 +839,26 @@ export function ElementCandidate({
             </span>
           )}
           {/* Described by its candidate, and by its guideline, which its words no longer say (#1119). */}
-          {onFile && (
-            <Button
-              data-testid="element-candidate-file"
-              aria-describedby={guideline ? `${summary} ${marks}` : summary}
-              unavailable={unavailable !== undefined}
-              reason={unavailable}
-              onClick={() => {
-                if (unavailable === undefined) onFile();
-              }}
-            >
-              {t('reviewFileAsFinding')}
-            </Button>
+          {answered ? (
+            <span className="datum-meta af-element-candidate-filed" ref={filedLine} tabIndex={-1} data-testid="element-candidate-filed">
+              {t('sccgCandidateFiled')} <span className="datum-mono">{filed.join(', ')}</span>
+            </span>
+          ) : (
+            onFile && (
+              <Button
+                data-testid="element-candidate-file"
+                aria-describedby={guideline ? `${summary} ${marks}` : summary}
+                unavailable={unavailable !== undefined}
+                reason={unavailable}
+                onClick={() => {
+                  if (unavailable !== undefined) return;
+                  handing.current = 'asked';
+                  onFile(ended);
+                }}
+              >
+                {t('reviewFileAsFinding')}
+              </Button>
+            )
           )}
         </span>
       )}
@@ -870,13 +950,14 @@ function ReviewSection({
                   const fileable = guideline !== null && profile.guidelineIds.includes(guideline);
                   return (
                     <ElementCandidate
-                      key={candidate.code}
+                      key={candidateKey(candidate)}
                       candidate={candidate}
                       language={language}
                       t={t}
                       onOpen={(id) => guidelines.onOpen(id, sccg.role)}
-                      onFile={fileable ? () => guidelines.onFile([guideline], wordCandidate(candidate, language)) : null}
+                      onFile={fileable ? (ended) => guidelines.onFile([guideline], wordCandidate(candidate, language), ended) : null}
                       unavailable={previewing ? t('previewingReason') : undefined}
+                      filed={filedAs(candidate, guidelines.findings)}
                     />
                   );
                 })}

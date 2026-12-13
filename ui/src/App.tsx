@@ -992,12 +992,25 @@ export function App({
     selectedElement && review ? review.findings.filter((finding) => finding.node.id === selectedElement.id && findingOpen(finding)) : [];
   // The node a finding is being filed on (FI8), with what is chosen already.
   const [filing, setFiling] = useState<Filing | null>(null);
-  useEffect(() => {
+  // Who started the filing open, told once whether it filed a finding (#1150).
+  const filingEnded = useRef<((filed: boolean) => void) | null>(null);
+  const endFiling = (filed: boolean) => {
+    const ended = filingEnded.current;
+    filingEnded.current = null;
+    ended?.(filed);
     setFiling(null);
+  };
+  useEffect(() => {
+    endFiling(false);
   }, [opened]);
-  const startFiling = (ids: string[], problem: string) => {
+  const startFiling = (ids: string[], problem: string, ended?: (filed: boolean) => void) => {
     const profile = selectedElement?.sccg?.profile;
-    if (!selectedElement || !profile || detailsBehind) return;
+    if (!selectedElement || !profile || detailsBehind) {
+      ended?.(false);
+      return;
+    }
+    filingEnded.current?.(false);
+    filingEnded.current = ended ?? null;
     setFiling({
       node: selectedElement.id,
       name: elementName({ id: selectedElement.id, identifier: selectedElement.identifier, kind: selectedElement.kind }, language),
@@ -1117,7 +1130,7 @@ export function App({
     );
     if (result.result === 'refused') return { code: result.code, text: reviewRefusal(result.code, result.arguments, t) };
     sayUnmarked(result, filing.profile);
-    setFiling(null);
+    endFiling(true);
     return null;
   };
   // A node's review packet (PK6), and its passes marked as having found
@@ -1335,6 +1348,8 @@ export function App({
       // The node's profile now: what the core checks new guidelines against.
       const profile = finding.profile;
       if (!profile || !guidelines || guidelines === 'unavailable') return t('reviewEditNoProfile');
+      filingEnded.current?.(false);
+      filingEnded.current = null;
       setFiling({
         node: finding.node.id,
         name: elementName(finding.node, language),
@@ -5307,7 +5322,7 @@ export function App({
             catalogue={guidelines}
             t={t}
             recorded={recordedAs}
-            onCancel={() => setFiling(null)}
+            onCancel={() => endFiling(false)}
             onFile={fileFinding}
           />
         )}

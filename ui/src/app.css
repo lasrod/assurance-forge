@@ -605,6 +605,13 @@
     gap: var(--datum-space-4) var(--datum-space-8);
   }
 
+  /* Where the focus goes once File as finding… is done (#1150), as a
+     finding's heading does (#1043). */
+  .af-element-candidate-filed:focus-visible {
+    outline: var(--datum-focus-width) solid var(--datum-focus-ring);
+    outline-offset: var(--datum-optical-offset-2);
+  }
+
   .af-element-actions {
     display: flex;
     flex-wrap: wrap;

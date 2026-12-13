@@ -95,6 +95,26 @@ test('a candidate is filed as a finding with its guideline and words', async ({ 
   await expect(page.getByTestId('element-review-findings')).toContainText('F1');
 });
 
+// #1150: a candidate an open finding already answers says so in place of
+// its button, and the focus the button had goes there, so it is not filed twice.
+test('a candidate filed says which finding answers it, in place of File as finding', async ({ page }) => {
+  await opened(page);
+  await select(page, /\bSn2$/, 'Sn2');
+  const candidates = page.getByTestId('element-sccg-candidates');
+  const first = candidates.getByRole('listitem').first();
+  const guideline = (await first.getByTestId('element-candidate-marks').textContent()) ?? '';
+  expect(guideline).toMatch(/^EV\.\d+$/);
+  await first.getByRole('button', { name: 'File as finding…' }).click();
+  await page.getByTestId('finding-file').click();
+  await expect(dialog(page)).toHaveCount(0);
+  await expect(page.getByTestId('element-review-findings')).toContainText('F1');
+  await expect(first.getByTestId('element-candidate-filed')).toHaveText('Filed as F1');
+  await expect(first.getByRole('button', { name: 'File as finding…' })).toHaveCount(0);
+  // Its words and its guideline stay.
+  await expect(first.getByTestId('element-candidate-marks')).toHaveText(guideline);
+  await expect(first.getByTestId('element-candidate-filed')).toBeFocused();
+});
+
 test('a guideline of the selected node’s profile is filed from the Guidelines tab', async ({ page }) => {
   await opened(page);
   await select(page, /\bG2$/, 'G2');
