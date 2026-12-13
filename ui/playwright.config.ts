@@ -36,6 +36,13 @@ export default defineConfig({
   // failed test is tried twice more, and one that then passes is reported as
   // flaky. Never locally, or in the nightly run, where a failure is a failure.
   retries: process.env.CI ? 2 : 0,
+  // The nightly run, with no retries on a machine its owner may be using,
+  // waits longer: Playwright's 5 s for an expectation and 30 s for a test
+  // otherwise. Under load, Firefox has taken over 5 s to open a sample (the
+  // core compiled, the case read) in each night's run, a different test
+  // each time, and on 11 December over 30 s to make a page (#1183).
+  expect: { timeout: Number(process.env.AF_E2E_EXPECT_TIMEOUT) || 5000 },
+  timeout: Number(process.env.AF_E2E_TEST_TIMEOUT) || 30000,
   reporter: 'list',
   // A failure keeps its trace, which `pnpm verify` puts in its report. Its
   // own folder: the capture run empties another.

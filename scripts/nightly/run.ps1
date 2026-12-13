@@ -61,6 +61,8 @@ $CapturePort = 4195
 $ZapPort = 4196
 $ZapImage = 'ghcr.io/zaproxy/zaproxy:stable'
 $ZapContainer = 'af-nightly-zap'
+$ExpectMs = 15000
+$TestMs = 60000
 $MinFreeGb = 20
 $TotalMinutes = 220
 # A relaunched run keeps the first one's start, so the time limit is the whole run's.
@@ -329,7 +331,7 @@ function Show-Plan {
     Write-Host "Checkout   $Checkout (reset to origin/$Ref; never the working checkout)"
     Write-Host "Target     $TargetDir (CARGO_TARGET_DIR)"
     Write-Host "Reports    $Reports\<date>-<time>-<sha>, the last $Keep kept"
-    Write-Host "Limits     priority BelowNormal, CARGO_BUILD_JOBS=$Jobs, --test-threads=$Jobs, Playwright workers $Workers; ports $E2ePort (and $($E2ePort + 13), its headers server), $CapturePort, $ZapPort; $TotalMinutes minutes in all"
+    Write-Host "Limits     priority BelowNormal, CARGO_BUILD_JOBS=$Jobs, --test-threads=$Jobs, Playwright workers $Workers, waits $($ExpectMs / 1000) s, tests $($TestMs / 1000) s; ports $E2ePort (and $($E2ePort + 13), its headers server), $CapturePort, $ZapPort; $TotalMinutes minutes in all"
     Write-Host ''
     Write-Host 'Steps'
     $cloneLine = if (Test-Path (Join-Path $Checkout '.git')) { 'git fetch' } else { "git clone https://github.com/$Repository.git, then git fetch" }
@@ -421,6 +423,10 @@ $env:FORCE_COLOR = '0'
 $env:AF_E2E_WORKERS = "$Workers"
 $env:AF_E2E_PORT = "$E2ePort"
 $env:AF_CAPTURE_PORT = "$CapturePort"
+# The browser tests' waits and test time, longer than CI's: a night shares
+# the machine with whatever else runs on it, and has no retries (#1183).
+$env:AF_E2E_EXPECT_TIMEOUT = "$ExpectMs"
+$env:AF_E2E_TEST_TIMEOUT = "$TestMs"
 
 $Results = New-Object System.Collections.ArrayList
 
@@ -472,7 +478,9 @@ if (-not $Relaunched) {
             elseif ($value -is [array]) { $passOn += "-$key"; $passOn += ($value -join ',') }
             else { $passOn += "-$key"; $passOn += "$value" }
         }
-        & (Join-Path $PSHOME 'powershell.exe') @passOn
+        # Windows PowerShell 5.1 by its own path: $PSHOME has no powershell.exe
+        # when a run by hand was started from PowerShell 7.
+        & (Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe') @passOn
         $code = $LASTEXITCODE
         if ($mutex) { $mutex.ReleaseMutex() }
         exit $code
