@@ -353,8 +353,14 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
+      # On the runner WebView2 leaves out the port given in
+      # WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS (its browser's command line had
+      # none), so it is given by WebView2's policy for af-desktop.exe too.
       - name: CSP of the release build
-        run: node crates/af-desktop/packaging/csp-check.mjs target/release/af-desktop.exe
+        shell: pwsh
+        run: |
+          reg add 'HKCU\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments' /v af-desktop.exe /t REG_SZ /d '--remote-debugging-port=9335' /f
+          node crates/af-desktop/packaging/csp-check.mjs target/release/af-desktop.exe 9335
 
   # The Windows package (#793, DI11), on a pull request that touches what is
   # in it or makes it: the Tauri bundler over a placeholder page, then
