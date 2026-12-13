@@ -7,6 +7,12 @@ export interface FontBytes {
   japaneseRegular: Uint8Array;
   japaneseSemiBold: Uint8Array;
   monoRegular: Uint8Array;
+  /**
+   * The characters the Japanese faces have, for a core started without
+   * them (#1124): ranges' first and last code points in turn, as the build
+   * found them. Empty: any character the Latin faces lack wants them.
+   */
+  japaneseCoverage?: Uint32Array;
 }
 
 /** Why the core did not start: a code the interface words. */

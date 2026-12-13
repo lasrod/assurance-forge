@@ -48,11 +48,27 @@ export function openingLabel(opening: Opening, t: T): string {
  * with its phase below it in the middle of the canvas; with Cancel when
  * `cancel`.
  */
-export function OpeningProgress({ opening, inline, cancel, t, onCancel }: { opening: Opening; inline: boolean; cancel: boolean; t: T; onCancel: () => void }) {
+export function OpeningProgress({
+  opening,
+  inline,
+  cancel,
+  t,
+  onCancel,
+  fonts,
+}: {
+  opening: Opening;
+  inline: boolean;
+  cancel: boolean;
+  t: T;
+  onCancel: () => void;
+  /** The Japanese faces the open waits for (#1124): said in place of its phase. */
+  fonts?: boolean;
+}) {
   // Before the core's first phase the page is reading the file itself.
   const phase = opening.phase ?? PHASES[0];
   const step = PHASES.indexOf(phase) + 1;
-  const values = { phase: t(phase), step, count: OPEN_PHASES };
+  const said = fonts ? t('fontsPhase') : t(phase);
+  const values = { phase: said, step, count: OPEN_PHASES };
   return (
     <div className={inline ? 'af-opening af-opening-inline' : 'af-opening'} data-testid={inline ? 'opening' : 'opening-card'} data-phase={phase}>
       <ProgressBar
@@ -62,7 +78,7 @@ export function OpeningProgress({ opening, inline, cancel, t, onCancel }: { open
         minValue={0}
         maxValue={OPEN_PHASES}
         valueLabel={inline ? t('openingPhaseStep', values) : t('openingStep', values)}
-        detail={inline ? undefined : t(phase)}
+        detail={inline ? undefined : said}
       />
       {cancel && (
         <Button onClick={onCancel} data-testid={inline ? 'opening-cancel' : 'opening-card-cancel'}>

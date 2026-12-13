@@ -713,6 +713,20 @@
     gap: var(--datum-space-4);
   }
 
+  /* A Copy's result (#1133), on a line of its own under the Copy's row,
+     the pairing code's and each setup's alike: a live region always there,
+     its line kept while it says nothing, so a result that comes or goes
+     moves no control. 4px under a setup's box, its 8px kept after. */
+  .af-agents-copied {
+    display: flex;
+    flex-basis: 100%;
+    min-block-size: 1lh;
+  }
+
+  .af-agents-setup-form > .af-agents-copied {
+    margin-block: calc(-1 * var(--datum-space-4)) var(--datum-space-8);
+  }
+
   /* Ask an agent to review… (DL16): the three scopes on one row where they
      fit, apart from the words around them. */
   .af-ask-review-dialog {
@@ -1822,6 +1836,14 @@
 
   .af-opening-inline .datum-progress {
     min-inline-size: 20rem;
+  }
+
+  /* The Japanese faces on their way after the start (#1124), with no open
+     waiting for them: its label never changes, so no width is set. */
+  .af-faces-progress {
+    display: flex;
+    align-items: center;
+    min-inline-size: 0;
   }
 
   .af-opening-centre {

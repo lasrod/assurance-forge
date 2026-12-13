@@ -71,6 +71,11 @@ mod same_answers;
 #[cfg(test)]
 extern crate self as af_api;
 
+/// A layout that wants the Japanese faces, not handed in yet (#1124):
+/// [`Core::laid_out`] laid nothing out with a face standing in for them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FacesWanted;
+
 /// What an open tells the shell as it goes, and asks it (RS8 and RS9 of
 /// `docs/roadmap/responsiveness.md`): the core has no thread or clock of its
 /// own, so the shell that runs it implements this. The desktop sends each
@@ -146,6 +151,10 @@ struct Open {
     /// Laid out on first request, and again after the language or text size
     /// changes, or another package is shown.
     diagram: Option<contract::Diagram>,
+    /// Laying the diagram out wanted the Japanese faces (#1124): it is not
+    /// laid out again until they come or what it lays out changes, as
+    /// `diagram` is laid out again.
+    faces_wanted: bool,
     /// The argument package the diagram is of, or `None` for the whole case
     /// (A5 of the ACP plan).
     package: Option<String>,
@@ -442,12 +451,56 @@ impl Core {
         self.layout += 1;
         if let Some(open) = self.open.as_mut() {
             open.diagram = None;
+            open.faces_wanted = false;
         }
     }
 
     /// Whether the fonts have been handed in, so a diagram can be laid out.
     pub fn has_fonts(&self) -> bool {
         self.engine.is_some()
+    }
+
+    /// Adds the two Japanese faces to the fonts handed in without them
+    /// (#1124): the web application fetches them once a text needs them,
+    /// which a diagram asked for says ([`Core::laid_out`]). Nothing laid out
+    /// before changes, so nothing is laid out again: a diagram is never
+    /// kept that wanted them.
+    ///
+    /// # Errors
+    ///
+    /// A [`FontError`](af_layout::FontError) naming the first file the
+    /// shaper cannot read; [`af_layout::FaceName::JapaneseRegular`] when no
+    /// fonts have been handed in at all.
+    pub fn add_japanese(
+        &mut self,
+        regular: Vec<u8>,
+        semibold: Vec<u8>,
+    ) -> Result<(), af_layout::FontError> {
+        let Some(engine) = self.engine.as_mut() else {
+            return Err(af_layout::FontError {
+                face: af_layout::FaceName::JapaneseRegular,
+            });
+        };
+        engine.add_japanese(regular, semibold)?;
+        if let Some(open) = self.open.as_mut() {
+            open.faces_wanted = false;
+        }
+        Ok(())
+    }
+
+    /// How many layouts the engine has run ([`af_layout::Engine::layouts`]):
+    /// what a test counts to see that a diagram known to want faces is not
+    /// laid out again (#1124).
+    #[doc(hidden)]
+    pub fn layouts_run(&self) -> u64 {
+        self.engine.as_ref().map_or(0, Engine::layouts)
+    }
+
+    /// Whether `face` has been handed in.
+    pub fn has_face(&self, face: af_layout::FaceName) -> bool {
+        self.engine
+            .as_ref()
+            .is_some_and(|engine| engine.fonts().has(face))
     }
 
     /// The answer to a file a shell found larger than [`case_bytes_max`]
@@ -585,6 +638,7 @@ impl Core {
             read_only,
             copy_held: false,
             diagram: None,
+            faces_wanted: false,
             package: None,
             architecture: false,
             base: recovery::digest(bytes),
@@ -838,13 +892,32 @@ impl Core {
     }
 
     /// The diagram of the open document, borrowed: what a shell serializes
-    /// without copying it first.
+    /// without copying it first. `None` too while it wants faces not handed
+    /// in ([`Core::laid_out`]).
     pub fn diagram_ref(&mut self) -> Option<DiagramAtRef<'_>> {
-        let open = self.open.as_mut()?;
-        let engine = self.engine.as_mut()?;
+        self.laid_out().ok().flatten()
+    }
+
+    /// [`Core::diagram_ref`], or [`FacesWanted`] when a text of it needs
+    /// the Japanese faces and they have not been handed in (#1124): the
+    /// shell hands them in ([`Core::add_japanese`]) and asks again. Nothing
+    /// is laid out with a face standing in for one not there, so no node
+    /// drawn changes size once the faces come.
+    ///
+    /// # Errors
+    ///
+    /// [`FacesWanted`], and nothing laid out is kept.
+    pub fn laid_out(&mut self) -> Result<Option<DiagramAtRef<'_>>, FacesWanted> {
+        let (Some(open), Some(engine)) = (self.open.as_mut(), self.engine.as_mut()) else {
+            return Ok(None);
+        };
         let language = &self.language;
-        let diagram = open.diagram.get_or_insert_with(|| {
-            if open.architecture {
+        // Known to want them: not laid out again to learn it (#1124).
+        if open.diagram.is_none() && open.faces_wanted {
+            return Err(FacesWanted);
+        }
+        if open.diagram.is_none() {
+            let laid = if open.architecture {
                 // CA9: derived as it is drawn, and nothing of it kept in
                 // the document.
                 let architecture = af_gsn::architecture::architecture(
@@ -854,27 +927,38 @@ impl Core {
                     language,
                 )
                 .unwrap_or_default();
-                return convert::diagram(&engine.layout_architecture(&architecture));
+                engine.layout_architecture(&architecture)
+            } else {
+                let document = open.session.document();
+                // A pattern package of the case shows the pattern's view (TP14).
+                let shown = open
+                    .package
+                    .as_deref()
+                    .and_then(|package| shown_view(document, &open.view, package, language));
+                let view = shown.as_ref().unwrap_or(&open.view);
+                let mut laid = engine.layout(view);
+                if !engine.wants_faces() {
+                    mark_terms(engine, open.session.document(), view, language, &mut laid);
+                    mark_links(engine, view, &mut laid);
+                }
+                laid
+            };
+            if engine.wants_faces() {
+                open.faces_wanted = true;
+                return Err(FacesWanted);
             }
-            let document = open.session.document();
-            // A pattern package of the case shows the pattern's view (TP14).
-            let shown = open
-                .package
-                .as_deref()
-                .and_then(|package| shown_view(document, &open.view, package, language));
-            let view = shown.as_ref().unwrap_or(&open.view);
-            let mut laid = engine.layout(view);
-            mark_terms(engine, open.session.document(), view, language, &mut laid);
-            mark_links(engine, view, &mut laid);
-            convert::diagram(&laid)
-        });
-        Some(DiagramAtRef {
+            open.diagram = Some(convert::diagram(&laid));
+        }
+        let Some(diagram) = open.diagram.as_ref() else {
+            return Ok(None);
+        };
+        Ok(Some(DiagramAtRef {
             revision: self.revision,
             layout: self.layout,
             package: open.package.as_deref(),
             architecture: open.architecture,
             diagram,
-        })
+        }))
     }
 
     /// Shows the argument package with SACM id `package` as the diagram, or
@@ -945,6 +1029,7 @@ impl Core {
             open.package = package.map(str::to_owned);
             open.architecture = architecture;
             open.diagram = None;
+            open.faces_wanted = false;
             self.layout += 1;
         }
         true
@@ -1494,6 +1579,7 @@ impl Core {
                 &open.linked.linked(),
             );
             open.diagram = None;
+            open.faces_wanted = false;
             // The problem list stays until the document or the review
             // changes, as it did; what it is made from again goes.
             open.kept = Kept::default();
@@ -2954,7 +3040,14 @@ impl Core {
             .cloned()
             .collect();
         let mut laid = engine.layout(&branch);
+        if engine.wants_faces() {
+            return refused(contract::FACES_WANTED);
+        }
         mark_terms(engine, &document, &branch, &self.language, &mut laid);
+        // A term's width wants them as a text does (#1124).
+        if engine.wants_faces() {
+            return refused(contract::FACES_WANTED);
+        }
         contract::PatternPreview::Preview {
             diagram: Box::new(convert::diagram(&laid)),
             added,
@@ -3390,9 +3483,14 @@ impl Core {
                 } else {
                     engine.layout_split(view, marks)
                 };
-                mark_terms(engine, document, view, &language, &mut laid);
+                if !engine.wants_faces() {
+                    mark_terms(engine, document, view, &language, &mut laid);
+                }
                 laid
             };
+            if engine.wants_faces() {
+                return Err(contract::FACES_WANTED);
+            }
             let title = diagram_title(document, package, architecture.is_some(), words);
             let title = match fragment {
                 Some(name) => af_export::fill(
@@ -3662,9 +3760,14 @@ impl Core {
                 engine.layout_architecture(architecture)
             } else {
                 let mut laid = engine.layout(view);
-                mark_terms(engine, document, view, &language, &mut laid);
+                if !engine.wants_faces() {
+                    mark_terms(engine, document, view, &language, &mut laid);
+                }
                 laid
             };
+            if engine.wants_faces() {
+                return Err(contract::FACES_WANTED);
+            }
             let title = diagram_title(document, *package, architecture.is_some(), words);
             let description = diagram_description(&laid, architecture.is_some(), words);
             let module = package.map(|id| af_export::page::Module {
@@ -4273,7 +4376,14 @@ impl Core {
                 self.changed(&record, None)
             }
             None => match reviewed {
-                Some(review_revision) => EditResult::Reviewed { review_revision },
+                // The document is the one open: no revision derives it
+                // again, so the review restored is taken here (#1094).
+                Some(_) => {
+                    retake(open);
+                    EditResult::Reviewed {
+                        review_revision: open.review.revision(),
+                    }
+                }
                 None => EditResult::Unchanged,
             },
         }
@@ -6178,6 +6288,10 @@ impl Core {
         self.revision = record.revision;
         self.layout += 1;
         if let Some(open) = self.open.as_mut() {
+            // Before the open proposals are made again on the case: a review
+            // a recovery copy restored names ids the case may not reserve
+            // yet (#1094).
+            reserve_named(open);
             if open.proposed.is_some() {
                 // The proposal is its commands: an edit, an undo or a redo in
                 // it changes them (PP3). Its session holds only those it may.
@@ -6220,6 +6334,7 @@ impl Core {
                 &open.linked.linked(),
             );
             open.diagram = None;
+            open.faces_wanted = false;
             open.problems = None;
             open.kept = Kept::default();
             // A package the command took away, as an undo of the add that
@@ -6285,6 +6400,7 @@ impl Core {
         self.layout += 1;
         if let Some(open) = self.open.as_mut() {
             open.diagram = None;
+            open.faces_wanted = false;
         }
         true
     }
@@ -6303,6 +6419,7 @@ impl Core {
         self.layout += 1;
         if let Some(open) = self.open.as_mut() {
             open.diagram = None;
+            open.faces_wanted = false;
         }
     }
 }
@@ -6918,13 +7035,31 @@ fn reads_back_as(xmi: &str, document: &sacm::model::Document) -> bool {
     )
 }
 
-/// The rewrites of a save to another folder that `command` made (SF8),
-/// each turned back when `back`, for an undo of it: none for any other.
+/// Reserves every counter goal id the review names, in the case and in a
+/// proposal open beside it, so that no node the application numbers is
+/// given one (#1094); a node a pattern copies in may still keep one (#1136).
+fn reserve_named(open: &mut Open) {
+    let named = open.review.counter_goals_named();
+    let ids = || named.iter().map(String::as_str);
+    open.session.reserve_ids(ids());
+    // Defensive: no path names a new counter goal while a proposal is open
+    // (recording is refused, a report closes it, a restore is refused), and
+    // the case set aside shares the session's reserved ids already.
+    if let Some(proposed) = open.proposed.as_mut() {
+        proposed.case.reserve_ids(ids());
+    }
+}
+
 /// Each finding recorded in the case (CR7, CR8) whose counter goal's id a
 /// node that is not that counter goal has in the case shown, recorded no
 /// longer, and recorded again once none has, as the session's history says
-/// what made each node (`Review::retake`, #1092).
+/// what made each node (`Review::retake`, #1092). First, every counter
+/// goal id the review names is reserved, in the case and in a proposal open
+/// beside it, so that no node the application numbers is given one (#1094):
+/// on each revision, so after a recording, an undo or a redo, and when a
+/// report is opened or a recovery copy restored.
 fn retake(open: &mut Open) {
+    reserve_named(open);
     let session = &open.session;
     let origin = |id: &str| match session.made_by(id) {
         Some(record) => af_review::Origin::Made {
@@ -6939,6 +7074,8 @@ fn retake(open: &mut Open) {
     }
 }
 
+/// The rewrites of a save to another folder that `command` made (SF8),
+/// each turned back when `back`, for an undo of it: none for any other.
 fn relink_of(command: Option<&af_session::Command>, back: bool) -> Vec<af_session::Relinked> {
     match command {
         Some(af_session::Command::Relink { documents }) => documents

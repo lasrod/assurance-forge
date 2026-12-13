@@ -147,3 +147,20 @@ describe('reading a response with its progress', () => {
     expect(contentTotal(new Response('x'))).toBeNull();
   });
 });
+
+describe('a fetch tried again (#1124)', () => {
+  it('starts again from nothing, no longer failed', () => {
+    let at = 0;
+    const progress = createStartProgress({ a: 10, b: 20 }, () => at);
+    progress.read('a', 10);
+    progress.done('a');
+    progress.fail();
+    at = 5;
+    progress.restart();
+    const snapshot = progress.snapshot();
+    expect(snapshot.failed).toBe(false);
+    expect(snapshot.movedAt).toBe(5);
+    expect(snapshot.files).toEqual({ a: { loaded: 0, total: 10, done: false }, b: { loaded: 0, total: 20, done: false } });
+    expect(phase(snapshot)).toBe('loading');
+  });
+});

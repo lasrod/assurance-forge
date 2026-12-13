@@ -9,6 +9,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import type { AgentServer } from '../src/core/Core';
 import { toggletipSaid } from './patterns';
+import { listenToStatus, statusHeard } from './status-said';
 
 const SAMPLE = 'prechecks.sacm.xmi';
 const WINDOWS = String.raw`C:\Program Files\Assurance Forge\af-mcp.exe`;
@@ -329,4 +330,73 @@ test('in Japanese, the pairing code’s Copy is named for what it copies (#1121)
   const dialog = await agentsDialog(page, '表示', 'エージェント (MCP)…', 'エージェント (MCP)');
   await expect(dialog.getByRole('button', { name: 'コピー', exact: true })).toHaveCount(0);
   await expect(dialog.getByRole('button', { name: 'ペアリングコードをコピー' })).toHaveText('コピー');
+});
+
+// #1133: the status line is behind the dialog's scrim, so a Copy's result is
+// shown beside the Copy, in the dialog, and said once: there, not by the
+// status line as well.
+test('a Copy’s result is shown beside it in the dialog and said once, copied or not (#1133)', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('assurance-forge.agents.v1', JSON.stringify({ on: true, always: [] })));
+  await opened(page, '&lang=en&agents=fake');
+  await listenToStatus(page);
+  await page.evaluate(() => window.__assuranceForgeAgents!.link({ listening: true, failed: null, pairing: { code: 'K7QM4TXD9PWRH2FB', state: 'dialing', refused: null } }));
+  const dialog = await agentsDialog(page);
+  const copy = dialog.getByRole('button', { name: 'Copy the pairing code' });
+  const result = dialog.getByTestId('agents-pairing-copied');
+  await expect(result).toHaveText('');
+  const before = (await copy.boundingBox())!;
+  await copy.click();
+  await expect(result).toHaveText('Pairing code copied.');
+  await expect(result).toBeVisible();
+  // Beside the button, on its line: not a status line a window away.
+  const [button, said] = [(await copy.boundingBox())!, (await result.boundingBox())!];
+  // Under the button's line, its own kept from the start: the Copy pressed has not moved.
+  expect(said.y).toBeGreaterThanOrEqual(button.y + button.height);
+  expect(said.y - (button.y + button.height)).toBeLessThan(16);
+  expect(button).toEqual(before);
+  await expect.poll(() => statusHeard(page)).toEqual(['Pairing code copied.']);
+  // Refused: DATUM's sign for an error, in the error tone, and said.
+  await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async () => Promise.reject(new Error('denied')) } }));
+  await copy.click();
+  await expect(result).toHaveText('Could not copy.');
+  await expect(result.locator('.datum-status[data-tone="error"]')).toBeVisible();
+  await expect.poll(() => statusHeard(page)).toEqual(['Pairing code copied.', 'Could not copy.']);
+  // The same again is said again.
+  await copy.click();
+  await expect.poll(() => statusHeard(page)).toEqual(['Pairing code copied.', 'Could not copy.', 'Could not copy.']);
+  // A setup's Copy says it beside its own Copy; the pairing code's result goes.
+  await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async () => undefined } }));
+  await dialog.getByRole('button', { name: 'Copy the setup for Claude Code' }).click();
+  await expect(dialog.getByTestId('agents-setup-copied')).toHaveText('Setup for Claude Code copied.');
+  await expect(dialog.getByTestId('agents-setup-copied')).toBeVisible();
+  await expect(result).toHaveText('');
+  await expect.poll(async () => (await statusHeard(page)).at(-1)).toBe('Setup for Claude Code copied.');
+  expect(await statusHeard(page)).toHaveLength(4);
+  await page.screenshot({ path: test.info().outputPath('agents-copied.png') });
+  // Another client chosen and chosen back: the result is not shown or said again.
+  const clients = dialog.getByRole('radiogroup', { name: 'Your agent' });
+  await clients.getByRole('radio', { name: 'VS Code', exact: true }).check();
+  await expect(dialog.getByTestId('agents-setup-copied')).toHaveText('');
+  await clients.getByRole('radio', { name: 'Claude Code', exact: true }).check();
+  await expect(dialog.getByTestId('agents-setup-copied')).toHaveText('');
+  // Closed: the status line holds it for assistive technology again, without saying it again.
+  await dialog.getByTestId('agents-close').click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByTestId('status')).toHaveText('Setup for Claude Code copied.');
+  await expect(page.getByTestId('status')).not.toHaveAttribute('aria-hidden', 'true');
+  await page.waitForTimeout(500);
+  expect(await statusHeard(page)).toHaveLength(4);
+});
+
+test('in Japanese, a Copy’s result is shown beside it (#1133)', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('assurance-forge.agents.v1', JSON.stringify({ on: true, always: [] })));
+  await opened(page, '&lang=ja&agents=fake');
+  await page.evaluate(() => window.__assuranceForgeAgents!.link({ listening: true, failed: null, pairing: { code: 'K7QM4TXD9PWRH2FB', state: 'dialing', refused: null } }));
+  const dialog = await agentsDialog(page, '表示', 'エージェント (MCP)…', 'エージェント (MCP)');
+  const copy = dialog.getByRole('button', { name: 'ペアリングコードをコピー' });
+  await copy.click();
+  await expect(dialog.getByTestId('agents-pairing-copied')).toHaveText('ペアリングコードをコピーしました。');
+  await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', { configurable: true, value: undefined }));
+  await copy.click();
+  await expect(dialog.getByTestId('agents-pairing-copied')).toHaveText('コピーできませんでした。');
 });

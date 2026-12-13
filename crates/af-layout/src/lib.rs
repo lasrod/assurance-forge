@@ -30,7 +30,9 @@ mod model;
 mod route;
 pub mod svg;
 mod text;
+pub mod woff2;
 
+use std::cell::Cell;
 use std::collections::HashMap;
 
 pub use check::{
@@ -45,7 +47,7 @@ pub use model::{
     LineStyle, LinkMark, MultiplicityMark, OffDiagram, Placement, Point, Rect, Shape, ShapeKind,
     TermMark, TextLine, TextRole,
 };
-pub use text::{FaceName, FaceUse, Font, FontError, Fonts, Line, TextUse, Weight};
+pub use text::{Coverage, FaceName, FaceUse, Font, FontError, Fonts, Line, TextUse, Weight};
 
 /// Text sizes, in CSS pixels. They come from DATUM's type tokens and follow
 /// the user's text size, so the shell passes them in.
@@ -79,6 +81,13 @@ pub struct Engine {
     shared: SharedLeaves,
     cache: Cache,
     widths: Widths,
+    /// Whether the last layout needed a face not handed in (#1124).
+    wanting: Cell<bool>,
+    /// Whether the last measure outside a layout did: its own, so a measure
+    /// between a layout and its check does not hide the layout's want.
+    measuring: Cell<bool>,
+    /// How many layouts it has run ([`Engine::layouts`]).
+    layouts: u64,
 }
 
 /// Wrapped lines by text, role and wrap width.
@@ -97,7 +106,58 @@ impl Engine {
             shared: SharedLeaves::default(),
             cache: HashMap::new(),
             widths: HashMap::new(),
+            wanting: Cell::new(false),
+            measuring: Cell::new(false),
+            layouts: 0,
         }
+    }
+
+    /// Whether the last layout or measure needed a face not handed in yet
+    /// (#1124): a text held a character the Latin faces of its stack lack,
+    /// and the Japanese faces were not there to say whether they have it.
+    /// Its answer is not to be used: from that text on nothing is shaped
+    /// or kept (what was measured before it is right, and kept), and once
+    /// the faces are handed in ([`Engine::add_japanese`]) the same call
+    /// measures the text as it always has.
+    ///
+    /// It says the last layout's want, and the last measure's since: a
+    /// layout clears both, a measure outside one only its own.
+    pub fn wants_faces(&self) -> bool {
+        self.wanting.get() || self.measuring.get()
+    }
+
+    /// A layout's start: nothing wanted yet.
+    fn unmark(&self) {
+        self.wanting.set(false);
+        self.measuring.set(false);
+    }
+
+    /// Adds the two Japanese faces ([`Fonts::add_japanese`]). What was
+    /// measured before is kept: it was measured only with faces handed in,
+    /// so it measures the same with these.
+    ///
+    /// # Errors
+    ///
+    /// A [`FontError`] naming the first file the shaper cannot read.
+    pub fn add_japanese(&mut self, regular: Vec<u8>, semibold: Vec<u8>) -> Result<(), FontError> {
+        self.fonts.add_japanese(regular, semibold)?;
+        self.wanting.set(false);
+        self.measuring.set(false);
+        Ok(())
+    }
+
+    /// The shaper for one measure outside a layout: what it marks wanting
+    /// starts unmarked, and is its own.
+    fn shaper(&self) -> text::Shaper<'_> {
+        self.measuring.set(false);
+        text::Shaper::new(&self.fonts, &self.measuring)
+    }
+
+    /// How many layouts it has run, of any kind: what a test counts to
+    /// see that a diagram known to want faces is not laid out again
+    /// (#1124).
+    pub fn layouts(&self) -> u64 {
+        self.layouts
     }
 
     pub fn style(&self) -> Style {
@@ -146,8 +206,11 @@ impl Engine {
 
     /// The diagram for `view`. The same view gives the same diagram.
     pub fn layout(&mut self, view: &af_gsn::view::View) -> Diagram {
-        let shaper = text::Shaper::new(&self.fonts);
-        layout::layout(view, &shaper, self.style, &mut self.cache, &[], self.shared)
+        self.unmark();
+        let shaper = text::Shaper::new(&self.fonts, &self.wanting);
+        let laid = layout::layout(view, &shaper, self.style, &mut self.cache, &[], self.shared);
+        self.layouts += 1;
+        laid
     }
 
     /// The architecture view's diagram (contracts plan CA9 to CA11, CA13):
@@ -158,8 +221,11 @@ impl Engine {
         &mut self,
         architecture: &af_gsn::architecture::Architecture,
     ) -> Diagram {
-        let shaper = text::Shaper::new(&self.fonts);
-        architecture::layout(architecture, &shaper, self.style, &mut self.cache)
+        self.unmark();
+        let shaper = text::Shaper::new(&self.fonts, &self.wanting);
+        let laid = architecture::layout(architecture, &shaper, self.style, &mut self.cache);
+        self.layouts += 1;
+        laid
     }
 
     /// The diagram of a fragment of a split export (DX9 and DX10 of the
@@ -172,15 +238,18 @@ impl Engine {
         view: &af_gsn::view::View,
         off_diagram: &[OffDiagram],
     ) -> Diagram {
-        let shaper = text::Shaper::new(&self.fonts);
-        layout::layout(
+        self.unmark();
+        let shaper = text::Shaper::new(&self.fonts, &self.wanting);
+        let laid = layout::layout(
             view,
             &shaper,
             self.style,
             &mut self.cache,
             off_diagram,
             self.shared,
-        )
+        );
+        self.layouts += 1;
+        laid
     }
 
     /// Drops every kept measurement: the wrapped texts and the term marks'
@@ -200,7 +269,7 @@ impl Engine {
     /// The width of one line of `text`, in CSS pixels, as the diagram measures
     /// it.
     pub fn measure(&self, text: &str, size: f32, font: Font) -> f32 {
-        text::Shaper::new(&self.fonts).width(text, size, font)
+        self.shaper().width(text, size, font)
     }
 
     /// Where `node`'s statement, `statement`, uses terms: for each use, the
@@ -215,7 +284,7 @@ impl Engine {
         statement: &str,
         uses: &[(std::ops::Range<usize>, String)],
     ) -> Vec<TermMark> {
-        let shaper = text::Shaper::new(&self.fonts);
+        let shaper = self.shaper();
         term_marks(node, statement, uses, |text, size, font| {
             shaper.width(text, size, font)
         })
@@ -230,7 +299,7 @@ impl Engine {
         name: Option<&str>,
         statement: Option<&str>,
     ) -> Vec<LinkMark> {
-        let shaper = text::Shaper::new(&self.fonts);
+        let shaper = self.shaper();
         link_marks(node, name, statement, |text, size, font| {
             shaper.width(text, size, font)
         })
@@ -243,8 +312,10 @@ impl Engine {
     /// of the time a diagram with a glossary took (H5 of
     /// `docs/roadmap/responsiveness.md`).
     pub fn term_marker(&mut self) -> TermMarker<'_> {
+        self.measuring.set(false);
         TermMarker {
             fonts: &self.fonts,
+            wanting: &self.measuring,
             shaper: None,
             widths: &mut self.widths,
         }
@@ -259,7 +330,7 @@ impl Engine {
     /// what the SVG export's subsets of the faces hold (DX3 of the diagram
     /// export plan).
     pub fn text_use(&self, diagram: &Diagram) -> TextUse {
-        let shaper = text::Shaper::new(&self.fonts);
+        let shaper = self.shaper();
         let mut using = TextUse::default();
         let mut add = |line: &TextLine| shaper.text_use(&line.text, line.role.font(), &mut using);
         for node in &diagram.nodes {
@@ -297,13 +368,14 @@ impl Engine {
 
     /// `text` wrapped to `max_width`, as the diagram wraps it.
     pub fn wrap(&self, text: &str, size: f32, font: Font, max_width: f32) -> Vec<Line> {
-        text::Shaper::new(&self.fonts).wrap(text, size, font, max_width)
+        self.shaper().wrap(text, size, font, max_width)
     }
 }
 
 /// Marks terms on the nodes of one diagram ([`Engine::term_marker`]).
 pub struct TermMarker<'e> {
     fonts: &'e Fonts,
+    wanting: &'e Cell<bool>,
     shaper: Option<text::Shaper<'e>>,
     widths: &'e mut Widths,
 }
@@ -318,17 +390,23 @@ impl TermMarker<'_> {
     ) -> Vec<TermMark> {
         let Self {
             fonts,
+            wanting,
             shaper,
             widths,
         } = self;
         term_marks(node, statement, uses, |text, size, font| {
-            *widths
-                .entry((text.to_owned(), size.to_bits(), font))
-                .or_insert_with(|| {
-                    shaper
-                        .get_or_insert_with(|| text::Shaper::new(fonts))
-                        .width(text, size, font)
-                })
+            let key = (text.to_owned(), size.to_bits(), font);
+            if let Some(width) = widths.get(&key) {
+                return *width;
+            }
+            let width = shaper
+                .get_or_insert_with(|| text::Shaper::new(fonts, wanting))
+                .width(text, size, font);
+            // Kept only if measured with the faces it needs (#1124).
+            if !wanting.get() {
+                widths.insert(key, width);
+            }
+            width
         })
     }
 }
@@ -343,17 +421,23 @@ impl TermMarker<'_> {
     ) -> Vec<LinkMark> {
         let Self {
             fonts,
+            wanting,
             shaper,
             widths,
         } = self;
         link_marks(node, name, statement, |text, size, font| {
-            *widths
-                .entry((text.to_owned(), size.to_bits(), font))
-                .or_insert_with(|| {
-                    shaper
-                        .get_or_insert_with(|| text::Shaper::new(fonts))
-                        .width(text, size, font)
-                })
+            let key = (text.to_owned(), size.to_bits(), font);
+            if let Some(width) = widths.get(&key) {
+                return *width;
+            }
+            let width = shaper
+                .get_or_insert_with(|| text::Shaper::new(fonts, wanting))
+                .width(text, size, font);
+            // Kept only if measured with the faces it needs (#1124).
+            if !wanting.get() {
+                widths.insert(key, width);
+            }
+            width
         })
     }
 }

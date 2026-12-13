@@ -697,6 +697,27 @@ pub(crate) fn role_style(role: TextRole, style: Style) -> (f32, f32, Font) {
     }
 }
 
+/// The lines kept for `key`, or those `wrap` makes, kept unless a face was
+/// wanted while they were made (#1124): what is measured once a face not
+/// handed in is wanted is not used, and the texts measured before it are
+/// kept, so a layout that wanted a face throws away nothing it measured
+/// right.
+fn wrapped(
+    cache: &mut Cache,
+    shaper: &Shaper<'_>,
+    key: (String, TextRole, u32),
+    wrap: impl FnOnce() -> Vec<Line>,
+) -> Vec<Line> {
+    if let Some(lines) = cache.get(&key) {
+        return lines.clone();
+    }
+    let lines = wrap();
+    if !shaper.wants_faces() {
+        cache.insert(key, lines.clone());
+    }
+    lines
+}
+
 /// The node's text wrapped to `width`: each line with its role, the widest
 /// line and the block's height.
 pub(crate) fn content(
@@ -711,9 +732,12 @@ pub(crate) fn content(
     let texts = texts(node);
     for (role, text) in &texts {
         let (size, line_height, font) = role_style(*role, style);
-        let wrapped = cache
-            .entry((text.to_string(), *role, width.to_bits()))
-            .or_insert_with(|| shaper.wrap(text, size, font, width));
+        let wrapped = wrapped(
+            cache,
+            shaper,
+            (text.to_string(), *role, width.to_bits()),
+            || shaper.wrap(text, size, font, width),
+        );
         // A gap between groups that have lines, as `size` places them.
         if wrapped.is_empty() {
             continue;
@@ -722,7 +746,7 @@ pub(crate) fn content(
             height += GROUP_GAP;
         }
         height += line_height * wrapped.len() as f32;
-        lines.extend(wrapped.iter().cloned().map(|line| (*role, line)));
+        lines.extend(wrapped.into_iter().map(|line| (*role, line)));
     }
     let widest = lines.iter().map(|(_, line)| line.width).fold(0.0, f32::max);
     (lines, widest, height)
@@ -967,16 +991,16 @@ fn size(node: &Node, shaper: &Shaper<'_>, style: Style, cache: &mut Cache) -> Si
     let mut compartment = 0.0;
     if let Some(away) = away {
         let (size, line_height, font) = role_style(TextRole::Module, style);
-        let wrapped = cache
-            .entry((
+        let wrapped = wrapped(
+            cache,
+            shaper,
+            (
                 away.module_name.clone(),
                 TextRole::Module,
                 (width - COMPARTMENT_INSET).to_bits(),
-            ))
-            .or_insert_with(|| {
-                shaper.wrap(&away.module_name, size, font, width - COMPARTMENT_INSET)
-            })
-            .clone();
+            ),
+            || shaper.wrap(&away.module_name, size, font, width - COMPARTMENT_INSET),
+        );
         let symbol_height = SYMBOL_HEIGHT + TAB_HEIGHT;
         let content_height = (line_height * wrapped.len() as f32).max(symbol_height);
         compartment = content_height + 2.0 * COMPARTMENT_PAD;

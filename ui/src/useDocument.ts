@@ -124,6 +124,10 @@ type Said =
   /** The recent files cleared from the welcome page: said, as the list going is not (#1065). */
   | { kind: 'recentCleared' }
   | { kind: 'unreadable' }
+  /** A case read, but the Japanese faces its text needs could not be fetched (#1124): nothing is open. */
+  | { kind: 'fontsMissing' }
+  /** `open`: a diagram was to be drawn, which is said; else only that the fonts were not loaded (#1124). */
+  | { kind: 'fontsFailed'; open: boolean }
   | { kind: 'relayoutFailed' }
   | { kind: 'result'; result: OpenResult }
   /** The user cancelled the open of `name` (RS8): nothing is open. */
@@ -326,6 +330,46 @@ type Said =
 export type EditShown = (before: DiagramAt | null, next: DiagramAt, anchor: string | null, added: string | null) => void;
 
 /**
+ * A diagram that could not be laid out again: for want of the Japanese
+ * faces, which could not be fetched or read, said so (#1124); with no case
+ * `open`, only that the fonts could not be loaded.
+ */
+export function relayoutFailed(error: unknown, open = true): DocumentState {
+  return error instanceof StartError ? { kind: 'fontsFailed', open } : { kind: 'relayoutFailed' };
+}
+
+/**
+ * Another package or view shown in place of `before`, the diagram on the
+ * page, as `to` asks the core: its diagram (`next`), or nothing if the core
+ * would not show it. One whose diagram could not be laid out (the Japanese
+ * faces not fetched, #1124) is not shown, and the core is put back to
+ * `before`, so the two agree on what is shown: the failure is said.
+ */
+export async function showInstead(
+  core: Core,
+  to: (on: Core) => Promise<boolean>,
+  before: DiagramAt | null,
+): Promise<{ shown: boolean; next?: DiagramAt | null; failed?: DocumentState }> {
+  try {
+    if (!(await to(core))) return { shown: false };
+  } catch {
+    return { shown: false };
+  }
+  try {
+    return { shown: true, next: await core.diagram() };
+  } catch (error) {
+    const failed = relayoutFailed(error);
+    if (!before) return { shown: false, failed };
+    try {
+      const back = await (before.architecture ? core.showArchitecture(before.package) : core.showPackage(before.package));
+      return back ? { shown: false, next: await core.diagram(), failed } : { shown: false, failed };
+    } catch {
+      return { shown: false, failed };
+    }
+  }
+}
+
+/**
  * An open on its way (RS9): the file's name, and the phase the core last
  * said it started, null before the first. `id` is the open's own, the same
  * across its phases.
@@ -442,10 +486,10 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
   }, []);
   /** A read that failed, unless a later request has started: nothing is open, in the core too. */
   const unreadable = useCallback(
-    (request: number) => {
+    (request: number, error?: unknown) => {
       if (request !== latest.current) return;
       clear();
-      setState({ kind: 'unreadable' });
+      setState({ kind: error instanceof StartError ? 'fontsMissing' : 'unreadable' });
       void coreRef.current?.close();
     },
     [clear],
@@ -495,7 +539,13 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
   const relinked = useCallback(async () => {
     if (!core) return;
     const request = latest.current;
-    const [next, rows] = await Promise.all([core.diagram(), core.outline()]);
+    let next, rows;
+    try {
+      [next, rows] = await Promise.all([core.diagram(), core.outline()]);
+    } catch (error) {
+      if (request === latest.current) setState(relayoutFailed(error));
+      return;
+    }
     if (request !== latest.current) return;
     showRelayout(next);
     if (rows && rows.revision === shown.current) setOutline(rows.rows);
@@ -582,8 +632,9 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
         // With none of its own to offer, the desktop's copies set aside
         // beside the file come next (#1088).
         if (isOpen && found?.result !== 'found') offerNext(on, request, found?.result === 'unreadable' ? [found.code] : []);
-      } catch {
-        unreadable(request);
+      } catch (error) {
+        // The Japanese faces a case needs, not fetched, are said as such (#1124).
+        unreadable(request, error);
       }
     },
     [clear, readProblems, refreshRecent, unreadable, offerNext],
@@ -708,10 +759,17 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
           // history, set while this was read, is never put back.
           if (past.revision === shown.current) setHistory((now) => (now === null || now.revision === past.revision ? past : now));
         },
-        () => {
-          if (current) setState({ kind: 'relayoutFailed' });
+        (error: unknown) => {
+          if (current) setState(relayoutFailed(error));
         },
       );
+    // With nothing open no diagram wants the Japanese faces the switch
+    // fetches (#1124): a fetch that failed is said on its own.
+    if (language === 'ja' && shown.current === null) {
+      core.japaneseFaces?.().catch((error: unknown) => {
+        if (current && shown.current === null) setState(relayoutFailed(error, false));
+      });
+    }
     return () => {
       current = false;
     };
@@ -730,8 +788,8 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
         (next) => {
           if (next !== undefined && current) showRelayout(next);
         },
-        () => {
-          if (current) setState({ kind: 'relayoutFailed' });
+        (error: unknown) => {
+          if (current) setState(relayoutFailed(error));
         },
       );
     return () => {
@@ -1053,14 +1111,14 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
           on.history(),
           added ? on.element(added) : Promise.resolve(null),
         ]);
-      } catch {
+      } catch (error) {
         // The core made the change but its new picture could not be read. The
         // revision on screen follows the core all the same, so the next menu
         // and relayout are taken as current and bring the picture back.
         if (request === latest.current) {
           shown.current = result.revision;
           if (followable) followed.current = [...followed.current.slice(-15), { from, made: result.revision, at: performance.now() }];
-          setState({ kind: 'relayoutFailed' });
+          setState(relayoutFailed(error));
           readProblems(on, request);
         }
         sayTheSave();
@@ -2437,7 +2495,13 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       let result: SaveResult;
       try {
         result = await make(on, fileName);
-      } catch {
+      } catch (error) {
+        // Wanting the Japanese faces, which could not be fetched (#1124):
+        // said so, as nothing else went wrong; the diagram shown stays.
+        if (error instanceof StartError) {
+          setState({ kind: 'fontsFailed', open: false });
+          return;
+        }
         result = { result: 'refused', code: 'AF-EXPORT-005' };
       }
       if (result.result === 'cancelled') return;
@@ -2716,8 +2780,8 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
         if (mine === styleRequest.current) sentStyle.current = key;
         showRelayout(next);
         return true;
-      } catch {
-        setState({ kind: 'relayoutFailed' });
+      } catch (error) {
+        setState(relayoutFailed(error));
         return false;
       }
     },
@@ -2732,13 +2796,10 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
   const showPackage = useCallback(
     async (id: string | null): Promise<boolean> => {
       if (!core) return false;
-      try {
-        if (!(await core.showPackage(id))) return false;
-        showRelayout(await core.diagram());
-        return true;
-      } catch {
-        return false;
-      }
+      const shown = await showInstead(core, (on) => on.showPackage(id), diagramRef.current);
+      if (shown.next !== undefined) showRelayout(shown.next);
+      if (shown.failed) setState(shown.failed);
+      return shown.shown;
     },
     [core, showRelayout],
   );
@@ -2751,13 +2812,10 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
   const showArchitecture = useCallback(
     async (id: string | null): Promise<boolean> => {
       if (!core) return false;
-      try {
-        if (!(await core.showArchitecture(id))) return false;
-        showRelayout(await core.diagram());
-        return true;
-      } catch {
-        return false;
-      }
+      const shown = await showInstead(core, (on) => on.showArchitecture(id), diagramRef.current);
+      if (shown.next !== undefined) showRelayout(shown.next);
+      if (shown.failed) setState(shown.failed);
+      return shown.shown;
     },
     [core, showRelayout],
   );

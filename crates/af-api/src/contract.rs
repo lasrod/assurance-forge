@@ -45,6 +45,13 @@ pub enum OpenResult {
 /// Nothing is open after it.
 pub const OPEN_CANCELLED: &str = "AF-OPEN-004";
 
+/// A diagram, a pattern's preview or an export wants the Japanese faces,
+/// which the web application has not handed in yet (#1124): never said to
+/// the user or an agent, since the shell hands the faces in and asks again
+/// (`Core::add_japanese`). Not a code of the contract's codes: only the web
+/// shell meets it, and answers it itself.
+pub const FACES_WANTED: &str = "faces-wanted";
+
 /// An open's phase (RS9 of `docs/roadmap/responsiveness.md`), sent as its
 /// code as it starts: the interface words it, and counts it as a step of
 /// [`OpenPhase::COUNT`].

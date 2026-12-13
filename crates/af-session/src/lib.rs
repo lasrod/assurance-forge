@@ -40,7 +40,7 @@ pub use af_registers::edit::ArtifactField;
 use af_registers::edit::{self as registers, LocationError};
 use af_terms::edit::{self as terms, Made, Place, TermError, TermField};
 use sacm::model::Document;
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
 /// How many commands undo can take back.
 pub const HISTORY: usize = 100;
@@ -1024,6 +1024,9 @@ pub struct Session {
     /// How many commands undo can take back: [`HISTORY`], or every one for
     /// a proposal's session.
     limit: Option<usize>,
+    /// The ids no command of this session may generate
+    /// ([`Session::reserve_ids`]): every document it holds reserves them.
+    reserved: BTreeSet<String>,
 }
 
 impl Session {
@@ -1040,6 +1043,7 @@ impl Session {
             opened: revision,
             saved: Some(revision),
             limit: Some(HISTORY),
+            reserved: BTreeSet::new(),
         }
     }
 
@@ -1499,6 +1503,7 @@ impl Session {
             ids(changes.deleted_ids()),
         );
         let before = std::mem::replace(&mut self.document, document);
+        self.keep_reserved();
         let record = self.record(
             Command::Accept {
                 proposal: proposal.to_owned(),
@@ -3128,6 +3133,7 @@ impl Session {
         };
         let (old, new) = (ids(&self.document), ids(&document));
         let before = std::mem::replace(&mut self.document, document);
+        self.keep_reserved();
         let record = self.record(
             Command::Restore,
             new.difference(&old).cloned().collect(),
@@ -3252,6 +3258,41 @@ impl Session {
         }
         self.redo.clear();
         record
+    }
+
+    /// Reserves `ids` in the document and in every state undo and redo
+    /// return to, so that no command generates one of them, whether an
+    /// element holds it now or not (libSACM's `Document::reserve_ids`): the
+    /// ids a review names, which a new node must never take (#1094). A
+    /// document the session takes whole, a recovery copy restored or a
+    /// proposal accepted, is given them too. Cumulative: nothing reserved is
+    /// given back. Not in the file: libSACM writes no reservation.
+    pub fn reserve_ids<'a>(&mut self, ids: impl IntoIterator<Item = &'a str>) {
+        let new: Vec<String> = ids
+            .into_iter()
+            .filter(|id| !self.reserved.contains(*id))
+            .map(str::to_owned)
+            .collect();
+        if new.is_empty() {
+            return;
+        }
+        let documents = std::iter::once(&mut self.document).chain(
+            self.undo
+                .iter_mut()
+                .chain(self.redo.iter_mut())
+                .map(|step| &mut step.before),
+        );
+        for document in documents {
+            document.reserve_ids(new.iter().map(String::as_str));
+        }
+        self.reserved.extend(new);
+    }
+
+    /// Gives the document the session's reservations: one it took whole
+    /// holds none of its own.
+    fn keep_reserved(&mut self) {
+        self.document
+            .reserve_ids(self.reserved.iter().map(String::as_str));
     }
 
     /// The revision of the state before the oldest command undo can take

@@ -1020,6 +1020,11 @@ export interface Core {
   /** A BCP 47 tag such as `en` or `ja`: the node text follows it. */
   setLanguage(language: string): Promise<void>;
   /**
+   * The Japanese faces, fetched if they are not in yet (#1124): the
+   * browser's core only, started without them; the desktop's has them.
+   */
+  japaneseFaces?: () => Promise<void>;
+  /**
    * Whether the problem list holds the CSE register's problems: while the
    * user has the Claims and evidence tab on (PL2). The list of the revision
    * is made again; read it with `problems`.

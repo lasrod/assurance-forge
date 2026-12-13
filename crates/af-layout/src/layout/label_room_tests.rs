@@ -111,7 +111,8 @@ fn near(a: Point, b: Point, by: Point) -> bool {
 #[test]
 fn e11_a_point_that_found_a_clear_place_keeps_it_when_room_is_made() {
     let fonts = fonts();
-    let shaper = Shaper::new(&fonts);
+    let wanting = std::cell::Cell::new(false);
+    let shaper = Shaper::new(&fonts, &wanting);
     let style = Style::default();
     let mut cache = Cache::new();
     let (mut compared, mut lengthened) = (0, 0);
