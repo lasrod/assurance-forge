@@ -13,7 +13,7 @@
 //! the folders it was allowed. What changed is queued as events for the
 //! page.
 
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex};
 
 pub use af_api::agents::AgentEvent;
 use af_api::agents::{AgentSide, Replying};
@@ -258,19 +258,70 @@ impl Desktop {
 pub fn handler(app: tauri::AppHandle) -> af_link::Handler {
     use tauri::Manager as _;
     Arc::new(move |instance: &str, call: Call| {
-        let state = app.state::<Mutex<Desktop>>();
-        let log = state
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .security_log();
-        let (reply, events) = answered(&log, call, |call| {
-            let mut desktop = state.lock().unwrap_or_else(PoisonError::into_inner);
-            let reply = desktop.link_reply(instance, call);
-            (reply, desktop.take_agent_events())
-        });
+        let (reply, events) = reply(&app.state::<Mutex<Desktop>>(), instance, call);
         emit(&app, events);
         reply
     })
+}
+
+/// af-mcp's `call` answered by the desktop under `state`, the lock the
+/// page's commands take, and what the page is to be told of it. Once a
+/// panic has poisoned the lock, in a page command or an agent's call, the
+/// core may be half changed: the page refuses its commands
+/// (`core-poisoned`), and every agent's call is refused with AF-MCP-047,
+/// reads as well as `save`, so that nothing acts on that core or reads it
+/// as if it were sound, until the application is started again (#1144).
+/// The log is the desktop's own, which a panic leaves whole.
+pub fn reply(state: &Mutex<Desktop>, instance: &str, call: Call) -> (Reply, Vec<AgentEvent>) {
+    reply_with(state, call, |desktop, call| {
+        desktop.link_reply(instance, call)
+    })
+}
+
+/// [`reply`] with `answer` in place of [`Desktop::link_reply`], for the
+/// tests to make a call panic.
+pub fn reply_with(
+    state: &Mutex<Desktop>,
+    call: Call,
+    answer: impl FnOnce(&mut Desktop, Call) -> Reply,
+) -> (Reply, Vec<AgentEvent>) {
+    let log = match state.lock() {
+        Ok(desktop) => desktop.security_log(),
+        Err(poisoned) => {
+            let log = poisoned.into_inner().security_log();
+            return (stopped(&log, &call), Vec::new());
+        }
+    };
+    // The lock is taken inside the catch, so that a panic poisons it.
+    answered(&log, call, |call| match state.lock() {
+        Ok(mut desktop) => {
+            let reply = answer(&mut desktop, call);
+            (reply, desktop.take_agent_events())
+        }
+        Err(_) => (stopped(&log, &call), Vec::new()),
+    })
+}
+
+/// `call` refused with AF-MCP-047 on a core a panic may have left half
+/// changed (#1144), and, as when the core refuses it, a filing, a save or a
+/// cited file's location refused is written to `log` (SD13, #1025).
+fn stopped(log: &SecurityLog, call: &Call) -> Reply {
+    let reply = Reply::Refused {
+        code: af_agent::codes::STOPPED.to_owned(),
+        arguments: vec![af_agent::stopped::APPLICATION.to_owned()],
+    };
+    if security_log::files(call) {
+        log.record(Entry::filing(call, &reply));
+    }
+    if security_log::saves(call)
+        && let Some(entry) = Entry::saving(call, None, &reply)
+    {
+        log.record(entry);
+    }
+    if security_log::reads_cited(call) {
+        log.record(Entry::cited(call, &reply));
+    }
+    reply
 }
 
 /// What `answer` makes of `call`. Should it panic, the call is refused with
@@ -278,9 +329,8 @@ pub fn handler(app: tauri::AppHandle) -> af_link::Handler {
 /// the panic began and its message when it is fixed text (AF-SEC-016,
 /// V16.3.4), and the connection's thread, which a panic used to end, goes
 /// on to the next call. What events the call queued before it panicked
-/// stay with the desktop and are told after the next call. That the next
-/// call runs on the core the panic poisoned, while the page refuses every
-/// command, is #1144.
+/// stay with the desktop, which is told nothing more: the panic poisoned
+/// its lock, and `reply` refuses every call after it (#1144).
 pub fn answered(
     log: &SecurityLog,
     call: Call,
