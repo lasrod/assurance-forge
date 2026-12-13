@@ -809,7 +809,6 @@ impl std::error::Error for AddError {}
 const GSN_IDENTIFIER_KEY: &str = "assuranceForge.gsn.identifier";
 
 pub use af_terms::text::DEFAULT_LANGUAGE;
-use af_terms::text::first_written;
 
 /// A text of a node that can be changed.
 #[derive(
@@ -920,7 +919,7 @@ pub fn set_text(
         .ok_or(AddError::Refused(Refusal::NotANode))?;
     let operation: Option<edit::Operation> = match field {
         TextField::Identifier => identifier_operation(document, view, element, text)?,
-        TextField::Name => name_operation(element, text)?,
+        TextField::Name => name_operation(element, text, Some(language))?,
         TextField::Statement => statement_operation(document, element, text, language)?,
         TextField::MultiplicityLabel | TextField::Participant => unreachable!("set above"),
     };
@@ -939,6 +938,34 @@ pub fn set_text(
         return Ok(TextSet::Unchanged);
     }
     Ok(TextSet::Changed(mutation))
+}
+
+/// The values a text of the element `id` is held in, in the order the file
+/// holds them, each with its `lang` (LG2, LG5 of the languages plan): what
+/// the page shows a field per language from. The name is one value; the
+/// statement is the first description's; a ball's label the constraint
+/// R18 draws; a participant text its tag's. An identifier is in no
+/// language: none. Empty where the element holds none.
+pub fn text_values(document: &Document, id: &str, field: TextField) -> Vec<LangString> {
+    let Some(element) = document.get(id) else {
+        return Vec::new();
+    };
+    let values = |holder: Option<SacmElement<'_>>| {
+        holder
+            .and_then(|holder| holder.content())
+            .map(|content| content.values().to_vec())
+            .unwrap_or_default()
+    };
+    match field {
+        TextField::Identifier => Vec::new(),
+        TextField::Name => element.name().cloned().into_iter().collect(),
+        TextField::Statement => values(element.descriptions().next()),
+        TextField::MultiplicityLabel => values(multiplicity::current_label(element)),
+        TextField::Participant => values(crate::view::tagged(
+            element,
+            crate::pattern::PATTERN_PARTICIPANT_KEY,
+        )),
+    }
 }
 
 /// W15: the identifier's tagged value is set, or made when there is none.
@@ -1036,25 +1063,25 @@ fn identifier_operation_with(
     ))
 }
 
-/// W16: the name's content is set, and its language kept.
+/// W16 as LG6 changes it: the name's content is set; with a `language`
+/// chosen the name takes it, with none it keeps its own
+/// ([`af_terms::text::renamed`]).
 fn name_operation(
     element: SacmElement<'_>,
     text: &str,
+    language: Option<&str>,
 ) -> Result<Option<edit::Operation>, AddError> {
-    let mut name = element.name().cloned().unwrap_or_default();
+    let name = element.name().cloned().unwrap_or_default();
     if name.is_expression_lang_string() {
         return Err(AddError::Refused(Refusal::TextIsExpression));
     }
-    if name.content().unwrap_or_default() == text {
-        return Ok(None);
-    }
-    first_written(&mut name);
-    name.set_content(Some(text.to_owned()));
-    Ok(Some(SetName::new(element.id().clone(), name).into()))
+    Ok(af_terms::text::renamed(&name, text, language)
+        .map(|name| SetName::new(element.id().clone(), name).into()))
 }
 
-/// W17: the value T3 reads is set, in the first description; with no
-/// description, one is made.
+/// W17 as LG1 changes it: the value in `language` is set, in the first
+/// description, or added beside the others; with no description, one is
+/// made, its value tagged `language`.
 fn statement_operation(
     document: &Document,
     element: SacmElement<'_>,
@@ -1068,7 +1095,7 @@ fn statement_operation(
         return Ok(Some(
             CreateDescription::new(
                 element.id().clone(),
-                LangString::new(text).with_lang(DEFAULT_LANGUAGE),
+                LangString::new(text).with_lang(language),
             )
             .into(),
         ));

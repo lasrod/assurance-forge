@@ -1392,7 +1392,7 @@ impl Core {
             let case = open.session.document();
             // Local names (#999): each `$name` given the id its element has
             // on the case the commands are made on, as copied from a preview.
-            let steps = open
+            let mut steps = open
                 .review
                 .named(
                     steps,
@@ -1403,6 +1403,38 @@ impl Core {
                     &language,
                 )
                 .map_err(|refusal| Refusal::new(refusal.code, refusal.arguments))?;
+            // LG7: a text is written in English or the case's second
+            // language, read as the page reads them (LG4), and named as the
+            // case holds it (`ja` for `ja-JP` in a case that holds `ja`);
+            // any other is refused before anything is made. After the local
+            // names, so a name's own language is read from the element named.
+            let two = af_terms::text::EditLanguages::of(case, &language);
+            for (index, step) in steps.iter_mut().enumerate() {
+                // A name may keep the language it has (LG6).
+                match step.command.edit_language(case, &two) {
+                    Ok(None) => {}
+                    Ok(Some(written)) => {
+                        if let Some(asked) = step.command.written_language_mut() {
+                            *asked = written;
+                        }
+                    }
+                    Err(asked) => {
+                        let mut arguments = vec![
+                            (index + 1).to_string(),
+                            af_terms::text::LANGUAGE_NOT_EDITED.to_owned(),
+                            // A tag, never text of the agent's (MF10).
+                            if af_terms::text::is_tag(&asked) {
+                                asked
+                            } else {
+                                String::new()
+                            },
+                            two.english.clone(),
+                        ];
+                        arguments.extend(two.second.iter().cloned());
+                        return Err(Refusal::new(af_review::COMMAND_REFUSED, arguments));
+                    }
+                }
+            }
             // Built on another (AU4): on the case as that one leaves it. On
             // the one the user has open too, as it is now: an edit of it
             // after this holds this stale until made again (AF-REVIEW-034;
@@ -2004,6 +2036,11 @@ impl Core {
             proposals: crate::count(open.review.proposals().len()),
             language: af_terms::text::read_language(&languages, &self.language).map(str::to_owned),
             languages,
+            edit_languages: {
+                let two =
+                    af_terms::text::EditLanguages::of(open.session.document(), &self.language);
+                std::iter::once(two.english).chain(two.second).collect()
+            },
             pattern: summary_of(open.session.document(), &open.view, &self.language),
         })
     }

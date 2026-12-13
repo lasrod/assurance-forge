@@ -389,3 +389,49 @@ fn a_proposal_session_keeps_every_command_and_moves_its_revision_forward() {
     set_statement(&mut session, "cl_top", "After.");
     assert_eq!(session.revision(), 11);
 }
+
+/// LG7 checked again as a kept step is made: on a case in English and
+/// Japanese, a statement step in German, kept from before the two
+/// languages, is refused AF-EDIT-127 at its place, in the preview and the
+/// accept alike; one in either of the two is made, and one in the
+/// interface language, as the page writes until it offers the two (LG2).
+#[test]
+fn a_kept_step_in_a_language_not_of_the_two_is_refused_when_made_again() {
+    let case = r#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
+  <name lang="en" content="Case"/>
+  <argumentPackage xmi:id="p"><name lang="en" content="P"/>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G1">
+      <name lang="en" content="Safe"/>
+      <description xmi:id="d1"><content><value lang="en" content="Safe"/><value lang="ja" content="安全"/></content></description>
+    </argumentElement>
+  </argumentPackage>
+</sacm:AssuranceCasePackage>"#;
+    let document = match xmi::read(case.as_bytes(), &ReadOptions::default()) {
+        Ok(output) => output.into_document(),
+        Err(error) => panic!("setup: {error:?}"),
+    };
+    let step = |language: &str| Step {
+        command: Command::SetText {
+            element: "G1".to_owned(),
+            field: TextField::Statement,
+            text: "Sicher".to_owned(),
+            language: language.to_owned(),
+        },
+        created: Vec::new(),
+    };
+    let first = step("en");
+    let made = |steps: &[Step], interface: &str| {
+        Session::replayed(document.clone(), 0, steps, interface).map(|_| ())
+    };
+    assert_eq!(
+        made(&[first.clone(), step("de")], "ja"),
+        Err(Replayed {
+            index: 1,
+            error: Some(RunError::Refused("AF-EDIT-127")),
+        })
+    );
+    assert_eq!(made(&[step("ja-JP")], "ja"), Ok(()));
+    assert_eq!(made(&[step("en")], "ja"), Ok(()));
+    assert_eq!(made(&[step("de")], "de-AT"), Ok(()));
+}

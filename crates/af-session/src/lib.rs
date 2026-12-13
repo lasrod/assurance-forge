@@ -317,13 +317,16 @@ pub enum Command {
         element: String,
         field: TextField,
         text: String,
-        /// A language tag, such as `en` or `ja`: which of a statement's
-        /// values is replaced (W17), as it is read (T3): the one tagged
-        /// with it, else one of its primary language, else the first. The
-        /// others are kept, each with its tag; the one replaced keeps its
-        /// tag too, so text in a language the statement does not hold
-        /// replaces its first value. A text written where there was none is
-        /// tagged `en`.
+        /// The language the text is written in, a language tag: English
+        /// or the case's second language, as `case_overview`'s
+        /// `editLanguages` names them; any other is refused (AF-EDIT-127).
+        /// A statement, a participant text or a ball's label is written
+        /// into its value tagged with it (or with its primary language),
+        /// or, when it has none, into a new value tagged with it, added
+        /// beside the others; every other value is kept as it is, so a text
+        /// in one language never replaces or relabels another's (W17,
+        /// LG1). A name holds one language: it is replaced, and takes this
+        /// one (W16, LG6). An identifier has none, and this is not used.
         language: String,
     },
     /// Set the topic `topic` of the open pattern's description to `text`
@@ -335,9 +338,12 @@ pub enum Command {
     SetPatternText {
         topic: PatternTopic,
         text: String,
-        /// A language tag, such as `en` or `ja`: which value of a topic held
-        /// in several languages is replaced, as `setText` replaces a
-        /// statement's (W17). The name, identifier and version are one text.
+        /// The language the text is written in: English or the case's
+        /// second language, as `setText`'s (AF-EDIT-127). A topic held in
+        /// several languages is written into its value in it, or a new
+        /// one, as `setText` writes a statement (W17, LG1); the name takes
+        /// it, as an element's name does (LG6). The identifier and the
+        /// version are one text in no language.
         language: String,
     },
     /// Declare `token`, a token in curly brackets such as `{command}` that
@@ -558,8 +564,11 @@ pub enum Command {
         /// name or definition held as an `ExpressionLangString`
         /// (AF-TERM-010).
         text: String,
-        /// The interface language: which of a definition's language values
-        /// it changed (W17).
+        /// The language a name or a definition is written in: English or
+        /// the case's second language, as `setText`'s (AF-EDIT-127). The
+        /// definition's value in it is set, or a new one added beside the
+        /// others (W17, LG1); the name takes it (LG6). A text and a source
+        /// are in no language.
         language: String,
     },
     /// Set the categories of the term `element` (W41).
@@ -591,6 +600,12 @@ pub enum Command {
         /// its package has (AF-TERM-003), and a name held as an
         /// `ExpressionLangString` (AF-TERM-010).
         name: String,
+        /// The language the name is written in (LG6): English, the case's
+        /// second language, or the one the name has (empty for a name with
+        /// none); any other is refused (AF-EDIT-127). The name takes it.
+        /// Absent, the name keeps the language it has (W16).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        language: Option<String>,
     },
     /// Remove the category `element` (W43).
     RemoveCategory { element: String },
@@ -602,11 +617,12 @@ pub enum Command {
         /// The name of the `ArtifactPackage` made when the file has none.
         new_package_name: String,
         /// The location, such as a file's path or a web address, held
-        /// without the space around it. Empty clears the value read in
-        /// `language` (W46).
+        /// without the space around it. Empty clears the value in
+        /// `language`, never one in another language (W46).
         text: String,
-        /// The interface language: which of the location's values it
-        /// changed (W17).
+        /// The language the location is written in: English or the case's
+        /// second language, as `setText`'s (AF-EDIT-127). Its value in it
+        /// is set, or a new one added beside the others (W17, LG1).
         language: String,
     },
     /// Remove the `Resource` `resource`, which nothing cites, with what it
@@ -731,6 +747,84 @@ impl Command {
     /// Whether the command names the element `id`.
     pub fn names(&self, id: &str) -> bool {
         self.ids().iter().any(|named| named == id)
+    }
+
+    /// The language the command writes a text in (LG7 of
+    /// `docs/roadmap/languages.md`): `setText`'s but for an identifier,
+    /// `setPatternText`'s but for the identifier and the version,
+    /// `setTermText`'s for a name or a definition, `setEvidenceLocation`'s,
+    /// and `setCategoryName`'s when it names one. `None` for a command that
+    /// writes in no language, or reads in one (`usePattern`,
+    /// `instantiate`).
+    pub fn written_language_mut(&mut self) -> Option<&mut String> {
+        match self {
+            Command::SetText {
+                field, language, ..
+            } if *field != TextField::Identifier => Some(language),
+            Command::SetPatternText {
+                topic, language, ..
+            } if !matches!(topic, PatternTopic::Identifier | PatternTopic::Version) => {
+                Some(language)
+            }
+            Command::SetTermText {
+                field: TermField::Name | TermField::Definition,
+                language,
+                ..
+            } => Some(language),
+            Command::SetEvidenceLocation { language, .. } => Some(language),
+            Command::SetCategoryName {
+                language: Some(language),
+                ..
+            } => Some(language),
+            _ => None,
+        }
+    }
+
+    /// For a command that writes a name (LG6): the `lang` the name has now
+    /// in `document`, `None` inside when it has none. `None` for any other
+    /// command.
+    pub fn held_name_language(&self, document: &Document) -> Option<Option<String>> {
+        let element = match self {
+            Command::SetText {
+                element,
+                field: TextField::Name,
+                ..
+            }
+            | Command::SetTermText {
+                element,
+                field: TermField::Name,
+                ..
+            }
+            | Command::SetCategoryName { element, .. } => document.get(element),
+            // The pattern's name is its first root's (W77).
+            Command::SetPatternText {
+                topic: PatternTopic::Name,
+                ..
+            } => document.roots().next(),
+            _ => return None,
+        };
+        Some(element.and_then(|element| element.name()?.lang().map(str::to_owned)))
+    }
+
+    /// LG7: the language the command writes a text in, as the case writes
+    /// it (`ja` for `ja-JP` in a case that holds `ja`): one of `two`, or
+    /// for a name the one it has (LG6). `Ok(None)` for a command that
+    /// writes in no language; `Err` with the language asked when it is
+    /// none of these (AF-EDIT-127).
+    pub fn edit_language(
+        &self,
+        document: &Document,
+        two: &af_terms::text::EditLanguages,
+    ) -> Result<Option<String>, String> {
+        let held = self.held_name_language(document);
+        let Some(asked) = self.clone().written_language_mut().cloned() else {
+            return Ok(None);
+        };
+        let written = match held {
+            Some(held) => two.name_written_in(held.as_deref(), &asked),
+            None => two.written_in(&asked).map(str::to_owned),
+        };
+        written.map(Some).ok_or(asked)
     }
 
     /// Every field of the command that holds an element id: not its texts,
@@ -1324,9 +1418,11 @@ impl Session {
                 };
                 Some(term(self.add_category(place, name))?.1)
             }
-            Command::SetCategoryName { element, name } => {
-                term(self.set_category_name(element, name))?
-            }
+            Command::SetCategoryName {
+                element,
+                name,
+                language,
+            } => term(self.set_category_name(element, name, language.as_deref()))?,
             Command::RemoveCategory { element } => Some(term(self.remove_category(element))?),
             Command::SetEvidenceLocation {
                 evidence,
@@ -1453,6 +1549,22 @@ impl Session {
         let mut records = Vec::with_capacity(steps.len());
         for (index, step) in steps.iter().enumerate() {
             let command = step.command.with_ids(&ids);
+            // LG7, checked again as each step is made: a step kept in a
+            // review since, or made before the two languages were, writes
+            // in one of the two on the document as it is then, or in the
+            // interface language `language`, as the page writes until it
+            // offers the two (LG2). The preview and the accept are both
+            // made here, so the change accepted is the change shown.
+            if let Err(asked) = command.edit_language(
+                session.document(),
+                &af_terms::text::EditLanguages::of(session.document(), language),
+            ) && !af_terms::text::is_same_language(&asked, language)
+            {
+                return Err(Replayed {
+                    index,
+                    error: Some(RunError::Refused(af_terms::text::LANGUAGE_NOT_EDITED)),
+                });
+            }
             let record = session.run(&command, language).map_err(|error| Replayed {
                 index,
                 error: Some(error),
@@ -2726,12 +2838,14 @@ impl Session {
         &mut self,
         element: &str,
         name: &str,
+        language: Option<&str>,
     ) -> Result<Option<ChangeRecord>, TermError> {
         let before = self.document.clone();
-        let set = terms::set_category_name(&mut self.document, element, name)?;
+        let set = terms::set_category_name(&mut self.document, element, name, language)?;
         let command = Command::SetCategoryName {
             element: element.to_owned(),
             name: name.to_owned(),
+            language: language.map(str::to_owned),
         };
         Ok(set
             .map(|mutation| self.made(before, command, &mutation))

@@ -31,12 +31,14 @@ const PATTERN: PatternFile = {
   examples: null,
   knownUses: null,
   relatedPatterns: null,
+  nameLanguage: 'en',
+  topicTexts: [],
   parameters: [],
 };
 
-const DECLARED: PatternParameter = { token: '{command}', term: 'term_command', definition: 'A command of the shell.', nodes: ['g2', 'c2'], refusal: null };
-const UNDECLARED: PatternParameter = { token: '{item}', term: null, definition: null, nodes: ['g1'], refusal: null };
-const UNUSED: PatternParameter = { token: '{unused}', term: 'term_unused', definition: null, nodes: [], refusal: null };
+const DECLARED: PatternParameter = { token: '{command}', term: 'term_command', definition: 'A command of the shell.', definitionTexts: { values: [{ lang: 'en', text: 'A command of the shell.' }], shown: 0 }, nodes: ['g2', 'c2'], refusal: null };
+const UNDECLARED: PatternParameter = { token: '{item}', term: null, definition: null, definitionTexts: { values: [], shown: null }, nodes: ['g1'], refusal: null };
+const UNUSED: PatternParameter = { token: '{unused}', term: 'term_unused', definition: null, definitionTexts: { values: [], shown: null }, nodes: [], refusal: null };
 
 let host: HTMLElement;
 let root: Root;

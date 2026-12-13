@@ -1028,7 +1028,9 @@ impl WasmCore {
 
     /// Sets the location of the evidence `evidence` in the `Resource`
     /// `resource` it cites, or in a new one; an artifact package made for it
-    /// is named `new_package_name`. `EditResult` as JSON.
+    /// is named `new_package_name`. Written in `language`, one of
+    /// `editLanguages` (LG1, LG7); without it, in the interface language,
+    /// as the page writes until it chooses (LG2). `EditResult` as JSON.
     #[wasm_bindgen(js_name = setEvidenceLocation)]
     pub fn set_evidence_location(
         &mut self,
@@ -1036,13 +1038,23 @@ impl WasmCore {
         resource: Option<String>,
         new_package_name: &str,
         text: &str,
+        language: Option<String>,
     ) -> Result<String, JsError> {
-        json(&self.core.set_evidence_location(
-            evidence,
-            resource.as_deref(),
-            new_package_name,
-            text,
-        ))
+        json(&match language {
+            Some(language) => self.core.set_evidence_location_in(
+                evidence,
+                resource.as_deref(),
+                new_package_name,
+                text,
+                &language,
+            ),
+            None => self.core.set_evidence_location(
+                evidence,
+                resource.as_deref(),
+                new_package_name,
+                text,
+            ),
+        })
     }
 
     /// Sets the version or the date (`field`) of the `Artifact` `artifact`
@@ -1096,13 +1108,24 @@ impl WasmCore {
     }
 
     /// Sets the text `field` (a `TermField`, such as `definition`) of the
-    /// term `id` to `text`. `EditResult` as JSON.
+    /// term `id` to `text`, a name or a definition in `language`, one of
+    /// `editLanguages` (LG1, LG6, LG7); without it, in the interface
+    /// language (LG2). `EditResult` as JSON.
     #[wasm_bindgen(js_name = setTermText)]
-    pub fn set_term_text(&mut self, id: &str, field: &str, text: &str) -> Result<String, JsError> {
+    pub fn set_term_text(
+        &mut self,
+        id: &str,
+        field: &str,
+        text: &str,
+        language: Option<String>,
+    ) -> Result<String, JsError> {
         let field: af_api::contract::TermField =
             serde_json::from_value(serde_json::Value::String(field.to_owned()))
                 .map_err(|_| JsError::new("core-field"))?;
-        json(&self.core.set_term_text(id, field, text))
+        json(&match language {
+            Some(language) => self.core.set_term_text_in(id, field, text, &language),
+            None => self.core.set_term_text(id, field, text),
+        })
     }
 
     /// Sets the categories of the term `id`. `EditResult` as JSON.
@@ -1137,10 +1160,21 @@ impl WasmCore {
         )
     }
 
-    /// Renames the category `id`. `EditResult` as JSON.
+    /// Renames the category `id`, in `language` when given (LG6): English,
+    /// the second language, or the one the name has (empty for none);
+    /// without it, its language kept. `EditResult` as JSON.
     #[wasm_bindgen(js_name = setCategoryName)]
-    pub fn set_category_name(&mut self, id: &str, name: &str) -> Result<String, JsError> {
-        json(&self.core.set_category_name(id, name))
+    pub fn set_category_name(
+        &mut self,
+        id: &str,
+        name: &str,
+        language: Option<String>,
+    ) -> Result<String, JsError> {
+        json(
+            &self
+                .core
+                .set_category_name_in(id, name, language.as_deref()),
+        )
     }
 
     /// Removes the category `id`. `EditResult` as JSON.
@@ -1527,23 +1561,53 @@ impl WasmCore {
     }
 
     /// Sets the text `field` (a `TextField`, such as `name`) of the node
-    /// `id` to `text`. `EditResult` as JSON.
+    /// `id` to `text`, in `language`, one of `editLanguages` (LG1, LG6,
+    /// LG7); without it, in the interface language, as the page writes
+    /// until it offers the two (LG2). `EditResult` as JSON.
     #[wasm_bindgen(js_name = setText)]
-    pub fn set_text(&mut self, id: &str, field: &str, text: &str) -> Result<String, JsError> {
+    pub fn set_text(
+        &mut self,
+        id: &str,
+        field: &str,
+        text: &str,
+        language: Option<String>,
+    ) -> Result<String, JsError> {
         let field: af_api::contract::TextField =
             serde_json::from_value(serde_json::Value::String(field.to_owned()))
                 .map_err(|_| JsError::new("core-field"))?;
-        json(&self.core.set_text(id, field, text))
+        json(&match language {
+            Some(language) => self.core.set_text_in(id, field, text, &language),
+            None => self.core.set_text(id, field, text),
+        })
+    }
+
+    /// The two languages the open case's texts are written in, and the
+    /// others it holds (LG2, LG4): `EditLanguages` as JSON, or null with
+    /// nothing open. Read again after each revision: a text written in the
+    /// second language can make it one the file holds.
+    #[wasm_bindgen(js_name = editLanguages)]
+    pub fn edit_languages(&self) -> Result<String, JsError> {
+        json(&self.core.edit_languages())
     }
 
     /// Sets the topic `topic` (a `PatternTopic`, such as `intent`) of the
-    /// open pattern's description to `text` (W77). `EditResult` as JSON.
+    /// open pattern's description to `text` (W77), in `language`, one of
+    /// `editLanguages`; without it, in the interface language (LG2).
+    /// `EditResult` as JSON.
     #[wasm_bindgen(js_name = setPatternText)]
-    pub fn set_pattern_text(&mut self, topic: &str, text: &str) -> Result<String, JsError> {
+    pub fn set_pattern_text(
+        &mut self,
+        topic: &str,
+        text: &str,
+        language: Option<String>,
+    ) -> Result<String, JsError> {
         let topic: af_api::contract::PatternTopic =
             serde_json::from_value(serde_json::Value::String(topic.to_owned()))
                 .map_err(|_| JsError::new("core-topic"))?;
-        json(&self.core.set_pattern_text(topic, text))
+        json(&match language {
+            Some(language) => self.core.set_pattern_text_in(topic, text, &language),
+            None => self.core.set_pattern_text(topic, text),
+        })
     }
 
     /// Declares `token` a parameter of the open pattern, with `definition`,

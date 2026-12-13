@@ -58,6 +58,17 @@ export type OpenPhase = "AF-OPEN-001" | "AF-OPEN-002" | "AF-OPEN-003";
 
 export type PatternFile = { name: string | null, identifier: string | null, version: string | null, alias: string | null, intent: string | null, motivation: string | null, participants: string | null, collaboration: string | null, applicability: string | null, consequences: string | null, implementation: string | null, examples: string | null, knownUses: string | null, relatedPatterns: string | null, 
 /**
+ * The `lang` of the pattern's name (LG6); null when it has none.
+ */
+nameLanguage: string | null, 
+/**
+ * Each topic held in languages, in GSN's order, with its values in
+ * each (LG2): the intent and the topics held as tagged values, those
+ * the file holds. The name, the identifier and the version are not
+ * among them.
+ */
+topicTexts: Array<PatternTopicTexts>, 
+/**
  * Its parameters (T3; TP5, R34): each token its texts use, in the
  * order first used, declared or not, then each parameter no text uses.
  */
@@ -79,6 +90,10 @@ term: string | null,
  * when it has none, or is not declared.
  */
 definition: string | null, 
+/**
+ * The definition in each language (LG2); empty when none.
+ */
+definitionTexts: LangText, 
 /**
  * The SACM ids of the nodes whose names, statements or labels use it,
  * in the diagram's order; empty for a parameter no text uses
@@ -531,6 +546,26 @@ name: string | null,
  */
 statement: string | null, 
 /**
+ * The `lang` of its name, or of the cited element's for an away
+ * element: the language the name's choice starts on (LG6). Null when
+ * it has none, or no name.
+ */
+nameLanguage: string | null, 
+/**
+ * Its statement in each language it is held in (LG2), or the cited
+ * element's for an away element: a choice's label too. Empty for a term
+ * context with none of its own (`term` has the definition's).
+ */
+statementTexts: LangText, 
+/**
+ * Its participant text in each language (W78, LG2). Empty when none.
+ */
+participantTexts: LangText, 
+/**
+ * A solid ball's label in each language (W56, LG2). Empty when none.
+ */
+multiplicityLabelTexts: LangText, 
+/**
  * The view's codes about this element.
  */
 codes: Array<ViewCode>, 
@@ -650,7 +685,13 @@ name: string,
  * What it is drawn with while it has no statement of its own: the
  * term's definition in the interface language, or null.
  */
-definition: string | null, };
+definition: string | null, 
+/**
+ * The term's definition in each language (LG2): a field of the term
+ * context's statement in a language takes the definition in that
+ * language, never another's.
+ */
+definitionTexts: LangText, };
 
 export type TermContextOf = { 
 /**
@@ -1959,6 +2000,12 @@ resource: string,
  */
 text: string, 
 /**
+ * The location in each language (LG2): a location is a
+ * `MultiLangString` (SACM 2.3 §12.10), written as a statement is
+ * (W45, LG1).
+ */
+texts: LangText, 
+/**
  * The GSN identifiers of the other evidence citing the same `Resource`
  * (EV8).
  */
@@ -2076,6 +2123,10 @@ id: string,
  */
 name: string | null, 
 /**
+ * The `lang` of its name (LG6); null when it has none, or no name.
+ */
+nameLanguage: string | null, 
+/**
  * How many terms and categories name it.
  */
 uses: number, };
@@ -2110,6 +2161,14 @@ value: string,
  * it has none.
  */
 definition: string | null, 
+/**
+ * Its definition in each language (LG2); empty when none.
+ */
+definitionTexts: LangText, 
+/**
+ * The `lang` of its name (LG6); null when it has none, or no name.
+ */
+nameLanguage: string | null, 
 /**
  * Its categories, in the order it names them.
  */
@@ -2710,6 +2769,57 @@ export type ProposedPattern = { name: string | null, identifier: string | null, 
  * In the interface language, as a statement is.
  */
 intent: string | null, };
+
+export type EditLanguages = { 
+/**
+ * The interface language, which a text not held in it falls back from
+ * (LG5), and which chooses the second language (LG4).
+ */
+interface: string, 
+/**
+ * English: the first English tag the texts are held in (`en-GB` in a
+ * case written so), else `en` (LG3).
+ */
+english: string, 
+/**
+ * The second language: the one language other than English the texts
+ * are held in, a language being its primary subtag (`ja` and `ja-JP`
+ * one, by the tag used first); of several, the interface language when
+ * the texts hold it, else the one most texts are held in, the first
+ * used on a tie; when they hold none, the interface language when it
+ * is not English. Null for a
+ * case held in English alone shown in English: then only English is
+ * written.
+ */
+second: string | null, 
+/**
+ * The other languages the texts are held in, in the order the file
+ * first uses them: kept, and shown read-only, never written (LG2).
+ */
+others: Array<string>, };
+
+export type LangText = { 
+/**
+ * Each value that reads as something, in the order the file holds
+ * them; an `ExpressionLangString` read as its term (L8).
+ */
+values: Array<LangValue>, 
+/**
+ * The place in `values` of the one shown in the interface language
+ * (LG5): the value in it, else the English one, else the first. Null
+ * when none reads as something.
+ */
+shown: number | null, };
+
+export type LangValue = { 
+/**
+ * Its `lang` as the file has it, such as `en`, `ja` or `en-GB`; null
+ * for a value with none, which is in no known language (LG8): shown
+ * read-only, never written into.
+ */
+lang: string | null, text: string, };
+
+export type PatternTopicTexts = { topic: PatternTopic, texts: LangText, };
 
 export type ProposalChange = { 
 /**

@@ -365,6 +365,41 @@ fn a_label_that_is_a_parameter_stays_text_with_no_bound() {
     assert_eq!(codes(&view(&document, "en")), []);
 }
 
+/// LG1, W84: a label in English and Japanese, both "1 of 3". Editing the
+/// English to "2 of 3" sets the bound from the value written, and keeps the
+/// Japanese; the Japanese one, now saying another bound, never deletes it.
+#[test]
+fn a_label_edited_in_one_language_sets_the_bound_it_says_and_never_removes_it() {
+    // The label's English value, then a Japanese one beside it.
+    let both = |ja: &str| format!(r#"1 of 3"/><value lang="ja" content="{ja}"#);
+    let mut document = figure(true, &both("1 of 3"), &tag("u", "upperBound", "1"));
+    let current = view(&document, "en");
+    let result = set_text(
+        &mut document,
+        &current,
+        "ch",
+        TextField::Statement,
+        "2 of 3",
+        "en",
+    );
+    assert!(matches!(result, Ok(TextSet::Changed(_))), "{result:?}");
+    assert_eq!(tags(&document, "ch", "upperBound"), ["2"]);
+    assert!(xml(&document).contains(r#"lang="ja" content="1 of 3""#));
+    // A translation written says no bound; the English still says 2.
+    let current = view(&document, "ja");
+    let result = set_text(
+        &mut document,
+        &current,
+        "ch",
+        TextField::Statement,
+        "3つのうち2つ",
+        "ja",
+    );
+    assert!(matches!(result, Ok(TextSet::Changed(_))), "{result:?}");
+    assert_eq!(tags(&document, "ch", "upperBound"), ["2"]);
+    assert_eq!(codes(&view(&document, "en")), []);
+}
+
 #[test]
 fn removing_the_choice_leaves_the_goal_supported_by_each_alternative() {
     let mut document = figure(true, "1 of 3", &tag("u", "upperBound", "1"));

@@ -146,17 +146,18 @@ pub struct Located {
 }
 
 /// W45 and W46: sets the location of the evidence `evidence` to `text`,
-/// without the space around it, as T3 reads it in `language` (W17).
+/// without the space around it, in `language` (W17 as LG1 changes it).
 ///
 /// - **A `Resource` named** (`place.resource`), or none named and the
-///   evidence cites exactly one: the value read in `language` is replaced,
-///   the others kept (W45). An empty text clears that value (W46): the whole
+///   evidence cites exactly one: the value in `language` is replaced, or
+///   one added, the others kept (W45). An empty text clears the value in
+///   `language`, never one in another (W46): the whole
 ///   `location` goes when no other value reads as a text; else the value is
 ///   removed when no id would move to another value (libSACM keeps a
 ///   location's ids by position), and emptied where it is when one would.
 ///   The `Resource` stays cited (EV9).
 /// - **None named**, and the evidence cites none: a new `Resource`, its
-///   location the text tagged as W16 tags a text first written, with no
+///   location the text tagged `language` (LG1), with no
 ///   name (W12), in the `ArtifactPackage` of the first `Artifact` the
 ///   reference cites, else the file's first `ArtifactPackage`, else a new one
 ///   named `place.new_package_name` in the file's first
@@ -197,7 +198,8 @@ pub fn set_location(
         (None, [only]) => only.as_str(),
         (None, []) if text.is_empty() => return Ok(None),
         (None, []) => {
-            return first_location(document, evidence, text, place.new_package_name).map(Some);
+            return first_location(document, evidence, text, language, place.new_package_name)
+                .map(Some);
         }
         (None, _) => return Err(Refusal::ChooseResource.into()),
     };
@@ -209,7 +211,11 @@ pub fn set_location(
         .map(|location| location.values().to_vec())
         .unwrap_or_default();
     let operation = if text.is_empty() {
-        let Some(index) = text::in_language_index(document, &values, language) else {
+        // LG1: the value in the language edited, never another shown in
+        // its place.
+        let Some(index) = text::written_index(document, &values, language)
+            .filter(|&index| text::value_text(document, &values[index]).is_some())
+        else {
             return Ok(None);
         };
         if values[index].is_expression_lang_string() {
@@ -295,6 +301,7 @@ fn first_location(
     document: &mut Document,
     evidence: &str,
     text: &str,
+    language: &str,
     new_package_name: &str,
 ) -> Result<Located, LocationError> {
     let package = package_beside(document, evidence, SacmKind::Artifact);
@@ -304,7 +311,7 @@ fn first_location(
             Some(package) => package.clone(),
             None => make_package(tx, new_package_name)?,
         };
-        let location = LangString::new(text).with_lang(DEFAULT_LANGUAGE);
+        let location = LangString::new(text).with_lang(language);
         let created =
             tx.apply(CreateResource::new(package, LangString::default()).with_location(location))?;
         let resource = created.created_ids()[0].clone();

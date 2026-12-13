@@ -111,6 +111,13 @@ pub struct PatternFile {
     pub examples: Option<String>,
     pub known_uses: Option<String>,
     pub related_patterns: Option<String>,
+    /// The `lang` of the pattern's name (LG6); null when it has none.
+    pub name_language: Option<String>,
+    /// Each topic held in languages, in GSN's order, with its values in
+    /// each (LG2): the intent and the topics held as tagged values, those
+    /// the file holds. The name, the identifier and the version are not
+    /// among them.
+    pub topic_texts: Vec<PatternTopicTexts>,
     /// Its parameters (T3; TP5, R34): each token its texts use, in the
     /// order first used, declared or not, then each parameter no text uses.
     pub parameters: Vec<PatternParameter>,
@@ -132,6 +139,8 @@ pub struct PatternParameter {
     /// What it means: the term's definition in the interface language; null
     /// when it has none, or is not declared.
     pub definition: Option<String>,
+    /// The definition in each language (LG2); empty when none.
+    pub definition_texts: LangText,
     /// The SACM ids of the nodes whose names, statements or labels use it,
     /// in the diagram's order; empty for a parameter no text uses
     /// (AF-GSN-028).
@@ -617,6 +626,18 @@ pub struct ElementDetails {
     /// Its own statement: null for a term context that has none, which is
     /// drawn with its term's definition (T4).
     pub statement: Option<String>,
+    /// The `lang` of its name, or of the cited element's for an away
+    /// element: the language the name's choice starts on (LG6). Null when
+    /// it has none, or no name.
+    pub name_language: Option<String>,
+    /// Its statement in each language it is held in (LG2), or the cited
+    /// element's for an away element: a choice's label too. Empty for a term
+    /// context with none of its own (`term` has the definition's).
+    pub statement_texts: LangText,
+    /// Its participant text in each language (W78, LG2). Empty when none.
+    pub participant_texts: LangText,
+    /// A solid ball's label in each language (W56, LG2). Empty when none.
+    pub multiplicity_label_texts: LangText,
     /// The view's codes about this element.
     pub codes: Vec<ViewCode>,
     /// The SACM id of the argument package it is held in, or null.
@@ -785,6 +806,10 @@ pub struct ElementTerm {
     /// What it is drawn with while it has no statement of its own: the
     /// term's definition in the interface language, or null.
     pub definition: Option<String>,
+    /// The term's definition in each language (LG2): a field of the term
+    /// context's statement in a language takes the definition in that
+    /// language, never another's.
+    pub definition_texts: LangText,
 }
 
 /// A term context of a node (T4).
@@ -2821,6 +2846,10 @@ pub struct EvidenceLocation {
     pub resource: String,
     /// The location in the interface language (T3).
     pub text: String,
+    /// The location in each language (LG2): a location is a
+    /// `MultiLangString` (SACM 2.3 §12.10), written as a statement is
+    /// (W45, LG1).
+    pub texts: LangText,
     /// The GSN identifiers of the other evidence citing the same `Resource`
     /// (EV8).
     pub shared_with: Vec<String>,
@@ -2967,6 +2996,8 @@ pub struct GlossaryCategory {
     pub id: String,
     /// Its name; null when it has none.
     pub name: Option<String>,
+    /// The `lang` of its name (LG6); null when it has none, or no name.
+    pub name_language: Option<String>,
     /// How many terms and categories name it.
     pub uses: u32,
 }
@@ -3062,6 +3093,10 @@ pub struct GlossaryTerm {
     /// Its definition, its description in the interface language; null when
     /// it has none.
     pub definition: Option<String>,
+    /// Its definition in each language (LG2); empty when none.
+    pub definition_texts: LangText,
+    /// The `lang` of its name (LG6); null when it has none, or no name.
+    pub name_language: Option<String>,
     /// Its categories, in the order it names them.
     pub categories: Vec<GlossaryCategoryName>,
     /// Its source, a `Term`'s `externalReference`; null when it has none.
@@ -3695,6 +3730,76 @@ pub struct ReviewProposal {
     /// Why it is proposed, as whoever proposed it wrote it (AU8): an
     /// agent with `propose`, a person with `Core::set_proposal_why`.
     pub why: Option<String>,
+}
+
+/// The languages the open case's texts are written in (LG2, LG4 of
+/// `docs/roadmap/languages.md`; `Core::edit_languages`), read from the file
+/// at the revision shown, with nothing stored. A description, a pattern's
+/// topic, a participant text, a ball's label, a definition and a location
+/// are written in one of the two, chosen, into the value in it or a new one
+/// beside the others (LG1); a name is replaced and takes the one chosen
+/// (LG6). Any other is refused with `AF-EDIT-127`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct EditLanguages {
+    /// The interface language, which a text not held in it falls back from
+    /// (LG5), and which chooses the second language (LG4).
+    pub interface: String,
+    /// English: the first English tag the texts are held in (`en-GB` in a
+    /// case written so), else `en` (LG3).
+    pub english: String,
+    /// The second language: the one language other than English the texts
+    /// are held in, a language being its primary subtag (`ja` and `ja-JP`
+    /// one, by the tag used first); of several, the interface language when
+    /// the texts hold it, else the one most texts are held in, the first
+    /// used on a tie; when they hold none, the interface language when it
+    /// is not English. Null for a
+    /// case held in English alone shown in English: then only English is
+    /// written.
+    pub second: Option<String>,
+    /// The other languages the texts are held in, in the order the file
+    /// first uses them: kept, and shown read-only, never written (LG2).
+    pub others: Vec<String>,
+}
+
+/// A text as it is held in each language (LG2, LG5 of
+/// `docs/roadmap/languages.md`): what Element Properties shows a field per
+/// language from, English and the second language edited, the others and a
+/// value with no language read-only.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Default)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct LangText {
+    /// Each value that reads as something, in the order the file holds
+    /// them; an `ExpressionLangString` read as its term (L8).
+    pub values: Vec<LangValue>,
+    /// The place in `values` of the one shown in the interface language
+    /// (LG5): the value in it, else the English one, else the first. Null
+    /// when none reads as something.
+    pub shown: Option<u32>,
+}
+
+/// One value of a text (LG2).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct LangValue {
+    /// Its `lang` as the file has it, such as `en`, `ja` or `en-GB`; null
+    /// for a value with none, which is in no known language (LG8): shown
+    /// read-only, never written into.
+    pub lang: Option<String>,
+    pub text: String,
+}
+
+/// A topic of a pattern's description held in languages (W77, LG2): the
+/// intent and the topics held as tagged values in several languages.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct PatternTopicTexts {
+    pub topic: PatternTopic,
+    pub texts: LangText,
 }
 
 /// A new pattern proposed, as its file says of itself (TP18 b).
@@ -4684,6 +4789,10 @@ pub fn typescript() -> String {
         PacketPrecheckShown::decl(&cfg),
         ReviewProposal::decl(&cfg),
         ProposedPattern::decl(&cfg),
+        EditLanguages::decl(&cfg),
+        LangText::decl(&cfg),
+        LangValue::decl(&cfg),
+        PatternTopicTexts::decl(&cfg),
         ProposalChange::decl(&cfg),
         ProposalStatus::decl(&cfg),
         ProposalState::decl(&cfg),

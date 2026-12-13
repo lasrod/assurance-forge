@@ -3644,20 +3644,34 @@ fn glossary_uses(
     Ok(lock(&state)?.core.glossary_uses(&id))
 }
 
+/// Sets an evidence's location in `language`, one of `edit_languages`;
+/// without it, in the interface language, as the page writes until it
+/// chooses (LG2).
 #[tauri::command]
 fn set_evidence_location(
     evidence: String,
     resource: Option<String>,
     new_package_name: String,
     text: String,
+    language: Option<String>,
     state: Shared<'_>,
 ) -> Result<af_api::contract::EditResult, String> {
-    Ok(lock(&state)?.core.set_evidence_location(
-        &evidence,
-        resource.as_deref(),
-        &new_package_name,
-        &text,
-    ))
+    let mut desktop = lock(&state)?;
+    Ok(match language {
+        Some(language) => desktop.core.set_evidence_location_in(
+            &evidence,
+            resource.as_deref(),
+            &new_package_name,
+            &text,
+            &language,
+        ),
+        None => desktop.core.set_evidence_location(
+            &evidence,
+            resource.as_deref(),
+            &new_package_name,
+            &text,
+        ),
+    })
 }
 
 #[tauri::command]
@@ -3700,14 +3714,21 @@ fn add_term(
         .add_term(package.as_deref(), &new_package_name, &name, &text))
 }
 
+/// Sets a text of a term, a name or a definition in `language`, one of
+/// `edit_languages`; without it, in the interface language (LG2).
 #[tauri::command]
 fn set_term_text(
     id: String,
     field: af_api::contract::TermField,
     text: String,
+    language: Option<String>,
     state: Shared<'_>,
 ) -> Result<af_api::contract::EditResult, String> {
-    Ok(lock(&state)?.core.set_term_text(&id, field, &text))
+    let mut desktop = lock(&state)?;
+    Ok(match language {
+        Some(language) => desktop.core.set_term_text_in(&id, field, &text, &language),
+        None => desktop.core.set_term_text(&id, field, &text),
+    })
 }
 
 #[tauri::command]
@@ -3736,13 +3757,18 @@ fn add_category(
         .add_category(package.as_deref(), &new_package_name, &name))
 }
 
+/// Renames a category, in `language` when given (LG6); without it, its
+/// language kept.
 #[tauri::command]
 fn set_category_name(
     id: String,
     name: String,
+    language: Option<String>,
     state: Shared<'_>,
 ) -> Result<af_api::contract::EditResult, String> {
-    Ok(lock(&state)?.core.set_category_name(&id, &name))
+    Ok(lock(&state)?
+        .core
+        .set_category_name_in(&id, &name, language.as_deref()))
 }
 
 #[tauri::command]
@@ -3935,24 +3961,45 @@ fn remove_acp(
         .remove_acp(&relationship, &claim, with_argument, revision))
 }
 
+/// Sets a node's text in `language`, one of `edit_languages` (LG1, LG6,
+/// LG7); without it, in the interface language, as the page writes until
+/// it offers the two (LG2).
 #[tauri::command]
 fn set_text(
     id: String,
     field: af_api::contract::TextField,
     text: String,
+    language: Option<String>,
     state: Shared<'_>,
 ) -> Result<af_api::contract::EditResult, String> {
-    Ok(lock(&state)?.core.set_text(&id, field, &text))
+    let mut desktop = lock(&state)?;
+    Ok(match language {
+        Some(language) => desktop.core.set_text_in(&id, field, &text, &language),
+        None => desktop.core.set_text(&id, field, &text),
+    })
 }
 
-/// Sets a topic of the open pattern's description (W77).
+/// The two languages the open case's texts are written in, and the others
+/// it holds (LG2, LG4); null with nothing open.
+#[tauri::command]
+fn edit_languages(state: Shared<'_>) -> Result<Option<af_api::contract::EditLanguages>, String> {
+    Ok(lock(&state)?.core.edit_languages())
+}
+
+/// Sets a topic of the open pattern's description (W77), in `language`,
+/// one of `edit_languages`; without it, in the interface language (LG2).
 #[tauri::command]
 fn set_pattern_text(
     topic: af_api::contract::PatternTopic,
     text: String,
+    language: Option<String>,
     state: Shared<'_>,
 ) -> Result<af_api::contract::EditResult, String> {
-    Ok(lock(&state)?.core.set_pattern_text(topic, &text))
+    let mut desktop = lock(&state)?;
+    Ok(match language {
+        Some(language) => desktop.core.set_pattern_text_in(topic, &text, &language),
+        None => desktop.core.set_pattern_text(topic, &text),
+    })
 }
 
 /// Declares a token of the open pattern a parameter (W79).
@@ -4352,6 +4399,7 @@ pub fn run(args: Args) -> i32 {
             remove_pattern,
             term_uses,
             set_text,
+            edit_languages,
             set_pattern_text,
             declare_parameter,
             pattern_form,
