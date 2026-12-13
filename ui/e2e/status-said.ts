@@ -1,8 +1,9 @@
 // What the page's live regions say (WCAG 4.1.3), as the specs listen for
 // it: each text put in a polite region (the status line's, `role="status"`,
 // and each `aria-live` one), and whether assistive technology could hear it
-// then. Text hidden from it (inert, or aria-hidden on it or anything around
-// it, as a modal dialog makes the page outside it) says nothing, nor does
+// then. Text hidden from it (inert, or aria-hidden on it, on anything around
+// it, as a modal dialog makes the page outside it, or on all it holds, as the
+// status line's message is while a popup says it) says nothing, nor does
 // text in a region shown again in the same change that puts the text in it,
 // nor text hidden by the next frame.
 
@@ -26,11 +27,19 @@ function listen() {
             !record.target.hasAttribute(record.attributeName!) &&
             record.target.contains(node),
         );
+      // What of a node is said: its text without what it holds hidden, as the status line's message
+      // hidden while a popup or a dialog says it (#990, #1133) inside the region that stays exposed.
+      const said = (node: Node) => {
+        if (!(node instanceof Element)) return true;
+        const copy = node.cloneNode(true) as Element;
+        copy.querySelectorAll('[aria-hidden="true"], [inert]').forEach((each) => each.remove());
+        return (copy.textContent ?? '').trim() !== '';
+      };
       const put = (node: Node) => {
         const element = node instanceof Element ? node : node.parentElement;
         const region = element?.closest('[role="status"], [aria-live="polite"], [aria-live="assertive"]');
         if (!element || !region || !node.textContent) return;
-        const hidden = () => element.closest('[aria-hidden="true"], [inert]') !== null;
+        const hidden = () => element.closest('[aria-hidden="true"], [inert]') !== null || !said(node);
         const entry = { text: node.textContent, heard: !hidden() && !shownAgain(node) };
         said.push(entry);
         // Hidden by the next frame, before the accessibility tree is updated: not heard either.
