@@ -40,6 +40,7 @@ pub const INDEX: &str = "index.html";
 pub const LICENCE: &str = "OFL.txt";
 /// Hugo's shortcode, where Hugo looks for it (DX18 a).
 pub const SHORTCODE: &str = "layouts/shortcodes/af-diagram.html";
+#[cfg(feature = "pack")]
 const SHORTCODE_TEXT: &str = include_str!("../kit/af-diagram.html");
 
 /// The families the kit's drawing names: custom properties each element
