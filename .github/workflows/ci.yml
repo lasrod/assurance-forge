@@ -303,7 +303,8 @@ jobs:
   # Goal G9's check: the desktop application builds on Windows, and starts
   # with the sample. The release build embeds a placeholder page, as the
   # Interface job checks the interface: what is checked here is the shell and
-  # the core, which open the file and log what was read before any page loads.
+  # the core, which open the file and log what was read before any page loads,
+  # and the CSP the release build serves its page with (SD15, #1167).
   desktop:
     name: Desktop (Windows build and smoke test)
     needs: changes
@@ -328,11 +329,18 @@ jobs:
       # tests/distribution.rs launches af-mcp as the bundle and the plugin do.
       - run: cargo test -p af-mcp -p af-files -p af-link
       - run: cargo xtask distribution target/debug/af-mcp target/distribution
+      # The placeholder page is the CSP probe (SD15, #1167): a debug build
+      # enforces no CSP, so the policy is checked in this release build. The
+      # page adds a <base> and an <object> on its own origin, which base-uri
+      # 'none' and object-src 'none' must block, and reports through the
+      # application's navigation guard.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
       - name: Release build over a placeholder page
         shell: bash
         run: |
-          mkdir -p ui/dist
-          printf '<!doctype html><meta charset="utf-8"><title>Assurance Forge</title>' > ui/dist/index.html
+          node crates/af-desktop/packaging/csp-check.mjs page ui/dist
           cargo build -p af-desktop --release --features custom-protocol
       - name: Smoke test of the release build
         shell: bash
@@ -343,6 +351,8 @@ jobs:
           test "$code" -eq 0
           grep -E '^af-desktop opened .* revision=1 nodes=8 edges=7 ' smoke.log
           grep -F 'af-desktop smoke window=true' smoke.log
+      - name: CSP of the release build
+        run: node crates/af-desktop/packaging/csp-check.mjs target/release/af-desktop.exe
 
   # The Windows package (#793, DI11), on a pull request that touches what is
   # in it or makes it: the Tauri bundler over a placeholder page, then
