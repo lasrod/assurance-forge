@@ -302,7 +302,7 @@ describe('what a screen reader is given (#1139, #1140)', () => {
     shown([], 'en');
     const text = document.querySelector<HTMLElement>('[data-testid="agents-setup-text"]')!;
     expect(text.tabIndex).toBe(0);
-    expect(text.getAttribute('role')).toBe('region');
+    expect(text.getAttribute('role')).toBe('group');
     expect(text.getAttribute('aria-label')).toBe('Setup for Claude Code');
     act(() => root.unmount());
     root = createRoot(host);

@@ -393,6 +393,21 @@ describe('a toggletip beside a dialog’s title or a checkbox’s label (UT2)', 
     expect(described()).toEqual([]);
   });
 
+  it('gives DATUM back the description it last wrote once the dialog is no longer undescribed', async () => {
+    const settings = (undescribed: boolean) => (
+      <Dialog title={TITLE} undescribed={undescribed} open onOpenChange={() => undefined} actions={() => null}>
+        <Checkbox label="Public" />
+      </Dialog>
+    );
+    render(settings(true));
+    const shown = document.querySelector('[role="dialog"]')!;
+    act(() => shown.setAttribute('aria-describedby', 'later'));
+    await act(async () => undefined);
+    expect(shown.hasAttribute('aria-describedby')).toBe(false);
+    render(settings(false));
+    expect(shown.getAttribute('aria-describedby')).toBe('later');
+  });
+
   it('describes an alert dialog by its sentences even when it says undescribed: its message is what it asks', () => {
     render(
       <Dialog title={TITLE} role="alertdialog" undescribed open onOpenChange={() => undefined} actions={() => null}>

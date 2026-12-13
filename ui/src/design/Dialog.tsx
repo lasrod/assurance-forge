@@ -80,11 +80,15 @@ function describedBySentences(said: HTMLElement | null) {
  */
 function describedByNothing(said: HTMLElement | null) {
   const dialog = said?.parentElement?.closest('[role="dialog"], [role="alertdialog"]');
-  const datums = dialog?.getAttribute('aria-describedby');
   if (!dialog) return undefined;
+  // DATUM's latest value, given back without the stand-in.
+  let datums = dialog.getAttribute('aria-describedby');
   dialog.removeAttribute('aria-describedby');
   const watch = new MutationObserver(() => {
-    if (dialog.hasAttribute('aria-describedby')) dialog.removeAttribute('aria-describedby');
+    const written = dialog.getAttribute('aria-describedby');
+    if (written === null) return;
+    datums = written;
+    dialog.removeAttribute('aria-describedby');
   });
   watch.observe(dialog, { attributes: true, attributeFilter: ['aria-describedby'] });
   return () => {

@@ -299,7 +299,7 @@ export function AgentsDialog({
                   className="af-agents-setup-text"
                   data-testid="agents-setup-text"
                   tabIndex={0}
-                  role="region"
+                  role="group"
                   aria-label={t('agentsSetupTextLabel', { client: named })}
                 >
                   <code>{form.text}</code>

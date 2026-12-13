@@ -159,7 +159,7 @@ test('a long path is scrolled from the keyboard, in a box named for its setup (#
   await opened(page, '&lang=en&agents=fake', { path, os: 'windows', found: true });
   await page.setViewportSize({ width: 800, height: 900 });
   const dialog = await agentsDialog(page);
-  const text = dialog.getByRole('region', { name: 'Setup for Claude Code', exact: true });
+  const text = dialog.getByRole('group', { name: 'Setup for Claude Code', exact: true });
   await expect(text).toHaveText(`claude mcp add -s user assurance-forge -- "${path}"`);
   expect(await text.evaluate((pre) => pre.scrollWidth > pre.clientWidth)).toBe(true);
   // From the choice of client, Tab reaches the box before its Copy.
@@ -171,11 +171,24 @@ test('a long path is scrolled from the keyboard, in a box named for its setup (#
   await expect.poll(() => text.evaluate((pre) => pre.scrollLeft)).toBeGreaterThan(0);
   await page.keyboard.press('Tab');
   await expect(dialog.getByRole('button', { name: 'Copy the setup for Claude Code' })).toBeFocused();
+  // A group, not a landmark: the page's landmarks are as landmarks.spec.ts has them, with the dialog open.
+  await expect(dialog.getByRole('region')).toHaveCount(0);
   await page.addScriptTag({ path: AXE });
   const violations = await page.evaluate(async () => {
-    const axe = (window as unknown as { axe: { run: (context: Element, options: object) => Promise<{ violations: { id: string }[] }> } }).axe;
-    const result = await axe.run(document.querySelector('.af-agents-dialog')!, { runOnly: { type: 'rule', values: ['scrollable-region-focusable', 'landmark-unique', 'aria-allowed-role'] } });
-    return result.violations.map((violation) => violation.id);
+    const axe = (window as unknown as { axe: { run: (context: Document, options: object) => Promise<{ violations: { id: string; nodes: { target: string[] }[] }[] }> } }).axe;
+    const rules = [
+      'scrollable-region-focusable',
+      'aria-allowed-role',
+      'region',
+      'landmark-banner-is-top-level',
+      'landmark-main-is-top-level',
+      'landmark-no-duplicate-banner',
+      'landmark-no-duplicate-main',
+      'landmark-one-main',
+      'landmark-unique',
+    ];
+    const result = await axe.run(document, { runOnly: { type: 'rule', values: rules } });
+    return result.violations.map((violation) => ({ id: violation.id, targets: violation.nodes.map((node) => node.target.join(' ')) }));
   });
   expect(violations).toEqual([]);
 });
