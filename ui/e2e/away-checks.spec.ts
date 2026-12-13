@@ -123,7 +123,8 @@ test('the standard’s clause is a toggletip on the problem row, which Tab reach
 });
 
 // DATUM 0.4.0-rc.10's list takes Enter, Space and a typed name (lasrod/datum-ui#129, #148): not from the
-// (?) inside a row, which opens with Enter or Space and leaves the row, and the list, as they are.
+// (?) inside a row, which opens with Enter or Space and leaves the row, and the list, as they are. DATUM
+// leaves a control's keys to it since 0.4.0-rc.12 (lasrod/datum-ui#177).
 test('the (?) on a problem row opens by Enter and Space, chooses no row, and a letter typed there goes nowhere', async ({ page }) => {
   await opened(page, CHECKS, '&lang=en');
   await problemsPanel(page);
