@@ -379,9 +379,42 @@ impl SecurityLog {
     }
 
     /// Appends `entry`, stamped `now`.
-    pub fn record_at(&self, mut entry: Entry, now: SystemTime) {
+    pub fn record_at(&self, entry: Entry, now: SystemTime) {
         let folder = self.folder.lock().unwrap_or_else(PoisonError::into_inner);
-        let Some(folder) = folder.as_ref() else {
+        Self::write(folder.as_deref(), entry, now);
+    }
+
+    /// Appends `entry`, stamped now, unless the log is being written on
+    /// this thread or another: what a panic hook may call, on a thread that
+    /// may hold the log's lock (`af_link::panics::set_uncaught`).
+    pub fn try_record(&self, entry: Entry) {
+        let folder = match self.folder.try_lock() {
+            Ok(folder) => folder,
+            Err(std::sync::TryLockError::Poisoned(poisoned)) => poisoned.into_inner(),
+            Err(std::sync::TryLockError::WouldBlock) => return,
+        };
+        Self::write(folder.as_deref(), entry, SystemTime::now());
+    }
+
+    /// From now on, a panic outside the commands' and the link's catch (an
+    /// `async` command on Tauri's runtime, a thread of its own) is written
+    /// to this log too, with no command: where it began and its message
+    /// when the code wrote it (AF-SEC-016, V16.3.4).
+    pub fn hear_uncaught_panics(&self) {
+        let log = self.clone();
+        af_link::panics::set_uncaught(move |caught| {
+            log.try_record(Entry {
+                at: caught.at.clone(),
+                panic: caught.message.clone(),
+                ..Entry::new(codes::PANICKED)
+            });
+        });
+    }
+
+    /// Appends `entry`, stamped `now`, to the log in `folder`, if it is
+    /// kept.
+    fn write(folder: Option<&Path>, mut entry: Entry, now: SystemTime) {
+        let Some(folder) = folder else {
             return;
         };
         entry.time = utc(now);

@@ -12,26 +12,34 @@
 //! index past the end, may quote what the case says, and is not kept.
 //!
 //! The place comes from a panic hook, set once for the process the first
-//! time [`catch`] runs, which hands it to the thread that panicked. Inside
-//! [`catch`] the hook prints nothing in a release build, so that the
-//! message withheld is not written to standard error instead; a debug
-//! build, the developer's own, prints it as Rust does. A panic outside
-//! [`catch`] is printed as before.
+//! time [`catch`] or [`set_uncaught`] runs, which hands it to the thread
+//! that panicked. Inside [`catch`] the hook prints nothing in a release
+//! build, so that the message withheld is not written to standard error
+//! instead; a debug build, the developer's own, prints it as Rust does.
+//! A panic outside [`catch`] (an `async` command of the desktop on Tauri's
+//! runtime, a thread of its own) goes to the shell's [`set_uncaught`] and,
+//! once a shell has set one, a release build prints nothing else of it;
+//! with none, it is printed as before.
 
 use std::cell::{Cell, RefCell};
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::sync::Once;
+use std::sync::{Once, OnceLock};
 
 /// What a caught panic tells the log.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Caught {
-    /// Where in the source it began: `crates/af-api/src/lib.rs:120:9`, the
-    /// file as the build named it; never a path of the user's.
+    /// Where in the source it began, file, line and column: as the build
+    /// named the file for the workspace's own (`crates/af-api/src/lib.rs`),
+    /// from the crate's own folder for a dependency's
+    /// (`roxmltree-0.20.0/src/lib.rs`), never the folder it was built in.
     pub at: Option<String>,
     /// Its message, when that is text written in the code; `None` when it
     /// was formatted as the program ran.
     pub message: Option<String>,
 }
+
+/// What hears a panic outside [`catch`].
+type Uncaught = Box<dyn Fn(&Caught) + Send + Sync>;
 
 thread_local! {
     /// The place of this thread's last panic, from the hook.
@@ -41,24 +49,86 @@ thread_local! {
 }
 
 static HOOK: Once = Once::new();
+static UNCAUGHT: OnceLock<Uncaught> = OnceLock::new();
+
+/// `file` as a log may hold it: a path of the build machine's (a
+/// dependency's, under Cargo's registry or a git checkout, or one built
+/// from an absolute path) cut to the crate's folder onwards, so that no
+/// user's folder or name is written.
+fn place(file: &str) -> String {
+    let file = file.replace('\\', "/");
+    let absolute = file.starts_with('/') || file.as_bytes().get(1) == Some(&b':');
+    if !absolute {
+        return file;
+    }
+    // `.../registry/src/<index>/<crate>-<version>/src/lib.rs`, and
+    // `.../git/checkouts/<repo>/<commit>/...`: from the crate's folder.
+    for (marker, skip) in [("/registry/src/", 1), ("/git/checkouts/", 2)] {
+        if let Some(at) = file.find(marker) {
+            let rest = &file[at + marker.len()..];
+            return rest.splitn(skip + 1, '/').last().unwrap_or(rest).to_owned();
+        }
+    }
+    // Anything else absolute, the standard library's among them: its last
+    // three parts.
+    let parts: Vec<&str> = file.rsplitn(4, '/').collect();
+    parts
+        .iter()
+        .take(3)
+        .rev()
+        .copied()
+        .collect::<Vec<_>>()
+        .join("/")
+}
+
+/// The message of a panic's `payload`, when it is text written in the code.
+fn written(payload: &(dyn std::any::Any + Send)) -> Option<String> {
+    payload
+        .downcast_ref::<&'static str>()
+        .map(|message| (*message).to_owned())
+}
 
 /// Sets the hook, once for the process, before the one there was: it notes
-/// the place on the thread that panicked, and inside [`catch`] in a release
-/// build prints nothing.
+/// the place on the thread that panicked; inside [`catch`] a release build
+/// prints nothing; outside it, the panic goes to [`set_uncaught`]'s.
 fn hook() {
     HOOK.call_once(|| {
         let before = std::panic::take_hook();
         std::panic::set_hook(Box::new(move |info| {
             let at = info
                 .location()
-                .map(|at| format!("{}:{}:{}", at.file(), at.line(), at.column()));
-            let _ = AT.try_with(|place| *place.borrow_mut() = at);
+                .map(|at| format!("{}:{}:{}", place(at.file()), at.line(), at.column()));
             let caught = CATCHING.try_with(Cell::get).unwrap_or(false);
-            if !caught || cfg!(debug_assertions) {
-                before(info);
+            if caught {
+                let _ = AT.try_with(|place| *place.borrow_mut() = at);
+                if cfg!(debug_assertions) {
+                    before(info);
+                }
+                return;
+            }
+            match UNCAUGHT.get() {
+                Some(uncaught) => {
+                    uncaught(&Caught {
+                        at,
+                        message: written(info.payload()),
+                    });
+                    if cfg!(debug_assertions) {
+                        before(info);
+                    }
+                }
+                None => before(info),
             }
         }));
     });
+}
+
+/// Has `uncaught` hear each panic outside [`catch`], with what it tells,
+/// from now on: the shell writes it to its log. The first one set stays.
+/// It runs inside the panic hook, on the thread that panicked, so it must
+/// not wait on a lock that thread may hold.
+pub fn set_uncaught(uncaught: impl Fn(&Caught) + Send + Sync + 'static) {
+    let _ = UNCAUGHT.set(Box::new(uncaught));
+    hook();
 }
 
 /// Runs `work`, and gives back what it returned, or what its panic tells.
@@ -79,9 +149,7 @@ pub fn catch<T>(work: impl FnOnce() -> T) -> Result<T, Caught> {
             .try_with(|place| place.borrow_mut().take())
             .ok()
             .flatten(),
-        message: payload
-            .downcast_ref::<&'static str>()
-            .map(|message| (*message).to_owned()),
+        message: written(payload.as_ref()),
     })
 }
 
@@ -114,6 +182,28 @@ mod tests {
         })
         .unwrap_err();
         assert_eq!(caught.message, None);
+    }
+
+    #[test]
+    fn a_place_names_no_folder_of_the_build_machine() {
+        assert_eq!(
+            place("crates\\af-api\\src\\lib.rs"),
+            "crates/af-api/src/lib.rs"
+        );
+        assert_eq!(
+            place(
+                "C:\\Users\\someone\\.cargo\\registry\\src\\index.crates.io-1949cf8c6b5b557f\\roxmltree-0.20.0\\src\\lib.rs"
+            ),
+            "roxmltree-0.20.0/src/lib.rs"
+        );
+        assert_eq!(
+            place("/home/someone/.cargo/git/checkouts/sacm-0123/abcdef0/src/xmi.rs"),
+            "src/xmi.rs"
+        );
+        assert_eq!(
+            place("/rustc/0ef1bc38/library/core/src/result.rs"),
+            "core/src/result.rs"
+        );
     }
 
     #[test]

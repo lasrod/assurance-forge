@@ -1237,14 +1237,29 @@ pub fn outcome_line(
     };
     let mut line = format!("af-mcp: {name}: {outcome} ({elapsed} ms)");
     if let Some(caught) = panicked {
-        let at = caught.at.as_deref().unwrap_or("a place not told");
-        let message = caught.message.as_deref().map_or_else(
-            || "its message not kept".to_owned(),
-            |message| logged_within(message, LOGGED_PANIC_CHARACTERS),
-        );
-        line.push_str(&format!(", a panic at {}: {message}", logged(at)));
+        line.push_str(", ");
+        line.push_str(&panicked_at(caught));
     }
     line
+}
+
+/// `a panic at "<place>": <message>`, the message quoted when the code
+/// wrote it.
+fn panicked_at(caught: &af_link::panics::Caught) -> String {
+    let at = caught.at.as_deref().unwrap_or("a place not told");
+    let message = caught.message.as_deref().map_or_else(
+        || "its message not kept".to_owned(),
+        |message| logged_within(message, LOGGED_PANIC_CHARACTERS),
+    );
+    format!("a panic at {}: {message}", logged(at))
+}
+
+/// The line af-mcp logs of a panic outside a tool call (one of the other
+/// handlers, a thread of its own): where it began and its message when the
+/// code wrote it, never a case's text (V16.3.4).
+#[must_use]
+pub fn panic_line(caught: &af_link::panics::Caught) -> String {
+    format!("af-mcp: {}", panicked_at(caught))
 }
 
 /// How often `review_changes` asks the application again while it waits
@@ -1717,6 +1732,10 @@ mod tests {
         let (answer, panicked) = ask_once(&server, |_| panic!("{text}"));
         let line = outcome_line("element", &answer, panicked.as_ref(), 0);
         assert!(!line.contains(text), "{line}");
+        assert!(line.ends_with(": its message not kept"), "{line}");
+        // One outside a tool call, in the same form.
+        let line = super::panic_line(&panicked.unwrap_or_default());
+        assert!(line.starts_with("af-mcp: a panic at \"crates"), "{line}");
         assert!(line.ends_with(": its message not kept"), "{line}");
         // The next call is answered.
         let (answer, panicked) = ask_once(&server, |_| Ok(serde_json::json!(1)));

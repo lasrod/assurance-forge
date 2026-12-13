@@ -4185,6 +4185,8 @@ pub fn run(args: Args) -> i32 {
     // A command that panics is written to it (V16.3.4), outside the lock
     // the panic poisons.
     let security = desktop.security_log();
+    // And one outside them: an `async` command, a thread of its own.
+    security.hear_uncaught_panics();
     let builder = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(Mutex::new(desktop))
