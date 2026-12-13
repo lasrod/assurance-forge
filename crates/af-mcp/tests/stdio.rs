@@ -2548,6 +2548,14 @@ fn a_choice_reaches_propose_and_its_refusals_say_what_they_mean() {
         json!([{ "command": "setText", "element": "Ch1", "field": "Statement",
                  "text": "2 of 3", "language": "en" }]),
         json!([{ "command": "removeChoice", "element": "Ch1" }]),
+        // A ball on the line into the choice, with its label (G5-Q1,
+        // decided 13 December 2026: the choice's, as W55 and W56 set one).
+        json!([
+            { "command": "setMultiplicity", "relationship": "I1", "from": "G1",
+              "to": "Ch1", "multiplicity": "many" },
+            { "command": "setText", "element": "Ch1", "field": "MultiplicityLabel",
+              "text": "one per hazard", "language": "en" }
+        ]),
     ] {
         let filed = client.answered("propose", json!({ "commands": commands, "state": state }));
         assert!(filed["proposal"].is_string(), "{commands}: {filed}");
@@ -2558,13 +2566,6 @@ fn a_choice_reaches_propose_and_its_refusals_say_what_they_mean() {
             json!([{ "command": "addChoice", "element": "G3" }]),
             "AF-EDIT-111",
             "ranges over Goals",
-        ),
-        // A ball on the line into the choice (G5-Q1).
-        (
-            json!([{ "command": "setMultiplicity", "relationship": "I1", "from": "G1",
-                     "to": "Ch1", "multiplicity": "many" }]),
-            "AF-EDIT-113",
-            "G5-Q1",
         ),
         // A Strategy under the choice (G5-Q2).
         (

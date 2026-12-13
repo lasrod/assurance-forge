@@ -17,6 +17,17 @@ describe('messages', () => {
   });
 });
 
+describe('a choice named by its Goal in Japanese (G5-Q1)', () => {
+  it('takes no space before the particle that follows it, and a Latin identifier keeps its own', () => {
+    const choice = translate('ja', 'choiceName', { identifier: 'G1' });
+    expect(choice).toBe('G1 の選択');
+    expect(translate('ja', 'multiplicitySetMany', { identifier: choice })).toBe('G1 の選択への線に黒丸（複数）を付けました。');
+    expect(translate('ja', 'multiplicitySetMany', { identifier: 'G1' })).toBe('G1 への線に黒丸（複数）を付けました。');
+    expect(translate('ja', 'usePatternChoiceFor', { identifier: 'G1', instance: 'overheating' })).toBe('overheating についての G1 の選択');
+    expect(translate('en', 'usePatternChoiceFor', { identifier: 'G1', instance: 'overheating' })).toBe('G1’s choice for overheating');
+  });
+});
+
 describe('isExportRefusal, why an export was refused said in words', () => {
   it('words every export code, the interactive page’s too, and no other', () => {
     for (let n = 1; n <= 11; n++) expect(isExportRefusal(`AF-EXPORT-${String(n).padStart(3, '0')}`), String(n)).toBe(true);

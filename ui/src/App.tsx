@@ -32,7 +32,7 @@ import { ContractModuleDialog, chosenNames, type ContractModuleAsk } from './Con
 import { ModuleDialog, freshModuleName, type ModuleAsk } from './ModuleDialog';
 import { PATTERN_UNREADABLE } from './patternUse';
 import { PatternDialog, patternFileName, patternIdentifier, type PatternAsked } from './PatternDialog';
-import { ProblemsPanel, problemName, shown } from './ProblemsPanel';
+import { ProblemsPanel, problemElementName, problemName, shown } from './ProblemsPanel';
 import { wordProblem } from './i18n/problems';
 import { CsePanel } from './CsePanel';
 import { EvidencePanel } from './EvidencePanel';
@@ -502,13 +502,12 @@ function message(state: DocumentState, t: T, language: Language): { text: string
       return { text: t(state.isPublic ? 'madePublic' : 'clearedPublic', { identifier: state.identifier }) };
     case 'multiplicitySet': {
       // What the ball did, then what came with it: the mark (PT6), the label gone.
-      const said = [
-        t(state.multiplicity === null ? 'multiplicityCleared' : state.multiplicity === 'many' ? 'multiplicitySetMany' : 'multiplicitySetOptional', {
-          identifier: state.identifier,
-        }),
-      ];
+      const named = state.choice === null ? state.identifier : t('choiceName', { identifier: state.choice });
+      const said = [t(state.multiplicity === null ? 'multiplicityCleared' : state.multiplicity === 'many' ? 'multiplicitySetMany' : 'multiplicitySetOptional', { identifier: named })];
       if (state.marked) said.push(t('markedUninstantiated', { identifier: state.identifier }));
       if (state.unlabelled) said.push(t('multiplicityLabelRemoved'));
+      // W91: a choice's mark, which nothing else needed, went with its ball.
+      if (state.unmarked) said.push(t('clearedUninstantiated', { identifier: named }));
       return { text: said.join(t('sentenceJoin')) };
     }
     case 'choiceAdded':
@@ -4536,16 +4535,20 @@ export function App({
                         }
                         if (repair.kind === 'renumber') return renumberWith(repair.nodes, revision, repair.given.map((node) => node.identifier), followEdit);
                         if (repair.kind === 'removeResource') return removeResourceWith(repair.resource, revision, problemName(problem), followEdit);
+                        // G5-Q1: a ball on the line into a choice is named by the Goal above it.
+                        const choiceAbove = (to: string, from: string) =>
+                          outline.some((row) => row.id === to && row.kind === 'choice') ? (outline.find((row) => row.id === from)?.identifier ?? from) : null;
                         if (repair.kind === 'removeLabel') {
                           // W55: the hollow ball set again, which takes no label; the status says the label went.
                           const identifier = outline.find((row) => row.id === repair.to)?.identifier ?? repair.to;
-                          const offered: MultiplicityChoices = { revision, element: repair.to, identifier, current: 'optional', choices: [], marks: repair.marks, labelled: true, removable: true };
+                          const offered: MultiplicityChoices = { revision, element: repair.to, identifier, current: 'optional', choices: [], marks: repair.marks, labelled: true, removable: true, choice: choiceAbove(repair.to, repair.from), unmarks: false };
                           return setMultiplicityWith(repair.relationship, { from: repair.from, to: repair.to }, 'optional', offered, followEdit);
                         }
                         if (repair.kind === 'removeBall') {
-                          // W65: in a case the ball goes, with its label; the node's mark stays as it is.
+                          // W65: in a case the ball goes, with its label; the node's mark stays as it is, but a
+                          // choice's, which is its ball's, goes with it where nothing else needs it (W91), and the status says so.
                           const identifier = outline.find((row) => row.id === repair.to)?.identifier ?? repair.to;
-                          const offered: MultiplicityChoices = { revision, element: repair.to, identifier, current: null, choices: [], marks: false, labelled: repair.labelled, removable: true };
+                          const offered: MultiplicityChoices = { revision, element: repair.to, identifier, current: null, choices: [], marks: false, labelled: repair.labelled, removable: true, choice: choiceAbove(repair.to, repair.from), unmarks: repair.unmarks };
                           return setMultiplicityWith(repair.relationship, { from: repair.from, to: repair.to }, null, offered, followEdit);
                         }
                         // TP5: a token declared, or a parameter no text uses removed, as Pattern Properties does.
@@ -4556,7 +4559,8 @@ export function App({
                           return doc.removeParameter(repair.term, repair.token, followEdit);
                         }
                         const element = problem.elements.find((candidate) => candidate.id === repair.element);
-                        const identifier = element?.identifier ?? repair.element;
+                        // A choice by the Goal above it (G5-Q1), as the repair's words name it.
+                        const identifier = problemElementName(problem.elements, repair.element, t);
                         if (repair.kind === 'clearUndeveloped') return setUndevelopedWith(repair.element, false, revision, identifier, followEdit);
                         // W65: in a case the label alone goes, as an empty label removes it.
                         if (repair.kind === 'clearLabel') {

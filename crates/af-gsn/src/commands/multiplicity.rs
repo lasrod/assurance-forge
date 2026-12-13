@@ -52,6 +52,9 @@ pub struct Balls {
     /// The element records a ball, a multiplicity tag, which None removes:
     /// what a case's line menu offers (W65).
     pub removable: bool,
+    /// None clears the element's uninstantiated mark too: a choice whose
+    /// mark nothing but its ball needs (W91).
+    pub unmarks: bool,
 }
 
 /// The tag's value for a ball.
@@ -235,8 +238,9 @@ fn lower<'d>(
         })
         .count();
     let element = document.get(&edge.to).ok_or(Refusal::NotANode)?;
-    // G5-Q1 of the pattern plan: a ball before a choice ranges over all its
-    // alternatives (§2:8.1.6); how SACM carries it is the user's to decide.
+    // G5-Q1 of the pattern plan, decided (a): a ball before a choice ranges
+    // over all its alternatives (§2:8.1.6), and is the choice's, as a ball
+    // on the line into a Strategy is the Strategy's (E13).
     Ok((element, lines > 1, node.kind == NodeKind::Choice))
 }
 
@@ -264,11 +268,6 @@ fn markable(element: SacmElement<'_>) -> Result<(), Refusal> {
 pub fn balls(document: &Document, view: &View, line: Line<'_>) -> Result<Balls, Refusal> {
     let (element, several, choice) = lower(document, view, line)?;
     let tagged = !tags(element, MULTIPLICITY_KEY).is_empty();
-    // G5-Q1: none is set before a choice; a tag a file has there may still
-    // be removed.
-    if choice && !tagged {
-        return Err(Refusal::BallBeforeChoice);
-    }
     // W65 (TP20): a case only removes a ball; one is set in a pattern file.
     let case = !crate::pattern::is_pattern(document);
     // In a case the menu answers why nothing is added (AF-EDIT-069), and
@@ -292,14 +291,14 @@ pub fn balls(document: &Document, view: &View, line: Line<'_>) -> Result<Balls, 
                 // None where there is no tag to remove, under several parents.
                 None if several && !tagged => Some(Refusal::BallOnSeveralParents),
                 None => None,
-                Some(_) if choice => Some(Refusal::BallBeforeChoice),
                 Some(_) if case => Some(Refusal::PatternOnly),
                 Some(_) if several => Some(Refusal::BallOnSeveralParents),
                 Some(_) => instance,
             };
             // #799, #802: what the choice deletes, or the values it drops
             // from the tag it sets, go nowhere while XMI metadata names one.
-            let refusal = refusal.or_else(|| unfreed(document, &ball_steps(element, *kind)).err());
+            let refusal = refusal
+                .or_else(|| unfreed(document, &ball_steps(document, element, choice, *kind)).err());
             (*kind, refusal)
         })
         .collect();
@@ -310,6 +309,7 @@ pub fn balls(document: &Document, view: &View, line: Line<'_>) -> Result<Balls, 
         marks: !element.is_abstract(),
         labelled: !label_parts(element).1.is_empty(),
         removable: tagged,
+        unmarks: tagged && unmarks(document, element, choice),
     })
 }
 
@@ -324,14 +324,27 @@ pub fn balls(document: &Document, view: &View, line: Line<'_>) -> Result<Balls, 
 /// remove; or `None` where no ball is recorded, a label tag where none is
 /// (AF-VIEW-018) not being what the menu shows, and left as the file has
 /// it.
-fn ball_steps(element: SacmElement<'_>, kind: Option<MultiplicityKind>) -> Vec<edit::Operation> {
+///
+/// On a `choice` (G5-Q1), `None` clears the mark too, where nothing else
+/// needs it ([`unmarks`]): the mark is the ball's there, a choice being no
+/// element the user marks (AF-EDIT-114) and its mark not drawn (E14).
+fn ball_steps(
+    document: &Document,
+    element: SacmElement<'_>,
+    choice: bool,
+    kind: Option<MultiplicityKind>,
+) -> Vec<edit::Operation> {
     let balls = tags(element, MULTIPLICITY_KEY);
     let delete = |part: &ElementId| -> edit::Operation { DeleteElement::new(part.clone()).into() };
     let Some(kind) = kind else {
         if balls.is_empty() {
             return Vec::new();
         }
-        return ball_parts(element).iter().map(delete).collect();
+        let mut steps: Vec<edit::Operation> = ball_parts(element).iter().map(delete).collect();
+        if unmarks(document, element, choice) {
+            steps.push(SetFlag::new(element.id().clone(), Flag::IsAbstract, false).into());
+        }
+        return steps;
     };
     let (labels, constraints) = label_parts(element);
     let held = matches!(balls.as_slice(), [(_, Some(held))] if *held == value(kind));
@@ -356,6 +369,28 @@ fn ball_steps(element: SacmElement<'_>, kind: Option<MultiplicityKind>) -> Vec<e
     steps
 }
 
+/// W91 (G5-Q1): whether removing the ball of the `choice` `element` clears
+/// its uninstantiated mark: it is a choice, marked, and nothing but its ball
+/// needs the mark. Its own texts hold no parameter token, as a label "{k}
+/// of 3" does, whose choice the pattern leaves to instantiate (Table 1:3-2,
+/// T3); no implementation constraint of its own is left when the ball's go
+/// (SACM 2.3 §8.6); and nothing names it as its `abstractForm` (§8.2). A
+/// mark the file had before the ball was set is then kept.
+fn unmarks(document: &Document, element: SacmElement<'_>, choice: bool) -> bool {
+    if !choice || !element.is_abstract() {
+        return false;
+    }
+    let parts = ball_parts(element);
+    element
+        .implementation_constraints()
+        .all(|constraint| parts.contains(constraint.id()))
+        && crate::parameters::own_tokens(document, element.id().as_str()).is_empty()
+        && !document
+            .referrers(element.id().as_str())
+            .iter()
+            .any(|referrer| referrer.end() == sacm::model::ReferenceEnd::AbstractForm)
+}
+
 /// W55: sets the ball of `line` to `kind`, or removes it for `None`.
 ///
 /// A ball set writes the tag on the element at the line's lower end (one,
@@ -363,7 +398,9 @@ fn ball_steps(element: SacmElement<'_>, kind: Option<MultiplicityKind>) -> Vec<e
 /// it is not (PT6). A hollow ball takes no label: the element's label tags
 /// and the constraints they name are removed with a solid ball changed to
 /// it. `None` removes the tag, and the label with it; the uninstantiated
-/// mark stays, the user's to clear (PT6). The element's other constraints
+/// mark stays, the user's to clear (PT6), but on a choice, whose mark is
+/// its ball's, `None` clears it too where nothing else needs it (W91,
+/// [`Balls::unmarks`]). The element's other constraints
 /// are its own rules and are never changed (PT5).
 ///
 /// # Errors
@@ -383,10 +420,8 @@ pub fn set_ball(
     kind: Option<MultiplicityKind>,
 ) -> Result<TextSet, AddError> {
     let (element, several, choice) = lower(document, view, line).map_err(AddError::Refused)?;
-    let steps = ball_steps(element, kind);
+    let steps = ball_steps(document, element, choice, kind);
     match kind {
-        // G5-Q1: refused before W65's refusal, as a line that takes no ball.
-        Some(_) if choice => return Err(AddError::Refused(Refusal::BallBeforeChoice)),
         // W65 (TP20): a case only removes a ball. The ball a line already
         // has, on an abstract element, changes nothing, as in a pattern.
         Some(_) if !crate::pattern::is_pattern(document) => {
@@ -458,14 +493,6 @@ pub fn label_removal(document: &Document, view: &View, id: &str) -> Result<bool,
 pub fn label_settable(document: &Document, view: &View, id: &str) -> Result<(), Refusal> {
     if !view.nodes.iter().any(|node| node.id == id) {
         return Err(Refusal::NotANode);
-    }
-    // G5-Q1: no ball, so no label, before a choice.
-    if view
-        .nodes
-        .iter()
-        .any(|node| node.id == id && node.kind == NodeKind::Choice)
-    {
-        return Err(Refusal::BallBeforeChoice);
     }
     // W65 (TP20): a case only removes a label; one is given in a pattern.
     if !crate::pattern::is_pattern(document) {

@@ -224,12 +224,16 @@ export interface MissingWhere {
   scope: string[];
 }
 
-/** What is still to be answered, and where (#894). */
+/**
+ * What is still to be answered, and where (#894). A ball on the line into a
+ * choice (G5-Q1) has no identifier: `choice` is the Goal above the choice,
+ * which names it.
+ */
 export type Missing =
   | { kind: 'value'; token: string }
-  | ({ kind: 'list'; identifier: string } & MissingWhere)
-  | ({ kind: 'line'; identifier: string; line: number } & MissingWhere)
-  | ({ kind: 'hollow'; identifier: string } & MissingWhere)
+  | ({ kind: 'list'; identifier: string; choice: string | null } & MissingWhere)
+  | ({ kind: 'line'; identifier: string; choice: string | null; line: number } & MissingWhere)
+  | ({ kind: 'hollow'; identifier: string; choice: string | null } & MissingWhere)
   | ({ kind: 'choice'; identifier: string; bound: number | null; total: number } & MissingWhere);
 
 /**
@@ -255,12 +259,13 @@ export function allMissing(form: PatternForm, answers: PatternAnswers, most = In
       continue;
     }
     const { ball } = question.asked;
+    const named = { identifier: ball.identifier, choice: ball.choice };
     if (ball.kind === 'many') {
       const read = readList(answers.lists[key] ?? '', columnsOf(ball));
-      if (read.kind === 'bad') missing.push({ kind: 'line', identifier: ball.identifier, line: read.line, ...where });
-      else if (read.rows.length === 0) missing.push({ kind: 'list', identifier: ball.identifier, ...where });
+      if (read.kind === 'bad') missing.push({ kind: 'line', ...named, line: read.line, ...where });
+      else if (read.rows.length === 0) missing.push({ kind: 'list', ...named, ...where });
     } else if ((answers.hollow[key] ?? '') === '') {
-      missing.push({ kind: 'hollow', identifier: ball.identifier, ...where });
+      missing.push({ kind: 'hollow', ...named, ...where });
     }
   }
   return missing;

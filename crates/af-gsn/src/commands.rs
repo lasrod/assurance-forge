@@ -568,9 +568,6 @@ pub enum Refusal {
     /// either above the other, need a second inference with an element
     /// between them, which PT10 (b) does not give.
     ChoiceWithStrategy,
-    /// W55, G5-Q1 of the pattern plan: a ball on the line into a choice,
-    /// ranging over all its alternatives (§2:8.1.6), is not decided.
-    BallBeforeChoice,
     /// W83: a choice takes a new Goal under it and is removed by its own
     /// command; it is not moved, connected, challenged or given context,
     /// and nothing is moved or connected under it.
@@ -735,7 +732,6 @@ impl Refusal {
             Refusal::ChoiceTooFew => "AF-EDIT-110",
             Refusal::ChoiceOverNonGoal => "AF-EDIT-111",
             Refusal::ChoiceWithStrategy => "AF-EDIT-112",
-            Refusal::BallBeforeChoice => "AF-EDIT-113",
             Refusal::AtChoice => "AF-EDIT-114",
             Refusal::Defeated => "AF-EDIT-116",
             Refusal::NotDefeatable => "AF-EDIT-117",
@@ -873,8 +869,8 @@ pub fn set_text(
     {
         return Err(AddError::Refused(Refusal::NotANode));
     }
-    // A ball's label on the line into a choice is the ball's (W56): one a
-    // file has there is removed, and setting one is refused (G5-Q1).
+    // A ball's label on the line into a choice is the choice's ball's (W56,
+    // W91): set as any ball's label is (G5-Q1).
     if field == TextField::MultiplicityLabel {
         return multiplicity::set_label(document, view, id, text, language);
     }

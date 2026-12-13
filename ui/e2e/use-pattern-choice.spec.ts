@@ -151,3 +151,47 @@ test('A choice under a solid ball is asked per line, and one inside an alternati
   await page.keyboard.press('ControlOrMeta+z');
   await expect.poll(() => counts(page)).toEqual({ nodes: 1, edges: 0 });
 });
+
+// G5-Q1, decided 13 December 2026 (option a): a solid ball on the line into
+// G1's choice "1 of 2" (GSN v3 §2:8.1.6: for each of n items, choose m of
+// the alternatives).
+const BALL = fileURLToPath(new URL('../../testdata/sacm/pattern-choice-ball.sacm.xmi', import.meta.url));
+
+test('A ball before a choice is asked first, then the choice once per line, and builds each line’s alternative (G5-Q1)', async ({ page }, info) => {
+  const goal = await newCase(page);
+  await usePattern(page, goal, BALL);
+  const apply = page.getByTestId('use-pattern-apply');
+  await dialog(page).getByLabel('{system}', { exact: true }).fill('the brake');
+  // The ball, named by the choice's Goal, its list's column {hazard}.
+  const ball = dialog(page).getByRole('group', { name: 'G1’s choice', exact: true });
+  await expect(ball).toBeVisible();
+  // It has no statement of its own: the choice's label stands in each instance's question, beside the count it bounds.
+  await expect(ball.getByText('Choice: 1 of 2')).toHaveCount(0);
+  await expect(apply).toHaveAccessibleDescription('List the instances of G1’s choice');
+  // The choice is not asked before the ball's instances are listed.
+  await expect(dialog(page).getByRole('group', { name: 'G1’s alternatives' })).toHaveCount(0);
+  await ball.getByLabel('Instances of G1’s choice, one per line: {hazard}').fill('overheating\nlock-up');
+  await expect(page.getByTestId('use-pattern-count-choice-G1')).toContainText('one per hazard');
+  const overheating = dialog(page).getByRole('group', { name: 'G1’s choice for overheating', exact: true });
+  const lockUp = dialog(page).getByRole('group', { name: 'G1’s choice for lock-up', exact: true });
+  await expect(apply).toHaveAccessibleDescription('Choose 1 of 2 for G1’s alternatives for overheating');
+  await overheating.getByRole('checkbox', { name: 'G2 {hazard} is eliminated by design.' }).check();
+  await expect(apply).toHaveAccessibleDescription('Choose 1 of 2 for G1’s alternatives for lock-up');
+  await lockUp.getByRole('checkbox', { name: 'G3 {hazard} is mitigated by a safety function.' }).check();
+  await expect(apply).not.toHaveAttribute('aria-disabled', 'true');
+  // G1; overheating: G2 and Sn1; lock-up: G3. No diamond.
+  const picture = page.getByTestId('use-pattern-picture');
+  await expect(picture).toHaveAttribute('data-nodes', '4');
+  expect(await counts(page)).toEqual({ nodes: 1, edges: 0 });
+  await dialog(page).screenshot({ path: info.outputPath('use-pattern-ball-before-choice.png') });
+
+  await apply.click();
+  await expect(dialog(page)).toBeHidden();
+  await expect.poll(() => counts(page)).toEqual({ nodes: 4, edges: 3 });
+  expect(await kinds(page)).not.toContain('choice');
+  const statements = (await hook(page)).diagram!.diagram.nodes.flatMap((node) => node.text.map((line) => line.text)).join(' ');
+  expect(statements).toContain('overheating is eliminated by design.');
+  expect(statements).toContain('lock-up is mitigated by a safety function.');
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect.poll(() => counts(page)).toEqual({ nodes: 1, edges: 0 });
+});

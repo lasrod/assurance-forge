@@ -238,6 +238,11 @@ pub struct FormBall {
     /// When `within` is a choice: the SACM id of the alternative whose
     /// branch holds it.
     pub alternative: Option<String>,
+    /// A ball on the line into a choice (G5-Q1): the GSN identifier of the
+    /// Goal above the choice, which names it as it names the choice; the
+    /// ball's `identifier` is then empty and its `statement` the choice's
+    /// label. Null for a ball on any other line.
+    pub choice: Option<String>,
 }
 
 /// A choice Use pattern… asks about (T9; R37): which of its alternatives
@@ -2139,6 +2144,14 @@ pub struct MultiplicityChoices {
     /// The node records a ball, which None removes: what a case's line menu
     /// offers, where a ball is not set (W65; `AF-EDIT-069`).
     pub removable: bool,
+    /// The line goes into a choice (G5-Q1): the GSN identifier of the Goal
+    /// above it, which names the choice, as `identifier` cannot, a choice
+    /// showing none. Its mark, set with the ball, is not drawn (E14). Null
+    /// for a line into any other node.
+    pub choice: Option<String>,
+    /// None clears the node's uninstantiated mark too: a choice whose mark
+    /// nothing but its ball needs (W91), which the status then says.
+    pub unmarks: bool,
 }
 
 /// Where the node `id` may be moved, at `revision`.
@@ -2666,13 +2679,15 @@ pub enum ProblemRepair {
     /// with its label, the node's mark left as it is:
     /// `Core::set_multiplicity` with null (W55). AF-GSN-012's repair in a
     /// case, which adds no notation (W65; TP20). `labelled`: a label goes
-    /// with it.
+    /// with it. `unmarks`: the node is a choice whose mark goes with its
+    /// ball, nothing else needing it (W91).
     #[serde(rename_all = "camelCase")]
     RemoveBall {
         relationship: String,
         from: String,
         to: String,
         labelled: bool,
+        unmarks: bool,
         refusal: Option<String>,
     },
     /// Remove the label of the ball on the line into `element`, alone, the

@@ -947,11 +947,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-EDIT-112",
-        "A choice is not added under a Strategy, over a line into a Strategy, nor a Strategy under a choice: SACM would need a second inference with an element between the two, which the decided carrier does not give (pattern plan G5-Q2, waiting for the user's decision).",
-    ),
-    (
-        "AF-EDIT-113",
-        "No multiplicity or optionality ball, nor its label, goes on the line into a choice, where it would range over all the alternatives (GSN v3 2:8.1.6): how SACM carries it waits for the user's decision (pattern plan G5-Q1). A ball goes on an alternative's line, below the choice, as on any line; one a file already has before a choice can be removed.",
+        "A choice is not added under a Strategy, over a line into a Strategy, nor a Strategy under a choice: SACM would need a second inference with an element between the two, which the decided carrier does not give (pattern plan G5-Q2, decided on 13 December 2026 to stay refused). Write each alternative as a Goal, with its own Strategy below it where it has one.",
     ),
     (
         "AF-EDIT-116",
@@ -1104,7 +1100,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-EDIT-100",
-        "The pattern holds what a use does not build: something other than Goals, Strategies, Solutions, Contexts, Assumptions, Justifications and choices joined by support and context lines under one top Goal, such as an assurance claim point, an away element, a challenge, a second root, a ball the view does not draw, an expression or other reference in a node's texts, or a line into a ball's or an alternative's branch from outside it; or a choice that is not between Goals below a Goal, has a ball on the line into it, or whose label asks more alternatives than it has; or content Assurance Forge keeps without reading it that holds an id, or names an element the use gives another id (one the case has, or keeps for its review).",
+        "The pattern holds what a use does not build: something other than Goals, Strategies, Solutions, Contexts, Assumptions, Justifications and choices joined by support and context lines under one top Goal, such as an assurance claim point, an away element, a challenge, a second root, a ball the view does not draw, an expression or other reference in a node's texts, or a line into a ball's or an alternative's branch from outside it; or a choice that is not between Goals below a Goal, has a Strategy above or below it, or whose label asks more alternatives than it has; or content Assurance Forge keeps without reading it that holds an id, or names an element the use gives another id (one the case has, or keeps for its review).",
     ),
     (
         "AF-EDIT-101",

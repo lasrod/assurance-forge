@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { PatternForm } from './core/Core';
-import { answerKey, askOf, askedBalls, askedChoices, carriedOver, emptyAnswers, filled, allMissing, firstMissing, missingPerLine, pathTo, readList, selectionCarriedOver, tokensOf } from './patternUse';
+import { answerKey, askOf, askedBalls, askedChoices, askedQuestions, carriedOver, emptyAnswers, filled, allMissing, firstMissing, missingPerLine, pathTo, readList, selectionCarriedOver, tokensOf } from './patternUse';
 
 // The form of testdata/sacm/pattern-use.sacm.xmi, as the core gives it.
 const form: PatternForm = {
@@ -23,6 +23,7 @@ const form: PatternForm = {
       parameters: [],
       within: null,
       alternative: null,
+      choice: null,
     },
     {
       element: 'G2',
@@ -33,6 +34,7 @@ const form: PatternForm = {
       parameters: [{ token: '{command}', definition: null }],
       within: null,
       alternative: null,
+      choice: null,
     },
   ],
   choices: [],
@@ -112,6 +114,7 @@ describe('what is still to be answered', () => {
     expect(firstMissing(form, answers)).toEqual({
       kind: 'hollow',
       identifier: 'A1',
+      choice: null,
       instance: [],
       outers: [],
       scope: [],
@@ -120,6 +123,7 @@ describe('what is still to be answered', () => {
     expect(firstMissing(form, answers)).toEqual({
       kind: 'list',
       identifier: 'G2',
+      choice: null,
       instance: [],
       outers: [],
       scope: [],
@@ -166,10 +170,10 @@ const nested: PatternForm = {
   version: '1.0',
   parameters: [],
   balls: [
-    { element: 'G2', identifier: 'G2', kind: 'many', statement: '{command} checks.', label: 'one per command (99)', parameters: [{ token: '{command}', definition: null }], within: null, alternative: null },
-    { element: 'C2', identifier: 'C2', kind: 'many', statement: 'Threats to {command}.', label: 'one per threat', parameters: [], within: 'G2', alternative: null },
-    { element: 'Sn1', identifier: 'Sn1', kind: 'many', statement: 'Tests of {command}.', label: null, parameters: [], within: 'G2', alternative: null },
-    { element: 'G4', identifier: 'G4', kind: 'optional', statement: '{command} keeps to its folder.', label: null, parameters: [], within: 'G2', alternative: null },
+    { element: 'G2', identifier: 'G2', kind: 'many', statement: '{command} checks.', label: 'one per command (99)', parameters: [{ token: '{command}', definition: null }], within: null, alternative: null, choice: null },
+    { element: 'C2', identifier: 'C2', kind: 'many', statement: 'Threats to {command}.', label: 'one per threat', parameters: [], within: 'G2', alternative: null, choice: null },
+    { element: 'Sn1', identifier: 'Sn1', kind: 'many', statement: 'Tests of {command}.', label: null, parameters: [], within: 'G2', alternative: null, choice: null },
+    { element: 'G4', identifier: 'G4', kind: 'optional', statement: '{command} keeps to its folder.', label: null, parameters: [], within: 'G2', alternative: null, choice: null },
   ],
 };
 
@@ -178,7 +182,7 @@ describe('a ball under a ball (T7)', () => {
     const answers = emptyAnswers(nested);
     expect(answers.lists).toEqual({ G2: '' });
     expect(answers.hollow).toEqual({});
-    expect(firstMissing(nested, answers)).toEqual({ kind: 'list', identifier: 'G2', instance: [], outers: [], scope: [] });
+    expect(firstMissing(nested, answers)).toEqual({ kind: 'list', identifier: 'G2', choice: null, instance: [], outers: [], scope: [] });
     answers.lists.G2 = 'open_case\nsave_case';
     expect(askedBalls(nested, answers).map((asked) => [asked.ball.element, asked.within, asked.instance])).toEqual([
       ['G2', [], []],
@@ -189,14 +193,14 @@ describe('a ball under a ball (T7)', () => {
       ['Sn1', [1], ['save_case']],
       ['G4', [1], ['save_case']],
     ]);
-    expect(firstMissing(nested, answers)).toEqual({ kind: 'list', identifier: 'C2', instance: ['open_case'], outers: ['G2'], scope: ['1:open_case'] });
+    expect(firstMissing(nested, answers)).toEqual({ kind: 'list', identifier: 'C2', choice: null, instance: ['open_case'], outers: ['G2'], scope: ['1:open_case'] });
     answers.lists[answerKey('C2', ['1:open_case'])] = 'path traversal\nforged id';
     answers.lists[answerKey('Sn1', ['1:open_case'])] = 'refusal tests';
     answers.hollow[answerKey('G4', ['1:open_case'])] = 'include';
-    expect(firstMissing(nested, answers)).toEqual({ kind: 'list', identifier: 'C2', instance: ['save_case'], outers: ['G2'], scope: ['1:save_case'] });
+    expect(firstMissing(nested, answers)).toEqual({ kind: 'list', identifier: 'C2', choice: null, instance: ['save_case'], outers: ['G2'], scope: ['1:save_case'] });
     answers.lists[answerKey('C2', ['1:save_case'])] = 'overwrite';
     answers.lists[answerKey('Sn1', ['1:save_case'])] = 'a\nb\nc';
-    expect(firstMissing(nested, answers)).toEqual({ kind: 'hollow', identifier: 'G4', instance: ['save_case'], outers: ['G2'], scope: ['1:save_case'] });
+    expect(firstMissing(nested, answers)).toEqual({ kind: 'hollow', identifier: 'G4', choice: null, instance: ['save_case'], outers: ['G2'], scope: ['1:save_case'] });
     answers.hollow[answerKey('G4', ['1:save_case'])] = 'leave';
     expect(firstMissing(nested, answers)).toBeNull();
     expect(askOf(nested, answers, 'g1')?.balls).toEqual([
@@ -236,6 +240,7 @@ describe('a ball under a ball (T7)', () => {
     expect(firstMissing(nested, { ...answers, lists: { ...answers.lists, [keys[0]!]: 'x', [answerKey('Sn1', ['1:open_case'])]: 'y' }, hollow: { [answerKey('G4', ['1:open_case'])]: 'leave' } })).toEqual({
       kind: 'list',
       identifier: 'C2',
+      choice: null,
       instance: ['open_case (2)'],
       outers: ['G2'],
       scope: ['2:open_case'],
@@ -244,7 +249,7 @@ describe('a ball under a ball (T7)', () => {
     const bad = emptyAnswers(twoColumns);
     bad.lists.G2 = 'one';
     expect(askedBalls(twoColumns, bad).map((each) => each.ball.element)).toEqual(['G2']);
-    expect(firstMissing(twoColumns, bad)).toEqual({ kind: 'line', identifier: 'G2', line: 1, instance: [], outers: [], scope: [] });
+    expect(firstMissing(twoColumns, bad)).toEqual({ kind: 'line', identifier: 'G2', choice: null, line: 1, instance: [], outers: [], scope: [] });
   });
 
   it('gives no two scopes one key, a line holding what a key joins with included', () => {
@@ -282,7 +287,7 @@ const choices: PatternForm = {
   ...form,
   version: '1.0',
   parameters: [{ token: '{system}', definition: null }],
-  balls: [{ element: 'G2', identifier: 'G2', kind: 'many', statement: '{hazard} is managed.', label: 'one per hazard', parameters: [{ token: '{hazard}', definition: null }], within: null, alternative: null }],
+  balls: [{ element: 'G2', identifier: 'G2', kind: 'many', statement: '{hazard} is managed.', label: 'one per hazard', parameters: [{ token: '{hazard}', definition: null }], within: null, alternative: null, choice: null }],
   choices: [
     {
       element: 'Ch1',
@@ -362,6 +367,72 @@ describe('a choice (T9)', () => {
   });
 });
 
+// The form of testdata/sacm/pattern-choice-ball.sacm.xmi (G5-Q1, decided 13
+// December 2026): a solid ball on the line into G1's choice, "1 of 2", the
+// ball's element the choice's, named by G1; the choice inside it.
+const ballBeforeChoice: PatternForm = {
+  ...form,
+  version: '1.0',
+  parameters: [{ token: '{system}', definition: null }],
+  balls: [{ element: 'Ch1', identifier: '', kind: 'many', statement: '1 of 2', label: 'one per hazard', parameters: [{ token: '{hazard}', definition: null }], within: null, alternative: null, choice: 'G1' }],
+  choices: [
+    {
+      element: 'Ch1',
+      goal: 'G1',
+      label: '1 of 2',
+      bound: 1,
+      alternatives: [
+        { element: 'G2', identifier: 'G2', statement: '{hazard} is eliminated by design.' },
+        { element: 'G3', identifier: 'G3', statement: '{hazard} is mitigated by a safety function.' },
+      ],
+      within: 'Ch1',
+      alternative: null,
+    },
+  ],
+};
+
+describe('a ball before a choice (G5-Q1)', () => {
+  it('asks the ball first, then the choice once per instance, and sends both', () => {
+    const answers = emptyAnswers(ballBeforeChoice);
+    expect(answers.lists).toEqual({ Ch1: '' });
+    // The choice is inside the ball: not asked until its instances are listed.
+    expect(answers.chosen).toEqual({});
+    answers.values['{system}'] = 'the brake';
+    expect(firstMissing(ballBeforeChoice, answers)).toEqual({ kind: 'list', identifier: '', choice: 'G1', instance: [], outers: [], scope: [] });
+    answers.lists.Ch1 = ['overheating', 'lock-up'].join('\n');
+    expect(askedQuestions(ballBeforeChoice, answers).map((question) => [question.kind, question.asked.within])).toEqual([
+      ['ball', []],
+      ['choice', [0]],
+      ['choice', [1]],
+    ]);
+    expect(firstMissing(ballBeforeChoice, answers)).toEqual({ kind: 'choice', identifier: 'G1', bound: 1, total: 2, instance: ['overheating'], outers: ['Ch1'], scope: ['1:overheating'] });
+    answers.chosen[answerKey('Ch1', ['1:overheating'])] = ['G2'];
+    answers.chosen[answerKey('Ch1', ['1:lock-up'])] = ['G3'];
+    expect(firstMissing(ballBeforeChoice, answers)).toBeNull();
+    const ask = askOf(ballBeforeChoice, answers, 'g1');
+    expect(ask?.balls).toEqual([
+      {
+        ball: 'many',
+        element: 'Ch1',
+        within: [],
+        instances: [[{ token: '{hazard}', value: 'overheating' }], [{ token: '{hazard}', value: 'lock-up' }]],
+      },
+    ]);
+    expect(ask?.choices).toEqual([
+      { element: 'Ch1', within: [0], chosen: ['G2'] },
+      { element: 'Ch1', within: [1], chosen: ['G3'] },
+    ]);
+  });
+
+  it('keeps each instance’s alternatives when its line’s text alone changes', () => {
+    const answers = emptyAnswers(ballBeforeChoice);
+    answers.lists.Ch1 = 'overheting';
+    answers.chosen[answerKey('Ch1', ['1:overheting'])] = ['G3'];
+    const mended = carriedOver(ballBeforeChoice, { ...answers, lists: { Ch1: 'overheating' } }, ballBeforeChoice.balls[0]!, [], 'overheting', 'overheating');
+    expect(mended.chosen[answerKey('Ch1', ['1:overheating'])]).toEqual(['G3']);
+  });
+});
+
 describe('a statement filled in as the user types', () => {
   it('replaces the tokens given a value, once, as the core reads tokens', () => {
     expect(tokensOf('{a} and {b c} {} { } {{x}} {y').map((found) => found.token)).toEqual(['{a}', '{b c}', '{x}']);
@@ -382,9 +453,9 @@ describe('what is missing per outer instance (#894)', () => {
     ...nested,
     balls: [
       ...nested.balls,
-      { element: 'G5', identifier: 'G5', kind: 'many', statement: '{other} holds.', label: null, parameters: [{ token: '{other}', definition: null }], within: null, alternative: null },
-      { element: 'Sn5', identifier: 'Sn5', kind: 'many', statement: 'Tests of {other}.', label: null, parameters: [], within: 'G5', alternative: null },
-      { element: 'A3', identifier: 'A3', kind: 'optional', statement: 'Mitigated.', label: null, parameters: [], within: 'C2', alternative: null },
+      { element: 'G5', identifier: 'G5', kind: 'many', statement: '{other} holds.', label: null, parameters: [{ token: '{other}', definition: null }], within: null, alternative: null, choice: null },
+      { element: 'Sn5', identifier: 'Sn5', kind: 'many', statement: 'Tests of {other}.', label: null, parameters: [], within: 'G5', alternative: null, choice: null },
+      { element: 'A3', identifier: 'A3', kind: 'optional', statement: 'Mitigated.', label: null, parameters: [], within: 'C2', alternative: null, choice: null },
     ],
   };
 

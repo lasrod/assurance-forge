@@ -66,6 +66,18 @@ pub fn parameters(document: &Document, language: &str) -> Vec<Parameter> {
 /// and each value of the implementation constraint its ball's label tag
 /// names (R18). Empty when it names no element.
 pub fn node_tokens(document: &Document, id: &str) -> Vec<String> {
+    texts_tokens(document, id, true)
+}
+
+/// The tokens of the element `id`'s own texts, its name and each value of
+/// each statement, as [`node_tokens`] reads them, without its ball's label:
+/// what needs its uninstantiated mark when its ball goes (W91).
+pub fn own_tokens(document: &Document, id: &str) -> Vec<String> {
+    texts_tokens(document, id, false)
+}
+
+/// [`node_tokens`], with its ball's label when `label`.
+fn texts_tokens(document: &Document, id: &str, label: bool) -> Vec<String> {
     let Some(element) = document.get(id) else {
         return Vec::new();
     };
@@ -87,7 +99,7 @@ pub fn node_tokens(document: &Document, id: &str) -> Vec<String> {
             }
         }
     }
-    for constraint in labels(element) {
+    for constraint in labels(element).into_iter().filter(|_| label) {
         for value in constraint.content().into_iter().flat_map(|c| c.values()) {
             if let Some(text) = value_text(document, value) {
                 add(text);

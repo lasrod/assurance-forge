@@ -596,18 +596,6 @@ fn a_ball_on_an_alternatives_line_is_asked_only_where_it_is_chosen() {
 
 #[test]
 fn a_choice_a_use_would_not_build_faithfully_is_refused() {
-    // G5-Q1, undecided: a ball on the line into the choice.
-    let ball_into = variant("pattern-choice.sacm.xmi", |text| {
-        text.replace(
-            r#"<taggedValue xmi:id="tv_Ch1_upper">"#,
-            r#"<taggedValue xmi:id="tv_Ch1_multiplicity"><key><value content="assuranceForge.gsn.multiplicity" /></key><content><value content="many" /></content></taggedValue>
-      <taggedValue xmi:id="tv_Ch1_upper">"#,
-        )
-    });
-    assert_eq!(
-        pattern_form(&ball_into, "en").map(|_| ()),
-        Err(Refusal::PatternNotBuilt)
-    );
     // A bound more than the alternatives it has: no answer could satisfy it.
     let four = variant("pattern-choice.sacm.xmi", |text| {
         text.replace(
@@ -694,5 +682,214 @@ fn a_choice_a_use_would_not_build_faithfully_is_refused() {
             "Field experience shows the system is acceptably safe.",
             "Testing shows the system is acceptably safe."
         ]
+    );
+}
+
+/// G5-Q1, decided (a) on 13 December 2026: a ball on the line into a
+/// choice is the choice's, "for each of n items, choose m of the
+/// alternatives" (GSN v3 §2:8.1.6). The form asks the ball, its column the
+/// parameter its alternatives use, and the choice inside it, once per
+/// instance.
+#[test]
+fn the_form_asks_a_ball_before_a_choice_then_the_choice_inside_it() {
+    let pattern = sample("pattern-choice-ball.sacm.xmi");
+    let form = pattern_form(&pattern, "en").expect("a form, no longer AF-EDIT-100");
+    let parameters: Vec<&str> = form
+        .parameters
+        .iter()
+        .map(|parameter| parameter.token.as_str())
+        .collect();
+    assert_eq!(parameters, ["{system}"]);
+    let [ball] = form.balls.as_slice() else {
+        panic!("one ball: {:?}", form.balls);
+    };
+    assert_eq!(ball.element, "Ch1");
+    assert_eq!(ball.kind, MultiplicityKind::Many);
+    assert_eq!(ball.identifier, "");
+    assert_eq!(ball.choice.as_deref(), Some("G1"));
+    assert_eq!(ball.statement.as_deref(), Some("1 of 2"));
+    assert_eq!(ball.label.as_deref(), Some("one per hazard"));
+    let columns: Vec<&str> = ball
+        .parameters
+        .iter()
+        .map(|parameter| parameter.token.as_str())
+        .collect();
+    assert_eq!(columns, ["{hazard}"]);
+    assert_eq!(ball.within, None);
+    let [choice] = form.choices.as_slice() else {
+        panic!("one choice: {:?}", form.choices);
+    };
+    assert_eq!(choice.element, "Ch1");
+    assert_eq!(choice.goal, "G1");
+    assert_eq!(choice.bound, Some(1));
+    // Inside the ball on its own line, as a ball's within names it.
+    assert_eq!(choice.within.as_deref(), Some("Ch1"));
+    assert_eq!(choice.alternative, None);
+    // A ball on any other line names no choice.
+    let other = pattern_form(&sample("pattern-choice-nested.sacm.xmi"), "en").expect("a form");
+    assert!(other.balls.iter().all(|ball| ball.choice.is_none()));
+}
+
+fn each_hazard(names: &[&str]) -> BallAnswer {
+    BallAnswer::Many {
+        element: "Ch1".to_owned(),
+        within: Vec::new(),
+        instances: names
+            .iter()
+            .map(|name| vec![("{hazard}".to_owned(), (*name).to_owned())])
+            .collect(),
+    }
+}
+
+#[test]
+fn for_each_instance_of_a_ball_before_a_choice_its_alternatives_are_chosen() {
+    let pattern = sample("pattern-choice-ball.sacm.xmi");
+    let (mut document, goal) = case();
+    used(
+        &mut document,
+        &pattern,
+        &goal,
+        &system(),
+        &[each_hazard(&["overheating", "lock-up"])],
+        &[choose("Ch1", &[0], &["G2"]), choose("Ch1", &[1], &["G3"])],
+    )
+    .expect("built");
+    let document = round_trip(&document);
+    let shown = view(&document, "en");
+    no_choice(&document, &shown);
+    identifiers_unique(&shown);
+    // The Goal supported by the alternative chosen for each hazard, through
+    // one inference, with no ball, label or mark on what was built.
+    assert_eq!(
+        below(&shown, &goal),
+        [
+            "lock-up is mitigated by a safety function.",
+            "overheating is eliminated by design."
+        ]
+    );
+    let into: Vec<&af_gsn::view::Edge> = shown
+        .edges
+        .iter()
+        .filter(|edge| edge.kind == EdgeKind::SupportedBy && edge.from == goal)
+        .collect();
+    assert_eq!(into.len(), 2);
+    assert_eq!(into[0].relationship, into[1].relationship);
+    assert!(shown.edges.iter().all(|edge| edge.multiplicity.is_none()));
+    let design = node(&shown, "overheating is eliminated by design.");
+    assert!(!design.uninstantiated);
+    node(&shown, "Design review of overheating.");
+    let all = statements(&shown);
+    for left in [
+        "overheating is mitigated by a safety function.",
+        "lock-up is eliminated by design.",
+        "Design review of lock-up.",
+    ] {
+        assert!(!all.contains(&left), "{left} was built: {all:?}");
+    }
+    assert!(all.iter().all(|text| !text.contains('{')), "{all:?}");
+
+    // Each instance answers the choice once, with the count its label asks.
+    let (document, goal) = case();
+    for (choices, code) in [
+        // The choice answered once, for no instance: it is asked per row.
+        (vec![choose("Ch1", &[], &["G2"])], "AF-EDIT-101"),
+        // One row left unanswered.
+        (vec![choose("Ch1", &[0], &["G2"])], "AF-EDIT-101"),
+        // "1 of 2" asks exactly one.
+        (
+            vec![
+                choose("Ch1", &[0], &["G2", "G3"]),
+                choose("Ch1", &[1], &["G3"]),
+            ],
+            "AF-EDIT-115",
+        ),
+    ] {
+        let mut attempt = document.clone();
+        assert_eq!(
+            refusal(used(
+                &mut attempt,
+                &pattern,
+                &goal,
+                &system(),
+                &[each_hazard(&["overheating", "lock-up"])],
+                &choices,
+            )),
+            code,
+            "{choices:?}"
+        );
+    }
+}
+
+/// A hollow ball before a choice: optionally, choose m of the
+/// alternatives. Left out, the choice is not asked and nothing is built
+/// under the Goal; included, the choice is asked once.
+#[test]
+fn a_hollow_ball_before_a_choice_asks_the_choice_only_where_included() {
+    let pattern = variant("pattern-choice-ball.sacm.xmi", |text| {
+        text.replace(
+            r#"<content><value content="many" /></content>"#,
+            r#"<content><value content="optional" /></content>"#,
+        )
+        .replace(
+            r#"      <taggedValue xmi:id="tv_Ch1_label"><key><value content="assuranceForge.gsn.multiplicity.label" /></key><content><value content="ic_Ch1_label" /></content></taggedValue>
+"#,
+            "",
+        )
+        .replace(
+            r#"      <implementationConstraint xmi:id="ic_Ch1_label">
+        <content><value lang="en" content="one per hazard" /><value lang="ja" content="ハザードごとに 1 つ" /></content>
+      </implementationConstraint>
+"#,
+            "",
+        )
+    });
+    let form = pattern_form(&pattern, "en").expect("a form");
+    assert_eq!(form.balls.len(), 1);
+    assert_eq!(form.balls[0].kind, MultiplicityKind::Optional);
+    assert_eq!(form.choices[0].within.as_deref(), Some("Ch1"));
+    let hazard = vec![
+        ("{system}".to_owned(), "the brake".to_owned()),
+        ("{hazard}".to_owned(), "overheating".to_owned()),
+    ];
+    let left_out = BallAnswer::Optional {
+        element: "Ch1".to_owned(),
+        within: Vec::new(),
+        included: false,
+    };
+    let (document, goal) = case();
+    let mut out = document.clone();
+    used(&mut out, &pattern, &goal, &hazard, &[left_out], &[]).expect("built");
+    assert!(below(&view(&out, "en"), &goal).is_empty());
+    let included = BallAnswer::Optional {
+        element: "Ch1".to_owned(),
+        within: Vec::new(),
+        included: true,
+    };
+    let mut asked = document.clone();
+    assert_eq!(
+        refusal(used(
+            &mut asked,
+            &pattern,
+            &goal,
+            &hazard,
+            std::slice::from_ref(&included),
+            &[]
+        )),
+        "AF-EDIT-101"
+    );
+    let mut built = document.clone();
+    used(
+        &mut built,
+        &pattern,
+        &goal,
+        &hazard,
+        &[included],
+        &[choose("Ch1", &[], &["G3"])],
+    )
+    .expect("built");
+    let built = round_trip(&built);
+    assert_eq!(
+        below(&view(&built, "en"), &goal),
+        ["overheating is mitigated by a safety function."]
     );
 }

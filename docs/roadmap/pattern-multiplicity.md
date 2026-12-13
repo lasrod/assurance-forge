@@ -333,14 +333,16 @@ As decided:
       its right, and the line into it has no arrowhead; `af_layout::check`
       measures the label against nodes and lines. AF-GSN-011 reports a
       choice in a case. A choice cannot be moved, connected, challenged,
-      marked or named (AF-EDIT-114). Two combinations GSN allows are
-      refused until the user decides them: a ball on the line into a choice
-      (G5-Q1, AF-EDIT-113) and a choice with a Strategy above or below it
-      (G5-Q2, AF-EDIT-112). Use pattern… asks a choice by its alternatives
-      and builds those chosen since T9 of the templates plan (W86); it
-      still refuses (AF-EDIT-100) a pattern holding a ball on the line
-      into a choice or a Strategy beside one, until G5-Q1 and G5-Q2 are
-      decided. Tested in `af-gsn`,
+      marked or named (AF-EDIT-114). Two combinations GSN allows were
+      decided by the maintainer on 13 December 2026 ([below](#g5s-questions)):
+      a ball on the line into a choice (G5-Q1) is the choice's, as W91
+      says, built on 13 December 2026 (#1188), and `AF-EDIT-113` retired;
+      a choice with a Strategy above or below it (G5-Q2) stays refused
+      (`AF-EDIT-112`). Use pattern… asks a choice by its alternatives
+      and builds those chosen since T9 of the templates plan (W86), for
+      each instance of a ball on the line into it (W91); it refuses
+      (`AF-EDIT-100`) a pattern holding a Strategy beside a choice.
+      Tested in `af-gsn`,
       `af-layout`, `af-session`, `af-api`, `af-mcp` and
       `ui/e2e/choice.spec.ts` (Chromium).
 - [ ] **G6.** The security case's 99-command argument drawn as a pattern
@@ -359,14 +361,16 @@ As decided:
 
 ## G5's questions
 
-Found while G5 was built (9 December 2026), for the user to decide. Until
-then each is refused with its own code, which an agent reads with its
-meaning, and a file that already holds one is read and drawn as it is.
+Found while G5 was built (9 December 2026), for the user to decide.
+Both were decided by the maintainer on 13 December 2026, as recommended
+(the comment on #670): G5-Q1 (a), built the same day as W91 of the
+mapping record (#1188), `AF-EDIT-113` retired; G5-Q2 (c), which stays
+refused with `AF-EDIT-112`.
 
 | | Question | Options | Recommended | Why |
 |---|---|---|---|---|
-| G5-Q1 | **A ball on the line into a choice** (multiplicity before the choice: "for each of n items, choose m of the alternatives"), refused with `AF-EDIT-113` | (a) the ball's tag on the choice's `ArgumentReasoning`, the line's lower element as PT2 (a) gives it, and the choice marked uninstantiated with it (PT6); (b) the tag on the inference, as GSN Metamodel v2.2 puts `isMany` on the `SupportedBy`; (c) keep refusing until SACM 2.4 or GSN's own metamodel says where it goes | (a) | GSN v3 §2:8.1.6 allows it: a ball "on the lines before the choice" ranges over all the alternatives, one "just prior to the sink" over that alternative alone. (a) is E13 already: a line through a Strategy carries "the Strategy's [ball], on the line into it", and R18 reads the tag on any argument element, so a file holding it is read and drawn with no new rule (G5 placed the ball off the diamond, as a line into a choice has no arrowhead). Another tool reads a reasoning that is abstract, tagged many, with the label as its constraint: the same as a Strategy with a ball. (b) is PT2 (b), rejected for a Strategy because one inference holds every premise; for a choice it would be one line, but two places for one ball would read differently above a Strategy and a choice. (c) leaves §2:8.1.6 unwritable in a pattern |
-| G5-Q2 | **A choice with a Strategy above or below it** (a Strategy under a choice, a choice under a Strategy, or a choice over lines that pass through a Strategy), refused with `AF-EDIT-112` | (a) an intermediate `Claim` the editor makes between them, holding no text of the user's; (b) a Strategy as a source of the choice's inference, the `ArgumentReasoning` both a premise and the reasoning of the inference below it; (c) keep refusing, the author writing each alternative as a Goal, with its own Strategy below it where it has one | (c) | A Strategy and a choice are each an inference's `reasoning` (SACM 2.3 §11.13: one per inference), so either combination needs a second inference and an element between. (a) is what PT10 rejected in (c): it puts an empty Claim in other tools' reading of the argument. (b) makes a reasoning a premise, which no rule here reads (E1) and another tool reads as a Strategy supporting a Goal without its own premises. (c) is GSN v3's own figure: Figure 1:3-1 draws Goals as the alternatives, and §2:8.1.5 calls them "alternative lines of argument used to support a particular goal", which a Goal developed by its own Strategy is. Annex 2:A replaces strategy choice by the diamond, so a Strategy alternative is the deprecated form |
+| G5-Q1 | **A ball on the line into a choice** (multiplicity before the choice: "for each of n items, choose m of the alternatives"), refused with `AF-EDIT-113` until decided | (a) the ball's tag on the choice's `ArgumentReasoning`, the line's lower element as PT2 (a) gives it, and the choice marked uninstantiated with it (PT6); (b) the tag on the inference, as GSN Metamodel v2.2 puts `isMany` on the `SupportedBy`; (c) keep refusing until SACM 2.4 or GSN's own metamodel says where it goes | (a), **decided 13 December 2026 by the maintainer**; built as W91 (#1188) | GSN v3 §2:8.1.6 allows it: a ball "on the lines before the choice" ranges over all the alternatives, one "just prior to the sink" over that alternative alone. (a) is E13 already: a line through a Strategy carries "the Strategy's [ball], on the line into it", and R18 reads the tag on any argument element, so a file holding it is read and drawn with no new rule (G5 placed the ball off the diamond, as a line into a choice has no arrowhead). Another tool reads a reasoning that is abstract, tagged many, with the label as its constraint: the same as a Strategy with a ball. (b) is PT2 (b), rejected for a Strategy because one inference holds every premise; for a choice it would be one line, but two places for one ball would read differently above a Strategy and a choice. (c) leaves §2:8.1.6 unwritable in a pattern |
+| G5-Q2 | **A choice with a Strategy above or below it** (a Strategy under a choice, a choice under a Strategy, or a choice over lines that pass through a Strategy), refused with `AF-EDIT-112` | (a) an intermediate `Claim` the editor makes between them, holding no text of the user's; (b) a Strategy as a source of the choice's inference, the `ArgumentReasoning` both a premise and the reasoning of the inference below it; (c) keep refusing, the author writing each alternative as a Goal, with its own Strategy below it where it has one | (c), **decided 13 December 2026 by the maintainer** | A Strategy and a choice are each an inference's `reasoning` (SACM 2.3 §11.13: one per inference), so either combination needs a second inference and an element between. (a) is what PT10 rejected in (c): it puts an empty Claim in other tools' reading of the argument. (b) makes a reasoning a premise, which no rule here reads (E1) and another tool reads as a Strategy supporting a Goal without its own premises. (c) is GSN v3's own figure: Figure 1:3-1 draws Goals as the alternatives, and §2:8.1.5 calls them "alternative lines of argument used to support a particular goal", which a Goal developed by its own Strategy is. Annex 2:A replaces strategy choice by the diamond, so a Strategy alternative is the deprecated form |
 
 ## Open questions
 
@@ -374,8 +378,6 @@ meaning, and a file that already holds one is read and drawn as it is.
   and `isOptional` at once; GSN v3 draws one ball, and declares "zero
   onwards" on the solid ball with a label such as `0..x`. A GSN-namespace
   reader would need a rule for both, perhaps `many` with the label `0..*`.
-- **Multiplicity before a choice** and **a choice with a Strategy**: G5-Q1
-  and G5-Q2 [below](#g5s-questions), each refused until decided.
 - **Gap row 9's wording.** It says SACM 2.4's `Join` "solves" choice
   cardinality; the beta 1 metamodel places `Join` in its `NonNormative`
   package. Whether the change proposal should ask for `Join` to become

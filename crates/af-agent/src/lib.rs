@@ -2303,6 +2303,15 @@ pub struct FormBall {
     /// When `within` is a choice: the alternative whose branch holds it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub alternative: Option<String>,
+    /// A ball on the line into a choice (GSN v3 2:8.1.6: for each of n
+    /// items, choose m of the alternatives): the GSN identifier of the Goal
+    /// above the choice, which names it. `element` is then the choice's,
+    /// `identifier` empty and `statement` the choice's label; the choice is
+    /// answered once per instance of a solid ball, its `within` naming this
+    /// ball, and only where a hollow one is included. Absent for a ball on
+    /// any other line.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub choice: Option<String>,
 }
 
 /// A choice a use answers (T9): by `element`, a choice's answer in

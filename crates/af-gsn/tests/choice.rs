@@ -4,8 +4,9 @@
 //! `docs/roadmap/pattern-multiplicity.md`; PT10 b).
 
 use af_gsn::commands::{
-    AddError, Line, Refusal, Target, TextField, TextSet, add, add_choice, balls, choice_addable,
-    choice_removable, remove_choice, repairs, set_ball, set_text, set_uninstantiated,
+    AddError, Line, Refusal, Repair, Target, TextField, TextSet, add, add_choice, balls,
+    choice_addable, choice_removable, remove_choice, repairs, set_ball, set_text,
+    set_uninstantiated,
 };
 use af_gsn::view::{Code, EdgeKind, MultiplicityKind, NodeKind, View, view};
 use af_gsn::{ElementKind, wellformed};
@@ -805,34 +806,115 @@ fn a_choice_over_evidence_or_a_cited_line_is_refused() {
     );
 }
 
-/// G5-Q1: a ball on the line into a choice waits for the user.
+/// G5-Q1, decided (a) on 13 December 2026: a ball on the line into a choice
+/// is the choice's, as a ball on the line into a Strategy is the
+/// Strategy's (E13). In a pattern file it is set, labelled and removed as
+/// W55 and W56 say, the choice marked with it and the mark cleared with it.
 #[test]
-fn a_ball_before_a_choice_is_refused() {
+fn a_ball_before_a_choice_is_set_labelled_and_removed_in_a_pattern() {
     let mut document = figure(true, "1 of 3", &tag("u", "upperBound", "1"));
+    let before = xml(&document);
     let current = view(&document, "en");
     let line = Line {
         relationship: "i",
         from: "g",
         to: "ch",
     };
-    assert_eq!(
-        balls(&document, &current, line),
-        Err(Refusal::BallBeforeChoice)
+    let offered = balls(&document, &current, line).expect("the line takes a ball");
+    assert_eq!(offered.element, "ch");
+    assert!(offered.marks);
+    assert!(
+        offered.choices.iter().all(|(_, refusal)| refusal.is_none()),
+        "{:?}",
+        offered.choices
     );
-    let before = xml(&document);
+    assert!(matches!(
+        set_ball(&mut document, &current, line, Some(MultiplicityKind::Many)),
+        Ok(TextSet::Changed(_))
+    ));
     assert_eq!(
-        refused(set_ball(
+        tags(&document, "ch", "assuranceForge.gsn.multiplicity"),
+        ["many"]
+    );
+    assert!(document.get("ch").expect("ch").is_abstract());
+    // Drawn on the line into the diamond, with no code and no problem: the
+    // choice is uninstantiated (AF-GSN-012 is not raised).
+    let current = view(&document, "en");
+    let ball = current
+        .edges
+        .iter()
+        .find(|edge| edge.from == "g" && edge.to == "ch")
+        .and_then(|edge| edge.multiplicity.clone())
+        .expect("a ball on the line into the choice");
+    assert_eq!(ball.kind, MultiplicityKind::Many);
+    assert_eq!(codes(&current), []);
+    assert!(
+        wellformed::check_pattern(&document, &current)
+            .iter()
+            .all(|finding| finding.rule.code() != "AF-GSN-012")
+    );
+    // Its label, as W56 gives a solid ball's.
+    assert!(matches!(
+        set_text(
             &mut document,
             &current,
-            line,
-            Some(MultiplicityKind::Many)
-        )),
-        Some(Refusal::BallBeforeChoice)
+            "ch",
+            TextField::MultiplicityLabel,
+            "one per hazard",
+            "en"
+        ),
+        Ok(TextSet::Changed(_))
+    ));
+    let current = view(&document, "en");
+    let edge = current
+        .edges
+        .iter()
+        .find(|edge| edge.from == "g" && edge.to == "ch")
+        .expect("the line into the choice");
+    assert_eq!(
+        edge.multiplicity
+            .as_ref()
+            .and_then(|ball| ball.label.as_deref()),
+        Some("one per hazard")
     );
+    // The choice's own label and bound are untouched.
+    assert_eq!(
+        current
+            .nodes
+            .iter()
+            .find(|node| node.id == "ch")
+            .and_then(|node| node.statement.as_deref()),
+        Some("1 of 3")
+    );
+    assert_eq!(tags(&document, "ch", "upperBound"), ["1"]);
+    // Written and read back strictly, the same ball, label and choice.
+    let back = written(&document);
+    let shown = view(&back, "en");
+    assert_eq!(lines(&shown), lines(&current));
+    assert_eq!(
+        shown
+            .edges
+            .iter()
+            .map(|edge| edge.multiplicity.clone())
+            .collect::<Vec<_>>(),
+        current
+            .edges
+            .iter()
+            .map(|edge| edge.multiplicity.clone())
+            .collect::<Vec<_>>()
+    );
+    assert_eq!(xml(&back), xml(&document));
+    // None takes the ball, its label and the mark it brought: the document
+    // is as it was.
+    assert!(matches!(
+        set_ball(&mut document, &current, line, None),
+        Ok(TextSet::Changed(_))
+    ));
+    assert!(!document.get("ch").expect("ch").is_abstract());
     assert_eq!(xml(&document), before);
-    assert_eq!(Refusal::BallBeforeChoice.code(), "AF-EDIT-113");
     // A ball on an alternative's line, "just prior to the sink" (§2:8.1.6),
     // is a ball as any other.
+    let current = view(&document, "en");
     let alternative = Line {
         relationship: "i",
         from: "ch",
@@ -847,38 +929,163 @@ fn a_ball_before_a_choice_is_refused() {
         ),
         Ok(TextSet::Changed(_))
     ));
-    // A ball a file already has there, with its label, can still be
-    // removed (PROPOSED 8): the label is the ball's (W56), not the choice's.
-    let mut held = figure(
-        true,
-        "1 of 3",
-        &[
-            tag("u", "upperBound", "1"),
-            tag("m", "assuranceForge.gsn.multiplicity", "many"),
-            tag("ml", "assuranceForge.gsn.multiplicity.label", "each"),
-        ]
-        .concat(),
-    );
-    let shown = view(&held, "en");
-    assert!(matches!(
-        set_text(
-            &mut held,
-            &shown,
-            "ch",
-            TextField::MultiplicityLabel,
-            "",
-            "en"
-        ),
-        Ok(TextSet::Changed(_))
-    ));
-    assert!(tags(&held, "ch", "assuranceForge.gsn.multiplicity.label").is_empty());
-    assert_eq!(tags(&held, "ch", "upperBound"), ["1"]);
-    // Nor is a choice marked uninstantiated.
+    // The user marks no choice: its mark is its ball's.
     let current = view(&document, "en");
     assert!(matches!(
         set_uninstantiated(&mut document, &current, "ch", true),
         Err(AddError::Refused(Refusal::AtChoice))
     ));
+}
+
+/// G5-Q1 in a case (W65): a ball before a choice is only removed, as any
+/// ball; and a ball a file puts there on a choice it did not mark is a
+/// warning (AF-GSN-012) whose repair in a pattern marks the choice.
+#[test]
+fn a_ball_before_a_choice_in_a_case_is_only_removed() {
+    let mut document = figure(false, "1 of 3", &tag("u", "upperBound", "1"));
+    let current = view(&document, "en");
+    let line = Line {
+        relationship: "i",
+        from: "g",
+        to: "ch",
+    };
+    let before = xml(&document);
+    assert_eq!(
+        refused(set_ball(
+            &mut document,
+            &current,
+            line,
+            Some(MultiplicityKind::Many)
+        )),
+        Some(Refusal::PatternOnly)
+    );
+    assert_eq!(xml(&document), before);
+    // A ball a file already has there, with its label, is removed with
+    // None, the mark with it.
+    let held = [
+        tag("u", "upperBound", "1"),
+        r#"<implementationConstraint xmi:id="ml_c"><content><value lang="en" content="each"/></content></implementationConstraint>"#.to_owned(),
+        tag("m", "assuranceForge.gsn.multiplicity", "many"),
+        tag("ml", "assuranceForge.gsn.multiplicity.label", "ml_c"),
+    ]
+    .concat();
+    // The figure's choice is not abstract: marked, as W55 marks it.
+    let text = xml(&figure(false, "1 of 3", &held))
+        .replace(r#"xmi:id="ch""#, r#"xmi:id="ch" isAbstract="true""#);
+    let mut case = read(text.as_bytes());
+    let shown = view(&case, "en");
+    assert_eq!(codes(&shown), []);
+    let offered = balls(&case, &shown, line).expect("None is offered");
+    assert!(offered.removable);
+    // The mark goes with the ball, which the status says (W91).
+    assert!(offered.unmarks);
+    assert!(matches!(
+        set_ball(&mut case, &shown, line, None),
+        Ok(TextSet::Changed(_))
+    ));
+    assert!(tags(&case, "ch", "assuranceForge.gsn.multiplicity").is_empty());
+    assert!(tags(&case, "ch", "assuranceForge.gsn.multiplicity.label").is_empty());
+    assert!(
+        case.get("ch")
+            .expect("ch")
+            .implementation_constraints()
+            .next()
+            .is_none()
+    );
+    assert!(!case.get("ch").expect("ch").is_abstract());
+    assert_eq!(tags(&case, "ch", "upperBound"), ["1"]);
+
+    // Another tool's pattern: a ball on a choice it did not mark.
+    let unmarked = figure(
+        true,
+        "1 of 3",
+        &[
+            tag("u", "upperBound", "1"),
+            tag("m", "assuranceForge.gsn.multiplicity", "many"),
+        ]
+        .concat(),
+    );
+    let shown = view(&unmarked, "en");
+    let finding = wellformed::check_pattern(&unmarked, &shown)
+        .into_iter()
+        .find(|finding| finding.rule.code() == "AF-GSN-012")
+        .expect("AF-GSN-012");
+    assert!(matches!(
+        repairs(&unmarked, &shown, &finding).as_slice(),
+        [Repair::MarkUninstantiated { refusal: None, .. }]
+    ));
+    let mut marked = unmarked.clone();
+    assert!(matches!(
+        set_uninstantiated(&mut marked, &shown, "ch", true),
+        Ok(TextSet::Changed(_))
+    ));
+    assert!(marked.get("ch").expect("ch").is_abstract());
+}
+
+/// The fixture: a ball on the line into a choice, read strictly with no
+/// diagnostic and no view code, drawn on the line into the diamond with its
+/// label, and written and read back with the same meaning.
+#[test]
+fn the_ball_before_a_choice_fixture_reads_draws_and_round_trips() {
+    let path = format!(
+        "{}/../../testdata/sacm/pattern-choice-ball.sacm.xmi",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let bytes = std::fs::read(&path).unwrap_or_else(|error| panic!("setup: {path}: {error}"));
+    let document = read(&bytes);
+    let current = view(&document, "en");
+    assert_eq!(kind_of(&current, "Ch1"), Some(NodeKind::Choice));
+    assert_eq!(codes(&current), []);
+    let into = current
+        .edges
+        .iter()
+        .find(|edge| edge.from == "G1" && edge.to == "Ch1")
+        .expect("the line into the choice");
+    let ball = into.multiplicity.as_ref().expect("its ball");
+    assert_eq!(ball.kind, MultiplicityKind::Many);
+    assert_eq!(ball.label.as_deref(), Some("one per hazard"));
+    assert!(
+        current
+            .edges
+            .iter()
+            .filter(|edge| edge.from == "Ch1")
+            .all(|edge| edge.multiplicity.is_none())
+    );
+    assert!(
+        wellformed::check_pattern(&document, &current)
+            .iter()
+            .all(|finding| finding.rule.code() != "AF-GSN-012"),
+    );
+    assert!(sacm::validation::validate(&document).is_empty());
+    // Read, written, read: the same lines, balls, labels and texts.
+    let back = written(&document);
+    let shown = view(&back, "en");
+    assert_eq!(lines(&shown), lines(&current));
+    assert_eq!(codes(&shown), []);
+    let balls_of = |view: &View| -> Vec<_> {
+        view.edges
+            .iter()
+            .map(|edge| {
+                (
+                    edge.from.clone(),
+                    edge.to.clone(),
+                    edge.multiplicity.clone(),
+                )
+            })
+            .collect()
+    };
+    assert_eq!(balls_of(&shown), balls_of(&current));
+    assert_eq!(xml(&back), xml(&document));
+    let japanese = view(&back, "ja");
+    assert_eq!(
+        japanese
+            .edges
+            .iter()
+            .find(|edge| edge.to == "Ch1")
+            .and_then(|edge| edge.multiplicity.as_ref())
+            .and_then(|ball| ball.label.as_deref()),
+        Some("ハザードごとに 1 つ")
+    );
 }
 
 /// The gallery's fixture: Figure 1:3-1 in a pattern file, read strictly
@@ -907,4 +1114,66 @@ fn the_choice_fixture_reads_as_figure_1_3_1() {
     );
     // G2 is over three Goals with no choice, for Add choice to take.
     assert!(choice_addable(&document, &current, "G2").is_ok());
+}
+
+/// W91: None on the line into a choice clears the choice's mark only where
+/// nothing but its ball needs it. Ch2 of the nested fixture is marked
+/// because its label is a parameter, "{k} of 3" (Table 1:3-2, T3): a ball
+/// set on its line (no mark to add) and removed again leaves it marked, and
+/// the menu says None unmarks nothing. A choice marked only for its ball is
+/// unmarked by None, which the menu says, for the status to say it.
+#[test]
+fn none_on_a_choice_keeps_a_mark_its_parameter_label_needs_and_clears_one_only_its_ball_did() {
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../testdata/sacm/pattern-choice-nested.sacm.xmi"
+    );
+    let mut document = read(&std::fs::read(path).expect("the fixture"));
+    let line = Line {
+        relationship: "I3",
+        from: "G4",
+        to: "Ch2",
+    };
+    assert!(document.get("Ch2").expect("Ch2").is_abstract(), "setup");
+    let current = view(&document, "en");
+    let offered = balls(&document, &current, line).expect("the line takes a ball");
+    assert!(!offered.marks, "already marked");
+    assert!(matches!(
+        set_ball(&mut document, &current, line, Some(MultiplicityKind::Many)),
+        Ok(TextSet::Changed(_))
+    ));
+    let current = view(&document, "en");
+    let offered = balls(&document, &current, line).expect("the line takes a ball");
+    assert!(!offered.unmarks, "the label's parameter needs the mark");
+    assert!(matches!(
+        set_ball(&mut document, &current, line, None),
+        Ok(TextSet::Changed(_))
+    ));
+    assert!(tags(&document, "Ch2", "assuranceForge.gsn.multiplicity").is_empty());
+    assert!(
+        document.get("Ch2").expect("Ch2").is_abstract(),
+        "Ch2 is still uninstantiated"
+    );
+
+    // A plain choice, marked by its ball alone: None unmarks it.
+    let mut document = figure(true, "1 of 3", &tag("u", "upperBound", "1"));
+    let line = Line {
+        relationship: "i",
+        from: "g",
+        to: "ch",
+    };
+    let current = view(&document, "en");
+    assert!(!balls(&document, &current, line).expect("balls").unmarks);
+    assert!(matches!(
+        set_ball(&mut document, &current, line, Some(MultiplicityKind::Many)),
+        Ok(TextSet::Changed(_))
+    ));
+    assert!(document.get("ch").expect("ch").is_abstract());
+    let current = view(&document, "en");
+    assert!(balls(&document, &current, line).expect("balls").unmarks);
+    assert!(matches!(
+        set_ball(&mut document, &current, line, None),
+        Ok(TextSet::Changed(_))
+    ));
+    assert!(!document.get("ch").expect("ch").is_abstract());
 }

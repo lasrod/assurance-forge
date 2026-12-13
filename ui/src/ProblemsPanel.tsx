@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { Problem, ProblemRepair, ProblemSeverity, ProblemSource, Problems } from './core/Core';
+import type { Problem, ProblemElement, ProblemRepair, ProblemSeverity, ProblemSource, Problems } from './core/Core';
 import { heldText, refusalText } from './addMenu';
 import { Button, ChevronDown, CircleX, HelpTip, Info, ListBox, Menu, MenuItem, Toolbar, ToolbarGroup, TriangleAlert } from './design';
 import { SEVERITY_FILTERS, SOURCE_FILTERS, type ProblemFilters, type SeverityFilter, type SourceFilter } from './layout';
@@ -274,7 +274,7 @@ export function ProblemsPanel({
   const heldBy = first?.kind === 'removeLine' ? first.held : null;
   const refusedText = (code: string) =>
     heldBy && code === 'AF-EDIT-015' ? heldText(heldBy, { kind: 'removeLine' }, t) : refusalText(code, null, t);
-  const named = (id: string) => picked?.elements.find((element) => element.id === id)?.identifier ?? id;
+  const named = (id: string) => problemElementName(picked?.elements ?? [], id, t);
   // Off once asked, until the list of the repaired revision comes.
   const busy = repairing?.revision === problems.revision && repairing.row === value;
   // A list being made again offers nothing to repair: it may be of an older revision.
@@ -455,6 +455,20 @@ function refusalOf(repair: ProblemRepair): string | null {
 export function problemName(problem: Problem): string | null {
   const named = problem.arguments.find((argument) => argument.name === 'name')?.value;
   return named?.type === 'text' && named.value !== '' ? named.value : null;
+}
+
+/**
+ * A node of a problem by its identifier; a choice, which shows none, by the
+ * Goal above it among the problem's nodes, as a ball on the line into it is
+ * named (G5-Q1): "G1’s choice".
+ */
+export function problemElementName(elements: readonly ProblemElement[], id: string, t: T): string {
+  const element = elements.find((each) => each.id === id);
+  if (element?.kind === 'choice') {
+    const goal = elements.find((each) => each.id !== id && each.kind === 'goal' && each.identifier);
+    if (goal?.identifier) return t('choiceName', { identifier: goal.identifier });
+  }
+  return element?.identifier ?? id;
 }
 
 /** What a repair does, naming nodes by their identifiers. */

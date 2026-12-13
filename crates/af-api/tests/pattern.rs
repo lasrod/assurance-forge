@@ -216,6 +216,7 @@ fn a_cases_problems_are_repaired_by_removing_notation() {
             from: "g".to_owned(),
             to: "hollow".to_owned(),
             labelled: true,
+            unmarks: false,
             refusal: None,
         }),
         "{balls:?}"

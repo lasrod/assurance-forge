@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Problem, ProblemRepair } from './core/Core';
 import { translate } from './i18n/messages';
-import { problemName, repairText, revealWhenShown, shown, sourceFilter, toggled, type Frames } from './ProblemsPanel';
+import { problemElementName, problemName, repairText, revealWhenShown, shown, sourceFilter, toggled, type Frames } from './ProblemsPanel';
 
 const problem = (fields: Partial<Problem>): Problem => ({
   source: 'gsn',
@@ -79,7 +79,7 @@ describe('the repair of a resource nothing cites (W52)', () => {
   });
 
   it('words the repairs of a case in both languages: notation removed, none added (W65)', () => {
-    const ball = { kind: 'removeBall', relationship: 'I2', from: 'G2', to: 'G4', labelled: false, refusal: null } as const;
+    const ball = { kind: 'removeBall', relationship: 'I2', from: 'G2', to: 'G4', labelled: false, unmarks: false, refusal: null } as const;
     expect(repairText(ball, named, en)).toBe('Remove the ball on the line from G2 to G4');
     expect(repairText(ball, named, ja)).toBe('G2 から G4 への線の丸を外す');
     // A labelled ball's label goes with it, and the repair says so.
@@ -98,7 +98,7 @@ describe('the repair of a resource nothing cites (W52)', () => {
       { kind: 'clearUndeveloped', element: 'G1', refusal: null },
       { kind: 'markUninstantiated', element: 'G2', refusal: null },
       { kind: 'removeLabel', relationship: 'I2', from: 'G2', to: 'G4', marks: true, refusal: null },
-      { kind: 'removeBall', relationship: 'I2', from: 'G2', to: 'G4', labelled: true, refusal: null },
+      { kind: 'removeBall', relationship: 'I2', from: 'G2', to: 'G4', labelled: true, unmarks: false, refusal: null },
       { kind: 'clearLabel', element: 'G4', refusal: null },
       { kind: 'renumber', nodes: ['a', 'b'], given: [{ element: 'b', name: 'b', identifier: 'G2' }], refusal: null },
       { kind: 'foldStrategy', strategy: 'S1', goal: 'G1', goalIdentifier: null, refusal: null },
@@ -183,5 +183,23 @@ describe('a problem asked for from the diagram (PL5)', () => {
     for (let frame = 0; frame < 10; frame += 1) next();
     expect(done).toHaveBeenCalledOnce();
     expect(scrolled).not.toHaveBeenCalled();
+  });
+});
+
+describe('a choice in a problem is named by the Goal above it (G5-Q1, W91)', () => {
+  const en = (key: Parameters<typeof translate>[1], values?: Record<string, string | number>) => translate('en', key, values);
+  const ja = (key: Parameters<typeof translate>[1], values?: Record<string, string | number>) => translate('ja', key, values);
+  const elements = [
+    { id: 'G1', identifier: 'G1', kind: 'goal' },
+    { id: 'Ch1', identifier: 'Ch1', kind: 'choice' },
+  ] as const;
+  it('in the repair that marks it, and a node that is no choice by its identifier', () => {
+    expect(problemElementName(elements, 'Ch1', en)).toBe('G1’s choice');
+    expect(problemElementName(elements, 'G1', en)).toBe('G1');
+    const mark = { kind: 'markUninstantiated', element: 'Ch1', refusal: null } as const;
+    expect(repairText(mark, (id) => problemElementName(elements, id, en), en)).toBe('Mark G1’s choice as uninstantiated');
+    expect(repairText(mark, (id) => problemElementName(elements, id, ja), ja)).toBe('G1 の選択を未具体化にする');
+    // A choice alone in its problem, with no Goal beside it, keeps what the view names it.
+    expect(problemElementName([elements[1]], 'Ch1', en)).toBe('Ch1');
   });
 });

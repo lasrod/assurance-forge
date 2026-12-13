@@ -146,3 +146,63 @@ fn the_answers_name_the_cases_own_elements() {
     }
     assert!(!command.names("S1"));
 }
+
+/// G5-Q1 (decided 13 December 2026, option a): a ball on the line into a
+/// choice drawn inside a case, instantiated as one undo step and made again
+/// from its record.
+#[test]
+fn a_ball_before_a_choice_drawn_in_a_case_is_one_undo_step() {
+    let path = format!(
+        "{}/../../testdata/sacm/pattern-choice-ball.sacm.xmi",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let text = std::fs::read_to_string(&path)
+        .unwrap_or_else(|error| panic!("setup: {path}: {error}"))
+        .replace(
+            r#"xmi:id="pattern_choice_ball" isAbstract="true""#,
+            r#"xmi:id="pattern_choice_ball""#,
+        )
+        .replace(r#"xmi:id="G1" isAbstract="true""#, r#"xmi:id="G1""#)
+        .replace("{system} のすべて", "ブレーキのすべて")
+        .replace("hazard of {system}", "hazard of the brake");
+    let before = xmi::read(
+        text.as_bytes(),
+        &ReadOptions::default().with_mode(Mode::Strict),
+    )
+    .expect("read")
+    .into_document();
+    let mut session = Session::new(before.clone(), 1);
+    let choose = |within: usize, chosen: &str| PatternChoice {
+        element: "Ch1".to_owned(),
+        within: vec![within],
+        chosen: vec![chosen.to_owned()],
+    };
+    let command = Command::Instantiate {
+        element: "Ch1".to_owned(),
+        values: Vec::new(),
+        balls: vec![PatternBall::Many {
+            element: "Ch1".to_owned(),
+            within: Vec::new(),
+            instances: vec![
+                vec![value("{hazard}", "overheating")],
+                vec![value("{hazard}", "lock-up")],
+            ],
+        }],
+        choices: vec![choose(0, "G3"), choose(1, "G2")],
+        language: "en".to_owned(),
+    };
+    session
+        .run(&command, "en")
+        .expect("instantiated")
+        .expect("a change");
+    let after = session.document().clone();
+    // G1; overheating: G3; lock-up: G2 and Sn1.
+    assert_eq!(view(&after, "en").nodes.len(), 4);
+    session.undo().expect("undone");
+    assert_eq!(*session.document(), before);
+    session.redo().expect("redone");
+    let json = serde_json::to_string(&session.steps()).expect("written");
+    let read: Vec<Step> = serde_json::from_str(&json).expect("read");
+    let again = Session::replayed(before, 1, &read, "en").expect("made again");
+    assert_eq!(view(again.document(), "en"), view(&after, "en"));
+}

@@ -11,7 +11,7 @@ use af_layout::{
 use sacm::xmi::{self, Mode, ReadOptions};
 use std::collections::HashMap;
 
-const SAMPLES: [&str; 26] = [
+const SAMPLES: [&str; 27] = [
     "challenges.sacm.xmi",
     "sacm_example_core_argument.sacm.xmi",
     "sample.sacm.xmi",
@@ -30,8 +30,9 @@ const SAMPLES: [&str; 26] = [
     // tool's file.
     "pattern.sacm.xmi",
     "multiplicity.sacm.xmi",
-    // A choice (the pattern plan's G5, E14).
+    // A choice (the pattern plan's G5, E14), and a ball before one (G5-Q1).
     "pattern-choice.sacm.xmi",
+    "pattern-choice-ball.sacm.xmi",
     // Modules: away elements (the modular plan's M1), the public
     // decorator (M7), module and contract references (M8), and goals to be
     // supported by contract (M9).
@@ -2009,6 +2010,62 @@ fn e14_a_choice_is_a_solid_diamond_its_label_beside_it_and_no_arrowhead_into_it(
     let report = af_layout::check(&diagram);
     assert!(report.is_valid(), "{report:?}");
     assert!(report.choice_label_overlaps.is_empty());
+}
+
+/// G5-Q1 (decided 13 December 2026, option a): a ball on the line into a
+/// choice is the choice's, drawn on that line near the diamond as E13 draws
+/// a ball, with its label; the choice's mark, which the ball's label needs
+/// in SACM (PT6), is not drawn: GSN draws no decorator on a choice (E14).
+#[test]
+fn e14_a_ball_before_a_choice_sits_on_the_line_into_the_diamond_and_no_triangle() {
+    let diagram = engine().layout(&sample_view("pattern-choice-ball.sacm.xmi", "en"));
+    let choice = node(&diagram, "Ch1");
+    assert!(
+        choice
+            .decorators
+            .iter()
+            .all(|decorator| !matches!(decorator, Decorator::Uninstantiated { .. })),
+        "{:?}",
+        choice.decorators
+    );
+    // The Goals below it keep theirs.
+    assert!(
+        node(&diagram, "G2")
+            .decorators
+            .iter()
+            .any(|decorator| matches!(decorator, Decorator::Uninstantiated { .. }))
+    );
+    let into = diagram
+        .edges
+        .iter()
+        .find(|edge| edge.from == "G1" && edge.to == "Ch1")
+        .unwrap_or_else(|| panic!("no line into the choice"));
+    assert_eq!(into.arrowhead, Arrowhead::None);
+    let ball = into
+        .multiplicity
+        .as_ref()
+        .expect("a ball on the line into the choice");
+    assert_eq!(ball.kind, MultiplicityKind::Many);
+    assert_eq!(
+        ball.label.as_ref().map(|label| label.text.as_str()),
+        Some("one per hazard")
+    );
+    // On the line, nearer the diamond than the Goal, and over no node.
+    assert!(distance_to_line(into, ball.centre) < 0.01);
+    let tip = into.points[into.points.len() - 1];
+    let start = into.points[0];
+    let to_tip = (ball.centre.x - tip.x).hypot(ball.centre.y - tip.y);
+    let to_start = (ball.centre.x - start.x).hypot(ball.centre.y - start.y);
+    assert!(to_tip < to_start, "{to_tip} {to_start}");
+    for each in &diagram.nodes {
+        assert!(
+            !contains(&each.shape.rect, ball.centre),
+            "the ball is on {}",
+            each.id
+        );
+    }
+    let report = check(&diagram);
+    assert!(report.is_valid(), "{report:?}");
 }
 
 // ===== Multiplicity and optionality (E13) =====

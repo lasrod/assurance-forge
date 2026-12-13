@@ -700,6 +700,7 @@ fn a_case_repairs_a_ball_on_a_concrete_node_by_removing_the_ball() {
         from: "g".to_owned(),
         to: "concrete".to_owned(),
         labelled: false,
+        unmarks: false,
         refusal: None,
     }));
     assert!(
@@ -733,6 +734,7 @@ fn a_case_does_not_offer_removing_a_ball_xmi_metadata_names() {
         from: "g".to_owned(),
         to: "concrete".to_owned(),
         labelled: false,
+        unmarks: false,
         refusal: Some(Refusal::NamedByMetadata),
     };
     assert!(repairs.contains(&refused), "{repairs:?}");
@@ -766,6 +768,7 @@ fn a_labelled_hollow_ball_on_a_concrete_node_offers_both_repairs_and_adds_no_not
         from: "g".to_owned(),
         to: "hollow".to_owned(),
         labelled: true,
+        unmarks: false,
         refusal: None,
     };
     let clear_label = Repair::ClearLabel {
