@@ -67,13 +67,13 @@ Counted from the rows below.
 | [V9 Self-contained Tokens](#v9-self-contained-tokens) | 7 | 0 | 0 | 0 | 7 |
 | [V10 OAuth and OIDC](#v10-oauth-and-oidc) | 29 | 0 | 0 | 0 | 29 |
 | [V11 Cryptography](#v11-cryptography) | 14 | 8 | 0 | 0 | 6 |
-| [V12 Secure Communication](#v12-secure-communication) | 9 | 2 | 1 | 3 | 3 |
+| [V12 Secure Communication](#v12-secure-communication) | 9 | 3 | 2 | 1 | 3 |
 | [V13 Configuration](#v13-configuration) | 13 | 11 | 2 | 0 | 0 |
 | [V14 Data Protection](#v14-data-protection) | 9 | 5 | 0 | 1 | 3 |
 | [V15 Secure Coding and Architecture](#v15-secure-coding-and-architecture) | 13 | 8 | 2 | 0 | 3 |
 | [V16 Security Logging and Error Handling](#v16-security-logging-and-error-handling) | 16 | 8 | 7 | 0 | 1 |
 | [V17 WebRTC](#v17-webrtc) | 7 | 0 | 0 | 0 | 7 |
-| **All** | **253** | **79** | **21** | **5** | **148** |
+| **All** | **253** | **80** | **22** | **3** | **148** |
 
 ## Where the gaps go
 
@@ -82,10 +82,10 @@ Counted from the rows below.
 | SR6, the desktop's configuration (SD15) | V3.4.3, V3.4.6, V13.4.2, V15.2.3 |
 | The next daily deploy, whose `site.mjs live` checks it | V4.1.1 |
 | SR15, the release checkpoint (SD6, SD9) | V15.2.1 |
-| #920, gaps no step closed | V1.4.2, V2.4.1, V3.4.3 (the desktop's `object-src 'none'`), V4.4.1, V12.3.1, V12.3.3, V16.3.1 (the once-a-minute line), V16.3.4 |
-| #920, the host's settings in Cloudflare, the maintainer's ([web hosting](web-hosting.md#the-host)) | V12.1.1 (the minimum TLS version), V12.1.2 (the cipher suites) |
-| Kept as they are by a decision | V8.2.2 (SD10 for filing; reading out of scope under SECURITY.md); V16.2.1, V16.2.4, V16.3.1, V16.3.2, V16.3.3 (SD13; for the web link's pairing, its plan, SD20) |
-| Proposed to be kept as they are ([below](#decisions-proposed-by-this-page)) | V3.4.1 and V4.1.1 in part (AS6), V5.2.2 (AS2), V13.3.1 (AS3), V14.3.3 (AS4; SR13 documents it), V16.4.2 (AS5) |
+| #920, gaps no step closed | V1.4.2, V2.4.1, V3.4.3 (the desktop's `object-src 'none'`), V4.1.1 (Cloudflare's own `405` without a charset), V4.4.1, V12.3.1, V12.3.3, V16.3.1 (the once-a-minute line), V16.3.4 |
+| The zone's HSTS in Cloudflare, decided by the maintainer on 13 December 2026 and being set ([web hosting](web-hosting.md#in-cloudflare), step 7) | V3.4.1 |
+| Kept as they are by a decision | V12.1.2 (Cloudflare's default cipher suites, accepted by the maintainer on 13 December 2026, for SR15); V8.2.2 (SD10 for filing; reading out of scope under SECURITY.md); V16.2.1, V16.2.4, V16.3.1, V16.3.2, V16.3.3 (SD13; for the web link's pairing, its plan, SD20) |
+| Proposed to be kept as they are ([below](#decisions-proposed-by-this-page)) | V5.2.2 (AS2), V13.3.1 (AS3), V14.3.3 (AS4; SR13 documents it), V16.4.2 (AS5) |
 | Waiting on the user's decision of WL3 | V3.5.1, V15.2.3 in part |
 
 ## The live host, 13 December 2026
@@ -103,6 +103,7 @@ versions and suites were asked with OpenSSL 3.5, whose own floor
 | A 404's headers | `curl -sSI https://daily.assurance-forge.com/no-such-file` | `404`, no body, with the `/*` rule's headers |
 | Each type of file | `curl -sSI` on the page's script and style sheet, the example `.xmi`, a `.png`, `/version.json` | `text/javascript`, `text/css`, no charset; the `.xmi` no `Content-Type`; `image/png`; `application/json` |
 | TLS 1.0, 1.1 | `openssl s_client -connect daily.assurance-forge.com:443 -servername daily.assurance-forge.com -tls1_1 -cipher 'DEFAULT:@SECLEVEL=0'` (and `-tls1`) | **Accepted** (`ECDHE-RSA-AES128-SHA`) |
+| TLS 1.0, 1.1, after the maintainer set the zone's minimum to TLS 1.2 the same day | the same | **Refused**: `tlsv1 alert protocol version` (alert 70) |
 | TLS 1.2, 1.3 | the same with `-tls1_2`, `-tls1_3` | Accepted: `ECDHE-ECDSA-CHACHA20-POLY1305`, `TLS_AES_256_GCM_SHA384`; `Verify return code: 0 (ok)` |
 | Suites on TLS 1.2 | the same with `-tls1_2 -cipher '<suite>:@SECLEVEL=0'` | Accepted: `ECDHE-ECDSA-AES128-SHA`, `ECDHE-RSA-AES128-SHA`, `AES128-GCM-SHA256`, `AES128-SHA`; refused: `DES-CBC3-SHA` |
 | The certificate | `openssl s_client … \| openssl x509 -noout -issuer -subject -dates -ext subjectAltName` | Google Trust Services WE1; `assurance-forge.com`, `daily.assurance-forge.com`, `*.daily.assurance-forge.com`; 12 December 2026 to 10 February 2027 |
@@ -112,8 +113,11 @@ versions and suites were asked with OpenSSL 3.5, whose own floor
 | Source control | `curl -sSI https://daily.assurance-forge.com/.git/HEAD` | `404` |
 
 `site.mjs live` (`hostProblems`) asked the same of the TLS versions, plain
-HTTP, `TRACE` and `/assets/` with Node 24 and found only TLS 1.0 and 1.1
-accepted. It now asks them after each deploy.
+HTTP, `TRACE` and `/assets/` with Node 24. It found TLS 1.0 and 1.1
+accepted; after the zone's minimum was set, nothing of them, and only that
+the `405` to `TRACE` carries no HSTS, which the zone's HSTS adds (decided
+the same day, being set). It now asks them after each deploy, reporting
+the zone's settings as warnings.
 
 ## V1 Encoding and Sanitization
 
@@ -177,7 +181,7 @@ protocol, not over HTTP. Neither sets a cookie.
 | V3.3.2 | 2 | Cookies' `SameSite` set by purpose | not applicable | No cookies |
 | V3.3.3 | 2 | Cookies `__Host-` prefixed | not applicable | No cookies |
 | V3.3.4 | 2 | Cookies `HttpOnly` where scripts need not read them | not applicable | No cookies |
-| V3.4.1 | 1 | HSTS on every response, a year, subdomains | partly | `Strict-Transport-Security: max-age=63072000; includeSubDomains` on every response the site serves, a page, a file or a 404 (`deploy/web/_headers`, held by `crates/xtask/tests/web_hosting.rs` and `deploy/web/site.test.mjs`; sent by the live host, [the live host](#the-live-host-13-december-2026); checked after each deploy by `site.mjs live`). Missing: Cloudflare's edge answers `TRACE` itself, with a `405` that carries none of the header file's headers; proposed to stay so (AS6) |
+| V3.4.1 | 1 | HSTS on every response, a year, subdomains | partly | `Strict-Transport-Security: max-age=31536000; includeSubDomains` on every response the site serves (two years until 13 December 2026, now a year to agree with the zone's own HSTS, whose most is 12 months), a page, a file or a 404 (`deploy/web/_headers`, held by `crates/xtask/tests/web_hosting.rs` and `deploy/web/site.test.mjs`; sent by the live host, [the live host](#the-live-host-13-december-2026)). Missing: Cloudflare's edge answers `TRACE` itself, with a `405` that carries none of the header file's headers. The maintainer decided on 13 December 2026 to turn on HSTS for the whole zone, which adds it to Cloudflare's own answers (step 7 of [In Cloudflare](web-hosting.md#in-cloudflare)); met once that `405` carries it. `site.mjs live` checks it after each deploy, as a warning on the run, a zone setting failing no deploy |
 | V3.4.2 | 1 | CORS `Access-Control-Allow-Origin` fixed or allowlisted | not applicable | Nothing the project serves sets `Access-Control-Allow-Origin`. The web link's WebSocket checks `Origin` itself (V4.4.2) |
 | V3.4.3 | 2 | CSP with `object-src 'none'`, `base-uri 'none'` and an allowlist | partly | The web build's CSP is `default-src 'none'` (so `object-src` is none), `base-uri 'none'`, and nothing off the origin but the web link (`deploy/web/_headers`, held by `crates/xtask/tests/web_hosting.rs` and the page under it by `ui/e2e/csp.spec.ts` ([web hosting](web-hosting.md)); sent by the live host, [the live host](#the-live-host-13-december-2026)). The desktop's CSP is an allowlist (`default-src 'self'`, no remote source, no `'unsafe-eval'`), held by the **Desktop configuration** job, but for `style-src 'unsafe-inline'`, for React's and DATUM's element styles ([PG1][tm-b2]). Missing: `base-uri 'none'` on the desktop (SD15, SR6), and `object-src 'none'` there, which SD15 does not name (#920) |
 | V3.4.4 | 2 | `X-Content-Type-Options: nosniff` | met | On every response of the web build (`deploy/web/_headers`, held by `crates/xtask/tests/web_hosting.rs` and the page under it by `ui/e2e/csp.spec.ts` ([web hosting](web-hosting.md)); sent by the live host, [the live host](#the-live-host-13-december-2026); checked after each deploy by `site.mjs live`) |
@@ -199,7 +203,7 @@ link][weblink]).
 
 | Id | L | Requirement | Status | Evidence, or why |
 |---|---|---|---|---|
-| V4.1.1 | 1 | `Content-Type` with charset on every response with a body | partly | The header file gives each file a browser reads as text its type with `charset=utf-8` (HTML, JavaScript, CSS, SVG, the example `.xmi`); the rest are binary or JSON ([web hosting](web-hosting.md#the-headers)). `site.mjs stage` refuses a build with a file the header file does not type, and `site.mjs live` asks for a file of each type after each deploy (`deploy/web/site.test.mjs`: 'each file a browser reads as text is given its type with its charset', 'a build with a file the header file gives no type with its charset is refused'); `wrangler dev` served each so on 13 December 2026. Missing: the live host, deployed before this, sent `text/html`, `text/javascript` and `text/css` without a charset and the `.xmi` with no type ([the live host](#the-live-host-13-december-2026)), until the next deploy; Cloudflare's own `405` to `TRACE` is `text/html` without one (AS6) |
+| V4.1.1 | 1 | `Content-Type` with charset on every response with a body | partly | The header file gives each file a browser reads as text its type with `charset=utf-8` (HTML, JavaScript, CSS, SVG, the example `.xmi`); the rest are binary or JSON ([web hosting](web-hosting.md#the-headers)). `site.mjs stage` refuses a build with a file the header file does not type, and `site.mjs live` asks for a file of each type after each deploy (`deploy/web/site.test.mjs`: 'each file a browser reads as text is given its type with its charset', 'a build with a file the header file gives no type with its charset is refused'); `wrangler dev` served each so on 13 December 2026. Missing: the live host, deployed before this, sent `text/html`, `text/javascript` and `text/css` without a charset and the `.xmi` with no type ([the live host](#the-live-host-13-december-2026)), until the next deploy; and Cloudflare's own `405` to `TRACE` is `text/html` without one, which no setting of the zone's or the repository's changes (#920) |
 | V4.1.2 | 2 | Only user-facing endpoints redirect HTTP to HTTPS | not applicable | The one HTTP endpoint besides the user-facing site is the web link on 127.0.0.1, which redirects nothing |
 | V4.1.3 | 2 | Intermediary-set headers cannot be overridden | not applicable | No intermediary, and no decision on a forwarded header. af-mcp reads `Host` and `Origin` as the browser sends them (WL3) |
 | V4.2.1 | 2 | Message boundaries determined against request smuggling | not applicable | No component forwards HTTP to another: the web link's opening is read by `tungstenite` itself, with nothing in front; the static host is its provider's |
@@ -393,8 +397,8 @@ Cloudflare's.
 
 | Id | L | Requirement | Status | Evidence, or why |
 |---|---|---|---|---|
-| V12.1.1 | 1 | Only TLS 1.2 and 1.3 | not yet | The host accepts TLS 1.0 and 1.1 as well as 1.2 and 1.3 ([the live host](#the-live-host-13-december-2026)). The minimum is the zone's setting in Cloudflare, the maintainer's (web hosting, [the host](web-hosting.md#the-host) and step 6 of [In Cloudflare](web-hosting.md#in-cloudflare)). `site.mjs live` checks it after each deploy and warns on the run until it is set, without failing the deploy, which cannot change it (`hostProblems`, `liveCheck`: 'the host is checked for its TLS versions and certificate, the redirect, TRACE and listings', "the deploy fails for what the repository sets, and only reports the zone's settings") |
-| V12.1.2 | 2 | Only recommended cipher suites | not yet | The strongest are preferred (ECDHE with AES-GCM or ChaCha20-Poly1305), but on TLS 1.2 the host also accepts CBC suites with SHA-1 and RSA key exchange without forward secrecy ([the live host](#the-live-host-13-december-2026)). Cloudflare lets them be restricted only with Advanced Certificate Manager, a paid add-on: a decision for the maintainer (#920) |
+| V12.1.1 | 1 | Only TLS 1.2 and 1.3 | met | The zone's minimum is TLS 1.2, set by the maintainer on 13 December 2026 (step 6 of [In Cloudflare](web-hosting.md#in-cloudflare)): TLS 1.0 and 1.1 are refused with the protocol version alert, 1.2 and 1.3 accepted ([the live host](#the-live-host-13-december-2026)). `site.mjs live` checks it after each deploy, as a warning on the run, a zone setting failing no deploy (`hostProblems`, `liveCheck`: 'the host is checked for its TLS versions and certificate, the redirect, TRACE and listings', "the deploy fails for what the repository sets, and only reports the zone's settings") |
+| V12.1.2 | 2 | Only recommended cipher suites | partly | The strongest are preferred (ECDHE with AES-GCM or ChaCha20-Poly1305), and nothing below TLS 1.2 is spoken (V12.1.1). Missing: on TLS 1.2 the host also accepts CBC suites with SHA-1 and RSA key exchange without forward secrecy ([the live host](#the-live-host-13-december-2026)), Cloudflare's defaults, which it lets be restricted only with Advanced Certificate Manager, a paid add-on. Kept so, accepted in writing by the maintainer on 13 December 2026, for SR15 ([web hosting](web-hosting.md#the-host)) |
 | V12.1.3 | 2 | mTLS client certificates validated | not applicable | No client certificates |
 | V12.2.1 | 1 | TLS for every external HTTP service, no fallback | met | The site over HTTPS alone: plain HTTP is a `301` to the same address over HTTPS, with HSTS of two years ([the live host](#the-live-host-13-december-2026)); checked after each deploy by `site.mjs live`. The application calls no external service (RA1) |
 | V12.2.2 | 1 | Publicly trusted certificates | met | Google Trust Services (WE1), made and renewed by Cloudflare, for the zone and `daily.`, trusted by OpenSSL's and Node's default stores ([the live host](#the-live-host-13-december-2026)); `site.mjs live` connects with Node's defaults, which refuse a certificate not trusted for the name |
@@ -502,7 +506,6 @@ user to confirm or change; a row resting on one names it.
 | AS3 | **af-link's token is kept in a file only its owner can read, not in an operating system's secret store** (V13.3.1) | The token is made when Agents (MCP) is turned on and removed when it is off; af-mcp, a separate process, must find it. The record's access list (SR5) keeps other accounts out, and a process of the same user is out of scope (SECURITY.md) |
 | AS4 | **The web application keeps the user's case copies in the browser** (V14.3.3): recent files, patterns and recovery copies in IndexedDB, settings in `localStorage`, the pairing code in `sessionStorage` | A static page with no server has nowhere else to keep them; they are the user's own working copies, in the page's origin alone (BS1). SR13's guide says what is kept and how to remove it |
 | AS5 | **The security event log is protected by the account's file permissions, not made tamper-evident** (V16.4.2) | Only a process of the same user can change it, which SECURITY.md puts out of scope; the log is for the user's own audit (SD13) |
-| AS6 | **Cloudflare's own answers are not the application's responses** (V3.4.1, V4.1.1): its edge answers `TRACE` with a `405` of its own, before the Worker, with none of the header file's headers and `text/html` without a charset | No browser sends `TRACE` (the Fetch standard forbids it), so no page is shown from that answer, and the HSTS a browser holds comes from the site's own responses, every one of which carries it. Turning on HSTS for the whole zone in Cloudflare would add it to the edge's answers too, but sets it for every host of `assurance-forge.com`, which is the domain's decision, like preloading ([web hosting](web-hosting.md)) |
 
 [tm-b1]: threat-model.md#b1-the-users-files
 [tm-b2]: threat-model.md#b2-the-page-and-the-core

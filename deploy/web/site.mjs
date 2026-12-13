@@ -174,6 +174,7 @@ export function headerProblems(text) {
   if (headers.get('x-content-type-options')?.toLowerCase() !== 'nosniff') problems.push('no X-Content-Type-Options: nosniff');
   const hsts = /max-age=(\d+)/i.exec(headers.get('strict-transport-security') ?? '');
   if (!hsts || Number(hsts[1]) < 31536000) problems.push('no Strict-Transport-Security of a year or more');
+  else if (!/;\s*includeSubDomains\b/i.test(headers.get('strict-transport-security'))) problems.push('Strict-Transport-Security without includeSubDomains');
   if (!headers.get('referrer-policy')) problems.push('no Referrer-Policy');
   if (!headers.get('permissions-policy')) problems.push('no Permissions-Policy');
   if (headers.has('content-type')) problems.push('the `/*` rule sets Content-Type: every file would be served as one type');
@@ -367,7 +368,9 @@ export async function liveProblems(origin, commit, { headersFile = HEADERS_FILE,
   const text = readFileSync(headersFile, 'utf8');
   for (const [name, value] of Object.entries(everyResponse(text))) {
     const sent = page.headers.get(name);
-    if (sent !== value) problems.push(`${name}: ${sent === null ? 'not sent' : `sent as "${sent}"`}`);
+    // The zone's HSTS (or No-Sniff) in Cloudflare may send a second copy
+    // of the same header, which a fetch joins with a comma: still the file's.
+    if (sent !== value && sent !== `${value}, ${value}`) problems.push(`${name}: ${sent === null ? 'not sent' : `sent as "${sent}"`}`);
   }
   for (const path of paths) {
     const response = await fetcher(new URL(path, origin), { method: 'HEAD', cache: 'no-store', redirect: 'error' }).catch((error) => ({ error }));
@@ -430,13 +433,13 @@ export const PROBE = {
       });
       socket.on('error', (error) => done(tlsAnswer(error)));
     }),
-  /** The status and Location of one request, followed nowhere, its body unread. */
+  /** The status, Location and Strict-Transport-Security of one request, followed nowhere, its body unread. */
   request: (url, method) =>
     new Promise((done) => {
       const send = url.startsWith('https:') ? httpsRequest : httpRequest;
       const request = send(url, { method, timeout: 15000 }, (response) => {
         response.resume();
-        done({ status: response.statusCode, location: response.headers.location ?? null });
+        done({ status: response.statusCode, location: response.headers.location ?? null, hsts: response.headers['strict-transport-security'] ?? null });
       });
       request.on('timeout', () => request.destroy(new Error('no answer in 15 seconds')));
       request.on('error', (error) => done({ error: error.message }));
@@ -448,7 +451,9 @@ export const PROBE = {
  * What the host at `origin` does that ASVS 5.0 forbids: TLS below 1.2
  * accepted, or 1.2 or 1.3 not with a trusted certificate (V12.1.1,
  * V12.2.2); plain HTTP answered but by a redirect to the same address
- * over HTTPS (V12.2.1); `TRACE` answered (V13.4.4); a folder listed
+ * over HTTPS (V12.2.1); `TRACE` answered (V13.4.4), or refused by
+ * Cloudflare's edge without the zone's HSTS of a year and its subdomains,
+ * as every response must carry (V3.4.1); a folder listed
  * (V13.4.3). Each finding's `text`; `zone` when it is the Cloudflare zone's
  * setting, the maintainer's in its dashboard, not the repository's (all but
  * the listing, which is the Worker's static assets); `unsure` when a probe
@@ -476,6 +481,7 @@ export async function hostProblems(origin, { probe = PROBE } = {}) {
   if (![301, 308].includes(redirect.status) || redirect.location !== secure) found(`${plain.href}: ${redirect.error ?? `${redirect.status} to ${redirect.location}`}, not a permanent redirect to ${secure}`, { unsure: Boolean(redirect.error) });
   const trace = await probe.request(new URL('/', origin).href, 'TRACE');
   if (!(trace.status >= 400)) found(`TRACE: ${trace.error ?? trace.status}, not refused`, { unsure: Boolean(trace.error) });
+  else if (!(Number(/max-age=(\d+)/i.exec(trace.hsts ?? '')?.[1]) >= 31536000 && /includeSubDomains/i.test(trace.hsts ?? ''))) found(`TRACE: ${trace.status} without Strict-Transport-Security of a year with includeSubDomains (${trace.hsts ?? 'none'}): Cloudflare's own answer carries it only by the zone's HSTS`);
   const folder = await probe.request(new URL('/assets/', origin).href, 'GET');
   if (folder.status !== 404) found(`/assets/: ${folder.error ?? folder.status}, not 404`, { zone: false, unsure: Boolean(folder.error) });
   return findings;

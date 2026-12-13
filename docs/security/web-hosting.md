@@ -78,7 +78,7 @@ Every response carries the `/*` rule of `deploy/web/_headers`:
 | | `manifest-src 'self'` | |
 | | `base-uri 'none'`, `form-action 'none'`, `frame-ancestors 'none'` | None falls back to `default-src`; no other site may frame the application |
 | `X-Content-Type-Options` | `nosniff` | |
-| `Strict-Transport-Security` | `max-age=63072000; includeSubDomains` | Two years. Not preloaded: that is the whole domain's decision |
+| `Strict-Transport-Security` | `max-age=31536000; includeSubDomains` | A year, the most the zone's own HSTS in Cloudflare offers, so that the two agree (step 7 [below](#in-cloudflare)); two years until 13 December 2026. Not preloaded: that is the whole domain's decision |
 | `Referrer-Policy` | `no-referrer` | |
 | `Permissions-Policy` | camera, microphone, geolocation and the other sensors and devices off | The application uses none |
 | `Cross-Origin-Opener-Policy` | `same-origin` | A page the application opens (a case's web address, `noopener`) has no hold on it |
@@ -115,25 +115,26 @@ December 2026 (the commands are in [the ASVS assessment](asvs-5-l2.md#the-live-h
 
 | | Found | ASVS 5.0 | Whose |
 |---|---|---|---|
-| TLS versions | 1.2 and 1.3, **and 1.0 and 1.1** | V12.1.1: 1.2 and 1.3 alone | The zone's **Minimum TLS Version**: the maintainer's ([below](#in-cloudflare), step 6) |
-| Cipher suites | The strongest preferred (ECDHE with AES-GCM or ChaCha20-Poly1305); on TLS 1.2 also CBC suites with SHA-1 (`ECDHE-RSA-AES128-SHA`) and RSA key exchange without forward secrecy (`AES128-GCM-SHA256`, `AES128-SHA`) | V12.1.2: only recommended suites | The zone's cipher suites, which Cloudflare lets be restricted only with Advanced Certificate Manager, a paid add-on |
+| TLS versions | 1.2 and 1.3 alone: 1.0 and 1.1 were accepted until the maintainer set the zone's minimum to TLS 1.2 on 13 December 2026, and are refused since (the protocol version alert) | V12.1.1: met | The zone's **Minimum TLS Version**: the maintainer's ([below](#in-cloudflare), step 6) |
+| Cipher suites | The strongest preferred (ECDHE with AES-GCM or ChaCha20-Poly1305); on TLS 1.2 also CBC suites with SHA-1 (`ECDHE-RSA-AES128-SHA`) and RSA key exchange without forward secrecy (`AES128-GCM-SHA256`, `AES128-SHA`) | V12.1.2: partly; Cloudflare's defaults accepted by the maintainer on 13 December 2026, in writing for SR15 | The zone's cipher suites, which Cloudflare lets be restricted only with Advanced Certificate Manager, a paid add-on the maintainer chose not to take |
 | Certificate | Google Trust Services (WE1) for `assurance-forge.com`, `daily.assurance-forge.com` and `*.daily.assurance-forge.com`, trusted by OpenSSL's and Node's stores, issued 12 December 2026 for 60 days, renewed by Cloudflare | V12.2.2: met | Cloudflare's |
 | Plain HTTP | `301` to the same address over HTTPS | V12.2.1: met | Cloudflare's |
-| `TRACE` | `405`, from Cloudflare's edge, before the Worker; that answer carries none of the header file's headers | V13.4.4: met | Cloudflare's |
+| `TRACE` | `405`, from Cloudflare's edge, before the Worker; that answer carries none of the header file's headers, and so no HSTS until the zone's own is on | V13.4.4: met; V3.4.1 asks HSTS on it too | Cloudflare's; its HSTS the zone's (step 7), decided by the maintainer on 13 December 2026 |
 | A folder (`/assets/`) | `404`, empty | V13.4.3: met | The Worker's static assets: no listing |
-| Network Error Logging | `Report-To` and `NEL` on every response, so a browser that fails to reach the site reports it to Cloudflare (its URL, the error, the time; no case: no URL of the site carries one) | Not a requirement | The zone's **Network Error Logging**, which Cloudflare lets a zone's administrator turn off |
+| Network Error Logging | `Report-To` and `NEL` on every response, so a browser that fails to reach the site reports it to Cloudflare (its URL, the error, the time; no case: no URL of the site carries one) | Not a requirement | The zone's **Network Error Logging**: kept on, decided by the maintainer on 13 December 2026 |
 
 `site.mjs live` checks the first five after each deploy: TLS 1.0 and 1.1
 refused (only the host's protocol-version refusal counts; anything else is
 asked again until the wait ends), 1.2 and 1.3 accepted by a client with
 its defaults, which checks the certificate for the name, plain HTTP
-redirected, `TRACE` refused, `/assets/` not listed. A folder listed is the
+redirected, `TRACE` refused with the zone's HSTS of a year and its
+subdomains, `/assets/` not listed. A folder listed is the
 Worker's, the repository's, and fails the deploy. The rest are the zone's
 settings, which no deploy can change: each is a warning on the run, and
 the deploy still counts as done, so the next night does not deploy the
-same commit again. While the zone accepts TLS 1.0 and 1.1, every deploy
-shows that warning. The cipher suites are not checked: Cloudflare's
-defaults stay until the maintainer decides otherwise.
+same commit again. Until the zone's HSTS is on, every deploy shows the
+warning that Cloudflare's `405` to `TRACE` lacks it. The cipher suites are
+not checked: Cloudflare's defaults, as the maintainer decided.
 
 ## How it is checked
 
@@ -198,9 +199,20 @@ done; the workflow's dry runs need none of it.
 6. **TLS 1.2 at least.** In the zone `assurance-forge.com`: **SSL/TLS** ›
    **Edge Certificates** › **Minimum TLS Version** › **TLS 1.2**. It is the
    zone's, so it holds for every host of `assurance-forge.com`, not only
-   `daily.` and `app.`. Until it is set, each deploy's run shows a
-   warning ([the host](#the-host)); on 13 December 2026 the zone accepted
-   TLS 1.0 and 1.1.
+   `daily.` and `app.`. Set on 13 December 2026; before, the zone
+   accepted TLS 1.0 and 1.1. Unset, each deploy's run shows a warning
+   ([the host](#the-host)).
+7. **HSTS for the whole zone**, so that Cloudflare's own answers (its `405`
+   to `TRACE`, its error pages) carry it as the site's do (decided by the
+   maintainer on 13 December 2026): **SSL/TLS** › **Edge Certificates** ›
+   **HTTP Strict Transport Security (HSTS)** › **Enable HSTS**, with
+   **Max Age Header** of 12 months or more, **Apply HSTS policy to
+   subdomains (includeSubDomains)** on, and **Preload** off unless that is
+   decided apart. 12 months, the most offered, is the header file's
+   `max-age=31536000; includeSubDomains`, so the two agree; should the zone
+   add its copy beside the Worker's, `site.mjs live` takes the same value
+   twice as the file's. It holds for every host of `assurance-forge.com`.
+   Until it is on, each deploy's run shows a warning.
 
 ### In GitHub
 

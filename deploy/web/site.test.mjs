@@ -48,7 +48,8 @@ test('each of its rules fires', () => {
     // The first copy is the one a browser enforces, not the last.
     [changed("default-src 'none'", "default-src 'none'; frame-ancestors *"), /frame-ancestors is not 'none'/],
     [changed('X-Content-Type-Options: nosniff', 'X-Content-Type-Options: sniff'), /nosniff/],
-    [changed('max-age=63072000', 'max-age=600'), /Strict-Transport-Security/],
+    [changed('max-age=31536000', 'max-age=600'), /Strict-Transport-Security/],
+    [changed('max-age=31536000; includeSubDomains', 'max-age=31536000'), /without includeSubDomains/],
     [changed('  Referrer-Policy:', '  X-Referrer:'), /no Referrer-Policy/],
     [changed('  Permissions-Policy:', '  X-Permissions:'), /no Permissions-Policy/],
     [changed('! Cache-Control', '! Content-Security-Policy'), /detaches Content-Security-Policy/],
@@ -143,6 +144,11 @@ test('the deployed site is checked for its commit and every header', async () =>
   const { 'Content-Security-Policy': _gone, ...rest } = all;
   const bare = await liveProblems('https://daily.assurance-forge.com', COMMIT, { fetcher: site(COMMIT, rest) });
   assert.deepEqual(bare, ['Content-Security-Policy: not sent']);
+  // The zone's HSTS (and its No-Sniff) may add a second copy of the same header: one value twice is still the file's.
+  const twice = { ...all, 'Strict-Transport-Security': `${all['Strict-Transport-Security']}, ${all['Strict-Transport-Security']}` };
+  assert.deepEqual(await liveProblems('https://daily.assurance-forge.com', COMMIT, { fetcher: site(COMMIT, twice) }), []);
+  const other = { ...all, 'Strict-Transport-Security': `${all['Strict-Transport-Security']}, max-age=600` };
+  assert.match((await liveProblems('https://daily.assurance-forge.com', COMMIT, { fetcher: site(COMMIT, other) })).join('\n'), /Strict-Transport-Security: sent as/);
   // Each file asked for with the Content-Type the header file names (ASVS V4.1.1).
   const paths = ['/', '/assets/index-abc.js', '/version.json'];
   assert.deepEqual(await liveProblems('https://daily.assurance-forge.com', COMMIT, { fetcher: site(COMMIT, all), paths }), []);
@@ -192,7 +198,7 @@ function host(answers = {}, origin = 'https://daily.assurance-forge.com') {
   const tls = { TLSv1: 'refused', 'TLSv1.1': 'refused', 'TLSv1.2': 'accepted', 'TLSv1.3': 'accepted', ...answers.tls };
   const requests = {
     [`GET http://${hostname}/version.json`]: { status: 301, location: new URL('/version.json', origin).href },
-    [`TRACE ${new URL('/', origin).href}`]: { status: 405, location: null },
+    [`TRACE ${new URL('/', origin).href}`]: { status: 405, location: null, hsts: 'max-age=31536000; includeSubDomains' },
     [`GET ${new URL('/assets/', origin).href}`]: { status: 404, location: null },
     ...answers.requests,
   };
@@ -227,6 +233,10 @@ test('the host is checked for its TLS versions and certificate, the redirect, TR
     [{ requests: { 'GET http://daily.assurance-forge.com/version.json': { status: 200, location: null } } }, /not a permanent redirect/, true],
     [{ requests: { 'GET http://daily.assurance-forge.com/version.json': { status: 301, location: 'http://daily.assurance-forge.com/version.json' } } }, /not a permanent redirect/, true],
     [{ requests: { 'TRACE https://daily.assurance-forge.com/': { status: 200, location: null } } }, /TRACE: 200, not refused/, true],
+    // Cloudflare's own answer carries HSTS only by the zone's setting (V3.4.1).
+    [{ requests: { 'TRACE https://daily.assurance-forge.com/': { status: 405, location: null, hsts: null } } }, /TRACE: 405 without Strict-Transport-Security/, true],
+    [{ requests: { 'TRACE https://daily.assurance-forge.com/': { status: 405, location: null, hsts: 'max-age=86400; includeSubDomains' } } }, /TRACE: 405 without Strict-Transport-Security of a year/, true],
+    [{ requests: { 'TRACE https://daily.assurance-forge.com/': { status: 405, location: null, hsts: 'max-age=31536000' } } }, /TRACE: 405 without Strict-Transport-Security of a year .*includeSubDomains/, true],
     [{ requests: { 'GET https://daily.assurance-forge.com/assets/': { status: 200, location: null } } }, /\/assets\/: 200, not 404/, false],
   ];
   for (const [answers, expected, zone] of cases) {
