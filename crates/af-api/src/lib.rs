@@ -7037,7 +7037,7 @@ fn reads_back_as(xmi: &str, document: &sacm::model::Document) -> bool {
 
 /// Reserves every counter goal id the review names, in the case and in a
 /// proposal open beside it, so that no node the application numbers is
-/// given one (#1094); a node a pattern copies in may still keep one (#1136).
+/// given one (#1094), nor a node a pattern copies in (#1136).
 fn reserve_named(open: &mut Open) {
     let named = open.review.counter_goals_named();
     let ids = || named.iter().map(String::as_str);

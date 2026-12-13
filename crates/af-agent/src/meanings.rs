@@ -1090,7 +1090,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-EDIT-100",
-        "The pattern holds what a use does not build: something other than Goals, Strategies, Solutions, Contexts, Assumptions, Justifications and choices joined by support and context lines under one top Goal, such as an assurance claim point, an away element, a challenge, a second root, a ball the view does not draw, an expression or other reference in a node's texts, or a line into a ball's or an alternative's branch from outside it; or a choice that is not between Goals below a Goal, has a ball on the line into it, or whose label asks more alternatives than it has.",
+        "The pattern holds what a use does not build: something other than Goals, Strategies, Solutions, Contexts, Assumptions, Justifications and choices joined by support and context lines under one top Goal, such as an assurance claim point, an away element, a challenge, a second root, a ball the view does not draw, an expression or other reference in a node's texts, or a line into a ball's or an alternative's branch from outside it; or a choice that is not between Goals below a Goal, has a ball on the line into it, or whose label asks more alternatives than it has; or content of the pattern file that Assurance Forge keeps without reading it and that holds an id the case has, or names an element of the pattern whose id the case keeps for its review.",
     ),
     (
         "AF-EDIT-101",
