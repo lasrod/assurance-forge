@@ -33,6 +33,12 @@ fn primary(tag: &str) -> String {
         .to_ascii_lowercase()
 }
 
+/// Whether `a` and `b` are one language: tags with the same primary
+/// subtag, ignoring case (`ja` and `ja-JP`). An empty tag is no language.
+pub fn is_same_language(a: &str, b: &str) -> bool {
+    !a.is_empty() && !b.is_empty() && primary(a) == primary(b)
+}
+
 /// Whether `tag` is English by its primary subtag: `en`, `en-GB`.
 fn is_english(tag: &str) -> bool {
     primary(tag) == DEFAULT_LANGUAGE
@@ -122,6 +128,11 @@ pub fn written(document: &Document, values: &[LangString], text: &str, language:
 /// it. `None` when it is that already. The caller refuses an
 /// `ExpressionLangString` first.
 pub fn renamed(name: &LangString, text: &str, language: Option<&str>) -> Option<LangString> {
+    // An empty text over a name with no content changes nothing, in any
+    // language: there is no text to tag.
+    if text.is_empty() && name.content().unwrap_or_default().is_empty() {
+        return None;
+    }
     let mut name = name.clone();
     let same_text = name.content().unwrap_or_default() == text;
     match language {
@@ -237,8 +248,10 @@ pub struct EditLanguages {
     /// (`en-GB` in a case written so), else `en`.
     pub english: String,
     /// The second language: the language other than English the texts are
-    /// held in; of several, the interface language when the texts hold it,
-    /// else the one most texts are held in, the first used on a tie; when
+    /// held in, a language being its primary subtag (`ja` and `ja-JP` one,
+    /// by the tag used first); of several, the interface language when the
+    /// texts hold it, else the one most texts are held in, the first used
+    /// on a tie; when
     /// they hold none, the interface language if it is not English. `None`
     /// when a case held in English alone is shown in English.
     pub second: Option<String>,
@@ -258,7 +271,18 @@ impl EditLanguages {
             .cloned()
             .unwrap_or_else(|| DEFAULT_LANGUAGE.to_owned());
         let foreign: Vec<String> = held.into_iter().filter(|lang| !is_english(lang)).collect();
-        let second = match foreign.as_slice() {
+        // One language to each primary subtag, as it is written in
+        // (`written_in`): `ja` and `ja-JP` are one, by the tag used first.
+        let mut candidates: Vec<String> = Vec::new();
+        for lang in &foreign {
+            if !candidates
+                .iter()
+                .any(|known| primary(known) == primary(lang))
+            {
+                candidates.push(lang.clone());
+            }
+        }
+        let second = match candidates.as_slice() {
             [] => (is_tag(interface) && !is_english(interface)).then(|| interface.to_owned()),
             [only] => Some(only.clone()),
             several => {
@@ -274,14 +298,18 @@ impl EditLanguages {
                     several
                         .iter()
                         .rev()
-                        .max_by_key(|lang| counts.get(&lang.to_ascii_lowercase()).copied())
+                        .max_by_key(|lang| counts.get(&primary(lang)).copied())
                         .cloned()
                 })
             }
         };
         let others = foreign
             .into_iter()
-            .filter(|lang| Some(lang) != second.as_ref())
+            .filter(|lang| {
+                second
+                    .as_deref()
+                    .is_none_or(|second| primary(second) != primary(lang))
+            })
             .collect();
         Self {
             english,
@@ -350,8 +378,8 @@ pub fn languages(document: &Document) -> Vec<String> {
     found
 }
 
-/// How many texts `document` holds in each language, by its tag in lower
-/// case: each name, and each value of a text, that reads as something, as
+/// How many texts `document` holds in each language, by its primary
+/// subtag (`ja` for `ja` and `ja-JP`): each name, and each value of a text, that reads as something, as
 /// [`languages`] finds them.
 fn counts(document: &Document) -> std::collections::HashMap<String, usize> {
     let mut counts = std::collections::HashMap::new();
@@ -359,7 +387,7 @@ fn counts(document: &Document) -> std::collections::HashMap<String, usize> {
         if let Some(lang) = value.lang().filter(|lang| is_tag(lang))
             && value_text(document, value).is_some()
         {
-            *counts.entry(lang.to_ascii_lowercase()).or_insert(0) += 1;
+            *counts.entry(primary(lang)).or_insert(0) += 1;
         }
     };
     for element in document.elements() {
@@ -550,6 +578,11 @@ mod tests {
             renamed(&name, "Sure", None),
             Some(LangString::new("Sure").with_lang("en"))
         );
+        // An empty text over a name with no content changes nothing.
+        let nameless = LangString::new("");
+        assert_eq!(renamed(&nameless, "", Some("en")), None);
+        assert_eq!(renamed(&nameless, "", Some("ja")), None);
+        assert_eq!(renamed(&nameless, "", None), None);
         assert!(is_own_language(Some("de"), "DE"));
         assert!(is_own_language(None, ""));
         assert!(!is_own_language(None, "en"));
@@ -604,6 +637,24 @@ mod tests {
         );
         let tie = [("fr", "A"), ("de", "B")];
         assert_eq!(two(&tie, "en"), ("en".into(), s("fr"), vec!["de".into()]));
+        // A language is its primary subtag: `ja` and `ja-JP` are one,
+        // counted together, by the tag used first.
+        let regions = [
+            ("en", "A"),
+            ("de", "B"),
+            ("ja", "C"),
+            ("de", "D"),
+            ("ja-JP", "E"),
+            ("ja-JP", "F"),
+        ];
+        assert_eq!(
+            two(&regions, "en"),
+            ("en".into(), s("ja"), vec!["de".into()])
+        );
+        assert_eq!(
+            two(&[("en", "A"), ("ja", "B"), ("ja-JP", "C")], "de"),
+            ("en".into(), s("ja"), vec![])
+        );
         // English as the file holds it.
         assert_eq!(two(&[("en-GB", "A")], "en"), ("en-GB".into(), None, vec![]));
         let languages = EditLanguages::of(&named(&[("en", "A"), ("ja", "B")]), "en");

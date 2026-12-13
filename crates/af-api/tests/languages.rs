@@ -196,6 +196,32 @@ fn lg5_a_text_falls_back_to_english_then_the_first() {
     assert_eq!(kiken.definition_texts.shown, Some(0));
 }
 
+/// The page's write without a language keeps a name's language: a typo
+/// fixed in an English name in the Japanese interface leaves it English
+/// (LG1), and a name with none keeps none: a node's name and a term's
+/// alike.
+#[test]
+fn the_page_writing_a_name_in_no_language_keeps_its_language() {
+    let mut core = opened(ENGLISH_CASE.as_bytes(), JA);
+    applied(core.set_text("G1", TextField::Name, "Safety"));
+    assert_eq!(
+        core.element("G1").and_then(|g1| g1.name_language),
+        Some("en".to_owned())
+    );
+    assert!(written(&mut core).contains(r#"<name lang="en" content="Safety""#));
+    let mut core = sample("terms.sacm.xmi", JA);
+    applied(core.set_term_text("term_safety", TermField::Name, "Safety!"));
+    let glossary = core.glossary().expect("glossary");
+    let safety = glossary
+        .packages
+        .iter()
+        .flat_map(|package| &package.terms)
+        .find(|term| term.id == "term_safety")
+        .expect("term_safety");
+    // The sample's term name has no language, and keeps none.
+    assert_eq!(safety.name_language, None);
+}
+
 /// A glossary definition (W41) follows LG1: its Japanese added beside the
 /// English.
 #[test]

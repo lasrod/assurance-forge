@@ -1635,6 +1635,33 @@ impl Core {
             .ok_or_else(|| refused(af_terms::text::LANGUAGE_NOT_EDITED))
     }
 
+    /// The language a name is written in when none is chosen (the page's
+    /// write before it offers the two, LG2): the one it has, so that a
+    /// change to an English name in the Japanese interface leaves it
+    /// English (LG1); for a name with none, none, and for a name not yet
+    /// written, English, as [`af_terms::text::first_written`] tags one.
+    /// The name of the element `id`, or with `None` of the pattern's first
+    /// root (W77).
+    fn kept_name_language(&self, id: Option<&str>) -> String {
+        let name = self.open.as_ref().and_then(|open| {
+            let document = open.session.document();
+            match id {
+                Some(id) => document.get(id),
+                None => document.roots().next(),
+            }?
+            .name()
+            .cloned()
+        });
+        match name {
+            Some(name) => match name.lang() {
+                Some(lang) => lang.to_owned(),
+                None if !name.content().unwrap_or_default().is_empty() => String::new(),
+                None => af_terms::text::DEFAULT_LANGUAGE.to_owned(),
+            },
+            None => af_terms::text::DEFAULT_LANGUAGE.to_owned(),
+        }
+    }
+
     /// The `lang` of the name of the element `id` in the open document:
     /// `None` when it has none, or there is no such element.
     fn name_language(&self, id: &str) -> Option<String> {
@@ -2898,6 +2925,7 @@ impl Core {
             return refused;
         }
         let language = match field {
+            contract::TextField::Name if !checked => Ok(self.kept_name_language(Some(id))),
             _ if !checked => Ok(language.to_owned()),
             contract::TextField::Identifier => Ok(language.to_owned()),
             contract::TextField::Name => self.name_written_in(self.name_language(id), language),
@@ -2967,6 +2995,7 @@ impl Core {
             return refused;
         }
         let language = match topic {
+            contract::PatternTopic::Name if !checked => Ok(self.kept_name_language(None)),
             _ if !checked => Ok(language.to_owned()),
             contract::PatternTopic::Identifier | contract::PatternTopic::Version => {
                 Ok(language.to_owned())
@@ -6262,6 +6291,7 @@ impl Core {
             return refused;
         }
         let language = match field {
+            contract::TermField::Name if !checked => Ok(self.kept_name_language(Some(id))),
             _ if !checked => Ok(language.to_owned()),
             contract::TermField::Name => self.name_written_in(self.name_language(id), language),
             contract::TermField::Definition => self.written_in(language),

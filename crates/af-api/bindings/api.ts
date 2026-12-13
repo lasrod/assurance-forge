@@ -2782,9 +2782,12 @@ interface: string,
  */
 english: string, 
 /**
- * The second language: of those the texts are held in that are not
- * English, the interface language's, else the first; when they hold
- * none, the interface language when it is not English. Null for a
+ * The second language: the one language other than English the texts
+ * are held in, a language being its primary subtag (`ja` and `ja-JP`
+ * one, by the tag used first); of several, the interface language when
+ * the texts hold it, else the one most texts are held in, the first
+ * used on a tie; when they hold none, the interface language when it
+ * is not English. Null for a
  * case held in English alone shown in English: then only English is
  * written.
  */

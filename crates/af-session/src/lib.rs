@@ -780,6 +780,53 @@ impl Command {
         }
     }
 
+    /// For a command that writes a name (LG6): the `lang` the name has now
+    /// in `document`, `None` inside when it has none. `None` for any other
+    /// command.
+    pub fn held_name_language(&self, document: &Document) -> Option<Option<String>> {
+        let element = match self {
+            Command::SetText {
+                element,
+                field: TextField::Name,
+                ..
+            }
+            | Command::SetTermText {
+                element,
+                field: TermField::Name,
+                ..
+            }
+            | Command::SetCategoryName { element, .. } => document.get(element),
+            // The pattern's name is its first root's (W77).
+            Command::SetPatternText {
+                topic: PatternTopic::Name,
+                ..
+            } => document.roots().next(),
+            _ => return None,
+        };
+        Some(element.and_then(|element| element.name()?.lang().map(str::to_owned)))
+    }
+
+    /// LG7: the language the command writes a text in, as the case writes
+    /// it (`ja` for `ja-JP` in a case that holds `ja`): one of `two`, or
+    /// for a name the one it has (LG6). `Ok(None)` for a command that
+    /// writes in no language; `Err` with the language asked when it is
+    /// none of these (AF-EDIT-127).
+    pub fn edit_language(
+        &self,
+        document: &Document,
+        two: &af_terms::text::EditLanguages,
+    ) -> Result<Option<String>, String> {
+        let held = self.held_name_language(document);
+        let Some(asked) = self.clone().written_language_mut().cloned() else {
+            return Ok(None);
+        };
+        let written = match held {
+            Some(held) => two.name_written_in(held.as_deref(), &asked),
+            None => two.written_in(&asked).map(str::to_owned),
+        };
+        written.map(Some).ok_or(asked)
+    }
+
     /// Every field of the command that holds an element id: not its texts,
     /// names, languages or kinds.
     fn ids_mut(&mut self) -> Vec<&mut String> {
@@ -1502,6 +1549,22 @@ impl Session {
         let mut records = Vec::with_capacity(steps.len());
         for (index, step) in steps.iter().enumerate() {
             let command = step.command.with_ids(&ids);
+            // LG7, checked again as each step is made: a step kept in a
+            // review since, or made before the two languages were, writes
+            // in one of the two on the document as it is then, or in the
+            // interface language `language`, as the page writes until it
+            // offers the two (LG2). The preview and the accept are both
+            // made here, so the change accepted is the change shown.
+            if let Err(asked) = command.edit_language(
+                session.document(),
+                &af_terms::text::EditLanguages::of(session.document(), language),
+            ) && !af_terms::text::is_same_language(&asked, language)
+            {
+                return Err(Replayed {
+                    index,
+                    error: Some(RunError::Refused(af_terms::text::LANGUAGE_NOT_EDITED)),
+                });
+            }
             let record = session.run(&command, language).map_err(|error| Replayed {
                 index,
                 error: Some(error),

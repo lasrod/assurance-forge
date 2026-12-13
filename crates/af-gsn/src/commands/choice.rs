@@ -413,9 +413,26 @@ pub(super) fn set_label(
         if let Some(operation) = statement_operation(document, element, text, language)? {
             steps.push(operation);
         }
-        let bound = choice_label_bound(after.iter().map(String::as_str));
+        // The bound the value written says; when it says none, the one the
+        // values say as R37 reads them. Values in that form that disagree,
+        // as another language's not yet edited, keep the tags as they are:
+        // an edit in one language never deletes the bound (LG1, W84).
+        let bound = match choice_label_bound([text]) {
+            Some(m) => Bound::Set(m),
+            None if after
+                .iter()
+                .all(|value| choice_label_bound([value.as_str()]).is_none()) =>
+            {
+                Bound::Removed
+            }
+            None => match choice_label_bound(after.iter().map(String::as_str)) {
+                Some(m) => Bound::Set(m),
+                None => Bound::Kept,
+            },
+        };
         match bound {
-            Some(m) => {
+            Bound::Kept => {}
+            Bound::Set(m) => {
                 let value = m.to_string();
                 match uppers.split_first() {
                     Some(((first, held), rest)) => {
@@ -440,9 +457,11 @@ pub(super) fn set_label(
                     ),
                 }
             }
-            None => steps.extend(uppers.iter().map(|(tag, _)| delete(tag))),
+            Bound::Removed => steps.extend(uppers.iter().map(|(tag, _)| delete(tag))),
         }
-        steps.extend(lowers.iter().map(|(tag, _)| delete(tag)));
+        if !matches!(bound, Bound::Kept) {
+            steps.extend(lowers.iter().map(|(tag, _)| delete(tag)));
+        }
     }
     if steps.is_empty() {
         return Ok(TextSet::Unchanged);
@@ -458,4 +477,14 @@ pub(super) fn set_label(
     })
     .map_err(AddError::Edit)?;
     Ok(TextSet::Changed(mutation))
+}
+
+/// What writing a choice's label does to its bound tags (W84).
+enum Bound {
+    /// The first `upperBound` set to m, any other deleted.
+    Set(u32),
+    /// Every `upperBound` deleted: no value says a bound.
+    Removed,
+    /// Left as they are: the values that say a bound disagree.
+    Kept,
 }
