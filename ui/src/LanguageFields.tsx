@@ -12,7 +12,7 @@
 // field whose value the diagram shows, when that is not in the interface
 // language, carries "Shown" (LG5); nothing is drawn on the canvas.
 
-import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { EditLanguages, LangText } from './core/Core';
 import { ChoiceField, Consequence, FieldLabel, HelpTip, ReadOnlyField, Status, languageName, type ChoiceFieldOption, type ChoiceFieldValue } from './design';
 import type { MessageKey } from './i18n/messages';
@@ -311,21 +311,52 @@ export function NameInLanguages({
   // covers the name it speaks of when the choice is on a line of its own.
   const fieldRef = useRef<HTMLDivElement>(null);
   const ui = languages.interface;
-  // Without a second language, the one option the name keeps: no choice is
-  // drawn, but the field is the same, so a name being typed keeps its
-  // draft and focus when the case's languages come.
-  const offered = choice.offered ? choice.options : [choice.choice];
   const options = useMemo<ChoiceFieldOption<string>[]>(
     () =>
-      offered.map((tag) => ({
+      choice.options.map((tag) => ({
         value: tag,
         label: tag === NO_LANGUAGE ? '—' : primary(tag).toUpperCase(),
         accessibleName: tag === NO_LANGUAGE ? t('languageNone') : languageName(tag, ui),
         lang: tag,
       })),
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- `offered` is a new array each render; its content is the key.
-    [offered.join('\n'), t, ui],
+    [choice.options, t, ui],
   );
+  // Without a second language the name is the text alone, as before, whose
+  // Escape the browser's undo holds (#861). When the case's languages come
+  // and offer a choice, a name being typed goes on in the choice's field:
+  // its draft and focus are carried over, read from the field it leaves.
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const wasOffered = useRef(choice.offered);
+  const carried = useRef<{ text: string; focused: boolean } | null>(null);
+  if (choice.offered && !wasOffered.current) {
+    const input = wrapRef.current?.querySelector('input');
+    const focused = input !== null && input !== undefined && document.activeElement === input;
+    carried.current = input && (focused || input.value !== (name ?? '')) ? { text: input.value, focused } : null;
+  }
+  wasOffered.current = choice.offered;
+  useLayoutEffect(() => {
+    if (!choice.offered || !carried.current) return;
+    if (carried.current.focused) fieldRef.current?.querySelector<HTMLInputElement>('input[type="text"]')?.focus();
+    carried.current = null;
+  }, [choice.offered]);
+  if (!choice.offered) {
+    return (
+      <div className="af-contents" ref={wrapRef}>
+        <TextProperty
+          label={label}
+          value={name ?? ''}
+          of={revision}
+          waiting={waiting}
+          readOnly={readOnly}
+          onCommit={(text) => onCommit(text, choice.choice, () => {})}
+          hint={hint}
+          placeholder={placeholder}
+          data-testid={testId}
+        />
+      </div>
+    );
+  }
+  const draft = carried.current && carried.current.text !== stored.text ? { text: carried.current.text, choice: stored.choice } : undefined;
   const commit = async (next: ChoiceFieldValue<string>) => {
     const text = next.text.trim();
     if (text === stored.text.trim() && next.choice === stored.choice) return;
@@ -341,34 +372,37 @@ export function NameInLanguages({
   };
   const replaced = said?.before;
   return (
-    <div className="af-text-property af-name-property" data-testid={`${testId}-row`}>
-      <FieldLabel htmlFor={id} className="af-field-label-row">
-        {label}
-      </FieldLabel>
-      <div className="af-name-field" ref={fieldRef}>
-        <ChoiceField<string>
-          id={id}
-          choiceLegend={t('nameLanguage')}
-          options={options}
-          value={value}
-          onCommit={commit}
-          readOnly={readOnly || waiting}
-          aria-describedby={`${id}-hint`}
-          pendingLabel={t('notApplied')}
-          className="af-name-choice"
-          inputProps={{ 'data-testid': testId, placeholder }}
-        />
-        <span id={`${id}-hint`} hidden>
-          {hint}
-        </span>
-        <Consequence
-          open={said !== null && said.made === revision && !waiting}
-          anchor={fieldRef}
-          action={said ? { label: t('undo'), onClick: () => onUndo(said.made) } : undefined}
-          onDismiss={() => setSaid(null)}
-        >
-          {replaced && (replaced.lang === null ? t('nameReplacedNoLanguage') : t('nameReplaced', { language: languageName(replaced.lang, ui) }))}
-        </Consequence>
+    <div className="af-contents" ref={wrapRef}>
+      <div className="af-text-property af-name-property" data-testid={`${testId}-row`}>
+        <FieldLabel htmlFor={id} className="af-field-label-row">
+          {label}
+        </FieldLabel>
+        <div className="af-name-field" ref={fieldRef}>
+          <ChoiceField<string>
+            id={id}
+            choiceLegend={t('nameLanguage')}
+            options={options}
+            value={value}
+            draft={draft}
+            onCommit={commit}
+            readOnly={readOnly || waiting}
+            aria-describedby={`${id}-hint`}
+            pendingLabel={t('notApplied')}
+            className="af-name-choice"
+            inputProps={{ 'data-testid': testId, placeholder }}
+          />
+          <span id={`${id}-hint`} hidden>
+            {hint}
+          </span>
+          <Consequence
+            open={said !== null && said.made === revision && !waiting}
+            anchor={fieldRef}
+            action={said ? { label: t('undo'), onClick: () => onUndo(said.made) } : undefined}
+            onDismiss={() => setSaid(null)}
+          >
+            {replaced && (replaced.lang === null ? t('nameReplacedNoLanguage') : t('nameReplaced', { language: languageName(replaced.lang, ui) }))}
+          </Consequence>
+        </div>
       </div>
     </div>
   );

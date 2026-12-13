@@ -1841,6 +1841,11 @@
     align-items: start;
   }
 
+  /* A box that adds nothing to the layout: what it holds sits in the grid. */
+  .af-contents {
+    display: contents;
+  }
+
   /* The name's label centred on the field's first line, the choice's and
      the text's, wrapped or not. */
   .af-text-property.af-name-property > .af-field-label-row {

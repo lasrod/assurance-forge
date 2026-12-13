@@ -271,9 +271,11 @@ describe('a name and its language (LG6)', () => {
     await type(input, 'Braking is safe');
     name({ name: 'Braking', nameLanguage: 'en' });
     expect(host.querySelectorAll('input[type="radio"]')).toHaveLength(2);
-    expect(testid('name')).toBe(input);
-    expect(input.value).toBe('Braking is safe');
-    expect(document.activeElement).toBe(input);
+    // The choice's field takes the draft and the focus over.
+    const now = testid('name') as HTMLInputElement;
+    expect(now.value).toBe('Braking is safe');
+    expect(document.activeElement).toBe(now);
+    expect(host.querySelector('.datum-choice-field')?.getAttribute('data-state')).toBe('pending');
   });
 
   it('a name in another language keeps it offered; with no second language there is no choice', () => {
