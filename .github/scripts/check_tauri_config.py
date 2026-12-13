@@ -5,9 +5,11 @@ Run by .github/workflows/security.yml, and locally with
 crates/af-desktop/tauri.conf.json and every file under
 crates/af-desktop/capabilities, and fails, naming each problem, when:
 
-- the Content Security Policy is missing, allows eval or a remote source, or
+- the Content Security Policy is missing, allows eval or a remote source,
   allows any source the shell does not use today (each directive's sources
-  are listed below, so a new one is a deliberate change made here);
+  are listed below, so a new one is a deliberate change made here), or
+  leaves out `object-src 'none'` or `base-uri 'none'`, which the web build
+  has too (ASVS V3.4.3, SD15);
 - a capability reaches another window or a remote URL, or grants a
   permission beyond `core:default`;
 - the page is given the global Tauri object, the asset protocol, or a
@@ -53,8 +55,8 @@ DESKTOP = ROOT / "crates" / "af-desktop"
 
 # Each directive the CSP has, with every source it may name. A fetch
 # directive not listed falls back to default-src, which is 'self' alone.
-# form-action, base-uri and frame-ancestors do not fall back, and are not
-# set yet (issue #694); one set later is a deliberate change made here.
+# form-action and frame-ancestors do not fall back, and are not set yet
+# (issue #694); one set later is a deliberate change made here.
 CSP = {
     "default-src": {"'self'"},
     # Element styles set by React and DATUM; no script runs from them.
@@ -63,7 +65,14 @@ CSP = {
     "font-src": {"'self'", "data:"},
     # Tauri's IPC: the ipc: scheme, and its fallback on Windows.
     "connect-src": {"'self'", "ipc:", "http://ipc.localhost"},
+    # No plugin content, and no <base> to move where relative URLs lead
+    # (ASVS V3.4.3): base-uri does not fall back to default-src.
+    "object-src": {"'none'"},
+    "base-uri": {"'none'"},
 }
+
+# Directives the CSP must have, each with exactly its sources above.
+REQUIRED = {name: CSP[name] for name in ("object-src", "base-uri")}
 
 # Sources that are never allowed, in any directive.
 FORBIDDEN = {
@@ -125,6 +134,9 @@ def check_csp(csp: object, problems: list[str]) -> None:
         return
     if directives.get("default-src") != ["'self'"]:
         problems.append("the CSP's default-src must be 'self' alone")
+    for name, sources in REQUIRED.items():
+        if name not in directives or set(directives[name]) != sources:
+            problems.append(f"the CSP's {name} must be {' '.join(sorted(sources))} alone")
     for name, sources in directives.items():
         if name not in CSP:
             problems.append(f"the CSP's {name} is not one the shell uses; add it to this check if it is meant")
@@ -142,7 +154,11 @@ def check_config(config: dict, problems: list[str]) -> None:
     if security.get("dangerousDisableAssetCspModification"):
         problems.append("app.security.dangerousDisableAssetCspModification must stay off: Tauri adds the hashes and nonces")
     if security.get("devCsp") is not None:
-        problems.append("app.security.devCsp must not be set: the development build keeps the same policy")
+        problems.append(
+            "app.security.devCsp must not be set: the policy checked here is the one a release build "
+            "(custom-protocol) enforces, and is checked there; a debug build loads the development server "
+            "with no CSP at all (#1167)"
+        )
     if table(security.get("assetProtocol")).get("enable"):
         problems.append("app.security.assetProtocol must stay off: the page reaches no file but through the core")
     if security.get("capabilities"):

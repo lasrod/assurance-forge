@@ -58,7 +58,7 @@ Counted from the rows below.
 |---|---|---|---|---|---|
 | [V1 Encoding and Sanitization](#v1-encoding-and-sanitization) | 27 | 15 | 0 | 0 | 12 |
 | [V2 Validation and Business Logic](#v2-validation-and-business-logic) | 11 | 9 | 1 | 0 | 1 |
-| [V3 Web Frontend Security](#v3-web-frontend-security) | 19 | 7 | 3 | 0 | 9 |
+| [V3 Web Frontend Security](#v3-web-frontend-security) | 19 | 8 | 2 | 0 | 9 |
 | [V4 API and Web Service](#v4-api-and-web-service) | 10 | 2 | 1 | 1 | 6 |
 | [V5 File Handling](#v5-file-handling) | 9 | 3 | 1 | 0 | 5 |
 | [V6 Authentication](#v6-authentication) | 35 | 0 | 0 | 0 | 35 |
@@ -73,17 +73,17 @@ Counted from the rows below.
 | [V15 Secure Coding and Architecture](#v15-secure-coding-and-architecture) | 13 | 8 | 2 | 0 | 3 |
 | [V16 Security Logging and Error Handling](#v16-security-logging-and-error-handling) | 16 | 8 | 7 | 0 | 1 |
 | [V17 WebRTC](#v17-webrtc) | 7 | 0 | 0 | 0 | 7 |
-| **All** | **253** | **82** | **20** | **3** | **148** |
+| **All** | **253** | **83** | **19** | **3** | **148** |
 
 ## Where the gaps go
 
 | Goes to | Rows |
 |---|---|
-| SR6, the desktop's configuration (SD15) | V3.4.3, V3.4.6, V13.4.2, V15.2.3 |
+| SR6, the desktop's configuration (SD15) | V3.4.6, V13.4.2, V15.2.3 |
 | The next daily deploy, whose `site.mjs live` checks it | V4.1.1 |
 | SR15, the release checkpoint (SD6, SD9) | V15.2.1 |
 | #1151, the cap on an agent's findings (decided 13 December 2026) | V2.4.1 |
-| #920, gaps no step closed | V3.4.3 (the desktop's `object-src 'none'`), V4.4.1, V12.3.1, V12.3.3, V16.3.1 (the once-a-minute line) |
+| #920, gaps no step closed | V4.4.1, V12.3.1, V12.3.3, V16.3.1 (the once-a-minute line) |
 | Kept as they are by a decision | V12.1.2 (Cloudflare's default cipher suites, accepted by the maintainer on 13 December 2026, for SR15); V4.1.1 in part (Cloudflare's own `405`, AS6, accepted on 13 December 2026); V8.2.2 (SD10 for filing; reading out of scope under SECURITY.md); V16.2.1, V16.2.4, V16.3.1, V16.3.2, V16.3.3, V16.3.4 (SD13; for the web link's pairing, its plan, SD20) |
 | Proposed to be kept as they are ([below](#decisions-proposed-by-this-page)) | V5.2.2 (AS2), V13.3.1 (AS3), V14.3.3 (AS4; SR13 documents it), V16.4.2 (AS5) |
 | Waiting on the user's decision of WL3 | V3.5.1, V15.2.3 in part |
@@ -185,7 +185,7 @@ protocol, not over HTTP. Neither sets a cookie.
 | V3.3.4 | 2 | Cookies `HttpOnly` where scripts need not read them | not applicable | No cookies |
 | V3.4.1 | 1 | HSTS on every response, a year, subdomains | met | `Strict-Transport-Security: max-age=63072000; includeSubDomains` on every response the site serves, a page, a file or a 404 (`deploy/web/_headers`, held by `crates/xtask/tests/web_hosting.rs` and `deploy/web/site.test.mjs`, which asks for a year and `includeSubDomains`; sent by the live host, [the live host](#the-live-host-13-december-2026); checked after each deploy by `site.mjs live`). Cloudflare's edge answers `TRACE` itself, with a `405` without it, accepted by the maintainer on 13 December 2026 as not the application's response (AS6); the zone's HSTS, enabled the same day, does not reach that answer |
 | V3.4.2 | 1 | CORS `Access-Control-Allow-Origin` fixed or allowlisted | not applicable | Nothing the project serves sets `Access-Control-Allow-Origin`. The web link's WebSocket checks `Origin` itself (V4.4.2) |
-| V3.4.3 | 2 | CSP with `object-src 'none'`, `base-uri 'none'` and an allowlist | partly | The web build's CSP is `default-src 'none'` (so `object-src` is none), `base-uri 'none'`, and nothing off the origin but the web link (`deploy/web/_headers`, held by `crates/xtask/tests/web_hosting.rs` and the page under it by `ui/e2e/csp.spec.ts` ([web hosting](web-hosting.md)); sent by the live host, [the live host](#the-live-host-13-december-2026)). The desktop's CSP is an allowlist (`default-src 'self'`, no remote source, no `'unsafe-eval'`), held by the **Desktop configuration** job, but for `style-src 'unsafe-inline'`, for React's and DATUM's element styles ([PG1][tm-b2]). Missing: `base-uri 'none'` on the desktop (SD15, SR6), and `object-src 'none'` there, which SD15 does not name (#920) |
+| V3.4.3 | 2 | CSP with `object-src 'none'`, `base-uri 'none'` and an allowlist | met | The web build's CSP is `default-src 'none'` (so `object-src` is none), `base-uri 'none'`, and nothing off the origin but the web link (`deploy/web/_headers`, held by `crates/xtask/tests/web_hosting.rs` and the page under it by `ui/e2e/csp.spec.ts` ([web hosting](web-hosting.md)); sent by the live host, [the live host](#the-live-host-13-december-2026)). The desktop's CSP is an allowlist (`default-src 'self'`, no remote source, no `'unsafe-eval'`) with `object-src 'none'` and `base-uri 'none'` (`crates/af-desktop/tauri.conf.json`, #920), held by the **Desktop configuration** job (`.github/scripts/check_tauri_config.py`, which refuses a policy without either). The policy is enforced in a release build (`custom-protocol`), which embeds the interface, and must be checked there: a debug build loads the development server with no CSP at all (#1167). Checked in a release build on 13 December 2026: a `<base>` and an `<object>` added by script were both blocked. Its one loosening is `style-src 'unsafe-inline'`, for React's and DATUM's element styles ([PG1][tm-b2]) |
 | V3.4.4 | 2 | `X-Content-Type-Options: nosniff` | met | On every response of the web build (`deploy/web/_headers`, held by `crates/xtask/tests/web_hosting.rs` and the page under it by `ui/e2e/csp.spec.ts` ([web hosting](web-hosting.md)); sent by the live host, [the live host](#the-live-host-13-december-2026); checked after each deploy by `site.mjs live`) |
 | V3.4.5 | 2 | A referrer policy | met | `Referrer-Policy: no-referrer` on every response of the web build (`deploy/web/_headers`, held by `crates/xtask/tests/web_hosting.rs` and the page under it by `ui/e2e/csp.spec.ts` ([web hosting](web-hosting.md)); sent by the live host, [the live host](#the-live-host-13-december-2026); checked after each deploy by `site.mjs live`) |
 | V3.4.6 | 2 | CSP `frame-ancestors` on every response | partly | The web build's: `frame-ancestors 'none'` (`deploy/web/_headers`, held by `crates/xtask/tests/web_hosting.rs` and the page under it by `ui/e2e/csp.spec.ts` ([web hosting](web-hosting.md)); sent by the live host, [the live host](#the-live-host-13-december-2026)). Missing: the desktop's (SD15, SR6, [GP7][tm-gaps]) |
