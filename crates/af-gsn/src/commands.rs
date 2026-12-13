@@ -507,8 +507,8 @@ pub enum Refusal {
     /// (T4); a choice is built (T9) where it is between Goals, below a Goal,
     /// with no ball on the line into it, and asks no more alternatives than
     /// it has. Also content the pattern keeps unread (preserved content)
-    /// that holds an id the case has, or names an element whose id the case
-    /// reserves, which the copy gives another (libSACM's `DuplicateId`;
+    /// that holds an id, or names an element the copy or an instance gives
+    /// another id, one the case has or reserves (libSACM's `DuplicateId`;
     /// #1136).
     PatternNotBuilt,
     /// AF-EDIT-101: the answers are not those the use asks: a value missing

@@ -53,8 +53,8 @@
 //! an alternative's branch from outside it besides its own, and a choice
 //! that is not between Goals, has a ball on the line into it (G5-Q1), or
 //! whose label asks more alternatives than it has; and content the pattern
-//! keeps unread that holds an id the case has, or names an element whose id
-//! the case reserves (#1136).
+//! keeps unread that holds an id, or names an element a copy gives another
+//! id, one the case has or reserves (#1136).
 
 use std::collections::{HashMap, HashSet};
 
