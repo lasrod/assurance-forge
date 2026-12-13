@@ -236,6 +236,23 @@ test('in Japanese', async ({ page }) => {
   await expect(page.getByTestId('review-propose')).toHaveText('修正を提案…');
 });
 
+// #1118: a resize to the compact layout (640×450, 1280×900 at 200%) keeps
+// the focus on the Review row that had it, and the Review tab is chosen in
+// its new dock, not Element (WCAG 2.4.3; DATUM's Workspace, lasrod/datum-ui#153).
+test('a resize to the compact layout keeps the focus on the review row, its tab chosen', async ({ page }) => {
+  await opened(page);
+  await select(page, /\bG3$/, 'G3');
+  await file(page, 'CL.1', 'Vague.');
+  await reviewTab(page);
+  const row = reviewRow(panel(page), 'F1');
+  await row.focus();
+  await expect(row).toBeFocused();
+  await page.setViewportSize({ width: 640, height: 450 });
+  await expect(page.locator('.datum-workspace')).toHaveAttribute('data-tier', 'narrow');
+  await expect(page.getByRole('tab', { name: /^Review/ })).toHaveAttribute('aria-selected', 'true');
+  await expect(row).toBeFocused();
+});
+
 // #1132: at 640×450 (1280×900 at 200%) the narrow tier's bottom dock and the
 // centre's minimum need more height than the bars leave. The region between
 // the menu bar and the status bar scrolls then, as DATUM's short stacked

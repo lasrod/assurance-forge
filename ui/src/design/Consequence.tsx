@@ -3,7 +3,7 @@
 // interface has used since U1, when it was a stand-in here.
 
 import { ConsequencePopover } from '@assurance-forge/datum-react';
-import { useLayoutEffect, useState, type ReactNode, type RefObject } from 'react';
+import type { ReactNode, RefObject } from 'react';
 import type { AnchorRect } from './AnchoredTooltip';
 
 export interface ConsequenceAction {
@@ -55,7 +55,6 @@ export interface ConsequenceProps {
  * answer, and Escape or a press outside keeps things as they are.
  */
 export function Consequence({ open, anchor, children, action, confirm, onDismiss }: ConsequenceProps) {
-  useListeningOnceDrawn(open, !!confirm, !!action);
   if (confirm) {
     return (
       <ConsequencePopover
@@ -82,21 +81,3 @@ export function Consequence({ open, anchor, children, action, confirm, onDismiss
   );
 }
 
-/**
- * DATUM's popover listens for Escape and the next interaction from the
- * moment it is drawn since 0.4.0-rc.10 (lasrod/datum-ui#152), but for F6,
- * which reaches its action, still in an effect, which React runs after the
- * browser may already have painted it and handled input: an F6 in between
- * was lost (#1125; lasrod/datum-ui#176). An update from a layout effect is
- * rendered at once, before the browser paints, and React runs the effects
- * still waiting before it renders an update: so the popover listens from
- * the moment it is drawn, and again when an open popup starts or stops
- * asking, or gains or loses its action, which those listeners depend on.
- * Goes when DATUM listens for F6 from a layout effect too.
- */
-function useListeningOnceDrawn(open: boolean, confirming: boolean, acting: boolean) {
-  const [, rendered] = useState(0);
-  useLayoutEffect(() => {
-    if (open) rendered((count) => count + 1);
-  }, [open, confirming, acting]);
-}
