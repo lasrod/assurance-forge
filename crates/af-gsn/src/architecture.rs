@@ -452,6 +452,10 @@ impl Architecture {
                     identifier: symbol.identifier.clone(),
                     name: None,
                     statement: symbol.description.clone(),
+                    name_language: None,
+                    // Not read: what reads this view (an export's node
+                    // details and outline) marks no language.
+                    statement_language: None,
                     term: None,
                     elsewhere: None,
                     away: None,

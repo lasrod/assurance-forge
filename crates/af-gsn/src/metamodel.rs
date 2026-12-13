@@ -88,6 +88,10 @@ pub struct Kept<'d> {
     pub name: Option<String>,
     /// Its description's text in `language`, else its first (T3).
     pub statement: Option<String>,
+    /// The `lang` of its name, and of the value `statement` is (WCAG
+    /// 3.1.2); `None` for none.
+    pub name_language: Option<String>,
+    pub statement_language: Option<String>,
     /// v2.2 gives a Context `isPublic` and `uninstantiated` (Figure 2).
     pub public: bool,
     pub uninstantiated: bool,
@@ -112,12 +116,15 @@ pub fn kept<'d>(document: &'d Document, language: &str) -> Vec<Kept<'d>> {
                 .filter(|attribute| attribute.namespace().is_none())
                 .collect();
             let context = class == Foreign::Context;
+            let (statement_language, statement) = statement_of(&element, language).unzip();
             Some(Kept {
                 id,
                 class,
                 holder,
                 name: name_of(&element),
-                statement: statement_of(&element, language),
+                name_language: name_language_of(&element),
+                statement,
+                statement_language: statement_language.flatten(),
                 public: context && flag(&attributes, "isPublic") == Some(true),
                 uninstantiated: context && flag(&attributes, "uninstantiated") == Some(true),
             })
@@ -222,10 +229,23 @@ fn name_of(element: &PreservedElement<'_>) -> Option<String> {
     content(&name).map(str::to_owned)
 }
 
+/// The `lang` of its `name`, if it has one and the name reads as something.
+fn name_language_of(element: &PreservedElement<'_>) -> Option<String> {
+    let name = children(element, "name").next()?;
+    content(&name).filter(|text| !text.trim().is_empty())?;
+    name.attributes()
+        .find(|attribute| attribute.name() == "lang")
+        .map(|attribute| attribute.value().to_owned())
+}
+
 /// The first description's text in `language` (its `lang`, or its primary
 /// language subtag), else its first value: SACM's
 /// `<description><content><value lang="en" content="..."/></content></description>`.
-fn statement_of(element: &PreservedElement<'_>, language: &str) -> Option<String> {
+/// With the value's `lang`.
+fn statement_of(
+    element: &PreservedElement<'_>,
+    language: &str,
+) -> Option<(Option<String>, String)> {
     let description = children(element, "description").next()?;
     let values: Vec<(Option<&str>, &str)> = children(&description, "content")
         .flat_map(|content_of| children(&content_of, "value").collect::<Vec<_>>())
@@ -248,5 +268,5 @@ fn statement_of(element: &PreservedElement<'_>, language: &str) -> Option<String
                 .find(|(lang, _)| lang.is_some_and(|lang| primary(lang) == wanted))
         })
         .or_else(|| values.first())
-        .map(|(_, text)| (*text).to_owned())
+        .map(|(lang, text)| (lang.map(str::to_owned), (*text).to_owned()))
 }

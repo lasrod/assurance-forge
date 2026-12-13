@@ -110,11 +110,13 @@ fn v3_what_it_cites_by_class_and_name_and_an_href_as_written() {
                 id: "ART_report".to_owned(),
                 class: Some("Artifact"),
                 name: Some("Brake test report, issue 3".to_owned()),
+                name_language: None,
             },
             Cited {
                 id: "RES_report".to_owned(),
                 class: Some("Resource"),
                 name: Some("Report file".to_owned()),
+                name_language: None,
             },
         ]
     );
@@ -125,6 +127,9 @@ fn v3_what_it_cites_by_class_and_name_and_an_href_as_written() {
         row(&found, "CE2").cites[0].name.as_deref(),
         Some("rigs/hil-04")
     );
+    // The term's value it reads as is in no language (SACM 2.3 §10.9: a
+    // `String`), whatever `lang` the name carries (#1171).
+    assert_eq!(row(&found, "CE2").cites[0].name_language, None);
     let sn6 = row(&found, "Sn6");
     assert_eq!(sn6.cites.len(), 2);
     assert_eq!(sn6.hrefs, ["standards.sacm.xmi#iso26262"]);

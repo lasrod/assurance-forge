@@ -3,6 +3,7 @@
 
 import { createElement, type ReactNode } from 'react';
 
+import { langOf } from './caseText';
 import type { OutlineRow, Package } from './core/Core';
 import { X, type TreeNode } from './design';
 
@@ -48,9 +49,11 @@ const trailing = (text: string): ReactNode => createElement('span', { className:
 
 /**
  * A row's name, which the tree keeps on one line: the whole of it is its
- * tooltip, for when the dock cuts it short.
+ * tooltip, for when the dock cuts it short. A case's text has its `lang`
+ * on this span, its own (#1171): the row's other words keep the
+ * interface's. The interface's own words, and an identifier, take none.
  */
-const named = (text: string): ReactNode => createElement('span', { title: text }, text);
+const named = (text: string, language?: string | null): ReactNode => createElement('span', { title: text, lang: langOf(language) }, text);
 
 /** What a node says in a list: its name, else its statement, else nothing. */
 export function outlineLabel(row: Pick<OutlineRow, 'name' | 'statement'>): string {
@@ -64,11 +67,26 @@ export function outlineLabel(row: Pick<OutlineRow, 'name' | 'statement'>): strin
  * shows it (T2, T3).
  */
 export function saidBeside(identifier: string, name: string | null, statement: string | null): string {
+  return outlineLabel({ name: nameBeside(identifier, name), statement });
+}
+
+/** The name `saidBeside` says, or null when it says the statement, or nothing. */
+function nameBeside(identifier: string, name: string | null): string | null {
   // Shown as `[Module]G1` where two modules' nodes share it (MX22): a name
   // that is the identifier itself is the identifier again too.
   const bare = identifier.trim().replace(/^\[[^\]]*\]/, '');
-  const named = name && name.trim() !== '' && name.trim() !== identifier.trim() && name.trim() !== bare ? name : null;
-  return outlineLabel({ name: named, statement });
+  return name && name.trim() !== '' && name.trim() !== identifier.trim() && name.trim() !== bare ? name : null;
+}
+
+/**
+ * The language of what `saidBeside` says of a row (#1171): its name's, or
+ * its statement's; undefined when the core has not said.
+ */
+export function saidBesideLanguage(
+  identifier: string,
+  row: Pick<OutlineRow, 'name' | 'nameLanguage' | 'statementLanguage'>,
+): string | null | undefined {
+  return nameBeside(identifier, row.name) !== null ? row.nameLanguage : row.statementLanguage;
 }
 
 /**
@@ -125,20 +143,21 @@ function ownRow(row: OutlineRow, referenceWords: string): Omit<TreeNode<string>,
   // A choice has no identifier (R37): its label, as the diagram draws it,
   // else its diamond.
   if (row.kind === 'choice') {
-    const said = row.statement?.trim() || '◆';
-    return { label: named(said), textValue: said, meta: '' };
+    const label = row.statement?.trim();
+    return { label: label ? named(label, row.statementLanguage) : named('◆'), textValue: label || '◆', meta: '' };
   }
   const bare = bareIdentifier(row);
   const text = saidBeside(bare, row.name, row.statement);
   const label = text.trim() === bare.trim() ? '' : text;
+  const language = label ? saidBesideLanguage(bare, row) : undefined;
   const textValue = label ? `${row.identifier} ${label}` : row.identifier;
-  if (!row.reference) return { label: named(label), textValue, meta: trailing(row.identifier) };
+  if (!row.reference) return { label: named(label, language), textValue, meta: trailing(row.identifier) };
   return {
     label: createElement(
       'span',
       { className: 'af-tree-reference', title: label ? `${label} (${referenceWords})` : referenceWords },
       createElement('span', { 'aria-hidden': true }, '↪ '),
-      label,
+      label ? createElement('span', { lang: langOf(language) }, label) : label,
       createElement('span', { className: 'af-visually-hidden' }, ` (${referenceWords})`),
     ),
     textValue,
@@ -164,7 +183,7 @@ export function nodeOf(value: string): string {
 export function packageTree(packages: readonly Package[], kind: (item: Package) => string): Built {
   return nest(packages, (item) => {
     const label = item.name || item.id;
-    return { label: named(label), textValue: label, meta: trailing(kind(item)) };
+    return { label: named(label, item.name ? item.nameLanguage : undefined), textValue: label, meta: trailing(kind(item)) };
   });
 }
 
@@ -184,7 +203,7 @@ export function explorerTree(packages: readonly Package[], kind: (item: Package)
   const held = nest(copies, (item) => {
     const label = item.name || item.id;
     return {
-      label: named(label),
+      label: named(label, item.name ? item.nameLanguage : undefined),
       textValue: label,
       meta: trailing(item.patternVersion !== null ? words.version(item.patternVersion) : kind(item)),
     };

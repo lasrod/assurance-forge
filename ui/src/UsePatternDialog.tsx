@@ -29,6 +29,7 @@ import { PreviewPicture } from './canvas/PreviewPicture';
 import type { FormBall, FormChoice, PatternForm, PatternFormResult, PatternPreview, PatternUseAsk } from './core/Core';
 import { Button, Checkbox, Dialog, Field, FieldLabel, HelpTip, ListBox, PropertyGrid, PropertyRow, SegmentedControl, Status } from './design';
 import type { MessageKey } from './i18n/messages';
+import { caseText } from './caseText';
 import {
   allMissing,
   answerKey,
@@ -92,7 +93,8 @@ export interface UsePatternAsk {
   /** The revision of the case the dialog opened on: a use asked of another is refused (AF-EDIT-009). */
   revision: number;
   /** The Goal the use is made on, or null for a new top-level Goal. */
-  goal: { id: string; identifier: string; statement: string | null } | null;
+  /** Its statement with the statement's `lang` (#1171): null for none, undefined when not known. */
+  goal: { id: string; identifier: string; statement: string | null; statementLanguage?: string | null } | null;
   /**
    * Instantiate… (T10; TP17): the pattern is the branch drawn under the Goal,
    * which the use moves into a pattern package of the case; `text` is empty
@@ -377,7 +379,7 @@ function Answering({
             <legend className="datum-field-label">{t('usePatternOn')}</legend>
             {goal ? (
               <p className="af-use-pattern-node">
-                <span className="datum-mono">{goal.identifier}</span> {goal.statement}
+                <span className="datum-mono">{goal.identifier}</span> {goal.statement !== null && caseText(goal.statement, goal.statementLanguage)}
               </p>
             ) : (
               <p className="af-use-pattern-node">{t('usePatternNewGoal')}</p>

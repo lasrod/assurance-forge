@@ -1835,6 +1835,7 @@ export function App({
     guidelineTitle: (id: string) => (guidelines && guidelines !== 'unavailable' ? (guidelines.guidelines.find((each) => each.id === id)?.title ?? null) : null),
     guidelineRule: (id: string) => (guidelines && guidelines !== 'unavailable' ? guidelines.guidelines.find((each) => each.id === id)?.shortRule || null : null),
     statement: (id: string) => outline?.find((row) => row.id === id && !row.reference)?.statement ?? null,
+    statementLanguage: (id: string) => outline?.find((row) => row.id === id && !row.reference)?.statementLanguage,
     termName,
     nodeName: (id: string) => (outline?.some((row) => row.id === id && !row.reference) ? nodeName(id) : null),
     identifiers: reviewIdentifiers,
@@ -2761,7 +2762,7 @@ export function App({
   const patternGoalAsked = (): UsePatternAsk['goal'] => {
     const goal = patternGoal.current;
     const row = goal ? outline.find((each) => each.id === goal && !each.reference) : undefined;
-    return goal ? { id: goal, identifier: row?.identifier ?? goal, statement: row?.statement ?? null } : null;
+    return goal ? { id: goal, identifier: row?.identifier ?? goal, statement: row?.statement ?? null, statementLanguage: row?.statementLanguage } : null;
   };
   const readPattern = async (file: string, text: string) => {
     if (!core || !diagram) return;
@@ -2819,7 +2820,7 @@ export function App({
       text: '',
       result: read.kind === 'form' ? { kind: 'form', form: read.form } : { kind: 'refused', code: read.code },
       revision,
-      goal: { id: goal, identifier: row?.identifier ?? goal, statement: row?.statement ?? null },
+      goal: { id: goal, identifier: row?.identifier ?? goal, statement: row?.statement ?? null, statementLanguage: row?.statementLanguage },
       instantiate: true,
     });
   };

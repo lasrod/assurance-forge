@@ -19,8 +19,8 @@ const glossary: Glossary = {
   revision: 1,
   language: 'en',
   packages: [
-    { id: 'p1', name: 'Core', addable: true, terms: [term('odd', 'ODD'), term('hazard', 'Hazard')], categories: [] },
-    { id: 'p2', name: 'Standards', addable: true, terms: [term('iso', 'ISO 26262')], categories: [] },
+    { id: 'p1', name: 'Core', nameLanguage: null, addable: true, terms: [term('odd', 'ODD'), term('hazard', 'Hazard')], categories: [] },
+    { id: 'p2', name: 'Standards', nameLanguage: null, addable: true, terms: [term('iso', 'ISO 26262')], categories: [] },
   ],
 };
 

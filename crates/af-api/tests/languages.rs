@@ -196,6 +196,82 @@ fn lg5_a_text_falls_back_to_english_then_the_first() {
     assert_eq!(kiken.definition_texts.shown, Some(0));
 }
 
+/// #1171 (WCAG 3.1.2): each list's text carries its own language, so the
+/// page sets `lang` on it: the Argument Navigator's name and statement (the
+/// value shown, LG5), the Case Explorer's package name, the Evidence tab's
+/// name and statement and the name of what a piece of evidence cites. A
+/// text with no `lang` has none (LG8); a term's value is in no language.
+#[test]
+fn issue_1171_the_lists_give_the_language_of_each_text_they_show() {
+    let mut core = sample("languages.sacm.xmi", "en");
+    let row = |core: &Core, id: &str| {
+        let outline = core.outline().expect("outline");
+        let row = outline
+            .rows
+            .into_iter()
+            .find(|row| row.id == id && !row.reference)
+            .expect("row");
+        (row.name_language, row.statement_language)
+    };
+    let some = |tag: &str| Some(tag.to_owned());
+    assert_eq!(row(&core, "G2"), (some("de"), some("en")));
+    // Held in German alone: German is shown, in either interface (LG5).
+    assert_eq!(row(&core, "G3"), (some("en"), some("de")));
+    assert_eq!(row(&core, "Sn1"), (some("de"), some("de")));
+    let package = core
+        .packages()
+        .into_iter()
+        .find(|package| package.id == "pkg_languages")
+        .expect("package");
+    assert_eq!(package.name_language, some("en"));
+    let evidence = core.evidence().expect("evidence");
+    let sn1 = evidence
+        .rows
+        .iter()
+        .find(|row| row.id == "Sn1")
+        .expect("Sn1");
+    assert_eq!(
+        (sn1.name_language.clone(), sn1.statement_language.clone()),
+        (some("de"), some("de"))
+    );
+    assert_eq!(sn1.cites[0].name_language, some("fr"));
+    // In the Japanese interface, G2's statement falls back to English.
+    core.set_language(JA);
+    assert_eq!(row(&core, "G2"), (some("de"), some("en")));
+    // A name and a statement with no `lang` have none.
+    let untagged = opened(
+        ENGLISH_CASE
+            .replace(
+                r#"<name lang="en" content="Safe"/>"#,
+                r#"<name content="Safe"/>"#,
+            )
+            .replace(r#"<value lang="en" "#, "<value ")
+            .as_bytes(),
+        "en",
+    );
+    assert_eq!(row(&untagged, "G1"), (None, None));
+    // An empty name has no language, whatever its `lang`.
+    let unnamed = opened(
+        ENGLISH_CASE
+            .replace(
+                r#"<name lang="en" content="P"/>"#,
+                r#"<name lang="en" content=""/>"#,
+            )
+            .as_bytes(),
+        "en",
+    );
+    let package = unnamed
+        .packages()
+        .into_iter()
+        .find(|package| package.id == "p")
+        .expect("p");
+    assert_eq!(package.name_language, None);
+    // A statement read as a term's value (an `ExpressionLangString`, L8)
+    // is in no language: a term's value is a `String` (SACM 2.3 §10.9).
+    let terms = sample("terms.sacm.xmi", "en");
+    assert_eq!(row(&terms, "G3"), (None, None));
+}
+
 /// The page's write without a language keeps a name's language: a typo
 /// fixed in an English name in the Japanese interface leaves it English
 /// (LG1), and a name with none keeps none: a node's name and a term's

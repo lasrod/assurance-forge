@@ -319,6 +319,13 @@ pub struct Node {
     /// The statement drawn (T3): a term context's term's definition while
     /// it has none of its own (T4).
     pub statement: Option<String>,
+    /// The `lang` of the name drawn, which what shows it as text gives it
+    /// (WCAG 3.1.2); `None` when it has none (LG8), or there is no name.
+    pub name_language: Option<String>,
+    /// The `lang` of the statement drawn: of the value read in the
+    /// interface language (T3, LG5); `None` when it has none, or there is
+    /// no statement.
+    pub statement_language: Option<String>,
     /// A term context (T4): the term it names, and which of the texts drawn
     /// are the term's; `None` for any other node.
     pub term: Option<TermContext>,
@@ -1770,6 +1777,8 @@ fn kept_node(kept: &crate::metamodel::Kept<'_>, builder: &mut Builder) {
         identifier: kept.id.to_owned(),
         name: kept.name.clone(),
         statement: kept.statement.clone(),
+        name_language: kept.name_language.clone(),
+        statement_language: kept.statement_language.clone(),
         term: None,
         elsewhere: None,
         away: None,
@@ -2197,6 +2206,8 @@ fn away(
     node.identifier = repeated.identifier;
     node.name = repeated.name;
     node.statement = repeated.statement;
+    node.name_language = repeated.name_language;
+    node.statement_language = repeated.statement_language;
     node.term = None;
     node.away = Some(Away {
         cites: qualify(cited_id),
@@ -2457,6 +2468,8 @@ fn node(
     }
 
     let (name, statement, term) = drawn_texts(document, element, kind, language);
+    let (name_language, statement_language) =
+        drawn_languages(document, element, term.as_ref(), language);
     // T1, and for a module or contract reference the identifier of what it
     // names (Table 1:4-1: "{module Identifier}"); its own is kept, not
     // drawn.
@@ -2479,6 +2492,8 @@ fn node(
         identifier,
         name,
         statement,
+        name_language,
+        statement_language,
         term,
         away: None,
         public: false,
@@ -2524,6 +2539,47 @@ fn referenced_module<'d>(
         SacmKind::ArgumentPackageBinding => Some((NodeKind::ContractReference, named)),
         _ => None,
     }
+}
+
+/// The `lang` of the name and of the statement [`drawn_texts`] gives
+/// `element`, whose term context is `term`: what shows the text gives it
+/// (WCAG 3.1.2). `None` for a text with none (LG8) or no text; a term's
+/// text (its `value`, drawn where it has no name) is in no language.
+fn drawn_languages(
+    document: &Document,
+    element: SacmElement<'_>,
+    term: Option<&TermContext>,
+    language: &str,
+) -> (Option<String>, Option<String>) {
+    let of = |element: SacmElement<'_>| {
+        let name = element
+            .name()
+            .filter(|name| name.content().is_some_and(|text| !text.trim().is_empty()))
+            .and_then(|name| name.lang())
+            .map(str::to_owned);
+        let statement = element
+            .descriptions()
+            .next()
+            .and_then(|description| description.content())
+            .and_then(|content| {
+                af_terms::text::in_language_tag(document, content.values(), language)
+            })
+            .map(str::to_owned);
+        (name, statement)
+    };
+    let (name, statement) = of(element);
+    let Some(term) = term else {
+        return (name, statement);
+    };
+    let (term_name, term_statement) = document.get(term.term.as_str()).map(of).unwrap_or_default();
+    (
+        if term.name { term_name } else { name },
+        if term.statement {
+            term_statement
+        } else {
+            statement
+        },
+    )
 }
 
 /// The name (T2) and statement (T3, in `language`) the view draws for

@@ -23,6 +23,9 @@ pub struct Evidence {
     /// Its name and statement as the view draws them (T2, T3).
     pub name: Option<String>,
     pub statement: Option<String>,
+    /// The `lang` of each, as the view gives it; `None` for none (LG8).
+    pub name_language: Option<String>,
+    pub statement_language: Option<String>,
     /// It is counter evidence (EV2): it challenges something, or is the
     /// source of a relationship with `isCounter` set, drawn or not.
     pub counter: bool,
@@ -108,6 +111,9 @@ pub struct Cited {
     /// `ExpressionLangString`, L8), or a term's value when it has none;
     /// `None` when it has neither.
     pub name: Option<String>,
+    /// The `lang` of its name; `None` when it has none (LG8), or its name
+    /// is a term's value, which is in no language.
+    pub name_language: Option<String>,
 }
 
 /// The location of a `Resource` a piece of evidence cites (V4, EV6).
@@ -261,6 +267,8 @@ pub fn evidence(document: &Document, view: &View, language: &str) -> Vec<Evidenc
                 identifier: node.shown_identifier(),
                 name: node.name.clone(),
                 statement: node.statement.clone(),
+                name_language: node.name_language.clone(),
+                statement_language: node.statement_language.clone(),
                 counter: !challenges.is_empty() || !away_challenges.is_empty() || counter_in_file,
                 package: argument_package_of(document, &node.id),
                 supports: supporting
@@ -367,7 +375,20 @@ fn cited(document: &Document, id: &str) -> Cited {
         id: id.to_owned(),
         class: element.map(|element| element.kind().name()),
         name: element.and_then(|element| name(document, element)),
+        name_language: element.and_then(name_language),
     }
+}
+
+/// The `lang` of the name [`name`] reads: the name's own when it has
+/// content; `None` for a term's value, read through an
+/// `ExpressionLangString` (L8) or where the element has no name, which is
+/// in no language (SACM 2.3 §10.9: a `String`).
+fn name_language(element: SacmElement<'_>) -> Option<String> {
+    let name = element.name()?;
+    name.content()
+        .filter(|text| !text.trim().is_empty())
+        .and(name.lang())
+        .map(str::to_owned)
 }
 
 /// An element's name as T2 reads it, a term's for an `ExpressionLangString`

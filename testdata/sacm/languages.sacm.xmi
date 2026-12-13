@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- A case in English, German and French, with a value in no language, for the languages plan's interface (LG1 to LG8, #837): its second language is German in either interface (most texts), French is kept and shown read only, and the untagged value is never taken over. Written by hand on 13 December 2026. -->
+<!-- A case in English, German and French, with a value in no language, for the languages plan's interface (LG1 to LG8, #837): its second language is German in either interface (most texts), French is kept and shown read only, and the untagged value is never taken over. Written by hand on 13 December 2026; the evidence, its German name and the French name of what it cites added on 13 December 2026 for #1171, each list's text in its own language. -->
 <sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case_languages">
   <name content="Languages" lang="en" />
   <argumentPackage xmi:id="pkg_languages">
@@ -21,5 +21,14 @@
       <description xmi:id="d_G3"><content><value lang="de" content="Auf nasser Straße wird der Anhalteweg eingehalten." /></content></description>
     </argumentElement>
     <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I1" source="G2 G3" target="G1" reasoning="S1" />
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn1" referencedArtifactElement="ART_wet">
+      <name content="Bremsprüfung auf nasser Straße" lang="de" />
+      <description xmi:id="d_Sn1"><content><value lang="de" content="Prüfbericht der Bremsanlage auf nasser Fahrbahn." /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="AE1" source="Sn1" target="G3"><name content="AE1" /></argumentElement>
   </argumentPackage>
+  <artifactPackage xmi:id="arp_languages">
+    <name content="Artifacts" lang="en" />
+    <artifactElement xmi:type="sacm:Artifact" xmi:id="ART_wet"><name content="Rapport d'essai de freinage sur route mouillée" lang="fr" /></artifactElement>
+  </artifactPackage>
 </sacm:AssuranceCasePackage>

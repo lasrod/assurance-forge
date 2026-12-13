@@ -9,8 +9,9 @@
 // link out (#1038, CS8): a click opens it and chooses its row, and F2 on a
 // row reaches its links.
 
-import { Fragment, useMemo } from 'react';
+import { Fragment, useMemo, type ReactNode } from 'react';
 import { AddressText } from './AddressText';
+import { caseText, langOf, quoting, shownLanguage, slot } from './caseText';
 import type { AddressOpener } from './openAddress';
 import type { EvidenceAway, EvidenceCited, EvidenceRegister, EvidenceRow, EvidenceTarget } from './core/Core';
 import { CircleMinus, Table, type TableColumn, type TableSort } from './design';
@@ -35,6 +36,12 @@ const CLASSES: Record<string, MessageKey> = {
 /** What a row says: its name, else its statement (EV4). */
 export function evidenceText(row: EvidenceRow): string {
   return row.name ?? row.statement ?? '';
+}
+
+/** The cell: what the row says, in its own language (#1171). */
+export function evidenceCell(row: EvidenceRow): ReactNode {
+  if (row.name !== null) return caseText(row.name, row.nameLanguage);
+  return row.statement === null ? '' : caseText(row.statement, row.statementLanguage);
 }
 
 /** What a piece of evidence supports or challenges: a node by its identifier, a line by its ends. */
@@ -77,8 +84,7 @@ export function arguesText(row: EvidenceRow, t: T): string {
 /** One element a reference cites: its class and name, or its id when the file has no such element (V3). */
 export function citedText(cited: EvidenceCited, t: T): string {
   if (cited.class === null) return t('evidenceCitedMissing', { id: cited.id });
-  const key = CLASSES[cited.class];
-  const name = key ? t(key) : cited.class;
+  const name = classWords(cited.class, t);
   return cited.name ? t('evidenceCitedNamed', { class: name, name: cited.name }) : name;
 }
 
@@ -90,6 +96,31 @@ export function cites(row: EvidenceRow, t: T): string {
 /** The cell: what it cites, or that it cites nothing. */
 export function citesText(row: EvidenceRow, t: T): string {
   return cites(row, t) || t('evidenceCitesNothing');
+}
+
+/** The cell as shown: as `citesText` says it, each name in its own language (#1171). */
+export function citesCell(row: EvidenceRow, t: T): ReactNode {
+  if (row.cites.length + row.hrefs.length === 0) return t('evidenceCitesNothing');
+  const parts: ReactNode[] = [
+    ...row.cites.map((cited) =>
+      cited.class !== null && cited.name
+        ? quoting(t('evidenceCitedNamed', { class: classWords(cited.class, t), name: slot(0) }), [{ text: cited.name, language: cited.nameLanguage }])
+        : citedText(cited, t),
+    ),
+    ...row.hrefs,
+  ];
+  return parts.map((part, index) => (
+    <Fragment key={index}>
+      {index > 0 && '; '}
+      {part}
+    </Fragment>
+  ));
+}
+
+/** A cited element's class in words: its own, or its class as SACM spells it. */
+function classWords(sacmClass: string, t: T): string {
+  const key = CLASSES[sacmClass];
+  return key ? t(key) : sacmClass;
 }
 
 /** Each location the row has, in full (EV6, EV12); empty when it has none. */
@@ -182,8 +213,8 @@ export function EvidencePanel({
         rowHeader: true,
         className: 'datum-mono',
       },
-      { id: 'evidence', header: t('evidenceWhat'), cell: evidenceText, share: 2, minWidth: '10rem', sortable: true },
-      { id: 'cites', header: t('evidenceCites'), cell: (row) => citesText(row, t), share: 2, minWidth: '9rem', sortable: true },
+      { id: 'evidence', header: t('evidenceWhat'), cell: evidenceCell, share: 2, minWidth: '10rem', sortable: true },
+      { id: 'cites', header: t('evidenceCites'), cell: (row) => citesCell(row, t), share: 2, minWidth: '9rem', sortable: true },
       {
         id: 'location',
         header: t('evidenceLocation'),
@@ -195,7 +226,7 @@ export function EvidencePanel({
             row.locations.map((location, index) => (
               <Fragment key={location.resource}>
                 {index > 0 && '; '}
-                <AddressText text={location.text} opener={opener} />
+                <AddressText text={location.text} opener={opener} lang={langOf(shownLanguage(location.texts))} />
               </Fragment>
             ))
           ),

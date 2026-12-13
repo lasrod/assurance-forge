@@ -8,6 +8,7 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { FieldLabel } from './design';
 import { afterAnswer, followAnswer, followValue, standing, toSend, type TextOutcome } from './textDraft';
+import { langOf } from './caseText';
 
 export interface TextPropertyProps {
   label: string;
@@ -183,7 +184,7 @@ export function TextProperty({
   const described = [`${id}-hint`, status ? statusId : null, describedBy].filter(Boolean).join(' ');
   const shared = {
     id,
-    lang: language === undefined ? undefined : (language ?? ''),
+    lang: langOf(language),
     className: 'datum-input af-text-input',
     value: draft,
     spellCheck: multiline,

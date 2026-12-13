@@ -854,9 +854,15 @@ pub(crate) fn description_values(
         .unwrap_or_default()
 }
 
-/// The `lang` of the name of `element`, if it has one (LG6).
+/// The `lang` of the name of `element`, if it has one (LG6) and the name
+/// reads as something: `None` for an empty or absent name, as the view's
+/// `name_language` (#1171).
 pub(crate) fn name_language(element: Option<sacm::model::SacmElement<'_>>) -> Option<String> {
-    element?.name()?.lang().map(str::to_owned)
+    let name = element?.name()?;
+    name.content()
+        .filter(|text| !text.trim().is_empty())
+        .and(name.lang())
+        .map(str::to_owned)
 }
 
 /// A pattern file's summary (TP2 to TP5) in the contract's form: `file`,
