@@ -303,7 +303,8 @@ jobs:
   # Goal G9's check: the desktop application builds on Windows, and starts
   # with the sample. The release build embeds a placeholder page, as the
   # Interface job checks the interface: what is checked here is the shell and
-  # the core, which open the file and log what was read before any page loads.
+  # the core, which open the file and log what was read before any page loads,
+  # and the CSP the release build serves its page with (SD15, #1167).
   desktop:
     name: Desktop (Windows build and smoke test)
     needs: changes
@@ -343,6 +344,17 @@ jobs:
           test "$code" -eq 0
           grep -E '^af-desktop opened .* revision=1 nodes=8 edges=7 ' smoke.log
           grep -F 'af-desktop smoke window=true' smoke.log
+      # SD15 (#1167): the CSP holds in the running release build. A debug
+      # build enforces none, so only a custom-protocol build shows it; the
+      # placeholder page carries the policy as the interface does. A <base>
+      # and an <object> on the page's own origin are added over WebView2's
+      # debugging port, and base-uri 'none' and object-src 'none' must block
+      # them.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: CSP of the release build
+        run: node crates/af-desktop/packaging/csp-check.mjs target/release/af-desktop.exe
 
   # The Windows package (#793, DI11), on a pull request that touches what is
   # in it or makes it: the Tauri bundler over a placeholder page, then
