@@ -329,11 +329,18 @@ jobs:
       # tests/distribution.rs launches af-mcp as the bundle and the plugin do.
       - run: cargo test -p af-mcp -p af-files -p af-link
       - run: cargo xtask distribution target/debug/af-mcp target/distribution
+      # The placeholder page is the CSP probe (SD15, #1167): a debug build
+      # enforces no CSP, so the policy is checked in this release build. The
+      # page adds a <base> and an <object> on its own origin, which base-uri
+      # 'none' and object-src 'none' must block, and reports through the
+      # application's navigation guard.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
       - name: Release build over a placeholder page
         shell: bash
         run: |
-          mkdir -p ui/dist
-          printf '<!doctype html><meta charset="utf-8"><title>Assurance Forge</title>' > ui/dist/index.html
+          node crates/af-desktop/packaging/csp-check.mjs page ui/dist
           cargo build -p af-desktop --release --features custom-protocol
       - name: Smoke test of the release build
         shell: bash
@@ -344,23 +351,8 @@ jobs:
           test "$code" -eq 0
           grep -E '^af-desktop opened .* revision=1 nodes=8 edges=7 ' smoke.log
           grep -F 'af-desktop smoke window=true' smoke.log
-      # SD15 (#1167): the CSP holds in the running release build. A debug
-      # build enforces none, so only a custom-protocol build shows it; the
-      # placeholder page carries the policy as the interface does. A <base>
-      # and an <object> on the page's own origin are added over WebView2's
-      # debugging port, and base-uri 'none' and object-src 'none' must block
-      # them.
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
-      # On the runner WebView2 leaves out the port given in
-      # WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS (its browser's command line had
-      # none), so it is given by WebView2's policy for af-desktop.exe too.
       - name: CSP of the release build
-        shell: pwsh
-        run: |
-          reg add 'HKLM\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments' /v af-desktop.exe /t REG_SZ /d '--remote-debugging-port=9335' /f
-          node crates/af-desktop/packaging/csp-check.mjs target/release/af-desktop.exe 9335
+        run: node crates/af-desktop/packaging/csp-check.mjs target/release/af-desktop.exe
 
   # The Windows package (#793, DI11), on a pull request that touches what is
   # in it or makes it: the Tauri bundler over a placeholder page, then
