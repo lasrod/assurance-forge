@@ -2983,7 +2983,13 @@ need: AgentNeed,
  * For `moreFindings`, how many findings the session had filed when it
  * was asked (#1151); null for every other question.
  */
-filed: number | null, };
+filed: number | null, 
+/**
+ * For `moreFindings`, the batch the user is asked to allow (#1151):
+ * the cap when it was asked, what Allow grants; null for every other
+ * question.
+ */
+batch: number | null, };
 
 export type AgentNeed = "read" | "file" | "save" | "citedFiles" | "moreFindings";
 

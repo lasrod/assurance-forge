@@ -179,6 +179,12 @@ test('after a batch of findings the user is asked whether the agent may file mor
     'After this many findings in one session, an agent is stopped until you let it file as many more.',
   );
   await page.keyboard.press('Escape');
+  // Escape in the field puts the text back, and leaves the dialog open; a
+  // second closes it (DATUM's quantity field).
+  await field.fill('77');
+  await field.press('Escape');
+  await expect(dialog).toBeVisible();
+  await expect(field).toHaveValue('50');
   await field.fill('20');
   await field.press('Enter');
   await expect.poll(() => page.evaluate(() => window.__assuranceForgeAgents!.findingsCap())).toBe(20);
@@ -188,7 +194,7 @@ test('after a batch of findings the user is asked whether the agent may file mor
   await page.reload();
   await expect.poll(async () => (await hook(page))?.revision).toBe(1);
   await expect.poll(() => page.evaluate(() => window.__assuranceForgeAgents!.findingsCap())).toBe(20);
-  const id = await page.evaluate(() => window.__assuranceForgeAgents!.ask('claude-code', 'moreFindings', 'Claude Code', 20));
+  const id = await page.evaluate(() => window.__assuranceForgeAgents!.ask('claude-code', 'moreFindings', 'Claude Code', 20, 20));
   const question = page.getByRole('alertdialog');
   await expect(question).toHaveAccessibleName('Allow Claude Code to file 20 more findings?');
   await expect(question.getByTestId('agent-ask-text')).toHaveText(
@@ -199,7 +205,7 @@ test('after a batch of findings the user is asked whether the agent may file mor
   await question.getByRole('button', { name: 'Allow 20 more' }).click();
   await expect(question).toHaveCount(0);
   expect(await answered(page, id)).toBe('once');
-  const again = await page.evaluate(() => window.__assuranceForgeAgents!.ask('claude-code', 'moreFindings', 'Claude Code', 40));
+  const again = await page.evaluate(() => window.__assuranceForgeAgents!.ask('claude-code', 'moreFindings', 'Claude Code', 40, 20));
   await expect(page.getByRole('alertdialog').getByTestId('agent-ask-text')).toContainText('It has filed 40 findings');
   await page.keyboard.press('Escape');
   await expect(page.getByRole('alertdialog')).toHaveCount(0);

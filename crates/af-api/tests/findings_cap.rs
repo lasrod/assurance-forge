@@ -146,6 +146,7 @@ fn after_a_batch_the_next_finding_is_refused_and_the_user_asked() {
     assert_eq!(agents.asks[0].id, arguments[0]);
     assert_eq!(agents.asks[0].need, AgentNeed::MoreFindings);
     assert_eq!(agents.asks[0].filed, Some(3));
+    assert_eq!(agents.asks[0].batch, Some(3));
     // Marks are not counted: still taken while the user is asked.
     let (packet, passes) = side.packet("s1");
     side.answered(

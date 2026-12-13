@@ -252,6 +252,8 @@ describe('how many findings an agent files before you are asked (#1151)', () => 
     );
   }
   const input = () => document.querySelector<HTMLInputElement>('input[data-testid="agents-findings-cap-input"]')!;
+  /** The field's name, as aria-labelledby gives it. */
+  const name = () => document.getElementById(input().getAttribute('aria-labelledby') ?? '')?.textContent;
   /** Types `text` into the field and presses Enter. */
   const enter = (text: string) =>
     act(() => {
@@ -264,6 +266,8 @@ describe('how many findings an agent files before you are asked (#1151)', () => 
   it('shows the number kept, after the challenge setting, named by its label, with its (?), even with Agents (MCP) off', () => {
     offered(50);
     expect(input().value).toBe('50');
+    // Named once, by DATUM's FieldLabel above it, which a click on focuses it by.
+    expect(name()).toBe('Findings before I am asked');
     expect(document.querySelector(`label[for="${input().id}"]`)?.textContent).toBe('Findings before I am asked');
     expect(document.querySelector('[data-testid="agents-findings-cap-tip"]')).not.toBeNull();
     const challenges = document.querySelector('[data-testid="agents-challenges"]')!;
@@ -285,7 +289,7 @@ describe('how many findings an agent files before you are asked (#1151)', () => 
 
   it('is named in Japanese', () => {
     offered(50, 'ja');
-    expect(document.querySelector(`label[for="${input().id}"]`)?.textContent).toBe('確認までの指摘数');
+    expect(name()).toBe('確認までの指摘数');
   });
 });
 

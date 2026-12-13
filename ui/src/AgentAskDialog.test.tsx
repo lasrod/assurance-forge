@@ -31,12 +31,12 @@ afterEach(() => {
   host.remove();
 });
 
-const asked = (id: string, need: AgentAsk['need'], filed: number | null = null): AgentAsk => ({ id, client: 'claude-code', title: 'Claude Code', need, filed });
+const asked = (id: string, need: AgentAsk['need'], filed: number | null = null, batch: number | null = null): AgentAsk => ({ id, client: 'claude-code', title: 'Claude Code', need, filed, batch });
 
-function shown(ask: AgentAsk, language: Language = 'en', cap = 50) {
+function shown(ask: AgentAsk, language: Language = 'en') {
   const t = (key: MessageKey, values?: Record<string, string | number>) => translate(language, key, values);
   act(() =>
-    root.render(<AgentAskDialog ask={ask} caseName="brakes.sacm" findingsCap={cap} t={t} onAnswer={(id, answer, library) => answers.push([id, answer, library])} />),
+    root.render(<AgentAskDialog ask={ask} caseName="brakes.sacm" t={t} onAnswer={(id, answer, library) => answers.push([id, answer, library])} />),
   );
 }
 
@@ -138,7 +138,7 @@ describe('the question to read the files a case cites (#1025)', () => {
 
 describe('the question whether an agent may file another batch of findings (#1151)', () => {
   it('names the client, the batch and what it filed, with Not now and Allow alone', () => {
-    shown(asked('A3', 'moreFindings', 100), 'en', 50);
+    shown(asked('A3', 'moreFindings', 100, 50));
     expect(document.querySelector('[role="alertdialog"]')?.textContent).toContain('Allow Claude Code to file 50 more findings?');
     expect(document.querySelector('[data-testid="agent-ask-text"]')?.textContent).toBe(
       'It has filed 100 findings in this session. They stay in the review; with Not now, it files no more in this session.',
@@ -151,7 +151,7 @@ describe('the question whether an agent may file another batch of findings (#115
   });
 
   it('says one finding in the singular, and Not now refuses', () => {
-    shown(asked('A4', 'moreFindings', 1), 'en', 1);
+    shown(asked('A4', 'moreFindings', 1, 1));
     expect(document.querySelector('[role="alertdialog"]')?.textContent).toContain('Allow Claude Code to file 1 more finding?');
     expect(document.querySelector('[data-testid="agent-ask-text"]')?.textContent).toContain('It has filed 1 finding in this session.');
     click('agent-ask-not-now');
@@ -159,7 +159,7 @@ describe('the question whether an agent may file another batch of findings (#115
   });
 
   it('is asked in Japanese', () => {
-    shown(asked('A5', 'moreFindings', 50), 'ja', 50);
+    shown(asked('A5', 'moreFindings', 50, 50), 'ja');
     expect(document.querySelector('[role="alertdialog"]')?.textContent).toContain('Claude Code にさらに 50 件の指摘の記録を許可しますか？');
     expect(document.querySelector('[data-testid="agent-ask-once"]')?.textContent).toBe('さらに 50 件を許可');
   });

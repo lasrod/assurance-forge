@@ -698,6 +698,7 @@ impl AgentSide {
                         Need::MoreFindings => AgentNeed::MoreFindings,
                     },
                     filed: ask.filed,
+                    batch: ask.batch,
                 })
                 .collect(),
             clients: grants

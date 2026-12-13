@@ -12,8 +12,8 @@
 // desktop, Save when I accept a proposal (SG9 of the agent save plan),
 // beside it, with its (?).
 
-import { Fragment, useRef, useState, type MouseEvent } from 'react';
-import { Button, Checkbox, ChoiceGroup, Dialog, FieldLabelRow, HelpTip, QuantityField, SegmentedControl, Status, type QuantityDef } from './design';
+import { Fragment, useId, useRef, useState, type MouseEvent } from 'react';
+import { Button, Checkbox, ChoiceGroup, Dialog, FieldLabel, HelpTip, QuantityField, SegmentedControl, Status, type QuantityDef } from './design';
 import { FINDINGS_CAP_MAX, FINDINGS_CAP_MIN } from './agents';
 import { SETUP_CLIENTS, setupForms, type SetupClient, type WindowsShell } from './agentSetup';
 import type { AgentChallenges, AgentClient, AgentFile, AgentServer, Agents, AgentsPairing } from './core/Core';
@@ -139,6 +139,8 @@ export function AgentsDialog({
   onClose: () => void;
 }) {
   const [client, setClient] = useState<SetupClient>('claudeCode');
+  const capId = useId();
+  const capLabelId = useId();
   // The last Copy's result, said beside its button as well as in the status
   // line behind the scrim (#1133): of the text it copied, so it goes when
   // that text does (a new code), cleared when another client is chosen, so
@@ -267,21 +269,33 @@ export function AgentsDialog({
         />
       )}
       {/* How many findings before you are asked (#1151): a number, what it does behind its (?). DATUM's QuantityField has
-          no toggletip yet, so the visible label row is a stand-in beside the field's own hidden label, which stays its
-          one accessible name; a decimal is refused here until DATUM refuses one itself. */}
+          no toggletip, so DATUM's FieldLabel above it carries the (?) and names the field by aria-labelledby, which wins
+          over the field's own hidden label: one name. Until DATUM has whole-number quantities, a decimal is refused here,
+          and until its QuantityField keeps an Escape it consumed from the dialog, the wrapper stops that Escape, so it
+          puts the text back rather than closing the dialog (lasrod/datum-ui#171, #172). */}
       {onFindingsCap && findingsCap !== undefined && (
-        <div className="af-agents-findings-cap" data-testid="agents-findings-cap">
-          <FieldLabelRow>
-            <span className="datum-field-label" aria-hidden>
-              {t('agentsFindingsCap')}
-            </span>
-            <HelpTip label={t('agentsFindingsCapAbout')} text={t('agentsFindingsCapTip')} data-testid="agents-findings-cap-tip" />
-          </FieldLabelRow>
+        <div
+          className="datum-field af-agents-findings-cap"
+          data-testid="agents-findings-cap"
+          onKeyDown={(event) => {
+            if (event.key === 'Escape' && event.defaultPrevented) event.stopPropagation();
+          }}
+        >
+          <FieldLabel
+            htmlFor={capId}
+            labelId={capLabelId}
+            toggletip={<HelpTip label={t('agentsFindingsCapAbout')} text={t('agentsFindingsCapTip')} data-testid="agents-findings-cap-tip" />}
+          >
+            {t('agentsFindingsCap')}
+          </FieldLabel>
           <QuantityField
+            id={capId}
             label={t('agentsFindingsCap')}
             hideLabel
             def={FINDINGS_CAP_DEF}
             value={findingsCap}
+            // One commit per Enter or blur, not one per arrow step.
+            commitSteps={false}
             onCommit={(value) => {
               if (value === null || !Number.isInteger(value)) return t('agentsFindingsCapRange', { min: FINDINGS_CAP_MIN, max: FINDINGS_CAP_MAX });
               onFindingsCap(value);
@@ -294,7 +308,7 @@ export function AgentsDialog({
                   : t('agentsFindingsCapRange', { min: FINDINGS_CAP_MIN, max: FINDINGS_CAP_MAX })
             }
             errorLabel={t('severityError')}
-            inputProps={{ 'data-testid': 'agents-findings-cap-input' }}
+            inputProps={{ 'data-testid': 'agents-findings-cap-input', 'aria-labelledby': capLabelId }}
           />
         </div>
       )}

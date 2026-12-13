@@ -354,6 +354,7 @@ fn a_session_is_stopped_after_a_batch_of_findings_until_the_user_lets_it_go_on()
     assert_eq!(waiting.len(), 1);
     assert_eq!(waiting[0].need, Need::MoreFindings);
     assert_eq!(waiting[0].filed, Some(2));
+    assert_eq!(waiting[0].batch, Some(2));
     // Another session of the client has its own batch.
     assert!(grants.may_file_finding("Claude Code", "s2").is_ok());
     // Go on: one more batch of the same size, then asked again.
@@ -384,6 +385,27 @@ fn a_session_is_stopped_after_a_batch_of_findings_until_the_user_lets_it_go_on()
     assert_eq!(
         code(grants.check("Claude Code", "s1", Need::File)).0,
         "AF-MCP-009"
+    );
+    // The batch asked is what Allow grants, the cap lowered meanwhile.
+    grants.case_changed();
+    grants.set_findings_cap(2);
+    for _ in 0..2 {
+        assert!(grants.may_file_finding("Claude Code", "s3").is_ok());
+        grants.filed_finding("s3");
+    }
+    assert_eq!(
+        code(grants.may_file_finding("Claude Code", "s3")).1,
+        vec!["A4", "2"]
+    );
+    grants.set_findings_cap(1);
+    assert!(grants.answer("A4", Answer::Once).is_ok());
+    for _ in 0..2 {
+        assert!(grants.may_file_finding("Claude Code", "s3").is_ok());
+        grants.filed_finding("s3");
+    }
+    assert_eq!(
+        code(grants.may_file_finding("Claude Code", "s3")).0,
+        "AF-MCP-048"
     );
     // The case opened again: counted anew.
     grants.case_changed();

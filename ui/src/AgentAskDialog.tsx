@@ -25,15 +25,12 @@ type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 export function AgentAskDialog({
   ask,
   caseName,
-  findingsCap,
   t,
   onAnswer,
 }: {
   ask: AgentAsk | null;
   /** The case open, by its file name. */
   caseName: string;
-  /** The batch the user lets an agent file at once (#1151): what Allow lets it file more. */
-  findingsCap: number;
   t: T;
   /** The answer, with whether the user included their pattern library: only ever for a question to read. */
   onAnswer: (id: string, answer: AgentAnswer, library: boolean) => void;
@@ -46,9 +43,10 @@ export function AgentAskDialog({
   const reading = ask?.need === 'read';
   const saving = ask?.need === 'save';
   const citing = ask?.need === 'citedFiles';
-  // Another batch of findings (#1151): of the cap's size, as the core
-  // allows it when the user answers.
+  // Another batch of findings (#1151): the batch the core asks to allow,
+  // which Allow grants, and the number filed.
   const more = ask?.need === 'moreFindings';
+  const batch = ask?.batch ?? 0;
   // Each of these lasts no longer than the case is open, never Always.
   const whileOpen = reading || saving || citing;
   const included = reading && library !== null && library.id === ask?.id && library.included;
@@ -71,7 +69,7 @@ export function AgentAskDialog({
             : citing
               ? t('agentsAskCitedTitle', { client, case: caseName })
               : more
-                ? t('agentsAskMoreTitle', { client, count: findingsCap })
+                ? t('agentsAskMoreTitle', { client, count: batch })
                 : t('agentsAskFileTitle', { client })
       }
       // A client that gives no name has none to doubt; one that does is
@@ -104,7 +102,7 @@ export function AgentAskDialog({
             </Button>
           )}
           <Button variant="primary" data-testid="agent-ask-once" onClick={() => answer('once')}>
-            {more ? t('agentsAllowMore', { count: findingsCap }) : t('agentsForThisSession')}
+            {more ? t('agentsAllowMore', { count: batch }) : t('agentsForThisSession')}
           </Button>
         </>
       )}

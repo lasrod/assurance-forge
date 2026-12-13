@@ -112,6 +112,11 @@ pub struct Ask {
     /// when it was asked.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub filed: Option<u32>,
+    /// For [`Need::MoreFindings`], the batch the user is asked to allow:
+    /// the cap when it was asked, which the question says and an answer
+    /// that allows grants, whatever the cap is set to meanwhile.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub batch: Option<u32>,
 }
 
 /// What one session filed on the case open, counted against the cap
@@ -267,6 +272,7 @@ impl Grants {
             need,
             outcome: Outcome::Waiting,
             filed: None,
+            batch: None,
         });
         Err(Refusal::new(code, vec![id]))
     }
@@ -321,6 +327,7 @@ impl Grants {
             need: Need::MoreFindings,
             outcome: Outcome::Waiting,
             filed: Some(filed),
+            batch: Some(cap),
         });
         Err(Refusal::new(codes::FINDINGS_BATCH, arguments(&id)))
     }
@@ -364,7 +371,7 @@ impl Grants {
             .find(|ask| ask.id == id && ask.outcome == Outcome::Waiting)
             .ok_or_else(|| Refusal::new(codes::ARGUMENT, vec!["request".to_owned()]))?;
         // Another batch, or none (#1151): of the sessions asked, never a
-        // grant that lasts. Go on is a batch of the cap's size as it is now.
+        // grant that lasts. Go on is the batch the question said.
         if ask.need == Need::MoreFindings {
             let refused = answer == Answer::NotNow;
             ask.outcome = if refused {
@@ -372,7 +379,9 @@ impl Grants {
             } else {
                 Outcome::Allowed
             };
-            let cap = self.findings_cap.unwrap_or(FINDINGS_CAP);
+            let cap = ask
+                .batch
+                .unwrap_or_else(|| self.findings_cap.unwrap_or(FINDINGS_CAP));
             for session in &ask.sessions {
                 let batch = self.batches.entry(session.clone()).or_default();
                 if refused {

@@ -2329,7 +2329,7 @@
     margin-block-end: var(--datum-space-12);
   }
 
-  .af-agents-findings-cap .datum-quantity-cell {
+  .af-agents-findings-cap .datum-quantity {
     inline-size: 6rem;
   }
 }

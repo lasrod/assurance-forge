@@ -5576,7 +5576,7 @@ export function App({
         {/* A request finished: one Notice in place of what each filing would say (RP11). */}
         {reviewFinished ? t(reviewFinished.kind === 'challenge' ? 'challengeStatusFinished' : 'reviewStatusFinished', reviewFinished) : noticeText(shownNews, t, newsNames)}
       </Notice>
-      <AgentAskDialog ask={agents?.asks[0] ?? null} caseName={fileName ?? ''} findingsCap={findingsCap} t={t} onAnswer={answerAgent} />
+      <AgentAskDialog ask={agents?.asks[0] ?? null} caseName={fileName ?? ''} t={t} onAnswer={answerAgent} />
       {/* Over the window until the core is ready and the shell has said whether it opens a file (#1110). */}
       {progress &&
         createPortal(

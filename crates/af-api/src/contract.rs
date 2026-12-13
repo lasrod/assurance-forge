@@ -4264,6 +4264,10 @@ pub struct AgentAsk {
     /// For `moreFindings`, how many findings the session had filed when it
     /// was asked (#1151); null for every other question.
     pub filed: Option<u32>,
+    /// For `moreFindings`, the batch the user is asked to allow (#1151):
+    /// the cap when it was asked, what Allow grants; null for every other
+    /// question.
+    pub batch: Option<u32>,
 }
 
 /// What a client asks to do.

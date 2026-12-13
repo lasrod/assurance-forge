@@ -18,8 +18,8 @@ export interface FakeAgentsReply {
 }
 
 export interface FakeAgentsHook {
-  /** A client asks to read, to file or to save: a question, as the desktop's grants make it. `title` is its `clientInfo.title`; `filed`, for `moreFindings`, the findings its session filed (#1151). */
-  ask(client: string, need: AgentNeed, title?: string, filed?: number): string;
+  /** A client asks to read, to file or to save: a question, as the desktop's grants make it. `title` is its `clientInfo.title`; `filed` and `batch`, for `moreFindings`, the findings its session filed and the batch asked (#1151). */
+  ask(client: string, need: AgentNeed, title?: string, filed?: number, batch?: number): string;
   /** A client files in the review: the page is told (DL8). */
   filed(what: AgentFiled): void;
   /** A client's `save` wrote the case or its review: the page is told, as the desktop tells it (SG6). */
@@ -99,11 +99,11 @@ export function fakeAgents(core?: WorkerAgents): AgentsLink {
   const heard = async () => {
     if (core) state.activity = (await core.state(state.on, state.listening, state.failed)).activity ?? null;
   };
-  const ask = (name: string, need: AgentNeed, title?: string, filed?: number) => {
+  const ask = (name: string, need: AgentNeed, title?: string, filed?: number, batch?: number) => {
     next += 1;
     const id = `A${next}`;
     if (title) titles.set(name, title);
-    state.asks.push({ id, client: name, title: titles.get(name) ?? null, need, filed: filed ?? null });
+    state.asks.push({ id, client: name, title: titles.get(name) ?? null, need, filed: filed ?? null, batch: batch ?? null });
     client(name);
     changed();
     return id;
