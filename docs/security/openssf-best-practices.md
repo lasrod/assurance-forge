@@ -225,7 +225,7 @@ signing, which is after 1.0.
 | `warnings_strict` | MUST | Met | Every warning fails CI, in Rust and TypeScript: https://github.com/lasrod/assurance-forge/blob/main/ui/tsconfig.app.json |
 | `implement_secure_design` | MUST | Met | Least privilege for agents, deny by default, every access checked: https://github.com/lasrod/assurance-forge/blob/main/docs/security/threat-model.md |
 | `crypto_weaknesses` | MUST | Met | As at passing: https://github.com/lasrod/assurance-forge/blob/main/docs/security/threat-model.md#cryptography-v1112 |
-| `crypto_algorithm_agility` | SHOULD | Open | The algorithms are fixed in code and change only with a release; #920 (V11.2.2) records it as a policy or adds a version to the pairing |
+| `crypto_algorithm_agility` | SHOULD | Open | One algorithm for each use, fixed in code: it changes only with a release, af-mcp and the interface together for the pairing, which has no version, so a mismatch is refused both ways. The policy: https://github.com/lasrod/assurance-forge/blob/main/docs/security/threat-model.md#key-management-v1111-v1122 (#920, V11.2.2). Left open: no second algorithm is offered to switch to |
 | `crypto_credential_agility` | MUST | Met | The token is in its own instance record and the pairing code in the tab's storage; both are made anew each time, without rebuilding: https://github.com/lasrod/assurance-forge/blob/main/docs/security/threat-model.md#data-v1411-v1412 |
 | `crypto_used_network` | SHOULD | Open | The web link is `ws://` on 127.0.0.1: no certificate a browser trusts can be had for the loopback address (GP13; #920) |
 | `crypto_tls12` | SHOULD | N/A | The software does not implement TLS; the web host does |

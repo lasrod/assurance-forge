@@ -8,7 +8,10 @@ keeps the chapter table as the summary and links each chapter here; the
 summary is derived from these rows. It is not an independent assessment, and
 Assurance Forge is not certified against ASVS.
 
-Written on 9 December 2026 against `main` at `773e608f`.
+Written on 9 December 2026 against `main` at `773e608f`. The rows of the
+web build's hosting and #920's documentation rows were brought up to date
+on 13 December 2026, against `main` at `7dcd8be9` and the live host
+([below](#the-live-host-13-december-2026)).
 
 ## How to read it
 
@@ -37,7 +40,8 @@ were filed as #920 (and one defect as #921).
 
 **What is assessed.** The desktop application (`af-desktop` with the
 interface), the web application (the interface with the core as WebAssembly,
-not yet deployed; it is in 1.0's scope, SD20), af-mcp, af-link and the web
+in 1.0's scope, SD20; `daily.assurance-forge.com` since 12 December 2026,
+`app.` from the next release), af-mcp, af-link and the web
 link. Assurance Forge has no server and no accounts: the desktop application
 runs as the user, on the user's files; the web application is a static page;
 af-mcp is started by the user's agent over stdio. Many requirements about
@@ -54,35 +58,68 @@ Counted from the rows below.
 |---|---|---|---|---|---|
 | [V1 Encoding and Sanitization](#v1-encoding-and-sanitization) | 27 | 15 | 0 | 0 | 12 |
 | [V2 Validation and Business Logic](#v2-validation-and-business-logic) | 11 | 9 | 1 | 0 | 1 |
-| [V3 Web Frontend Security](#v3-web-frontend-security) | 19 | 3 | 7 | 0 | 9 |
-| [V4 API and Web Service](#v4-api-and-web-service) | 10 | 2 | 0 | 2 | 6 |
-| [V5 File Handling](#v5-file-handling) | 9 | 2 | 2 | 0 | 5 |
+| [V3 Web Frontend Security](#v3-web-frontend-security) | 19 | 7 | 3 | 0 | 9 |
+| [V4 API and Web Service](#v4-api-and-web-service) | 10 | 2 | 1 | 1 | 6 |
+| [V5 File Handling](#v5-file-handling) | 9 | 3 | 1 | 0 | 5 |
 | [V6 Authentication](#v6-authentication) | 35 | 0 | 0 | 0 | 35 |
 | [V7 Session Management](#v7-session-management) | 18 | 0 | 0 | 0 | 18 |
 | [V8 Authorization](#v8-authorization) | 7 | 3 | 1 | 0 | 3 |
 | [V9 Self-contained Tokens](#v9-self-contained-tokens) | 7 | 0 | 0 | 0 | 7 |
 | [V10 OAuth and OIDC](#v10-oauth-and-oidc) | 29 | 0 | 0 | 0 | 29 |
-| [V11 Cryptography](#v11-cryptography) | 14 | 6 | 2 | 0 | 6 |
-| [V12 Secure Communication](#v12-secure-communication) | 9 | 0 | 1 | 5 | 3 |
-| [V13 Configuration](#v13-configuration) | 13 | 7 | 4 | 2 | 0 |
-| [V14 Data Protection](#v14-data-protection) | 9 | 4 | 1 | 1 | 3 |
+| [V11 Cryptography](#v11-cryptography) | 14 | 8 | 0 | 0 | 6 |
+| [V12 Secure Communication](#v12-secure-communication) | 9 | 3 | 2 | 1 | 3 |
+| [V13 Configuration](#v13-configuration) | 13 | 11 | 2 | 0 | 0 |
+| [V14 Data Protection](#v14-data-protection) | 9 | 5 | 0 | 1 | 3 |
 | [V15 Secure Coding and Architecture](#v15-secure-coding-and-architecture) | 13 | 8 | 2 | 0 | 3 |
 | [V16 Security Logging and Error Handling](#v16-security-logging-and-error-handling) | 16 | 8 | 7 | 0 | 1 |
 | [V17 WebRTC](#v17-webrtc) | 7 | 0 | 0 | 0 | 7 |
-| **All** | **253** | **67** | **28** | **10** | **148** |
+| **All** | **253** | **82** | **20** | **3** | **148** |
 
 ## Where the gaps go
 
 | Goes to | Rows |
 |---|---|
-| SR6, the desktop's configuration and the web build's headers (SD15, SD16) | V3.4.1, V3.4.3, V3.4.4, V3.4.5, V3.4.6, V12.2.1, V13.2.4, V13.4.2, V15.2.3 |
-| #562, the hosting live (its build, deploy and #906's checks built; the maintainer's setup, [web hosting](web-hosting.md)) | V3.4.1, V3.4.3, V3.4.4, V3.4.5, V3.4.6, V3.5.4, V13.2.4, V13.3.1, V13.4.1 |
+| SR6, the desktop's configuration (SD15) | V3.4.3, V3.4.6, V13.4.2, V15.2.3 |
+| The next daily deploy, whose `site.mjs live` checks it | V4.1.1 |
 | SR15, the release checkpoint (SD6, SD9) | V15.2.1 |
 | #1151, the cap on an agent's findings (decided 13 December 2026) | V2.4.1 |
-| #920, gaps no step closed | V3.4.3, V4.1.1, V4.4.1, V5.1.1, V11.1.1, V11.2.2, V12.1.1, V12.1.2, V12.2.1, V12.2.2, V12.3.1, V12.3.3, V13.4.3, V13.4.4, V14.1.2, V16.3.1 (the once-a-minute line) |
-| Kept as they are by a decision | V8.2.2 (SD10 for filing; reading out of scope under SECURITY.md); V16.2.1, V16.2.4, V16.3.1, V16.3.2, V16.3.3, V16.3.4 (SD13; for the web link's pairing, its plan, SD20) |
+| #920, gaps no step closed | V3.4.3 (the desktop's `object-src 'none'`), V4.4.1, V12.3.1, V12.3.3, V16.3.1 (the once-a-minute line) |
+| Kept as they are by a decision | V12.1.2 (Cloudflare's default cipher suites, accepted by the maintainer on 13 December 2026, for SR15); V4.1.1 in part (Cloudflare's own `405`, AS6, accepted on 13 December 2026); V8.2.2 (SD10 for filing; reading out of scope under SECURITY.md); V16.2.1, V16.2.4, V16.3.1, V16.3.2, V16.3.3, V16.3.4 (SD13; for the web link's pairing, its plan, SD20) |
 | Proposed to be kept as they are ([below](#decisions-proposed-by-this-page)) | V5.2.2 (AS2), V13.3.1 (AS3), V14.3.3 (AS4; SR13 documents it), V16.4.2 (AS5) |
 | Waiting on the user's decision of WL3 | V3.5.1, V15.2.3 in part |
+
+## The live host, 13 December 2026
+
+The hosting rows rest on what `https://daily.assurance-forge.com` answered on
+13 December 2026, serving `main` at `f036aa73` (deployed by the **Web
+application** workflow's run 48971691382 on 12 December). Read-only
+requests, a handful, no scanner; the curl is Schannel's, so the TLS
+versions and suites were asked with OpenSSL 3.5, whose own floor
+(`@SECLEVEL=0`) was lowered so that a refusal would be the host's:
+
+| Asked | Command | Answer |
+|---|---|---|
+| The page's headers | `curl -sSI https://daily.assurance-forge.com/` | `200`; every header of `deploy/web/_headers`' `/*` rule as the file has it; `Content-Type: text/html`, no charset; Cloudflare's `Report-To` and `NEL` |
+| A 404's headers | `curl -sSI https://daily.assurance-forge.com/no-such-file` | `404`, no body, with the `/*` rule's headers |
+| Each type of file | `curl -sSI` on the page's script and style sheet, the example `.xmi`, a `.png`, `/version.json` | `text/javascript`, `text/css`, no charset; the `.xmi` no `Content-Type`; `image/png`; `application/json` |
+| TLS 1.0, 1.1 | `openssl s_client -connect daily.assurance-forge.com:443 -servername daily.assurance-forge.com -tls1_1 -cipher 'DEFAULT:@SECLEVEL=0'` (and `-tls1`) | **Accepted** (`ECDHE-RSA-AES128-SHA`) |
+| TLS 1.0, 1.1, after the maintainer set the zone's minimum to TLS 1.2 the same day | the same | **Refused**: `tlsv1 alert protocol version` (alert 70) |
+| TLS 1.2, 1.3 | the same with `-tls1_2`, `-tls1_3` | Accepted: `ECDHE-ECDSA-CHACHA20-POLY1305`, `TLS_AES_256_GCM_SHA384`; `Verify return code: 0 (ok)` |
+| Suites on TLS 1.2 | the same with `-tls1_2 -cipher '<suite>:@SECLEVEL=0'` | Accepted: `ECDHE-ECDSA-AES128-SHA`, `ECDHE-RSA-AES128-SHA`, `AES128-GCM-SHA256`, `AES128-SHA`; refused: `DES-CBC3-SHA` |
+| The certificate | `openssl s_client … \| openssl x509 -noout -issuer -subject -dates -ext subjectAltName` | Google Trust Services WE1; `assurance-forge.com`, `daily.assurance-forge.com`, `*.daily.assurance-forge.com`; 12 December 2026 to 10 February 2027 |
+| Plain HTTP | `curl -sSI http://daily.assurance-forge.com/version.json` | `301`, `Location: https://daily.assurance-forge.com/version.json` |
+| `TRACE` | `curl -sS -X TRACE -o /dev/null -D - https://daily.assurance-forge.com/` | `405`, `text/html` without a charset, none of the header file's headers |
+| A folder | `curl -sSI https://daily.assurance-forge.com/assets/` | `404`, no body |
+| Source control | `curl -sSI https://daily.assurance-forge.com/.git/HEAD` | `404` |
+
+`site.mjs live` (`hostProblems`) asked the same of the TLS versions, plain
+HTTP, `TRACE` and `/assets/` with Node 24. It found TLS 1.0 and 1.1
+accepted; after the zone's minimum was set, nothing. The zone's HSTS,
+enabled the same day, reached the website at the apex
+(`max-age=31536000; includeSubDomains`) but neither the Workers' responses
+(`app.`'s placeholder sent none; `daily.` sends the header file's) nor the
+`405` to `TRACE` (AS6). It now asks them after each deploy, reporting the
+zone's settings as warnings.
 
 ## V1 Encoding and Sanitization
 
@@ -100,7 +137,7 @@ Counted from the rows below.
 | V1.2.8 | 2 | LaTeX processors configured safely | not applicable | No LaTeX |
 | V1.2.9 | 2 | Special characters escaped in regular expressions | not applicable | No regular expression is built from data: no `new RegExp` in `ui/src` outside a test with a literal, no regex crate in the workspace's crates |
 | V1.3.1 | 1 | HTML from a WYSIWYG editor sanitized | not applicable | No HTML is taken in: every text of a case is plain text, drawn on a canvas or by React as text |
-| V1.3.2 | 1 | No `eval` or dynamic code execution | met | None in `ui/src` and none in Rust. On the desktop the CSP has no `'unsafe-eval'`, so no `eval` can run (**Desktop configuration** job). [PG1][tm-b2]. `pnpm --dir ui check` fails on an `eval`, a `new Function` or a timer given text in `ui/src` (`ui/eslint.config.js`, #902). The web build has no CSP yet (SR6) |
+| V1.3.2 | 1 | No `eval` or dynamic code execution | met | None in `ui/src` and none in Rust. Neither CSP has `'unsafe-eval'`, so no `eval` can run: the desktop's (**Desktop configuration** job) and the web build's, `script-src 'self' 'wasm-unsafe-eval'` (`deploy/web/_headers`, `deploy/web/site.test.mjs`; sent by the live host, [the live host](#the-live-host-13-december-2026)). [PG1][tm-b2]. `pnpm --dir ui check` fails on an `eval`, a `new Function` or a timer given text in `ui/src` (`ui/eslint.config.js`, #902) |
 | V1.3.3 | 2 | Data sanitized before a dangerous context; too long cut | met | Case text escaped for each export's context ([EX1, EX4, EX5][tm-b9]); every input capped and refused above its cap, not cut down (SD14, MF6), but for a client's name in the security event log, kept to 256 bytes (`a_name_is_kept_to_its_cap_at_a_characters_end`): `limits_over_their_caps_are_refused_not_cut_down`, `a_file_over_its_cap_is_refused_and_one_at_it_read` |
 | V1.3.4 | 2 | User-supplied SVG sanitized | not applicable | No SVG is taken from a user: the application only writes SVG ([EX5][tm-b9]) |
 | V1.3.5 | 2 | User-supplied Markdown, CSS, XSL sanitized or disabled | not applicable | No such content is rendered: a case's text is plain; the review's Markdown is written for others, escaped ([EX4][tm-b9]), and never rendered by the application |
@@ -134,8 +171,8 @@ Counted from the rows below.
 
 ## V3 Web Frontend Security
 
-The web application is a static page, not yet deployed (SD20); its headers
-are SD16's and SR6's. The desktop's interface is served by Tauri's own
+The web application is a static page, deployed to `daily.` since 12
+December 2026 (SD20); its headers are SD16's and SR6's. The desktop's interface is served by Tauri's own
 protocol, not over HTTP. Neither sets a cookie.
 
 | Id | L | Requirement | Status | Evidence, or why |
@@ -146,16 +183,16 @@ protocol, not over HTTP. Neither sets a cookie.
 | V3.3.2 | 2 | Cookies' `SameSite` set by purpose | not applicable | No cookies |
 | V3.3.3 | 2 | Cookies `__Host-` prefixed | not applicable | No cookies |
 | V3.3.4 | 2 | Cookies `HttpOnly` where scripts need not read them | not applicable | No cookies |
-| V3.4.1 | 1 | HSTS on every response, a year, subdomains | partly | The web build's header file sends `Strict-Transport-Security: max-age=63072000; includeSubDomains` on every response (`deploy/web/_headers`, held by `crates/xtask/tests/web_hosting.rs` and the page under it by `ui/e2e/csp.spec.ts` ([web hosting](web-hosting.md)); SR6). Missing: the hosting is not live (#562), and the deployment's own check is SR15's |
+| V3.4.1 | 1 | HSTS on every response, a year, subdomains | met | `Strict-Transport-Security: max-age=63072000; includeSubDomains` on every response the site serves, a page, a file or a 404 (`deploy/web/_headers`, held by `crates/xtask/tests/web_hosting.rs` and `deploy/web/site.test.mjs`, which asks for a year and `includeSubDomains`; sent by the live host, [the live host](#the-live-host-13-december-2026); checked after each deploy by `site.mjs live`). Cloudflare's edge answers `TRACE` itself, with a `405` without it, accepted by the maintainer on 13 December 2026 as not the application's response (AS6); the zone's HSTS, enabled the same day, does not reach that answer |
 | V3.4.2 | 1 | CORS `Access-Control-Allow-Origin` fixed or allowlisted | not applicable | Nothing the project serves sets `Access-Control-Allow-Origin`. The web link's WebSocket checks `Origin` itself (V4.4.2) |
-| V3.4.3 | 2 | CSP with `object-src 'none'`, `base-uri 'none'` and an allowlist | partly | The desktop's CSP is an allowlist (`default-src 'self'`, no remote source, no `'unsafe-eval'`), held by the **Desktop configuration** job, but for `style-src 'unsafe-inline'`, for React's and DATUM's element styles ([PG1][tm-b2]). The web build's CSP is `default-src 'none'` (so `object-src` is none), `base-uri 'none'`, and nothing off the origin but the web link (`deploy/web/_headers`, held by `crates/xtask/tests/web_hosting.rs` and the page under it by `ui/e2e/csp.spec.ts` ([web hosting](web-hosting.md))). Missing: `base-uri 'none'` on the desktop (SD15, SR6), and `object-src 'none'` there, which SD15 does not name (#920); the web build's hosting is not live (#562) |
-| V3.4.4 | 2 | `X-Content-Type-Options: nosniff` | partly | On every response of the web build (`deploy/web/_headers`, held by `crates/xtask/tests/web_hosting.rs` and the page under it by `ui/e2e/csp.spec.ts` ([web hosting](web-hosting.md))). Missing: the hosting is not live (#562) |
-| V3.4.5 | 2 | A referrer policy | partly | `Referrer-Policy: no-referrer` on every response of the web build (`deploy/web/_headers`, held by `crates/xtask/tests/web_hosting.rs` and the page under it by `ui/e2e/csp.spec.ts` ([web hosting](web-hosting.md))). Missing: the hosting is not live (#562) |
-| V3.4.6 | 2 | CSP `frame-ancestors` on every response | partly | The web build's: `frame-ancestors 'none'` (`deploy/web/_headers`, held by `crates/xtask/tests/web_hosting.rs` and the page under it by `ui/e2e/csp.spec.ts` ([web hosting](web-hosting.md))). Missing: the desktop's (SD15, SR6, [GP7][tm-gaps]); the hosting is not live (#562) |
+| V3.4.3 | 2 | CSP with `object-src 'none'`, `base-uri 'none'` and an allowlist | partly | The web build's CSP is `default-src 'none'` (so `object-src` is none), `base-uri 'none'`, and nothing off the origin but the web link (`deploy/web/_headers`, held by `crates/xtask/tests/web_hosting.rs` and the page under it by `ui/e2e/csp.spec.ts` ([web hosting](web-hosting.md)); sent by the live host, [the live host](#the-live-host-13-december-2026)). The desktop's CSP is an allowlist (`default-src 'self'`, no remote source, no `'unsafe-eval'`), held by the **Desktop configuration** job, but for `style-src 'unsafe-inline'`, for React's and DATUM's element styles ([PG1][tm-b2]). Missing: `base-uri 'none'` on the desktop (SD15, SR6), and `object-src 'none'` there, which SD15 does not name (#920) |
+| V3.4.4 | 2 | `X-Content-Type-Options: nosniff` | met | On every response of the web build (`deploy/web/_headers`, held by `crates/xtask/tests/web_hosting.rs` and the page under it by `ui/e2e/csp.spec.ts` ([web hosting](web-hosting.md)); sent by the live host, [the live host](#the-live-host-13-december-2026); checked after each deploy by `site.mjs live`) |
+| V3.4.5 | 2 | A referrer policy | met | `Referrer-Policy: no-referrer` on every response of the web build (`deploy/web/_headers`, held by `crates/xtask/tests/web_hosting.rs` and the page under it by `ui/e2e/csp.spec.ts` ([web hosting](web-hosting.md)); sent by the live host, [the live host](#the-live-host-13-december-2026); checked after each deploy by `site.mjs live`) |
+| V3.4.6 | 2 | CSP `frame-ancestors` on every response | partly | The web build's: `frame-ancestors 'none'` (`deploy/web/_headers`, held by `crates/xtask/tests/web_hosting.rs` and the page under it by `ui/e2e/csp.spec.ts` ([web hosting](web-hosting.md)); sent by the live host, [the live host](#the-live-host-13-december-2026)). Missing: the desktop's (SD15, SR6, [GP7][tm-gaps]) |
 | V3.5.1 | 1 | Cross-origin requests not relying on preflight are checked | partly | The one entry another origin can reach, the web link, checks `Origin` and `Host`, then the pairing code (WL3, WL5): `only_an_allowed_origin_to_the_loopback_host_at_the_root_is_let_in`, `a_wrong_code_is_refused_and_after_five_wrong_proofs_dropped`. Missing: the shipped af-mcp also allows the development server's origins, so any page served on that local port passes the `Origin` check and needs only the code ([WB1][tm-b6]); WL3, proposed, waits on the user |
 | V3.5.2 | 1 | Functionality relying on preflight cannot be called without it | not applicable | Nothing relies on CORS preflight |
 | V3.5.3 | 1 | Sensitive functions not on safe HTTP methods | not applicable | No HTTP request performs a sensitive function. The web link's one HTTP request is the WebSocket opening `GET` RFC 6455 requires, which grants nothing until the pairing code is proved (WL5) |
-| V3.5.4 | 2 | Separate applications on separate hostnames | partly | `app.` and `daily.` on hosts of their own (SD20, #562): two Workers, each deployed only from the **Web application** workflow with a token for it alone, held by `crates/xtask/tests/web_hosting.rs` (#906); each deploy checks that its host serves the commit deployed ([web hosting](web-hosting.md)). Missing: the hosting is not live |
+| V3.5.4 | 2 | Separate applications on separate hostnames | met | `app.` and `daily.` on hosts of their own (SD20, #562): two Workers, each deployed only from the **Web application** workflow with a token for it alone, held by `crates/xtask/tests/web_hosting.rs` (#906); each deploy checks that its host serves the commit deployed ([web hosting](web-hosting.md)). `daily.assurance-forge.com` serves `main` since 12 December 2026 (run 48971691382); `app.assurance-forge.com` answers from its own Worker, a placeholder until the next release is deployed to it |
 | V3.5.5 | 2 | `postMessage` from untrusted origins or of bad syntax discarded | met | The core's worker takes a message only from its own origin and only when it is a call: `ui/src/core/wasmWorker.test.ts` ('takes no message from another origin, and none that is not a call') |
 | V3.7.1 | 2 | Only supported client-side technology | met | React, TypeScript and WebAssembly in current browsers and the system WebView; no plugin technology. The browser tests run in Chromium, Firefox and WebKit (**Interface** job; Chromium on a pull request, all three on `main`) |
 | V3.7.2 | 2 | Automatic redirects only to an allowlist | not applicable | The application redirects nowhere. A link from an export's evidence location is the reader's click, and only to `https:`, `http:` or `mailto:` ([EX2][tm-b9]); a web address in the application opens only on the user's click, only `https:` or `http:`, and on the desktop only one the open case holds ([NB5][tm-b3]) or one of the product's own on a fixed list; the desktop's webview refuses any navigation away from the application's page and any new window ([NB6][tm-b3], #1081) |
@@ -168,7 +205,7 @@ link][weblink]).
 
 | Id | L | Requirement | Status | Evidence, or why |
 |---|---|---|---|---|
-| V4.1.1 | 1 | `Content-Type` with charset on every response with a body | not yet | The web build's host is not built, and SD16's header file does not name content types: #920 |
+| V4.1.1 | 1 | `Content-Type` with charset on every response with a body | partly | The header file gives each file a browser reads as text its type with `charset=utf-8` (HTML, JavaScript, CSS, SVG, the example `.xmi`); the rest are binary or JSON ([web hosting](web-hosting.md#the-headers)). `site.mjs stage` refuses a build with a file the header file does not type, and `site.mjs live` asks for a file of each type after each deploy (`deploy/web/site.test.mjs`: 'each file a browser reads as text is given its type with its charset', 'a build with a file the header file gives no type with its charset is refused'); `wrangler dev` served each so on 13 December 2026. Missing: the live host, deployed before this, sent `text/html`, `text/javascript` and `text/css` without a charset and the `.xmi` with no type ([the live host](#the-live-host-13-december-2026)), until the next deploy. Cloudflare's own `405` to `TRACE` is `text/html` without one, accepted as not the application's response (AS6) |
 | V4.1.2 | 2 | Only user-facing endpoints redirect HTTP to HTTPS | not applicable | The one HTTP endpoint besides the user-facing site is the web link on 127.0.0.1, which redirects nothing |
 | V4.1.3 | 2 | Intermediary-set headers cannot be overridden | not applicable | No intermediary, and no decision on a forwarded header. af-mcp reads `Host` and `Origin` as the browser sends them (WL3) |
 | V4.2.1 | 2 | Message boundaries determined against request smuggling | not applicable | No component forwards HTTP to another: the web link's opening is read by `tungstenite` itself, with nothing in front; the static host is its provider's |
@@ -183,7 +220,7 @@ link][weblink]).
 
 | Id | L | Requirement | Status | Evidence, or why |
 |---|---|---|---|---|
-| V5.1.1 | 2 | File types, extensions and sizes documented | partly | [Inputs][tm-inputs] names each file read, its cap and what is refused. Missing: the extensions each expects: #920 |
+| V5.1.1 | 2 | File types, extensions and sizes documented | met | [Inputs][tm-inputs] names each file read, the extensions it expects, its cap and what is refused |
 | V5.2.1 | 1 | Only files of a size that can be processed | met | The desktop, af-mcp and af-link read a file at most to its cap and one byte (SD14; [P3][report-p], [FL2][tm-b1]): `a_file_over_its_cap_is_refused_and_one_at_it_read`, `a_file_that_grows_past_its_cap_after_its_length_was_read_is_refused`, `the_shells_read_no_file_whole_but_through_a_cap`. The interface refuses a file chosen or dropped by its size (`File.size`) before reading it, against the core's caps: a case with SACM-SEC-003, nothing open after it; a report with AF-REPORT-012; a pattern as no pattern (#910; `ui/src/fileCaps.ts`, held equal to the core's by `the_pages_caps_are_the_cores`): `ui/src/fileCaps.test.ts`, `ui/e2e/file-size.spec.ts` |
 | V5.2.2 | 1 | Extension checked and content matches it (L2: every file) | partly | Every file is read strictly by its content ([P2][report-p], [FL6][tm-b1]); the dialogs offer the expected extensions (`CASE_EXTENSIONS`, the file inputs' `accept`). Missing: a file dropped or named on the command line is not refused for its extension; proposed to stay so, the content deciding (AS2) |
 | V5.2.3 | 2 | Archives checked before they are unpacked | not applicable | No archive is read; a `.zip` is only written (the website kit's export) |
@@ -339,12 +376,12 @@ nothing.
 
 | Id | L | Requirement | Status | Evidence, or why |
 |---|---|---|---|---|
-| V11.1.1 | 2 | Key management policy and lifecycle, after a standard | partly | Each secret's making, keeping, lifetime and removal is in [cryptography][tm-crypto] and [data][tm-data]. Missing: a key management policy naming a standard (NIST SP 800-57) and the lifecycle as one rule: #920 |
+| V11.1.1 | 2 | Key management policy and lifecycle, after a standard | met | [Key management][tm-keys], accepted by the maintainer on 13 December 2026: one rule for every secret, after NIST SP 800-57 Part 1 Rev. 5, and each secret's making, use, keeping, cryptoperiod and destruction, the deploy tokens' no expiry (decided 12 December 2026) among them |
 | V11.1.2 | 2 | Cryptographic inventory kept | met | [Cryptography][tm-crypto]: each key, algorithm and use, and whether it protects a secret |
 | V11.2.1 | 2 | Industry-validated implementations | met | No cryptography of the project's own: `getrandom`, `hmac`, `sha2` and `subtle` (RustCrypto) and WebCrypto in the page ([cryptography][tm-crypto]). No FIPS-validated module is claimed |
-| V11.2.2 | 2 | Crypto agility: algorithms and keys replaceable | partly | The token and the code are made anew for each instance and each pairing, so they can always be replaced. Missing: the algorithms are fixed in code, with no version in the pairing, and change only by releasing af-mcp and the interface together: #920 |
+| V11.2.2 | 2 | Crypto agility: algorithms and keys replaceable | met | [Key management][tm-keys], the rule accepted by the maintainer on 13 December 2026: every key can be replaced at any time; the algorithms are changed only by a release, af-mcp and the interface together for the pairing, which has no version, so a mismatch is refused both ways (AF-MCP-021), never accepted; a digest is kept only in a review report, whose format is versioned (RR3); nothing is encrypted |
 | V11.2.3 | 2 | At least 128 bits of security | met | The token and the nonces have 256 bits; HMAC-SHA-256 and SHA-256; HMAC's key, the pairing code, has 130 bits, so a proof seen leaves an offline search of 130 bits (WL5; #920): `a_code_is_read_as_the_page_writes_it`, 'is 26 symbols of Crockford’s base 32, 130 bits from the browser’s generator, shown in groups of four and a last of two' (`ui/src/core/webAgents.test.ts`) |
-| V11.3.1 | 1 | No insecure block modes or padding | not applicable | Nothing is encrypted by the project; TLS will be the host's |
+| V11.3.1 | 1 | No insecure block modes or padding | not applicable | Nothing is encrypted by the project; TLS is the host's (V12.1.2) |
 | V11.3.2 | 1 | Only approved ciphers and modes | not applicable | Nothing is encrypted by the project |
 | V11.3.3 | 2 | Encrypted data protected against change | not applicable | Nothing is encrypted by the project |
 | V11.4.1 | 1 | Only approved hash functions for cryptographic uses | met | SHA-256 and HMAC-SHA-256 (`sha2`, `hmac`; `a_proof_is_hmac_sha256_of_the_label_and_both_nonces`, with RFC 4231's test case 2). SHA-1 only inside the WebSocket opening RFC 6455 requires (`tungstenite`), and `DefaultHasher` only to notice a file changed on disk (S5); neither protects anything ([cryptography][tm-crypto]) |
@@ -352,20 +389,21 @@ nothing.
 | V11.4.3 | 2 | Integrity hashes collision-resistant, 256 bits | met | A case's state is named by SHA-256 of its strict XMI (`af_review::report::digest`, RR4; checked against the case by `rr4_what_comes_back_is_checked_against_the_case_as_it_is`), and the recovery copy's base likewise (`the_digest_is_sha256_in_hex`, of the recovery copy's digest). The 64-bit `DefaultHasher` guards against another program's change, not an adversary (S5) |
 | V11.4.4 | 2 | Keys from passwords by a key-stretching KDF | not applicable | No key is derived from a password. The pairing code is 130 random bits used as HMAC's key, not a password a person chose |
 | V11.5.1 | 2 | Non-guessable values from a CSPRNG, 128 bits | met | af-link's token, 256 bits from `getrandom`; the web link's nonces, 256 bits ([cryptography][tm-crypto]). The pairing code, 26 symbols of 5 bits, 130 bits from `crypto.getRandomValues` ('is 26 symbols of Crockford’s base 32, 130 bits from the browser’s generator, shown in groups of four and a last of two', `ui/src/core/webAgents.test.ts`; WL5; #920) |
-| V11.6.1 | 2 | Approved public-key algorithms | not applicable | No public-key cryptography of the project's; TLS will be the host's |
+| V11.6.1 | 2 | Approved public-key algorithms | not applicable | No public-key cryptography of the project's; TLS is the host's (V12.1.2) |
 
 ## V12 Secure Communication
 
 No code of the project's makes a network connection beyond the computer
-(RA1; [communication][tm-comm]). The only TLS will be the web build's host.
+(RA1; [communication][tm-comm]). The only TLS is the web build's host's,
+Cloudflare's.
 
 | Id | L | Requirement | Status | Evidence, or why |
 |---|---|---|---|---|
-| V12.1.1 | 1 | Only TLS 1.2 and 1.3 | not yet | The host is not built (SD20); nothing yet names its TLS versions: #920 |
-| V12.1.2 | 2 | Only recommended cipher suites | not yet | The host's: #920 |
+| V12.1.1 | 1 | Only TLS 1.2 and 1.3 | met | The zone's minimum is TLS 1.2, set by the maintainer on 13 December 2026 (step 6 of [In Cloudflare](web-hosting.md#in-cloudflare)): TLS 1.0 and 1.1 are refused with the protocol version alert, 1.2 and 1.3 accepted ([the live host](#the-live-host-13-december-2026)). `site.mjs live` checks it after each deploy, as a warning on the run, a zone setting failing no deploy (`hostProblems`, `liveCheck`: 'the host is checked for its TLS versions and certificate, the redirect, TRACE and listings', "the deploy fails for what the repository sets, and only reports the zone's settings") |
+| V12.1.2 | 2 | Only recommended cipher suites | partly | The strongest are preferred (ECDHE with AES-GCM or ChaCha20-Poly1305), and nothing below TLS 1.2 is spoken (V12.1.1). Missing: on TLS 1.2 the host also accepts CBC suites with SHA-1 and RSA key exchange without forward secrecy ([the live host](#the-live-host-13-december-2026)), Cloudflare's defaults, which it lets be restricted only with Advanced Certificate Manager, a paid add-on. Kept so, accepted in writing by the maintainer on 13 December 2026, for SR15 ([web hosting](web-hosting.md#the-host)) |
 | V12.1.3 | 2 | mTLS client certificates validated | not applicable | No client certificates |
-| V12.2.1 | 1 | TLS for every external HTTP service, no fallback | not yet | The web build is to be served over HTTPS with HSTS (SD16, SR6); the application calls no external service (RA1). The host's fallback is #920's |
-| V12.2.2 | 1 | Publicly trusted certificates | not yet | The host's certificate, when it is deployed: #920 |
+| V12.2.1 | 1 | TLS for every external HTTP service, no fallback | met | The site over HTTPS alone: plain HTTP is a `301` to the same address over HTTPS, with HSTS of two years ([the live host](#the-live-host-13-december-2026)); checked after each deploy by `site.mjs live`. The application calls no external service (RA1) |
+| V12.2.2 | 1 | Publicly trusted certificates | met | Google Trust Services (WE1), made and renewed by Cloudflare, for the zone and `daily.`, trusted by OpenSSL's and Node's default stores ([the live host](#the-live-host-13-december-2026)); `site.mjs live` connects with Node's defaults, which refuse a certificate not trusted for the name |
 | V12.3.1 | 2 | Every connection encrypted | partly | Nothing leaves the computer (RA1); af-link is a pipe or socket for the user alone ([LK1][tm-b5]). Missing: the web link is plain `ws://` on 127.0.0.1 (V4.4.1): #920 |
 | V12.3.2 | 2 | TLS clients validate certificates | not applicable | No TLS client: no HTTP client in the project's crates (RA1) |
 | V12.3.3 | 2 | Internal HTTP-based services encrypted | not yet | The web link, af-mcp's one HTTP-based service, is `ws://` on the loopback address ([WB9][tm-b6], GP13): #920 |
@@ -379,14 +417,14 @@ No code of the project's makes a network connection beyond the computer
 | V13.2.1 | 2 | Components authenticated by short-term or per-service credentials | met | af-link by a token made for each instance (DL1, DL2): `a_wrong_token_or_another_instance_is_not_let_in`; the web link by a code made for each `pair` (WL5): `a_wrong_code_is_refused_and_after_five_wrong_proofs_dropped`; af-mcp on stdio is its agent's child |
 | V13.2.2 | 2 | Components run with least privilege | met | The page has `core:default` alone ([PG2][tm-b2]; **Desktop configuration** job); af-mcp reaches only the allowed folders (MF3, `a_path_out_of_the_allowed_folders_is_refused`); the pipe is its owner's and SYSTEM's alone ([LK1][tm-b5]) |
 | V13.2.3 | 2 | No default credentials | met | No credential is shipped: the token is made per instance (DL1) and the code per `pair` (WL5); `a_wrong_token_or_another_instance_is_not_let_in` |
-| V13.2.4 | 2 | An allowlist of external resources | partly | The desktop's `connect-src` allows its own origin and IPC alone (**Desktop configuration** job); af-mcp opens only the allowed folders (MF3). The web build's CSP allows its own origin and the web link's loopback address alone (`deploy/web/_headers`, `crates/xtask/tests/web_hosting.rs`, `deploy/web/site.test.mjs`). Missing: the hosting is not live (#562) |
+| V13.2.4 | 2 | An allowlist of external resources | met | The desktop's `connect-src` allows its own origin and IPC alone (**Desktop configuration** job); af-mcp opens only the allowed folders (MF3). The web build's CSP allows its own origin and the web link's loopback address alone (`deploy/web/_headers`, `crates/xtask/tests/web_hosting.rs`, `deploy/web/site.test.mjs`), as the live host sends it ([the live host](#the-live-host-13-december-2026)) |
 | V13.2.5 | 2 | The server's sources and destinations allowlisted | met | af-mcp loads files only from the allowed folders (MF3; [MC1][tm-b4]) and sends nothing but its answers; its web link listens only once `pair` is called, binding 127.0.0.1 (WL4; `nothing_listens_before_pair_and_a_code_that_is_not_one_is_refused`). af-desktop's af-link server reads nothing but its connections' lines and the files the user opens |
-| V13.3.1 | 2 | Secrets in a secrets manager; none in source or artifacts | partly | No secret in the repository or its history (**gitleaks**). af-link's token is made at run time and kept in a record only its owner can read ([LK10][tm-b5]), not in an operating system's secret store, proposed as enough for a secret that lives while Agents (MCP) is on (AS3). The host's deploy tokens are GitHub Environment secrets, one to an environment, each able to edit one Worker, seen only by that environment's deploy job (held by `crates/xtask/tests/web_hosting.rs`, #906). Missing: the maintainer has not set them yet ([web hosting](web-hosting.md)) |
-| V13.3.2 | 2 | Access to secrets least privilege | met | The instance record its owner's and SYSTEM's alone on Windows, a folder of mode 700 elsewhere: `the_pipe_and_the_record_are_the_users_alone`, `the_folder_the_record_and_the_socket_are_the_users_alone`; the pairing code in its tab's `sessionStorage`. The host's token, when it exists, is #906's |
-| V13.4.1 | 1 | No source control metadata deployed | partly | The desktop package embeds `ui/dist` alone (`frontendDist`, held by the **Desktop configuration** job). The web build's site is `ui/dist`, its header file and nothing else (`deploy/web/site.mjs stage`, tested by `deploy/web/site.test.mjs`); its Worker serves `public/` alone. Missing: the hosting is not live (#562) |
+| V13.3.1 | 2 | Secrets in a secrets manager; none in source or artifacts | partly | No secret in the repository or its history (**gitleaks**). The host's deploy tokens are GitHub Environment secrets, one to an environment, each able to edit one Worker, seen only by that environment's deploy job (held by `crates/xtask/tests/web_hosting.rs`, #906; set up on 12 December 2026, [web hosting](web-hosting.md)). Missing: af-link's token is made at run time and kept in a record only its owner can read ([LK10][tm-b5]), not in an operating system's secret store, proposed as enough for a secret that lives while Agents (MCP) is on (AS3) |
+| V13.3.2 | 2 | Access to secrets least privilege | met | The instance record its owner's and SYSTEM's alone on Windows, a folder of mode 700 elsewhere: `the_pipe_and_the_record_are_the_users_alone`, `the_folder_the_record_and_the_socket_are_the_users_alone`; the pairing code in its tab's `sessionStorage`; each deploy token in its environment, seen by its deploy job alone, able to edit one Worker (#906, [key management][tm-keys]) |
+| V13.4.1 | 1 | No source control metadata deployed | met | The desktop package embeds `ui/dist` alone (`frontendDist`, held by the **Desktop configuration** job). The web build's site is `ui/dist`, its header file and nothing else (`deploy/web/site.mjs stage`, tested by `deploy/web/site.test.mjs`); its Worker serves `public/` alone, and the live host answers `/.git/HEAD` with `404` ([the live host](#the-live-host-13-december-2026)) |
 | V13.4.2 | 2 | Debug modes off in production | partly | The interface's test-only switches act only in the `e2e` build, `?sample=` in development too, and the bundler leaves their code out of any other (TM3, proposed): `pnpm --dir ui build` fails when `ui/dist` names one (`ui/scripts/check-dist.mjs`, run in the **Interface** job; #902). The shells' three variables kept for the tests, `ASSURANCE_FORGE_INSTANCES` (af-link, where the instance record is kept), `ASSURANCE_FORGE_PAIRING_LIFETIME` and `ASSURANCE_FORGE_WEB_SILENCE` (af-mcp), are read only through `af_link::test_variable`, which a shipped build (release, without the `test-variables` feature the local desktop scripts use) compiles to nothing read (TM3, #920): `the_release_build_reads_no_test_variable`, `test_variable_reads_only_in_a_build_for_the_tests`. Missing: a release built without `custom-protocol` loads the development URL, and devtools being off is not checked (SD15, SR6, [GP7][tm-gaps]) |
-| V13.4.3 | 2 | No directory listings | not yet | The host's, not built: #920. The desktop and af-mcp serve no directory |
-| V13.4.4 | 2 | HTTP `TRACE` not supported | not yet | The host's, not built: #920. af-mcp's web link takes only a WebSocket opening (`tungstenite`), with no test of other methods |
+| V13.4.3 | 2 | No directory listings | met | The host lists no folder: `/assets/` is a `404` with no body ([the live host](#the-live-host-13-december-2026)), the Worker's static assets having no listing; checked after each deploy by `site.mjs live`. The desktop and af-mcp serve no directory |
+| V13.4.4 | 2 | HTTP `TRACE` not supported | met | The host answers `TRACE` with `405` ([the live host](#the-live-host-13-december-2026)); checked after each deploy by `site.mjs live`. af-mcp's web link takes only a WebSocket opening, which `tungstenite` refuses for any method but `GET` (`WrongHttpMethod`), with no test of its own here |
 | V13.4.5 | 2 | Documentation and monitoring endpoints not exposed | met | No endpoint but the web link's `/`, every other path refused (WL3, `only_an_allowed_origin_to_the_loopback_host_at_the_root_is_let_in`); the build has no source maps (`ui/vite.config.ts` turns none on) |
 
 ## V14 Data Protection
@@ -394,7 +432,7 @@ No code of the project's makes a network connection beyond the computer
 | Id | L | Requirement | Status | Evidence, or why |
 |---|---|---|---|---|
 | V14.1.1 | 2 | Sensitive data identified and classified | met | [Data][tm-data]: each item at the level case, secret or setting |
-| V14.1.2 | 2 | Protection requirements per level documented | partly | [Data][tm-data] gives each item's place, retention and removal, says nothing is encrypted at rest by the application, and [logs][tm-logs] that no log holds a case's text. Missing: the requirements per level, as a set: #920 |
+| V14.1.2 | 2 | Protection requirements per level documented | met | [Data][tm-data]: what each level, case, secret and setting, requires wherever it is kept (where, leaving the machine, logs, URLs, lifetime, integrity, at rest), and each item's place, retention and removal |
 | V14.2.1 | 1 | No sensitive data in URLs | met | No URL carries a case, the token or the code: the pairing code is never sent (WL5), the web link dials `ws://127.0.0.1:47613/` (WL2), and `?sample=` names a sample file, served only by the development and preview servers ([the web link][weblink]) |
 | V14.2.2 | 2 | Sensitive data not cached in server components | not applicable | No server handles a case |
 | V14.2.3 | 2 | Sensitive data not sent to untrusted parties | met | No telemetry, analytics or HTTP client (RA1); the desktop's `connect-src` its own origin and IPC alone (**Desktop configuration** job); a case reaches an agent only by the user's grant (DL6) or an allowed folder (MF3) ([LLM02](owasp.md#owasp-top-10-for-llm-applications-2025)) |
@@ -461,7 +499,8 @@ as SD13 decided; the web application keeps none until it has a link (SD13).
 ## Decisions proposed by this page
 
 Readings this page takes that no decision recorded. Each is proposed, for the
-user to confirm or change; a row resting on one names it.
+user to confirm or change, but where it says it was accepted; a row resting on
+one names it.
 
 | | Proposed | Why |
 |---|---|---|
@@ -470,6 +509,7 @@ user to confirm or change; a row resting on one names it.
 | AS3 | **af-link's token is kept in a file only its owner can read, not in an operating system's secret store** (V13.3.1) | The token is made when Agents (MCP) is turned on and removed when it is off; af-mcp, a separate process, must find it. The record's access list (SR5) keeps other accounts out, and a process of the same user is out of scope (SECURITY.md) |
 | AS4 | **The web application keeps the user's case copies in the browser** (V14.3.3): recent files, patterns and recovery copies in IndexedDB, settings in `localStorage`, the pairing code in `sessionStorage` | A static page with no server has nowhere else to keep them; they are the user's own working copies, in the page's origin alone (BS1). SR13's guide says what is kept and how to remove it |
 | AS5 | **The security event log is protected by the account's file permissions, not made tamper-evident** (V16.4.2) | Only a process of the same user can change it, which SECURITY.md puts out of scope; the log is for the user's own audit (SD13) |
+| AS6 | **Accepted by the maintainer on 13 December 2026. Cloudflare's own answers are not the application's responses** (V3.4.1, V4.1.1): its edge answers `TRACE` with a `405` of its own, before the Worker, with none of the header file's headers, no HSTS and `text/html` without a charset | No browser sends `TRACE` (the Fetch standard forbids it), so no page is shown from that answer and nothing runs in it; every response the site serves carries the header file's HSTS and its types. The zone's HSTS, enabled the same day for the website at the apex, does not reach that answer ([web hosting](web-hosting.md#in-cloudflare), step 7) |
 
 [tm-b1]: threat-model.md#b1-the-users-files
 [tm-b2]: threat-model.md#b2-the-page-and-the-core
@@ -484,6 +524,7 @@ user to confirm or change; a row resting on one names it.
 [tm-data]: threat-model.md#data-v1411-v1412
 [tm-comm]: threat-model.md#communication-v1311
 [tm-crypto]: threat-model.md#cryptography-v1112
+[tm-keys]: threat-model.md#key-management-v1111-v1122
 [tm-logs]: threat-model.md#logs-v1611
 [tm-inputs]: threat-model.md#inputs-and-their-validation-rules-v211-to-v213
 [tm-authz]: threat-model.md#authorization-v811-v812

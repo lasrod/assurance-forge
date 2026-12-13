@@ -78,7 +78,7 @@ Every response carries the `/*` rule of `deploy/web/_headers`:
 | | `manifest-src 'self'` | |
 | | `base-uri 'none'`, `form-action 'none'`, `frame-ancestors 'none'` | None falls back to `default-src`; no other site may frame the application |
 | `X-Content-Type-Options` | `nosniff` | |
-| `Strict-Transport-Security` | `max-age=63072000; includeSubDomains` | Two years. Not preloaded: that is the whole domain's decision |
+| `Strict-Transport-Security` | `max-age=63072000; includeSubDomains` | Two years. Not preloaded: that is the whole domain's decision. The zone's own HSTS (step 7 [below](#in-cloudflare)) does not reach the Worker's responses: this header is theirs |
 | `Referrer-Policy` | `no-referrer` | |
 | `Permissions-Policy` | camera, microphone, geolocation and the other sensors and devices off | The application uses none |
 | `Cross-Origin-Opener-Policy` | `same-origin` | A page the application opens (a case's web address, `noopener`) has no hold on it |
@@ -88,19 +88,62 @@ Every response carries the `/*` rule of `deploy/web/_headers`:
 Under `/assets/*`, Vite's files, each named by a hash of its content,
 `Cache-Control` is `public, max-age=31536000, immutable`.
 
+Each file a browser reads as text is given its `Content-Type` with its
+character set (ASVS 5.0 V4.1.1): `/` (`index.html`) `text/html; charset=utf-8`,
+`*.js` `text/javascript; charset=utf-8`, `*.css` `text/css; charset=utf-8`,
+`*.svg` `image/svg+xml; charset=utf-8`, and the example case, `*.xmi`,
+`application/xml; charset=utf-8`. Cloudflare names a type from the extension
+with no charset, and none for `.xmi`; a rule's `Content-Type` replaces
+Cloudflare's (its static assets set a header a rule names, as `wrangler dev`
+showed on 13 December 2026). The other files are binary, or JSON, which is
+UTF-8 by its standard and has no charset parameter: `.wasm`, `.png`, `.ico`,
+`.ttf`, `.woff`, `.woff2`, `.json` (`TYPED` in `site.mjs`). `site.mjs stage`
+refuses a build with a file of any other extension the header file does not
+type.
+
 The site sets no cookie, runs no server code and collects nothing: the
 Worker has no script, its logs are off, and Wrangler sends Cloudflare no
-usage data.
+usage data. Cloudflare's own edge adds `Report-To` and `NEL` headers (Network
+Error Logging), which ask the browser to report a failure to reach the site
+to Cloudflare: a zone setting, not the repository's ([below](#the-host)).
+
+## The host
+
+How the host answers is Cloudflare's, partly by the zone's settings, which
+only the maintainer can change. Read from `daily.assurance-forge.com` on 13
+December 2026 (the commands are in [the ASVS assessment](asvs-5-l2.md#the-live-host-13-december-2026)):
+
+| | Found | ASVS 5.0 | Whose |
+|---|---|---|---|
+| TLS versions | 1.2 and 1.3 alone: 1.0 and 1.1 were accepted until the maintainer set the zone's minimum to TLS 1.2 on 13 December 2026, and are refused since (the protocol version alert) | V12.1.1: met | The zone's **Minimum TLS Version**: the maintainer's ([below](#in-cloudflare), step 6) |
+| Cipher suites | The strongest preferred (ECDHE with AES-GCM or ChaCha20-Poly1305); on TLS 1.2 also CBC suites with SHA-1 (`ECDHE-RSA-AES128-SHA`) and RSA key exchange without forward secrecy (`AES128-GCM-SHA256`, `AES128-SHA`) | V12.1.2: partly; Cloudflare's defaults accepted by the maintainer on 13 December 2026, in writing for SR15 | The zone's cipher suites, which Cloudflare lets be restricted only with Advanced Certificate Manager, a paid add-on the maintainer chose not to take |
+| Certificate | Google Trust Services (WE1) for `assurance-forge.com`, `daily.assurance-forge.com` and `*.daily.assurance-forge.com`, trusted by OpenSSL's and Node's stores, issued 12 December 2026 for 60 days, renewed by Cloudflare | V12.2.2: met | Cloudflare's |
+| Plain HTTP | `301` to the same address over HTTPS | V12.2.1: met | Cloudflare's |
+| `TRACE` | `405`, from Cloudflare's edge, before the Worker; that answer carries none of the header file's headers, no HSTS (the zone's does not reach it either) and `text/html` without a charset | V13.4.4: met. V3.4.1 and V4.1.1: that answer accepted as not the application's response, by the maintainer on 13 December 2026 (AS6 of [the assessment](asvs-5-l2.md#decisions-proposed-by-this-page)) | Cloudflare's |
+| A folder (`/assets/`) | `404`, empty | V13.4.3: met | The Worker's static assets: no listing |
+| Network Error Logging | `Report-To` and `NEL` on every response, so a browser that fails to reach the site reports it to Cloudflare (its URL, the error, the time; no case: no URL of the site carries one) | Not a requirement | The zone's **Network Error Logging**: kept on, decided by the maintainer on 13 December 2026 |
+
+`site.mjs live` checks the first five after each deploy: TLS 1.0 and 1.1
+refused (only the host's protocol-version refusal counts; anything else is
+asked again until the wait ends), 1.2 and 1.3 accepted by a client with
+its defaults, which checks the certificate for the name, plain HTTP
+redirected, `TRACE` refused, `/assets/` not listed. A folder listed is the
+Worker's, the repository's, and fails the deploy. The rest are the zone's
+settings, which no deploy can change: each is a warning on the run, and
+the deploy still counts as done, so the next night does not deploy the
+same commit again. That `405` carries no HSTS is not a finding (AS6). The
+cipher suites are
+not checked: Cloudflare's defaults, as the maintainer decided.
 
 ## How it is checked
 
 | What | Where | Runs |
 |---|---|---|
 | The workflow keeps the decisions: no `pull_request_target`; the build job without a secret and with `contents: read` alone; every job that deploys or sees a secret one of the two deploys, in its environment, checking out nothing and verifying the attested site; the token in no other workflow; the header file's CSP with `frame-ancestors 'none'` and `script-src 'self' 'wasm-unsafe-eval'`, `nosniff` and HSTS. Each rule shown to fire | `crates/xtask/tests/web_hosting.rs` | CI: the **Rust** job, or the **Security case** job |
-| The header file in detail: nothing off the origin but the web link, no inline or `eval`'d script, Cloudflare's limits; the site staged only from a build that names itself as asked; the deployed site checked | `deploy/web/site.mjs`, `deploy/web/site.test.mjs` | The **Web application** workflow's build, on each run and pull request |
+| The header file in detail: nothing off the origin but the web link, no inline or `eval`'d script, Cloudflare's limits, each file a browser reads as text typed with its charset; the site staged only from a build that names itself as asked and whose every file is typed; the deployed site and its host checked | `deploy/web/site.mjs`, `deploy/web/site.test.mjs` | The **Web application** workflow's build, on each run and pull request |
 | The page under those headers: opening a case, the worker's WebAssembly, an export and the web link, with no CSP violation, in Chromium, Firefox and WebKit | `ui/e2e/csp.spec.ts`, on a second preview server with `AF_PREVIEW_HEADERS=1` | CI: the **Interface** job |
 | ZAP's baseline against the production build with those headers | [the nightly run](../testing/nightly.md) | each night, on the maintainer's machine |
-| The deployed site serves the commit, with every header | `site.mjs live`, the deploy's last step | each deploy |
+| The deployed site serves the commit, with every header, and a file of each type with its `Content-Type`; then the host: TLS 1.2 and 1.3 alone, a trusted certificate, plain HTTP redirected, `TRACE` refused, no listing ([the host](#the-host)) | `site.mjs live`, the deploy's last step | each deploy |
 
 Before this was committed, the production build was served locally by
 `wrangler dev` from the staged site, on `127.0.0.1`, and opened in
@@ -152,6 +195,22 @@ done; the workflow's dry runs need none of it.
    change DNS or the account.
 5. **The account id**, from the account's overview page, for the secrets
    below.
+6. **TLS 1.2 at least.** In the zone `assurance-forge.com`: **SSL/TLS** ›
+   **Edge Certificates** › **Minimum TLS Version** › **TLS 1.2**. It is the
+   zone's, so it holds for every host of `assurance-forge.com`, not only
+   `daily.` and `app.`. Set on 13 December 2026; before, the zone
+   accepted TLS 1.0 and 1.1. Unset, each deploy's run shows a warning
+   ([the host](#the-host)).
+7. **HSTS for the whole zone** (enabled by the maintainer on 13 December
+   2026): **SSL/TLS** › **Edge Certificates** › **HTTP Strict Transport
+   Security (HSTS)** › **Enable HSTS**, with **Max Age Header** 12 months
+   (the most offered), **Apply HSTS policy to subdomains
+   (includeSubDomains)** on, and **Preload** off unless that is decided
+   apart. It protects the website at the apex, which sends
+   `max-age=31536000; includeSubDomains` since. It does not reach the
+   Workers' responses, whose HSTS is the header file's, nor Cloudflare's
+   own `405` to `TRACE`, accepted without it (AS6): seen on 13 December
+   2026, `app.`'s placeholder and that `405` sent none.
 
 ### In GitHub
 
