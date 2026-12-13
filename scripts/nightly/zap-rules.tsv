@@ -9,3 +9,4 @@
 10021	FAIL	(X-Content-Type-Options Header Missing)
 10038	FAIL	(Content Security Policy (CSP) Header Not Set)
 10063	FAIL	(Permissions Policy Header Not Set)
+90004	FAIL	(Insufficient Site Isolation Against Spectre Vulnerability)

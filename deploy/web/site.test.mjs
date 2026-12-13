@@ -28,6 +28,11 @@ test('the header file holds SD16 and nothing off the origin', () => {
   assert.match(policy, /script-src 'self' 'wasm-unsafe-eval';/);
   assert.match(policy, /frame-ancestors 'none'/);
   assert.match(policy, /connect-src 'self' ws:\/\/127\.0\.0\.1:47613;/);
+  // The page is isolated from other origins (#1203): COEP with COOP, and its files for itself alone.
+  const all = everyResponse(HEADERS);
+  assert.equal(all['Cross-Origin-Embedder-Policy'], 'require-corp');
+  assert.equal(all['Cross-Origin-Opener-Policy'], 'same-origin');
+  assert.equal(all['Cross-Origin-Resource-Policy'], 'same-origin');
 });
 
 test('each of its rules fires', () => {
@@ -52,6 +57,10 @@ test('each of its rules fires', () => {
     [changed('max-age=63072000; includeSubDomains', 'max-age=63072000'), /without includeSubDomains/],
     [changed('  Referrer-Policy:', '  X-Referrer:'), /no Referrer-Policy/],
     [changed('  Permissions-Policy:', '  X-Permissions:'), /no Permissions-Policy/],
+    [changed('  Cross-Origin-Opener-Policy:', '  X-Opener:'), /no Cross-Origin-Opener-Policy: same-origin/],
+    [changed('Cross-Origin-Embedder-Policy: require-corp', 'Cross-Origin-Embedder-Policy: credentialless'), /no Cross-Origin-Embedder-Policy: require-corp/],
+    [changed('  Cross-Origin-Embedder-Policy: require-corp\n', ''), /no Cross-Origin-Embedder-Policy: require-corp/],
+    [changed('Cross-Origin-Resource-Policy: same-origin', 'Cross-Origin-Resource-Policy: cross-origin'), /no Cross-Origin-Resource-Policy: same-origin/],
     [changed('! Cache-Control', '! Content-Security-Policy'), /detaches Content-Security-Policy/],
     [changed('/*\n', '/app/*\n'), /no `\/\*` rule/],
     [changed('  X-Content-Type-Options: nosniff', `  X-Long: ${'a'.repeat(2000)}`), /over Cloudflare's 2000/],

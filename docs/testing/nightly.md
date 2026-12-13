@@ -166,9 +166,10 @@ runs in Docker against it, reaching the host as `af-nightly.localhost`, a
 name Vite's preview lets in. Its passive scan reports headers and content
 findings. Over plain HTTP the browser ignores HSTS, which only the
 deployment's own scan can show (SR15). The header rules those headers
-answer (a missing CSP, anti-clickjacking header, `nosniff` or permissions
-policy) are FAIL rules (`scripts/nightly/zap-rules.tsv`, passed as `-c`), so
-a header the file loses fails the run. ZAP's other warnings are reported as
+answer (a missing CSP, anti-clickjacking header, `nosniff`, permissions
+policy, or COOP, COEP or CORP, #1203) are FAIL rules
+(`scripts/nightly/zap-rules.tsv`, passed as `-c`), so a header the file
+loses fails the run. ZAP's other warnings are reported as
 **warned** and do not fail the run; a FAIL rule, or a scan that could not
 run, does.
 
