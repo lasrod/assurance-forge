@@ -15,7 +15,7 @@
 // scratch folder, and stops what it started, by its process id.
 
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -49,23 +49,43 @@ function stop() {
   }
 }
 
+/** What there is to see when no page could be reached: the profile WebView2 made, and what the application wrote. */
+function diagnosis() {
+  const lines = [`af-desktop ${exited === null ? 'still running' : `exited (${exited})`}`];
+  try {
+    const files = readdirSync(profile, { recursive: true }).slice(0, 40);
+    lines.push(`WebView2 profile ${profile}: ${files.length ? files.join(', ') : 'empty'}`);
+    const active = files.find((file) => file.endsWith('DevToolsActivePort'));
+    if (active) lines.push(`DevToolsActivePort: ${readFileSync(join(profile, active), 'utf8').replace(/\s+/g, ' ')}`);
+  } catch (error) {
+    lines.push(`WebView2 profile ${profile}: ${error.message}`);
+  }
+  lines.push(`af-desktop's standard error:\n${log || '(nothing)'}`);
+  return lines.join('\n');
+}
+
 /** The application's page, once it shows the interface it embeds. */
 async function page() {
-  let last = 'no answer on the debugging port';
-  for (let tries = 0; tries < 120; tries += 1) {
-    if (exited !== null) throw new Error(`af-desktop exited (${exited}) before its page could be checked\n${log}`);
+  let answered = false;
+  let shown = [];
+  for (let tries = 0; tries < 240; tries += 1) {
+    if (exited !== null) throw new Error(`af-desktop exited (${exited}) before its page could be checked\n${diagnosis()}`);
     try {
       const targets = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
+      answered = true;
       const pages = targets.filter((target) => target.type === 'page');
       const embedded = pages.find((target) => /^(http|https):\/\/tauri\.localhost\/|^tauri:\/\/localhost\//.test(target.url));
       if (embedded) return embedded;
-      if (pages.length) last = `its page is ${pages.map((target) => target.url).join(', ')}`;
+      shown = pages.map((target) => target.url);
     } catch {
       // Not listening yet.
     }
     await wait(500);
   }
-  throw new Error(`af-desktop showed no embedded page (${last}): a debug build loads the development server, which enforces no CSP; build with --release --features custom-protocol`);
+  if (!answered) throw new Error(`nothing answered on WebView2's debugging port ${port} in two minutes\n${diagnosis()}`);
+  throw new Error(
+    `af-desktop showed no embedded page (its pages: ${shown.join(', ') || 'none'}): a debug build loads the development server, which enforces no CSP; build with --release --features custom-protocol`,
+  );
 }
 
 /** Evaluates `expression` in the page, over the DevTools protocol, and gives its value. */
