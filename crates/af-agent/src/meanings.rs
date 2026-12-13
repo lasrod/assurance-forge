@@ -200,6 +200,10 @@ pub const MEANINGS: &[(&str, &str)] = &[
         "AF-MCP-045",
         "The user did not allow reading the files the case cites now: cited_file stays refused until the case is opened again in the application. Only the cited files are refused: go on with the review or challenge without them, judge the evidence on what the case says, and say in what you file that the cited file could not be read. Do not ask again.",
     ),
+    (
+        "AF-MCP-046",
+        "Assurance Forge failed on this call, a fault of its own, and wrote it to the log the user keeps: a change may or may not have been made. Read again to see. Do not make the same call again: tell the user it failed, so that they can report it.",
+    ),
     // The review (milestone 4).
     (
         "AF-REVIEW-001",

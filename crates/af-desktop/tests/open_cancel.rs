@@ -138,12 +138,10 @@ fn window() -> (
         .manage(Mutex::new(desktop))
         .manage(Cancels::default())
         .manage(Gate(Mutex::new(gate)))
-        .invoke_handler(off_main_thread(tauri::generate_handler![
-            held,
-            open,
-            cancel_open,
-            counts
-        ]))
+        .invoke_handler(off_main_thread(
+            tauri::generate_handler![held, open, cancel_open, counts],
+            af_desktop::security_log::SecurityLog::default(),
+        ))
         .build(mock_context(noop_assets()))
         .expect("the mock application builds");
     let (told, phases) = channel();
