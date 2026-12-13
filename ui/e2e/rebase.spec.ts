@@ -17,6 +17,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { reviewRow } from './reviewRow';
+import { testTime, wait } from './waits';
 
 // Each derived read, a proposal made again among them, holds the core this long.
 const SLOW = 800;
@@ -48,7 +49,7 @@ async function opened(page: Page, recent = false) {
   // Longer than the waits of any test here put together after the opening
   // (the first: two of SAID, then 30, 20 and 10 SLOW), so a slow runner
   // fails at the wait that was late, not with the test's own timeout.
-  test.setTimeout(150 * SLOW);
+  test.setTimeout(testTime(150 * SLOW));
   await page.setViewportSize({ width: 1280, height: 1100 });
   // A dock tall enough to show the list beside the detail.
   await page.addInitScript(() =>
@@ -58,23 +59,23 @@ async function opened(page: Page, recent = false) {
     // Opened from files, so each is a recent file: another first, then the sample.
     await page.goto(`/?lang=en&slowChecks=${SLOW}`);
     await page.getByTestId('open-file').setInputFiles('../testdata/sacm/sample.sacm.xmi');
-    await expect.poll(() => revision(page), { timeout: 20 * SLOW }).toBe(1);
+    await expect.poll(() => revision(page), { timeout: wait(20 * SLOW) }).toBe(1);
     await page.getByTestId('open-file').setInputFiles(`../testdata/sacm/${SAMPLE}`);
-    await expect(page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem', { name: / Sn6$/ })).not.toHaveCount(0, { timeout: 20 * SLOW });
+    await expect(page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem', { name: / Sn6$/ })).not.toHaveCount(0, { timeout: wait(20 * SLOW) });
   } else {
     await page.goto(`/?sample=${SAMPLE}&lang=en&slowChecks=${SLOW}`);
-    await expect.poll(() => revision(page), { timeout: 20 * SLOW }).toBe(1);
+    await expect.poll(() => revision(page), { timeout: wait(20 * SLOW) }).toBe(1);
   }
   await page.getByTestId('open-review-file').setInputFiles({ name: 'prechecks.review.json', mimeType: 'application/json', buffer: Buffer.from(REPORT) });
   const name = /^Review( \(\d+\))?$/;
   await page.getByRole('tab', { name }).or(page.locator('.datum-rail').getByRole('button', { name })).filter({ visible: true }).first().click();
   await expect(panel(page)).toBeVisible();
-  await expect(row(page, 'P4')).toHaveCount(1, { timeout: 20 * SLOW });
-  await expect(panel(page).getByTestId('checking-note')).toHaveCount(0, { timeout: 20 * SLOW });
+  await expect(row(page, 'P4')).toHaveCount(1, { timeout: wait(20 * SLOW) });
+  await expect(panel(page).getByTestId('checking-note')).toHaveCount(0, { timeout: wait(20 * SLOW) });
   for (const id of ['P1', 'P2', 'P3', 'P4']) await expect(row(page, id)).not.toContainText(/case edited since|checking against the case/);
   await page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem', { name: / G3$/ }).first().click();
   await expect.poll(async () => (await hook(page)).selected).toBe('G3');
-  await expect(page.getByTestId('element-identifier')).toHaveValue('G3', { timeout: 10 * SLOW });
+  await expect(page.getByTestId('element-identifier')).toHaveValue('G3', { timeout: wait(10 * SLOW) });
 }
 
 /** Sets the selected node's name, from Element Properties. */
@@ -92,21 +93,21 @@ test('an edit is answered before the proposals are made again, each says it is b
   await rename(page, 'Braking');
   // Answered at once, the edit waiting at most for a read already sent: no
   // proposal is made again inside it.
-  await expect.poll(() => revision(page), { timeout: 2 * SLOW }).toBe(2);
+  await expect.poll(() => revision(page), { timeout: wait(2 * SLOW) }).toBe(2);
   // Until the review of the edit is read, the review says it is being
   // checked: from 300 ms after the edit until that read, behind at least two
   // others, so the wait is short (2 SLOW) and not for long.
-  await expect(panel(page).getByTestId('checking-note')).toBeVisible({ timeout: 2 * SLOW });
+  await expect(panel(page).getByTestId('checking-note')).toBeVisible({ timeout: wait(2 * SLOW) });
   // Each waits to be made again, shown as last judged, and says so.
-  for (const id of ['P1', 'P2', 'P3', 'P4']) await expect(row(page, id)).toContainText('checking against the case', { timeout: SAID });
+  for (const id of ['P1', 'P2', 'P3', 'P4']) await expect(row(page, id)).toContainText('checking against the case', { timeout: wait(SAID) });
   await expect(row(page, 'P1')).not.toContainText('case edited since');
 
   // A newer edit while they are made again: those asked for revision 2 are
   // dropped, and each is made again on revision 3.
   await rename(page, 'Braking again');
-  await expect.poll(() => revision(page), { timeout: 2 * SLOW }).toBe(3);
+  await expect.poll(() => revision(page), { timeout: wait(2 * SLOW) }).toBe(3);
   // Revision 2's review said so too: the tag is of revision 3 only once its review is read.
-  await expect.poll(() => reviewRead(page), { timeout: SAID }).toBe(3);
+  await expect.poll(() => reviewRead(page), { timeout: wait(SAID) }).toBe(3);
   await expect(row(page, 'P2')).toContainText('checking against the case');
   // Chosen, one is not previewed, and nothing that needs it made again is offered.
   await row(page, 'P2').click();
@@ -119,7 +120,7 @@ test('an edit is answered before the proposals are made again, each says it is b
   // Made again: G3's statement was proposed on a G3 since edited, and is
   // stale; the others are current, and the one chosen is previewed again
   // once chosen.
-  await expect(row(page, 'P1')).toContainText('case edited since', { timeout: 30 * SLOW });
+  await expect(row(page, 'P1')).toContainText('case edited since', { timeout: wait(30 * SLOW) });
   for (const id of ['P2', 'P3', 'P4']) {
     await expect(row(page, id)).not.toContainText('checking against the case');
     await expect(row(page, id)).not.toContainText('case edited since');
@@ -130,9 +131,9 @@ test('an edit is answered before the proposals are made again, each says it is b
   expect(calls.filter((call) => call.endsWith(':rebaseNext')).length).toBeGreaterThanOrEqual(4);
   expect(calls).not.toContain('first:rebaseNext');
   // The review read with them is current: one chosen now is previewed.
-  await expect(panel(page).getByTestId('checking-note')).toHaveCount(0, { timeout: 20 * SLOW });
+  await expect(panel(page).getByTestId('checking-note')).toHaveCount(0, { timeout: wait(20 * SLOW) });
   await row(page, 'P2').click();
-  await expect(banner(page)).toContainText('Previewing P2', { timeout: 10 * SLOW });
+  await expect(banner(page)).toContainText('Previewing P2', { timeout: wait(10 * SLOW) });
   await expect(accept(page)).not.toHaveAttribute('aria-disabled', 'true');
 });
 
@@ -143,7 +144,7 @@ test('a proposal asked for before it is made again is made again first: one stal
   await opened(page);
   await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000);
   await rename(page, 'Braking');
-  await expect.poll(() => revision(page), { timeout: 2 * SLOW }).toBe(2);
+  await expect.poll(() => revision(page), { timeout: wait(2 * SLOW) }).toBe(2);
   await expect(row(page, 'P1')).not.toContainText('checking against the case');
   await expect(row(page, 'P1')).not.toContainText('case edited since');
 
@@ -151,7 +152,7 @@ test('a proposal asked for before it is made again is made again first: one stal
   // again on the edited G3 first, and so is its accept.
   const stale = 'Nothing changed. The case was edited since the proposal was made: check it against the case first.';
   await row(page, 'P1').click();
-  await expect(page.getByTestId('status')).toHaveText(stale, { timeout: 10 * SLOW });
+  await expect(page.getByTestId('status')).toHaveText(stale, { timeout: wait(10 * SLOW) });
   await expect(banner(page)).toHaveCount(0);
   await page.evaluate(() => {
     window.__assuranceForgeSent = [];
@@ -159,25 +160,25 @@ test('a proposal asked for before it is made again is made again first: one stal
   await accept(page).click();
   await page.getByRole('dialog').getByTestId('proposal-accept-confirm').click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  await expect.poll(() => sent(page), { timeout: 10 * SLOW }).toContain('first:acceptProposal');
+  await expect.poll(() => sent(page), { timeout: wait(10 * SLOW) }).toContain('first:acceptProposal');
   await expect(page.getByTestId('status')).toHaveText(stale);
   await expect(row(page, 'P1')).toHaveCount(1);
   expect(await revision(page)).toBe(2);
 
   // P2, a Goal under S1, still current once made again: previewed, and accepted.
   await row(page, 'P2').click();
-  await expect(banner(page)).toContainText('Previewing P2', { timeout: 10 * SLOW });
+  await expect(banner(page)).toContainText('Previewing P2', { timeout: wait(10 * SLOW) });
   await accept(page).click();
   await page.getByRole('dialog').getByTestId('proposal-accept-confirm').click();
-  await expect(page.getByTestId('status')).toContainText('P2', { timeout: 10 * SLOW });
+  await expect(page.getByTestId('status')).toContainText('P2', { timeout: wait(10 * SLOW) });
   await expect(banner(page)).toHaveCount(0);
 
   // The clock let go: the rest are made again on the case as it is now.
   await page.clock.resume();
-  await expect(row(page, 'P1')).toContainText('case edited since', { timeout: 30 * SLOW });
-  await expect(row(page, 'P2')).toHaveCount(0, { timeout: 20 * SLOW });
+  await expect(row(page, 'P1')).toContainText('case edited since', { timeout: wait(30 * SLOW) });
+  await expect(row(page, 'P2')).toHaveCount(0, { timeout: wait(20 * SLOW) });
   for (const id of ['P3', 'P4']) {
-    await expect(row(page, id)).not.toContainText('checking against the case', { timeout: 30 * SLOW });
+    await expect(row(page, id)).not.toContainText('checking against the case', { timeout: wait(30 * SLOW) });
     await expect(row(page, id)).not.toContainText('case edited since');
   }
 });
@@ -185,9 +186,9 @@ test('a proposal asked for before it is made again is made again first: one stal
 test('Save Review while the proposals are made again saves them made again on the case', async ({ page }) => {
   await opened(page);
   await rename(page, 'Braking');
-  await expect.poll(() => revision(page), { timeout: 2 * SLOW }).toBe(2);
-  await expect(row(page, 'P1')).toContainText('checking against the case', { timeout: SAID });
-  const download = page.waitForEvent('download', { timeout: 20 * SLOW });
+  await expect.poll(() => revision(page), { timeout: wait(2 * SLOW) }).toBe(2);
+  await expect(row(page, 'P1')).toContainText('checking against the case', { timeout: wait(SAID) });
+  const download = page.waitForEvent('download', { timeout: wait(20 * SLOW) });
   await page.getByRole('menuitem', { name: 'File', exact: true }).click();
   await page.getByRole('menu', { name: 'File' }).getByRole('menuitem', { name: 'Save Review' }).click();
   const saved = await download;
@@ -202,7 +203,7 @@ test('Save Review while the proposals are made again saves them made again on th
   for (const id of ['P2', 'P3', 'P4']) expect([id, proposal[id].against]).toEqual([id, report.case.digest]);
   await expect(page.getByTestId('status')).toHaveText('Downloaded prechecks.review.json.');
   // The page shows them as saved, the slices it was asking for no longer needed.
-  await expect(row(page, 'P1')).toContainText('case edited since', { timeout: 20 * SLOW });
+  await expect(row(page, 'P1')).toContainText('case edited since', { timeout: wait(20 * SLOW) });
   for (const id of ['P2', 'P3', 'P4']) await expect(row(page, id)).not.toContainText(/case edited since|checking against the case/);
 });
 
@@ -211,9 +212,9 @@ test('a recent file chosen and gone while the proposals are made again leaves th
   // The revisions go on from the file opened first.
   const at = (await revision(page)) ?? 0;
   await rename(page, 'Braking');
-  await expect.poll(() => revision(page), { timeout: 2 * SLOW }).toBe(at + 1);
+  await expect.poll(() => revision(page), { timeout: wait(2 * SLOW) }).toBe(at + 1);
   // Said once the review of the revision is read, behind the slowed reads of the opening.
-  await expect(row(page, 'P1')).toContainText('checking against the case', { timeout: SAID });
+  await expect(row(page, 'P1')).toContainText('checking against the case', { timeout: wait(SAID) });
   // The other recent file's copy taken away, as clearing site data elsewhere would; then chosen.
   await page.evaluate(
     () =>
@@ -240,10 +241,10 @@ test('a recent file chosen and gone while the proposals are made again leaves th
   await expect(losing.or(unsaved)).toBeVisible();
   if (await losing.isVisible()) await losing.click();
   await unsaved.click();
-  await expect(page.getByTestId('status')).toContainText('That file is no longer there', { timeout: 10 * SLOW });
+  await expect(page.getByTestId('status')).toContainText('That file is no longer there', { timeout: wait(10 * SLOW) });
   // The case stays open, and its proposals are made again all the same.
   expect(await revision(page)).toBe(at + 1);
-  await expect(row(page, 'P1')).toContainText('case edited since', { timeout: 30 * SLOW });
+  await expect(row(page, 'P1')).toContainText('case edited since', { timeout: wait(30 * SLOW) });
   for (const id of ['P2', 'P3', 'P4']) await expect(row(page, id)).not.toContainText(/case edited since|checking against the case/);
 });
 
@@ -282,13 +283,13 @@ test('the recovery copy is kept again once the proposals are made again, each cu
   await page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem', { name: / G1$/ }).first().click();
   await expect.poll(async () => (await hook(page)).selected).toBe('G1');
   // Its details shown, read behind a slowed read: the name set is G1's.
-  await expect(page.getByTestId('element-identifier')).toHaveValue('G1', { timeout: 10 * SLOW });
+  await expect(page.getByTestId('element-identifier')).toHaveValue('G1', { timeout: wait(10 * SLOW) });
   await rename(page, 'Top');
-  await expect.poll(() => revision(page), { timeout: 2 * SLOW }).toBe(2);
-  await expect(row(page, 'P4')).toContainText('checking against the case', { timeout: SAID });
+  await expect.poll(() => revision(page), { timeout: wait(2 * SLOW) }).toBe(2);
+  await expect(row(page, 'P4')).toContainText('checking against the case', { timeout: wait(SAID) });
   // Kept a second after the edit, while they wait: none recorded current.
-  await expect.poll(() => copied(page), { timeout: 10 * SLOW }).toEqual(['P1', 'P2', 'P3', 'P4'].map((id) => ({ id, current: false })));
+  await expect.poll(() => copied(page), { timeout: wait(10 * SLOW) }).toEqual(['P1', 'P2', 'P3', 'P4'].map((id) => ({ id, current: false })));
   // Kept again once every one is made again.
-  await expect.poll(() => copied(page), { timeout: 30 * SLOW }).toEqual(['P1', 'P2', 'P3', 'P4'].map((id) => ({ id, current: true })));
+  await expect.poll(() => copied(page), { timeout: wait(30 * SLOW) }).toEqual(['P1', 'P2', 'P3', 'P4'].map((id) => ({ id, current: true })));
   for (const id of ['P1', 'P2', 'P3', 'P4']) await expect(row(page, id)).not.toContainText(/case edited since|checking against the case/);
 });

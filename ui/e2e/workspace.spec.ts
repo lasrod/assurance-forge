@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { wait } from './waits';
 
 async function opened(page: Page, query = '') {
   await page.goto(`/?sample=sacm_example_core_argument.sacm.xmi${query}`);
@@ -64,7 +65,7 @@ test('the Case Explorer is stacked above the Argument Navigator, and each hides 
   await expect(navigator).toBeVisible();
   // Polled a while, so a dock that wrongly closed or resized after the click would show.
   await expect
-    .poll(async () => (await canvas(page).boundingBox())?.width, { intervals: [100, 100, 200], timeout: 1000 })
+    .poll(async () => (await canvas(page).boundingBox())?.width, { intervals: [100, 100, 200], timeout: wait(1000) })
     .toBeCloseTo(before.width, 0);
   await page.waitForTimeout(300);
   expect((await canvas(page).boundingBox())?.width).toBeCloseTo(before.width, 0);

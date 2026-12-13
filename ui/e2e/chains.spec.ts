@@ -11,6 +11,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { toggletipSaid } from './patterns';
 import { reviewRow } from './reviewRow';
+import { wait } from './waits';
 
 const SAMPLE = 'prechecks.sacm.xmi';
 const REPORT = readFileSync(fileURLToPath(new URL('./fixtures/chain.review.json', import.meta.url)), 'utf-8');
@@ -24,7 +25,7 @@ const row = (page: Page, id: string) => rows(page).and(reviewRow(page, id));
 /** Chooses proposal `id`'s row, scrolled into the list's view first. */
 async function choose(page: Page, id: string) {
   // A row moves to another element's group as what it names leaves the case (#1031): retried until it stays.
-  await expect(async () => row(page, id).scrollIntoViewIfNeeded({ timeout: 1000 })).toPass();
+  await expect(async () => row(page, id).scrollIntoViewIfNeeded({ timeout: wait(1000) })).toPass();
   await row(page, id).click();
 }
 

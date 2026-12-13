@@ -44,7 +44,11 @@ So that the machine stays usable if the maintainer is up, the run is at
 As it has no retries and shares the machine, the browser tests wait longer
 than CI's: 15 seconds for an expectation and 60 for a test
 (`AF_E2E_EXPECT_TIMEOUT`, `AF_E2E_TEST_TIMEOUT`), not 5 and 30 (Firefox
-waits 10 for an expectation in CI as well, #1202). Each of
+waits 10 for an expectation in CI as well, #1202). A wait that a test
+sets itself is lengthened as the expectations' is, three times, and a
+test's own time as much, so it still outlasts its waits: they are written
+`wait(…)` and `testTime(…)` (`ui/e2e/waits.ts`), the lint flags one
+written bare, and in CI each is the time written (#1207). Each of
 the first three nights had Firefox take over 5 seconds to open a sample
 in a test or two, a different one each night, while the machine was
 otherwise busy (#1183). It
@@ -229,6 +233,10 @@ powershell -File scripts\nightly\register.ps1
 powershell -File scripts\nightly\register.ps1 -At 03:30
 powershell -File scripts\nightly\register.ps1 -Unregister
 
+# A task registered under another name (register.ps1 -TaskName):
+# the dry run is told the same name.
+powershell -File scripts\nightly\run.ps1 -DryRun -TaskName 'AF nightly'
+
 # Whether it is registered, when it ran last and how that ended (0 passed, 1 failed).
 Get-ScheduledTask -TaskName 'Assurance Forge nightly'
 Get-ScheduledTaskInfo -TaskName 'Assurance Forge nightly'
@@ -237,8 +245,11 @@ Get-ScheduledTaskInfo -TaskName 'Assurance Forge nightly'
 **Nothing runs each night until the maintainer registers the task**, once,
 from their own session: no script and no agent registers it for them. The
 runs of 4, 8 and 11 December 2026 were all started by hand, as the task had
-never been registered (#1183). `-DryRun` says so in its last line,
-"scheduled task: not registered". The task runs Windows PowerShell 5.1 by
+never been registered (#1183). `-DryRun` says whether it is in its plan's
+`Schedule` line, read only: the task by `-TaskName` (register.ps1's name
+unless given), or else one that starts `scripts\nightly\run.ps1` under
+another name, when it runs next and how its last run ended; or "not
+registered … nothing runs each night". The task runs Windows PowerShell 5.1 by
 its own path, so `register.ps1` may be run from PowerShell 7 too.
 
 The task runs as the maintainer, **only while they are logged on**; a locked

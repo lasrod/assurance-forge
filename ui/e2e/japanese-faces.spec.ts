@@ -122,6 +122,7 @@ test('an English case opened while the faces come for the interface does not say
   // open says its own phases, not theirs, for as long as it is shown.
   let seen = 0;
   for (let i = 0; i < 12; i += 1) {
+    // eslint-disable-next-line no-restricted-syntax -- a probe of whether the card is still shown, not a wait for it.
     const said = await card.textContent({ timeout: 100 }).catch(() => null);
     if (said === null) break;
     expect(said).not.toContain('日本語フォントを読み込んでいます');

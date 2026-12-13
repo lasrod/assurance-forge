@@ -9,6 +9,7 @@ import { expect, test, type Download, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { copies, copiesVersion, reports } from './recovery-copies';
 import { listenToStatus, statusHeard } from './status-said';
+import { wait } from './waits';
 
 const SAMPLE = 'prechecks.sacm.xmi';
 
@@ -386,7 +387,7 @@ test('the "Review not saved" item names File ▸ Save where it keeps the review,
   // A new case keeps nothing in the browser (NC3): its Save only downloads the report.
   await fileMenu(page, 'New Case');
   await page.getByRole('alertdialog').getByRole('button', { name: 'Close without saving the review' }).click();
-  await expect.poll(async () => (await hook(page))?.diagram?.diagram.nodes.length, { timeout: 15_000 }).toBe(1);
+  await expect.poll(async () => (await hook(page))?.diagram?.diagram.nodes.length, { timeout: wait(15_000) }).toBe(1);
   await select(page, /\bG1$/, 'claim_1');
   await file(page, 'CL.1', 'Vague.');
   await expect(unsavedReview(page)).toHaveAttribute('title', 'File ▸ Save Review keeps it.');
@@ -396,7 +397,7 @@ test('a new case’s File ▸ Save downloads its report and says the review is s
   await opened(page);
   // A new case keeps nothing in the browser (NC3): its report is downloaded and not kept.
   await fileMenu(page, 'New Case');
-  await expect.poll(async () => (await hook(page))?.diagram?.diagram.nodes.length, { timeout: 15_000 }).toBe(1);
+  await expect.poll(async () => (await hook(page))?.diagram?.diagram.nodes.length, { timeout: wait(15_000) }).toBe(1);
   await select(page, /\bG1$/, 'claim_1');
   await file(page, 'CL.1', 'Vague.');
   const said = () =>

@@ -11,6 +11,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
+import { wait } from './waits';
 
 const PATTERN = fileURLToPath(new URL('../../testdata/sacm/pattern-use.sacm.xmi', import.meta.url));
 const NOT_A_PATTERN = fileURLToPath(new URL('../../testdata/sacm/sacm_example_core_argument.sacm.xmi', import.meta.url));
@@ -50,7 +51,7 @@ async function nodeCentre(page: Page, id: string) {
 async function newCase(page: Page): Promise<string> {
   await page.goto('/');
   await page.getByTestId('welcome').getByRole('button', { name: 'New case' }).click();
-  await expect.poll(() => counts(page), { timeout: 15_000 }).toEqual({ nodes: 1, edges: 0 });
+  await expect.poll(() => counts(page), { timeout: wait(15_000) }).toEqual({ nodes: 1, edges: 0 });
   return (await hook(page)).diagram!.diagram.nodes[0]!.id;
 }
 

@@ -6,6 +6,7 @@
 
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { menuReason } from './patterns';
+import { wait } from './waits';
 
 const CORE = 'sacm_example_core_argument.sacm.xmi';
 const MODULAR = 'modular.sacm.xmi';
@@ -84,7 +85,7 @@ test.describe('an unavailable menu item (UT5)', () => {
     await expect(next).toBeFocused();
     const nextReason = await menuReason(next);
     // The same words: one tip, now beside the next item.
-    await expect.poll(() => beside(next, nextReason.shown), { timeout: HOVER_MS * 3 }).toBe(true);
+    await expect.poll(() => beside(next, nextReason.shown), { timeout: wait(HOVER_MS * 3) }).toBe(true);
     await expect(page.locator('.datum-tooltip')).toHaveCount(1);
     // Focused, not chosen: nothing is announced.
     await expect(nextReason.said).toHaveText('');

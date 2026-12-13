@@ -5,6 +5,7 @@
 
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
+import { wait } from './waits';
 
 const SAMPLE = 'sacm_example_core_argument.sacm.xmi';
 // Not `.sacm.xmi`: a system associates a file by its last extension (NC6).
@@ -40,7 +41,7 @@ async function nodeCentre(page: Page, id: string) {
 /** The new case's one Goal: drawn, alone, as G1. */
 async function oneGoal(page: Page): Promise<string> {
   // The first diagram waits for the measured faces, the Japanese ones too.
-  await expect.poll(() => counts(page), { timeout: 15_000 }).toEqual({ nodes: 1, edges: 0 });
+  await expect.poll(() => counts(page), { timeout: wait(15_000) }).toEqual({ nodes: 1, edges: 0 });
   const nodes = (await hook(page)).diagram!.diagram.nodes;
   return nodes[0]!.id;
 }

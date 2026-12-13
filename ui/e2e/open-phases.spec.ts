@@ -8,6 +8,7 @@
 // after it (`slowChecks` holds its read), the status bar's counts with it.
 
 import { expect, test, type Page } from '@playwright/test';
+import { wait } from './waits';
 
 const SAMPLE = 'sacm_example_core_argument.sacm.xmi';
 const LARGE = 'safety-case-sanitized-strict.sacm.xmi';
@@ -79,12 +80,12 @@ test('an open shows its phases in order, then the diagram, then the problem list
   await expect(card.getByRole('button', { name: 'Cancel' })).toHaveCount(0);
   await expect(card).toContainText('Checking the case');
   await expect(card.getByRole('progressbar')).toHaveAttribute('aria-valuetext', 'Step 2 of 3');
-  await expect(card).toContainText('Laying out the diagram', { timeout: 3 * PHASE });
+  await expect(card).toContainText('Laying out the diagram', { timeout: wait(3 * PHASE) });
   await expect(card.getByRole('progressbar')).toHaveAttribute('aria-valuetext', 'Step 3 of 3');
   await expect(card.getByRole('button', { name: 'Cancel' })).toBeVisible();
 
   // The diagram, and the problem list only after it: its read holds the core for CHECK.
-  await expect.poll(async () => (await hook(page))?.drawn, { timeout: 3 * PHASE }).toEqual({ nodes: 8, edges: 7 });
+  await expect.poll(async () => (await hook(page))?.drawn, { timeout: wait(3 * PHASE) }).toEqual({ nodes: 8, edges: 7 });
   expect(await page.evaluate(() => window.__assuranceForgeReads?.problems ?? null)).toBeNull();
   await expect(page.getByTestId('status')).toHaveText('8 nodes, 7 edges');
   await expect(page.getByTestId('opening')).toHaveCount(0);
@@ -93,7 +94,7 @@ test('an open shows its phases in order, then the diagram, then the problem list
   await expect(page.getByTestId('status').locator('xpath=ancestor::*[@role="status"][1]')).toHaveText('8 nodes, 7 edges');
   // The counts wait for the list, said to be checked meanwhile.
   await expect(page.getByTestId('problem-counts')).toHaveText('Checking…');
-  await expect(page.getByTestId('problem-counts')).toHaveText('1 error, 1 warning', { timeout: 3 * CHECK });
+  await expect(page.getByTestId('problem-counts')).toHaveText('1 error, 1 warning', { timeout: wait(3 * CHECK) });
 
   const order = await seen(page);
   expect(order.filter((what) => what.startsWith('phase:'))).toEqual(['phase:AF-OPEN-001', 'phase:AF-OPEN-002', 'phase:AF-OPEN-003']);
@@ -121,14 +122,14 @@ test('a fast open shows nothing of its progress', async ({ page }) => {
 test('Cancel stops the worker: nothing is open after it, said so, and the next open opens', async ({ page }) => {
   // A case open first: opening another gives it up (RS8).
   await page.goto(`/?sample=${SAMPLE}&slowOpen=${PHASE}`);
-  await expect.poll(async () => (await hook(page))?.drawn, { timeout: 6 * PHASE }).toEqual({ nodes: 8, edges: 7 });
+  await expect.poll(async () => (await hook(page))?.drawn, { timeout: wait(6 * PHASE) }).toEqual({ nodes: 8, edges: 7 });
   await open(page, LARGE);
   // A case is shown: the open is in the status bar alone, its Cancel there.
   const progress = page.getByTestId('opening');
   await expect(progress).toContainText(`Opening ${LARGE}…`);
   await expect(page.getByTestId('opening-card')).toHaveCount(0);
   const cancel = progress.getByRole('button', { name: 'Cancel' });
-  await expect(cancel).toBeVisible({ timeout: 3 * PHASE });
+  await expect(cancel).toBeVisible({ timeout: wait(3 * PHASE) });
   // How long from the click to the welcome, measured on the page.
   await page.evaluate(() => {
     const took: { asked?: number; shown?: number } = {};
@@ -152,7 +153,7 @@ test('Cancel stops the worker: nothing is open after it, said so, and the next o
 
   // A new core took the stopped one's place, with nothing open.
   await open(page, SAMPLE);
-  await expect.poll(async () => (await hook(page))?.drawn, { timeout: 6 * PHASE }).toEqual({ nodes: 8, edges: 7 });
+  await expect.poll(async () => (await hook(page))?.drawn, { timeout: wait(6 * PHASE) }).toEqual({ nodes: 8, edges: 7 });
   await expect(page.getByTestId('status')).toHaveText('8 nodes, 7 edges');
   await expect(page.getByTestId('problem-counts')).toHaveText('1 error, 1 warning');
 });
@@ -168,7 +169,7 @@ test('Cancel while the page still reads the file stops the open there: nothing i
   await page.goto(`/?sample=${SAMPLE}`);
   const card = page.getByTestId('opening-card');
   await expect(card).toContainText(`Opening ${SAMPLE}…`);
-  await card.getByRole('button', { name: 'Cancel' }).click({ timeout: 3 * PHASE });
+  await card.getByRole('button', { name: 'Cancel' }).click({ timeout: wait(3 * PHASE) });
   await expect(page.getByTestId('welcome')).toBeVisible();
   await expect(page.getByTestId('status')).toHaveText(`Opening ${SAMPLE} was cancelled`);
   // The bytes arrive after: they are not opened.
@@ -182,7 +183,7 @@ test('Cancel while the page still reads the file stops the open there: nothing i
 
 test('a case closed while another opens leaves the welcome, not the other open’s progress', async ({ page }) => {
   await page.goto(`/?sample=${SAMPLE}&slowOpen=${PHASE}`);
-  await expect.poll(async () => (await hook(page))?.drawn, { timeout: 6 * PHASE }).toEqual({ nodes: 8, edges: 7 });
+  await expect.poll(async () => (await hook(page))?.drawn, { timeout: wait(6 * PHASE) }).toEqual({ nodes: 8, edges: 7 });
   await open(page, LARGE);
   await expect(page.getByTestId('opening')).toContainText(`Opening ${LARGE}…`);
   await page.getByRole('menuitem', { name: 'File', exact: true }).click();
@@ -214,7 +215,7 @@ test('a file chosen while another opens shows its own phases alone, not the othe
   // The second file waits behind the first, whose later phases come meanwhile.
   await open(page, SAMPLE);
   await expect(card).toContainText(`Opening ${SAMPLE}…`);
-  await expect.poll(async () => (await hook(page))?.drawn, { timeout: 8 * PHASE }).toEqual({ nodes: 8, edges: 7 });
+  await expect.poll(async () => (await hook(page))?.drawn, { timeout: wait(8 * PHASE) }).toEqual({ nodes: 8, edges: 7 });
   const shown = await seen(page);
   // Its own three, in order, from the first: none of the first file's.
   expect(shown.slice(shown.lastIndexOf('AF-OPEN-001'))).toEqual(['AF-OPEN-001', 'AF-OPEN-002', 'AF-OPEN-003']);
@@ -231,14 +232,14 @@ test('in Japanese: the phases, the step, Cancel and what it says', async ({ page
   await expect(page.getByTestId('opening').getByRole('progressbar')).toHaveAttribute('aria-valuetext', 'ファイルを読み込んでいます（ステップ 1/3）');
   await expect(card).toContainText('ケースを確認しています');
   const cancel = card.getByRole('button', { name: 'キャンセル' });
-  await expect(cancel).toBeVisible({ timeout: 3 * PHASE });
+  await expect(cancel).toBeVisible({ timeout: wait(3 * PHASE) });
   await cancel.click();
   await expect(page.getByTestId('welcome')).toBeVisible();
   await expect(page.getByTestId('status')).toHaveText(`${SAMPLE} を開くのを取り消しました`);
   // The layout's phase, in another open.
   await open(page, SAMPLE);
-  await expect(card).toContainText('図をレイアウトしています', { timeout: 4 * PHASE });
+  await expect(card).toContainText('図をレイアウトしています', { timeout: wait(4 * PHASE) });
   await expect(card.getByRole('progressbar')).toHaveAttribute('aria-valuetext', 'ステップ 3/3');
-  await expect.poll(async () => (await hook(page))?.drawn, { timeout: 3 * PHASE }).toEqual({ nodes: 8, edges: 7 });
+  await expect.poll(async () => (await hook(page))?.drawn, { timeout: wait(3 * PHASE) }).toEqual({ nodes: 8, edges: 7 });
   await expect(page.getByTestId('status')).toHaveText('ノード 8 個、エッジ 7 本');
 });
