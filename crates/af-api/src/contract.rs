@@ -2428,6 +2428,102 @@ pub enum WriteResult {
     Refused { code: String },
 }
 
+/// What importing the GSN Metamodel file open read-only asks of the user
+/// (GSN Metamodel files plan, GF-2, GM5): what refuses it whatever is
+/// decided, and each Context, choice and away context to decide.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(tag = "result", rename_all = "camelCase")]
+pub enum ImportQuestions {
+    /// `refused` empty: the file is imported once each of `decide` is
+    /// decided. Not empty: it is not imported, whatever is decided.
+    #[serde(rename_all = "camelCase")]
+    Asked {
+        refused: Vec<ImportRefusal>,
+        decide: Vec<ImportItem>,
+    },
+    /// Nothing to import: no file is open, or the one open is no GSN
+    /// Metamodel file (`AF-IMPORT-009`).
+    Refused { code: String },
+}
+
+/// A Context, a choice or an away context of a GSN Metamodel file, which
+/// have no SACM 2.3 class (GM5).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct ImportItem {
+    /// Its `xmi:id`, the identifier it is drawn with (T1).
+    pub id: String,
+    pub class: ImportClass,
+    /// Its name (T2) and statement (T3) as the diagram draws them, each with
+    /// its `lang`.
+    pub name: Option<String>,
+    pub name_language: Option<String>,
+    pub statement: Option<String>,
+    pub statement_language: Option<String>,
+    /// What it may become, in the order offered: the first is the editor's
+    /// own form.
+    pub offered: Vec<ImportDecision>,
+}
+
+/// The GSN class of an [`ImportItem`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub enum ImportClass {
+    Context,
+    Choice,
+    AwayContext,
+}
+
+/// What a Context, choice or away context becomes (GM5): `artifact`, a
+/// Context as the editor writes one (W5); `claim`, a Context as an
+/// axiomatic Claim (v2.2 §2.1), drawn as a Justification; `choice`, a
+/// choice as pattern plan PT10; `awayContext`, an away context as MX7.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub enum ImportDecision {
+    Artifact,
+    Claim,
+    Choice,
+    AwayContext,
+}
+
+/// The user's decision for one [`ImportItem`], by its id.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct ImportDecided {
+    pub id: String,
+    pub decision: ImportDecision,
+}
+
+/// One reason a GSN Metamodel file is not imported: an `AF-IMPORT-*` code,
+/// the element or line it is about (empty for the document's own content),
+/// and, for some codes, what of it: an attribute, a child, or another code.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct ImportRefusal {
+    pub code: String,
+    pub element: String,
+    pub detail: Option<String>,
+}
+
+/// What [`crate::Core::import_gsn_metamodel`] gave: the SACM 2.3 case, as
+/// XMI read back strictly as the document made, for the shell to write to a
+/// new file the user names and open; or why not. The file open is never
+/// changed.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(tag = "result", rename_all = "camelCase")]
+pub enum ImportResult {
+    Written { xmi: String },
+    Refused { refusals: Vec<ImportRefusal> },
+}
+
 /// What File ▸ Save or Save As… gave, as a shell answers it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "typescript", derive(TS))]
@@ -4804,6 +4900,13 @@ pub fn typescript() -> String {
         ReviewWrite::decl(&cfg),
         ReviewOpened::decl(&cfg),
         WriteResult::decl(&cfg),
+        ImportQuestions::decl(&cfg),
+        ImportItem::decl(&cfg),
+        ImportClass::decl(&cfg),
+        ImportDecision::decl(&cfg),
+        ImportDecided::decl(&cfg),
+        ImportRefusal::decl(&cfg),
+        ImportResult::decl(&cfg),
         SaveResult::decl(&cfg),
         Relinked::decl(&cfg),
         RecoveryCopy::decl(&cfg),

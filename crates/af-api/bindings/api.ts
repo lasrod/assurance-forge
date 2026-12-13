@@ -2352,6 +2352,34 @@ export type ReviewOpened = { "result": "opened", revision: number, reviewRevisio
 
 export type WriteResult = { "result": "written", revision: number, xmi: string, } | { "result": "refused", code: string, };
 
+export type ImportQuestions = { "result": "asked", refused: Array<ImportRefusal>, decide: Array<ImportItem>, } | { "result": "refused", code: string, };
+
+export type ImportItem = { 
+/**
+ * Its `xmi:id`, the identifier it is drawn with (T1).
+ */
+id: string, class: ImportClass, 
+/**
+ * Its name (T2) and statement (T3) as the diagram draws them, each with
+ * its `lang`.
+ */
+name: string | null, nameLanguage: string | null, statement: string | null, statementLanguage: string | null, 
+/**
+ * What it may become, in the order offered: the first is the editor's
+ * own form.
+ */
+offered: Array<ImportDecision>, };
+
+export type ImportClass = "context" | "choice" | "awayContext";
+
+export type ImportDecision = "artifact" | "claim" | "choice" | "awayContext";
+
+export type ImportDecided = { id: string, decision: ImportDecision, };
+
+export type ImportRefusal = { code: string, element: string, detail: string | null, };
+
+export type ImportResult = { "result": "written", xmi: string, } | { "result": "refused", refusals: Array<ImportRefusal>, };
+
 export type SaveResult = { "result": "saved", revision: number, name: string, 
 /**
  * The document parts of the case's `href`s that a save to another

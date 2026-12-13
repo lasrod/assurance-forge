@@ -16,6 +16,8 @@
 
 use sacm::model::{Document, PreservedAttribute, PreservedChild, PreservedElement, SacmElement};
 
+pub mod import;
+
 /// The three GSN namespaces (mapping record, "Namespaces").
 pub const NAMESPACES: [&str; 3] = [
     "http://scsc.acwg.gsn/2.0",

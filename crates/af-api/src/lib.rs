@@ -4357,6 +4357,42 @@ impl Core {
         }
     }
 
+    /// What File ▸ Import GSN Metamodel File… asks of the file open
+    /// read-only (GSN Metamodel files plan, GF-2, GM5): what refuses it
+    /// whatever the user decides, and each Context, choice and away context
+    /// to decide, its texts in the interface language. Refused with
+    /// `AF-IMPORT-009` when no GSN Metamodel file is open.
+    pub fn import_questions(&self) -> contract::ImportQuestions {
+        match self.open.as_ref().filter(|open| open.read_only) {
+            Some(open) => gsn_metamodel::questions(open.case().document(), &self.language),
+            None => contract::ImportQuestions::Refused {
+                code: gsn_metamodel::IMPORT_NOTHING.to_owned(),
+            },
+        }
+    }
+
+    /// The GSN Metamodel file open read-only imported into a SACM 2.3 case
+    /// as `decided` says (GF-2, GM5, GM6), as XMI that reads back strictly
+    /// as the case made, for the shell to write to a new file the user
+    /// names, never the file open, and then open. The file open, and what
+    /// it shows, are not changed; refused, nothing is made. Refused with
+    /// `AF-IMPORT-009` when no GSN Metamodel file is open.
+    pub fn import_gsn_metamodel(
+        &self,
+        decided: &[contract::ImportDecided],
+    ) -> contract::ImportResult {
+        match self.open.as_ref().filter(|open| open.read_only) {
+            Some(open) => gsn_metamodel::import(open.case().document(), decided, &self.language),
+            None => contract::ImportResult::Refused {
+                refusals: vec![contract::ImportRefusal {
+                    code: gsn_metamodel::IMPORT_NOTHING.to_owned(),
+                    element: String::new(),
+                    detail: None,
+                }],
+            },
+        }
+    }
+
     /// The file of `documents`, a `from`, that an `href` of a proxy or an
     /// expression names, which no edit rewrites (SF8): a save to another
     /// folder that would name it anew is refused for it (AF-SAVE-012).
@@ -7350,7 +7386,7 @@ fn relinked_of(documents: &[contract::Relinked]) -> Vec<af_session::Relinked> {
 
 /// `document` as XMI by the strict save, read back as `document` (S1), or
 /// the `AF-SAVE-*` code of why not.
-fn checked_xmi(document: &sacm::model::Document) -> Result<String, &'static str> {
+pub(crate) fn checked_xmi(document: &sacm::model::Document) -> Result<String, &'static str> {
     let xmi = xmi::write(document, &WriteOptions::default()).map_err(|_| SAVE_NOT_WRITTEN)?;
     if reads_back_as(&xmi, document) {
         Ok(xmi)
