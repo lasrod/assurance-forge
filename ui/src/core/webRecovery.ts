@@ -62,8 +62,9 @@ export interface WebRecovery extends Recovery {
   /**
    * The case or its review is saved as `name`: its copy goes (R3), unless
    * the core still keeps one, the review's changes not being saved (RR8),
-   * which is written now. A copy the core cannot make is no copy: the
-   * save stands, and the old one goes. `reviewAnswered`: the case alone,
+   * which is written now. A copy the core refuses is no copy: the save
+   * stands, and the old one goes. A core that fails making it leaves the
+   * old one, as a crash does (#1154). `reviewAnswered`: the case alone,
    * saved from the closing question, where the review was saved or given
    * up: no copy keeps it.
    */
@@ -260,16 +261,15 @@ export function createWebRecovery(core: RecoveryCore, store: RecoveryStore, now:
     // is the one under that name.
     saved: async (name, reviewAnswered = false) => {
       if (found || placeless) return;
-      current = name;
       let kept: string | null = null;
       if (!reviewAnswered) {
-        try {
-          const answer = JSON.parse(core.recoveryCopy(name, now())) as RecoveryCopy;
-          if (answer.result === 'keep') kept = answer.copy;
-        } catch {
-          // No copy made: the old one goes, as for a refusal (R3).
-        }
+        // A core that fails here, a trap above all, may be half changed:
+        // the copy kept before stays, as a crash leaves it, and the call
+        // fails though the case was marked saved (#1154).
+        const answer = JSON.parse(core.recoveryCopy(name, now())) as RecoveryCopy;
+        if (answer.result === 'keep') kept = answer.copy;
       }
+      current = name;
       if (kept !== null) {
         try {
           await put(name, kept);
@@ -347,12 +347,13 @@ export function createWebRecovery(core: RecoveryCore, store: RecoveryStore, now:
     broughtBack: async () => {
       const kept = mine();
       if (kept === null || found || placeless) return;
+      // The copy is the case open's, under its name. A core that fails
+      // here writes and removes nothing, as `saved` (#1154).
+      const answer = JSON.parse(core.recoveryCopy(kept.of, now())) as RecoveryCopy;
+      // Nothing unsaved (an emptied review over one saved empty): nothing
+      // to keep, and the report goes. A copy refused keeps it.
+      if (answer.result === 'refused') return;
       try {
-        // The copy is the case open's, under its name.
-        const answer = JSON.parse(core.recoveryCopy(kept.of, now())) as RecoveryCopy;
-        // Nothing unsaved (an emptied review over one saved empty): nothing
-        // to keep, and the report goes. A copy refused keeps it.
-        if (answer.result === 'refused') return;
         if (answer.result === 'keep') await put(kept.of, answer.copy);
         else await remove(kept.of);
       } catch {

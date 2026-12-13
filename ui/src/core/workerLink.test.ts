@@ -64,15 +64,16 @@ describe('the link to the worker', () => {
   });
 
   it('fails every call waiting, and every call after, when the worker fails outside a call: none is left to hang', async () => {
+    // Not a trap: refused as a worker gone, not as a core poisoned, which an agent would be told was a crash (#1154).
     const worker = fakePort();
     const link = createLink(worker.port);
     const waiting = [link.call('diagram', []), link.call('problems', [])];
     worker.fail();
-    for (const call of waiting) expect(String(((await settled(call)) as { error: unknown }).error)).toBe(`Error: ${POISONED}`);
+    for (const call of waiting) expect(String(((await settled(call)) as { error: unknown }).error)).toBe(`Error: ${WORKER_DISPOSED}`);
     expect(worker.prevented()).toBe(true);
     expect(worker.terminated()).toBe(true);
     const after = link.call('history', []);
-    expect(String(((await settled(after)) as { error: unknown }).error)).toBe(`Error: ${POISONED}`);
+    expect(String(((await settled(after)) as { error: unknown }).error)).toBe(`Error: ${WORKER_DISPOSED}`);
     // Nothing is sent to a worker that is gone.
     expect(worker.sent).toHaveLength(2);
   });
@@ -82,7 +83,7 @@ describe('the link to the worker', () => {
     const link = createLink(worker.port);
     const waiting = link.call('diagram', []);
     worker.port.onmessageerror?.({} as MessageEvent);
-    expect(String(((await settled(waiting)) as { error: unknown }).error)).toBe(`Error: ${POISONED}`);
+    expect(String(((await settled(waiting)) as { error: unknown }).error)).toBe(`Error: ${WORKER_DISPOSED}`);
   });
 
   it('fails every call waiting when the worker says it could not read one', async () => {
@@ -90,7 +91,7 @@ describe('the link to the worker', () => {
     const link = createLink(worker.port);
     const waiting = link.call('diagram', []);
     worker.port.onmessage?.({ data: { lost: true } } as MessageEvent<Lost>);
-    expect(String(((await settled(waiting)) as { error: unknown }).error)).toBe(`Error: ${POISONED}`);
+    expect(String(((await settled(waiting)) as { error: unknown }).error)).toBe(`Error: ${WORKER_DISPOSED}`);
     expect(worker.terminated()).toBe(true);
   });
 
@@ -203,9 +204,9 @@ describe('the link to the worker', () => {
     const fresh = fakePort();
     link.restart(fresh.port, { method: 'start', args: [] }, [], () => null);
     fresh.answer({ id: fresh.sent[0].id, ok: false, thrown: crossing(new Error('core-started')) });
-    expect(String(((await settled(after)) as { error: unknown }).error)).toBe(`Error: ${POISONED}`);
+    expect(String(((await settled(after)) as { error: unknown }).error)).toBe(`Error: ${WORKER_DISPOSED}`);
     expect(fresh.terminated()).toBe(true);
-    expect(String(((await settled(link.call('history', []))) as { error: unknown }).error)).toBe(`Error: ${POISONED}`);
+    expect(String(((await settled(link.call('history', []))) as { error: unknown }).error)).toBe(`Error: ${WORKER_DISPOSED}`);
   });
 
   it('ends the worker when disposed of, and refuses the calls after', async () => {

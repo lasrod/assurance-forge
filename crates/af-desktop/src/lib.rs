@@ -1801,7 +1801,11 @@ fn same_file(a: &Path, b: &Path) -> bool {
 
 type Shared<'a> = State<'a, Mutex<Desktop>>;
 
-fn lock<'a>(state: &'a Shared<'_>) -> Result<std::sync::MutexGuard<'a, Desktop>, String> {
+/// The desktop for a page's command: refused with `core-poisoned` once a
+/// panic poisoned the lock, so that no command acts on a core it may have
+/// left half changed, nor keeps, discards or removes its recovery copy
+/// (#1154).
+fn lock(state: &Mutex<Desktop>) -> Result<std::sync::MutexGuard<'_, Desktop>, String> {
     state.lock().map_err(|_| "core-poisoned".to_owned())
 }
 
@@ -2630,6 +2634,15 @@ impl CloseHold {
 /// main thread never waits for a command or an agent's call to close.
 pub fn close_wants_asking(state: &Mutex<Desktop>) -> bool {
     !state.is_poisoned()
+}
+
+/// The window's end: the recovery copy goes if the user chose it (R3).
+/// With the core poisoned, nothing is done: the copy kept before the panic
+/// stays, offered when the file is next opened (#1154).
+pub fn window_destroyed(state: &Mutex<Desktop>) {
+    if let Ok(mut desktop) = state.lock() {
+        desktop.end();
+    }
 }
 
 /// The page heard the window's close, and asks about the changes.
@@ -4375,13 +4388,7 @@ pub fn run(args: Args) -> i32 {
                     let _ = window.emit(CLOSE_REQUESTED, ());
                 }
             }
-            // The window's end: the recovery copy goes if the user chose it
-            // (R3).
-            WindowEvent::Destroyed => {
-                if let Ok(mut desktop) = window.state::<Mutex<Desktop>>().lock() {
-                    desktop.end();
-                }
-            }
+            WindowEvent::Destroyed => window_destroyed(&window.state::<Mutex<Desktop>>()),
             _ => {}
         })
         .setup(move |app| {
@@ -4994,6 +5001,102 @@ mod tests {
         // The review's findings are still only in the recovery copy: it stays (RR8).
         assert!(copy_of.exists());
         set_read_only(false);
+        let _ = std::fs::remove_dir_all(&directory);
+    }
+
+    /// #1154: after a page command panicked, the recovery copy kept before
+    /// it is neither written over nor removed, by a command or by the
+    /// window's close, and opening the file again offers it, with the case
+    /// and the review as they were when it was kept.
+    #[test]
+    fn a_crash_leaves_the_copy_kept_before_it_to_be_offered_again() {
+        let (directory, copy) = scratch("crash-keeps-copy");
+        let mut desktop = opened(&copy);
+        change(&mut desktop);
+        review_change(&mut desktop);
+        let revision = desktop.core.revision();
+        assert!(matches!(desktop.keep_recovery(revision), KeepResult::Kept));
+        let kept_case = held(&mut desktop);
+        let copy_of = recovery::copy_path(&copy).unwrap_or_default();
+        let kept = std::fs::read(&copy_of).unwrap_or_default();
+        assert!(!kept.is_empty(), "setup: a copy is kept");
+        // A change after the copy, which a crash loses.
+        change(&mut desktop);
+        let revision = desktop.core.revision();
+        let state = std::sync::Arc::new(Mutex::new(desktop));
+
+        // A page command panics while it holds the lock, as one on the
+        // commands' thread does (`off_main`): here the closing question's
+        // close (`quit`), after the user's choice is recorded, so that the
+        // window's end would give the copy up were it not refused.
+        let page = std::sync::Arc::clone(&state);
+        let panicked = std::thread::spawn(move || {
+            let mut desktop = page.lock().unwrap_or_else(|_| panic!("setup"));
+            desktop.choose_quit();
+            panic!("a page command that fails");
+        })
+        .join();
+        assert!(panicked.is_err());
+
+        // The commands after it that would keep, discard or remove a copy
+        // are refused.
+        let refused = Some("core-poisoned".to_owned());
+        assert_eq!(
+            lock(&state)
+                .map(|mut desktop| desktop.keep_recovery(revision))
+                .err(),
+            refused
+        );
+        assert_eq!(
+            lock(&state)
+                .map(|mut desktop| desktop.discard_recovery())
+                .err(),
+            refused
+        );
+        assert_eq!(
+            lock(&state).map(|mut desktop| desktop.close()).err(),
+            refused
+        );
+        // The window's close is not held for a page that cannot answer, and
+        // its end leaves the copy.
+        assert!(!close_wants_asking(&state));
+        window_destroyed(&state);
+        assert!(
+            std::fs::read(&copy_of).is_ok_and(|now| now == kept),
+            "the copy kept before the panic is left as it was"
+        );
+        drop(state);
+
+        // Opened again: the copy is offered, and restored is the case and
+        // the review as kept.
+        let mut again = opened(&copy);
+        assert!(
+            matches!(
+                again.recovery_found(),
+                Some(FoundRecovery::Found {
+                    base_matches: true,
+                    findings: 1,
+                    ..
+                })
+            ),
+            "{:?}",
+            again.recovery_found()
+        );
+        assert!(matches!(
+            again.restore_recovery(),
+            EditResult::Applied { .. } | EditResult::Reviewed { .. }
+        ));
+        assert_eq!(held(&mut again), kept_case);
+        let findings = again.core.review().map(|review| review.findings);
+        assert_eq!(
+            findings
+                .iter()
+                .flatten()
+                .map(|finding| finding.problem.as_str())
+                .collect::<Vec<_>>(),
+            ["Vague."]
+        );
+        again.close();
         let _ = std::fs::remove_dir_all(&directory);
     }
 

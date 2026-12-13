@@ -65,11 +65,16 @@ export type FromWorker = Answer | Lost | Poisoned | Phase | Loading;
 
 /**
  * The core can no longer be trusted: a call trapped in the WebAssembly (a
- * panic), or the worker failed outside a call. Every call after is refused
- * with it, the code the desktop's commands answer after a panic (P4).
+ * panic). Every call after is refused with it, the code the desktop's
+ * commands answer after a panic (P4), and an agent's with AF-MCP-047 (#1154).
  */
 export const POISONED = 'core-poisoned';
-/** The core was disposed of: a call after is refused with it. */
+/**
+ * The core was disposed of, or its worker is gone with nothing trapped (it
+ * failed outside a call, a call or an answer could not be read, a new one
+ * did not start): a call after is refused with it, and an agent is not told
+ * of a crash (#1154).
+ */
 export const WORKER_DISPOSED = 'core-disposed';
 
 /** What `thrown` was in the worker, thrown again on the page. */
@@ -109,7 +114,7 @@ export interface Link {
    * answered so at once; every other, and every call made meanwhile, is
    * sent there after `start` and `then`, in the order the page made them.
    * Should the start fail, they and every call after are refused with
-   * {@link POISONED}.
+   * {@link WORKER_DISPOSED}.
    */
   restart(port: Port, start: Omit<Call, 'id'>, then: Omit<Call, 'id'>[], answered: (call: Call) => { value: unknown } | null): void;
   /** Whether a call of one of `methods` is on its way: sent and not yet answered. */
@@ -161,7 +166,7 @@ export function createLink(port: Port, phase: (code: string, open: number) => vo
     to.onmessage = (event) => {
       const answer = event.data;
       if ('lost' in answer || 'poisoned' in answer) {
-        end(POISONED);
+        end('poisoned' in answer ? POISONED : WORKER_DISPOSED);
         return;
       }
       if ('phase' in answer) {
@@ -187,12 +192,13 @@ export function createLink(port: Port, phase: (code: string, open: number) => vo
     // An error outside any call (the worker's script not loaded, an error
     // nothing caught), or an answer that cannot be read: which call it
     // belonged to is unknown, and the core may be in any state. The calls
-    // waiting fail as a call to the core fails, and so does every one after.
+    // waiting fail as a call to the core fails, and so does every one after,
+    // as with a worker gone: no trap is known, so no crash is told (#1154).
     to.onerror = (event) => {
       event.preventDefault();
-      end(POISONED);
+      end(WORKER_DISPOSED);
     };
-    to.onmessageerror = () => end(POISONED);
+    to.onmessageerror = () => end(WORKER_DISPOSED);
   };
   listen(port);
   /** Waits for the answer to `call`, sent now or once a new worker has started. */
@@ -268,7 +274,7 @@ export function createLink(port: Port, phase: (code: string, open: number) => vo
           }
         },
         () => {
-          if (worker === port) end(POISONED);
+          if (worker === port) end(WORKER_DISPOSED);
         },
       );
     },

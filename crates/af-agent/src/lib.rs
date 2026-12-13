@@ -219,7 +219,8 @@ pub mod codes {
 /// What stopped, AF-MCP-047's argument (#1144): the part the user starts
 /// again.
 pub mod stopped {
-    /// The desktop application: its core.
+    /// The application: the desktop's core, or the page's in a web browser,
+    /// which a reload starts again (#1154).
     pub const APPLICATION: &str = "application";
     /// af-mcp, the server the agent's client started: its state.
     pub const AF_MCP: &str = "af-mcp";
