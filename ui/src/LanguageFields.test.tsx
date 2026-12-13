@@ -132,6 +132,38 @@ describe('a text held in languages (LG1, LG2)', () => {
     expect(host.childElementCount).toBe(0);
   });
 
+  it('the English field keeps its draft and focus when the case gains a second language', async () => {
+    description({ values: [{ lang: 'en', text: 'Stops.' }], shown: 0 }, ENGLISH_ONLY);
+    const field = testid('statement') as HTMLTextAreaElement;
+    await act(async () => field.focus());
+    await type(field, 'Stops in time.');
+    description({ values: [{ lang: 'en', text: 'Stops.' }], shown: 0 }, JA_SECOND);
+    expect(testid('statement')).toBe(field);
+    expect(field.value).toBe('Stops in time.');
+    expect(document.activeElement).toBe(field);
+  });
+
+  it('read only, a text held only in another language keeps its (?)', () => {
+    act(() =>
+      root.render(
+        <TextInLanguages
+          label="Participants"
+          texts={{ values: [{ lang: 'fr', text: 'Le but' }], shown: 0 }}
+          languages={GERMAN}
+          t={en}
+          onCommit={vi.fn(async () => 'applied' as const)}
+          hint=""
+          multiline
+          readOnly
+          help={<span data-testid="participant-help">?</span>}
+          data-testid="participant"
+        />,
+      ),
+    );
+    expect(testid('participant-other')?.textContent).toContain('Le but');
+    expect(all('participant-help')).toHaveLength(1);
+  });
+
   it('read only, each value that holds text is a row, the shown one marked', () => {
     description({ values: [{ lang: 'de', text: 'Hält an.' }], shown: 0 }, GERMAN, undefined, true);
     expect(host.querySelectorAll('input, textarea')).toHaveLength(0);

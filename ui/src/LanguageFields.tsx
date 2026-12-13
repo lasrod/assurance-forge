@@ -81,6 +81,9 @@ export function TextInLanguages({
   const fields = textFields(texts, languages);
   const copy = languageCopy(languages, t);
   // "Shown" on the screen; where it is shown, read with the field.
+  // Read only with nothing in English or the second language, the first
+  // other row carries the text's (?).
+  const heldNone = readOnly && [fields.english, fields.second].every((field) => !field || field.text === '');
   const shown = (on: boolean) =>
     on ? (
       <Status data-testid={`${testId}-shown`}>
@@ -96,7 +99,7 @@ export function TextInLanguages({
       copy={copy}
       multiline={multiline}
       status={shown(row.shown)}
-      help={index === 0 && !readOnly ? <HelpTip label={t('languagesOtherAbout')} text={t('languagesOtherTip')} data-testid={`${testId}-other-tip`} /> : undefined}
+      help={index !== 0 ? undefined : !readOnly ? <HelpTip label={t('languagesOtherAbout')} text={t('languagesOtherTip')} data-testid={`${testId}-other-tip`} /> : heldNone ? help : undefined}
       data-testid={`${testId}-other`}
     />
   ));
@@ -134,23 +137,27 @@ export function TextInLanguages({
   }
   const english = fields.english;
   if (!fields.tagged) {
+    // In the group's box too, so the field is not made again, losing its
+    // draft and focus, when the case's languages come and it gains a pair.
     return (
-      <TextProperty
-        label={label}
-        value={english.text}
-        of={of}
-        waiting={waiting}
-        onCommit={(text) => onCommit(text, english.writes)}
-        hint={hint}
-        multiline={multiline}
-        rows={rows}
-        help={help}
-        placeholder={placeholder?.(english.writes)}
-        describedBy={describedBy}
-        mono={mono}
-        status={shown(english.shown)}
-        data-testid={testId}
-      />
+      <div className="af-language-group" data-single="">
+        <TextProperty
+          label={label}
+          value={english.text}
+          of={of}
+          waiting={waiting}
+          onCommit={(text) => onCommit(text, english.writes)}
+          hint={hint}
+          multiline={multiline}
+          rows={rows}
+          help={help}
+          placeholder={placeholder?.(english.writes)}
+          describedBy={describedBy}
+          mono={mono}
+          status={shown(english.shown)}
+          data-testid={testId}
+        />
+      </div>
     );
   }
   const second = fields.second;
@@ -325,7 +332,7 @@ export function NameInLanguages({
   }
   const commit = async (next: ChoiceFieldValue<string>) => {
     const text = next.text.trim();
-    if (text === stored.text && next.choice === stored.choice) return;
+    if (text === stored.text.trim() && next.choice === stored.choice) return;
     const before = { text: name ?? '', lang: nameLanguage ?? null };
     const of = revision;
     let made: number | null = null;
@@ -359,7 +366,7 @@ export function NameInLanguages({
           {hint}
         </span>
         <Consequence
-          open={said !== null && said.made === revision}
+          open={said !== null && said.made === revision && !waiting}
           anchor={fieldRef}
           action={said ? { label: t('undo'), onClick: () => onUndo(said.made) } : undefined}
           onDismiss={() => setSaid(null)}

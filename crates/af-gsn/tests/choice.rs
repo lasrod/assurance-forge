@@ -400,6 +400,45 @@ fn a_label_edited_in_one_language_sets_the_bound_it_says_and_never_removes_it() 
     assert_eq!(codes(&view(&document, "en")), []);
 }
 
+/// LG1, W84: a label in English and Japanese. Emptying the English field
+/// empties the English value alone: the Japanese is kept, and the bound
+/// follows the values left. Emptying the last one removes the label.
+#[test]
+fn a_label_emptied_in_one_language_keeps_the_other() {
+    let both = r#"2 of 3"/><value lang="ja" content="3つのうち2つ"#;
+    let mut document = figure(true, both, &tag("u", "upperBound", "2"));
+    let current = view(&document, "en");
+    let result = set_text(
+        &mut document,
+        &current,
+        "ch",
+        TextField::Statement,
+        "",
+        "en",
+    );
+    assert!(matches!(result, Ok(TextSet::Changed(_))), "{result:?}");
+    let written = xml(&document);
+    assert!(
+        written.contains(r#"lang="ja" content="3つのうち2つ""#),
+        "{written}"
+    );
+    assert!(!written.contains("2 of 3"), "{written}");
+    // The Japanese says no bound in the form R37 reads: none is left.
+    assert!(tags(&document, "ch", "upperBound").is_empty());
+    // The Japanese emptied too: nothing holds the label, which goes.
+    let current = view(&document, "ja");
+    let result = set_text(
+        &mut document,
+        &current,
+        "ch",
+        TextField::Statement,
+        "",
+        "ja",
+    );
+    assert!(matches!(result, Ok(TextSet::Changed(_))), "{result:?}");
+    assert!(document.get("ch").unwrap().descriptions().next().is_none());
+}
+
 #[test]
 fn removing_the_choice_leaves_the_goal_supported_by_each_alternative() {
     let mut document = figure(true, "1 of 3", &tag("u", "upperBound", "1"));

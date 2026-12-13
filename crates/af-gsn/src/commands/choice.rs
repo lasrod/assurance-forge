@@ -353,7 +353,9 @@ fn tags(element: SacmElement<'_>, key: &str) -> Vec<(ElementId, Option<String>)>
 /// for any other label, every bound tag deleted. An empty text removes the
 /// label, its descriptions, and the bounds with it: a choice with no label
 /// is "any value from one to the number of supporting elements" (Table
-/// 1:3-1).
+/// 1:3-1); but in a pattern, while another language's value holds text, an
+/// empty text empties `language`'s value alone, as W17 writes a statement,
+/// and the bound follows the values left (LG1).
 ///
 /// # Errors
 ///
@@ -378,7 +380,18 @@ pub(super) fn set_label(
     let lowers = tags(element, LOWER_BOUND_KEY);
     let mut steps: Vec<edit::Operation> = Vec::new();
     let delete = |id: &ElementId| -> edit::Operation { DeleteElement::new(id.clone()).into() };
-    if text.is_empty() {
+    // LG1: one language's field emptied in a pattern, while another
+    // language holds the label, empties that language's value alone.
+    let held: Vec<LangString> = element
+        .descriptions()
+        .next()
+        .and_then(|description| description.content())
+        .map(|content| content.values().to_vec())
+        .unwrap_or_default();
+    let clears_one = text.is_empty()
+        && crate::pattern::is_pattern(document)
+        && af_terms::text::held_elsewhere(document, &held, language);
+    if text.is_empty() && !clears_one {
         let descriptions: Vec<ElementId> = element
             .descriptions()
             .map(|description| description.id().clone())

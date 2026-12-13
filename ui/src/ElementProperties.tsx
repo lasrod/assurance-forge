@@ -1525,6 +1525,8 @@ function ElementSection({
                 </div>
               )}
               <NameInLanguages
+                // Keyed by the element, so a draft or a popup never moves to another.
+                key={details.id}
                 label={t('propertyName')}
                 name={details.name}
                 nameLanguage={details.nameLanguage}

@@ -519,7 +519,8 @@ pub(super) fn current_label(element: SacmElement<'_>) -> Option<SacmElement<'_>>
 /// written (W17). An empty text removes the label: its tags and the
 /// constraints of the element's own they name, under a hollow ball too,
 /// which takes none (W65: AF-GSN-013's repair in a case, the ball and the
-/// mark left as they are).
+/// mark left as they are); but in a pattern, while another language's value
+/// holds text, an empty text empties `language`'s value alone (LG1).
 ///
 /// The label is the constraint the element's label tag names, when that is
 /// one of its own: its value read in `language` (T3) is replaced, the others
@@ -545,7 +546,21 @@ pub(super) fn set_label(
 ) -> Result<TextSet, AddError> {
     let refused = AddError::Refused;
     let text = text.trim();
-    if text.is_empty() {
+    // LG1: one language's field emptied in a pattern, while another
+    // language holds the label, empties that language's value alone.
+    let clears_one = text.is_empty()
+        && crate::pattern::is_pattern(document)
+        && document
+            .get(id)
+            .and_then(current_label)
+            .is_some_and(|constraint| {
+                let values = constraint
+                    .content()
+                    .map(|content| content.values().to_vec())
+                    .unwrap_or_default();
+                af_terms::text::held_elsewhere(document, &values, language)
+            });
+    if text.is_empty() && !clears_one {
         label_removal(document, view, id).map_err(refused)?;
     } else {
         label_settable(document, view, id).map_err(refused)?;
@@ -556,7 +571,7 @@ pub(super) fn set_label(
     let (label_tags, constraints) = label_parts(element);
     let mut steps: Vec<edit::Operation> = Vec::new();
     let mut made: Option<CreateImplementationConstraint> = None;
-    if text.is_empty() {
+    if text.is_empty() && !clears_one {
         if label_tags.is_empty() {
             return Ok(TextSet::Unchanged);
         }

@@ -1763,8 +1763,8 @@
     row-gap: var(--datum-space-8);
   }
 
-  .af-language-group:not(:first-child),
-  .af-language-group + * {
+  .af-language-group:not([data-single]):not(:first-child),
+  .af-language-group:not([data-single]) + * {
     margin-block-start: var(--datum-space-12);
   }
 
