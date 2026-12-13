@@ -60,6 +60,19 @@ These are the project's own targets, decided on 5 December 2026 (SD22 of
 [Security for 1.0](docs/roadmap/security-1-0.md#sd22-remediation-time-frames)),
 and like the response times above they are best-effort, not contractual.
 
+## The project's own findings
+
+A vulnerability the project finds itself, by its checks, a review or a person
+or agent working on the code, is handled as a reported one when someone could
+exploit it in what has been released: a release of the desktop application or
+`af-mcp`, or the web application as deployed. It goes into a private draft
+advisory, not a public issue, and is published with the release that fixes
+it. Everything else is a public issue: a gap in hardening, a check not yet
+made, a weakness that needs a crash or the user's own action first, a
+vulnerability only on `main` that no release or deployment carries, and an
+advisory about a dependency that is already public. Decided by the maintainer
+on 13 December 2026.
+
 ## Supported versions
 
 Only the **latest release** receives security fixes. There are no long-term

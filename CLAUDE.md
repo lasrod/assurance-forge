@@ -172,6 +172,11 @@ workspace before pushing.
 - **Never silently change an argument.** Reading and writing a file must
   preserve its meaning; a change that cannot be made correctly is refused.
 - **No data leaves the machine without the user's explicit consent.**
+- **An exploitable vulnerability in a release is not a public issue.** One
+  that someone could exploit in a release, or in the deployed web
+  application, goes into a private draft advisory until the fix is released
+  (SECURITY.md, "The project's own findings"); every other defect is filed
+  as a public issue.
 - **DATUM only through `ui/src/design/`.** `ui/` imports DATUM nowhere else.
   Its six packages are pinned to one exact version in `ui/package.json`, and
   a new version is a pull request of its own. DATUM's licence allows its use
