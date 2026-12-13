@@ -23,8 +23,11 @@ import { clientName } from './agentNames';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 
-/** The cap on an agent's findings (#1151): a whole number of findings, no unit, stepping 1, 10 and 100 (DATUM's step/10, step, step×10). */
-const FINDINGS_CAP_DEF: QuantityDef = { unit: '', displayDecimals: 0, min: FINDINGS_CAP_MIN, max: FINDINGS_CAP_MAX, step: 10, required: true };
+/**
+ * The cap on an agent's findings (#1151): a whole number of findings (DATUM refuses a fraction as it is typed), no
+ * unit, stepping 1, 10 and 100 (DATUM's step/10, step, step×10).
+ */
+const FINDINGS_CAP_DEF: QuantityDef = { unit: '', displayDecimals: 0, integer: true, min: FINDINGS_CAP_MIN, max: FINDINGS_CAP_MAX, step: 10, required: true };
 
 function requestText(request: AgentClient['requests'][number], time: (at: number) => string, t: T): string {
   return request.code
@@ -270,17 +273,10 @@ export function AgentsDialog({
       )}
       {/* How many findings before you are asked (#1151): a number, what it does behind its (?). DATUM's QuantityField has
           no toggletip, so DATUM's FieldLabel above it carries the (?) and names the field by aria-labelledby, which wins
-          over the field's own hidden label: one name. Until DATUM has whole-number quantities, a decimal is refused here,
-          and until its QuantityField keeps an Escape it consumed from the dialog, the wrapper stops that Escape, so it
-          puts the text back rather than closing the dialog (lasrod/datum-ui#171, #172). */}
+          over the field's own hidden label: one name. An Escape that puts the field's text back leaves the dialog open
+          (DATUM 0.4.0-rc.11, lasrod/datum-ui#171). */}
       {onFindingsCap && findingsCap !== undefined && (
-        <div
-          className="datum-field af-agents-findings-cap"
-          data-testid="agents-findings-cap"
-          onKeyDown={(event) => {
-            if (event.key === 'Escape' && event.defaultPrevented) event.stopPropagation();
-          }}
-        >
+        <div className="datum-field af-agents-findings-cap" data-testid="agents-findings-cap">
           <FieldLabel
             htmlFor={capId}
             labelId={capLabelId}
@@ -297,9 +293,9 @@ export function AgentsDialog({
             // One commit per Enter or blur, not one per arrow step.
             commitSteps={false}
             onCommit={(value) => {
-              if (value === null || !Number.isInteger(value)) return t('agentsFindingsCapRange', { min: FINDINGS_CAP_MIN, max: FINDINGS_CAP_MAX });
-              onFindingsCap(value);
+              if (value !== null) onFindingsCap(value);
             }}
+            // A fraction ('integer'), a number out of bounds and anything else not a number all have one answer.
             describeProblem={(problem) =>
               problem.code === 'owner'
                 ? problem.message

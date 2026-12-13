@@ -3,7 +3,8 @@
 // Where the focus goes when Use pattern… closes (#1157, WCAG 2.4.3): left
 // with nothing as a dialog goes, it is given to where the command was chosen,
 // or to the canvas when that has left the page; and nothing is moved while
-// the dialog is closed.
+// the dialog is closed. DATUM's Dialog gives it, by the dialog's returnFocus
+// (lasrod/datum-ui#174), a frame after the dialog goes.
 
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -56,37 +57,46 @@ function shown(ask: UsePatternAsk | null, returnTo: HTMLElement | null) {
   );
 }
 
+/** A frame later, when a dialog that went has given the focus back. */
+async function aFrameLater() {
+  await act(() => new Promise<void>((done) => requestAnimationFrame(() => done())));
+}
+
 /** The focus on nothing, as a dialog that went leaves it. */
 function lost() {
   (document.activeElement as HTMLElement | null)?.blur();
   expect(document.activeElement).toBe(document.body);
 }
 
-it('gives the focus back to where the command was chosen as the dialog goes', () => {
+it('gives the focus back to where the command was chosen as the dialog goes', async () => {
   shown(refused, origin);
   shown(null, origin);
+  await aFrameLater();
   expect(document.activeElement).toBe(origin);
 });
 
-it('gives the focus to the canvas when where the command was chosen has left the page', () => {
+it('gives the focus to the canvas when where the command was chosen has left the page', async () => {
   shown(refused, origin);
   // The Patterns panel's list drawn again while the dialog was open.
   origin.remove();
   lost();
   shown(null, origin);
+  await aFrameLater();
   expect(document.activeElement).toBe(canvas);
 });
 
-it('gives the focus to the canvas when no place was named', () => {
+it('gives the focus to the canvas when no place was named', async () => {
   shown(refused, null);
   lost();
   shown(null, null);
+  await aFrameLater();
   expect(document.activeElement).toBe(canvas);
 });
 
-it('moves no focus while the dialog is closed, as the command names where it goes back', () => {
+it('moves no focus while the dialog is closed, as the command names where it goes back', async () => {
   shown(null, null);
   lost();
   shown(null, origin);
+  await aFrameLater();
   expect(document.activeElement).toBe(document.body);
 });

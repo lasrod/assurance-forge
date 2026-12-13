@@ -38,8 +38,8 @@ export function ReportWaitingDialog({
           <Button variant="danger" data-testid="report-waiting-discard" onClick={onDiscard}>
             {t('discard')}
           </Button>
-          {/* An alertdialog starts on the answer that loses nothing (DATUM's component contract). */}
-          <Button variant="primary" autoFocus data-testid="report-waiting-open" onClick={onOpen}>
+          {/* An alertdialog starts on the answer that loses nothing (DATUM's component contract): its first action that is not danger. */}
+          <Button variant="primary" data-testid="report-waiting-open" onClick={onOpen}>
             {t('reportWaitingOpen')}
           </Button>
         </>
