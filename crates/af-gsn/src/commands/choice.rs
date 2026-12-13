@@ -353,9 +353,9 @@ fn tags(element: SacmElement<'_>, key: &str) -> Vec<(ElementId, Option<String>)>
 /// for any other label, every bound tag deleted. An empty text removes the
 /// label, its descriptions, and the bounds with it: a choice with no label
 /// is "any value from one to the number of supporting elements" (Table
-/// 1:3-1); but in a pattern, while another language's value holds text, an
-/// empty text empties `language`'s value alone, as W17 writes a statement,
-/// and the bound follows the values left (LG1).
+/// 1:3-1); but in a pattern, when `language`'s value holds text and another
+/// language's does too, an empty text empties `language`'s value alone, as
+/// W17 writes a statement, and the bound follows the values left (LG1).
 ///
 /// # Errors
 ///
@@ -390,6 +390,7 @@ pub(super) fn set_label(
         .unwrap_or_default();
     let clears_one = text.is_empty()
         && crate::pattern::is_pattern(document)
+        && af_terms::text::held_in(document, &held, language)
         && af_terms::text::held_elsewhere(document, &held, language);
     if text.is_empty() && !clears_one {
         let descriptions: Vec<ElementId> = element

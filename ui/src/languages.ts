@@ -21,6 +21,18 @@ export function primary(tag: string | null | undefined): string {
 /** The two languages when the core has not said: English alone (nothing open, an older core). */
 export const ENGLISH_ONLY: EditLanguages = { interface: 'en', english: 'en', second: null, others: [] };
 
+/**
+ * The languages while the core has not yet answered for the case open: a
+ * text is shown in one field, English, and nothing is split by language or
+ * shown read only until the answer comes. Known by identity.
+ */
+export const LANGUAGES_UNKNOWN: EditLanguages = Object.freeze({ interface: 'en', english: 'en', second: null, others: [] as string[] }) as EditLanguages;
+
+/** Whether `languages` is the stand-in for an answer not yet come. */
+export function languagesUnknown(languages: EditLanguages): boolean {
+  return languages === LANGUAGES_UNKNOWN;
+}
+
 /** One of the two fields of a text: the language it writes, and its value in that language. */
 export interface LanguageField {
   /** What an edit passes: `editLanguages`' own tag, always one of the two. */
@@ -63,8 +75,12 @@ export function textFields(texts: LangText | null | undefined, languages: EditLa
   const ui = primary(languages.interface);
   const marked = (index: number) => index === shown && primary(values[index]?.lang) !== ui;
   const taken = new Set<number>();
+  // As the core picks the value an edit writes (`written_index`): the
+  // exact tag first, then the first of the same primary subtag.
   const field = (writes: string): LanguageField => {
-    const at = values.findIndex((value, index) => !taken.has(index) && value.lang !== null && primary(value.lang) === primary(writes));
+    const free = (index: number) => !taken.has(index);
+    const exact = values.findIndex((value, index) => free(index) && value.lang !== null && value.lang.toLowerCase() === writes.toLowerCase());
+    const at = exact >= 0 ? exact : values.findIndex((value, index) => free(index) && value.lang !== null && primary(value.lang) === primary(writes));
     if (at < 0) return { writes, lang: writes, text: '', shown: false };
     taken.add(at);
     return { writes, lang: values[at].lang ?? writes, text: values[at].text, shown: marked(at) };

@@ -29,7 +29,7 @@ import { wordCandidate } from './i18n/candidates';
 import { findingOpen } from './challenges';
 import { TextProperty } from './TextProperty';
 import { NameInLanguages, TextInLanguages } from './LanguageFields';
-import { ENGLISH_ONLY, textFields } from './languages';
+import { LANGUAGES_UNKNOWN, languagesUnknown, textFields } from './languages';
 import type { TextOutcome } from './textDraft';
 import { applyShortcut } from './shortcuts';
 import { choiceLabelShown, labelShown } from './patternEditor';
@@ -1120,6 +1120,14 @@ function ElementSection({
   const fileReadOnly = details.editRefusal === 'AF-EDIT-126';
   // Every text is written in the language its field is in (LG2, LG7): an
   // identifier is in none, and goes as English, which the core accepts.
+  // A label (a choice's, a ball's) whose text is held only untagged or in a
+  // third language: its two fields are empty, so it is removed by a button,
+  // as a case removes one, the bound it says with it (LG1, W56, W84).
+  const heldElsewhereOnly = (texts: LangText | null | undefined) => {
+    if (languagesUnknown(languages)) return false;
+    const fields = textFields(texts, languages);
+    return fields.english.text === '' && (fields.second?.text ?? '') === '' && fields.others.some((row) => row.text !== '');
+  };
   const set = (field: TextField) => (text: string, language: string = languages.english) =>
     onText(details.id, field, text, details.kind, field === 'multiplicityLabel' && !details.uninstantiated && text.trim() !== '' ? details.identifier : undefined, language);
   const setName = (text: string, language: string, onMade: (revision: number) => void) => onText(details.id, 'name', text, details.kind, undefined, language, onMade);
@@ -1392,6 +1400,15 @@ function ElementSection({
                   data-testid="element-choice-label"
                 />
               )}
+              {!readOnly && choiceLabelShown(details) === 'edit' && heldElsewhereOnly(details.statementTexts) && (
+                <div className="af-text-property" data-multiline="">
+                  <div>
+                    <Button onClick={() => !behind && onText(details.id, 'statement', '', details.kind, undefined, languages.english)} data-testid="element-choice-label-remove">
+                      {t('removeLabel')}
+                    </Button>
+                  </div>
+                </div>
+              )}
               {!readOnly && choiceLabelShown(details) === 'remove' && (
                 <div className="af-text-property" data-testid="element-choice-label-case">
                   <span className="af-text-label">{t('propertyChoiceLabel')}</span>
@@ -1600,6 +1617,15 @@ function ElementSection({
               hint={t('multiplicityLabelHint')}
               data-testid="element-multiplicity-label"
             />
+          )}
+          {!readOnly && labelShown(details) === 'edit' && heldElsewhereOnly(details.multiplicityLabelTexts) && (
+            <div className="af-text-property" data-multiline="">
+              <div>
+                <Button onClick={() => !behind && onText(details.id, 'multiplicityLabel', '', details.kind, undefined, languages.english)} data-testid="element-multiplicity-label-remove">
+                  {t('removeLabel')}
+                </Button>
+              </div>
+            </div>
           )}
           {!readOnly && labelShown(details) === 'remove' && (
             <div className="af-text-property" data-testid="element-multiplicity-label-case">
@@ -1902,7 +1928,7 @@ export function ElementProperties({
       evidence={evidence}
       guidelines={guidelines}
       language={language}
-      languages={languages ?? ENGLISH_ONLY}
+      languages={languages ?? LANGUAGES_UNKNOWN}
       behind={behindSelection(details, selected)}
     />
   ) : (

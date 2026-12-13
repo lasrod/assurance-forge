@@ -16,7 +16,7 @@ import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'rea
 import type { EditLanguages, LangText } from './core/Core';
 import { ChoiceField, Consequence, FieldLabel, HelpTip, ReadOnlyField, Status, languageName, type ChoiceFieldOption, type ChoiceFieldValue } from './design';
 import type { MessageKey } from './i18n/messages';
-import { NO_LANGUAGE, nameChoice, nameReplaced, primary, textFields, type LanguageRow } from './languages';
+import { NO_LANGUAGE, languagesUnknown, nameChoice, nameReplaced, primary, textFields, type LanguageRow } from './languages';
 import { TextProperty, type LanguageCopy } from './TextProperty';
 import type { TextOutcome } from './textDraft';
 
@@ -79,6 +79,9 @@ export function TextInLanguages({
   'data-testid': testId,
 }: TextInLanguagesProps) {
   const fields = textFields(texts, languages);
+  // Before the core says the case's languages, one field, English, as a
+  // case in English alone has: nothing is split or read only on a guess.
+  const unknown = languagesUnknown(languages);
   const copy = languageCopy(languages, t);
   // "Shown" on the screen; where it is shown, read with the field.
   // Read only with nothing in English or the second language, the first
@@ -105,13 +108,16 @@ export function TextInLanguages({
   ));
   if (readOnly) {
     const held = [fields.english, ...(fields.second ? [fields.second] : [])].filter((field) => field.text !== '');
-    if (!fields.tagged) {
-      // One language: as the panel shows a text read only.
-      return held.length === 0 ? null : (
+    if (!fields.tagged || unknown) {
+      // One language, or the languages not yet known: as the panel shows a
+      // text read only, the value the diagram shows.
+      const values = texts?.values ?? [];
+      const text = unknown ? (values[texts?.shown ?? -1]?.text ?? values.find((value) => value.text !== '')?.text ?? '') : (held[0]?.text ?? '');
+      return text === '' ? null : (
         <div className="af-text-property" data-multiline={multiline ? '' : undefined}>
           <span className="af-text-label">{label}</span>
           <p className="af-text-value" data-prose={multiline ? '' : undefined} data-testid={testId}>
-            {held[0].text}
+            {text}
           </p>
         </div>
       );
@@ -136,7 +142,7 @@ export function TextInLanguages({
     );
   }
   const english = fields.english;
-  if (!fields.tagged) {
+  if (!fields.tagged || unknown) {
     // In the group's box too, so the field is not made again, losing its
     // draft and focus, when the case's languages come and it gains a pair.
     return (
@@ -154,7 +160,7 @@ export function TextInLanguages({
           placeholder={placeholder?.(english.writes)}
           describedBy={describedBy}
           mono={mono}
-          status={shown(english.shown)}
+          status={unknown ? undefined : shown(english.shown)}
           data-testid={testId}
         />
       </div>
@@ -305,31 +311,21 @@ export function NameInLanguages({
   // covers the name it speaks of when the choice is on a line of its own.
   const fieldRef = useRef<HTMLDivElement>(null);
   const ui = languages.interface;
+  // Without a second language, the one option the name keeps: no choice is
+  // drawn, but the field is the same, so a name being typed keeps its
+  // draft and focus when the case's languages come.
+  const offered = choice.offered ? choice.options : [choice.choice];
   const options = useMemo<ChoiceFieldOption<string>[]>(
     () =>
-      choice.options.map((tag) => ({
+      offered.map((tag) => ({
         value: tag,
         label: tag === NO_LANGUAGE ? '—' : primary(tag).toUpperCase(),
         accessibleName: tag === NO_LANGUAGE ? t('languageNone') : languageName(tag, ui),
         lang: tag,
       })),
-    [choice.options, t, ui],
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `offered` is a new array each render; its content is the key.
+    [offered.join('\n'), t, ui],
   );
-  if (!choice.offered) {
-    return (
-      <TextProperty
-        label={label}
-        value={name ?? ''}
-        of={revision}
-        waiting={waiting}
-        readOnly={readOnly}
-        onCommit={(text) => onCommit(text, choice.choice, () => {})}
-        hint={hint}
-        placeholder={placeholder}
-        data-testid={testId}
-      />
-    );
-  }
   const commit = async (next: ChoiceFieldValue<string>) => {
     const text = next.text.trim();
     if (text === stored.text.trim() && next.choice === stored.choice) return;

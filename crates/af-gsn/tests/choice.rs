@@ -439,6 +439,34 @@ fn a_label_emptied_in_one_language_keeps_the_other() {
     assert!(document.get("ch").unwrap().descriptions().next().is_none());
 }
 
+/// LG1, W84: a label with no text in English or the second language, held
+/// untagged or in a third, is removed by an empty text, its bound with it:
+/// there is no text in the language chosen to empty alone.
+#[test]
+fn a_label_held_only_untagged_or_in_another_language_is_removed_by_an_empty_text() {
+    for other in [
+        r#"" /><value content="2 of 3"#,
+        r#"" /><value lang="fr" content="2 sur 3"#,
+    ] {
+        let mut document = figure(true, other, &tag("u", "upperBound", "2"));
+        let current = view(&document, "en");
+        let result = set_text(
+            &mut document,
+            &current,
+            "ch",
+            TextField::Statement,
+            "",
+            "en",
+        );
+        assert!(matches!(result, Ok(TextSet::Changed(_))), "{result:?}");
+        assert!(
+            document.get("ch").unwrap().descriptions().next().is_none(),
+            "{other}"
+        );
+        assert!(tags(&document, "ch", "upperBound").is_empty(), "{other}");
+    }
+}
+
 #[test]
 fn removing_the_choice_leaves_the_goal_supported_by_each_alternative() {
     let mut document = figure(true, "1 of 3", &tag("u", "upperBound", "1"));

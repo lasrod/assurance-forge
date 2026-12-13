@@ -947,3 +947,126 @@ fn a_case_answers_a_line_to_a_node_under_several_parents_with_nothing_offered() 
         Some(Refusal::BallOnSeveralParents)
     );
 }
+
+/// A pattern whose `g` is supported by `hollow`, on a hollow ball, and by
+/// `solid`, a concrete node on a solid ball, each with a label in English
+/// and Japanese.
+fn two_language_labels() -> Document {
+    let both = |constraint: &str| {
+        format!(
+            r#"<implementationConstraint xmi:id="{constraint}"><content><value lang="en" content="one per hazard"/><value lang="ja" content="ハザードごとに 1 つ"/></content></implementationConstraint>{}"#,
+            tag(
+                &format!("{constraint}_tag"),
+                "assuranceForge.gsn.multiplicity.label",
+                constraint
+            )
+        )
+    };
+    pattern_of(
+        &[
+            element("Claim", "g", "", ""),
+            element(
+                "Claim",
+                "hollow",
+                "",
+                &format!("{}{}", both("ic_h"), ball("tv_h", "optional")),
+            ),
+            element(
+                "Claim",
+                "solid",
+                "",
+                &format!("{}{}", both("ic_s"), ball("tv_s", "many")),
+            ),
+            element(
+                "AssertedInference",
+                "i_hollow",
+                r#" source="hollow" target="g""#,
+                "",
+            ),
+            element(
+                "AssertedInference",
+                "i_solid",
+                r#" source="solid" target="g""#,
+                "",
+            ),
+        ]
+        .concat(),
+    )
+}
+
+fn label_text(document: &Document, constraint: &str) -> Option<String> {
+    document.get(constraint).map(|element| {
+        element
+            .content()
+            .map(|content| {
+                content
+                    .values()
+                    .iter()
+                    .map(|value| {
+                        format!(
+                            "{}:{}",
+                            value.lang().unwrap_or("-"),
+                            value.content().unwrap_or("")
+                        )
+                    })
+                    .collect::<Vec<_>>()
+                    .join("|")
+            })
+            .unwrap_or_default()
+    })
+}
+
+/// LG1, W56, W65: a label under a hollow ball, which may only be removed,
+/// in English and Japanese. Emptying the English empties it alone; emptying
+/// the Japanese then removes the label, the ball and the node as they were.
+#[test]
+fn a_hollow_balls_label_in_two_languages_is_emptied_one_at_a_time() {
+    let mut document = two_language_labels();
+    let empty = |document: &mut Document, language: &str| {
+        let shown = view(document, language);
+        set_text(
+            document,
+            &shown,
+            "hollow",
+            TextField::MultiplicityLabel,
+            "",
+            language,
+        )
+    };
+    changed(empty(&mut document, "en"));
+    assert_eq!(
+        label_text(&document, "ic_h").as_deref(),
+        Some("en:|ja:ハザードごとに 1 つ")
+    );
+    changed(empty(&mut document, "ja"));
+    assert!(document.get("ic_h").is_none() && document.get("ic_h_tag").is_none());
+    assert!(document.get("tv_h").is_some(), "the ball stays");
+    assert!(
+        !document.get("hollow").expect("node").is_abstract(),
+        "no mark"
+    );
+}
+
+/// LG1, W56: emptying one language of a solid ball's label on a concrete
+/// node marks nothing: only a label written marks the node (PT6).
+#[test]
+fn emptying_one_language_of_a_label_marks_nothing() {
+    let mut document = two_language_labels();
+    let shown = view(&document, "en");
+    changed(set_text(
+        &mut document,
+        &shown,
+        "solid",
+        TextField::MultiplicityLabel,
+        "",
+        "en",
+    ));
+    assert_eq!(
+        label_text(&document, "ic_s").as_deref(),
+        Some("en:|ja:ハザードごとに 1 つ")
+    );
+    assert!(
+        !document.get("solid").expect("node").is_abstract(),
+        "no mark"
+    );
+}

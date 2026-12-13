@@ -31,7 +31,7 @@ import { refusalText } from './addMenu';
 import { applyShortcut } from './shortcuts';
 import { TextProperty } from './TextProperty';
 import { NameInLanguages, TextInLanguages } from './LanguageFields';
-import { ENGLISH_ONLY } from './languages';
+import { LANGUAGES_UNKNOWN } from './languages';
 import type { TextOutcome } from './textDraft';
 import type { GlossaryAnswer } from './useDocument';
 import { actionable, type Freshness } from './checking';
@@ -130,7 +130,7 @@ export function GlossaryPanel({
   /** Takes back the edit that made `revision`: a name's language replaced says so with Undo. */
   onUndo?: (revision: number) => unknown;
 }) {
-  const langs = languages ?? ENGLISH_ONLY;
+  const langs = languages ?? LANGUAGES_UNKNOWN;
   const acting = actionable(freshness);
   const checking = freshness === 'checking';
   const packages = glossary?.packages ?? [];

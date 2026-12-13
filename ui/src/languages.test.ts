@@ -33,6 +33,13 @@ describe('the fields of a text (LG2)', () => {
     expect(fields.second).toMatchObject({ writes: 'ja', lang: 'ja-JP', text: '止まる。' });
   });
 
+  it('takes the value of the exact tag before another of its primary subtag, as the core writes (written_index)', () => {
+    const british: EditLanguages = { interface: 'en', english: 'en-GB', second: null, others: [] };
+    const fields = textFields(text([{ lang: 'en', text: 'A' }, { lang: 'en-GB', text: 'B' }]), british);
+    expect(fields.english).toEqual({ writes: 'en-GB', lang: 'en-GB', text: 'B', shown: false });
+    expect(fields.others).toEqual([{ lang: 'en', text: 'A', shown: false }]);
+  });
+
   it('values in other languages and in none are rows read only, in the file’s order; an untagged value never fills the English field (Q3)', () => {
     const fields = textFields(
       text([{ lang: null, text: 'Untagged.' }, { lang: 'de', text: 'Hält an.' }, { lang: 'fr', text: 'S’arrête.' }], 1),

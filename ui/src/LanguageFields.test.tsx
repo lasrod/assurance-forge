@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { EditLanguages, LangText } from './core/Core';
 import { translate, type MessageKey } from './i18n/messages';
 import { NameInLanguages, TextInLanguages, type OnNameIn } from './LanguageFields';
-import { ENGLISH_ONLY } from './languages';
+import { ENGLISH_ONLY, LANGUAGES_UNKNOWN } from './languages';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -143,6 +143,22 @@ describe('a text held in languages (LG1, LG2)', () => {
     expect(document.activeElement).toBe(field);
   });
 
+  it('before the languages are known, one field and no row read only; the field keeps its draft when they come', async () => {
+    const texts: LangText = { values: [{ lang: 'en', text: 'Stops.' }, { lang: 'ja', text: '止まる。' }], shown: 0 };
+    description(texts, LANGUAGES_UNKNOWN);
+    expect(all('statement-other')).toHaveLength(0);
+    expect(testid('statement-second')).toBeNull();
+    const field = testid('statement') as HTMLTextAreaElement;
+    expect(field.value).toBe('Stops.');
+    await act(async () => field.focus());
+    await type(field, 'Stops in time.');
+    description(texts, JA_SECOND);
+    expect(testid('statement')).toBe(field);
+    expect(field.value).toBe('Stops in time.');
+    expect(document.activeElement).toBe(field);
+    expect((testid('statement-second') as HTMLTextAreaElement).value).toBe('止まる。');
+  });
+
   it('read only, a text held only in another language keeps its (?)', () => {
     act(() =>
       root.render(
@@ -245,6 +261,19 @@ describe('a name and its language (LG6)', () => {
     expect(onCommit.mock.calls[0].slice(0, 2)).toEqual(['Braking is acceptably safe', 'en']);
     name({ name: 'Braking is acceptably safe', nameLanguage: 'en', revision: 2, onCommit });
     expect(document.querySelector('.datum-consequence')?.textContent ?? '').not.toContain('replaced');
+  });
+
+  it('a name being typed keeps its draft and focus when the case’s languages come', async () => {
+    name({ name: 'Braking', nameLanguage: 'en' }, LANGUAGES_UNKNOWN);
+    expect(host.querySelectorAll('input[type="radio"]')).toHaveLength(0);
+    const input = testid('name') as HTMLInputElement;
+    await act(async () => input.focus());
+    await type(input, 'Braking is safe');
+    name({ name: 'Braking', nameLanguage: 'en' });
+    expect(host.querySelectorAll('input[type="radio"]')).toHaveLength(2);
+    expect(testid('name')).toBe(input);
+    expect(input.value).toBe('Braking is safe');
+    expect(document.activeElement).toBe(input);
   });
 
   it('a name in another language keeps it offered; with no second language there is no choice', () => {

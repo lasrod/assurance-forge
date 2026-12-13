@@ -1834,8 +1834,8 @@
   }
 
   /* A name and its language (LG6): the choice before the text while the
-     text keeps room for a name of a few words (12em), else the choice on a
-     line of its own above it. The label is centred on the first line, the
+     text keeps 18em, at least its width at the dock's usual width, else the
+     choice on a line of its own above it. The label is centred on the first line, the
      choice's or the text's. */
   .af-name-property {
     align-items: start;

@@ -22,7 +22,7 @@ import type { MessageKey } from './i18n/messages';
 import { PATTERN_TOPICS } from './patternEditor';
 import { TextProperty } from './TextProperty';
 import { NameInLanguages, TextInLanguages } from './LanguageFields';
-import { ENGLISH_ONLY } from './languages';
+import { LANGUAGES_UNKNOWN } from './languages';
 import type { TextOutcome } from './textDraft';
 import { applyShortcut } from './shortcuts';
 
@@ -82,7 +82,7 @@ export function PatternProperties({
   languages?: EditLanguages | null;
   parameters: ParameterActions;
 }) {
-  const langs = languages ?? ENGLISH_ONLY;
+  const langs = languages ?? LANGUAGES_UNKNOWN;
   const field = (topic: PatternTopic, multiline: boolean) => {
     const words = PATTERN_TOPICS[topic];
     const label = t(words.label);
