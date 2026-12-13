@@ -2435,8 +2435,10 @@ pub enum WriteResult {
 #[cfg_attr(feature = "typescript", derive(TS))]
 #[serde(tag = "result", rename_all = "camelCase")]
 pub enum ImportQuestions {
-    /// `refused` empty: the file is imported once each of `decide` is
-    /// decided. Not empty: it is not imported, whatever is decided.
+    /// `refused`: what refuses the file whatever is decided; not empty, it
+    /// is not imported. Empty, the import may still refuse once each of
+    /// `decide` is decided, for what depends on the decisions or is found
+    /// making the case (`ImportResult::Refused`).
     #[serde(rename_all = "camelCase")]
     Asked {
         refused: Vec<ImportRefusal>,

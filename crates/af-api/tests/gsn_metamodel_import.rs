@@ -511,3 +511,58 @@ fn only_a_gsn_metamodel_file_is_imported() {
     let found = refusals(core.import_gsn_metamodel(&[]));
     assert_eq!(found, [("AF-IMPORT-009".to_owned(), String::new(), None)]);
 }
+
+#[test]
+fn a_ball_on_the_line_into_a_choice_is_the_choices() {
+    // G5-Q1: the choice's tag, and the choice abstract by it.
+    let core = opened_bytes(&variant(
+        r#"source="G4" target="Ch1">"#,
+        r#"source="G4" target="Ch1" isMany="true">"#,
+    ));
+    let xmi = written(core.import_gsn_metamodel(&decisions(ImportDecision::Artifact)));
+    let imported = reopened(&xmi);
+    let ch1 = imported.element("Ch1").expect("Ch1 drawn");
+    assert_eq!(ch1.kind, NodeKind::Choice);
+    assert!(ch1.uninstantiated);
+    assert_eq!(
+        ch1.multiplicity,
+        Some(af_api::contract::MultiplicityKind::Many)
+    );
+}
+
+#[test]
+fn a_context_with_no_id_is_refused() {
+    // Nothing names it and it is not listed: discarded, it would go unseen.
+    let core = opened_bytes(&variant(
+        r#"<argumentElement xsi:type="gsn_:SupportedBy" xmi:id="r1""#,
+        r#"<argumentElement xsi:type="gsn_:Context"><name content="C9"/></argumentElement>
+    <argumentElement xsi:type="gsn_:SupportedBy" xmi:id="r1""#,
+    ));
+    let found = refusals(core.import_gsn_metamodel(&decisions(ImportDecision::Artifact)));
+    assert_eq!(
+        found,
+        [(
+            "AF-IMPORT-003".to_owned(),
+            "m1".to_owned(),
+            Some("argumentElement".to_owned())
+        )]
+    );
+}
+
+#[test]
+fn a_context_of_an_away_context_is_refused_as_not_carried() {
+    // A line between two elements with no SACM class: the Context is made
+    // before the away context its line would end at.
+    let core = opened_bytes(&variant(
+        r#"<argumentElement xsi:type="gsn_:SupportedBy" xmi:id="r1""#,
+        r#"<argumentElement xsi:type="gsn_:InContextOf" xmi:id="r13" assertionDeclaration="asserted" source="AC1" target="C1">
+      <name content="r13"/>
+    </argumentElement>
+    <argumentElement xsi:type="gsn_:SupportedBy" xmi:id="r1""#,
+    ));
+    let found = refusals(core.import_gsn_metamodel(&decisions(ImportDecision::Artifact)));
+    assert_eq!(
+        found,
+        [("AF-IMPORT-006".to_owned(), "r13".to_owned(), None)]
+    );
+}

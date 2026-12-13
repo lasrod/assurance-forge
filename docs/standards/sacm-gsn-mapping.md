@@ -581,8 +581,11 @@ a copy, by SACM operations, using only what this record says:
   descriptions, tagged as a choice, `upperBound` = m for an "m of n" label
   (W84), the reasoning of one `AssertedInference`, the line into it with
   its id, from its alternatives to the Goal above it. A ball on the line
-  into it is the choice's (G5-Q1); on a line out, the alternative's. One
-  line in from a Goal and lines out to Goals only, else refused.
+  into it is the choice's (G5-Q1), and the choice abstract by it; on a line
+  out, the alternative's. One line in from a Goal and lines out to Goals
+  only, else refused. Its lines out become that one inference, as W39 makes
+  the lines below a Strategy the one above it: their ids and names, which
+  GSN does not draw, are not kept.
 - **An away context** is MX7: an `ArtifactReference` with `isCitation`,
   citing the Context its `citedElement` names, which must be one of the
   file's decided as W5 writes one, in another module; else refused. It then

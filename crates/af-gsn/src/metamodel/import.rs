@@ -10,7 +10,10 @@
 //!   elements may be either of type Axiomatic Claim or of type
 //!   ArtifactReference"), a choice as pattern plan PT10 (b), an away context
 //!   as MX7. Each keeps its `xmi:id`, its name and its descriptions, and
-//!   each line to it its id and name.
+//!   each line in context of a Context or an away context, and the line
+//!   into a choice, its id and name. A choice's lines out become the one
+//!   inference into it, as W39 makes the lines below a Strategy the one
+//!   above it: their ids and names, which GSN does not draw, are not kept.
 //! - **The GSN attributes** are carried by the mapping record's attribute
 //!   table: `undeveloped` as `needsSupport`, `toBeSupportedByContract` as
 //!   `needsSupport` and its tag (R29), `uninstantiated` as `isAbstract`,
@@ -233,6 +236,15 @@ pub fn refusals(document: &Document) -> Vec<Refused> {
                         .filter(|class| NAMESPACES.contains(&class.namespace()))
                     {
                         Some(class) if Foreign::of(class.name()).is_some() => {
+                            // With no id, nothing names it and it is not
+                            // listed to decide: it would go unseen.
+                            if child.id().is_none() {
+                                found.push(refused(
+                                    CONTENT_NOT_MAPPED,
+                                    id,
+                                    Some(child.local_name()),
+                                ));
+                            }
                             kept_refusals(&child, class.name(), &mut found);
                         }
                         _ => found.push(refused(
@@ -512,20 +524,22 @@ pub fn import(
     for id in public {
         let shown = view::view(&imported, language);
         commands::set_public(&mut imported, &shown, &id, true)
-            .map_err(|_| vec![refused(NOT_CARRIED, &id, None)])?;
+            .map_err(|error| vec![refused(NOT_CARRIED, &id, Some(&add_code(error)))])?;
     }
-    // Each Strategy folded into the inference above it (W39).
+    // Each Strategy folded into the inference above it (W39). One view
+    // serves every fold: W39 reads only what kind each node is and where it
+    // is held, which no fold changes, the rest from the document.
+    let shown = view::view(&imported, language);
     for (id, class, _) in &marked {
         if class != "Strategy" {
             continue;
         }
-        let shown = view::view(&imported, language);
         if let Err(error) = commands::fold_strategy(&mut imported, &shown, id.as_str()) {
-            let code = match error {
-                commands::AddError::Refused(refusal) => refusal.code().to_owned(),
-                commands::AddError::Edit(error) => error.code().as_str().to_owned(),
-            };
-            return Err(vec![refused(STRATEGY_NOT_FOLDED, id.as_str(), Some(&code))]);
+            return Err(vec![refused(
+                STRATEGY_NOT_FOLDED,
+                id.as_str(),
+                Some(&add_code(error)),
+            )]);
         }
     }
     if let Some(left) = imported
@@ -534,10 +548,23 @@ pub fn import(
     {
         return Err(vec![refused(CONTENT_NOT_MAPPED, left.id().as_str(), None)]);
     }
+    // A choice whose line in carries a ball is abstract by it (G5-Q1),
+    // which the file's Choice, drawn neutral, does not show.
+    let abstract_choices: HashSet<&str> = captured
+        .iter()
+        .filter(|kept| kept.class == Foreign::Choice)
+        .filter(|kept| {
+            lines
+                .iter()
+                .any(|line| line.ball.is_some() && line.premises.contains(&kept.id))
+        })
+        .map(|kept| kept.id.as_str())
+        .collect();
     let changed = compare(
         &view::view(document, language),
         &view::view(&imported, language),
         decisions,
+        &abstract_choices,
     );
     if !changed.is_empty() {
         return Err(changed
@@ -546,6 +573,14 @@ pub fn import(
             .collect());
     }
     Ok(imported)
+}
+
+/// The code of why a command refused: its refusal's, or libSACM's.
+fn add_code(error: commands::AddError) -> String {
+    match error {
+        commands::AddError::Refused(refusal) => refusal.code().to_owned(),
+        commands::AddError::Edit(error) => error.code().as_str().to_owned(),
+    }
 }
 
 /// Each Context, choice and away context, with what the import carries of it.
@@ -850,6 +885,11 @@ fn carry(
                 else {
                     return Err(vec![refused(NOT_CARRIED, &line.id, None)]);
                 };
+                // In context of a node of the file: not of another
+                // Context, choice or away context.
+                if captured.iter().any(|other| other.id == *conclusion) {
+                    return Err(vec![refused(NOT_CARRIED, &line.id, None)]);
+                }
                 apply(
                     document,
                     &line.id,
@@ -1007,10 +1047,16 @@ fn drawn(node: &view::Node, kind: Option<NodeKind>) -> Drawn<'_> {
 /// texts differ, or that one of them lacks; and each end of a line one of
 /// them draws and the other does not, compared by its ends, kind and ball,
 /// whatever relationship draws it.
-fn compare(before: &View, after: &View, decisions: &HashMap<String, Decision>) -> Vec<String> {
+fn compare(
+    before: &View,
+    after: &View,
+    decisions: &HashMap<String, Decision>,
+    abstract_choices: &HashSet<&str>,
+) -> Vec<String> {
     let mut changed: Vec<String> = Vec::new();
+    let mut noted: HashSet<String> = HashSet::new();
     let mut note = |id: &str| {
-        if !changed.iter().any(|known| known == id) {
+        if noted.insert(id.to_owned()) {
             changed.push(id.to_owned());
         }
     };
@@ -1020,8 +1066,14 @@ fn compare(before: &View, after: &View, decisions: &HashMap<String, Decision>) -
         Some(Decision::Choice) => Some(NodeKind::Choice),
         None => Some(node.kind),
     };
+    let made_by_id: HashMap<&str, &view::Node> = after
+        .nodes
+        .iter()
+        .map(|made| (made.id.as_str(), made))
+        .collect();
+    let before_ids: HashSet<&str> = before.nodes.iter().map(|node| node.id.as_str()).collect();
     for node in &before.nodes {
-        let made = after.nodes.iter().find(|made| made.id == node.id);
+        let made = made_by_id.get(node.id.as_str()).copied();
         let same = made.is_some_and(|made| {
             let mut was = drawn(node, expected(node));
             let now = drawn(made, Some(made.kind));
@@ -1029,6 +1081,9 @@ fn compare(before: &View, after: &View, decisions: &HashMap<String, Decision>) -
             // texts the cited Context's (R25, MX3), its own kept and not
             // drawn (R12): the citation is what the import adds, the
             // file's AwayContext drawing none.
+            if abstract_choices.contains(node.id.as_str()) {
+                was.uninstantiated = true;
+            }
             if decisions.get(&node.id) == Some(&Decision::AwayContext) {
                 was.away = now.away;
                 was.identifier = now.identifier;
@@ -1044,7 +1099,7 @@ fn compare(before: &View, after: &View, decisions: &HashMap<String, Decision>) -
         }
     }
     for made in &after.nodes {
-        if !before.nodes.iter().any(|node| node.id == made.id) {
+        if !before_ids.contains(made.id.as_str()) {
             note(&made.id);
         }
     }
@@ -1056,17 +1111,23 @@ fn compare(before: &View, after: &View, decisions: &HashMap<String, Decision>) -
             edge.multiplicity.as_ref().map(|ball| ball.kind),
         )
     };
-    let mut left: Vec<_> = after.edges.iter().map(key).collect();
+    let mut left: HashMap<_, usize> = HashMap::new();
+    for edge in &after.edges {
+        *left.entry(key(edge)).or_default() += 1;
+    }
     for edge in &before.edges {
-        let wanted = key(edge);
-        match left.iter().position(|made| *made == wanted) {
-            Some(at) => {
-                left.remove(at);
-            }
-            None => note(&edge.relationship),
+        match left.get_mut(&key(edge)) {
+            Some(count) if *count > 0 => *count -= 1,
+            _ => note(&edge.relationship),
         }
     }
-    for (from, to, _, _) in left {
+    let mut extra: Vec<_> = left
+        .into_iter()
+        .filter(|(_, count)| *count > 0)
+        .map(|(key, _)| key)
+        .collect();
+    extra.sort_by(|a, b| (&a.0, &a.1).cmp(&(&b.0, &b.1)));
+    for (from, to, _, _) in extra {
         note(&from);
         note(&to);
     }
