@@ -83,15 +83,16 @@ export function Consequence({ open, anchor, children, action, confirm, onDismiss
 }
 
 /**
- * DATUM's popover starts to listen for Escape, the next interaction and,
- * with an action, F6 to reach it, in effects, which React runs after the browser may already have painted it
- * and handled input: a key or a press in between was lost, and the popup
- * stayed open (#1125; lasrod/datum-ui#152). An update from a layout effect is
+ * DATUM's popover listens for Escape and the next interaction from the
+ * moment it is drawn since 0.4.0-rc.10 (lasrod/datum-ui#152), but for F6,
+ * which reaches its action, still in an effect, which React runs after the
+ * browser may already have painted it and handled input: an F6 in between
+ * was lost (#1125; lasrod/datum-ui#176). An update from a layout effect is
  * rendered at once, before the browser paints, and React runs the effects
  * still waiting before it renders an update: so the popover listens from
  * the moment it is drawn, and again when an open popup starts or stops
  * asking, or gains or loses its action, which those listeners depend on.
- * Goes when DATUM listens from its layout effects.
+ * Goes when DATUM listens for F6 from a layout effect too.
  */
 function useListeningOnceDrawn(open: boolean, confirming: boolean, acting: boolean) {
   const [, rendered] = useState(0);

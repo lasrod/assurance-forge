@@ -187,8 +187,8 @@ for (const answer of ['Not now', 'Escape'] as const) {
 }
 
 // The open's message is written in the same task as the recovery question
-// opens and hides the page: said all the same, by the region the dialog
-// leaves exposed (#1061, WCAG 4.1.3).
+// opens: said all the same, by the status line the dialog leaves exposed
+// (#1061, WCAG 4.1.3; DATUM's StatusBarMessage, lasrod/datum-ui#131).
 test('the open’s message is heard though the recovery question opens with it (#1061)', async ({ page, context }) => {
   const again = await crashAfterAChange(page, context);
   await listenToStatus(again);
@@ -198,10 +198,11 @@ test('the open’s message is heard though the recovery question opens with it (
 });
 
 // The report beside the case found half a second after Discard, as on a
-// slow disk: its question hides the status line frames after Discard's
-// message, which is then said by the region the dialog leaves exposed
-// (#1061, WCAG 4.1.3).
-test('Discard’s message is said again when a question opens frames after it (#1061)', async ({ page, context }) => {
+// slow disk: its question opens frames after Discard's message, which the
+// status line has said, and which it holds where assistive technology can
+// still reach it while the question is open (#1061, WCAG 4.1.3; DATUM's
+// StatusBarMessage, lasrod/datum-ui#131). Said once, not again.
+test('Discard’s message stays exposed when a question opens frames after it (#1061)', async ({ page, context }) => {
   const again = await crashAfterAChange(page, context);
   await listenToStatus(again);
   await opened(again, '&besideReport=slow');
@@ -209,14 +210,19 @@ test('Discard’s message is said again when a question opens frames after it (#
   await expect(status(again)).toHaveText('The copy of the changes was discarded.');
   const beside = again.getByRole('dialog', { name: 'Open the review beside this case?' });
   await expect(beside).toBeVisible();
-  await expect(again.getByTestId('status-said-hidden')).toHaveText('The copy of the changes was discarded.');
-  // Heard by the status line before the question, and by the exposed region with it.
+  // Not hidden by the question, as the page around it is.
+  await expect.poll(() => status(again).evaluate((element) => element.closest('[inert], [aria-hidden="true"]') === null)).toBe(true);
+  await expect(again.getByRole('status').filter({ hasText: 'The copy of the changes was discarded.' }).first()).toBeVisible();
   const heard = async () => (await statusHeard(again)).filter((text) => text === 'The copy of the changes was discarded.').length;
-  await expect.poll(heard).toBe(2);
-  // Exposed again, the status line says it: the region keeps nothing.
+  await expect.poll(heard).toBe(1);
   await beside.getByRole('button', { name: 'Not now' }).click();
   await expect(beside).toBeHidden();
-  await expect(again.getByTestId('status-said-hidden')).toHaveText('');
+  // Not said again as the page is exposed again: still once a few frames later, when a repeat would have come.
+  const frames = () => again.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(done)))));
+  for (let check = 0; check < 3; check++) {
+    await frames();
+    expect(await heard()).toBe(1);
+  }
 });
 
 test('Discard deletes the copy, and the file opens next time without asking', async ({ page, context }) => {
