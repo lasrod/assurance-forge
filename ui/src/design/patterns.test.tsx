@@ -313,8 +313,8 @@ describe('a toggletip beside a dialog’s title or a checkbox’s label (UT2)', 
     );
     render(question(false));
     expect(described().join(' ')).toBe('It reads them only in the folders it was allowed.');
-    // A paragraph that comes later is said too; the checkbox and the (?)s never are. With no control in its
-    // paragraphs, an alert dialog is described by them, as DATUM has it.
+    // A paragraph that comes later is said too; the checkbox and the (?)s never are. An alert dialog, tip or
+    // none, DATUM describes itself (lasrod/datum-ui#175).
     render(question(true));
     await act(async () => undefined);
     expect(described().join(' ')).toBe('It reads them only in the folders it was allowed. A case from someone else may mislead an agent.');
@@ -323,7 +323,7 @@ describe('a toggletip beside a dialog’s title or a checkbox’s label (UT2)', 
     expect(described().join(' ')).toBe('It reads them only in the folders it was allowed.');
   });
 
-  it('describes an alert dialog by its sentences without a tip too, and by its body when it has none (#1113)', () => {
+  it('describes an alert dialog by its sentences without a tip too, and by its body when it has none (#1113; DATUM, lasrod/datum-ui#175)', () => {
     const question = (sentence: boolean) => (
       <Dialog title={TITLE} role="alertdialog" open onOpenChange={() => undefined} actions={() => null}>
         {sentence && <p>Claude Code sends what it reads to its own model.</p>}
@@ -339,7 +339,7 @@ describe('a toggletip beside a dialog’s title or a checkbox’s label (UT2)', 
     expect(described()[0]).toContain('Include my pattern library');
   });
 
-  it('describes by a paragraph’s sentences without a (?) inside it, as the recovery question’s warnings have (#1113)', async () => {
+  it('describes by a paragraph’s sentences without a (?) inside it, as the recovery question’s warnings have (#1113; DATUM, lasrod/datum-ui#175)', async () => {
     const question = (text: string) => (
       <Dialog title={TITLE} role="alertdialog" open onOpenChange={() => undefined} actions={() => null}>
         <p>Restore your changes?</p>
@@ -350,8 +350,7 @@ describe('a toggletip beside a dialog’s title or a checkbox’s label (UT2)', 
       </Dialog>
     );
     render(question('The file has changed since.'));
-    // DATUM points an alert dialog at its paragraphs, the (?) in them and all, at each render of its own:
-    // pointed back in the same task.
+    // DATUM describes an alert dialog by its paragraphs' words without their controls (lasrod/datum-ui#175).
     await act(async () => undefined);
     expect(described()).toEqual(['Restore your changes? The file has changed since.']);
     // Its words change: so does what it is described by.

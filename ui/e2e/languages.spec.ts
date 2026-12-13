@@ -12,9 +12,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { consequence } from './patterns';
 
-// Chromium puts a space between a label's text and the language's name after it ("Description , English"):
-// lasrod/datum-ui, the language label. Each name is matched with or without it.
-
 const ENGLISH_ONLY = 'languages-en.sacm.xmi';
 const SEVERAL = 'languages.sacm.xmi';
 const REFUSED_EN = 'Texts here are written in English and one second language; this language is neither. Nothing was changed.';
@@ -59,8 +56,8 @@ test('an English-only case in the Japanese interface: a Japanese description is 
   await expect(japanese).toHaveValue('');
   await expect(japanese).toHaveAttribute('lang', 'ja');
   // Each field is named by its language, in the interface's language.
-  await expect(english).toHaveAccessibleName(/^説明\s?（英語）$/);
-  await expect(japanese).toHaveAccessibleName(/^説明\s?（日本語）$/);
+  await expect(english).toHaveAccessibleName('説明 EN（英語）');
+  await expect(japanese).toHaveAccessibleName('説明 JA（日本語）');
   // The diagram shows the English, the interface being Japanese: said on that field (LG5).
   await expect(page.getByTestId('element-statement-shown')).toContainText('表示中');
   await expect(english).toHaveAccessibleDescription(/図に表示中/);
@@ -96,7 +93,7 @@ test('a name typed with the Japanese choice takes Japanese, as one edit; the pop
   await select(page, 'G1');
   const name = page.getByTestId('element-name');
   const choice = page.getByRole('radiogroup', { name: '名前の言語' });
-  await expect(choice.getByRole('radio', { name: '英語' })).toBeChecked();
+  await expect(choice.getByRole('radio', { name: 'EN 英語', exact: true })).toBeChecked();
   await expect(name).toHaveAttribute('lang', 'en');
   // The choice comes before the text; the two are one draft.
   await choice.getByRole('radio', { name: '日本語' }).check();
@@ -139,8 +136,8 @@ test('the same text with the other language re-tags the name; Escape puts back b
 test('a case in English, German and French: German is the second language, French and the untagged value are shown read only and kept', async ({ page }) => {
   await opened(page, SEVERAL);
   await select(page, 'G2');
-  await expect(page.getByTestId('element-statement')).toHaveAccessibleName(/^Description\s?, English$/);
-  await expect(page.getByTestId('element-statement-second')).toHaveAccessibleName(/^Description\s?, German$/);
+  await expect(page.getByTestId('element-statement')).toHaveAccessibleName('Description EN, English');
+  await expect(page.getByTestId('element-statement-second')).toHaveAccessibleName('Description DE, German');
   const others = page.getByTestId('element-statement-other');
   await expect(others).toHaveCount(2);
   await expect(others.nth(0)).toContainText("La distance d'arrêt est respectée sur route sèche et plane.");
@@ -152,7 +149,9 @@ test('a case in English, German and French: German is the second language, Frenc
   // A name in German: the choice offers English and German, German checked.
   const choice = page.getByRole('radiogroup', { name: 'Name language' });
   await expect(choice.getByRole('radio')).toHaveCount(2);
-  await expect(choice.getByRole('radio', { name: 'German' })).toBeChecked();
+  // Each named by what is seen, then by what it stands for (lasrod/datum-ui#182, WCAG 2.5.3).
+  await expect(choice.getByRole('radio', { name: 'EN English', exact: true })).not.toBeChecked();
+  await expect(choice.getByRole('radio', { name: 'DE German', exact: true })).toBeChecked();
   // Editing the English keeps the other values.
   await typeIn(page, 'element-statement', 'The stopping distance is met on a dry road.');
   await expect.poll(() => revision(page)).toBe(2);
@@ -168,7 +167,7 @@ test('a case in English, German and French: German is the second language, Frenc
 test('the Japanese interface on a case in English and German writes German and English, never Japanese: nothing is refused (AF-EDIT-127)', async ({ page }) => {
   await opened(page, SEVERAL, 'ja');
   await select(page, 'G1');
-  await expect(page.getByTestId('element-statement-second')).toHaveAccessibleName(/^説明\s?（ドイツ語）$/);
+  await expect(page.getByTestId('element-statement-second')).toHaveAccessibleName('説明 DE（ドイツ語）');
   await typeIn(page, 'element-statement-second', 'Die Bremsanlage hält das Fahrzeug an.');
   await expect.poll(() => revision(page)).toBe(2);
   await typeIn(page, 'element-statement', 'The braking system stops the vehicle.');

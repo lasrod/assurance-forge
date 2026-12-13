@@ -97,6 +97,24 @@ test('at the medium width the side panels are tabs in one dock, and the canvas f
   await expectCanvasFillsCentre(page);
 });
 
+// A resize that changes the workspace's tier keeps the focus in the panel
+// that had it, on the same control, and that panel is the tab chosen in its
+// new dock (#1118, WCAG 2.4.3; DATUM's Workspace, lasrod/datum-ui#153).
+test('a resize that makes the side panels tabs keeps the focus on the navigator row, its tab chosen', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await opened(page);
+  const tree = page.getByRole('tree', { name: 'Argument Navigator' });
+  // Reached by the keyboard, which moves the tree's one Tab stop with it.
+  await tree.getByRole('treeitem').first().focus();
+  await page.keyboard.press('ArrowDown');
+  const row = tree.getByRole('treeitem').nth(1);
+  await expect(row).toBeFocused();
+  await page.setViewportSize({ width: 820, height: 900 });
+  await expect(page.getByRole('tab', { name: 'Argument Navigator', exact: true })).toHaveAttribute('aria-selected', 'true');
+  await expect(row).toBeFocused();
+  await expect(page.getByRole('tab', { name: 'Element', exact: true })).not.toBeFocused();
+});
+
 test('the Problems panel starts closed with its rail showing, and stays open once opened', async ({ page }) => {
   await opened(page);
   const problems = problemsTab(page);
