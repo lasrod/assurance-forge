@@ -1835,6 +1835,7 @@ export function App({
     guidelineTitle: (id: string) => (guidelines && guidelines !== 'unavailable' ? (guidelines.guidelines.find((each) => each.id === id)?.title ?? null) : null),
     guidelineRule: (id: string) => (guidelines && guidelines !== 'unavailable' ? guidelines.guidelines.find((each) => each.id === id)?.shortRule || null : null),
     statement: (id: string) => outline?.find((row) => row.id === id && !row.reference)?.statement ?? null,
+    statementLanguage: (id: string) => outline?.find((row) => row.id === id && !row.reference)?.statementLanguage,
     termName,
     nodeName: (id: string) => (outline?.some((row) => row.id === id && !row.reference) ? nodeName(id) : null),
     identifiers: reviewIdentifiers,

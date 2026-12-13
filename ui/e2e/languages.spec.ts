@@ -182,3 +182,40 @@ test('the Japanese interface on a case in English and German writes German and E
   await expect(page.getByTestId('element-statement')).toHaveValue('The braking system stops the vehicle.');
   await expect(status(page)).not.toContainText(REFUSED_JA);
 });
+
+// #1171 (WCAG 3.1.2, Language of Parts): outside Element Properties too, a
+// case's text in another language than the interface's is in a span of its
+// own with its `lang`, so a screen reader reads it in that language; the
+// row's other words keep the interface's.
+test('each list gives a name or statement its own language: the Navigator, the Case Explorer, the Evidence tab and the Review tab', async ({ page }) => {
+  await opened(page, SEVERAL);
+  const navigator = page.getByRole('tree', { name: 'Argument Navigator' });
+  const g2 = navigator.getByRole('treeitem', { name: /Bremsen ist hinreichend sicher/ }).first();
+  await expect(g2.locator('[lang="de"]')).toHaveText('Bremsen ist hinreichend sicher');
+  // Only the name: the row, and its identifier, keep the interface's language.
+  await expect(g2).not.toHaveAttribute('lang', /./);
+  await expect(g2.locator('.af-tree-meta')).not.toHaveAttribute('lang', /./);
+  await expect(navigator.getByRole('treeitem', { name: /Wet road/ }).first().locator('[lang="en"]')).toHaveText('Wet road');
+
+  await expect(page.getByRole('tree', { name: 'Case Explorer' }).getByRole('treeitem', { name: /^Braking/ }).locator('[lang="en"]')).toHaveText('Braking');
+
+  await page.getByRole('button', { name: 'Evidence', exact: true }).click();
+  const sn1 = page.getByRole('grid', { name: 'Evidence' }).locator('tbody tr[data-id="Sn1"]');
+  await expect(sn1.locator('[lang="de"]')).toHaveText('Bremsprüfung auf nasser Straße');
+  // What it cites: its class in the interface's words, its name in French.
+  await expect(sn1.locator('[lang="fr"]')).toHaveText("Rapport d'essai de freinage sur route mouillée");
+  await expect(sn1).toContainText('Artifact “');
+
+  // A finding's detail shows its element's statement as the diagram does: G3's, held in German alone.
+  await navigator.getByRole('treeitem', { name: /Wet road/ }).first().click();
+  await expect.poll(async () => (await hook(page)).selected).toBe('G3');
+  await page.getByTestId('element-review').getByTestId('element-review-file').click();
+  await page.getByRole('dialog').getByRole('checkbox', { name: /^CL\.1 / }).check();
+  await page.getByTestId('finding-problem').fill('Vague.');
+  await page.getByTestId('finding-file').click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  const review = /^Review( ?\(\d+\))?$/;
+  await page.getByRole('tab', { name: review }).or(page.locator('.datum-rail').getByRole('button', { name: review })).filter({ visible: true }).first().click();
+  await page.getByTestId('review-panel').getByRole('listbox', { name: 'Review' }).getByRole('option').first().click();
+  await expect(page.getByTestId('review-finding-statement').locator('[lang="de"]')).toHaveText('Auf nasser Straße wird der Anhalteweg eingehalten.');
+});

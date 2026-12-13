@@ -1459,6 +1459,8 @@ impl Core {
                     module: node.module_shown.clone(),
                     name: node.name.clone(),
                     statement: node.statement.clone(),
+                    name_language: node.name_language.clone(),
+                    statement_language: node.statement_language.clone(),
                     reference: row.reference,
                     defeated: node.defeated,
                 }
@@ -1519,6 +1521,7 @@ impl Core {
                     .name()
                     .and_then(|name| name.content())
                     .map(str::to_owned),
+                name_language: convert::name_language(Some(element)),
                 elements: count(held),
                 removal_refusal: if copy {
                     // W82: the copy is removed whole, while no instance
@@ -4707,6 +4710,8 @@ impl Core {
                     identifier: row.identifier,
                     name: row.name,
                     statement: row.statement,
+                    name_language: row.name_language,
+                    statement_language: row.statement_language,
                     counter: row.counter,
                     package: row.package,
                     supports: row.supports.into_iter().map(evidence_target).collect(),
@@ -4720,6 +4725,7 @@ impl Core {
                             id: cited.id,
                             class: cited.class.map(str::to_owned),
                             name: cited.name,
+                            name_language: cited.name_language,
                         })
                         .collect(),
                     hrefs: row.hrefs,
@@ -6115,6 +6121,7 @@ impl Core {
                 .packages
                 .into_iter()
                 .map(|package| contract::GlossaryPackage {
+                    name_language: convert::name_language(document.get(&package.id)),
                     id: package.id,
                     name: package.name,
                     addable: package.addable,

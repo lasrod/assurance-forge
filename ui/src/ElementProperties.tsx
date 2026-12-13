@@ -14,7 +14,7 @@
 import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type FocusEvent, type KeyboardEvent, type RefObject } from 'react';
 import type { ArtifactField, Declaration, DiagramEdge, EdgeKind, EditLanguages, ElementDetails, ElementInstance, EvidenceRow, GlossaryTerm, Guidelines, LangText, NodeKind, Problem, RelationshipDetails, RelationshipEnd, ReviewFinding, ReviewMark, ReviewProposal, TextField } from './core/Core';
 import { passStanding, standingText } from './PacketDialog';
-import { citesText } from './EvidencePanel';
+import { citesCell } from './EvidencePanel';
 import { distinctAddresses } from './AddressText';
 import { Button, Checkbox, Consequence, ExternalLink, FieldLabelRow, HelpTip, PropertyGrid, PropertyRow, ReferenceLink, Section, SegmentedControl } from './design';
 import type { AddressOpener } from './openAddress';
@@ -639,7 +639,7 @@ function EvidenceSection({
         <div className="af-text-property">
           <span className="af-text-label">{t('evidenceCites')}</span>
           <p className="af-text-value" data-testid="element-cites">
-            {citesText(row, t)}
+            {citesCell(row, t)}
           </p>
         </div>
       </div>

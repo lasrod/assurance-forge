@@ -528,9 +528,15 @@ fn every_text_reads_back_as_set_on_every_sample() {
                             if was.id == target.id {
                                 match field {
                                     TextField::Identifier => expected.identifier = text.to_owned(),
-                                    TextField::Name => expected.name = Some(text.to_owned()),
+                                    // Written in the language given, which
+                                    // its `lang` says (#1171).
+                                    TextField::Name => {
+                                        expected.name = Some(text.to_owned());
+                                        expected.name_language = Some(language.to_owned());
+                                    }
                                     TextField::Statement => {
                                         expected.statement = Some(text.to_owned());
+                                        expected.statement_language = Some(language.to_owned());
                                     }
                                     // Not set here: a ball's label is an
                                     // edge's (tests/set_multiplicity.rs).

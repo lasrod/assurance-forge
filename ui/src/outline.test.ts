@@ -1,3 +1,5 @@
+import { createElement, Fragment, type ReactNode } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { OutlineRow } from './core/Core';
 import { ancestors, bareIdentifier, nest, nodeOf, outlineLabel, outlineTree, packageTree, saidBeside } from './outline';
@@ -10,6 +12,8 @@ const row = (id: string, level: number, more: Partial<OutlineRow> = {}): Outline
   identifier: id.toUpperCase(),
   name: `Name of ${id}`,
   statement: null,
+  nameLanguage: null,
+  statementLanguage: null,
   reference: false,
   module: null,
   defeated: false,
@@ -161,12 +165,55 @@ describe('packageTree', () => {
   it('calls a package by its name, else its id, with its kind in words', () => {
     const { nodes } = packageTree(
       [
-        { id: 'case', level: 1, kind: 'AssuranceCasePackage', name: 'Braking', elements: 1, removalRefusal: null, opens: false, architecture: true, holdsModules: false, insideRefusal: null, confidence: false, pattern: false, patternVersion: null },
-        { id: 'arg', level: 2, kind: 'ArgumentPackage', name: null, elements: 23, removalRefusal: 'AF-EDIT-061', opens: true, architecture: false, holdsModules: false, insideRefusal: null, confidence: false, pattern: false, patternVersion: null },
+        { id: 'case', level: 1, kind: 'AssuranceCasePackage', name: 'Braking', elements: 1, removalRefusal: null, opens: false, architecture: true, holdsModules: false, insideRefusal: null, confidence: false, pattern: false, patternVersion: null, nameLanguage: null },
+        { id: 'arg', level: 2, kind: 'ArgumentPackage', name: null, elements: 23, removalRefusal: 'AF-EDIT-061', opens: true, architecture: false, holdsModules: false, insideRefusal: null, confidence: false, pattern: false, patternVersion: null, nameLanguage: null },
       ],
       (item) => `<${item.kind}>`,
     );
     expect(nodes[0]).toMatchObject({ label: { props: { title: 'Braking', children: 'Braking' } }, meta: { props: { children: '<AssuranceCasePackage>' } } });
     expect(nodes[0]?.children?.[0]).toMatchObject({ label: { props: { children: 'arg' } }, meta: { props: { children: '<ArgumentPackage>' } } });
+  });
+});
+
+// #1171 (WCAG 3.1.2): a case's text in a row is in a span of its own with
+// its language, so the row's other words keep the interface's.
+describe('the language of a row text', () => {
+  const html = (node: unknown) => renderToStaticMarkup(createElement(Fragment, null, node as ReactNode));
+  it("puts the name's language on the name, and the statement's on a statement shown in its place", () => {
+    const { nodes } = outlineTree([
+      row('g2', 1, { name: 'Bremsen ist hinreichend sicher', nameLanguage: 'de', statementLanguage: 'en' }),
+      row('g3', 1, { name: 'G3', statement: 'Auf nasser Straße', nameLanguage: 'en', statementLanguage: 'de' }),
+      row('g4', 1, { name: 'Safe', nameLanguage: null }),
+      row('g5', 1, { name: null, statement: null }),
+    ]);
+    const [german, stated, untagged, empty] = nodes.map((node) => html(node.label));
+    expect(german).toBe('<span title="Bremsen ist hinreichend sicher" lang="de">Bremsen ist hinreichend sicher</span>');
+    expect(stated).toContain('lang="de">Auf nasser Straße</span>');
+    // In no language: "" (unknown), as DATUM's read-only rows say it, not the interface's.
+    expect(untagged).toContain('lang="">Safe</span>');
+    // Nothing said: no language claimed.
+    expect(empty).not.toContain('lang');
+    // The identifier, the interface's words, has none.
+    expect(html(nodes[0]?.meta)).not.toContain('lang');
+  });
+  it("marks a reference row's text, not its words, and a choice's label", () => {
+    const { nodes } = outlineTree([row('g1', 1), row('sn1', 2, { name: 'Prüfbericht', nameLanguage: 'de' }), row('g2', 1), row('sn1', 2, { name: 'Prüfbericht', nameLanguage: 'de', reference: true })], 'also here');
+    const reference = html(nodes[1]?.children?.[0]?.label);
+    expect(reference).toContain('<span lang="de">Prüfbericht</span>');
+    expect(reference).toMatch(/<span class="af-visually-hidden"> \(also here\)<\/span>/);
+    const [choice] = outlineTree([row('c1', 1, { kind: 'choice', name: null, statement: '1 von 3', statementLanguage: 'de' })]).nodes;
+    expect(html(choice?.label)).toContain('lang="de">1 von 3</span>');
+  });
+  it("gives a package's name its language, and its id none", () => {
+    const base = { level: 1, kind: 'ArgumentPackage', elements: 0, removalRefusal: null, opens: true, architecture: false, holdsModules: false, insideRefusal: null, confidence: false, pattern: false, patternVersion: null };
+    const { nodes } = packageTree(
+      [
+        { ...base, id: 'p1', name: 'Bremsen', nameLanguage: 'de' },
+        { ...base, id: 'p2', name: null, nameLanguage: null },
+      ],
+      (item) => item.kind,
+    );
+    expect(html(nodes[0]?.label)).toContain('lang="de">Bremsen</span>');
+    expect(html(nodes[1]?.label)).not.toContain('lang');
   });
 });

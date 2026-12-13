@@ -110,11 +110,13 @@ fn v3_what_it_cites_by_class_and_name_and_an_href_as_written() {
                 id: "ART_report".to_owned(),
                 class: Some("Artifact"),
                 name: Some("Brake test report, issue 3".to_owned()),
+                name_language: None,
             },
             Cited {
                 id: "RES_report".to_owned(),
                 class: Some("Resource"),
                 name: Some("Report file".to_owned()),
+                name_language: None,
             },
         ]
     );
@@ -124,6 +126,11 @@ fn v3_what_it_cites_by_class_and_name_and_an_href_as_written() {
     assert_eq!(
         row(&found, "CE2").cites[0].name.as_deref(),
         Some("rigs/hil-04")
+    );
+    // Its language is the name's own, which shows it (#1171).
+    assert_eq!(
+        row(&found, "CE2").cites[0].name_language.as_deref(),
+        Some("en")
     );
     let sn6 = row(&found, "Sn6");
     assert_eq!(sn6.cites.len(), 2);

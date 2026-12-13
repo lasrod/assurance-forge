@@ -1,6 +1,8 @@
+import { createElement, Fragment, type ReactNode } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { EvidenceRow } from './core/Core';
-import { arguesText, citesText, evidenceText, locationText, sortKeys, sortedRows, targetText } from './EvidencePanel';
+import { arguesText, citesCell, citesText, evidenceCell, evidenceText, locationText, sortKeys, sortedRows, targetText } from './EvidencePanel';
 import { translate, type Language, type MessageKey } from './i18n/messages';
 
 /** A location's values by language, which these tests do not read. */
@@ -15,6 +17,8 @@ function row(id: string, fields: Partial<EvidenceRow> = {}): EvidenceRow {
     identifier: id,
     name: null,
     statement: null,
+    nameLanguage: null,
+    statementLanguage: null,
     counter: false,
     package: null,
     supports: [],
@@ -70,10 +74,10 @@ describe('what it supports and challenges through away solutions (V32)', () => {
 describe('what a reference cites (V3, EV5)', () => {
   it('names each element by its class and name, an id of nothing as such, then each href as written', () => {
     const cites = [
-      { id: 'a', class: 'Artifact', name: 'Test report' },
-      { id: 'r', class: 'Resource', name: null },
-      { id: 'x', class: 'ArtifactAssetRelationship', name: 'holds' },
-      { id: 'gone', class: null, name: null },
+      { id: 'a', class: 'Artifact', name: 'Test report', nameLanguage: null },
+      { id: 'r', class: 'Resource', name: null, nameLanguage: null },
+      { id: 'x', class: 'ArtifactAssetRelationship', name: 'holds', nameLanguage: null },
+      { id: 'gone', class: null, name: null, nameLanguage: null },
     ];
     expect(citesText(row('Sn1', { cites, hrefs: ['other.sacm.xmi#A'] }), t)).toBe(
       'Artifact “Test report”; Resource; ArtifactAssetRelationship “holds”; gone, not in the file; other.sacm.xmi#A',
@@ -115,9 +119,9 @@ describe('the rows are sorted by the frontend (EV11)', () => {
 });
 
 describe('a row with nothing in the sorted column goes last, though its cell says so', () => {
-  const linked = row('Sn1', { supports: [node('G1')], cites: [{ id: 'a', class: 'Artifact', name: 'Zeta' }] });
+  const linked = row('Sn1', { supports: [node('G1')], cites: [{ id: 'a', class: 'Artifact', name: 'Zeta', nameLanguage: null }] });
   const bare = row('Sn7');
-  const other = row('Sn2', { supports: [node('G2')], cites: [{ id: 'r', class: 'Resource', name: 'Alpha' }] });
+  const other = row('Sn2', { supports: [node('G2')], cites: [{ id: 'r', class: 'Resource', name: 'Alpha', nameLanguage: null }] });
   const rows = [bare, linked, other];
 
   it.each(['cites', 'argues'])('by %s, in either direction', (column) => {
@@ -131,11 +135,11 @@ describe('a row with nothing in the sorted column goes last, though its cell say
 });
 
 describe('the location fields of Element Properties (EV7, EV8, EV10)', () => {
-  const resource = (id: string) => ({ id, class: 'Resource', name: null });
+  const resource = (id: string) => ({ id, class: 'Resource', name: null, nameLanguage: null });
   it('has one for each Resource cited, in order, located or not', async () => {
     const { locationFields } = await import('./ElementProperties');
     // An Artifact is no place for a location; a Resource cited twice has one field.
-    const cites = [{ id: 'art', class: 'Artifact', name: 'Report' }, resource('r1'), resource('r2'), resource('r1')];
+    const cites = [{ id: 'art', class: 'Artifact', name: 'Report', nameLanguage: null }, resource('r1'), resource('r2'), resource('r1')];
     const sn6 = row('Sn6', { cites, locations: [{ resource: 'r2', text: 'b.md', texts: NO_TEXTS, sharedWith: ['Sn5'] }] });
     const sn5 = row('Sn5', { cites: [resource('r2')] });
     expect(locationFields(sn6, [sn6, sn5])).toEqual([
@@ -166,5 +170,26 @@ describe('the location fields of Element Properties (EV7, EV8, EV10)', () => {
       { artifact: 'a2', version: '', date: 'spring 2026', sharedWith: ['X1'] },
     ]);
     expect(artifactFields(row('Sn7'), [])).toEqual([{ artifact: null, version: '', date: '', sharedWith: [] }]);
+  });
+});
+
+// #1171 (WCAG 3.1.2): what a row says, and what it cites, each in its own language.
+describe('the language of the evidence texts', () => {
+  const html = (node: ReactNode) => renderToStaticMarkup(createElement(Fragment, null, node));
+  it('gives the name, else the statement, its language', () => {
+    expect(html(evidenceCell(row('Sn1', { name: 'Bremsprüfung', nameLanguage: 'de', statement: 'Test', statementLanguage: 'en' })))).toBe('<span lang="de">Bremsprüfung</span>');
+    expect(html(evidenceCell(row('Sn1', { statement: 'Prüfbericht', statementLanguage: 'de' })))).toBe('<span lang="de">Prüfbericht</span>');
+    // In no language: "" (unknown), never the interface's.
+    expect(html(evidenceCell(row('Sn1', { name: 'Tests' })))).toBe('<span lang="">Tests</span>');
+  });
+  it("gives each cited name its language, inside the interface's words", () => {
+    const cites = [
+      { id: 'A1', class: 'Artifact', name: "Rapport d'essai", nameLanguage: 'fr' },
+      { id: 'R1', class: 'Resource', name: null, nameLanguage: null },
+    ];
+    const cell = html(citesCell(row('Sn1', { cites, hrefs: ['other.sacm.xmi#A'] }), t));
+    expect(cell).toBe('Artifact “<span lang="fr">Rapport d&#x27;essai</span>”; Resource; other.sacm.xmi#A');
+    expect(html(citesCell(row('Sn1', { cites: cites.slice(0, 1) }), words('ja')))).toBe('成果物「<span lang="fr">Rapport d&#x27;essai</span>」');
+    expect(html(citesCell(row('Sn7'), t))).toBe('Cites nothing');
   });
 });

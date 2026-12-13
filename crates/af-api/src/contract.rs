@@ -1014,6 +1014,13 @@ pub struct OutlineRow {
     pub module: Option<String>,
     pub name: Option<String>,
     pub statement: Option<String>,
+    /// The `lang` of `name` (LG6), which the Navigator's text takes (WCAG
+    /// 3.1.2): the cited element's for an away element. Null when it has
+    /// none, or no name.
+    pub name_language: Option<String>,
+    /// The `lang` of `statement`: of the value shown in the interface
+    /// language (LG5). Null when it has none, or no statement.
+    pub statement_language: Option<String>,
     /// The node again, under another of its parents than the one the
     /// diagram places it by (SP8): a leaf, whose children are under the
     /// node's own row. Every node has one row that is not a reference.
@@ -1038,6 +1045,9 @@ pub struct Package {
     /// The SACM class, such as `ArgumentPackage`: the frontend words it.
     pub kind: String,
     pub name: Option<String>,
+    /// The `lang` of its name (LG6), which the Case Explorer's text takes
+    /// (WCAG 3.1.2). Null when it has none, or no name.
+    pub name_language: Option<String>,
     /// How many elements it holds directly, utility elements (descriptions,
     /// notes, tagged values) aside.
     pub elements: u32,
@@ -2757,6 +2767,11 @@ pub struct EvidenceRow {
     /// Its name and statement as the diagram draws them (T2, T3).
     pub name: Option<String>,
     pub statement: Option<String>,
+    /// The `lang` of each, which the Evidence tab's text takes (WCAG
+    /// 3.1.2): the statement's of the value shown (LG5). Null when it has
+    /// none, or no text.
+    pub name_language: Option<String>,
+    pub statement_language: Option<String>,
     /// It challenges something: counter evidence (EV2).
     pub counter: bool,
     /// The SACM id of the argument package that holds it.
@@ -2835,6 +2850,9 @@ pub struct EvidenceCited {
     pub class: Option<String>,
     /// Its name, or a term's value when it has none.
     pub name: Option<String>,
+    /// The `lang` of its name (LG6). Null when it has none, or `name` is a
+    /// term's value, which is in no language.
+    pub name_language: Option<String>,
 }
 
 /// Where a piece of evidence is: the location of a `Resource` it cites (V4).
@@ -2980,6 +2998,9 @@ pub struct GlossaryPackage {
     pub id: String,
     /// Its name; null when it has none.
     pub name: Option<String>,
+    /// The `lang` of its name (LG6), which the Glossary tab's text takes
+    /// (WCAG 3.1.2). Null when it has none, or no name.
+    pub name_language: Option<String>,
     /// Whether terms and categories can be added to it: a
     /// `TerminologyPackage`, not an interface or a binding.
     pub addable: bool,

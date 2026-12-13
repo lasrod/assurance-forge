@@ -27,6 +27,7 @@ import {
   type TreeNode,
 } from './design';
 import type { Language, MessageKey } from './i18n/messages';
+import { caseText } from './caseText';
 import { refusalText } from './addMenu';
 import { applyShortcut } from './shortcuts';
 import { TextProperty } from './TextProperty';
@@ -79,6 +80,11 @@ export function freshName(base: string, taken: readonly (string | null)[]): stri
 /** A term as the list and the status name it: its name, or its text when it has none (L2). */
 export function termLabel(term: GlossaryTerm): string {
   return term.name ?? term.value;
+}
+
+/** The language of `termLabel` (#1171): its name's; a term's text is in no language (LG7). */
+export function termLabelLanguage(term: GlossaryTerm): string | null | undefined {
+  return term.name !== null ? term.nameLanguage : null;
 }
 
 /** A term to show in the Glossary tab, once. */
@@ -149,7 +155,7 @@ export function GlossaryPanel({
       mode === 'terms'
         ? entry.terms.map((each) => ({
             value: `t:${each.id}`,
-            label: termLabel(each),
+            label: caseText(termLabel(each), termLabelLanguage(each)),
             textValue: termLabel(each),
             // A pattern's parameter is marked as one (TP5), before its categories.
             // Its kind apart from the list of its categories, which a category named alike would join.
@@ -160,13 +166,14 @@ export function GlossaryPanel({
           }))
         : entry.categories.map((each) => ({
             value: `c:${each.id}`,
-            label: each.name ?? each.id,
+            label: each.name !== null ? caseText(each.name, each.nameLanguage) : each.id,
             textValue: each.name ?? each.id,
             meta: String(each.uses),
           }));
     return {
       value: `p:${entry.id}`,
-      label: entry.name ?? t('glossaryPackageUnnamed'),
+      label: entry.name !== null ? caseText(entry.name, entry.nameLanguage) : t('glossaryPackageUnnamed'),
+      textValue: entry.name ?? t('glossaryPackageUnnamed'),
       meta: String(children.length),
       children,
     };
@@ -322,8 +329,8 @@ export function GlossaryPanel({
                 </Button>
               } onAction={addCategory}>
               {addable.map((entry) => (
-                <MenuItem key={entry.id} id={entry.id}>
-                  {entry.name ?? t('glossaryPackageUnnamed')}
+                <MenuItem key={entry.id} id={entry.id} textValue={entry.name ?? t('glossaryPackageUnnamed')}>
+                  {entry.name !== null ? caseText(entry.name, entry.nameLanguage) : t('glossaryPackageUnnamed')}
                 </MenuItem>
               ))}
             </Menu>

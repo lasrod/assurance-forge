@@ -214,6 +214,17 @@ pub fn in_language<'a>(
         .and_then(|index| value_text(document, &values[index]))
 }
 
+/// The `lang` of the value [`in_language`] reads of `values`, which what
+/// shows the text gives it (WCAG 3.1.2): `None` when that value has none
+/// (LG8), or none reads as something.
+pub fn in_language_tag<'a>(
+    document: &Document,
+    values: &'a [LangString],
+    language: &str,
+) -> Option<&'a str> {
+    in_language_index(document, values, language).and_then(|index| values[index].lang())
+}
+
 /// T3: which of `values` is read, of those that read as something
 /// ([`value_text`]): the one whose `lang` is `language` (ignoring case), else
 /// the first whose primary subtag is `language`'s (`ja-JP` and `ja`), else

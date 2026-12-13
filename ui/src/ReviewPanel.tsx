@@ -27,6 +27,7 @@ import { RecordedAs } from './ReviewerDialog';
 import { agentName } from './agentNames';
 import { actionable, type Freshness } from './checking';
 import { CheckingNote, checkingClass } from './CheckingNote';
+import { caseText } from './caseText';
 import {
   challengeGroups,
   changedSince,
@@ -141,6 +142,8 @@ export interface ReviewWords {
   guidelineRule?: (id: string) => string | null;
   /** The node's statement as the case says it now, or null. */
   statement: (node: string) => string | null;
+  /** The `lang` of that statement (#1171): null for none, undefined when not known. */
+  statementLanguage?: (node: string) => string | null | undefined;
   /** A term or category's name in the glossary shown, for a change in words. */
   termName: TermName;
   /** A node as the interface names it ("Goal G7"), or null when the case does not draw it: a counter goal recorded (CR7). */
@@ -1599,7 +1602,7 @@ function FindingDetail({
       {asks}
       {statement && (
         <p className="datum-meta af-review-statement" data-testid="review-finding-statement">
-          {statement}
+          {caseText(statement, words.statementLanguage?.(finding.node.id))}
         </p>
       )}
       {/* What a reader needs before the problem (#1031): whether it still holds, as an agent or the case says, and how it ended. */}

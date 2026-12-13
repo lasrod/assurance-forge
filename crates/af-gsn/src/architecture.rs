@@ -452,6 +452,8 @@ impl Architecture {
                     identifier: symbol.identifier.clone(),
                     name: None,
                     statement: symbol.description.clone(),
+                    name_language: None,
+                    statement_language: None,
                     term: None,
                     elsewhere: None,
                     away: None,

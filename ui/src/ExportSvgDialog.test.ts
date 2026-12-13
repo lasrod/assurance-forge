@@ -11,6 +11,7 @@ const pkg = (id: string, kind: string, opens: boolean, architecture = false, hol
   level: 2,
   kind,
   name: id,
+  nameLanguage: null,
   elements: 0,
   removalRefusal: null,
   opens,
