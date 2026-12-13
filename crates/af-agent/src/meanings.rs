@@ -202,7 +202,11 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-MCP-046",
-        "Assurance Forge failed on this call, a fault of its own, and wrote it to the log the user keeps: a change may or may not have been made. Read again to see. Do not make the same call again: tell the user it failed, so that they can report it.",
+        "Assurance Forge failed on this call, a fault of its own, and wrote it to the log the user keeps: a change may or may not have been made, and every call after it is refused (AF-MCP-047). Do not call again: tell the user it failed, so that they can report it.",
+    ),
+    (
+        "AF-MCP-047",
+        "Assurance Forge failed earlier, a fault of its own, and refuses every call until it is started again, reads too, as what failed may have left the case half changed: this call did nothing, and what was not saved before may be lost. The argument says what stopped: application, the Assurance Forge application, or af-mcp, the server your client started. Do not call again, and do not rely on what you read just before the failure: tell the user Assurance Forge stopped and what, so that they can report it and start that again (af-mcp from your client).",
     ),
     // The review (milestone 4).
     (
