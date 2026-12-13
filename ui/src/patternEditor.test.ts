@@ -17,6 +17,7 @@ const choices = (refusal: string | null, removable: boolean, current: Multiplici
   labelled: false,
   removable,
   choice: null,
+  unmarks: false,
 });
 
 describe('the pattern editor and the case editor (TP19, TP20, W65)', () => {

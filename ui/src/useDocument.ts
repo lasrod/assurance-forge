@@ -196,7 +196,7 @@ type Said =
    * A line's ball set or removed (W55): the node at its lower end, whether
    * that marked it uninstantiated, and whether its label went with it.
    */
-  | { kind: 'multiplicitySet'; multiplicity: MultiplicityKind | null; identifier: string; choice: string | null; marked: boolean; unlabelled: boolean }
+  | { kind: 'multiplicitySet'; multiplicity: MultiplicityKind | null; identifier: string; choice: string | null; marked: boolean; unmarked: boolean; unlabelled: boolean }
   /** A join repaired (W27); the relationship it left that keeps its description (#944). */
   | { kind: 'repaired'; repaired: NodeKind | null; identifier: string; described: string[] }
   /** Nodes that shared an identifier renumbered: the identifiers they were given. */
@@ -1391,6 +1391,8 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
           identifier: offered.identifier,
           choice: offered.choice,
           marked: kind !== null && offered.marks && offered.choice === null,
+          // W91: None on the line into a choice clears its mark too, where nothing else needs it.
+          unmarked: kind === null && offered.unmarks,
           unlabelled: kind !== 'many' && offered.labelled,
         },
       ),

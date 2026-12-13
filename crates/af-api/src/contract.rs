@@ -2139,6 +2139,9 @@ pub struct MultiplicityChoices {
     /// showing none. Its mark, set with the ball, is not drawn (E14). Null
     /// for a line into any other node.
     pub choice: Option<String>,
+    /// None clears the node's uninstantiated mark too: a choice whose mark
+    /// nothing but its ball needs (W91), which the status then says.
+    pub unmarks: bool,
 }
 
 /// Where the node `id` may be moved, at `revision`.
@@ -2666,13 +2669,15 @@ pub enum ProblemRepair {
     /// with its label, the node's mark left as it is:
     /// `Core::set_multiplicity` with null (W55). AF-GSN-012's repair in a
     /// case, which adds no notation (W65; TP20). `labelled`: a label goes
-    /// with it.
+    /// with it. `unmarks`: the node is a choice whose mark goes with its
+    /// ball, nothing else needing it (W91).
     #[serde(rename_all = "camelCase")]
     RemoveBall {
         relationship: String,
         from: String,
         to: String,
         labelled: bool,
+        unmarks: bool,
         refusal: Option<String>,
     },
     /// Remove the label of the ball on the line into `element`, alone, the

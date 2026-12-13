@@ -176,3 +176,63 @@ fn a_case_refuses_adding_a_choice_and_offers_only_its_removal() {
     let mut core = opened(&as_case());
     refused_with(core.remove("Ch1", core.revision()), "AF-EDIT-114");
 }
+
+/// Decision 3 of #1188 (W91): a choice's own menu never offers its mark,
+/// even where the command would make it: AF-GSN-012's repair of a ball on a
+/// choice the file did not mark is offered, and marks it.
+#[test]
+fn a_choice_with_a_ball_and_no_mark_is_marked_only_by_the_repair() {
+    let text = testdata("pattern-choice-ball.sacm.xmi")
+        .replacen(
+            r#"xmi:id="Ch1" isAbstract="true""#,
+            r#"xmi:id="Ch1""#,
+            1,
+        )
+        .replacen(
+            r#"<taggedValue xmi:id="tv_Ch1_label"><key><value content="assuranceForge.gsn.multiplicity.label" /></key><content><value content="ic_Ch1_label" /></content></taggedValue>"#,
+            "",
+            1,
+        );
+    let start = text
+        .find(r#"<implementationConstraint xmi:id="ic_Ch1_label">"#)
+        .expect("setup: the label");
+    let end = text[start..]
+        .find("</implementationConstraint>")
+        .expect("setup")
+        + start
+        + "</implementationConstraint>".len();
+    let text = format!("{}{}", &text[..start], &text[end..]);
+    let mut core = opened(&text);
+    let details = core.element("Ch1").expect("Ch1");
+    assert!(!details.uninstantiated, "setup: not marked");
+    assert_eq!(
+        details.uninstantiated_refusal.as_deref(),
+        Some("AF-EDIT-114")
+    );
+    let problems = core.problems().expect("problems");
+    let repair = problems
+        .problems
+        .iter()
+        .filter(|problem| problem.code == "AF-GSN-012")
+        .flat_map(|problem| problem.repairs.clone())
+        .find(|repair| {
+            matches!(
+                repair,
+                af_api::contract::ProblemRepair::MarkUninstantiated { .. }
+            )
+        })
+        .expect("the repair");
+    assert_eq!(
+        repair,
+        af_api::contract::ProblemRepair::MarkUninstantiated {
+            element: "Ch1".to_owned(),
+            refusal: None
+        }
+    );
+    let revision = core.revision();
+    assert!(matches!(
+        core.set_uninstantiated("Ch1", true, revision),
+        EditResult::Applied { .. }
+    ));
+    assert!(core.element("Ch1").expect("Ch1").uninstantiated);
+}

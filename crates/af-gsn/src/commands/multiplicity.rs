@@ -52,6 +52,9 @@ pub struct Balls {
     /// The element records a ball, a multiplicity tag, which None removes:
     /// what a case's line menu offers (W65).
     pub removable: bool,
+    /// None clears the element's uninstantiated mark too: a choice whose
+    /// mark nothing but its ball needs (W91).
+    pub unmarks: bool,
 }
 
 /// The tag's value for a ball.
@@ -306,6 +309,7 @@ pub fn balls(document: &Document, view: &View, line: Line<'_>) -> Result<Balls, 
         marks: !element.is_abstract(),
         labelled: !label_parts(element).1.is_empty(),
         removable: tagged,
+        unmarks: tagged && unmarks(document, element, choice),
     })
 }
 
@@ -322,8 +326,8 @@ pub fn balls(document: &Document, view: &View, line: Line<'_>) -> Result<Balls, 
 /// it.
 ///
 /// On a `choice` (G5-Q1), `None` clears the mark too, where nothing else
-/// needs it: the mark is the ball's there, a choice being no element the
-/// user marks (AF-EDIT-114) and its mark not drawn (E14).
+/// needs it ([`unmarks`]): the mark is the ball's there, a choice being no
+/// element the user marks (AF-EDIT-114) and its mark not drawn (E14).
 fn ball_steps(
     document: &Document,
     element: SacmElement<'_>,
@@ -336,9 +340,8 @@ fn ball_steps(
         if balls.is_empty() {
             return Vec::new();
         }
-        let parts = ball_parts(element);
-        let mut steps: Vec<edit::Operation> = parts.iter().map(delete).collect();
-        if choice && element.is_abstract() && mark_only_the_balls(document, element, &parts) {
+        let mut steps: Vec<edit::Operation> = ball_parts(element).iter().map(delete).collect();
+        if unmarks(document, element, choice) {
             steps.push(SetFlag::new(element.id().clone(), Flag::IsAbstract, false).into());
         }
         return steps;
@@ -366,13 +369,22 @@ fn ball_steps(
     steps
 }
 
-/// G5-Q1: whether the mark of the choice `element` is needed by nothing but
-/// its ball, whose `parts` go: no implementation constraint of its own is
-/// left (SACM 2.3 §8.6) and nothing names it as its `abstractForm` (§8.2).
-fn mark_only_the_balls(document: &Document, element: SacmElement<'_>, parts: &[ElementId]) -> bool {
+/// W91 (G5-Q1): whether removing the ball of the `choice` `element` clears
+/// its uninstantiated mark: it is a choice, marked, and nothing but its ball
+/// needs the mark. Its own texts hold no parameter token, as a label "{k}
+/// of 3" does, whose choice the pattern leaves to instantiate (Table 1:3-2,
+/// T3); no implementation constraint of its own is left when the ball's go
+/// (SACM 2.3 §8.6); and nothing names it as its `abstractForm` (§8.2). A
+/// mark the file had before the ball was set is then kept.
+fn unmarks(document: &Document, element: SacmElement<'_>, choice: bool) -> bool {
+    if !choice || !element.is_abstract() {
+        return false;
+    }
+    let parts = ball_parts(element);
     element
         .implementation_constraints()
         .all(|constraint| parts.contains(constraint.id()))
+        && crate::parameters::own_tokens(document, element.id().as_str()).is_empty()
         && !document
             .referrers(element.id().as_str())
             .iter()
@@ -386,7 +398,9 @@ fn mark_only_the_balls(document: &Document, element: SacmElement<'_>, parts: &[E
 /// it is not (PT6). A hollow ball takes no label: the element's label tags
 /// and the constraints they name are removed with a solid ball changed to
 /// it. `None` removes the tag, and the label with it; the uninstantiated
-/// mark stays, the user's to clear (PT6). The element's other constraints
+/// mark stays, the user's to clear (PT6), but on a choice, whose mark is
+/// its ball's, `None` clears it too where nothing else needs it (W91,
+/// [`Balls::unmarks`]). The element's other constraints
 /// are its own rules and are never changed (PT5).
 ///
 /// # Errors

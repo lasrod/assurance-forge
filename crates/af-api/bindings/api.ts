@@ -1065,7 +1065,12 @@ removable: boolean,
  * showing none. Its mark, set with the ball, is not drawn (E14). Null
  * for a line into any other node.
  */
-choice: string | null, };
+choice: string | null, 
+/**
+ * None clears the node's uninstantiated mark too: a choice whose mark
+ * nothing but its ball needs (W91), which the status then says.
+ */
+unmarks: boolean, };
 
 export type BallGone = { kind: MultiplicityKind, 
 /**
@@ -2243,7 +2248,7 @@ export type ProblemRepair = { "kind": "makeContext", element: string, relationsh
  * With `AF-EDIT-015`, the line it is refused for when that is
  * what the line holds (#940); null otherwise.
  */
-held: HeldLine | null, } | { "kind": "clearUndeveloped", element: string, refusal: string | null, } | { "kind": "markUninstantiated", element: string, refusal: string | null, } | { "kind": "removeLabel", relationship: string, from: string, to: string, marks: boolean, refusal: string | null, } | { "kind": "removeBall", relationship: string, from: string, to: string, labelled: boolean, refusal: string | null, } | { "kind": "clearLabel", element: string, refusal: string | null, } | { "kind": "renumber", nodes: Array<string>, given: Array<RenumberedNode>, refusal: string | null, } | { "kind": "foldStrategy", strategy: string, goal: string | null, 
+held: HeldLine | null, } | { "kind": "clearUndeveloped", element: string, refusal: string | null, } | { "kind": "markUninstantiated", element: string, refusal: string | null, } | { "kind": "removeLabel", relationship: string, from: string, to: string, marks: boolean, refusal: string | null, } | { "kind": "removeBall", relationship: string, from: string, to: string, labelled: boolean, unmarks: boolean, refusal: string | null, } | { "kind": "clearLabel", element: string, refusal: string | null, } | { "kind": "renumber", nodes: Array<string>, given: Array<RenumberedNode>, refusal: string | null, } | { "kind": "foldStrategy", strategy: string, goal: string | null, 
 /**
  * The Goal's identifier (T1), for the words: the problem names only
  * the Strategy.

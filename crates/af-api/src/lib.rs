@@ -1136,15 +1136,20 @@ impl Core {
             })
             .map(|refusal| refusal.code().to_owned()),
             uninstantiated: node.uninstantiated,
-            uninstantiated_refusal: refused(
+            // W91, decision 3 of #1188: a choice's mark is its ball's; its
+            // own menu never offers it, which the command allows only as
+            // AF-GSN-012's repair of a ball on a choice not marked.
+            uninstantiated_refusal: refused(if node.kind == view::NodeKind::Choice {
+                Some(commands::Refusal::AtChoice)
+            } else {
                 commands::uninstantiated_change(
                     open.session.document(),
                     view,
                     id,
                     !node.uninstantiated,
                 )
-                .err(),
-            )
+                .err()
+            })
             .map(|refusal| refusal.code().to_owned()),
             multiplicity: ball.map(|ball| convert::multiplicity_kind(ball.kind)),
             multiplicity_label: ball.and_then(|ball| ball.label.clone()),
@@ -2054,6 +2059,7 @@ impl Core {
                 labelled: balls.labelled,
                 removable: balls.removable,
                 choice: into_choice,
+                unmarks: balls.unmarks,
             },
             // No ball at all: each says why.
             Err(refusal) => contract::MultiplicityChoices {
@@ -2076,6 +2082,7 @@ impl Core {
                 labelled: false,
                 removable: false,
                 choice: into_choice,
+                unmarks: false,
             },
         })
     }

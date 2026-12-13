@@ -784,12 +784,14 @@ pub(crate) fn repair(
             from,
             to,
             labelled,
+            unmarks,
             refusal,
         } => crate::contract::ProblemRepair::RemoveBall {
             relationship,
             from,
             to,
             labelled,
+            unmarks,
             refusal: code(refusal),
         },
         Repair::ClearLabel { element, refusal } => crate::contract::ProblemRepair::ClearLabel {

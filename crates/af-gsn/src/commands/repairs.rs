@@ -93,12 +93,15 @@ pub enum Repair {
     /// Remove the ball on the line from `from` to `to` of `relationship`,
     /// with its label (W55, None), the node's mark left as it is, or why it
     /// cannot be: AF-GSN-012's repair in a case, which adds no notation
-    /// (W65, TP20). `labelled`: a label goes with it.
+    /// (W65, TP20). `labelled`: a label goes with it. `unmarks`: on a
+    /// choice, its mark goes too, as nothing else needs it (W91,
+    /// [`Balls::unmarks`]).
     RemoveBall {
         relationship: String,
         from: String,
         to: String,
         labelled: bool,
+        unmarks: bool,
         refusal: Option<Refusal>,
     },
     /// Remove the label of the ball on the line into `element`, alone: the
@@ -324,22 +327,24 @@ fn found<'v>(
                     };
                     // The None choice's refusal, as set_ball(None) says it:
                     // XMI metadata naming the ball's tag or its label (#799).
-                    let (labelled, refusal) = match balls(document, view, line) {
+                    let (labelled, unmarks, refusal) = match balls(document, view, line) {
                         Ok(balls) => (
                             balls.labelled,
+                            balls.unmarks,
                             balls
                                 .choices
                                 .iter()
                                 .find(|(kind, _)| kind.is_none())
                                 .and_then(|(_, refusal)| *refusal),
                         ),
-                        Err(refusal) => (false, Some(refusal)),
+                        Err(refusal) => (false, false, Some(refusal)),
                     };
                     vec![Repair::RemoveBall {
                         relationship: relationship.to_owned(),
                         from: from.clone(),
                         to: to.clone(),
                         labelled,
+                        unmarks,
                         refusal,
                     }]
                 }

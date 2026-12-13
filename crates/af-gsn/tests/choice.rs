@@ -977,6 +977,8 @@ fn a_ball_before_a_choice_in_a_case_is_only_removed() {
     assert_eq!(codes(&shown), []);
     let offered = balls(&case, &shown, line).expect("None is offered");
     assert!(offered.removable);
+    // The mark goes with the ball, which the status says (W91).
+    assert!(offered.unmarks);
     assert!(matches!(
         set_ball(&mut case, &shown, line, None),
         Ok(TextSet::Changed(_))
@@ -1112,4 +1114,66 @@ fn the_choice_fixture_reads_as_figure_1_3_1() {
     );
     // G2 is over three Goals with no choice, for Add choice to take.
     assert!(choice_addable(&document, &current, "G2").is_ok());
+}
+
+/// W91: None on the line into a choice clears the choice's mark only where
+/// nothing but its ball needs it. Ch2 of the nested fixture is marked
+/// because its label is a parameter, "{k} of 3" (Table 1:3-2, T3): a ball
+/// set on its line (no mark to add) and removed again leaves it marked, and
+/// the menu says None unmarks nothing. A choice marked only for its ball is
+/// unmarked by None, which the menu says, for the status to say it.
+#[test]
+fn none_on_a_choice_keeps_a_mark_its_parameter_label_needs_and_clears_one_only_its_ball_did() {
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../testdata/sacm/pattern-choice-nested.sacm.xmi"
+    );
+    let mut document = read(&std::fs::read(path).expect("the fixture"));
+    let line = Line {
+        relationship: "I3",
+        from: "G4",
+        to: "Ch2",
+    };
+    assert!(document.get("Ch2").expect("Ch2").is_abstract(), "setup");
+    let current = view(&document, "en");
+    let offered = balls(&document, &current, line).expect("the line takes a ball");
+    assert!(!offered.marks, "already marked");
+    assert!(matches!(
+        set_ball(&mut document, &current, line, Some(MultiplicityKind::Many)),
+        Ok(TextSet::Changed(_))
+    ));
+    let current = view(&document, "en");
+    let offered = balls(&document, &current, line).expect("the line takes a ball");
+    assert!(!offered.unmarks, "the label's parameter needs the mark");
+    assert!(matches!(
+        set_ball(&mut document, &current, line, None),
+        Ok(TextSet::Changed(_))
+    ));
+    assert!(tags(&document, "Ch2", "assuranceForge.gsn.multiplicity").is_empty());
+    assert!(
+        document.get("Ch2").expect("Ch2").is_abstract(),
+        "Ch2 is still uninstantiated"
+    );
+
+    // A plain choice, marked by its ball alone: None unmarks it.
+    let mut document = figure(true, "1 of 3", &tag("u", "upperBound", "1"));
+    let line = Line {
+        relationship: "i",
+        from: "g",
+        to: "ch",
+    };
+    let current = view(&document, "en");
+    assert!(!balls(&document, &current, line).expect("balls").unmarks);
+    assert!(matches!(
+        set_ball(&mut document, &current, line, Some(MultiplicityKind::Many)),
+        Ok(TextSet::Changed(_))
+    ));
+    assert!(document.get("ch").expect("ch").is_abstract());
+    let current = view(&document, "en");
+    assert!(balls(&document, &current, line).expect("balls").unmarks);
+    assert!(matches!(
+        set_ball(&mut document, &current, line, None),
+        Ok(TextSet::Changed(_))
+    ));
+    assert!(!document.get("ch").expect("ch").is_abstract());
 }

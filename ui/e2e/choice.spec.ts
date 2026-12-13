@@ -239,6 +239,8 @@ test('a ball is set on the line into a choice, labelled, and removed, each one u
   await page.getByRole('menuitemradio', { name: 'None' }).click();
   await expect.poll(() => revision(page)).toBe(4);
   expect(await ballInto(page, 'Ch1')).toBeNull();
+  // The choice's mark, which only its ball needed, goes with it, and the status says so (W91).
+  await expect(status(page)).toHaveText('The ball on the line to G1’s choice is removed. Its label is removed. Uninstantiated mark of G1’s choice cleared.');
 
   // One undo step each.
   await canvas(page).focus();
@@ -267,4 +269,33 @@ test('in a case a ball on the line into a choice is only removed (G5-Q1, W65)', 
   await page.getByRole('menuitemradio', { name: 'None' }).click();
   await expect.poll(() => revision(page)).toBe(2);
   expect(await ballInto(page, 'Ch1')).toBeNull();
+  // In a case too the choice's mark goes with its ball, and the status says so (W91).
+  await expect(status(page)).toHaveText('The ball on the line to G1’s choice is removed. Uninstantiated mark of G1’s choice cleared.');
+});
+
+// Another tool's pattern: a ball on a choice it did not mark (AF-GSN-012).
+// A label typed for the ball marks the choice, which is not said or drawn,
+// a choice's mark being its ball's (W91); the choice's menu never offers
+// the mark.
+test('a label on the ball before an unmarked choice says no mark, and the choice offers none (G5-Q1, W91)', async ({ page }) => {
+  await opened(page, false, (text) =>
+    text.replace(
+      '<taggedValue xmi:id="tv_Ch1_upper">',
+      '<taggedValue xmi:id="tv_Ch1_ball"><key><value content="assuranceForge.gsn.multiplicity" /></key><content><value content="many" /></content></taggedValue><taggedValue xmi:id="tv_Ch1_upper">',
+    ),
+  );
+  expect(await ballInto(page, 'Ch1')).toEqual({ kind: 'many', label: null });
+  const point = await nodeCentre(page, 'Ch1');
+  await page.mouse.click(point.x, point.y, { button: 'right' });
+  const menu = page.getByRole('menu').first();
+  await expect(menu).toBeVisible();
+  await expect(menu.getByRole('menuitem', { name: 'Mark as uninstantiated' })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await page.mouse.click(point.x, point.y);
+  const label = page.getByTestId('element-multiplicity-label');
+  await label.fill('one per hazard');
+  await label.press('Enter');
+  await expect.poll(() => revision(page)).toBe(2);
+  expect(await ballInto(page, 'Ch1')).toEqual({ kind: 'many', label: 'one per hazard' });
+  await expect(status(page)).toHaveText('Multiplicity label changed.');
 });
