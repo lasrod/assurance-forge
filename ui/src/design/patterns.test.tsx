@@ -312,14 +312,15 @@ describe('a toggletip beside a dialog’s title or a checkbox’s label (UT2)', 
       </Dialog>
     );
     render(question(false));
-    expect(described()).toEqual(['It reads them only in the folders it was allowed.']);
-    // A paragraph that comes later is said too; the checkbox and the (?)s never are.
+    expect(described().join(' ')).toBe('It reads them only in the folders it was allowed.');
+    // A paragraph that comes later is said too; the checkbox and the (?)s never are. With no control in its
+    // paragraphs, an alert dialog is described by them, as DATUM has it.
     render(question(true));
     await act(async () => undefined);
-    expect(described()).toEqual(['It reads them only in the folders it was allowed. A case from someone else may mislead an agent.']);
+    expect(described().join(' ')).toBe('It reads them only in the folders it was allowed. A case from someone else may mislead an agent.');
     render(question(false));
     await act(async () => undefined);
-    expect(described()).toEqual(['It reads them only in the folders it was allowed.']);
+    expect(described().join(' ')).toBe('It reads them only in the folders it was allowed.');
   });
 
   it('describes an alert dialog by its sentences without a tip too, and by its body when it has none (#1113)', () => {

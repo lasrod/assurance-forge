@@ -242,7 +242,15 @@ export function ProblemsPanel({
       meta: tip ? (
         <>
           {problemMeta(problem, language)}
-          <span className="af-problem-tip" onClick={(event) => event.stopPropagation()}>
+          <span
+            className="af-problem-tip"
+            onClick={(event) => event.stopPropagation()}
+            // Enter, Space and a typed letter are the (?)'s, not the list's, which since DATUM 0.4.0-rc.10
+            // takes them from anything in a row (lasrod/datum-ui#177); Escape still closes the tip.
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' || event.key === ' ' || (event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey)) event.stopPropagation();
+            }}
+          >
             <HelpTip label={t('problemTipAbout', { code: problem.code })} text={tip} tabbable={row === tabStop} data-testid="problem-tip" />
           </span>
         </>
