@@ -4,8 +4,8 @@
 //! Each event is one JSON line appended to [`FILE`] in the application's
 //! data folder: its UTC time, a code ([`codes`]), the client's name and
 //! session when there is one, and what the event names (the need and the
-//! answer of a grant, the tool and the refusal of a filing), never a case's
-//! text. When a line would take the file past [`BYTES_MAX`], the file
+//! answer of a grant, the tool and the refusal of a filing, the command
+//! and the place of a panic), never a case's text. When a line would take the file past [`BYTES_MAX`], the file
 //! becomes [`OLDER`], replacing the one before, and a new one is begun: the
 //! oldest events are dropped, and the two together hold at most twice the
 //! cap. The user reads the file in any text editor; the application shows
@@ -15,6 +15,7 @@
 //! give it none. A line that cannot be written is let go; the event itself
 //! is not held up.
 
+use std::cell::Cell;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -31,7 +32,8 @@ pub const OLDER: &str = "security-events.1.jsonl";
 /// The most a log file holds: 512 KiB, a few thousand events.
 pub const BYTES_MAX: u64 = 512 * 1024;
 
-/// The longest a name in a line is kept: a client's, a session's, a tool's.
+/// The longest a name in a line is kept: a client's, a session's, a tool's,
+/// a command's; and a panic's place and message.
 pub const NAME_MAX: usize = 256;
 
 /// af-mcp connects once per call: a connection let in is logged once in
@@ -79,6 +81,11 @@ pub mod codes {
     /// A client's `cited_file` was refused by the application, with the
     /// refusal's code.
     pub const CITED_REFUSED: &str = "AF-SEC-015";
+    /// A command of the page, or a client's call over the link, panicked:
+    /// refused, and the application went on (ASVS V16.3.4, #920). With
+    /// the command or the tool, where in the source the panic began, and
+    /// its message when it is fixed text (`af_link::panics`).
+    pub const PANICKED: &str = "AF-SEC-016";
 }
 
 /// One line of the log.
@@ -110,6 +117,17 @@ pub struct Entry {
     /// What an agent's save wrote: `case`, `review` or both, never a name.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub wrote: Option<Vec<String>>,
+    /// The page's command that panicked, by its name.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub command: Option<String>,
+    /// Where in the source a panic began: file, line and column.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub at: Option<String>,
+    /// A panic's message, when Rust hands it over as fixed text
+    /// (`af_link::panics`): one formatted as the program ran may quote the
+    /// case, and is not kept.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub panic: Option<String>,
 }
 
 impl Entry {
@@ -231,6 +249,36 @@ impl Entry {
         }
     }
 
+    /// The page's command `command` panicked, as `caught` tells.
+    #[must_use]
+    pub fn command_panicked(command: &str, caught: &af_link::panics::Caught) -> Self {
+        Self {
+            command: Some(command.to_owned()),
+            at: caught.at.clone(),
+            panic: caught.message.clone(),
+            ..Self::new(codes::PANICKED)
+        }
+    }
+
+    /// A client's call of `tool` over the link panicked, as `caught`
+    /// tells.
+    #[must_use]
+    pub fn call_panicked(
+        client: Option<String>,
+        session: Option<String>,
+        tool: String,
+        caught: &af_link::panics::Caught,
+    ) -> Self {
+        Self {
+            client,
+            session,
+            tool: Some(tool),
+            at: caught.at.clone(),
+            panic: caught.message.clone(),
+            ..Self::new(codes::PANICKED)
+        }
+    }
+
     /// The event of the `cited_file` `call` answered with `reply` (#1025):
     /// the location given to af-mcp, or refused with its code. Never the
     /// location or the node's text.
@@ -302,6 +350,27 @@ fn word(value: &impl Serialize) -> Option<String> {
         .and_then(|value| value.as_str().map(str::to_owned))
 }
 
+thread_local! {
+    /// Whether this thread is writing the log, its lock held.
+    static WRITING: Cell<bool> = const { Cell::new(false) };
+}
+
+/// This thread writing the log, until it is dropped, panic or not.
+struct Writing;
+
+impl Writing {
+    fn here() -> Self {
+        let _ = WRITING.try_with(|writing| writing.set(true));
+        Self
+    }
+}
+
+impl Drop for Writing {
+    fn drop(&mut self) {
+        let _ = WRITING.try_with(|writing| writing.set(false));
+    }
+}
+
 /// The security event log: where it is kept, shared by the window's
 /// commands and the link's threads, one line written at a time.
 #[derive(Clone, Default)]
@@ -333,20 +402,59 @@ impl SecurityLog {
     }
 
     /// Appends `entry`, stamped `now`.
-    pub fn record_at(&self, mut entry: Entry, now: SystemTime) {
+    pub fn record_at(&self, entry: Entry, now: SystemTime) {
+        let _writing = Writing::here();
         let folder = self.folder.lock().unwrap_or_else(PoisonError::into_inner);
-        let Some(folder) = folder.as_ref() else {
-            return;
+        Self::write(folder.as_deref(), entry, now);
+    }
+
+    /// Appends `entry`, stamped now, and answers whether it was written:
+    /// what a panic hook calls (`af_link::panics::set_uncaught`). It waits
+    /// for another thread writing the log, but not on this thread's own
+    /// write, which the panic may have stopped holding the lock: then, as
+    /// when the log is not kept or cannot be written, it answers `false`.
+    pub fn try_record(&self, entry: Entry) -> bool {
+        if WRITING.try_with(Cell::get).unwrap_or(true) {
+            return false;
+        }
+        let _writing = Writing::here();
+        let folder = self.folder.lock().unwrap_or_else(PoisonError::into_inner);
+        Self::write(folder.as_deref(), entry, SystemTime::now())
+    }
+
+    /// From now on, a panic outside the commands' and the link's catch (an
+    /// `async` command on Tauri's runtime, a thread of its own) is written
+    /// to this log too, with no command: where it began and its message
+    /// when it is fixed text (AF-SEC-016, V16.3.4).
+    pub fn hear_uncaught_panics(&self) {
+        let log = self.clone();
+        af_link::panics::set_uncaught(move |caught| {
+            log.try_record(Entry {
+                at: caught.at.clone(),
+                panic: caught.message.clone(),
+                ..Entry::new(codes::PANICKED)
+            })
+        });
+    }
+
+    /// Appends `entry`, stamped `now`, to the log in `folder`, if it is
+    /// kept: whether it was written.
+    fn write(folder: Option<&Path>, mut entry: Entry, now: SystemTime) -> bool {
+        let Some(folder) = folder else {
+            return false;
         };
         entry.time = utc(now);
         entry.client = short(entry.client);
         entry.session = short(entry.session);
         entry.tool = short(entry.tool);
+        entry.command = short(entry.command);
+        entry.at = short(entry.at);
+        entry.panic = short(entry.panic);
         let Ok(mut line) = serde_json::to_vec(&entry) else {
-            return;
+            return false;
         };
         line.push(b'\n');
-        let _ = append(folder, &line);
+        append(folder, &line).is_ok()
     }
 
     /// What hears the link's connections (af-link's [`af_link::Events`]).
@@ -440,6 +548,37 @@ mod tests {
         assert_eq!(BYTES_MAX, 512 * 1024);
         assert_eq!(NAME_MAX, 256);
         assert_eq!(ACCEPTED_EVERY, Duration::from_secs(60));
+    }
+
+    #[test]
+    fn a_panic_waits_for_another_threads_write_but_not_its_own() {
+        // V16.3.4 (#920): the hook's entry is not dropped because a link
+        // thread is writing a filing at the time; on the thread that holds
+        // the lock it answers at once that it could not.
+        let dir =
+            std::env::temp_dir().join(format!("af-desktop-log-panic-held-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let log = SecurityLog::default();
+        log.keep_in(dir.clone());
+        let (held, holding) = std::sync::mpsc::channel();
+        let other = log.clone();
+        let writer = std::thread::spawn(move || {
+            let _folder = other.folder.lock().unwrap_or_else(PoisonError::into_inner);
+            held.send(()).unwrap_or_default();
+            std::thread::sleep(Duration::from_millis(300));
+        });
+        holding.recv().unwrap_or_default();
+        assert!(log.try_record(Entry::new(codes::PANICKED)));
+        writer.join().unwrap_or_default();
+        {
+            let _writing = Writing::here();
+            assert!(!log.try_record(Entry::new(codes::PANICKED)));
+        }
+        let text = std::fs::read_to_string(dir.join(FILE)).unwrap_or_default();
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(text.lines().count(), 1, "{text}");
+        // Not kept: nothing written, and said so.
+        assert!(!SecurityLog::default().try_record(Entry::new(codes::PANICKED)));
     }
 
     #[test]

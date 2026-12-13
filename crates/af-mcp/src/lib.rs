@@ -1202,6 +1202,66 @@ pub fn logged_within(text: &str, characters: usize) -> String {
     kept
 }
 
+/// How many characters of a panic's message a log line keeps.
+const LOGGED_PANIC_CHARACTERS: usize = 256;
+
+/// One ask of `server`, `ask`: its answer. Should it panic, the call is
+/// refused with AF-MCP-046, and what the panic tells is given for the log
+/// line (ASVS V16.3.4, #920). The server's lock, poisoned by it, is taken by
+/// the next call as each call takes it.
+fn ask_once(
+    server: &Mutex<Server>,
+    ask: impl FnOnce(&mut Server) -> Result<Value, Refusal>,
+) -> (Result<Value, Refusal>, Option<af_link::panics::Caught>) {
+    match af_link::panics::catch(|| ask(&mut server.lock().unwrap_or_else(PoisonError::into_inner)))
+    {
+        Ok(answer) => (answer, None),
+        Err(caught) => (Err(Refusal::new(codes::FAILED, Vec::new())), Some(caught)),
+    }
+}
+
+/// The line af-mcp logs of the call of the tool `name`, answered with
+/// `answer` in `elapsed` milliseconds: `ok` or the refusal's code, and,
+/// when it panicked, where the panic began and its message when it is
+/// fixed text (`af_link::panics`), never a case's text.
+#[must_use]
+pub fn outcome_line(
+    name: &str,
+    answer: &Result<Value, Refusal>,
+    panicked: Option<&af_link::panics::Caught>,
+    elapsed: u128,
+) -> String {
+    let outcome = match answer {
+        Ok(_) => "ok",
+        Err(refusal) => refusal.code.as_str(),
+    };
+    let mut line = format!("af-mcp: {name}: {outcome} ({elapsed} ms)");
+    if let Some(caught) = panicked {
+        line.push_str(", ");
+        line.push_str(&panicked_at(caught));
+    }
+    line
+}
+
+/// `a panic at "<place>": <message>`, the message quoted when the code
+/// wrote it.
+fn panicked_at(caught: &af_link::panics::Caught) -> String {
+    let at = caught.at.as_deref().unwrap_or("a place not told");
+    let message = caught.message.as_deref().map_or_else(
+        || "its message not kept".to_owned(),
+        |message| logged_within(message, LOGGED_PANIC_CHARACTERS),
+    );
+    format!("a panic at {}: {message}", logged(at))
+}
+
+/// The line af-mcp logs of a panic outside a tool call (one of the other
+/// handlers, a thread of its own): where it began and its message when
+/// it is fixed text (`af_link::panics`), never a case's text (V16.3.4).
+#[must_use]
+pub fn panic_line(caught: &af_link::panics::Caught) -> String {
+    format!("af-mcp: {}", panicked_at(caught))
+}
+
 /// How often `review_changes` asks the application again while it waits
 /// (AU7).
 const POLL: std::time::Duration = std::time::Duration::from_secs(1);
@@ -1377,12 +1437,15 @@ impl ServerHandler for Mcp {
                 .and_then(Value::as_str)
                 .and_then(told_save_state)
                 .map(Some);
+            let mut panicked = None;
             let answer = loop {
-                let answer = self
-                    .server
-                    .lock()
-                    .unwrap_or_else(PoisonError::into_inner)
-                    .call(&name, arguments.as_ref(), client.as_ref(), now());
+                let (answer, caught) = ask_once(&self.server, |server| {
+                    server.call(&name, arguments.as_ref(), client.as_ref(), now())
+                });
+                if caught.is_some() {
+                    panicked = caught;
+                    break answer;
+                }
                 let state = answer
                     .as_ref()
                     .ok()
@@ -1403,20 +1466,18 @@ impl ServerHandler for Mcp {
                 tokio::time::sleep(left.min(POLL)).await;
             };
             let elapsed = started.elapsed().as_millis();
+            eprintln!(
+                "{}",
+                outcome_line(&name, &answer, panicked.as_ref(), elapsed)
+            );
             let result = match answer {
-                Ok(value) => {
-                    eprintln!("af-mcp: {name}: ok ({elapsed} ms)");
-                    CallToolResult::structured(value)
-                }
+                Ok(value) => CallToolResult::structured(value),
                 // A refusal is not the tool's answer, so it is not structured
                 // content, which the tool's output schema describes: its code
                 // and arguments are the text.
-                Err(refusal) => {
-                    eprintln!("af-mcp: {name}: {} ({elapsed} ms)", refusal.code);
-                    CallToolResult::error(vec![ContentBlock::text(
-                        refusal_value(&refusal).to_string(),
-                    )])
-                }
+                Err(refusal) => CallToolResult::error(vec![ContentBlock::text(
+                    refusal_value(&refusal).to_string(),
+                )]),
             };
             Ok(result.into())
         }
@@ -1580,7 +1641,8 @@ impl From<rmcp::model::Implementation> for Client {
 #[cfg(test)]
 mod tests {
     use super::{
-        LOGGED_ERROR_CHARACTERS, Read, Server, logged, logged_within, read_report, read_resolved,
+        LOGGED_ERROR_CHARACTERS, Read, Server, ask_once, logged, logged_within, outcome_line,
+        read_report, read_resolved,
     };
     use af_api::contract::LinkedState;
 
@@ -1647,6 +1709,42 @@ mod tests {
             ]
         );
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_call_that_panics_is_refused_and_leaves_one_line_with_its_place() {
+        // ASVS V16.3.4 (#920): what a panic tells is in the call's line,
+        // the one line af-mcp writes of it, and the server goes on.
+        let server = std::sync::Mutex::new(Server::new(&[], "test"));
+        let (answer, panicked) = ask_once(&server, |_| panic!("a command that fails"));
+        let refused = answer.clone().unwrap_err();
+        assert_eq!(refused.code, af_agent::codes::FAILED);
+        let line = outcome_line("review_packet", &answer, panicked.as_ref(), 3);
+        assert_eq!(line.lines().count(), 1, "{line}");
+        assert!(
+            line.starts_with("af-mcp: review_packet: AF-MCP-046 (3 ms), a panic at \"crates"),
+            "{line}"
+        );
+        assert!(line.contains("lib.rs:"), "{line}");
+        assert!(line.ends_with(": \"a command that fails\""), "{line}");
+        // A message formatted as it ran may quote the case: not kept.
+        let text = "what the case says";
+        let (answer, panicked) = ask_once(&server, |_| panic!("{text}"));
+        let line = outcome_line("element", &answer, panicked.as_ref(), 0);
+        assert!(!line.contains(text), "{line}");
+        assert!(line.ends_with(": its message not kept"), "{line}");
+        // One outside a tool call, in the same form.
+        let line = super::panic_line(&panicked.unwrap_or_default());
+        assert!(line.starts_with("af-mcp: a panic at \"crates"), "{line}");
+        assert!(line.ends_with(": its message not kept"), "{line}");
+        // The next call is answered.
+        let (answer, panicked) = ask_once(&server, |_| Ok(serde_json::json!(1)));
+        assert_eq!(answer.as_ref().ok(), Some(&serde_json::json!(1)));
+        assert!(panicked.is_none());
+        assert_eq!(
+            outcome_line("status", &answer, None, 5),
+            "af-mcp: status: ok (5 ms)"
+        );
     }
 
     #[test]

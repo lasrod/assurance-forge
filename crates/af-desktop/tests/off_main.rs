@@ -7,6 +7,7 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::Duration;
 
 use af_desktop::off_main::off_main_thread;
+use af_desktop::security_log::{self, SecurityLog};
 use tauri::ipc::{CallbackFn, InvokeBody, InvokeResponse};
 use tauri::test::{INVOKE_KEY, MockRuntime, mock_builder, mock_context, noop_assets};
 use tauri::webview::InvokeRequest;
@@ -59,6 +60,17 @@ fn window() -> (
     WebviewWindow<MockRuntime>,
     Sender<()>,
 ) {
+    window_logging(SecurityLog::default())
+}
+
+/// [`window`], a command that panics written to `log`.
+fn window_logging(
+    log: SecurityLog,
+) -> (
+    tauri::App<MockRuntime>,
+    WebviewWindow<MockRuntime>,
+    Sender<()>,
+) {
     let (open, gate) = channel();
     // Should a command run where it arrives, `held` would hold the test for
     // good: let it go after a while, so that the test fails instead.
@@ -70,13 +82,10 @@ fn window() -> (
     let app = mock_builder()
         .manage(Mutex::new(Vec::<u32>::new()))
         .manage(Gate(Mutex::new(gate)))
-        .invoke_handler(off_main_thread(tauri::generate_handler![
-            here,
-            held,
-            close_heard,
-            record,
-            boom
-        ]))
+        .invoke_handler(off_main_thread(
+            tauri::generate_handler![here, held, close_heard, record, boom],
+            log,
+        ))
         .build(mock_context(noop_assets()))
         .expect("the mock application builds");
     let window = WebviewWindowBuilder::new(&app, "main", Default::default())
@@ -173,4 +182,37 @@ fn an_unknown_command_and_a_panic_are_refused_and_the_thread_goes_on() {
     assert_eq!(answer, Err(serde_json::json!("core-poisoned")));
     let answer = wait(&send(&window, "here", serde_json::json!({})));
     assert_eq!(answer, Ok(serde_json::json!("af-commands")));
+}
+
+#[test]
+fn a_command_that_panics_leaves_one_entry_in_the_security_log() {
+    // ASVS V16.3.4 (#920): the command by its name, where the panic began
+    // and its message, which the code wrote; nothing else.
+    let dir = std::env::temp_dir().join(format!("af-desktop-log-panic-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let log = SecurityLog::default();
+    log.keep_in(dir.clone());
+    let (_app, window, _open) = window_logging(log);
+    let answer = wait(&send(&window, "boom", serde_json::json!({})));
+    assert_eq!(answer, Err(serde_json::json!("core-poisoned")));
+    let answer = wait(&send(&window, "here", serde_json::json!({})));
+    assert_eq!(answer, Ok(serde_json::json!("af-commands")));
+    let text = std::fs::read_to_string(dir.join(security_log::FILE)).unwrap_or_default();
+    let _ = std::fs::remove_dir_all(&dir);
+    let lines: Vec<serde_json::Value> = text
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    assert_eq!(lines.len(), 1, "{text}");
+    let entry = &lines[0];
+    assert_eq!(entry["code"], security_log::codes::PANICKED);
+    assert_eq!(entry["command"], "boom");
+    assert_eq!(entry["panic"], "a command that fails");
+    let at = entry["at"].as_str().unwrap_or_default();
+    assert!(at.contains("off_main.rs:"), "{at}");
+    assert!(
+        entry["time"]
+            .as_str()
+            .is_some_and(|time| time.ends_with('Z'))
+    );
 }

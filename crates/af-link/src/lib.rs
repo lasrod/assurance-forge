@@ -12,6 +12,8 @@
 //! token and instance id. Every message is one JSON line ([`Call`],
 //! [`Reply`]).
 
+pub mod panics;
+
 use std::io::{self, BufRead, BufReader, Read as _, Write as _};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;

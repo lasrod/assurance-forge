@@ -4182,6 +4182,11 @@ pub fn run(args: Args) -> i32 {
         2
     };
     let smoke = args.smoke;
+    // A command that panics is written to it (V16.3.4), outside the lock
+    // the panic poisons.
+    let security = desktop.security_log();
+    // And one outside them: an `async` command, a thread of its own.
+    security.hear_uncaught_panics();
     let builder = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(Mutex::new(desktop))
@@ -4356,9 +4361,11 @@ pub fn run(args: Args) -> i32 {
             set_language,
             set_cse_problems,
             set_shared_leaves,
-            guidelines,
-            set_style
-        ]))
+                guidelines,
+                set_style
+            ],
+            security,
+        ))
         .on_window_event(|window, event| match event {
             // Changes that are not saved: the page asks first (S9).
             WindowEvent::CloseRequested { api, .. } => {
