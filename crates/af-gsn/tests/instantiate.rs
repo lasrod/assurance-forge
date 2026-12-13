@@ -484,3 +484,35 @@ fn the_goals_own_context_reached_from_below_is_refused() {
     );
     assert_eq!(document, before);
 }
+
+#[test]
+fn a_branch_top_whose_kept_content_holds_an_id_is_refused_as_a_use_is() {
+    // #1161: the branch's top is copied within the case, so content of it
+    // that Assurance Forge keeps unread and that holds an `xmi:id` clashes
+    // with the original's: refused as a pattern a use does not build
+    // (AF-EDIT-100), as the same content on a lower node is, not as a fault
+    // (AF-EDIT-010). The case is as it was.
+    let text = text("pattern.sacm.xmi").replace(
+        r#"<name content="ShellChecksCommands" />"#,
+        r#"<name content="ShellChecksCommands" /><trace:link xmlns:trace="urn:example:trace" xmi:id="trace_1" />"#,
+    );
+    // Read as a case is opened: strictly, the content kept with a diagnostic.
+    let mut document = xmi::read(
+        text.as_bytes(),
+        &ReadOptions::default().with_mode(Mode::Strict),
+    )
+    .expect("read")
+    .into_document();
+    assert!(
+        document
+            .get("G1")
+            .is_some_and(sacm::model::SacmElement::has_preserved_content),
+        "setup: G1 keeps content with an id"
+    );
+    let before = document.clone();
+    let shown = view(&document, "en");
+    let balls = two_commands(2, 3);
+    let refused = instantiate(&mut document, &shown, &asked("G2", &balls));
+    assert_eq!(refusal(refused), "AF-EDIT-100");
+    assert_eq!(document, before);
+}

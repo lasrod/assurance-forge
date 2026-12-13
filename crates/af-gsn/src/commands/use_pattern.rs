@@ -1700,13 +1700,17 @@ fn take_statement(
     Ok(())
 }
 
-/// `copy`, of the pattern's elements into the case, applied in `tx`. It
-/// keeps no id the case reserves (#1136), so content the pattern holds and
+/// `copy`, of the pattern's elements into the case, applied in `tx`. Made
+/// by a use, it keeps no id the case reserves (#1136), so content the pattern holds and
 /// no edit reads, copied as it is, may name an id the copy gives another
 /// element or drops: libSACM refuses it (`DuplicateId`), as it does content
 /// that holds an id the case has. The use is then refused as one the
-/// pattern does not build (AF-EDIT-100), the case as it was.
-fn copy_in(tx: &mut edit::Batch<'_>, copy: CopyElements) -> Result<edit::Mutation, AddError> {
+/// pattern does not build (AF-EDIT-100), the case as it was; Instantiate's
+/// copy of the branch's top within the case too (#1161).
+pub(super) fn copy_in(
+    tx: &mut edit::Batch<'_>,
+    copy: CopyElements,
+) -> Result<edit::Mutation, AddError> {
     tx.apply(copy).map_err(|error| match error.error() {
         edit::EditError::DuplicateId { .. } => AddError::Refused(Refusal::PatternNotBuilt),
         _ => AddError::Edit(error),

@@ -42,7 +42,7 @@ use sacm::edit::{
 };
 use sacm::model::{Document, ElementId, ElementKind as SacmKind, Flag, LangString, ReferenceEnd};
 
-use super::use_pattern::use_in;
+use super::use_pattern::{copy_in, use_in};
 use super::{AddError, BallAnswer, ChoiceAnswer, PatternUse, Refusal, Used};
 use crate::pattern::{PATTERN_IDENTIFIER_KEY, PATTERN_VERSION_KEY, PatternTopic, is_pattern};
 use crate::view::{EdgeKind, NodeKind, View};
@@ -325,7 +325,9 @@ fn move_branch(
     // case's Goal's, not the pattern's).
     let copy = CopyElements::new(tx.document(), [top.clone()], arguments.clone())
         .map_err(|_| AddError::Refused(Refusal::PatternNotBuilt))?;
-    let made = tx.apply(copy)?;
+    // Content it keeps unread that holds an id clashes with the original's:
+    // refused as a use refuses it (AF-EDIT-100, #1161).
+    let made = copy_in(tx, copy)?;
     let top_copy = made.created_ids()[0].clone();
     let gidded: Vec<ElementId> = made
         .created_ids()
