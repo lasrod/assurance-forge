@@ -499,9 +499,10 @@ function TermDetail({
   const named = term.categories.map((each) => each.id);
   // The package's categories, then any other the term names.
   const offered = [
-    // A name with its language (#1171); an id, or another package's category, without.
+    // A name with its language (#1171), an id without; another package's
+    // category, whose language this list does not hold, as unknown ("").
     ...pkg.categories.map((each) => ({ id: each.id, name: each.name ?? each.id, language: each.name !== null ? each.nameLanguage : undefined })),
-    ...term.categories.filter((each) => !pkg.categories.some((own) => own.id === each.id)).map((each) => ({ ...each, language: undefined })),
+    ...term.categories.filter((each) => !pkg.categories.some((own) => own.id === each.id)).map((each) => ({ ...each, language: null })),
   ];
   return (
     // Keyed by the term, so a draft never moves to another one.

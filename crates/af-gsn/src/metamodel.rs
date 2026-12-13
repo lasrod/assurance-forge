@@ -229,9 +229,10 @@ fn name_of(element: &PreservedElement<'_>) -> Option<String> {
     content(&name).map(str::to_owned)
 }
 
-/// The `lang` of its `name`, if it has one.
+/// The `lang` of its `name`, if it has one and the name reads as something.
 fn name_language_of(element: &PreservedElement<'_>) -> Option<String> {
     let name = children(element, "name").next()?;
+    content(&name).filter(|text| !text.trim().is_empty())?;
     name.attributes()
         .find(|attribute| attribute.name() == "lang")
         .map(|attribute| attribute.value().to_owned())
