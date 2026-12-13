@@ -176,6 +176,8 @@ export function BesideReviewDialog({ name, t, onNot, onOpen }: { name: string; t
   return (
     <Dialog
       title={t('besideTitle')}
+      // The review's name, which the title asks about (#1148).
+      description={<span data-testid="beside-name">{name}</span>}
       open
       onOpenChange={(next) => {
         if (!next) onNot();
@@ -188,10 +190,6 @@ export function BesideReviewDialog({ name, t, onNot, onOpen }: { name: string; t
           </Button>
         </>
       )}
-    >
-      <p data-testid="beside-name">
-        {name}
-      </p>
-    </Dialog>
+    />
   );
 }

@@ -142,6 +142,8 @@ test('A file that is not a pattern is refused with why, and another can be chose
   await expect(page.getByTestId('use-pattern-refused')).toHaveText(
     'sacm_example_core_argument.sacm.xmi cannot be used as a pattern. The file is not a pattern file.',
   );
+  // Why is its whole message, and what it is described by (#1148).
+  await expect(dialog(page)).toHaveAccessibleDescription('sacm_example_core_argument.sacm.xmi cannot be used as a pattern. The file is not a pattern file.');
   const chooser = page.waitForEvent('filechooser');
   await page.getByTestId('use-pattern-another').click();
   await (await chooser).setFiles(PATTERN);

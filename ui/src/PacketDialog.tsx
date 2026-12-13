@@ -307,7 +307,7 @@ export function PacketDialog({
               <span lang="en">{packet.profileName}</span> · <span lang="en">{packet.elementType}</span> · {t('sccgVersion', { version: packet.sccgVersion })}
             </p>
             <section>
-              <h4>{t('packetPasses')}</h4>
+              <h3>{t('packetPasses')}</h3>
               <ul className="af-packet-passes" data-testid="packet-passes">
                 {packet.passes.map((pass) => {
                   const standing = passStanding(pass.id, openFindings, marks);
@@ -372,7 +372,7 @@ export function PacketDialog({
               )}
             </section>
             <section>
-              <h4>{t('packetPackages')}</h4>
+              <h3>{t('packetPackages')}</h3>
               <div className="af-packet-packages">
                 {packet.packages.map((shown) => (
                   <div key={shown.id} className="af-packet-package" data-testid="packet-package" data-package={shown.id} data-state={shown.state}>
@@ -406,7 +406,7 @@ export function PacketDialog({
             </section>
             {packet.prechecks.length > 0 && (
               <section>
-                <h4>{t('packetPrechecks')}</h4>
+                <h3>{t('packetPrechecks')}</h3>
                 <ul className="af-packet-list" data-testid="packet-prechecks">
                   {packet.prechecks.map((precheck) => (
                     <li key={precheck.id} data-testid="packet-precheck" data-result={precheck.result}>
