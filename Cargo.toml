@@ -34,3 +34,11 @@ debug = "line-tables-only"
 
 [profile.dev.package."*"]
 debug = false
+
+# An integer that overflows panics in a release build too, as in a debug
+# build, instead of wrapping (ASVS 5.0 V1.4.2, #920): the panic is refused
+# and logged where the shells catch it (`af_link::panics`), not carried on
+# as a wrong number. Measured on the native bench and the WebAssembly's size
+# when it was set (docs/security/asvs-5-l2.md, V1.4.2).
+[profile.release]
+overflow-checks = true

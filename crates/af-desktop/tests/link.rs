@@ -1994,3 +1994,63 @@ fn a_cited_file_is_given_with_the_cases_folder_once_the_user_allows_it() {
     drop(open);
     let _ = std::fs::remove_dir_all(&folder);
 }
+
+#[test]
+fn a_call_that_panics_is_refused_and_leaves_one_entry_in_the_security_log() {
+    // ASVS V16.3.4 (#920): an agent's call that panics is refused with
+    // AF-MCP-046 and logged by its client, session and tool, where the
+    // panic began and its message; the connection answers the next call.
+    let dir = std::env::temp_dir().join(format!("af-desktop-log-panic-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let log = dir.join("log");
+    let security = af_desktop::security_log::SecurityLog::default();
+    security.keep_in(log.clone());
+    let answering = security.clone();
+    let server = Server::start(
+        &dir.join("instances"),
+        "0.0.0-test",
+        Arc::new(move |_: &str, call: Call| {
+            af_desktop::link::answered(&answering, call, |call| {
+                if call.tool == "element" {
+                    panic!("a call that fails");
+                }
+                let answer = Value::String(call.tool);
+                (Reply::Answer { answer }, Vec::new())
+            })
+            .0
+        }),
+    )
+    .unwrap_or_else(|error| panic!("start: {error}"));
+    let mut link = af_link::Link::open(server.record()).unwrap_or_else(|error| panic!("{error}"));
+    let refused = call(&mut link, "s1", "element", json!({}));
+    assert_eq!(
+        refused,
+        Reply::Refused {
+            code: af_agent::codes::FAILED.to_owned(),
+            arguments: Vec::new(),
+        }
+    );
+    assert_eq!(
+        call(&mut link, "s1", "echo", json!({})),
+        Reply::Answer {
+            answer: json!("echo")
+        }
+    );
+    let lines = logged(&log, 1);
+    drop(server);
+    let _ = std::fs::remove_dir_all(&dir);
+    assert_eq!(lines.len(), 1, "{lines:?}");
+    let entry = &lines[0];
+    assert_eq!(entry["code"], "AF-SEC-016");
+    assert_eq!(entry["client"], "scripted");
+    assert_eq!(entry["session"], "s1");
+    assert_eq!(entry["tool"], "element");
+    assert_eq!(entry["panic"], "a call that fails");
+    assert!(
+        entry["at"]
+            .as_str()
+            .is_some_and(|at| at.contains("link.rs:")),
+        "{entry}"
+    );
+    assert!(utc(&entry["time"]));
+}

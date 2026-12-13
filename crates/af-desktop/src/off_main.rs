@@ -21,12 +21,13 @@
 //!
 //! [`ON_MAIN`] lists the commands still run on the main thread, and why.
 
-use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
 use std::sync::mpsc::{self, Sender};
 
 use tauri::Runtime;
 use tauri::ipc::Invoke;
+
+use crate::security_log::{Entry, SecurityLog};
 
 /// The commands still run on the main thread as they arrive.
 ///
@@ -80,15 +81,21 @@ impl<T: Send + 'static> Queue<T> {
 /// `handler`, the commands as `tauri::generate_handler!` makes them, run on
 /// a thread of their own in the order they arrive, but for [`ON_MAIN`].
 /// Should that thread not start, or end, the commands run where Tauri runs
-/// them, as before.
-pub fn off_main_thread<R, F>(handler: F) -> impl Fn(Invoke<R>) -> bool + Send + Sync + 'static
+/// them, as before. A command that panics there is written to `log`.
+pub fn off_main_thread<R, F>(
+    handler: F,
+    log: SecurityLog,
+) -> impl Fn(Invoke<R>) -> bool + Send + Sync + 'static
 where
     R: Runtime,
     F: Fn(Invoke<R>) -> bool + Send + Sync + 'static,
 {
     let handler = Arc::new(handler);
     let runs = Arc::clone(&handler);
-    let queue = Queue::start("af-commands", move |invoke: Invoke<R>| run(&*runs, invoke)).ok();
+    let queue = Queue::start("af-commands", move |invoke: Invoke<R>| {
+        run(&*runs, invoke, &log);
+    })
+    .ok();
     move |invoke: Invoke<R>| {
         if ON_MAIN.contains(&invoke.message.command()) {
             return handler(invoke);
@@ -106,15 +113,24 @@ where
 /// Runs one command on the queue's thread. A command that is not one of
 /// `handler`'s is refused as Tauri refuses it. A command that panics is
 /// refused with `core-poisoned`, the code the commands after it answer, as
-/// the lock it held is poisoned; the thread goes on to the next. No new code
-/// for the page: a panic on the main thread ended the application.
-fn run<R: Runtime>(handler: &(dyn Fn(Invoke<R>) -> bool + Send + Sync), invoke: Invoke<R>) {
+/// the lock it held is poisoned, and written to the security event log by
+/// its name, where the panic began and its message if the code wrote it
+/// (AF-SEC-016, V16.3.4); the thread goes on to the next. No new code for
+/// the page: a panic on the main thread ended the application.
+fn run<R: Runtime>(
+    handler: &(dyn Fn(Invoke<R>) -> bool + Send + Sync),
+    invoke: Invoke<R>,
+    log: &SecurityLog,
+) {
     let resolver = invoke.resolver.clone();
     let command = invoke.message.command().to_owned();
-    match catch_unwind(AssertUnwindSafe(|| handler(invoke))) {
+    match af_link::panics::catch(|| handler(invoke)) {
         Ok(true) => {}
         Ok(false) => resolver.reject(format!("Command {command} not found")),
-        Err(_) => resolver.reject("core-poisoned"),
+        Err(caught) => {
+            log.record(Entry::command_panicked(&command, &caught));
+            resolver.reject("core-poisoned");
+        }
     }
 }
 

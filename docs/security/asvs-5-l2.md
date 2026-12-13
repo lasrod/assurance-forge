@@ -52,7 +52,7 @@ Counted from the rows below.
 
 | Chapter | Rows | met | partly | not yet | not applicable |
 |---|---|---|---|---|---|
-| [V1 Encoding and Sanitization](#v1-encoding-and-sanitization) | 27 | 14 | 1 | 0 | 12 |
+| [V1 Encoding and Sanitization](#v1-encoding-and-sanitization) | 27 | 15 | 0 | 0 | 12 |
 | [V2 Validation and Business Logic](#v2-validation-and-business-logic) | 11 | 9 | 1 | 0 | 1 |
 | [V3 Web Frontend Security](#v3-web-frontend-security) | 19 | 3 | 7 | 0 | 9 |
 | [V4 API and Web Service](#v4-api-and-web-service) | 10 | 2 | 0 | 2 | 6 |
@@ -69,7 +69,7 @@ Counted from the rows below.
 | [V15 Secure Coding and Architecture](#v15-secure-coding-and-architecture) | 13 | 8 | 2 | 0 | 3 |
 | [V16 Security Logging and Error Handling](#v16-security-logging-and-error-handling) | 16 | 8 | 7 | 0 | 1 |
 | [V17 WebRTC](#v17-webrtc) | 7 | 0 | 0 | 0 | 7 |
-| **All** | **253** | **66** | **29** | **10** | **148** |
+| **All** | **253** | **67** | **28** | **10** | **148** |
 
 ## Where the gaps go
 
@@ -78,8 +78,8 @@ Counted from the rows below.
 | SR6, the desktop's configuration and the web build's headers (SD15, SD16) | V3.4.1, V3.4.3, V3.4.4, V3.4.5, V3.4.6, V12.2.1, V13.2.4, V13.4.2, V15.2.3 |
 | #562, the hosting live (its build, deploy and #906's checks built; the maintainer's setup, [web hosting](web-hosting.md)) | V3.4.1, V3.4.3, V3.4.4, V3.4.5, V3.4.6, V3.5.4, V13.2.4, V13.3.1, V13.4.1 |
 | SR15, the release checkpoint (SD6, SD9) | V15.2.1 |
-| #920, gaps no step closed | V1.4.2, V2.4.1, V3.4.3, V4.1.1, V4.4.1, V5.1.1, V11.1.1, V11.2.2, V12.1.1, V12.1.2, V12.2.1, V12.2.2, V12.3.1, V12.3.3, V13.4.3, V13.4.4, V14.1.2, V16.3.1 (the once-a-minute line), V16.3.4 |
-| Kept as they are by a decision | V8.2.2 (SD10 for filing; reading out of scope under SECURITY.md); V16.2.1, V16.2.4, V16.3.1, V16.3.2, V16.3.3 (SD13; for the web link's pairing, its plan, SD20) |
+| #920, gaps no step closed | V2.4.1, V3.4.3, V4.1.1, V4.4.1, V5.1.1, V11.1.1, V11.2.2, V12.1.1, V12.1.2, V12.2.1, V12.2.2, V12.3.1, V12.3.3, V13.4.3, V13.4.4, V14.1.2, V16.3.1 (the once-a-minute line) |
+| Kept as they are by a decision | V8.2.2 (SD10 for filing; reading out of scope under SECURITY.md); V16.2.1, V16.2.4, V16.3.1, V16.3.2, V16.3.3, V16.3.4 (SD13; for the web link's pairing, its plan, SD20) |
 | Proposed to be kept as they are ([below](#decisions-proposed-by-this-page)) | V5.2.2 (AS2), V13.3.1 (AS3), V14.3.3 (AS4; SR13 documents it), V16.4.2 (AS5) |
 | Waiting on the user's decision of WL3 | V3.5.1, V15.2.3 in part |
 
@@ -110,7 +110,7 @@ Counted from the rows below.
 | V1.3.10 | 2 | Format strings sanitized | met | Rust's format strings are literals, checked by the compiler (**Rust** job). The interface fills its own fixed texts, never a case's, and puts each value in once (`fill` in `ui/src/viewer/words.ts`; `filled`, tested in `ui/src/patternUse.test.ts`) |
 | V1.3.11 | 2 | Mail input sanitized | not applicable | No mail is sent |
 | V1.4.1 | 2 | Memory-safe strings and copies against overflows | met | `unsafe_code = "forbid"` in every crate ([NB2][tm-b3]; the compiler in the **Rust** job). The dependencies' `unsafe` code reached by the five readers [NB3][tm-b3] names runs under AddressSanitizer when they are fuzzed (the **Fuzzing** job); the web link's opening and messages (`tungstenite`) are not fuzzed. The system WebView's native code is the platform's ([NB1][tm-b3]) |
-| V1.4.2 | 2 | Integer overflows prevented | partly | In safe Rust an overflow cannot reach memory, every index being checked, and inputs are bounded in size, depth and count ([FL2][tm-b1], [MC7][tm-b4]). Missing: release builds wrap on overflow with no check (no `overflow-checks` in the release profile), and no lint flags unchecked arithmetic: #920 |
+| V1.4.2 | 2 | Integer overflows prevented | met | In safe Rust an overflow cannot reach memory, every index being checked, and inputs are bounded in size, depth and count ([FL2][tm-b1], [MC7][tm-b4]). Every integer operation is checked in every build: `overflow-checks = true` in the workspace's release profile (`Cargo.toml`, #920), so an overflow panics instead of wrapping, and the shells refuse and log that panic (V16.3.4, [PG3][tm-b2]). Measured when it was set: the native bench's 2,000-node case, best of four interleaved runs each, no change beyond the machine's noise (open 67.4 to 67.5 ms, first diagram 614 to 602 ms, an edit and the page's reads 45.0 to 44.9 ms, checked write 61.2 to 61.9 ms); the core as WebAssembly 0.9% larger (10.93 to 11.03 MB, 1.2% gzipped) |
 | V1.4.3 | 2 | Freed memory released; no dangling pointers | met | No `unsafe` in first-party code, so ownership is the compiler's ([NB2][tm-b3]); a use after free in a dependency reached by a fuzzed reader is what AddressSanitizer reports ([NB3][tm-b3]) |
 | V1.5.1 | 1 | XML parsers restrictive; no external entities (XXE) | met | libSACM refuses any DOCTYPE, so no entity is declared (D8, SACM-SEC-001): [FL1][tm-b1], `a_case_with_a_doctype_or_an_entity_is_refused`. It is the only XML reader in what ships (`roxmltree` in `af-export` is a test dependency) |
 | V1.5.2 | 2 | Deserialization of untrusted data safe | met | Into fixed types only, no type named by the input; unknown fields, versions and commands refused: `rr3_each_refusal_fires_and_the_report_reads_without_it`, `a_call_is_read_strictly_naming_the_argument_wrong`, `arguments_are_read_strictly_and_a_tool_there_is_not_is_an_error`, `an_envelope_reads_back_and_another_version_or_format_does_not` |
@@ -437,7 +437,7 @@ as SD13 decided; the web application keeps none until it has a link (SD13).
 | V16.3.1 | 2 | Every authentication logged, success and failure | partly | af-link: a connection let in (at most once a minute) and each one refused (AF-SEC-003 to 006): `each_connection_to_the_link_is_logged`. Missing: a connection let in within a minute of the last logged one is not logged (`ACCEPTED_EVERY`, SR5; no decision records it): #920; the web link's pairing and refusals only on af-mcp's stderr, with no time (SD13; SD20 gives V16.3.1 for the pairing to the web link's plan) |
 | V16.3.2 | 2 | Failed authorization logged | partly | A grant refused and a filing refused (AF-SEC-008, 010): `a_grant_refused_is_logged`, `grants_and_filings_are_logged_without_the_cases_text`. Missing: on a file, a path out of the allowed folders only on af-mcp's stderr; in the browser, none (SD13) |
 | V16.3.3 | 2 | Documented security events and bypass attempts logged | partly | SD13's events are logged ([LK9][tm-b5]). Missing: an agent's refused arguments or stale `state` only on af-mcp's stderr, by code; the browser none (SD13) |
-| V16.3.4 | 2 | Unexpected errors and control failures logged | partly | A panic is refused with a code and the thread goes on; a trapped core refuses every call after ([PG3][tm-b2]). Missing: neither is written to a log the user keeps: #920 |
+| V16.3.4 | 2 | Unexpected errors and control failures logged | partly | A panic is refused with a code and the thread goes on; a trapped core refuses every call after ([PG3][tm-b2]). The desktop writes a page's command or an agent's call that panicked to the security event log (AF-SEC-016: the command or the client, session and tool, where in the source the panic began, and its message only when the code wrote it, never one formatted as the program ran, which may quote the case), and af-mcp writes its call's to its standard error, the call refused with AF-MCP-046 (#920): `a_command_that_panics_leaves_one_entry_in_the_security_log`, `a_call_that_panics_is_refused_and_leaves_one_entry_in_the_security_log` (af-desktop), `a_call_that_panics_is_refused_and_leaves_one_line_with_its_place` (af-mcp), `a_message_formatted_as_it_ran_is_not_kept` (`af_link::panics`). Missing: the browser keeps no log (SD13): a trapped core is told to the page, which refuses every call after with `core-poisoned` and writes it nowhere; the WebAssembly has no standard error, so the panic's message goes nowhere |
 | V16.4.1 | 2 | Log data encoded against log injection | met | The security event log is written by `serde_json`, so a client's name cannot start a line (`af_desktop::security_log`). af-mcp's standard error writes a client's text only escaped (#921): an unknown tool's name quoted and cut to 64 characters (`af_mcp::logged`), and the protocol's error, which may quote what the client sent, cut to 1,024; its other lines hold a known tool's name, a code or a number. af-link writes no log. `a_tool_name_cannot_forge_a_line_of_the_log` |
 | V16.4.2 | 2 | Logs protected from access and change | partly | The security event log is in the user's data folder, kept from other accounts by the operating system ([logs][tm-logs]). Missing: the user's own processes can change it, and nothing shows that they did; such a process is out of scope (SECURITY.md); proposed to stay so (AS5) |
 | V16.4.3 | 2 | Logs sent to a separate system | not applicable | A desktop application with no service; nothing leaves the machine without the user's consent (RA1). An organization collects the log file itself if it wants |

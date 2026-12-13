@@ -4,8 +4,8 @@
 //! Each event is one JSON line appended to [`FILE`] in the application's
 //! data folder: its UTC time, a code ([`codes`]), the client's name and
 //! session when there is one, and what the event names (the need and the
-//! answer of a grant, the tool and the refusal of a filing), never a case's
-//! text. When a line would take the file past [`BYTES_MAX`], the file
+//! answer of a grant, the tool and the refusal of a filing, the command
+//! and the place of a panic), never a case's text. When a line would take the file past [`BYTES_MAX`], the file
 //! becomes [`OLDER`], replacing the one before, and a new one is begun: the
 //! oldest events are dropped, and the two together hold at most twice the
 //! cap. The user reads the file in any text editor; the application shows
@@ -31,7 +31,8 @@ pub const OLDER: &str = "security-events.1.jsonl";
 /// The most a log file holds: 512 KiB, a few thousand events.
 pub const BYTES_MAX: u64 = 512 * 1024;
 
-/// The longest a name in a line is kept: a client's, a session's, a tool's.
+/// The longest a name in a line is kept: a client's, a session's, a tool's,
+/// a command's; and a panic's place and message.
 pub const NAME_MAX: usize = 256;
 
 /// af-mcp connects once per call: a connection let in is logged once in
@@ -79,6 +80,11 @@ pub mod codes {
     /// A client's `cited_file` was refused by the application, with the
     /// refusal's code.
     pub const CITED_REFUSED: &str = "AF-SEC-015";
+    /// A command of the page, or a client's call over the link, panicked:
+    /// refused, and the application went on (ASVS V16.3.4, #920). With
+    /// the command or the tool, where in the source the panic began, and
+    /// its message when the code wrote it (`af_link::panics`).
+    pub const PANICKED: &str = "AF-SEC-016";
 }
 
 /// One line of the log.
@@ -110,6 +116,16 @@ pub struct Entry {
     /// What an agent's save wrote: `case`, `review` or both, never a name.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub wrote: Option<Vec<String>>,
+    /// The page's command that panicked, by its name.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub command: Option<String>,
+    /// Where in the source a panic began: file, line and column.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub at: Option<String>,
+    /// A panic's message, when it is text written in the code: one
+    /// formatted as the program ran may quote the case, and is not kept.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub panic: Option<String>,
 }
 
 impl Entry {
@@ -231,6 +247,36 @@ impl Entry {
         }
     }
 
+    /// The page's command `command` panicked, as `caught` tells.
+    #[must_use]
+    pub fn command_panicked(command: &str, caught: &af_link::panics::Caught) -> Self {
+        Self {
+            command: Some(command.to_owned()),
+            at: caught.at.clone(),
+            panic: caught.message.clone(),
+            ..Self::new(codes::PANICKED)
+        }
+    }
+
+    /// A client's call of `tool` over the link panicked, as `caught`
+    /// tells.
+    #[must_use]
+    pub fn call_panicked(
+        client: Option<String>,
+        session: Option<String>,
+        tool: String,
+        caught: &af_link::panics::Caught,
+    ) -> Self {
+        Self {
+            client,
+            session,
+            tool: Some(tool),
+            at: caught.at.clone(),
+            panic: caught.message.clone(),
+            ..Self::new(codes::PANICKED)
+        }
+    }
+
     /// The event of the `cited_file` `call` answered with `reply` (#1025):
     /// the location given to af-mcp, or refused with its code. Never the
     /// location or the node's text.
@@ -342,6 +388,9 @@ impl SecurityLog {
         entry.client = short(entry.client);
         entry.session = short(entry.session);
         entry.tool = short(entry.tool);
+        entry.command = short(entry.command);
+        entry.at = short(entry.at);
+        entry.panic = short(entry.panic);
         let Ok(mut line) = serde_json::to_vec(&entry) else {
             return;
         };

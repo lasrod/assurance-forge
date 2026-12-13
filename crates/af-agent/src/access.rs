@@ -92,7 +92,9 @@ impl Access {
     /// with, in order: those its fields give, those every tool can meet,
     /// and its own. Not the core's (MF9).
     pub fn refusals(&self) -> Vec<&'static str> {
-        let mut said = vec![codes::ARGUMENT];
+        // Any call can fail on a fault of Assurance Forge's own, a panic,
+        // refused and logged (V16.3.4, #920).
+        let mut said = vec![codes::ARGUMENT, codes::FAILED];
         if self.case {
             said.push(codes::NO_CASE);
         }

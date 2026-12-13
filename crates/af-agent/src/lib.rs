@@ -200,6 +200,11 @@ pub mod codes {
     /// case is opened again (#1025): apart from AF-MCP-005, because it
     /// stops no review; the agent goes on without the file.
     pub const CITED_NOT_NOW: &str = "AF-MCP-045";
+    /// The call failed in Assurance Forge, a fault of its own (a panic):
+    /// refused, and written to the log the user keeps, af-desktop's
+    /// security event log or af-mcp's standard error (ASVS V16.3.4, #920).
+    /// A change may or may not have been made.
+    pub const FAILED: &str = "AF-MCP-046";
 }
 
 /// The largest file `cited_file` reads (#1025): 1 MiB of text, a long

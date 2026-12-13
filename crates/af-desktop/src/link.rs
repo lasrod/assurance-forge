@@ -258,15 +258,43 @@ impl Desktop {
 pub fn handler(app: tauri::AppHandle) -> af_link::Handler {
     use tauri::Manager as _;
     Arc::new(move |instance: &str, call: Call| {
-        let (reply, events) = {
-            let state = app.state::<Mutex<Desktop>>();
+        let state = app.state::<Mutex<Desktop>>();
+        let log = state
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .security_log();
+        let (reply, events) = answered(&log, call, |call| {
             let mut desktop = state.lock().unwrap_or_else(PoisonError::into_inner);
             let reply = desktop.link_reply(instance, call);
             (reply, desktop.take_agent_events())
-        };
+        });
         emit(&app, events);
         reply
     })
+}
+
+/// What `answer` makes of `call`. Should it panic, the call is refused with
+/// AF-MCP-046 and written to `log` by its client, session and tool, where
+/// the panic began and its message if the code wrote it (AF-SEC-016,
+/// V16.3.4), and no event is told: the connection's thread goes on to the
+/// next call, as the page's commands go on after one that panicked.
+pub fn answered(
+    log: &SecurityLog,
+    call: Call,
+    answer: impl FnOnce(Call) -> (Reply, Vec<AgentEvent>),
+) -> (Reply, Vec<AgentEvent>) {
+    let (client, session, tool) = (call.client.clone(), call.session.clone(), call.tool.clone());
+    match af_link::panics::catch(|| answer(call)) {
+        Ok(answered) => answered,
+        Err(caught) => {
+            log.record(Entry::call_panicked(client, session, tool, &caught));
+            let reply = Reply::Refused {
+                code: af_agent::codes::FAILED.to_owned(),
+                arguments: Vec::new(),
+            };
+            (reply, Vec::new())
+        }
+    }
 }
 
 /// Tells the page what changed: once that the agents did, and each filing.
