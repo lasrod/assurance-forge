@@ -291,6 +291,9 @@ test('in a short narrow window a focused row scrolls the workspace, not the wind
         rootOverflow: root.scrollHeight - root.clientHeight,
         menuTop: box('.datum-menubar').top,
         statusBottom: box('.datum-statusbar').bottom,
+        // The bars sit outside the region between them, over none of it.
+        menuBottom: box('.datum-menubar').bottom,
+        statusTop: box('.datum-statusbar').top,
         window: window.innerHeight,
         // DATUM's short stacked rule took effect: the dock is not a scroller of its own
         // but takes its content's height, and the region between the bars scrolls.
@@ -311,11 +314,15 @@ test('in a short narrow window a focused row scrolls the workspace, not the wind
     expect(layout.dockOverflow).toBe('visible');
     expect(layout.mainOverflow).toBeGreaterThan(0);
     expect(layout.mainSideways).toBe(0);
+    expect(layout.menuBottom).toBeLessThanOrEqual(layout.main.top + 0.5);
+    expect(layout.statusTop).toBeGreaterThanOrEqual(layout.main.bottom - 0.5);
     // The row is inside the region between the bars: wholly, or in Firefox
-    // at least the line its focus scroll leaves shown.
-    expect(layout.row.top).toBeGreaterThanOrEqual(layout.main.top - 0.5);
+    // at least the line its focus scroll leaves shown, at either edge.
     if (browserName === 'firefox') expect(layout.seen).toBeGreaterThanOrEqual(Math.min(12, layout.row.height));
-    else expect(layout.row.bottom).toBeLessThanOrEqual(layout.main.bottom + 0.5);
+    else {
+      expect(layout.row.top).toBeGreaterThanOrEqual(layout.main.top - 0.5);
+      expect(layout.row.bottom).toBeLessThanOrEqual(layout.main.bottom + 0.5);
+    }
     expect(layout.hit).toBe(true);
   }
 });

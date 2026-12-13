@@ -10,6 +10,8 @@ const port = Number(process.env.AF_E2E_PORT) || 4174;
 // it is 4187, 4197 or 4207, none of them a port another run takes (the
 // capture server's 4175, the nightly run's 4195 and 4196).
 const headersPort = port + 13;
+// How long an expectation waits: the nightly run sets it longer (below).
+const expectTimeout = Number(process.env.AF_E2E_EXPECT_TIMEOUT) || 5000;
 // The servers listen on IPv4 loopback, and the pages are opened there: by
 // the name localhost, Vite listened on ::1 alone while Firefox tried
 // 127.0.0.1 first, and under load a page could fail to open with
@@ -41,7 +43,7 @@ export default defineConfig({
   // otherwise. Under load, Firefox has taken over 5 s to open a sample (the
   // core compiled, the case read) in each night's run, a different test
   // each time, and on 11 December over 30 s to make a page (#1183).
-  expect: { timeout: Number(process.env.AF_E2E_EXPECT_TIMEOUT) || 5000 },
+  expect: { timeout: expectTimeout },
   timeout: Number(process.env.AF_E2E_TEST_TIMEOUT) || 30000,
   reporter: 'list',
   // A failure keeps its trace, which `pnpm verify` puts in its report. Its
@@ -55,8 +57,9 @@ export default defineConfig({
     // on a runner, a page stuck "Laying out the diagram" past 5 s failed a
     // different test each run, Japanese more often (its fonts come on
     // demand), and each failure's new worker opened slower again (#1202).
-    // It waits 10 s, or the nightly run's longer wait.
-    { name: 'firefox', use: { ...devices['Desktop Firefox'] }, expect: { timeout: Math.max(10_000, Number(process.env.AF_E2E_EXPECT_TIMEOUT) || 0) } },
+    // It waits 10 s, or the nightly run's longer wait. A project's `expect`
+    // replaces the one above whole: what is added there is added here too.
+    { name: 'firefox', use: { ...devices['Desktop Firefox'] }, expect: { timeout: Math.max(10_000, expectTimeout) } },
     { name: 'webkit', use: { ...devices['Desktop Safari'] } },
   ],
   webServer: [
