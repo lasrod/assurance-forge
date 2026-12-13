@@ -2352,7 +2352,7 @@ export type ReviewOpened = { "result": "opened", revision: number, reviewRevisio
 
 export type WriteResult = { "result": "written", revision: number, xmi: string, } | { "result": "refused", code: string, };
 
-export type ImportQuestions = { "result": "asked", refused: Array<ImportRefusal>, decide: Array<ImportItem>, } | { "result": "refused", code: string, };
+export type ImportQuestions = { "result": "asked", refused: Array<ImportRefusal>, listed: Array<ImportItem>, } | { "result": "refused", code: string, };
 
 export type ImportItem = { 
 /**
@@ -2365,16 +2365,13 @@ id: string, class: ImportClass,
  */
 name: string | null, nameLanguage: string | null, statement: string | null, statementLanguage: string | null, 
 /**
- * What it may become, in the order offered: the first is the editor's
- * own form.
+ * What an away context cites, its `citedElement`: after the import it
+ * is drawn with that Context's identifier and text (R25). Null for a
+ * choice, or one that cites nothing (which refuses the import).
  */
-offered: Array<ImportDecision>, };
+cites: string | null, };
 
-export type ImportClass = "context" | "choice" | "awayContext";
-
-export type ImportDecision = "artifact" | "claim" | "choice" | "awayContext";
-
-export type ImportDecided = { id: string, decision: ImportDecision, };
+export type ImportClass = "choice" | "awayContext";
 
 export type ImportRefusal = { code: string, element: string, detail: string | null, };
 

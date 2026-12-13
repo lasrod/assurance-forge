@@ -1,15 +1,15 @@
 //! Importing a GSN Metamodel file into a SACM 2.3 case (GSN Metamodel files
-//! plan, GF-2; GM5, GM6): each Context, choice and away context decided by
-//! the user, the GSN attributes carried by the mapping record's attribute
-//! table, the case written as XMI that reads back strictly, and refused,
+//! plan, GF-2; GM5, GM6): each Context as W5, choice as PT10 and away
+//! context as MX7, a Solution's support as E3 (decided by the maintainer on
+//! 13 December 2026), the GSN attributes carried by the mapping record's
+//! attribute table, the case written as XMI that reads back strictly, and refused,
 //! with nothing made, for a Strategy marked undeveloped (gap row 15), a GSN
 //! attribute the table does not map, and anything the case would draw
 //! otherwise than the file. The file open is never changed.
 
 use af_api::Core;
 use af_api::contract::{
-    ImportClass, ImportDecided, ImportDecision, ImportQuestions, ImportRefusal, ImportResult,
-    NodeKind, OpenResult, WriteResult,
+    ImportClass, ImportQuestions, ImportRefusal, ImportResult, NodeKind, OpenResult, WriteResult,
 };
 use af_layout::Style;
 
@@ -42,26 +42,6 @@ fn opened_bytes(bytes: &[u8]) -> Core {
 
 fn opened(path: &str) -> Core {
     opened_bytes(&testdata(path))
-}
-
-fn decided(pairs: &[(&str, ImportDecision)]) -> Vec<ImportDecided> {
-    pairs
-        .iter()
-        .map(|(id, decision)| ImportDecided {
-            id: (*id).to_owned(),
-            decision: *decision,
-        })
-        .collect()
-}
-
-/// The decisions for `gsn-metamodel-import.xmi`, C1 as `c1`.
-fn decisions(c1: ImportDecision) -> Vec<ImportDecided> {
-    decided(&[
-        ("C1", c1),
-        ("C2", ImportDecision::Artifact),
-        ("Ch1", ImportDecision::Choice),
-        ("AC1", ImportDecision::AwayContext),
-    ])
 }
 
 fn refusals(result: ImportResult) -> Vec<(String, String, Option<String>)> {
@@ -102,50 +82,34 @@ fn reopened(xmi: &str) -> Core {
 }
 
 #[test]
-fn the_questions_list_each_element_with_no_sacm_class() {
+fn the_questions_list_each_choice_and_away_context() {
     let core = opened("sacm/gsn-metamodel-import.xmi");
-    let ImportQuestions::Asked { refused, decide } = core.import_questions() else {
+    let ImportQuestions::Asked { refused, listed } = core.import_questions() else {
         panic!("no questions");
     };
     assert_eq!(refused, Vec::new());
-    let listed: Vec<(&str, ImportClass, &[ImportDecision])> = decide
+    // Contexts are each carried as W5 writes one, and not listed.
+    let shown: Vec<(&str, ImportClass, Option<&str>)> = listed
         .iter()
-        .map(|item| (item.id.as_str(), item.class, item.offered.as_slice()))
+        .map(|item| (item.id.as_str(), item.class, item.cites.as_deref()))
         .collect();
     assert_eq!(
-        listed,
+        shown,
         [
-            ("Ch1", ImportClass::Choice, &[ImportDecision::Choice][..]),
-            (
-                "C1",
-                ImportClass::Context,
-                &[ImportDecision::Artifact, ImportDecision::Claim][..]
-            ),
-            (
-                "AC1",
-                ImportClass::AwayContext,
-                &[ImportDecision::AwayContext][..]
-            ),
-            (
-                "C2",
-                ImportClass::Context,
-                &[ImportDecision::Artifact, ImportDecision::Claim][..]
-            ),
+            ("Ch1", ImportClass::Choice, None),
+            ("AC1", ImportClass::AwayContext, Some("C2")),
         ]
     );
-    let c1 = decide.iter().find(|item| item.id == "C1").expect("C1");
-    assert_eq!(
-        c1.statement.as_deref(),
-        Some("The vehicle's braking system.")
-    );
-    assert_eq!(c1.statement_language.as_deref(), Some("en"));
+    let ac1 = &listed[1];
+    assert_eq!(ac1.statement.as_deref(), Some("The road conditions."));
+    assert_eq!(ac1.statement_language.as_deref(), Some("en"));
 }
 
 #[test]
 fn a_file_with_each_decision_made_is_imported_whole() {
     let mut core = opened("sacm/gsn-metamodel-import.xmi");
     let before = core.diagram().expect("diagram");
-    let xmi = written(core.import_gsn_metamodel(&decisions(ImportDecision::Artifact)));
+    let xmi = written(core.import_gsn_metamodel());
     // The file open is not changed.
     assert_eq!(core.diagram().expect("diagram"), before);
     assert!(matches!(core.write(), WriteResult::Refused { code } if code == "AF-SAVE-013"));
@@ -192,7 +156,7 @@ fn variant(from: &str, to: &str) -> Vec<u8> {
 #[test]
 fn the_imported_case_reads_back_and_writes_as_it_was_written() {
     let core = opened("sacm/gsn-metamodel-import.xmi");
-    let xmi = written(core.import_gsn_metamodel(&decisions(ImportDecision::Artifact)));
+    let xmi = written(core.import_gsn_metamodel());
     let mut imported = reopened(&xmi);
     let WriteResult::Written { xmi: again, .. } = imported.write() else {
         panic!("the imported case does not write");
@@ -214,42 +178,9 @@ fn the_imported_case_reads_back_and_writes_as_it_was_written() {
 }
 
 #[test]
-fn a_context_decided_as_a_claim_is_an_axiomatic_claim() {
-    let core = opened("sacm/gsn-metamodel-import.xmi");
-    let xmi = written(core.import_gsn_metamodel(&decisions(ImportDecision::Claim)));
-    let imported = reopened(&xmi);
-    let c1 = imported.element("C1").expect("C1 drawn");
-    // R5: an axiomatic Claim is drawn as a Justification, its text kept.
-    assert_eq!(c1.kind, NodeKind::Justification);
-    assert_eq!(
-        c1.statement.as_deref(),
-        Some("The vehicle's braking system.")
-    );
-    let read =
-        sacm::xmi::read(xmi.as_bytes(), &sacm::xmi::ReadOptions::default()).expect("strict read");
-    let c1 = read.document().get("C1").expect("C1");
-    assert_eq!(c1.kind(), sacm::model::ElementKind::Claim);
-    assert_eq!(
-        c1.assertion_declaration(),
-        Some(sacm::model::AssertionDeclaration::Axiomatic)
-    );
-    // Its line keeps its id, from the Context to the Goal (SACM's way).
-    let r10 = read.document().get("r10").expect("r10");
-    assert_eq!(r10.kind(), sacm::model::ElementKind::AssertedContext);
-    assert_eq!(
-        r10.sources()
-            .iter()
-            .map(|id| id.as_str())
-            .collect::<Vec<_>>(),
-        ["C1"]
-    );
-    assert_eq!(r10.target().map(|id| id.as_str()), Some("G1"));
-}
-
-#[test]
 fn a_choice_is_the_reasoning_of_one_inference_to_the_goal_above() {
     let core = opened("sacm/gsn-metamodel-import.xmi");
-    let xmi = written(core.import_gsn_metamodel(&decisions(ImportDecision::Artifact)));
+    let xmi = written(core.import_gsn_metamodel());
     let read =
         sacm::xmi::read(xmi.as_bytes(), &sacm::xmi::ReadOptions::default()).expect("strict read");
     let document = read.document();
@@ -294,7 +225,7 @@ fn a_choice_is_the_reasoning_of_one_inference_to_the_goal_above() {
 #[test]
 fn a_strategy_is_folded_into_the_inference_above_it() {
     let core = opened("sacm/gsn-metamodel-import.xmi");
-    let xmi = written(core.import_gsn_metamodel(&decisions(ImportDecision::Artifact)));
+    let xmi = written(core.import_gsn_metamodel());
     let read =
         sacm::xmi::read(xmi.as_bytes(), &sacm::xmi::ReadOptions::default()).expect("strict read");
     let r1 = read.document().get("r1").expect("r1");
@@ -330,12 +261,7 @@ fn a_file_with_an_undeveloped_strategy_is_refused_naming_it() {
             .any(|one| one.code == "AF-IMPORT-001" && one.element == "S2"),
         "{refused:?}"
     );
-    let all = decided(&[
-        ("C1", ImportDecision::Artifact),
-        ("Ch1", ImportDecision::Choice),
-        ("AC1", ImportDecision::AwayContext),
-    ]);
-    let found = refusals(core.import_gsn_metamodel(&all));
+    let found = refusals(core.import_gsn_metamodel());
     assert!(
         found.contains(&("AF-IMPORT-001".to_owned(), "S2".to_owned(), None)),
         "{found:?}"
@@ -345,10 +271,37 @@ fn a_file_with_an_undeveloped_strategy_is_refused_naming_it() {
 }
 
 #[test]
-fn a_supported_by_to_a_solution_is_refused() {
+fn a_supported_by_to_a_solution_is_asserted_evidence() {
+    // E3, as the editor writes a Solution under a Goal (decided by the
+    // maintainer on 13 December 2026).
     let core = opened("sacm/gsn-metamodel.xmi");
-    let found = refusals(core.import_gsn_metamodel(&decided(&[("C1", ImportDecision::Artifact)])));
-    assert_eq!(found, [("AF-IMPORT-005".to_owned(), "r4".to_owned(), None)]);
+    let xmi = written(core.import_gsn_metamodel());
+    let read =
+        sacm::xmi::read(xmi.as_bytes(), &sacm::xmi::ReadOptions::default()).expect("strict read");
+    let r4 = read.document().get("r4").expect("r4 keeps its id");
+    assert_eq!(r4.kind(), sacm::model::ElementKind::AssertedEvidence);
+    assert_eq!(
+        r4.sources()
+            .iter()
+            .map(|id| id.as_str())
+            .collect::<Vec<_>>(),
+        ["Sn1"]
+    );
+    assert_eq!(r4.target().map(|id| id.as_str()), Some("G3"));
+    assert_eq!(r4.name().and_then(|name| name.content()), Some("r4"));
+    let mut imported = reopened(&xmi);
+    assert_eq!(
+        imported.element("Sn1").expect("Sn1 drawn").kind,
+        NodeKind::Solution
+    );
+    assert_eq!(
+        imported.element("C1").expect("C1 drawn").kind,
+        NodeKind::Context
+    );
+    let WriteResult::Written { xmi: again, .. } = imported.write() else {
+        panic!("the imported case does not write");
+    };
+    assert_eq!(again, xmi);
 }
 
 #[test]
@@ -358,7 +311,7 @@ fn an_attribute_the_table_does_not_map_is_refused() {
         r#"xmi:id="A1" assertionDeclaration="asserted""#,
         r#"xmi:id="A1" assertionDeclaration="asserted" isPublic="true""#,
     ));
-    let found = refusals(core.import_gsn_metamodel(&decisions(ImportDecision::Artifact)));
+    let found = refusals(core.import_gsn_metamodel());
     assert_eq!(
         found,
         [(
@@ -374,7 +327,7 @@ fn an_attribute_the_table_does_not_map_is_refused() {
         r#"undeveloped="yes">
       <name content="G2"/>"#,
     ));
-    let found = refusals(core.import_gsn_metamodel(&decisions(ImportDecision::Artifact)));
+    let found = refusals(core.import_gsn_metamodel());
     assert_eq!(
         found,
         [(
@@ -391,7 +344,7 @@ fn content_of_a_context_the_import_does_not_carry_is_refused() {
         r#"<name content="C1"/>"#,
         r#"<name content="C1"/><note>Ask the brake supplier.</note>"#,
     ));
-    let found = refusals(core.import_gsn_metamodel(&decisions(ImportDecision::Artifact)));
+    let found = refusals(core.import_gsn_metamodel());
     assert_eq!(
         found,
         [(
@@ -403,42 +356,12 @@ fn content_of_a_context_the_import_does_not_carry_is_refused() {
 }
 
 #[test]
-fn each_element_with_no_sacm_class_must_be_decided() {
-    let core = opened("sacm/gsn-metamodel-import.xmi");
-    let found = refusals(core.import_gsn_metamodel(&decided(&[
-        ("C1", ImportDecision::Artifact),
-        // Not offered for a choice.
-        ("Ch1", ImportDecision::Claim),
-        ("AC1", ImportDecision::AwayContext),
-    ])));
-    assert_eq!(
-        found,
-        [
-            ("AF-IMPORT-004".to_owned(), "Ch1".to_owned(), None),
-            ("AF-IMPORT-004".to_owned(), "C2".to_owned(), None),
-        ]
-    );
-}
-
-#[test]
 fn an_away_context_that_cites_nothing_is_refused() {
     let core = opened_bytes(&variant(r#" isCitation="true" citedElement="C2""#, ""));
-    let found = refusals(core.import_gsn_metamodel(&decisions(ImportDecision::Artifact)));
+    let found = refusals(core.import_gsn_metamodel());
     assert_eq!(
         found,
-        [("AF-IMPORT-006".to_owned(), "AC1".to_owned(), None)]
-    );
-    // Nor one citing a Context made a Claim (MX7 cites an ArtifactReference).
-    let core = opened("sacm/gsn-metamodel-import.xmi");
-    let found = refusals(core.import_gsn_metamodel(&decided(&[
-        ("C1", ImportDecision::Artifact),
-        ("C2", ImportDecision::Claim),
-        ("Ch1", ImportDecision::Choice),
-        ("AC1", ImportDecision::AwayContext),
-    ])));
-    assert_eq!(
-        found,
-        [("AF-IMPORT-006".to_owned(), "AC1".to_owned(), None)]
+        [("AF-IMPORT-004".to_owned(), "AC1".to_owned(), None)]
     );
 }
 
@@ -456,10 +379,10 @@ fn what_the_case_would_draw_otherwise_is_refused() {
     </argumentElement>
     <argumentElement xsi:type="gsn_:SupportedBy" xmi:id="r1""#,
     ));
-    let found = refusals(core.import_gsn_metamodel(&decisions(ImportDecision::Artifact)));
+    let found = refusals(core.import_gsn_metamodel());
     assert_eq!(
         found,
-        [("AF-IMPORT-006".to_owned(), "AA1".to_owned(), None)]
+        [("AF-IMPORT-004".to_owned(), "AA1".to_owned(), None)]
     );
 }
 
@@ -473,11 +396,11 @@ fn a_strategy_w39_does_not_fold_is_refused() {
     </argumentElement>
     <argumentElement xsi:type="gsn_:InContextOf" xmi:id="r12""#,
     ));
-    let found = refusals(core.import_gsn_metamodel(&decisions(ImportDecision::Artifact)));
+    let found = refusals(core.import_gsn_metamodel());
     assert_eq!(found.len(), 1, "{found:?}");
     assert_eq!(
         (found[0].0.as_str(), found[0].1.as_str()),
-        ("AF-IMPORT-007", "S1")
+        ("AF-IMPORT-005", "S1")
     );
     assert!(
         found[0]
@@ -493,7 +416,7 @@ fn only_a_gsn_metamodel_file_is_imported() {
     assert_eq!(
         core.import_questions(),
         ImportQuestions::Refused {
-            code: "AF-IMPORT-009".to_owned()
+            code: "AF-IMPORT-007".to_owned()
         }
     );
     let opened = core.open(&testdata("sacm/sacm_example_core_argument.sacm.xmi"));
@@ -506,10 +429,10 @@ fn only_a_gsn_metamodel_file_is_imported() {
     ));
     assert!(matches!(
         core.import_questions(),
-        ImportQuestions::Refused { code } if code == "AF-IMPORT-009"
+        ImportQuestions::Refused { code } if code == "AF-IMPORT-007"
     ));
-    let found = refusals(core.import_gsn_metamodel(&[]));
-    assert_eq!(found, [("AF-IMPORT-009".to_owned(), String::new(), None)]);
+    let found = refusals(core.import_gsn_metamodel());
+    assert_eq!(found, [("AF-IMPORT-007".to_owned(), String::new(), None)]);
 }
 
 #[test]
@@ -519,7 +442,7 @@ fn a_ball_on_the_line_into_a_choice_is_the_choices() {
         r#"source="G4" target="Ch1">"#,
         r#"source="G4" target="Ch1" isMany="true">"#,
     ));
-    let xmi = written(core.import_gsn_metamodel(&decisions(ImportDecision::Artifact)));
+    let xmi = written(core.import_gsn_metamodel());
     let imported = reopened(&xmi);
     let ch1 = imported.element("Ch1").expect("Ch1 drawn");
     assert_eq!(ch1.kind, NodeKind::Choice);
@@ -538,7 +461,7 @@ fn a_context_with_no_id_is_refused() {
         r#"<argumentElement xsi:type="gsn_:Context"><name content="C9"/></argumentElement>
     <argumentElement xsi:type="gsn_:SupportedBy" xmi:id="r1""#,
     ));
-    let found = refusals(core.import_gsn_metamodel(&decisions(ImportDecision::Artifact)));
+    let found = refusals(core.import_gsn_metamodel());
     assert_eq!(
         found,
         [(
@@ -560,9 +483,9 @@ fn a_context_of_an_away_context_is_refused_as_not_carried() {
     </argumentElement>
     <argumentElement xsi:type="gsn_:SupportedBy" xmi:id="r1""#,
     ));
-    let found = refusals(core.import_gsn_metamodel(&decisions(ImportDecision::Artifact)));
+    let found = refusals(core.import_gsn_metamodel());
     assert_eq!(
         found,
-        [("AF-IMPORT-006".to_owned(), "r13".to_owned(), None)]
+        [("AF-IMPORT-004".to_owned(), "r13".to_owned(), None)]
     );
 }

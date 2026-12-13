@@ -194,36 +194,38 @@ fn swap_ends(document: &mut Document) -> Result<(), NotTurned> {
     Ok(())
 }
 
-/// AF-IMPORT-009: nothing to import: no file is open, or the one open is
+/// AF-IMPORT-007: nothing to import: no file is open, or the one open is
 /// no GSN Metamodel file (GF-2).
-pub const IMPORT_NOTHING: &str = "AF-IMPORT-009";
-/// AF-IMPORT-010: the imported case did not write, or did not read back
+pub const IMPORT_NOTHING: &str = "AF-IMPORT-007";
+/// AF-IMPORT-008: the imported case did not write, or did not read back
 /// strictly as the document made (GM5); `detail` is the save's code.
-pub const IMPORT_NOT_WRITTEN: &str = "AF-IMPORT-010";
+pub const IMPORT_NOT_WRITTEN: &str = "AF-IMPORT-008";
 
-/// What importing `document`, a GSN Metamodel file as read, asks (GF-2,
-/// GM5): what refuses it whatever is decided, and each Context, choice and
-/// away context, with its texts in `language` and what it may become.
+/// What importing `document`, a GSN Metamodel file as read, shows the user
+/// first (GF-2, GM5): what refuses it, and each choice and away context,
+/// with its texts in `language`, carried the one way each is (PT10, MX7).
+/// Contexts are each carried as W5 writes one, and not listed (decided by
+/// the maintainer on 13 December 2026).
 #[must_use]
 pub fn questions(document: &Document, language: &str) -> contract::ImportQuestions {
-    use af_gsn::metamodel::{Foreign, import::Decision};
-    let decide = af_gsn::metamodel::kept(document, language)
+    use af_gsn::metamodel::Foreign;
+    let listed = af_gsn::metamodel::kept(document, language)
         .into_iter()
-        .map(|kept| contract::ImportItem {
-            id: kept.id.to_owned(),
-            class: match kept.class {
-                Foreign::Context => contract::ImportClass::Context,
+        .filter_map(|kept| {
+            let class = match kept.class {
+                Foreign::Context => return None,
                 Foreign::Choice => contract::ImportClass::Choice,
                 Foreign::AwayContext => contract::ImportClass::AwayContext,
-            },
-            name: kept.name,
-            name_language: kept.name_language,
-            statement: kept.statement,
-            statement_language: kept.statement_language,
-            offered: Decision::offered(kept.class)
-                .iter()
-                .map(|decision| decision_out(*decision))
-                .collect(),
+            };
+            Some(contract::ImportItem {
+                id: kept.id.to_owned(),
+                class,
+                name: kept.name,
+                name_language: kept.name_language,
+                statement: kept.statement,
+                statement_language: kept.statement_language,
+                cites: kept.cites,
+            })
         })
         .collect();
     contract::ImportQuestions::Asked {
@@ -231,33 +233,16 @@ pub fn questions(document: &Document, language: &str) -> contract::ImportQuestio
             .into_iter()
             .map(refusal_out)
             .collect(),
-        decide,
+        listed,
     }
 }
 
-/// `document`, a GSN Metamodel file as read, imported as `decided` says
-/// (GF-2, GM5) and written as SACM 2.3 XMI by the strict save, read back
-/// strictly as the document made; `document` is not changed.
+/// `document`, a GSN Metamodel file as read, imported (GF-2, GM5) and
+/// written as SACM 2.3 XMI by the strict save, read back strictly as the
+/// document made; `document` is not changed.
 #[must_use]
-pub fn import(
-    document: &Document,
-    decided: &[contract::ImportDecided],
-    language: &str,
-) -> contract::ImportResult {
-    use af_gsn::metamodel::import::Decision;
-    let decisions = decided
-        .iter()
-        .map(|one| {
-            let decision = match one.decision {
-                contract::ImportDecision::Artifact => Decision::Artifact,
-                contract::ImportDecision::Claim => Decision::Claim,
-                contract::ImportDecision::Choice => Decision::Choice,
-                contract::ImportDecision::AwayContext => Decision::AwayContext,
-            };
-            (one.id.clone(), decision)
-        })
-        .collect();
-    let imported = match af_gsn::metamodel::import::import(document, &decisions, language) {
+pub fn import(document: &Document, language: &str) -> contract::ImportResult {
+    let imported = match af_gsn::metamodel::import::import(document, language) {
         Ok(imported) => imported,
         Err(refusals) => {
             return contract::ImportResult::Refused {
@@ -274,16 +259,6 @@ pub fn import(
                 detail: Some(code.to_owned()),
             }],
         },
-    }
-}
-
-fn decision_out(decision: af_gsn::metamodel::import::Decision) -> contract::ImportDecision {
-    use af_gsn::metamodel::import::Decision;
-    match decision {
-        Decision::Artifact => contract::ImportDecision::Artifact,
-        Decision::Claim => contract::ImportDecision::Claim,
-        Decision::Choice => contract::ImportDecision::Choice,
-        Decision::AwayContext => contract::ImportDecision::AwayContext,
     }
 }
 

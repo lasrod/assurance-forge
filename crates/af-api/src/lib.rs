@@ -4357,11 +4357,11 @@ impl Core {
         }
     }
 
-    /// What File ▸ Import GSN Metamodel File… asks of the file open
-    /// read-only (GSN Metamodel files plan, GF-2, GM5): what refuses it
-    /// whatever the user decides, and each Context, choice and away context
-    /// to decide, its texts in the interface language. Refused with
-    /// `AF-IMPORT-009` when no GSN Metamodel file is open.
+    /// What File ▸ Import GSN Metamodel File… shows of the file open
+    /// read-only first (GSN Metamodel files plan, GF-2, GM5): what refuses
+    /// it, and each choice and away context, carried one way each, its
+    /// texts in the interface language. Refused with `AF-IMPORT-007` when
+    /// no GSN Metamodel file is open.
     pub fn import_questions(&self) -> contract::ImportQuestions {
         match self.open.as_ref().filter(|open| open.read_only) {
             Some(open) => gsn_metamodel::questions(open.case().document(), &self.language),
@@ -4372,17 +4372,14 @@ impl Core {
     }
 
     /// The GSN Metamodel file open read-only imported into a SACM 2.3 case
-    /// as `decided` says (GF-2, GM5, GM6), as XMI that reads back strictly
-    /// as the case made, for the shell to write to a new file the user
-    /// names, never the file open, and then open. The file open, and what
-    /// it shows, are not changed; refused, nothing is made. Refused with
-    /// `AF-IMPORT-009` when no GSN Metamodel file is open.
-    pub fn import_gsn_metamodel(
-        &self,
-        decided: &[contract::ImportDecided],
-    ) -> contract::ImportResult {
+    /// (GF-2, GM5, GM6), as XMI that reads back strictly as the case made,
+    /// for the shell to write to a new file the user names, never the file
+    /// open, and then open. The file open, and what it shows, are not
+    /// changed; refused, nothing is made. Refused with `AF-IMPORT-007` when
+    /// no GSN Metamodel file is open.
+    pub fn import_gsn_metamodel(&self) -> contract::ImportResult {
         match self.open.as_ref().filter(|open| open.read_only) {
-            Some(open) => gsn_metamodel::import(open.case().document(), decided, &self.language),
+            Some(open) => gsn_metamodel::import(open.case().document(), &self.language),
             None => contract::ImportResult::Refused {
                 refusals: vec![contract::ImportRefusal {
                     code: gsn_metamodel::IMPORT_NOTHING.to_owned(),

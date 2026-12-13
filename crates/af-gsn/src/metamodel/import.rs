@@ -3,13 +3,11 @@
 //! ends turned round, made into one a strict write accepts, by SACM
 //! operations only, on a copy. The document read is never changed.
 //!
-//! - **What the user decides** (GM5): each Context, choice and away context,
-//!   which have no SACM 2.3 class, is listed ([`super::kept`]) with what it
-//!   may become ([`Decision::offered`]): a Context as the editor writes one
-//!   (W5, an `ArtifactReference`) or as a Claim (v2.2 §2.1: "context
-//!   elements may be either of type Axiomatic Claim or of type
-//!   ArtifactReference"), a choice as pattern plan PT10 (b), an away context
-//!   as MX7. Each keeps its `xmi:id`, its name and its descriptions, and
+//! - **The three classes with no SACM 2.3 class** (GM5, as the maintainer
+//!   decided on 13 December 2026): each Context as the editor writes one
+//!   (W5, an `ArtifactReference`), each choice as pattern plan PT10 (b),
+//!   each away context as MX7; the user is shown the choices and away
+//!   contexts ([`super::kept`]) and decides nothing. Each keeps its `xmi:id`, its name and its descriptions, and
 //!   each line in context of a Context or an away context, and the line
 //!   into a choice, its id and name. A choice's lines out become the one
 //!   inference into it, as W39 makes the lines below a Strategy the one
@@ -19,18 +17,17 @@
 //!   `needsSupport` and its tag (R29), `uninstantiated` as `isAbstract`,
 //!   `isPublic` as a citation in an interface (W67), a line's `isMany` or
 //!   `isOptional` as the multiplicity tag of the element at its lower end
-//!   (R18). An Assumption is declared `assumed`, a Justification
+//!   (R18). A `SupportedBy` whose premise is a Solution is an
+//!   `AssertedEvidence`, as the editor writes one (E3; decided 13 December
+//!   2026). An Assumption is declared `assumed`, a Justification
 //!   `axiomatic` (mapping table, "Pure-SACM export"), and each Strategy at
 //!   the ends of `SupportedBy` folded into the inference above it (W39; the
 //!   mapping record, "A Strategy at the ends of SupportedBy").
 //! - **What it refuses** ([`refusals`], then [`import`]): a Strategy marked
 //!   undeveloped, which SACM 2.3 cannot hold (gap row 15); any other GSN
 //!   attribute the attribute table does not map, and any other content a
-//!   read kept that the import does not carry; a `SupportedBy` whose premise
-//!   is a Solution, which the mapping record gives no carrier in an import
-//!   (a SupportedBy is an `AssertedInference`, and R11 draws an
-//!   `ArtifactReference` reached so neutral); an element of the three
-//!   classes not decided; a Strategy W39 does not fold; and anything the
+//!   read kept that the import does not carry; a Strategy W39 does not
+//!   fold; and anything the
 //!   imported case would draw otherwise than the file is drawn, which is
 //!   the check that nothing was lost (GM5: "read-back succeeding is not
 //!   taken as proof that nothing was lost"). Refused, no document is made.
@@ -39,7 +36,7 @@ use std::collections::{HashMap, HashSet};
 
 use sacm::edit::{
     self, CreateArgumentReasoning, CreateArtifactReference, CreateAssertedContext,
-    CreateAssertedInference, CreateClaim, CreateDescription, CreateTaggedValue,
+    CreateAssertedEvidence, CreateAssertedInference, CreateDescription, CreateTaggedValue,
     DiscardPreservedContent, Operation, ReferenceDeletePolicy, SetAssertionDeclaration, SetFlag,
     SetReferences,
 };
@@ -69,57 +66,19 @@ pub const ATTRIBUTE_NOT_MAPPED: &str = "AF-IMPORT-002";
 /// that SACM does not read, or a child of a Context, choice or away context
 /// other than its name and descriptions.
 pub const CONTENT_NOT_MAPPED: &str = "AF-IMPORT-003";
-/// AF-IMPORT-004: a Context, choice or away context has no decision, or one
-/// not offered for its class (GM5).
-pub const NOT_DECIDED: &str = "AF-IMPORT-004";
-/// AF-IMPORT-005: a `SupportedBy` whose premise is a Solution: the mapping
-/// record makes a `SupportedBy` an `AssertedInference`, which R11 draws
-/// neutral from an `ArtifactReference`, and records no other carrier for an
-/// import.
-pub const SOLUTION_SUPPORT: &str = "AF-IMPORT-005";
-/// AF-IMPORT-006: the element, or the line, cannot be carried as decided, or
+/// AF-IMPORT-004: the element, or the line, cannot be carried, or
 /// the imported case would draw it otherwise than the file: a line to a
 /// Context, choice or away context in a form its carrier does not take, an
 /// away context with nothing it can cite, or a kind, mark, text or line that
 /// would change.
-pub const NOT_CARRIED: &str = "AF-IMPORT-006";
-/// AF-IMPORT-007: a Strategy at the ends of `SupportedBy` that W39 does not
+pub const NOT_CARRIED: &str = "AF-IMPORT-004";
+/// AF-IMPORT-005: a Strategy at the ends of `SupportedBy` that W39 does not
 /// fold into the inference above it; `detail` is W39's code.
-pub const STRATEGY_NOT_FOLDED: &str = "AF-IMPORT-007";
-/// AF-IMPORT-008: libSACM refused an operation of the import; `detail` is
+pub const STRATEGY_NOT_FOLDED: &str = "AF-IMPORT-005";
+/// AF-IMPORT-006: libSACM refused an operation of the import; `detail` is
 /// its code. A fault in these rules, or a file libSACM reads but will not
 /// change so.
-pub const EDIT_REFUSED: &str = "AF-IMPORT-008";
-
-/// What a Context, a choice or an away context becomes (GM5).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum Decision {
-    /// A Context as the editor writes one (W5): an `ArtifactReference`, the
-    /// source of an `AssertedContext` to each node it is context of (R10).
-    Artifact,
-    /// A Context as a Claim: v2.2 §2.1's "Axiomatic Claim", declared
-    /// `axiomatic`, which R5 draws as a Justification.
-    Claim,
-    /// A choice as pattern plan PT10 (b): an `ArgumentReasoning` tagged
-    /// `assuranceForge.gsn.role` = `Choice`, the reasoning of the one
-    /// inference from its alternatives to the Goal above it (R37).
-    Choice,
-    /// An away context as MX7: an `ArtifactReference` with `isCitation`,
-    /// citing a Context written as W5 writes one in another module (R25).
-    AwayContext,
-}
-
-impl Decision {
-    /// What an element of `class` may become.
-    pub fn offered(class: Foreign) -> &'static [Decision] {
-        match class {
-            Foreign::Context => &[Decision::Artifact, Decision::Claim],
-            Foreign::Choice => &[Decision::Choice],
-            Foreign::AwayContext => &[Decision::AwayContext],
-        }
-    }
-}
+pub const EDIT_REFUSED: &str = "AF-IMPORT-006";
 
 /// One reason the file is not imported: a code, the element or line it is
 /// about, and, for some codes, what of it (an attribute, a child, a code).
@@ -261,26 +220,8 @@ pub fn refusals(document: &Document) -> Vec<Refused> {
                 _ => found.push(refused(CONTENT_NOT_MAPPED, id, None)),
             }
         }
-        if class == Some("SupportedBy") && solution_premise(document, element) {
-            found.push(refused(SOLUTION_SUPPORT, id, None));
-        }
     }
     found
-}
-
-/// Whether an element at the premise end of the `SupportedBy` `line` is a
-/// Solution or an away solution: an `ArtifactReference`.
-fn solution_premise(document: &Document, line: SacmElement<'_>) -> bool {
-    let premises = if in_gsn_direction(document, line) {
-        line.targets()
-    } else {
-        line.sources()
-    };
-    premises.iter().any(|id| {
-        document
-            .get(id.as_str())
-            .is_some_and(|premise| premise.kind() == SacmKind::ArtifactReference)
-    })
 }
 
 /// What a Context, choice or away context holds that the import does not
@@ -423,38 +364,21 @@ fn ball_of(element: SacmElement<'_>) -> Option<MultiplicityKind> {
     }
 }
 
-/// `document`, a GSN Metamodel file as read, made into a SACM 2.3 case by
-/// `decisions` (each Context, choice and away context by its `xmi:id`), as
+/// `document`, a GSN Metamodel file as read, made into a SACM 2.3 case, as
 /// the module says. `language` is the one the views compared are read in.
 ///
 /// # Errors
 ///
 /// Every reason the file is not imported, as [`Refused`]: what
-/// [`refusals`] finds, else each element not decided, else the first step
+/// [`refusals`] finds, else the first step
 /// that cannot be made, else every element or line the imported case
 /// would draw otherwise.
-pub fn import(
-    document: &Document,
-    decisions: &HashMap<String, Decision>,
-    language: &str,
-) -> Result<Document, Vec<Refused>> {
+pub fn import(document: &Document, language: &str) -> Result<Document, Vec<Refused>> {
     let found = refusals(document);
     if !found.is_empty() {
         return Err(found);
     }
     let captured = capture(document);
-    let undecided: Vec<Refused> = captured
-        .iter()
-        .filter(|kept| {
-            !decisions
-                .get(&kept.id)
-                .is_some_and(|decision| Decision::offered(kept.class).contains(decision))
-        })
-        .map(|kept| refused(NOT_DECIDED, &kept.id, None))
-        .collect();
-    if !undecided.is_empty() {
-        return Err(undecided);
-    }
     let kept_ids: HashSet<&str> = captured.iter().map(|kept| kept.id.as_str()).collect();
     let lines = lines_to(document, &kept_ids).map_err(|one| vec![one])?;
     // Nothing else may name them: a typed reference the discard would scrub.
@@ -478,6 +402,7 @@ pub fn import(
     let mut imported = document.clone();
     discard(&mut imported, &captured)?;
     declare(&mut imported, &marked)?;
+    evidence(document, &mut imported, &marked)?;
     for kept in captured
         .iter()
         .filter(|kept| kept.class != Foreign::AwayContext)
@@ -487,8 +412,7 @@ pub fn import(
                 .filter(|kept| kept.class == Foreign::AwayContext),
         )
     {
-        let decision = decisions[&kept.id];
-        carry(&mut imported, kept, decision, &lines, &captured, decisions)?;
+        carry(&mut imported, kept, &lines, &captured)?;
     }
     // The balls of the lines that stay, on the element at the lower end.
     for (id, class, _) in &marked {
@@ -563,7 +487,7 @@ pub fn import(
     let changed = compare(
         &view::view(document, language),
         &view::view(&imported, language),
-        decisions,
+        &captured,
         &abstract_choices,
     );
     if !changed.is_empty() {
@@ -777,6 +701,69 @@ fn declare(
     Ok(())
 }
 
+/// Each `SupportedBy` whose premise is a Solution, an `ArtifactReference`,
+/// made the `AssertedEvidence` the editor writes for one (E3; decided by the
+/// maintainer on 13 December 2026): kept as the `AssertedInference` it is
+/// declared, R11 would draw the Solution neutral. The same id, name and
+/// ends; refused when it holds anything else, or its premises are not all
+/// such, as GSN never mixes them in one line.
+fn evidence(
+    document: &Document,
+    imported: &mut Document,
+    marked: &[(ElementId, String, super::Attributes)],
+) -> Result<(), Vec<Refused>> {
+    for (id, class, _) in marked {
+        if class != "SupportedBy" {
+            continue;
+        }
+        let Some(line) = document.get(id.as_str()) else {
+            continue;
+        };
+        if in_gsn_direction(document, line) {
+            continue;
+        }
+        let artifact = |premise: &ElementId| {
+            document
+                .get(premise.as_str())
+                .is_some_and(|premise| premise.kind() == SacmKind::ArtifactReference)
+        };
+        let sources = line.sources();
+        if !sources.iter().any(artifact) {
+            continue;
+        }
+        let not_carried = || vec![refused(NOT_CARRIED, id.as_str(), None)];
+        let plain = sources.iter().all(artifact)
+            && line.children().next().is_none()
+            && line
+                .assertion_declaration()
+                .is_none_or(|declaration| declaration == AssertionDeclaration::Asserted)
+            && line.reasoning().is_none()
+            && !line.is_counter()
+            && !line.is_abstract()
+            && !line.is_citation()
+            && line.hrefs(ReferenceEnd::Source).is_empty()
+            && line.hrefs(ReferenceEnd::Target).is_empty();
+        let (true, Some(target), Some(holder)) =
+            (plain, line.target(), commands::argument_package(line))
+        else {
+            return Err(not_carried());
+        };
+        apply(imported, id.as_str(), edit::DeleteElement::new(id.clone()))?;
+        apply(
+            imported,
+            id.as_str(),
+            CreateAssertedEvidence::new(
+                holder,
+                line.name().cloned().unwrap_or_default(),
+                sources.iter().cloned(),
+                target.clone(),
+            )
+            .with_id(id.clone()),
+        )?;
+    }
+    Ok(())
+}
+
 /// The multiplicity tag of `ball` on `lower` (R18), as W55 writes it.
 fn ball_on(
     document: &mut Document,
@@ -818,10 +805,8 @@ fn goal(document: &Document, id: &str) -> bool {
 fn carry(
     document: &mut Document,
     kept: &Captured,
-    decision: Decision,
     lines: &[Line],
     captured: &[Captured],
-    decisions: &HashMap<String, Decision>,
 ) -> Result<(), Vec<Refused>> {
     let id = kept.id.as_str();
     let not_carried = || vec![refused(NOT_CARRIED, id, None)];
@@ -833,19 +818,18 @@ fn carry(
         .iter()
         .filter(|line| line.conclusions.iter().any(|conclusion| conclusion == id))
         .collect();
-    match decision {
-        Decision::Artifact | Decision::Claim | Decision::AwayContext => {
+    match kept.class {
+        Foreign::Context | Foreign::AwayContext => {
             // Context of each node an InContextOf runs from, and nothing else.
             if !out.is_empty() || into.iter().any(|line| line.support) {
                 return Err(not_carried());
             }
-            if decision == Decision::AwayContext {
+            if kept.class == Foreign::AwayContext {
                 let cites = kept.citation
                     && kept.cited.as_deref().is_some_and(|cited| {
                         captured.iter().any(|other| {
                             other.id == cited
                                 && other.class == Foreign::Context
-                                && decisions.get(cited) == Some(&Decision::Artifact)
                                 && other.holder != kept.holder
                         })
                     });
@@ -853,24 +837,12 @@ fn carry(
                     return Err(not_carried());
                 }
             }
-            let create: Operation = if decision == Decision::Claim {
-                CreateClaim::new(kept.holder.clone(), kept.name.clone())
-                    .with_id(id)
-                    .into()
-            } else {
-                CreateArtifactReference::new(kept.holder.clone(), kept.name.clone())
-                    .with_id(id)
-                    .into()
-            };
-            apply(document, id, create)?;
-            if decision == Decision::Claim {
-                apply(
-                    document,
-                    id,
-                    SetAssertionDeclaration::new(id, AssertionDeclaration::Axiomatic),
-                )?;
-            }
-            if decision == Decision::AwayContext {
+            apply(
+                document,
+                id,
+                CreateArtifactReference::new(kept.holder.clone(), kept.name.clone()).with_id(id),
+            )?;
+            if kept.class == Foreign::AwayContext {
                 apply(document, id, SetFlag::new(id, Flag::IsCitation, true))?;
                 let cited = kept.cited.clone().unwrap_or_default();
                 apply(
@@ -906,7 +878,7 @@ fn carry(
                 }
             }
         }
-        Decision::Choice => {
+        Foreign::Choice => {
             // One line in from a Goal, lines out to Goals only (PT10; a
             // Strategy above or below a choice is refused, AF-EDIT-112).
             let [line_in] = into.as_slice() else {
@@ -1050,9 +1022,13 @@ fn drawn(node: &view::Node, kind: Option<NodeKind>) -> Drawn<'_> {
 fn compare(
     before: &View,
     after: &View,
-    decisions: &HashMap<String, Decision>,
+    captured: &[Captured],
     abstract_choices: &HashSet<&str>,
 ) -> Vec<String> {
+    let classes: HashMap<&str, Foreign> = captured
+        .iter()
+        .map(|kept| (kept.id.as_str(), kept.class))
+        .collect();
     let mut changed: Vec<String> = Vec::new();
     let mut noted: HashSet<String> = HashSet::new();
     let mut note = |id: &str| {
@@ -1060,10 +1036,9 @@ fn compare(
             changed.push(id.to_owned());
         }
     };
-    let expected = |node: &view::Node| match decisions.get(&node.id) {
-        Some(Decision::Artifact | Decision::AwayContext) => Some(NodeKind::Context),
-        Some(Decision::Claim) => Some(NodeKind::Justification),
-        Some(Decision::Choice) => Some(NodeKind::Choice),
+    let expected = |node: &view::Node| match classes.get(node.id.as_str()) {
+        Some(Foreign::Context | Foreign::AwayContext) => Some(NodeKind::Context),
+        Some(Foreign::Choice) => Some(NodeKind::Choice),
         None => Some(node.kind),
     };
     let made_by_id: HashMap<&str, &view::Node> = after
@@ -1084,7 +1059,7 @@ fn compare(
             if abstract_choices.contains(node.id.as_str()) {
                 was.uninstantiated = true;
             }
-            if decisions.get(&node.id) == Some(&Decision::AwayContext) {
+            if classes.get(node.id.as_str()) == Some(&Foreign::AwayContext) {
                 was.away = now.away;
                 was.identifier = now.identifier;
                 was.name = now.name;

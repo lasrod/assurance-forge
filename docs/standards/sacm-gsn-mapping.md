@@ -486,10 +486,15 @@ back as a GSN Metamodel file. **Decided by the user on 5 December 2026**
   A Strategy's `undeveloped` is drawn from the attribute held with it. Context,
   Choice and AwayContext are drawn neutral with a code. Built with GF-1
   (below).
-- **Importing** (GM5) asks the user to decide each Context (as W5 writes one,
-  or as a Claim), each choice (as pattern plan PT10) and each away context (as
-  MX7). It refuses a file with any GSN attribute the attribute table does not
-  map, a Strategy's `undeveloped` among them.
+- **Importing** (GM5) asked the user to decide each Context (as W5 writes
+  one, or as a Claim), each choice (as pattern plan PT10) and each away
+  context (as MX7). It refuses a file with any GSN attribute the attribute
+  table does not map, a Strategy's `undeveloped` among them. **Replaced by
+  the maintainer on 13 December 2026** (#1176): every Context is imported as
+  W5 writes one, drawn as a Context, and no Context is asked about. A Claim
+  cannot be drawn as a Context in SACM 2.3: R5 draws an axiomatic Claim as
+  a Justification and R6 an asserted one as a Goal, so the Claim would
+  change the argument drawn.
 
 **Built 9 and 10 December 2026 (GF-1).** `af_api::gsn_metamodel` reads a
 file that names a GSN namespace tolerantly, every class of the mapping table
@@ -558,9 +563,10 @@ which reads preserved content by value
 `ui/e2e/gsn-metamodel.spec.ts`, on `testdata/sacm/gsn-metamodel.xmi` and
 `testdata/sacm/gsn-metamodel-attributes.xmi`.
 
-**The import's core built 13 December 2026 (GF-2, #1176).**
+**The import built 13 December 2026 (GF-2, #1176).**
 `af_gsn::metamodel::import` makes the document read into a SACM 2.3 case on
-a copy, by SACM operations, using only what this record says:
+a copy, by SACM operations, using only what this record says, with the
+maintainer's decisions of 13 December 2026 on #1176:
 
 - **Each class with a SACM class** loses its subclass and the attributes
   held with it (`DiscardPreservedContent`, LIB-EDIT-016), each attribute
@@ -568,13 +574,19 @@ a copy, by SACM operations, using only what this record says:
   `needsSupport`, `toBeSupportedByContract` as `needsSupport` and R29's tag
   (both set, R29's alone, as GF-1 reads them), `uninstantiated` as
   `isAbstract`, `isPublic` by W67, a line's `isMany` or `isOptional` as R18's
-  tag on the element at its lower end. An Assumption is declared `assumed`
+  tag on the element at its lower end. **A SupportedBy whose premise is a
+  Solution** (an `ArtifactReference`) is made an `AssertedEvidence` with
+  the line's id, name and ends, as the editor writes a Solution under a Goal
+  (E3), so that the imported case draws and is edited as one made here:
+  kept as the `AssertedInference` the mapping table gives a SupportedBy,
+  R11 would draw the Solution neutral (**decided by the maintainer on 13
+  December 2026**). A line with a Solution and another premise, or holding
+  more than its name, is refused. An Assumption is declared `assumed`
   and a Justification `axiomatic` (mapping table, "Pure-SACM export"), and
   each Strategy is folded into the inference above it by W39.
-- **A Context** is made as decided, with its `xmi:id`, name, descriptions,
-  `isPublic` and `uninstantiated`: an `ArtifactReference` (W5), or a `Claim`
-  declared `axiomatic`, v2.2 §2.1's "Axiomatic Claim" ("Context —
-  undecidable by design" above), which R5 draws as a Justification. Each
+- **A Context** is made as W5 writes one, an `ArtifactReference` drawn as a
+  Context (R10), with its `xmi:id`, name, descriptions, `isPublic` and
+  `uninstantiated` (GM5 as replaced, above). Each
   InContextOf to it becomes an `AssertedContext` from it to its node, with
   the line's id and name.
 - **A choice** is PT10 (b): an `ArgumentReasoning` with its id, name and
@@ -588,23 +600,25 @@ a copy, by SACM operations, using only what this record says:
   GSN does not draw, are not kept.
 - **An away context** is MX7: an `ArtifactReference` with `isCitation`,
   citing the Context its `citedElement` names, which must be one of the
-  file's decided as W5 writes one, in another module; else refused. It then
-  shows the cited Context's identifier and text (R25), its own kept.
-- **Refused** (AF-IMPORT-001 to 008, [the plan's table](../roadmap/gsn-metamodel-files.md#the-imports-codes-gf-2)):
+  file's, in another module; else refused. It then shows the cited
+  Context's identifier and text (R25), its own kept and not drawn
+  (accepted by the maintainer on 13 December 2026).
+- **Refused** (AF-IMPORT-001 to 006, [the plan's table](../roadmap/gsn-metamodel-files.md#the-imports-codes-gf-2)):
   an undeveloped Strategy; any other attribute the table does not map, or
-  that is no boolean; content kept that the import does not carry; an
-  element not decided; a Strategy W39 does not fold; and a **SupportedBy
-  whose premise is a Solution**: the mapping table makes a SupportedBy an
-  `AssertedInference`, whose `ArtifactReference` source R11 draws neutral,
-  and this record names no other carrier for the import (the editor writes
-  a Solution's support as an `AssertedEvidence`, E3; whether the import may
-  too is a question for the user, #1176).
+  that is no boolean, or a line both many and optional; content kept that
+  the import does not carry; a choice that is not one Goal above and Goals
+  below; an away context citing nothing it can carry; an away element that
+  is no citation (by the check below); and a Strategy W39 does not fold.
+  The four refusals beyond GM5's list were accepted by the maintainer on 13
+  December 2026. A file with pattern notation (an uninstantiated element, a
+  ball, a choice) is imported as a case, the notation as the attribute
+  table carries it (accepted the same day).
 - **The check that nothing was lost** (GM5): the imported case is drawn
   and compared with the file as drawn, node by node (kind, the decided one
   for a Context, choice or away context; each mark; identifier, name,
   statement and their languages; what an away element cites; module) and
   line by line (ends, kind, ball, whatever relationship draws it); anything
-  drawn otherwise refuses the import, AF-IMPORT-006 naming it. An away
+  drawn otherwise refuses the import, AF-IMPORT-004 naming it. An away
   assumption that is no citation, drawn neutral (GF-1), is so refused.
 
 ## Attribute mappings for pure-SACM export
@@ -1585,7 +1599,7 @@ C++ application's rule (`CanAddChildElement`) and its conformance record
 | W2 | Strategy under a Goal | `CreateArgumentReasoning`; `CreateClaim` (asserted, no identifier) with `CreateTaggedValue` `assuranceForge.gsn.placeholder` = `subGoal`, the place of its first Goal, which R16 does not draw; `CreateAssertedInference` from that Claim to the goal, with the Strategy as `reasoning` | Decided on 25 November 2026 (it was: the Strategy with its first sub-goal) | R8, R16, E1; [W2](#w2-a-strategy-is-added-alone) below |
 | W3 | Goal under a Strategy | `CreateClaim` (asserted); `AddReference` of it to the `source` of the one inference whose `reasoning` is the Strategy and that E1 draws. With no such inference, or several, it is not offered (AF-EDIT-004). When that inference's one source is the place R16 does not draw, that Claim becomes the Goal: `DeleteElement` of its placeholder tag, and `CreateTaggedValue` of its identifier (W10). Otherwise the Goal is a premise added to the inference, refused as W25 refuses one (#937): when it is defeated (AF-EDIT-116), when anything refers to it or it has a `metaClaim` (AF-EDIT-015), and when it is declared other than `asserted`, abstract or cited (AF-EDIT-015). A Goal added under a choice (W83) and an away goal under a Strategy (W60) are refused so too. An inference that takes the Goal keeps its description, written for the premises it had, as W25 keeps one; the add menu lists it (`Choice::described`, `AwayChoice::described`) and the status line names the node it supports, as a move says it (#944) | Decided; the refusal of a declared, abstract or cited inference is **proposed** (#937, 9 December 2026), as W18's is | E1: one Strategy's premises are one inference's sources; W2. #937: "A and B support C", declared `assumed`, is not "A, B and D support C" |
 | W4 | Solution under a Goal | `CreateArtifactReference`; `CreateAssertedEvidence` from it to the goal | Decided | R9 |
-| W5 | Context under a Goal or a Strategy | `CreateArtifactReference`; `CreateAssertedContext` from it to the node | Decided | R10, E4. A Context could also be a Claim ("Context — undecidable by design" above); the editor writes the form R10 reads, an `ArtifactReference` |
+| W5 | Context under a Goal or a Strategy | `CreateArtifactReference`; `CreateAssertedContext` from it to the node | Decided | R10, E4. A Context could also be a Claim ("Context — undecidable by design" above); the editor writes the form R10 reads, an `ArtifactReference`, and a GSN Metamodel file's Context is imported so (GF-2; decided by the maintainer on 13 December 2026) |
 | W6 | Assumption under a Goal or a Strategy | `CreateClaim`, then `SetAssertionDeclaration` `assumed`; `CreateAssertedContext` from it to the node | Decided | R4, E4 |
 | W7 | Justification under a Goal or a Strategy | `CreateClaim`, then `SetAssertionDeclaration` `axiomatic`; `CreateAssertedContext` from it to the node | Decided | R5, E4. No `assuranceForge.gsn.role` tag: R5 reads the declaration alone |
 | W8 | A top-level Goal (from the empty canvas) | `CreateClaim` (asserted), reached by nothing | Decided | R2 |

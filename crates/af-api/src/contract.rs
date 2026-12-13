@@ -2428,29 +2428,30 @@ pub enum WriteResult {
     Refused { code: String },
 }
 
-/// What importing the GSN Metamodel file open read-only asks of the user
-/// (GSN Metamodel files plan, GF-2, GM5): what refuses it whatever is
-/// decided, and each Context, choice and away context to decide.
+/// What importing the GSN Metamodel file open read-only shows first (GSN
+/// Metamodel files plan, GF-2, GM5): what refuses it, and each choice and
+/// away context, listed as confirmation of how each is carried. The user
+/// decides nothing: each Context is carried as the editor writes one (W5),
+/// as the maintainer decided on 13 December 2026.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "typescript", derive(TS))]
 #[serde(tag = "result", rename_all = "camelCase")]
 pub enum ImportQuestions {
-    /// `refused`: what refuses the file whatever is decided; not empty, it
-    /// is not imported. Empty, the import may still refuse once each of
-    /// `decide` is decided, for what depends on the decisions or is found
+    /// `refused`: what refuses the file before it is made; not empty, it is
+    /// not imported. Empty, the import may still refuse for what is found
     /// making the case (`ImportResult::Refused`).
     #[serde(rename_all = "camelCase")]
     Asked {
         refused: Vec<ImportRefusal>,
-        decide: Vec<ImportItem>,
+        listed: Vec<ImportItem>,
     },
     /// Nothing to import: no file is open, or the one open is no GSN
-    /// Metamodel file (`AF-IMPORT-009`).
+    /// Metamodel file (`AF-IMPORT-007`).
     Refused { code: String },
 }
 
-/// A Context, a choice or an away context of a GSN Metamodel file, which
-/// have no SACM 2.3 class (GM5).
+/// A choice or an away context of a GSN Metamodel file, which have no SACM
+/// 2.3 class, carried as PT10 and MX7 say (GM5).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "typescript", derive(TS))]
 #[serde(rename_all = "camelCase")]
@@ -2464,9 +2465,10 @@ pub struct ImportItem {
     pub name_language: Option<String>,
     pub statement: Option<String>,
     pub statement_language: Option<String>,
-    /// What it may become, in the order offered: the first is the editor's
-    /// own form.
-    pub offered: Vec<ImportDecision>,
+    /// What an away context cites, its `citedElement`: after the import it
+    /// is drawn with that Context's identifier and text (R25). Null for a
+    /// choice, or one that cites nothing (which refuses the import).
+    pub cites: Option<String>,
 }
 
 /// The GSN class of an [`ImportItem`].
@@ -2474,32 +2476,8 @@ pub struct ImportItem {
 #[cfg_attr(feature = "typescript", derive(TS))]
 #[serde(rename_all = "camelCase")]
 pub enum ImportClass {
-    Context,
     Choice,
     AwayContext,
-}
-
-/// What a Context, choice or away context becomes (GM5): `artifact`, a
-/// Context as the editor writes one (W5); `claim`, a Context as an
-/// axiomatic Claim (v2.2 §2.1), drawn as a Justification; `choice`, a
-/// choice as pattern plan PT10; `awayContext`, an away context as MX7.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "typescript", derive(TS))]
-#[serde(rename_all = "camelCase")]
-pub enum ImportDecision {
-    Artifact,
-    Claim,
-    Choice,
-    AwayContext,
-}
-
-/// The user's decision for one [`ImportItem`], by its id.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "typescript", derive(TS))]
-#[serde(rename_all = "camelCase")]
-pub struct ImportDecided {
-    pub id: String,
-    pub decision: ImportDecision,
 }
 
 /// One reason a GSN Metamodel file is not imported: an `AF-IMPORT-*` code,
@@ -4905,8 +4883,6 @@ pub fn typescript() -> String {
         ImportQuestions::decl(&cfg),
         ImportItem::decl(&cfg),
         ImportClass::decl(&cfg),
-        ImportDecision::decl(&cfg),
-        ImportDecided::decl(&cfg),
         ImportRefusal::decl(&cfg),
         ImportResult::decl(&cfg),
         SaveResult::decl(&cfg),

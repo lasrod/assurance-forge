@@ -2,8 +2,8 @@
 <!--
   A GSN model as the GSN Metamodel Specification v2.2 (SCSC ACWG, July 2021,
   CC-BY-4.0) defines one, written by hand from it for the GSN Metamodel
-  files plan's GF-2 (GM5): a file the import carries whole once each
-  Context, choice and away context is decided, in the current namespace
+  files plan's GF-2 (GM5): a file the import carries whole, its Contexts,
+  choice and away context each the one way the import carries it, in the current namespace
   (`http://scsc.acwg.gsn/2.0`), in EMF's XMI dialect. Not copied from any
   tool's output.
 
@@ -15,8 +15,8 @@
   - C1 is a Context of G1, C2 a Context of G7 in the module m2, and AC1 an
     AwayContext of G4 citing C2 (`isCitation`, `citedElement`): with Ch1,
     the three classes with no SACM class (v2.2 2.1, Figure 2).
-  - A1 is an Assumption of G1. No Solution: a SupportedBy to one has no
-    carrier in an import yet (AF-IMPORT-005).
+  - A1 is an Assumption of G1. A Solution's support is imported from
+    `gsn-metamodel.xmi`.
   - SupportedBy and InContextOf run from the conclusion to the premise, and
     every Assertion is `asserted` (v2.2 2.1.1).
 -->
