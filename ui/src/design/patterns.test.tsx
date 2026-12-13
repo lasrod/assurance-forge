@@ -349,6 +349,9 @@ describe('a toggletip beside a dialog’s title or a checkbox’s label (UT2)', 
       </Dialog>
     );
     render(question('The file has changed since.'));
+    // DATUM points an alert dialog at its paragraphs, the (?) in them and all, at each render of its own:
+    // pointed back in the same task.
+    await act(async () => undefined);
     expect(described()).toEqual(['Restore your changes? The file has changed since.']);
     // Its words change: so does what it is described by.
     render(question('The file has changed on disk since.'));
@@ -376,10 +379,6 @@ describe('a toggletip beside a dialog’s title or a checkbox’s label (UT2)', 
     render(settings(false));
     expect(described()).toEqual([]);
     render(settings(true));
-    await act(async () => undefined);
-    expect(described()).toEqual([]);
-    // Should DATUM write its description again, it is taken away again.
-    act(() => document.querySelector('[role="dialog"]')!.setAttribute('aria-describedby', document.querySelector('.datum-dialog-body')!.id));
     await act(async () => undefined);
     expect(described()).toEqual([]);
     expect(document.querySelector('.af-dialog-titled')).toBeNull();

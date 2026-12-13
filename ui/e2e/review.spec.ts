@@ -79,7 +79,8 @@ test('the tab lists the findings by node, under the reviewer’s name, and choos
   // The id is heard, not shown: drawn in no room, and within its row, so that it scrolls with it, never past the list (#1104).
   const heard = rows(page).first().getByText('F2:', { exact: true });
   expect((await heard.boundingBox())?.width ?? 0).toBeLessThanOrEqual(1);
-  expect(await heard.evaluate((span) => (span as HTMLElement).offsetParent?.hasAttribute('data-row-key') ?? false)).toBe(true);
+  // Placed within the row itself, DATUM's list item, its positioned box (lasrod/datum-ui#151).
+  expect(await heard.evaluate((span) => (span as HTMLElement).offsetParent?.getAttribute('role') ?? null)).toBe('option');
   // Found by its id, as speech input says it.
   await expect(panel(page).getByRole('option', { name: /^F2\b/ })).toHaveCount(1);
   // Said once: its marks, its description, start after it, while they show it (#1117).
