@@ -7,7 +7,10 @@
 // describes it by the body's paragraphs' sentences, without any control in
 // them, such as a (?) after a sentence (#1113). An alert dialog is described
 // so too, with a tip or without: its message is its sentences, not a
-// checkbox under them (the APG's alertdialog pattern). Otherwise it is
+// checkbox under them (the APG's alertdialog pattern). A dialog of controls
+// and lists whose paragraphs are no sentences about it, such as Agents (MCP)
+// with its pairing code and status lines, says so with `undescribed`, and is
+// described by nothing (#1139; lasrod/datum-ui#159). Otherwise it is
 // DATUM's Dialog as it is.
 
 import { Dialog as DatumDialog } from '@assurance-forge/datum-react';
@@ -16,6 +19,12 @@ import { useId, type ComponentProps, type ReactNode } from 'react';
 export type DialogProps = ComponentProps<typeof DatumDialog> & {
   /** A `HelpTip` about what the dialog is, shown after its title's last word. */
   titleTip?: ReactNode;
+  /**
+   * Described by nothing, as the APG's dialog pattern has a dialog of controls and lists: its title says what
+   * it is, and its paragraphs, such as a status line, are no sentences about it (#1139). Not an alert
+   * dialog, which is described all the same.
+   */
+  undescribed?: boolean;
 };
 
 /** What a paragraph holds that is no sentence of it: a control, a toggletip and its text, what is hidden. */
@@ -65,10 +74,38 @@ function describedBySentences(said: HTMLElement | null) {
   };
 }
 
-export function Dialog({ titleTip, className, children, ...props }: DialogProps) {
+/**
+ * From a hidden element in the body: the dialog described by nothing, kept so should DATUM write its
+ * description again (a re-render with another value), and DATUM's again without the stand-in.
+ */
+function describedByNothing(said: HTMLElement | null) {
+  const dialog = said?.parentElement?.closest('[role="dialog"], [role="alertdialog"]');
+  if (!dialog) return undefined;
+  // DATUM's latest value, given back without the stand-in.
+  let datums = dialog.getAttribute('aria-describedby');
+  dialog.removeAttribute('aria-describedby');
+  const watch = new MutationObserver(() => {
+    const written = dialog.getAttribute('aria-describedby');
+    if (written === null) return;
+    datums = written;
+    dialog.removeAttribute('aria-describedby');
+  });
+  watch.observe(dialog, { attributes: true, attributeFilter: ['aria-describedby'] });
+  return () => {
+    watch.disconnect();
+    if (dialog.isConnected && datums) dialog.setAttribute('aria-describedby', datums);
+  };
+}
+
+export function Dialog({ titleTip, undescribed = false, className, children, ...props }: DialogProps) {
   const saidId = useId();
   // Last in the body and drawn nowhere, so it moves nothing; never given children, so its text is the stand-in's.
-  const said = (titleTip || props.role === 'alertdialog') && <span hidden id={saidId} ref={describedBySentences} />;
+  // An alert dialog is always described: its message is what it asks.
+  const said = undescribed && props.role !== 'alertdialog' ? (
+    <span hidden ref={describedByNothing} />
+  ) : (
+    (titleTip || props.role === 'alertdialog') && <span hidden id={saidId} ref={describedBySentences} />
+  );
   if (!titleTip) {
     return (
       <DatumDialog {...props} className={className}>

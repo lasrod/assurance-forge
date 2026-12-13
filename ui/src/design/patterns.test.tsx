@@ -365,6 +365,59 @@ describe('a toggletip beside a dialog’s title or a checkbox’s label (UT2)', 
     expect(described()).toEqual([]);
   });
 
+  it('describes an undescribed dialog by nothing, its paragraphs and controls alike, as they come and go (#1139)', async () => {
+    const settings = (pairing: boolean) => (
+      <Dialog title={TITLE} undescribed open onOpenChange={() => undefined} actions={() => null}>
+        <Checkbox label="Let my agents reach this case" toggletip={<HelpTip label="About agents" text="They read the case." />} />
+        {pairing && <p>Pairing code K7QM-4TXD</p>}
+        <p role="status">Connected.</p>
+      </Dialog>
+    );
+    render(settings(false));
+    expect(described()).toEqual([]);
+    render(settings(true));
+    await act(async () => undefined);
+    expect(described()).toEqual([]);
+    // With a tip by its title too.
+    act(() => root.unmount());
+    root = createRoot(host);
+    render(
+      <Dialog title={TITLE} titleTip={<HelpTip label="About agents" text="They read the case." />} undescribed open onOpenChange={() => undefined} actions={() => null}>
+        <p>Pairing code K7QM-4TXD</p>
+      </Dialog>,
+    );
+    expect(described()).toEqual([]);
+    // Should DATUM write its description again, it is taken away again.
+    act(() => document.querySelector('[role="dialog"]')!.setAttribute('aria-describedby', document.querySelector('.datum-dialog-body')!.id));
+    await act(async () => undefined);
+    expect(described()).toEqual([]);
+  });
+
+  it('gives DATUM back the description it last wrote once the dialog is no longer undescribed', async () => {
+    const settings = (undescribed: boolean) => (
+      <Dialog title={TITLE} undescribed={undescribed} open onOpenChange={() => undefined} actions={() => null}>
+        <Checkbox label="Public" />
+      </Dialog>
+    );
+    render(settings(true));
+    const shown = document.querySelector('[role="dialog"]')!;
+    act(() => shown.setAttribute('aria-describedby', 'later'));
+    await act(async () => undefined);
+    expect(shown.hasAttribute('aria-describedby')).toBe(false);
+    render(settings(false));
+    expect(shown.getAttribute('aria-describedby')).toBe('later');
+  });
+
+  it('describes an alert dialog by its sentences even when it says undescribed: its message is what it asks', () => {
+    render(
+      <Dialog title={TITLE} role="alertdialog" undescribed open onOpenChange={() => undefined} actions={() => null}>
+        <p>Restore your changes?</p>
+        <Checkbox label="Keep a copy" />
+      </Dialog>,
+    );
+    expect(described()).toEqual(['Restore your changes?']);
+  });
+
   it('leaves DATUM’s dialog as it is without one', () => {
     render(dialog());
     expect(named().textContent).toBe(TITLE);
