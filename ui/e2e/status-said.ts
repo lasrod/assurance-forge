@@ -29,7 +29,7 @@ function listen() {
         );
       // What of a node is said: its text without what it holds hidden, as the status line's message
       // hidden while a popup or a dialog says it (#990, #1133) inside the region that stays exposed.
-      const said = (node: Node) => {
+      const audible = (node: Node) => {
         if (!(node instanceof Element)) return true;
         const copy = node.cloneNode(true) as Element;
         copy.querySelectorAll('[aria-hidden="true"], [inert]').forEach((each) => each.remove());
@@ -39,7 +39,7 @@ function listen() {
         const element = node instanceof Element ? node : node.parentElement;
         const region = element?.closest('[role="status"], [aria-live="polite"], [aria-live="assertive"]');
         if (!element || !region || !node.textContent) return;
-        const hidden = () => element.closest('[aria-hidden="true"], [inert]') !== null || !said(node);
+        const hidden = () => element.closest('[aria-hidden="true"], [inert]') !== null || !audible(node);
         const entry = { text: node.textContent, heard: !hidden() && !shownAgain(node) };
         said.push(entry);
         // Hidden by the next frame, before the accessibility tree is updated: not heard either.
