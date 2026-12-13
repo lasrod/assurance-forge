@@ -748,6 +748,7 @@ export function ElementCandidate({
 }) {
   const words = wordCandidate(candidate, language);
   const summary = useId();
+  const marks = useId();
   const guideline = candidate.requirement;
   return (
     <li className="af-element-finding">
@@ -757,7 +758,7 @@ export function ElementCandidate({
       {(guideline || onFile) && (
         <span className="af-element-candidate-line">
           {guideline && (
-            <span className="af-element-finding-marks datum-meta" data-testid="element-candidate-marks">
+            <span className="af-element-finding-marks datum-meta" id={marks} data-testid="element-candidate-marks">
               <span className="af-element-finding-mark">
                 <ReferenceLink mono onClick={() => onOpen(guideline)}>
                   {guideline}
@@ -765,11 +766,11 @@ export function ElementCandidate({
               </span>
             </span>
           )}
-          {/* Described by its candidate: each says the same words. */}
+          {/* Described by its candidate, and by its guideline, which its words no longer say (#1119). */}
           {onFile && (
             <Button
               data-testid="element-candidate-file"
-              aria-describedby={summary}
+              aria-describedby={guideline ? `${summary} ${marks}` : summary}
               unavailable={unavailable !== undefined}
               reason={unavailable}
               onClick={() => {

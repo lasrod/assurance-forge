@@ -86,6 +86,8 @@ describe('a pre-check candidate in Element Properties (#1103)', () => {
     expect(file.className).not.toContain('ghost');
     const described = (file.getAttribute('aria-describedby') ?? '').split(' ').map((id) => document.getElementById(id)?.textContent);
     expect(described).toContain(host.querySelector('[data-testid="element-candidate-summary"]')?.textContent);
+    // And by its guideline, which its words do not say (#1119).
+    expect(described).toContain('EV.1');
     act(() => file.click());
     expect(filed).toBe(1);
   });
