@@ -436,7 +436,12 @@ impl AgentSide {
                     }
                 }
                 let mut answer = answered.to_value();
-                if finding && answer.get("finding").is_some() {
+                // Counted once it is filed: a finding's id is in the answer.
+                if finding
+                    && answer
+                        .get("finding")
+                        .is_some_and(serde_json::Value::is_string)
+                {
                     self.grants.filed_finding(&session);
                 }
                 if let Some(since) = since {
