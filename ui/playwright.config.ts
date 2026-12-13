@@ -40,7 +40,7 @@ export default defineConfig({
   // waits longer: Playwright's 5 s for an expectation and 30 s for a test
   // otherwise. Under load, Firefox has taken over 5 s to open a sample (the
   // core compiled, the case read) in each night's run, a different test
-  // each time, and once over 30 s to make a page (#1183).
+  // each time, and on 11 December over 30 s to make a page (#1183).
   expect: { timeout: Number(process.env.AF_E2E_EXPECT_TIMEOUT) || 5000 },
   timeout: Number(process.env.AF_E2E_TEST_TIMEOUT) || 30000,
   reporter: 'list',
