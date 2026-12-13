@@ -10,6 +10,9 @@ import { expect, test, type Page } from '@playwright/test';
 import type { AgentServer } from '../src/core/Core';
 import { toggletipSaid } from './patterns';
 import { listenToStatus, statusHeard } from './status-said';
+import { createRequire } from 'node:module';
+
+const AXE = createRequire(import.meta.url).resolve('axe-core/axe.min.js');
 
 const SAMPLE = 'prechecks.sacm.xmi';
 const WINDOWS = String.raw`C:\Program Files\Assurance Forge\af-mcp.exe`;
@@ -147,6 +150,50 @@ test('a long path scrolls in its box and leaves the dialog, Copy and Close insid
   }
   // The text is cut, not wrapped: it scrolls sideways.
   expect(await text.evaluate((pre) => pre.scrollWidth > pre.clientWidth)).toBe(true);
+});
+
+// #1140: the box a long path scrolls in is a named Tab stop with DATUM's
+// ring, so the keyboard scrolls it; axe finds no scroller it cannot reach.
+test('a long path is scrolled from the keyboard, in a box named for its setup (#1140)', async ({ page }) => {
+  const path = String.raw`C:\Users\someone with a long name\AppData\Local\Programs\Assurance Forge\af-mcp.exe`;
+  await opened(page, '&lang=en&agents=fake', { path, os: 'windows', found: true });
+  await page.setViewportSize({ width: 800, height: 900 });
+  const dialog = await agentsDialog(page);
+  const text = dialog.getByRole('region', { name: 'Setup for Claude Code', exact: true });
+  await expect(text).toHaveText(`claude mcp add -s user assurance-forge -- "${path}"`);
+  expect(await text.evaluate((pre) => pre.scrollWidth > pre.clientWidth)).toBe(true);
+  // From the choice of client, Tab reaches the box before its Copy.
+  await dialog.getByRole('radio', { name: 'Claude Code', exact: true }).focus();
+  await page.keyboard.press('Tab');
+  await expect(text).toBeFocused();
+  expect(await text.evaluate((pre) => getComputedStyle(pre).outlineStyle)).toBe('solid');
+  for (let step = 0; step < 5; step += 1) await page.keyboard.press('ArrowRight');
+  await expect.poll(() => text.evaluate((pre) => pre.scrollLeft)).toBeGreaterThan(0);
+  await page.keyboard.press('Tab');
+  await expect(dialog.getByRole('button', { name: 'Copy the setup for Claude Code' })).toBeFocused();
+  await page.addScriptTag({ path: AXE });
+  const violations = await page.evaluate(async () => {
+    const axe = (window as unknown as { axe: { run: (context: Element, options: object) => Promise<{ violations: { id: string }[] }> } }).axe;
+    const result = await axe.run(document.querySelector('.af-agents-dialog')!, { runOnly: { type: 'rule', values: ['scrollable-region-focusable', 'landmark-unique', 'aria-allowed-role'] } });
+    return result.violations.map((violation) => violation.id);
+  });
+  expect(violations).toEqual([]);
+});
+
+// #1139: a dialog of controls, a code, status lines and lists, which no
+// sentence describes: its title says what it is, and nothing more is read.
+test('the dialog is described by nothing, not by its controls, its code or its lists (#1139)', async ({ page }) => {
+  await opened(page, '&lang=en');
+  const dialog = await agentsDialog(page);
+  const on = dialog.getByRole('checkbox', { name: 'Let my agents reach this case' });
+  await on.click();
+  await expect(on).toBeChecked();
+  await expect(dialog.getByTestId('agents-pairing-code')).toBeVisible();
+  await expect(dialog).toHaveAccessibleName('Agents (MCP)');
+  await expect(dialog).toHaveAccessibleDescription('');
+  await dialog.getByRole('button', { name: 'Copy the pairing code' }).click();
+  await expect(dialog.getByTestId('agents-pairing-copied')).toHaveText('Pairing code copied.');
+  await expect(dialog).toHaveAccessibleDescription('');
 });
 
 test('the browser names the program, af-mcp, and says where it comes from', async ({ page }) => {

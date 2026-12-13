@@ -283,3 +283,30 @@ describe('Save when I accept a proposal (SG9 of the agent save plan)', () => {
     expect(document.querySelector('[data-testid="agents-save-on-accept-tip"]')).toBeNull();
   });
 });
+
+describe('what a screen reader is given (#1139, #1140)', () => {
+  const PAIRING = { code: 'K7QM4TXD9PWRH2FB', state: 'connected', refused: null } as const;
+
+  it('describes the dialog by nothing: no control, code, status line or list read as it opens (#1139)', async () => {
+    shown([client('claude-code', true)], 'en', 'whenAsked', PAIRING);
+    const dialog = document.querySelector('[role="dialog"]')!;
+    expect(dialog.getAttribute('aria-label') ?? document.getElementById(dialog.getAttribute('aria-labelledby')!)!.textContent).toBe('Agents (MCP)');
+    expect(dialog.hasAttribute('aria-describedby')).toBe(false);
+    // Nor once a Copy has said its result.
+    await act(async () => document.querySelector<HTMLButtonElement>('[data-testid="agents-pairing-copy"]')!.click());
+    expect(document.querySelector('[data-testid="agents-pairing-copied"]')!.textContent).toBe('Pairing code copied.');
+    expect(dialog.hasAttribute('aria-describedby')).toBe(false);
+  });
+
+  it('makes each setup a named Tab stop, so a long path can be scrolled from the keyboard (#1140)', () => {
+    shown([], 'en');
+    const text = document.querySelector<HTMLElement>('[data-testid="agents-setup-text"]')!;
+    expect(text.tabIndex).toBe(0);
+    expect(text.getAttribute('role')).toBe('region');
+    expect(text.getAttribute('aria-label')).toBe('Setup for Claude Code');
+    act(() => root.unmount());
+    root = createRoot(host);
+    shown([], 'ja');
+    expect(document.querySelector('[data-testid="agents-setup-text"]')!.getAttribute('aria-label')).toBe('Claude Code の設定');
+  });
+});

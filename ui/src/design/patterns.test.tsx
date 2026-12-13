@@ -365,6 +365,30 @@ describe('a toggletip beside a dialog’s title or a checkbox’s label (UT2)', 
     expect(described()).toEqual([]);
   });
 
+  it('describes an undescribed dialog by nothing, its paragraphs and controls alike, as they come and go (#1139)', async () => {
+    const settings = (pairing: boolean) => (
+      <Dialog title={TITLE} undescribed open onOpenChange={() => undefined} actions={() => null}>
+        <Checkbox label="Let my agents reach this case" toggletip={<HelpTip label="About agents" text="They read the case." />} />
+        {pairing && <p>Pairing code K7QM-4TXD</p>}
+        <p role="status">Connected.</p>
+      </Dialog>
+    );
+    render(settings(false));
+    expect(described()).toEqual([]);
+    render(settings(true));
+    await act(async () => undefined);
+    expect(described()).toEqual([]);
+    // With a tip by its title too.
+    act(() => root.unmount());
+    root = createRoot(host);
+    render(
+      <Dialog title={TITLE} titleTip={<HelpTip label="About agents" text="They read the case." />} undescribed open onOpenChange={() => undefined} actions={() => null}>
+        <p>Pairing code K7QM-4TXD</p>
+      </Dialog>,
+    );
+    expect(described()).toEqual([]);
+  });
+
   it('leaves DATUM’s dialog as it is without one', () => {
     render(dialog());
     expect(named().textContent).toBe(TITLE);

@@ -180,6 +180,8 @@ export function AgentsDialog({
         if (!next) onClose();
       }}
       className="af-agents-dialog"
+      // Controls, a code, status lines and lists: no sentence says more than the title (#1139).
+      undescribed
       actions={(close) => (
         <Button variant="primary" data-testid="agents-close" onClick={close}>
           {t('agentsClose')}
@@ -291,7 +293,15 @@ export function AgentsDialog({
                 </span>
               )}
               <div className="af-agents-setup">
-                <pre className="af-agents-setup-text" data-testid="agents-setup-text">
+                {/* A long path scrolls sideways: a Tab stop, named, so the keyboard can scroll it (#1140), until
+                    DATUM has a code block (lasrod/datum-ui#160). */}
+                <pre
+                  className="af-agents-setup-text"
+                  data-testid="agents-setup-text"
+                  tabIndex={0}
+                  role="region"
+                  aria-label={t('agentsSetupTextLabel', { client: named })}
+                >
                   <code>{form.text}</code>
                 </pre>
                 <span className="af-agents-setup-actions">
