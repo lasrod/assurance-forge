@@ -293,7 +293,9 @@ export function AgentsDialog({
             // One commit per Enter or blur, not one per arrow step.
             commitSteps={false}
             onCommit={(value) => {
-              if (value !== null) onFindingsCap(value);
+              // Refused in words should an empty entry ever reach here.
+              if (value === null) return t('agentsFindingsCapRequired');
+              onFindingsCap(value);
             }}
             // A fraction ('integer'), a number out of bounds and anything else not a number all have one answer.
             describeProblem={(problem) =>
