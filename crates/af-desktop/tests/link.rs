@@ -2081,7 +2081,7 @@ fn a_call_that_panics_is_refused_and_leaves_one_entry_in_the_security_log() {
     security.keep_in(log.clone());
     let answering = security.clone();
     let server = Server::start(
-        &dir.join("instances"),
+        &dir.join("links"),
         "0.0.0-test",
         Arc::new(move |_: &str, call: Call| {
             af_desktop::link::answered(&answering, call, |call| {
@@ -2250,10 +2250,10 @@ fn after_an_agents_call_panicked_every_call_after_it_is_refused() {
         smoke: false,
     });
     let desktop = Arc::new(Mutex::new(desktop));
-    let dir = std::env::temp_dir().join(format!(
-        "af-desktop-agent-panic-poisons-{}",
-        std::process::id()
-    ));
+    // A socket's path is at most 103 bytes on macOS, whose temporary folder
+    // alone is about 49: the folder's name is kept as short as its
+    // neighbours'.
+    let dir = std::env::temp_dir().join(format!("af-desktop-log-poison-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let log = dir.join("log");
     desktop
@@ -2262,7 +2262,7 @@ fn after_an_agents_call_panicked_every_call_after_it_is_refused() {
         .keep_security_log_in(log.clone());
     let shared = Arc::clone(&desktop);
     let server = Server::start(
-        &dir.join("instances"),
+        &dir.join("links"),
         "0.0.0-test",
         Arc::new(move |instance: &str, call: Call| {
             af_desktop::link::reply_with(&shared, call, |desktop, call| {

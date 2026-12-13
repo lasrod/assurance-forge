@@ -44,7 +44,11 @@ export default defineConfig({
   // Chromium, Firefox and WebKit (the nearest stand-in for Tauri on macOS and Linux): plan decision D1.
   projects: [
     { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
-    { name: 'firefox', use: { ...devices['Desktop Firefox'] } },
+    // Firefox opens a case slowest under load: in CI, with four browsers on
+    // a runner, a page stuck "Laying out the diagram" past the default 5 s
+    // failed a different test each run, Japanese more often (its fonts come
+    // on demand), and each failure's new worker opened slower again (#1202).
+    { name: 'firefox', use: { ...devices['Desktop Firefox'] }, expect: { timeout: 10_000 } },
     { name: 'webkit', use: { ...devices['Desktop Safari'] } },
   ],
   webServer: [

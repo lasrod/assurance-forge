@@ -195,20 +195,16 @@ fn swap_ends(document: &mut Document) -> Result<(), NotTurned> {
 /// Whether `bytes` declare a GSN namespace, the only files that can be GSN
 /// Metamodel files: its value quoted, as an `xmlns` declaration has it, not
 /// a recorded type's `{namespace}Goal` (R1), so a SACM file with those tags
-/// is read once, strictly, as before.
+/// is read once, strictly, as before. Every file opened is searched so,
+/// whole: by `memmem`, as a window compared at each byte took seconds over
+/// a file at the cap in the browser (#1202).
 fn declares_gsn(bytes: &[u8]) -> bool {
     NAMESPACES.iter().any(|namespace| {
         b"\"'".iter().any(|quote| {
             let quoted = [&[*quote][..], namespace.as_bytes(), &[*quote][..]].concat();
-            contains(bytes, &quoted)
+            memchr::memmem::find(bytes, &quoted).is_some()
         })
     })
-}
-
-fn contains(haystack: &[u8], needle: &[u8]) -> bool {
-    haystack
-        .windows(needle.len())
-        .any(|window| window == needle)
 }
 
 #[cfg(test)]

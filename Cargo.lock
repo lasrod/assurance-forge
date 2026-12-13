@@ -37,6 +37,7 @@ dependencies = [
  "af-terms",
  "af-weblink",
  "cap",
+ "memchr",
  "sacm",
  "serde",
  "serde_json",

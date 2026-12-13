@@ -258,8 +258,11 @@ test('a resize to the compact layout keeps the focus on the review row, its tab 
 // the menu bar and the status bar scrolls then, as DATUM's short stacked
 // workspace asks of its container (decision 0022.7), never the window's root:
 // a focused row moved the menu bar out of the window and drew the status bar
-// over the dock's rows (WCAG 1.4.10, 2.4.11).
-test('in a short narrow window a focused row scrolls the workspace, not the window, and nothing covers it', async ({ page }) => {
+// over the dock's rows (WCAG 1.4.10, 2.4.11). How far a focused row is
+// scrolled in is the browser's: Chromium and WebKit scroll it wholly into
+// view, Firefox only while less than about a line of it shows (#1197), so
+// there the row may end below the region, clipped by it, never covered.
+test('in a short narrow window a focused row scrolls the workspace, not the window, and nothing covers it', async ({ page, browserName }) => {
   await opened(page);
   await select(page, /\bG3$/, 'G3');
   await file(page, 'CL.1', 'Vague.');
@@ -279,7 +282,10 @@ test('in a short narrow window a focused row scrolls the workspace, not the wind
       const dock = document.querySelector('.datum-workspace > .datum-workspace-dock[data-dock="bottom"]')!;
       const focused = document.activeElement!;
       const row = focused.getBoundingClientRect();
-      const hit = document.elementFromPoint(row.left + row.width / 2, row.top + row.height / 2);
+      const region = main.getBoundingClientRect();
+      // The part of the row the region shows, and what is drawn at its centre.
+      const seen = { top: Math.max(row.top, region.top), bottom: Math.min(row.bottom, region.bottom) };
+      const hit = document.elementFromPoint(row.left + row.width / 2, (seen.top + seen.bottom) / 2);
       return {
         rootScroll: root.scrollTop,
         rootOverflow: root.scrollHeight - root.clientHeight,
@@ -292,8 +298,9 @@ test('in a short narrow window a focused row scrolls the workspace, not the wind
         mainOverflow: main.scrollHeight - main.clientHeight,
         mainSideways: main.scrollWidth - main.clientWidth,
         main: { top: box('main.af-workspace').top, bottom: box('main.af-workspace').bottom },
-        row: { top: row.top, bottom: row.bottom },
-        // What is drawn at the row's centre is the row, not the status bar over it.
+        row: { top: row.top, bottom: row.bottom, height: row.height },
+        seen: seen.bottom - seen.top,
+        // What is drawn at the centre of the row's part shown is the row, not the status bar over it.
         hit: hit !== null && focused.contains(hit),
       };
     });
@@ -304,9 +311,11 @@ test('in a short narrow window a focused row scrolls the workspace, not the wind
     expect(layout.dockOverflow).toBe('visible');
     expect(layout.mainOverflow).toBeGreaterThan(0);
     expect(layout.mainSideways).toBe(0);
-    // The row is inside the region between the bars, wholly.
+    // The row is inside the region between the bars: wholly, or in Firefox
+    // at least the line its focus scroll leaves shown.
     expect(layout.row.top).toBeGreaterThanOrEqual(layout.main.top - 0.5);
-    expect(layout.row.bottom).toBeLessThanOrEqual(layout.main.bottom + 0.5);
+    if (browserName === 'firefox') expect(layout.seen).toBeGreaterThanOrEqual(Math.min(12, layout.row.height));
+    else expect(layout.row.bottom).toBeLessThanOrEqual(layout.main.bottom + 0.5);
     expect(layout.hit).toBe(true);
   }
 });
