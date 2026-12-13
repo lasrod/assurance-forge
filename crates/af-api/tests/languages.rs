@@ -250,6 +250,26 @@ fn issue_1171_the_lists_give_the_language_of_each_text_they_show() {
         "en",
     );
     assert_eq!(row(&untagged, "G1"), (None, None));
+    // An empty name has no language, whatever its `lang`.
+    let unnamed = opened(
+        ENGLISH_CASE
+            .replace(
+                r#"<name lang="en" content="P"/>"#,
+                r#"<name lang="en" content=""/>"#,
+            )
+            .as_bytes(),
+        "en",
+    );
+    let package = unnamed
+        .packages()
+        .into_iter()
+        .find(|package| package.id == "p")
+        .expect("p");
+    assert_eq!(package.name_language, None);
+    // A statement read as a term's value (an `ExpressionLangString`, L8)
+    // is in no language: a term's value is a `String` (SACM 2.3 §10.9).
+    let terms = sample("terms.sacm.xmi", "en");
+    assert_eq!(row(&terms, "G3"), (None, None));
 }
 
 /// The page's write without a language keeps a name's language: a typo

@@ -6,7 +6,7 @@
 // are side by side; in a narrow dock, one at a time.
 
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
-import type { EditLanguages, Glossary, GlossaryPackage, GlossaryTerm, GlossaryUse, GlossaryUses, TermField } from './core/Core';
+import type { EditLanguages, Glossary, GlossaryCategory, GlossaryPackage, GlossaryTerm, GlossaryUse, GlossaryUses, TermField } from './core/Core';
 import {
   Button,
   ChevronLeft,
@@ -80,6 +80,31 @@ export function freshName(base: string, taken: readonly (string | null)[]): stri
 /** A term as the list and the status name it: its name, or its text when it has none (L2). */
 export function termLabel(term: GlossaryTerm): string {
   return term.name ?? term.value;
+}
+
+/** A category a term's menu offers: its name, else its id, and its name's language (undefined for an id, which is no case text). */
+export interface CategoryChoice {
+  id: string;
+  name: string;
+  language: string | null | undefined;
+}
+
+/**
+ * The categories a term's menu offers: its package's, then any other the
+ * term names, each looked up in every package of the glossary for its name
+ * and language (#1171); one found nowhere by the name the term gives.
+ */
+export function categoryChoices(term: GlossaryTerm, pkg: GlossaryPackage, packages: readonly GlossaryPackage[]): CategoryChoice[] {
+  const choice = (category: GlossaryCategory): CategoryChoice =>
+    category.name !== null ? { id: category.id, name: category.name, language: category.nameLanguage } : { id: category.id, name: category.id, language: undefined };
+  const others = term.categories
+    .filter((each) => !pkg.categories.some((own) => own.id === each.id))
+    .map((each) => {
+      const found = packages.flatMap((held) => held.categories).find((category) => category.id === each.id);
+      // Not in the glossary shown: its name as the term gives it, in a language not known.
+      return found ? choice(found) : { id: each.id, name: each.name, language: each.name === each.id ? undefined : null };
+    });
+  return [...pkg.categories.map(choice), ...others];
 }
 
 /** The language of `termLabel` (#1171): its name's; a term's text is in no language (LG7). */
@@ -383,7 +408,7 @@ export function GlossaryPanel({
             }
           }} />}
           {mode === 'terms' && term ? (
-            <TermDetail term={term.term} pkg={term.pkg} t={t} separator={separator} actions={actions} revision={glossary?.revision ?? 0} acting={acting} languages={langs} onUndo={onUndo} onManage={() => {
+            <TermDetail term={term.term} pkg={term.pkg} packages={glossary?.packages ?? []} t={t} separator={separator} actions={actions} revision={glossary?.revision ?? 0} acting={acting} languages={langs} onUndo={onUndo} onManage={() => {
               onMode('categories');
               onSelect(term.pkg.id);
             }} />
@@ -472,6 +497,7 @@ function InUse({ uses, t, separator, onUse }: { uses: GlossaryUse[]; t: T; separ
 function TermDetail({
   term,
   pkg,
+  packages,
   t,
   separator,
   actions,
@@ -483,6 +509,8 @@ function TermDetail({
 }: {
   term: GlossaryTerm;
   pkg: GlossaryPackage;
+  /** Every package of the glossary shown, where a category of another is looked up. */
+  packages: readonly GlossaryPackage[];
   t: T;
   separator: string;
   actions: GlossaryActions;
@@ -498,12 +526,7 @@ function TermDetail({
   const set = (field: TermField) => (text: string, language: string = languages.english) => actions.setTermText(term.id, field, text, language);
   const named = term.categories.map((each) => each.id);
   // The package's categories, then any other the term names.
-  const offered = [
-    // A name with its language (#1171), an id without; another package's
-    // category, whose language this list does not hold, as unknown ("").
-    ...pkg.categories.map((each) => ({ id: each.id, name: each.name ?? each.id, language: each.name !== null ? each.nameLanguage : undefined })),
-    ...term.categories.filter((each) => !pkg.categories.some((own) => own.id === each.id)).map((each) => ({ ...each, language: null })),
-  ];
+  const offered = categoryChoices(term, pkg, packages);
   return (
     // Keyed by the term, so a draft never moves to another one.
     <div className="af-text-properties" key={term.id}>

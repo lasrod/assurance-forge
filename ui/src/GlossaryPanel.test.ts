@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { freshName } from './GlossaryPanel';
+import type { GlossaryPackage, GlossaryTerm } from './core/Core';
+import { categoryChoices, freshName } from './GlossaryPanel';
 
 describe('a new category is named apart from those of its package (W42)', () => {
   it('takes the word, or the first number after it that is free', () => {
@@ -8,5 +9,26 @@ describe('a new category is named apart from those of its package (W42)', () => 
     expect(freshName('Category', ['Category'])).toBe('Category 2');
     expect(freshName('Category', ['Category', 'Category 2', ' Category 3 '])).toBe('Category 4');
     expect(freshName('カテゴリ', ['カテゴリ'])).toBe('カテゴリ 2');
+  });
+});
+
+// #1171 (WCAG 3.1.2): a term's categories menu gives each name its language,
+// a category of another package's too; an id shown in place of a name is no
+// case text and takes none.
+describe('the categories a term offers', () => {
+  const category = (id: string, name: string | null, nameLanguage: string | null) => ({ id, name, nameLanguage, uses: 0 }) as unknown as GlossaryPackage['categories'][number];
+  const pkg = (id: string, categories: GlossaryPackage['categories']) => ({ id, name: id, nameLanguage: null, addable: true, terms: [], categories }) as unknown as GlossaryPackage;
+  it('looks a category of another package up in the glossary, and marks no id', () => {
+    const own = pkg('p1', [category('c1', 'Umfang', 'de'), category('c2', null, null)]);
+    const other = pkg('p2', [category('c3', 'Portée', 'fr'), category('c4', null, null)]);
+    const term = { id: 't1', categories: [{ id: 'c3', name: 'Portée' }, { id: 'c4', name: 'c4' }, { id: 'c9', name: 'Elsewhere' }] } as unknown as GlossaryTerm;
+    expect(categoryChoices(term, own, [own, other])).toEqual([
+      { id: 'c1', name: 'Umfang', language: 'de' },
+      { id: 'c2', name: 'c2', language: undefined },
+      { id: 'c3', name: 'Portée', language: 'fr' },
+      { id: 'c4', name: 'c4', language: undefined },
+      // Not in the glossary shown: a name in a language not known.
+      { id: 'c9', name: 'Elsewhere', language: null },
+    ]);
   });
 });

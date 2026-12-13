@@ -127,11 +127,9 @@ fn v3_what_it_cites_by_class_and_name_and_an_href_as_written() {
         row(&found, "CE2").cites[0].name.as_deref(),
         Some("rigs/hil-04")
     );
-    // Its language is the name's own, which shows it (#1171).
-    assert_eq!(
-        row(&found, "CE2").cites[0].name_language.as_deref(),
-        Some("en")
-    );
+    // The term's value it reads as is in no language (SACM 2.3 §10.9: a
+    // `String`), whatever `lang` the name carries (#1171).
+    assert_eq!(row(&found, "CE2").cites[0].name_language, None);
     let sn6 = row(&found, "Sn6");
     assert_eq!(sn6.cites.len(), 2);
     assert_eq!(sn6.hrefs, ["standards.sacm.xmi#iso26262"]);

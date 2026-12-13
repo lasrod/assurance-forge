@@ -216,13 +216,19 @@ pub fn in_language<'a>(
 
 /// The `lang` of the value [`in_language`] reads of `values`, which what
 /// shows the text gives it (WCAG 3.1.2): `None` when that value has none
-/// (LG8), or none reads as something.
+/// (LG8), or none reads as something, or it reads as its term's value (an
+/// `ExpressionLangString`, L8), which is in no language: a term's `value`
+/// is a `String` (SACM 2.3 §10.9), whatever `lang` the value carries.
 pub fn in_language_tag<'a>(
     document: &Document,
     values: &'a [LangString],
     language: &str,
 ) -> Option<&'a str> {
-    in_language_index(document, values, language).and_then(|index| values[index].lang())
+    let value = &values[in_language_index(document, values, language)?];
+    value
+        .content()
+        .filter(|content| !content.is_empty())
+        .and(value.lang())
 }
 
 /// T3: which of `values` is read, of those that read as something

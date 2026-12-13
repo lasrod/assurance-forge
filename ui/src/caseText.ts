@@ -43,7 +43,7 @@ export function slot(index: number): string {
 }
 
 /** Any slot: U+E000 to U+E0FF. */
-const SLOTS = /([-])/;
+const SLOTS = /([\uE000-\uE0FF])/;
 
 /**
  * A sentence of the interface's, made with each case text's place held by

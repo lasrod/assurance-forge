@@ -375,16 +375,17 @@ fn cited(document: &Document, id: &str) -> Cited {
         id: id.to_owned(),
         class: element.map(|element| element.kind().name()),
         name: element.and_then(|element| name(document, element)),
-        name_language: element.and_then(|element| name_language(document, element)),
+        name_language: element.and_then(name_language),
     }
 }
 
-/// The `lang` of the name [`name`] reads: the name's own, which an
-/// `ExpressionLangString` has too; `None` for a term's value, read where
-/// the element has no name.
-fn name_language(document: &Document, element: SacmElement<'_>) -> Option<String> {
+/// The `lang` of the name [`name`] reads: the name's own when it has
+/// content; `None` for a term's value, read through an
+/// `ExpressionLangString` (L8) or where the element has no name, which is
+/// in no language (SACM 2.3 §10.9: a `String`).
+fn name_language(element: SacmElement<'_>) -> Option<String> {
     let name = element.name()?;
-    af_terms::text::value_text(document, name)
+    name.content()
         .filter(|text| !text.trim().is_empty())
         .and(name.lang())
         .map(str::to_owned)
