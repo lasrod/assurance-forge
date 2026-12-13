@@ -1297,6 +1297,8 @@ const en = {
   usePatternChoiceAbout: 'About {identifier}’s choice',
   usePatternChoiceTip: 'Chosen alternatives are built with all below them; the rest are left out. “m of n” asks exactly m; other labels, one or more.',
   usePatternChoiceLabel: 'Choice',
+  choiceName: '{identifier}’s choice',
+  usePatternChoiceFor: '{identifier}’s choice for {instance}',
   usePatternChosenCount: '{count} chosen',
   usePatternChosenCountOne: '{count} chosen',
   usePatternChoiceFull: '{bound} of {total} chosen: clear one to choose another',
@@ -1690,8 +1692,7 @@ const en = {
   'AF-EDIT-109': 'The use names no pattern, or a pattern’s copy the case does not hold.',
   'AF-EDIT-110': 'A choice needs two support lines or more to choose from.',
   'AF-EDIT-111': 'A choice chooses between Goals: a line here goes to another kind.',
-  'AF-EDIT-112': 'A choice is not combined with a Strategy yet.',
-  'AF-EDIT-113': 'A ball on the line into a choice is not supported yet.',
+  'AF-EDIT-112': 'A choice is not combined with a Strategy: write each alternative as a Goal.',
   'AF-EDIT-114': 'A choice takes only its label and new Goals. Remove it with Remove choice.',
   'AF-EDIT-116': 'It is defeated: what was defeated is not changed while the defeat stands. Clear Defeat first.',
   'AF-EDIT-117': 'SACM 2.3 holds defeat only on a Goal, an Assumption, a Justification or a line: not a Strategy, a Solution, a Context or a module.',
@@ -3304,6 +3305,8 @@ const ja: Record<MessageKey | PatternKey, string> = {
   usePatternChoiceTip:
     '選んだ選択肢はその下のすべてとともに作られ、ほかの選択肢は含めず、選択は描かれません。ラベル「m of n」はちょうど m 個を、それ以外のラベルやラベルなしは 1 個以上を求めます。',
   usePatternChoiceLabel: '選択',
+  choiceName: '{identifier} の選択',
+  usePatternChoiceFor: '{instance} についての {identifier} の選択',
   usePatternChosenCount: '{count} 個を選択',
   usePatternChoiceFull: '{total} 個中 {bound} 個を選択済みです。別のものを選ぶには 1 つ外してください',
   usePatternMissingChoice: '{identifier} の選択肢から {total} 個中 {bound} 個を選んでください',
@@ -3689,8 +3692,7 @@ const ja: Record<MessageKey | PatternKey, string> = {
   'AF-EDIT-109': 'パターンが指定されていないか、ケースにないパターンのコピーが指定されています。',
   'AF-EDIT-110': '選択には、選ぶための支持の線が 2 本以上必要です。',
   'AF-EDIT-111': '選択はゴールの間で選びます。ここの線は別の種類に向かっています。',
-  'AF-EDIT-112': '選択と戦略の組み合わせにはまだ対応していません。',
-  'AF-EDIT-113': '選択に入る線の丸にはまだ対応していません。',
+  'AF-EDIT-112': '選択は戦略と組み合わせません。各選択肢をゴールとして書いてください。',
   'AF-EDIT-114': '選択に付けられるのはラベルと新しいゴールだけです。削除は「選択を削除」で行います。',
   'AF-EDIT-116': '反駁済みです。反駁されている間は、反駁された内容を変更しません。先に反駁済みの印を外してください。',
   'AF-EDIT-117': 'SACM 2.3 で反駁を保持できるのは、ゴール、仮定、正当化と線だけです。戦略、ソリューション、コンテキスト、モジュールには保持できません。',
@@ -4039,7 +4041,34 @@ export function translate(language: Language, key: MessageKey, values: Record<st
   const inPattern = `${key}InPattern`;
   const form = pattern && Object.prototype.hasOwnProperty.call(table, inPattern) ? (inPattern as PatternKey) : key;
   const text = table[messageForm(language, form, values)] ?? table[form] ?? key;
-  return text.replace(/\{(\w+)\}/g, (_, name: string) => String(values[name] ?? `{${name}}`));
+  const filled = text.replace(/\{(\w+)\}/g, (_, name: string) => String(values[name] ?? `{${name}}`));
+  return language === 'ja' ? japaneseSpacing(text, values, filled) : filled;
+}
+
+/** A Han, Hiragana or Katakana character, or a full-width punctuation mark. */
+const JAPANESE = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\u3000-\u303f\uff00-\uffef]/u;
+
+/**
+ * Japanese templates set a space around `{identifier}`, as an identifier is
+ * Latin ("G1 の選択"); one that ends or starts in Japanese, such as a choice
+ * named by its Goal ("G1 の選択"), takes none there, as Japanese sets no space
+ * between its own characters ("G1 の選択のインスタンス", not "G1 の選択 の…").
+ */
+function japaneseSpacing(text: string, values: Record<string, string | number>, filled: string): string {
+  if (!JAPANESE.test(String(values.identifier ?? ''))) return filled;
+  // Even parts are the template's words, odd parts its placeholders' names.
+  const parts = text.split(/\{(\w+)\}/);
+  const names = parts.map((part, index) => (index % 2 === 0 ? null : part));
+  for (let index = 1; index < parts.length; index += 2) parts[index] = String(values[parts[index]] ?? `{${parts[index]}}`);
+  for (let index = 1; index < parts.length; index += 2) {
+    if (names[index] !== 'identifier') continue;
+    const value = parts[index];
+    const after = parts[index + 1];
+    const before = parts[index - 1];
+    if (JAPANESE.test(value.slice(-1)) && after.startsWith(' ') && JAPANESE.test(after.charAt(1))) parts[index + 1] = after.slice(1);
+    if (JAPANESE.test(value.charAt(0)) && before.endsWith(' ') && JAPANESE.test(before.slice(-2, -1))) parts[index - 1] = before.slice(0, -1);
+  }
+  return parts.join('');
 }
 
 /**

@@ -16,9 +16,9 @@
 //!
 //! A choice is added only in a pattern file (W65, AF-EDIT-069), and only
 //! where PT10 (b) carries it: below a Goal over its support lines to Goals.
-//! A ball on the line into the diamond (G5-Q1, AF-EDIT-113) and a choice
-//! with a Strategy on its line (G5-Q2, AF-EDIT-112) wait for the user's
-//! decision.
+//! A ball on the line into the diamond is the choice's (G5-Q1, decided on
+//! 13 December 2026: W91), set in `multiplicity`; a choice with a Strategy
+//! on its line stays refused (G5-Q2, AF-EDIT-112).
 
 use sacm::edit::{
     self, BatchError, BatchMutation, CreateArgumentReasoning, CreateTaggedValue, DeleteElement,

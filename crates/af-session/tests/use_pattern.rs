@@ -789,3 +789,57 @@ fn a_choice_answered_with_the_wrong_count_changes_nothing() {
     assert_eq!(*session.document(), before);
     assert_eq!(session.revision(), 1);
 }
+
+/// G5-Q1 (decided 13 December 2026, option a): a use of
+/// `pattern-choice-ball.sacm.xmi`, a solid ball on the line into a choice,
+/// one undo step, made again from its record.
+#[test]
+fn a_use_with_a_ball_before_a_choice_is_one_undo_step_and_is_made_again() {
+    let path = format!(
+        "{}/../../testdata/sacm/pattern-choice-ball.sacm.xmi",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let pattern =
+        std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("setup: {path}: {error}"));
+    let made = new_case("Brake case", "Main argument").expect("made");
+    let before = made.document.clone();
+    let mut session = Session::new(made.document, 1);
+    let choose = |within: usize, chosen: &str| PatternChoice {
+        element: "Ch1".to_owned(),
+        within: vec![within],
+        chosen: vec![chosen.to_owned()],
+    };
+    let command = Command::UsePattern {
+        pattern,
+        copy: None,
+        goal: Some(made.goal.clone()),
+        package: None,
+        values: vec![value("{system}", "the brake")],
+        balls: vec![PatternBall::Many {
+            element: "Ch1".to_owned(),
+            within: Vec::new(),
+            instances: vec![
+                vec![value("{hazard}", "overheating")],
+                vec![value("{hazard}", "lock-up")],
+            ],
+        }],
+        choices: vec![choose(0, "G2"), choose(1, "G3")],
+        take_statement: true,
+        language: "en".to_owned(),
+    };
+    session
+        .run(&command, "en")
+        .expect("used")
+        .expect("a change");
+    let after = session.document().clone();
+    // G1; overheating: G2 and Sn1; lock-up: G3. No choice.
+    let shown = view(&after, "en");
+    assert_eq!(shown.nodes.len(), 4, "{:?}", shown.nodes);
+    session.undo().expect("undone");
+    assert_eq!(*session.document(), before);
+    session.redo().expect("redone");
+    let json = serde_json::to_string(&session.steps()).expect("written");
+    let read: Vec<Step> = serde_json::from_str(&json).expect("read");
+    let again = Session::replayed(before, 1, &read, "en").expect("made again");
+    assert_eq!(view(again.document(), "en"), view(&after, "en"));
+}

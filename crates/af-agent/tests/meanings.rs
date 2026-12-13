@@ -192,7 +192,6 @@ fn every_code_an_agent_can_meet_has_a_meaning() {
         "AF-EDIT-110",
         "AF-EDIT-111",
         "AF-EDIT-112",
-        "AF-EDIT-113",
         "AF-EDIT-114",
         // A choice answered with a count its label does not allow (W81; T9).
         "AF-EDIT-115",

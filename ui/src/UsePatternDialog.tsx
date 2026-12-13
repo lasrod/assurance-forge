@@ -191,10 +191,24 @@ function instancePhrase(instance: readonly string[]): string {
   return instance.join(' › ');
 }
 
+/**
+ * What names a ball to the user: its element's identifier, or, for a ball on
+ * the line into a choice (G5-Q1), which has none, the choice by the Goal
+ * above it, as the choice's own question names it.
+ */
+function ballName(ball: { identifier: string; choice: string | null }, t: T): string {
+  return ball.choice === null ? ball.identifier : t('choiceName', { identifier: ball.choice });
+}
+
+/** A ball's part of its test ids: its identifier, or `choice-` and the Goal above its choice. */
+function ballTestId(ball: FormBall): string {
+  return ball.choice === null ? ball.identifier : `choice-${ball.choice}`;
+}
+
 /** Why Apply cannot be chosen yet: the first answer missing, and for which outer instance. */
 function missingPhrase(missing: Missing, t: T): string {
   if (missing.kind === 'value') return t('usePatternMissingValue', { token: missing.token });
-  const identifier = missing.identifier;
+  const identifier = missing.kind === 'choice' ? missing.identifier : ballName(missing, t);
   const inner = missing.instance.length > 0;
   const instance = instancePhrase(missing.instance);
   switch (missing.kind) {
@@ -632,14 +646,21 @@ function Ball({
   const key = answerKey(ball.element, scope);
   const inside = holdsQuestions(form, ball.element);
   const { repick } = useContext(MasterDetailContext);
+  const name = ballName(ball, t);
+  const testId = ballTestId(ball);
+  // A ball on the line into a choice is named by its Goal, in words. It has
+  // no statement of its own: the choice's label is shown in each instance's
+  // question, beside the count it bounds, not here beside the list's count.
+  const legend = <legend className={ball.choice === null ? 'datum-field-label datum-mono' : 'datum-field-label'}>{name}</legend>;
+  const statement = ball.choice === null ? ball.statement : null;
   if (ball.kind === 'optional') {
     const answer = answers.hollow[key] ?? '';
     return (
-      <fieldset className="af-use-pattern-group" data-testid={`use-pattern-ball-${ball.identifier}`}>
-        <legend className="datum-field-label datum-mono">{ball.identifier}</legend>
-        <p className="af-use-pattern-node">{ball.statement}</p>
+      <fieldset className="af-use-pattern-group" data-testid={`use-pattern-ball-${testId}`}>
+        {legend}
+        {statement !== null && <p className="af-use-pattern-node">{statement}</p>}
         <SegmentedControl<Exclude<HollowAnswer, ''>>
-          legend={t('usePatternMissingHollow', { identifier: ball.identifier })}
+          legend={t('usePatternMissingHollow', { identifier: name })}
           options={[
             { value: 'include', label: t('usePatternInclude') },
             { value: 'leave', label: t('usePatternLeaveOut') },
@@ -663,11 +684,13 @@ function Ball({
   const read = readList(text, columns);
   const count = read.kind === 'rows' ? read.rows.length : null;
   return (
-    <fieldset className="af-use-pattern-group" data-testid={`use-pattern-ball-${ball.identifier}`}>
-      <legend className="datum-field-label datum-mono">{ball.identifier}</legend>
-      <p id={statementId} className="af-use-pattern-node">
-        {ball.statement}
-      </p>
+    <fieldset className="af-use-pattern-group" data-testid={`use-pattern-ball-${testId}`}>
+      {legend}
+      {statement !== null && (
+        <p id={statementId} className="af-use-pattern-node">
+          {statement}
+        </p>
+      )}
       <div className="af-text-property datum-field" data-multiline="">
         <FieldLabel
           htmlFor={listId}
@@ -675,8 +698,8 @@ function Ball({
           toggletip={columns.length > 1 ? <HelpTip label={t('usePatternInstancesAbout')} text={t('usePatternInstancesTip')} data-testid="use-pattern-instances-tip" /> : undefined}
         >
           {columns.length > 0
-            ? t('usePatternInstances', { identifier: ball.identifier, columns: columns.join(', ') })
-            : t('usePatternInstancesNoColumns', { identifier: ball.identifier })}
+            ? t('usePatternInstances', { identifier: name, columns: columns.join(', ') })
+            : t('usePatternInstancesNoColumns', { identifier: name })}
         </FieldLabel>
         <textarea
           id={listId}
@@ -684,7 +707,7 @@ function Ball({
           rows={4}
           value={text}
           spellCheck={false}
-          aria-describedby={`${statementId} ${countId}`}
+          aria-describedby={statement !== null ? `${statementId} ${countId}` : countId}
           aria-invalid={read.kind === 'bad' || undefined}
           onChange={(event) => {
             const value = event.target.value;
@@ -693,13 +716,13 @@ function Ball({
             change((now) => carriedOver(form, { ...now, lists: { ...now.lists, [key]: value } }, ball, scope, now.lists[key] ?? '', value));
             repick((now) => selectionCarriedOver(form, now, ball, scope, before, value));
           }}
-          data-testid={`use-pattern-list-${ball.identifier}`}
+          data-testid={`use-pattern-list-${testId}`}
         />
-        <p id={countId} className="datum-meta af-use-pattern-count" data-testid={`use-pattern-count-${ball.identifier}`}>
+        <p id={countId} className="datum-meta af-use-pattern-count" data-testid={`use-pattern-count-${testId}`}>
           {read.kind === 'bad' ? (
             <span className="af-away-refusal">
               {t('usePatternBadLine', {
-                identifier: ball.identifier,
+                identifier: name,
                 line: read.line,
               })}
             </span>
@@ -726,13 +749,28 @@ function Ball({
           return (
             <fieldset key={line} className="af-use-pattern-group af-use-pattern-instance" data-testid="use-pattern-instance">
               <legend className="datum-field-label">
-                <span className="datum-mono">{ball.identifier}</span> {read.labels[row]}
+                <InstanceOf ball={ball} label={read.labels[row]} t={t} />
               </legend>
               <Inside form={form} outer={ball.element} alternative={null} scope={[...scope, line]} answers={answers} t={t} change={change} />
             </fieldset>
           );
         })}
     </fieldset>
+  );
+}
+
+/**
+ * What heads an instance's section: the ball's identifier, set as one, and
+ * the instance's `label`; or, for a ball on the line into a choice, which has
+ * no identifier, the choice for the instance in words ("G1’s choice for
+ * overheating"), as one face would run a name into its value.
+ */
+function InstanceOf({ ball, label, t }: { ball: FormBall; label: string | undefined; t: T }) {
+  if (ball.choice !== null) return <>{t('usePatternChoiceFor', { identifier: ball.choice, instance: label ?? '' })}</>;
+  return (
+    <>
+      <span className="datum-mono">{ball.identifier}</span> {label}
+    </>
   );
 }
 
@@ -785,7 +823,7 @@ function MasterDetail({
   useEffect(() => {
     if (was !== undefined && was.line !== line && line !== '') pick(listKey, { line, row });
   }, [was, line, row, listKey, pick]);
-  const label = t('usePatternAnswersBy', { identifier: ball.identifier });
+  const label = t('usePatternAnswersBy', { identifier: ballName(ball, t) });
   return (
     <div className="af-use-pattern-master-detail" data-testid="use-pattern-master-detail">
       <div className="af-use-pattern-master-detail-grid">
@@ -795,7 +833,7 @@ function MasterDetail({
             <span className="datum-field-label" aria-hidden>
               {label}
             </span>
-            <span className="datum-meta" data-testid={`use-pattern-answered-${ball.identifier}`}>
+            <span className="datum-meta" data-testid={`use-pattern-answered-${ballTestId(ball)}`}>
               {t('usePatternInstancesAnswered', { done: answered, count: read.keys.length })}
             </span>
           </div>
@@ -817,7 +855,7 @@ function MasterDetail({
         </div>
         <fieldset key={line} className="af-use-pattern-group af-use-pattern-instance" data-testid="use-pattern-instance">
           <legend className="datum-field-label">
-            <span className="datum-mono">{ball.identifier}</span> {read.labels[row]}
+            <InstanceOf ball={ball} label={read.labels[row]} t={t} />
           </legend>
           <Inside form={form} outer={ball.element} alternative={null} scope={[...scope, line]} answers={answers} t={t} change={change} />
         </fieldset>

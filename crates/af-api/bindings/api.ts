@@ -170,7 +170,14 @@ within: string | null,
  * When `within` is a choice: the SACM id of the alternative whose
  * branch holds it.
  */
-alternative: string | null, };
+alternative: string | null, 
+/**
+ * A ball on the line into a choice (G5-Q1): the GSN identifier of the
+ * Goal above the choice, which names it as it names the choice; the
+ * ball's `identifier` is then empty and its `statement` the choice's
+ * label. Null for a ball on any other line.
+ */
+choice: string | null, };
 
 export type FormChoice = { 
 /**
@@ -1051,7 +1058,14 @@ labelled: boolean,
  * The node records a ball, which None removes: what a case's line menu
  * offers, where a ball is not set (W65; `AF-EDIT-069`).
  */
-removable: boolean, };
+removable: boolean, 
+/**
+ * The line goes into a choice (G5-Q1): the GSN identifier of the Goal
+ * above it, which names the choice, as `identifier` cannot, a choice
+ * showing none. Its mark, set with the ball, is not drawn (E14). Null
+ * for a line into any other node.
+ */
+choice: string | null, };
 
 export type BallGone = { kind: MultiplicityKind, 
 /**

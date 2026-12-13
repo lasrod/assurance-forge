@@ -238,6 +238,11 @@ pub struct FormBall {
     /// When `within` is a choice: the SACM id of the alternative whose
     /// branch holds it.
     pub alternative: Option<String>,
+    /// A ball on the line into a choice (G5-Q1): the GSN identifier of the
+    /// Goal above the choice, which names it as it names the choice; the
+    /// ball's `identifier` is then empty and its `statement` the choice's
+    /// label. Null for a ball on any other line.
+    pub choice: Option<String>,
 }
 
 /// A choice Use pattern… asks about (T9; R37): which of its alternatives
@@ -2129,6 +2134,11 @@ pub struct MultiplicityChoices {
     /// The node records a ball, which None removes: what a case's line menu
     /// offers, where a ball is not set (W65; `AF-EDIT-069`).
     pub removable: bool,
+    /// The line goes into a choice (G5-Q1): the GSN identifier of the Goal
+    /// above it, which names the choice, as `identifier` cannot, a choice
+    /// showing none. Its mark, set with the ball, is not drawn (E14). Null
+    /// for a line into any other node.
+    pub choice: Option<String>,
 }
 
 /// Where the node `id` may be moved, at `revision`.

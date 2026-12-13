@@ -620,8 +620,10 @@ checked in the running application, and adds its mapping rows and codes.
       built, so a token only it uses is not asked. `propose` takes a use
       with `choices`; a review report holding one is version 7 and a
       recovery copy version 10, which an older version is not read with.
-      Still refused (`AF-EDIT-100`): a ball on the line into a choice
-      (G5-Q1), a Strategy above or below one (G5-Q2), a bound greater
+      A ball on the line into a choice (G5-Q1, decided 13 December 2026)
+      is asked first and the choice once per instance (W91, #1188).
+      Still refused (`AF-EDIT-100`): a Strategy above or below a choice
+      (G5-Q2, decided to stay refused), a bound greater
       than the alternatives, a second choice below one Goal, and a choice
       the view reports (AF-VIEW-024, 025). A parameter is asked as for a
       hollow ball, whatever is chosen. The count for a label other than "m of n", the line built with

@@ -504,7 +504,7 @@ function message(state: DocumentState, t: T, language: Language): { text: string
       // What the ball did, then what came with it: the mark (PT6), the label gone.
       const said = [
         t(state.multiplicity === null ? 'multiplicityCleared' : state.multiplicity === 'many' ? 'multiplicitySetMany' : 'multiplicitySetOptional', {
-          identifier: state.identifier,
+          identifier: state.choice === null ? state.identifier : t('choiceName', { identifier: state.choice }),
         }),
       ];
       if (state.marked) said.push(t('markedUninstantiated', { identifier: state.identifier }));
@@ -4535,16 +4535,19 @@ export function App({
                         }
                         if (repair.kind === 'renumber') return renumberWith(repair.nodes, revision, repair.given.map((node) => node.identifier), followEdit);
                         if (repair.kind === 'removeResource') return removeResourceWith(repair.resource, revision, problemName(problem), followEdit);
+                        // G5-Q1: a ball on the line into a choice is named by the Goal above it.
+                        const choiceAbove = (to: string, from: string) =>
+                          diagram?.diagram.nodes.some((node) => node.id === to && node.kind === 'choice') ? (outline.find((row) => row.id === from)?.identifier ?? from) : null;
                         if (repair.kind === 'removeLabel') {
                           // W55: the hollow ball set again, which takes no label; the status says the label went.
                           const identifier = outline.find((row) => row.id === repair.to)?.identifier ?? repair.to;
-                          const offered: MultiplicityChoices = { revision, element: repair.to, identifier, current: 'optional', choices: [], marks: repair.marks, labelled: true, removable: true };
+                          const offered: MultiplicityChoices = { revision, element: repair.to, identifier, current: 'optional', choices: [], marks: repair.marks, labelled: true, removable: true, choice: choiceAbove(repair.to, repair.from) };
                           return setMultiplicityWith(repair.relationship, { from: repair.from, to: repair.to }, 'optional', offered, followEdit);
                         }
                         if (repair.kind === 'removeBall') {
                           // W65: in a case the ball goes, with its label; the node's mark stays as it is.
                           const identifier = outline.find((row) => row.id === repair.to)?.identifier ?? repair.to;
-                          const offered: MultiplicityChoices = { revision, element: repair.to, identifier, current: null, choices: [], marks: false, labelled: repair.labelled, removable: true };
+                          const offered: MultiplicityChoices = { revision, element: repair.to, identifier, current: null, choices: [], marks: false, labelled: repair.labelled, removable: true, choice: choiceAbove(repair.to, repair.from) };
                           return setMultiplicityWith(repair.relationship, { from: repair.from, to: repair.to }, null, offered, followEdit);
                         }
                         // TP5: a token declared, or a parameter no text uses removed, as Pattern Properties does.

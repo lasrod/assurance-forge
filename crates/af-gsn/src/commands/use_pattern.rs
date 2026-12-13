@@ -45,14 +45,24 @@
 //! answered per instance of it, `within` as for a ball. A Goal has one
 //! choice below it at most, as the editor makes it (W83).
 //!
+//! A ball on the line into a choice (G5-Q1, decided 13 December 2026: the
+//! choice's, as a ball on the line into a Strategy is the Strategy's) holds
+//! the choice in its branch: "for each of n items, choose m of the
+//! alternatives" (GSN v3 §2:8.1.6). A solid one is asked first, its list's
+//! columns the parameters its alternatives use, and the choice answered
+//! once per instance; a hollow one, where included, asks the choice once.
+//! The alternatives chosen for every instance support the Goal's instance
+//! through one inference, as an inference whose premise is below a solid
+//! ball takes every instance as a premise.
+//!
 //! What a use does not build is refused with a code: anything but
 //! Goals, Strategies, Solutions, Contexts, Assumptions and Justifications
 //! joined by support and context lines under one top Goal (AF-EDIT-100):
 //! a ball the view does not draw, a node that names anything by reference
 //! (an expression in its description among them), a line into a ball's or
 //! an alternative's branch from outside it besides its own, and a choice
-//! that is not between Goals, has a ball on the line into it (G5-Q1), or
-//! whose label asks more alternatives than it has; and content the pattern
+//! that is not between Goals, or whose label asks more alternatives than
+//! it has; and content the pattern
 //! keeps unread that holds an id, or names an element a copy gives another
 //! id, one the case has or reserves (#1136).
 
@@ -115,6 +125,11 @@ pub struct FormBall {
     pub within: Option<String>,
     /// When `within` is a choice: the alternative whose branch holds it.
     pub alternative: Option<String>,
+    /// A ball on the line into a choice (G5-Q1): the GSN identifier of the
+    /// Goal above the choice, which names it as it names the choice; its
+    /// `identifier` is then empty, a choice having none, and its
+    /// `statement` the choice's label. `None` for a ball on any other line.
+    pub choice: Option<String>,
 }
 
 /// An alternative of a choice (T9): a Goal below the diamond.
@@ -691,9 +706,9 @@ fn shape(pattern: &Document, language: &str) -> Result<Shape, Refusal> {
 
 /// The choices of the pattern whose view is `view`, in `order` (T9; R37),
 /// or AF-EDIT-100 for one a use does not build faithfully: a choice is
-/// between Goals, below one Goal, the line into it with no ball (G5-Q1:
-/// undecided, AF-EDIT-113 in the editor), and its bound no more than its
-/// alternatives. A Strategy above or below it (G5-Q2) is no Goal.
+/// between Goals, below one Goal, and its bound no more than its
+/// alternatives. A ball on the line into it is the choice's (G5-Q1), read
+/// as any ball is. A Strategy above or below it (G5-Q2) is no Goal.
 fn choices(pattern: &Document, view: &View, order: &[String]) -> Result<Vec<ChoiceShape>, Refusal> {
     let kind = |id: &str| {
         view.nodes
@@ -711,7 +726,6 @@ fn choices(pattern: &Document, view: &View, order: &[String]) -> Result<Vec<Choi
         let goal = match into.as_slice() {
             [edge]
                 if edge.kind == EdgeKind::SupportedBy
-                    && edge.multiplicity.is_none()
                     && kind(&edge.from) == Some(NodeKind::Goal) =>
             {
                 edge.from.clone()
@@ -803,9 +817,16 @@ pub fn pattern_form(pattern: &Document, language: &str) -> Result<PatternForm, R
                     Gate::Alternative(_) => return None,
                 };
                 let (within, alternative) = shape.holder(shape.around(index));
+                let choice = shape.choice(element).map(|choice| {
+                    node(&shape.choices[choice].goal)
+                        .map(|node| node.identifier.clone())
+                        .unwrap_or_default()
+                });
                 Some(FormBall {
                     element: element.clone(),
+                    // A choice shows no identifier (R37): the view's is its id.
                     identifier: node(element)
+                        .filter(|_| choice.is_none())
                         .map(|node| node.identifier.clone())
                         .unwrap_or_default(),
                     kind,
@@ -814,6 +835,7 @@ pub fn pattern_form(pattern: &Document, language: &str) -> Result<PatternForm, R
                     parameters: shape.columns(index).into_iter().map(parameter).collect(),
                     within,
                     alternative,
+                    choice,
                 })
             })
             .collect(),

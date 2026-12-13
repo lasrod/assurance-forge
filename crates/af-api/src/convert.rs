@@ -1334,6 +1334,7 @@ pub(crate) fn pattern_form(form: af_gsn::commands::PatternForm) -> crate::contra
                 parameters: ball.parameters.into_iter().map(parameter).collect(),
                 within: ball.within,
                 alternative: ball.alternative,
+                choice: ball.choice,
             })
             .collect(),
         choices: form

@@ -6,6 +6,7 @@
 
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
+import { toPage } from './canvasPoint';
 
 const SAMPLE = 'pattern-choice.sacm.xmi';
 
@@ -179,4 +180,91 @@ test('a label held only untagged has its two fields empty, and Remove label remo
   await expect(page.getByTestId('element-choice-label-other')).toHaveCount(0);
   await expect(page.getByTestId('element-choice-bound')).toContainText('Any number, from one to all');
   await expect(page.getByTestId('element-choice-label-remove')).toHaveCount(0);
+});
+
+/** The middle of the line `relationship` draws into `to`, a third of the way along its last segment: clear of a ball near its end. */
+async function onLine(page: Page, relationship: string, to: string) {
+  const state = await hook(page);
+  const edge = state.diagram!.diagram.edges.find((candidate) => candidate.relationship === relationship && candidate.to === to)!;
+  const [a, b] = edge.points.slice(-2);
+  return toPage(page, { x: a!.x + (b!.x - a!.x) / 3, y: a!.y + (b!.y - a!.y) / 3 });
+}
+
+/** The ball the line into `to` carries, as drawn: its kind and its label. */
+async function ballInto(page: Page, to: string) {
+  const { diagram } = await hook(page);
+  const edge = diagram!.diagram.edges.find((candidate) => candidate.to === to && candidate.multiplicity !== null);
+  return edge?.multiplicity ? { kind: edge.multiplicity.kind, label: edge.multiplicity.label?.text ?? null } : null;
+}
+
+// G5-Q1, decided 13 December 2026 (option a): a ball on the line into a
+// choice is the choice's (GSN v3 §2:8.1.6: for each of n items, choose m of
+// the alternatives), set from the line's menu, labelled in Element
+// Properties of the choice, and removed with None; no triangle is drawn on
+// the diamond, and each is one undo step.
+test('a ball is set on the line into a choice, labelled, and removed, each one undo step (G5-Q1)', async ({ page }, info) => {
+  await opened(page);
+  const multiplicity = async () => {
+    const at = await onLine(page, 'I1', 'Ch1');
+    await page.mouse.click(at.x, at.y, { button: 'right' });
+    const menu = page.getByRole('menu').first();
+    await expect(menu).toBeVisible();
+    await menu.getByRole('menuitem', { name: 'Multiplicity' }).click();
+  };
+  await multiplicity();
+  await expect(page.getByRole('menuitemradio', { name: 'Many (solid ball)' })).not.toHaveAttribute('aria-disabled', 'true');
+  await page.getByRole('menuitemradio', { name: 'Many (solid ball)' }).click();
+  await expect.poll(() => revision(page)).toBe(2);
+  await expect(status(page)).toHaveText('The line to G1’s choice has a solid ball: many.');
+  expect(await ballInto(page, 'Ch1')).toEqual({ kind: 'many', label: null });
+  // The diamond carries no uninstantiated triangle (E14).
+  const decorators = async () => (await hook(page)).diagram!.diagram.nodes.find((node) => node.id === 'Ch1')!.decorators.map((decorator) => decorator.type);
+  expect(await decorators()).not.toContain('uninstantiated');
+
+  // The label, in Element Properties of the choice.
+  const point = await nodeCentre(page, 'Ch1');
+  await page.mouse.click(point.x, point.y);
+  await expect(page.getByTestId('element-multiplicity')).toContainText('Many (solid ball)');
+  const label = page.getByTestId('element-multiplicity-label');
+  await label.fill('one per hazard');
+  await label.press('Enter');
+  await expect.poll(() => revision(page)).toBe(3);
+  expect(await ballInto(page, 'Ch1')).toEqual({ kind: 'many', label: 'one per hazard' });
+  // The choice's own label is untouched.
+  expect((await choices(page)).find((choice) => choice.id === 'Ch1')?.label).toBe('1 of 3');
+  await canvas(page).screenshot({ path: info.outputPath('ball-before-choice.png') });
+
+  // None takes the ball and its label.
+  await multiplicity();
+  await page.getByRole('menuitemradio', { name: 'None' }).click();
+  await expect.poll(() => revision(page)).toBe(4);
+  expect(await ballInto(page, 'Ch1')).toBeNull();
+
+  // One undo step each.
+  await canvas(page).focus();
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect.poll(() => ballInto(page, 'Ch1')).toEqual({ kind: 'many', label: 'one per hazard' });
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect.poll(() => ballInto(page, 'Ch1')).toEqual({ kind: 'many', label: null });
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect.poll(() => ballInto(page, 'Ch1')).toBeNull();
+});
+
+test('in a case a ball on the line into a choice is only removed (G5-Q1, W65)', async ({ page }) => {
+  await opened(page, true, (text) =>
+    text
+      .replace('<argumentElement xmi:type="sacm:ArgumentReasoning" xmi:id="Ch1">', '<argumentElement xmi:type="sacm:ArgumentReasoning" xmi:id="Ch1" isAbstract="true">')
+      .replace(
+        '<taggedValue xmi:id="tv_Ch1_upper">',
+        '<taggedValue xmi:id="tv_Ch1_ball"><key><value content="assuranceForge.gsn.multiplicity" /></key><content><value content="many" /></content></taggedValue><taggedValue xmi:id="tv_Ch1_upper">',
+      ),
+  );
+  expect(await ballInto(page, 'Ch1')).toEqual({ kind: 'many', label: null });
+  const at = await onLine(page, 'I1', 'Ch1');
+  await page.mouse.click(at.x, at.y, { button: 'right' });
+  await page.getByRole('menu').first().getByRole('menuitem', { name: 'Multiplicity' }).click();
+  await expect(page.getByRole('menuitemradio', { name: 'Many (solid ball)' })).toHaveCount(0);
+  await page.getByRole('menuitemradio', { name: 'None' }).click();
+  await expect.poll(() => revision(page)).toBe(2);
+  expect(await ballInto(page, 'Ch1')).toBeNull();
 });

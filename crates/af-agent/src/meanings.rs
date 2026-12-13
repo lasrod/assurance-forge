@@ -947,11 +947,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-EDIT-112",
-        "A choice is not added under a Strategy, over a line into a Strategy, nor a Strategy under a choice: SACM would need a second inference with an element between the two, which the decided carrier does not give (pattern plan G5-Q2, waiting for the user's decision).",
-    ),
-    (
-        "AF-EDIT-113",
-        "No multiplicity or optionality ball, nor its label, goes on the line into a choice, where it would range over all the alternatives (GSN v3 2:8.1.6): how SACM carries it waits for the user's decision (pattern plan G5-Q1). A ball goes on an alternative's line, below the choice, as on any line; one a file already has before a choice can be removed.",
+        "A choice is not added under a Strategy, over a line into a Strategy, nor a Strategy under a choice: SACM would need a second inference with an element between the two, which the decided carrier does not give (pattern plan G5-Q2, decided on 13 December 2026 to stay refused). Write each alternative as a Goal, with its own Strategy below it where it has one.",
     ),
     (
         "AF-EDIT-116",

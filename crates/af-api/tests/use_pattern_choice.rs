@@ -356,3 +356,85 @@ fn an_agent_proposes_a_use_with_choices_kept_in_report_7_and_recovery_10() {
         "a version 6 report read with a use answering a choice"
     );
 }
+
+/// G5-Q1 (decided 13 December 2026, option a): a ball on the line into a
+/// choice, through the contract. The form names the ball by the Goal above
+/// the choice (`choice`), the choice inside it; the preview and the use
+/// build, for each instance, the alternative chosen, one undo step; an agent
+/// proposes the same use.
+#[test]
+fn a_ball_before_a_choice_is_asked_previewed_used_and_proposed() {
+    let (mut core, goal) = drawn_case();
+    let text = testdata("pattern-choice-ball.sacm.xmi");
+    let PatternFormResult::Form { form } = core.pattern_form(&text) else {
+        panic!("a form: G5-Q1 lifts AF-EDIT-100 for a ball before a choice");
+    };
+    let [ball] = form.balls.as_slice() else {
+        panic!("{:?}", form.balls);
+    };
+    assert_eq!(
+        (
+            ball.element.as_str(),
+            ball.identifier.as_str(),
+            ball.choice.as_deref(),
+            ball.label.as_deref()
+        ),
+        ("Ch1", "", Some("G1"), Some("one per hazard"))
+    );
+    assert_eq!(form.choices[0].within.as_deref(), Some("Ch1"));
+    let ask = PatternUseAsk {
+        goal: Some(goal.clone()),
+        values: vec![value("{system}", "the brake")],
+        balls: vec![PatternBall::Many {
+            element: "Ch1".to_owned(),
+            within: Vec::new(),
+            instances: vec![
+                vec![value("{hazard}", "overheating")],
+                vec![value("{hazard}", "lock-up")],
+            ],
+        }],
+        choices: vec![choose("Ch1", &[0], &["G2"]), choose("Ch1", &[1], &["G3"])],
+        take_statement: true,
+        instantiate: false,
+    };
+    let revision = core.revision();
+    let PatternPreview::Preview { diagram, .. } = core.pattern_preview(&text, &ask) else {
+        panic!("a preview");
+    };
+    // G1; overheating: G2 and Sn1; lock-up: G3; no choice.
+    assert_eq!(diagram.nodes.len(), 4);
+    assert!(
+        diagram
+            .nodes
+            .iter()
+            .all(|node| node.kind != NodeKind::Choice)
+    );
+    assert_eq!(core.revision(), revision);
+    assert!(matches!(
+        core.use_pattern(&text, &ask, revision),
+        EditResult::Applied { .. }
+    ));
+    assert_eq!(core.diagram().expect("drawn").diagram.nodes.len(), 4);
+    assert!(matches!(core.undo(), EditResult::Applied { .. }));
+    assert_eq!(core.outline().expect("open").rows.len(), 1);
+
+    // An agent's `propose` takes the same use.
+    let command = serde_json::json!({
+        "command": "usePattern", "pattern": text,
+        "goal": goal, "package": null,
+        "values": [{ "token": "{system}", "value": "the brake" }],
+        "balls": [{ "ball": "many", "element": "Ch1", "instances": [
+            [{ "token": "{hazard}", "value": "overheating" }],
+            [{ "token": "{hazard}", "value": "lock-up" }]
+        ] }],
+        "choices": [
+            { "element": "Ch1", "within": [0], "chosen": ["G2"] },
+            { "element": "Ch1", "within": [1], "chosen": ["G3"] }
+        ],
+        "takeStatement": true, "language": "en"
+    });
+    let Ok(Answer::Proposed(filed)) = proposed(&mut core, &command) else {
+        panic!("filed");
+    };
+    assert!(filed.proposal.is_some());
+}

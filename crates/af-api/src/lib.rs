@@ -2021,6 +2021,17 @@ impl Core {
             .iter()
             .find(|node| node.id == to)
             .map_or_else(|| to.to_owned(), |node| node.identifier.clone());
+        // G5-Q1: a choice is named by the Goal above it.
+        let into_choice = view
+            .nodes
+            .iter()
+            .any(|node| node.id == to && node.kind == view::NodeKind::Choice)
+            .then(|| {
+                view.nodes
+                    .iter()
+                    .find(|node| node.id == from)
+                    .map_or_else(|| from.to_owned(), |node| node.identifier.clone())
+            });
         let code = |refusal: commands::Refusal| refusal.code().to_owned();
         let choice = |kind: Option<view::MultiplicityKind>, refusal: Option<String>| {
             contract::MultiplicityChoice {
@@ -2042,6 +2053,7 @@ impl Core {
                 marks: balls.marks,
                 labelled: balls.labelled,
                 removable: balls.removable,
+                choice: into_choice,
             },
             // No ball at all: each says why.
             Err(refusal) => contract::MultiplicityChoices {
@@ -2063,6 +2075,7 @@ impl Core {
                 marks: false,
                 labelled: false,
                 removable: false,
+                choice: into_choice,
             },
         })
     }

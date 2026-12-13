@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- A pattern file with a ball on the line into a choice (pattern plan G5-Q1, decided by the maintainer on 13 December 2026, option a; R18, E13, E14, W55, W56 and W86 of docs/standards/sacm-gsn-mapping.md): GSN v3 §2:8.1.6, "for each of n items, choose m of the alternatives". G1 is supported through a choice labelled "1 of 2", with a solid ball "one per hazard" on the line into it, by G2, eliminated by design with Sn1 below it, and G3, mitigated by a safety function. The ball is the choice's, as a ball on the line into a Strategy is the Strategy's (E13): its tag assuranceForge.gsn.multiplicity = many and its label, an ImplementationConstraint named by the tag assuranceForge.gsn.multiplicity.label, are on the choice's ArgumentReasoning, which is abstract (PT6). Written by hand on 13 December 2026. -->
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="pattern_choice_ball" isAbstract="true">
+  <name content="Hazards managed, each by a chosen means" />
+  <description xmi:id="d_pattern_intent"><content><value lang="en" content="Argue that each hazard of a system is managed, by design or by a safety function, choosing for each hazard." /><value lang="ja" content="システムの各ハザードが、設計または安全機能によって管理されることを、ハザードごとに選んで論証する。" /></content></description>
+  <taggedValue xmi:id="tv_pattern_identifier"><key><value content="assuranceForge.pattern.identifier" /></key><content><value content="hazards-each-by-choice" /></content></taggedValue>
+  <taggedValue xmi:id="tv_pattern_version"><key><value content="assuranceForge.pattern.version" /></key><content><value content="1.0" /></content></taggedValue>
+  <terminologyPackage xmi:id="tp_pattern">
+    <name content="Parameters" />
+    <terminologyElement xmi:type="sacm:Term" xmi:id="term_system" value="{system}" isAbstract="true">
+      <name content="{system}" />
+      <description xmi:id="d_term_system"><content><value lang="en" content="The system the argument is about." /><value lang="ja" content="論証の対象となるシステム。" /></content></description>
+    </terminologyElement>
+    <terminologyElement xmi:type="sacm:Term" xmi:id="term_hazard" value="{hazard}" isAbstract="true">
+      <name content="{hazard}" />
+      <description xmi:id="d_term_hazard"><content><value lang="en" content="A hazard of the system, from its hazard log." /><value lang="ja" content="ハザードログにある、システムのハザード。" /></content></description>
+    </terminologyElement>
+  </terminologyPackage>
+  <argumentPackage xmi:id="argpkg_pattern">
+    <name content="HazardArgument" />
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G1" isAbstract="true">
+      <name content="G1" />
+      <description xmi:id="d_G1"><content><value lang="en" content="Every hazard of {system} is acceptably managed." /><value lang="ja" content="{system} のすべてのハザードは十分に管理されている。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArgumentReasoning" xmi:id="Ch1" isAbstract="true">
+      <name content="Ch1" />
+      <description xmi:id="d_Ch1"><content><value lang="en" content="1 of 2" /></content></description>
+      <implementationConstraint xmi:id="ic_Ch1_label">
+        <content><value lang="en" content="one per hazard" /><value lang="ja" content="ハザードごとに 1 つ" /></content>
+      </implementationConstraint>
+      <taggedValue xmi:id="tv_Ch1_role"><key><value content="assuranceForge.gsn.role" /></key><content><value content="Choice" /></content></taggedValue>
+      <taggedValue xmi:id="tv_Ch1_upper"><key><value content="upperBound" /></key><content><value content="1" /></content></taggedValue>
+      <taggedValue xmi:id="tv_Ch1_multiplicity"><key><value content="assuranceForge.gsn.multiplicity" /></key><content><value content="many" /></content></taggedValue>
+      <taggedValue xmi:id="tv_Ch1_label"><key><value content="assuranceForge.gsn.multiplicity.label" /></key><content><value content="ic_Ch1_label" /></content></taggedValue>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G2" isAbstract="true">
+      <name content="G2" />
+      <description xmi:id="d_G2"><content><value lang="en" content="{hazard} is eliminated by design." /><value lang="ja" content="{hazard} は設計によって除去されている。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn1" isAbstract="true">
+      <name content="Sn1" />
+      <description xmi:id="d_Sn1"><content><value lang="en" content="Design review of {hazard}." /><value lang="ja" content="{hazard} の設計レビュー。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G3" isAbstract="true">
+      <name content="G3" />
+      <description xmi:id="d_G3"><content><value lang="en" content="{hazard} is mitigated by a safety function." /><value lang="ja" content="{hazard} は安全機能によって緩和されている。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I1" source="G2 G3" target="G1" reasoning="Ch1">
+      <name content="I1" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="E1" source="Sn1" target="G2">
+      <name content="E1" />
+    </argumentElement>
+  </argumentPackage>
+</sacm:AssuranceCasePackage>

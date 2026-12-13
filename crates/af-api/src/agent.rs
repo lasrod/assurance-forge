@@ -3676,6 +3676,7 @@ fn pattern_read(
                 columns: ball.parameters.into_iter().map(parameter).collect(),
                 within: ball.within,
                 alternative: ball.alternative,
+                choice: ball.choice,
             })
             .collect(),
         choices: form

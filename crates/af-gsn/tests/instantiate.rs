@@ -516,3 +516,90 @@ fn a_branch_top_whose_kept_content_holds_an_id_is_refused_as_a_use_is() {
     assert_eq!(refusal(refused), "AF-EDIT-100");
     assert_eq!(document, before);
 }
+
+/// G5-Q1, decided (a) on 13 December 2026: a ball on the line into a
+/// choice drawn inside a case is instantiated as Use pattern… uses it, for
+/// each instance of the ball the alternatives chosen (GSN v3 §2:8.1.6).
+#[test]
+fn a_ball_before_a_choice_drawn_in_a_case_is_instantiated_per_instance() {
+    let text = text("pattern-choice-ball.sacm.xmi")
+        .replace(
+            r#"xmi:id="pattern_choice_ball" isAbstract="true""#,
+            r#"xmi:id="pattern_choice_ball""#,
+        )
+        .replace(r#"xmi:id="G1" isAbstract="true""#, r#"xmi:id="G1""#)
+        .replace(
+            "Every hazard of {system} is acceptably managed.",
+            "Every hazard of the brake is acceptably managed.",
+        )
+        .replace("{system} のすべて", "ブレーキのすべて");
+    let mut document = strict(text.as_bytes());
+    let shown = view(&document, "en");
+    assert_eq!(
+        instantiate_top(&document, &shown, "Ch1"),
+        Ok("G1".to_owned())
+    );
+    let (_, pattern) = branch_pattern(&document, &shown, "Ch1").expect("a pattern");
+    let form = pattern_form(&pattern, "en").expect("a form");
+    assert!(form.parameters.is_empty(), "{:?}", form.parameters);
+    assert_eq!(form.balls.len(), 1, "{:?}", form.balls);
+    assert_eq!(form.balls[0].element, "Ch1");
+    assert_eq!(
+        form.balls[0].parameters.len(),
+        1,
+        "{:?}",
+        form.balls[0].parameters
+    );
+    // Named by the Goal above the choice: the pattern's copy of G1.
+    assert!(form.balls[0].choice.is_some());
+    assert_eq!(form.choices[0].within.as_deref(), Some("Ch1"));
+    let balls = [BallAnswer::Many {
+        element: "Ch1".to_owned(),
+        within: Vec::new(),
+        instances: ["overheating", "lock-up"]
+            .iter()
+            .map(|name| vec![("{hazard}".to_owned(), (*name).to_owned())])
+            .collect(),
+    }];
+    let choices = [
+        af_gsn::commands::ChoiceAnswer {
+            element: "Ch1".to_owned(),
+            within: vec![0],
+            chosen: vec!["G3".to_owned()],
+        },
+        af_gsn::commands::ChoiceAnswer {
+            element: "Ch1".to_owned(),
+            within: vec![1],
+            chosen: vec!["G2".to_owned()],
+        },
+    ];
+    instantiate(
+        &mut document,
+        &shown,
+        &Instantiation {
+            node: "Ch1",
+            values: &[],
+            balls: &balls,
+            choices: &choices,
+            language: "en",
+        },
+    )
+    .expect("instantiated");
+    let document = round_trip(&document);
+    let after = view(&document, "en");
+    let mut built: Vec<&str> = below(&after, "G1", EdgeKind::SupportedBy)
+        .iter()
+        .filter_map(|node| node.statement.as_deref())
+        .collect();
+    built.sort_unstable();
+    assert_eq!(
+        built,
+        [
+            "lock-up is eliminated by design.",
+            "overheating is mitigated by a safety function."
+        ]
+    );
+    // Nothing of the pattern is left in the case's argument.
+    assert!(after.nodes.iter().all(|node| !node.uninstantiated));
+    assert!(after.edges.iter().all(|edge| edge.multiplicity.is_none()));
+}

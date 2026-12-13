@@ -46,8 +46,19 @@ pub fn uninstantiated_change(
         return Err(Refusal::KindUnknown);
     }
     // W83: a choice is the diamond on its lines (Table 1:3-1), no element
-    // a pattern leaves to instantiate (Table 1:3-2).
-    if node.kind == NodeKind::Choice {
+    // a pattern leaves to instantiate (Table 1:3-2). Its mark is its ball's
+    // (G5-Q1, W55): set with the ball and cleared with it. Marking is
+    // offered only to repair a ball a file has on a choice it did not mark
+    // (AF-GSN-012).
+    if node.kind == NodeKind::Choice
+        && !(uninstantiated
+            && !element.is_abstract()
+            && super::multiplicity::has_ball(element)
+            && view
+                .edges
+                .iter()
+                .any(|edge| edge.to == id && !edge.to_relationship && edge.multiplicity.is_some()))
+    {
         return Err(Refusal::AtChoice);
     }
     // W74: not in a contract module, where the editor does not set it.

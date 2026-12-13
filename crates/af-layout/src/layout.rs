@@ -1115,7 +1115,9 @@ fn size(node: &Node, shaper: &Shaper<'_>, style: Style, cache: &mut Cache) -> Si
         decorators.push(Decorator::Contract { symbol, tabs });
         footprint = footprint.union(&tabs[0]).union(&symbol).union(&tabs[1]);
     }
-    if node.uninstantiated {
+    // E14: none on a choice, a decorator of its lines (Table 1:3-1) that GSN
+    // marks with nothing; its mark is its ball's in SACM (G5-Q1, PT6).
+    if node.uninstantiated && node.kind != NodeKind::Choice {
         decorators.push(Decorator::Uninstantiated {
             centre: mark,
             half: DIAMOND,
