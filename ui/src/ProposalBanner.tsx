@@ -226,7 +226,7 @@ export function RejectProposalDialog({
         </>
       )}
     >
-      <Field multiline rows={3} label={t('proposalRejectNote')} value={note} onChange={(event) => setNote(event.target.value)} data-testid="proposal-reject-note" />
+      <Field multiline label={t('proposalRejectNote')} value={note} onChange={(event) => setNote(event.target.value)} data-testid="proposal-reject-note" />
       {builtOnIt.length > 0 && (
         <div className="af-reject-built-on">
           <span data-testid="proposal-reject-built-on">{t('proposalRejectBuiltOn', { ids: builtOnIt.join(', ') })}</span>
