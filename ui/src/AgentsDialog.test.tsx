@@ -205,7 +205,7 @@ describe('a link that did not start (#1204)', () => {
       'On, but the link to agents did not start: its socket’s path would be longer than this system allows (link-socket-too-long).',
     );
     expect(failedText('link-socket-folder', say('en'))).toBe(
-      'On, but the link to agents did not start: its socket’s folder, /tmp/assurance-forge-<user id>, is not yours alone. Remove it and try again (link-socket-folder).',
+      'On, but the link to agents did not start: /tmp/assurance-forge-<user id> is not yours alone. Have it removed and try again (link-socket-folder).',
     );
     expect(failedText('link-failed', say('en'))).toBe('On, but the link to agents did not start (link-failed).');
   });

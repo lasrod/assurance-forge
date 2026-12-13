@@ -287,28 +287,40 @@ fn short_folder() -> (PathBuf, u32) {
 }
 
 /// Makes `dir` for the user `uid` alone if it is not there, mode 700, and
-/// checks that it is (#1204): a folder, not a link to one, owned by `uid`,
-/// with no permission for its group or others. One that is not is refused
+/// checks that it is ([`is_private`], #1204). One that is not is refused
 /// ([`NoPlace::NotPrivate`]) and left as it is, never loosened or taken
-/// over: another user may have made it first. `/tmp`'s sticky bit keeps
-/// others from moving or removing it once it is the user's.
+/// over: another user may have made it first.
 #[cfg(unix)]
 fn private_folder(dir: &Path, uid: u32) -> io::Result<()> {
-    use std::os::unix::fs::{DirBuilderExt as _, MetadataExt as _, PermissionsExt as _};
+    use std::os::unix::fs::{DirBuilderExt as _, PermissionsExt as _};
     match std::fs::DirBuilder::new().mode(0o700).create(dir) {
         // Made here, so the user's: the mode set whole, past the umask.
         Ok(()) => std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))?,
         Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
         Err(error) => return Err(error),
     }
-    let metadata = std::fs::symlink_metadata(dir)?;
-    let private =
-        metadata.file_type().is_dir() && metadata.uid() == uid && metadata.mode() & 0o077 == 0;
-    if private {
+    if is_private(dir, uid)? {
         Ok(())
     } else {
         Err(NoPlace::NotPrivate.into())
     }
+}
+
+/// Whether `dir` is the user `uid`'s alone (#1204): a folder, not a link
+/// to one, owned by `uid`, with no permission for its group or others, in
+/// a folder others cannot write to or whose sticky bit keeps them from
+/// moving or removing what is not theirs, as `/tmp`'s does. Read only:
+/// what af-mcp checks before it greets a socket in the short folder.
+#[cfg(unix)]
+fn is_private(dir: &Path, uid: u32) -> io::Result<bool> {
+    use std::os::unix::fs::MetadataExt as _;
+    let metadata = std::fs::symlink_metadata(dir)?;
+    let own =
+        metadata.file_type().is_dir() && metadata.uid() == uid && metadata.mode() & 0o077 == 0;
+    // The folder it is in, followed if a link, as macOS's `/tmp` is one.
+    let parent = std::fs::metadata(dir.parent().unwrap_or(Path::new("/")))?;
+    let kept = parent.mode() & 0o022 == 0 || parent.mode() & 0o1000 != 0;
+    Ok(own && kept)
 }
 
 /// The endpoint of `instance`: a named pipe (Windows).
@@ -341,6 +353,17 @@ fn endpoint(dir: &Path, instance: &str) -> io::Result<String> {
 #[cfg(unix)]
 fn left_socket(socket: &Path, dir: &Path) -> bool {
     socket.parent() == Some(dir) || socket.parent() == Some(short_folder().0.as_path())
+}
+
+/// Whether the socket a record in `dir` names may be greeted: one in
+/// `short`, the short folder of the user `uid`, only while that folder is
+/// the user's alone (#1204). The records' own folder is the user's, made
+/// so by the application.
+#[cfg(unix)]
+fn private_endpoint(socket: &Path, dir: &Path, (short, uid): (PathBuf, u32)) -> bool {
+    socket.parent() == Some(dir)
+        || socket.parent() != Some(short.as_path())
+        || is_private(&short, uid).unwrap_or(false)
 }
 
 /// The listener on `endpoint`, for the current user alone (DL2). Windows:
@@ -938,6 +961,13 @@ pub fn find(dir: &Path) -> Found {
         let Some(record) = read_record(&path) else {
             continue;
         };
+        // A socket in the short folder is greeted, with the token, only
+        // while that folder is the user's alone (#1204); one that is not
+        // is left as it is.
+        #[cfg(unix)]
+        if !private_endpoint(Path::new(&record.endpoint), dir, short_folder()) {
+            continue;
+        }
         match Link::open(&record) {
             Ok(link) => live.push(link),
             Err(error)
@@ -1132,6 +1162,47 @@ mod tests {
                 std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o600)).is_ok()
             );
             assert!(refused(private_folder(&file, uid)));
+            let _ = std::fs::remove_dir_all(&root);
+        }
+
+        #[test]
+        fn a_short_folder_in_a_folder_others_may_write_to_is_refused_unless_sticky() {
+            let (root, uid) = scratch("parent");
+            let shared = root.join("shared");
+            assert!(std::fs::create_dir(&shared).is_ok());
+            let dir = shared.join("af-uid");
+            assert!(
+                std::fs::set_permissions(&shared, std::fs::Permissions::from_mode(0o777)).is_ok()
+            );
+            // Others could move it away and put their own in its place.
+            assert!(refused(private_folder(&dir, uid)));
+            assert!(
+                std::fs::set_permissions(&shared, std::fs::Permissions::from_mode(0o1777)).is_ok()
+            );
+            assert!(private_folder(&dir, uid).is_ok(), "as /tmp is");
+            let _ = std::fs::remove_dir_all(&root);
+        }
+
+        #[test]
+        fn af_mcp_greets_a_socket_in_the_short_folder_only_while_it_is_the_users_alone() {
+            let (root, uid) = scratch("greets");
+            let records = root.join("records");
+            let short = root.join("short");
+            assert!(private_folder(&short, uid).is_ok());
+            let socket = short.join("0123456789ab.sock");
+            let greets = |uid: u32| private_endpoint(&socket, &records, (short.clone(), uid));
+            assert!(greets(uid));
+            assert!(!greets(uid.wrapping_add(1)), "another user's");
+            assert!(
+                std::fs::set_permissions(&short, std::fs::Permissions::from_mode(0o755)).is_ok()
+            );
+            assert!(!greets(uid), "open to others");
+            // In the records' folder, or elsewhere, as before.
+            assert!(private_endpoint(
+                &records.join("x.sock"),
+                &records,
+                (short.clone(), uid)
+            ));
             let _ = std::fs::remove_dir_all(&root);
         }
 
