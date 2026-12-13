@@ -210,7 +210,8 @@ None.
 
 - AF-MCP-011: An argument is unknown, of the wrong type, missing, over its cap or a value it does not take. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.
 - AF-MCP-014: The link to the application closed during the call: a change may or may not have been made, and it is not sent again. Read the review again to see whether it was.
-- AF-MCP-046: Assurance Forge failed on this call, a fault of its own, and wrote it to the log the user keeps: a change may or may not have been made. Read again to see. Do not make the same call again: tell the user it failed, so that they can report it.
+- AF-MCP-046: Assurance Forge failed on this call, a fault of its own, and wrote it to the log the user keeps: a change may or may not have been made, and every call after it is refused (AF-MCP-047). Do not call again: tell the user it failed, so that they can report it.
+- AF-MCP-047: Assurance Forge failed earlier, a fault of its own, and refuses every call until it is started again, reads too, as what failed may have left the case half changed: this call did nothing. Do not call again, and do not rely on what you read just before the failure: tell the user Assurance Forge stopped, so that they can report it and start it again.
 
 ### `cases`
 
@@ -235,7 +236,8 @@ None.
 - AF-MCP-007: Several Assurance Forge applications are running with Agents (MCP) on, so none is chosen; how many is the argument. The user closes all but one, or turns Agents (MCP) off in the others.
 - AF-MCP-011: An argument is unknown, of the wrong type, missing, over its cap or a value it does not take. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.
 - AF-MCP-013: The application decides which case is open: over the link, cases and open\_case are refused. The case is the one open in the application; to save it and its review, call save, which the user allows there.
-- AF-MCP-046: Assurance Forge failed on this call, a fault of its own, and wrote it to the log the user keeps: a change may or may not have been made. Read again to see. Do not make the same call again: tell the user it failed, so that they can report it.
+- AF-MCP-046: Assurance Forge failed on this call, a fault of its own, and wrote it to the log the user keeps: a change may or may not have been made, and every call after it is refused (AF-MCP-047). Do not call again: tell the user it failed, so that they can report it.
+- AF-MCP-047: Assurance Forge failed earlier, a fault of its own, and refuses every call until it is started again, reads too, as what failed may have left the case half changed: this call did nothing. Do not call again, and do not rely on what you read just before the failure: tell the user Assurance Forge stopped, so that they can report it and start it again.
 
 ### `open_case`
 
@@ -268,7 +270,8 @@ Changes something. Grant over a link: none. Case needed: no. Modes: on a file: y
 - AF-MCP-013: The application decides which case is open: over the link, cases and open\_case are refused. The case is the one open in the application; to save it and its review, call save, which the user allows there.
 - AF-MCP-016: The review has findings or marks that are not saved: save\_review first, or give discard\_review: true to drop them.
 - AF-MCP-031: The case holds no text in the language asked (the first argument); the arguments after it are the languages it holds, its own first; with none after it, the case's texts name no language. The case open was not changed. Open it with one of those as language, or without language to read it in its own.
-- AF-MCP-046: Assurance Forge failed on this call, a fault of its own, and wrote it to the log the user keeps: a change may or may not have been made. Read again to see. Do not make the same call again: tell the user it failed, so that they can report it.
+- AF-MCP-046: Assurance Forge failed on this call, a fault of its own, and wrote it to the log the user keeps: a change may or may not have been made, and every call after it is refused (AF-MCP-047). Do not call again: tell the user it failed, so that they can report it.
+- AF-MCP-047: Assurance Forge failed earlier, a fault of its own, and refuses every call until it is started again, reads too, as what failed may have left the case half changed: this call did nothing. Do not call again, and do not rely on what you read just before the failure: tell the user Assurance Forge stopped, so that they can report it and start it again.
 
 ### `case_overview`
 
@@ -307,7 +310,8 @@ None.
 - AF-MCP-007: Several Assurance Forge applications are running with Agents (MCP) on, so none is chosen; how many is the argument. The user closes all but one, or turns Agents (MCP) off in the others.
 - AF-MCP-011: An argument is unknown, of the wrong type, missing, over its cap or a value it does not take. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.
 - AF-MCP-014: The link to the application closed during the call: a change may or may not have been made, and it is not sent again. Read the review again to see whether it was.
-- AF-MCP-046: Assurance Forge failed on this call, a fault of its own, and wrote it to the log the user keeps: a change may or may not have been made. Read again to see. Do not make the same call again: tell the user it failed, so that they can report it.
+- AF-MCP-046: Assurance Forge failed on this call, a fault of its own, and wrote it to the log the user keeps: a change may or may not have been made, and every call after it is refused (AF-MCP-047). Do not call again: tell the user it failed, so that they can report it.
+- AF-MCP-047: Assurance Forge failed earlier, a fault of its own, and refuses every call until it is started again, reads too, as what failed may have left the case half changed: this call did nothing. Do not call again, and do not rely on what you read just before the failure: tell the user Assurance Forge stopped, so that they can report it and start it again.
 
 ### `element`
 
@@ -355,7 +359,8 @@ Reads only. Grant over a link: read. Case needed: yes. Modes: on a file: yes; ov
 - AF-MCP-011: An argument is unknown, of the wrong type, missing, over its cap or a value it does not take. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.
 - AF-MCP-014: The link to the application closed during the call: a change may or may not have been made, and it is not sent again. Read the review again to see whether it was.
 - AF-MCP-027: The id (the argument) is qualified as file\#id: an element of another file the case cites, which is read-only here and is not reviewed in this case. Read the away element that cites it instead: element on its id gives what it cites, with the file.
-- AF-MCP-046: Assurance Forge failed on this call, a fault of its own, and wrote it to the log the user keeps: a change may or may not have been made. Read again to see. Do not make the same call again: tell the user it failed, so that they can report it.
+- AF-MCP-046: Assurance Forge failed on this call, a fault of its own, and wrote it to the log the user keeps: a change may or may not have been made, and every call after it is refused (AF-MCP-047). Do not call again: tell the user it failed, so that they can report it.
+- AF-MCP-047: Assurance Forge failed earlier, a fault of its own, and refuses every call until it is started again, reads too, as what failed may have left the case half changed: this call did nothing. Do not call again, and do not rely on what you read just before the failure: tell the user Assurance Forge stopped, so that they can report it and start it again.
 
 ### `cited_file`
 
@@ -408,7 +413,8 @@ Reads only. Grant over a link: read, then read cited files. Case needed: yes. Mo
 - AF-MCP-043: The cited file is larger than Assurance Forge reads: the node is the first argument, the file's path the second, its size in bytes the third and the most read the fourth. Nothing was read. Read it with your own tools if you have them and the user allows it; otherwise say plainly that you could not read it.
 - AF-MCP-044: Assurance Forge reads only UTF-8 text files, and the file the node (the first argument) cites, at the path that is the second argument, is in another format (such as PDF, Word, Excel or an image) or is a folder. Nothing was read. Read that path with your own client's tools if you have them and the user allows it; otherwise say plainly in what you file that you could not read it, and do not guess what it says.
 - AF-MCP-045: The user did not allow reading the files the case cites now: cited\_file stays refused until the case is opened again in the application. Only the cited files are refused: go on with the review or challenge without them, judge the evidence on what the case says, and say in what you file that the cited file could not be read. Do not ask again.
-- AF-MCP-046: Assurance Forge failed on this call, a fault of its own, and wrote it to the log the user keeps: a change may or may not have been made. Read again to see. Do not make the same call again: tell the user it failed, so that they can report it.
+- AF-MCP-046: Assurance Forge failed on this call, a fault of its own, and wrote it to the log the user keeps: a change may or may not have been made, and every call after it is refused (AF-MCP-047). Do not call again: tell the user it failed, so that they can report it.
+- AF-MCP-047: Assurance Forge failed earlier, a fault of its own, and refuses every call until it is started again, reads too, as what failed may have left the case half changed: this call did nothing. Do not call again, and do not rely on what you read just before the failure: tell the user Assurance Forge stopped, so that they can report it and start it again.
 
 ### `argument_tree`
 
@@ -440,7 +446,8 @@ Reads only. Grant over a link: read. Case needed: yes. Modes: on a file: yes; ov
 - AF-MCP-011: An argument is unknown, of the wrong type, missing, over its cap or a value it does not take. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.
 - AF-MCP-012: The cursor is of another answer, case or opening: ask again without a cursor. With since as the argument, review\_changes was given a place of another review, opening or answerer, or one it never gave: read review again and use its since.
 - AF-MCP-014: The link to the application closed during the call: a change may or may not have been made, and it is not sent again. Read the review again to see whether it was.
-- AF-MCP-046: Assurance Forge failed on this call, a fault of its own, and wrote it to the log the user keeps: a change may or may not have been made. Read again to see. Do not make the same call again: tell the user it failed, so that they can report it.
+- AF-MCP-046: Assurance Forge failed on this call, a fault of its own, and wrote it to the log the user keeps: a change may or may not have been made, and every call after it is refused (AF-MCP-047). Do not call again: tell the user it failed, so that they can report it.
+- AF-MCP-047: Assurance Forge failed earlier, a fault of its own, and refuses every call until it is started again, reads too, as what failed may have left the case half changed: this call did nothing. Do not call again, and do not rely on what you read just before the failure: tell the user Assurance Forge stopped, so that they can report it and start it again.
 
 ### `problems`
 
@@ -472,7 +479,8 @@ Reads only. Grant over a link: read. Case needed: yes. Modes: on a file: yes; ov
 - AF-MCP-011: An argument is unknown, of the wrong type, missing, over its cap or a value it does not take. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.
 - AF-MCP-012: The cursor is of another answer, case or opening: ask again without a cursor. With since as the argument, review\_changes was given a place of another review, opening or answerer, or one it never gave: read review again and use its since.
 - AF-MCP-014: The link to the application closed during the call: a change may or may not have been made, and it is not sent again. Read the review again to see whether it was.
-- AF-MCP-046: Assurance Forge failed on this call, a fault of its own, and wrote it to the log the user keeps: a change may or may not have been made. Read again to see. Do not make the same call again: tell the user it failed, so that they can report it.
+- AF-MCP-046: Assurance Forge failed on this call, a fault of its own, and wrote it to the log the user keeps: a change may or may not have been made, and every call after it is refused (AF-MCP-047). Do not call again: tell the user it failed, so that they can report it.
+- AF-MCP-047: Assurance Forge failed earlier, a fault of its own, and refuses every call until it is started again, reads too, as what failed may have left the case half changed: this call did nothing. Do not call again, and do not rely on what you read just before the failure: tell the user Assurance Forge stopped, so that they can report it and start it again.
 
 ### `patterns`
 
@@ -501,7 +509,8 @@ None.
 - AF-MCP-007: Several Assurance Forge applications are running with Agents (MCP) on, so none is chosen; how many is the argument. The user closes all but one, or turns Agents (MCP) off in the others.
 - AF-MCP-011: An argument is unknown, of the wrong type, missing, over its cap or a value it does not take. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.
 - AF-MCP-014: The link to the application closed during the call: a change may or may not have been made, and it is not sent again. Read the review again to see whether it was.
-- AF-MCP-046: Assurance Forge failed on this call, a fault of its own, and wrote it to the log the user keeps: a change may or may not have been made. Read again to see. Do not make the same call again: tell the user it failed, so that they can report it.
+- AF-MCP-046: Assurance Forge failed on this call, a fault of its own, and wrote it to the log the user keeps: a change may or may not have been made, and every call after it is refused (AF-MCP-047). Do not call again: tell the user it failed, so that they can report it.
+- AF-MCP-047: Assurance Forge failed earlier, a fault of its own, and refuses every call until it is started again, reads too, as what failed may have left the case half changed: this call did nothing. Do not call again, and do not rely on what you read just before the failure: tell the user Assurance Forge stopped, so that they can report it and start it again.
 
 ### `pattern`
 
@@ -545,7 +554,8 @@ With `path`, af-mcp answers it itself, in every mode, with no grant and no case 
 - AF-MCP-014: The link to the application closed during the call: a change may or may not have been made, and it is not sent again. Read the review again to see whether it was.
 - AF-MCP-025: No pattern of the application's library has this key (the argument): the library changed since patterns listed it, so list them again; or af-mcp is on a file, where there is no application and so no library.
 - AF-MCP-026: The user has not shared their pattern library with you, so the pattern with this key (the argument) is not read and patterns lists no library. They share it only by ticking Include my pattern library when they allow you to read the case. Use the patterns in the case and the files patterns lists; if you need the library, ask the user, and do not try another key.
-- AF-MCP-046: Assurance Forge failed on this call, a fault of its own, and wrote it to the log the user keeps: a change may or may not have been made. Read again to see. Do not make the same call again: tell the user it failed, so that they can report it.
+- AF-MCP-046: Assurance Forge failed on this call, a fault of its own, and wrote it to the log the user keeps: a change may or may not have been made, and every call after it is refused (AF-MCP-047). Do not call again: tell the user it failed, so that they can report it.
+- AF-MCP-047: Assurance Forge failed earlier, a fault of its own, and refuses every call until it is started again, reads too, as what failed may have left the case half changed: this call did nothing. Do not call again, and do not rely on what you read just before the failure: tell the user Assurance Forge stopped, so that they can report it and start it again.
 
 ### `review`
 
@@ -579,7 +589,8 @@ Reads only. Grant over a link: read. Case needed: yes. Modes: on a file: yes; ov
 - AF-MCP-011: An argument is unknown, of the wrong type, missing, over its cap or a value it does not take. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.
 - AF-MCP-012: The cursor is of another answer, case or opening: ask again without a cursor. With since as the argument, review\_changes was given a place of another review, opening or answerer, or one it never gave: read review again and use its since.
 - AF-MCP-014: The link to the application closed during the call: a change may or may not have been made, and it is not sent again. Read the review again to see whether it was.
-- AF-MCP-046: Assurance Forge failed on this call, a fault of its own, and wrote it to the log the user keeps: a change may or may not have been made. Read again to see. Do not make the same call again: tell the user it failed, so that they can report it.
+- AF-MCP-046: Assurance Forge failed on this call, a fault of its own, and wrote it to the log the user keeps: a change may or may not have been made, and every call after it is refused (AF-MCP-047). Do not call again: tell the user it failed, so that they can report it.
+- AF-MCP-047: Assurance Forge failed earlier, a fault of its own, and refuses every call until it is started again, reads too, as what failed may have left the case half changed: this call did nothing. Do not call again, and do not rely on what you read just before the failure: tell the user Assurance Forge stopped, so that they can report it and start it again.
 
 ### `review_changes`
 
@@ -617,7 +628,8 @@ Reads only. Grant over a link: read. Case needed: yes. Modes: on a file: yes; ov
 - AF-MCP-011: An argument is unknown, of the wrong type, missing, over its cap or a value it does not take. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.
 - AF-MCP-012: The cursor is of another answer, case or opening: ask again without a cursor. With since as the argument, review\_changes was given a place of another review, opening or answerer, or one it never gave: read review again and use its since.
 - AF-MCP-014: The link to the application closed during the call: a change may or may not have been made, and it is not sent again. Read the review again to see whether it was.
-- AF-MCP-046: Assurance Forge failed on this call, a fault of its own, and wrote it to the log the user keeps: a change may or may not have been made. Read again to see. Do not make the same call again: tell the user it failed, so that they can report it.
+- AF-MCP-046: Assurance Forge failed on this call, a fault of its own, and wrote it to the log the user keeps: a change may or may not have been made, and every call after it is refused (AF-MCP-047). Do not call again: tell the user it failed, so that they can report it.
+- AF-MCP-047: Assurance Forge failed earlier, a fault of its own, and refuses every call until it is started again, reads too, as what failed may have left the case half changed: this call did nothing. Do not call again, and do not rely on what you read just before the failure: tell the user Assurance Forge stopped, so that they can report it and start it again.
 
 ### `review_request`
 
@@ -647,7 +659,8 @@ Reads only. Grant over a link: read. Case needed: yes. Modes: on a file: no, AF-
 - AF-MCP-014: The link to the application closed during the call: a change may or may not have been made, and it is not sent again. Read the review again to see whether it was.
 - AF-MCP-017: Only the Assurance Forge application has a selection and the user's review requests; on a case file there are none. Ask the user which nodes to review, or to turn on Agents (MCP) in the application. If the application is open and answers say waiting, save\_review first: the next call goes to it.
 - AF-MCP-018: The review request named (the first argument) is not the user's active one in Assurance Forge: they asked again since, and the active one is the second argument, or, with none, they withdrew it or opened or closed a case and there is no request. Nothing was answered: ask the user which to review before reviewing anything.
-- AF-MCP-046: Assurance Forge failed on this call, a fault of its own, and wrote it to the log the user keeps: a change may or may not have been made. Read again to see. Do not make the same call again: tell the user it failed, so that they can report it.
+- AF-MCP-046: Assurance Forge failed on this call, a fault of its own, and wrote it to the log the user keeps: a change may or may not have been made, and every call after it is refused (AF-MCP-047). Do not call again: tell the user it failed, so that they can report it.
+- AF-MCP-047: Assurance Forge failed earlier, a fault of its own, and refuses every call until it is started again, reads too, as what failed may have left the case half changed: this call did nothing. Do not call again, and do not rely on what you read just before the failure: tell the user Assurance Forge stopped, so that they can report it and start it again.
 
 ### `guidelines`
 
@@ -675,7 +688,8 @@ Reads only. Grant over a link: none. Case needed: no. Modes: on a file: yes; ove
 - AF-MCP-007: Several Assurance Forge applications are running with Agents (MCP) on, so none is chosen; how many is the argument. The user closes all but one, or turns Agents (MCP) off in the others.
 - AF-MCP-011: An argument is unknown, of the wrong type, missing, over its cap or a value it does not take. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.
 - AF-MCP-014: The link to the application closed during the call: a change may or may not have been made, and it is not sent again. Read the review again to see whether it was.
-- AF-MCP-046: Assurance Forge failed on this call, a fault of its own, and wrote it to the log the user keeps: a change may or may not have been made. Read again to see. Do not make the same call again: tell the user it failed, so that they can report it.
+- AF-MCP-046: Assurance Forge failed on this call, a fault of its own, and wrote it to the log the user keeps: a change may or may not have been made, and every call after it is refused (AF-MCP-047). Do not call again: tell the user it failed, so that they can report it.
+- AF-MCP-047: Assurance Forge failed earlier, a fault of its own, and refuses every call until it is started again, reads too, as what failed may have left the case half changed: this call did nothing. Do not call again, and do not rely on what you read just before the failure: tell the user Assurance Forge stopped, so that they can report it and start it again.
 
 ### `review_packet`
 
@@ -709,7 +723,8 @@ Reads only. Grant over a link: read. Case needed: yes. Modes: on a file: yes; ov
 - AF-MCP-014: The link to the application closed during the call: a change may or may not have been made, and it is not sent again. Read the review again to see whether it was.
 - AF-MCP-024: The user stopped this review in Assurance Forge: they cancelled the review request the first argument names, or asked again, the second argument being the new request. Stop now and file nothing more for it; tell the user what you filed. Review the new request only if the user asks you to, calling review\_request first.
 - AF-MCP-027: The id (the argument) is qualified as file\#id: an element of another file the case cites, which is read-only here and is not reviewed in this case. Read the away element that cites it instead: element on its id gives what it cites, with the file.
-- AF-MCP-046: Assurance Forge failed on this call, a fault of its own, and wrote it to the log the user keeps: a change may or may not have been made. Read again to see. Do not make the same call again: tell the user it failed, so that they can report it.
+- AF-MCP-046: Assurance Forge failed on this call, a fault of its own, and wrote it to the log the user keeps: a change may or may not have been made, and every call after it is refused (AF-MCP-047). Do not call again: tell the user it failed, so that they can report it.
+- AF-MCP-047: Assurance Forge failed earlier, a fault of its own, and refuses every call until it is started again, reads too, as what failed may have left the case half changed: this call did nothing. Do not call again, and do not rely on what you read just before the failure: tell the user Assurance Forge stopped, so that they can report it and start it again.
 
 ### `file_finding`
 
@@ -748,7 +763,8 @@ Changes something. Grant over a link: read, then file. Case needed: yes. Modes: 
 - AF-MCP-014: The link to the application closed during the call: a change may or may not have been made, and it is not sent again. Read the review again to see whether it was.
 - AF-MCP-024: The user stopped this review in Assurance Forge: they cancelled the review request the first argument names, or asked again, the second argument being the new request. Stop now and file nothing more for it; tell the user what you filed. Review the new request only if the user asks you to, calling review\_request first.
 - AF-MCP-029: The finding has a kind of doubt (a challenge), the mark says the node was challenged with nothing found, or the finding cited or said no longer to apply is a challenge, and the user's setting for when an agent may challenge (the first argument) does not take it on this node (the second argument). With whenAsked, an agent challenges only when the user asks: on a node of their active review request of kind challenge, which review\_request gives. With never, no agent challenges. Nothing was filed. File a problem that is no challenge without doubt, or tell the user; only they change the setting, in Assurance Forge.
-- AF-MCP-046: Assurance Forge failed on this call, a fault of its own, and wrote it to the log the user keeps: a change may or may not have been made. Read again to see. Do not make the same call again: tell the user it failed, so that they can report it.
+- AF-MCP-046: Assurance Forge failed on this call, a fault of its own, and wrote it to the log the user keeps: a change may or may not have been made, and every call after it is refused (AF-MCP-047). Do not call again: tell the user it failed, so that they can report it.
+- AF-MCP-047: Assurance Forge failed earlier, a fault of its own, and refuses every call until it is started again, reads too, as what failed may have left the case half changed: this call did nothing. Do not call again, and do not rely on what you read just before the failure: tell the user Assurance Forge stopped, so that they can report it and start it again.
 
 ### `mark_nothing_found`
 
@@ -784,7 +800,8 @@ Changes something. Grant over a link: read, then file. Case needed: yes. Modes: 
 - AF-MCP-014: The link to the application closed during the call: a change may or may not have been made, and it is not sent again. Read the review again to see whether it was.
 - AF-MCP-024: The user stopped this review in Assurance Forge: they cancelled the review request the first argument names, or asked again, the second argument being the new request. Stop now and file nothing more for it; tell the user what you filed. Review the new request only if the user asks you to, calling review\_request first.
 - AF-MCP-029: The finding has a kind of doubt (a challenge), the mark says the node was challenged with nothing found, or the finding cited or said no longer to apply is a challenge, and the user's setting for when an agent may challenge (the first argument) does not take it on this node (the second argument). With whenAsked, an agent challenges only when the user asks: on a node of their active review request of kind challenge, which review\_request gives. With never, no agent challenges. Nothing was filed. File a problem that is no challenge without doubt, or tell the user; only they change the setting, in Assurance Forge.
-- AF-MCP-046: Assurance Forge failed on this call, a fault of its own, and wrote it to the log the user keeps: a change may or may not have been made. Read again to see. Do not make the same call again: tell the user it failed, so that they can report it.
+- AF-MCP-046: Assurance Forge failed on this call, a fault of its own, and wrote it to the log the user keeps: a change may or may not have been made, and every call after it is refused (AF-MCP-047). Do not call again: tell the user it failed, so that they can report it.
+- AF-MCP-047: Assurance Forge failed earlier, a fault of its own, and refuses every call until it is started again, reads too, as what failed may have left the case half changed: this call did nothing. Do not call again, and do not rely on what you read just before the failure: tell the user Assurance Forge stopped, so that they can report it and start it again.
 
 ### `cite_finding`
 
@@ -821,7 +838,8 @@ Changes something. Grant over a link: read, then file. Case needed: yes. Modes: 
 - AF-MCP-023: The finding (the argument) was filed in the review this session is doing, not an earlier review, so it is not cited or said no longer to apply: only a prior finding of the packet is. Correct your own finding with amend\_finding, or withdraw it with withdraw\_finding.
 - AF-MCP-024: The user stopped this review in Assurance Forge: they cancelled the review request the first argument names, or asked again, the second argument being the new request. Stop now and file nothing more for it; tell the user what you filed. Review the new request only if the user asks you to, calling review\_request first.
 - AF-MCP-029: The finding has a kind of doubt (a challenge), the mark says the node was challenged with nothing found, or the finding cited or said no longer to apply is a challenge, and the user's setting for when an agent may challenge (the first argument) does not take it on this node (the second argument). With whenAsked, an agent challenges only when the user asks: on a node of their active review request of kind challenge, which review\_request gives. With never, no agent challenges. Nothing was filed. File a problem that is no challenge without doubt, or tell the user; only they change the setting, in Assurance Forge.
-- AF-MCP-046: Assurance Forge failed on this call, a fault of its own, and wrote it to the log the user keeps: a change may or may not have been made. Read again to see. Do not make the same call again: tell the user it failed, so that they can report it.
+- AF-MCP-046: Assurance Forge failed on this call, a fault of its own, and wrote it to the log the user keeps: a change may or may not have been made, and every call after it is refused (AF-MCP-047). Do not call again: tell the user it failed, so that they can report it.
+- AF-MCP-047: Assurance Forge failed earlier, a fault of its own, and refuses every call until it is started again, reads too, as what failed may have left the case half changed: this call did nothing. Do not call again, and do not rely on what you read just before the failure: tell the user Assurance Forge stopped, so that they can report it and start it again.
 
 ### `no_longer_applies`
 
@@ -859,7 +877,8 @@ Changes something. Grant over a link: read, then file. Case needed: yes. Modes: 
 - AF-MCP-023: The finding (the argument) was filed in the review this session is doing, not an earlier review, so it is not cited or said no longer to apply: only a prior finding of the packet is. Correct your own finding with amend\_finding, or withdraw it with withdraw\_finding.
 - AF-MCP-024: The user stopped this review in Assurance Forge: they cancelled the review request the first argument names, or asked again, the second argument being the new request. Stop now and file nothing more for it; tell the user what you filed. Review the new request only if the user asks you to, calling review\_request first.
 - AF-MCP-029: The finding has a kind of doubt (a challenge), the mark says the node was challenged with nothing found, or the finding cited or said no longer to apply is a challenge, and the user's setting for when an agent may challenge (the first argument) does not take it on this node (the second argument). With whenAsked, an agent challenges only when the user asks: on a node of their active review request of kind challenge, which review\_request gives. With never, no agent challenges. Nothing was filed. File a problem that is no challenge without doubt, or tell the user; only they change the setting, in Assurance Forge.
-- AF-MCP-046: Assurance Forge failed on this call, a fault of its own, and wrote it to the log the user keeps: a change may or may not have been made. Read again to see. Do not make the same call again: tell the user it failed, so that they can report it.
+- AF-MCP-046: Assurance Forge failed on this call, a fault of its own, and wrote it to the log the user keeps: a change may or may not have been made, and every call after it is refused (AF-MCP-047). Do not call again: tell the user it failed, so that they can report it.
+- AF-MCP-047: Assurance Forge failed earlier, a fault of its own, and refuses every call until it is started again, reads too, as what failed may have left the case half changed: this call did nothing. Do not call again, and do not rely on what you read just before the failure: tell the user Assurance Forge stopped, so that they can report it and start it again.
 
 ### `amend_finding`
 
@@ -894,7 +913,8 @@ Changes something. Grant over a link: read, then file. Case needed: yes. Modes: 
 - AF-MCP-014: The link to the application closed during the call: a change may or may not have been made, and it is not sent again. Read the review again to see whether it was.
 - AF-MCP-024: The user stopped this review in Assurance Forge: they cancelled the review request the first argument names, or asked again, the second argument being the new request. Stop now and file nothing more for it; tell the user what you filed. Review the new request only if the user asks you to, calling review\_request first.
 - AF-MCP-028: The finding (the argument) is not one this session filed in the review under way: another client's or session's, an earlier review's, or one the user edited, confirmed or removed since. Only a finding this session filed is amended or withdrawn by it; to say an earlier one still applies, cite\_finding it.
-- AF-MCP-046: Assurance Forge failed on this call, a fault of its own, and wrote it to the log the user keeps: a change may or may not have been made. Read again to see. Do not make the same call again: tell the user it failed, so that they can report it.
+- AF-MCP-046: Assurance Forge failed on this call, a fault of its own, and wrote it to the log the user keeps: a change may or may not have been made, and every call after it is refused (AF-MCP-047). Do not call again: tell the user it failed, so that they can report it.
+- AF-MCP-047: Assurance Forge failed earlier, a fault of its own, and refuses every call until it is started again, reads too, as what failed may have left the case half changed: this call did nothing. Do not call again, and do not rely on what you read just before the failure: tell the user Assurance Forge stopped, so that they can report it and start it again.
 
 ### `withdraw_finding`
 
@@ -926,7 +946,8 @@ Changes something. Grant over a link: read, then file. Case needed: yes. Modes: 
 - AF-MCP-014: The link to the application closed during the call: a change may or may not have been made, and it is not sent again. Read the review again to see whether it was.
 - AF-MCP-024: The user stopped this review in Assurance Forge: they cancelled the review request the first argument names, or asked again, the second argument being the new request. Stop now and file nothing more for it; tell the user what you filed. Review the new request only if the user asks you to, calling review\_request first.
 - AF-MCP-028: The finding (the argument) is not one this session filed in the review under way: another client's or session's, an earlier review's, or one the user edited, confirmed or removed since. Only a finding this session filed is amended or withdrawn by it; to say an earlier one still applies, cite\_finding it.
-- AF-MCP-046: Assurance Forge failed on this call, a fault of its own, and wrote it to the log the user keeps: a change may or may not have been made. Read again to see. Do not make the same call again: tell the user it failed, so that they can report it.
+- AF-MCP-046: Assurance Forge failed on this call, a fault of its own, and wrote it to the log the user keeps: a change may or may not have been made, and every call after it is refused (AF-MCP-047). Do not call again: tell the user it failed, so that they can report it.
+- AF-MCP-047: Assurance Forge failed earlier, a fault of its own, and refuses every call until it is started again, reads too, as what failed may have left the case half changed: this call did nothing. Do not call again, and do not rely on what you read just before the failure: tell the user Assurance Forge stopped, so that they can report it and start it again.
 
 ### `save_review`
 
@@ -960,7 +981,8 @@ None.
 - AF-MCP-033: The case has no file Save writes (it was dropped in, is new, or holds a recovery copy restored over its file), so saving it would open the save dialog, which no agent answers. The case was not written; the review was, if it has a report to go to (save\_state says). Ask the user to save the case with Save As….
 - AF-MCP-034: The review has no report yet, and the file where it would go, \<case\>.review.json beside the case, is another file, which is not written over. The case was saved first if it had changes not saved; the review was not. Ask the user to save the review with Save Review.
 - AF-MCP-035: A web browser cannot save for an agent: a save there is a download the user takes. Nothing was written. Ask the user to save with File, Save, which downloads the case; save\_state says when it is done.
-- AF-MCP-046: Assurance Forge failed on this call, a fault of its own, and wrote it to the log the user keeps: a change may or may not have been made. Read again to see. Do not make the same call again: tell the user it failed, so that they can report it.
+- AF-MCP-046: Assurance Forge failed on this call, a fault of its own, and wrote it to the log the user keeps: a change may or may not have been made, and every call after it is refused (AF-MCP-047). Do not call again: tell the user it failed, so that they can report it.
+- AF-MCP-047: Assurance Forge failed earlier, a fault of its own, and refuses every call until it is started again, reads too, as what failed may have left the case half changed: this call did nothing. Do not call again, and do not rely on what you read just before the failure: tell the user Assurance Forge stopped, so that they can report it and start it again.
 - AF-REPORT-009: The review changed while it was being saved, so it is not marked saved: save again.
 - AF-REPORT-010: The report written did not read back the same, so nothing was written.
 - AF-SAVE-002: The case could not be written as SACM, so nothing was written. This is a fault in Assurance Forge: tell the user.
@@ -1002,7 +1024,8 @@ None.
 - AF-MCP-033: The case has no file Save writes (it was dropped in, is new, or holds a recovery copy restored over its file), so saving it would open the save dialog, which no agent answers. The case was not written; the review was, if it has a report to go to (save\_state says). Ask the user to save the case with Save As….
 - AF-MCP-034: The review has no report yet, and the file where it would go, \<case\>.review.json beside the case, is another file, which is not written over. The case was saved first if it had changes not saved; the review was not. Ask the user to save the review with Save Review.
 - AF-MCP-035: A web browser cannot save for an agent: a save there is a download the user takes. Nothing was written. Ask the user to save with File, Save, which downloads the case; save\_state says when it is done.
-- AF-MCP-046: Assurance Forge failed on this call, a fault of its own, and wrote it to the log the user keeps: a change may or may not have been made. Read again to see. Do not make the same call again: tell the user it failed, so that they can report it.
+- AF-MCP-046: Assurance Forge failed on this call, a fault of its own, and wrote it to the log the user keeps: a change may or may not have been made, and every call after it is refused (AF-MCP-047). Do not call again: tell the user it failed, so that they can report it.
+- AF-MCP-047: Assurance Forge failed earlier, a fault of its own, and refuses every call until it is started again, reads too, as what failed may have left the case half changed: this call did nothing. Do not call again, and do not rely on what you read just before the failure: tell the user Assurance Forge stopped, so that they can report it and start it again.
 - AF-REPORT-009: The review changed while it was being saved, so it is not marked saved: save again.
 - AF-REPORT-010: The report written did not read back the same, so nothing was written.
 - AF-SAVE-002: The case could not be written as SACM, so nothing was written. This is a fault in Assurance Forge: tell the user.
@@ -1033,7 +1056,8 @@ Changes something. Grant over a link: none. Case needed: no. Modes: answered by 
 
 - AF-MCP-011: An argument is unknown, of the wrong type, missing, over its cap or a value it does not take. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.
 - AF-MCP-019: af-mcp cannot listen for the web page: its port on 127.0.0.1, the argument, is taken, by another af-mcp (another client of the user's, or another session) or another program. Close the other client's session, or ask the user which agent should pair.
-- AF-MCP-046: Assurance Forge failed on this call, a fault of its own, and wrote it to the log the user keeps: a change may or may not have been made. Read again to see. Do not make the same call again: tell the user it failed, so that they can report it.
+- AF-MCP-046: Assurance Forge failed on this call, a fault of its own, and wrote it to the log the user keeps: a change may or may not have been made, and every call after it is refused (AF-MCP-047). Do not call again: tell the user it failed, so that they can report it.
+- AF-MCP-047: Assurance Forge failed earlier, a fault of its own, and refuses every call until it is started again, reads too, as what failed may have left the case half changed: this call did nothing. Do not call again, and do not rely on what you read just before the failure: tell the user Assurance Forge stopped, so that they can report it and start it again.
 
 ### `outcome`
 
@@ -1057,7 +1081,8 @@ Reads only. Grant over a link: none. Case needed: no. Modes: on a file: no, AF-M
 - AF-MCP-007: Several Assurance Forge applications are running with Agents (MCP) on, so none is chosen; how many is the argument. The user closes all but one, or turns Agents (MCP) off in the others.
 - AF-MCP-011: An argument is unknown, of the wrong type, missing, over its cap or a value it does not take. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.
 - AF-MCP-014: The link to the application closed during the call: a change may or may not have been made, and it is not sent again. Read the review again to see whether it was.
-- AF-MCP-046: Assurance Forge failed on this call, a fault of its own, and wrote it to the log the user keeps: a change may or may not have been made. Read again to see. Do not make the same call again: tell the user it failed, so that they can report it.
+- AF-MCP-046: Assurance Forge failed on this call, a fault of its own, and wrote it to the log the user keeps: a change may or may not have been made, and every call after it is refused (AF-MCP-047). Do not call again: tell the user it failed, so that they can report it.
+- AF-MCP-047: Assurance Forge failed earlier, a fault of its own, and refuses every call until it is started again, reads too, as what failed may have left the case half changed: this call did nothing. Do not call again, and do not rely on what you read just before the failure: tell the user Assurance Forge stopped, so that they can report it and start it again.
 
 ### `propose`
 
@@ -1104,7 +1129,8 @@ Changes something. Grant over a link: read, then file (read for a preview). Case
 - AF-MCP-014: The link to the application closed during the call: a change may or may not have been made, and it is not sent again. Read the review again to see whether it was.
 - AF-MCP-024: The user stopped this review in Assurance Forge: they cancelled the review request the first argument names, or asked again, the second argument being the new request. Stop now and file nothing more for it; tell the user what you filed. Review the new request only if the user asks you to, calling review\_request first.
 - AF-MCP-030: The proposal challenges (its command at the place given by the second argument is challenge, a counter goal or counter evidence), and the user's setting for when an agent may challenge (the first argument) does not take a challenge while you build: with whenAsked, doubts are filed as findings when the user asks for a challenge, and with never, not at all. Nothing was proposed. Propose it without the challenge; leave a claim you cannot support undeveloped. Only the user changes the setting, in Assurance Forge.
-- AF-MCP-046: Assurance Forge failed on this call, a fault of its own, and wrote it to the log the user keeps: a change may or may not have been made. Read again to see. Do not make the same call again: tell the user it failed, so that they can report it.
+- AF-MCP-046: Assurance Forge failed on this call, a fault of its own, and wrote it to the log the user keeps: a change may or may not have been made, and every call after it is refused (AF-MCP-047). Do not call again: tell the user it failed, so that they can report it.
+- AF-MCP-047: Assurance Forge failed earlier, a fault of its own, and refuses every call until it is started again, reads too, as what failed may have left the case half changed: this call did nothing. Do not call again, and do not rely on what you read just before the failure: tell the user Assurance Forge stopped, so that they can report it and start it again.
 
 ### Types the answers use
 
@@ -2168,9 +2194,9 @@ Resource templates, read by id:
 
 ## 6. Every code an agent can meet
 
-The 352 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside it (MF15): af-mcp's own, the review's, the problems' and the editor's that `propose` can meet, by family. The core sends codes only; af-mcp adds the meaning, and a libSACM problem's meaning goes on with its template's words. AF-MCP-020, AF-MCP-021, AF-MCP-022 are said between af-mcp and the web page as it connects, and refuse no tool (WL5, WL6). AF-MCP-015 is no longer sent, kept with its meaning for an answer of an earlier build.
+The 353 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside it (MF15): af-mcp's own, the review's, the problems' and the editor's that `propose` can meet, by family. The core sends codes only; af-mcp adds the meaning, and a libSACM problem's meaning goes on with its template's words. AF-MCP-020, AF-MCP-021, AF-MCP-022 are said between af-mcp and the web page as it connects, and refuse no tool (WL5, WL6). AF-MCP-015 is no longer sent, kept with its meaning for an answer of an earlier build.
 
-### AF-MCP (46)
+### AF-MCP (47)
 
 | Code | Meaning |
 |---|---|
@@ -2219,7 +2245,8 @@ The 352 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside
 | AF-MCP-043 | The cited file is larger than Assurance Forge reads: the node is the first argument, the file's path the second, its size in bytes the third and the most read the fourth. Nothing was read. Read it with your own tools if you have them and the user allows it; otherwise say plainly that you could not read it. |
 | AF-MCP-044 | Assurance Forge reads only UTF-8 text files, and the file the node (the first argument) cites, at the path that is the second argument, is in another format (such as PDF, Word, Excel or an image) or is a folder. Nothing was read. Read that path with your own client's tools if you have them and the user allows it; otherwise say plainly in what you file that you could not read it, and do not guess what it says. |
 | AF-MCP-045 | The user did not allow reading the files the case cites now: cited\_file stays refused until the case is opened again in the application. Only the cited files are refused: go on with the review or challenge without them, judge the evidence on what the case says, and say in what you file that the cited file could not be read. Do not ask again. |
-| AF-MCP-046 | Assurance Forge failed on this call, a fault of its own, and wrote it to the log the user keeps: a change may or may not have been made. Read again to see. Do not make the same call again: tell the user it failed, so that they can report it. |
+| AF-MCP-046 | Assurance Forge failed on this call, a fault of its own, and wrote it to the log the user keeps: a change may or may not have been made, and every call after it is refused (AF-MCP-047). Do not call again: tell the user it failed, so that they can report it. |
+| AF-MCP-047 | Assurance Forge failed earlier, a fault of its own, and refuses every call until it is started again, reads too, as what failed may have left the case half changed: this call did nothing. Do not call again, and do not rely on what you read just before the failure: tell the user Assurance Forge stopped, so that they can report it and start it again. |
 
 ### AF-REVIEW (60)
 

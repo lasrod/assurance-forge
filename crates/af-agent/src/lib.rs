@@ -203,8 +203,15 @@ pub mod codes {
     /// The call failed in Assurance Forge, a fault of its own (a panic):
     /// refused, and written to the log the user keeps, af-desktop's
     /// security event log or af-mcp's standard error (ASVS V16.3.4, #920).
-    /// A change may or may not have been made.
+    /// A change may or may not have been made, and every call after it is
+    /// refused with [`STOPPED`] (#1144).
     pub const FAILED: &str = "AF-MCP-046";
+    /// Assurance Forge failed earlier, a fault of its own (a panic, in an
+    /// agent's call or a command of the page) that may have left the open
+    /// case or review half changed: from then on every call is refused,
+    /// reads too, until it is started again, so that nothing acts on that
+    /// state or reads it as if it were sound (#1144). The call did nothing.
+    pub const STOPPED: &str = "AF-MCP-047";
 }
 
 /// The largest file `cited_file` reads (#1025): 1 MiB of text, a long

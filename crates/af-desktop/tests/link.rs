@@ -2054,3 +2054,107 @@ fn a_call_that_panics_is_refused_and_leaves_one_entry_in_the_security_log() {
     );
     assert!(utc(&entry["time"]));
 }
+
+/// The desktop with the case `file` open and the link listening in a folder
+/// of its own, answered as the running application answers it
+/// (`af_desktop::link::reply`).
+fn open_replying(test: &str, file: std::path::PathBuf) -> Open {
+    let (desktop, _) = Desktop::start(&Args {
+        file: Some(file),
+        smoke: false,
+    });
+    let desktop = Arc::new(Mutex::new(desktop));
+    let dir = std::env::temp_dir().join(format!("af-desktop-{test}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let shared = Arc::clone(&desktop);
+    let server = Server::start(
+        &dir,
+        "0.0.0-test",
+        Arc::new(move |instance: &str, call: Call| {
+            af_desktop::link::reply(&shared, instance, call).0
+        }),
+    )
+    .unwrap_or_else(|error| panic!("start: {error}"));
+    Open {
+        desktop,
+        server,
+        dir,
+    }
+}
+
+#[test]
+fn after_a_page_command_panicked_an_agents_save_and_read_are_refused_and_write_nothing() {
+    // #1144: a page command that panics while it holds the core's lock may
+    // leave the case half changed. The page refuses every command after it
+    // (`core-poisoned`); an agent's calls are refused too, with AF-MCP-047,
+    // reads as well as `save`, and nothing is written.
+    let (folder, case) = copy_of_sample("agent-save-poisoned");
+    let open = open_replying("agent-save-poisoned", case.clone());
+    let log = open.dir.join("log");
+    open.desktop
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .keep_security_log_in(log.clone());
+    let mut link = open.link();
+    // Allowed to read and to save, and the case unsaved.
+    let (code, asked) = refused(call(&mut link, "s1", "save", json!({})));
+    assert_eq!(code, "AF-MCP-004");
+    open.answer(&asked[0], Answer::WhileOpen);
+    let (code, asked) = refused(call(&mut link, "s1", "save", json!({})));
+    assert_eq!(code, "AF-MCP-032");
+    open.answer(&asked[0], Answer::WhileOpen);
+    edit_and_ask_review(&open, "Detected within 50 ms.");
+    assert!(matches!(
+        call(&mut link, "s1", "case_overview", json!({})),
+        Reply::Answer { .. }
+    ));
+    let before = std::fs::read(&case).unwrap_or_else(|error| panic!("{error}"));
+
+    // A page command panics while it holds the lock.
+    let page = Arc::clone(&open.desktop);
+    let panicked = std::thread::spawn(move || {
+        let _desktop = page.lock();
+        panic!("a page command that fails");
+    })
+    .join();
+    assert!(panicked.is_err());
+    assert!(open.desktop.is_poisoned(), "the page refuses its commands");
+
+    let stopped = (af_agent::codes::STOPPED.to_owned(), Vec::new());
+    for tool in ["save", "save_review", "case_overview", "status"] {
+        assert_eq!(
+            refused(call(&mut link, "s1", tool, json!({}))),
+            stopped,
+            "{tool}"
+        );
+    }
+    assert_eq!(
+        std::fs::read(&case).unwrap_or_default(),
+        before,
+        "the case is not written"
+    );
+    assert!(
+        !folder.join("prechecks.review.json").exists(),
+        "nor its review"
+    );
+    // Each save refused is a security event, as before (SD13), with the
+    // code the agent was refused with.
+    let lines = logged(&log, 6);
+    let refusals: Vec<(&str, &str)> = lines
+        .iter()
+        .skip(4)
+        .map(|line| {
+            (
+                line["code"].as_str().unwrap_or_default(),
+                line["refusal"].as_str().unwrap_or_default(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        refusals,
+        [("AF-SEC-013", "AF-MCP-047"), ("AF-SEC-013", "AF-MCP-047")],
+        "{lines:?}"
+    );
+    drop(open);
+    let _ = std::fs::remove_dir_all(&folder);
+}

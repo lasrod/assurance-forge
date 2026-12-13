@@ -15,7 +15,7 @@
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 use af_agent::{Call, Cases, Of, Opened, Refusal, Request, Saved, Status, codes};
@@ -1207,14 +1207,19 @@ const LOGGED_PANIC_CHARACTERS: usize = 256;
 
 /// One ask of `server`, `ask`: its answer. Should it panic, the call is
 /// refused with AF-MCP-046, and what the panic tells is given for the log
-/// line (ASVS V16.3.4, #920). The server's lock, poisoned by it, is taken by
-/// the next call as each call takes it.
+/// line (ASVS V16.3.4, #920). The lock is taken inside the catch, so that
+/// the panic poisons it: from then on `server` is not asked again, as the
+/// panic may have left its open case or review half changed, and every
+/// call is refused with AF-MCP-047, a read or `save_review` alike, until
+/// af-mcp is started again (#1144).
 fn ask_once(
     server: &Mutex<Server>,
     ask: impl FnOnce(&mut Server) -> Result<Value, Refusal>,
 ) -> (Result<Value, Refusal>, Option<af_link::panics::Caught>) {
-    match af_link::panics::catch(|| ask(&mut server.lock().unwrap_or_else(PoisonError::into_inner)))
-    {
+    match af_link::panics::catch(|| match server.lock() {
+        Ok(mut server) => ask(&mut server),
+        Err(_) => Err(Refusal::new(codes::STOPPED, Vec::new())),
+    }) {
         Ok(answer) => (answer, None),
         Err(caught) => (Err(Refusal::new(codes::FAILED, Vec::new())), Some(caught)),
     }
@@ -1714,7 +1719,7 @@ mod tests {
     #[test]
     fn a_call_that_panics_is_refused_and_leaves_one_line_with_its_place() {
         // ASVS V16.3.4 (#920): what a panic tells is in the call's line,
-        // the one line af-mcp writes of it, and the server goes on.
+        // the one line af-mcp writes of it.
         let server = std::sync::Mutex::new(Server::new(&[], "test"));
         let (answer, panicked) = ask_once(&server, |_| panic!("a command that fails"));
         let refused = answer.clone().unwrap_err();
@@ -1728,6 +1733,7 @@ mod tests {
         assert!(line.contains("lib.rs:"), "{line}");
         assert!(line.ends_with(": \"a command that fails\""), "{line}");
         // A message formatted as it ran may quote the case: not kept.
+        let server = std::sync::Mutex::new(Server::new(&[], "test"));
         let text = "what the case says";
         let (answer, panicked) = ask_once(&server, |_| panic!("{text}"));
         let line = outcome_line("element", &answer, panicked.as_ref(), 0);
@@ -1737,7 +1743,8 @@ mod tests {
         let line = super::panic_line(&panicked.unwrap_or_default());
         assert!(line.starts_with("af-mcp: a panic at \"crates"), "{line}");
         assert!(line.ends_with(": its message not kept"), "{line}");
-        // The next call is answered.
+        // A call that does not panic is answered.
+        let server = std::sync::Mutex::new(Server::new(&[], "test"));
         let (answer, panicked) = ask_once(&server, |_| Ok(serde_json::json!(1)));
         assert_eq!(answer.as_ref().ok(), Some(&serde_json::json!(1)));
         assert!(panicked.is_none());
@@ -1745,6 +1752,33 @@ mod tests {
             outcome_line("status", &answer, None, 5),
             "af-mcp: status: ok (5 ms)"
         );
+    }
+
+    #[test]
+    fn after_a_call_panicked_every_call_is_refused_and_none_runs() {
+        // #1144: the panic may have left the open case or review half
+        // changed, so nothing acts on the server after it, a read or a
+        // save, and it is not asked at all.
+        let server = std::sync::Mutex::new(Server::new(&[], "test"));
+        let (answer, _) = ask_once(&server, |_| panic!("a command that fails"));
+        assert_eq!(answer.unwrap_err().code, af_agent::codes::FAILED);
+        for tool in ["save_review", "case_overview", "status"] {
+            let ran = std::cell::Cell::new(false);
+            let (answer, panicked) = ask_once(&server, |_| {
+                ran.set(true);
+                Ok(serde_json::json!({}))
+            });
+            assert!(!ran.get(), "{tool} ran on the server the panic left");
+            assert!(panicked.is_none(), "refused, not a panic of its own");
+            assert_eq!(
+                answer.as_ref().map_err(|refused| refused.code.as_str()),
+                Err(af_agent::codes::STOPPED)
+            );
+            assert_eq!(
+                outcome_line(tool, &answer, None, 0),
+                format!("af-mcp: {tool}: AF-MCP-047 (0 ms)")
+            );
+        }
     }
 
     #[test]
