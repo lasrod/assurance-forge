@@ -39,5 +39,6 @@ export function wordCandidate(problem: WordedProblem, language: Language): strin
   const key = problem.code === 'check-evidence-state-fixed' && branch !== undefined ? 'check-evidence-state-fixed-branch' : problem.code;
   const known = (language === 'ja' ? ja : en)[key];
   if (known === undefined) return wordProblem(problem, language);
-  return known.replace('{branch}', String(branch ?? ''));
+  // A function, so a `$` in the branch's name is no replacement pattern.
+  return known.replace('{branch}', () => String(branch ?? ''));
 }
