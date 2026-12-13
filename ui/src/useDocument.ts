@@ -27,6 +27,7 @@ import type {
   HeldLine,
   Core,
   DiagramAt,
+  EditLanguages,
   EditResult,
   ElementKind,
   History,
@@ -1997,12 +1998,34 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     [],
   );
   /**
-   * Sets the identifier, name or statement of the node `id`, of kind `about`.
+   * Sets the identifier, name or statement of the node `id`, of kind `about`,
+   * in `language`, one of the case's two (LG2, LG7; a name takes it, LG6).
    * Answers what the core made of it: a refusal is also said in the status.
+   * `onMade` hears the revision an applied edit made, for its Undo.
    */
   const setText = useCallback(
-    (id: string, field: TextField, text: string, about: NodeKind | null, onShown: EditShown, marks?: string) =>
-      edit((on) => on.setText(id, field, text), field, id, about, onShown, marks === undefined ? undefined : { kind: 'labelMarked', identifier: marks }),
+    (
+      id: string,
+      field: TextField,
+      text: string,
+      about: NodeKind | null,
+      onShown: EditShown,
+      marks?: string,
+      language?: string,
+      onMade?: (revision: number) => void,
+    ) =>
+      edit(
+        async (on) => {
+          const result = await on.setText(id, field, text, language);
+          if (result.result === 'applied') onMade?.(result.revision);
+          return result;
+        },
+        field,
+        id,
+        about,
+        onShown,
+        marks === undefined ? undefined : { kind: 'labelMarked', identifier: marks },
+      ),
     [edit],
   );
   /**
@@ -2011,8 +2034,19 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
    * said in the status.
    */
   const setPatternText = useCallback(
-    (topic: PatternTopic, text: string, onShown: EditShown) =>
-      edit((on) => on.setPatternText(topic, text), 'mark', null, null, onShown, { kind: 'patternTextChanged', topic }),
+    (topic: PatternTopic, text: string, onShown: EditShown, language?: string, onMade?: (revision: number) => void) =>
+      edit(
+        async (on) => {
+          const result = await on.setPatternText(topic, text, language);
+          if (result.result === 'applied') onMade?.(result.revision);
+          return result;
+        },
+        'mark',
+        null,
+        null,
+        onShown,
+        { kind: 'patternTextChanged', topic },
+      ),
     [edit],
   );
   /**
@@ -2021,13 +2055,16 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
    * an add made or the code of a refusal.
    */
   const glossaryEdit = useCallback(
-    async (run: (on: Core) => Promise<EditResult>, onShown: EditShown, said?: DocumentState): Promise<GlossaryAnswer> => {
+    async (run: (on: Core) => Promise<EditResult>, onShown: EditShown, said?: DocumentState, onMade?: (revision: number) => void): Promise<GlossaryAnswer> => {
       let element: string | null = null;
       let code: string | null = null;
       const outcome = await edit(
         async (on) => {
           const result = await run(on);
-          if (result.result === 'applied') element = result.element;
+          if (result.result === 'applied') {
+            element = result.element;
+            onMade?.(result.revision);
+          }
           if (result.result === 'refused') code = result.code;
           return result;
         },
@@ -2048,8 +2085,8 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
    * and selection.
    */
   const setLocation = useCallback(
-    (evidence: string, resource: string | null, newPackageName: string, text: string, onShown: EditShown, shared?: string[]) =>
-      edit((on) => on.setEvidenceLocation(evidence, resource, newPackageName, text), 'location', evidence, 'solution', onShown, {
+    (evidence: string, resource: string | null, newPackageName: string, text: string, onShown: EditShown, shared?: string[], language?: string) =>
+      edit((on) => on.setEvidenceLocation(evidence, resource, newPackageName, text, language), 'location', evidence, 'solution', onShown, {
         kind: 'locationChanged',
         shared,
       }),
@@ -2093,8 +2130,8 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
   );
   /** Sets a text of the term `id` (W41). */
   const setTermText = useCallback(
-    async (id: string, field: TermField, text: string, onShown: EditShown): Promise<TextOutcome> =>
-      (await glossaryEdit((on) => on.setTermText(id, field, text), onShown)).outcome,
+    async (id: string, field: TermField, text: string, onShown: EditShown, language?: string, onMade?: (revision: number) => void): Promise<TextOutcome> =>
+      (await glossaryEdit((on) => on.setTermText(id, field, text, language), onShown, undefined, onMade)).outcome,
     [glossaryEdit],
   );
   /** Sets the categories of the term `id` (W41). */
@@ -2156,8 +2193,8 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
   );
   /** Renames the category `id` (W42). */
   const setCategoryName = useCallback(
-    async (id: string, name: string, onShown: EditShown): Promise<TextOutcome> =>
-      (await glossaryEdit((on) => on.setCategoryName(id, name), onShown)).outcome,
+    async (id: string, name: string, onShown: EditShown, language?: string, onMade?: (revision: number) => void): Promise<TextOutcome> =>
+      (await glossaryEdit((on) => on.setCategoryName(id, name, language), onShown, undefined, onMade)).outcome,
     [glossaryEdit],
   );
   /** Removes the category `id`, named `name` in the status (W43). */
@@ -3174,6 +3211,40 @@ export function useEvidence(core: Laned | null, diagram: DiagramAt | null, on: b
  */
 export function useCse(core: Laned | null, diagram: DiagramAt | null, on: boolean): Derived<CseRegister> {
   return useRead(core, on ? diagram : null, 'cse');
+}
+
+/**
+ * The two languages the open case's texts are written in, and the others
+ * it holds (LG2, LG4): read again with each diagram, since a text written
+ * in a language the file did not hold, or the interface language changed,
+ * can change them. Null while nothing is open.
+ */
+export function useEditLanguages(core: Core | null, diagram: DiagramAt | null): EditLanguages | null {
+  const [languages, setLanguages] = useState<EditLanguages | null>(null);
+  useEffect(() => {
+    if (!core || !diagram) {
+      setLanguages(null);
+      return;
+    }
+    let current = true;
+    core.editLanguages().then(
+      (next) => {
+        if (current) setLanguages((now) => (sameLanguages(now, next) ? now : next));
+      },
+      () => {
+        if (current) setLanguages(null);
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [core, diagram]);
+  return languages;
+}
+
+function sameLanguages(a: EditLanguages | null, b: EditLanguages | null): boolean {
+  if (a === null || b === null) return a === b;
+  return a.interface === b.interface && a.english === b.english && a.second === b.second && a.others.join() === b.others.join();
 }
 
 /**

@@ -139,8 +139,8 @@ describe('the location fields of Element Properties (EV7, EV8, EV10)', () => {
     const sn6 = row('Sn6', { cites, locations: [{ resource: 'r2', text: 'b.md', texts: NO_TEXTS, sharedWith: ['Sn5'] }] });
     const sn5 = row('Sn5', { cites: [resource('r2')] });
     expect(locationFields(sn6, [sn6, sn5])).toEqual([
-      { resource: 'r1', text: '', sharedWith: [] },
-      { resource: 'r2', text: 'b.md', sharedWith: ['Sn5'] },
+      { resource: 'r1', text: '', texts: NO_TEXTS, sharedWith: [] },
+      { resource: 'r2', text: 'b.md', texts: NO_TEXTS, sharedWith: ['Sn5'] },
     ]);
   });
 
@@ -149,7 +149,7 @@ describe('the location fields of Element Properties (EV7, EV8, EV10)', () => {
     const sn4 = row('Sn4', { cites: [resource('shared')] });
     const sn5 = row('Sn5', { cites: [resource('shared')] });
     expect(locationFields(sn4, [sn4, sn5])[0].sharedWith).toEqual(['Sn5']);
-    expect(locationFields(row('Sn7'), [])).toEqual([{ resource: null, text: '', sharedWith: [] }]);
+    expect(locationFields(row('Sn7'), [])).toEqual([{ resource: null, text: '', texts: NO_TEXTS, sharedWith: [] }]);
   });
 
   it('has a version and a date for each Artifact cited, in order, and one pair for a new one where none is (W53)', async () => {

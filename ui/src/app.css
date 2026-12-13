@@ -1820,6 +1820,30 @@
     color: var(--datum-text-secondary);
   }
 
+  /* A name and its language (LG6): the choice before the text while the
+     text keeps room for a name of a few words (12em), else the choice on a
+     line of its own above it. The label is centred on the first line, the
+     choice's or the text's. */
+  .af-name-property {
+    align-items: start;
+  }
+
+  .af-name-property > .af-field-label-row {
+    min-block-size: var(--datum-control-height);
+    align-items: center;
+  }
+
+  .af-name-field {
+    min-inline-size: 0;
+    --datum-choice-field-text-min: 12em;
+  }
+
+  /* A value in another language, read only: as it is written. */
+  .af-language-row[data-prose] .datum-read-only-value,
+  .af-language-row[data-prose] > :last-child {
+    white-space: pre-wrap;
+  }
+
   /* A text that is not edited, on the fields' columns: it starts where
      their text does. */
   .af-text-value {

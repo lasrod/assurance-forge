@@ -1,0 +1,363 @@
+// The fields of a text held in languages (docs/roadmap/languages.md, LG1 to
+// LG8; the interface design accepted on 13 December 2026), shared by Element
+// Properties, Pattern Properties and the Glossary.
+//
+// A description is stacked fields, English first, then the second language,
+// each its own draft and commit, one undo step each; then a row read only for
+// each value in another language or in none. A case in English alone shown
+// in English has one field, untagged, as before. A name is one text with one
+// language: the language choice comes before the text, and the two are one
+// draft, committed together as one edit. A commit that changes the name's
+// language says the name it replaced, at the choice, with Undo (UT3). The
+// field whose value the diagram shows, when that is not in the interface
+// language, carries "Shown" (LG5); nothing is drawn on the canvas.
+
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import type { EditLanguages, LangText } from './core/Core';
+import { ChoiceField, Consequence, FieldLabel, HelpTip, ReadOnlyField, Status, languageName, type ChoiceFieldOption, type ChoiceFieldValue } from './design';
+import type { MessageKey } from './i18n/messages';
+import { NO_LANGUAGE, nameChoice, nameReplaced, primary, textFields, type LanguageRow } from './languages';
+import { TextProperty, type LanguageCopy } from './TextProperty';
+import type { TextOutcome } from './textDraft';
+
+type T = (key: MessageKey, values?: Record<string, string | number>) => string;
+
+/** How a field's language is said in the interface's language. */
+export function languageCopy(languages: EditLanguages, t: T): LanguageCopy {
+  return { locale: languages.interface, spoken: (name) => t('languageSpoken', { name }), none: t('languageNone') };
+}
+
+/** Applies a text in `language`, one of the case's two, and answers what the core made of it. */
+export type OnTextIn = (text: string, language: string) => Promise<TextOutcome>;
+
+export interface TextInLanguagesProps {
+  label: string;
+  /** The text's values, each with its language, and the one the diagram shows. */
+  texts: LangText | null | undefined;
+  languages: EditLanguages;
+  t: T;
+  /** The answer the texts are of, as `TextProperty`'s. */
+  of?: unknown;
+  onCommit: OnTextIn;
+  hint: string;
+  multiline?: boolean;
+  rows?: number;
+  /** A (?) on the first field's label. */
+  help?: ReactNode;
+  /** What an empty field shows, in its language: a term context shows its term's definition in that language (T4). */
+  placeholder?: (language: string) => string | undefined;
+  /** Shown, not edited: each value that holds text, as a row (an away element's, a pattern's copy). */
+  readOnly?: boolean;
+  waiting?: boolean;
+  describedBy?: string;
+  /** An identifier-like text, such as a location: monospace. */
+  mono?: boolean;
+  'data-testid': string;
+}
+
+/**
+ * A text held in languages: the English field, the second language's, and
+ * the other values read only. The English field keeps the test id given;
+ * the second's adds `-second`, each other row `-other`.
+ */
+export function TextInLanguages({
+  label,
+  texts,
+  languages,
+  t,
+  of,
+  onCommit,
+  hint,
+  multiline = false,
+  rows,
+  help,
+  placeholder,
+  readOnly = false,
+  waiting,
+  describedBy,
+  mono,
+  'data-testid': testId,
+}: TextInLanguagesProps) {
+  const fields = textFields(texts, languages);
+  const copy = languageCopy(languages, t);
+  const shown = (on: boolean) => (on ? <Status data-testid={`${testId}-shown`}>{t('languageShown')}</Status> : undefined);
+  const others = fields.others.filter((row) => !readOnly || row.text !== '').map((row, index) => (
+    <OtherRow
+      key={`other-${index}`}
+      label={label}
+      row={row}
+      copy={copy}
+      multiline={multiline}
+      status={shown(row.shown)}
+      help={index === 0 && !readOnly ? <HelpTip label={t('languagesOtherAbout')} text={t('languagesOtherTip')} data-testid={`${testId}-other-tip`} /> : undefined}
+      data-testid={`${testId}-other`}
+    />
+  ));
+  if (readOnly) {
+    const held = [fields.english, ...(fields.second ? [fields.second] : [])].filter((field) => field.text !== '');
+    if (!fields.tagged) {
+      // One language: as the panel shows a text read only.
+      return held.length === 0 ? null : (
+        <div className="af-text-property" data-multiline={multiline ? '' : undefined}>
+          <span className="af-text-label">{label}</span>
+          <p className="af-text-value" data-prose={multiline ? '' : undefined} data-testid={testId}>
+            {held[0].text}
+          </p>
+        </div>
+      );
+    }
+    return (
+      <>
+        {held.map((field, index) => (
+          <OtherRow
+            key={field.writes}
+            label={label}
+            row={field}
+            copy={copy}
+            multiline={multiline}
+            status={shown(field.shown)}
+            help={index === 0 ? help : undefined}
+            data-testid={index === 0 && field === fields.english ? testId : `${testId}-second`}
+          />
+        ))}
+        {others}
+      </>
+    );
+  }
+  const english = fields.english;
+  if (!fields.tagged) {
+    return (
+      <TextProperty
+        label={label}
+        value={english.text}
+        of={of}
+        waiting={waiting}
+        onCommit={(text) => onCommit(text, english.writes)}
+        hint={hint}
+        multiline={multiline}
+        rows={rows}
+        help={help}
+        placeholder={placeholder?.(english.writes)}
+        describedBy={describedBy}
+        mono={mono}
+        status={shown(english.shown)}
+        data-testid={testId}
+      />
+    );
+  }
+  const second = fields.second;
+  return (
+    <>
+      <TextProperty
+        label={label}
+        value={english.text}
+        of={of}
+        waiting={waiting}
+        onCommit={(text) => onCommit(text, english.writes)}
+        hint={hint}
+        multiline={multiline}
+        rows={rows}
+        help={help}
+        placeholder={placeholder?.(english.writes)}
+        describedBy={describedBy}
+        mono={mono}
+        language={english.lang}
+        languageCopy={copy}
+        status={shown(english.shown)}
+        data-testid={testId}
+      />
+      {second && (
+        <TextProperty
+          label={label}
+          value={second.text}
+          of={of}
+          waiting={waiting}
+          onCommit={(text) => onCommit(text, second.writes)}
+          hint={hint}
+          multiline={multiline}
+          rows={rows}
+          placeholder={placeholder?.(second.writes)}
+          describedBy={describedBy}
+          mono={mono}
+          language={second.lang}
+          languageCopy={copy}
+          status={shown(second.shown)}
+          data-testid={`${testId}-second`}
+        />
+      )}
+      {others}
+    </>
+  );
+}
+
+/** A value read only, labelled with its language: not a control, not a Tab stop. */
+function OtherRow({
+  label,
+  row,
+  copy,
+  multiline,
+  status,
+  help,
+  'data-testid': testId,
+}: {
+  label: string;
+  row: Pick<LanguageRow, 'lang' | 'text'>;
+  copy: LanguageCopy;
+  multiline: boolean;
+  status?: ReactNode;
+  help?: ReactNode;
+  'data-testid': string;
+}) {
+  return (
+    <div className="af-text-property" data-multiline="">
+      <ReadOnlyField
+        label={label}
+        language={row.lang}
+        locale={copy.locale}
+        languageLabel={copy.spoken}
+        noLanguageLabel={copy.none}
+        status={status}
+        toggletip={help}
+        className="af-language-row"
+        data-prose={multiline ? '' : undefined}
+        data-testid={testId}
+      >
+        {row.text}
+      </ReadOnlyField>
+    </div>
+  );
+}
+
+/** Applies a name and its language as one edit; `onMade` hears the revision it made, for Undo. */
+export type OnNameIn = (text: string, language: string, onMade: (revision: number) => void) => Promise<TextOutcome>;
+
+export interface NameInLanguagesProps {
+  label: string;
+  name: string | null | undefined;
+  /** The name's `lang`; null for none. */
+  nameLanguage: string | null | undefined;
+  languages: EditLanguages;
+  t: T;
+  /** The revision the name is of: the consequence of a commit is said once it is shown. */
+  revision: number | null;
+  onCommit: OnNameIn;
+  /** Takes back the edit that made `revision`. */
+  onUndo: (revision: number) => unknown;
+  hint: string;
+  placeholder?: string;
+  waiting?: boolean;
+  readOnly?: boolean;
+  'data-testid': string;
+}
+
+/**
+ * A name and its language (LG6): with a second language, the choice of
+ * English or it (and the name's own language while it is neither) before
+ * the text, one draft, committed together on Enter or when the focus
+ * leaves both. Without one, the text alone, as before, keeping the name's
+ * language (a new name takes English).
+ */
+export function NameInLanguages({
+  label,
+  name,
+  nameLanguage,
+  languages,
+  t,
+  revision,
+  onCommit,
+  onUndo,
+  hint,
+  placeholder,
+  waiting = false,
+  readOnly = false,
+  'data-testid': testId,
+}: NameInLanguagesProps) {
+  const id = useId();
+  const choice = nameChoice(name, nameLanguage, languages);
+  const stored: ChoiceFieldValue<string> = { text: name ?? '', choice: choice.choice };
+  // A commit applied, shown until the name of the revision it made comes,
+  // so the field does not show the name before it in between.
+  const [held, setHeld] = useState<{ of: number | null; value: ChoiceFieldValue<string> } | null>(null);
+  const value = held && held.of === revision ? held.value : stored;
+  // The name a commit replaced in another language, said at the choice
+  // with Undo once the revision it made is shown, until the next change.
+  const [said, setSaid] = useState<{ made: number; before: { text: string; lang: string | null } } | null>(null);
+  useEffect(() => {
+    setSaid((now) => (now && revision !== null && revision > now.made ? null : now));
+    setHeld((now) => (now && now.of !== revision ? null : now));
+  }, [revision]);
+  const choiceRef = useRef<HTMLFieldSetElement>(null);
+  const ui = languages.interface;
+  const options = useMemo<ChoiceFieldOption<string>[]>(
+    () =>
+      choice.options.map((tag) => ({
+        value: tag,
+        label: tag === NO_LANGUAGE ? '—' : primary(tag).toUpperCase(),
+        accessibleName: tag === NO_LANGUAGE ? t('languageNone') : languageName(tag, ui),
+        lang: tag,
+      })),
+    [choice.options, t, ui],
+  );
+  if (!choice.offered) {
+    return (
+      <TextProperty
+        label={label}
+        value={name ?? ''}
+        of={revision}
+        waiting={waiting}
+        readOnly={readOnly}
+        onCommit={(text) => onCommit(text, choice.choice, () => {})}
+        hint={hint}
+        placeholder={placeholder}
+        data-testid={testId}
+      />
+    );
+  }
+  const commit = async (next: ChoiceFieldValue<string>) => {
+    const text = next.text.trim();
+    if (text === stored.text && next.choice === stored.choice) return;
+    const before = { text: name ?? '', lang: nameLanguage ?? null };
+    const of = revision;
+    let made: number | null = null;
+    const outcome = await onCommit(text, next.choice, (revision) => {
+      made = revision;
+    });
+    if (outcome !== 'applied') return;
+    setHeld({ of, value: { text, choice: next.choice } });
+    if (made !== null && nameReplaced(before, next.choice)) setSaid({ made, before });
+  };
+  const replaced = said?.before;
+  return (
+    <div className="af-text-property af-name-property" data-testid={`${testId}-row`}>
+      <FieldLabel htmlFor={id} className="af-field-label-row">
+        {label}
+      </FieldLabel>
+      <div className="af-name-field">
+        <ChoiceField<string>
+          id={id}
+          choiceLegend={t('nameLanguage')}
+          options={options}
+          value={value}
+          onCommit={commit}
+          readOnly={readOnly}
+          aria-describedby={`${id}-hint`}
+          pendingLabel={t('notApplied')}
+          choiceRef={choiceRef}
+          className="af-name-choice"
+          inputProps={{ 'data-testid': testId, placeholder }}
+        />
+        <span id={`${id}-hint`} hidden>
+          {hint}
+        </span>
+        <Consequence
+          open={said !== null && said.made === revision}
+          anchor={choiceRef}
+          action={said ? { label: t('undo'), onClick: () => onUndo(said.made) } : undefined}
+          onDismiss={() => setSaid(null)}
+        >
+          {replaced && (replaced.lang === null ? t('nameReplacedNoLanguage') : t('nameReplaced', { language: languageName(replaced.lang, ui) }))}
+        </Consequence>
+      </div>
+    </div>
+  );
+}

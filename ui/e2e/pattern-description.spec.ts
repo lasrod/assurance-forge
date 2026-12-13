@@ -17,6 +17,9 @@ const canvas = (page: Page) => page.locator('canvas.af-canvas');
 const status = (page: Page) => page.getByTestId('status');
 const topic = (page: Page, name: PatternTopic) => page.getByTestId(`pattern-topic-${name}`);
 const participant = (page: Page) => page.getByTestId('element-participant');
+// The second language's fields, beside the English (LG2): Japanese, in a file that holds it.
+const topicJa = (page: Page, name: PatternTopic) => page.getByTestId(`pattern-topic-${name}-second`);
+const participantJa = (page: Page) => page.getByTestId('element-participant-second');
 
 async function opened(page: Page, sample: string, query = '') {
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -148,21 +151,21 @@ test('Pattern Properties shows the fixture’s description, sets every topic, an
 test('in Japanese the description reads in Japanese, and a Japanese edit keeps the English', async ({ page }) => {
   await opened(page, PATTERN_FILE, '&lang=ja');
   await page.getByRole('tab', { name: 'パターン', exact: true }).click();
-  await expect(topic(page, 'intent')).toHaveValue('シェルの各コマンドが安全であることを、コマンドごとに 1 つの枝で論証する。');
-  await apply(page, topic(page, 'intent'), 'コマンドごとに枝を 1 つ立てて論証する。', true);
+  await expect(topicJa(page, 'intent')).toHaveValue('シェルの各コマンドが安全であることを、コマンドごとに 1 つの枝で論証する。');
+  await apply(page, topicJa(page, 'intent'), 'コマンドごとに枝を 1 つ立てて論証する。', true);
   await expect(status(page)).toHaveText('意図を変更しました。');
-  await apply(page, topic(page, 'applicability'), 'コマンドが一覧にあるシェル。', true);
+  await apply(page, topicJa(page, 'applicability'), 'コマンドが一覧にあるシェル。', true);
   await select(page, 'G2');
   await page.getByRole('tab', { name: '要素', exact: true }).click();
-  await expect(participant(page)).toHaveValue('C1 が挙げるコマンドごとに 1 度ずつ立てる主張。');
-  await apply(page, participant(page), 'コマンドごとの主張。', true);
+  await expect(participantJa(page)).toHaveValue('C1 が挙げるコマンドごとに 1 度ずつ立てる主張。');
+  await apply(page, participantJa(page), 'コマンドごとの主張。', true);
   const text = await saved(page, { file: 'ファイル', save: '保存' });
 
   // In Japanese, the Japanese set; in English, the English the file had.
   await openText(page, PATTERN_FILE, text, 'lang=ja');
   await page.getByRole('tab', { name: 'パターン', exact: true }).click();
-  await expect(topic(page, 'intent')).toHaveValue('コマンドごとに枝を 1 つ立てて論証する。');
-  await expect(topic(page, 'applicability')).toHaveValue('コマンドが一覧にあるシェル。');
+  await expect(topicJa(page, 'intent')).toHaveValue('コマンドごとに枝を 1 つ立てて論証する。');
+  await expect(topicJa(page, 'applicability')).toHaveValue('コマンドが一覧にあるシェル。');
   await openText(page, PATTERN_FILE, text);
   await page.getByRole('tab', { name: 'Pattern', exact: true }).click();
   await expect(topic(page, 'intent')).toHaveValue('Argue that each command of a shell is safe by one branch per command.');
