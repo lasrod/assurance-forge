@@ -82,7 +82,6 @@ export function AskReviewDialog({
         ]}
         value={scope}
         onChange={setScope}
-        className="af-ask-review-scope"
       />
       {replacing && (
         <p className="datum-meta" data-testid="ask-review-replaces">
