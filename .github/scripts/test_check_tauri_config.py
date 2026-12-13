@@ -1,10 +1,13 @@
-"""The Linux package rules of check_tauri_config.py fire (#793).
+"""The rules of check_tauri_config.py fire: the Linux package rules (#793)
+and the Content Security Policy's required directives (ASVS V3.4.3, #920).
 
     python -m unittest discover -s .github/scripts
 
-Each test hands the checker a Linux bundle that claims more than the
+Each Linux test hands the checker a Linux bundle that claims more than the
 application's own `.sacm` files, in a scratch folder, and expects it
-refused; the repository's own configuration is expected to pass.
+refused. Each CSP test hands it a policy without `object-src 'none'` or
+`base-uri 'none'`, or with either loosened, and expects it refused. The
+repository's own configuration is expected to pass both.
 """
 
 from __future__ import annotations
@@ -147,6 +150,7 @@ class ContentSecurityPolicy(unittest.TestCase):
             self.assertTrue(any(name in p for p in self.problems(without)), f"{name} left out: {self.problems(without)}")
             loosened = held.replace(f"{name} 'none'", f"{name} 'self'")
             self.assertTrue(any(name in p for p in self.problems(loosened)), f"{name} 'self': {self.problems(loosened)}")
+
 
 if __name__ == "__main__":
     unittest.main()

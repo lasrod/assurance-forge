@@ -291,3 +291,28 @@ fn pinned_each_solution_cites_the_release() {
         assert_eq!(artifact.date.as_deref(), Some(pin.date));
     }
 }
+
+#[test]
+fn the_asvs_challenge_states_the_assessments_counts() {
+    // The counts the ASVS page's own table totals, which the case's challenge
+    // repeats: a change to a row's verdict changes both (#920).
+    let path = root().join("docs/security/asvs-5-l2.md");
+    let page = std::fs::read_to_string(&path)
+        .unwrap_or_else(|error| panic!("{}: {error}", path.display()));
+    let all = page
+        .lines()
+        .find(|line| line.starts_with("| **All** |"))
+        .expect("the page's count has an All row");
+    let cells: Vec<&str> = all
+        .split('|')
+        .map(|cell| cell.trim().trim_matches('*'))
+        .filter(|cell| !cell.is_empty())
+        .collect();
+    // All, rows, met, partly, not yet, not applicable.
+    let (partly, not_yet) = (cells[3], cells[4]);
+    let said = format!("{not_yet} requirements are not yet met and {partly} partly");
+    assert!(
+        committed().contains(&said),
+        "the security case's ASVS challenge should say \"{said}\", as docs/security/asvs-5-l2.md counts"
+    );
+}
