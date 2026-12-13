@@ -211,7 +211,18 @@ pub mod codes {
     /// case or review half changed: from then on every call is refused,
     /// reads too, until it is started again, so that nothing acts on that
     /// state or reads it as if it were sound (#1144). The call did nothing.
+    /// The argument is what stopped and is to be started again: one of
+    /// [`stopped`].
     pub const STOPPED: &str = "AF-MCP-047";
+}
+
+/// What stopped, AF-MCP-047's argument (#1144): the part the user starts
+/// again.
+pub mod stopped {
+    /// The desktop application: its core.
+    pub const APPLICATION: &str = "application";
+    /// af-mcp, the server the agent's client started: its state.
+    pub const AF_MCP: &str = "af-mcp";
 }
 
 /// The largest file `cited_file` reads (#1025): 1 MiB of text, a long

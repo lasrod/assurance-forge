@@ -1218,7 +1218,10 @@ fn ask_once(
 ) -> (Result<Value, Refusal>, Option<af_link::panics::Caught>) {
     match af_link::panics::catch(|| match server.lock() {
         Ok(mut server) => ask(&mut server),
-        Err(_) => Err(Refusal::new(codes::STOPPED, Vec::new())),
+        Err(_) => Err(Refusal::new(
+            codes::STOPPED,
+            vec![af_agent::stopped::AF_MCP.to_owned()],
+        )),
     }) {
         Ok(answer) => (answer, None),
         Err(caught) => (Err(Refusal::new(codes::FAILED, Vec::new())), Some(caught)),
@@ -1770,10 +1773,9 @@ mod tests {
             });
             assert!(!ran.get(), "{tool} ran on the server the panic left");
             assert!(panicked.is_none(), "refused, not a panic of its own");
-            assert_eq!(
-                answer.as_ref().map_err(|refused| refused.code.as_str()),
-                Err(af_agent::codes::STOPPED)
-            );
+            let refused = answer.clone().unwrap_err();
+            assert_eq!(refused.code, af_agent::codes::STOPPED);
+            assert_eq!(refused.arguments, [af_agent::stopped::AF_MCP]);
             assert_eq!(
                 outcome_line(tool, &answer, None, 0),
                 format!("af-mcp: {tool}: AF-MCP-047 (0 ms)")

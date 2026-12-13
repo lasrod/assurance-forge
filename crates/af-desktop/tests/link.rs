@@ -2120,7 +2120,10 @@ fn after_a_page_command_panicked_an_agents_save_and_read_are_refused_and_write_n
     assert!(panicked.is_err());
     assert!(open.desktop.is_poisoned(), "the page refuses its commands");
 
-    let stopped = (af_agent::codes::STOPPED.to_owned(), Vec::new());
+    let stopped = (
+        af_agent::codes::STOPPED.to_owned(),
+        vec![af_agent::stopped::APPLICATION.to_owned()],
+    );
     for tool in ["save", "save_review", "case_overview", "status"] {
         assert_eq!(
             refused(call(&mut link, "s1", tool, json!({}))),
@@ -2157,4 +2160,69 @@ fn after_a_page_command_panicked_an_agents_save_and_read_are_refused_and_write_n
     );
     drop(open);
     let _ = std::fs::remove_dir_all(&folder);
+}
+
+#[test]
+fn after_an_agents_call_panicked_every_call_after_it_is_refused() {
+    // #1144: an agent's call that panics while it holds the core's lock
+    // poisons it, as a page command does: refused with AF-MCP-046 and
+    // logged, then every call after it refused with AF-MCP-047.
+    let sample = format!(
+        "{}/../../testdata/sacm/prechecks.sacm.xmi",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let (desktop, _) = Desktop::start(&Args {
+        file: Some(sample.into()),
+        smoke: false,
+    });
+    let desktop = Arc::new(Mutex::new(desktop));
+    let dir = std::env::temp_dir().join(format!(
+        "af-desktop-agent-panic-poisons-{}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&dir);
+    let log = dir.join("log");
+    desktop
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .keep_security_log_in(log.clone());
+    let shared = Arc::clone(&desktop);
+    let server = Server::start(
+        &dir.join("instances"),
+        "0.0.0-test",
+        Arc::new(move |instance: &str, call: Call| {
+            af_desktop::link::reply_with(&shared, call, |desktop, call| {
+                if call.tool == "element" {
+                    panic!("a call that fails");
+                }
+                desktop.link_reply(instance, call)
+            })
+            .0
+        }),
+    )
+    .unwrap_or_else(|error| panic!("start: {error}"));
+    let mut link = af_link::Link::open(server.record()).unwrap_or_else(|error| panic!("{error}"));
+    assert!(matches!(
+        call(&mut link, "s1", "status", json!({})),
+        Reply::Answer { .. }
+    ));
+    assert_eq!(
+        refused(call(&mut link, "s1", "element", json!({}))).0,
+        af_agent::codes::FAILED
+    );
+    assert!(desktop.is_poisoned(), "the page refuses its commands");
+    for tool in ["status", "save"] {
+        assert_eq!(
+            refused(call(&mut link, "s1", tool, json!({}))),
+            (
+                af_agent::codes::STOPPED.to_owned(),
+                vec![af_agent::stopped::APPLICATION.to_owned()]
+            ),
+            "{tool}"
+        );
+    }
+    let lines = logged(&log, 2);
+    drop(server);
+    let _ = std::fs::remove_dir_all(&dir);
+    assert_eq!(codes(&lines), ["AF-SEC-016", "AF-SEC-013"], "{lines:?}");
 }

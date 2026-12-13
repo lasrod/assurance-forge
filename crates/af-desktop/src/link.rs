@@ -273,6 +273,18 @@ pub fn handler(app: tauri::AppHandle) -> af_link::Handler {
 /// as if it were sound, until the application is started again (#1144).
 /// The log is the desktop's own, which a panic leaves whole.
 pub fn reply(state: &Mutex<Desktop>, instance: &str, call: Call) -> (Reply, Vec<AgentEvent>) {
+    reply_with(state, call, |desktop, call| {
+        desktop.link_reply(instance, call)
+    })
+}
+
+/// [`reply`] with `answer` in place of [`Desktop::link_reply`], for the
+/// tests to make a call panic.
+pub fn reply_with(
+    state: &Mutex<Desktop>,
+    call: Call,
+    answer: impl FnOnce(&mut Desktop, Call) -> Reply,
+) -> (Reply, Vec<AgentEvent>) {
     let log = match state.lock() {
         Ok(desktop) => desktop.security_log(),
         Err(poisoned) => {
@@ -283,7 +295,7 @@ pub fn reply(state: &Mutex<Desktop>, instance: &str, call: Call) -> (Reply, Vec<
     // The lock is taken inside the catch, so that a panic poisons it.
     answered(&log, call, |call| match state.lock() {
         Ok(mut desktop) => {
-            let reply = desktop.link_reply(instance, call);
+            let reply = answer(&mut desktop, call);
             (reply, desktop.take_agent_events())
         }
         Err(_) => (stopped(&log, &call), Vec::new()),
@@ -296,7 +308,7 @@ pub fn reply(state: &Mutex<Desktop>, instance: &str, call: Call) -> (Reply, Vec<
 fn stopped(log: &SecurityLog, call: &Call) -> Reply {
     let reply = Reply::Refused {
         code: af_agent::codes::STOPPED.to_owned(),
-        arguments: Vec::new(),
+        arguments: vec![af_agent::stopped::APPLICATION.to_owned()],
     };
     if security_log::files(call) {
         log.record(Entry::filing(call, &reply));
