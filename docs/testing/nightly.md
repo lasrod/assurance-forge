@@ -43,7 +43,8 @@ So that the machine stays usable if the maintainer is up, the run is at
 `CARGO_BUILD_JOBS=4`, `--test-threads=4` and two Playwright workers.
 As it has no retries and shares the machine, the browser tests wait longer
 than CI's: 15 seconds for an expectation and 60 for a test
-(`AF_E2E_EXPECT_TIMEOUT`, `AF_E2E_TEST_TIMEOUT`), not 5 and 30. Each of
+(`AF_E2E_EXPECT_TIMEOUT`, `AF_E2E_TEST_TIMEOUT`), not 5 and 30 (Firefox
+waits 10 for an expectation in CI as well, #1202). Each of
 the first three nights had Firefox take over 5 seconds to open a sample
 in a test or two, a different one each night, while the machine was
 otherwise busy (#1183). It
