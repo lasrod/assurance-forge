@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { AgentFiled } from '../../../crates/af-api/bindings/api';
 import { AGENTS_PORT, CODE_LENGTH, codeGroups, createWebAgents, newCode, proof, shownCode, type Socket, type WorkerAgents } from './webAgents';
 import type { ShellAgents } from './Core';
+import { POISONED, WORKER_DISPOSED } from './workerLink';
 
 /** The code the page shows in these tests: 26 symbols (WL5). */
 const CODE = 'K7QM4TXD9PWRH2FB3NCE6V8GJA';
@@ -292,14 +293,35 @@ describe('the web link', () => {
     const { link, sockets, worker } = setUp();
     await link.set(true, []);
     expect(await pair(sockets[0], CODE)).toBe(true);
-    // The core's worker failed: the call cannot be answered, and the connection is ended.
+    // The core's worker is gone: the call cannot be answered, and the connection is ended.
     worker.reply = async () => {
-      throw new Error('core-poisoned');
+      throw new Error(WORKER_DISPOSED);
     };
     sockets[0].say({ tool: 'status', arguments: {}, client: 'c', title: null, session: 's', at: 1 });
     await expect.poll(() => sockets[0].closed()).toBe(true);
     const state = await link.state();
     expect(state.pairing?.state).toBe('dialing');
     expect(state.listening).toBe(false);
+  });
+
+  it('refuses every call with AF-MCP-047 once the core trapped, and keeps the connection (#1154)', async () => {
+    // As the desktop and af-mcp refuse once a panic poisoned the core (#1144):
+    // the agent is told Assurance Forge stopped, not that the page went away.
+    const { link, sockets, worker } = setUp();
+    await link.set(true, []);
+    expect(await pair(sockets[0], CODE)).toBe(true);
+    worker.reply = async () => {
+      throw new Error(POISONED);
+    };
+    const stopped = { reply: 'refused', code: 'AF-MCP-047', arguments: ['application'] };
+    for (const tool of ['status', 'case_overview']) {
+      const before = sockets[0].sent.length;
+      sockets[0].say({ tool, arguments: {}, client: 'c', title: null, session: 's', at: 1 });
+      await expect.poll(() => sockets[0].sent.length).toBe(before + 1);
+      expect(JSON.parse(sockets[0].sent.at(-1)!)).toEqual(stopped);
+    }
+    expect(sockets[0].closed()).toBe(false);
+    expect(sockets).toHaveLength(1);
+    expect((await link.state()).pairing?.state).toBe('connected');
   });
 });

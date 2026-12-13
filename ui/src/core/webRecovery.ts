@@ -62,8 +62,9 @@ export interface WebRecovery extends Recovery {
   /**
    * The case or its review is saved as `name`: its copy goes (R3), unless
    * the core still keeps one, the review's changes not being saved (RR8),
-   * which is written now. A copy the core cannot make is no copy: the
-   * save stands, and the old one goes. `reviewAnswered`: the case alone,
+   * which is written now. A copy the core refuses is no copy: the save
+   * stands, and the old one goes. A core that fails making it leaves the
+   * old one, as a crash does (#1154). `reviewAnswered`: the case alone,
    * saved from the closing question, where the review was saved or given
    * up: no copy keeps it.
    */
@@ -263,12 +264,10 @@ export function createWebRecovery(core: RecoveryCore, store: RecoveryStore, now:
       current = name;
       let kept: string | null = null;
       if (!reviewAnswered) {
-        try {
-          const answer = JSON.parse(core.recoveryCopy(name, now())) as RecoveryCopy;
-          if (answer.result === 'keep') kept = answer.copy;
-        } catch {
-          // No copy made: the old one goes, as for a refusal (R3).
-        }
+        // A core that fails here (a trap) may be half changed: the copy
+        // kept before stays, as a crash leaves it (#1154).
+        const answer = JSON.parse(core.recoveryCopy(name, now())) as RecoveryCopy;
+        if (answer.result === 'keep') kept = answer.copy;
       }
       if (kept !== null) {
         try {

@@ -9,7 +9,8 @@ const reviewSaves: number[] = [];
 
 // The browser's store stood in: the reports kept, and whether writing fails
 // (a private window, a full disk).
-const store = vi.hoisted(() => ({ reports: new Map<string, unknown>(), fails: false, onPut: () => undefined as void }));
+// `writes`: each copy written, removed or set aside, by its name.
+const store = vi.hoisted(() => ({ reports: new Map<string, unknown>(), fails: false, onPut: () => undefined as void, writes: [] as string[] }));
 // The review's revision in the stood-in core: an agent's finding moves it.
 const review = vi.hoisted(() => ({ revision: 1 }));
 vi.mock('./webRecovery', async (original) => {
@@ -21,9 +22,12 @@ vi.mock('./webRecovery', async (original) => {
     ...actual,
     indexedDbRecovery: {
       get: async () => undefined,
-      put: async () => refuse(),
-      delete: async () => undefined,
-      setAside: async () => undefined,
+      put: async (name: string) => {
+        refuse();
+        store.writes.push(`put ${name}`);
+      },
+      delete: async (name: string) => void store.writes.push(`delete ${name}`),
+      setAside: async (name: string) => void store.writes.push(`setAside ${name}`),
       probe: async () => undefined,
       getReport: async (name: string, caseDigest: string | null) => store.reports.get(`${name}|${caseDigest ?? ''}`),
       putReport: async (name: string, report: { caseDigest: string | null }) => {
@@ -284,6 +288,25 @@ describe('the core in its worker', () => {
     // The page is told before the call's own answer: it fails the calls on their way.
     expect(posted.slice(before)[0]).toEqual({ poisoned: true });
     expect(await send(6, 'history')).toMatchObject({ ok: false, thrown: { message: 'core-poisoned' } });
+  });
+
+  it('once poisoned, neither writes over nor removes the recovery copy kept before, whatever the page asks (#1154)', async () => {
+    const writes = store.writes.length;
+    const asked: [string, unknown[]][] = [
+      ['recoveryKeep', ['case.sacm', 1]],
+      ['recoveryDiscard', []],
+      ['saved', ['case.sacm', 1, 0]],
+      ['reviewSaved', ['case.sacm', 1, 0, null]],
+      ['close', []],
+      ['open', [new Uint8Array([1]), 'case.sacm']],
+      ['newCase', ['new.sacm', 'Case', 'Package']],
+    ];
+    let id = 40;
+    for (const [method, args] of asked) {
+      expect(await send(id++, method, args), method).toMatchObject({ ok: false, thrown: { message: 'core-poisoned' } });
+    }
+    await settle();
+    expect(store.writes.slice(writes)).toEqual([]);
   });
 
   it('says a call it could not read is lost, so the page fails the calls waiting', () => {

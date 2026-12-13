@@ -152,16 +152,29 @@ describe('the browser recovery copies', () => {
     expect(copies.get('a.sacm')).toBe('ok copy of a.sacm at 4');
   });
 
-  it('removes the old copy when the core refuses a copy, or fails, on a save (R3): the save stands', async () => {
-    for (const fault of [{ refuses: true }, { throws: true }]) {
-      const { copies, store } = memory();
-      const state: Parameters<typeof fakeCore>[0] = { revision: 4, modified: true };
-      const recovery = createWebRecovery(fakeCore(state).core, store);
-      await recovery.keep('a.sacm', 4);
-      Object.assign(state, fault);
-      await expect(recovery.saved('a.sacm')).resolves.toBeUndefined();
-      expect(copies.has('a.sacm'), JSON.stringify(fault)).toBe(false);
-    }
+  it('removes the old copy when the core refuses a copy on a save (R3): the save stands', async () => {
+    const { copies, store } = memory();
+    const state: Parameters<typeof fakeCore>[0] = { revision: 4, modified: true };
+    const recovery = createWebRecovery(fakeCore(state).core, store);
+    await recovery.keep('a.sacm', 4);
+    state.refuses = true;
+    await expect(recovery.saved('a.sacm')).resolves.toBeUndefined();
+    expect(copies.has('a.sacm')).toBe(false);
+  });
+
+  it('leaves the old copy when the core fails making one on a save, as a crash leaves it (#1154)', async () => {
+    // A trap: the core may be half changed, and the copy kept before is
+    // what the next open offers.
+    const { copies, store } = memory();
+    const state: Parameters<typeof fakeCore>[0] = { revision: 4, modified: true };
+    const recovery = createWebRecovery(fakeCore(state).core, store);
+    await recovery.keep('a.sacm', 4);
+    state.throws = true;
+    await expect(recovery.saved('a.sacm')).rejects.toThrow('unreachable');
+    expect(copies.get('a.sacm')).toBe('ok copy of a.sacm at 4');
+    // Offered when the file opens again, in the next page.
+    const again = createWebRecovery(fakeCore({ revision: 1, modified: false }).core, store);
+    expect(await again.found('a.sacm')).toMatchObject({ result: 'found' });
   });
 
   describe('a report handed over with the case’s Save (SG5), which the browser may block unseen', () => {

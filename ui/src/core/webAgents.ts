@@ -10,6 +10,7 @@
 
 import type { AgentFiled, LibraryPattern, ReviewAsk } from '../../../crates/af-api/bindings/api';
 import type { AgentAnswer, AgentChallenges, Agents, AgentsLink, AgentsPairing, ShellAgents } from './Core';
+import { POISONED } from './workerLink';
 
 /** The port af-mcp listens on for the page (WL4): af-mcp's `web::DEFAULT_PORT`. */
 export const AGENTS_PORT = 47613;
@@ -27,6 +28,13 @@ export const CODE_LENGTH = 26;
 
 /** AF-MCP-021: the code af-mcp proved is not this page's. */
 export const CODE_MISMATCH = 'AF-MCP-021';
+
+/**
+ * af-mcp's call refused once the core trapped (`af_agent::codes::STOPPED`,
+ * AF-MCP-047): what stopped is the application, `af_agent::stopped::APPLICATION`,
+ * which a reload of the page starts again (#1154).
+ */
+const STOPPED_REPLY = { reply: 'refused', code: 'AF-MCP-047', arguments: ['application'] };
 
 /**
  * A new pairing code: 26 symbols, each of 32, from the browser's generator. Each symbol is one random byte's low
@@ -227,7 +235,16 @@ export function createWebAgents(options: WebAgentsOptions): WebAgents {
       if (socket !== ws) return;
       if (paired) {
         // af-mcp's call, answered on the core as the desktop answers it.
-        const replied = await worker.reply(instance, text);
+        let replied: AgentReplied;
+        try {
+          replied = await worker.reply(instance, text);
+        } catch (error) {
+          // The core trapped: every call is refused until the page is
+          // loaded again, as the desktop and af-mcp refuse (#1144, #1154).
+          if (!(error instanceof Error && error.message === POISONED)) throw error;
+          if (socket === ws) ws.send(JSON.stringify(STOPPED_REPLY));
+          return;
+        }
         if (socket !== ws) return;
         ws.send(JSON.stringify(replied.reply));
         if (replied.changed) changed();
