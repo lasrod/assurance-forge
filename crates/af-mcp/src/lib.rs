@@ -1222,8 +1222,8 @@ fn ask_once(
 
 /// The line af-mcp logs of the call of the tool `name`, answered with
 /// `answer` in `elapsed` milliseconds: `ok` or the refusal's code, and,
-/// when it panicked, where the panic began and its message when the code
-/// wrote it (`af_link::panics`), never a case's text.
+/// when it panicked, where the panic began and its message when it is
+/// fixed text (`af_link::panics`), never a case's text.
 #[must_use]
 pub fn outcome_line(
     name: &str,
@@ -1255,8 +1255,8 @@ fn panicked_at(caught: &af_link::panics::Caught) -> String {
 }
 
 /// The line af-mcp logs of a panic outside a tool call (one of the other
-/// handlers, a thread of its own): where it began and its message when the
-/// code wrote it, never a case's text (V16.3.4).
+/// handlers, a thread of its own): where it began and its message when
+/// it is fixed text (`af_link::panics`), never a case's text (V16.3.4).
 #[must_use]
 pub fn panic_line(caught: &af_link::panics::Caught) -> String {
     format!("af-mcp: {}", panicked_at(caught))

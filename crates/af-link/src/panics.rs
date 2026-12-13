@@ -6,10 +6,13 @@
 //!
 //! What is kept is what cannot carry a case's text, which no log holds
 //! (the threat model's "Logs"): the place in the source where the panic
-//! began, and its message only when that message is text written in the
-//! code (`panic!("...")`, an `unwrap` of `None`, an overflow). A message
-//! formatted as the program ran, such as an `expect` of an error or an
-//! index past the end, may quote what the case says, and is not kept.
+//! began, and its message only when Rust hands it over as fixed text: a
+//! `panic!`, `unreachable!` or `assert!` with a literal and nothing to
+//! format, an `unwrap` of `None`, an overflow. Every other message is not
+//! kept: one formatted as the program ran (a `Result`'s `unwrap`, an index
+//! past the end, a `panic!` with arguments) may quote what the case says,
+//! and an `expect` hands even a literal over as formatted text, which
+//! cannot be told apart from the rest.
 //!
 //! The place comes from a panic hook, set once for the process the first
 //! time [`catch`] or [`set_uncaught`] runs, which hands it to the thread
@@ -17,9 +20,12 @@
 //! build, so that the message withheld is not written to standard error
 //! instead; a debug build, the developer's own, prints it as Rust does.
 //! A panic outside [`catch`] (an `async` command of the desktop on Tauri's
-//! runtime, a thread of its own) goes to the shell's [`set_uncaught`] and,
-//! once a shell has set one, a release build prints nothing else of it;
-//! with none, it is printed as before.
+//! runtime, a thread of its own) goes to the shell's [`set_uncaught`].
+//! Should that not record it (the log not kept yet, its folder missing, or
+//! the log being written on the thread that panicked), its place and kept
+//! message are printed on standard error as one line, so that it is never
+//! lost; a debug build prints Rust's own as well. With none set, it is
+//! printed as before.
 
 use std::cell::{Cell, RefCell};
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -33,13 +39,13 @@ pub struct Caught {
     /// from the crate's own folder for a dependency's
     /// (`roxmltree-0.20.0/src/lib.rs`), never the folder it was built in.
     pub at: Option<String>,
-    /// Its message, when that is text written in the code; `None` when it
-    /// was formatted as the program ran.
+    /// Its message, when Rust hands it over as fixed text (see the
+    /// module); `None` otherwise.
     pub message: Option<String>,
 }
 
-/// What hears a panic outside [`catch`].
-type Uncaught = Box<dyn Fn(&Caught) + Send + Sync>;
+/// What hears a panic outside [`catch`]: whether it recorded it.
+type Uncaught = Box<dyn Fn(&Caught) -> bool + Send + Sync>;
 
 thread_local! {
     /// The place of this thread's last panic, from the hook.
@@ -61,13 +67,24 @@ fn place(file: &str) -> String {
     if !absolute {
         return file;
     }
-    // `.../registry/src/<index>/<crate>-<version>/src/lib.rs`, and
-    // `.../git/checkouts/<repo>/<commit>/...`: from the crate's folder.
-    for (marker, skip) in [("/registry/src/", 1), ("/git/checkouts/", 2)] {
-        if let Some(at) = file.find(marker) {
-            let rest = &file[at + marker.len()..];
-            return rest.splitn(skip + 1, '/').last().unwrap_or(rest).to_owned();
-        }
+    // `.../registry/src/<index>/<crate>-<version>/src/lib.rs`: from the
+    // crate's folder.
+    if let Some(at) = file.find("/registry/src/") {
+        let rest = &file[at + "/registry/src/".len()..];
+        return rest
+            .split_once('/')
+            .map_or(rest, |(_, kept)| kept)
+            .to_owned();
+    }
+    // `.../git/checkouts/<repository>/<commit>/src/lib.rs`: the
+    // repository's folder, and the path from the commit's onwards.
+    if let Some(at) = file.find("/git/checkouts/") {
+        let rest = &file[at + "/git/checkouts/".len()..];
+        let mut parts = rest.splitn(3, '/');
+        return match (parts.next(), parts.next(), parts.next()) {
+            (Some(repository), Some(_commit), Some(path)) => format!("{repository}/{path}"),
+            _ => rest.to_owned(),
+        };
     }
     // Anything else absolute, the standard library's among them: its last
     // three parts.
@@ -81,7 +98,8 @@ fn place(file: &str) -> String {
         .join("/")
 }
 
-/// The message of a panic's `payload`, when it is text written in the code.
+/// The message of a panic's `payload`, when Rust hands it over as fixed
+/// text.
 fn written(payload: &(dyn std::any::Any + Send)) -> Option<String> {
     payload
         .downcast_ref::<&'static str>()
@@ -108,10 +126,13 @@ fn hook() {
             }
             match UNCAUGHT.get() {
                 Some(uncaught) => {
-                    uncaught(&Caught {
+                    let caught = Caught {
                         at,
                         message: written(info.payload()),
-                    });
+                    };
+                    if !uncaught(&caught) {
+                        eprintln!("{}", unheard(&caught));
+                    }
                     if cfg!(debug_assertions) {
                         before(info);
                     }
@@ -122,11 +143,28 @@ fn hook() {
     });
 }
 
+/// The line written on standard error of a panic outside [`catch`] that
+/// the shell's [`set_uncaught`] did not record: its place, and its message
+/// when kept, quoted, escaped and cut, so that it is one line.
+#[must_use]
+pub fn unheard(caught: &Caught) -> String {
+    let at = caught.at.as_deref().unwrap_or("a place not told");
+    let message = caught.message.as_deref().map_or_else(
+        || "its message not kept".to_owned(),
+        |message| {
+            let kept: String = message.chars().take(256).collect();
+            format!("{kept:?}")
+        },
+    );
+    format!("panicked at {at:?}: {message}")
+}
+
 /// Has `uncaught` hear each panic outside [`catch`], with what it tells,
-/// from now on: the shell writes it to its log. The first one set stays.
-/// It runs inside the panic hook, on the thread that panicked, so it must
-/// not wait on a lock that thread may hold.
-pub fn set_uncaught(uncaught: impl Fn(&Caught) + Send + Sync + 'static) {
+/// from now on: the shell writes it to its log, and answers whether it did;
+/// when it did not, [`unheard`]'s line is printed instead. The first one
+/// set stays. It runs inside the panic hook, on the thread that panicked,
+/// so it must not wait on a lock that thread may hold.
+pub fn set_uncaught(uncaught: impl Fn(&Caught) -> bool + Send + Sync + 'static) {
     let _ = UNCAUGHT.set(Box::new(uncaught));
     hook();
 }
@@ -182,6 +220,32 @@ mod tests {
         })
         .unwrap_err();
         assert_eq!(caught.message, None);
+        // Fixed text, but an `expect` hands it over formatted: not kept,
+        // as the module says; an `unwrap` of `None` is.
+        let caught = catch(|| std::hint::black_box(None::<u8>).expect("fixed")).unwrap_err();
+        assert_eq!(caught.message, None);
+        let caught = catch(|| std::hint::black_box(None::<u8>).unwrap()).unwrap_err();
+        assert!(
+            caught
+                .message
+                .is_some_and(|message| message.contains("None"))
+        );
+    }
+
+    #[test]
+    fn a_panic_not_recorded_is_one_line_with_its_place() {
+        let line = unheard(&Caught {
+            at: Some("crates/af-api/src/lib.rs:1:2".to_owned()),
+            message: Some("two\nlines".to_owned()),
+        });
+        assert_eq!(
+            line,
+            r#"panicked at "crates/af-api/src/lib.rs:1:2": "two\nlines""#
+        );
+        assert_eq!(
+            unheard(&Caught::default()),
+            r#"panicked at "a place not told": its message not kept"#
+        );
     }
 
     #[test]
@@ -198,7 +262,7 @@ mod tests {
         );
         assert_eq!(
             place("/home/someone/.cargo/git/checkouts/sacm-0123/abcdef0/src/xmi.rs"),
-            "src/xmi.rs"
+            "sacm-0123/src/xmi.rs"
         );
         assert_eq!(
             place("/rustc/0ef1bc38/library/core/src/result.rs"),

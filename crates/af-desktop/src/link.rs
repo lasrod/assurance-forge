@@ -275,7 +275,7 @@ pub fn handler(app: tauri::AppHandle) -> af_link::Handler {
 
 /// What `answer` makes of `call`. Should it panic, the call is refused with
 /// AF-MCP-046 and written to `log` by its client, session and tool, where
-/// the panic began and its message if the code wrote it (AF-SEC-016,
+/// the panic began and its message when it is fixed text (AF-SEC-016,
 /// V16.3.4), and the connection's thread, which a panic used to end, goes
 /// on to the next call. What events the call queued before it panicked
 /// stay with the desktop and are told after the next call. That the next

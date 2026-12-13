@@ -65,7 +65,10 @@ fn main() -> ExitCode {
     }
     // A panic outside a tool call's catch, written as a line of the log
     // with no case's text in it (V16.3.4, #920).
-    af_link::panics::set_uncaught(|caught| eprintln!("{}", af_mcp::panic_line(caught)));
+    af_link::panics::set_uncaught(|caught| {
+        eprintln!("{}", af_mcp::panic_line(caught));
+        true
+    });
     // This process, told apart from another and from a restart (MF13).
     let started = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)

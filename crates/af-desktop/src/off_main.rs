@@ -114,7 +114,7 @@ where
 /// `handler`'s is refused as Tauri refuses it. A command that panics is
 /// refused with `core-poisoned`, the code the commands after it answer, as
 /// the lock it held is poisoned, and written to the security event log by
-/// its name, where the panic began and its message if the code wrote it
+/// its name, where the panic began and its message when it is fixed text
 /// (AF-SEC-016, V16.3.4); the thread goes on to the next. No new code for
 /// the page: a panic on the main thread ended the application.
 fn run<R: Runtime>(
