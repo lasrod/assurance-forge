@@ -151,7 +151,13 @@ test('a proposal on a node, rejected with a note, leaves the case as it was', as
   await expect(page.getByTestId('proposal-removes')).toContainText('Sn1');
   await reviewTab(page);
   await page.getByTestId('review-proposal-reject').click();
-  await page.getByTestId('proposal-reject-note').fill('Sn1 is needed.');
+  // The note has room for what the agent needs to act on (#975): Enter starts a new line.
+  const note = page.getByTestId('proposal-reject-note');
+  await expect(note).toHaveJSProperty('tagName', 'TEXTAREA');
+  await note.fill('Sn1 is needed.');
+  await note.press('Enter');
+  await note.pressSequentially('Keep the test report.');
+  await expect(note).toHaveValue('Sn1 is needed.\nKeep the test report.');
   await page.getByTestId('proposal-reject-confirm').click();
   await expect(banner(page)).toHaveCount(0);
   await expect(page.getByTestId('status')).toHaveText('Proposal P1 rejected.');
