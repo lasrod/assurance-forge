@@ -2,7 +2,8 @@
 // the page runs under the CSP and the other headers the hosting sends, from
 // deploy/web/_headers, with no violation: opening a case, the core's worker
 // compiling its WebAssembly, the export module fetched and compiled for an
-// export, and the web link dialling af-mcp on its loopback port. The second
+// export, and the web link dialling af-mcp on its loopback port; and isolated
+// from other origins (COEP, #1203) with nothing it loads blocked. The second
 // server of playwright.config.ts serves the same build as the first with
 // those headers (AF_PREVIEW_HEADERS=1, ui/vite.config.ts).
 
@@ -42,6 +43,29 @@ test('the page and its worker are served with the hosting headers', async ({ pag
   expect(worker, 'the core runs in a worker').toBeTruthy();
   const script = await page.request.get(worker!.url());
   expect(script.headers()['content-security-policy']).toBe(HEADERS['Content-Security-Policy']);
+  expect(script.headers()['cross-origin-embedder-policy']).toBe('require-corp');
+});
+
+test('the page is isolated from other origins, and what it loads later, the Japanese faces, is not blocked (#1203)', async ({ page }) => {
+  const seen = violations(page);
+  // A load COEP blocks fails as a request, with no CSP report.
+  const failed: string[] = [];
+  page.on('requestfailed', (request) => failed.push(`${request.url()} ${request.failure()?.errorText}`));
+  await page.goto(`/?sample=${SAMPLE}&lang=en`);
+  await expect.poll(async () => (await hook(page))?.revision).toBe(1);
+  // COOP with COEP: the browser isolates the page only when both hold.
+  expect(await page.evaluate(() => window.crossOriginIsolated)).toBe(true);
+  // View ▸ Appearance ▸ Language ▸ 日本語: the faces are fetched now (#1124, #1142).
+  await page.getByRole('menuitem', { name: 'View', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Appearance' }).click();
+  await page.getByRole('menuitem', { name: 'Language' }).click();
+  await page.getByRole('menuitemradio', { name: '日本語' }).click();
+  const japanese = (weight: string) =>
+    page.evaluate((weight) => [...document.fonts].some((face) => face.family.replaceAll('"', '') === 'DATUM Measured Sans JP' && face.weight === weight && face.status === 'loaded'), weight);
+  await expect.poll(() => japanese('400')).toBe(true);
+  expect(await japanese('600')).toBe(true);
+  expect(failed).toEqual([]);
+  expect(seen).toEqual([]);
 });
 
 test('opening a case, exporting and dialling the web link break no rule of the CSP', async ({ page }) => {

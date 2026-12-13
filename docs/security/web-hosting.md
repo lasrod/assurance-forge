@@ -83,6 +83,7 @@ Every response carries the `/*` rule of `deploy/web/_headers`:
 | `Permissions-Policy` | camera, microphone, geolocation and the other sensors and devices off | The application uses none |
 | `Cross-Origin-Opener-Policy` | `same-origin` | A page the application opens (a case's web address, `noopener`) has no hold on it |
 | `Cross-Origin-Resource-Policy` | `same-origin` | No other site loads its files |
+| `Cross-Origin-Embedder-Policy` | `require-corp` | With the opener policy, the browser isolates the page from other origins (`crossOriginIsolated`). It costs nothing: everything the page loads, the core, its worker, the faces and the Japanese ones fetched later, is its own origin's, and the web link is a WebSocket, which the policy does not reach (#1203, `e2e/csp.spec.ts`) |
 | `Cache-Control` | `no-cache` | `index.html` and `version.json` are asked for again each time |
 
 Under `/assets/*`, Vite's files, each named by a hash of its content,

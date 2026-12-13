@@ -177,6 +177,14 @@ export function headerProblems(text) {
   else if (!/;\s*includeSubDomains\b/i.test(headers.get('strict-transport-security'))) problems.push('Strict-Transport-Security without includeSubDomains');
   if (!headers.get('referrer-policy')) problems.push('no Referrer-Policy');
   if (!headers.get('permissions-policy')) problems.push('no Permissions-Policy');
+  // Cross-origin isolation (#1203): nothing of another origin's in the page's process unless it chose to be.
+  for (const [name, value] of [
+    ['Cross-Origin-Opener-Policy', 'same-origin'],
+    ['Cross-Origin-Embedder-Policy', 'require-corp'],
+    ['Cross-Origin-Resource-Policy', 'same-origin'],
+  ]) {
+    if (headers.get(name.toLowerCase()) !== value) problems.push(`no ${name}: ${value}`);
+  }
   if (headers.has('content-type')) problems.push('the `/*` rule sets Content-Type: every file would be served as one type');
   return problems;
 }
