@@ -359,7 +359,7 @@ jobs:
       - name: CSP of the release build
         shell: pwsh
         run: |
-          reg add 'HKCU\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments' /v af-desktop.exe /t REG_SZ /d '--remote-debugging-port=9335' /f
+          reg add 'HKLM\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments' /v af-desktop.exe /t REG_SZ /d '--remote-debugging-port=9335' /f
           node crates/af-desktop/packaging/csp-check.mjs target/release/af-desktop.exe 9335
 
   # The Windows package (#793, DI11), on a pull request that touches what is
