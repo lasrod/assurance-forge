@@ -197,6 +197,9 @@ Cloudflare ([B8](#b8-the-hosting-and-its-deploy)).
 
 ### Key management (V11.1.1, V11.2.2)
 
+The policy and the rule for changing an algorithm below were accepted by
+the maintainer on 13 December 2026.
+
 The project's secrets are managed after NIST SP 800-57 Part 1 Rev. 5,
 *Recommendation for Key Management: General*: each has a lifecycle of
 generation, use, and destruction at the end of a stated cryptoperiod. One
