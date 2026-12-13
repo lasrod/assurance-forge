@@ -33,7 +33,7 @@ describe('a pre-check candidate in words beside its node (#1119)', () => {
   it('says what is wrong, without the node or the guideline, where the Problems panel says both', () => {
     const whole = candidate('check-evidence-citation-precision');
     expect(wordCandidate(whole, 'en')).toBe(
-      'Cites a whole artifact, with no section, table, figure, test identifier or fragment, and no path to a source, test or data file.',
+      'Cites a whole artifact with no section, table, figure, test identifier or fragment, or source, test or data file path.',
     );
     expect(wordProblem(whole, 'en')).toMatch(/^Solution Sn2 cites a whole artifact.*: a candidate for EV\.4\.$/);
     expect(wordCandidate(whole, 'ja')).toBe('節・表・図・試験 ID・フラグメントも、ソース・試験・データファイルのパスも示さずに成果物全体を引用しています。');
@@ -48,6 +48,19 @@ describe('a pre-check candidate in words beside its node (#1119)', () => {
         expect(words, `${code} ${language}`).not.toMatch(/Sn2|ソリューション|candidate|候補|[A-Z]{2}\.\d/);
         expect(words.match(/[.。]/g), `${code} ${language}`).toHaveLength(1);
         expect(words, `${code} ${language}`).toMatch(/[.。]$/);
+      }
+    }
+  });
+
+  it('says what the Problems panel says of it, without its subject, so one fact reads one way on both', () => {
+    for (const code of [...PRECHECKS, 'check-evidence-state-fixed-branch']) {
+      const shown = code.endsWith('-branch')
+        ? candidate('check-evidence-state-fixed', { arguments: [{ name: 'branch', value: { type: 'text', value: 'main' } }] })
+        : candidate(code);
+      for (const language of ['en', 'ja'] as const) {
+        const predicate = wordCandidate(shown, language).replace(/[.。]$/, '');
+        const said = wordProblem(shown, language);
+        expect(language === 'en' ? said.toLowerCase() : said, `${code} ${language}`).toContain(language === 'en' ? predicate.toLowerCase() : predicate);
       }
     }
   });
