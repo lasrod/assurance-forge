@@ -163,8 +163,8 @@ test('saving is asked apart, never for always, and Escape is Not now', async ({ 
   expect(await answered(page, third)).toBe('notNow');
 });
 
-// #1151 (the user's decision of 13 December 2026, ASVS V2.4.1): an agent's
-// session that filed a batch of findings is stopped, and the user asked
+// #1151 (the user's decision of 13 December 2026, ASVS V2.4.1): an agent
+// that filed a batch of findings on the case is stopped, and the user asked
 // whether it may file another batch of the same size, the number set in
 // Agents (MCP); two answers, Escape being Not now.
 test('after a batch of findings the user is asked whether the agent may file more, the batch set in Agents (MCP)', async ({ page }) => {
@@ -176,7 +176,7 @@ test('after a batch of findings the user is asked whether the agent may file mor
   const about = dialog.getByTestId('agents-findings-cap-tip');
   await about.getByRole('button', { name: 'About Findings before I am asked' }).click();
   await expect(await toggletipSaid(about)).toHaveText(
-    'After this many findings in one session, an agent is stopped until you let it file as many more.',
+    'After this many findings on a case, an agent is stopped until you let it file as many more.',
   );
   await page.keyboard.press('Escape');
   // Escape in the field puts the text back, and leaves the dialog open; a
@@ -198,7 +198,7 @@ test('after a batch of findings the user is asked whether the agent may file mor
   const question = page.getByRole('alertdialog');
   await expect(question).toHaveAccessibleName('Allow Claude Code to file 20 more findings?');
   await expect(question.getByTestId('agent-ask-text')).toHaveText(
-    'It has filed 20 findings in this session. They stay in the review; with Not now, it files no more in this session.',
+    'It has filed 20 findings on this case. They stay in the review; with Not now, it files no more until the case is reopened.',
   );
   await expect(question.getByRole('button').filter({ hasText: /\S/ })).toHaveText(['Not now', 'Allow 20 more']);
   await page.screenshot({ path: test.info().outputPath('agent-ask-more-findings.png') });

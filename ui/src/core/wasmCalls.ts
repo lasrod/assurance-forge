@@ -189,7 +189,7 @@ export interface WasmCalls extends Pick<Core, Forwarded> {
   withdrawAgentLibrary(client: string): Promise<void>;
   /** When an agent may challenge (CR11 of the challenge round). */
   setAgentChallenges(setting: AgentChallenges): Promise<void>;
-  /** How many findings an agent's session files before the user is asked (#1151). */
+  /** How many findings an agent files before the user is asked (#1151). */
   setAgentFindingsCap(cap: number): Promise<void>;
   /** The review request, the node selected and the case's name, for `review_request` and the answers (DL16). */
   tellAgents(asked: ReviewAsk | null, selected: string | null, caseName: string | null): Promise<void>;

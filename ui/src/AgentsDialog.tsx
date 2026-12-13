@@ -128,7 +128,7 @@ export function AgentsDialog({
   challenges?: AgentChallenges;
   /** Sets it; none where it cannot be set. */
   onChallenges?: (setting: AgentChallenges) => void;
-  /** How many findings an agent's session files before you are asked whether it may file more (#1151), as kept per user. */
+  /** How many findings an agent files before you are asked whether it may file more (#1151), as kept per user. */
   findingsCap?: number;
   /** Sets it; none where it cannot be set. */
   onFindingsCap?: (cap: number) => void;

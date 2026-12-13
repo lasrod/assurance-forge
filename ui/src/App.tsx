@@ -951,7 +951,7 @@ export function App({
         () => doc.say({ kind: 'agentChallengesNotSet' }),
       );
   };
-  // How many findings an agent's session files before the user is asked
+  // How many findings an agent files before the user is asked
   // whether it may file more (ASVS V2.4.1, #1151), the Agents dialog's
   // number: kept per user once the link has it, as the challenge setting is.
   const [findingsCap, setFindingsCapShown] = useState<number>(loadFindingsCap);
@@ -961,7 +961,9 @@ export function App({
     agentsHandedOver.current
       .then(() => link.setFindingsCap(cap))
       .then(
-        () => {
+        // A question it answered goes at once.
+        (state) => {
+          setAgents(state);
           setFindingsCapShown(cap);
           saveFindingsCap(cap);
         },

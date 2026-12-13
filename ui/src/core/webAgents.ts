@@ -96,7 +96,7 @@ export interface WorkerAgents {
   withdrawLibrary(client: string): Promise<void>;
   /** When an agent may challenge (CR11 of the challenge round). */
   setChallenges(setting: AgentChallenges): Promise<void>;
-  /** How many findings an agent's session files before the user is asked (#1151). */
+  /** How many findings an agent files before the user is asked (#1151). */
   setFindingsCap(cap: number): Promise<void>;
   tell(asked: ReviewAsk | null, selected: string | null, caseName: string | null): Promise<void>;
   /** The library's patterns, for `patterns` and `pattern` (#900). */
@@ -357,7 +357,11 @@ export function createWebAgents(options: WebAgentsOptions): WebAgents {
       return state();
     },
     setChallenges: (setting) => worker.setChallenges(setting),
-    setFindingsCap: (cap) => worker.setFindingsCap(cap),
+    setFindingsCap: async (cap) => {
+      // A raised cap may answer a question waiting below it: read again.
+      await worker.setFindingsCap(cap);
+      return state();
+    },
     tell: (asked, selected, caseName) => worker.tell(asked, selected, caseName ?? null),
     tellPatterns: (patterns) => worker.tellPatterns(patterns),
     listen: async (onChanged, onFiled) => {

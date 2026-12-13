@@ -1,6 +1,6 @@
 //! An agent is stopped after a batch of findings and the user asked whether
-//! it may file more (ASVS V2.4.1, #1151): counted per session on the case
-//! open, a challenge's doubts among them, not its marks, citations or
+//! it may file more (ASVS V2.4.1, #1151): counted per client on the case
+//! open, across its sessions, a challenge's doubts among them, not its marks, citations or
 //! proposals. `af_api::agents` is the code the desktop's link and the web
 //! page's worker both answer with, so the cap is one code in both shells.
 
@@ -154,8 +154,12 @@ fn after_a_batch_the_next_finding_is_refused_and_the_user_asked() {
         "mark_nothing_found",
         &json!({ "packet": packet, "pass": passes[1].0 }),
     );
-    // Another session of the same client has a batch of its own.
-    assert!(answered(&side.file("s2", 5)));
+    // Another session of the same client goes on with its count: a
+    // reconnect or a new af-mcp is refused too, handed the same question.
+    let (code, other) = refused(side.file("s2", 5));
+    assert_eq!(code, "AF-MCP-048");
+    assert_eq!(other, arguments);
+    assert_eq!(side.findings(), 3);
     // review_changes tells the session the user answered.
     let review = side.answered("s1", "review", &json!({}));
     let since = review["since"].as_str().unwrap_or_default().to_owned();
@@ -177,12 +181,14 @@ fn after_a_batch_the_next_finding_is_refused_and_the_user_asked() {
     let (code, again) = refused(side.file("s1", 9));
     assert_eq!(code, "AF-MCP-048");
     assert_eq!(again[1], "6");
-    // Not now: its later findings refused, and what it filed kept.
+    // Not now: its later findings refused, in a new session too, and what
+    // it filed kept.
     side.side
         .answer_ask(&again[0], af_agent::grants::Answer::NotNow, false)
         .unwrap_or_else(|refusal| panic!("{refusal:?}"));
     assert_eq!(refused(side.file("s1", 10)).0, "AF-MCP-049");
-    assert_eq!(side.findings(), 7);
+    assert_eq!(refused(side.file("s3", 11)).0, "AF-MCP-049");
+    assert_eq!(side.findings(), 6);
     assert!(side.side.agents(true, true, None).asks.is_empty());
 }
 
@@ -223,4 +229,28 @@ fn a_challenges_doubts_are_counted_as_findings() {
     let reply = challenge(&mut side, 1);
     assert!(answered(&reply), "{reply:?}");
     assert_eq!(refused(challenge(&mut side, 2)).0, "AF-MCP-048");
+}
+
+#[test]
+fn a_finding_refused_anyway_at_the_cap_asks_nothing() {
+    let mut side = Side::new();
+    side.side.set_findings_cap(1);
+    assert!(answered(&side.file("s1", 1)));
+    // At the cap, a finding the core refuses of itself (a guideline its pass
+    // does not check) is refused for that, and the user is not asked.
+    let (packet, passes) = side.packet("s1");
+    let (code, _) = refused(side.granted(
+        "s1",
+        "file_finding",
+        &json!({
+            "packet": packet,
+            "pass": passes[0].0,
+            "guidelines": ["NO.SUCH.GUIDELINE"],
+            "problem": "Problem 2."
+        }),
+    ));
+    assert_ne!(code, "AF-MCP-048");
+    assert!(side.side.agents(true, true, None).asks.is_empty());
+    // A finding the core would take is what asks.
+    assert_eq!(refused(side.file("s1", 3)).0, "AF-MCP-048");
 }

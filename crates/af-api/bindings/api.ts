@@ -2980,8 +2980,8 @@ title: string | null,
  */
 need: AgentNeed, 
 /**
- * For `moreFindings`, how many findings the session had filed when it
- * was asked (#1151); null for every other question.
+ * For `moreFindings`, how many findings the client had filed on the
+ * case when it was asked (#1151); null for every other question.
  */
 filed: number | null, 
 /**

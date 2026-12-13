@@ -214,18 +214,19 @@ pub mod codes {
     /// The argument is what stopped and is to be started again: one of
     /// [`stopped`].
     pub const STOPPED: &str = "AF-MCP-047";
-    /// `file_finding`: this session has filed on the case open as many
-    /// findings as the user lets an agent file before they are asked again
-    /// (ASVS V2.4.1, #1151), a challenge's doubts among them; marks,
-    /// citations and proposals are not counted. The application is asking
-    /// the user whether it may file another batch of the same size; the
-    /// ask's id and the number filed are the arguments. Nothing was filed.
-    /// Answered Not now, its later findings are refused ([`FINDINGS_NOT_NOW`])
-    /// until the case is opened again; what it filed is kept.
+    /// `file_finding`: the client, in all its sessions, has filed on the
+    /// case open as many findings as the user lets an agent file before
+    /// they are asked again (ASVS V2.4.1, #1151), a challenge's doubts among
+    /// them; marks, citations and proposals are not counted. The
+    /// application is asking the user whether it may file another batch of
+    /// the same size; the ask's id and the number filed are the arguments.
+    /// Nothing was filed. Answered Not now, the client's later findings are
+    /// refused ([`FINDINGS_NOT_NOW`]), in a new session too, until the case
+    /// is closed or opened again; what it filed is kept.
     pub const FINDINGS_BATCH: &str = "AF-MCP-048";
     /// `file_finding`: the user answered Not now when asked whether this
-    /// session may file more findings (#1151): its findings are refused
-    /// until the case is opened again; what it filed is kept, and its marks,
+    /// client may file more findings (#1151): its findings are refused, in
+    /// every session of it, until the case is closed or opened again; what it filed is kept, and its marks,
     /// citations and proposals are still taken. Apart from AF-MCP-005, as
     /// filing as such is still allowed.
     pub const FINDINGS_NOT_NOW: &str = "AF-MCP-049";

@@ -9,8 +9,8 @@
 // to read also asks, apart and unticked, whether to include the user's
 // pattern library (TP15, #900): read access to the case alone never shows
 // it, as its folders may hold patterns that have nothing to do with the
-// case, and what an agent reads goes to its model provider. Once a
-// session of an agent has filed a batch of findings, the question whether
+// case, and what an agent reads goes to its model provider. Once an agent
+// has filed a batch of findings on the case, the question whether
 // it may file another batch of the same size (ASVS V2.4.1, #1151): two
 // answers, Not now and Allow, never one that lasts.
 

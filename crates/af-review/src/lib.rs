@@ -757,6 +757,33 @@ impl Review {
         Ok(&self.findings[index])
     }
 
+    /// Whether [`Review::file_by`] would file `content` on `node`, by
+    /// `client`, refused with the same code if not, filing nothing: what
+    /// an application checks before counting an agent's finding (#1151).
+    ///
+    /// # Errors
+    ///
+    /// As [`Review::file_by`].
+    pub fn may_file_by(
+        &self,
+        case: Case<'_>,
+        node: &str,
+        content: &Content,
+        client: Option<&str>,
+    ) -> Result<(), Refusal> {
+        let at_node = case.node(node).ok_or_else(|| case.not_a_node(node))?;
+        FiledAgainst::read(case, at_node)
+            .ok_or_else(|| Refusal::new(NO_PROFILE, vec![node.to_owned()]))?;
+        checked(case, at_node, &content.guidelines)?;
+        problem(&content.problem)?;
+        // CR4: an agent filing on a node of the challenge request active
+        // says which kind of doubt it is.
+        if client.is_some() && content.doubt.is_none() {
+            self.doubt_needed(node)?;
+        }
+        Ok(())
+    }
+
     /// Changes what finding `id` says (FI3). New guidelines are checked
     /// against its node as it is now, so they cannot be changed while the
     /// node is gone; a change of the texts alone is always accepted, so the

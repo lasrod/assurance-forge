@@ -405,13 +405,7 @@ impl AgentSide {
                 if !matches!(request, Request::Guidelines(_)) {
                     self.granted(core, &client, &session, filing.is_some())?;
                 }
-                // A finding, a challenge's doubt among them, is counted
-                // against the user's cap (ASVS V2.4.1, #1151): past a batch
-                // the user is asked whether it may file more.
                 let finding = matches!(request, Request::FileFinding(_));
-                if finding {
-                    self.granted_need(core, &client, &session, Need::MoreFindings)?;
-                }
                 // The user's pattern library only when they shared it with
                 // this client, beside reading (TP15, #900): not listed, and
                 // a key of it refused, before the core is asked.
@@ -429,7 +423,26 @@ impl AgentSide {
                     _ => None,
                 };
                 let before = core.review_revision();
-                let mut answered = answer_core(core, case, instance, request, call)?;
+                // A finding, a challenge's doubt among them, is counted
+                // against the user's cap per client on the case (ASVS
+                // V2.4.1, #1151), once the core has checked it and just
+                // before it is filed: past a batch the user is asked whether
+                // it may file more, and a finding refused anyway asks
+                // nothing.
+                let asked = self.grants.waiting().count();
+                let grants = &mut self.grants;
+                let mut gate = || {
+                    if finding {
+                        grants.may_file_finding(&client, &session)
+                    } else {
+                        Ok(())
+                    }
+                };
+                let answered = answer_core_gated(core, case, instance, request, call, &mut gate);
+                if self.grants.waiting().count() != asked {
+                    self.events.push(AgentEvent::Changed);
+                }
+                let mut answered = answered?;
                 if let af_agent::Answer::Patterns(listed) = &mut answered {
                     if !library {
                         listed.library.clear();
@@ -442,7 +455,7 @@ impl AgentSide {
                         .get("finding")
                         .is_some_and(serde_json::Value::is_string)
                 {
-                    self.grants.filed_finding(&session);
+                    self.grants.filed_finding(&client);
                 }
                 if let Some(since) = since {
                     self.questions(&client, &session, since.as_deref(), &mut answer)?;
@@ -774,17 +787,19 @@ impl AgentSide {
         withdrawn
     }
 
-    /// How many findings an agent's session files on the case before the
+    /// How many findings an agent files on the case before the
     /// user is asked whether it may file more (ASVS V2.4.1, #1151), as the
     /// page keeps it with the Agents (MCP) dialog's setting: kept within
     /// `af_agent::grants::FINDINGS_CAP_MIN` and `FINDINGS_CAP_MAX`.
-    pub fn set_findings_cap(&mut self, cap: u32) {
-        // A question a raised cap answered goes from the page.
-        let asked = self.grants.waiting().count();
-        self.grants.set_findings_cap(cap);
-        if self.grants.waiting().count() != asked {
+    /// A question it answered, the client's count below the cap raised,
+    /// goes from the page, and is given back for the desktop's security
+    /// log (SD13).
+    pub fn set_findings_cap(&mut self, cap: u32) -> Vec<af_agent::grants::Ask> {
+        let answered = self.grants.set_findings_cap(cap);
+        if !answered.is_empty() {
             self.events.push(AgentEvent::Changed);
         }
+        answered
     }
 
     /// The cap [`AgentSide::set_findings_cap`] last gave, else the default.
@@ -833,6 +848,19 @@ fn answer_core(
     request: Request,
     call: &Call,
 ) -> Result<af_agent::Answer, Refusal> {
+    answer_core_gated(core, case, instance, request, call, &mut || Ok(()))
+}
+
+/// [`answer_core`], with `gate` asked just before a finding is filed
+/// (`Core::answer_gated`, #1151).
+fn answer_core_gated(
+    core: &mut Core,
+    case: Option<&str>,
+    instance: &str,
+    request: Request,
+    call: &Call,
+    gate: &mut dyn FnMut() -> Result<(), Refusal>,
+) -> Result<af_agent::Answer, Refusal> {
     // What is filed is stamped as people are shown the client: an agent's
     // whatever its name, one with none or no client named at all as
     // `af_review::UNNAMED_CLIENT` (#965).
@@ -846,7 +874,7 @@ fn answer_core(
         at: call.at,
         mode: modes::APPLICATION,
     };
-    core.answer(request, context)
+    core.answer_gated(request, context, gate)
 }
 
 /// The client of `call` as people are shown it: its title, else its name.

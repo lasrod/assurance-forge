@@ -71,7 +71,7 @@ export const FINDINGS_CAP_MAX = 500;
 export const FINDINGS_CAP = 50;
 
 /**
- * How many findings an agent's session files on the case before the user is
+ * How many findings an agent files on the case before the user is
  * asked whether it may file more (ASVS V2.4.1, #1151), kept per user as the
  * challenge setting is; 50 when none is kept, it cannot be read, or it is
  * not a whole number within the bounds.

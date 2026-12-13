@@ -210,11 +210,11 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-MCP-048",
-        "You have filed as many findings in this session as the user lets an agent file before they are asked again (the second argument is the number filed): this finding was not filed. The application is asking the user whether you may file another batch; the ask's id is the first argument. Wait for the answer with review_changes (it lists the ask among those answered) or outcome, or stop and tell the user what you filed so far. Allowed, file again. Refused, file no more findings in this session (they are refused with AF-MCP-049); what you filed stays in the review, and marking a pass as having found nothing is still taken.",
+        "You have filed as many findings on this case as the user lets an agent file before they are asked again (the second argument is the number filed), counted for your client across its sessions, a new connection or af-mcp included: this finding was not filed. The application is asking the user whether you may file another batch; the ask's id is the first argument. Wait for the answer with review_changes (it lists the ask among those answered) or outcome, or stop and tell the user what you filed so far. Allowed, file again. Refused, try the finding once more: AF-MCP-049 means the user answered Not now, and then file no more findings; if it is taken, the question was refused because the case was closed or opened again, which counts anew. What you filed stays in the review, and marking a pass as having found nothing is still taken.",
     ),
     (
         "AF-MCP-049",
-        "The user did not let you file more findings in this session: this finding was not filed, and your findings stay refused until the case is opened again. What you filed stays in the review. Marking a pass as having found nothing, citing an earlier finding and proposing are still taken. Do not ask again: tell the user which nodes and passes you did not file findings on.",
+        "The user did not let your client file more findings on this case: this finding was not filed, and your findings stay refused, in a new session or af-mcp too, until the case is closed or opened again. What you filed stays in the review. Marking a pass as having found nothing, citing an earlier finding and proposing are still taken. Do not ask again: tell the user which nodes and passes you did not file findings on.",
     ),
     // The review (milestone 4).
     (

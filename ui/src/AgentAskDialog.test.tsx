@@ -141,7 +141,7 @@ describe('the question whether an agent may file another batch of findings (#115
     shown(asked('A3', 'moreFindings', 100, 50));
     expect(document.querySelector('[role="alertdialog"]')?.textContent).toContain('Allow Claude Code to file 50 more findings?');
     expect(document.querySelector('[data-testid="agent-ask-text"]')?.textContent).toBe(
-      'It has filed 100 findings in this session. They stay in the review; with Not now, it files no more in this session.',
+      'It has filed 100 findings on this case. They stay in the review; with Not now, it files no more until the case is reopened.',
     );
     expect(document.querySelector('[data-testid="agent-ask-lasting"]')).toBeNull();
     expect(box()).toBeNull();
@@ -153,7 +153,7 @@ describe('the question whether an agent may file another batch of findings (#115
   it('says one finding in the singular, and Not now refuses', () => {
     shown(asked('A4', 'moreFindings', 1, 1));
     expect(document.querySelector('[role="alertdialog"]')?.textContent).toContain('Allow Claude Code to file 1 more finding?');
-    expect(document.querySelector('[data-testid="agent-ask-text"]')?.textContent).toContain('It has filed 1 finding in this session.');
+    expect(document.querySelector('[data-testid="agent-ask-text"]')?.textContent).toContain('It has filed 1 finding on this case.');
     click('agent-ask-not-now');
     expect(answers).toEqual([['A4', 'notNow', false]]);
   });

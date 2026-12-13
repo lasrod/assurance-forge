@@ -1255,6 +1255,77 @@ fn a_grant_refused_is_logged() {
 }
 
 #[test]
+fn a_question_answered_by_raising_the_cap_is_logged_and_the_page_told() {
+    // #1151, SD13: past a batch the user is asked; raising the cap past what
+    // the client filed answers that question, which is a grant given.
+    let open = open("log-cap-raised");
+    let log = open.dir.join("log");
+    {
+        let mut desktop = open.desktop.lock().unwrap_or_else(PoisonError::into_inner);
+        desktop.keep_security_log_in(log.clone());
+        desktop.set_agent_findings_cap(1);
+    }
+    let mut link = open.link();
+    let (_, asked) = refused(call(&mut link, "s1", "case_overview", json!({})));
+    open.answer(&asked[0], Answer::Once);
+    let packet = answer(call(
+        &mut link,
+        "s1",
+        "review_packet",
+        json!({ "node": "G3" }),
+    ));
+    let pass = &packet["packet"]["passes"][0];
+    let finding = |n: u32| {
+        json!({
+            "packet": packet["packet_ref"],
+            "pass": pass["id"],
+            "guidelines": [pass["guideline_ids"][0]],
+            "problem": format!("Problem {n}.")
+        })
+    };
+    let (_, asked) = refused(call(&mut link, "s1", "file_finding", finding(1)));
+    open.answer(&asked[0], Answer::Once);
+    assert_eq!(
+        answer(call(&mut link, "s1", "file_finding", finding(1)))["finding"],
+        "F1"
+    );
+    let (code, asked) = refused(call(&mut link, "s1", "file_finding", finding(2)));
+    assert_eq!(code, "AF-MCP-048");
+    let _ = open.events();
+    open.desktop
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .set_agent_findings_cap(2);
+    // The page is told at once, and the question is gone.
+    assert!(open.events().contains(&AgentEvent::Changed));
+    let agents = open
+        .desktop
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .agents();
+    assert!(agents.asks.is_empty(), "{:?}", agents.asks);
+    let lines = logged(&log, 6);
+    let last = &lines[lines.len() - 1];
+    assert_eq!(
+        last,
+        &json!({ "time": last["time"], "code": "AF-SEC-007", "client": "scripted",
+                 "session": "s1", "need": "moreFindings", "answer": "capRaised" })
+    );
+    // Told to the agent as the user's Allow would be.
+    let outcome = answer(call(
+        &mut link,
+        "s1",
+        "outcome",
+        json!({ "request": asked[0] }),
+    ));
+    assert_eq!(outcome["outcome"], "allowed", "{outcome}");
+    assert_eq!(
+        answer(call(&mut link, "s1", "file_finding", finding(2)))["finding"],
+        "F2"
+    );
+}
+
+#[test]
 fn a_library_shared_and_stopped_is_logged() {
     // SD13, TP15 (#900): a grant to read that includes the pattern
     // library says so; the user stopping it is its own line.

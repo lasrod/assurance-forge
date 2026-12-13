@@ -18,7 +18,7 @@ export interface FakeAgentsReply {
 }
 
 export interface FakeAgentsHook {
-  /** A client asks to read, to file or to save: a question, as the desktop's grants make it. `title` is its `clientInfo.title`; `filed` and `batch`, for `moreFindings`, the findings its session filed and the batch asked (#1151). */
+  /** A client asks to read, to file or to save: a question, as the desktop's grants make it. `title` is its `clientInfo.title`; `filed` and `batch`, for `moreFindings`, the findings the client filed on the case and the batch asked (#1151). */
   ask(client: string, need: AgentNeed, title?: string, filed?: number, batch?: number): string;
   /** A client files in the review: the page is told (DL8). */
   filed(what: AgentFiled): void;
@@ -230,7 +230,11 @@ export function fakeAgents(core?: WorkerAgents): AgentsLink {
     },
     setFindingsCap: async (cap) => {
       findingsCap = cap;
+      // As the core's grants: a question whose client filed fewer than the
+      // raised cap is answered by it, and goes.
+      state.asks = state.asks.filter((each) => each.need !== 'moreFindings' || (each.filed ?? 0) >= cap);
       await core?.setFindingsCap(cap);
+      return copy();
     },
     listen: async (onChanged, onFiled, onSaved) => {
       // The shell's listening is a round trip, as Tauri's is; a test may make it a slow one.
