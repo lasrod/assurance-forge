@@ -10,7 +10,7 @@
 // on agents turns Agents (MCP) on from the strip (R10). A build for the
 // tests stands a link in with `?agents=fake`.
 
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 
 const SAMPLE = 'prechecks.sacm.xmi';
@@ -439,6 +439,50 @@ test('in Japanese', async ({ page }) => {
   await expect(strip(page).getByTestId('review-request-copy')).toHaveText('エージェント用に依頼をコピー');
   expect(await page.evaluate(() => window.__copied)).toEqual([]);
 });
+
+/**
+ * How far a dialog's body is from its title and from its first button, as
+ * drawn. The title is measured by its text, whether it is a block or flows
+ * inline with a (?) (Dialog.tsx), so that the two are measured alike.
+ */
+function spacing(dialog: Locator) {
+  return dialog.evaluate((element) => {
+    const words = document.createRange();
+    words.selectNodeContents(element.querySelector('.datum-dialog-title')!);
+    const title = words.getBoundingClientRect();
+    const blocks = [...element.querySelector('.datum-dialog-body')!.children].filter(
+      (child) => !child.classList.contains('af-dialog-title-tip') && child.getClientRects().length > 0,
+    );
+    const first = blocks[0]!.getBoundingClientRect();
+    const last = blocks[blocks.length - 1]!.getBoundingClientRect();
+    const button = element.querySelector('.datum-dialog-actions button')!.getBoundingClientRect();
+    return { above: first.top - title.bottom, below: button.top - last.bottom };
+  });
+}
+
+/** The spacing of the dialog `open` opens, which is then closed. */
+async function spacingOf(page: Page, open: () => Promise<void>) {
+  await open();
+  const measured = await spacing(page.getByRole('dialog'));
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  return measured;
+}
+
+for (const language of ['en', 'ja']) {
+  test(`the scopes are as far from the title and the buttons as in the other dialogs, in ${language} (#1170)`, async ({ page }) => {
+    await withAgents(page, language, true);
+    await select(page, /\bG2$/, 'G2');
+    const ask = await spacingOf(page, () => page.getByTestId('element-review-ask').click());
+    // The review packet, another dialog with a (?) by its title, and File a finding, one without.
+    const packet = await spacingOf(page, () => page.getByTestId('element-review-packet').click());
+    const finding = await spacingOf(page, () => page.getByTestId('element-review-file').click());
+    // DATUM's 12px gap above the actions and their 4px padding.
+    for (const dialog of [ask, packet, finding]) expect(dialog.below).toBeCloseTo(16, 0);
+    expect(ask.above).toBeCloseTo(packet.above, 0);
+    expect(ask.above).toBeCloseTo(finding.above, 0);
+  });
+}
 
 test('in the browser, Turn on agents opens Agents (MCP) to show the code an agent pairs with', async ({ page }) => {
   // The page's own web link, not the stand-in: on, it has a pairing code.
