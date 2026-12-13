@@ -421,6 +421,7 @@ fn every_command() -> Vec<Command> {
         Command::SetCategoryName {
             element: s("c1"),
             name: s("Bits"),
+            language: None,
         },
         Command::RemoveCategory { element: s("c1") },
         Command::SetEvidenceLocation {
