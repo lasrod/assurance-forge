@@ -597,19 +597,19 @@
 
   /* A pre-check candidate's marks, and File as finding set apart at the
      line's end, a control (#1103); under them when the dock is narrow. */
-  /* Where the focus goes once File as finding… is done (#1150), as a
-     finding's heading does (#1043). */
-  .af-element-candidate-filed:focus-visible {
-    outline: var(--datum-focus-width) solid var(--datum-focus-ring);
-    outline-offset: var(--datum-optical-offset-2);
-  }
-
   .af-element-candidate-line {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
     gap: var(--datum-space-4) var(--datum-space-8);
+  }
+
+  /* Where the focus goes once File as finding… is done (#1150), as a
+     finding's heading does (#1043). */
+  .af-element-candidate-filed:focus-visible {
+    outline: var(--datum-focus-width) solid var(--datum-focus-ring);
+    outline-offset: var(--datum-optical-offset-2);
   }
 
   .af-element-actions {

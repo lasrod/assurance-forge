@@ -169,17 +169,81 @@ describe('a pre-check candidate already filed (#1150)', () => {
     expect(host.querySelector('[data-testid="element-candidate-marks"]')?.textContent).toBe('EV.1');
   });
 
-  it('gives the focus its File as finding had, lost as it goes, to what says it is filed', () => {
-    const shown = (answered: boolean) => (
-      <ul>
-        <ElementCandidate candidate={candidate()} language="en" t={t} onOpen={() => undefined} onFile={() => (filed += 1)} filed={answered ? ['F1'] : []} />
-      </ul>
-    );
-    act(() => root.render(shown(false)));
+  it('is not answered by a challenge citing its guideline: a doubt is not the pre-check’s finding', () => {
+    expect(filedAs(candidate(), [finding('F1', 'EV.1', { doubt: 'undermining' })])).toEqual([]);
+  });
+
+  /** A candidate whose File as finding hands the filing's end to `ended`, as Element Properties does. */
+  const filing = (answered: boolean, ended: { then: ((filed: boolean) => void) | null }) => (
+    <ul>
+      <ElementCandidate
+        candidate={candidate()}
+        language="en"
+        t={t}
+        onOpen={() => undefined}
+        onFile={(done) => {
+          filed += 1;
+          ended.then = done;
+        }}
+        filed={answered ? ['F1'] : []}
+      />
+    </ul>
+  );
+  /** A dialog that takes the focus, as the filing dialog does, and its closing. */
+  const dialogOpen = () => {
+    const dialog = document.createElement('div');
+    dialog.setAttribute('role', 'dialog');
+    const field = document.createElement('input');
+    dialog.append(field);
+    document.body.append(dialog);
+    field.focus();
+    return () => dialog.remove();
+  };
+  const frames = () => act(() => new Promise((done) => setTimeout(done, 100)));
+
+  it('gives the focus to what says it is filed when the finding comes before its dialog closes (#1150)', async () => {
+    const ended: { then: ((filed: boolean) => void) | null } = { then: null };
+    act(() => root.render(filing(false, ended)));
     const file = host.querySelector<HTMLButtonElement>('[data-testid="element-candidate-file"]')!;
     file.focus();
     act(() => file.click());
-    act(() => root.render(shown(true)));
+    const close = dialogOpen();
+    // The review answers it while the dialog still holds the focus.
+    act(() => root.render(filing(true, ended)));
+    await frames();
+    expect(document.activeElement?.tagName).toBe('INPUT');
+    // Filed: the dialog closes, and the focus it gives back to the button that is gone is lost.
+    act(() => ended.then!(true));
+    act(() => close());
+    await frames();
+    expect(document.activeElement).toBe(host.querySelector('[data-testid="element-candidate-filed"]'));
+  });
+
+  it('takes no focus for a filing cancelled, when the candidate is answered later from elsewhere (#1150)', async () => {
+    const ended: { then: ((filed: boolean) => void) | null } = { then: null };
+    act(() => root.render(filing(false, ended)));
+    const file = host.querySelector<HTMLButtonElement>('[data-testid="element-candidate-file"]')!;
+    act(() => file.click());
+    const close = dialogOpen();
+    act(() => ended.then!(false));
+    act(() => close());
+    // An agent files it later; the focus is wherever the user left it.
+    (document.activeElement as HTMLElement | null)?.blur();
+    act(() => root.render(filing(true, ended)));
+    await frames();
+    expect(document.activeElement).not.toBe(host.querySelector('[data-testid="element-candidate-filed"]'));
+  });
+
+  it('gives the focus its File as finding had, lost as it goes, to what says it is filed, when the finding comes after its dialog closed', () => {
+    const ended: { then: ((filed: boolean) => void) | null } = { then: null };
+    act(() => root.render(filing(false, ended)));
+    const file = host.querySelector<HTMLButtonElement>('[data-testid="element-candidate-file"]')!;
+    file.focus();
+    act(() => file.click());
+    // Filed: the dialog gives the focus back to the button, then the review answers it.
+    act(() => ended.then!(true));
+    file.focus();
+    act(() => root.render(filing(true, ended)));
     expect(document.activeElement).toBe(host.querySelector('[data-testid="element-candidate-filed"]'));
   });
 });
