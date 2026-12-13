@@ -799,8 +799,8 @@ export function ElementCandidate({
           )}
           {/* Described by its candidate, and by its guideline, which its words no longer say (#1119). */}
           {answered ? (
-            <span className="datum-meta" ref={filedLine} tabIndex={-1} data-testid="element-candidate-filed">
-              {t('sccgCandidateFiled', { ids: filed.join(', ') })}
+            <span className="datum-meta af-element-candidate-filed" ref={filedLine} tabIndex={-1} data-testid="element-candidate-filed">
+              {t('sccgCandidateFiled')} <span className="datum-mono">{filed.join(', ')}</span>
             </span>
           ) : (
             onFile && (
