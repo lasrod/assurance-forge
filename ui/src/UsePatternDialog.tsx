@@ -145,6 +145,13 @@ function UsePatternBody({
     return (
       <Dialog
         title={t(ask?.instantiate ? 'instantiateRefusedTitle' : 'usePatternRefusedTitle')}
+        // Described by why, the dialog's whole message (#1148).
+        description={
+          <span className="af-away-refusal" role="alert" data-testid="use-pattern-refused">
+            {ask?.file ? `${t('usePatternRefused', { file: ask.file })} ` : ''}
+            {result?.kind === 'refused' ? refusal(result.code) : ''}
+          </span>
+        }
         open={open}
         onOpenChange={onOpenChange}
         actions={(close) => (
@@ -157,12 +164,7 @@ function UsePatternBody({
             )}
           </>
         )}
-      >
-        <p className="af-away-refusal" role="alert" data-testid="use-pattern-refused">
-          {ask?.file ? `${t('usePatternRefused', { file: ask.file })} ` : ''}
-          {result?.kind === 'refused' ? refusal(result.code) : ''}
-        </p>
-      </Dialog>
+      />
     );
   }
   return <Answering ask={ask as UsePatternAsk} form={form} t={t} refusal={refusal} preview={preview} onApply={onApply} onOpenChange={onOpenChange} />;

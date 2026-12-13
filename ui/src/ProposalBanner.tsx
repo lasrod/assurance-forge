@@ -147,6 +147,9 @@ export function AcceptProposalDialog({
   return (
     <Dialog
       title={chain.length > 1 ? t('proposalAcceptChain', { id, count: chain.length - 1 }) : t('proposalAcceptTitle', { id })}
+      // The title asks it; Undo is said after (UT3). A new pattern says where it goes, which describes the
+      // dialog; otherwise nothing does, not the list or the checkbox (#1148).
+      description={pattern ? <span data-testid="proposal-accept-pattern">{t('proposalAcceptPattern')}</span> : undefined}
       open={open}
       onOpenChange={(next) => {
         if (!next) onCancel();
@@ -160,8 +163,7 @@ export function AcceptProposalDialog({
         </>
       )}
     >
-      {/* The title asks it; Undo is said after (UT3). A chain lists what it accepts. A new pattern says where it goes. */}
-      {pattern && <p data-testid="proposal-accept-pattern">{t('proposalAcceptPattern')}</p>}
+      {/* A chain lists what it accepts. */}
       {chain.length > 1 && (
         <ul data-testid="proposal-accept-chain">
           {chain.map((each) => (

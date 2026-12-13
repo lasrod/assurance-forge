@@ -179,9 +179,9 @@ export function AgentsDialog({
       onOpenChange={(next) => {
         if (!next) onClose();
       }}
+      // Controls, a code, status lines and lists: no sentence says more than the title, and it is described by
+      // nothing, as a dialog without a description is (#1139).
       className="af-agents-dialog"
-      // Controls, a code, status lines and lists: no sentence says more than the title (#1139).
-      undescribed
       actions={(close) => (
         <Button variant="primary" data-testid="agents-close" onClick={close}>
           {t('agentsClose')}
@@ -267,7 +267,7 @@ export function AgentsDialog({
       {/* The setup of each client (RA17): what Copy gives is what is shown. */}
       {/* The (?) beside the heading, so it is not part of its name. */}
       <div className="af-heading-tip">
-        <h4>{t('agentsSetup')}</h4>
+        <h3>{t('agentsSetup')}</h3>
         {web && <HelpTip label={t('agentsSetupWebAbout')} text={t('agentsSetupWebTip')} data-testid="agents-setup-web-tip" />}
       </div>
       <SegmentedControl<SetupClient>
@@ -354,7 +354,7 @@ export function AgentsDialog({
           {t('agentsSetupMissing')}
         </p>
       )}
-      <h4>{t('agentsClients')}</h4>
+      <h3>{t('agentsClients')}</h3>
       {agents.clients.length === 0 ? (
         <p className="datum-meta" data-testid="agents-none">
           {t('agentsNone')}

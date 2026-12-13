@@ -630,6 +630,17 @@
     inline-size: min(40rem, 100%);
   }
 
+  /* A section is an h3 under the dialog's h2 title (#1146), drawn as the h4
+     it was: the body's size, with the browser's h4 margins. */
+  .af-agents-dialog h3 {
+    font-size: 1em;
+    margin-block-end: 1.33em;
+  }
+
+  .af-agents-dialog .af-heading-tip > h3 {
+    margin-block-start: 1.33em;
+  }
+
   /* The web page's pairing code (WL11): large enough to read out, in the
      monospace face, beside its Copy button. */
   .af-agents-pairing {
@@ -768,11 +779,11 @@
   }
 
   .af-packet p,
-  .af-packet h4 {
+  .af-packet h3 {
     margin: 0;
   }
 
-  .af-packet h4 {
+  .af-packet h3 {
     margin-block-end: var(--datum-space-4);
     font-size: var(--datum-type-control-size);
     color: var(--datum-text-secondary);

@@ -202,6 +202,8 @@ export function LinkedSaveDialog({
   return (
     <Dialog
       title={t('linkedSaveTitle')}
+      // Described by its sentence, not by the list of files under it (#1148).
+      description={t('linkedSaveIntro')}
       open={files !== null}
       onOpenChange={(next) => {
         if (!next) onCancel();
@@ -215,7 +217,6 @@ export function LinkedSaveDialog({
         </>
       )}
     >
-      <p>{t('linkedSaveIntro')}</p>
       <ul className="af-linked-save" data-testid="linked-save-files">
         {(files ?? []).map((file) => (
           <li key={file} className="datum-mono">

@@ -1,30 +1,30 @@
 // A stand-in for DATUM's Dialog with a toggletip by its title, until DATUM's
-// has one (UT2 of docs/roadmap/ui-text.md; lasrod/datum-ui#95). A toggletip
-// inside the title would join the dialog's name ("Add a module reference
-// under G2 About module references"), so it is put first in the body and
-// drawn on the title's line (standins.css). DATUM describes the dialog by its
-// whole body, which would then start with the tip's label, so the stand-in
-// describes it by the body's paragraphs' sentences, without any control in
-// them, such as a (?) after a sentence (#1113). An alert dialog is described
-// so too, with a tip or without: its message is its sentences, not a
-// checkbox under them (the APG's alertdialog pattern). A dialog of controls
-// and lists whose paragraphs are no sentences about it, such as Agents (MCP)
-// with its pairing code and status lines, says so with `undescribed`, and is
-// described by nothing (#1139; lasrod/datum-ui#159). Otherwise it is
-// DATUM's Dialog as it is.
+// has one (UT2 of docs/roadmap/ui-text.md; lasrod/datum-ui#95), and with what
+// it is described by, until DATUM says so itself (lasrod/datum-ui#159). A
+// toggletip inside the title would join the dialog's name ("Add a module
+// reference under G2 About module references"), so it is put first in the
+// body and drawn on the title's line (standins.css).
+//
+// DATUM describes a dialog by its `description`, a sentence it draws first
+// in the body, and without one by its whole body, controls, lists and all,
+// which a screen reader reads as it opens (#1148). The stand-in never lets it:
+// a dialog with a title tip is described by the body's paragraphs' sentences,
+// without any control in them, such as a (?) after a sentence (#1113), and an
+// alert dialog so too, with a tip or without: its message is its sentences,
+// not a checkbox under them (the APG's alertdialog pattern). Any other dialog
+// is described by its `description` when it has one, and otherwise by
+// nothing, as the APG's dialog pattern has a dialog of structured content: a
+// form, a list, controls and status lines, whose title says what it is
+// (#1139, #1148).
 
 import { Dialog as DatumDialog } from '@assurance-forge/datum-react';
 import { useId, type ComponentProps, type ReactNode } from 'react';
 
-export type DialogProps = ComponentProps<typeof DatumDialog> & {
+export type DialogProps = Omit<ComponentProps<typeof DatumDialog>, 'children'> & {
   /** A `HelpTip` about what the dialog is, shown after its title's last word. */
   titleTip?: ReactNode;
-  /**
-   * Described by nothing, as the APG's dialog pattern has a dialog of controls and lists: its title says what
-   * it is, and its paragraphs, such as a status line, are no sentences about it (#1139). Not an alert
-   * dialog, which is described all the same.
-   */
-  undescribed?: boolean;
+  /** None where its `description` is its whole message. */
+  children?: ReactNode;
 };
 
 /** What a paragraph holds that is no sentence of it: a control, a toggletip and its text, what is hidden. */
@@ -76,7 +76,7 @@ function describedBySentences(said: HTMLElement | null) {
 
 /**
  * From a hidden element in the body: the dialog described by nothing, kept so should DATUM write its
- * description again (a re-render with another value), and DATUM's again without the stand-in.
+ * description again (a re-render with another value), and DATUM's again once it has a description.
  */
 function describedByNothing(said: HTMLElement | null) {
   const dialog = said?.parentElement?.closest('[role="dialog"], [role="alertdialog"]');
@@ -97,15 +97,18 @@ function describedByNothing(said: HTMLElement | null) {
   };
 }
 
-export function Dialog({ titleTip, undescribed = false, className, children, ...props }: DialogProps) {
+export function Dialog({ titleTip, className, children, ...props }: DialogProps) {
   const saidId = useId();
+  // DATUM's own test of a description given.
+  const described = props.description !== undefined && props.description !== null && props.description !== false;
   // Last in the body and drawn nowhere, so it moves nothing; never given children, so its text is the stand-in's.
   // An alert dialog is always described: its message is what it asks.
-  const said = undescribed && props.role !== 'alertdialog' ? (
-    <span hidden ref={describedByNothing} />
-  ) : (
-    (titleTip || props.role === 'alertdialog') && <span hidden id={saidId} ref={describedBySentences} />
-  );
+  const said =
+    titleTip || props.role === 'alertdialog' ? (
+      <span hidden id={saidId} ref={describedBySentences} />
+    ) : (
+      !described && <span hidden ref={describedByNothing} />
+    );
   if (!titleTip) {
     return (
       <DatumDialog {...props} className={className}>
