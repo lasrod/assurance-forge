@@ -1122,14 +1122,15 @@ function ElementSection({
   // identifier is in none, and goes as English, which the core accepts.
   // A label (a choice's, a ball's) whose text is held only untagged or in a
   // third language: its two fields are empty, so it is removed by a button,
-  // as a case removes one, the bound it says with it (LG1, W56, W84).
+  // as a case removes one, the bound it says with it (LG1, W56, W84). A
+  // choice's mark is its ball's and not drawn (W91), so it is not said.
   const heldElsewhereOnly = (texts: LangText | null | undefined) => {
     if (languagesUnknown(languages)) return false;
     const fields = textFields(texts, languages);
     return fields.english.text === '' && (fields.second?.text ?? '') === '' && fields.others.some((row) => row.text !== '');
   };
   const set = (field: TextField) => (text: string, language: string = languages.english) =>
-    onText(details.id, field, text, details.kind, field === 'multiplicityLabel' && !details.uninstantiated && text.trim() !== '' ? details.identifier : undefined, language);
+    onText(details.id, field, text, details.kind, field === 'multiplicityLabel' && !details.uninstantiated && details.kind !== 'choice' && text.trim() !== '' ? details.identifier : undefined, language);
   const setName = (text: string, language: string, onMade: (revision: number) => void) => onText(details.id, 'name', text, details.kind, undefined, language, onMade);
   // A term context's empty statement shows its term's definition, in the field's own language (T4).
   const definitionIn = (lang: string) => {

@@ -960,3 +960,28 @@ fn w87_w88_a_declaration_tag_metadata_names_is_not_deleted() {
         |document, at| set_defeated(document, at, Challenged::Node("G2"), true).map(|_| ()),
     );
 }
+
+/// W85 with W91: Remove choice deletes the choice's `ArgumentReasoning` with
+/// what it holds, the ball's label constraint among it, which the editor
+/// now writes there (G5-Q1); while metadata names that constraint, it is
+/// refused, as for any element the change deletes.
+#[test]
+fn w85_w91_a_choice_whose_ball_label_metadata_names_is_not_removed() {
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../testdata/sacm/pattern-choice-ball.sacm.xmi"
+    );
+    let text = std::fs::read_to_string(path).unwrap_or_else(|error| panic!("setup: {error}"));
+    let base = read(&text);
+    assert!(
+        base.get("ic_Ch1_label").is_some(),
+        "setup: the label constraint"
+    );
+    refused_for_metadata(
+        &base,
+        "ic_Ch1_label",
+        "G2",
+        |document, at| af_gsn::commands::choice_removable(document, at, "Ch1").map(|_| ()),
+        |document, at| af_gsn::commands::remove_choice(document, at, "Ch1").map(|_| ()),
+    );
+}

@@ -4537,7 +4537,7 @@ export function App({
                         if (repair.kind === 'removeResource') return removeResourceWith(repair.resource, revision, problemName(problem), followEdit);
                         // G5-Q1: a ball on the line into a choice is named by the Goal above it.
                         const choiceAbove = (to: string, from: string) =>
-                          diagram?.diagram.nodes.some((node) => node.id === to && node.kind === 'choice') ? (outline.find((row) => row.id === from)?.identifier ?? from) : null;
+                          outline.some((row) => row.id === to && row.kind === 'choice') ? (outline.find((row) => row.id === from)?.identifier ?? from) : null;
                         if (repair.kind === 'removeLabel') {
                           // W55: the hollow ball set again, which takes no label; the status says the label went.
                           const identifier = outline.find((row) => row.id === repair.to)?.identifier ?? repair.to;
