@@ -129,7 +129,7 @@ describe('a text held in languages (LG1, LG2)', () => {
 
   it('read only, a text with no value in any language shows nothing', () => {
     description({ values: [{ lang: 'de', text: '' }], shown: null }, GERMAN, undefined, true);
-    expect(host.innerHTML).toBe('');
+    expect(host.childElementCount).toBe(0);
   });
 
   it('read only, each value that holds text is a row, the shown one marked', () => {

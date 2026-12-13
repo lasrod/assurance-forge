@@ -432,8 +432,11 @@ test('a filing the review does not hold, or that the user has dealt with, is not
   await page.evaluate(() => window.__assuranceForgeAgents!.filed({ client: 'Claude Code', kind: 'proposal', id: 'P1', node: null }));
   const notice = agentNotice(page);
   await expect(notice).toBeVisible();
-  // Rejected from Element Properties' link to it, the notice goes.
-  await page.getByTestId('element-review-proposals').getByRole('button', { name: 'P1' }).click();
+  // Rejected from Element Properties' link to it, the notice goes. The
+  // link is reached by the keyboard: with the case's texts in two languages
+  // (its Sn6 holds Japanese) the panel is long, and the notice at the
+  // window's corner is over the link.
+  await page.getByTestId('element-review-proposals').getByRole('button', { name: 'P1' }).press('Enter');
   await expect(page.getByTestId('review-proposal')).toContainText('P1');
   await page.getByTestId('review-proposal-reject').click();
   await page.getByTestId('proposal-reject-confirm').click();
