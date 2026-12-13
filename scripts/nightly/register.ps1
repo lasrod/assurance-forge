@@ -57,7 +57,11 @@ if (-not (Test-Path $script)) {
 
 $user = "$env:USERDOMAIN\$env:USERNAME"
 $arguments = "-NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$script`" -Checkout `"$Checkout`" -Repository $Repository $RunArguments".Trim()
-$action = New-ScheduledTaskAction -Execute (Join-Path $PSHOME 'powershell.exe') -Argument $arguments -WorkingDirectory $Checkout
+# Windows PowerShell 5.1 runs the night, as run.ps1 is written for it: named
+# by its own path, since under PowerShell 7 $PSHOME has no powershell.exe and
+# the task would name a program that is not there.
+$windowsPowerShell = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+$action = New-ScheduledTaskAction -Execute $windowsPowerShell -Argument $arguments -WorkingDirectory $Checkout
 $trigger = New-ScheduledTaskTrigger -Daily -At $At
 $principal = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Limited
 $settings = New-ScheduledTaskSettingsSet `
@@ -69,7 +73,10 @@ $settings = New-ScheduledTaskSettingsSet `
 $task = New-ScheduledTask -Action $action -Trigger $trigger -Principal $principal -Settings $settings `
     -Description 'Assurance Forge: the nightly test run (docs/testing/nightly.md). Reports in C:\development\af-nightly-reports.'
 Register-ScheduledTask -TaskName $TaskName -InputObject $task -Force | Out-Null
+$next = (Get-ScheduledTaskInfo -TaskName $TaskName).NextRunTime
 
 Write-Host "Registered '$TaskName': daily at $At as $user, only while logged on (no password stored), waking the computer, stopped after 4 hours."
+Write-Host "Next run:          $next (not on battery power: plug the computer in for the night)"
+Write-Host "Check it:          Get-ScheduledTaskInfo -TaskName '$TaskName'   (LastRunTime, LastTaskResult 0 when the run passed)"
 Write-Host "Run it now:        Start-ScheduledTask -TaskName '$TaskName'"
 Write-Host "Remove it:         powershell -File scripts\nightly\register.ps1 -Unregister"

@@ -40,7 +40,13 @@ The scheduled task stops the run at 4 hours.
 
 So that the machine stays usable if the maintainer is up, the run is at
 **BelowNormal** priority (its children inherit it), with
-`CARGO_BUILD_JOBS=4`, `--test-threads=4` and two Playwright workers. It
+`CARGO_BUILD_JOBS=4`, `--test-threads=4` and two Playwright workers.
+As it has no retries and shares the machine, the browser tests wait longer
+than CI's: 15 seconds for an expectation and 60 for a test
+(`AF_E2E_EXPECT_TIMEOUT`, `AF_E2E_TEST_TIMEOUT`), not 5 and 30. Each of
+the first three nights had Firefox take over 5 seconds to open a sample
+in a test or two, a different one each night, while the machine was
+otherwise busy (#1183). It
 builds into its own `CARGO_TARGET_DIR` (`C:\development\af-nightly-target`),
 so it never locks or invalidates the working checkout's build, nor the
 af-mcp that a Claude session has registered. Playwright's servers use their
@@ -220,10 +226,23 @@ powershell -File scripts\nightly\run.ps1 -Ref main -Skip zap -NoIssue
 powershell -File scripts\nightly\register.ps1
 powershell -File scripts\nightly\register.ps1 -At 03:30
 powershell -File scripts\nightly\register.ps1 -Unregister
+
+# Whether it is registered, when it ran last and how that ended (0 passed, 1 failed).
+Get-ScheduledTask -TaskName 'Assurance Forge nightly'
+Get-ScheduledTaskInfo -TaskName 'Assurance Forge nightly'
 ```
 
+**Nothing runs each night until the maintainer registers the task**, once,
+from their own session: no script and no agent registers it for them. The
+runs of 4, 8 and 11 December 2026 were all started by hand, as the task had
+never been registered (#1183). `-DryRun` says so in its last line,
+"scheduled task: not registered". The task runs Windows PowerShell 5.1 by
+its own path, so `register.ps1` may be run from PowerShell 7 too.
+
 The task runs as the maintainer, **only while they are logged on**; a locked
-session counts, and Playwright runs headless then. Running whether logged on
+session counts, and Playwright runs headless then. It does not start on
+battery power, Task Scheduler's default, kept: a laptop left unplugged
+misses the night. Running whether logged on
 or not would need the password stored with the task, or an S4U logon, which
 cannot read the Windows credential store that `gh` signs in from. It wakes
 the computer where the power plan allows wake timers, does not start while a
