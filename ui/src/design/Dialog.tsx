@@ -20,12 +20,22 @@
 import { Dialog as DatumDialog } from '@assurance-forge/datum-react';
 import { useId, type ComponentProps, type ReactNode } from 'react';
 
-export type DialogProps = Omit<ComponentProps<typeof DatumDialog>, 'children'> & {
-  /** A `HelpTip` about what the dialog is, shown after its title's last word. */
-  titleTip?: ReactNode;
+type DatumProps = Omit<ComponentProps<typeof DatumDialog>, 'children'> & {
   /** None where its `description` is its whole message. */
   children?: ReactNode;
 };
+
+export type DialogProps =
+  | (DatumProps & { titleTip?: undefined })
+  | (Omit<DatumProps, 'description'> & {
+      /**
+       * A `HelpTip` about what the dialog is, shown after its title's last word. Never with a `description`,
+       * which DATUM draws first in the body, where the tip must be to be drawn on the title's line: such a
+       * dialog is described by its sentences.
+       */
+      titleTip: ReactNode;
+      description?: never;
+    });
 
 /** What a paragraph holds that is no sentence of it: a control, a toggletip and its text, what is hidden. */
 const NOT_SAID =

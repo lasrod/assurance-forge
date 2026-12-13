@@ -142,15 +142,17 @@ function UsePatternBody({
   };
   if (!form) {
     // The file is refused: why, and another can be chosen.
+    const why = [ask?.file ? t('usePatternRefused', { file: ask.file }) : '', result?.kind === 'refused' ? refusal(result.code) : ''].filter((each) => each !== '').join(' ');
     return (
       <Dialog
         title={t(ask?.instantiate ? 'instantiateRefusedTitle' : 'usePatternRefusedTitle')}
-        // Described by why, the dialog's whole message (#1148).
+        // Described by why, the dialog's whole message, and by nothing while it has nothing to say (#1148).
         description={
-          <span className="af-away-refusal" role="alert" data-testid="use-pattern-refused">
-            {ask?.file ? `${t('usePatternRefused', { file: ask.file })} ` : ''}
-            {result?.kind === 'refused' ? refusal(result.code) : ''}
-          </span>
+          why === '' ? undefined : (
+            <span className="af-away-refusal" role="alert" data-testid="use-pattern-refused">
+              {why}
+            </span>
+          )
         }
         open={open}
         onOpenChange={onOpenChange}

@@ -406,6 +406,16 @@ describe('a toggletip beside a dialog’s title or a checkbox’s label (UT2)', 
     expect(described()).toEqual(['Keep them in the same place.']);
   });
 
+  it('takes no description beside a title tip, which must stay first in the body to be drawn on the title’s line', () => {
+    const tipped = (
+      // @ts-expect-error A dialog with a title tip is described by its sentences, never by DATUM's description.
+      <Dialog title={TITLE} titleTip={<HelpTip label="About it" text="It is." />} description="A sentence." open onOpenChange={() => undefined} actions={() => null}>
+        <p>Its body.</p>
+      </Dialog>
+    );
+    expect(tipped).toBeTruthy();
+  });
+
   it('describes a dialog whose description is its whole message by it, with no body besides', () => {
     render(<Dialog title="Open the review beside this case?" description="case.review.json" open onOpenChange={() => undefined} actions={() => null} />);
     expect(described()).toEqual(['case.review.json']);
