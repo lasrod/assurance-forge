@@ -25,7 +25,7 @@ import { roleText } from './GuidelinesPanel';
 import { proposalSummary, staleTag, type TermName } from './proposalWords';
 import { findingSummary } from './findingSummary';
 import { findingMarkParts, findingTagParts } from './ReviewPanel';
-import { wordProblem } from './i18n/problems';
+import { wordCandidate } from './i18n/candidates';
 import { TextProperty } from './TextProperty';
 import type { TextOutcome } from './textDraft';
 import { applyShortcut } from './shortcuts';
@@ -724,10 +724,11 @@ export function ElementFinding({ finding, t, onOpen }: { finding: ReviewFinding;
  * One of the pre-checks' candidates about the selected node (SG5, SG6), as
  * a finding above it reads (#1103): its words, then its marks under them,
  * the guideline a link to the Guidelines tab, and File as finding set apart
- * on that line, a control, not run on after the sentence. Its words are
- * whole: here is the only place they are read beside the node, and the
- * finding filed starts from them. `onFile` is null where it cannot be
- * filed (its guideline is not the node's profile's); `unavailable` says why
+ * on that line, a control, not run on after the sentence. Its words name
+ * neither the node, the panel's subject, nor the guideline under them, as a
+ * finding's do (#1119), and the finding filed starts from them. `onFile`
+ * is null where it cannot be filed (its guideline is not the node's
+ * profile's); `unavailable` says why
  * it cannot be now, as File finding… beside it does (a proposal previewed).
  */
 export function ElementCandidate({
@@ -745,7 +746,7 @@ export function ElementCandidate({
   onFile: (() => void) | null;
   unavailable?: string;
 }) {
-  const words = wordProblem(candidate, language);
+  const words = wordCandidate(candidate, language);
   const summary = useId();
   const guideline = candidate.requirement;
   return (
@@ -873,7 +874,7 @@ function ReviewSection({
                       language={language}
                       t={t}
                       onOpen={(id) => guidelines.onOpen(id, sccg.role)}
-                      onFile={fileable ? () => guidelines.onFile([guideline], wordProblem(candidate, language)) : null}
+                      onFile={fileable ? () => guidelines.onFile([guideline], wordCandidate(candidate, language)) : null}
                       unavailable={previewing ? t('previewingReason') : undefined}
                     />
                   );
