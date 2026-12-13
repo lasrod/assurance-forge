@@ -264,8 +264,9 @@ export function createWebRecovery(core: RecoveryCore, store: RecoveryStore, now:
       current = name;
       let kept: string | null = null;
       if (!reviewAnswered) {
-        // A core that fails here (a trap) may be half changed: the copy
-        // kept before stays, as a crash leaves it (#1154).
+        // A core that fails here, a trap above all, may be half changed:
+        // the copy kept before stays, as a crash leaves it, and the call
+        // fails though the case was marked saved (#1154).
         const answer = JSON.parse(core.recoveryCopy(name, now())) as RecoveryCopy;
         if (answer.result === 'keep') kept = answer.copy;
       }
