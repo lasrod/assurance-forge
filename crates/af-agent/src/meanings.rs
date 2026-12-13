@@ -297,7 +297,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-REVIEW-028",
-        "A command of the proposal was refused, so nothing was filed: its place in the list from 1 is the first argument, and the code of the rule that refused it, if any, the second; for AF-EDIT-068, the ids of the away elements that cite what the removal would delete follow; for AF-EDIT-015 refused for what a line holds, the relationship's id and what it holds (assumed, axiomatic, needsSupport, asCited, abstract, cited or described) follow.",
+        "A command of the proposal was refused, so nothing was filed: its place in the list from 1 is the first argument, and the code of the rule that refused it, if any, the second; for AF-EDIT-068, the ids of the away elements that cite what the removal would delete follow; for AF-EDIT-015 refused for what a line holds, the relationship's id and what it holds (assumed, axiomatic, needsSupport, asCited, abstract, cited or described) follow; for AF-EDIT-127, the language asked, English and the case's second language follow.",
     ),
     (
         "AF-REVIEW-029",
@@ -862,6 +862,12 @@ pub const MEANINGS: &[(&str, &str)] = &[
     (
         "AF-EDIT-125",
         "instantiate would move a branch the rest of the case names: a node of it has a parent outside it (a second parent), an element outside it refers to one of its elements, a context or assurance claim point sits on one of its lines, or the Goal's own context is also a node of it. Remove that line or reference first, or instantiate from a Goal whose branch is its own.",
+    ),
+    // A text written in a language that is neither of the case's two
+    // (LG7 of the languages plan, #837).
+    (
+        "AF-EDIT-127",
+        "The text is to be written in a language that is neither of the two the case's texts are written in: English, and the case's second language (case_overview's editLanguages; the language other than English its texts hold, else the one the case is read in when that is not English). In a proposal, AF-REVIEW-028 then gives the language asked (empty when it is not shaped as a language tag), English as the case holds it, and the second language when it has one. A name may also be written in the language it has, or with an empty language when it has none. Write the text in one of those: a statement in a language it does not hold is added beside the others, never in place of one.",
     ),
     (
         "AF-EDIT-020",

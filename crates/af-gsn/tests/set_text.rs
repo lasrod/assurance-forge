@@ -133,7 +133,8 @@ fn w16_a_name_is_set_and_keeps_its_language() {
 #[test]
 fn w16_a_name_can_be_emptied() {
     let mut document = two_goals();
-    set(&mut document, "g2", TextField::Name, "", "en");
+    // Emptied in the language it has, none, it keeps none (LG6).
+    set(&mut document, "g2", TextField::Name, "", "");
     let name = written(&document)
         .get("g2")
         .and_then(|g2| g2.name())
@@ -180,17 +181,164 @@ fn w17_a_statement_is_set_in_the_language_shown_and_the_others_stay() {
 }
 
 #[test]
-fn w17_a_statement_shown_from_another_language_is_the_one_set() {
-    // French is not in the file: T3 shows the first value, the English one.
+fn lg1_a_statement_in_a_language_it_does_not_hold_is_added_beside_the_others() {
+    // French is not in the file: before LG1 (#837) the value shown, the
+    // English one, was replaced and kept `lang="en"`. Now a French value is
+    // added, and the English and the Japanese are as they were.
     let mut document = two_goals();
     set(&mut document, "g1", TextField::Statement, "Sûr", "fr");
+    for document in [document.clone(), written(&document)] {
+        assert_eq!(
+            node(&view(&document, "en"), "g1").statement.as_deref(),
+            Some("The system is safe")
+        );
+        assert_eq!(
+            node(&view(&document, "ja"), "g1").statement.as_deref(),
+            Some("システムは安全である")
+        );
+        assert_eq!(
+            node(&view(&document, "fr"), "g1").statement.as_deref(),
+            Some("Sûr")
+        );
+        let values = document
+            .get("g1")
+            .and_then(|g1| g1.descriptions().next())
+            .and_then(|description| description.content().map(|c| c.values().to_vec()))
+            .unwrap_or_default();
+        let held: Vec<(Option<&str>, Option<&str>)> = values
+            .iter()
+            .map(|value| (value.lang(), value.content()))
+            .collect();
+        assert_eq!(
+            held,
+            [
+                (Some("en"), Some("The system is safe")),
+                (Some("ja"), Some("システムは安全である")),
+                (Some("fr"), Some("Sûr")),
+            ]
+        );
+    }
+}
+
+/// #837: the Japanese interface, a statement held in English alone. A
+/// Japanese edit keeps the English and adds Japanese tagged `ja`; a name
+/// typed in Japanese takes `ja` (LG6).
+#[test]
+fn issue_837_a_japanese_edit_of_an_english_case_keeps_the_english() {
+    let mut document = case(
+        r#"<argumentElement xmi:type="sacm:Claim" xmi:id="g1">
+      <name lang="en" content="Safe"/>
+      <description xmi:id="d1"><content><value lang="en" content="The system is safe"/></content></description>
+    </argumentElement>"#,
+    );
+    set(
+        &mut document,
+        "g1",
+        TextField::Statement,
+        "システムは安全である",
+        "ja",
+    );
+    set(&mut document, "g1", TextField::Name, "安全", "ja");
+    for document in [document.clone(), written(&document)] {
+        let g1 = document.get("g1").expect("g1");
+        let values = g1
+            .descriptions()
+            .next()
+            .and_then(|description| description.content().map(|c| c.values().to_vec()))
+            .unwrap_or_default();
+        let held: Vec<(Option<&str>, Option<&str>)> = values
+            .iter()
+            .map(|value| (value.lang(), value.content()))
+            .collect();
+        assert_eq!(
+            held,
+            [
+                (Some("en"), Some("The system is safe")),
+                (Some("ja"), Some("システムは安全である")),
+            ]
+        );
+        let name = g1.name().cloned().unwrap_or_default();
+        assert_eq!((name.lang(), name.content()), (Some("ja"), Some("安全")));
+        // The English interface still shows the English statement.
+        assert_eq!(
+            node(&view(&document, "en"), "g1").statement.as_deref(),
+            Some("The system is safe")
+        );
+    }
+}
+
+/// LG6: a name's language changes with the text or alone, as one edit.
+#[test]
+fn lg6_a_name_takes_the_language_chosen_and_the_same_text_is_re_tagged() {
+    let mut document = two_goals();
+    // The same text in another language re-tags it.
+    assert!(matches!(
+        set(&mut document, "g1", TextField::Name, "Safe", "ja"),
+        TextSet::Changed(_)
+    ));
+    let name = document.get("g1").and_then(|g1| g1.name().cloned());
+    assert_eq!(name.as_ref().and_then(|name| name.lang()), Some("ja"));
+    // A tag of the same primary language is kept: en-GB written in en.
+    let mut british = case(
+        r#"<argumentElement xmi:type="sacm:Claim" xmi:id="g1"><name lang="en-GB" content="Colour"/></argumentElement>"#,
+    );
+    set(&mut british, "g1", TextField::Name, "Colours", "en");
+    let name = british.get("g1").and_then(|g1| g1.name().cloned());
+    assert_eq!(name.as_ref().and_then(|name| name.lang()), Some("en-GB"));
+    // A name with no language, written in English, takes it.
+    set(&mut document, "g2", TextField::Name, "Tested", "en");
+    let name = document.get("g2").and_then(|g2| g2.name().cloned());
+    assert_eq!(name.as_ref().and_then(|name| name.lang()), Some("en"));
+}
+
+/// LG1 and LG8: a value with no `lang` that holds a text is not known to be
+/// in any language. An edit in English adds an `en` value beside it and
+/// never takes it over; an empty one, as a new element has, is filled.
+#[test]
+fn lg1_a_value_with_no_language_is_never_taken_over() {
+    let mut document = case(
+        r#"<argumentElement xmi:type="sacm:Claim" xmi:id="g1">
+      <name content="A"/>
+      <description xmi:id="d1"><content><value content="Untagged text"/></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="g2">
+      <name content="B"/>
+      <description xmi:id="d2"><content><value content=""/></content></description>
+    </argumentElement>"#,
+    );
+    set(
+        &mut document,
+        "g1",
+        TextField::Statement,
+        "English text",
+        "en",
+    );
+    set(&mut document, "g2", TextField::Statement, "New text", "en");
+    let values = |id: &str| -> Vec<(Option<String>, Option<String>)> {
+        document
+            .get(id)
+            .and_then(|element| element.descriptions().next())
+            .and_then(|description| description.content().map(|c| c.values().to_vec()))
+            .unwrap_or_default()
+            .iter()
+            .map(|value| {
+                (
+                    value.lang().map(str::to_owned),
+                    value.content().map(str::to_owned),
+                )
+            })
+            .collect()
+    };
     assert_eq!(
-        node(&view(&document, "en"), "g1").statement.as_deref(),
-        Some("Sûr")
+        values("g1"),
+        [
+            (None, Some("Untagged text".to_owned())),
+            (Some("en".to_owned()), Some("English text".to_owned())),
+        ]
     );
     assert_eq!(
-        node(&view(&document, "ja"), "g1").statement.as_deref(),
-        Some("システムは安全である")
+        values("g2"),
+        [(Some("en".to_owned()), Some("New text".to_owned()))]
     );
 }
 
@@ -306,15 +454,17 @@ fn w15_an_identifier_that_is_empty_or_taken_is_refused() {
 fn the_text_it_already_has_changes_nothing() {
     let mut document = two_goals();
     let held = document.clone();
-    for (id, field, text) in [
-        ("g1", TextField::Identifier, "G1"),
-        ("g1", TextField::Name, "Safe"),
-        ("g1", TextField::Statement, "The system is safe"),
-        ("g2", TextField::Name, "Tested"),
+    // Each in the language it is held in: g2's name has none (LG6).
+    for (id, field, text, language) in [
+        ("g1", TextField::Identifier, "G1", "en"),
+        ("g1", TextField::Name, "Safe", "en"),
+        ("g1", TextField::Statement, "The system is safe", "en"),
+        ("g1", TextField::Statement, "システムは安全である", "ja"),
+        ("g2", TextField::Name, "Tested", ""),
     ] {
         assert!(
             matches!(
-                set(&mut document, id, field, text, "en"),
+                set(&mut document, id, field, text, language),
                 TextSet::Unchanged
             ),
             "{id} {field:?}"
@@ -417,8 +567,12 @@ fn w15_an_identifier_is_set_without_the_space_around_it() {
 }
 
 /// L8: a statement that is a term (an `ExpressionLangString`) reads as the
-/// term, in either language; leaving it as it reads changes nothing, and
-/// any other text is refused (AF-EDIT-014), since it would replace the term.
+/// term, in either language; in its language, leaving it as it reads
+/// changes nothing. In the
+/// term's language, `en`, any other text is refused (AF-EDIT-014), since it
+/// would replace the term. In another (LG1), a text is a value of its own,
+/// added beside the term, which is kept; an empty one there changes
+/// nothing.
 #[test]
 fn l8_a_statement_that_is_a_term_is_shown_and_not_edited_as_text() {
     for language in ["en", "ja"] {
@@ -431,6 +585,7 @@ fn l8_a_statement_that_is_a_term_is_shown_and_not_edited_as_text() {
             .find(|node| node.id == "G3")
             .and_then(|node| node.statement.clone());
         assert_eq!(statement.as_deref(), Some("ODD"), "{language}");
+        // In the term's own language, the text it reads as is no change.
         assert!(
             matches!(
                 set_text(
@@ -439,28 +594,56 @@ fn l8_a_statement_that_is_a_term_is_shown_and_not_edited_as_text() {
                     "G3",
                     TextField::Statement,
                     "ODD",
-                    language
+                    "en"
                 ),
                 Ok(TextSet::Unchanged)
             ),
             "{language}"
         );
-        for text in ["Operational design domain", ""] {
+        let emptied = set_text(
+            &mut document,
+            &shown,
+            "G3",
+            TextField::Statement,
+            "",
+            language,
+        );
+        if language == "en" {
             assert!(
-                matches!(
-                    set_text(
-                        &mut document,
-                        &shown,
-                        "G3",
-                        TextField::Statement,
-                        text,
-                        language
-                    ),
-                    Err(AddError::Refused(Refusal::TextIsExpression))
-                ),
-                "{language} {text:?}"
+                matches!(emptied, Err(AddError::Refused(Refusal::TextIsExpression))),
+                "{emptied:?}"
             );
+        } else {
+            assert!(matches!(emptied, Ok(TextSet::Unchanged)), "{emptied:?}");
         }
         assert!(document == before, "{language}");
+        let result = set_text(
+            &mut document,
+            &shown,
+            "G3",
+            TextField::Statement,
+            "Operational design domain",
+            language,
+        );
+        if language == "en" {
+            assert!(
+                matches!(result, Err(AddError::Refused(Refusal::TextIsExpression))),
+                "{result:?}"
+            );
+            assert!(document == before);
+        } else {
+            assert!(matches!(result, Ok(TextSet::Changed(_))), "{result:?}");
+            let values = document
+                .get("G3")
+                .and_then(|g3| g3.descriptions().next())
+                .and_then(|description| description.content().map(|c| c.values().to_vec()))
+                .unwrap_or_default();
+            assert_eq!(values.len(), 2);
+            assert!(values[0].is_expression_lang_string(), "the term is kept");
+            assert_eq!(
+                (values[1].lang(), values[1].content()),
+                (Some("ja"), Some("Operational design domain"))
+            );
+        }
     }
 }

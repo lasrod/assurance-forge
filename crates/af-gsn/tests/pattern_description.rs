@@ -127,7 +127,7 @@ fn every_topic_is_set_and_reads_back_after_a_strict_round_trip() {
 }
 
 #[test]
-fn a_topic_in_two_languages_keeps_each_and_one_in_one_takes_w17s_rule() {
+fn a_topic_in_two_languages_keeps_each_and_one_in_one_takes_lg1s_rule() {
     // The fixture's intent and applicability are in English and Japanese:
     // each language's value is set alone.
     let mut document = sample("pattern-file.sacm.xmi");
@@ -147,8 +147,9 @@ fn a_topic_in_two_languages_keeps_each_and_one_in_one_takes_w17s_rule() {
             "{topic:?}"
         );
     }
-    // A topic held in one language is set as a statement is (W17): a text
-    // typed in another replaces the value read, which keeps its tag.
+    // A topic held in one language is set as a statement is (W17, LG1 of
+    // the languages plan, #837): a text written in another is added beside
+    // it, tagged with its own language, and the English is kept.
     let mut document = new();
     changed(set_pattern_text(
         &mut document,
@@ -162,13 +163,27 @@ fn a_topic_in_two_languages_keeps_each_and_one_in_one_takes_w17s_rule() {
         "似た主張が多い。",
         "ja",
     ));
-    for language in ["en", "ja"] {
-        assert_eq!(
-            pattern_text(&document, PatternTopic::Motivation, language).as_deref(),
-            Some("似た主張が多い。")
-        );
-    }
-    assert!(written(&document).contains(r#"lang="en" content="似た主張が多い。""#));
+    assert_eq!(
+        pattern_text(&document, PatternTopic::Motivation, "en").as_deref(),
+        Some("Many alike claims.")
+    );
+    assert_eq!(
+        pattern_text(&document, PatternTopic::Motivation, "ja").as_deref(),
+        Some("似た主張が多い。")
+    );
+    let xmi = written(&document);
+    assert!(
+        xmi.contains(r#"lang="en" content="Many alike claims.""#),
+        "{xmi}"
+    );
+    assert!(
+        xmi.contains(r#"lang="ja" content="似た主張が多い。""#),
+        "{xmi}"
+    );
+    assert!(
+        !xmi.contains(r#"lang="en" content="似た主張が多い。""#),
+        "{xmi}"
+    );
 }
 
 #[test]
@@ -600,7 +615,13 @@ fn with_two_roots_a_topic_is_set_on_the_root_it_is_read_from() {
         pattern_text(&document, PatternTopic::Name, "en").as_deref(),
         Some("Renamed")
     );
-    assert!(written(&document).contains(r#"<name content="Renamed""#));
+    // It takes the language it is written in (LG6): the file's name had
+    // none.
+    assert!(
+        written(&document).contains(r#"<name lang="en" content="Renamed""#),
+        "{}",
+        written(&document)
+    );
     assert!(matches!(
         set_pattern_text(&mut document, PatternTopic::Name, "Renamed", "en"),
         Ok(TextSet::Unchanged)

@@ -203,6 +203,9 @@ fn every_code_an_agent_can_meet_has_a_meaning() {
         "AF-EDIT-117",
         "AF-EDIT-118",
         "AF-EDIT-119",
+        // A text written in a language that is neither of the case's two
+        // (LG7, #837).
+        "AF-EDIT-127",
         // Pattern notation drawn in a case instantiated (W90; T10).
         "AF-EDIT-123",
         "AF-EDIT-124",

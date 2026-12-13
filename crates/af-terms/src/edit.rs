@@ -191,9 +191,10 @@ pub fn add_term(
     Ok(Made { element, mutation })
 }
 
-/// W41: sets a text of the term `id`: its name (W16), its text and its
-/// source (removed when empty), each held without the space around it, or
-/// its definition in `language` (W17). `None` when it was that already.
+/// W41: sets a text of the term `id`: its name (W16), in `language` (LG6),
+/// its text and its source (removed when empty), each held without the
+/// space around it, or its definition in `language` (W17, LG1). `None` when
+/// it was that already.
 ///
 /// # Errors
 ///
@@ -209,7 +210,7 @@ pub fn set_term_text(
 ) -> Result<Option<BatchMutation>, TermError> {
     let term = term(document, id)?;
     let operation: Option<Operation> = match field {
-        TermField::Name => name_operation(term, text.trim())?,
+        TermField::Name => name_operation(term, text.trim(), Some(language))?,
         TermField::Text => {
             let text = text.trim();
             if text.is_empty() {
@@ -317,7 +318,8 @@ pub fn add_category(
 }
 
 /// W42: renames the category `id`, as W16 sets a name, without the space
-/// around it. `None` when it was named that already.
+/// around it: in `language` when one is chosen (LG6), keeping its own when
+/// none is. `None` when it was named that already.
 ///
 /// # Errors
 ///
@@ -328,6 +330,7 @@ pub fn set_category_name(
     document: &mut Document,
     id: &str,
     name: &str,
+    language: Option<&str>,
 ) -> Result<Option<BatchMutation>, TermError> {
     let category = category(document, id)?;
     let name = name.trim();
@@ -339,7 +342,7 @@ pub fn set_category_name(
     {
         return Err(Refusal::CategoryNameTaken.into());
     }
-    let operation = name_operation(category, name)?;
+    let operation = name_operation(category, name, language)?;
     apply(document, operation)
 }
 
@@ -556,22 +559,25 @@ pub(crate) fn package_of(element: SacmElement<'_>) -> Option<SacmElement<'_>> {
     None
 }
 
-/// W16: the name's content is set, and its language kept.
-fn name_operation(element: SacmElement<'_>, text: &str) -> Result<Option<Operation>, TermError> {
-    let mut name = element.name().cloned().unwrap_or_default();
+/// W16 as LG6 changes it: the name's content is set; with a `language`
+/// chosen the name takes it, with none it keeps its own
+/// ([`text::renamed`]).
+fn name_operation(
+    element: SacmElement<'_>,
+    text: &str,
+    language: Option<&str>,
+) -> Result<Option<Operation>, TermError> {
+    let name = element.name().cloned().unwrap_or_default();
     if name.is_expression_lang_string() {
         return Err(Refusal::TextIsExpression.into());
     }
-    if name.content().unwrap_or_default() == text {
-        return Ok(None);
-    }
-    text::first_written(&mut name);
-    name.set_content(Some(text.to_owned()));
-    Ok(Some(SetName::new(element.id().clone(), name).into()))
+    Ok(text::renamed(&name, text, language)
+        .map(|name| SetName::new(element.id().clone(), name).into()))
 }
 
-/// W17 for a definition: the value T3 reads is set, in the first
-/// description; with no description, one is made.
+/// W17 for a definition, as LG1 changes it: the value in `language` is
+/// set, in the first description, or added beside the others; with no
+/// description, one is made, its value tagged `language`.
 fn definition_operation(
     document: &Document,
     element: SacmElement<'_>,
@@ -585,7 +591,7 @@ fn definition_operation(
         return Ok(Some(
             CreateDescription::new(
                 element.id().clone(),
-                LangString::new(text).with_lang(DEFAULT_LANGUAGE),
+                LangString::new(text).with_lang(language),
             )
             .into(),
         ));

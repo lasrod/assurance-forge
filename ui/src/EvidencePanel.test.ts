@@ -3,6 +3,9 @@ import type { EvidenceRow } from './core/Core';
 import { arguesText, citesText, evidenceText, locationText, sortKeys, sortedRows, targetText } from './EvidencePanel';
 import { translate, type Language, type MessageKey } from './i18n/messages';
 
+/** A location's values by language, which these tests do not read. */
+const NO_TEXTS = { values: [], shown: null };
+
 const words = (language: Language) => (key: MessageKey, values?: Record<string, string | number>) => translate(language, key, values);
 const t = words('en');
 
@@ -85,8 +88,8 @@ describe('the evidence and its locations (EV4, EV6)', () => {
     expect(evidenceText(row('Sn1', { name: 'Tests', statement: 'Test results' }))).toBe('Tests');
     expect(evidenceText(row('Sn1', { statement: 'Test results' }))).toBe('Test results');
     const locations = [
-      { resource: 'r1', text: 'https://example.org/a', sharedWith: [] },
-      { resource: 'r2', text: 'b.pdf', sharedWith: ['Sn5'] },
+      { resource: 'r1', text: 'https://example.org/a', texts: NO_TEXTS, sharedWith: [] },
+      { resource: 'r2', text: 'b.pdf', texts: NO_TEXTS, sharedWith: ['Sn5'] },
     ];
     expect(locationText(row('Sn6', { locations }))).toBe('https://example.org/a; b.pdf');
     expect(locationText(row('Sn7'))).toBe('');
@@ -94,7 +97,7 @@ describe('the evidence and its locations (EV4, EV6)', () => {
 });
 
 describe('the rows are sorted by the frontend (EV11)', () => {
-  const rows = [row('Sn10'), row('Sn2', { locations: [{ resource: 'r', text: 'b', sharedWith: [] }] }), row('CE1'), row('Sn1', { locations: [{ resource: 'q', text: 'a', sharedWith: [] }] })];
+  const rows = [row('Sn10'), row('Sn2', { locations: [{ resource: 'r', text: 'b', texts: NO_TEXTS, sharedWith: [] }] }), row('CE1'), row('Sn1', { locations: [{ resource: 'q', text: 'a', texts: NO_TEXTS, sharedWith: [] }] })];
   const keys = { identifier: (each: EvidenceRow) => each.identifier, location: locationText };
 
   it('keeps document order with no sort, and sorts numbers in identifiers by value', () => {
@@ -133,7 +136,7 @@ describe('the location fields of Element Properties (EV7, EV8, EV10)', () => {
     const { locationFields } = await import('./ElementProperties');
     // An Artifact is no place for a location; a Resource cited twice has one field.
     const cites = [{ id: 'art', class: 'Artifact', name: 'Report' }, resource('r1'), resource('r2'), resource('r1')];
-    const sn6 = row('Sn6', { cites, locations: [{ resource: 'r2', text: 'b.md', sharedWith: ['Sn5'] }] });
+    const sn6 = row('Sn6', { cites, locations: [{ resource: 'r2', text: 'b.md', texts: NO_TEXTS, sharedWith: ['Sn5'] }] });
     const sn5 = row('Sn5', { cites: [resource('r2')] });
     expect(locationFields(sn6, [sn6, sn5])).toEqual([
       { resource: 'r1', text: '', sharedWith: [] },

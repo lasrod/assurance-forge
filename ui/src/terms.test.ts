@@ -8,6 +8,8 @@ const term = (id: string, value: string, definition: string | null = null): Glos
   name: null,
   value,
   definition,
+  definitionTexts: { values: definition === null ? [] : [{ lang: 'en', text: definition }], shown: definition === null ? null : 0 },
+  nameLanguage: null,
   categories: [],
   source: null,
   parameter: false,

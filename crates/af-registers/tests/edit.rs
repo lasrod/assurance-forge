@@ -475,17 +475,42 @@ fn w46_a_clear_that_would_move_an_id_empties_the_value_where_it_is() {
             (some("ja"), "runs/ja.log".to_owned(), some("v_ja")),
         ]
     );
-    // What is shown in English is now the Japanese value (T3); clearing
-    // that leaves nothing that reads, so the location goes.
+    // What is shown in English is now the Japanese value (T3), but a clear
+    // in English clears only the English (LG1): nothing is left to clear.
     assert_eq!(locations(&back, "Sn1", "en"), ["runs/ja.log"]);
-    made(set(&mut document, "Sn1", Some("R"), "", "en"));
-    assert_eq!(strict(&document).get("R").and_then(|r| r.location()), None);
-    // Nothing left to clear.
     assert!(
         set(&mut document, "Sn1", Some("R"), "", "en")
             .expect("not refused")
             .is_none()
     );
+    // Cleared in Japanese, nothing reads, so the location goes.
+    made(set(&mut document, "Sn1", Some("R"), "", "ja"));
+    assert_eq!(strict(&document).get("R").and_then(|r| r.location()), None);
+    // Nothing left to clear.
+    assert!(
+        set(&mut document, "Sn1", Some("R"), "", "ja")
+            .expect("not refused")
+            .is_none()
+    );
+}
+
+/// LG1 for a location, a `MultiLangString` (SACM 2.3 §12.10): written in
+/// a language it does not hold, a value is added and the English kept; a
+/// new location is tagged with the language it is written in.
+#[test]
+fn lg1_a_location_in_a_language_it_does_not_hold_is_added_beside() {
+    let mut document = located(r#"<value lang="en" content="runs/en.log"/>"#);
+    made(set(&mut document, "Sn1", Some("R"), "runs/ja.log", "ja"));
+    let back = strict(&document);
+    assert_eq!(
+        values(&back),
+        [
+            (Some("en".to_owned()), "runs/en.log".to_owned(), None),
+            (Some("ja".to_owned()), "runs/ja.log".to_owned(), None),
+        ]
+    );
+    assert_eq!(locations(&back, "Sn1", "en"), ["runs/en.log"]);
+    assert_eq!(locations(&back, "Sn1", "ja"), ["runs/ja.log"]);
 }
 
 #[test]

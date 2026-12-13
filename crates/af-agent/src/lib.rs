@@ -1202,6 +1202,14 @@ pub struct Overview {
     pub language: Option<String>,
     /// The languages the case's texts are held in, its own first.
     pub languages: Vec<String>,
+    /// The languages `propose` writes a text in (LG4, LG7): English, then
+    /// the case's second language when it has one, the language other than
+    /// English its texts hold (the one read, when it holds several), else
+    /// the one read when that is not English. A `setText`,
+    /// `setPatternText`, `setTermText` or `setEvidenceLocation` names one
+    /// as its `language`; any other is refused (AF-EDIT-127). The others
+    /// the case holds are read and kept, never written.
+    pub edit_languages: Vec<String>,
     /// Present when the file is a pattern, not a case: every package at its
     /// top is an abstract `AssuranceCasePackage` (pattern templates plan,
     /// TP2, TP18). Its pattern notation (the uninstantiated mark, the balls

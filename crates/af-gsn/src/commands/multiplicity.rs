@@ -18,7 +18,7 @@ use sacm::edit::{
 use sacm::model::{Document, ElementId, Flag, LangString, MultiLangString, SacmElement};
 
 use super::named::{unfreed, unnamed};
-use super::{AddError, DEFAULT_LANGUAGE, Line, Refusal, TextSet};
+use super::{AddError, Line, Refusal, TextSet};
 use crate::view::{
     EdgeKind, MULTIPLICITY_KEY, MULTIPLICITY_LABEL_KEY, MULTIPLICITY_MANY, MULTIPLICITY_OPTIONAL,
     MultiplicityKind, NodeKind, View,
@@ -503,7 +503,7 @@ pub fn label_settable(document: &Document, view: &View, id: &str) -> Result<(), 
 
 /// The label of the ball on the line into `element` as R18 draws it: the
 /// constraint of its own that every label tag names.
-fn current_label(element: SacmElement<'_>) -> Option<SacmElement<'_>> {
+pub(super) fn current_label(element: SacmElement<'_>) -> Option<SacmElement<'_>> {
     let labels = tags(element, MULTIPLICITY_LABEL_KEY);
     let agreed = labels
         .first()
@@ -593,7 +593,7 @@ pub(super) fn set_label(
             None => {
                 made = Some(CreateImplementationConstraint::new(
                     element_id.clone(),
-                    LangString::new(text).with_lang(DEFAULT_LANGUAGE),
+                    LangString::new(text).with_lang(language),
                 ));
                 for (tag, _) in labels.iter().skip(1) {
                     steps.push(DeleteElement::new(tag.clone()).into());

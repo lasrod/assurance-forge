@@ -269,6 +269,44 @@ pub fn root_text(
     }
 }
 
+/// The values `topic` is held in, in the order the file holds them, each
+/// with its `lang` (LG2): on the root R33 reads it from in `language`,
+/// else the first that holds it. The name is the first root's one value;
+/// the identifier and the version are in no language: none.
+pub fn topic_values(
+    document: &Document,
+    topic: PatternTopic,
+    language: &str,
+) -> Vec<sacm::model::LangString> {
+    let carrier = topic.carrier();
+    let held = |root: &SacmElement<'_>| -> Option<Vec<sacm::model::LangString>> {
+        let values = match carrier {
+            Carrier::Name | Carrier::Text(_) => return None,
+            Carrier::Description => root.descriptions().next()?.content()?.values().to_vec(),
+            Carrier::Translated(key) => crate::view::tagged(*root, key)?
+                .content()?
+                .values()
+                .to_vec(),
+        };
+        Some(values)
+    };
+    match carrier {
+        Carrier::Name => document
+            .roots()
+            .next()
+            .and_then(|root| root.name().cloned())
+            .into_iter()
+            .collect(),
+        Carrier::Text(_) => Vec::new(),
+        Carrier::Description | Carrier::Translated(_) => document
+            .roots()
+            .find(|root| root_text(document, *root, topic, language).is_some())
+            .and_then(|root| held(&root))
+            .or_else(|| document.roots().find_map(|root| held(&root)))
+            .unwrap_or_default(),
+    }
+}
+
 /// The participant text of the element `id` in `language` (TP4, R33): its
 /// tagged value `assuranceForge.pattern.participant`, read as a statement
 /// is (T3); `None` where it has none that reads as something.

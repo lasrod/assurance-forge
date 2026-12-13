@@ -2484,6 +2484,19 @@ fn a_term_is_added_as_context_as_one_undo_step_and_drawn_with_the_term() {
             id: "term_hazard".to_owned(),
             name: "Hazard".to_owned(),
             definition: Some("A potential source of harm.".to_owned()),
+            definition_texts: af_api::contract::LangText {
+                values: vec![
+                    af_api::contract::LangValue {
+                        lang: Some("en".to_owned()),
+                        text: "A potential source of harm.".to_owned(),
+                    },
+                    af_api::contract::LangValue {
+                        lang: Some("ja".to_owned()),
+                        text: "危害の潜在的な源。".to_owned(),
+                    },
+                ],
+                shown: Some(0),
+            },
         })
     );
     assert_eq!(c1.term_context_refusal.as_deref(), Some("AF-EDIT-001"));
@@ -2610,6 +2623,13 @@ fn the_evidence_register_lists_each_solution_with_what_it_cites_and_where_it_is(
         [EvidenceLocation {
             resource: "RES_shared".to_owned(),
             text: "field/2026/braking-events.csv".to_owned(),
+            texts: af_api::contract::LangText {
+                values: vec![af_api::contract::LangValue {
+                    lang: Some("en".to_owned()),
+                    text: "field/2026/braking-events.csv".to_owned(),
+                }],
+                shown: Some(0),
+            },
             shared_with: vec!["Sn5".to_owned()],
         }]
     );

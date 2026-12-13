@@ -1,14 +1,19 @@
 //! How a SACM text reads (T3 and L8 of `docs/standards/sacm-gsn-mapping.md`
 //! and `docs/roadmap/milestone-3-terminology.md`): of its values, the one in
-//! the interface language; and a value that names a term, read as the term.
-//! The GSN view reads a node's statement with these, and the glossary a
-//! term's definition; [`written`] is the inverse, which the commands set
-//! both with (W16, W17).
+//! the interface language, else the English one, else the first (LG5 of
+//! `docs/roadmap/languages.md`); and a value that names a term, read as the
+//! term. The GSN view reads a node's statement with these, and the glossary
+//! a term's definition; [`written`] and [`renamed`] are the inverse, which
+//! the commands set texts with in the language chosen (W16, W17; LG1, LG6),
+//! and [`EditLanguages`] the two languages a text is written in (LG4).
 
 use sacm::model::{Document, LangString};
 
 /// The language a text is taken to be in when the file does not say: a name
-/// or a statement written where there was none is tagged with it (W16, W17).
+/// or a statement written where there was none, with no language chosen
+/// (an add, a module's or a category's name), is tagged with it (W16,
+/// W17). English, the case's first language (LG3), and the one every other
+/// falls back to when read (LG5).
 pub const DEFAULT_LANGUAGE: &str = "en";
 
 /// Tags `value` with [`DEFAULT_LANGUAGE`] when it is being written for the
@@ -18,6 +23,19 @@ pub fn first_written(value: &mut LangString) {
     if value.lang().is_none() && value.content().unwrap_or_default().is_empty() {
         value.set_lang(Some(DEFAULT_LANGUAGE.to_owned()));
     }
+}
+
+/// The primary subtag of a language tag, in lower case: `ja` of `ja-JP`.
+fn primary(tag: &str) -> String {
+    tag.split('-')
+        .next()
+        .unwrap_or_default()
+        .to_ascii_lowercase()
+}
+
+/// Whether `tag` is English by its primary subtag: `en`, `en-GB`.
+fn is_english(tag: &str) -> bool {
+    primary(tag) == DEFAULT_LANGUAGE
 }
 
 /// What writing a text into a text's values gives ([`written`]).
@@ -33,29 +51,112 @@ pub enum Written {
     Expression,
 }
 
-/// W17: `values` with `text` written as the value T3 reads in `language`;
-/// with none read, the first value, which is empty; with no value, a new
-/// one, tagged as [`first_written`] tags it.
+/// LG1: which of `values` a text written in `language` goes into: the one
+/// whose `lang` is `language` (ignoring case), else the first whose primary
+/// subtag is `language`'s (`en-GB` for `en`), whether or not it reads as
+/// something; else the first that has no `lang` and reads as nothing, a
+/// value no text was written into yet (W12). `None` when there is none: a
+/// value is then added. A value in another language, or with no `lang` and
+/// a text, is never the one: its language is not known to be `language`
+/// (LG8).
+pub fn written_index(document: &Document, values: &[LangString], language: &str) -> Option<usize> {
+    let wanted = primary(language);
+    values
+        .iter()
+        .position(|value| {
+            value
+                .lang()
+                .is_some_and(|lang| lang.eq_ignore_ascii_case(language))
+        })
+        .or_else(|| {
+            values
+                .iter()
+                .position(|value| value.lang().is_some_and(|lang| primary(lang) == wanted))
+        })
+        .or_else(|| {
+            values.iter().position(|value| {
+                value.lang().is_none()
+                    && !value.is_expression_lang_string()
+                    && value_text(document, value).is_none()
+            })
+        })
+}
+
+/// W17 as LG1 changes it: `values` with `text` written in `language`, into
+/// the value [`written_index`] names, which keeps its `lang` (one with none
+/// takes `language`); with none, a new value tagged `language` is added
+/// after the others. Every other value is kept as it is.
 pub fn written(document: &Document, values: &[LangString], text: &str, language: &str) -> Written {
     let mut values = values.to_vec();
-    let index = match in_language_index(document, &values, language) {
+    let index = match written_index(document, &values, language) {
         Some(index) => index,
         None if text.is_empty() => return Written::Unchanged,
-        None if values.is_empty() => {
+        None => {
             values.push(LangString::default());
-            0
+            values.len() - 1
         }
-        None => 0,
     };
-    if value_text(document, &values[index]) == Some(text) {
+    let now = value_text(document, &values[index]);
+    if now == Some(text) || (text.is_empty() && now.is_none()) {
         return Written::Unchanged;
     }
     if values[index].is_expression_lang_string() {
         return Written::Expression;
     }
-    first_written(&mut values[index]);
+    if values[index].lang().is_none() {
+        values[index].set_lang(Some(language.to_owned()));
+    }
     values[index].set_content(Some(text.to_owned()));
     Written::Values(values)
+}
+
+/// W16 as LG6 changes it: `name` with its content replaced by `text`. With
+/// a `language` chosen, the name takes it, as a name holds one language
+/// (SACM 2.3 §8.3, §8.6: `name` is one `LangString`, whose `lang` is "the
+/// language used in the string"): a `lang` with the same primary subtag is
+/// kept (`en-GB` written in `en`), any other replaced, and an empty
+/// `language` leaves the name with none. The same text with another
+/// language chosen re-tags the name: the text and its language are one
+/// edit. With none chosen (a module's name), its `lang` is kept, and a
+/// name written where there was none is tagged as [`first_written`] tags
+/// it. `None` when it is that already. The caller refuses an
+/// `ExpressionLangString` first.
+pub fn renamed(name: &LangString, text: &str, language: Option<&str>) -> Option<LangString> {
+    let mut name = name.clone();
+    let same_text = name.content().unwrap_or_default() == text;
+    match language {
+        None => {
+            if same_text {
+                return None;
+            }
+            first_written(&mut name);
+        }
+        Some(language) => {
+            let same_language = match name.lang() {
+                Some(lang) => !language.is_empty() && primary(lang) == primary(language),
+                None => language.is_empty(),
+            };
+            if same_text && same_language {
+                return None;
+            }
+            if !same_language {
+                name.set_lang((!language.is_empty()).then(|| language.to_owned()));
+            }
+        }
+    }
+    name.set_content(Some(text.to_owned()));
+    Some(name)
+}
+
+/// Whether a name now in `held` (its `lang`, `None` when it has none) may
+/// be written in `asked` besides the case's two languages (LG6): the
+/// language it has, which the name's choice offers while neither of the
+/// two is chosen, its tag or, for a name with none, the empty one.
+pub fn is_own_language(held: Option<&str>, asked: &str) -> bool {
+    match held {
+        Some(lang) => lang.eq_ignore_ascii_case(asked),
+        None => asked.is_empty(),
+    }
 }
 
 /// What a value reads as: its content; or, for an `ExpressionLangString`,
@@ -72,8 +173,9 @@ pub fn value_text<'a>(document: &'a Document, value: &'a LangString) -> Option<&
     }
 }
 
-/// T3: of `values`, the one in `language`, else one with the same primary
-/// subtag, else the first, as [`value_text`] reads it.
+/// T3 as LG5 changes it: of `values`, the one in `language`, else one with
+/// the same primary subtag, else the English one, else the first, as
+/// [`value_text`] reads it.
 pub fn in_language<'a>(
     document: &'a Document,
     values: &'a [LangString],
@@ -86,18 +188,13 @@ pub fn in_language<'a>(
 /// T3: which of `values` is read, of those that read as something
 /// ([`value_text`]): the one whose `lang` is `language` (ignoring case), else
 /// the first whose primary subtag is `language`'s (`ja-JP` and `ja`), else
-/// the first.
+/// (LG5) the first in English (`en`, or a tag whose primary subtag is
+/// `en`), else the first, with or without a `lang`.
 pub fn in_language_index(
     document: &Document,
     values: &[LangString],
     language: &str,
 ) -> Option<usize> {
-    let primary = |tag: &str| {
-        tag.split('-')
-            .next()
-            .unwrap_or_default()
-            .to_ascii_lowercase()
-    };
     let wanted = primary(language);
     let values: Vec<(usize, &LangString)> = values
         .iter()
@@ -116,8 +213,109 @@ pub fn in_language_index(
                 .iter()
                 .find(|(_, value)| value.lang().is_some_and(|lang| primary(lang) == wanted))
         })
+        .or_else(|| {
+            values
+                .iter()
+                .find(|(_, value)| value.lang().is_some_and(is_english))
+        })
         .or_else(|| values.first())
         .map(|(index, _)| *index)
+}
+
+/// AF-EDIT-127: a text asked to be written in a language that is neither
+/// of the two a case's texts are written in ([`EditLanguages`], LG7). The
+/// language asked is its first argument, the two follow.
+pub const LANGUAGE_NOT_EDITED: &str = "AF-EDIT-127";
+
+/// The two languages a case's texts are written in (LG2, LG4 of
+/// `docs/roadmap/languages.md`): English, and a second language read from
+/// the file, with nothing stored. Every other language the file holds is
+/// kept, and read, but not written.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct EditLanguages {
+    /// English: the first English tag the case's texts are held in
+    /// (`en-GB` in a case written so), else `en`.
+    pub english: String,
+    /// The second language: the language other than English the texts are
+    /// held in; of several, the interface language when the texts hold it,
+    /// else the one most texts are held in, the first used on a tie; when
+    /// they hold none, the interface language if it is not English. `None`
+    /// when a case held in English alone is shown in English.
+    pub second: Option<String>,
+    /// The other languages the texts are held in, in the order the file
+    /// first uses them: kept and read, never written (LG2).
+    pub others: Vec<String>,
+}
+
+impl EditLanguages {
+    /// The two languages of `document`, shown in the interface language
+    /// `interface` (LG4).
+    pub fn of(document: &Document, interface: &str) -> Self {
+        let held = languages(document);
+        let english = held
+            .iter()
+            .find(|lang| is_english(lang))
+            .cloned()
+            .unwrap_or_else(|| DEFAULT_LANGUAGE.to_owned());
+        let foreign: Vec<String> = held.into_iter().filter(|lang| !is_english(lang)).collect();
+        let second = match foreign.as_slice() {
+            [] => (is_tag(interface) && !is_english(interface)).then(|| interface.to_owned()),
+            [only] => Some(only.clone()),
+            several => {
+                let counts = counts(document);
+                let held_interface = if is_english(interface) {
+                    None
+                } else {
+                    held_language(several, interface)
+                };
+                held_interface.map(str::to_owned).or_else(|| {
+                    // The most texts; on a tie the first used, as
+                    // `max_by_key` keeps the last of equals.
+                    several
+                        .iter()
+                        .rev()
+                        .max_by_key(|lang| counts.get(&lang.to_ascii_lowercase()).copied())
+                        .cloned()
+                })
+            }
+        };
+        let others = foreign
+            .into_iter()
+            .filter(|lang| Some(lang) != second.as_ref())
+            .collect();
+        Self {
+            english,
+            second,
+            others,
+        }
+    }
+
+    /// Which of the two a text asked to be written in `asked` is written
+    /// in: the one that is `asked`, ignoring case, else the one with its
+    /// primary subtag (`ja-JP` asks for `ja`). `None` when it is neither
+    /// (AF-EDIT-127).
+    pub fn written_in(&self, asked: &str) -> Option<&str> {
+        let two: Vec<&str> = std::iter::once(self.english.as_str())
+            .chain(self.second.as_deref())
+            .collect();
+        two.iter()
+            .find(|lang| lang.eq_ignore_ascii_case(asked))
+            .or_else(|| two.iter().find(|lang| primary(lang) == primary(asked)))
+            .copied()
+            .filter(|_| is_tag(asked))
+    }
+
+    /// [`Self::written_in`] for a name, which may also be written in the
+    /// language it has now, `held` (its `lang`, `None` for none), as the
+    /// name's choice offers it while neither of the two is chosen (LG6):
+    /// the language the name is written in, an empty one for none, or
+    /// `None` when it is none of these (AF-EDIT-127).
+    pub fn name_written_in(&self, held: Option<&str>, asked: &str) -> Option<String> {
+        if is_own_language(held, asked) {
+            return Some(asked.to_owned());
+        }
+        self.written_in(asked).map(str::to_owned)
+    }
 }
 
 /// The languages `document`'s texts are held in (#806): the `lang` of each
@@ -152,6 +350,33 @@ pub fn languages(document: &Document) -> Vec<String> {
     found
 }
 
+/// How many texts `document` holds in each language, by its tag in lower
+/// case: each name, and each value of a text, that reads as something, as
+/// [`languages`] finds them.
+fn counts(document: &Document) -> std::collections::HashMap<String, usize> {
+    let mut counts = std::collections::HashMap::new();
+    let mut add = |value: &LangString| {
+        if let Some(lang) = value.lang().filter(|lang| is_tag(lang))
+            && value_text(document, value).is_some()
+        {
+            *counts.entry(lang.to_ascii_lowercase()).or_insert(0) += 1;
+        }
+    };
+    for element in document.elements() {
+        if let Some(name) = element.name() {
+            add(name);
+        }
+        for value in element
+            .content()
+            .map(|content| content.values())
+            .unwrap_or_default()
+        {
+            add(value);
+        }
+    }
+    counts
+}
+
 /// Whether `tag` is shaped as a BCP 47 language tag: subtags of one to
 /// eight ASCII letters or digits joined by `-`, the first of letters.
 pub fn is_tag(tag: &str) -> bool {
@@ -180,12 +405,6 @@ pub fn held_language<'a>(languages: &'a [String], asked: &str) -> Option<&'a str
         }
         tag = tag.rfind('-').map_or("", |at| &tag[..at]);
     }
-    let primary = |tag: &str| {
-        tag.split('-')
-            .next()
-            .unwrap_or_default()
-            .to_ascii_lowercase()
-    };
     let wanted = primary(asked);
     if wanted.is_empty() {
         return None;
@@ -240,7 +459,7 @@ mod tests {
     }
 
     #[test]
-    fn t3_prefers_the_language_then_its_primary_subtag_then_the_first() {
+    fn t3_prefers_the_language_then_its_primary_subtag_then_english_then_the_first() {
         let values = [
             LangString::new("first"),
             LangString::new("English").with_lang("en"),
@@ -250,7 +469,150 @@ mod tests {
         assert_eq!(in_language(&document, &values, "en"), Some("English"));
         assert_eq!(in_language(&document, &values, "EN"), Some("English"));
         assert_eq!(in_language(&document, &values, "ja"), Some("日本語"));
-        assert_eq!(in_language(&document, &values, "sv"), Some("first"));
+        // LG5: a language the text is not held in reads the English one,
+        // not the first.
+        assert_eq!(in_language(&document, &values, "sv"), Some("English"));
+        let british = [
+            LangString::new("Deutsch").with_lang("de"),
+            LangString::new("Colour").with_lang("en-GB"),
+        ];
+        assert_eq!(in_language(&document, &british, "ja"), Some("Colour"));
+        // With no English, the first.
+        let foreign = [
+            LangString::new("Deutsch").with_lang("de"),
+            LangString::new("日本語").with_lang("ja"),
+        ];
+        assert_eq!(in_language(&document, &foreign, "sv"), Some("Deutsch"));
         assert_eq!(in_language(&document, &[], "en"), None);
+    }
+
+    /// LG1: a text goes into the value in its language, else a new one.
+    #[test]
+    fn lg1_a_text_is_written_into_its_language_or_added() {
+        let document = Document::default();
+        let english = [LangString::new("Safe").with_lang("en")];
+        let Written::Values(values) = written(&document, &english, "安全", "ja") else {
+            panic!("not written");
+        };
+        assert_eq!(
+            values,
+            [
+                LangString::new("Safe").with_lang("en"),
+                LangString::new("安全").with_lang("ja"),
+            ]
+        );
+        // Into the value of the same primary language, which keeps its tag.
+        let Written::Values(values) = written(&document, &values, "安全です", "ja-JP") else {
+            panic!("not written");
+        };
+        assert_eq!(values[1], LangString::new("安全です").with_lang("ja"));
+        // An empty text where the language has none changes nothing.
+        assert_eq!(written(&document, &english, "", "ja"), Written::Unchanged);
+        // Emptied, the value stays, empty.
+        let Written::Values(values) = written(&document, &english, "", "en") else {
+            panic!("not written");
+        };
+        assert_eq!(values, [LangString::new("").with_lang("en")]);
+        // No values: one, tagged.
+        let Written::Values(values) = written(&document, &[], "Safe", "ja") else {
+            panic!("not written");
+        };
+        assert_eq!(values, [LangString::new("Safe").with_lang("ja")]);
+    }
+
+    /// LG6: a name takes the language chosen; the same text re-tags it.
+    #[test]
+    fn lg6_a_name_takes_the_language_chosen() {
+        let name = LangString::new("Safe").with_lang("en");
+        assert_eq!(
+            renamed(&name, "安全", Some("ja")),
+            Some(LangString::new("安全").with_lang("ja"))
+        );
+        assert_eq!(
+            renamed(&name, "Safe", Some("ja")),
+            Some(LangString::new("Safe").with_lang("ja"))
+        );
+        assert_eq!(renamed(&name, "Safe", Some("en")), None);
+        assert_eq!(renamed(&name, "Safe", Some("EN-gb")), None);
+        let british = LangString::new("Colour").with_lang("en-GB");
+        assert_eq!(
+            renamed(&british, "Colours", Some("en")),
+            Some(LangString::new("Colours").with_lang("en-GB"))
+        );
+        // Written in none, it keeps none; with no choice, its own.
+        let untagged = LangString::new("Tested");
+        assert_eq!(renamed(&untagged, "Tested", Some("")), None);
+        assert_eq!(
+            renamed(&untagged, "Again", Some("")),
+            Some(LangString::new("Again"))
+        );
+        assert_eq!(
+            renamed(&name, "Sure", None),
+            Some(LangString::new("Sure").with_lang("en"))
+        );
+        assert!(is_own_language(Some("de"), "DE"));
+        assert!(is_own_language(None, ""));
+        assert!(!is_own_language(None, "en"));
+    }
+
+    fn named(names: &[(&str, &str)]) -> Document {
+        let body: String = names
+            .iter()
+            .enumerate()
+            .map(|(index, (lang, text))| {
+                format!(
+                    r#"<argumentElement xmi:type="sacm:Claim" xmi:id="g{index}"><name lang="{lang}" content="{text}"/></argumentElement>"#
+                )
+            })
+            .collect();
+        let text = format!(
+            r#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case"><argumentPackage xmi:id="p">{body}</argumentPackage></sacm:AssuranceCasePackage>"#
+        );
+        sacm::xmi::read(text.as_bytes(), &sacm::xmi::ReadOptions::default())
+            .map(|read| read.document().clone())
+            .unwrap_or_else(|error| panic!("setup: {error:?}"))
+    }
+
+    /// LG4 and the design's Q2: English, and the second language read from
+    /// the file.
+    #[test]
+    fn lg4_the_two_languages_are_read_from_the_file() {
+        let two = |names: &[(&str, &str)], interface: &str| {
+            let two = EditLanguages::of(&named(names), interface);
+            (two.english, two.second, two.others)
+        };
+        let s = |tag: &str| Some(tag.to_owned());
+        // English alone: none in English, the interface's in Japanese.
+        assert_eq!(two(&[("en", "A")], "en"), ("en".into(), None, vec![]));
+        assert_eq!(two(&[("en", "A")], "ja"), ("en".into(), s("ja"), vec![]));
+        // One other language: it, whatever the interface (EN+DE in JA).
+        assert_eq!(
+            two(&[("en", "A"), ("de", "B")], "ja"),
+            ("en".into(), s("de"), vec![])
+        );
+        // Several: the interface's when held, else the most held, the first
+        // used on a tie.
+        let several = [("en", "A"), ("de", "B"), ("ja", "C"), ("ja", "D")];
+        assert_eq!(
+            two(&several, "de-AT"),
+            ("en".into(), s("de"), vec!["ja".into()])
+        );
+        assert_eq!(
+            two(&several, "en"),
+            ("en".into(), s("ja"), vec!["de".into()])
+        );
+        let tie = [("fr", "A"), ("de", "B")];
+        assert_eq!(two(&tie, "en"), ("en".into(), s("fr"), vec!["de".into()]));
+        // English as the file holds it.
+        assert_eq!(two(&[("en-GB", "A")], "en"), ("en-GB".into(), None, vec![]));
+        let languages = EditLanguages::of(&named(&[("en", "A"), ("ja", "B")]), "en");
+        assert_eq!(languages.written_in("ja-JP"), Some("ja"));
+        assert_eq!(languages.written_in("EN"), Some("en"));
+        assert_eq!(languages.written_in("de"), None);
+        assert_eq!(languages.written_in(""), None);
+        assert_eq!(languages.name_written_in(Some("de"), "de"), s("de"));
+        assert_eq!(languages.name_written_in(None, ""), s(""));
+        assert_eq!(languages.name_written_in(Some("en"), ""), None);
     }
 }

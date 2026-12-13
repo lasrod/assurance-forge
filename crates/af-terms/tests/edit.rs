@@ -355,21 +355,26 @@ fn w42_a_category_is_added_and_renamed_its_name_once_in_its_package() {
     // Another package may have a category of that name.
     add_category(&mut document, place(Some("tp_standards")), "Risk").expect("added");
     assert!(
-        set_category_name(&mut document, &made.element, "Methods")
+        set_category_name(&mut document, &made.element, "Methods", None)
             .expect("set")
             .is_some()
     );
     assert!(
-        set_category_name(&mut document, &made.element, "Methods")
+        set_category_name(&mut document, &made.element, "Methods", None)
             .expect("set")
             .is_none()
     );
     assert_eq!(
-        refusal(set_category_name(&mut document, &made.element, "Scope")),
+        refusal(set_category_name(
+            &mut document,
+            &made.element,
+            "Scope",
+            None
+        )),
         Refusal::CategoryNameTaken
     );
     assert_eq!(
-        refusal(set_category_name(&mut document, "term_odd", "x")),
+        refusal(set_category_name(&mut document, "term_odd", "x", None)),
         Refusal::NotACategory
     );
     // A term names it by its new name.

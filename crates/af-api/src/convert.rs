@@ -814,6 +814,51 @@ pub(crate) fn repair(
     }
 }
 
+/// `values` as the contract shows a text in each language (LG2): those
+/// that read as something, with the one shown in `language` (LG5).
+pub(crate) fn lang_text(
+    document: &sacm::model::Document,
+    values: &[sacm::model::LangString],
+    language: &str,
+) -> crate::contract::LangText {
+    let read: Vec<(usize, Option<&str>, &str)> = values
+        .iter()
+        .enumerate()
+        .filter_map(|(index, value)| {
+            af_terms::text::value_text(document, value).map(|text| (index, value.lang(), text))
+        })
+        .collect();
+    let shown = af_terms::text::in_language_index(document, values, language)
+        .and_then(|shown| read.iter().position(|(index, _, _)| *index == shown))
+        .map(crate::count);
+    crate::contract::LangText {
+        values: read
+            .into_iter()
+            .map(|(_, lang, text)| crate::contract::LangValue {
+                lang: lang.map(str::to_owned),
+                text: text.to_owned(),
+            })
+            .collect(),
+        shown,
+    }
+}
+
+/// The values of the first description of `element`, if any.
+pub(crate) fn description_values(
+    element: Option<sacm::model::SacmElement<'_>>,
+) -> Vec<sacm::model::LangString> {
+    element
+        .and_then(|element| element.descriptions().next())
+        .and_then(|description| description.content())
+        .map(|content| content.values().to_vec())
+        .unwrap_or_default()
+}
+
+/// The `lang` of the name of `element`, if it has one (LG6).
+pub(crate) fn name_language(element: Option<sacm::model::SacmElement<'_>>) -> Option<String> {
+    element?.name()?.lang().map(str::to_owned)
+}
+
 /// A pattern file's summary (TP2 to TP5) in the contract's form: `file`,
 /// read from `document`, whose view is `view`, in `language`, with its
 /// parameters (T3).
@@ -837,7 +882,17 @@ pub(crate) fn pattern_file(
                 }
                 Some(_) => None,
             };
+            let definition_texts = lang_text(
+                document,
+                &description_values(
+                    row.parameter
+                        .as_ref()
+                        .and_then(|parameter| document.get(&parameter.id)),
+                ),
+                language,
+            );
             crate::contract::PatternParameter {
+                definition_texts,
                 term: row.parameter.as_ref().map(|parameter| parameter.id.clone()),
                 definition: row.parameter.and_then(|parameter| parameter.definition),
                 token: row.token,
@@ -846,7 +901,22 @@ pub(crate) fn pattern_file(
             }
         })
         .collect();
+    let topic_texts = af_gsn::pattern::PatternTopic::ALL
+        .into_iter()
+        .filter_map(|topic| {
+            let values = af_gsn::pattern::topic_values(document, topic, language);
+            let texts = lang_text(document, &values, language);
+            (!matches!(topic, Topic::Name | Topic::Identifier | Topic::Version)
+                && !texts.values.is_empty())
+            .then(|| crate::contract::PatternTopicTexts {
+                topic: topic_of(topic),
+                texts,
+            })
+        })
+        .collect();
     crate::contract::PatternFile {
+        name_language: name_language(document.roots().next()),
+        topic_texts,
         parameters,
         alias: text(Topic::Alias),
         intent: text(Topic::Intent),

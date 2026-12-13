@@ -128,7 +128,7 @@ pub fn rename_module(
 ) -> Result<TextSet, AddError> {
     let element = module(document, package).map_err(AddError::Refused)?;
     let name = checked_name(document, Some(package), name).map_err(AddError::Refused)?;
-    let Some(operation) = name_operation(element, name)? else {
+    let Some(operation) = name_operation(element, name, None)? else {
         return Ok(TextSet::Unchanged);
     };
     let mutation = edit::batch(document, |tx| -> Result<(), BatchError> {

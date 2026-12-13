@@ -119,9 +119,9 @@ fn topic_operations(
     let carrier = topic.carrier();
     let root = holder(document, topic, language).ok_or(AddError::Refused(Refusal::NoPackage))?;
     let operation = match carrier {
-        // W16: one text, its language kept, without the space around it as
-        // R33 reads it.
-        Carrier::Name => super::name_operation(root, text.trim())?,
+        // W16 as LG6 changes it: one text, in the language chosen, without
+        // the space around it as R33 reads it.
+        Carrier::Name => super::name_operation(root, text.trim(), Some(language))?,
         // W17: the description's value in the language shown.
         Carrier::Description => super::statement_operation(document, root, text, language)?,
         Carrier::Text(key) => return text_operations(root, key, text).map_err(AddError::Refused),
@@ -213,8 +213,9 @@ fn text_operations(
 }
 
 /// W77 for a topic held in several languages, and W78: the tag's value in
-/// `language` set as W17 sets a statement's, the others kept; a tag made,
-/// its value tagged `en` as a first text is, when there is none. A tag
+/// `language` set as W17 sets a statement's (LG1), or added beside the
+/// others, which are kept; a tag made, its value tagged `language`, when
+/// there is none. A tag
 /// whose every value is then empty is deleted: an emptied topic leaves
 /// nothing behind.
 fn translated_operations(

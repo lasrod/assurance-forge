@@ -115,6 +115,8 @@ fn a_new_pattern_opens_as_a_pattern_with_its_identifier_and_version() {
             examples: None,
             known_uses: None,
             related_patterns: None,
+            name_language: None,
+            topic_texts: Vec::new(),
             parameters: Vec::new(),
         })
     );
@@ -488,6 +490,19 @@ fn parameters_are_listed_checked_repaired_and_saved_through_the_contract() {
         token: "{command}".to_owned(),
         term: Some("term_command".to_owned()),
         definition: Some("A command the desktop shell offers its interface.".to_owned()),
+        definition_texts: af_api::contract::LangText {
+            values: vec![
+                af_api::contract::LangValue {
+                    lang: Some("en".to_owned()),
+                    text: "A command the desktop shell offers its interface.".to_owned(),
+                },
+                af_api::contract::LangValue {
+                    lang: Some("ja".to_owned()),
+                    text: "デスクトップシェルがインターフェースに提供するコマンド。".to_owned(),
+                },
+            ],
+            shown: Some(0),
+        },
         nodes: ["G2", "C2", "G3", "G4", "Sn1"].map(str::to_owned).to_vec(),
         refusal: None,
     };
@@ -549,6 +564,7 @@ fn parameters_are_listed_checked_repaired_and_saved_through_the_contract() {
             token: "{item}".to_owned(),
             term: None,
             definition: None,
+            definition_texts: af_api::contract::LangText::default(),
             nodes: vec!["G1".to_owned()],
             refusal: None,
         }

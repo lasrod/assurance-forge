@@ -290,6 +290,7 @@ None.
 - `architecture` (array of [`ArchitectureView`](#architectureview-type), may be absent): The architecture views (GSN v3 §1:4.4, §1:4.5): the whole case's first, then one for each module of modules, each with its modules, contract modules and the module relationships between them, read from the relationships between their elements. Absent when the case has one module and no contract module.
 - `away` (array of [`Count`](#count-type), may be absent): Of those nodes, the away elements, by the kind they repeat (MX19): each repeats an element of another module. Absent when there are none.
 - `contracts` (array of [`ContractTable`](#contracttable-type), may be absent): Each contract module as its contract table (GSN v3 Table 2:9-1): its participants, the goals it matches, the context and solutions it holds to be consistent, and the away element references between its participant modules. Absent when there is none.
+- `edit_languages` (array of string, always): The languages `propose` writes a text in (LG4, LG7): English, then the case's second language when it has one, the language other than English its texts hold (the one read, when it holds several), else the one read when that is not English. A `setText`, `setPatternText`, `setTermText` or `setEvidenceLocation` names one as its `language`; any other is refused (AF-EDIT-127). The others the case holds are read and kept, never written.
 - `findings_open` (integer, not negative, always): How many findings of the review are open, a challenge recorded whose counter goal is no longer in the case among them.
 - `findings_resolved` (integer, not negative, always): How many findings of the review are not open: resolved, or withdrawn by their reviewer.
 - `language` (string, may be absent): The language the case's texts are read in (#806): the one `open_case` was given on a file; over a link, the one Assurance Forge shows the user, or the case's own when it holds no text in that one. A text not held in it is read in the first language it has. Absent when the case's texts name no language.
@@ -1627,7 +1628,7 @@ Set the identifier, name or statement of the node `element` to `text`.
 - `as` (string, optional): A local name for the first element this command creates (the node an add adds), within this proposal: a later command of it names that element by the name after a `$` (`$g1` for an `as` of `g1`), wherever it takes an element's id, with no preview needed. A name is given once, before it is used, and only on a command that creates something. The answer's `named` gives the id each stands for.
 - `element` (string, required): named in the description above.
 - `field` ([`TextField`](#textfield-type), required)
-- `language` (string, required): A language tag, such as `en` or `ja`: which of a statement's values is replaced (W17), as it is read (T3): the one tagged with it, else one of its primary language, else the first. The others are kept, each with its tag; the one replaced keeps its tag too, so text in a language the statement does not hold replaces its first value. A text written where there was none is tagged `en`.
+- `language` (string, required): The language the text is written in, a language tag: English or the case's second language, as `case_overview`'s `editLanguages` names them; any other is refused (AF-EDIT-127). A statement, a participant text or a ball's label is written into its value tagged with it (or with its primary language), or, when it has none, into a new value tagged with it, added beside the others; every other value is kept as it is, so a text in one language never replaces or relabels another's (W17, LG1). A name holds one language: it is replaced, and takes this one (W16, LG6). An identifier has none, and this is not used.
 - `text` (string, required): named in the description above.
 
 ### `setPatternText`
@@ -1635,7 +1636,7 @@ Set the identifier, name or statement of the node `element` to `text`.
 Set the topic `topic` of the open pattern's description to `text` (W77; pattern templates plan, TP4): its name, identifier, version, alias, intent, motivation, participants, collaboration, applicability, consequences, implementation, examples, known uses or related patterns. Only in a pattern file (AF-EDIT-090). An element's own participant text is `setText` with the field `Participant` (W78).
 
 - `as` (string, optional): A local name for the first element this command creates (the node an add adds), within this proposal: a later command of it names that element by the name after a `$` (`$g1` for an `as` of `g1`), wherever it takes an element's id, with no preview needed. A name is given once, before it is used, and only on a command that creates something. The answer's `named` gives the id each stands for.
-- `language` (string, required): A language tag, such as `en` or `ja`: which value of a topic held in several languages is replaced, as `setText` replaces a statement's (W17). The name, identifier and version are one text.
+- `language` (string, required): The language the text is written in: English or the case's second language, as `setText`'s (AF-EDIT-127). A topic held in several languages is written into its value in it, or a new one, as `setText` writes a statement (W17, LG1); the name takes it, as an element's name does (LG6). The identifier and the version are one text in no language.
 - `text` (string, required): named in the description above.
 - `topic` ([`PatternTopic`](#patterntopic-type), required)
 
@@ -1874,7 +1875,7 @@ Set the name, text, definition or source of the term `element` (W41).
 - `as` (string, optional): A local name for the first element this command creates (the node an add adds), within this proposal: a later command of it names that element by the name after a `$` (`$g1` for an `as` of `g1`), wherever it takes an element's id, with no preview needed. A name is given once, before it is used, and only on a command that creates something. The answer's `named` gives the id each stands for.
 - `element` (string, required): named in the description above.
 - `field` ([`TermField`](#termfield-type), required)
-- `language` (string, required): The interface language: which of a definition's language values it changed (W17).
+- `language` (string, required): The language a name or a definition is written in: English or the case's second language, as `setText`'s (AF-EDIT-127). The definition's value in it is set, or a new one added beside the others (W17, LG1); the name takes it (LG6). A text and a source are in no language.
 - `text` (string, required): What `field` is set to. A name, a text or a source is held without the space around it, and a source is removed when empty; a definition is set in `language`. Among the refusals: an empty text (AF-TERM-001), a text another term is written as (AF-TERM-002), a source for an `Expression` (AF-TERM-004), and a name or definition held as an `ExpressionLangString` (AF-TERM-010).
 
 ### `setTermCategories`
@@ -1907,6 +1908,7 @@ Rename the category `element` (W42).
 
 - `as` (string, optional): A local name for the first element this command creates (the node an add adds), within this proposal: a later command of it names that element by the name after a `$` (`$g1` for an `as` of `g1`), wherever it takes an element's id, with no preview needed. A name is given once, before it is used, and only on a command that creates something. The answer's `named` gives the id each stands for.
 - `element` (string, required): named in the description above.
+- `language` (string, required, may be null): The language the name is written in (LG6): English, the case's second language, or the one the name has (empty for a name with none); any other is refused (AF-EDIT-127). The name takes it. Absent, the name keeps the language it has (W16).
 - `name` (string, required): The new name, held without the space around it. Among the refusals: an empty name (AF-TERM-011), one another category of its package has (AF-TERM-003), and a name held as an `ExpressionLangString` (AF-TERM-010).
 
 ### `removeCategory`
@@ -1922,10 +1924,10 @@ Set the location of the evidence `evidence`, in the `Resource` `resource` it cit
 
 - `as` (string, optional): A local name for the first element this command creates (the node an add adds), within this proposal: a later command of it names that element by the name after a `$` (`$g1` for an `as` of `g1`), wherever it takes an element's id, with no preview needed. A name is given once, before it is used, and only on a command that creates something. The answer's `named` gives the id each stands for.
 - `evidence` (string, required): named in the description above.
-- `language` (string, required): The interface language: which of the location's values it changed (W17).
+- `language` (string, required): The language the location is written in: English or the case's second language, as `setText`'s (AF-EDIT-127). Its value in it is set, or a new one added beside the others (W17, LG1).
 - `newPackageName` (string, required): The name of the `ArtifactPackage` made when the file has none.
 - `resource` (string, required, may be null): named in the description above.
-- `text` (string, required): The location, such as a file's path or a web address, held without the space around it. Empty clears the value read in `language` (W46).
+- `text` (string, required): The location, such as a file's path or a web address, held without the space around it. Empty clears the value in `language`, never one in another language (W46).
 
 ### `removeResource`
 
@@ -2194,7 +2196,7 @@ Resource templates, read by id:
 
 ## 6. Every code an agent can meet
 
-The 353 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside it (MF15): af-mcp's own, the review's, the problems' and the editor's that `propose` can meet, by family. The core sends codes only; af-mcp adds the meaning, and a libSACM problem's meaning goes on with its template's words. AF-MCP-020, AF-MCP-021, AF-MCP-022 are said between af-mcp and the web page as it connects, and refuse no tool (WL5, WL6). AF-MCP-015 is no longer sent, kept with its meaning for an answer of an earlier build.
+The 354 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside it (MF15): af-mcp's own, the review's, the problems' and the editor's that `propose` can meet, by family. The core sends codes only; af-mcp adds the meaning, and a libSACM problem's meaning goes on with its template's words. AF-MCP-020, AF-MCP-021, AF-MCP-022 are said between af-mcp and the web page as it connects, and refuse no tool (WL5, WL6). AF-MCP-015 is no longer sent, kept with its meaning for an answer of an earlier build.
 
 ### AF-MCP (47)
 
@@ -2278,7 +2280,7 @@ The 353 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside
 | AF-REVIEW-025 | A guideline cited is not in the pass named; the guideline and the pass are the arguments. Cite only the guidelines that pass lists, or file the finding under the pass that lists the guideline. |
 | AF-REVIEW-026 | The packet is of another version of the SCCG catalogue: read the node's packet again. |
 | AF-REVIEW-027 | The node's profile has no such pass, or it has passes and none was named: name one of the passes its packet lists. |
-| AF-REVIEW-028 | A command of the proposal was refused, so nothing was filed: its place in the list from 1 is the first argument, and the code of the rule that refused it, if any, the second; for AF-EDIT-068, the ids of the away elements that cite what the removal would delete follow; for AF-EDIT-015 refused for what a line holds, the relationship's id and what it holds (assumed, axiomatic, needsSupport, asCited, abstract, cited or described) follow. |
+| AF-REVIEW-028 | A command of the proposal was refused, so nothing was filed: its place in the list from 1 is the first argument, and the code of the rule that refused it, if any, the second; for AF-EDIT-068, the ids of the away elements that cite what the removal would delete follow; for AF-EDIT-015 refused for what a line holds, the relationship's id and what it holds (assumed, axiomatic, needsSupport, asCited, abstract, cited or described) follow; for AF-EDIT-127, the language asked, English and the case's second language follow. |
 | AF-REVIEW-029 | A command names an element that is neither in the case nor given in an earlier command's created: its place from 1 and the id are the arguments. To name a new element, give the creating command a local name with as and name it $name, or copy the creating command's created from a preview. |
 | AF-REVIEW-030 | The case changed since the proposal (the first argument) was made, and the change touched a node, line or element the proposal names or changes: that element's id is the second argument (read it with element). The proposal is stale and is not made again by itself; the user may make it again, or file another proposal on the case as it is now. |
 | AF-REVIEW-031 | The case changed since the proposal (the first argument) was made, and one of its commands, by its place from 1 (the second argument), would now do what it did not: change or delete the element whose id follows (read it with element), or, with no element, create a different number of elements or change nothing. The proposal is stale; the user may make it again, or file another proposal on the case as it is now. |
@@ -2354,7 +2356,7 @@ The 353 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside
 | AF-OPEN-005 | The case is a GSN Metamodel file (its elements typed with the GSN Metamodel's classes, such as gsn\_:Goal): it is open read-only, drawn, checked and reviewed, and never changed or saved over. |
 | AF-OPEN-006 | The file is a GSN Metamodel file, and one of its SupportedBy or InContextOf lines, whose ends all name elements, cannot be turned round to SACM's direction (as when it has two conclusions, where SACM's target is one): drawn as read it would say the premise supports the conclusion, so the file is not opened. In AF-MCP-003 the line's id and the reader's code of why follow this code. |
 
-### AF-EDIT (95)
+### AF-EDIT (96)
 
 | Code | Meaning |
 |---|---|
@@ -2392,6 +2394,7 @@ The 353 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside
 | AF-EDIT-123 | instantiate finds no pattern notation to instantiate: the branch below the Goal it hangs from holds no uninstantiated node, no multiplicity or optionality ball and no choice. Pattern notation in a case is instantiated from a node that holds it, or the Goal above it. |
 | AF-EDIT-124 | instantiate finds no Goal to hang the pattern from: there is no concrete Goal above the pattern notation (one not uninstantiated, with no ball on the line into it, and no pattern notation above it), or a node between it and the notation has more than one parent, so which branch is meant is not known. Ask on the Goal above the pattern instead. |
 | AF-EDIT-125 | instantiate would move a branch the rest of the case names: a node of it has a parent outside it (a second parent), an element outside it refers to one of its elements, a context or assurance claim point sits on one of its lines, or the Goal's own context is also a node of it. Remove that line or reference first, or instantiate from a Goal whose branch is its own. |
+| AF-EDIT-127 | The text is to be written in a language that is neither of the two the case's texts are written in: English, and the case's second language (case\_overview's editLanguages; the language other than English its texts hold, else the one the case is read in when that is not English). In a proposal, AF-REVIEW-028 then gives the language asked (empty when it is not shaped as a language tag), English as the case holds it, and the second language when it has one. A name may also be written in the language it has, or with an empty language when it has none. Write the text in one of those: a statement in a language it does not hold is added beside the others, never in place of one. |
 | AF-EDIT-020 | The place is in another argument package, and no line is made between packages by a move, a connection or a challenge: to use an element of another module, add an away element citing it (addAway). |
 | AF-EDIT-058 | A module's name cannot be empty: it is the module identifier GSN draws. |
 | AF-EDIT-059 | Another argument package or interface of the file has that name, or that id, so the name would not identify the module. |
