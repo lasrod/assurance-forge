@@ -3773,6 +3773,11 @@ export function App({
                 setImportAsk(null);
               }
               else if (outcome === 'cancelled') setImportAsk((ask) => (ask ? { ...ask, busy: false } : ask));
+              // What the file itself refuses (AF-IMPORT-001 to 008) refuses it
+              // again at every press: Close alone is offered. What the place
+              // chosen refuses (AF-IMPORT-009, 010, a save's code) can be
+              // chosen otherwise: Import stays.
+              else if (outcome.every((refusal) => /^AF-IMPORT-00[1-8]$/.test(refusal.code))) setImportAsk({ source, listed, refused: outcome, after: null, busy: false });
               else setImportAsk({ source, listed, refused: [], after: outcome, busy: false });
             },
             // The shell failed: the case written, if it was, did not open.

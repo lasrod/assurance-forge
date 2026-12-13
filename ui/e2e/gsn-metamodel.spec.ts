@@ -364,3 +364,22 @@ test('the import is unavailable for a SACM case, and says why', async ({ page })
   await expect(item).toHaveAttribute('aria-disabled', 'true');
   await expect(item).toHaveAccessibleDescription('Only a GSN Metamodel file, open read-only, is imported.');
 });
+
+// GF-2: what the file itself refuses once the case is being made (here an
+// away context citing nothing it can carry, AF-IMPORT-004) refuses it at
+// every press: the dialog then offers Close alone, and nothing is downloaded.
+test('a refusal found making the case offers Close alone', async ({ page }) => {
+  await openedAs(page, 'gsn-metamodel-import.xmi', (text) => text.replace(' isCitation="true" citedElement="C2"', ''));
+  let downloads = 0;
+  page.on('download', () => (downloads += 1));
+  await page.getByRole('menuitem', { name: 'File', exact: true }).click();
+  await page.getByRole('menu', { name: 'File' }).getByRole('menuitem', { name: 'Import GSN Metamodel File…', exact: true }).click();
+  await page.getByRole('dialog', { name: 'Import gsn-metamodel-import.xmi' }).getByTestId('import-confirm').click();
+  const refused = page.getByRole('dialog', { name: 'Cannot import gsn-metamodel-import.xmi' });
+  await expect(refused).toBeVisible();
+  await expect(refused.getByRole('grid').getByRole('row').filter({ hasText: 'AF-IMPORT-004' })).toContainText('AC1');
+  await expect(refused.getByTestId('import-confirm')).toHaveCount(0);
+  await expect(refused.getByTestId('import-close')).toBeVisible();
+  await expect(page.getByTestId('read-only')).toBeVisible();
+  expect(downloads).toBe(0);
+});

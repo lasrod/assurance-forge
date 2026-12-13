@@ -490,6 +490,24 @@ fn a_context_of_an_away_context_is_refused_as_not_carried() {
     );
 }
 
+#[test]
+fn a_ball_on_a_line_left_as_read_is_refused() {
+    // A line to an element the file lacks is left in GSN's direction: its
+    // source is the conclusion, and the ball is on no premise it could name.
+    let core = opened_bytes(&variant(
+        r#"<argumentElement xsi:type="gsn_:SupportedBy" xmi:id="r1""#,
+        r#"<argumentElement xsi:type="gsn_:SupportedBy" xmi:id="r13" assertionDeclaration="asserted" source="G2" target="G99" isMany="true">
+      <name content="r13"/>
+    </argumentElement>
+    <argumentElement xsi:type="gsn_:SupportedBy" xmi:id="r1""#,
+    ));
+    let found = refusals(core.import_gsn_metamodel());
+    assert_eq!(
+        found,
+        [("AF-IMPORT-004".to_owned(), "r13".to_owned(), None)]
+    );
+}
+
 /// GF-2: the case is offered as `<stem>.sacm`, never the file's own name.
 #[test]
 fn the_case_is_offered_a_name_of_its_own() {

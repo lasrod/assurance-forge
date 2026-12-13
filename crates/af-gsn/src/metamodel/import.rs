@@ -146,10 +146,10 @@ fn boolean(value: &str) -> Option<bool> {
     }
 }
 
-/// What refuses the file whatever the user decides (GM5): a Strategy marked
-/// undeveloped, a GSN attribute the attribute table does not map, content
-/// kept that the import does not carry, and a `SupportedBy` to a Solution.
-/// Empty when the file can be imported once each element is decided.
+/// What refuses the file before the case is made (GM5): a Strategy marked
+/// undeveloped, a GSN attribute the attribute table does not map, and
+/// content kept that the import does not carry. Empty, the import may still
+/// refuse for what it finds making the case.
 pub fn refusals(document: &Document) -> Vec<Refused> {
     let mut found = Vec::new();
     for element in document.preserved_elements() {
@@ -427,6 +427,11 @@ pub fn import(document: &Document, language: &str) -> Result<Document, Vec<Refus
         };
         if lines.iter().any(|captured| captured.id == id.as_str()) {
             continue;
+        }
+        // Turned round as read, its source is its premise; a line left in
+        // GSN's direction that is none of those is not carried.
+        if in_gsn_direction(document, line) {
+            return Err(vec![refused(NOT_CARRIED, id.as_str(), None)]);
         }
         let [lower] = line.sources() else {
             return Err(vec![refused(NOT_CARRIED, id.as_str(), None)]);
@@ -800,8 +805,9 @@ fn goal(document: &Document, id: &str) -> bool {
     })
 }
 
-/// Makes `kept` as `decision` says, with its id, name and descriptions, and
-/// the lines to it again, with theirs.
+/// Makes `kept` the one way its class is carried (a Context as W5, a choice
+/// as PT10, an away context as MX7), with its id, name and descriptions,
+/// and the lines to it again, with theirs.
 fn carry(
     document: &mut Document,
     kept: &Captured,
