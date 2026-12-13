@@ -281,9 +281,12 @@ test('in Japanese, the location changed is the Japanese one, the English kept', 
   await opened(page, 'evidence.sacm.xmi', '&lang=ja', '証拠');
   await table(page, '証拠').locator('tbody tr[data-id="Sn3"]').evaluate((element) => element.scrollIntoView({ block: 'center' }));
   await table(page, '証拠').locator('tbody tr[data-id="Sn3"]').click();
-  await expect(location(page)).toHaveValue('manuals/ja/esc-controller.pdf');
-  await location(page).fill('manuals/ja/esc-controller-v2.pdf');
-  await location(page).press('Enter');
+  // The Japanese location is its own field, beside the English (LG2).
+  const japanese = page.getByTestId('element-location-second');
+  await expect(location(page)).toHaveValue('manuals/en/esc-controller.pdf');
+  await expect(japanese).toHaveValue('manuals/ja/esc-controller.pdf');
+  await japanese.fill('manuals/ja/esc-controller-v2.pdf');
+  await japanese.press('Enter');
   await expect.poll(() => revision(page)).toBe(2);
   await expect(status(page)).toHaveText('場所を変更しました。');
   // The other language is untouched.

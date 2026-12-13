@@ -1,9 +1,11 @@
 // Pattern Properties (pattern templates plan, T2: TP4; R33, W77): the
 // description GSN v3 §1:3.4 asks a pattern to have, shown and set in the
 // pattern editor only (TP19). The name, identifier, version and aliases
-// first, then the topics of the description as prose. Each text is the
-// file's, in the interface language as a statement is (T3); a field applies
-// as Element Properties' do (TextProperty), one undo step each.
+// first, then the topics of the description as prose. The name takes the
+// language it is typed in (LG6), as an element's; the aliases and each topic
+// are a field for English and one for the second language, and the values in
+// other languages read only (LG2, LG7); a field applies as Element
+// Properties' do (TextProperty), one undo step each.
 //
 // Its parameters (T3: TP5, R34, W79) between the two: each token its texts
 // use, with the definition of the abstract term that declares it, set here
@@ -14,11 +16,13 @@
 
 import { useEffect, useId, useRef, useState } from 'react';
 import { reasonPhrase } from './addMenu';
-import type { PatternFile, PatternParameter, PatternTopic } from './core/Core';
+import type { EditLanguages, PatternFile, PatternParameter, PatternTopic } from './core/Core';
 import { Button, FieldLabelRow, HelpTip, Section, Status } from './design';
 import type { MessageKey } from './i18n/messages';
 import { PATTERN_TOPICS } from './patternEditor';
 import { TextProperty } from './TextProperty';
+import { NameInLanguages, TextInLanguages } from './LanguageFields';
+import { LANGUAGES_UNKNOWN } from './languages';
 import type { TextOutcome } from './textDraft';
 import { applyShortcut } from './shortcuts';
 
@@ -40,15 +44,19 @@ const DESCRIPTION: readonly PatternTopic[] = [
   'relatedPatterns',
 ];
 
-/** Applies a topic's text, and answers what the core made of it. */
-export type OnPatternText = (topic: PatternTopic, text: string) => Promise<TextOutcome>;
+/**
+ * Applies a topic's text in `language`, one of the case's two (LG2), which
+ * the name takes (LG6), and answers what the core made of it; `onMade` hears
+ * the revision an applied edit made, for its Undo.
+ */
+export type OnPatternText = (topic: PatternTopic, text: string, language: string, onMade?: (revision: number) => void) => Promise<TextOutcome>;
 
 /** What the parameters' rows do, each an edit of the glossary. */
 export interface ParameterActions {
   /** Declares the token (W79): answers the term made, or null. */
   declare: (token: string) => Promise<{ element: string | null }>;
-  /** Sets a parameter's definition (W41). */
-  define: (term: string, text: string) => Promise<TextOutcome>;
+  /** Sets a parameter's definition (W41) in `language`, one of the two (LG2). */
+  define: (term: string, text: string, language: string) => Promise<TextOutcome>;
   /** Removes a parameter no text uses (W43): answers what the core made of it. */
   remove: (term: string, token: string) => Promise<{ outcome: TextOutcome }>;
   /** Nodes by their identifiers, as the diagram shows them, in a list. */
@@ -60,30 +68,73 @@ export function PatternProperties({
   revision,
   t,
   onText,
+  onUndo = () => {},
+  languages,
   parameters,
 }: {
   pattern: PatternFile;
   revision: number | null;
   t: T;
   onText: OnPatternText;
+  /** Takes back the edit that made `revision`: a name's language replaced says so with Undo. */
+  onUndo?: (revision: number) => unknown;
+  /** The file's two languages and the others it holds (LG2, LG4); English alone when not given. */
+  languages?: EditLanguages | null;
   parameters: ParameterActions;
 }) {
+  const langs = languages ?? LANGUAGES_UNKNOWN;
   const field = (topic: PatternTopic, multiline: boolean) => {
     const words = PATTERN_TOPICS[topic];
     const label = t(words.label);
+    const hint = multiline ? t('statementHint', { apply: applyShortcut() }) : t('fieldHint');
+    const help = words.tip ? <HelpTip label={t('patternTopicAbout', { topic: label })} text={t(words.tip)} data-testid={`pattern-topic-${topic}-tip`} /> : undefined;
+    if (topic === 'name') {
+      return (
+        <NameInLanguages
+          key={topic}
+          label={label}
+          name={pattern.name}
+          nameLanguage={pattern.nameLanguage}
+          languages={langs}
+          t={t}
+          revision={revision}
+          onCommit={(text, language, onMade) => onText(topic, text, language, onMade)}
+          onUndo={onUndo}
+          hint={hint}
+          data-testid={`pattern-topic-${topic}`}
+        />
+      );
+    }
+    if (topic === 'identifier' || topic === 'version') {
+      // In no language: written as English, which the core accepts.
+      return (
+        <TextProperty
+          key={topic}
+          label={label}
+          value={pattern[topic] ?? ''}
+          of={revision}
+          onCommit={(text) => onText(topic, text, langs.english)}
+          hint={hint}
+          help={help}
+          mono={topic === 'identifier'}
+          data-testid={`pattern-topic-${topic}`}
+        />
+      );
+    }
     return (
-      <TextProperty
+      <TextInLanguages
         key={topic}
         label={label}
-        value={pattern[topic] ?? ''}
+        texts={pattern.topicTexts.find((held) => held.topic === topic)?.texts}
+        languages={langs}
+        t={t}
         of={revision}
-        onCommit={(text) => onText(topic, text)}
-        hint={multiline ? t('statementHint', { apply: applyShortcut() }) : t('fieldHint')}
-        help={words.tip ? <HelpTip label={t('patternTopicAbout', { topic: label })} text={t(words.tip)} data-testid={`pattern-topic-${topic}-tip`} /> : undefined}
+        onCommit={(text, language) => onText(topic, text, language)}
+        hint={hint}
+        help={help}
         multiline={multiline}
         // Ten topics, most of them empty at first: two lines each keeps the section short.
         rows={2}
-        mono={topic === 'identifier'}
         data-testid={`pattern-topic-${topic}`}
       />
     );
@@ -94,7 +145,7 @@ export function PatternProperties({
         <div className="af-text-properties">{HEADING.map((topic) => field(topic, false))}</div>
       </Section>
       <Section title={t('sectionPatternParameters')}>
-        <Parameters rows={pattern.parameters} revision={revision} t={t} actions={parameters} />
+        <Parameters rows={pattern.parameters} revision={revision} t={t} actions={parameters} languages={langs} />
       </Section>
       <Section title={t('sectionPatternDescription')}>
         <div className="af-text-properties">{DESCRIPTION.map((topic) => field(topic, true))}</div>
@@ -111,7 +162,7 @@ export function PatternProperties({
  * its definition, which is what is written next; a parameter removed gives
  * it to the row that takes its place, else the one before, else the count.
  */
-function Parameters({ rows, revision, t, actions }: { rows: PatternParameter[]; revision: number | null; t: T; actions: ParameterActions }) {
+function Parameters({ rows, revision, t, actions, languages }: { rows: PatternParameter[]; revision: number | null; t: T; actions: ParameterActions; languages: EditLanguages }) {
   const list = useRef<HTMLDivElement>(null);
   const ids = useId();
   // The token whose definition takes the focus once its term is shown, and
@@ -159,11 +210,13 @@ function Parameters({ rows, revision, t, actions }: { rows: PatternParameter[]; 
         return (
           <div className="af-pattern-parameter" key={row.token} data-testid={`pattern-parameter-row-${at}`}>
             {term !== null ? (
-              <TextProperty
+              <TextInLanguages
                 label={row.token}
-                value={row.definition ?? ''}
+                texts={row.definitionTexts}
+                languages={languages}
+                t={t}
                 of={revision}
-                onCommit={(text) => actions.define(term, text)}
+                onCommit={(text, language) => actions.define(term, text, language)}
                 hint={`${t('parameterDefinitionOf', { token: row.token })} ${t('statementHint', { apply: applyShortcut() })}`}
                 describedBy={described}
                 multiline

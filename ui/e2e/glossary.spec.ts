@@ -198,7 +198,7 @@ test('the first term of a file with no glossary makes one', async ({ page }) => 
 test('in Japanese, the tab and the definitions are in Japanese', async ({ page }) => {
   await opened(page, 'terms.sacm.xmi', '&lang=ja', '用語集');
   await item(page, 'Operational design domain').click();
-  await expect(page.getByTestId('glossary-definition')).toHaveValue('システムが動作するよう設計された条件。');
+  await expect(page.getByTestId('glossary-definition-second')).toHaveValue('システムが動作するよう設計された条件。');
   await page.getByTestId('glossary-remove').click();
   await expect(page.getByTestId('glossary-in-use')).toHaveText('削除していません。G3 のステートメント で使われています。');
 });

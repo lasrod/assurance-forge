@@ -197,6 +197,6 @@ describe('a pattern’s parameters (T3)', () => {
       field.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
       field.dispatchEvent(new FocusEvent('blur'));
     });
-    expect(actions.define).toHaveBeenCalledWith('term_command', 'A command the shell offers.');
+    expect(actions.define).toHaveBeenCalledWith('term_command', 'A command the shell offers.', 'en');
   });
 });

@@ -12,6 +12,7 @@ import './styles.css';
 export {
   Button,
   Checkbox,
+  ChoiceField,
   ContextMenu,
   DatumRoot,
   ExternalLink,
@@ -29,6 +30,7 @@ export {
   PropertyGrid,
   PropertyRow,
   QuantityField,
+  ReadOnlyField,
   ReferenceLink,
   Section,
   SegmentedControl,
@@ -46,10 +48,13 @@ export {
   Tree,
   Workspace,
   externalHref,
+  languageName,
   useContextMenu,
 } from '@assurance-forge/datum-react';
 export type {
   ButtonProps,
+  ChoiceFieldOption,
+  ChoiceFieldValue,
   ContextMenuSource,
   ListGroup,
   ListItem,

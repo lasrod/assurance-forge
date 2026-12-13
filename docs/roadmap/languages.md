@@ -69,6 +69,76 @@ Decided by the maintainer on 13 December 2026: **(b)**. It keeps every tag
 truthful (LG1's principle) and lets a Japanese author work in Japanese,
 while the proposal's English review needs only descriptions (§4).
 
+### The interface (built)
+
+Designed with DATUM's interaction designer and accepted by the maintainer on
+13 December 2026 ("Accept all"); built with DATUM's `ChoiceField`,
+`ReadOnlyField`, `Status` and the `language` of `Field` and `FieldLabel`
+(DATUM 0.4.0-rc.10, its decision 0051). The page reads the two languages with
+each diagram (`Core.editLanguages`) and passes, with every text it writes,
+the language of the field it was typed in: English or the second language,
+never the interface language unless it is one of them. A case in English and
+German shown in Japanese is therefore written in English and German, and
+nothing the page sends is refused with AF-EDIT-127. The code is
+`ui/src/languages.ts` (what each field is and writes) and
+`ui/src/LanguageFields.tsx` (the fields).
+
+- **A description** (and every text held in several languages) is stacked
+  fields, never side by side: Description · EN, then Description · JA (the
+  second language), in that order whatever the interface language, each its
+  own draft, commit and undo step. Each label shows the primary subtag in
+  capitals; its name says the language in the interface's language
+  ("Description, English", 「説明（英語）」), the full tag (`en-GB`) in its
+  description; the control has `lang`. A case in English alone shown in
+  English has one field, untagged, as before. There is no "Add language"
+  control: the second language comes from the file or from a Japanese
+  interface (LG4).
+- **Other languages and untagged values** are rows read only under the two,
+  always shown, each labelled with its language or "no language"; one (?) on
+  the first says they are kept as in the file and not edited here. They are
+  not Tab stops. An untagged value is never filled or guessed (Q3): the
+  English field starts empty beside it.
+- **A name** (LG6) has its language choice before the text, shown only while
+  the case has a second language: English, the second language, and the
+  name's own language while it is neither (another language, or none, "—"),
+  so it can be kept. A name not yet written starts on the interface language
+  when it is English or the second, else English (Q4). Text and choice are
+  one draft with DATUM's pending look: Escape puts back both, and Enter or
+  the focus leaving both commits them as one edit and one undo step; a
+  changed choice with the same text re-tags the name. A commit that changes
+  the name's language says, under the field, "The English name was replaced"
+  (「英語の名前を置き換えました」), with Undo and no confirmation (Q5). At the
+  dock's usual width the choice is on its own line above the text, which
+  then has the field's whole width; only where the text keeps 18em, at least
+  that width, beside it do the two share a line, so a wider dock never shows
+  less of the name.
+- **Shown** (LG5): when the diagram shows a text in another language than
+  the interface's, the field (or row) whose value it shows carries the
+  status "Shown" (「表示中」) at its label row's end, read as its
+  description, "Shown in the diagram" (「図に表示中」). It goes once a value in the interface language is written.
+  A name gets none. Nothing is drawn on the canvas. The read-only views (an
+  away element, a node of a pattern's copy) show the same rows and mark for
+  the values that hold text.
+- **The same pattern everywhere a text is edited (LG7):** a statement, a
+  choice's label and a solid ball's label (single line), a participant text
+  (its read-only form in a case too), each of a pattern's topics, the
+  aliases among them (held as language strings, R33), and its parameters'
+  definitions are pairs; a pattern's name, a glossary term's name and a
+  category's name take the name's control; a glossary definition is a pair;
+  a term context's empty field shows its term's definition in that field's
+  language, never another's; an evidence location is a pair (Q8: a
+  `MultiLangString`, SACM 2.3 §12.10). An identifier, a version, a term's
+  text and its source are in no language and are written as before.
+- **A module's name (W58) has no language choice.** A module is renamed from
+  the Case Explorer's Rename Module… dialog, not in Element Properties'
+  Name control, and `rename_module` takes no language: the name keeps its
+  `lang`, as W16 says of a page that offers none.
+- **Japanese faces:** a Japanese value in Element Properties is drawn in the
+  interface's IBM Plex Sans JP, which the browser fetches for the characters
+  that need it (DATUM's fonts, by `unicode-range`), whatever the diagram
+  shows; the diagram's measured faces are fetched only when the diagram
+  draws Japanese.
+
 ### Not in 1.0
 
 Everything below needs a place to keep information the SACM file cannot
@@ -77,6 +147,8 @@ open questions 1 to 4 and 6; question 5 (fields and presentation) is the
 1.0 part above.
 
 ## After 1.0
+
+Tracked in #1172.
 
 | # | Part of the proposal | Waits on |
 |---|---|---|

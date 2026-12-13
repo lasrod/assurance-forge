@@ -23,6 +23,7 @@ import type {
   ContractParticipants,
   ContractTable,
   DiagramAt,
+  EditLanguages,
   EditResult,
   ElementDetails,
   ElementKind,
@@ -413,12 +414,13 @@ export interface Core {
   /** The evidence register: each node drawn as a Solution, with its locations; null when nothing is open. */
   evidence(): Promise<EvidenceRegister | null>;
   /**
-   * Sets the location of the evidence `evidence`, in the interface language
-   * (W45, W46): in the Resource `resource` it cites, or with none in a new
-   * one, in an artifact package named `newPackageName` when the file has
-   * none. An empty text clears it.
+   * Sets the location of the evidence `evidence`, in `language`, one of
+   * `editLanguages` (W45, W46; LG1): in the Resource `resource` it cites, or
+   * with none in a new one, in an artifact package named `newPackageName`
+   * when the file has none. An empty text clears the value in `language`.
+   * Without a language, in the interface language, unchecked.
    */
-  setEvidenceLocation(evidence: string, resource: string | null, newPackageName: string, text: string): Promise<EditResult>;
+  setEvidenceLocation(evidence: string, resource: string | null, newPackageName: string, text: string, language?: string): Promise<EditResult>;
   /**
    * Sets `field`, the version or the date, of the Artifact `artifact` the
    * evidence `evidence` cites, or with none of the only one, or of a new one
@@ -567,16 +569,20 @@ export interface Core {
    * several and none is named.
    */
   addTerm(packageId: string | null, newPackageName: string, name: string, text: string): Promise<EditResult>;
-  /** Sets the name, text, definition (in the interface language) or source of a term. */
-  setTermText(id: string, field: TermField, text: string): Promise<EditResult>;
+  /**
+   * Sets the name, text, definition or source of a term: a definition in
+   * `language`, one of `editLanguages` (LG1), a name taking it (LG6).
+   * Without a language, in the interface language, unchecked.
+   */
+  setTermText(id: string, field: TermField, text: string, language?: string): Promise<EditResult>;
   /** Sets the categories of a term, in the order given. */
   setTermCategories(id: string, categories: string[]): Promise<EditResult>;
   /** Removes a term: refused (AF-TERM-009) while anything refers to it. */
   removeTerm(id: string): Promise<EditResult>;
   /** Adds a category named `name`, placed as a term is. */
   addCategory(packageId: string | null, newPackageName: string, name: string): Promise<EditResult>;
-  /** Renames a category. */
-  setCategoryName(id: string, name: string): Promise<EditResult>;
+  /** Renames a category, the name taking `language` (LG6); without one, keeping its own. */
+  setCategoryName(id: string, name: string, language?: string): Promise<EditResult>;
   /** Removes a category: refused (AF-TERM-009) while anything refers to it. */
   removeCategory(id: string): Promise<EditResult>;
   /**
@@ -864,13 +870,20 @@ export interface Core {
    * `unchanged` when it was that already; refused (AF-EDIT-011 to 014) when
    * it cannot be set.
    */
-  setText(id: string, field: TextField, text: string): Promise<EditResult>;
+  setText(id: string, field: TextField, text: string, language?: string): Promise<EditResult>;
+  /**
+   * The two languages the open case's texts are written in, English and the
+   * second (LG4), and the others it holds, read only; null when nothing is
+   * open. Every page edit of a text passes one of the two.
+   */
+  editLanguages(): Promise<EditLanguages | null>;
   /**
    * Sets a topic of the open pattern's description (W77): one held in
-   * several languages in the interface language, as a statement is.
-   * `unchanged` when it was that already; refused (AF-EDIT-090) in a case.
+   * several languages in `language`, one of `editLanguages`, as a statement
+   * is; the name taking it (LG6). `unchanged` when it was that already;
+   * refused (AF-EDIT-090) in a case.
    */
-  setPatternText(topic: PatternTopic, text: string): Promise<EditResult>;
+  setPatternText(topic: PatternTopic, text: string, language?: string): Promise<EditResult>;
   /**
    * Declares `token` a parameter of the open pattern (W79): an abstract term
    * written so, with `definition` when not empty, in the file's glossary or

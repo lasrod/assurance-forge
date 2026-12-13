@@ -1,0 +1,288 @@
+// @vitest-environment happy-dom
+//
+// The fields of a text held in languages and a name with its language
+// (LG1 to LG8; the interface design of 13 December 2026). The browser
+// checks, against the core, are in e2e/languages.spec.ts.
+
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { EditLanguages, LangText } from './core/Core';
+import { translate, type MessageKey } from './i18n/messages';
+import { NameInLanguages, TextInLanguages, type OnNameIn } from './LanguageFields';
+import { ENGLISH_ONLY, LANGUAGES_UNKNOWN } from './languages';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const en = (key: MessageKey, values?: Record<string, string | number>) => translate('en', key, values);
+const JA_SECOND: EditLanguages = { interface: 'ja', english: 'en', second: 'ja', others: [] };
+const JA_SECOND_EN: EditLanguages = { interface: 'en', english: 'en', second: 'ja', others: [] };
+const GERMAN: EditLanguages = { interface: 'en', english: 'en', second: 'de', others: ['fr'] };
+
+let host: HTMLElement;
+let root: Root;
+
+beforeEach(() => {
+  host = document.createElement('div');
+  document.body.append(host);
+  root = createRoot(host);
+});
+
+afterEach(() => {
+  act(() => root.unmount());
+  host.remove();
+});
+
+const testid = (id: string) => host.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+const all = (id: string) => [...host.querySelectorAll<HTMLElement>(`[data-testid="${id}"]`)];
+
+async function type(field: HTMLElement, text: string) {
+  await act(async () => {
+    const proto = field instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+    Object.getOwnPropertyDescriptor(proto, 'value')?.set?.call(field, text);
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+}
+
+async function leave(field: HTMLElement) {
+  await act(async () => {
+    field.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+    field.dispatchEvent(new FocusEvent('blur'));
+  });
+}
+
+function description(texts: LangText, languages: EditLanguages, onCommit = vi.fn(async () => 'applied' as const), readOnly = false) {
+  act(() =>
+    root.render(
+      <TextInLanguages label="Description" texts={texts} languages={languages} t={en} onCommit={onCommit} hint="" multiline readOnly={readOnly} data-testid="statement" />,
+    ),
+  );
+  return onCommit;
+}
+
+describe('a text held in languages (LG1, LG2)', () => {
+  it('an English-only case shown in English: one untagged field, written in English', async () => {
+    const commit = description({ values: [{ lang: 'en', text: 'Stops.' }], shown: 0 }, ENGLISH_ONLY);
+    const field = testid('statement')!;
+    expect(field.getAttribute('lang')).toBeNull();
+    expect(testid('statement-second')).toBeNull();
+    await type(field, 'Stops in time.');
+    await leave(field);
+    expect(commit).toHaveBeenCalledWith('Stops in time.', 'en');
+  });
+
+  it('the Japanese field writes Japanese, and the English is not sent', async () => {
+    const commit = description({ values: [{ lang: 'en', text: 'Stops.' }], shown: 0 }, JA_SECOND);
+    const japanese = testid('statement-second')!;
+    expect(japanese.getAttribute('lang')).toBe('ja');
+    expect(testid('statement')!.getAttribute('lang')).toBe('en');
+    // The English is shown in the Japanese interface: its field says so.
+    // "Shown" on the screen; read as where it is shown.
+    expect(testid('statement-shown')?.querySelector('[aria-hidden="true"]')?.textContent).toBe('Shown');
+    expect(testid('statement-shown')?.querySelector('.af-visually-hidden')?.textContent).toBe('Shown in the diagram');
+    expect(testid('statement')!.getAttribute('aria-describedby')).toContain(testid('statement-shown')!.parentElement!.id);
+    await type(japanese, '止まる。');
+    await leave(japanese);
+    expect(commit).toHaveBeenCalledTimes(1);
+    expect(commit).toHaveBeenCalledWith('止まる。', 'ja');
+  });
+
+  it('other languages and untagged values are rows read only, with a (?) on the first', () => {
+    description(
+      {
+        values: [
+          { lang: 'en', text: 'Stops.' },
+          { lang: 'de', text: 'Hält an.' },
+          { lang: 'fr', text: 'S’arrête.' },
+          { lang: null, text: 'Untagged.' },
+        ],
+        shown: 0,
+      },
+      GERMAN,
+    );
+    const rows = all('statement-other');
+    expect(rows.map((row) => row.textContent)).toEqual([expect.stringContaining('S’arrête.'), expect.stringContaining('Untagged.')]);
+    expect(rows[0].querySelector('[lang="fr"]')).not.toBeNull();
+    expect(rows[1].textContent).toContain('no language');
+    expect(rows.flatMap((row) => [...row.querySelectorAll('input, textarea')])).toEqual([]);
+    expect(all('statement-other-tip')).toHaveLength(1);
+  });
+
+  it('a single-line text in another language is a row on the label and field columns', () => {
+    act(() =>
+      root.render(
+        <TextInLanguages
+          label="Label"
+          texts={{ values: [{ lang: 'en', text: 'Each' }, { lang: 'fr', text: 'Chaque' }], shown: 0 }}
+          languages={GERMAN}
+          t={en}
+          onCommit={vi.fn(async () => 'applied' as const)}
+          hint=""
+          data-testid="label"
+        />,
+      ),
+    );
+    const row = testid('label-other')!;
+    expect(row.textContent).toContain('Chaque');
+    expect(row.parentElement!.hasAttribute('data-multiline')).toBe(false);
+  });
+
+  it('read only, a text with no value in any language shows nothing', () => {
+    description({ values: [{ lang: 'de', text: '' }], shown: null }, GERMAN, undefined, true);
+    expect(host.childElementCount).toBe(0);
+  });
+
+  it('the English field keeps its draft and focus when the case gains a second language', async () => {
+    description({ values: [{ lang: 'en', text: 'Stops.' }], shown: 0 }, ENGLISH_ONLY);
+    const field = testid('statement') as HTMLTextAreaElement;
+    await act(async () => field.focus());
+    await type(field, 'Stops in time.');
+    description({ values: [{ lang: 'en', text: 'Stops.' }], shown: 0 }, JA_SECOND);
+    expect(testid('statement')).toBe(field);
+    expect(field.value).toBe('Stops in time.');
+    expect(document.activeElement).toBe(field);
+  });
+
+  it('before the languages are known, one field and no row read only; the field keeps its draft when they come', async () => {
+    const texts: LangText = { values: [{ lang: 'en', text: 'Stops.' }, { lang: 'ja', text: '止まる。' }], shown: 0 };
+    description(texts, LANGUAGES_UNKNOWN);
+    expect(all('statement-other')).toHaveLength(0);
+    expect(testid('statement-second')).toBeNull();
+    const field = testid('statement') as HTMLTextAreaElement;
+    expect(field.value).toBe('Stops.');
+    await act(async () => field.focus());
+    await type(field, 'Stops in time.');
+    description(texts, JA_SECOND);
+    expect(testid('statement')).toBe(field);
+    expect(field.value).toBe('Stops in time.');
+    expect(document.activeElement).toBe(field);
+    expect((testid('statement-second') as HTMLTextAreaElement).value).toBe('止まる。');
+  });
+
+  it('read only, a text held only in another language keeps its (?)', () => {
+    act(() =>
+      root.render(
+        <TextInLanguages
+          label="Participants"
+          texts={{ values: [{ lang: 'fr', text: 'Le but' }], shown: 0 }}
+          languages={GERMAN}
+          t={en}
+          onCommit={vi.fn(async () => 'applied' as const)}
+          hint=""
+          multiline
+          readOnly
+          help={<span data-testid="participant-help">?</span>}
+          data-testid="participant"
+        />,
+      ),
+    );
+    expect(testid('participant-other')?.textContent).toContain('Le but');
+    expect(all('participant-help')).toHaveLength(1);
+  });
+
+  it('read only, each value that holds text is a row, the shown one marked', () => {
+    description({ values: [{ lang: 'de', text: 'Hält an.' }], shown: 0 }, GERMAN, undefined, true);
+    expect(host.querySelectorAll('input, textarea')).toHaveLength(0);
+    expect(testid('statement-second')?.textContent).toContain('Hält an.');
+    expect(testid('statement-shown')?.textContent).toContain('Shown');
+  });
+});
+
+describe('a name and its language (LG6)', () => {
+  function name(props: { name: string; nameLanguage: string | null; revision?: number; onCommit?: OnNameIn; onUndo?: (revision: number) => unknown }, languages = JA_SECOND_EN) {
+    const onCommit: OnNameIn = props.onCommit ?? vi.fn(async () => 'applied' as const);
+    const onUndo = props.onUndo ?? vi.fn((revision: number) => revision);
+    act(() =>
+      root.render(
+        <NameInLanguages
+          label="Name"
+          name={props.name}
+          nameLanguage={props.nameLanguage}
+          languages={languages}
+          t={en}
+          revision={props.revision ?? 1}
+          onCommit={onCommit}
+          onUndo={onUndo}
+          hint=""
+          data-testid="name"
+        />,
+      ),
+    );
+    return { onCommit, onUndo };
+  }
+  const radio = (label: string) => host.querySelector<HTMLInputElement>(`input[type="radio"][value="${label}"]`)!;
+
+  it('the choice comes before the text, on the name’s language, and gives the text its lang', async () => {
+    name({ name: 'Braking is safe', nameLanguage: 'en' });
+    const input = testid('name') as HTMLInputElement;
+    const group = host.querySelector('fieldset')!;
+    expect(group.compareDocumentPosition(input) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(radio('en').checked).toBe(true);
+    expect(input.lang).toBe('en');
+    await act(async () => radio('ja').click());
+    expect(input.lang).toBe('ja');
+  });
+
+  it('text and choice are committed together, once, and a changed language is said with Undo', async () => {
+    const answer = { made: 2 };
+    const onCommit = vi.fn(async (_text: string, _language: string, onMade: (revision: number) => void) => {
+      onMade(answer.made);
+      return 'applied' as const;
+    });
+    const { onUndo } = name({ name: 'Braking is safe', nameLanguage: 'en', onCommit });
+    const input = testid('name') as HTMLInputElement;
+    await act(async () => radio('ja').click());
+    await type(input, '制動は安全である');
+    await act(async () => {
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    });
+    expect(onCommit).toHaveBeenCalledTimes(1);
+    expect(onCommit.mock.calls[0].slice(0, 2)).toEqual(['制動は安全である', 'ja']);
+    // Shown once the revision it made is.
+    name({ name: '制動は安全である', nameLanguage: 'ja', revision: 2, onCommit, onUndo });
+    const popup = document.querySelector('.datum-consequence');
+    expect(popup?.textContent).toContain('The English name was replaced');
+    const undo = [...document.querySelectorAll<HTMLButtonElement>('.datum-consequence button')].find((button) => button.textContent === 'Undo')!;
+    await act(async () => undo.click());
+    expect(onUndo).toHaveBeenCalledWith(2);
+  });
+
+  it('a commit in the same language says nothing', async () => {
+    const onCommit = vi.fn(async (_text: string, _language: string, onMade: (revision: number) => void) => {
+      onMade(2);
+      return 'applied' as const;
+    });
+    name({ name: 'Braking is safe', nameLanguage: 'en', onCommit });
+    const input = testid('name') as HTMLInputElement;
+    await type(input, 'Braking is acceptably safe');
+    await act(async () => {
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    });
+    expect(onCommit.mock.calls[0].slice(0, 2)).toEqual(['Braking is acceptably safe', 'en']);
+    name({ name: 'Braking is acceptably safe', nameLanguage: 'en', revision: 2, onCommit });
+    expect(document.querySelector('.datum-consequence')?.textContent ?? '').not.toContain('replaced');
+  });
+
+  it('a name being typed keeps its draft and focus when the case’s languages come', async () => {
+    name({ name: 'Braking', nameLanguage: 'en' }, LANGUAGES_UNKNOWN);
+    expect(host.querySelectorAll('input[type="radio"]')).toHaveLength(0);
+    const input = testid('name') as HTMLInputElement;
+    await act(async () => input.focus());
+    await type(input, 'Braking is safe');
+    name({ name: 'Braking', nameLanguage: 'en' });
+    expect(host.querySelectorAll('input[type="radio"]')).toHaveLength(2);
+    // The choice's field takes the draft and the focus over.
+    const now = testid('name') as HTMLInputElement;
+    expect(now.value).toBe('Braking is safe');
+    expect(document.activeElement).toBe(now);
+    expect(host.querySelector('.datum-choice-field')?.getAttribute('data-state')).toBe('pending');
+  });
+
+  it('a name in another language keeps it offered; with no second language there is no choice', () => {
+    name({ name: 'Bremsen', nameLanguage: 'de' });
+    expect([...host.querySelectorAll<HTMLInputElement>('input[type="radio"]')].map((each) => each.value)).toEqual(['en', 'ja', 'de']);
+    expect(radio('de').checked).toBe(true);
+    name({ name: 'Braking', nameLanguage: 'en' }, ENGLISH_ONLY);
+    expect(host.querySelectorAll('input[type="radio"]')).toHaveLength(0);
+  });
+});

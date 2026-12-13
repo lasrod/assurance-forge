@@ -36,6 +36,7 @@ import type {
   ContractTable,
   Core,
   DiagramAt,
+  EditLanguages,
   EditResult,
   ElementDetails,
   History,
@@ -319,8 +320,8 @@ export function createWasmCalls(
     exportSplitOffer: async (file) => parse<ExportSplitOffer>(core.exportSplitOffer(file)),
     packages: async () => answered<Package[]>(core.packages()),
     evidence: async () => checked(() => parse<EvidenceRegister>(core.evidence())),
-    setEvidenceLocation: async (evidence, resource, newPackageName, text) =>
-      answered<EditResult>(core.setEvidenceLocation(evidence, resource ?? undefined, newPackageName, text)),
+    setEvidenceLocation: async (evidence, resource, newPackageName, text, language) =>
+      answered<EditResult>(core.setEvidenceLocation(evidence, resource ?? undefined, newPackageName, text, language)),
     cse: async () => checked(() => parse<CseRegister>(core.cse())),
     glossary: async () => checked(() => parse<Glossary>(core.glossary())),
     guidelines: async () => parse<Guidelines>(core.guidelines()),
@@ -373,12 +374,12 @@ export function createWasmCalls(
     glossaryUses: async (id) => parse<GlossaryUses>(core.glossaryUses(id)),
     addTerm: async (packageId, newPackageName, name, text) =>
       answered<EditResult>(core.addTerm(packageId ?? undefined, newPackageName, name, text)),
-    setTermText: async (id, field, text) => answered<EditResult>(core.setTermText(id, field, text)),
+    setTermText: async (id, field, text, language) => answered<EditResult>(core.setTermText(id, field, text, language)),
     setTermCategories: async (id, categories) => answered<EditResult>(core.setTermCategories(id, categories)),
     removeTerm: async (id) => answered<EditResult>(core.removeTerm(id)),
     addCategory: async (packageId, newPackageName, name) =>
       answered<EditResult>(core.addCategory(packageId ?? undefined, newPackageName, name)),
-    setCategoryName: async (id, name) => answered<EditResult>(core.setCategoryName(id, name)),
+    setCategoryName: async (id, name, language) => answered<EditResult>(core.setCategoryName(id, name, language)),
     removeCategory: async (id) => answered<EditResult>(core.removeCategory(id)),
     addModule: async (beside, name) => answered<EditResult>(core.addModule(beside ?? undefined, name)),
     addModuleInside: async (inside, name) => answered<EditResult>(core.addModuleInside(inside, name)),
@@ -441,14 +442,15 @@ export function createWasmCalls(
       answered<EditResult>(core.setSupportedByContract(id, supportedByContract, revision)),
     addTermContext: async (node, term, revision) => answered<EditResult>(core.addTermContext(node, term, revision)),
     repairJoin: async (id, relationship, revision) => answered<EditResult>(core.repairJoin(id, relationship, revision)),
-    setText: async (id, field, text) => {
-      const answer = answered<EditResult>(core.setText(id, field, text));
+    editLanguages: async () => answered<EditLanguages | null>(core.editLanguages()),
+    setText: async (id, field, text, language) => {
+      const answer = answered<EditResult>(core.setText(id, field, text, language));
       // The browser tests stand in the desktop's slower answer, in a build
       // made for them, to try what a click does while one is on its way.
       if (slowTexts > 0) await new Promise((resolve) => setTimeout(resolve, slowTexts));
       return answer;
     },
-    setPatternText: async (topic, text) => answered<EditResult>(core.setPatternText(topic, text)),
+    setPatternText: async (topic, text, language) => answered<EditResult>(core.setPatternText(topic, text, language)),
     declareParameter: async (token, definition, newPackageName) => answered<EditResult>(core.declareParameter(token, definition, newPackageName)),
     patternForm: async (text) => answered<PatternFormResult>(core.patternForm(text)),
     instantiateForm: async (id) => answered<InstantiateFormResult>(core.instantiateForm(id)),

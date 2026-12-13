@@ -394,6 +394,44 @@ fn a_label_in_another_language_is_kept_beside_the_first() {
     assert_eq!(drawn.as_deref(), Some("ハザードごとに 1 つ"));
 }
 
+/// LG1: a label in English and Japanese. Emptying the English field
+/// empties the English value alone and keeps the label in Japanese;
+/// emptying the last one removes the label.
+#[test]
+fn a_label_emptied_in_one_language_keeps_the_other() {
+    let mut document = argument();
+    changed(set(
+        &mut document,
+        line("is", "s", "sub"),
+        Some(MultiplicityKind::Many),
+    ));
+    changed(label(&mut document, "sub", "one per hazard", "en"));
+    changed(label(&mut document, "sub", "ハザードごとに 1 つ", "ja"));
+    let constraints = |document: &Document| {
+        document
+            .get("sub")
+            .expect("sub")
+            .implementation_constraints()
+            .count()
+    };
+    let held = constraints(&document);
+    changed(label(&mut document, "sub", "", "en"));
+    let drawn = |document: &Document| {
+        view(document, "ja")
+            .edges
+            .iter()
+            .find_map(|edge| edge.multiplicity.clone())
+            .and_then(|ball| ball.label)
+    };
+    assert_eq!(drawn(&document).as_deref(), Some("ハザードごとに 1 つ"));
+    assert_eq!(constraints(&document), held);
+    valid(&document);
+    // The Japanese emptied too: nothing holds the label, which goes.
+    changed(label(&mut document, "sub", "", "ja"));
+    assert_eq!(drawn(&document), None);
+    assert_eq!(constraints(&document), held - 1);
+}
+
 #[test]
 fn a_hollow_ball_takes_no_label_and_none_removes_the_ball_and_its_label() {
     let mut document = argument();

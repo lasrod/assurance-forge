@@ -6,7 +6,7 @@
 // are side by side; in a narrow dock, one at a time.
 
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
-import type { Glossary, GlossaryPackage, GlossaryTerm, GlossaryUse, GlossaryUses, TermField } from './core/Core';
+import type { EditLanguages, Glossary, GlossaryPackage, GlossaryTerm, GlossaryUse, GlossaryUses, TermField } from './core/Core';
 import {
   Button,
   ChevronLeft,
@@ -30,6 +30,8 @@ import type { Language, MessageKey } from './i18n/messages';
 import { refusalText } from './addMenu';
 import { applyShortcut } from './shortcuts';
 import { TextProperty } from './TextProperty';
+import { NameInLanguages, TextInLanguages } from './LanguageFields';
+import { LANGUAGES_UNKNOWN } from './languages';
 import type { TextOutcome } from './textDraft';
 import type { GlossaryAnswer } from './useDocument';
 import { actionable, type Freshness } from './checking';
@@ -49,11 +51,13 @@ const NAMED_USES = 5;
 export interface GlossaryActions {
   /** `newGlossary` when the file has none: one is made for the term, and the status says so. */
   addTerm: (packageId: string | null, name: string, text: string, newGlossary: boolean) => Promise<GlossaryAnswer>;
-  setTermText: (id: string, field: TermField, text: string) => Promise<TextOutcome>;
+  /** A definition in `language`, one of the two (LG2); a name taking it (LG6). `onMade` hears the revision it made. */
+  setTermText: (id: string, field: TermField, text: string, language: string, onMade?: (revision: number) => void) => Promise<TextOutcome>;
   setTermCategories: (id: string, categories: string[]) => Promise<GlossaryAnswer>;
   removeTerm: (id: string, name: string) => Promise<GlossaryAnswer>;
   addCategory: (packageId: string | null, name: string) => Promise<GlossaryAnswer>;
-  setCategoryName: (id: string, name: string) => Promise<TextOutcome>;
+  /** The name taking `language` (LG6); `onMade` hears the revision it made. */
+  setCategoryName: (id: string, name: string, language: string, onMade?: (revision: number) => void) => Promise<TextOutcome>;
   removeCategory: (id: string, name: string) => Promise<GlossaryAnswer>;
   uses: (id: string) => Promise<GlossaryUses | null>;
   /** Shows the node with this SACM id, as the Problems panel does. */
@@ -95,6 +99,8 @@ export function GlossaryPanel({
   reveal = null,
   onRevealed,
   freshness = 'current',
+  languages,
+  onUndo = () => {},
 }: {
   glossary: Glossary | null;
   language: Language;
@@ -119,7 +125,12 @@ export function GlossaryPanel({
    * element's whole text, and is sent to the core as the case is then.
    */
   freshness?: Freshness;
+  /** The case's two languages and the others it holds (LG2, LG4); English alone when not given. */
+  languages?: EditLanguages | null;
+  /** Takes back the edit that made `revision`: a name's language replaced says so with Undo. */
+  onUndo?: (revision: number) => unknown;
 }) {
+  const langs = languages ?? LANGUAGES_UNKNOWN;
   const acting = actionable(freshness);
   const checking = freshness === 'checking';
   const packages = glossary?.packages ?? [];
@@ -365,17 +376,21 @@ export function GlossaryPanel({
             }
           }} />}
           {mode === 'terms' && term ? (
-            <TermDetail term={term.term} pkg={term.pkg} t={t} separator={separator} actions={actions} revision={glossary?.revision ?? 0} acting={acting} onManage={() => {
+            <TermDetail term={term.term} pkg={term.pkg} t={t} separator={separator} actions={actions} revision={glossary?.revision ?? 0} acting={acting} languages={langs} onUndo={onUndo} onManage={() => {
               onMode('categories');
               onSelect(term.pkg.id);
             }} />
           ) : mode === 'categories' && category ? (
             <div className="af-text-properties" key={category.category.id}>
-              <TextProperty
+              <NameInLanguages
                 label={t('glossaryName')}
-                value={category.category.name ?? ''}
-                of={glossary?.revision ?? 0}
-                onCommit={(text) => actions.setCategoryName(category.category.id, text)}
+                name={category.category.name}
+                nameLanguage={category.category.nameLanguage}
+                languages={langs}
+                t={t}
+                revision={glossary?.revision ?? 0}
+                onCommit={(text, language, onMade) => actions.setCategoryName(category.category.id, text, language, onMade)}
+                onUndo={onUndo}
                 hint={t('fieldHint')}
                 data-testid="glossary-category-name"
               />
@@ -455,6 +470,8 @@ function TermDetail({
   actions,
   revision,
   acting,
+  languages,
+  onUndo,
   onManage,
 }: {
   term: GlossaryTerm;
@@ -466,9 +483,12 @@ function TermDetail({
   revision: number;
   /** Whether the glossary is current: its categories are chosen only then (RS10). */
   acting: boolean;
+  languages: EditLanguages;
+  onUndo: (revision: number) => unknown;
   onManage: () => void;
 }) {
-  const set = (field: TermField) => (text: string) => actions.setTermText(term.id, field, text);
+  // A text in no language (the term's text, its source) is written as English, which the core accepts.
+  const set = (field: TermField) => (text: string, language: string = languages.english) => actions.setTermText(term.id, field, text, language);
   const named = term.categories.map((each) => each.id);
   // The package's categories, then any other the term names.
   const offered = [
@@ -478,7 +498,18 @@ function TermDetail({
   return (
     // Keyed by the term, so a draft never moves to another one.
     <div className="af-text-properties" key={term.id}>
-      <TextProperty label={t('glossaryName')} value={term.name ?? ''} of={revision} onCommit={set('name')} hint={t('fieldHint')} data-testid="glossary-name" />
+      <NameInLanguages
+        label={t('glossaryName')}
+        name={term.name}
+        nameLanguage={term.nameLanguage}
+        languages={languages}
+        t={t}
+        revision={revision}
+        onCommit={(text, language, onMade) => actions.setTermText(term.id, 'name', text, language, onMade)}
+        onUndo={onUndo}
+        hint={t('fieldHint')}
+        data-testid="glossary-name"
+      />
       <TextProperty
         label={t('glossaryText')}
         value={term.value}
@@ -487,9 +518,11 @@ function TermDetail({
         hint={`${t('glossaryTextHint')} ${t('fieldHint')}`}
         data-testid="glossary-text"
       />
-      <TextProperty
+      <TextInLanguages
         label={t('glossaryDefinition')}
-        value={term.definition ?? ''}
+        texts={term.definitionTexts}
+        languages={languages}
+        t={t}
         of={revision}
         onCommit={set('definition')}
         hint={t('statementHint', { apply: applyShortcut() })}

@@ -501,6 +501,53 @@ pub fn label_settable(document: &Document, view: &View, id: &str) -> Result<(), 
     Ok(())
 }
 
+/// LG1: whether one language of the label of the ball on the line into
+/// the node `id` can be emptied: as [`label_removal`] asks, a node with a
+/// ball of either kind on the line into it.
+fn label_emptiable(view: &View, id: &str) -> Result<(), Refusal> {
+    if !view.nodes.iter().any(|node| node.id == id) {
+        return Err(Refusal::NotANode);
+    }
+    let ball = view
+        .edges
+        .iter()
+        .any(|edge| edge.to == id && !edge.to_relationship && edge.multiplicity.is_some());
+    if ball {
+        Ok(())
+    } else {
+        Err(Refusal::NoSolidBall)
+    }
+}
+
+/// LG1: the label's value in `language` emptied, as W17 empties a
+/// statement's, the others kept; the node is not marked.
+fn clear_one(document: &mut Document, id: &str, language: &str) -> Result<TextSet, AddError> {
+    let refused = AddError::Refused;
+    let element = document.get(id).ok_or(refused(Refusal::NotANode))?;
+    let Some(constraint) = current_label(element) else {
+        return Ok(TextSet::Unchanged);
+    };
+    let values = constraint
+        .content()
+        .map(|content| content.values().to_vec())
+        .unwrap_or_default();
+    let step: edit::Operation = match af_terms::text::written(document, &values, "", language) {
+        af_terms::text::Written::Values(values) => SetContent::new(
+            constraint.id().clone(),
+            values.into_iter().collect::<MultiLangString>(),
+        )
+        .into(),
+        af_terms::text::Written::Unchanged => return Ok(TextSet::Unchanged),
+        af_terms::text::Written::Expression => return Err(refused(Refusal::TextIsExpression)),
+    };
+    let mutation = edit::batch(document, |tx| -> Result<(), BatchError> {
+        tx.apply(step)?;
+        Ok(())
+    })
+    .map_err(AddError::Edit)?;
+    Ok(TextSet::Changed(mutation))
+}
+
 /// The label of the ball on the line into `element` as R18 draws it: the
 /// constraint of its own that every label tag names.
 pub(super) fn current_label(element: SacmElement<'_>) -> Option<SacmElement<'_>> {
@@ -519,7 +566,9 @@ pub(super) fn current_label(element: SacmElement<'_>) -> Option<SacmElement<'_>>
 /// written (W17). An empty text removes the label: its tags and the
 /// constraints of the element's own they name, under a hollow ball too,
 /// which takes none (W65: AF-GSN-013's repair in a case, the ball and the
-/// mark left as they are).
+/// mark left as they are); but in a pattern, when `language`'s value holds
+/// text and another language's does too, an empty text empties
+/// `language`'s value alone, under either ball, and marks nothing (LG1).
 ///
 /// The label is the constraint the element's label tag names, when that is
 /// one of its own: its value read in `language` (T3) is replaced, the others
@@ -545,6 +594,27 @@ pub(super) fn set_label(
 ) -> Result<TextSet, AddError> {
     let refused = AddError::Refused;
     let text = text.trim();
+    // LG1: one language's field emptied in a pattern, while another
+    // language holds the label, empties that language's value alone.
+    let clears_one = text.is_empty()
+        && crate::pattern::is_pattern(document)
+        && document
+            .get(id)
+            .and_then(current_label)
+            .is_some_and(|constraint| {
+                let values = constraint
+                    .content()
+                    .map(|content| content.values().to_vec())
+                    .unwrap_or_default();
+                af_terms::text::held_in(document, &values, language)
+                    && af_terms::text::held_elsewhere(document, &values, language)
+            });
+    if clears_one {
+        // A label is emptied where it may be removed: under either ball,
+        // in a pattern; nothing is marked (W65, W56).
+        label_emptiable(view, id).map_err(refused)?;
+        return clear_one(document, id, language);
+    }
     if text.is_empty() {
         label_removal(document, view, id).map_err(refused)?;
     } else {

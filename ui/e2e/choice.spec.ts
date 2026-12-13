@@ -15,8 +15,8 @@ const status = (page: Page) => page.getByTestId('status');
 const revision = async (page: Page) => (await hook(page)).revision;
 
 /** The fixture opened as it is, a pattern file, or as a case: its root not abstract. */
-async function opened(page: Page, asCase = false) {
-  const text = readFileSync(`../testdata/sacm/${SAMPLE}`, 'utf8');
+async function opened(page: Page, asCase = false, edit: (text: string) => string = (text) => text) {
+  const text = edit(readFileSync(`../testdata/sacm/${SAMPLE}`, 'utf8'));
   const file = asCase ? text.replace(' isAbstract="true"', '') : text;
   await page.goto('/');
   await page.getByTestId('open-file').setInputFiles({ name: SAMPLE, mimeType: 'application/xml', buffer: Buffer.from(file) });
@@ -159,4 +159,24 @@ test('in a case no choice is added, and one the file has is only removed', async
   await menu.getByRole('menuitem', { name: 'Remove choice' }).click();
   await expect.poll(() => revision(page)).toBe(2);
   expect(await choices(page)).toEqual([]);
+});
+
+test('a label held only untagged has its two fields empty, and Remove label removes it with its bound (LG1, W84)', async ({ page }) => {
+  await opened(page, false, (text) =>
+    text
+      .replace('<value lang="en" content="1 of 3" />', '<value content="2 of 3" />')
+      .replace('<value content="1" /></content></taggedValue>', '<value content="2" /></content></taggedValue>'),
+  );
+  const point = await nodeCentre(page, 'Ch1');
+  await page.mouse.click(point.x, point.y);
+  // English and Japanese are empty; the untagged value is read only.
+  await expect(page.getByTestId('element-choice-label')).toHaveValue('');
+  await expect(page.getByTestId('element-choice-label-second')).toHaveValue('');
+  await expect(page.getByTestId('element-choice-label-other')).toContainText('2 of 3');
+  await expect(page.getByTestId('element-choice-bound')).toContainText('2');
+  await page.getByTestId('element-choice-label-remove').click();
+  await expect.poll(() => revision(page)).toBe(2);
+  await expect(page.getByTestId('element-choice-label-other')).toHaveCount(0);
+  await expect(page.getByTestId('element-choice-bound')).toContainText('Any number, from one to all');
+  await expect(page.getByTestId('element-choice-label-remove')).toHaveCount(0);
 });

@@ -422,7 +422,8 @@ test('an away solution and an away context are added, read-only, opened in their
   expect(await addedAway(page)).toEqual(['context', 'BC1', 'Braking']);
   const context = (await hook(page)).selected!;
   expect((await hook(page)).diagram!.diagram.edges.some((edge) => edge.kind === 'inContextOf' && edge.from === 'S1' && edge.to === context)).toBe(true);
-  await expect(page.getByTestId('element-statement')).toHaveText('Public roads, dry and wet.');
+  // The cited element's statement in each language, read only, labelled with it (LG2).
+  await expect(page.getByTestId('element-statement')).toContainText('Public roads, dry and wet.');
   expect(await nodes(page)).toBe(before + 2);
 
   // Edit in Braking: the package that holds the cited context, with it selected.
@@ -457,7 +458,7 @@ test('an away context is added in Japanese, and taken back by undo', async ({ pa
   await expect(count(page)).toHaveText('コンテキスト 1 件');
   await dialog(page).getByTestId('away-confirm').click();
   await expect(status(page)).toHaveText('モジュール Braking の外部コンテキスト BC1 を追加しました。');
-  await expect(page.getByTestId('element-statement')).toHaveText('乾いた路面と濡れた路面の公道。');
+  await expect(page.getByTestId('element-statement-second')).toContainText('乾いた路面と濡れた路面の公道。');
   await expect(page.getByTestId('element-away-open')).toHaveText('Braking で編集');
   expect(await nodes(page)).toBe(before + 1);
   await page.keyboard.press('ControlOrMeta+z');

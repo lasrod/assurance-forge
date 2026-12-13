@@ -725,8 +725,8 @@ docs = ["docs/roadmap/milestone-2-repair.md"]
 [[capability]]
 id = "AF-ENG-012"
 title = "Content in several languages"
-description = "A case's texts are held in English and one second language read from the file, and shown in the interface language, else in English. An edit writes the language it is in, beside the others, never in place of one, and a name takes the language it is written in; the two language fields in Element Properties are not built yet."
-status = "in-progress"
+description = "A case's texts are held in English and one second language read from the file, and shown in the interface language, else in English. Element Properties, Pattern Properties and the Glossary show a field for each of the two, the other languages read only, and say which one the diagram shows; an edit writes the language of its field, beside the others, never in place of one, and a name takes the language chosen beside it."
+status = "available"
 milestone = 2
 tests = [
   "crates/af-gsn/tests/set_text.rs::w17_a_statement_is_set_in_the_language_shown_and_the_others_stay",
@@ -734,6 +734,10 @@ tests = [
   "crates/af-api/tests/languages.rs::issue_837_japanese_interface_english_text_keeps_the_english",
   "crates/af-api/tests/languages.rs::lg7_an_agent_writes_in_one_of_the_two_languages",
   "ui/e2e/evidence.spec.ts::in Japanese, the location changed is the Japanese one, the English kept",
+  "ui/e2e/languages.spec.ts::an English-only case in the Japanese interface: a Japanese description is added beside the English, which is kept",
+  "ui/e2e/languages.spec.ts::a name typed with the Japanese choice takes Japanese, as one edit; the popup says the English name was replaced, and its Undo restores it",
+  "ui/e2e/languages.spec.ts::a case in English, German and French: German is the second language, French and the untagged value are shown read only and kept",
+  "ui/e2e/languages.spec.ts::the Japanese interface on a case in English and German writes German and English, never Japanese: nothing is refused (AF-EDIT-127)",
 ]
 
 # Milestone 3: registers and guidance

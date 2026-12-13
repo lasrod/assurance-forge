@@ -116,6 +116,24 @@ pub fn written(document: &Document, values: &[LangString], text: &str, language:
     Written::Values(values)
 }
 
+/// Whether the value a text in `language` goes into ([`written_index`])
+/// reads as something: there is a text in that language to empty.
+pub fn held_in(document: &Document, values: &[LangString], language: &str) -> bool {
+    written_index(document, values, language)
+        .and_then(|index| value_text(document, &values[index]))
+        .is_some_and(|text| !text.is_empty())
+}
+
+/// Whether a value of `values` other than the one a text in `language`
+/// goes into ([`written_index`]) reads as something: emptying `language`'s
+/// value then leaves the text held in another language (LG1).
+pub fn held_elsewhere(document: &Document, values: &[LangString], language: &str) -> bool {
+    let index = written_index(document, values, language);
+    values.iter().enumerate().any(|(at, value)| {
+        Some(at) != index && value_text(document, value).is_some_and(|text| !text.is_empty())
+    })
+}
+
 /// W16 as LG6 changes it: `name` with its content replaced by `text`. With
 /// a `language` chosen, the name takes it, as a name holds one language
 /// (SACM 2.3 §8.3, §8.6: `name` is one `LangString`, whose `lang` is "the

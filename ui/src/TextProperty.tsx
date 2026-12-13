@@ -45,6 +45,16 @@ export interface TextPropertyProps {
   waiting?: boolean;
   /** More that describes the field, by id: what its row says of it, beside the hint. */
   describedBy?: string;
+  /**
+   * The language its text is in (LG2): the label shows its code, its name
+   * says the language, and the control takes `lang`; null for none. Omit for
+   * a text in no language, or one shown in a single field.
+   */
+  language?: string | null;
+  /** How the language is said, in the interface's language: given with `language`. */
+  languageCopy?: LanguageCopy;
+  /** Something true of the value, at the label row's end: "Shown" (LG5). Its description, not its name. */
+  status?: ReactNode;
   'data-testid'?: string;
 }
 
@@ -66,7 +76,35 @@ function putBack(field: HTMLInputElement | HTMLTextAreaElement, text: string) {
   }
 }
 
-export function TextProperty({ label, value, of, onCommit, hint, multiline = false, rows = 3, help, mono, placeholder, readOnly = false, waiting = false, describedBy, 'data-testid': testId }: TextPropertyProps) {
+/** How a field's language is said, in the interface's language (DATUM's LanguageProps). */
+export interface LanguageCopy {
+  /** The interface's language, which names the language. */
+  locale: string;
+  /** The spoken name's words after the label: ", English", 「（英語）」. */
+  spoken: (name: string) => string;
+  /** What the label says for a value in no language. */
+  none: string;
+}
+
+export function TextProperty({
+  label,
+  value,
+  of,
+  onCommit,
+  hint,
+  multiline = false,
+  rows = 3,
+  help,
+  mono,
+  placeholder,
+  readOnly = false,
+  waiting = false,
+  describedBy,
+  language,
+  languageCopy,
+  status,
+  'data-testid': testId,
+}: TextPropertyProps) {
   const id = useId();
   const [draft, setDraft] = useState(value);
   // The element's text the draft started from, and a text sent and not yet answered.
@@ -141,14 +179,17 @@ export function TextProperty({ label, value, of, onCommit, hint, multiline = fal
     setRefused(false);
   };
 
+  const statusId = `${id}-status`;
+  const described = [`${id}-hint`, status ? statusId : null, describedBy].filter(Boolean).join(' ');
   const shared = {
     id,
+    lang: language === undefined ? undefined : (language ?? ''),
     className: 'datum-input af-text-input',
     value: draft,
     spellCheck: multiline,
     placeholder,
     readOnly: readOnly || waiting,
-    'aria-describedby': describedBy ? `${id}-hint ${describedBy}` : `${id}-hint`,
+    'aria-describedby': described,
     'aria-invalid': refused || undefined,
     'data-mono': mono ? '' : undefined,
     'data-testid': testId,
@@ -158,9 +199,19 @@ export function TextProperty({ label, value, of, onCommit, hint, multiline = fal
   return (
     // Prose has its label above it, as in DATUM's field; a single line, beside it.
     <div className={multiline ? 'af-text-property datum-field' : 'af-text-property'} data-multiline={multiline ? '' : undefined} data-help={help ? '' : undefined}>
-      {help ? (
+      {help || status || language !== undefined ? (
         // One item of the grid, so the (?) stays beside its word.
-        <FieldLabel htmlFor={id} className="af-field-label-row" toggletip={help}>
+        <FieldLabel
+          htmlFor={id}
+          className="af-field-label-row"
+          toggletip={help}
+          status={status}
+          statusId={statusId}
+          language={language}
+          locale={languageCopy?.locale}
+          languageLabel={languageCopy?.spoken}
+          noLanguageLabel={languageCopy?.none}
+        >
           {label}
         </FieldLabel>
       ) : (

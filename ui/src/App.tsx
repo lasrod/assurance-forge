@@ -120,7 +120,7 @@ import { packageKind } from './i18n/packages';
 import { report, reportReads } from './testHook';
 import { useFreshness } from './checking';
 import { ballsOffered, choiceOffered, choiceRemovalOffered, markOffered, PATTERN_TOPICS } from './patternEditor';
-import { useCse, useDetails, useDocument, useEvidence, useGlossary, useGuidelines, useProposing, useReview, useTermUses, type DocumentState, type EditShown } from './useDocument';
+import { useCse, useDetails, useDocument, useEditLanguages, useEvidence, useGlossary, useGuidelines, useProposing, useReview, useTermUses, type DocumentState, type EditShown } from './useDocument';
 import { addressOpener } from './openAddress';
 import { openItems } from './openItems';
 import { hrefOf } from './addresses';
@@ -794,6 +794,8 @@ export function App({
   const { viewport, selected, setSelected, centreSize, moveView, onCentreSize, fitAll, zoomBy, selectAndShow, refitIfFitted, followEdit } =
     view;
   const details = useDetails(core, selected, diagram);
+  // The case's two languages, which every text edited is written in (LG2, LG4).
+  const editLanguages = useEditLanguages(core, diagram);
   // The Glossary tab: the case's terms, and which is chosen there.
   const { value: glossary, checking: glossaryChecking } = useGlossary(core, diagram);
   // The Guidelines tab: the SCCG catalogue, its order, and the guideline
@@ -1906,7 +1908,7 @@ export function App({
     row: details?.type === 'element' ? (evidence?.rows.find((row) => row.id === details.element.id) ?? null) : null,
     rows: evidence?.rows ?? [],
     revision: evidence?.revision ?? null,
-    onLocation: (id, resource, text, shared) => doc.setLocation(id, resource, t('evidence'), text, followEdit, shared),
+    onLocation: (id, resource, text, shared, language) => doc.setLocation(id, resource, t('evidence'), text, followEdit, shared, language),
     onArtifact: (id, artifact, field, text, shared) => doc.setArtifact(id, artifact, t('evidence'), field, text, followEdit, shared),
   };
   // Which panels are on, each the user's choice from View ▸ Panels, kept as
@@ -2067,7 +2069,8 @@ export function App({
   };
   /** A text of an element changed in Element Properties; the view keeps the element in place. */
   const setText = useCallback(
-    (id: string, field: TextField, text: string, about: NodeKind, marks?: string) => setTextWith(id, field, text, about, followEdit, marks),
+    (id: string, field: TextField, text: string, about: NodeKind, marks?: string, language?: string, onMade?: (revision: number) => void) =>
+      setTextWith(id, field, text, about, followEdit, marks, language, onMade),
     [setTextWith, followEdit],
   );
   const undo = useCallback(() => undoWith(followEdit), [undoWith, followEdit]);
@@ -3964,11 +3967,11 @@ export function App({
   // The glossary's edits, each as every edit: the canvas keeps its view.
   const glossaryActions: GlossaryActions = {
     addTerm: (packageId, name, text, newGlossary) => doc.addTerm(packageId, t('glossary'), name, text, newGlossary, followEdit),
-    setTermText: (id, field, text) => doc.setTermText(id, field, text, followEdit),
+    setTermText: (id, field, text, language, onMade) => doc.setTermText(id, field, text, followEdit, language, onMade),
     setTermCategories: (id, categories) => doc.setTermCategories(id, categories, followEdit),
     removeTerm: (id, name) => doc.removeTerm(id, name, followEdit),
     addCategory: (packageId, name) => doc.addCategory(packageId, t('glossary'), name, followEdit),
-    setCategoryName: (id, name) => doc.setCategoryName(id, name, followEdit),
+    setCategoryName: (id, name, language, onMade) => doc.setCategoryName(id, name, followEdit, language, onMade),
     removeCategory: (id, name) => doc.removeCategory(id, name, followEdit),
     uses: doc.glossaryUses,
     showNode,
@@ -3977,7 +3980,7 @@ export function App({
   // A pattern's parameters (T3), edits of its glossary as the Glossary's are.
   const parameterActions: ParameterActions = {
     declare: (token) => doc.declareParameter(token, '', t('glossary'), followEdit),
-    define: (term, text) => doc.setTermText(term, 'definition', text, followEdit),
+    define: (term, text, language) => doc.setTermText(term, 'definition', text, followEdit, language),
     remove: (term, token) => doc.removeParameter(term, token, followEdit),
     // A node by its identifier; an ACP's description (R17), which is no node, by its ACP's label.
     nodes: (ids) =>
@@ -4456,6 +4459,7 @@ export function App({
                         onAskChallenge: agentsReach && !proposalOpen && selectedElement ? () => startAskReview(selectedElement.id, 'challenge') : null,
                       }}
                       language={language}
+                      languages={editLanguages}
                     />
                   ),
                 },
@@ -4472,7 +4476,9 @@ export function App({
                             pattern={doc.pattern}
                             revision={doc.history?.revision ?? null}
                             t={t}
-                            onText={(topic, text) => doc.setPatternText(topic, text, followEdit)}
+                            onText={(topic, text, language, onMade) => doc.setPatternText(topic, text, followEdit, language, onMade)}
+                            onUndo={undoOf}
+                            languages={editLanguages}
                             parameters={parameterActions}
                           />
                         ),
@@ -4555,7 +4561,8 @@ export function App({
                         if (repair.kind === 'clearLabel') {
                           // A text takes no revision: a problem of an earlier one is refused here, as the core refuses the others.
                           if (revision !== shownRevision) return moveRefused('AF-EDIT-009', element?.kind ?? null);
-                          return setTextWith(repair.element, 'multiplicityLabel', '', element?.kind ?? null, followEdit);
+                          // An empty label removes it whole, in every language (W65): written as English, one of the two.
+                          return setTextWith(repair.element, 'multiplicityLabel', '', element?.kind ?? null, followEdit, undefined, editLanguages?.english ?? 'en');
                         }
                         // PT6: the node below a ball is uninstantiated.
                         if (repair.kind === 'markUninstantiated') return setUninstantiatedWith(repair.element, true, revision, identifier, element?.kind ?? null, followEdit);
@@ -4581,6 +4588,8 @@ export function App({
                       reveal={glossaryReveal}
                       onRevealed={forgetReveal}
                       freshness={glossaryFreshness}
+                      languages={editLanguages}
+                      onUndo={undoOf}
                     />
                   ),
                 },

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- A case in English alone, for the languages plan's interface (LG1 to LG8, #837): with the Japanese interface its second language is Japanese, and a Japanese edit is added beside the English. Written by hand on 13 December 2026. -->
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case_languages_en">
+  <name content="LanguagesEnglish" lang="en" />
+  <argumentPackage xmi:id="pkg_languages_en">
+    <name content="Braking" lang="en" />
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G1">
+      <name content="Braking is acceptably safe" lang="en" />
+      <description xmi:id="d_G1"><content><value lang="en" content="The braking system stops the vehicle within the stated distance." /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArgumentReasoning" xmi:id="S1">
+      <name content="Argument over each hazard" lang="en" />
+      <description xmi:id="d_S1"><content><value lang="en" content="Argument over each identified hazard." /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G2">
+      <name content="Stopping distance is met" lang="en" />
+      <description xmi:id="d_G2"><content><value lang="en" content="The stopping distance is met on a dry, level road." /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I1" source="G2" target="G1" reasoning="S1" />
+  </argumentPackage>
+</sacm:AssuranceCasePackage>

@@ -341,7 +341,8 @@ test('A node of the copy reads in Element Properties as values, nothing editable
   await expect(panel).toBeVisible();
   await expect(page.getByTestId('element-type')).toContainText('Goal');
   await expect(page.getByTestId('element-identifier')).toHaveText('G2');
-  await expect(page.getByTestId('element-statement')).toHaveText('{command} checks its arguments and acts only on the open case.');
+  // Each language the pattern holds, read only, labelled with it (LG2).
+  await expect(page.getByTestId('element-statement')).toContainText('{command} checks its arguments and acts only on the open case.');
   await expect(page.getByTestId('element-multiplicity-label-read')).toContainText('one per command (99)');
   await expect(page.getByTestId('element-participant-case')).toContainText('The claim made once for each command C1 lists.');
   // Nothing there edits, files, proposes or asks for a review.

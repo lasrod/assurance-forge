@@ -12,7 +12,7 @@
 // only (TP14): nothing there edits, files, proposes or asks for a review.
 
 import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type FocusEvent, type KeyboardEvent, type RefObject } from 'react';
-import type { ArtifactField, Declaration, DiagramEdge, EdgeKind, ElementDetails, ElementInstance, EvidenceRow, GlossaryTerm, Guidelines, NodeKind, Problem, RelationshipDetails, RelationshipEnd, ReviewFinding, ReviewMark, ReviewProposal, TextField } from './core/Core';
+import type { ArtifactField, Declaration, DiagramEdge, EdgeKind, EditLanguages, ElementDetails, ElementInstance, EvidenceRow, GlossaryTerm, Guidelines, LangText, NodeKind, Problem, RelationshipDetails, RelationshipEnd, ReviewFinding, ReviewMark, ReviewProposal, TextField } from './core/Core';
 import { passStanding, standingText } from './PacketDialog';
 import { citesText } from './EvidencePanel';
 import { distinctAddresses } from './AddressText';
@@ -28,19 +28,31 @@ import { findingMarkParts, findingTagParts } from './ReviewPanel';
 import { wordCandidate } from './i18n/candidates';
 import { findingOpen } from './challenges';
 import { TextProperty } from './TextProperty';
+import { NameInLanguages, TextInLanguages } from './LanguageFields';
+import { LANGUAGES_UNKNOWN, languagesUnknown, textFields } from './languages';
 import type { TextOutcome } from './textDraft';
 import { applyShortcut } from './shortcuts';
 import { choiceLabelShown, labelShown } from './patternEditor';
 import { useFreshness } from './checking';
 import { checkingClass } from './CheckingNote';
 
-/** Sets a text of the element `id`, of kind `about`, and answers what the core made of it. */
 /**
- * Sets a text of the element. `marks`, the element's identifier, when the
- * text also marks it uninstantiated: a solid ball's label on an element not
- * yet marked (PT6), which the status says.
+ * Sets a text of the element `id`, of kind `about`, and answers what the
+ * core made of it. `marks`, the element's identifier, when the text also
+ * marks it uninstantiated: a solid ball's label on an element not yet
+ * marked (PT6), which the status says. `language`, one of the case's two
+ * (LG2, LG7), which a name takes (LG6); `onMade` hears the revision an
+ * applied edit made, for its Undo.
  */
-export type OnText = (id: string, field: TextField, text: string, about: NodeKind, marks?: string) => Promise<TextOutcome>;
+export type OnText = (
+  id: string,
+  field: TextField,
+  text: string,
+  about: NodeKind,
+  marks?: string,
+  language?: string,
+  onMade?: (revision: number) => void,
+) => Promise<TextOutcome>;
 
 /** What the core made of a mark: applied, at the revision it made; or not. */
 export interface MarkOutcome {
@@ -433,7 +445,7 @@ export interface EvidenceShown {
    * what the core made of it. `shared`, when other evidence cites the
    * Resource too: every evidence whose location it is, said with the change (EV8).
    */
-  onLocation: (evidence: string, resource: string | null, text: string, shared?: string[]) => Promise<TextOutcome>;
+  onLocation: (evidence: string, resource: string | null, text: string, shared?: string[], language?: string) => Promise<TextOutcome>;
   /** Sets the version or the date of the Artifact `artifact`, or of a new one (W53), as `onLocation` the location. */
   onArtifact: (evidence: string, artifact: string | null, field: ArtifactField, text: string, shared?: string[]) => Promise<TextOutcome>;
   /** Opens a web address a location holds (#1038, CS7). */
@@ -470,6 +482,8 @@ export function artifactFields(row: EvidenceRow, rows: readonly EvidenceRow[]): 
 export interface LocationField {
   resource: string | null;
   text: string;
+  /** The location in each language (LG2; SACM 2.3 §12.10): empty for none. */
+  texts: LangText;
   sharedWith: string[];
 }
 
@@ -481,10 +495,11 @@ export interface LocationField {
  */
 export function locationFields(row: EvidenceRow, rows: readonly EvidenceRow[]): LocationField[] {
   const resources = [...new Set(row.cites.filter((cited) => cited.class === 'Resource').map((cited) => cited.id))];
-  if (resources.length === 0) return [{ resource: null, text: '', sharedWith: [] }];
+  if (resources.length === 0) return [{ resource: null, text: '', texts: { values: [], shown: null }, sharedWith: [] }];
   return resources.map((resource) => ({
     resource,
     text: row.locations.find((location) => location.resource === resource)?.text ?? '',
+    texts: row.locations.find((location) => location.resource === resource)?.texts ?? { values: [], shown: null },
     sharedWith: rows
       .filter((other) => other.id !== row.id && other.cites.some((cited) => cited.class === 'Resource' && cited.id === resource))
       .map((other) => other.identifier),
@@ -505,6 +520,7 @@ function EvidenceSection({
   onArtifact,
   opener,
   waiting,
+  languages,
   t,
 }: {
   row: EvidenceRow;
@@ -515,6 +531,7 @@ function EvidenceSection({
   opener: AddressOpener;
   /** Another element is selected, whose details are still being read: nothing is typed in. */
   waiting: boolean;
+  languages: EditLanguages;
   t: T;
 }) {
   const fields = locationFields(row, rows);
@@ -543,9 +560,9 @@ function EvidenceSection({
   if (made.current && made.current.row !== row.id) made.current = null;
   const key = (field: LocationField) =>
     field.resource === null || (made.current !== null && !made.current.before.has(field.resource)) ? 'new' : field.resource;
-  const commit = (field: LocationField) => (text: string) => {
+  const commit = (field: LocationField) => (text: string, language: string) => {
     if (field.resource === null) made.current = { row: row.id, before: new Set(fields.flatMap((each) => (each.resource ? [each.resource] : []))) };
-    return onLocation(row.id, field.resource, text, shared(field.sharedWith));
+    return onLocation(row.id, field.resource, text, shared(field.sharedWith), language);
   };
   return (
     <Section title={t('sectionEvidence')}>
@@ -558,9 +575,12 @@ function EvidenceSection({
           const links = distinctAddresses(field.text);
           return (
           <Fragment key={key(field)}>
-            <TextProperty
+            {/* A location is a language string (SACM 2.3 §12.10): written as a description is (W45, LG1). */}
+            <TextInLanguages
               label={label}
-              value={field.text}
+              texts={field.texts}
+              languages={languages}
+              t={t}
               of={revision}
               waiting={waiting}
               onCommit={commit(field)}
@@ -1057,6 +1077,7 @@ function ElementSection({
   evidence,
   guidelines,
   language,
+  languages,
   behind,
 }: {
   details: ElementDetails;
@@ -1072,6 +1093,8 @@ function ElementSection({
   evidence: EvidenceShown;
   guidelines: GuidelinesShown;
   language: Language;
+  /** The case's two languages and the others it holds (LG2, LG4). */
+  languages: EditLanguages;
   /** Another node or line is selected, whose details are still being read ({@link behindSelection}). */
   behind: boolean;
 }) {
@@ -1095,8 +1118,24 @@ function ElementSection({
   // A file open read only (GF-1, AF-EDIT-126) is still reviewed (GM4), with
   // nothing proposed for it; a pattern's copy is not reviewed (TP14).
   const fileReadOnly = details.editRefusal === 'AF-EDIT-126';
-  const set = (field: TextField) => (text: string) =>
-    onText(details.id, field, text, details.kind, field === 'multiplicityLabel' && !details.uninstantiated && text.trim() !== '' ? details.identifier : undefined);
+  // Every text is written in the language its field is in (LG2, LG7): an
+  // identifier is in none, and goes as English, which the core accepts.
+  // A label (a choice's, a ball's) whose text is held only untagged or in a
+  // third language: its two fields are empty, so it is removed by a button,
+  // as a case removes one, the bound it says with it (LG1, W56, W84).
+  const heldElsewhereOnly = (texts: LangText | null | undefined) => {
+    if (languagesUnknown(languages)) return false;
+    const fields = textFields(texts, languages);
+    return fields.english.text === '' && (fields.second?.text ?? '') === '' && fields.others.some((row) => row.text !== '');
+  };
+  const set = (field: TextField) => (text: string, language: string = languages.english) =>
+    onText(details.id, field, text, details.kind, field === 'multiplicityLabel' && !details.uninstantiated && text.trim() !== '' ? details.identifier : undefined, language);
+  const setName = (text: string, language: string, onMade: (revision: number) => void) => onText(details.id, 'name', text, details.kind, undefined, language, onMade);
+  // A term context's empty statement shows its term's definition, in the field's own language (T4).
+  const definitionIn = (lang: string) => {
+    const held = textFields(term?.definitionTexts, languages);
+    return [held.english, held.second].find((field) => field?.writes === lang)?.text || undefined;
+  };
   const term = details.term;
   // Each mark as its control asked for it, shown at once: the core answers
   // after the click, in its worker (P5) or the desktop's. Not applied, the
@@ -1348,9 +1387,11 @@ function ElementSection({
                   "m of n", and the bound that label says. In a case the
                   label is only removed (W65); in a pattern's copy it is read. */}
               {!readOnly && choiceLabelShown(details) === 'edit' && (
-                <TextProperty
+                <TextInLanguages
                   label={t('propertyChoiceLabel')}
-                  value={details.statement ?? ''}
+                  texts={details.statementTexts}
+                  languages={languages}
+                  t={t}
                   of={revision}
                   waiting={behind}
                   onCommit={set('statement')}
@@ -1359,6 +1400,15 @@ function ElementSection({
                   data-testid="element-choice-label"
                 />
               )}
+              {!readOnly && choiceLabelShown(details) === 'edit' && heldElsewhereOnly(details.statementTexts) && (
+                <div className="af-text-property" data-multiline="">
+                  <div>
+                    <Button onClick={() => !behind && onText(details.id, 'statement', '', details.kind, undefined, languages.english)} data-testid="element-choice-label-remove">
+                      {t('removeLabel')}
+                    </Button>
+                  </div>
+                </div>
+              )}
               {!readOnly && choiceLabelShown(details) === 'remove' && (
                 <div className="af-text-property" data-testid="element-choice-label-case">
                   <span className="af-text-label">{t('propertyChoiceLabel')}</span>
@@ -1366,16 +1416,22 @@ function ElementSection({
                     {details.statement}
                     <HelpTip label={t('choiceLabelAbout')} text={t('multiplicityLabelCaseHint')} data-testid="element-choice-label-case-tip" />
                   </p>
-                  <Button onClick={() => !behind && onText(details.id, 'statement', '', details.kind)} data-testid="element-choice-label-remove">
+                  <Button onClick={() => !behind && onText(details.id, 'statement', '', details.kind, undefined, languages.english)} data-testid="element-choice-label-remove">
                     {t('removeLabel')}
                   </Button>
                 </div>
               )}
               {readOnly && details.statement && (
-                <div className="af-text-property" data-testid="element-choice-label-read">
-                  <span className="af-text-label">{t('propertyChoiceLabel')}</span>
-                  <p className="af-text-value">{details.statement}</p>
-                </div>
+                <TextInLanguages
+                  label={t('propertyChoiceLabel')}
+                  texts={details.statementTexts}
+                  languages={languages}
+                  t={t}
+                  onCommit={set('statement')}
+                  hint=""
+                  readOnly
+                  data-testid="element-choice-label-read"
+                />
               )}
               <div className="af-text-property" data-testid="element-choice-bound">
                 <span className="af-text-label">{t('propertyChoiceBound')}</span>
@@ -1432,12 +1488,18 @@ function ElementSection({
                 </div>
               )}
               {details.statement && (
-                <div className="af-text-property" data-multiline="">
-                  <span className="af-text-label">{t('propertyStatement')}</span>
-                  <p className="af-text-value" data-prose="" data-testid="element-statement">
-                    {details.statement}
-                  </p>
-                </div>
+                // Each language it holds, read only, with which the diagram shows (LG5).
+                <TextInLanguages
+                  label={t('propertyStatement')}
+                  texts={details.statementTexts.values.length > 0 ? details.statementTexts : { values: [{ lang: null, text: details.statement }], shown: 0 }}
+                  languages={languages}
+                  t={t}
+                  onCommit={set('statement')}
+                  hint=""
+                  multiline
+                  readOnly
+                  data-testid="element-statement"
+                />
               )}
             </>
           ) : (
@@ -1479,24 +1541,32 @@ function ElementSection({
                   </p>
                 </div>
               )}
-              <TextProperty
+              <NameInLanguages
+                // Keyed by the element, so a draft or a popup never moves to another.
+                key={details.id}
                 label={t('propertyName')}
-                value={details.name ?? ''}
-                of={revision}
+                name={details.name}
+                nameLanguage={details.nameLanguage}
+                languages={languages}
+                t={t}
+                revision={revision}
                 waiting={behind}
-                onCommit={set('name')}
+                onCommit={setName}
+                onUndo={onUndo}
                 hint={term ? `${t('fieldHint')} ${t('termContextHint')}` : t('fieldHint')}
                 placeholder={term?.name}
                 data-testid="element-name"
               />
-              <TextProperty
+              <TextInLanguages
                 label={t('propertyStatement')}
-                value={details.statement ?? ''}
+                texts={details.statementTexts}
+                languages={languages}
+                t={t}
                 of={revision}
                 waiting={behind}
                 onCommit={set('statement')}
                 hint={term ? `${t('statementHint', { apply: applyShortcut() })} ${t('termContextHint')}` : t('statementHint', { apply: applyShortcut() })}
-                placeholder={term?.definition ?? undefined}
+                placeholder={term ? definitionIn : undefined}
                 multiline
                 data-testid="element-statement"
               />
@@ -1524,15 +1594,23 @@ function ElementSection({
           )}
           {/* In a case the label is only removed (W65); in a pattern's copy it is read. */}
           {readOnly && details.multiplicity === 'many' && details.multiplicityLabel && (
-            <div className="af-text-property" data-testid="element-multiplicity-label-read">
-              <span className="af-text-label">{t('propertyMultiplicityLabel')}</span>
-              <p className="af-text-value">{details.multiplicityLabel}</p>
-            </div>
+            <TextInLanguages
+              label={t('propertyMultiplicityLabel')}
+              texts={details.multiplicityLabelTexts}
+              languages={languages}
+              t={t}
+              onCommit={set('multiplicityLabel')}
+              hint=""
+              readOnly
+              data-testid="element-multiplicity-label-read"
+            />
           )}
           {!readOnly && labelShown(details) === 'edit' && (
-            <TextProperty
+            <TextInLanguages
               label={t('propertyMultiplicityLabel')}
-              value={details.multiplicityLabel ?? ''}
+              texts={details.multiplicityLabelTexts}
+              languages={languages}
+              t={t}
               of={revision}
               waiting={behind}
               onCommit={set('multiplicityLabel')}
@@ -1540,13 +1618,22 @@ function ElementSection({
               data-testid="element-multiplicity-label"
             />
           )}
+          {!readOnly && labelShown(details) === 'edit' && heldElsewhereOnly(details.multiplicityLabelTexts) && (
+            <div className="af-text-property" data-multiline="">
+              <div>
+                <Button onClick={() => !behind && onText(details.id, 'multiplicityLabel', '', details.kind, undefined, languages.english)} data-testid="element-multiplicity-label-remove">
+                  {t('removeLabel')}
+                </Button>
+              </div>
+            </div>
+          )}
           {!readOnly && labelShown(details) === 'remove' && (
             <div className="af-text-property" data-testid="element-multiplicity-label-case">
               <span className="af-text-label">{t('propertyMultiplicityLabel')}</span>
               <p className="af-text-value">
                 {details.multiplicityLabel}<HelpTip label={t('multiplicityLabelAbout')} text={t('multiplicityLabelCaseHint')} data-testid="element-multiplicity-label-tip" />
               </p>
-              <Button onClick={() => !behind && onText(details.id, 'multiplicityLabel', '', details.kind)} data-testid="element-multiplicity-label-remove">
+              <Button onClick={() => !behind && onText(details.id, 'multiplicityLabel', '', details.kind, undefined, languages.english)} data-testid="element-multiplicity-label-remove">
                 {t('removeLabel')}
               </Button>
             </div>
@@ -1554,9 +1641,11 @@ function ElementSection({
           {/* A pattern's own text about the element (GSN v3 §1:3.4.6; R33,
               W78): set in a pattern file only; a case shows one a file holds. */}
           {details.participantRefusal === null ? (
-            <TextProperty
+            <TextInLanguages
               label={t('propertyParticipant')}
-              value={details.participant ?? ''}
+              texts={details.participantTexts}
+              languages={languages}
+              t={t}
               of={revision}
               waiting={behind}
               onCommit={set('participant')}
@@ -1564,6 +1653,19 @@ function ElementSection({
               help={<HelpTip label={t('participantAbout')} text={t('participantTip')} data-testid="element-participant-tip" />}
               multiline
               data-testid="element-participant"
+            />
+          ) : textFields(details.participantTexts, languages).tagged ? (
+            <TextInLanguages
+              label={t('propertyParticipant')}
+              texts={details.participantTexts}
+              languages={languages}
+              t={t}
+              onCommit={set('participant')}
+              hint=""
+              help={<HelpTip label={t('participantAbout')} text={t('participantTip')} data-testid="element-participant-tip" />}
+              multiline
+              readOnly
+              data-testid="element-participant-case"
             />
           ) : (
             details.participant && (
@@ -1633,7 +1735,7 @@ function ElementSection({
           )}
         </div>
       </Section>
-      {!readOnly && evidence.row && evidence.row.id === details.id && <EvidenceSection row={evidence.row} rows={evidence.rows} revision={evidence.revision} onLocation={evidence.onLocation} onArtifact={evidence.onArtifact} opener={evidence.opener} waiting={behind} t={t} />}
+      {!readOnly && evidence.row && evidence.row.id === details.id && <EvidenceSection row={evidence.row} rows={evidence.rows} revision={evidence.revision} onLocation={evidence.onLocation} onArtifact={evidence.onArtifact} opener={evidence.opener} waiting={behind} languages={languages} t={t} />}
       {terms.terms && terms.terms.length > 0 && <TermsSection {...terms} terms={terms.terms} details={details} behind={behind} t={t} />}
       {(!readOnly || fileReadOnly) && (
         <ReviewSection details={details} guidelines={guidelines} t={t} language={language} proposeReason={fileReadOnly ? t('AF-EDIT-126') : undefined} />
@@ -1781,6 +1883,7 @@ export function ElementProperties({
   evidence,
   guidelines,
   language,
+  languages,
   onClearDeclaration,
 }: {
   details: Details | null;
@@ -1802,6 +1905,8 @@ export function ElementProperties({
   /** The SCCG catalogue, for the selected node's profile (SG5). */
   guidelines: GuidelinesShown;
   language: Language;
+  /** The case's two languages and the others it holds (LG2, LG4); English alone when not given. */
+  languages?: EditLanguages | null;
   /** Clears a selected line's declaration (W89, #940); absent where nothing is edited. */
   onClearDeclaration?: OnClearDeclaration;
 }) {
@@ -1823,6 +1928,7 @@ export function ElementProperties({
       evidence={evidence}
       guidelines={guidelines}
       language={language}
+      languages={languages ?? LANGUAGES_UNKNOWN}
       behind={behindSelection(details, selected)}
     />
   ) : (
