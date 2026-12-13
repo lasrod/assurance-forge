@@ -141,6 +141,32 @@ fn the_page_writes_in_the_interface_language_until_it_chooses() {
     assert_eq!(element.statement.as_deref(), Some("システムは安全である"));
 }
 
+/// Until it chooses, the page's write in the interface language is not
+/// checked against the two: a Japanese interface on a case in English and
+/// German still edits, and adds Japanese beside them (LG1). Only a
+/// language asked for is checked (LG7).
+#[test]
+fn the_page_writing_in_the_interface_language_is_not_refused() {
+    let german = ENGLISH_CASE.replace(
+        r#"<value lang="en" content="The system is safe"/>"#,
+        r#"<value lang="en" content="The system is safe"/><value lang="de" content="Das System ist sicher"/>"#,
+    );
+    let mut core = opened(german.as_bytes(), JA);
+    let two = core.edit_languages().expect("open");
+    assert_eq!(two.second.as_deref(), Some("de"));
+    refused(
+        core.set_text_in("G1", TextField::Statement, "安全", JA),
+        "AF-EDIT-127",
+    );
+    applied(core.set_text("G1", TextField::Statement, "システムは安全である"));
+    let element = core.element("G1").expect("G1");
+    assert_eq!(element.statement_texts.values.len(), 3);
+    assert_eq!(element.statement.as_deref(), Some("システムは安全である"));
+    let xmi = written(&mut core);
+    assert!(xmi.contains(r#"lang="de" content="Das System ist sicher""#));
+    assert!(xmi.contains(r#"lang="ja" content="システムは安全である""#));
+}
+
 /// LG5: the English interface shows the English, a third language falls
 /// back to English, not to the first value.
 #[test]
@@ -364,6 +390,22 @@ fn lg7_an_agent_writes_in_one_of_the_two_languages() {
             assert_eq!(refusal.code, "AF-REVIEW-028");
             assert_eq!(refusal.arguments, ["1", "AF-EDIT-127", "de", "en", "ja"]);
         }
+        other => panic!("not refused: {other:?}"),
+    }
+    // A node the proposal adds is checked by the name it is given.
+    let added = |language: &str| {
+        serde_json::json!([
+            { "command": "add", "parent": "G1", "kind": "Goal", "package": null, "as": "g" },
+            { "command": "setText", "element": "$g", "field": "Name", "text": "下位",
+              "language": language }
+        ])
+    };
+    assert!(matches!(
+        propose(&mut core, added("ja")),
+        Ok(Answer::Proposed(_))
+    ));
+    match propose(&mut core, added("de")) {
+        Err(refusal) => assert_eq!(refusal.arguments, ["2", "AF-EDIT-127", "de", "en", "ja"]),
         other => panic!("not refused: {other:?}"),
     }
     // Without a language, the command is not read: language is required.

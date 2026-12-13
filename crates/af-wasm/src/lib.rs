@@ -1040,14 +1040,21 @@ impl WasmCore {
         text: &str,
         language: Option<String>,
     ) -> Result<String, JsError> {
-        let language = language.unwrap_or_else(|| self.core.language().to_owned());
-        json(&self.core.set_evidence_location_in(
-            evidence,
-            resource.as_deref(),
-            new_package_name,
-            text,
-            &language,
-        ))
+        json(&match language {
+            Some(language) => self.core.set_evidence_location_in(
+                evidence,
+                resource.as_deref(),
+                new_package_name,
+                text,
+                &language,
+            ),
+            None => self.core.set_evidence_location(
+                evidence,
+                resource.as_deref(),
+                new_package_name,
+                text,
+            ),
+        })
     }
 
     /// Sets the version or the date (`field`) of the `Artifact` `artifact`
@@ -1115,8 +1122,10 @@ impl WasmCore {
         let field: af_api::contract::TermField =
             serde_json::from_value(serde_json::Value::String(field.to_owned()))
                 .map_err(|_| JsError::new("core-field"))?;
-        let language = language.unwrap_or_else(|| self.core.language().to_owned());
-        json(&self.core.set_term_text_in(id, field, text, &language))
+        json(&match language {
+            Some(language) => self.core.set_term_text_in(id, field, text, &language),
+            None => self.core.set_term_text(id, field, text),
+        })
     }
 
     /// Sets the categories of the term `id`. `EditResult` as JSON.
@@ -1566,8 +1575,10 @@ impl WasmCore {
         let field: af_api::contract::TextField =
             serde_json::from_value(serde_json::Value::String(field.to_owned()))
                 .map_err(|_| JsError::new("core-field"))?;
-        let language = language.unwrap_or_else(|| self.core.language().to_owned());
-        json(&self.core.set_text_in(id, field, text, &language))
+        json(&match language {
+            Some(language) => self.core.set_text_in(id, field, text, &language),
+            None => self.core.set_text(id, field, text),
+        })
     }
 
     /// The two languages the open case's texts are written in, and the
@@ -1593,8 +1604,10 @@ impl WasmCore {
         let topic: af_api::contract::PatternTopic =
             serde_json::from_value(serde_json::Value::String(topic.to_owned()))
                 .map_err(|_| JsError::new("core-topic"))?;
-        let language = language.unwrap_or_else(|| self.core.language().to_owned());
-        json(&self.core.set_pattern_text_in(topic, text, &language))
+        json(&match language {
+            Some(language) => self.core.set_pattern_text_in(topic, text, &language),
+            None => self.core.set_pattern_text(topic, text),
+        })
     }
 
     /// Declares `token` a parameter of the open pattern, with `definition`,

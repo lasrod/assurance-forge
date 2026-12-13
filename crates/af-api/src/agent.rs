@@ -1419,10 +1419,24 @@ impl Core {
                 .answerable(asked.answers.as_deref())
                 .map_err(|refusal| Refusal::new(refusal.code, refusal.arguments))?;
             let case = open.session.document();
+            // Local names (#999): each `$name` given the id its element has
+            // on the case the commands are made on, as copied from a preview.
+            let mut steps = open
+                .review
+                .named(
+                    steps,
+                    &names,
+                    asked.after.as_deref(),
+                    then.as_ref(),
+                    case,
+                    &language,
+                )
+                .map_err(|refusal| Refusal::new(refusal.code, refusal.arguments))?;
             // LG7: a text is written in English or the case's second
             // language, read as the page reads them (LG4), and named as the
             // case holds it (`ja` for `ja-JP` in a case that holds `ja`);
-            // any other is refused before anything is made.
+            // any other is refused before anything is made. After the local
+            // names, so a name's own language is read from the element named.
             let two = af_terms::text::EditLanguages::of(case, &language);
             for (index, step) in steps.iter_mut().enumerate() {
                 let held = held_name(case, &step.command);
@@ -1453,19 +1467,6 @@ impl Core {
                     }
                 }
             }
-            // Local names (#999): each `$name` given the id its element has
-            // on the case the commands are made on, as copied from a preview.
-            let steps = open
-                .review
-                .named(
-                    steps,
-                    &names,
-                    asked.after.as_deref(),
-                    then.as_ref(),
-                    case,
-                    &language,
-                )
-                .map_err(|refusal| Refusal::new(refusal.code, refusal.arguments))?;
             // Built on another (AU4): on the case as that one leaves it. On
             // the one the user has open too, as it is now: an edit of it
             // after this holds this stale until made again (AF-REVIEW-034;

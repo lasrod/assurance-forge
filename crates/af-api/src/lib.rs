@@ -2854,12 +2854,27 @@ impl Core {
         }
     }
 
-    /// [`Core::set_text_in`] in the interface language: what the page
-    /// writes until it offers the two languages to write in (LG2), and
-    /// what a shell's `set_text` without a language does.
+    /// The text written in the interface language, unchecked: what the page
+    /// writes until it offers the two languages to write in (LG2), and what
+    /// a shell's `set_text` without a language does. A Japanese interface on
+    /// a case in English and German then adds Japanese beside them (LG1),
+    /// as the page wrote before LG7, rather than refuse every edit.
     pub fn set_text(&mut self, id: &str, field: contract::TextField, text: &str) -> EditResult {
         let language = self.language.clone();
-        self.set_text_in(id, field, text, &language)
+        self.set_text_as(id, field, text, &language, false)
+    }
+
+    /// Sets the identifier, name or statement of the node with SACM id `id`
+    /// to `text` in `language`, checked to be one of the case's two
+    /// ([`Core::set_text_as`]).
+    pub fn set_text_in(
+        &mut self,
+        id: &str,
+        field: contract::TextField,
+        text: &str,
+        language: &str,
+    ) -> EditResult {
+        self.set_text_as(id, field, text, language, true)
     }
 
     /// Sets the identifier, name or statement of the node with SACM id `id`
@@ -2868,17 +2883,22 @@ impl Core {
     /// participant text or a ball's label into its value in `language`, or
     /// a new one beside the others, which are kept (LG1); a name replaced,
     /// taking `language` (LG6). An identifier is in no language.
-    pub fn set_text_in(
+    ///
+    /// With `checked` false, `language` is written without that check: the
+    /// interface language the page writes in until it chooses (LG2).
+    fn set_text_as(
         &mut self,
         id: &str,
         field: contract::TextField,
         text: &str,
         language: &str,
+        checked: bool,
     ) -> EditResult {
         if let Some(refused) = self.read_only_refusal() {
             return refused;
         }
         let language = match field {
+            _ if !checked => Ok(language.to_owned()),
             contract::TextField::Identifier => Ok(language.to_owned()),
             contract::TextField::Name => self.name_written_in(self.name_language(id), language),
             _ => self.written_in(language),
@@ -2908,11 +2928,22 @@ impl Core {
         }
     }
 
-    /// [`Core::set_pattern_text_in`] in the interface language, as
+    /// The topic written in the interface language, unchecked, as
     /// [`Core::set_text`].
     pub fn set_pattern_text(&mut self, topic: contract::PatternTopic, text: &str) -> EditResult {
         let language = self.language.clone();
-        self.set_pattern_text_in(topic, text, &language)
+        self.set_pattern_text_as(topic, text, &language, false)
+    }
+
+    /// [`Core::set_pattern_text_as`], `language` checked to be one of the
+    /// case's two.
+    pub fn set_pattern_text_in(
+        &mut self,
+        topic: contract::PatternTopic,
+        text: &str,
+        language: &str,
+    ) -> EditResult {
+        self.set_pattern_text_as(topic, text, language, true)
     }
 
     /// Sets the topic `topic` of the open pattern's description to `text`
@@ -2922,16 +2953,21 @@ impl Core {
     /// it (LG6); the identifier and the version in none. Refused with
     /// `AF-EDIT-090` in a case. Like `set_text`, it takes no revision: the
     /// description of the file open is set.
-    pub fn set_pattern_text_in(
+    ///
+    /// With `checked` false, `language` is written without that check: the
+    /// interface language the page writes in until it chooses (LG2).
+    fn set_pattern_text_as(
         &mut self,
         topic: contract::PatternTopic,
         text: &str,
         language: &str,
+        checked: bool,
     ) -> EditResult {
         if let Some(refused) = self.read_only_refusal() {
             return refused;
         }
         let language = match topic {
+            _ if !checked => Ok(language.to_owned()),
             contract::PatternTopic::Identifier | contract::PatternTopic::Version => {
                 Ok(language.to_owned())
             }
@@ -4694,7 +4730,7 @@ impl Core {
         })
     }
 
-    /// [`Core::set_evidence_location_in`] in the interface language, as
+    /// The location written in the interface language, unchecked, as
     /// [`Core::set_text`].
     pub fn set_evidence_location(
         &mut self,
@@ -4704,15 +4740,11 @@ impl Core {
         text: &str,
     ) -> EditResult {
         let language = self.language.clone();
-        self.set_evidence_location_in(evidence, resource, new_package_name, text, &language)
+        self.set_evidence_location_as(evidence, resource, new_package_name, text, &language, false)
     }
 
-    /// Sets the location of the evidence `evidence`, in `language`, one of
-    /// the two ([`Core::edit_languages`]; else `AF-EDIT-127`), to `text`
-    /// (W45, W46; LG1): in the `Resource` `resource` it cites, or, with
-    /// none, in a new one, placed in an artifact package named
-    /// `new_package_name` when the file has none. An empty text clears the
-    /// value in `language`. `Unchanged` when it was that already.
+    /// [`Core::set_evidence_location_as`], `language` checked to be one of
+    /// the case's two.
     pub fn set_evidence_location_in(
         &mut self,
         evidence: &str,
@@ -4721,12 +4753,37 @@ impl Core {
         text: &str,
         language: &str,
     ) -> EditResult {
+        self.set_evidence_location_as(evidence, resource, new_package_name, text, language, true)
+    }
+
+    /// Sets the location of the evidence `evidence`, in `language`, one of
+    /// the two ([`Core::edit_languages`]; else `AF-EDIT-127`), to `text`
+    /// (W45, W46; LG1): in the `Resource` `resource` it cites, or, with
+    /// none, in a new one, placed in an artifact package named
+    /// `new_package_name` when the file has none. An empty text clears the
+    /// value in `language`. `Unchanged` when it was that already.
+    ///
+    /// With `checked` false, `language` is written without that check: the
+    /// interface language the page writes in until it chooses (LG2).
+    fn set_evidence_location_as(
+        &mut self,
+        evidence: &str,
+        resource: Option<&str>,
+        new_package_name: &str,
+        text: &str,
+        language: &str,
+        checked: bool,
+    ) -> EditResult {
         if let Some(refused) = self.read_only_refusal() {
             return refused;
         }
-        let language = match self.written_in(language) {
-            Ok(language) => language,
-            Err(refusal) => return refusal,
+        let language = if checked {
+            match self.written_in(language) {
+                Ok(language) => language,
+                Err(refusal) => return refusal,
+            }
+        } else {
+            language.to_owned()
         };
         let Some(open) = self.open.as_mut() else {
             return refused(NOTHING_OPEN);
@@ -6161,7 +6218,7 @@ impl Core {
         }
     }
 
-    /// [`Core::set_term_text_in`] in the interface language, as
+    /// The term's text written in the interface language, unchecked, as
     /// [`Core::set_text`].
     pub fn set_term_text(
         &mut self,
@@ -6170,14 +6227,11 @@ impl Core {
         text: &str,
     ) -> EditResult {
         let language = self.language.clone();
-        self.set_term_text_in(id, field, text, &language)
+        self.set_term_text_as(id, field, text, &language, false)
     }
 
-    /// Sets the name, text, definition or source of the term `id` (W41):
-    /// a definition in `language`, one of the two
-    /// ([`Core::edit_languages`]; else `AF-EDIT-127`), into its value in it
-    /// or a new one (LG1); a name replaced, taking `language` (LG6); a text
-    /// and a source in none. `Unchanged` when it was that already.
+    /// [`Core::set_term_text_as`], `language` checked to be one of the
+    /// case's two.
     pub fn set_term_text_in(
         &mut self,
         id: &str,
@@ -6185,10 +6239,30 @@ impl Core {
         text: &str,
         language: &str,
     ) -> EditResult {
+        self.set_term_text_as(id, field, text, language, true)
+    }
+
+    /// Sets the name, text, definition or source of the term `id` (W41):
+    /// a definition in `language`, one of the two
+    /// ([`Core::edit_languages`]; else `AF-EDIT-127`), into its value in it
+    /// or a new one (LG1); a name replaced, taking `language` (LG6); a text
+    /// and a source in none. `Unchanged` when it was that already.
+    ///
+    /// With `checked` false, `language` is written without that check: the
+    /// interface language the page writes in until it chooses (LG2).
+    fn set_term_text_as(
+        &mut self,
+        id: &str,
+        field: contract::TermField,
+        text: &str,
+        language: &str,
+        checked: bool,
+    ) -> EditResult {
         if let Some(refused) = self.read_only_refusal() {
             return refused;
         }
         let language = match field {
+            _ if !checked => Ok(language.to_owned()),
             contract::TermField::Name => self.name_written_in(self.name_language(id), language),
             contract::TermField::Definition => self.written_in(language),
             contract::TermField::Text | contract::TermField::Source => Ok(language.to_owned()),

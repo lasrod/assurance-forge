@@ -3657,14 +3657,21 @@ fn set_evidence_location(
     state: Shared<'_>,
 ) -> Result<af_api::contract::EditResult, String> {
     let mut desktop = lock(&state)?;
-    let language = language.unwrap_or_else(|| desktop.core.language().to_owned());
-    Ok(desktop.core.set_evidence_location_in(
-        &evidence,
-        resource.as_deref(),
-        &new_package_name,
-        &text,
-        &language,
-    ))
+    Ok(match language {
+        Some(language) => desktop.core.set_evidence_location_in(
+            &evidence,
+            resource.as_deref(),
+            &new_package_name,
+            &text,
+            &language,
+        ),
+        None => desktop.core.set_evidence_location(
+            &evidence,
+            resource.as_deref(),
+            &new_package_name,
+            &text,
+        ),
+    })
 }
 
 #[tauri::command]
@@ -3718,8 +3725,10 @@ fn set_term_text(
     state: Shared<'_>,
 ) -> Result<af_api::contract::EditResult, String> {
     let mut desktop = lock(&state)?;
-    let language = language.unwrap_or_else(|| desktop.core.language().to_owned());
-    Ok(desktop.core.set_term_text_in(&id, field, &text, &language))
+    Ok(match language {
+        Some(language) => desktop.core.set_term_text_in(&id, field, &text, &language),
+        None => desktop.core.set_term_text(&id, field, &text),
+    })
 }
 
 #[tauri::command]
@@ -3964,8 +3973,10 @@ fn set_text(
     state: Shared<'_>,
 ) -> Result<af_api::contract::EditResult, String> {
     let mut desktop = lock(&state)?;
-    let language = language.unwrap_or_else(|| desktop.core.language().to_owned());
-    Ok(desktop.core.set_text_in(&id, field, &text, &language))
+    Ok(match language {
+        Some(language) => desktop.core.set_text_in(&id, field, &text, &language),
+        None => desktop.core.set_text(&id, field, &text),
+    })
 }
 
 /// The two languages the open case's texts are written in, and the others
@@ -3985,8 +3996,10 @@ fn set_pattern_text(
     state: Shared<'_>,
 ) -> Result<af_api::contract::EditResult, String> {
     let mut desktop = lock(&state)?;
-    let language = language.unwrap_or_else(|| desktop.core.language().to_owned());
-    Ok(desktop.core.set_pattern_text_in(topic, &text, &language))
+    Ok(match language {
+        Some(language) => desktop.core.set_pattern_text_in(topic, &text, &language),
+        None => desktop.core.set_pattern_text(topic, &text),
+    })
 }
 
 /// Declares a token of the open pattern a parameter (W79).
