@@ -26,6 +26,7 @@ import { proposalSummary, staleTag, type TermName } from './proposalWords';
 import { findingSummary } from './findingSummary';
 import { findingMarkParts, findingTagParts } from './ReviewPanel';
 import { wordCandidate } from './i18n/candidates';
+import { findingOpen } from './challenges';
 import { TextProperty } from './TextProperty';
 import type { TextOutcome } from './textDraft';
 import { applyShortcut } from './shortcuts';
@@ -721,6 +722,20 @@ export function ElementFinding({ finding, t, onOpen }: { finding: ReviewFinding;
 }
 
 /**
+ * The open findings that already answer a pre-check's candidate (#1150): on
+ * its node, citing its guideline, and open as the user sees it. A finding
+ * keeps no record of the candidate it was filed from, so one filed from File
+ * finding… with that guideline answers it too. One resolved or withdrawn
+ * does not: the pre-check still finds it, and it is a candidate again.
+ */
+export function filedAs(candidate: Problem, findings: readonly ReviewFinding[]): string[] {
+  const guideline = candidate.requirement;
+  const node = candidate.elements[0]?.id;
+  if (!guideline || !node) return [];
+  return findings.filter((finding) => finding.node.id === node && findingOpen(finding) && finding.guidelines.includes(guideline)).map((finding) => finding.id);
+}
+
+/**
  * One of the pre-checks' candidates about the selected node (SG5, SG6), as
  * a finding above it reads (#1103): its words, then its marks under them,
  * the guideline a link to the Guidelines tab, and File as finding set apart
@@ -730,6 +745,8 @@ export function ElementFinding({ finding, t, onOpen }: { finding: ReviewFinding;
  * is null where it cannot be filed (its guideline is not the node's
  * profile's); `unavailable` says why
  * it cannot be now, as File finding… beside it does (a proposal previewed).
+ * Once an open finding answers it, it says which in place of File as
+ * finding (`filed`, #1150), and the focus its button had goes there.
  */
 export function ElementCandidate({
   candidate,
@@ -738,6 +755,7 @@ export function ElementCandidate({
   onOpen,
   onFile,
   unavailable,
+  filed = [],
 }: {
   candidate: Problem;
   language: Language;
@@ -745,17 +763,30 @@ export function ElementCandidate({
   onOpen: (guideline: string) => void;
   onFile: (() => void) | null;
   unavailable?: string;
+  /** The ids of the open findings that answer it (`filedAs`). */
+  filed?: readonly string[];
 }) {
   const words = wordCandidate(candidate, language);
   const summary = useId();
   const marks = useId();
   const guideline = candidate.requirement;
+  const answered = filed.length > 0;
+  // File as finding was pressed: the focus it had, given back to it as the
+  // dialog closes or lost with it, goes to what replaces it.
+  const pressed = useRef(false);
+  const filedLine = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    if (!answered || !pressed.current) return;
+    pressed.current = false;
+    const now = document.activeElement;
+    if (now === null || now === document.body || !now.isConnected) filedLine.current?.focus();
+  }, [answered]);
   return (
     <li className="af-element-finding">
       <span className="af-element-finding-summary" id={summary} data-testid="element-candidate-summary">
         {words}
       </span>
-      {(guideline || onFile) && (
+      {(guideline || onFile || answered) && (
         <span className="af-element-candidate-line">
           {guideline && (
             <span className="af-element-finding-marks datum-meta" id={marks} data-testid="element-candidate-marks">
@@ -767,18 +798,26 @@ export function ElementCandidate({
             </span>
           )}
           {/* Described by its candidate, and by its guideline, which its words no longer say (#1119). */}
-          {onFile && (
-            <Button
-              data-testid="element-candidate-file"
-              aria-describedby={guideline ? `${summary} ${marks}` : summary}
-              unavailable={unavailable !== undefined}
-              reason={unavailable}
-              onClick={() => {
-                if (unavailable === undefined) onFile();
-              }}
-            >
-              {t('reviewFileAsFinding')}
-            </Button>
+          {answered ? (
+            <span className="datum-meta" ref={filedLine} tabIndex={-1} data-testid="element-candidate-filed">
+              {t('sccgCandidateFiled', { ids: filed.join(', ') })}
+            </span>
+          ) : (
+            onFile && (
+              <Button
+                data-testid="element-candidate-file"
+                aria-describedby={guideline ? `${summary} ${marks}` : summary}
+                unavailable={unavailable !== undefined}
+                reason={unavailable}
+                onClick={() => {
+                  if (unavailable !== undefined) return;
+                  pressed.current = true;
+                  onFile();
+                }}
+              >
+                {t('reviewFileAsFinding')}
+              </Button>
+            )
           )}
         </span>
       )}
@@ -877,6 +916,7 @@ function ReviewSection({
                       onOpen={(id) => guidelines.onOpen(id, sccg.role)}
                       onFile={fileable ? () => guidelines.onFile([guideline], wordCandidate(candidate, language)) : null}
                       unavailable={previewing ? t('previewingReason') : undefined}
+                      filed={filedAs(candidate, guidelines.findings)}
                     />
                   );
                 })}
