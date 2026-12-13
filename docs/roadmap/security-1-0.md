@@ -296,8 +296,8 @@ step ends with `owasp.md` brought up to date.
       stays SR15's. The desktop's part is still to do, but for its CSP
       in the running application, which CI's **Desktop** job checks on
       every change to the Rust code: its release build started over a
-      probe page, and a `<base>` and an `<object>` on the page's own origin blocked by
-      `base-uri 'none'` and `object-src 'none'`
+      probe page, and a `<base>` and an `<object>` on the page's own
+      origin blocked by `base-uri 'none'` and `object-src 'none'`
       (`crates/af-desktop/packaging/csp-check.mjs`, #1167).
 - [x] **SR7. #687, `harfrust`.** *Checked:* `cargo test -p af-layout`; the
       gallery's geometry beside the last run's
