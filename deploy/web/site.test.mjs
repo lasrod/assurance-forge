@@ -1,5 +1,7 @@
-// deploy/web/site.mjs: the header file's checks fire, and the site is staged
-// only from a build that names itself as asked (#562).
+// deploy/web/site.mjs: the header file's checks fire, the site is staged
+// only from a build that names itself as asked and whose files the header
+// file types (#562), and the deployed site's and its host's checks fire
+// (ASVS 5.0 V4.1.1, V12, V13.4.3, V13.4.4; #920).
 //
 //   node --test deploy/web/site.test.mjs
 
@@ -9,7 +11,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
-import { DEPLOY_FILES, HEADERS_FILE, compareVersions, directives, everyResponse, headerProblems, liveProblems, parseHeaders, parseVersion, previewHeaders, releaseProblems, stage } from './site.mjs';
+import { DEPLOY_FILES, HEADERS_FILE, compareVersions, directives, everyResponse, headerProblems, headersFor, hostProblems, liveProblems, parseHeaders, parseVersion, previewHeaders, releaseProblems, samplePaths, sitePaths, stage, typeProblem } from './site.mjs';
 
 const HEADERS = readFileSync(HEADERS_FILE, 'utf8');
 const COMMIT = 'ec8f18f68f007add996cf348a3b08236e163ce32';
@@ -120,11 +122,16 @@ test('a build with a header file of its own, or a bad header file, is refused', 
   assert.throws(() => stage({ dist: build(daily), out: join(mkdtempSync(join(tmpdir(), 'af-site-out-')), 'site'), channel: 'daily', headersFile: bad }), /frame-ancestors/);
 });
 
-/** A fetch that answers as a site serving `commit` with `headers` would. */
-function site(commit, headers) {
+/**
+ * A fetch that answers as a site serving `commit` with `headers` would,
+ * each path with the Content-Type the header file gives it (or `types`
+ * says), JSON as Cloudflare names it.
+ */
+function site(commit, headers, types = {}) {
   return async (url) => {
-    if (url.pathname === '/version.json') return new Response(JSON.stringify({ commit }), { status: 200 });
-    return new Response('<!doctype html>', { status: 200, headers });
+    const type = types[url.pathname] ?? headersFor(HEADERS, url.pathname).get('content-type') ?? 'application/json';
+    if (url.pathname === '/version.json') return new Response(JSON.stringify({ commit }), { status: 200, headers: { 'Content-Type': type } });
+    return new Response('<!doctype html>', { status: 200, headers: { ...headers, 'Content-Type': type } });
   };
 }
 
@@ -136,6 +143,77 @@ test('the deployed site is checked for its commit and every header', async () =>
   const { 'Content-Security-Policy': _gone, ...rest } = all;
   const bare = await liveProblems('https://daily.assurance-forge.com', COMMIT, { fetcher: site(COMMIT, rest) });
   assert.deepEqual(bare, ['Content-Security-Policy: not sent']);
+  // Each file asked for with the Content-Type the header file names (ASVS V4.1.1).
+  const paths = ['/', '/assets/index-abc.js', '/version.json'];
+  assert.deepEqual(await liveProblems('https://daily.assurance-forge.com', COMMIT, { fetcher: site(COMMIT, all), paths }), []);
+  const plain = await liveProblems('https://daily.assurance-forge.com', COMMIT, { fetcher: site(COMMIT, all, { '/': 'text/html' }), paths });
+  assert.deepEqual(plain, ['/: Content-Type sent as "text/html", not "text/html; charset=utf-8"']);
+  const untyped = await liveProblems('https://daily.assurance-forge.com', COMMIT, { fetcher: site(COMMIT, all, { '/assets/index-abc.js': 'application/octet-stream' }), paths });
+  assert.match(untyped.join('\n'), /\/assets\/index-abc\.js: Content-Type sent as/);
+});
+
+test('each file a browser reads as text is given its type with its charset', () => {
+  assert.equal(headersFor(HEADERS, '/').get('content-type'), 'text/html; charset=utf-8');
+  assert.equal(headersFor(HEADERS, '/assets/index-abc.js').get('content-type'), 'text/javascript; charset=utf-8');
+  assert.equal(headersFor(HEADERS, '/splash.js').get('content-type'), 'text/javascript; charset=utf-8');
+  assert.equal(headersFor(HEADERS, '/assets/assurance-forge-example.sacm-BYEChiSJ.xmi').get('content-type'), 'application/xml; charset=utf-8');
+  // The rules combine as Cloudflare combines them: /assets/* detaches and sets again.
+  assert.equal(headersFor(HEADERS, '/assets/index-abc.js').get('cache-control'), 'public, max-age=31536000, immutable');
+  assert.equal(headersFor(HEADERS, '/').get('cache-control'), 'no-cache');
+  for (const path of ['/', '/splash.js', '/favicon.svg', '/favicon.ico', '/version.json', '/assets/a.css', '/assets/a.wasm', '/assets/a.woff2', '/assets/a.ttf', '/assets/a.png', '/assets/a.xmi']) {
+    assert.equal(typeProblem(HEADERS, path), null, path);
+  }
+  assert.match(typeProblem(HEADERS, '/notes.txt'), /no Content-Type/);
+  assert.match(typeProblem(HEADERS, '/LICENSE'), /no Content-Type/);
+  assert.match(typeProblem(changed('text/css; charset=utf-8', 'text/css'), '/assets/a.css'), /not one type with charset=utf-8/);
+  // A second rule naming a type joins it to the first with a comma.
+  assert.match(typeProblem(`${HEADERS}\n/assets/*.js\n  Content-Type: text/javascript; charset=utf-8\n`, '/assets/a.js'), /not one type/);
+  assert.match(headerProblems(changed('  X-Content-Type-Options: nosniff', '  X-Content-Type-Options: nosniff\n  Content-Type: text/html; charset=utf-8')).join('\n'), /`\/\*` rule sets Content-Type/);
+});
+
+test('a build with a file the header file gives no type with its charset is refused', () => {
+  const dist = build(daily);
+  writeFileSync(join(dist, 'assets', 'notes.txt'), 'text');
+  assert.throws(() => stage({ dist, out: join(mkdtempSync(join(tmpdir(), 'af-site-out-')), 'site'), channel: 'daily' }), /\/assets\/notes\.txt: no Content-Type/);
+  assert.deepEqual(sitePaths(dist), ['/', '/assets/index-abc.js', '/assets/notes.txt', '/version.json']);
+  // The staged site's header file is read by Cloudflare, not served: the live check does not ask for it.
+  const out = join(mkdtempSync(join(tmpdir(), 'af-site-out-')), 'site');
+  stage({ dist: build(daily), out, channel: 'daily' });
+  assert.deepEqual(sitePaths(join(out, 'public')), ['/', '/assets/index-abc.js', '/version.json']);
+  assert.deepEqual(samplePaths(['/', '/assets/a.js', '/assets/b.js', '/assets/c.css', '/splash.js', '/version.json']), ['/', '/assets/a.js', '/assets/c.css', '/version.json']);
+});
+
+/** A probe that answers as a host would that does as `answers` says, and otherwise as it should. */
+function host(answers = {}) {
+  const tls = { TLSv1: 'refused', 'TLSv1.1': 'refused', 'TLSv1.2': 'accepted', 'TLSv1.3': 'accepted', ...answers.tls };
+  const requests = {
+    'GET http://daily.assurance-forge.com/version.json': { status: 301, location: 'https://daily.assurance-forge.com/version.json' },
+    'TRACE https://daily.assurance-forge.com/': { status: 405, location: null },
+    'GET https://daily.assurance-forge.com/assets/': { status: 404, location: null },
+    ...answers.requests,
+  };
+  return { tls: async (_host, version) => tls[version], request: async (url, method) => requests[`${method} ${url}`] };
+}
+
+test('the host is checked for its TLS versions and certificate, the redirect, TRACE and listings', async () => {
+  const origin = 'https://daily.assurance-forge.com';
+  assert.deepEqual(await hostProblems(origin, { probe: host() }), []);
+  const cases = [
+    [{ tls: { 'TLSv1.1': 'accepted' } }, /TLSv1\.1: accepted/],
+    [{ tls: { TLSv1: 'accepted' } }, /TLSv1: accepted/],
+    // A client that could not offer the old version has not shown that the host refuses it.
+    [{ tls: { 'TLSv1.1': 'ERR_SSL_NO_PROTOCOLS_AVAILABLE no protocols available' } }, /TLSv1\.1: could not tell/],
+    [{ tls: { 'TLSv1.2': 'UNABLE_TO_VERIFY_LEAF_SIGNATURE unable to verify the first certificate' } }, /TLSv1\.2: UNABLE_TO_VERIFY/],
+    [{ tls: { 'TLSv1.3': 'refused' } }, /TLSv1\.3: refused/],
+    [{ requests: { 'GET http://daily.assurance-forge.com/version.json': { status: 200, location: null } } }, /not a permanent redirect/],
+    [{ requests: { 'GET http://daily.assurance-forge.com/version.json': { status: 301, location: 'http://daily.assurance-forge.com/version.json' } } }, /not a permanent redirect/],
+    [{ requests: { 'TRACE https://daily.assurance-forge.com/': { status: 200, location: null } } }, /TRACE: 200, not refused/],
+    [{ requests: { 'GET https://daily.assurance-forge.com/assets/': { status: 200, location: null } } }, /\/assets\/: 200, not 404/],
+  ];
+  for (const [answers, expected] of cases) {
+    const problems = await hostProblems(origin, { probe: host(answers) });
+    assert.ok(problems.some((problem) => expected.test(problem)), `${expected} among ${JSON.stringify(problems)}`);
+  }
 });
 
 test('a repeated directive keeps its first copy, as a browser does', () => {

@@ -15,16 +15,23 @@
 //       <dir>/public: the build and the header file; beside it the Worker's
 //       configuration and the lockfile of the Wrangler that deploys it.
 //       Refused when the build does not name itself as asked (its
-//       version.json: the channel, the commit, the version)
+//       version.json: the channel, the commit, the version), or has a file
+//       the header file gives no Content-Type with its charset
 //   node <site>/site.mjs live <https://host> --commit <sha> [--headers <file>] [--wait <seconds>]
 //       the deployed site serves that commit's build, with every header of
 //       the file's `/*` rule as the file has it (the staged site's own
-//       public/_headers when this script is the staged copy)
+//       public/_headers when this script is the staged copy) and a file of
+//       each type with its Content-Type; then the host accepts TLS 1.2 and
+//       1.3 alone, with a trusted certificate, redirects plain HTTP to
+//       HTTPS, refuses TRACE and lists no folder
 //
 // Tested by site.test.mjs (`node --test deploy/web/site.test.mjs`).
 
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { request as httpRequest } from 'node:http';
+import { request as httpsRequest } from 'node:https';
+import { join, relative, resolve, sep } from 'node:path';
+import { connect as tlsConnect } from 'node:tls';
 import { fileURLToPath } from 'node:url';
 
 const HERE = fileURLToPath(new URL('.', import.meta.url));
@@ -168,7 +175,75 @@ export function headerProblems(text) {
   if (!hsts || Number(hsts[1]) < 31536000) problems.push('no Strict-Transport-Security of a year or more');
   if (!headers.get('referrer-policy')) problems.push('no Referrer-Policy');
   if (!headers.get('permissions-policy')) problems.push('no Permissions-Policy');
+  if (headers.has('content-type')) problems.push('the `/*` rule sets Content-Type: every file would be served as one type');
   return problems;
+}
+
+/**
+ * The extensions Cloudflare names a type for that needs no charset: binary
+ * files, and JSON, which is UTF-8 by its standard (RFC 8259) and has no
+ * charset parameter. Any other file is given its type, with its charset,
+ * by the header file (ASVS 5.0 V4.1.1).
+ */
+export const TYPED = ['wasm', 'png', 'ico', 'ttf', 'woff', 'woff2', 'json'];
+
+/** A URL pattern as Cloudflare compiles it: `*` matches anything, `/` included; the rest is literal. */
+const patternExp = (pattern) => new RegExp(`^${pattern.split('*').map((part) => part.replace(/[-/\\^$*+?.()|[\]{}]/g, '\\$&')).join('.*')}$`);
+
+/**
+ * The headers the file's rules give the path, as Cloudflare applies them:
+ * every rule whose pattern matches, in order, a detach removing what came
+ * before, a header set twice joined with a comma. Each name, in lower
+ * case, to its value.
+ */
+export function headersFor(text, path) {
+  const found = new Map();
+  for (const rule of parseHeaders(text).rules) {
+    if (!patternExp(rule.pattern).test(path)) continue;
+    for (const name of rule.detach) found.delete(name.toLowerCase());
+    for (const [name, value] of rule.set) {
+      const key = name.toLowerCase();
+      found.set(key, found.has(key) ? `${found.get(key)}, ${value}` : value);
+    }
+  }
+  return found;
+}
+
+/** The path a file of the site is served at: `/index.html` at `/`. */
+export const servedAt = (file) => (file === '/index.html' ? '/' : file);
+
+/** A file's extension, in lower case, without the dot; '' for none. */
+const extension = (path) => /\.([^./]+)$/.exec(path)?.[1].toLowerCase() ?? '';
+
+/**
+ * What the header file gives a file served at `path` that ASVS 5.0 V4.1.1
+ * forbids: no Content-Type where Cloudflare names none or names it without
+ * its charset, or one without `charset=utf-8`. Null when it is right.
+ */
+export function typeProblem(text, path) {
+  const type = headersFor(text, path).get('content-type');
+  if (type === undefined) return TYPED.includes(extension(path)) ? null : `${path}: no Content-Type in the header file, and Cloudflare names none with its charset`;
+  return /^[^,]*;\s*charset=utf-8$/i.test(type) ? null : `${path}: Content-Type "${type}" is not one type with charset=utf-8`;
+}
+
+/** Every file of the site in `dir`, as the path it is served at, sorted; the header file is read, not served. */
+export function sitePaths(dir) {
+  return readdirSync(dir, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) => servedAt(`/${relative(dir, join(entry.parentPath, entry.name)).split(sep).join('/')}`))
+    .filter((path) => path !== '/_headers')
+    .sort();
+}
+
+/** Of `paths`, `/` and the first of each extension: what the deployed site is asked for. */
+export function samplePaths(paths) {
+  const seen = new Set();
+  return paths.filter((path) => {
+    const key = path === '/' ? '/' : extension(path);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
 }
 
 /**
@@ -259,6 +334,8 @@ export function stage({ dist, out, channel, commit, version, headersFile = HEADE
   if (commit !== undefined && named.commit !== commit) throw new Error(`the build is of ${named.commit}, not ${commit}`);
   if (version !== undefined && named.version !== version) throw new Error(`the build is version ${named.version}, not ${version}`);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(named.date ?? '')) throw new Error(`the build names no date (${named.date})`);
+  const untyped = sitePaths(dist).map((path) => typeProblem(headers, path)).filter(Boolean);
+  if (untyped.length > 0) throw new Error(`the header file: ${untyped.join('; ')}`);
   if (existsSync(out) && readdirSync(out).length > 0) throw new Error(`${out} is not empty`);
   mkdirSync(join(out, 'public'), { recursive: true });
   cpSync(dist, join(out, 'public'), { recursive: true });
@@ -269,9 +346,11 @@ export function stage({ dist, out, channel, commit, version, headersFile = HEADE
 
 /**
  * Whether the site at `origin` serves the build of `commit` with every
- * header of the `/*` rule: the problems, none when it does.
+ * header of the `/*` rule, and each of `paths` with its Content-Type (the
+ * header file's where it names one, with its charset): the problems, none
+ * when it does.
  */
-export async function liveProblems(origin, commit, { headersFile = HEADERS_FILE, fetcher = fetch } = {}) {
+export async function liveProblems(origin, commit, { headersFile = HEADERS_FILE, fetcher = fetch, paths = ['/', '/version.json'] } = {}) {
   const problems = [];
   const named = await fetcher(new URL('/version.json', origin), { cache: 'no-store', redirect: 'error' })
     .then((response) => (response.ok ? response.json() : Promise.reject(new Error(`version.json: ${response.status}`))))
@@ -284,10 +363,87 @@ export async function liveProblems(origin, commit, { headersFile = HEADERS_FILE,
     return problems;
   }
   if (!page.ok) problems.push(`the page: ${page.status}`);
-  for (const [name, value] of Object.entries(everyResponse(readFileSync(headersFile, 'utf8')))) {
+  const text = readFileSync(headersFile, 'utf8');
+  for (const [name, value] of Object.entries(everyResponse(text))) {
     const sent = page.headers.get(name);
     if (sent !== value) problems.push(`${name}: ${sent === null ? 'not sent' : `sent as "${sent}"`}`);
   }
+  for (const path of paths) {
+    const response = await fetcher(new URL(path, origin), { method: 'HEAD', cache: 'no-store', redirect: 'error' }).catch((error) => ({ error }));
+    if (response.error) {
+      problems.push(`${path}: ${response.error.message ?? response.error}`);
+      continue;
+    }
+    if (!response.ok) {
+      problems.push(`${path}: ${response.status}`);
+      continue;
+    }
+    const sent = response.headers.get('content-type');
+    const named = headersFor(text, path).get('content-type');
+    if (sent === null) problems.push(`${path}: no Content-Type`);
+    else if (named !== undefined && sent !== named) problems.push(`${path}: Content-Type sent as "${sent}", not "${named}"`);
+  }
+  return problems;
+}
+
+/**
+ * How the host behind the site is reached, the network's side of it: the
+ * TLS versions it accepts, its certificate (a client's defaults: a
+ * publicly trusted one for the name), and the requests it refuses. The
+ * default probe makes the connections; a test gives its own.
+ */
+export const PROBE = {
+  /** 'accepted' (certificate trusted), 'refused' by the host, or why it could not tell. */
+  tls: (host, version) =>
+    new Promise((done) => {
+      // Allowing every cipher at security level 0 lets this client offer an
+      // old version at all, so that a refusal is the host's.
+      const socket = tlsConnect({ host, port: 443, servername: host, minVersion: version, maxVersion: version, ciphers: 'DEFAULT:@SECLEVEL=0' });
+      socket.setTimeout(15000, () => socket.destroy(new Error('no answer in 15 seconds')));
+      socket.on('secureConnect', () => {
+        socket.end();
+        done('accepted');
+      });
+      socket.on('error', (error) => done(/ALERT_PROTOCOL_VERSION|UNSUPPORTED_PROTOCOL|WRONG_VERSION_NUMBER|ALERT_HANDSHAKE_FAILURE/.test(error.code ?? '') ? 'refused' : `${error.code ?? ''} ${error.message}`.trim()));
+    }),
+  /** The status and Location of one request, followed nowhere, its body unread. */
+  request: (url, method) =>
+    new Promise((done) => {
+      const send = url.startsWith('https:') ? httpsRequest : httpRequest;
+      const request = send(url, { method, timeout: 15000 }, (response) => {
+        response.resume();
+        done({ status: response.statusCode, location: response.headers.location ?? null });
+      });
+      request.on('timeout', () => request.destroy(new Error('no answer in 15 seconds')));
+      request.on('error', (error) => done({ error: error.message }));
+      request.end();
+    }),
+};
+
+/**
+ * What the host at `origin` does that ASVS 5.0 forbids: TLS below 1.2
+ * accepted, or 1.2 or 1.3 not with a trusted certificate (V12.1.1,
+ * V12.2.2); plain HTTP answered but by a redirect to the same address
+ * over HTTPS (V12.2.1); `TRACE` answered (V13.4.4); a folder listed
+ * (V13.4.3). The problems, none when it does nothing of these.
+ */
+export async function hostProblems(origin, { probe = PROBE } = {}) {
+  const problems = [];
+  const { host } = new URL(origin);
+  for (const version of ['TLSv1', 'TLSv1.1']) {
+    const answer = await probe.tls(host, version);
+    if (answer !== 'refused') problems.push(`${version}: ${answer === 'accepted' ? 'accepted' : `could not tell (${answer})`}, where only 1.2 and 1.3 may be`);
+  }
+  for (const version of ['TLSv1.2', 'TLSv1.3']) {
+    const answer = await probe.tls(host, version);
+    if (answer !== 'accepted') problems.push(`${version}: ${answer}`);
+  }
+  const plain = await probe.request(`http://${host}/version.json`, 'GET');
+  if (![301, 308].includes(plain.status) || plain.location !== `https://${host}/version.json`) problems.push(`http://${host}/version.json: ${plain.error ?? `${plain.status} to ${plain.location}`}, not a permanent redirect to https://${host}/version.json`);
+  const trace = await probe.request(`https://${host}/`, 'TRACE');
+  if (!(trace.status >= 400)) problems.push(`TRACE: ${trace.error ?? trace.status}, not refused`);
+  const folder = await probe.request(`https://${host}/assets/`, 'GET');
+  if (folder.status !== 404) problems.push(`/assets/: ${folder.error ?? folder.status}, not 404`);
   return problems;
 }
 
@@ -332,11 +488,19 @@ async function main(args) {
     if (!origin?.startsWith('https://') || !commit) throw new Error('live <https://host> --commit <sha>');
     const staged = join(HERE, 'public', '_headers');
     const headersFile = option(rest, 'headers') ? resolve(option(rest, 'headers')) : existsSync(staged) ? staged : HEADERS_FILE;
+    // The staged site's files, one of each type, when this is the staged copy.
+    const publicDir = join(HERE, 'public');
+    const paths = existsSync(publicDir) ? samplePaths(sitePaths(publicDir)) : undefined;
     const until = Date.now() + Number(option(rest, 'wait') ?? 120) * 1000;
     for (;;) {
-      const problems = await liveProblems(origin, commit, { headersFile });
+      const problems = await liveProblems(origin, commit, { headersFile, paths });
       if (problems.length === 0) {
         console.log(`site: ${origin} serves ${commit} with every header of the file`);
+        // Once, when the deploy has arrived: the host's own settings.
+        const host = await hostProblems(origin);
+        for (const problem of host) console.error(`site: ${origin}: ${problem}`);
+        if (host.length > 0) return 1;
+        console.log(`site: ${origin} accepts TLS 1.2 and 1.3 alone, with a trusted certificate, redirects plain HTTP, refuses TRACE and lists no folder`);
         return 0;
       }
       if (Date.now() > until) {

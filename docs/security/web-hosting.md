@@ -88,19 +88,57 @@ Every response carries the `/*` rule of `deploy/web/_headers`:
 Under `/assets/*`, Vite's files, each named by a hash of its content,
 `Cache-Control` is `public, max-age=31536000, immutable`.
 
+Each file a browser reads as text is given its `Content-Type` with its
+character set (ASVS 5.0 V4.1.1): `/` (`index.html`) `text/html; charset=utf-8`,
+`*.js` `text/javascript; charset=utf-8`, `*.css` `text/css; charset=utf-8`,
+`*.svg` `image/svg+xml; charset=utf-8`, and the example case, `*.xmi`,
+`application/xml; charset=utf-8`. Cloudflare names a type from the extension
+with no charset, and none for `.xmi`; a rule's `Content-Type` replaces
+Cloudflare's (its static assets set a header a rule names, as `wrangler dev`
+showed on 13 December 2026). The other files are binary, or JSON, which is
+UTF-8 by its standard and has no charset parameter: `.wasm`, `.png`, `.ico`,
+`.ttf`, `.woff`, `.woff2`, `.json` (`TYPED` in `site.mjs`). `site.mjs stage`
+refuses a build with a file of any other extension the header file does not
+type.
+
 The site sets no cookie, runs no server code and collects nothing: the
 Worker has no script, its logs are off, and Wrangler sends Cloudflare no
-usage data.
+usage data. Cloudflare's own edge adds `Report-To` and `NEL` headers (Network
+Error Logging), which ask the browser to report a failure to reach the site
+to Cloudflare: a zone setting, not the repository's ([below](#the-host)).
+
+## The host
+
+How the host answers is Cloudflare's, partly by the zone's settings, which
+only the maintainer can change. Read from `daily.assurance-forge.com` on 13
+December 2026 (the commands are in [the ASVS assessment](asvs-5-l2.md#the-live-host-13-december-2026)):
+
+| | Found | ASVS 5.0 | Whose |
+|---|---|---|---|
+| TLS versions | 1.2 and 1.3, **and 1.0 and 1.1** | V12.1.1: 1.2 and 1.3 alone | The zone's **Minimum TLS Version**: the maintainer's ([below](#in-cloudflare), step 6) |
+| Cipher suites | The strongest preferred (ECDHE with AES-GCM or ChaCha20-Poly1305); on TLS 1.2 also CBC suites with SHA-1 (`ECDHE-RSA-AES128-SHA`) and RSA key exchange without forward secrecy (`AES128-GCM-SHA256`, `AES128-SHA`) | V12.1.2: only recommended suites | The zone's cipher suites, which Cloudflare lets be restricted only with Advanced Certificate Manager, a paid add-on |
+| Certificate | Google Trust Services (WE1) for `assurance-forge.com`, `daily.assurance-forge.com` and `*.daily.assurance-forge.com`, trusted by OpenSSL's and Node's stores, issued 12 December 2026 for 60 days, renewed by Cloudflare | V12.2.2: met | Cloudflare's |
+| Plain HTTP | `301` to the same address over HTTPS | V12.2.1: met | Cloudflare's |
+| `TRACE` | `405`, from Cloudflare's edge, before the Worker; that answer carries none of the header file's headers | V13.4.4: met | Cloudflare's |
+| A folder (`/assets/`) | `404`, empty | V13.4.3: met | The Worker's static assets: no listing |
+| Network Error Logging | `Report-To` and `NEL` on every response, so a browser that fails to reach the site reports it to Cloudflare (its URL, the error, the time; no case: no URL of the site carries one) | Not a requirement | The zone's **Network Error Logging**, which Cloudflare lets a zone's administrator turn off |
+
+`site.mjs live` checks the first five after each deploy: TLS 1.0 and 1.1
+refused, 1.2 and 1.3 accepted with a certificate a client trusts by default,
+plain HTTP redirected, `TRACE` refused, `/assets/` not listed. It fails the
+deploy's run while the zone accepts TLS 1.0 and 1.1. The cipher suites are
+not checked: Cloudflare's defaults stay until the maintainer decides
+otherwise.
 
 ## How it is checked
 
 | What | Where | Runs |
 |---|---|---|
 | The workflow keeps the decisions: no `pull_request_target`; the build job without a secret and with `contents: read` alone; every job that deploys or sees a secret one of the two deploys, in its environment, checking out nothing and verifying the attested site; the token in no other workflow; the header file's CSP with `frame-ancestors 'none'` and `script-src 'self' 'wasm-unsafe-eval'`, `nosniff` and HSTS. Each rule shown to fire | `crates/xtask/tests/web_hosting.rs` | CI: the **Rust** job, or the **Security case** job |
-| The header file in detail: nothing off the origin but the web link, no inline or `eval`'d script, Cloudflare's limits; the site staged only from a build that names itself as asked; the deployed site checked | `deploy/web/site.mjs`, `deploy/web/site.test.mjs` | The **Web application** workflow's build, on each run and pull request |
+| The header file in detail: nothing off the origin but the web link, no inline or `eval`'d script, Cloudflare's limits, each file a browser reads as text typed with its charset; the site staged only from a build that names itself as asked and whose every file is typed; the deployed site and its host checked | `deploy/web/site.mjs`, `deploy/web/site.test.mjs` | The **Web application** workflow's build, on each run and pull request |
 | The page under those headers: opening a case, the worker's WebAssembly, an export and the web link, with no CSP violation, in Chromium, Firefox and WebKit | `ui/e2e/csp.spec.ts`, on a second preview server with `AF_PREVIEW_HEADERS=1` | CI: the **Interface** job |
 | ZAP's baseline against the production build with those headers | [the nightly run](../testing/nightly.md) | each night, on the maintainer's machine |
-| The deployed site serves the commit, with every header | `site.mjs live`, the deploy's last step | each deploy |
+| The deployed site serves the commit, with every header, and a file of each type with its `Content-Type`; then the host: TLS 1.2 and 1.3 alone, a trusted certificate, plain HTTP redirected, `TRACE` refused, no listing ([the host](#the-host)) | `site.mjs live`, the deploy's last step | each deploy |
 
 Before this was committed, the production build was served locally by
 `wrangler dev` from the staged site, on `127.0.0.1`, and opened in
@@ -152,6 +190,12 @@ done; the workflow's dry runs need none of it.
    change DNS or the account.
 5. **The account id**, from the account's overview page, for the secrets
    below.
+6. **TLS 1.2 at least.** In the zone `assurance-forge.com`: **SSL/TLS** ›
+   **Edge Certificates** › **Minimum TLS Version** › **TLS 1.2**. It is the
+   zone's, so it holds for every host of `assurance-forge.com`, not only
+   `daily.` and `app.`. Until it is set, each deploy's last step fails
+   ([the host](#the-host)); on 13 December 2026 the zone accepted TLS 1.0
+   and 1.1.
 
 ### In GitHub
 

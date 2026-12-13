@@ -316,7 +316,10 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           WRANGLER_SEND_METRICS: 'false'
         run: pnpm --dir site exec wrangler deploy --env "$ENVIRONMENT" --no-autoconfig --message "$GITHUB_SHA"
-      # The site serves this commit's build with every header of the file.
+      # The site serves this commit's build with every header of the file
+      # and each type of file with its Content-Type; then the host accepts
+      # TLS 1.2 and 1.3 alone, with a trusted certificate, redirects plain
+      # HTTP, refuses TRACE and lists no folder (ASVS 5.0, #920).
       - run: node site/site.mjs live "$ORIGIN" --commit "$GITHUB_SHA" --wait 180
 
   # app.assurance-forge.com: a published release, from its tag. The

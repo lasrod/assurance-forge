@@ -22,3 +22,19 @@
 /assets/*
   ! Cache-Control
   Cache-Control: public, max-age=31536000, immutable
+
+# Each file a browser reads as text, with its character set (ASVS 5.0
+# V4.1.1): Cloudflare names a type by the extension, with no charset, and
+# none at all for .xmi. A rule's Content-Type replaces Cloudflare's. `/` is
+# index.html. `site.mjs stage` refuses a build with a file of a type that
+# needs one and has none here.
+/
+  Content-Type: text/html; charset=utf-8
+/*.js
+  Content-Type: text/javascript; charset=utf-8
+/*.css
+  Content-Type: text/css; charset=utf-8
+/*.svg
+  Content-Type: image/svg+xml; charset=utf-8
+/*.xmi
+  Content-Type: application/xml; charset=utf-8

@@ -150,6 +150,20 @@ safe as the place it is kept.
 | Exports: SVG, the interactive page, the website kit, `.zip` | case; carry no reviewer's or agent's name (DX16) | Where the user chooses, or a download | The user's | The user |
 | What the user copies: the pairing code, a review request's sentence (R9 of the UI text plan), a packet as JSON (development mode) | secret or case | The clipboard | The system's | The system |
 
+What each level requires, wherever an item of it is kept (V14.1.2). Each
+row of the inventory above, and each new one, meets its level's
+requirements:
+
+| Requirement | case | secret | setting |
+|---|---|---|---|
+| Kept | Only where the user puts it, or in the places above: beside the case, the page's origin, memory | Only in the places above, readable by the user alone: the instance record (LK10), the tab's `sessionStorage`, memory; the pairing code also in the user's agent, which the user gives it to (RA11) | The configuration folder or `localStorage`, the user's account's |
+| Leaves the machine | Never by the application (RA1); to the user's agent only by the user's grant (DL6) or a folder the user allowed (MF3), to a reader only in an export the user makes | Never by the application; the pairing code only as the user gives it to their agent (RA11), never over the link it authenticates (WL5) | Never by the application; names of reviewers and clients only in a review report the user gives away (RA3) |
+| In a log | Never ([logs](#logs-v1611)) | Never | A client's name and session in the security event log (SD13) |
+| In a URL | Never (`?sample=` names a sample, not a case) | Never | Never |
+| Lifetime | The user's; a copy the application makes is removed as the table says (a recovery copy when saved, recent files past the latest 10) | Its own, and no longer ([key management](#key-management-v1111-v1122)) | Until the user changes it |
+| Integrity | Never changed silently: read strictly, written whole or not at all, never over a file changed on disk (P1, P6, S5); a change that cannot be made correctly is refused | Made by a CSPRNG and compared in constant time; never derived from another or reused | As the file system or the browser keeps it |
+| At rest | Not encrypted by the application: as safe as the user's account and browser profile | Not encrypted: protected by the place's access (the record its owner's and SYSTEM's alone, mode 700; the tab) | Not encrypted |
+
 ### Communication (V13.1.1)
 
 | From | To | How | Authenticated by |
@@ -158,7 +172,7 @@ safe as the place it is kept.
 | The user's agent | af-mcp | MCP over stdio (MF2) | Being its parent process |
 | af-mcp | af-desktop | A named pipe for its owner and SYSTEM, or a Unix socket in a folder of mode 700 (DL2, DL13) | The token (DL1) |
 | The page | af-mcp | `ws://127.0.0.1:47613/` (WL2, WL4) | The `Origin` and `Host` (WL3), then the pairing code proved both ways (WL5) |
-| The host | The page | HTTPS (planned, SD16, SD20) | The host's certificate |
+| The host (Cloudflare) | The page | HTTPS; HTTP only to redirect to it (SD16, SD20, [B8](#b8-the-hosting-and-its-deploy)) | The host's certificate, publicly trusted |
 
 No code of the project's makes another connection: no HTTP client in the
 project's crates, no telemetry, no update check (RA1; owasp.md V12). Tauri
@@ -177,7 +191,46 @@ configuration** job).
 | A 64-bit non-cryptographic hash (`DefaultHasher`) | Whether a file changed on disk since it was read, within one run (S5) | `af-desktop` | No: it guards against another program's change, not an adversary |
 | SHA-1 inside the WebSocket handshake | The protocol's own (`tungstenite`) | `af-mcp` | No |
 
-No cryptography of the project's own. TLS is the host's (planned).
+No cryptography of the project's own. TLS is the host's: Cloudflare's
+certificate and keys for the web application's hosts, made and renewed by
+Cloudflare ([B8](#b8-the-hosting-and-its-deploy)).
+
+### Key management (V11.1.1, V11.2.2)
+
+The project's secrets are managed after NIST SP 800-57 Part 1 Rev. 5,
+*Recommendation for Key Management: General*: each has a lifecycle of
+generation, use, and destruction at the end of a stated cryptoperiod. One
+rule holds for all of them: **a secret is made by a CSPRNG when it is
+needed, for one purpose; kept only where [the data inventory](#data-v1411-v1412)
+says, readable by the user alone (the pairing code also by the user's own
+agent, to whom the user gives it, RA11); used only for that purpose, never
+derived from another, never shipped and never backed up; and destroyed or
+revoked when its cryptoperiod ends or it may have leaked, a new one made
+in its place.** A lost secret is never recovered: it is made again.
+
+| Secret | Made | Used for | Kept | Cryptoperiod | Destroyed or revoked |
+|---|---|---|---|---|---|
+| af-link's token, 256 bits | By `af-desktop` (`getrandom`) when Agents (MCP) is turned on (DL1) | af-link's authentication alone (DL2) | The instance record, its owner's (and SYSTEM's) alone (LK10) | While Agents (MCP) is on in that run | Turning Agents (MCP) off or the application ending removes the record; af-mcp's `find` removes one nothing answers at. Turning it off and on makes a new token |
+| The pairing code, 130 bits | By the page (`crypto.getRandomValues`) for each pairing (WL5) | The web link's proofs alone | The tab's `sessionStorage`, af-mcp's memory, the user's agent (RA11) | 10 minutes unused; once paired, until a new `pair` or Agents (MCP) is turned off | Turning Agents (MCP) off, a new `pair`, closing the tab; dropped by af-mcp after five wrong proofs |
+| The web link's nonces, 256 bits | By af-mcp (`getrandom`) and the page (WebCrypto), for each connection | One proof each | Memory | The connection | When the connection closes |
+| The deploy tokens: one Cloudflare API token for each Worker ([web hosting](web-hosting.md)) | By the maintainer, in Cloudflare, each allowed to edit one Worker alone | Deploying that Worker, by its deploy job alone | A GitHub Environment secret, seen only by that environment's deploy job (HO1) | No expiry, decided by the maintainer on 12 December 2026 so that deploys never stop on a forgotten renewal: longer than the cryptoperiods SP 800-57 suggests, accepted for a token that can edit one static site and nothing else, made again only when it may have leaked | Revoked in Cloudflare and made again when it may have leaked: shown in a log, or held by someone who no longer has admin rights to the repository or the Cloudflare account |
+
+Not the project's to manage: the hosts' TLS certificates and keys
+(Cloudflare's), and the signatures of the releases' and the web site's
+attestations, which GitHub makes with Sigstore's short-lived certificates
+from the workflow's identity, with no key the project keeps.
+
+**Changing an algorithm** (V11.2.2). Every key above can be replaced at any
+time, by the step its last column names. The algorithms (the token's
+comparison, HMAC-SHA-256 for the pairing's proofs, SHA-256 for a case's
+digest) are fixed in the code, and changed only by a release: af-mcp and the
+interface together for the pairing, which carries no version of its own, so
+a page and an af-mcp that disagree refuse each other's proofs (AF-MCP-021)
+and pair with nothing until the user's af-mcp is of a release with the
+page's algorithm: a change fails closed, never to the older algorithm.
+af-link's token is compared, not used in an algorithm. A digest is stored only in a review report, whose format is
+versioned and read strictly (RR3): a new digest is a new version. Nothing is
+encrypted, so nothing is to be encrypted again.
 
 ### Logs (V16.1.1)
 
@@ -196,18 +249,23 @@ link (SD13).
 
 ### Inputs and their validation rules (V2.1.1 to V2.1.3)
 
-| Input | From | Rule | Refused with |
-|---|---|---|---|
-| A case file | The user's files, a drop, a dialog | Read from disk at most to 32 MiB and one byte, its length first (SD14; `af_files::read_capped`); in the browser refused by `File.size` before it is read (#910); a strict read (D8): no DOCTYPE, so no entity (SACM-SEC-001); at most 32 MiB, 256 deep, a million nodes (`sacm` `xmi::limits`); then validated | A code with its arguments and a line and column; SACM-SEC-003 for a file over 32 MiB, by its length |
-| A save | The core | Written by a strict save and read back as the document before it is given out (S1) | AF-SAVE-* |
-| A recovery copy | The working folder, IndexedDB | At most 128 MiB, read at most to it and one byte (SD14); its envelope's format and version, then the XMI strictly (R1, R7) | Set aside, never offered; AF-RECOVER-005 for one too large |
-| A review report | The user's files; beside the case for af-mcp | At most 64 MiB, read at most to it and one byte (SD14); strict: any unknown field, type, version, duplicate or command refused (RR3) | AF-REPORT-001 to 007, 012 |
-| A pattern file in the desktop's library | A folder the user keeps | Only a file directly in a folder kept (TP9); listed and its text read at most 4 MiB, UTF-8; opened as a case, read as a case file is, to its cap (SD14) | Not listed |
-| A file a case cites, for `cited_file` | The location in a case, which may be someone else's | Only a local location: a web address refused (AF-MCP-041); joined to the case's folder, resolved a part at a time with links followed (MC16), and read only inside an allowed folder, outside said as such whether or not it is there (MF3, MF26); read with no link followed, at most 1 MiB and one byte, its length first (`af_files::read_here`); only UTF-8 text: a name of a format that is not text refused unread, bytes that are not UTF-8 or hold a control character refused; no parser of any other format | AF-MCP-002, 041 to 044 |
-| An agent's arguments | MCP, af-link, the web link | A closed schema per tool (MF9); limits and depths capped, refused above (MF6, MF14); a `state` of this answerer, opening and revision (MF13); a packet reference for filing (MF7) | AF-MCP-011, 012, 006 |
-| An agent's proposal | `propose` | Each command read as a report's (RR2), run on a copy (DL9); an element named must be in the case, an earlier command's `created`, or a local name an earlier command gave with `as` (#999), its name checked against a pattern | AF-REVIEW-028, 029, 052 to 054, AF-MCP-011 |
-| A link line | af-link | One JSON line, at most 16 MiB (`LINE_MAX`); the first carries the token (DL2) | The connection is closed |
-| A web link message | The page | The opening request's `Origin`, `Host` and path (WL3); the pairing (WL5); messages at most 16 MiB (WL12) | 403; AF-MCP-020 to 022 |
+Each file's expected extensions (V5.1.1) are those its dialogs and file
+inputs offer; a file named on the command line, dropped or listed is read
+whatever its name, strictly, its content deciding (AS2), but where the
+**Extensions** column says otherwise.
+
+| Input | From | Extensions | Rule | Refused with |
+|---|---|---|---|---|
+| A case file | The user's files, a drop, a dialog | `.sacm`, `.xmi`, `.xml` (`CASE_EXTENSIONS` in `af-desktop`, the file inputs' `accept`); af-mcp lists `.sacm.xmi`, `.sacm.xml`, `.sacm` and `.xmi` (`CASE_SUFFIXES`) | Read from disk at most to 32 MiB and one byte, its length first (SD14; `af_files::read_capped`); in the browser refused by `File.size` before it is read (#910); a strict read (D8): no DOCTYPE, so no entity (SACM-SEC-001); at most 32 MiB, 256 deep, a million nodes (`sacm` `xmi::limits`); then validated | A code with its arguments and a line and column; SACM-SEC-003 for a file over 32 MiB, by its length |
+| A save | The core | The file's own; `.sacm` for a new one (NC6) | Written by a strict save and read back as the document before it is given out (S1) | AF-SAVE-* |
+| A recovery copy | The working folder, IndexedDB | `recovery.json` in `<file name>.af/`; a key in IndexedDB | At most 128 MiB, read at most to it and one byte (SD14); its envelope's format and version, then the XMI strictly (R1, R7) | Set aside, never offered; AF-RECOVER-005 for one too large |
+| A review report | The user's files; beside the case for af-mcp | `.json` (the dialog's filter, the file input's `accept`); `<case>.review.json` beside the case | At most 64 MiB, read at most to it and one byte (SD14); strict: any unknown field, type, version, duplicate or command refused (RR3) | AF-REPORT-001 to 007, 012 |
+| A pattern file in the desktop's library | A folder the user keeps | `.sacm`, `.xmi`, `.xml`: a file of another name is not listed; in the browser, the file input's `accept` | Only a file directly in a folder kept (TP9); listed and its text read at most 4 MiB, UTF-8; opened as a case, read as a case file is, to its cap (SD14) | Not listed |
+| A file a case cites, for `cited_file` | The location in a case, which may be someone else's | Any name but that of a format that is not text, refused unread by its extension (`NOT_TEXT` in `af-mcp`'s `cited.rs`: documents, images, media, archives, programs, data) | Only a local location: a web address refused (AF-MCP-041); joined to the case's folder, resolved a part at a time with links followed (MC16), and read only inside an allowed folder, outside said as such whether or not it is there (MF3, MF26); read with no link followed, at most 1 MiB and one byte, its length first (`af_files::read_here`); only UTF-8 text: a name of a format that is not text refused unread, bytes that are not UTF-8 or hold a control character refused; no parser of any other format | AF-MCP-002, 041 to 044 |
+| An agent's arguments | MCP, af-link, the web link | No file | A closed schema per tool (MF9); limits and depths capped, refused above (MF6, MF14); a `state` of this answerer, opening and revision (MF13); a packet reference for filing (MF7) | AF-MCP-011, 012, 006 |
+| An agent's proposal | `propose` | No file | Each command read as a report's (RR2), run on a copy (DL9); an element named must be in the case, an earlier command's `created`, or a local name an earlier command gave with `as` (#999), its name checked against a pattern | AF-REVIEW-028, 029, 052 to 054, AF-MCP-011 |
+| A link line | af-link | No file; af-mcp reads only an instance record named `.json` | One JSON line, at most 16 MiB (`LINE_MAX`); the first carries the token (DL2) | The connection is closed |
+| A web link message | The page | No file | The opening request's `Origin`, `Host` and path (WL3); the pairing (WL5); messages at most 16 MiB (WL12) | 403; AF-MCP-020 to 022 |
 
 ### Authorization (V8.1.1, V8.1.2)
 
@@ -371,13 +429,16 @@ workflow, the ref and the commit before it deploys it. The daily deploy of
 `main` runs unattended, when `main` changed and its checks passed; each
 release's is approved by the maintainer. `daily.assurance-forge.com` is live
 since 12 December 2026; `app.assurance-forge.com` serves a placeholder until
-the next published release is approved.
+the next published release is approved. How the host itself answers (its TLS
+versions and certificate, plain HTTP, `TRACE`, a folder) was read from the
+live `daily.` on 13 December 2026 ([ASVS, the live host](asvs-5-l2.md#the-live-host-13-december-2026)).
 
 | | STRIDE | Threat | Mitigation | Held by |
 |---|---|---|---|---|
 | HO1 | T, E | A pull request, or a workflow step, reaches the host's token and deploys its own page | The 8 December decision above (SD20, SD18): the token only in the two deploy jobs, each in its environment, which check out nothing and deploy only the attested site; no `pull_request_target` | `crates/xtask/tests/web_hosting.rs` (`the_hosting_holds_the_decisions_of_5_and_8_december`, each rule shown to fire); the environments' branch and tag rules are GitHub's, set by the maintainer ([web hosting](web-hosting.md)), and read by no test |
 | HO2 | T | A build nobody approved reaches the released site | `production` from a published release's tag on `main`, never one older than the latest published release (`site.mjs release`) and only once its commit's CI and Security runs passed, with the maintainer's approval (SD20); the deploy verifies the attestation against the tag and its commit | `web_hosting.rs` (the production deploy's environment and condition); the required reviewer and the tag rule are the environment's, set by the maintainer |
 | HO3 | I, T | The deployment sends no CSP, HSTS or framing headers | SD16's headers, one file the hosting is made from (`deploy/web/_headers`), checked in CI, by the nightly ZAP baseline, and against the deployment before 1.0 and after each release | `web_hosting.rs` and `deploy/web/site.test.mjs` (the file); `ui/e2e/csp.spec.ts` (the page under it, no violation); `site.mjs live`, each deploy's last step (the deployment sends every header of the file). The deployment's ZAP scan: SR15 |
+| HO4 | I, T | The host is reached over an old TLS version or by plain HTTP, serves a text without its charset, answers `TRACE` or lists a folder | Every file a browser reads as text given its `Content-Type` with `charset=utf-8` by the header file; plain HTTP redirected; TLS 1.2 and 1.3 alone, which is the zone's setting in Cloudflare, the maintainer's, not the repository's | `deploy/web/site.test.mjs` (`typeProblem`, `hostProblems`); `site.mjs stage` refuses a build with a file the header file does not type; `site.mjs live` asks for a file of each type, then for TLS 1.0, 1.1, 1.2 and 1.3, plain HTTP, `TRACE` and `/assets/`, after each deploy. Residual: TLS 1.0 and 1.1 accepted until the maintainer sets the zone's minimum, and the cipher suites Cloudflare's defaults ([web hosting](web-hosting.md#the-host)) |
 
 ### B9. Exports and copies the user gives away
 
@@ -421,7 +482,7 @@ user's (RA1, RA11).
 
 | # | #712's threat | Here | Rows | Residual risk | Owner |
 |---|---|---|---|---|---|
-| 1 | Unauthorized access to sensitive engineering data | A case read by an agent the user did not allow, another account or site, or a script in the page | MC1, MC2, LK1, LK2, LK4, LK10, WB1 to WB6, BS1, BS2, PG1 | A process of the same user, which with the token and a granted client's name reads the open case unasked (SD10, LK3; out of scope); the hosting not yet live, and its environments' rules GitHub settings no test reads (B8) | The maintainer |
+| 1 | Unauthorized access to sensitive engineering data | A case read by an agent the user did not allow, another account or site, or a script in the page | MC1, MC2, LK1, LK2, LK4, LK10, WB1 to WB6, BS1, BS2, PG1 | A process of the same user, which with the token and a granted client's name reads the open case unasked (SD10, LK3; out of scope); the hosting's environments' rules, GitHub settings no test reads, and the zone's TLS settings, the maintainer's in Cloudflare (B8, HO4) | The maintainer |
 | 2 | Unintended transmission of proprietary information to AI providers | The application calls no provider and holds no key (RA1); a case reaches a model only through an agent the user granted (DL6) or a folder the user allowed (MF3); the user's pattern library only through an agent the user granted it to, apart from the case (TP15, #900) | MC1, LK4, WB6 | What the user's agent sends to its model once granted (RA11) | The user |
 | 3 | Prompt injection through documents, evidence or MCP responses | A case's or report's text written to mislead the user's agent | MC5, FL6, EX1, EX5 | Assurance Forge cannot stop a case's text from misleading the agent, nor what the agent does with its other tools (DL6) | The user, for their agent; the maintainer, for MF10 |
 | 4 | Malicious or compromised MCP clients and tools | A client that lies about its name, sends wrong arguments, or tries to apply its own proposal | MC4, MC6, MC7, LK3, LK5, LK11, WB2, WB6 | A forged client name gets that client's grants: it reads while the case is open and files under the name (SD10, LK3) | The maintainer |
