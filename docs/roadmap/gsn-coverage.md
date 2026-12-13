@@ -148,7 +148,7 @@ needs nothing in the core, is listed for the SCCG work its plan still has.
 | Template arguments and the instantiation data reference (§1:3.5) | Not built | Out of the [pattern templates plan](pattern-templates.md) (TP16): no carrier, gap row 17 |
 | A contract reference added by the editor | Read: drawn and opened, not added | No plan yet: K2 left it out |
 | Statement form checked | Nothing to build in the core (ST2); the SCCG issue (SS-1) not filed, the pre-check (SS-2) waits for SCCG | [Statement form plan](gsn-statement-form.md) (decided) |
-| GSN Metamodel files imported | Opened read-only (GF-1, built 9 and 10 December 2026), with the GSN attributes and the Context, Choice and AwayContext drawn; the import (GF-2) not built | [GSN Metamodel files plan](gsn-metamodel-files.md) (decided); libSACM#170, which it waited for, is in sacm 0.7.1 |
+| GSN Metamodel files imported | Opened read-only (GF-1, built 9 and 10 December 2026), with the GSN attributes and the Context, Choice and AwayContext drawn; the import's core (GF-2) built on 13 December 2026, refusing what GM5 says (AF-IMPORT-001 to 010); its File menu command and dialog not built, waiting on the maintainer's answers (#1176) | [GSN Metamodel files plan](gsn-metamodel-files.md) (decided); libSACM#170, which it waited for, is in sacm 0.7.1 |
 | Undeveloped Strategy; ACP on Solution or Context; defeat of Strategy, Solution or Context | Blocked | None: [blocked by SACM 2.3](#blocked-by-sacm-23), the user decides later |
 
 ## Blocked by SACM 2.3
@@ -182,7 +182,9 @@ What is left of it:
 
 1. **GSN Metamodel files imported** (GF-2; GM1, decided). What it waited
    for in libSACM is taken: LIB-EDIT-016 (sacm 0.7.0) and reading preserved
-   content by value, libSACM#170 (sacm 0.7.1, 10 December 2026).
+   content by value, libSACM#170 (sacm 0.7.1, 10 December 2026). Its core
+   is built (13 December 2026, `af_gsn::metamodel::import`); the command
+   and its dialog wait on the questions in #1176.
 2. **Statement form** (ST1, decided): the SCCG issue (SS-1) costs little
    and can go at any time; the pre-check (SS-2) when SCCG publishes it.
 3. **Pattern G6**: the security case's 99-command argument (issue #670)

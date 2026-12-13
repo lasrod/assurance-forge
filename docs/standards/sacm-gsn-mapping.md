@@ -558,6 +558,52 @@ which reads preserved content by value
 `ui/e2e/gsn-metamodel.spec.ts`, on `testdata/sacm/gsn-metamodel.xmi` and
 `testdata/sacm/gsn-metamodel-attributes.xmi`.
 
+**The import's core built 13 December 2026 (GF-2, #1176).**
+`af_gsn::metamodel::import` makes the document read into a SACM 2.3 case on
+a copy, by SACM operations, using only what this record says:
+
+- **Each class with a SACM class** loses its subclass and the attributes
+  held with it (`DiscardPreservedContent`, LIB-EDIT-016), each attribute
+  first carried by the attribute table: `undeveloped` of a Goal as
+  `needsSupport`, `toBeSupportedByContract` as `needsSupport` and R29's tag
+  (both set, R29's alone, as GF-1 reads them), `uninstantiated` as
+  `isAbstract`, `isPublic` by W67, a line's `isMany` or `isOptional` as R18's
+  tag on the element at its lower end. An Assumption is declared `assumed`
+  and a Justification `axiomatic` (mapping table, "Pure-SACM export"), and
+  each Strategy is folded into the inference above it by W39.
+- **A Context** is made as decided, with its `xmi:id`, name, descriptions,
+  `isPublic` and `uninstantiated`: an `ArtifactReference` (W5), or a `Claim`
+  declared `axiomatic`, v2.2 §2.1's "Axiomatic Claim" ("Context —
+  undecidable by design" above), which R5 draws as a Justification. Each
+  InContextOf to it becomes an `AssertedContext` from it to its node, with
+  the line's id and name.
+- **A choice** is PT10 (b): an `ArgumentReasoning` with its id, name and
+  descriptions, tagged as a choice, `upperBound` = m for an "m of n" label
+  (W84), the reasoning of one `AssertedInference`, the line into it with
+  its id, from its alternatives to the Goal above it. A ball on the line
+  into it is the choice's (G5-Q1); on a line out, the alternative's. One
+  line in from a Goal and lines out to Goals only, else refused.
+- **An away context** is MX7: an `ArtifactReference` with `isCitation`,
+  citing the Context its `citedElement` names, which must be one of the
+  file's decided as W5 writes one, in another module; else refused. It then
+  shows the cited Context's identifier and text (R25), its own kept.
+- **Refused** (AF-IMPORT-001 to 008, [the plan's table](../roadmap/gsn-metamodel-files.md#the-imports-codes-gf-2)):
+  an undeveloped Strategy; any other attribute the table does not map, or
+  that is no boolean; content kept that the import does not carry; an
+  element not decided; a Strategy W39 does not fold; and a **SupportedBy
+  whose premise is a Solution**: the mapping table makes a SupportedBy an
+  `AssertedInference`, whose `ArtifactReference` source R11 draws neutral,
+  and this record names no other carrier for the import (the editor writes
+  a Solution's support as an `AssertedEvidence`, E3; whether the import may
+  too is a question for the user, #1176).
+- **The check that nothing was lost** (GM5): the imported case is drawn
+  and compared with the file as drawn, node by node (kind, the decided one
+  for a Context, choice or away context; each mark; identifier, name,
+  statement and their languages; what an away element cites; module) and
+  line by line (ends, kind, ball, whatever relationship draws it); anything
+  drawn otherwise refuses the import, AF-IMPORT-006 naming it. An away
+  assumption that is no citation, drawn neutral (GF-1), is so refused.
+
 ## Attribute mappings for pure-SACM export
 
 These apply when transforming *out* to plain SACM. Inside a GSN model the v2.2

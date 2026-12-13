@@ -112,4 +112,34 @@ and the GSN Metamodel cannot hold most of GSN v3.
       9 December 2026. The import now waits only for
       [libSACM#170](https://github.com/lasrod/libSACM/issues/170) (read
       preserved content by value), in sacm 0.7.1, taken on 10 December
-      2026. Nothing of the import is built.
+      2026.
+      **The core built on 13 December 2026** (`af_gsn::metamodel::import`,
+      `Core::import_questions` and `Core::import_gsn_metamodel`): the
+      document read made into a SACM 2.3 case on a copy, by SACM operations,
+      each Context, choice and away context as decided, the GSN attributes
+      by the attribute table, each Strategy folded (W39), every preserved
+      content discarded (LIB-EDIT-016), and the XMI read back strictly;
+      refused, nothing is made and the file open is unchanged. The check
+      that nothing was lost compares what the imported case draws with
+      what the file draws, node by node and line by line. On
+      `testdata/sacm/gsn-metamodel-import.xmi`, refusing
+      `gsn-metamodel-attributes.xmi` (its undeveloped Strategy S2) and
+      `gsn-metamodel.xmi` (AF-IMPORT-005), in
+      `crates/af-api/tests/gsn_metamodel_import.rs`. The File menu command,
+      its dialog and the writing of the new file by each shell are not
+      built: they wait on the questions in #1176.
+
+### The import's codes (GF-2)
+
+| Code | Meaning |
+|---|---|
+| AF-IMPORT-001 | A Strategy is marked undeveloped, which SACM 2.3 cannot hold (gap row 15): the file is not imported, naming each such Strategy (GM5) |
+| AF-IMPORT-002 | An element holds a GSN attribute the attribute table does not map: not one v2.2 Figure 2 gives its class, not an XML Schema boolean, or a line both many and optional; names the attribute |
+| AF-IMPORT-003 | Content the read kept that the import does not carry: a class of another namespace, content SACM does not read, or a child of a Context, choice or away context other than its name and descriptions |
+| AF-IMPORT-004 | A Context, choice or away context has no decision, or one not offered for its class |
+| AF-IMPORT-005 | A SupportedBy whose premise is a Solution: the mapping table makes a SupportedBy an `AssertedInference`, which R11 draws neutral from an `ArtifactReference`, and records no other carrier for an import (a question in #1176) |
+| AF-IMPORT-006 | The element or line cannot be carried as decided (a line to a Context, choice or away context in a form its carrier does not take; an away context citing no Context written as W5 writes one in another module), or the imported case would draw it otherwise than the file |
+| AF-IMPORT-007 | A Strategy W39 does not fold into the inference above it; names W39's code |
+| AF-IMPORT-008 | libSACM refused an operation of the import; names its code |
+| AF-IMPORT-009 | Nothing to import: no file open, or the one open is no GSN Metamodel file |
+| AF-IMPORT-010 | The imported case did not write, or did not read back strictly as the case made; names the save's code |
