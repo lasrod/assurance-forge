@@ -217,7 +217,12 @@ test('Discard’s message stays exposed when a question opens frames after it (#
   await expect.poll(heard).toBe(1);
   await beside.getByRole('button', { name: 'Not now' }).click();
   await expect(beside).toBeHidden();
-  expect(await heard()).toBe(1);
+  // Not said again as the page is exposed again: still once a few frames later, when a repeat would have come.
+  const frames = () => again.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(done)))));
+  for (let check = 0; check < 3; check++) {
+    await frames();
+    expect(await heard()).toBe(1);
+  }
 });
 
 test('Discard deletes the copy, and the file opens next time without asking', async ({ page, context }) => {

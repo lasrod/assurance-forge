@@ -145,6 +145,15 @@ test('the (?) on a problem row opens by Enter and Space, chooses no row, and a l
   await expect(button).toBeFocused();
   await expect(problems(page).and(page.locator('[aria-selected="true"]'))).toHaveCount(0);
   expect(await selected(page)).toBeNull();
+  // Nor do the list's own keys, from the (?) or its open tip: no other problem is chosen, and the focus stays.
+  await page.keyboard.press('Enter');
+  await expect(button).toHaveAttribute('aria-expanded', 'true');
+  for (const key of ['ArrowDown', 'ArrowUp', 'End', 'Home', 'PageDown', 'PageUp']) {
+    await page.keyboard.press(key);
+    await expect(button).toBeFocused();
+    await expect(problems(page).and(page.locator('[aria-selected="true"]'))).toHaveCount(0);
+    expect(await selected(page)).toBeNull();
+  }
 });
 
 /** View ▸ Claims and evidence, from the menu as the user does it. */

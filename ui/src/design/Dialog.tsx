@@ -17,10 +17,7 @@
 import { Dialog as DatumDialog } from '@assurance-forge/datum-react';
 import { useId, type ComponentProps, type ReactNode } from 'react';
 
-type DatumProps = Omit<ComponentProps<typeof DatumDialog>, 'children'> & {
-  /** None where its `description` is its whole message. */
-  children?: ReactNode;
-};
+type DatumProps = ComponentProps<typeof DatumDialog>;
 
 export type DialogProps =
   | (DatumProps & { titleTip?: undefined })

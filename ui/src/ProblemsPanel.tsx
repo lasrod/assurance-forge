@@ -10,6 +10,9 @@ import { CheckingNote, checkingClass } from './CheckingNote';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 
+/** The keys a list takes that are the row's (?)'s while the focus is on it, besides a typed letter. */
+const TIP_KEYS = new Set(['Enter', ' ', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'PageUp', 'PageDown']);
+
 /** Where a problem's source is looked for, as the filters name it (PL8). */
 export function sourceFilter(source: ProblemSource): SourceFilter {
   switch (source) {
@@ -245,10 +248,12 @@ export function ProblemsPanel({
           <span
             className="af-problem-tip"
             onClick={(event) => event.stopPropagation()}
-            // Enter, Space and a typed letter are the (?)'s, not the list's, which since DATUM 0.4.0-rc.10
-            // takes them from anything in a row (lasrod/datum-ui#177); Escape still closes the tip.
+            // Enter, Space, a typed letter and the list's moves are the (?)'s, not the list's, which takes them
+            // from anything in a row (lasrod/datum-ui#177): from the (?) they would choose another problem and
+            // take the focus off it. Escape still closes the tip, and Tab leaves it.
             onKeyDown={(event) => {
-              if (event.key === 'Enter' || event.key === ' ' || (event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey)) event.stopPropagation();
+              const typed = event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey;
+              if (typed || TIP_KEYS.has(event.key)) event.stopPropagation();
             }}
           >
             <HelpTip label={t('problemTipAbout', { code: problem.code })} text={tip} tabbable={row === tabStop} data-testid="problem-tip" />
