@@ -168,7 +168,9 @@ the standards feedback is tracked in issue #200.
 
 ## Recommended order of work
 
-The order set from 3 to 5 December 2026 is built through its tenth item:
+Of the order set from 3 to 5 December 2026, everything is built but the
+GSN Metamodel import (GF-2, of its tenth item) and the statement form (its
+eleventh):
 pattern G1 to G5; modular M1 to M11; the SVG export with the off-diagram
 decorator (X1, X2); the defeated decorator (challenges plan G5 to G8); the
 ACP plan's G7 and G8; contract modules and the architecture view (K1 to K5);
