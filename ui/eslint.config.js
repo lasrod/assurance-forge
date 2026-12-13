@@ -50,22 +50,27 @@ export default tseslint.config(
   },
   // A wait a browser test sets itself is lengthened as the run's own waits
   // are, by the nightly run's AF_E2E_EXPECT_TIMEOUT and AF_E2E_TEST_TIMEOUT
-  // (e2e/waits.ts, #1207). The captures are left out: their config does not
-  // read those, and what they time is measured, not waited for. A wait that
-  // must stay as written, as a bound the test asserts, is named in place
-  // with an `eslint-disable-next-line` and its reason.
+  // (e2e/waits.ts, #1207): written wait(…) or testTime(…), or exactly(…)
+  // where the time is a bound the test asserts. The captures are left out:
+  // their config does not read those, and what they time is measured, not
+  // waited for.
   {
     files: ['e2e/*.spec.ts'],
     rules: {
       'no-restricted-syntax': [
         'error',
         {
-          selector: "Property[key.name='timeout']:not([value.callee.name='wait'])",
-          message: 'A wait set in a test is written wait(…) (e2e/waits.ts), so the nightly run lengthens it with its own waits (#1207).',
+          selector:
+            "Property:matches([key.name='timeout'], [key.value='timeout']):not([value.callee.name=/^(wait|testTime|exactly)$/])",
+          message: 'A wait set in a test is written wait(…), or exactly(…) for a bound it asserts (e2e/waits.ts), so the nightly run lengthens it with its own waits (#1207).',
         },
         {
           selector: "CallExpression[callee.object.name='test'][callee.property.name='setTimeout']:not([arguments.0.callee.name='testTime'])",
           message: "A test's own time is written testTime(…) (e2e/waits.ts), so the nightly run lengthens it with its own (#1207).",
+        },
+        {
+          selector: "CallExpression[callee.property.name=/^setDefault(Navigation)?Timeout$/]:not([arguments.0.callee.name='wait'])",
+          message: 'A default wait set in a test is written wait(…) (e2e/waits.ts), so the nightly run lengthens it with its own waits (#1207).',
         },
       ],
     },

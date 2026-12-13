@@ -7,7 +7,7 @@
 // its repairs unavailable, as the status bar's counts say "Checking…".
 
 import { expect, test, type Page } from '@playwright/test';
-import { testTime, wait } from './waits';
+import { exactly, testTime, wait } from './waits';
 
 // Each derived read holds the core this long.
 const SLOW = 1000;
@@ -272,8 +272,7 @@ test('a review changed is checked from the moment it changes, and choosing a fin
 
   // A finding filed: the review shown is the one before it, checked at once.
   await file(/^CL[.]1 /, 'Vague.');
-  // eslint-disable-next-line no-restricted-syntax -- "at once" is the bound asserted, not an allowance: never lengthened.
-  await expect(reviewNote).toBeVisible({ timeout: 0.75 * slow });
+  await expect(reviewNote).toBeVisible({ timeout: exactly(0.75 * slow) });
   await expect(reviewNote).toHaveCount(0, { timeout: wait(20 * slow) });
   await select(/ G2$/, 'G2');
   await file(/^CL[.]2 /, 'Two claims in one.');

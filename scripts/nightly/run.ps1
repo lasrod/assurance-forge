@@ -342,10 +342,13 @@ function Test-StartsNightly($Task) {
 # The scheduled task, read only: -TaskName's, or else one that starts this
 # script under another name, and when it runs next and how it ended last.
 function Get-Schedule {
-    $task = @(Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue) | Select-Object -First 1
+    # Every task listed and compared by name: -TaskName would take the name
+    # as a wildcard pattern.
+    $tasks = @(Get-ScheduledTask -ErrorAction SilentlyContinue)
+    $task = $tasks | Where-Object { $_.TaskName -eq $TaskName } | Select-Object -First 1
     $named = ''
     if (-not $task) {
-        $task = @(Get-ScheduledTask -ErrorAction SilentlyContinue | Where-Object { Test-StartsNightly $_ }) | Select-Object -First 1
+        $task = $tasks | Where-Object { Test-StartsNightly $_ } | Select-Object -First 1
         if ($task) { $named = " (not '$TaskName': -TaskName names it)" }
     }
     if (-not $task) { return "not registered as '$TaskName', nor under another name: nothing runs each night (scripts\nightly\register.ps1)" }
@@ -353,8 +356,18 @@ function Get-Schedule {
     $info = Get-ScheduledTaskInfo -InputObject $task -ErrorAction SilentlyContinue
     if ($info) {
         if ($info.NextRunTime) { $line += ", next run $($info.NextRunTime.ToString('yyyy-MM-dd HH:mm'))" }
-        # 267011 (0x41303): Task Scheduler's "has not yet run".
-        $line += $(if ($info.LastTaskResult -eq 267011 -or -not $info.LastRunTime -or $info.LastRunTime.Year -lt 2000) { ', never run' } else { ", last run $($info.LastRunTime.ToString('yyyy-MM-dd HH:mm')) exited $($info.LastTaskResult) (0 passed, 1 failed)" })
+        $result = [int64]$info.LastTaskResult
+        $last = if ($info.LastRunTime) { "last run $($info.LastRunTime.ToString('yyyy-MM-dd HH:mm'))" } else { 'last run' }
+        # The run's own exit codes, or Task Scheduler's: 0x41303 has not yet
+        # run, 0x41301 running, 0x41306 stopped (at its 4 hours, or by hand).
+        $line += switch ($result) {
+            0 { ", $last passed" }
+            1 { ", $last failed" }
+            267011 { ', never run' }
+            267009 { ", running now (started $($info.LastRunTime.ToString('yyyy-MM-dd HH:mm')))" }
+            267014 { ", $last stopped before it ended" }
+            default { ", $last ended 0x$('{0:X}' -f ($result -band 0xFFFFFFFF))" }
+        }
     }
     return $line
 }

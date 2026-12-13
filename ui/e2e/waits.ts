@@ -5,9 +5,9 @@
 // machine and has no retries (#1183). playwright.config.ts takes them for
 // the waits a test does not set; a wait a test sets itself, `{ timeout: … }`
 // or `test.setTimeout(…)`, is written as `wait(…)` or `testTime(…)`, which
-// lengthen it by the same ratio (#1207), and the lint rule in
-// eslint.config.js flags one written bare. Unset, as in CI, each is the
-// value written.
+// lengthen it by the same ratio (#1207), or as `exactly(…)` where the time
+// is what the test asserts; the lint rule in eslint.config.js flags one
+// written bare. Unset, as in CI, each is the value written.
 
 /** Playwright's own wait for an expectation, and its time for a test. */
 export const DEFAULT_EXPECT_TIMEOUT = 5_000;
@@ -33,6 +33,15 @@ export function wait(ms: number): number {
  */
 export function testTime(ms: number): number {
   return ms * Math.max(testRatio, expectRatio);
+}
+
+/**
+ * A time the test holds to, never lengthened: a bound it asserts (an edit
+ * answered at once, before what it must not wait for could be done), or a
+ * probe that is not a wait for anything.
+ */
+export function exactly(ms: number): number {
+  return ms;
 }
 
 function configured(name: string, fallback: number): number {

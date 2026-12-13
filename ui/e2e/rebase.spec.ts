@@ -17,7 +17,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { reviewRow } from './reviewRow';
-import { testTime, wait } from './waits';
+import { exactly, testTime, wait } from './waits';
 
 // Each derived read, a proposal made again among them, holds the core this long.
 const SLOW = 800;
@@ -92,12 +92,14 @@ test('an edit is answered before the proposals are made again, each says it is b
   });
   await rename(page, 'Braking');
   // Answered at once, the edit waiting at most for a read already sent: no
-  // proposal is made again inside it.
-  await expect.poll(() => revision(page), { timeout: wait(2 * SLOW) }).toBe(2);
+  // proposal is made again inside it. The 2 SLOW, here and after each edit
+  // below, is that bound, shorter than the four made again (4 SLOW), so it
+  // is never lengthened.
+  await expect.poll(() => revision(page), { timeout: exactly(2 * SLOW) }).toBe(2);
   // Until the review of the edit is read, the review says it is being
   // checked: from 300 ms after the edit until that read, behind at least two
   // others, so the wait is short (2 SLOW) and not for long.
-  await expect(panel(page).getByTestId('checking-note')).toBeVisible({ timeout: wait(2 * SLOW) });
+  await expect(panel(page).getByTestId('checking-note')).toBeVisible({ timeout: exactly(2 * SLOW) });
   // Each waits to be made again, shown as last judged, and says so.
   for (const id of ['P1', 'P2', 'P3', 'P4']) await expect(row(page, id)).toContainText('checking against the case', { timeout: wait(SAID) });
   await expect(row(page, 'P1')).not.toContainText('case edited since');
@@ -105,7 +107,7 @@ test('an edit is answered before the proposals are made again, each says it is b
   // A newer edit while they are made again: those asked for revision 2 are
   // dropped, and each is made again on revision 3.
   await rename(page, 'Braking again');
-  await expect.poll(() => revision(page), { timeout: wait(2 * SLOW) }).toBe(3);
+  await expect.poll(() => revision(page), { timeout: exactly(2 * SLOW) }).toBe(3);
   // Revision 2's review said so too: the tag is of revision 3 only once its review is read.
   await expect.poll(() => reviewRead(page), { timeout: wait(SAID) }).toBe(3);
   await expect(row(page, 'P2')).toContainText('checking against the case');
@@ -144,7 +146,7 @@ test('a proposal asked for before it is made again is made again first: one stal
   await opened(page);
   await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000);
   await rename(page, 'Braking');
-  await expect.poll(() => revision(page), { timeout: wait(2 * SLOW) }).toBe(2);
+  await expect.poll(() => revision(page), { timeout: exactly(2 * SLOW) }).toBe(2);
   await expect(row(page, 'P1')).not.toContainText('checking against the case');
   await expect(row(page, 'P1')).not.toContainText('case edited since');
 
@@ -186,7 +188,7 @@ test('a proposal asked for before it is made again is made again first: one stal
 test('Save Review while the proposals are made again saves them made again on the case', async ({ page }) => {
   await opened(page);
   await rename(page, 'Braking');
-  await expect.poll(() => revision(page), { timeout: wait(2 * SLOW) }).toBe(2);
+  await expect.poll(() => revision(page), { timeout: exactly(2 * SLOW) }).toBe(2);
   await expect(row(page, 'P1')).toContainText('checking against the case', { timeout: wait(SAID) });
   const download = page.waitForEvent('download', { timeout: wait(20 * SLOW) });
   await page.getByRole('menuitem', { name: 'File', exact: true }).click();
@@ -212,7 +214,7 @@ test('a recent file chosen and gone while the proposals are made again leaves th
   // The revisions go on from the file opened first.
   const at = (await revision(page)) ?? 0;
   await rename(page, 'Braking');
-  await expect.poll(() => revision(page), { timeout: wait(2 * SLOW) }).toBe(at + 1);
+  await expect.poll(() => revision(page), { timeout: exactly(2 * SLOW) }).toBe(at + 1);
   // Said once the review of the revision is read, behind the slowed reads of the opening.
   await expect(row(page, 'P1')).toContainText('checking against the case', { timeout: wait(SAID) });
   // The other recent file's copy taken away, as clearing site data elsewhere would; then chosen.
@@ -285,7 +287,7 @@ test('the recovery copy is kept again once the proposals are made again, each cu
   // Its details shown, read behind a slowed read: the name set is G1's.
   await expect(page.getByTestId('element-identifier')).toHaveValue('G1', { timeout: wait(10 * SLOW) });
   await rename(page, 'Top');
-  await expect.poll(() => revision(page), { timeout: wait(2 * SLOW) }).toBe(2);
+  await expect.poll(() => revision(page), { timeout: exactly(2 * SLOW) }).toBe(2);
   await expect(row(page, 'P4')).toContainText('checking against the case', { timeout: wait(SAID) });
   // Kept a second after the edit, while they wait: none recorded current.
   await expect.poll(() => copied(page), { timeout: wait(10 * SLOW) }).toEqual(['P1', 'P2', 'P3', 'P4'].map((id) => ({ id, current: false })));

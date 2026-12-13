@@ -47,7 +47,8 @@ than CI's: 15 seconds for an expectation and 60 for a test
 waits 10 for an expectation in CI as well, #1202). A wait that a test
 sets itself is lengthened as the expectations' is, three times, and a
 test's own time as much, so it still outlasts its waits: they are written
-`wait(…)` and `testTime(…)` (`ui/e2e/waits.ts`), the lint flags one
+`wait(…)` and `testTime(…)` (`ui/e2e/waits.ts`), or `exactly(…)` for a
+bound the test asserts (an edit answered at once), the lint flags one
 written bare, and in CI each is the time written (#1207). Each of
 the first three nights had Firefox take over 5 seconds to open a sample
 in a test or two, a different one each night, while the machine was
