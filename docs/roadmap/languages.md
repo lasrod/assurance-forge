@@ -1,10 +1,11 @@
 # Languages: a case in English and one more language
 
-**Authority: plan, proposed.** This page splits the maintainer's proposal of
+**Authority: plan, decided.** This page splits the maintainer's proposal of
 13 December 2026 on #837 ("English-required SCCG review, dual-language
 authoring, and traceable translation") into what 1.0 builds and what waits
-until after it. Nothing here is decided until the maintainer decides it; the
-rows marked **Open** are the questions. Once the 1.0 part is built and
+until after it. The maintainer decided the split and LG1 to LG8 on 13
+December 2026 (see [Decisions](#decisions)); LA1 to LA9 stay the proposal's,
+to be designed after 1.0. Once the 1.0 part is built and
 checked, what it decided is folded into
 [`ARCHITECTURE.md`](https://github.com/lasrod/assurance-forge/blob/main/ARCHITECTURE.md)
 and the mapping record, and this page keeps only the after-1.0 part.
@@ -33,14 +34,14 @@ The smallest part of the proposal that ends the loss and the mislabelling,
 and gives one consistent rule for every text the application edits. No new
 file format and nothing stored that SACM 2.3 cannot hold.
 
-| # | Proposed rule | Why |
+| # | Rule | Why |
 |---|---|---|
 | LG1 | **An edit never replaces or mislabels another language's text.** Editing a description writes the value whose `lang` is the language being edited. When the description holds no value in that language, a new value with that `lang` is added beside the others, which are kept as they are. This replaces W17's "replacing the content of the value T3 reads", and W77 and W78 follow it | The bug of #837; the proposal's §1 ("editing a fallback would not silently replace another language's value or mislabel the new text") |
 | LG2 | **The language edited is chosen, not taken from the interface.** The interface language changes menus and labels only. Element Properties shows the description of **English and one second language** as two fields, each labelled with its language (Description · EN, Description · JA), and the user types in the one they mean. Languages the file holds beyond these two are kept, shown read-only, and never removed | The proposal's §1; Q9 answered as the proposal narrows it |
 | LG3 | **English first.** A case's first language is English: a new case's first text is tagged `en` as today, and English is the language every other one falls back to | The proposal's purpose: English is the primary representation |
 | LG4 | **The second language is read from the file** as #523 decided: the language other than English its texts hold; when they hold none, the interface language if it is not English. Nothing new is stored | #523: "the list of a case's languages is read from the file, with nothing new stored" |
 | LG5 | **What is shown when the interface language has no text** (T3 changed): the value in the interface language, else the English one, else the first. Element Properties says when a statement is shown in another language (the field's language label); **the canvas draws no mark for it** | Q10 answered by the proposal ("a clearly identified English fallback"). The 9 December rule that SACM-only facts go in Element Properties, never as new marks on the canvas, keeps the label off the diagram |
-| LG6 | **A name** holds one language (SACM 2.3, T2). **Open, Q8**: see below | The proposal leaves it to be settled |
+| LG6 | **A name takes the language it is typed in** (option (b) below). A name holds one language (SACM 2.3, T2): the name field has a language choice, English or the second language; the new name replaces the old one and takes the chosen `lang`, and Undo brings the old one back | Decided by the maintainer on 13 December 2026 (Q8). Every tag stays truthful (LG1), and a Japanese author can work in Japanese |
 | LG7 | **One rule for every text:** statements, a pattern's topics (W77), a participant's text (W78), a glossary term's definition, and any other description the application edits. An agent over MCP reads both languages with their `lang`, as `element` does today, and a write says the language it writes (`setText` with a language, refused when the language is not one of the two); MF22's reading language is unchanged. An export shows the interface language with LG5's fallback | The proposal's §1 and §6 (writes identify the target language); the "core sends codes" and "desktop and web" rules |
 | LG8 | **Files already mislabelled** (Japanese under `lang="en"`) are read as they are. 1.0 does not guess and does not repair them: a text's origin cannot be told from the file | The proposal's §7: "checking only for an `en` tag is insufficient"; never silently change an argument |
 
@@ -48,7 +49,7 @@ Each rule changes the mapping record (W17, W77, W78, T3) and needs tests for
 each kind of text, in the desktop and the web application, as the record
 requires.
 
-### Open for 1.0: names (Q8)
+### Names (Q8), decided as (b)
 
 A name holds one language, so whatever is typed replaces the name. Options:
 
@@ -64,9 +65,9 @@ A name holds one language, so whatever is typed replaces the name. Options:
 - **(c) As today.** The name keeps the `lang` it has; only the text changes.
   The tag can become wrong, as in #837.
 
-Recommended: **(b)**, because it keeps every tag truthful (LG1's principle)
-and lets a Japanese author work in Japanese, while the proposal's English
-review needs only descriptions (§4).
+Decided by the maintainer on 13 December 2026: **(b)**. It keeps every tag
+truthful (LG1's principle) and lets a Japanese author work in Japanese,
+while the proposal's English review needs only descriptions (§4).
 
 ### Not in 1.0
 
@@ -93,12 +94,13 @@ The proposal's candidate acceptance scenarios belong to these rows: the
 first ("adding Japanese preserves existing English and correct language
 tags") is 1.0's (LG1, LG2); the others follow LA1 to LA9.
 
-## Decisions for the maintainer
+## Decisions
+
+Decided by the maintainer on 13 December 2026, each as recommended:
 
 1. **The split:** LG1 to LG8 in 1.0, LA1 to LA9 after it.
-2. **Names (LG6, Q8):** (a), (b) or (c) above; (b) recommended.
+2. **Names (LG6, Q8):** option (b), a name takes the language it is typed in.
 3. **The fallback is not drawn on the canvas (LG5)**, by the 9 December rule;
-   Element Properties says which language a statement is shown in. Confirm,
-   or allow a mark on the diagram as an exception.
+   Element Properties says which language a statement is shown in.
 4. **The second language is read from the file (LG4)**, with nothing stored,
    as #523 decided; a setting that chooses it would need LA1 first.
