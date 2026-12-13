@@ -1999,7 +1999,10 @@ fn a_cited_file_is_given_with_the_cases_folder_once_the_user_allows_it() {
 fn a_call_that_panics_is_refused_and_leaves_one_entry_in_the_security_log() {
     // ASVS V16.3.4 (#920): an agent's call that panics is refused with
     // AF-MCP-046 and logged by its client, session and tool, where the
-    // panic began and its message; the connection answers the next call.
+    // panic began and its message. `answered` alone, with no core's lock
+    // here, lets the connection's thread go on to the next call; `reply`,
+    // which takes the lock, refuses the calls after a panic with
+    // AF-MCP-047 (#1144).
     let dir = std::env::temp_dir().join(format!("af-desktop-log-panic-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let log = dir.join("log");
