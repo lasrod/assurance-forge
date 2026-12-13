@@ -77,11 +77,16 @@ test('a candidate is filed as a finding with its guideline and words', async ({ 
   await opened(page);
   await select(page, /\bSn2$/, 'Sn2');
   const candidates = page.getByTestId('element-sccg-candidates');
+  // Its words name neither the node selected nor the guideline under them (#1119).
+  const words = (await candidates.getByTestId('element-candidate-summary').first().textContent()) ?? '';
+  expect(words).toMatch(/^[A-Z][^:]*\.$/);
+  expect(words).not.toMatch(/Sn2|candidate|EV\.\d/);
   await candidates.getByRole('button', { name: 'File as finding' }).first().click();
   await expect(dialog(page)).toContainText('File a finding on Solution Sn2');
   const chosen = dialog(page).getByRole('checkbox', { checked: true });
   await expect(chosen).toHaveCount(1);
-  await expect(page.getByTestId('finding-problem')).toHaveValue(/a candidate for EV\.\d/);
+  // The finding starts from the same words.
+  await expect(page.getByTestId('finding-problem')).toHaveValue(words);
   // The guideline's published repair can be copied into the repair.
   const repairs = page.getByTestId('finding-repairs');
   await repairs.getByRole('button', { name: 'Use' }).first().click();

@@ -63,7 +63,8 @@ describe('a pre-check candidate in Element Properties (#1103)', () => {
     show(candidate());
     const item = host.querySelector('li')!;
     const summary = item.querySelector('[data-testid="element-candidate-summary"]');
-    expect(summary?.textContent).toBe('Goal G3 has no evidence below it and is not marked undeveloped or to be supported by contract: a candidate for EV.1.');
+    // Neither the node, the panel's subject, nor the guideline, which the marks say (#1119).
+    expect(summary?.textContent).toBe('Has no evidence below it and is not marked undeveloped or to be supported by contract.');
     expect(item.querySelector('[data-testid="element-candidate-marks"]')?.textContent).toBe('EV.1');
     // Neither the link nor the button is in the sentence.
     expect(summary?.querySelector('button')).toBeNull();
@@ -85,6 +86,8 @@ describe('a pre-check candidate in Element Properties (#1103)', () => {
     expect(file.className).not.toContain('ghost');
     const described = (file.getAttribute('aria-describedby') ?? '').split(' ').map((id) => document.getElementById(id)?.textContent);
     expect(described).toContain(host.querySelector('[data-testid="element-candidate-summary"]')?.textContent);
+    // And by its guideline, which its words do not say (#1119).
+    expect(described).toContain('EV.1');
     act(() => file.click());
     expect(filed).toBe(1);
   });
