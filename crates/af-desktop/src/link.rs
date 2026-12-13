@@ -243,7 +243,11 @@ impl Desktop {
                         self.security
                             .record(Entry::new(security_log::codes::AGENTS_ON));
                     }
-                    Err(_) => self.agents.failed = Some("link-failed".to_owned()),
+                    // Why, as a code the page turns into a sentence:
+                    // no place for the socket has its own (#1204).
+                    Err(error) => {
+                        self.agents.failed = Some(af_link::failure_code(&error).to_owned());
+                    }
                 }
             }
         } else {

@@ -6,7 +6,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { AgentsDialog } from './AgentsDialog';
+import { AgentsDialog, failedText } from './AgentsDialog';
 import type { AgentChallenges, Agents } from './core/Core';
 import { translate, type Language, type MessageKey } from './i18n/messages';
 
@@ -194,6 +194,26 @@ describe('the pattern library shared with a client (#900)', () => {
     shown([client('claude-code', true)], 'ja');
     expect(of('claude-code').textContent).toContain('パターンライブラリを読み取り可');
     expect(of('claude-code').textContent).toContain('パターンライブラリの共有を停止');
+  });
+});
+
+describe('a link that did not start (#1204)', () => {
+  const say = (language: Language) => (key: MessageKey, values?: Record<string, string | number>) => translate(language, key, values);
+
+  it('says when its socket had no place, and why, with the code', () => {
+    expect(failedText('link-socket-too-long', say('en'))).toBe(
+      'On, but the link to agents did not start: its socket’s path would be longer than this system allows (link-socket-too-long).',
+    );
+    expect(failedText('link-socket-folder', say('en'))).toBe(
+      'On, but the link to agents did not start: its socket’s folder in /tmp is not yours alone. Remove it and try again (link-socket-folder).',
+    );
+    expect(failedText('link-failed', say('en'))).toBe('On, but the link to agents did not start (link-failed).');
+  });
+
+  it('says it in Japanese', () => {
+    expect(failedText('link-socket-too-long', say('ja'))).toContain('ソケットのパス');
+    expect(failedText('link-socket-folder', say('ja'))).toContain('/tmp にあるソケット用のフォルダー');
+    expect(failedText('link-socket-folder', say('ja'))).toContain('（link-socket-folder）');
   });
 });
 

@@ -48,6 +48,16 @@ function selectWhole(event: MouseEvent<HTMLElement>) {
   getSelection()?.selectAllChildren(event.currentTarget);
 }
 
+/**
+ * Why the desktop's link did not start, said in the status line: no place for its socket says which (#1204), any
+ * other cause its code.
+ */
+export function failedText(code: string, t: T): string {
+  if (code === 'link-socket-too-long') return t('agentsFailedSocketTooLong', { code });
+  if (code === 'link-socket-folder') return t('agentsFailedSocketFolder', { code });
+  return t('agentsFailed', { code });
+}
+
 /** What the browser's pairing has come to, said in the status line (WL11). */
 export function pairingText(pairing: AgentsPairing, t: T): string {
   switch (pairing.state) {
@@ -188,7 +198,7 @@ export function AgentsDialog({
   const pairing = agents.on ? (agents.pairing ?? null) : null;
   // The checkbox says on or off; the line says only what it does not: a
   // link that failed, or the browser's pairing (DAg3 of docs/roadmap/ui-text.md).
-  const state = !agents.on ? '' : agents.failed ? t('agentsFailed', { code: agents.failed }) : pairing ? pairingText(pairing, t) : '';
+  const state = !agents.on ? '' : agents.failed ? failedText(agents.failed, t) : pairing ? pairingText(pairing, t) : '';
   return (
     <Dialog
       title={t('agentsTitle')}

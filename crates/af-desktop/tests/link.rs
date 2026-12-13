@@ -330,6 +330,21 @@ fn turned_off_the_link_stops_and_what_was_granted_goes() {
     // A link that cannot start says so.
     desktop.set_agents(true, Vec::new(), || Err(std::io::Error::other("no")));
     assert_eq!(desktop.agents().failed.as_deref(), Some("link-failed"));
+    // One with no place for its socket says which (#1204).
+    desktop.set_agents(
+        true,
+        Vec::new(),
+        || Err(af_link::NoPlace::NotPrivate.into()),
+    );
+    assert_eq!(
+        desktop.agents().failed.as_deref(),
+        Some("link-socket-folder")
+    );
+    desktop.set_agents(true, Vec::new(), || Err(af_link::NoPlace::TooLong.into()));
+    assert_eq!(
+        desktop.agents().failed.as_deref(),
+        Some("link-socket-too-long")
+    );
     // When an agent may challenge, as the page keeps it, is held by the
     // core that answers the link (CR11 of the challenge round).
     assert_eq!(

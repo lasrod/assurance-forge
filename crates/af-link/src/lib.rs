@@ -197,18 +197,150 @@ fn user_folder(dir: &Path) -> io::Result<()> {
     Ok(())
 }
 
-/// The endpoint of `instance`: a named pipe, or a socket in `dir`, named by
-/// the instance's first 12 digits, as a socket's path is at most about 104
-/// bytes and a user's folder holds few.
-fn endpoint(dir: &Path, instance: &str) -> String {
-    if cfg!(windows) {
-        format!(r"\\.\pipe\assurance-forge-{instance}")
-    } else {
-        let short = instance.get(..12).unwrap_or(instance);
-        dir.join(format!("{short}.sock"))
-            .to_string_lossy()
-            .into_owned()
+/// The longest path a Unix socket is bound at: `sun_path` less its NUL,
+/// 108 bytes on Linux and 104 on macOS and the BSDs (#1204).
+#[cfg(any(unix, test))]
+const SOCKET_PATH_MAX: usize = if cfg!(any(target_os = "linux", target_os = "android")) {
+    107
+} else {
+    103
+};
+
+/// Why the link's socket has no place (#1204), as the code the interface
+/// turns into a sentence ([`NoPlace::code`], [`failure_code`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NoPlace {
+    /// Its path would be longer than the system allows, both in the folder
+    /// of records and in the short folder.
+    TooLong,
+    /// The short folder is not the user's alone: a link, not a folder,
+    /// another user's, or open to others. It is left as it is.
+    NotPrivate,
+}
+
+impl NoPlace {
+    /// The code the application keeps as why the link did not start.
+    pub const fn code(self) -> &'static str {
+        match self {
+            Self::TooLong => "link-socket-too-long",
+            Self::NotPrivate => "link-socket-folder",
+        }
     }
+}
+
+impl std::fmt::Display for NoPlace {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(self.code())
+    }
+}
+
+impl std::error::Error for NoPlace {}
+
+impl From<NoPlace> for io::Error {
+    fn from(why: NoPlace) -> Self {
+        let kind = match why {
+            NoPlace::TooLong => io::ErrorKind::InvalidInput,
+            NoPlace::NotPrivate => io::ErrorKind::PermissionDenied,
+        };
+        Self::new(kind, why)
+    }
+}
+
+/// The code of why the link did not start, from what [`Server::start`]
+/// failed with: a [`NoPlace`]'s, or `link-failed` for any other refusal.
+pub fn failure_code(error: &io::Error) -> &'static str {
+    error
+        .get_ref()
+        .and_then(|inner| inner.downcast_ref::<NoPlace>())
+        .map_or("link-failed", |why| why.code())
+}
+
+/// The file name of `instance`'s socket: its first 12 digits, as a
+/// socket's path is short and a user's folder holds few.
+#[cfg(any(unix, test))]
+fn socket_name(instance: &str) -> String {
+    let short = instance.get(..12).unwrap_or(instance);
+    format!("{short}.sock")
+}
+
+/// Where `instance`'s socket goes (#1204): in `dir`, the folder of records,
+/// when its path fits in [`SOCKET_PATH_MAX`] bytes; otherwise in `short`,
+/// the user's short folder, when given and it fits there; `None` when it
+/// fits in neither.
+#[cfg(any(unix, test))]
+fn socket_path(dir: &Path, short: Option<&Path>, instance: &str) -> Option<PathBuf> {
+    let name = socket_name(instance);
+    std::iter::once(dir)
+        .chain(short)
+        .map(|folder| folder.join(&name))
+        .find(|path| path.as_os_str().len() <= SOCKET_PATH_MAX)
+}
+
+/// The user's short folder, for a socket whose path would be too long in
+/// the folder of records, as under a long home folder (#1204):
+/// `/tmp/assurance-forge-<uid>`, `uid` the process's effective user id,
+/// which owns what it makes.
+#[cfg(unix)]
+fn short_folder() -> (PathBuf, u32) {
+    let uid = rustix::process::geteuid().as_raw();
+    (PathBuf::from(format!("/tmp/assurance-forge-{uid}")), uid)
+}
+
+/// Makes `dir` for the user `uid` alone if it is not there, mode 700, and
+/// checks that it is (#1204): a folder, not a link to one, owned by `uid`,
+/// with no permission for its group or others. One that is not is refused
+/// ([`NoPlace::NotPrivate`]) and left as it is, never loosened or taken
+/// over: another user may have made it first. `/tmp`'s sticky bit keeps
+/// others from moving or removing it once it is the user's.
+#[cfg(unix)]
+fn private_folder(dir: &Path, uid: u32) -> io::Result<()> {
+    use std::os::unix::fs::{DirBuilderExt as _, MetadataExt as _, PermissionsExt as _};
+    match std::fs::DirBuilder::new().mode(0o700).create(dir) {
+        // Made here, so the user's: the mode set whole, past the umask.
+        Ok(()) => std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))?,
+        Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
+        Err(error) => return Err(error),
+    }
+    let metadata = std::fs::symlink_metadata(dir)?;
+    let private =
+        metadata.file_type().is_dir() && metadata.uid() == uid && metadata.mode() & 0o077 == 0;
+    if private {
+        Ok(())
+    } else {
+        Err(NoPlace::NotPrivate.into())
+    }
+}
+
+/// The endpoint of `instance`: a named pipe (Windows).
+#[cfg(windows)]
+fn endpoint(_dir: &Path, instance: &str) -> io::Result<String> {
+    Ok(format!(r"\\.\pipe\assurance-forge-{instance}"))
+}
+
+/// The endpoint of `instance` (Unix): a socket in `dir`, the folder of
+/// records, or, when its path would be too long there, in the user's short
+/// folder, checked as the user's alone ([`private_folder`], #1204). The
+/// record names it wherever it is, so af-mcp finds it.
+#[cfg(unix)]
+fn endpoint(dir: &Path, instance: &str) -> io::Result<String> {
+    let path = match socket_path(dir, None, instance) {
+        Some(path) => path,
+        None => {
+            let (short, uid) = short_folder();
+            let path = socket_path(dir, Some(&short), instance).ok_or(NoPlace::TooLong)?;
+            private_folder(&short, uid)?;
+            path
+        }
+    };
+    Ok(path.to_string_lossy().into_owned())
+}
+
+/// Whether `socket`, named by a record in `dir` that nothing answers, is a
+/// socket a server of this user's left: in `dir` or in the user's short
+/// folder (#1204), and nowhere else a record might name.
+#[cfg(unix)]
+fn left_socket(socket: &Path, dir: &Path) -> bool {
+    socket.parent() == Some(dir) || socket.parent() == Some(short_folder().0.as_path())
 }
 
 /// The listener on `endpoint`, for the current user alone (DL2). Windows:
@@ -365,7 +497,7 @@ impl Server {
         user_folder(dir)?;
         let instance = random_hex(16)?;
         let record = Record {
-            endpoint: endpoint(dir, &instance),
+            endpoint: endpoint(dir, &instance)?,
             instance,
             pid: std::process::id(),
             token: random_hex(32)?,
@@ -817,9 +949,9 @@ pub fn find(dir: &Path) -> Found {
                 // Nothing listens there any more: its record goes, and on
                 // Unix the socket it left in this folder.
                 let _ = std::fs::remove_file(&path);
-                let socket = Path::new(&record.endpoint);
-                if !cfg!(windows) && socket.parent() == Some(dir) {
-                    let _ = std::fs::remove_file(socket);
+                #[cfg(unix)]
+                if left_socket(Path::new(&record.endpoint), dir) {
+                    let _ = std::fs::remove_file(&record.endpoint);
                 }
             }
             Err(_) => {}
@@ -877,6 +1009,141 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// A folder of records as `instances` makes it on macOS under a home
+    /// folder of `length` bytes, the longest of the platforms' (#1204).
+    fn under_home(length: usize) -> PathBuf {
+        let home = format!("/Users/{}", "a".repeat(length - "/Users/".len()));
+        PathBuf::from(home).join("Library/Caches/AssuranceForge/instances")
+    }
+
+    #[test]
+    fn a_socket_under_a_long_home_folder_goes_to_the_short_folder_and_fits() {
+        // #1204: `$HOME` + 58 bytes on macOS, so a home of more than 45
+        // could not bind there (more than 49 on Linux). The longest that
+        // fits still has its socket where the records are.
+        let instance = "0123456789abcdef0123456789abcdef";
+        let short = Path::new("/tmp/assurance-forge-501");
+        let longest = SOCKET_PATH_MAX - 58;
+        let fitting = under_home(longest);
+        assert_eq!(
+            socket_path(&fitting, Some(short), instance),
+            Some(fitting.join("0123456789ab.sock"))
+        );
+        for length in [longest + 1, 80, 200] {
+            let path = socket_path(&under_home(length), Some(short), instance);
+            let path = path.unwrap_or_else(|| panic!("no place under a home of {length}"));
+            assert_eq!(path, short.join("0123456789ab.sock"));
+            assert!(
+                path.as_os_str().len() <= SOCKET_PATH_MAX,
+                "{}",
+                path.display()
+            );
+            assert!(path.as_os_str().len() <= 103, "macOS's sun_path");
+        }
+        // Too long in the short folder too: no place, refused with a code
+        // of its own rather than `link-failed`.
+        let long = under_home(120);
+        assert_eq!(socket_path(&long, Some(&long), instance), None);
+        assert_eq!(socket_path(&long, None, instance), None);
+        assert_eq!(
+            failure_code(&NoPlace::TooLong.into()),
+            "link-socket-too-long"
+        );
+        assert_eq!(
+            failure_code(&NoPlace::NotPrivate.into()),
+            "link-socket-folder"
+        );
+        assert_eq!(failure_code(&io::Error::other("bind")), "link-failed");
+    }
+
+    #[cfg(unix)]
+    mod short_folder {
+        use super::super::*;
+        use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
+
+        /// A fresh scratch folder for one test, and the process's user id.
+        fn scratch(test: &str) -> (PathBuf, u32) {
+            let dir = std::env::temp_dir().join(format!("af-short-{test}-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&dir);
+            assert!(std::fs::create_dir_all(&dir).is_ok());
+            (dir, rustix::process::geteuid().as_raw())
+        }
+
+        fn mode(path: &Path) -> u32 {
+            std::fs::symlink_metadata(path).map_or(0, |metadata| metadata.mode() & 0o777)
+        }
+
+        fn refused(result: io::Result<()>) -> bool {
+            result.is_err_and(|error| failure_code(&error) == "link-socket-folder")
+        }
+
+        #[test]
+        fn the_short_folder_is_made_for_the_user_alone() {
+            let (root, uid) = scratch("made");
+            let dir = root.join("af-uid");
+            assert!(private_folder(&dir, uid).is_ok());
+            assert_eq!(mode(&dir), 0o700);
+            // There already, as the user's: taken again.
+            assert!(private_folder(&dir, uid).is_ok());
+            let _ = std::fs::remove_dir_all(&root);
+        }
+
+        #[test]
+        fn a_short_folder_open_to_others_is_refused_and_left_as_it_is() {
+            let (root, uid) = scratch("open");
+            let dir = root.join("af-uid");
+            assert!(std::fs::create_dir(&dir).is_ok());
+            for open in [0o755, 0o750, 0o701] {
+                assert!(
+                    std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(open)).is_ok()
+                );
+                assert!(refused(private_folder(&dir, uid)), "{open:o}");
+                assert_eq!(mode(&dir), open, "never loosened or tightened");
+            }
+            let _ = std::fs::remove_dir_all(&root);
+        }
+
+        #[test]
+        fn a_link_to_a_folder_of_the_users_is_refused() {
+            let (root, uid) = scratch("link");
+            let real = root.join("real");
+            assert!(private_folder(&real, uid).is_ok());
+            let link = root.join("af-uid");
+            assert!(std::os::unix::fs::symlink(&real, &link).is_ok());
+            assert!(refused(private_folder(&link, uid)));
+            assert!(
+                std::fs::symlink_metadata(&link)
+                    .is_ok_and(|metadata| metadata.file_type().is_symlink()),
+                "the link left as it is"
+            );
+            let _ = std::fs::remove_dir_all(&root);
+        }
+
+        #[test]
+        fn a_short_folder_of_another_user_or_a_file_is_refused() {
+            let (root, uid) = scratch("owner");
+            let dir = root.join("af-uid");
+            assert!(private_folder(&dir, uid).is_ok());
+            // Another user's, as the folder's owner is not the one asked.
+            assert!(refused(private_folder(&dir, uid.wrapping_add(1))));
+            let file = root.join("af-file");
+            assert!(std::fs::write(&file, b"").is_ok());
+            assert!(
+                std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o600)).is_ok()
+            );
+            assert!(refused(private_folder(&file, uid)));
+            let _ = std::fs::remove_dir_all(&root);
+        }
+
+        #[test]
+        fn the_short_folder_is_short_and_the_users() {
+            let (folder, uid) = short_folder();
+            assert_eq!(folder, PathBuf::from(format!("/tmp/assurance-forge-{uid}")));
+            let socket = folder.join(socket_name(&"f".repeat(32)));
+            assert!(socket.as_os_str().len() <= 49, "{}", socket.display());
+        }
+    }
+
     #[test]
     fn af_mcp_waits_five_seconds_for_the_greeting() {
         // #905: the value, beside the mechanism its tests shorten.
@@ -893,7 +1160,8 @@ mod tests {
         let endpoint = endpoint(
             &dir,
             &random_hex(16).unwrap_or_else(|error| panic!("{error}")),
-        );
+        )
+        .unwrap_or_else(|error| panic!("endpoint: {error}"));
         let first = listen(&endpoint).unwrap_or_else(|error| panic!("listen: {error}"));
         assert!(listen(&endpoint).is_err(), "a second listener of its name");
         drop(first);
@@ -909,7 +1177,8 @@ mod tests {
         let endpoint = endpoint(
             &dir,
             &random_hex(16).unwrap_or_else(|error| panic!("{error}")),
-        );
+        )
+        .unwrap_or_else(|error| panic!("endpoint: {error}"));
         let listener = listen(&endpoint).unwrap_or_else(|error| panic!("listen: {error}"));
         let waking = wake(&endpoint);
         assert!(waking.is_some(), "connected");
