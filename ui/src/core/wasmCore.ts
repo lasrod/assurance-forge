@@ -304,7 +304,7 @@ export async function createWasmCore(
   // in place of one stopped (RS8), before anything else reaches it.
   const settings = new Map<string, unknown[]>();
   const setting =
-    (method: 'setLanguage' | 'setStyle' | 'setCseProblems' | 'setSharedLeaves' | 'setAgents' | 'setAgentChallenges' | 'tellAgentsPatterns' | 'addJapanese') =>
+    (method: 'setLanguage' | 'setStyle' | 'setCseProblems' | 'setSharedLeaves' | 'setAgents' | 'setAgentChallenges' | 'setAgentFindingsCap' | 'tellAgentsPatterns' | 'addJapanese') =>
     (...args: unknown[]) => {
       settings.set(method, args);
       return link.call(method, args);
@@ -324,6 +324,8 @@ export async function createWasmCore(
     withdrawLibrary: worker('withdrawAgentLibrary'),
     // Given again to a core started in place of one stopped, as a setting is.
     setChallenges: setting('setAgentChallenges') as WasmCalls['setAgentChallenges'],
+    // Given again to a core started in place of one stopped, as a setting is.
+    setFindingsCap: setting('setAgentFindingsCap') as WasmCalls['setAgentFindingsCap'],
     tell: worker('tellAgents'),
     // Given again to a core started in place of one stopped, as a setting is.
     tellPatterns: setting('tellAgentsPatterns') as WasmCalls['tellAgentsPatterns'],

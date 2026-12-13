@@ -3231,6 +3231,27 @@ fn set_agent_challenges(state: Shared<'_>, setting: String) -> Result<(), String
     Ok(())
 }
 
+/// How many findings an agent files on the case before the user
+/// is asked whether it may file more (ASVS V2.4.1, #1151), as the page keeps
+/// it beside the Agents (MCP) setting: kept within 1 to 500.
+///
+/// A question waiting below a raised cap is answered by it: logged, the
+/// page told, and the agents as they are now given back.
+#[tauri::command]
+fn set_agent_findings_cap(
+    app: tauri::AppHandle,
+    state: Shared<'_>,
+    cap: u32,
+) -> Result<af_api::contract::Agents, String> {
+    let (agents, events) = {
+        let mut desktop = lock(&state)?;
+        desktop.set_agent_findings_cap(cap);
+        (desktop.agents(), desktop.take_agent_events())
+    };
+    link::emit(&app, events);
+    Ok(agents)
+}
+
 /// The user stopped sharing their pattern library with `client` (TP15,
 /// #900): reading the case stays.
 #[tauri::command]
@@ -4266,6 +4287,7 @@ pub fn run(args: Args) -> i32 {
             answer_agent,
             withdraw_agent_library,
             set_agent_challenges,
+            set_agent_findings_cap,
             review,
             rebase_next,
             file_finding,

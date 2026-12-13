@@ -200,6 +200,19 @@ impl Desktop {
         self.core.set_agent_challenges(setting);
     }
 
+    /// How many findings an agent files on the case before the
+    /// user is asked whether it may file more (ASVS V2.4.1, #1151), as the
+    /// page keeps it with the Agents (MCP) dialog's setting.
+    /// A question it answered, a client's count below the cap raised, is
+    /// logged as a grant (SD13), and the page told (`take_agent_events`).
+    pub fn set_agent_findings_cap(&mut self, cap: u32) {
+        for ask in self.agents.side.set_findings_cap(cap) {
+            for entry in Entry::grant_by_cap(&ask) {
+                self.security.record(entry);
+            }
+        }
+    }
+
     /// The user stopped sharing their pattern library with `client`
     /// (TP15, #900): reading the case stays.
     pub fn withdraw_agent_library(&mut self, client: &str) {
