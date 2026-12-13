@@ -78,7 +78,8 @@ Counted from the rows below.
 | SR6, the desktop's configuration and the web build's headers (SD15, SD16) | V3.4.1, V3.4.3, V3.4.4, V3.4.5, V3.4.6, V12.2.1, V13.2.4, V13.4.2, V15.2.3 |
 | #562, the hosting live (its build, deploy and #906's checks built; the maintainer's setup, [web hosting](web-hosting.md)) | V3.4.1, V3.4.3, V3.4.4, V3.4.5, V3.4.6, V3.5.4, V13.2.4, V13.3.1, V13.4.1 |
 | SR15, the release checkpoint (SD6, SD9) | V15.2.1 |
-| #920, gaps no step closed | V2.4.1, V3.4.3, V4.1.1, V4.4.1, V5.1.1, V11.1.1, V11.2.2, V12.1.1, V12.1.2, V12.2.1, V12.2.2, V12.3.1, V12.3.3, V13.4.3, V13.4.4, V14.1.2, V16.3.1 (the once-a-minute line) |
+| #1151, the cap on an agent's findings (decided 13 December 2026) | V2.4.1 |
+| #920, gaps no step closed | V3.4.3, V4.1.1, V4.4.1, V5.1.1, V11.1.1, V11.2.2, V12.1.1, V12.1.2, V12.2.1, V12.2.2, V12.3.1, V12.3.3, V13.4.3, V13.4.4, V14.1.2, V16.3.1 (the once-a-minute line) |
 | Kept as they are by a decision | V8.2.2 (SD10 for filing; reading out of scope under SECURITY.md); V16.2.1, V16.2.4, V16.3.1, V16.3.2, V16.3.3, V16.3.4 (SD13; for the web link's pairing, its plan, SD20) |
 | Proposed to be kept as they are ([below](#decisions-proposed-by-this-page)) | V5.2.2 (AS2), V13.3.1 (AS3), V14.3.3 (AS4; SR13 documents it), V16.4.2 (AS5) |
 | Waiting on the user's decision of WL3 | V3.5.1, V15.2.3 in part |
@@ -129,7 +130,7 @@ Counted from the rows below.
 | V2.3.2 | 2 | Business logic limits implemented as documented | met | `limits_over_their_caps_are_refused_not_cut_down`, `one_connection_more_than_the_limit_is_closed_unread_and_told`, `four_handshakes_are_held_at_once_and_a_fifth_closed_unread`, `a_file_over_its_cap_is_refused_and_one_at_it_read` |
 | V2.3.3 | 2 | Operations all or nothing | met | An edit or a proposal is applied whole or refused whole, the case as it was; a file written whole or not at all ([P1, P6][report-p]): `a_proposal_is_refused_whole_naming_what_is_wrong`, `a_file_is_written_whole_and_nothing_is_left_beside_it` |
 | V2.3.4 | 2 | Limited resources cannot be double-booked | not applicable | Nothing of limited quantity is allocated. Two writers to one case are V2.2.3's (MF13) and [FL4][tm-b1]'s (S5) |
-| V2.4.1 | 2 | Anti-automation against excessive calls | partly | Each request, connection, handshake and wrong proof is capped (MF6, SR5, WL5, WL8; the tests in [LK8][tm-b5] and [WB8][tm-b6]). Missing: nothing caps how many calls or filings a granted agent makes; the user sees each filing and can turn Agents (MCP) off (DL5): #920 |
+| V2.4.1 | 2 | Anti-automation against excessive calls | partly | Each request, connection, handshake and wrong proof is capped (MF6, SR5, WL5, WL8; the tests in [LK8][tm-b5] and [WB8][tm-b6]). Missing: nothing caps how many calls or filings a granted agent makes yet. Decided by the maintainer on 13 December 2026: at most 50 findings per agent session on one case, a number the user can change in the Agents dialog, after which the application asks the user whether to allow another batch; read calls accepted in writing. Built as #1151 |
 
 ## V3 Web Frontend Security
 
