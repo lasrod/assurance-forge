@@ -2,11 +2,10 @@
 // it, say neither the node selected nor the guideline under the words (#1119);
 // the Problems panel's words still name both.
 
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { Problem } from '../core/Core';
 import { wordCandidate } from './candidates';
-import { wordProblem } from './problems';
+import { PROBLEM_WORDS, wordProblem } from './problems';
 
 const sn2 = [{ id: 'id-Sn2', identifier: 'Sn2', kind: 'solution' as const }];
 
@@ -25,9 +24,10 @@ const candidate = (code: string, more: Partial<Problem> = {}): Problem => ({
   ...more,
 });
 
-/** Every pre-check code the Problems panel words, from its English words. */
-const PRECHECKS = [...new Set([...readFileSync(new URL('./problems.ts', import.meta.url), 'utf8').matchAll(/^ {2}'(check-[a-z-]+)':/gm)].map((match) => match[1]))]
-  .filter((code) => !code.endsWith('-branch'));
+/** Every pre-check code the Problems panel words, in either language: its words' keys, but the branch's form of EV.8. */
+const PRECHECKS = [...new Set([...Object.keys(PROBLEM_WORDS.en), ...Object.keys(PROBLEM_WORDS.ja)])].filter(
+  (code) => code.startsWith('check-') && !code.endsWith('-branch'),
+);
 
 describe('a pre-check candidate in words beside its node (#1119)', () => {
   it('says what is wrong, without the node or the guideline, where the Problems panel says both', () => {
