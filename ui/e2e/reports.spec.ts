@@ -114,6 +114,8 @@ test('Open Review… replaces the review, asking first when it has changes not s
   await fileMenu(page, 'Open Review…');
   const asking = page.getByRole('alertdialog');
   await expect(asking).toHaveAccessibleName('Replace the unsaved review?');
+  // A destructive confirmation starts on the choice that loses nothing (DATUM 0.4.0-rc.11, #1174).
+  await expect(asking.getByRole('button', { name: 'Cancel' })).toBeFocused();
   // Cancel keeps the review as it is.
   await asking.getByRole('button', { name: 'Cancel' }).click();
   await expect.poll(() => findingCount(page)).toBe(2);
@@ -145,6 +147,8 @@ test('closing with a review not saved asks, and Save Review saves it before clos
   await fileMenu(page, 'Close');
   const asking = page.getByRole('alertdialog');
   await expect(asking).toContainText('Save the review first?');
+  // A destructive confirmation starts on the choice that loses nothing (DATUM 0.4.0-rc.11, #1174).
+  await expect(asking.getByRole('button', { name: 'Cancel' })).toBeFocused();
   const download = page.waitForEvent('download');
   await asking.getByTestId('losing-save').click();
   expect((await download).suggestedFilename()).toBe('prechecks.review.json');

@@ -69,8 +69,8 @@ export function RecoveryDialog({
           <Button variant="danger" data-testid="recovery-discard" onClick={onDiscard}>
             {t('discard')}
           </Button>
-          {/* A destructive confirmation starts on the safe choice (DATUM's component contract, Overlays; #1059). */}
-          <Button variant="primary" autoFocus data-testid="recovery-restore" onClick={onRestore}>
+          {/* A destructive confirmation starts on the safe choice (DATUM's component contract, Overlays; #1059): DATUM's alert dialog starts on its first action that is not danger. */}
+          <Button variant="primary" data-testid="recovery-restore" onClick={onRestore}>
             {t('restore')}
           </Button>
         </>
