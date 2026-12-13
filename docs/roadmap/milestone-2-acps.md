@@ -194,8 +194,8 @@ Read on 5 December 2026 from GSN v3 §1:5 and §2:10.
       Properties; "Confidence argument" as the Case Explorer row's kind;
       `confidence_for` in `element`, described in the tool's text (no new
       code, so no new meaning).
-- [ ] **G9.** A circular confidence argument (#954, **proposed**, 9 December
-      2026): a connection or a move that would put a node under the
+- [x] **G9.** A circular confidence argument (#954; built on 9 December
+      2026 in #960, and #954 closed at the user's request): a connection or a move that would put a node under the
       confidence argument of a line its own argument holds, through an ACP or
       a chain of them, is refused as Link ACP to refuses one (AF-EDIT-122,
       W22, W48, after AF-EDIT-034 and W36); and a file that holds one, from
