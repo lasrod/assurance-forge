@@ -779,7 +779,12 @@ impl AgentSide {
     /// page keeps it with the Agents (MCP) dialog's setting: kept within
     /// `af_agent::grants::FINDINGS_CAP_MIN` and `FINDINGS_CAP_MAX`.
     pub fn set_findings_cap(&mut self, cap: u32) {
+        // A question a raised cap answered goes from the page.
+        let asked = self.grants.waiting().count();
         self.grants.set_findings_cap(cap);
+        if self.grants.waiting().count() != asked {
+            self.events.push(AgentEvent::Changed);
+        }
     }
 
     /// The cap [`AgentSide::set_findings_cap`] last gave, else the default.

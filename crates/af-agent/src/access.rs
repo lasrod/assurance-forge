@@ -389,6 +389,7 @@ pub const ACCESS: &[Access] = &[
             codes::CHALLENGE_NOT_ASKED,
             // A batch of findings filed: the user is asked (#1151).
             codes::FINDINGS_BATCH,
+            codes::FINDINGS_NOT_NOW,
         ],
     },
     Access {

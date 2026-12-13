@@ -181,7 +181,7 @@ fn after_a_batch_the_next_finding_is_refused_and_the_user_asked() {
     side.side
         .answer_ask(&again[0], af_agent::grants::Answer::NotNow, false)
         .unwrap_or_else(|refusal| panic!("{refusal:?}"));
-    assert_eq!(refused(side.file("s1", 10)).0, "AF-MCP-005");
+    assert_eq!(refused(side.file("s1", 10)).0, "AF-MCP-049");
     assert_eq!(side.findings(), 7);
     assert!(side.side.agents(true, true, None).asks.is_empty());
 }

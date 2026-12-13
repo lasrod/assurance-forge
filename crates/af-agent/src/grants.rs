@@ -21,7 +21,7 @@
 //! next is refused (AF-MCP-048) and the user is asked whether it may file
 //! another batch of the same size ([`Need::MoreFindings`]). **Go on** (any
 //! answer but **Not now**) allows one more batch, then asks again; **Not
-//! now** refuses its later findings (AF-MCP-005) until the case is opened
+//! now** refuses its later findings (AF-MCP-049) until the case is opened
 //! again. Reads are not counted: they change nothing.
 //!
 //! The user's pattern library (TP15, #900) is read only when the user also
@@ -130,6 +130,14 @@ struct Batch {
     until: Option<u32>,
     /// The user answered Not now: its later findings are refused.
     refused: bool,
+}
+
+impl Batch {
+    /// How many it may have filed before it is asked: the batch the user
+    /// allowed, or the cap if that is higher.
+    fn limit(&self, cap: u32) -> u32 {
+        self.until.map_or(cap, |until| until.max(cap))
+    }
 }
 
 /// One request of a client, as the application lists it (DL10): never the
@@ -279,9 +287,25 @@ impl Grants {
 
     /// The cap the user set in the Agents (MCP) dialog (#1151), kept within
     /// [`FINDINGS_CAP_MIN`] and [`FINDINGS_CAP_MAX`]. It holds from the next
-    /// finding: a session past a lowered cap is asked at its next.
+    /// finding: a session past a lowered cap is asked at its next, but a
+    /// batch the user allowed runs out first; a session waiting on a
+    /// question below a raised cap is allowed, its question answered so.
     pub fn set_findings_cap(&mut self, cap: u32) {
         self.findings_cap = Some(cap.clamp(FINDINGS_CAP_MIN, FINDINGS_CAP_MAX));
+        let cap = self.findings_cap();
+        let batches = &self.batches;
+        for ask in &mut self.asks {
+            if ask.need == Need::MoreFindings
+                && ask.outcome == Outcome::Waiting
+                && ask.sessions.iter().all(|session| {
+                    batches
+                        .get(session)
+                        .is_some_and(|batch| batch.filed < batch.limit(cap))
+                })
+            {
+                ask.outcome = Outcome::Allowed;
+            }
+        }
     }
 
     /// The cap: as set, else [`FINDINGS_CAP`].
@@ -295,16 +319,16 @@ impl Grants {
     ///
     /// # Errors
     ///
-    /// AF-MCP-005 once the user answered Not now for the session;
+    /// AF-MCP-049 once the user answered Not now for the session;
     /// AF-MCP-048 with the ask's id and the number filed once it filed as
     /// many as it may: the user is asked, or the ask waiting named again.
     pub fn may_file_finding(&mut self, client: &str, session: &str) -> Result<(), Refusal> {
         let cap = self.findings_cap();
         let batch = self.batches.entry(session.to_owned()).or_default();
         if batch.refused {
-            return Err(Refusal::new(codes::NOT_NOW, Vec::new()));
+            return Err(Refusal::new(codes::FINDINGS_NOT_NOW, Vec::new()));
         }
-        if batch.filed < batch.until.unwrap_or(cap) {
+        if batch.filed < batch.limit(cap) {
             return Ok(());
         }
         let filed = batch.filed;

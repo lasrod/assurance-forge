@@ -220,9 +220,15 @@ pub mod codes {
     /// citations and proposals are not counted. The application is asking
     /// the user whether it may file another batch of the same size; the
     /// ask's id and the number filed are the arguments. Nothing was filed.
-    /// Answered Not now, its later findings are refused (AF-MCP-005) until
-    /// the case is opened again; what it filed is kept.
+    /// Answered Not now, its later findings are refused ([`FINDINGS_NOT_NOW`])
+    /// until the case is opened again; what it filed is kept.
     pub const FINDINGS_BATCH: &str = "AF-MCP-048";
+    /// `file_finding`: the user answered Not now when asked whether this
+    /// session may file more findings (#1151): its findings are refused
+    /// until the case is opened again; what it filed is kept, and its marks,
+    /// citations and proposals are still taken. Apart from AF-MCP-005, as
+    /// filing as such is still allowed.
+    pub const FINDINGS_NOT_NOW: &str = "AF-MCP-049";
 }
 
 /// What stopped, AF-MCP-047's argument (#1144): the part the user starts

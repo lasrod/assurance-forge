@@ -17,6 +17,7 @@
 import { useState } from 'react';
 import { Button, Checkbox, Dialog, HelpTip, TriangleAlert } from './design';
 import { clientName } from './agentNames';
+import { loadFindingsCap } from './agents';
 import type { AgentAnswer, AgentAsk } from './core/Core';
 import type { MessageKey } from './i18n/messages';
 
@@ -46,7 +47,8 @@ export function AgentAskDialog({
   // Another batch of findings (#1151): the batch the core asks to allow,
   // which Allow grants, and the number filed.
   const more = ask?.need === 'moreFindings';
-  const batch = ask?.batch ?? 0;
+  // The core always gives it; the cap kept, should one ever come without.
+  const batch = ask?.batch ?? loadFindingsCap();
   // Each of these lasts no longer than the case is open, never Always.
   const whileOpen = reading || saving || citing;
   const included = reading && library !== null && library.id === ask?.id && library.included;

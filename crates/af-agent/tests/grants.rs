@@ -378,7 +378,7 @@ fn a_session_is_stopped_after_a_batch_of_findings_until_the_user_lets_it_go_on()
     assert!(grants.answer("A2", Answer::NotNow).is_ok());
     assert_eq!(
         code(grants.may_file_finding("Claude Code", "s1")),
-        ("AF-MCP-005".to_owned(), Vec::new())
+        ("AF-MCP-049".to_owned(), Vec::new())
     );
     assert_eq!(grants.waiting().count(), 0);
     // A Go on grants nothing else: reading and filing are still asked.
@@ -428,7 +428,28 @@ fn the_cap_is_fifty_until_set_and_kept_within_its_bounds() {
     assert_eq!(grants.findings_cap(), 1);
     grants.set_findings_cap(100_000);
     assert_eq!(grants.findings_cap(), 500);
-    // Raised, a session waiting below it files again.
+    // Raised, a session waiting below it files again, its question
+    // answered so: Allow cannot then lower what it may file.
     grants.set_findings_cap(60);
-    assert!(grants.may_file_finding("Claude Code", "s1").is_ok());
+    assert_eq!(grants.waiting().count(), 0);
+    assert_eq!(
+        grants.outcome("A1", "Claude Code", "s1").ok(),
+        Some(Outcome::Allowed)
+    );
+    assert!(grants.answer("A1", Answer::Once).is_err());
+    for _ in 50..60 {
+        assert!(grants.may_file_finding("Claude Code", "s1").is_ok());
+        grants.filed_finding("s1");
+    }
+    assert_eq!(
+        code(grants.may_file_finding("Claude Code", "s1")).0,
+        "AF-MCP-048"
+    );
+    // A batch allowed is not cut short by a cap raised past it.
+    assert!(grants.answer("A2", Answer::Once).is_ok());
+    grants.set_findings_cap(200);
+    for _ in 60..200 {
+        assert!(grants.may_file_finding("Claude Code", "s1").is_ok());
+        grants.filed_finding("s1");
+    }
 }
