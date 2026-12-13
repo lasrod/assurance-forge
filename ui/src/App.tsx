@@ -37,6 +37,7 @@ import { wordProblem } from './i18n/problems';
 import { CsePanel } from './CsePanel';
 import { EvidencePanel } from './EvidencePanel';
 import { LinkedFilesDialog, LinkedSaveDialog, linkedFileName, linkedIsOwnFile, linkedReason } from './LinkedFilesDialog';
+import { ImportDialog, importName, type ImportAsk } from './ImportDialog';
 import { RecoveryDialog } from './RecoveryDialog';
 import { recoveryReason, unreadableSaid } from './recoveryOffers';
 import { ReportWaitingDialog } from './ReportWaitingDialog';
@@ -70,6 +71,7 @@ import {
   StatusBarButton,
   StatusBarMessage,
   Notice,
+  Popover,
   Submenu,
   Tree,
   Workspace,
@@ -581,6 +583,8 @@ function message(state: DocumentState, t: T, language: Language): { text: string
       // SF8: a save to another folder says which references it rewrote;
       // SG5 of the agent save plan: then how the review's report fared.
       return savedWords(state, t, (code) => reportReason(code, [], t));
+    case 'imported':
+      return { text: t(state.downloaded ? 'importedDownloaded' : 'imported', { source: state.source, name: state.name }) };
     case 'saveRefused':
       return { text: t('saveRefused', { reason: saveReason(state.code, state.document, t) }), tone: 'error' };
     case 'reviewSaved':
@@ -3725,6 +3729,78 @@ export function App({
   const save = useCallback(() => gatedSave(false), [gatedSave]);
   const saveAs = useCallback(() => gatedSave(true), [gatedSave]);
 
+  // File ▸ Import GSN Metamodel File… (GF-2, GM5): the review held on the
+  // file read-only is asked about first, as an open asks, since the case
+  // opens in its place. Nothing is decided: the dialog lists what refuses
+  // the file, or its choices and away contexts as each is carried, and is
+  // skipped when it has nothing to list. In the browser, the files the
+  // file cites are named before the download, as before a first save (SF8).
+  const [importAsk, setImportAsk] = useState<ImportAsk | null>(null);
+  const importing = useRef(false);
+  // Where the focus goes as the dialog closes (WCAG 2.4.3): to what had it
+  // when the command was chosen, while that is there; to the diagram, where
+  // the case imported or the element shown now is, after either.
+  const importReturn = useRef<HTMLElement | null>(null);
+  const importToDiagram = useRef(false);
+  const importReturnFocus = useCallback(() => {
+    const canvas = document.querySelector<HTMLElement>('canvas.af-canvas');
+    return !importToDiagram.current && importReturn.current?.isConnected ? importReturn.current : canvas;
+  }, []);
+  const importFocusDiagram = useCallback(() => {
+    importToDiagram.current = true;
+    // DATUM's Dialog gives the focus back to its opener while that is there
+    // (returnFocus is for when it is gone), and with no dialog (none was
+    // needed) nothing gives it: moved here once the dialog has closed and the
+    // case is drawn, unless another dialog has it by then.
+    requestAnimationFrame(() =>
+      setTimeout(() => {
+        if (!document.activeElement?.closest('[role="dialog"], [role="alertdialog"]')) document.querySelector<HTMLElement>('canvas.af-canvas')?.focus();
+      }, 0),
+    );
+  }, []);
+  const { importGsnMetamodel: importWith } = doc;
+  const runImport = useCallback(
+    (source: string, listed: ImportAsk['listed']) =>
+      linkedGate(() => {
+        if (importing.current) return;
+        importing.current = true;
+        setImportAsk((ask) => (ask ? { ...ask, busy: true } : ask));
+        importWith(source, importName(source))
+          .then(
+            (outcome) => {
+              if (outcome === 'imported') {
+                importFocusDiagram();
+                setImportAsk(null);
+              }
+              else if (outcome === 'cancelled') setImportAsk((ask) => (ask ? { ...ask, busy: false } : ask));
+              else setImportAsk({ source, listed, refused: [], after: outcome, busy: false });
+            },
+            // The shell failed: the case written, if it was, did not open.
+            () => setImportAsk({ source, listed, refused: [], after: [{ code: 'AF-SAVE-007', element: '', detail: null }], busy: false }),
+          )
+          .finally(() => {
+            importing.current = false;
+          });
+      }),
+    [importFocusDiagram, importWith, linkedGate],
+  );
+  const startImport = useCallback(() => {
+    if (!core || fileName === null) return;
+    const source = fileName;
+    importReturn.current = focusOrigin();
+    importToDiagram.current = false;
+    guard(() => {
+      core.importQuestions().then(
+        (asked) => {
+          if (asked.result === 'refused') setImportAsk({ source, listed: [], refused: [{ code: asked.code, element: '', detail: null }], after: null, busy: false });
+          else if (asked.refused.length === 0 && asked.listed.length === 0) runImport(source, []);
+          else setImportAsk({ source, listed: asked.listed, refused: asked.refused, after: null, busy: false });
+        },
+        () => setImportAsk({ source, listed: [], refused: [{ code: 'AF-SAVE-007', element: '', detail: null }], after: null, busy: false }),
+      );
+    });
+  }, [core, fileName, guard, runImport]);
+
   // The desktop window's close, which the shell holds for the page (P4): asked
   // from the history read after the calls on their way, so an edit queued or
   // running, or an agent's filing, is asked about and a quit is not sent ahead
@@ -4130,6 +4206,7 @@ export function App({
         newCaseShortcut={core?.newCaseShortcut ?? false}
         recent={recent}
         onRecent={openRecent}
+        importGsn={{ reason: hasFile && fileReadOnly !== null ? null : t('AF-IMPORT-007'), onAction: startImport }}
         canClose={hasFile}
         onClose={closeFile}
         onSave={save}
@@ -5198,6 +5275,23 @@ export function App({
           />
         )}
         {hasFile && (
+          <ImportDialog
+            ask={importAsk}
+            t={t}
+            downloads={core?.saveAs === null}
+            onImport={() => {
+              if (importAsk) runImport(importAsk.source, importAsk.listed);
+            }}
+            onShow={(id) => {
+              importFocusDiagram();
+              setImportAsk(null);
+              showNode(id);
+            }}
+            onCancel={() => setImportAsk(null)}
+            returnFocus={importReturnFocus}
+          />
+        )}
+        {hasFile && (
           <LinkedSaveDialog
             files={linkedSave?.files ?? null}
             t={t}
@@ -5466,11 +5560,28 @@ export function App({
           </StatusBarButton>
         )}
         {hasFile && fileReadOnly !== null && (
-          // A label, with what it means behind its (?) (no sentence in the frame).
-          <Status>
-            <span data-testid="read-only">{t('readOnlyFile')}</span>
-            <HelpTip label={t('aboutReadOnlyFile')} text={t(fileReadOnly)} data-testid="read-only-tip" />
-          </Status>
+          // A label that opens what it means, and the import that makes an
+          // editable case of it (GF-2), beside it (no sentence in the frame).
+          <Popover
+            label={t('aboutReadOnlyFile')}
+            placement="top"
+            trigger={<StatusBarButton data-testid="read-only">{t('readOnlyFile')}</StatusBarButton>}
+          >
+            {(close) => (
+              <div className="af-read-only-popup" data-testid="read-only-popup">
+                <p>{t(fileReadOnly)}</p>
+                <Button
+                  onClick={() => {
+                    close();
+                    startImport();
+                  }}
+                  data-testid="read-only-import"
+                >
+                  {t('importGsnMenu')}
+                </Button>
+              </div>
+            )}
+          </Popover>
         )}
         {/* Each that is unsaved, named apart, so neither hides the other (SG5 of the agent save plan). */}
         {modified && (

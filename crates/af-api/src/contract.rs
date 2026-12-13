@@ -2504,6 +2504,20 @@ pub enum ImportResult {
     Refused { refusals: Vec<ImportRefusal> },
 }
 
+/// What File ▸ Import GSN Metamodel File… gave, as a shell answers it
+/// (GF-2): the new case, written to the file the user named (or downloaded)
+/// and opened in place of the file read-only; why not, the file open
+/// unchanged and no file written; or nothing, the user having cancelled the
+/// save dialog.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(tag = "result", rename_all = "camelCase")]
+pub enum ImportOpened {
+    Imported { file: OpenedFile },
+    Refused { refusals: Vec<ImportRefusal> },
+    Cancelled,
+}
+
 /// What File ▸ Save or Save As… gave, as a shell answers it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "typescript", derive(TS))]
@@ -4885,6 +4899,7 @@ pub fn typescript() -> String {
         ImportClass::decl(&cfg),
         ImportRefusal::decl(&cfg),
         ImportResult::decl(&cfg),
+        ImportOpened::decl(&cfg),
         SaveResult::decl(&cfg),
         Relinked::decl(&cfg),
         RecoveryCopy::decl(&cfg),

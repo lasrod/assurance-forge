@@ -7,7 +7,7 @@
 import { fakeAgents } from './fakeAgents';
 import { createWebAgents, type AgentReplied, type WebAgents } from './webAgents';
 import { findingsName, reviewName } from '../reviewFile';
-import { OPEN_CANCELLED, type AgentsLink, type Core, type OpenPhase, type OpenPhaseHeard, type OpenResult, type Recent, type SaveResult } from './Core';
+import { OPEN_CANCELLED, type AgentsLink, type Core, type ImportOpened, type OpenPhase, type OpenPhaseHeard, type OpenResult, type Recent, type SaveResult } from './Core';
 import { createWebRecent } from './webRecent';
 import { createWebPatterns } from './webPatterns';
 import { StartError, type FontBytes } from './start';
@@ -163,6 +163,7 @@ const FORWARDED: Record<Forwarded, true> = {
   patternForm: true,
   instantiateForm: true,
   patternSummary: true,
+  importQuestions: true,
   usePattern: true,
   patternPreview: true,
   undo: true,
@@ -433,6 +434,18 @@ export async function createWasmCore(
       return { ...saved, review };
     },
     saveAs: null,
+    // The case made in the worker, downloaded here as `name` and opened
+    // from its bytes in place of the file read-only (GF-2), as a file read
+    // by the page is: a recent file.
+    importGsnMetamodel: async (name): Promise<ImportOpened> => {
+      const made = await worker('importMade')();
+      if (made.result === 'refused') return made;
+      download(made.xmi, name);
+      const bytes = new TextEncoder().encode(made.xmi);
+      const result = await calls.open(bytes, name);
+      void recent.remember(name, bytes, result);
+      return { result: 'imported', file: { name, result } };
+    },
     // Save on accept is not offered in the browser (question 6 of the agent save plan).
     acceptProposalSaving: null,
     acceptChainSaving: null,

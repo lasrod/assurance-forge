@@ -2377,6 +2377,8 @@ export type ImportRefusal = { code: string, element: string, detail: string | nu
 
 export type ImportResult = { "result": "written", xmi: string, } | { "result": "refused", refusals: Array<ImportRefusal>, };
 
+export type ImportOpened = { "result": "imported", file: OpenedFile, } | { "result": "refused", refusals: Array<ImportRefusal>, } | { "result": "cancelled" };
+
 export type SaveResult = { "result": "saved", revision: number, name: string, 
 /**
  * The document parts of the case's `href`s that a save to another

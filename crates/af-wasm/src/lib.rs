@@ -1699,6 +1699,21 @@ impl WasmCore {
         json(&self.core.write())
     }
 
+    /// `ImportQuestions` as JSON: what File ▸ Import GSN Metamodel File…
+    /// shows first of the file open read-only (GF-2).
+    #[wasm_bindgen(js_name = importQuestions)]
+    pub fn import_questions(&self) -> Result<String, JsError> {
+        json(&self.core.import_questions())
+    }
+
+    /// `ImportResult` as JSON: the file open read-only imported as a SACM
+    /// 2.3 case (GF-2), as XMI for the page to download and open; the file
+    /// open is not changed.
+    #[wasm_bindgen(js_name = importGsnMetamodel)]
+    pub fn import_gsn_metamodel(&self) -> Result<String, JsError> {
+        json(&self.core.import_gsn_metamodel())
+    }
+
     /// `RecoveryCopy` as JSON: the bytes to keep for the file `name` while
     /// the document has changes that are not saved, written at `written_at`
     /// (milliseconds since 1970), or that none is needed.

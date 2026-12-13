@@ -29,6 +29,11 @@ interface MenuBarProps {
   newCaseShortcut: boolean;
   recent: readonly RecentFile[];
   onRecent: (id: string) => void;
+  /**
+   * File ▸ Import GSN Metamodel File… (GF-2): with why not, when the file
+   * open is no GSN Metamodel file. Null, unavailable, while nothing is open.
+   */
+  importGsn?: { reason: string | null; onAction: () => void } | null;
   /** A file is open, so there is one to save and to close. */
   canClose: boolean;
   onClose: () => void;
@@ -106,6 +111,7 @@ function Menus({
   newCaseShortcut,
   recent,
   onRecent,
+  importGsn = null,
   canClose,
   onClose,
   onSave,
@@ -181,6 +187,15 @@ function Menus({
             {t('openRecent')}
           </MenuItem>
         )}
+        <MenuItem
+          id="importGsn"
+          textValue={t('importGsnMenu')}
+          unavailable={importGsn === null || importGsn.reason !== null}
+          reason={importGsn?.reason ?? undefined}
+          onAction={() => importGsn?.onAction()}
+        >
+          {t('importGsnMenu')}
+        </MenuItem>
         <MenuSeparator />
         <MenuItem id="save" shortcut={saveShortcut()} textValue={t('save')} unavailable={!canClose || saveReason !== null} reason={canClose && saveReason !== null ? saveReason : undefined} onAction={onSave}>
           {t('save')}

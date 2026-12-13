@@ -201,6 +201,34 @@ pub const IMPORT_NOTHING: &str = "AF-IMPORT-007";
 /// strictly as the document made (GM5); `detail` is the save's code.
 pub const IMPORT_NOT_WRITTEN: &str = "AF-IMPORT-008";
 
+/// AF-IMPORT-009: the file chosen for the imported case is the file it is
+/// imported from, which the import never writes over (GM5); the desktop
+/// application refuses it.
+pub const IMPORT_OVER_SOURCE: &str = "AF-IMPORT-009";
+/// AF-IMPORT-010: the file imported cites other files by `href`, and the
+/// case would be written in another folder, from which those `href`s would
+/// name other files or none; `detail` names the first. The import does not
+/// rewrite them: it is written beside the file it is imported from.
+pub const IMPORT_LINKED_ELSEWHERE: &str = "AF-IMPORT-010";
+
+/// The name the imported case of the file named `source` is offered (GF-2,
+/// decided by the maintainer on 13 December 2026): `<stem>.sacm`, or
+/// `<stem>-imported.sacm` when that is `source` itself, which the import
+/// never writes over.
+#[must_use]
+pub fn import_name(source: &str) -> String {
+    let stem = match source.rfind('.') {
+        Some(dot) if dot > 0 => &source[..dot],
+        _ => source,
+    };
+    let name = format!("{stem}.sacm");
+    if name.eq_ignore_ascii_case(source) {
+        format!("{stem}-imported.sacm")
+    } else {
+        name
+    }
+}
+
 /// What importing `document`, a GSN Metamodel file as read, shows the user
 /// first (GF-2, GM5): what refuses it, and each choice and away context,
 /// with its texts in `language`, carried the one way each is (PT10, MX7).

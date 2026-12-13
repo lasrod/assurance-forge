@@ -489,3 +489,15 @@ fn a_context_of_an_away_context_is_refused_as_not_carried() {
         [("AF-IMPORT-004".to_owned(), "r13".to_owned(), None)]
     );
 }
+
+/// GF-2: the case is offered as `<stem>.sacm`, never the file's own name.
+#[test]
+fn the_case_is_offered_a_name_of_its_own() {
+    use af_api::gsn_metamodel::import_name;
+    assert_eq!(import_name("argument.xmi"), "argument.sacm");
+    assert_eq!(import_name("argument.gsn.xmi"), "argument.gsn.sacm");
+    assert_eq!(import_name("argument"), "argument.sacm");
+    assert_eq!(import_name("argument.sacm"), "argument-imported.sacm");
+    assert_eq!(import_name("Argument.SACM"), "Argument-imported.sacm");
+    assert_eq!(import_name(".xmi"), ".xmi.sacm");
+}

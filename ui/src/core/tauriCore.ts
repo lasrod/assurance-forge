@@ -25,6 +25,8 @@ import type {
   ElementDetails,
   FoundRecovery,
   History,
+  ImportOpened,
+  ImportQuestions,
   KeepResult,
   OpenedFile,
   OpenPhase,
@@ -269,6 +271,10 @@ export async function createTauriCore(fonts: FontBytes, language: string): Promi
     patternForm: (text) => invoke<PatternFormResult>('pattern_form', { text }),
     instantiateForm: (id) => invoke<InstantiateFormResult>('instantiate_form', { id }),
     patternSummary: (text) => invoke<PatternSummaryResult>('pattern_summary', { text }),
+    importQuestions: () => invoke<ImportQuestions>('import_questions'),
+    // Numbered as an open: the file written opens in place of the file
+    // read-only, its phases told and its Cancel heard (RS8, RS9).
+    importGsnMetamodel: (name) => numbered((mine) => invoke<ImportOpened>('import_gsn_metamodel', { name, ticket: mine })),
     usePattern: (text, ask, revision) => invoke<EditResult>('use_pattern', { text, ask, revision }),
     patternPreview: (text, ask) => invoke<PatternPreview>('pattern_preview', { text, ask }),
     pickPatternFile: () => invoke<PickedPattern | null>('pick_pattern_file'),

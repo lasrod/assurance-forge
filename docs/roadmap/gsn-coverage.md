@@ -132,7 +132,7 @@ with a context, or a strategy choice with the pattern's choice.
 | Construct | Rust tool | Evidence | Plan |
 |---|---|---|---|
 | SVG export (one geometry with the canvas) | Built: File ▸ Export ▸ Diagram as SVG…, the diagram shown or every module, light or dark, the faces subset and embedded; the gallery writes through it | `crates/af-layout/src/svg.rs`, `crates/af-export` | [Diagram export plan](diagram-export.md) X1, built; the split in X2; its interactive sibling (issue #564) in X3 to X7, all built: the page (X3, X4), the website kit (X5), the website's files (X6), and evidence locations, problems and review findings, each offered and off by default (X7) |
-| GSN Metamodel files (`gsn_:` types) | Opened read-only, built 9 and 10 December 2026 (GF-1): read tolerantly with every GSN class declared a subclass of its SACM class, drawn by its class (R1 extended), the ends of SupportedBy and InContextOf swapped in memory with their `href`s, never edited or saved over (AF-OPEN-005, AF-EDIT-126, AF-SAVE-013), in both shells and over MCP. The GSN attributes (undeveloped, uninstantiated, isPublic, toBeSupportedByContract, isMany, isOptional) drawn by value; a Context, a Choice and an AwayContext drawn neutral with their text and lines (AF-VIEW-028 to 030) | R1; `crates/af-api/src/gsn_metamodel.rs`, `crates/af-gsn/src/metamodel.rs`, `crates/af-api/tests/gsn_metamodel.rs`, `ui/e2e/gsn-metamodel.spec.ts` | [GSN Metamodel files plan](gsn-metamodel-files.md): read-only first, imported later (GM1, decided 5 December 2026) |
+| GSN Metamodel files (`gsn_:` types) | Opened read-only, built 9 and 10 December 2026 (GF-1): read tolerantly with every GSN class declared a subclass of its SACM class, drawn by its class (R1 extended), the ends of SupportedBy and InContextOf swapped in memory with their `href`s, never edited or saved over (AF-OPEN-005, AF-EDIT-126, AF-SAVE-013), in both shells and over MCP. The GSN attributes (undeveloped, uninstantiated, isPublic, toBeSupportedByContract, isMany, isOptional) drawn by value; a Context, a Choice and an AwayContext drawn neutral with their text and lines (AF-VIEW-028 to 030). Imported, built 13 December 2026 (GF-2): File ▸ Import GSN Metamodel File… makes a SACM 2.3 case of the file (each Context as W5, a choice as PT10, an away context as MX7, a Solution's support as E3, each Strategy folded), checks that it draws as the file does, writes it to a new file (downloaded in the browser) and opens it in place of the file; an undeveloped Strategy and what the attribute table does not map refuse it (AF-IMPORT-001 to 010) | R1; `crates/af-api/src/gsn_metamodel.rs`, `crates/af-gsn/src/metamodel.rs`, `crates/af-gsn/src/metamodel/import.rs`, `crates/af-api/tests/gsn_metamodel.rs`, `crates/af-api/tests/gsn_metamodel_import.rs`, `ui/e2e/gsn-metamodel.spec.ts` | [GSN Metamodel files plan](gsn-metamodel-files.md): read-only first, then imported (GM1, decided 5 December 2026; GF-1 and GF-2 built) |
 
 ## What is missing
 
@@ -148,7 +148,6 @@ needs nothing in the core, is listed for the SCCG work its plan still has.
 | Template arguments and the instantiation data reference (§1:3.5) | Not built | Out of the [pattern templates plan](pattern-templates.md) (TP16): no carrier, gap row 17 |
 | A contract reference added by the editor | Read: drawn and opened, not added | No plan yet: K2 left it out |
 | Statement form checked | Nothing to build in the core (ST2); the SCCG issue (SS-1) not filed, the pre-check (SS-2) waits for SCCG | [Statement form plan](gsn-statement-form.md) (decided) |
-| GSN Metamodel files imported | Opened read-only (GF-1, built 9 and 10 December 2026), with the GSN attributes and the Context, Choice and AwayContext drawn; the import's core (GF-2) built on 13 December 2026, refusing what GM5 says (AF-IMPORT-001 to 010); its File menu command and dialog not built, waiting on the maintainer's answers (#1176) | [GSN Metamodel files plan](gsn-metamodel-files.md) (decided); libSACM#170, which it waited for, is in sacm 0.7.1 |
 | Undeveloped Strategy; ACP on Solution or Context; defeat of Strategy, Solution or Context | Blocked | None: [blocked by SACM 2.3](#blocked-by-sacm-23), the user decides later |
 
 ## Blocked by SACM 2.3
@@ -169,25 +168,20 @@ the standards feedback is tracked in issue #200.
 ## Recommended order of work
 
 Of the order set from 3 to 5 December 2026, everything is built but the
-GSN Metamodel import (GF-2, of its tenth item) and the statement form (its
-eleventh):
+statement form (its eleventh item):
 pattern G1 to G5; modular M1 to M11; the SVG export with the off-diagram
 decorator (X1, X2); the defeated decorator (challenges plan G5 to G8); the
 ACP plan's G7 and G8; contract modules and the architecture view (K1 to K5);
-GSN Metamodel files read-only (GF-1); and modules in separate files as
+GSN Metamodel files read-only (GF-1) and imported (GF-2, 13 December
+2026); and modules in separate files as
 linked, read-only files (SF-1 to SF-4). Pattern definitions, a library of
 patterns and their instantiation, which the [pattern templates
 plan](pattern-templates.md) planned beside it, are built too (T1 to T10).
 What is left of it:
 
-1. **GSN Metamodel files imported** (GF-2; GM1, decided). What it waited
-   for in libSACM is taken: LIB-EDIT-016 (sacm 0.7.0) and reading preserved
-   content by value, libSACM#170 (sacm 0.7.1, 10 December 2026). Its core
-   is built (13 December 2026, `af_gsn::metamodel::import`); the command
-   and its dialog wait on the questions in #1176.
-2. **Statement form** (ST1, decided): the SCCG issue (SS-1) costs little
+1. **Statement form** (ST1, decided): the SCCG issue (SS-1) costs little
    and can go at any time; the pre-check (SS-2) when SCCG publishes it.
-3. **Pattern G6**: the security case's 99-command argument (issue #670)
+2. **Pattern G6**: the security case's 99-command argument (issue #670)
    drawn as a pattern and used in it, for the case's generator.
 
 Choice with a Strategy (G5-Q2) stays refused, as decided; adding a contract

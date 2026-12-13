@@ -104,30 +104,50 @@ and the GSN Metamodel cannot hold most of GSN v3.
       and lines (`af_gsn::metamodel`), on
       `testdata/sacm/gsn-metamodel-attributes.xmi` too
       ([mapping record](../standards/sacm-gsn-mapping.md#gsn-metamodel-files-read-only-first-imported-later-decided-2026-12-05)).
-- [ ] **GF-2.** Imported (GM5, GM6), after libSACM#170. The
+- [x] **GF-2.** Imported (GM5, GM6), after libSACM#170. The
       fixtures include a file with an undeveloped Strategy, which the import
       refuses with the document unchanged and no file written. GM6's first
       step, [libSACM#162](https://github.com/lasrod/libSACM/issues/162)
       (discard preserved content, LIB-EDIT-016), is in sacm 0.7.0, taken on
-      9 December 2026. The import now waits only for
+      9 December 2026, and
       [libSACM#170](https://github.com/lasrod/libSACM/issues/170) (read
-      preserved content by value), in sacm 0.7.1, taken on 10 December
-      2026.
-      **The core built on 13 December 2026** (`af_gsn::metamodel::import`,
-      `Core::import_questions` and `Core::import_gsn_metamodel`): the
-      document read made into a SACM 2.3 case on a copy, by SACM operations,
-      each Context, choice and away context as decided, the GSN attributes
-      by the attribute table, each Strategy folded (W39), every preserved
-      content discarded (LIB-EDIT-016), and the XMI read back strictly;
-      refused, nothing is made and the file open is unchanged. The check
-      that nothing was lost compares what the imported case draws with
-      what the file draws, node by node and line by line. On
-      `testdata/sacm/gsn-metamodel-import.xmi`, refusing
-      `gsn-metamodel-attributes.xmi` (its undeveloped Strategy S2) and
-      `gsn-metamodel.xmi` (AF-IMPORT-005), in
-      `crates/af-api/tests/gsn_metamodel_import.rs`. The File menu command,
-      its dialog and the writing of the new file by each shell are not
-      built: they wait on the questions in #1176.
+      preserved content by value) in sacm 0.7.1, taken on 10 December 2026.
+      **Built on 13 December 2026** (#1176). The core
+      (`af_gsn::metamodel::import`, `Core::import_questions` and
+      `Core::import_gsn_metamodel`) makes the document read into a SACM 2.3
+      case on a copy, by SACM operations: each Context as W5 writes one, a
+      choice as PT10, an away context as MX7, a SupportedBy into a Solution
+      as an `AssertedEvidence` (E3), the GSN attributes by the attribute
+      table, each Strategy folded (W39), every preserved content discarded
+      (LIB-EDIT-016), and the XMI read back strictly; refused, nothing is
+      made and the file open is unchanged. The check that nothing was lost
+      compares what the imported case draws with what the file draws, node
+      by node and line by line. File ▸ Import GSN Metamodel File…, also
+      offered from the Read-only status's popup, lists what refuses the
+      file in a table, or each choice and away context as it is carried,
+      and is skipped when it has nothing to list; the review held on the
+      file is asked about first. The desktop application writes the case
+      where the user chooses in its save dialog, which starts at
+      `<stem>.sacm` beside the file (`<stem>-imported.sacm` when that is the
+      file itself), refusing the file itself (AF-IMPORT-009) and, for a
+      file citing others by a relative path, another folder (AF-IMPORT-010);
+      the browser downloads `<stem>.sacm`, naming the files the case cites
+      first (SF8). The case then opens in place of the file, editable. On
+      `testdata/sacm/gsn-metamodel-import.xmi` and `gsn-metamodel.xmi`,
+      refusing `gsn-metamodel-attributes.xmi` (its undeveloped Strategy
+      S2), in `crates/af-api/tests/gsn_metamodel_import.rs`, the desktop's
+      tests (`an_import_*`), `ui/src/ImportDialog.test.tsx` and
+      `ui/e2e/gsn-metamodel.spec.ts`.
+      **Decided by the maintainer on 13 December 2026** (#1176), with
+      GM5's replacement above: pattern notation in the file (an
+      uninstantiated element, a ball, a choice) is imported into a case,
+      not a pattern file; an away context is then drawn with the cited
+      Context's identifier and text, its own kept in the file and not
+      drawn (R12, R25); and the import refuses, rather than decides, an
+      away element that is no citation, a line both many and optional, a
+      choice not between one Goal above and Goals below, and an away
+      context citing nothing it can carry. The interaction designer's
+      proposal for the command and its dialog was accepted as a whole.
 
 ### The import's codes (GF-2)
 
@@ -141,3 +161,5 @@ and the GSN Metamodel cannot hold most of GSN v3.
 | AF-IMPORT-006 | libSACM refused an operation of the import; names its code |
 | AF-IMPORT-007 | Nothing to import: no file open, or the one open is no GSN Metamodel file |
 | AF-IMPORT-008 | The imported case did not write, or did not read back strictly as the case made; names the save's code |
+| AF-IMPORT-009 | The file chosen in the desktop's save dialog is the file imported, which the import never writes over |
+| AF-IMPORT-010 | The file imported cites another by a relative `href`, and the desktop's save dialog chose another folder, from which it would name another file or none; names the first. The import rewrites no `href` |
