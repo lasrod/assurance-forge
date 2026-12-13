@@ -106,15 +106,16 @@ nothing the page sends is refused with AF-EDIT-127. The code is
   one draft with DATUM's pending look: Escape puts back both, and Enter or
   the focus leaving both commits them as one edit and one undo step; a
   changed choice with the same text re-tags the name. A commit that changes
-  the name's language says, at the choice, "The English name was replaced"
+  the name's language says, under the field, "The English name was replaced"
   (「英語の名前を置き換えました」), with Undo and no confirmation (Q5). At the
   dock's usual width the choice is on its own line above the text, which
-  then has the field's whole width; where the text keeps 12em beside it, the
-  two share a line.
+  then has the field's whole width; only where the text keeps 18em, at least
+  that width, beside it do the two share a line, so a wider dock never shows
+  less of the name.
 - **Shown** (LG5): when the diagram shows a text in another language than
   the interface's, the field (or row) whose value it shows carries the
   status "Shown" (「表示中」) at its label row's end, read as its
-  description. It goes once a value in the interface language is written.
+  description, "Shown in the diagram" (「図に表示中」). It goes once a value in the interface language is written.
   A name gets none. Nothing is drawn on the canvas. The read-only views (an
   away element, a node of a pattern's copy) show the same rows and mark for
   the values that hold text.
@@ -146,6 +147,8 @@ open questions 1 to 4 and 6; question 5 (fields and presentation) is the
 1.0 part above.
 
 ## After 1.0
+
+Tracked in #1172.
 
 | # | Part of the proposal | Waits on |
 |---|---|---|

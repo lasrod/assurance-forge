@@ -77,7 +77,9 @@ describe('a text held in languages (LG1, LG2)', () => {
     expect(japanese.getAttribute('lang')).toBe('ja');
     expect(testid('statement')!.getAttribute('lang')).toBe('en');
     // The English is shown in the Japanese interface: its field says so.
-    expect(testid('statement-shown')?.textContent).toBe('Shown');
+    // "Shown" on the screen; read as where it is shown.
+    expect(testid('statement-shown')?.querySelector('[aria-hidden="true"]')?.textContent).toBe('Shown');
+    expect(testid('statement-shown')?.querySelector('.af-visually-hidden')?.textContent).toBe('Shown in the diagram');
     expect(testid('statement')!.getAttribute('aria-describedby')).toContain(testid('statement-shown')!.parentElement!.id);
     await type(japanese, '止まる。');
     await leave(japanese);
@@ -106,11 +108,35 @@ describe('a text held in languages (LG1, LG2)', () => {
     expect(all('statement-other-tip')).toHaveLength(1);
   });
 
+  it('a single-line text in another language is a row on the label and field columns', () => {
+    act(() =>
+      root.render(
+        <TextInLanguages
+          label="Label"
+          texts={{ values: [{ lang: 'en', text: 'Each' }, { lang: 'fr', text: 'Chaque' }], shown: 0 }}
+          languages={GERMAN}
+          t={en}
+          onCommit={vi.fn(async () => 'applied' as const)}
+          hint=""
+          data-testid="label"
+        />,
+      ),
+    );
+    const row = testid('label-other')!;
+    expect(row.textContent).toContain('Chaque');
+    expect(row.parentElement!.hasAttribute('data-multiline')).toBe(false);
+  });
+
+  it('read only, a text with no value in any language shows nothing', () => {
+    description({ values: [{ lang: 'de', text: '' }], shown: null }, GERMAN, undefined, true);
+    expect(host.innerHTML).toBe('');
+  });
+
   it('read only, each value that holds text is a row, the shown one marked', () => {
     description({ values: [{ lang: 'de', text: 'Hält an.' }], shown: 0 }, GERMAN, undefined, true);
     expect(host.querySelectorAll('input, textarea')).toHaveLength(0);
     expect(testid('statement-second')?.textContent).toContain('Hält an.');
-    expect(testid('statement-shown')?.textContent).toBe('Shown');
+    expect(testid('statement-shown')?.textContent).toContain('Shown');
   });
 });
 

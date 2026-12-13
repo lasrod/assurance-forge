@@ -62,8 +62,8 @@ test('an English-only case in the Japanese interface: a Japanese description is 
   await expect(english).toHaveAccessibleName(/^説明\s?（英語）$/);
   await expect(japanese).toHaveAccessibleName(/^説明\s?（日本語）$/);
   // The diagram shows the English, the interface being Japanese: said on that field (LG5).
-  await expect(page.getByTestId('element-statement-shown')).toHaveText('表示中');
-  await expect(english).toHaveAccessibleDescription(/表示中/);
+  await expect(page.getByTestId('element-statement-shown')).toContainText('表示中');
+  await expect(english).toHaveAccessibleDescription(/図に表示中/);
   await typeIn(page, 'element-statement-second', 'ブレーキシステムは規定の距離以内で車両を停止させる。');
   await expect.poll(() => revision(page)).toBe(2);
   await expect(english).toHaveValue('The braking system stops the vehicle within the stated distance.');
@@ -161,8 +161,8 @@ test('a case in English, German and French: German is the second language, Frenc
   // G3 holds German alone: the diagram shows it, and its field says so (LG5).
   await select(page, 'G3');
   await expect(page.getByTestId('element-statement')).toHaveValue('');
-  await expect(page.getByTestId('element-statement-shown')).toHaveText('Shown');
-  await expect(page.getByTestId('element-statement-second')).toHaveAccessibleDescription(/Shown/);
+  await expect(page.getByTestId('element-statement-shown')).toContainText('Shown');
+  await expect(page.getByTestId('element-statement-second')).toHaveAccessibleDescription(/Shown in the diagram/);
 });
 
 test('the Japanese interface on a case in English and German writes German and English, never Japanese: nothing is refused (AF-EDIT-127)', async ({ page }) => {

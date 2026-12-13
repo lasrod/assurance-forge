@@ -8,7 +8,7 @@
 // in English has one field, untagged, as before. A name is one text with one
 // language: the language choice comes before the text, and the two are one
 // draft, committed together as one edit. A commit that changes the name's
-// language says the name it replaced, at the choice, with Undo (UT3). The
+// language says the name it replaced, under the field, with Undo (UT3). The
 // field whose value the diagram shows, when that is not in the interface
 // language, carries "Shown" (LG5); nothing is drawn on the canvas.
 
@@ -80,7 +80,14 @@ export function TextInLanguages({
 }: TextInLanguagesProps) {
   const fields = textFields(texts, languages);
   const copy = languageCopy(languages, t);
-  const shown = (on: boolean) => (on ? <Status data-testid={`${testId}-shown`}>{t('languageShown')}</Status> : undefined);
+  // "Shown" on the screen; where it is shown, read with the field.
+  const shown = (on: boolean) =>
+    on ? (
+      <Status data-testid={`${testId}-shown`}>
+        <span aria-hidden="true">{t('languageShown')}</span>
+        <span className="af-visually-hidden">{t('languageShownSpoken')}</span>
+      </Status>
+    ) : undefined;
   const others = fields.others.filter((row) => !readOnly || row.text !== '').map((row, index) => (
     <OtherRow
       key={`other-${index}`}
@@ -106,8 +113,9 @@ export function TextInLanguages({
         </div>
       );
     }
+    if (held.length === 0 && others.length === 0) return null;
     return (
-      <>
+      <div className="af-language-group">
         {held.map((field, index) => (
           <OtherRow
             key={field.writes}
@@ -121,7 +129,7 @@ export function TextInLanguages({
           />
         ))}
         {others}
-      </>
+      </div>
     );
   }
   const english = fields.english;
@@ -147,7 +155,7 @@ export function TextInLanguages({
   }
   const second = fields.second;
   return (
-    <>
+    <div className="af-language-group">
       <TextProperty
         label={label}
         value={english.text}
@@ -186,7 +194,7 @@ export function TextInLanguages({
         />
       )}
       {others}
-    </>
+    </div>
   );
 }
 
@@ -209,7 +217,7 @@ function OtherRow({
   'data-testid': string;
 }) {
   return (
-    <div className="af-text-property" data-multiline="">
+    <div className="af-text-property" data-multiline={multiline ? '' : undefined}>
       <ReadOnlyField
         label={label}
         language={row.lang}
@@ -279,7 +287,7 @@ export function NameInLanguages({
   // so the field does not show the name before it in between.
   const [held, setHeld] = useState<{ of: number | null; value: ChoiceFieldValue<string> } | null>(null);
   const value = held && held.of === revision ? held.value : stored;
-  // The name a commit replaced in another language, said at the choice
+  // The name a commit replaced in another language, said under the field
   // with Undo once the revision it made is shown, until the next change.
   const [said, setSaid] = useState<{ made: number; before: { text: string; lang: string | null } } | null>(null);
   useEffect(() => {
@@ -341,7 +349,7 @@ export function NameInLanguages({
           options={options}
           value={value}
           onCommit={commit}
-          readOnly={readOnly}
+          readOnly={readOnly || waiting}
           aria-describedby={`${id}-hint`}
           pendingLabel={t('notApplied')}
           className="af-name-choice"
