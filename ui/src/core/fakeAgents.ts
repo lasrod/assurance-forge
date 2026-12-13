@@ -18,8 +18,8 @@ export interface FakeAgentsReply {
 }
 
 export interface FakeAgentsHook {
-  /** A client asks to read, to file or to save: a question, as the desktop's grants make it. `title` is its `clientInfo.title`. */
-  ask(client: string, need: AgentNeed, title?: string): string;
+  /** A client asks to read, to file or to save: a question, as the desktop's grants make it. `title` is its `clientInfo.title`; `filed`, for `moreFindings`, the findings its session filed (#1151). */
+  ask(client: string, need: AgentNeed, title?: string, filed?: number): string;
   /** A client files in the review: the page is told (DL8). */
   filed(what: AgentFiled): void;
   /** A client's `save` wrote the case or its review: the page is told, as the desktop tells it (SG6). */
@@ -36,6 +36,8 @@ export interface FakeAgentsHook {
   withdrawn(): string[];
   /** What the page last set: on, and the clients always allowed to file. */
   setting(): { on: boolean; always: string[] };
+  /** The cap on an agent's findings the page last set, or null before it set one (#1151). */
+  findingsCap(): number | null;
   /** What the page last told the shell for `review_request` (DL16): the active review request and the node selected. */
   told(): { asked: ReviewAsk | null; selected: string | null };
   /**
@@ -74,6 +76,7 @@ export function fakeAgents(core?: WorkerAgents): AgentsLink {
   const withdrawn: string[] = [];
   let told: { asked: ReviewAsk | null; selected: string | null } = { asked: null, selected: null };
   let next = 0;
+  let findingsCap: number | null = null;
   const changes = new Set<() => void>();
   const filings = new Set<(what: AgentFiled) => void>();
   const savings = new Set<(what: AgentSaved) => void>();
@@ -96,11 +99,11 @@ export function fakeAgents(core?: WorkerAgents): AgentsLink {
   const heard = async () => {
     if (core) state.activity = (await core.state(state.on, state.listening, state.failed)).activity ?? null;
   };
-  const ask = (name: string, need: AgentNeed, title?: string) => {
+  const ask = (name: string, need: AgentNeed, title?: string, filed?: number) => {
     next += 1;
     const id = `A${next}`;
     if (title) titles.set(name, title);
-    state.asks.push({ id, client: name, title: titles.get(name) ?? null, need });
+    state.asks.push({ id, client: name, title: titles.get(name) ?? null, need, filed: filed ?? null });
     client(name);
     changed();
     return id;
@@ -120,6 +123,7 @@ export function fakeAgents(core?: WorkerAgents): AgentsLink {
     answeredLibrary: (id) => libraries.get(id) ?? null,
     withdrawn: () => [...withdrawn],
     setting: () => ({ on: state.on, always: [...state.always] }),
+    findingsCap: () => findingsCap,
     told: () => structuredClone(told),
     call: async (name, session, tool, args = {}) => {
       if (!core) throw new Error('no core');
@@ -223,6 +227,10 @@ export function fakeAgents(core?: WorkerAgents): AgentsLink {
     },
     setChallenges: async (setting) => {
       await core?.setChallenges(setting);
+    },
+    setFindingsCap: async (cap) => {
+      findingsCap = cap;
+      await core?.setFindingsCap(cap);
     },
     listen: async (onChanged, onFiled, onSaved) => {
       // The shell's listening is a round trip, as Tauri's is; a test may make it a slow one.

@@ -208,6 +208,10 @@ pub const MEANINGS: &[(&str, &str)] = &[
         "AF-MCP-047",
         "Assurance Forge failed earlier, a fault of its own, and refuses every call until it is started again, reads too, as what failed may have left the case half changed: this call did nothing, and what was not saved before may be lost. The argument says what stopped: application, the Assurance Forge application, or af-mcp, the server your client started. Do not call again, and do not rely on what you read just before the failure: tell the user Assurance Forge stopped and what, so that they can report it and start that again (af-mcp from your client).",
     ),
+    (
+        "AF-MCP-048",
+        "You have filed as many findings in this session as the user lets an agent file before they are asked again (the second argument is the number filed): this finding was not filed. The application is asking the user whether you may file another batch; the ask's id is the first argument. Wait for the answer with review_changes (it lists the ask among those answered) or outcome, or stop and tell the user what you filed so far. Allowed, file again. Refused, file no more findings in this session (they are refused with AF-MCP-005); what you filed stays in the review, and marking a pass as having found nothing is still taken.",
+    ),
     // The review (milestone 4).
     (
         "AF-REVIEW-001",

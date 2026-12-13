@@ -2978,9 +2978,14 @@ title: string | null,
 /**
  * Read the case, or file in its review.
  */
-need: AgentNeed, };
+need: AgentNeed, 
+/**
+ * For `moreFindings`, how many findings the session had filed when it
+ * was asked (#1151); null for every other question.
+ */
+filed: number | null, };
 
-export type AgentNeed = "read" | "file" | "save" | "citedFiles";
+export type AgentNeed = "read" | "file" | "save" | "citedFiles" | "moreFindings";
 
 export type AgentClient = { 
 /**

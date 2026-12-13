@@ -214,6 +214,15 @@ pub mod codes {
     /// The argument is what stopped and is to be started again: one of
     /// [`stopped`].
     pub const STOPPED: &str = "AF-MCP-047";
+    /// `file_finding`: this session has filed on the case open as many
+    /// findings as the user lets an agent file before they are asked again
+    /// (ASVS V2.4.1, #1151), a challenge's doubts among them; marks,
+    /// citations and proposals are not counted. The application is asking
+    /// the user whether it may file another batch of the same size; the
+    /// ask's id and the number filed are the arguments. Nothing was filed.
+    /// Answered Not now, its later findings are refused (AF-MCP-005) until
+    /// the case is opened again; what it filed is kept.
+    pub const FINDINGS_BATCH: &str = "AF-MCP-048";
 }
 
 /// What stopped, AF-MCP-047's argument (#1144): the part the user starts
@@ -2669,7 +2678,7 @@ pub const TOOLS: &[Tool] = &[
         FileFinding,
         Filed,
         concat!(
-            "Files a finding on the packet's node, citing guidelines of one pass of its profile, checked against the packet. For a challenge, give doubt, its kind (rebutting, undercutting or undermining), cite SU.1 in the pass that has it, say in problem what is doubted, where and why it matters, and in repair what would settle it. On a node of an active challenge request an agent's finding needs a doubt (AF-REVIEW-045); a finding with a doubt is taken as the user's setting for when an agent may challenge allows (AF-MCP-029): by default only on a node of an active challenge request. ",
+            "Files a finding on the packet's node, citing guidelines of one pass of its profile, checked against the packet. For a challenge, give doubt, its kind (rebutting, undercutting or undermining), cite SU.1 in the pass that has it, say in problem what is doubted, where and why it matters, and in repair what would settle it. On a node of an active challenge request an agent's finding needs a doubt (AF-REVIEW-045); a finding with a doubt is taken as the user's setting for when an agent may challenge allows (AF-MCP-029): by default only on a node of an active challenge request. In the application, once a session has filed a batch of findings (50, unless the user set another number), the next is refused while the user is asked whether it may file more (AF-MCP-048). ",
             writing_findings!(),
             writing_kept!()
         )

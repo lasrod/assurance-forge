@@ -223,6 +223,72 @@ describe('when an agent may challenge (CR11)', () => {
   });
 });
 
+describe('how many findings an agent files before you are asked (#1151)', () => {
+  let caps: number[];
+  beforeEach(() => {
+    caps = [];
+  });
+  function offered(cap: number, language: Language = 'en') {
+    const t = (key: MessageKey, values?: Record<string, string | number>) => translate(language, key, values);
+    const agents: Agents = { on: false, listening: false, failed: null, asks: [], clients: [], always: [], activity: null };
+    act(() =>
+      root.render(
+        <AgentsDialog
+          agents={agents}
+          server={null}
+          web
+          t={t}
+          time={() => '12:00'}
+          onSet={() => undefined}
+          onCopy={async () => true}
+          onCopySetup={async () => true}
+          onWithdrawLibrary={() => undefined}
+          onChallenges={() => undefined}
+          findingsCap={cap}
+          onFindingsCap={(value) => caps.push(value)}
+          onClose={() => undefined}
+        />,
+      ),
+    );
+  }
+  const input = () => document.querySelector<HTMLInputElement>('input[data-testid="agents-findings-cap-input"]')!;
+  /** Types `text` into the field and presses Enter. */
+  const enter = (text: string) =>
+    act(() => {
+      input().focus();
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input(), text);
+      input().dispatchEvent(new Event('input', { bubbles: true }));
+      input().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    });
+
+  it('shows the number kept, after the challenge setting, named by its label, with its (?), even with Agents (MCP) off', () => {
+    offered(50);
+    expect(input().value).toBe('50');
+    expect(document.querySelector(`label[for="${input().id}"]`)?.textContent).toBe('Findings before I am asked');
+    expect(document.querySelector('[data-testid="agents-findings-cap-tip"]')).not.toBeNull();
+    const challenges = document.querySelector('[data-testid="agents-challenges"]')!;
+    expect(challenges.compareDocumentPosition(input()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // No sentence in the dialog explains it: it is behind its (?).
+    expect(document.body.textContent).not.toContain('is stopped');
+  });
+
+  it('hands a whole number within its bounds over, and refuses a decimal or one out of bounds', () => {
+    offered(50);
+    enter('120');
+    expect(caps).toEqual([120]);
+    enter('12.5');
+    enter('0');
+    enter('501');
+    expect(caps).toEqual([120]);
+    expect(input().getAttribute('aria-invalid')).toBe('true');
+  });
+
+  it('is named in Japanese', () => {
+    offered(50, 'ja');
+    expect(document.querySelector(`label[for="${input().id}"]`)?.textContent).toBe('確認までの指摘数');
+  });
+});
+
 describe('Save when I accept a proposal (SG9 of the agent save plan)', () => {
   let set: boolean[];
   beforeEach(() => {

@@ -328,3 +328,85 @@ fn reading_cited_files_is_asked_apart_and_never_kept_beyond_the_case() {
     );
     assert!(grants.check("Claude Code", "s2", Need::Read).is_ok());
 }
+
+#[test]
+fn a_session_is_stopped_after_a_batch_of_findings_until_the_user_lets_it_go_on() {
+    let mut grants = Grants::new([]);
+    grants.set_findings_cap(2);
+    for _ in 0..2 {
+        assert!(grants.may_file_finding("Claude Code", "s1").is_ok());
+        grants.filed_finding("s1");
+    }
+    // The third is refused, and the user asked: the ask's id and the number
+    // filed, the same while it waits.
+    assert_eq!(
+        code(grants.may_file_finding("Claude Code", "s1")),
+        (
+            "AF-MCP-048".to_owned(),
+            vec!["A1".to_owned(), "2".to_owned()]
+        )
+    );
+    assert_eq!(
+        code(grants.may_file_finding("Claude Code", "s1")).1,
+        vec!["A1", "2"]
+    );
+    let waiting: Vec<_> = grants.waiting().collect();
+    assert_eq!(waiting.len(), 1);
+    assert_eq!(waiting[0].need, Need::MoreFindings);
+    assert_eq!(waiting[0].filed, Some(2));
+    // Another session of the client has its own batch.
+    assert!(grants.may_file_finding("Claude Code", "s2").is_ok());
+    // Go on: one more batch of the same size, then asked again.
+    assert!(grants.answer("A1", Answer::Once).is_ok());
+    assert_eq!(
+        grants.outcome("A1", "Claude Code", "s1").ok(),
+        Some(Outcome::Allowed)
+    );
+    for _ in 0..2 {
+        assert!(grants.may_file_finding("Claude Code", "s1").is_ok());
+        grants.filed_finding("s1");
+    }
+    assert_eq!(
+        code(grants.may_file_finding("Claude Code", "s1")),
+        (
+            "AF-MCP-048".to_owned(),
+            vec!["A2".to_owned(), "4".to_owned()]
+        )
+    );
+    // Not now: refused for the session, without asking again.
+    assert!(grants.answer("A2", Answer::NotNow).is_ok());
+    assert_eq!(
+        code(grants.may_file_finding("Claude Code", "s1")),
+        ("AF-MCP-005".to_owned(), Vec::new())
+    );
+    assert_eq!(grants.waiting().count(), 0);
+    // A Go on grants nothing else: reading and filing are still asked.
+    assert_eq!(
+        code(grants.check("Claude Code", "s1", Need::File)).0,
+        "AF-MCP-009"
+    );
+    // The case opened again: counted anew.
+    grants.case_changed();
+    assert!(grants.may_file_finding("Claude Code", "s1").is_ok());
+}
+
+#[test]
+fn the_cap_is_fifty_until_set_and_kept_within_its_bounds() {
+    let mut grants = Grants::new([]);
+    assert_eq!(grants.findings_cap(), 50);
+    for _ in 0..50 {
+        assert!(grants.may_file_finding("Claude Code", "s1").is_ok());
+        grants.filed_finding("s1");
+    }
+    assert_eq!(
+        code(grants.may_file_finding("Claude Code", "s1")).0,
+        "AF-MCP-048"
+    );
+    grants.set_findings_cap(0);
+    assert_eq!(grants.findings_cap(), 1);
+    grants.set_findings_cap(100_000);
+    assert_eq!(grants.findings_cap(), 500);
+    // Raised, a session waiting below it files again.
+    grants.set_findings_cap(60);
+    assert!(grants.may_file_finding("Claude Code", "s1").is_ok());
+}

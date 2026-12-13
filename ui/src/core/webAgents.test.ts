@@ -51,6 +51,7 @@ function fakeWorker() {
     answer: async (id, answer, library) => void asked.push({ method: 'answer', args: [id, answer, library] }),
     withdrawLibrary: async (client) => void asked.push({ method: 'withdrawLibrary', args: [client] }),
     setChallenges: async (setting) => void asked.push({ method: 'setChallenges', args: [setting] }),
+    setFindingsCap: async (cap) => void asked.push({ method: 'setFindingsCap', args: [cap] }),
     tell: async (requested, selected, caseName) => void asked.push({ method: 'tell', args: [requested, selected, caseName] }),
     tellPatterns: async (patterns) => void asked.push({ method: 'tellPatterns', args: [patterns] }),
   };

@@ -6,12 +6,15 @@
 // text: the requests are tools, times and codes. A client the user shared
 // their pattern library with says so, and the user can stop it there
 // (TP15, #900); reading the case stays. When an agent may challenge (CR11
-// of the challenge round): three choices, each with its (?). On the
+// of the challenge round): three choices, each with its (?). How many
+// findings an agent files before the user is asked whether it may file
+// more (ASVS V2.4.1, #1151): a number, with its (?). On the
 // desktop, Save when I accept a proposal (SG9 of the agent save plan),
 // beside it, with its (?).
 
 import { Fragment, useRef, useState, type MouseEvent } from 'react';
-import { Button, Checkbox, ChoiceGroup, Dialog, HelpTip, SegmentedControl, Status } from './design';
+import { Button, Checkbox, ChoiceGroup, Dialog, FieldLabelRow, HelpTip, QuantityField, SegmentedControl, Status, type QuantityDef } from './design';
+import { FINDINGS_CAP_MAX, FINDINGS_CAP_MIN } from './agents';
 import { SETUP_CLIENTS, setupForms, type SetupClient, type WindowsShell } from './agentSetup';
 import type { AgentChallenges, AgentClient, AgentFile, AgentServer, Agents, AgentsPairing } from './core/Core';
 import { codeGroups, shownCode } from './core/webAgents';
@@ -19,6 +22,9 @@ import type { MessageKey } from './i18n/messages';
 import { clientName } from './agentNames';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
+
+/** The cap on an agent's findings (#1151): a whole number of findings, no unit, stepping 1, 10 and 100 (DATUM's step/10, step, step×10). */
+const FINDINGS_CAP_DEF: QuantityDef = { unit: '', displayDecimals: 0, min: FINDINGS_CAP_MIN, max: FINDINGS_CAP_MAX, step: 10, required: true };
 
 function requestText(request: AgentClient['requests'][number], time: (at: number) => string, t: T): string {
   return request.code
@@ -95,6 +101,8 @@ export function AgentsDialog({
   onWithdrawLibrary,
   challenges = 'whenAsked',
   onChallenges,
+  findingsCap,
+  onFindingsCap,
   saveOnAccept = false,
   onSaveOnAccept,
   onClose,
@@ -120,6 +128,10 @@ export function AgentsDialog({
   challenges?: AgentChallenges;
   /** Sets it; none where it cannot be set. */
   onChallenges?: (setting: AgentChallenges) => void;
+  /** How many findings an agent's session files before you are asked whether it may file more (#1151), as kept per user. */
+  findingsCap?: number;
+  /** Sets it; none where it cannot be set. */
+  onFindingsCap?: (cap: number) => void;
   /** Save when I accept a proposal (SG9 of the agent save plan), as kept per user. */
   saveOnAccept?: boolean;
   /** Sets it; none in the browser, which does not offer it (question 6). */
@@ -253,6 +265,38 @@ export function AgentsDialog({
           className="af-agents-challenges"
           data-testid="agents-challenges"
         />
+      )}
+      {/* How many findings before you are asked (#1151): a number, what it does behind its (?). DATUM's QuantityField has
+          no toggletip yet, so the visible label row is a stand-in beside the field's own hidden label, which stays its
+          one accessible name; a decimal is refused here until DATUM refuses one itself. */}
+      {onFindingsCap && findingsCap !== undefined && (
+        <div className="af-agents-findings-cap" data-testid="agents-findings-cap">
+          <FieldLabelRow>
+            <span className="datum-field-label" aria-hidden>
+              {t('agentsFindingsCap')}
+            </span>
+            <HelpTip label={t('agentsFindingsCapAbout')} text={t('agentsFindingsCapTip')} data-testid="agents-findings-cap-tip" />
+          </FieldLabelRow>
+          <QuantityField
+            label={t('agentsFindingsCap')}
+            hideLabel
+            def={FINDINGS_CAP_DEF}
+            value={findingsCap}
+            onCommit={(value) => {
+              if (value === null || !Number.isInteger(value)) return t('agentsFindingsCapRange', { min: FINDINGS_CAP_MIN, max: FINDINGS_CAP_MAX });
+              onFindingsCap(value);
+            }}
+            describeProblem={(problem) =>
+              problem.code === 'owner'
+                ? problem.message
+                : problem.code === 'required'
+                  ? t('agentsFindingsCapRequired')
+                  : t('agentsFindingsCapRange', { min: FINDINGS_CAP_MIN, max: FINDINGS_CAP_MAX })
+            }
+            errorLabel={t('severityError')}
+            inputProps={{ 'data-testid': 'agents-findings-cap-input' }}
+          />
+        </div>
       )}
       {/* Save when I accept a proposal (SG9 of the agent save plan): what it does behind its (?). */}
       {onSaveOnAccept && (

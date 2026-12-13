@@ -405,6 +405,13 @@ impl AgentSide {
                 if !matches!(request, Request::Guidelines(_)) {
                     self.granted(core, &client, &session, filing.is_some())?;
                 }
+                // A finding, a challenge's doubt among them, is counted
+                // against the user's cap (ASVS V2.4.1, #1151): past a batch
+                // the user is asked whether it may file more.
+                let finding = matches!(request, Request::FileFinding(_));
+                if finding {
+                    self.granted_need(core, &client, &session, Need::MoreFindings)?;
+                }
                 // The user's pattern library only when they shared it with
                 // this client, beside reading (TP15, #900): not listed, and
                 // a key of it refused, before the core is asked.
@@ -429,6 +436,9 @@ impl AgentSide {
                     }
                 }
                 let mut answer = answered.to_value();
+                if finding && answer.get("finding").is_some() {
+                    self.grants.filed_finding(&session);
+                }
                 if let Some(since) = since {
                     self.questions(&client, &session, since.as_deref(), &mut answer)?;
                 }
@@ -509,6 +519,7 @@ impl AgentSide {
                     | codes::ASKED_TO_FILE
                     | codes::ASKED_TO_SAVE
                     | codes::ASKED_TO_READ_FILES
+                    | codes::FINDINGS_BATCH
             )
         );
         if (refused.is_some() && !waits_on_user) || call.at < asked.at as f64 {
@@ -684,7 +695,9 @@ impl AgentSide {
                         Need::File => AgentNeed::File,
                         Need::Save => AgentNeed::Save,
                         Need::CitedFiles => AgentNeed::CitedFiles,
+                        Need::MoreFindings => AgentNeed::MoreFindings,
                     },
+                    filed: ask.filed,
                 })
                 .collect(),
             clients: grants
@@ -753,6 +766,19 @@ impl AgentSide {
             self.events.push(AgentEvent::Changed);
         }
         withdrawn
+    }
+
+    /// How many findings an agent's session files on the case before the
+    /// user is asked whether it may file more (ASVS V2.4.1, #1151), as the
+    /// page keeps it with the Agents (MCP) dialog's setting: kept within
+    /// `af_agent::grants::FINDINGS_CAP_MIN` and `FINDINGS_CAP_MAX`.
+    pub fn set_findings_cap(&mut self, cap: u32) {
+        self.grants.set_findings_cap(cap);
+    }
+
+    /// The cap [`AgentSide::set_findings_cap`] last gave, else the default.
+    pub fn findings_cap(&self) -> u32 {
+        self.grants.findings_cap()
     }
 
     /// The clients the user always allows to file, as the page keeps them

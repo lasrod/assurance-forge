@@ -9,7 +9,10 @@
 // to read also asks, apart and unticked, whether to include the user's
 // pattern library (TP15, #900): read access to the case alone never shows
 // it, as its folders may hold patterns that have nothing to do with the
-// case, and what an agent reads goes to its model provider.
+// case, and what an agent reads goes to its model provider. Once a
+// session of an agent has filed a batch of findings, the question whether
+// it may file another batch of the same size (ASVS V2.4.1, #1151): two
+// answers, Not now and Allow, never one that lasts.
 
 import { useState } from 'react';
 import { Button, Checkbox, Dialog, HelpTip, TriangleAlert } from './design';
@@ -22,12 +25,15 @@ type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 export function AgentAskDialog({
   ask,
   caseName,
+  findingsCap,
   t,
   onAnswer,
 }: {
   ask: AgentAsk | null;
   /** The case open, by its file name. */
   caseName: string;
+  /** The batch the user lets an agent file at once (#1151): what Allow lets it file more. */
+  findingsCap: number;
   t: T;
   /** The answer, with whether the user included their pattern library: only ever for a question to read. */
   onAnswer: (id: string, answer: AgentAnswer, library: boolean) => void;
@@ -40,6 +46,9 @@ export function AgentAskDialog({
   const reading = ask?.need === 'read';
   const saving = ask?.need === 'save';
   const citing = ask?.need === 'citedFiles';
+  // Another batch of findings (#1151): of the cap's size, as the core
+  // allows it when the user answers.
+  const more = ask?.need === 'moreFindings';
   // Each of these lasts no longer than the case is open, never Always.
   const whileOpen = reading || saving || citing;
   const included = reading && library !== null && library.id === ask?.id && library.included;
@@ -61,7 +70,9 @@ export function AgentAskDialog({
             ? t('agentsAskSaveTitle', { client, case: caseName })
             : citing
               ? t('agentsAskCitedTitle', { client, case: caseName })
-              : t('agentsAskFileTitle', { client })
+              : more
+                ? t('agentsAskMoreTitle', { client, count: findingsCap })
+                : t('agentsAskFileTitle', { client })
       }
       // A client that gives no name has none to doubt; one that does is
       // warned of by its name, in the title (DL7).
@@ -85,12 +96,15 @@ export function AgentAskDialog({
           <Button data-testid="agent-ask-not-now" onClick={() => answer('notNow')}>
             {t('agentsNotNow')}
           </Button>
-          {/* Saving and reading cited files last no longer than the case is open, never Always (SG7, #1025). */}
-          <Button data-testid="agent-ask-lasting" onClick={() => answer(whileOpen ? 'whileOpen' : 'always')}>
-            {t(whileOpen ? 'agentsWhileOpen' : 'agentsAlways')}
-          </Button>
+          {/* Saving and reading cited files last no longer than the case is open, never Always (SG7, #1025); another
+              batch of findings is one batch, never lasting (#1151). */}
+          {!more && (
+            <Button data-testid="agent-ask-lasting" onClick={() => answer(whileOpen ? 'whileOpen' : 'always')}>
+              {t(whileOpen ? 'agentsWhileOpen' : 'agentsAlways')}
+            </Button>
+          )}
           <Button variant="primary" data-testid="agent-ask-once" onClick={() => answer('once')}>
-            {t('agentsForThisSession')}
+            {more ? t('agentsAllowMore', { count: findingsCap }) : t('agentsForThisSession')}
           </Button>
         </>
       )}
@@ -102,7 +116,9 @@ export function AgentAskDialog({
             ? t('agentsAskSaveText')
             : citing
               ? t('agentsAskCitedText')
-              : t('agentsAskFileText', { client })}
+              : more
+                ? t('agentsAskMoreText', { count: ask?.filed ?? 0 })
+                : t('agentsAskFileText', { client })}
       </p>
       {/* The one moment the user decides whether this case's text reaches a
           model: a case may carry text aimed at their agent (MF10, DL6). Not

@@ -200,6 +200,13 @@ impl Desktop {
         self.core.set_agent_challenges(setting);
     }
 
+    /// How many findings an agent's session files on the case before the
+    /// user is asked whether it may file more (ASVS V2.4.1, #1151), as the
+    /// page keeps it with the Agents (MCP) dialog's setting.
+    pub fn set_agent_findings_cap(&mut self, cap: u32) {
+        self.agents.side.set_findings_cap(cap);
+    }
+
     /// The user stopped sharing their pattern library with `client`
     /// (TP15, #900): reading the case stays.
     pub fn withdraw_agent_library(&mut self, client: &str) {

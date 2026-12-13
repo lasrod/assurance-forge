@@ -319,6 +319,8 @@ export interface AgentsLink {
   withdrawLibrary(client: string): Promise<Agents>;
   /** When an agent may challenge, as the page keeps it per user beside the setting (CR11 of the challenge round): held by the core, which refuses an agent's challenge it does not take. */
   setChallenges(setting: AgentChallenges): Promise<void>;
+  /** How many findings an agent's session files on the case before the user is asked whether it may file more (ASVS V2.4.1, #1151), as the page keeps it per user beside the setting: held by the shell's link, within 1 to 500. */
+  setFindingsCap(cap: number): Promise<void>;
   /** Calls `changed` when the agents change, `filed` when one files in the review (DL8, DL10), and `saved` when one's `save` wrote the case or its review (SG6 of the agent save plan; the desktop's only). */
   listen(changed: () => void, filed: (what: AgentFiled) => void, saved?: (what: AgentSaved) => void): Promise<() => void>;
   /** The user's active review request and the node selected now, for an agent's `review_request` (DL16); in the browser, the case's name as the page shows it, which answers name it by (the desktop knows its own). */
