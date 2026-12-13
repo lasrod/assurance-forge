@@ -2762,7 +2762,7 @@ export function App({
   const patternGoalAsked = (): UsePatternAsk['goal'] => {
     const goal = patternGoal.current;
     const row = goal ? outline.find((each) => each.id === goal && !each.reference) : undefined;
-    return goal ? { id: goal, identifier: row?.identifier ?? goal, statement: row?.statement ?? null } : null;
+    return goal ? { id: goal, identifier: row?.identifier ?? goal, statement: row?.statement ?? null, statementLanguage: row?.statementLanguage } : null;
   };
   const readPattern = async (file: string, text: string) => {
     if (!core || !diagram) return;
@@ -2820,7 +2820,7 @@ export function App({
       text: '',
       result: read.kind === 'form' ? { kind: 'form', form: read.form } : { kind: 'refused', code: read.code },
       revision,
-      goal: { id: goal, identifier: row?.identifier ?? goal, statement: row?.statement ?? null },
+      goal: { id: goal, identifier: row?.identifier ?? goal, statement: row?.statement ?? null, statementLanguage: row?.statementLanguage },
       instantiate: true,
     });
   };

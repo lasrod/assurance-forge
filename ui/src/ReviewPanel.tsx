@@ -27,7 +27,7 @@ import { RecordedAs } from './ReviewerDialog';
 import { agentName } from './agentNames';
 import { actionable, type Freshness } from './checking';
 import { CheckingNote, checkingClass } from './CheckingNote';
-import { caseText } from './caseText';
+import { caseText, langOf } from './caseText';
 import {
   challengeGroups,
   changedSince,
@@ -1633,7 +1633,7 @@ function FindingDetail({
               </ul>
               <p className="datum-meta">{t('reviewFiledAgainst', { identifier: finding.filedAgainst.identifier })}</p>
               {finding.filedAgainst.statement.map((text) => (
-                <blockquote key={`${text.lang ?? ''}:${text.text}`} lang={text.lang ?? undefined}>
+                <blockquote key={`${text.lang ?? ''}:${text.text}`} lang={langOf(text.lang)}>
                   {text.text}
                 </blockquote>
               ))}

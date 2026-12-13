@@ -11,7 +11,7 @@
 
 import { Fragment, useMemo, type ReactNode } from 'react';
 import { AddressText } from './AddressText';
-import { caseText, langOf, quoting, slot } from './caseText';
+import { caseText, langOf, quoting, shownLanguage, slot } from './caseText';
 import type { AddressOpener } from './openAddress';
 import type { EvidenceAway, EvidenceCited, EvidenceRegister, EvidenceRow, EvidenceTarget } from './core/Core';
 import { CircleMinus, Table, type TableColumn, type TableSort } from './design';
@@ -226,9 +226,7 @@ export function EvidencePanel({
             row.locations.map((location, index) => (
               <Fragment key={location.resource}>
                 {index > 0 && '; '}
-                <span lang={langOf(shownLanguage(location.texts))}>
-                  <AddressText text={location.text} opener={opener} />
-                </span>
+                <AddressText text={location.text} opener={opener} lang={langOf(shownLanguage(location.texts))} />
               </Fragment>
             ))
           ),
@@ -274,9 +272,3 @@ export function EvidencePanel({
 }
 
 const rowId = (row: EvidenceRow) => row.id;
-
-/** The language of the value a text held in languages shows (LG5): undefined when the core has not said. */
-function shownLanguage(texts: EvidenceRow['locations'][number]['texts'] | undefined): string | null | undefined {
-  if (!texts || texts.shown === null) return undefined;
-  return texts.values[texts.shown]?.lang;
-}

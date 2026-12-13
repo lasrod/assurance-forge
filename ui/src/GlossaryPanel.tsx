@@ -155,7 +155,7 @@ export function GlossaryPanel({
       mode === 'terms'
         ? entry.terms.map((each) => ({
             value: `t:${each.id}`,
-            label: caseText(termLabel(each), termLabelLanguage(each)),
+            label: caseText(termLabel(each), termLabelLanguage(each), termLabel(each)),
             textValue: termLabel(each),
             // A pattern's parameter is marked as one (TP5), before its categories.
             // Its kind apart from the list of its categories, which a category named alike would join.
@@ -166,13 +166,13 @@ export function GlossaryPanel({
           }))
         : entry.categories.map((each) => ({
             value: `c:${each.id}`,
-            label: each.name !== null ? caseText(each.name, each.nameLanguage) : each.id,
+            label: each.name !== null ? caseText(each.name, each.nameLanguage, each.name) : each.id,
             textValue: each.name ?? each.id,
             meta: String(each.uses),
           }));
     return {
       value: `p:${entry.id}`,
-      label: entry.name !== null ? caseText(entry.name, entry.nameLanguage) : t('glossaryPackageUnnamed'),
+      label: entry.name !== null ? caseText(entry.name, entry.nameLanguage, entry.name) : t('glossaryPackageUnnamed'),
       textValue: entry.name ?? t('glossaryPackageUnnamed'),
       meta: String(children.length),
       children,
@@ -499,8 +499,9 @@ function TermDetail({
   const named = term.categories.map((each) => each.id);
   // The package's categories, then any other the term names.
   const offered = [
-    ...pkg.categories.map((each) => ({ id: each.id, name: each.name ?? each.id })),
-    ...term.categories.filter((each) => !pkg.categories.some((own) => own.id === each.id)),
+    // A name with its language (#1171); an id, or another package's category, without.
+    ...pkg.categories.map((each) => ({ id: each.id, name: each.name ?? each.id, language: each.name !== null ? each.nameLanguage : undefined })),
+    ...term.categories.filter((each) => !pkg.categories.some((own) => own.id === each.id)).map((each) => ({ ...each, language: undefined })),
   ];
   return (
     // Keyed by the term, so a draft never moves to another one.
@@ -565,8 +566,8 @@ function TermDetail({
                 }}
               >
                 {offered.map((each) => (
-                  <MenuItem key={each.id} id={each.id}>
-                    {each.name}
+                  <MenuItem key={each.id} id={each.id} textValue={each.name}>
+                    {each.language === undefined ? each.name : caseText(each.name, each.language)}
                   </MenuItem>
                 ))}
               </MenuSection>
@@ -680,7 +681,7 @@ function AddTermDialog({
             </span>
             <ListBox
               label={t('glossaryPackage')}
-              items={ask.map((entry) => ({ value: entry.id, label: entry.name ?? t('glossaryPackageUnnamed') }))}
+              items={ask.map((entry) => ({ value: entry.id, label: entry.name !== null ? caseText(entry.name, entry.nameLanguage) : t('glossaryPackageUnnamed') }))}
               value={picked}
               onChange={setPicked}
             />

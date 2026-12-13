@@ -15,6 +15,7 @@ import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState,
 import type { ArtifactField, Declaration, DiagramEdge, EdgeKind, EditLanguages, ElementDetails, ElementInstance, EvidenceRow, GlossaryTerm, Guidelines, LangText, NodeKind, Problem, RelationshipDetails, RelationshipEnd, ReviewFinding, ReviewMark, ReviewProposal, TextField } from './core/Core';
 import { passStanding, standingText } from './PacketDialog';
 import { citesCell } from './EvidencePanel';
+import { caseText, langOf, shownLanguage } from './caseText';
 import { distinctAddresses } from './AddressText';
 import { Button, Checkbox, Consequence, ExternalLink, FieldLabelRow, HelpTip, PropertyGrid, PropertyRow, ReferenceLink, Section, SegmentedControl } from './design';
 import type { AddressOpener } from './openAddress';
@@ -1413,7 +1414,7 @@ function ElementSection({
                 <div className="af-text-property" data-testid="element-choice-label-case">
                   <span className="af-text-label">{t('propertyChoiceLabel')}</span>
                   <p className="af-text-value">
-                    {details.statement}
+                    {caseText(details.statement ?? '', shownLanguage(details.statementTexts))}
                     <HelpTip label={t('choiceLabelAbout')} text={t('multiplicityLabelCaseHint')} data-testid="element-choice-label-case-tip" />
                   </p>
                   <Button onClick={() => !behind && onText(details.id, 'statement', '', details.kind, undefined, languages.english)} data-testid="element-choice-label-remove">
@@ -1482,7 +1483,7 @@ function ElementSection({
               {details.name && (
                 <div className="af-text-property">
                   <span className="af-text-label">{t('propertyName')}</span>
-                  <p className="af-text-value" data-testid="element-name">
+                  <p className="af-text-value" data-testid="element-name" lang={langOf(details.nameLanguage)}>
                     {details.name}
                   </p>
                 </div>

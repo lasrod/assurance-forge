@@ -1,0 +1,39 @@
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it } from 'vitest';
+import { AddressText } from './AddressText';
+import { caseText, langOf, quoting, shownLanguage, slot } from './caseText';
+import type { AddressOpener } from './openAddress';
+
+// #1171 (WCAG 3.1.2): a case's text in its own span with its own language.
+describe('caseText', () => {
+  it('gives a tag as BCP 47 writes it, "" for none, and nothing when not known', () => {
+    expect(langOf('de')).toBe('de');
+    // A Java locale, as some tools write one, read as DATUM's langOf reads it.
+    expect(langOf('de_DE')).toBe('de-DE');
+    expect(langOf(null)).toBe('');
+    expect(langOf(undefined)).toBeUndefined();
+  });
+  it('takes the language of the value shown', () => {
+    expect(shownLanguage({ values: [{ lang: 'en', text: 'a' }, { lang: 'de', text: 'b' }], shown: 1 })).toBe('de');
+    expect(shownLanguage({ values: [{ lang: null, text: 'a' }], shown: 0 })).toBeNull();
+    expect(shownLanguage({ values: [], shown: null })).toBeUndefined();
+  });
+  it('splices each quoted text into the sentence in its own span', () => {
+    const html = renderToStaticMarkup(<>{quoting(`Pattern ${slot(0)} used with ${slot(1)}.`, [
+      { text: 'Bremsen', language: 'de' },
+      { text: 'Safe', language: null },
+    ])}</>);
+    expect(html).toBe('Pattern <span lang="de">Bremsen</span> used with <span lang="">Safe</span>.');
+    expect(quoting('No slot here.', [])).toBe('No slot here.');
+    expect(renderToStaticMarkup(<>{caseText('Prüfung', 'de', 'Prüfung')}</>)).toBe('<span lang="de" title="Prüfung">Prüfung</span>');
+  });
+  it("marks a location's words and not its address, whose link keeps the interface's words", () => {
+    const opener: AddressOpener = { open: () => {}, link: () => ({ opensLabel: '(opens in a new tab)' }) };
+    const html = renderToStaticMarkup(<AddressText text="Bericht: https://example.org/b.pdf" opener={opener} lang="de" />);
+    expect(html).toContain('<span lang="de">Bericht: </span><a');
+    expect(html).not.toMatch(/<span lang="de">[^<]*<a/);
+    expect(html.match(/lang=/g)).toHaveLength(1);
+    // Without a language, as before.
+    expect(renderToStaticMarkup(<AddressText text="plain" opener={opener} />)).toBe('plain');
+  });
+});

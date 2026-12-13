@@ -142,15 +142,21 @@ nothing the page sends is refused with AF-EDIT-127. The code is
   case's name or statement is shown as text outside Element Properties (the
   Argument Navigator, the Case Explorer, the Evidence tab's name, statement,
   cited names and location, the Glossary tab's terms, categories and
-  packages, a finding's statement in the Review tab), the text is a span of
-  its own with its `lang`, so the row's other words, and an identifier, keep
-  the interface's. The core gives the language with each text in its derived
-  views (`nameLanguage`, `statementLanguage`: the value shown, LG5). A text
-  in no language (LG8) takes `lang=""`, "unknown", as DATUM's read-only rows
-  and Element Properties' do, never the interface's; a term's text is in no
-  language. Status messages and problem sentences that quote a name, and a
-  name inside an accessible name (the canvas's, a dialog's title), do not
-  yet: #1190.
+  packages, a finding's statement in the Review tab, Element Properties'
+  read-only name, the Goal's statement in Use pattern…), the text is a span
+  of its own with its `lang`, so the row's other words, and an identifier,
+  keep the interface's; a web address in a location is in no language, and
+  its link keeps the interface's words. The core gives the language with
+  each text in its derived views (`nameLanguage`, `statementLanguage`: the
+  value shown, LG5). A text in no language (LG8) takes `lang=""`,
+  "unknown", as DATUM's read-only rows and Element Properties' do, never the
+  interface's; a term's text is in no language. That is a trade-off: a case
+  written with no tags at all (most files today) has every name "unknown",
+  where inheriting the interface's language would be right when the case is
+  in it and wrong when it is not; only real tags are right for every case.
+  Status messages and problem sentences that quote a name, the Claims and
+  evidence tab, a few dialogs, the website viewer, and a name inside an
+  accessible name (the canvas's, a dialog's title) do not yet: #1190.
 
 ### Not in 1.0
 
