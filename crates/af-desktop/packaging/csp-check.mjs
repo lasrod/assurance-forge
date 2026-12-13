@@ -10,18 +10,30 @@
 // check reads the result there. No debugging port is needed: on CI's Windows
 // runner WebView2 opened none.
 //
-//   node crates/af-desktop/packaging/csp-check.mjs page <dir>   # writes <dir>/index.html
-//   cargo build -p af-desktop --release --features custom-protocol   # with <dir> = ui/dist
-//   node crates/af-desktop/packaging/csp-check.mjs <af-desktop.exe>
+// CI's Desktop job writes the probe as its placeholder `ui/dist` and runs the
+// check on its release build. By hand, keep `ui/dist` and point the build at
+// a scratch folder instead (TAURI_CONFIG, which `page` prints):
 //
-// It starts the application with no file and its own WebView2 profile in a
-// scratch folder, and stops what it started, by its process id. CI's Desktop
-// job runs it on its release build, whose placeholder page is the probe.
+//   node crates/af-desktop/packaging/csp-check.mjs page target/csp-check-page
+//   TAURI_CONFIG='{"build":{"frontendDist":"../../target/csp-check-page"}}' cargo build -p af-desktop --release --features custom-protocol
+//   node crates/af-desktop/packaging/csp-check.mjs target/release/af-desktop.exe
+//
+// That build embeds the probe, not the interface: build again without
+// TAURI_CONFIG afterwards (with sccache as the rustc-wrapper, a change to the
+// configuration alone was seen to keep the old one; build with
+// `--config "build.rustc-wrapper=''"`).
+//
+// It starts the application with no file, with its WebView2 profile in a
+// scratch folder, and stops what it started, by its process id. The
+// application itself still uses the user's own app data folder, as a release
+// build does (its settings, and the instance record af-mcp finds it by),
+// while it runs.
 
 import { spawn, spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, relative, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const DOMAIN = 'csp-check.invalid';
 
@@ -57,6 +69,9 @@ if (command === 'page' && argument) {
   mkdirSync(argument, { recursive: true });
   writeFileSync(join(argument, 'index.html'), PAGE);
   console.log(`csp-check: the probe page written to ${join(argument, 'index.html')}`);
+  // Relative to tauri.conf.json: Tauri reads an absolute Windows path as an address.
+  const from = relative(fileURLToPath(new URL('..', import.meta.url)), resolve(argument)).replaceAll('\\', '/');
+  console.log(`  to embed it from there: TAURI_CONFIG='${JSON.stringify({ build: { frontendDist: from } })}'`);
   process.exit(0);
 }
 if (!command || command === 'page') {
@@ -71,23 +86,29 @@ const app = spawn(command, [], {
 });
 let log = '';
 let exited = null;
+let timedOut = false;
 
 /** The host the page tried to leave for, as the navigation guard names it, or why there is none. */
-const report = await new Promise((resolve) => {
-  const pattern = new RegExp(`navigation-refused scheme=https host=([a-z.-]+)\\.${DOMAIN.replace('.', '\\.')}`);
-  const timer = setTimeout(() => resolve(null), 120_000);
+const report = await new Promise((settle) => {
+  const pattern = new RegExp(`navigation-refused scheme=https host=([a-z.-]+)\\.${DOMAIN.replaceAll('.', '\\.')}`);
+  const timer = setTimeout(() => {
+    timedOut = true;
+    settle(null);
+  }, 120_000);
   app.stderr.on('data', (chunk) => {
     log += chunk;
     const found = pattern.exec(log);
     if (found) {
       clearTimeout(timer);
-      resolve(found[1]);
+      settle(found[1]);
     }
   });
-  app.on('exit', (code) => {
-    exited = code ?? 'signal';
+  app.on('exit', (code) => (exited = code ?? 'signal'));
+  // Once its standard error is closed too, so that a last line is not lost.
+  app.on('close', (code) => {
+    exited = code ?? exited ?? 'signal';
     clearTimeout(timer);
-    resolve(null);
+    settle(pattern.exec(log)?.[1] ?? null);
   });
 });
 
@@ -96,15 +117,23 @@ if (exited === null && app.pid) {
   if (process.platform === 'win32') spawnSync('taskkill', ['/PID', String(app.pid), '/T', '/F'], { stdio: 'ignore' });
   else app.kill();
 }
+// A WebView2 process that outlives the kill must not hold the pipe open, nor its lock fail the check.
+app.stderr.destroy();
 await new Promise((done) => setTimeout(done, 1000));
-rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 });
+try {
+  rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 });
+} catch (error) {
+  console.warn(`csp-check: the scratch WebView2 profile ${profile} is left behind: ${error.message}`);
+}
 
 const failures = [];
 if (report === null) {
   failures.push(
-    `no result from the probe page ${exited === null ? 'in two minutes' : `before af-desktop exited (${exited})`}: ` +
-      'it is embedded only by a release build (--release --features custom-protocol) over the page `csp-check.mjs page ui/dist` writes; ' +
-      'a debug build loads the development server, which enforces no CSP',
+    `no result from the probe page ${timedOut ? 'in two minutes' : `before af-desktop exited (${exited})`}. ` +
+      'Either the build does not embed the probe (it takes a release build, --release --features custom-protocol, over the page ' +
+      '`csp-check.mjs page` writes; a debug build loads the development server, which enforces no CSP), ' +
+      'or the page never loaded, or its script was blocked (Tauri adds the inline script\'s hash to script-src), ' +
+      'or the navigation guard no longer refuses the page leaving, or no longer names the host it refused on standard error',
   );
 } else {
   const result = report.split('.');
@@ -118,3 +147,4 @@ if (failures.length) {
   process.exit(1);
 }
 console.log("csp-check: base-uri 'none' and object-src 'none' hold in the release build");
+process.exit(0);
