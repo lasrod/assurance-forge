@@ -1021,13 +1021,17 @@ tests = [
 [[capability]]
 id = "AF-AI-102"
 title = "The user lets each agent read and file"
-description = "In the desktop and the web application, the user is asked before an agent reads the case and, apart, before it files anything, and the answer is kept per client when the user chooses."
+description = "In the desktop and the web application, the user is asked before an agent reads the case and, apart, before it files anything, and the answer is kept per client when the user chooses. Once an agent has filed a batch of findings on the case, 50 or the number the user sets, counted across its sessions, the user is asked again whether it may file another batch."
 status = "available"
 milestone = 5
 tests = [
   "crates/af-agent/tests/grants.rs::reading_is_asked_once_and_once_is_for_the_session_that_asked",
   "crates/af-agent/tests/grants.rs::filing_is_asked_apart_and_always_is_kept_for_the_client",
   "ui/e2e/agents.spec.ts::the user is asked before an agent reads the case, and Escape is Not now",
+  "crates/af-api/tests/findings_cap.rs::after_a_batch_the_next_finding_is_refused_and_the_user_asked",
+  "crates/af-agent/tests/grants.rs::a_client_is_stopped_after_a_batch_of_findings_until_the_user_lets_it_go_on",
+  "crates/af-desktop/tests/link.rs::a_question_answered_by_raising_the_cap_is_logged_and_the_page_told",
+  "ui/e2e/agents.spec.ts::after a batch of findings the user is asked whether the agent may file more, the batch set in Agents (MCP)",
 ]
 
 [[capability]]

@@ -9,7 +9,7 @@ import { challengeable, findingOpen } from './challenges';
 import { AgentsDialog } from './AgentsDialog';
 import { clientName } from './agentNames';
 import { noticeTarget, noticeText, unsettledNews, waitingNews, withNews, type AgentNews } from './agentNotice';
-import { connectedAgent, loadAgentChallenges, loadAgents, loadSaveOnAccept, saveAgentChallenges, saveAgents, saveSaveOnAccept } from './agents';
+import { connectedAgent, loadAgentChallenges, loadAgents, loadFindingsCap, loadSaveOnAccept, saveAgentChallenges, saveAgents, saveFindingsCap, saveSaveOnAccept } from './agents';
 import type { AgentAnswer, AgentChallenges, AgentFiled, AgentSaved, Agents, AgentServer, ContractTable, Doubt, RequestKind, DefeatChoice, ExportScope, ExportSplitOffer, ExportTheme, PageReading, PatternUseAsk, ReviewAsk, ReviewScope } from './core/Core';
 import { ExportPageDialog } from './ExportPageDialog';
 import { exportWords as exportWordsOf } from './export/exportWords';
@@ -703,6 +703,8 @@ function message(state: DocumentState, t: T, language: Language): { text: string
       return { text: t('agentsTurnedOn') };
     case 'agentChallengesNotSet':
       return { text: t('agentsChallengesNotSet'), tone: 'error' };
+    case 'agentFindingsCapNotSet':
+      return { text: t('agentsFindingsCapNotSet'), tone: 'error' };
     case 'findingConfirmed':
       return { text: t('findingStillApplies', { id: state.id }) };
     case 'findingRemoved':
@@ -887,6 +889,10 @@ export function App({
       link
         .setChallenges(loadAgentChallenges())
         .catch(() => undefined)
+        // The cap on an agent's findings too (#1151): no finding is counted
+        // against another before the link is on.
+        .then(() => link.setFindingsCap(loadFindingsCap()))
+        .catch(() => undefined)
         .then(() => link.set(kept.on, kept.always))
         .then(
         (state) => {
@@ -960,6 +966,26 @@ export function App({
         },
         // Not taken: the choice stays as it was, and the status says so.
         () => doc.say({ kind: 'agentChallengesNotSet' }),
+      );
+  };
+  // How many findings an agent files before the user is asked
+  // whether it may file more (ASVS V2.4.1, #1151), the Agents dialog's
+  // number: kept per user once the link has it, as the challenge setting is.
+  const [findingsCap, setFindingsCapShown] = useState<number>(loadFindingsCap);
+  const setFindingsCap = (cap: number) => {
+    const link = core?.agents;
+    if (!link) return;
+    agentsHandedOver.current
+      .then(() => link.setFindingsCap(cap))
+      .then(
+        // A question it answered goes at once.
+        (state) => {
+          setAgents(state);
+          setFindingsCapShown(cap);
+          saveFindingsCap(cap);
+        },
+        // Not taken: the number stays as it was, and the status says so.
+        () => doc.say({ kind: 'agentFindingsCapNotSet' }),
       );
   };
   // The review request's Turn on agents (R10 of the UI text plan): as the
@@ -5478,6 +5504,8 @@ export function App({
           onSet={setAgentsOn}
           challenges={agentChallenges}
           onChallenges={setAgentChallenges}
+          findingsCap={findingsCap}
+          onFindingsCap={setFindingsCap}
           saveOnAccept={saveOnAccept}
           onSaveOnAccept={savesOnAccept ? setSaveOnAccept : undefined}
           onCopy={(code) => {

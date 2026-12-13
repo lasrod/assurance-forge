@@ -328,3 +328,161 @@ fn reading_cited_files_is_asked_apart_and_never_kept_beyond_the_case() {
     );
     assert!(grants.check("Claude Code", "s2", Need::Read).is_ok());
 }
+
+#[test]
+fn a_client_is_stopped_after_a_batch_of_findings_until_the_user_lets_it_go_on() {
+    let mut grants = Grants::new([]);
+    grants.set_findings_cap(2);
+    // Counted per client on the case: its sessions add to one count, so a
+    // reconnect or a new af-mcp goes on with it (13 December 2026).
+    assert!(grants.may_file_finding("Claude Code", "s1").is_ok());
+    grants.filed_finding("Claude Code");
+    assert!(grants.may_file_finding("Claude Code", "s2").is_ok());
+    grants.filed_finding("Claude Code");
+    // The third is refused, and the user asked: the ask's id and the number
+    // filed, the same while it waits, and handed to each session that asks.
+    assert_eq!(
+        code(grants.may_file_finding("Claude Code", "s2")),
+        (
+            "AF-MCP-048".to_owned(),
+            vec!["A1".to_owned(), "2".to_owned()]
+        )
+    );
+    assert_eq!(
+        code(grants.may_file_finding("Claude Code", "s3")).1,
+        vec!["A1", "2"]
+    );
+    let waiting: Vec<_> = grants.waiting().collect();
+    assert_eq!(waiting.len(), 1);
+    assert_eq!(waiting[0].need, Need::MoreFindings);
+    assert_eq!(waiting[0].filed, Some(2));
+    assert_eq!(waiting[0].batch, Some(2));
+    assert_eq!(waiting[0].sessions, vec!["s2", "s3"]);
+    // Another client has a count of its own.
+    assert!(grants.may_file_finding("Codex", "c1").is_ok());
+    // Go on: one more batch of the same size, then asked again.
+    assert!(grants.answer("A1", Answer::Once).is_ok());
+    for session in ["s2", "s3"] {
+        assert_eq!(
+            grants.outcome("A1", "Claude Code", session).ok(),
+            Some(Outcome::Allowed),
+            "{session}"
+        );
+    }
+    for session in ["s1", "s4"] {
+        assert!(grants.may_file_finding("Claude Code", session).is_ok());
+        grants.filed_finding("Claude Code");
+    }
+    assert_eq!(
+        code(grants.may_file_finding("Claude Code", "s1")),
+        (
+            "AF-MCP-048".to_owned(),
+            vec!["A2".to_owned(), "4".to_owned()]
+        )
+    );
+    // Not now: refused for the client, a new session of it too, without
+    // asking again.
+    assert!(grants.answer("A2", Answer::NotNow).is_ok());
+    for session in ["s1", "s5"] {
+        assert_eq!(
+            code(grants.may_file_finding("Claude Code", session)),
+            ("AF-MCP-049".to_owned(), Vec::new()),
+            "{session}"
+        );
+    }
+    assert_eq!(grants.waiting().count(), 0);
+    // Another client is not refused by it.
+    assert!(grants.may_file_finding("Codex", "c1").is_ok());
+    // A Go on grants nothing else: reading and filing are still asked.
+    assert_eq!(
+        code(grants.check("Claude Code", "s1", Need::File)).0,
+        "AF-MCP-009"
+    );
+    // The batch asked is what Allow grants, the cap lowered meanwhile.
+    grants.case_changed();
+    grants.set_findings_cap(2);
+    for _ in 0..2 {
+        assert!(grants.may_file_finding("Claude Code", "s6").is_ok());
+        grants.filed_finding("Claude Code");
+    }
+    let (_, asked) = code(grants.may_file_finding("Claude Code", "s6"));
+    assert_eq!(asked[1], "2");
+    grants.set_findings_cap(1);
+    assert!(grants.answer(&asked[0], Answer::Once).is_ok());
+    for _ in 0..2 {
+        assert!(grants.may_file_finding("Claude Code", "s6").is_ok());
+        grants.filed_finding("Claude Code");
+    }
+    assert_eq!(
+        code(grants.may_file_finding("Claude Code", "s6")).0,
+        "AF-MCP-048"
+    );
+    // The case closed or opened again: counted anew, Not now gone with it.
+    grants.case_changed();
+    assert!(grants.may_file_finding("Claude Code", "s1").is_ok());
+}
+
+#[test]
+fn the_cap_is_fifty_until_set_and_kept_within_its_bounds() {
+    let mut grants = Grants::new([]);
+    assert_eq!(grants.findings_cap(), 50);
+    for _ in 0..50 {
+        assert!(grants.may_file_finding("Claude Code", "s1").is_ok());
+        grants.filed_finding("Claude Code");
+    }
+    assert_eq!(
+        code(grants.may_file_finding("Claude Code", "s1")).0,
+        "AF-MCP-048"
+    );
+    grants.set_findings_cap(0);
+    assert_eq!(grants.findings_cap(), 1);
+    grants.set_findings_cap(100_000);
+    assert_eq!(grants.findings_cap(), 500);
+}
+
+#[test]
+fn a_raised_cap_answers_a_question_waiting_below_it() {
+    let mut grants = Grants::new([]);
+    assert_eq!(grants.findings_cap(), 50);
+    for _ in 0..50 {
+        assert!(grants.may_file_finding("Claude Code", "s1").is_ok());
+        grants.filed_finding("Claude Code");
+    }
+    assert_eq!(
+        code(grants.may_file_finding("Claude Code", "s1")).1,
+        vec!["A1", "50"]
+    );
+    // Set again, not past what it filed: still waiting.
+    assert!(grants.set_findings_cap(50).is_empty());
+    assert_eq!(grants.waiting().count(), 1);
+    // Raised past it: the question answered so, and given back for the
+    // log; Allow cannot then lower what it may file.
+    let answered = grants.set_findings_cap(60);
+    assert_eq!(answered.len(), 1);
+    assert_eq!(answered[0].id, "A1");
+    assert_eq!(grants.waiting().count(), 0);
+    assert_eq!(
+        grants.outcome("A1", "Claude Code", "s1").ok(),
+        Some(Outcome::Allowed)
+    );
+    assert!(grants.answer("A1", Answer::Once).is_err());
+    for _ in 50..60 {
+        assert!(grants.may_file_finding("Claude Code", "s1").is_ok());
+        grants.filed_finding("Claude Code");
+    }
+    assert_eq!(
+        code(grants.may_file_finding("Claude Code", "s1")).0,
+        "AF-MCP-048"
+    );
+    // A batch allowed is not cut short by a cap raised past it.
+    assert!(grants.answer("A2", Answer::Once).is_ok());
+    grants.set_findings_cap(200);
+    for _ in 60..200 {
+        assert!(grants.may_file_finding("Claude Code", "s1").is_ok());
+        grants.filed_finding("Claude Code");
+    }
+    assert_eq!(
+        code(grants.may_file_finding("Claude Code", "s1")).0,
+        "AF-MCP-048"
+    );
+}

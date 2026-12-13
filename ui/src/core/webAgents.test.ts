@@ -51,6 +51,7 @@ function fakeWorker() {
     answer: async (id, answer, library) => void asked.push({ method: 'answer', args: [id, answer, library] }),
     withdrawLibrary: async (client) => void asked.push({ method: 'withdrawLibrary', args: [client] }),
     setChallenges: async (setting) => void asked.push({ method: 'setChallenges', args: [setting] }),
+    setFindingsCap: async (cap) => void asked.push({ method: 'setFindingsCap', args: [cap] }),
     tell: async (requested, selected, caseName) => void asked.push({ method: 'tell', args: [requested, selected, caseName] }),
     tellPatterns: async (patterns) => void asked.push({ method: 'tellPatterns', args: [patterns] }),
   };
@@ -273,6 +274,19 @@ describe('the web link', () => {
     expect(asked.at(-1)).toEqual({ method: 'answer', args: ['A2', 'whileOpen', false] });
     await link.withdrawLibrary('claude-code');
     expect(asked.at(-1)).toEqual({ method: 'withdrawLibrary', args: ['claude-code'] });
+  });
+
+  it('gives the worker the cap on findings and reads the agents again, a question it answered gone at once (#1151)', async () => {
+    const { link, asked, worker } = setUp();
+    let waiting = [{ id: 'A1', client: 'claude-code', title: null, need: 'moreFindings' as const, filed: 50, batch: 50 }];
+    worker.setFindingsCap = async (cap) => {
+      asked.push({ method: 'setFindingsCap', args: [cap] });
+      waiting = [];
+    };
+    worker.state = async (on, listening, failed) => ({ ...NONE, on, listening, failed, asks: waiting });
+    const state = await link.setFindingsCap(60);
+    expect(asked.at(-1)).toEqual({ method: 'setFindingsCap', args: [60] });
+    expect(state.asks).toEqual([]);
   });
 
   it('turned off, sends the worker no call af-mcp makes after, even while the worker takes the setting', async () => {

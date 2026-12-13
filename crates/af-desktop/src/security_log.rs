@@ -98,10 +98,13 @@ pub struct Entry {
     pub client: Option<String>,
     /// Its session.
     pub session: Option<String>,
-    /// A grant's need: `read`, `file`, `save` or `citedFiles`.
+    /// A grant's need: `read`, `file`, `save`, `citedFiles` or
+    /// `moreFindings` (another batch of an agent's findings, #1151).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub need: Option<String>,
-    /// A grant's answer: `once`, `whileOpen`, `always` or `notNow`.
+    /// A grant's answer: `once`, `whileOpen`, `always` or `notNow`; or
+    /// `capRaised`, another batch of findings let through by the user
+    /// raising the cap past what the client filed (#1151).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub answer: Option<String>,
     /// A grant to read that included the user's pattern library: `true`
@@ -179,6 +182,23 @@ impl Entry {
                 answer: word(&answer),
                 library,
                 ..Self::new(code)
+            })
+            .collect()
+    }
+
+    /// The question `ask`, whether a client may file more findings, answered
+    /// by the user raising the cap past what it filed (#1151): a grant given,
+    /// a line for each session it was handed to.
+    #[must_use]
+    pub fn grant_by_cap(ask: &af_agent::grants::Ask) -> Vec<Self> {
+        ask.sessions
+            .iter()
+            .map(|session| Self {
+                client: Some(ask.client.clone()),
+                session: Some(session.clone()),
+                need: word(&ask.need),
+                answer: Some("capRaised".to_owned()),
+                ..Self::new(codes::GRANT_GIVEN)
             })
             .collect()
     }

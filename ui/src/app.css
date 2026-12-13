@@ -2372,4 +2372,13 @@
   .af-agents-challenges {
     margin-block: var(--datum-space-12);
   }
+
+  /* How many findings before the user is asked (#1151): under the challenge setting, a field as wide as its number. */
+  .af-agents-findings-cap {
+    margin-block-end: var(--datum-space-12);
+  }
+
+  .af-agents-findings-cap .datum-quantity {
+    inline-size: 6rem;
+  }
 }

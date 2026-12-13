@@ -57,7 +57,7 @@ Counted from the rows below.
 | Chapter | Rows | met | partly | not yet | not applicable |
 |---|---|---|---|---|---|
 | [V1 Encoding and Sanitization](#v1-encoding-and-sanitization) | 27 | 15 | 0 | 0 | 12 |
-| [V2 Validation and Business Logic](#v2-validation-and-business-logic) | 11 | 9 | 1 | 0 | 1 |
+| [V2 Validation and Business Logic](#v2-validation-and-business-logic) | 11 | 10 | 0 | 0 | 1 |
 | [V3 Web Frontend Security](#v3-web-frontend-security) | 19 | 8 | 2 | 0 | 9 |
 | [V4 API and Web Service](#v4-api-and-web-service) | 10 | 2 | 1 | 1 | 6 |
 | [V5 File Handling](#v5-file-handling) | 9 | 3 | 1 | 0 | 5 |
@@ -73,7 +73,7 @@ Counted from the rows below.
 | [V15 Secure Coding and Architecture](#v15-secure-coding-and-architecture) | 13 | 8 | 2 | 0 | 3 |
 | [V16 Security Logging and Error Handling](#v16-security-logging-and-error-handling) | 16 | 8 | 7 | 0 | 1 |
 | [V17 WebRTC](#v17-webrtc) | 7 | 0 | 0 | 0 | 7 |
-| **All** | **253** | **83** | **19** | **3** | **148** |
+| **All** | **253** | **84** | **18** | **3** | **148** |
 
 ## Where the gaps go
 
@@ -82,9 +82,8 @@ Counted from the rows below.
 | SR6, the desktop's configuration (SD15) | V3.4.6, V13.4.2, V15.2.3 |
 | The next daily deploy, whose `site.mjs live` checks it | V4.1.1 |
 | SR15, the release checkpoint (SD6, SD9) | V15.2.1 |
-| #1151, the cap on an agent's findings (decided 13 December 2026) | V2.4.1 |
 | #920, gaps no step closed | V4.4.1, V12.3.1, V12.3.3, V16.3.1 (the once-a-minute line) |
-| Kept as they are by a decision | V12.1.2 (Cloudflare's default cipher suites, accepted by the maintainer on 13 December 2026, for SR15); V4.1.1 in part (Cloudflare's own `405`, AS6, accepted on 13 December 2026); V8.2.2 (SD10 for filing; reading out of scope under SECURITY.md); V16.2.1, V16.2.4, V16.3.1, V16.3.2, V16.3.3, V16.3.4 (SD13; for the web link's pairing, its plan, SD20) |
+| Kept as they are by a decision | V2.4.1 in part (an agent's read calls are not capped, and a client deliberately renamed is counted as another, accepted by the maintainer on 13 December 2026, #1151); V12.1.2 (Cloudflare's default cipher suites, accepted by the maintainer on 13 December 2026, for SR15); V4.1.1 in part (Cloudflare's own `405`, AS6, accepted on 13 December 2026); V8.2.2 (SD10 for filing; reading out of scope under SECURITY.md); V16.2.1, V16.2.4, V16.3.1, V16.3.2, V16.3.3, V16.3.4 (SD13; for the web link's pairing, its plan, SD20) |
 | Proposed to be kept as they are ([below](#decisions-proposed-by-this-page)) | V5.2.2 (AS2), V13.3.1 (AS3), V14.3.3 (AS4; SR13 documents it), V16.4.2 (AS5) |
 | Waiting on the user's decision of WL3 | V3.5.1, V15.2.3 in part |
 
@@ -167,7 +166,7 @@ zone's settings as warnings.
 | V2.3.2 | 2 | Business logic limits implemented as documented | met | `limits_over_their_caps_are_refused_not_cut_down`, `one_connection_more_than_the_limit_is_closed_unread_and_told`, `four_handshakes_are_held_at_once_and_a_fifth_closed_unread`, `a_file_over_its_cap_is_refused_and_one_at_it_read` |
 | V2.3.3 | 2 | Operations all or nothing | met | An edit or a proposal is applied whole or refused whole, the case as it was; a file written whole or not at all ([P1, P6][report-p]): `a_proposal_is_refused_whole_naming_what_is_wrong`, `a_file_is_written_whole_and_nothing_is_left_beside_it` |
 | V2.3.4 | 2 | Limited resources cannot be double-booked | not applicable | Nothing of limited quantity is allocated. Two writers to one case are V2.2.3's (MF13) and [FL4][tm-b1]'s (S5) |
-| V2.4.1 | 2 | Anti-automation against excessive calls | partly | Each request, connection, handshake and wrong proof is capped (MF6, SR5, WL5, WL8; the tests in [LK8][tm-b5] and [WB8][tm-b6]). Missing: nothing caps how many calls or filings a granted agent makes yet. Decided by the maintainer on 13 December 2026: at most 50 findings per agent session on one case, a number the user can change in the Agents dialog, after which the application asks the user whether to allow another batch; read calls accepted in writing. Built as #1151 |
+| V2.4.1 | 2 | Anti-automation against excessive calls | met | Each request, connection, handshake and wrong proof is capped (MF6, SR5, WL5, WL8; the tests in [LK8][tm-b5] and [WB8][tm-b6]). What an agent files is capped too (#1151, decided by the maintainer on 13 December 2026): once an agent has filed 50 findings on the case open (a challenge's doubts among them; marks, citations and proposals not), counted per client by its MCP name across its sessions, so a reconnect or a new af-mcp process goes on with the count, or the number the user set in the Agents (MCP) dialog, from 1 to 500, its next is refused (AF-MCP-048) and the application asks the user whether it may file another batch of the same size; Not now refuses the client's later findings (AF-MCP-049), in every session, until the case is closed or opened again, and keeps what it filed. One code for the desktop and the browser (`af_agent::grants`, answered by `af_api::agents::AgentSide`; `crates/af-api/tests/findings_cap.rs`). af-mcp on a file, with no application to ask, does not cap. Accepted in writing by the maintainer on 13 December 2026: a client deliberately renamed is counted as another, and is not covered; and an agent's read calls are not capped, as a read changes nothing, the user grants reading per client and per case (DL7), and turning Agents (MCP) off stops the client (DL5) |
 
 ## V3 Web Frontend Security
 

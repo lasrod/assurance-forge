@@ -60,6 +60,9 @@ describe('the messages of a pattern file (#838)', () => {
     'caseExplorer',
     'explorerMenu',
     'agentsSetupOtherTip',
+    // The cap's (?) speaks of cases in general: how an agent's findings
+    // are counted on any file open (#1151).
+    'agentsFindingsCapTip',
     'proposalChangeRemovePattern',
     'AF-OPEN-002',
     'newCase',

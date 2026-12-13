@@ -4261,6 +4261,13 @@ pub struct AgentAsk {
     pub title: Option<String>,
     /// Read the case, or file in its review.
     pub need: AgentNeed,
+    /// For `moreFindings`, how many findings the client had filed on the
+    /// case when it was asked (#1151); null for every other question.
+    pub filed: Option<u32>,
+    /// For `moreFindings`, the batch the user is asked to allow (#1151):
+    /// the cap when it was asked, what Allow grants; null for every other
+    /// question.
+    pub batch: Option<u32>,
 }
 
 /// What a client asks to do.
@@ -4275,6 +4282,9 @@ pub enum AgentNeed {
     /// To read the files the case's Solutions and Contexts cite, inside
     /// the folders its af-mcp was allowed (#1025).
     CitedFiles,
+    /// To file another batch of findings, once the client filed as many as
+    /// the user's cap on the case open (ASVS V2.4.1, #1151).
+    MoreFindings,
 }
 
 /// A client that has called (DL10).

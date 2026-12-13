@@ -261,6 +261,16 @@ impl WasmCore {
         Ok(())
     }
 
+    /// How many findings an agent files on the case before the
+    /// user is asked whether it may file more (ASVS V2.4.1, #1151), as the
+    /// page keeps it beside the Agents (MCP) setting: kept within 1 to 500.
+    /// A question waiting below a raised cap is answered by it; the page
+    /// reads the agents again (`agentsState`).
+    #[wasm_bindgen(js_name = setAgentFindingsCap)]
+    pub fn set_agent_findings_cap(&mut self, cap: u32) {
+        self.agents.set_findings_cap(cap);
+    }
+
     /// The user stopped sharing their pattern library with `client` (TP15,
     /// #900): reading the case stays.
     #[wasm_bindgen(js_name = withdrawAgentLibrary)]

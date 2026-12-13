@@ -122,6 +122,40 @@ test('the standard’s clause is a toggletip on the problem row, which Tab reach
   await expect(await toggletipSaid(jaTip)).toHaveText('GSN 表 1:4-1：外部要素は引用先の要素をそのまま繰り返します。');
 });
 
+// DATUM 0.4.0-rc.10's list takes Enter, Space and a typed name (lasrod/datum-ui#129, #148): not from the
+// (?) inside a row, which opens with Enter or Space and leaves the row, and the list, as they are.
+test('the (?) on a problem row opens by Enter and Space, chooses no row, and a letter typed there goes nowhere', async ({ page }) => {
+  await opened(page, CHECKS, '&lang=en');
+  await problemsPanel(page);
+  const first = problems(page).first();
+  const tip = first.getByTestId('problem-tip');
+  const button = tip.getByRole('button');
+  await expect(first).toHaveAttribute('aria-selected', 'false');
+  for (const key of ['Space', 'Enter']) {
+    await button.focus();
+    await page.keyboard.press(key);
+    await expect(button).toHaveAttribute('aria-expanded', 'true');
+    await expect(first).toHaveAttribute('aria-selected', 'false');
+    expect(await selected(page)).toBeNull();
+    await page.keyboard.press('Escape');
+    await expect(button).toHaveAttribute('aria-expanded', 'false');
+  }
+  await button.focus();
+  await page.keyboard.press('s');
+  await expect(button).toBeFocused();
+  await expect(problems(page).and(page.locator('[aria-selected="true"]'))).toHaveCount(0);
+  expect(await selected(page)).toBeNull();
+  // Nor do the list's own keys, from the (?) or its open tip: no other problem is chosen, and the focus stays.
+  await page.keyboard.press('Enter');
+  await expect(button).toHaveAttribute('aria-expanded', 'true');
+  for (const key of ['ArrowDown', 'ArrowUp', 'End', 'Home', 'PageDown', 'PageUp']) {
+    await page.keyboard.press(key);
+    await expect(button).toBeFocused();
+    await expect(problems(page).and(page.locator('[aria-selected="true"]'))).toHaveCount(0);
+    expect(await selected(page)).toBeNull();
+  }
+});
+
 /** View ▸ Claims and evidence, from the menu as the user does it. */
 async function claimsAndEvidence(page: Page, view = 'View', name = 'Claims and evidence') {
   await page.getByRole('menuitem', { name: view, exact: true }).click();

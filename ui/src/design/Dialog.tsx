@@ -17,10 +17,7 @@
 import { Dialog as DatumDialog } from '@assurance-forge/datum-react';
 import { useId, type ComponentProps, type ReactNode } from 'react';
 
-type DatumProps = Omit<ComponentProps<typeof DatumDialog>, 'children'> & {
-  /** None where its `description` is its whole message. */
-  children?: ReactNode;
-};
+type DatumProps = ComponentProps<typeof DatumDialog>;
 
 export type DialogProps =
   | (DatumProps & { titleTip?: undefined })
@@ -54,24 +51,32 @@ function sentences(paragraph: Element): string {
  * sentences alone, never by a control in or under them, kept so while they come, go and change. With none (a
  * form, a list), a dialog is described by nothing and an alert dialog by its body, as DATUM has it. DATUM
  * points an alert dialog at its paragraphs, a (?) in them and all, from a layout effect at each render of its
- * own: pointed back as it does, in the same task, before assistive technology reads it.
+ * own: where a paragraph holds a control, pointed back as it does, in the same task, before assistive
+ * technology reads it; where none does, DATUM's paragraphs are the sentences, and left as they are.
  */
 function describedBySentences(said: HTMLElement | null) {
   const body = said?.parentElement;
   const dialog = body?.closest('[role="dialog"], [role="alertdialog"]');
   if (!said || !body || !dialog) return undefined;
   const point = () => {
-    const text = [...body.children]
-      .filter((child) => child.tagName === 'P')
+    const paragraphs = [...body.children].filter((child) => child.tagName === 'P');
+    const text = paragraphs
       .map(sentences)
       .filter((each) => each !== '')
       .join(' ');
     // Only when it changed: writing it is a change the observers see.
     if (said.textContent !== text) said.textContent = text;
+    // An alert dialog's paragraphs with no control in them are its sentences already: DATUM's, left as they are.
+    const alert = dialog.getAttribute('role') === 'alertdialog';
+    const ours = text !== '' && (!alert || paragraphs.some((paragraph) => paragraph.querySelector(NOT_SAID) !== null));
     const by = dialog.getAttribute('aria-describedby');
-    if (text !== '') {
+    if (ours) {
       if (by !== said.id) dialog.setAttribute('aria-describedby', said.id);
-    } else if (by === said.id) dialog.removeAttribute('aria-describedby');
+    } else if (by === said.id) {
+      const theirs = alert ? paragraphs.map((paragraph) => paragraph.id).filter(Boolean).join(' ') : '';
+      if (theirs !== '') dialog.setAttribute('aria-describedby', theirs);
+      else dialog.removeAttribute('aria-describedby');
+    }
   };
   point();
   const watch = new MutationObserver(point);

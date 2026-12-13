@@ -208,6 +208,14 @@ pub const MEANINGS: &[(&str, &str)] = &[
         "AF-MCP-047",
         "Assurance Forge failed earlier, a fault of its own, and refuses every call until it is started again, reads too, as what failed may have left the case half changed: this call did nothing, and what was not saved before may be lost. The argument says what stopped: application, the Assurance Forge application, or af-mcp, the server your client started. Do not call again, and do not rely on what you read just before the failure: tell the user Assurance Forge stopped and what, so that they can report it and start that again (af-mcp from your client).",
     ),
+    (
+        "AF-MCP-048",
+        "You have filed as many findings on this case as the user lets an agent file before they are asked again (the second argument is the number filed), counted for your client across its sessions, a new connection or af-mcp included: this finding was not filed. The application is asking the user whether you may file another batch; the ask's id is the first argument. Wait for the answer with review_changes (it lists the ask among those answered) or outcome, or stop and tell the user what you filed so far. Allowed, file again. Refused, try the finding once more: AF-MCP-049 means the user answered Not now, and then file no more findings; if it is taken, the question was refused because the case was closed or opened again, which counts anew. What you filed stays in the review, and marking a pass as having found nothing is still taken.",
+    ),
+    (
+        "AF-MCP-049",
+        "The user did not let your client file more findings on this case: this finding was not filed, and your findings stay refused, in a new session or af-mcp too, until the case is closed or opened again. What you filed stays in the review. Marking a pass as having found nothing, citing an earlier finding and proposing are still taken. Do not ask again: tell the user which nodes and passes you did not file findings on.",
+    ),
     // The review (milestone 4).
     (
         "AF-REVIEW-001",

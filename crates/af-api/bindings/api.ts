@@ -2978,9 +2978,20 @@ title: string | null,
 /**
  * Read the case, or file in its review.
  */
-need: AgentNeed, };
+need: AgentNeed, 
+/**
+ * For `moreFindings`, how many findings the client had filed on the
+ * case when it was asked (#1151); null for every other question.
+ */
+filed: number | null, 
+/**
+ * For `moreFindings`, the batch the user is asked to allow (#1151):
+ * the cap when it was asked, what Allow grants; null for every other
+ * question.
+ */
+batch: number | null, };
 
-export type AgentNeed = "read" | "file" | "save" | "citedFiles";
+export type AgentNeed = "read" | "file" | "save" | "citedFiles" | "moreFindings";
 
 export type AgentClient = { 
 /**

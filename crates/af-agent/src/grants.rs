@@ -16,6 +16,17 @@
 //! conversation write the user's files unasked. Nor is reading the files a
 //! case cites: another case may cite other files.
 //!
+//! An agent's findings are counted per client, by its name, on the case
+//! open (ASVS V2.4.1, #1151, the maintainer's decision of 13 December
+//! 2026): every session of the client adds to one count, so a reconnect or
+//! a new af-mcp process goes on with it. Once the client has filed as many
+//! as the user's cap, the next is refused (AF-MCP-048) and the user is
+//! asked whether it may file another batch of the same size
+//! ([`Need::MoreFindings`]). **Go on** (any answer but **Not now**) allows
+//! one more batch, then asks again; **Not now** refuses the client's later
+//! findings (AF-MCP-049) until the case is closed or opened again. Reads are
+//! not counted: they change nothing.
+//!
 //! The user's pattern library (TP15, #900) is read only when the user also
 //! ticked **Include my pattern library** in the question to read: a grant
 //! to read the case alone never shows it. The library's part lasts as the
@@ -37,6 +48,14 @@ use crate::{Refusal, codes};
 /// How many requests of each client the application lists (DL10).
 pub const LOGGED: usize = 20;
 
+/// How many findings an agent files on a case before the user is
+/// asked whether it may file more, unless the user set another (#1151).
+pub const FINDINGS_CAP: u32 = 50;
+
+/// The fewest and the most the user can set the cap to (#1151).
+pub const FINDINGS_CAP_MIN: u32 = 1;
+pub const FINDINGS_CAP_MAX: u32 = 500;
+
 /// What a call needs of the user.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -51,6 +70,10 @@ pub enum Need {
     /// To read the files the case's Solutions and Contexts cite, inside
     /// the folders af-mcp was allowed (#1025).
     CitedFiles,
+    /// To file another batch of findings, the client having filed as many
+    /// as the cap on the case open (#1151): asked of the user, never granted by
+    /// [`Grants::check`] beforehand.
+    MoreFindings,
 }
 
 /// The user's answer to an ask (DL6, DL7).
@@ -88,6 +111,36 @@ pub struct Ask {
     pub sessions: Vec<String>,
     pub need: Need,
     pub outcome: Outcome,
+    /// For [`Need::MoreFindings`], how many findings the client had filed
+    /// on the case when it was asked.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub filed: Option<u32>,
+    /// For [`Need::MoreFindings`], the batch the user is asked to allow:
+    /// the cap when it was asked, which the question says and an answer
+    /// that allows grants, whatever the cap is set to meanwhile.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub batch: Option<u32>,
+}
+
+/// What one client filed on the case open, in all its sessions, counted
+/// against the cap (#1151).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+struct Batch {
+    /// The findings it filed.
+    filed: u32,
+    /// How many it may have filed before it is asked again, once the user
+    /// let it go on; until then, the cap.
+    until: Option<u32>,
+    /// The user answered Not now: its later findings are refused.
+    refused: bool,
+}
+
+impl Batch {
+    /// How many it may have filed before it is asked: the batch the user
+    /// allowed, or the cap if that is higher.
+    fn limit(&self, cap: u32) -> u32 {
+        self.until.map_or(cap, |until| until.max(cap))
+    }
 }
 
 /// One request of a client, as the application lists it (DL10): never the
@@ -130,6 +183,10 @@ pub struct Grants {
     /// now: never kept (#1025).
     cited: BTreeMap<String, Vec<Grant>>,
     always: BTreeSet<String>,
+    /// The cap the user set (#1151); [`FINDINGS_CAP`] until they set one.
+    findings_cap: Option<u32>,
+    /// What each client filed on the case open, by its name (#1151).
+    batches: BTreeMap<String, Batch>,
     asks: Vec<Ask>,
     last_ask: u32,
     log: BTreeMap<String, VecDeque<Logged>>,
@@ -167,6 +224,9 @@ impl Grants {
     /// answered: the ask is made, or the
     /// one waiting named again.
     pub fn check(&mut self, client: &str, session: &str, need: Need) -> Result<(), Refusal> {
+        if need == Need::MoreFindings {
+            return self.may_file_finding(client, session);
+        }
         if need == Need::File && self.always.contains(client) {
             return Ok(());
         }
@@ -175,6 +235,7 @@ impl Grants {
             Need::File => self.file.get(client),
             Need::Save => self.save.get(client),
             Need::CitedFiles => self.cited.get(client),
+            Need::MoreFindings => None,
         };
         if grants.is_some_and(|grants| grants.contains(&Grant::Refused)) {
             // The cited files refused stop no review: a code of their own.
@@ -199,6 +260,7 @@ impl Grants {
             Need::File => codes::ASKED_TO_FILE,
             Need::Save => codes::ASKED_TO_SAVE,
             Need::CitedFiles => codes::ASKED_TO_READ_FILES,
+            Need::MoreFindings => codes::FINDINGS_BATCH,
         };
         // One question per client and need: a session that asks while it
         // waits is handed it too, and its answer is for each of them.
@@ -220,8 +282,92 @@ impl Grants {
             sessions: vec![session.to_owned()],
             need,
             outcome: Outcome::Waiting,
+            filed: None,
+            batch: None,
         });
         Err(Refusal::new(code, vec![id]))
+    }
+
+    /// The cap the user set in the Agents (MCP) dialog (#1151), kept within
+    /// [`FINDINGS_CAP_MIN`] and [`FINDINGS_CAP_MAX`]. It holds from the next
+    /// finding: a client past a lowered cap is asked at its next, but a
+    /// batch the user allowed runs out first; a client waiting on a question
+    /// below a raised cap is allowed, its question answered so. The
+    /// questions it answered, for the shell to log as grants (SD13).
+    pub fn set_findings_cap(&mut self, cap: u32) -> Vec<Ask> {
+        self.findings_cap = Some(cap.clamp(FINDINGS_CAP_MIN, FINDINGS_CAP_MAX));
+        let cap = self.findings_cap();
+        let batches = &self.batches;
+        let mut answered = Vec::new();
+        for ask in &mut self.asks {
+            if ask.need == Need::MoreFindings
+                && ask.outcome == Outcome::Waiting
+                && batches
+                    .get(&ask.client)
+                    .is_some_and(|batch| batch.filed < batch.limit(cap))
+            {
+                ask.outcome = Outcome::Allowed;
+                answered.push(ask.clone());
+            }
+        }
+        answered
+    }
+
+    /// The cap: as set, else [`FINDINGS_CAP`].
+    pub fn findings_cap(&self) -> u32 {
+        self.findings_cap.unwrap_or(FINDINGS_CAP)
+    }
+
+    /// Whether `client`, in `session`, may file another finding on the case
+    /// open (#1151): `Ok` while the client, in all its sessions, has filed
+    /// fewer than its batch allows.
+    ///
+    /// # Errors
+    ///
+    /// AF-MCP-049 once the user answered Not now for the client;
+    /// AF-MCP-048 with the ask's id and the number filed once it filed as
+    /// many as it may: the user is asked, or the ask waiting named again,
+    /// handed to this session too.
+    pub fn may_file_finding(&mut self, client: &str, session: &str) -> Result<(), Refusal> {
+        let cap = self.findings_cap();
+        let batch = self.batches.entry(client.to_owned()).or_default();
+        if batch.refused {
+            return Err(Refusal::new(codes::FINDINGS_NOT_NOW, Vec::new()));
+        }
+        if batch.filed < batch.limit(cap) {
+            return Ok(());
+        }
+        let filed = batch.filed;
+        let arguments = |id: &str| vec![id.to_owned(), filed.to_string()];
+        // One question per client: its batch is its sessions' together,
+        // and the answer is told to each that asked.
+        if let Some(waiting) = self.asks.iter_mut().find(|ask| {
+            ask.need == Need::MoreFindings
+                && ask.outcome == Outcome::Waiting
+                && ask.client == client
+        }) {
+            if !waiting.sessions.iter().any(|given| given == session) {
+                waiting.sessions.push(session.to_owned());
+            }
+            return Err(Refusal::new(codes::FINDINGS_BATCH, arguments(&waiting.id)));
+        }
+        self.last_ask += 1;
+        let id = format!("A{}", self.last_ask);
+        self.asks.push(Ask {
+            id: id.clone(),
+            client: client.to_owned(),
+            sessions: vec![session.to_owned()],
+            need: Need::MoreFindings,
+            outcome: Outcome::Waiting,
+            filed: Some(filed),
+            batch: Some(cap),
+        });
+        Err(Refusal::new(codes::FINDINGS_BATCH, arguments(&id)))
+    }
+
+    /// `client` filed a finding on the case open (#1151), in any session.
+    pub fn filed_finding(&mut self, client: &str) {
+        self.batches.entry(client.to_owned()).or_default().filed += 1;
     }
 
     /// The user's `answer` to the ask `id`: **Once** is for the sessions it
@@ -257,6 +403,26 @@ impl Grants {
             .iter_mut()
             .find(|ask| ask.id == id && ask.outcome == Outcome::Waiting)
             .ok_or_else(|| Refusal::new(codes::ARGUMENT, vec!["request".to_owned()]))?;
+        // Another batch, or none (#1151): of the client, never a grant that
+        // lasts past the case. Go on is the batch the question said.
+        if ask.need == Need::MoreFindings {
+            let refused = answer == Answer::NotNow;
+            ask.outcome = if refused {
+                Outcome::Refused
+            } else {
+                Outcome::Allowed
+            };
+            let cap = ask
+                .batch
+                .unwrap_or_else(|| self.findings_cap.unwrap_or(FINDINGS_CAP));
+            let batch = self.batches.entry(ask.client.clone()).or_default();
+            if refused {
+                batch.refused = true;
+            } else {
+                batch.until = Some(batch.filed + cap);
+            }
+            return Ok(());
+        }
         let given: Vec<Grant> = match answer {
             Answer::Once => ask.sessions.iter().cloned().map(Grant::Session).collect(),
             Answer::WhileOpen => vec![Grant::Client],
@@ -284,6 +450,8 @@ impl Grants {
             Need::File => &mut self.file,
             Need::Save => &mut self.save,
             Need::CitedFiles => &mut self.cited,
+            // Answered above.
+            Need::MoreFindings => return Ok(()),
         };
         grants.entry(ask.client.clone()).or_default().extend(given);
         Ok(())
@@ -393,14 +561,16 @@ impl Grants {
 
     /// The case open changed: grants and refusals for the case go, the
     /// library's with the reading it was given with, saving and reading
-    /// cited files, as do the asks not answered; filing allowed always
-    /// stays (DL6, DL7, SG7, #1025).
+    /// cited files, as do the asks not answered and what each client filed
+    /// and a Not now to more findings (#1151); filing allowed always stays
+    /// (DL6, DL7, SG7, #1025).
     pub fn case_changed(&mut self) {
         self.read.clear();
         self.file.clear();
         self.library.clear();
         self.save.clear();
         self.cited.clear();
+        self.batches.clear();
         for ask in &mut self.asks {
             if ask.outcome == Outcome::Waiting {
                 ask.outcome = Outcome::Refused;

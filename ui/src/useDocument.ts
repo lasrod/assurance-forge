@@ -304,6 +304,8 @@ type Said =
   /** Agents (MCP) turned on from the review request (R10). */
   | { kind: 'agentsTurnedOn' }
   | { kind: 'agentChallengesNotSet' }
+  /** The cap on an agent's findings not taken by the shell's link (#1151). */
+  | { kind: 'agentFindingsCapNotSet' }
   /** A stale finding said to still apply (RV5). */
   | { kind: 'findingConfirmed'; id: string }
   /** A finding removed in the Review tab: said, as focus goes on to another row (#1054). */

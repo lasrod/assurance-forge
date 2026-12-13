@@ -163,6 +163,55 @@ test('saving is asked apart, never for always, and Escape is Not now', async ({ 
   expect(await answered(page, third)).toBe('notNow');
 });
 
+// #1151 (the user's decision of 13 December 2026, ASVS V2.4.1): an agent
+// that filed a batch of findings on the case is stopped, and the user asked
+// whether it may file another batch of the same size, the number set in
+// Agents (MCP); two answers, Escape being Not now.
+test('after a batch of findings the user is asked whether the agent may file more, the batch set in Agents (MCP)', async ({ page }) => {
+  await opened(page);
+  await viewMenu(page, 'Agents (MCP)…');
+  const dialog = page.getByRole('dialog', { name: 'Agents (MCP)' });
+  const field = dialog.getByRole('spinbutton', { name: 'Findings before I am asked' });
+  await expect(field).toHaveValue('50');
+  const about = dialog.getByTestId('agents-findings-cap-tip');
+  await about.getByRole('button', { name: 'About Findings before I am asked' }).click();
+  await expect(await toggletipSaid(about)).toHaveText(
+    'After this many findings on a case, an agent is stopped until you let it file as many more.',
+  );
+  await page.keyboard.press('Escape');
+  // Escape in the field puts the text back, and leaves the dialog open; a
+  // second closes it (DATUM's quantity field).
+  await field.fill('77');
+  await field.press('Escape');
+  await expect(dialog).toBeVisible();
+  await expect(field).toHaveValue('50');
+  await field.fill('20');
+  await field.press('Enter');
+  await expect.poll(() => page.evaluate(() => window.__assuranceForgeAgents!.findingsCap())).toBe(20);
+  await page.screenshot({ path: test.info().outputPath('agents-findings-cap.png') });
+  await dialog.getByTestId('agents-close').click();
+  // Kept per user: the next session hands the shell the number kept.
+  await page.reload();
+  await expect.poll(async () => (await hook(page))?.revision).toBe(1);
+  await expect.poll(() => page.evaluate(() => window.__assuranceForgeAgents!.findingsCap())).toBe(20);
+  const id = await page.evaluate(() => window.__assuranceForgeAgents!.ask('claude-code', 'moreFindings', 'Claude Code', 20, 20));
+  const question = page.getByRole('alertdialog');
+  await expect(question).toHaveAccessibleName('Allow Claude Code to file 20 more findings?');
+  await expect(question.getByTestId('agent-ask-text')).toHaveText(
+    'It has filed 20 findings on this case. They stay in the review; with Not now, it files no more until the case is reopened.',
+  );
+  await expect(question.getByRole('button').filter({ hasText: /\S/ })).toHaveText(['Not now', 'Allow 20 more']);
+  await page.screenshot({ path: test.info().outputPath('agent-ask-more-findings.png') });
+  await question.getByRole('button', { name: 'Allow 20 more' }).click();
+  await expect(question).toHaveCount(0);
+  expect(await answered(page, id)).toBe('once');
+  const again = await page.evaluate(() => window.__assuranceForgeAgents!.ask('claude-code', 'moreFindings', 'Claude Code', 40, 20));
+  await expect(page.getByRole('alertdialog').getByTestId('agent-ask-text')).toContainText('It has filed 40 findings');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('alertdialog')).toHaveCount(0);
+  expect(await answered(page, again)).toBe('notNow');
+});
+
 // #1025 (the user's decision of 12 December 2026): reading the files the
 // case cites is asked apart, like saving, never for always; Escape is Not now.
 test('reading the files the case cites is asked apart, never for always, and Escape is Not now', async ({ page }) => {

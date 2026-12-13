@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { CONNECTED_FOR, connectedAgent, loadAgentChallenges, loadAgents, loadSaveOnAccept, saveAgentChallenges, saveAgents, saveSaveOnAccept } from './agents';
+import { CONNECTED_FOR, connectedAgent, loadAgentChallenges, loadAgents, loadFindingsCap, loadSaveOnAccept, saveAgentChallenges, saveAgents, saveFindingsCap, saveSaveOnAccept } from './agents';
 import type { Agents } from './core/Core';
 
 const agents = (clients: Agents['clients']): Agents => ({ on: true, listening: true, failed: null, asks: [], clients, always: [], activity: null });
@@ -62,6 +62,19 @@ describe('the Agents (MCP) setting kept per user (DL5, DL7)', () => {
     expect(loadSaveOnAccept()).toBe(false);
   });
 
+  it('keeps how many findings an agent files before you are asked, 50 until set (#1151)', () => {
+    expect(loadFindingsCap()).toBe(50);
+    saveFindingsCap(120);
+    expect(loadFindingsCap()).toBe(120);
+    // Kept apart from the other settings, which it leaves as they were.
+    expect(loadAgentChallenges()).toBe('whenAsked');
+    // Anything but a whole number within 1 to 500 is read as the default.
+    for (const kept of ['0', '501', '12.5', 'many', '']) {
+      localStorage.setItem('assurance-forge.agent-findings-cap.v1', kept);
+      expect(loadFindingsCap()).toBe(50);
+    }
+  });
+
   it('is off when the storage cannot be read', () => {
     vi.stubGlobal('localStorage', {
       getItem: () => {
@@ -73,6 +86,8 @@ describe('the Agents (MCP) setting kept per user (DL5, DL7)', () => {
     });
     expect(loadSaveOnAccept()).toBe(false);
     expect(() => saveSaveOnAccept(true)).not.toThrow();
+    expect(loadFindingsCap()).toBe(50);
+    expect(() => saveFindingsCap(10)).not.toThrow();
   });
 });
 

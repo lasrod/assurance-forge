@@ -1006,6 +1006,24 @@ impl Core {
     /// `guidelines`, which is of the catalogue), an `AF-MCP-*` code of the
     /// request, or the core's own code.
     pub fn answer(&mut self, request: Request, context: Context<'_>) -> Result<Answer, Refusal> {
+        self.answer_gated(request, context, &mut || Ok(()))
+    }
+
+    /// [`Core::answer`], with `gate` asked once a finding `file_finding`
+    /// files has passed every check of the core's, just before it is filed
+    /// (#1151): its refusal is the answer, and nothing is filed. The
+    /// application's side counts an agent's findings there, so a finding
+    /// refused anyway never asks the user for more.
+    ///
+    /// # Errors
+    ///
+    /// As [`Core::answer`], or `gate`'s refusal.
+    pub fn answer_gated(
+        &mut self,
+        request: Request,
+        context: Context<'_>,
+        gate: &mut dyn FnMut() -> Result<(), Refusal>,
+    ) -> Result<Answer, Refusal> {
         // Asked each second while af-mcp waits (AU7): answered from what
         // was told while nothing has moved, the case not put in view.
         if let Request::ReviewChanges(asked) = &request
@@ -1022,7 +1040,7 @@ impl Core {
             self.case_in_view()
         };
         let before = self.open.as_ref().map(|open| open.review.revision());
-        let answer = self.answer_on(request, context);
+        let answer = self.answer_on(request, context, gate);
         if let Some(shown) = shown {
             self.proposal_in_view(shown);
             // The proposal's problem list holds the review's open findings
@@ -1070,7 +1088,12 @@ impl Core {
         open.kept = crate::Kept::default();
     }
 
-    fn answer_on(&mut self, request: Request, context: Context<'_>) -> Result<Answer, Refusal> {
+    fn answer_on(
+        &mut self,
+        request: Request,
+        context: Context<'_>,
+        gate: &mut dyn FnMut() -> Result<(), Refusal>,
+    ) -> Result<Answer, Refusal> {
         match request {
             // The catalogue's, as its resources are: answered before a case
             // is open (MF14).
@@ -1118,7 +1141,7 @@ impl Core {
             Request::FileFinding(asked) => {
                 let of = self.of(&context)?;
                 self.not_stopped(&context, &packet_node(&asked.packet))?;
-                self.agent_file(of, asked, context)
+                self.agent_file(of, asked, context, gate)
             }
             Request::MarkNothingFound(asked) => {
                 let of = self.of(&context)?;
@@ -2885,6 +2908,7 @@ impl Core {
         of: Of,
         asked: af_agent::FileFinding,
         context: Context<'_>,
+        gate: &mut dyn FnMut() -> Result<(), Refusal>,
     ) -> Result<Answer, Refusal> {
         let (node, packet) = self.packet_again(&of, &asked.packet)?;
         {
@@ -2914,6 +2938,19 @@ impl Core {
             repair: asked.repair,
             doubt: asked.doubt.map(review_doubt),
         };
+        // Every check of the core's passed, the shell's own last word
+        // before it is filed (#1151).
+        if let (Some(open), Ok(catalogue)) = (self.open.as_ref(), af_sccg::built_in()) {
+            let case = af_review::Case {
+                document: open.session.document(),
+                view: &open.view,
+                catalogue,
+            };
+            open.review
+                .may_file_by(case, &node, &content, context.client)
+                .map_err(|refusal| Refusal::new(refusal.code, refusal.arguments))?;
+        }
+        gate()?;
         let reviewer = asked.reviewer;
         let result = self.reviewed(|review, case| {
             review
