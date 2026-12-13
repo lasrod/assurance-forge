@@ -103,6 +103,8 @@ export interface UsePatternAsk {
 
 export function UsePatternDialog(props: {
   ask: UsePatternAsk | null;
+  /** Where the focus goes back to when the dialog closes, if it is left with nothing: where the command was chosen. */
+  returnTo: HTMLElement | null;
   t: T;
   /** The words for a refusal's code. */
   refusal: (code: string) => string;
@@ -112,6 +114,20 @@ export function UsePatternDialog(props: {
   onChooseAnother: () => void;
   onCancel: () => void;
 }) {
+  const open = props.ask !== null;
+  const { returnTo } = props;
+  // Each file mounts a fresh dialog (the key below), which gives the focus back
+  // to what had it as it opened, a frame after it goes. After Choose another
+  // file…, the next file's dialog can open first, while the focus is nowhere,
+  // and give it back to nothing (#1157, WCAG 2.4.3); so can one opened before
+  // a menu gave the focus back. As soon as a dialog goes, the focus left with
+  // nothing is given to where it was when the command was chosen. After the
+  // dialog's own effects are undone: the page outside it is inert until then.
+  useEffect(() => {
+    if (open) return;
+    const now = document.activeElement;
+    if ((now === null || now === document.body) && returnTo?.isConnected) returnTo.focus({ preventScroll: true });
+  }, [open, returnTo]);
   // A fresh body for each file and Goal, so no answer of another stays.
   const key = props.ask ? `${props.ask.file}|${props.ask.goal?.id ?? ''}|${props.ask.text.length}` : 'closed';
   return <UsePatternBody key={key} {...props} />;

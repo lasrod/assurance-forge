@@ -14,6 +14,8 @@ import { expect, test, type Page } from '@playwright/test';
 
 const PATTERN = fileURLToPath(new URL('../../testdata/sacm/pattern-use.sacm.xmi', import.meta.url));
 const NOT_A_PATTERN = fileURLToPath(new URL('../../testdata/sacm/sacm_example_core_argument.sacm.xmi', import.meta.url));
+// Another case, not a pattern either: its refusal names it.
+const ANOTHER_CASE = fileURLToPath(new URL('../../testdata/sacm/no-problems.sacm.xmi', import.meta.url));
 // The 99-command pattern, with balls under its solid ball (T7).
 const NESTED = fileURLToPath(new URL('../../testdata/sacm/pattern-file.sacm.xmi', import.meta.url));
 // GSN v3 Figure 2:8-1's pattern: contributions under each hazard (T7).
@@ -153,6 +155,68 @@ test('A file that is not a pattern is refused with why, and another can be chose
   await expect(dialog(page)).toBeHidden();
   expect(await counts(page)).toEqual({ nodes: 1, edges: 0 });
 });
+
+/**
+ * A file chosen with `choose` (a click or a key that opens the file chooser), the frames asked for until
+ * the chooser opens run only once the file's dialog has the focus. A closing dialog or menu gives the focus
+ * back in a frame, and a browser can read the file and open its dialog first (seen now and then; #1157):
+ * held, it always does.
+ */
+async function withLateFrames(page: Page, choose: () => Promise<void>, file: string) {
+  const chooser = page.waitForEvent('filechooser');
+  await page.evaluate(() => {
+    const run = window.requestAnimationFrame.bind(window);
+    const held: FrameRequestCallback[] = [];
+    window.requestAnimationFrame = (callback) => held.push(callback);
+    const frames = window as unknown as { stopHolding: () => void; releaseFrames: () => void };
+    frames.stopHolding = () => (window.requestAnimationFrame = run);
+    frames.releaseFrames = () => held.splice(0).forEach((callback) => run(callback));
+  });
+  await choose();
+  const picked = await chooser;
+  await page.evaluate(() => (window as unknown as { stopHolding: () => void }).stopHolding());
+  await picked.setFiles(file);
+  // The file's dialog has taken the focus.
+  await expect.poll(() => page.evaluate(() => document.activeElement?.closest('[role="dialog"]') !== null)).toBe(true);
+  await page.evaluate(() => (window as unknown as { releaseFrames: () => void }).releaseFrames());
+}
+
+/** "Choose another file…" in a refused file's dialog, by the mouse or the keyboard, and `file` chosen. */
+async function chooseAnother(page: Page, file: string, by: 'mouse' | 'keyboard') {
+  const another = page.getByTestId('use-pattern-another');
+  if (by === 'keyboard') await another.focus();
+  await withLateFrames(page, () => (by === 'mouse' ? another.click() : page.keyboard.press('Enter')), file);
+}
+
+test('Use pattern… whose dialog opens before the menu gave the focus back gives it back to the canvas', async ({ page }) => {
+  const goal = await newCase(page);
+  const menu = await nodeMenu(page, goal);
+  await withLateFrames(page, () => menu.getByRole('menuitem', { name: 'Use pattern…' }).click(), PATTERN);
+  await page.keyboard.press('Escape');
+  await expect(dialog(page)).toBeHidden();
+  await expect(canvas(page)).toBeFocused();
+});
+
+// WCAG 2.4.3 (#1157): each file chosen mounts a fresh dialog, which must still
+// give the focus back to where it was when Use pattern… was chosen.
+for (const [path, by, second, close] of [
+  ['refused, another by the mouse, refused again', 'mouse', ANOTHER_CASE, 'Escape'],
+  ['refused, another by the mouse, a pattern', 'mouse', PATTERN, 'Cancel'],
+  ['refused, another by the keyboard, refused again', 'keyboard', ANOTHER_CASE, 'Cancel'],
+] as const) {
+  test(`Closing Use pattern… gives the focus back to the canvas: ${path}`, async ({ page }) => {
+    const goal = await newCase(page);
+    await usePattern(page, goal, NOT_A_PATTERN);
+    await expect(page.getByTestId('use-pattern-refused')).toBeVisible();
+    await chooseAnother(page, second, by);
+    if (second === PATTERN) await expect(dialog(page)).toHaveAccessibleName('Use pattern Argument over each command');
+    else await expect(page.getByTestId('use-pattern-refused')).toContainText('no-problems.sacm.xmi cannot be used as a pattern.');
+    if (close === 'Escape') await page.keyboard.press('Escape');
+    else await dialog(page).getByRole('button', { name: 'Cancel' }).click();
+    await expect(dialog(page)).toBeHidden();
+    await expect(canvas(page)).toBeFocused();
+  });
+}
 
 test('A file that cannot be read is refused, and another can be chosen for the same Goal', async ({ page }) => {
   const goal = await newCase(page);

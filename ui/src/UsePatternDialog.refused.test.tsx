@@ -32,6 +32,7 @@ function shown(ask: UsePatternAsk, words: string) {
   act(() =>
     root.render(
       <UsePatternDialog
+        returnTo={null}
         ask={ask}
         t={t}
         refusal={() => words}
