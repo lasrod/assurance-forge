@@ -1,10 +1,13 @@
-"""The Linux package rules of check_tauri_config.py fire (#793).
+"""The rules of check_tauri_config.py fire: the Linux package rules (#793)
+and the Content Security Policy's required directives (ASVS V3.4.3, #920).
 
     python -m unittest discover -s .github/scripts
 
-Each test hands the checker a Linux bundle that claims more than the
+Each Linux test hands the checker a Linux bundle that claims more than the
 application's own `.sacm` files, in a scratch folder, and expects it
-refused; the repository's own configuration is expected to pass.
+refused. Each CSP test hands it a policy without `object-src 'none'` or
+`base-uri 'none'`, or with either loosened, and expects it refused. The
+repository's own configuration is expected to pass both.
 """
 
 from __future__ import annotations
@@ -124,6 +127,29 @@ class LinuxPackages(unittest.TestCase):
             problems: list[str] = []
             gate.check_linux(str(name), gate.table(config.get("bundle")), gate.DESKTOP, problems)
             self.assertEqual(problems, [], name)
+
+
+
+class ContentSecurityPolicy(unittest.TestCase):
+    """The desktop's CSP holds object-src and base-uri at 'none', as the web build's does (ASVS V3.4.3, SD15)."""
+
+    def problems(self, csp: str) -> list[str]:
+        problems: list[str] = []
+        gate.check_csp(csp, problems)
+        return problems
+
+    def test_the_repository_policy_passes(self) -> None:
+        config = json.loads((gate.DESKTOP / gate.CONFIG).read_text(encoding="utf-8"))
+        self.assertEqual(self.problems(config["app"]["security"]["csp"]), [])
+
+    def test_a_policy_without_object_src_or_base_uri_none_is_refused(self) -> None:
+        held = "default-src 'self'; object-src 'none'; base-uri 'none'"
+        self.assertEqual(self.problems(held), [])
+        for name in ("object-src", "base-uri"):
+            without = "; ".join(part for part in held.split("; ") if not part.startswith(name))
+            self.assertTrue(any(name in p for p in self.problems(without)), f"{name} left out: {self.problems(without)}")
+            loosened = held.replace(f"{name} 'none'", f"{name} 'self'")
+            self.assertTrue(any(name in p for p in self.problems(loosened)), f"{name} 'self': {self.problems(loosened)}")
 
 
 if __name__ == "__main__":

@@ -718,7 +718,7 @@ fn development() -> Node {
                 ],
             ),
             Challenge(
-                "ASVS 5.0 Level 2 is not met in full: 15 requirements are not yet met and 26 partly, and the gaps no step closes are #920.",
+                "ASVS 5.0 Level 2 is not met in full: 3 requirements are not yet met and 18 partly, and the gaps no step closes are #920.",
                 vec![Solution(
                     "Where the ASVS assessment's gaps go.",
                     "docs/security/asvs-5-l2.md#where-the-gaps-go",

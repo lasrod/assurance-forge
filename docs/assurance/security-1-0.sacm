@@ -2625,7 +2625,7 @@
       </taggedValue>
       <description xmi:id="description_145">
         <content>
-          <value lang="en" content="ASVS 5.0 Level 2 is not met in full: 15 requirements are not yet met and 26 partly, and the gaps no step closes are #920." />
+          <value lang="en" content="ASVS 5.0 Level 2 is not met in full: 3 requirements are not yet met and 18 partly, and the gaps no step closes are #920." />
         </content>
       </description>
     </argumentElement>

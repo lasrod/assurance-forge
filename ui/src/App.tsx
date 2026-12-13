@@ -322,6 +322,21 @@ function focusCanvas() {
   document.querySelector<HTMLCanvasElement>('canvas.af-canvas')?.focus({ preventScroll: true });
 }
 
+/**
+ * Where the focus goes back to once a dialog a command opened is closed (#1157): what has it as the command
+ * is chosen, or, chosen from a menu, the menu's trigger, which the menu gives it back to; the canvas when
+ * neither can be named.
+ */
+function focusOrigin(): HTMLElement | null {
+  const canvas = document.querySelector<HTMLCanvasElement>('canvas.af-canvas');
+  const now = document.activeElement;
+  if (!(now instanceof HTMLElement) || now === document.body) return canvas;
+  const menu = now.closest('[role="menu"]');
+  if (!menu) return now;
+  const trigger = document.getElementById(menu.getAttribute('aria-labelledby') ?? '');
+  return trigger && !menu.contains(trigger) ? trigger : canvas;
+}
+
 /** Why a review report was not saved or opened, in words: its code's, with its arguments. */
 function reportReason(code: string, args: readonly string[], t: T): string {
   if (isReportCode(code)) {
@@ -2725,6 +2740,9 @@ export function App({
   // dialog or the browser's file input, read by the core, and its dialog
   // opened for the Goal `goal`, or for a new top-level Goal.
   const [useAsk, setUseAsk] = useState<UsePatternAsk | null>(null);
+  // Where the focus goes back to when the dialog closes, named as Use pattern… or Instantiate… is chosen:
+  // kept through Choose another file…, whose fresh dialog cannot tell (#1157).
+  const [useReturn, setUseReturn] = useState<HTMLElement | null>(null);
   const patternInput = useRef<HTMLInputElement>(null);
   const patternGoal = useRef<string | null>(null);
   useEffect(() => setUseAsk(null), [opened]);
@@ -2889,6 +2907,7 @@ export function App({
   };
   const useFromLibrary = (entry: LibraryEntry) => {
     if (whyNotUse(entry) !== null) return;
+    setUseReturn(focusOrigin());
     patternGoal.current = editPatternGoal;
     // The file as it is now: a file of a folder may have changed since it was listed.
     void library.text(entry).then((text) => {
@@ -2939,12 +2958,19 @@ export function App({
       if (menu.parent) startAskReview(menu.parent, 'challenge');
       return;
     }
+    // The canvas's menu: the focus goes back to the canvas (#1157).
     if (id === USE_PATTERN) {
-      if (patternRefusal(menu.parent) === null) startUsePattern(menu.parent);
+      if (patternRefusal(menu.parent) === null) {
+        setUseReturn(document.querySelector<HTMLCanvasElement>('canvas.af-canvas'));
+        startUsePattern(menu.parent);
+      }
       return;
     }
     if (id === INSTANTIATE) {
-      if (menu.parent) void startInstantiate(menu.parent);
+      if (menu.parent) {
+        setUseReturn(document.querySelector<HTMLCanvasElement>('canvas.af-canvas'));
+        void startInstantiate(menu.parent);
+      }
       return;
     }
     if (id === MOVE_HERE) {
@@ -4173,7 +4199,10 @@ export function App({
                 // Asked of the core while the menu is shown: available only once it answers.
                 reason: readOnlyView ? (editReadOnly ?? t('patternReadOnly')) : editPatternReason() === undefined ? t('patternChecking') : (editPatternReason() ?? null),
                 onAction: () => {
-                  if (!readOnlyView && editPatternReason() === null) startUsePattern(editPatternGoal);
+                  if (!readOnlyView && editPatternReason() === null) {
+                    setUseReturn(focusOrigin());
+                    startUsePattern(editPatternGoal);
+                  }
                 },
               }
             : null
@@ -5048,6 +5077,7 @@ export function App({
         {hasFile && (
           <UsePatternDialog
             ask={useAsk}
+            returnTo={useReturn}
             t={t}
             refusal={(code) =>
               code === PATTERN_UNREADABLE ? t('unreadable') : code === INSTANTIATE_UNREAD ? t('instantiateUnread') : refusalText(code, 'goal', t)
