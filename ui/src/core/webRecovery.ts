@@ -261,7 +261,6 @@ export function createWebRecovery(core: RecoveryCore, store: RecoveryStore, now:
     // is the one under that name.
     saved: async (name, reviewAnswered = false) => {
       if (found || placeless) return;
-      current = name;
       let kept: string | null = null;
       if (!reviewAnswered) {
         // A core that fails here, a trap above all, may be half changed:
@@ -270,6 +269,7 @@ export function createWebRecovery(core: RecoveryCore, store: RecoveryStore, now:
         const answer = JSON.parse(core.recoveryCopy(name, now())) as RecoveryCopy;
         if (answer.result === 'keep') kept = answer.copy;
       }
+      current = name;
       if (kept !== null) {
         try {
           await put(name, kept);
@@ -347,12 +347,13 @@ export function createWebRecovery(core: RecoveryCore, store: RecoveryStore, now:
     broughtBack: async () => {
       const kept = mine();
       if (kept === null || found || placeless) return;
+      // The copy is the case open's, under its name. A core that fails
+      // here writes and removes nothing, as `saved` (#1154).
+      const answer = JSON.parse(core.recoveryCopy(kept.of, now())) as RecoveryCopy;
+      // Nothing unsaved (an emptied review over one saved empty): nothing
+      // to keep, and the report goes. A copy refused keeps it.
+      if (answer.result === 'refused') return;
       try {
-        // The copy is the case open's, under its name.
-        const answer = JSON.parse(core.recoveryCopy(kept.of, now())) as RecoveryCopy;
-        // Nothing unsaved (an emptied review over one saved empty): nothing
-        // to keep, and the report goes. A copy refused keeps it.
-        if (answer.result === 'refused') return;
         if (answer.result === 'keep') await put(kept.of, answer.copy);
         else await remove(kept.of);
       } catch {
