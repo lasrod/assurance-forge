@@ -679,6 +679,12 @@
     white-space: nowrap;
   }
 
+  /* The code of why the link did not start, never broken at its hyphens
+     (#1204). */
+  .af-agents-state-code {
+    white-space: nowrap;
+  }
+
   /* The setup of each client (milestone 5, step 4): the command or the
      configuration as it is copied, in the monospace face, kept whole and
      scrolled sideways rather than wrapped, with Copy and its (?) beside. */

@@ -58,6 +58,19 @@ export function failedText(code: string, t: T): string {
   return t('agentsFailed', { code });
 }
 
+/** `text` with `code` in it kept on one line, so the code is read, searched and copied whole (#1204). */
+function codeKept(text: string, code: string) {
+  const at = text.lastIndexOf(code);
+  if (!code || at < 0) return text;
+  return (
+    <>
+      {text.slice(0, at)}
+      <span className="af-agents-state-code">{code}</span>
+      {text.slice(at + code.length)}
+    </>
+  );
+}
+
 /** What the browser's pairing has come to, said in the status line (WL11). */
 export function pairingText(pairing: AgentsPairing, t: T): string {
   switch (pairing.state) {
@@ -263,7 +276,7 @@ export function AgentsDialog({
         </p>
       )}
       <p className="datum-meta" role="status" data-testid="agents-state" data-pairing={pairing?.state}>
-        {state}
+        {agents.on && agents.failed ? codeKept(state, agents.failed) : state}
       </p>
       {/* When an agent may challenge (CR11): what each means behind its (?). */}
       {onChallenges && (
