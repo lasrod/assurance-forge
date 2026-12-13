@@ -286,7 +286,9 @@ export function NameInLanguages({
     setSaid((now) => (now && revision !== null && revision > now.made ? null : now));
     setHeld((now) => (now && now.of !== revision ? null : now));
   }, [revision]);
-  const choiceRef = useRef<HTMLFieldSetElement>(null);
+  // The popup is placed under the whole field, choice and text, so it never
+  // covers the name it speaks of when the choice is on a line of its own.
+  const fieldRef = useRef<HTMLDivElement>(null);
   const ui = languages.interface;
   const options = useMemo<ChoiceFieldOption<string>[]>(
     () =>
@@ -332,7 +334,7 @@ export function NameInLanguages({
       <FieldLabel htmlFor={id} className="af-field-label-row">
         {label}
       </FieldLabel>
-      <div className="af-name-field">
+      <div className="af-name-field" ref={fieldRef}>
         <ChoiceField<string>
           id={id}
           choiceLegend={t('nameLanguage')}
@@ -342,7 +344,6 @@ export function NameInLanguages({
           readOnly={readOnly}
           aria-describedby={`${id}-hint`}
           pendingLabel={t('notApplied')}
-          choiceRef={choiceRef}
           className="af-name-choice"
           inputProps={{ 'data-testid': testId, placeholder }}
         />
@@ -351,7 +352,7 @@ export function NameInLanguages({
         </span>
         <Consequence
           open={said !== null && said.made === revision}
-          anchor={choiceRef}
+          anchor={fieldRef}
           action={said ? { label: t('undo'), onClick: () => onUndo(said.made) } : undefined}
           onDismiss={() => setSaid(null)}
         >
