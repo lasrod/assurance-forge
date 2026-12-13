@@ -124,11 +124,16 @@ December 2026 (the commands are in [the ASVS assessment](asvs-5-l2.md#the-live-h
 | Network Error Logging | `Report-To` and `NEL` on every response, so a browser that fails to reach the site reports it to Cloudflare (its URL, the error, the time; no case: no URL of the site carries one) | Not a requirement | The zone's **Network Error Logging**, which Cloudflare lets a zone's administrator turn off |
 
 `site.mjs live` checks the first five after each deploy: TLS 1.0 and 1.1
-refused, 1.2 and 1.3 accepted with a certificate a client trusts by default,
-plain HTTP redirected, `TRACE` refused, `/assets/` not listed. It fails the
-deploy's run while the zone accepts TLS 1.0 and 1.1. The cipher suites are
-not checked: Cloudflare's defaults stay until the maintainer decides
-otherwise.
+refused (only the host's protocol-version refusal counts; anything else is
+asked again until the wait ends), 1.2 and 1.3 accepted by a client with
+its defaults, which checks the certificate for the name, plain HTTP
+redirected, `TRACE` refused, `/assets/` not listed. A folder listed is the
+Worker's, the repository's, and fails the deploy. The rest are the zone's
+settings, which no deploy can change: each is a warning on the run, and
+the deploy still counts as done, so the next night does not deploy the
+same commit again. While the zone accepts TLS 1.0 and 1.1, every deploy
+shows that warning. The cipher suites are not checked: Cloudflare's
+defaults stay until the maintainer decides otherwise.
 
 ## How it is checked
 
@@ -193,9 +198,9 @@ done; the workflow's dry runs need none of it.
 6. **TLS 1.2 at least.** In the zone `assurance-forge.com`: **SSL/TLS** ›
    **Edge Certificates** › **Minimum TLS Version** › **TLS 1.2**. It is the
    zone's, so it holds for every host of `assurance-forge.com`, not only
-   `daily.` and `app.`. Until it is set, each deploy's last step fails
-   ([the host](#the-host)); on 13 December 2026 the zone accepted TLS 1.0
-   and 1.1.
+   `daily.` and `app.`. Until it is set, each deploy's run shows a
+   warning ([the host](#the-host)); on 13 December 2026 the zone accepted
+   TLS 1.0 and 1.1.
 
 ### In GitHub
 

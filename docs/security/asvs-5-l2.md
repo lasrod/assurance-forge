@@ -82,7 +82,7 @@ Counted from the rows below.
 | SR6, the desktop's configuration (SD15) | V3.4.3, V3.4.6, V13.4.2, V15.2.3 |
 | The next daily deploy, whose `site.mjs live` checks it | V4.1.1 |
 | SR15, the release checkpoint (SD6, SD9) | V15.2.1 |
-| #920, gaps no step closed | V1.4.2, V2.4.1, V4.4.1, V12.3.1, V12.3.3, V16.3.1 (the once-a-minute line), V16.3.4 |
+| #920, gaps no step closed | V1.4.2, V2.4.1, V3.4.3 (the desktop's `object-src 'none'`), V4.4.1, V12.3.1, V12.3.3, V16.3.1 (the once-a-minute line), V16.3.4 |
 | #920, the host's settings in Cloudflare, the maintainer's ([web hosting](web-hosting.md#the-host)) | V12.1.1 (the minimum TLS version), V12.1.2 (the cipher suites) |
 | Kept as they are by a decision | V8.2.2 (SD10 for filing; reading out of scope under SECURITY.md); V16.2.1, V16.2.4, V16.3.1, V16.3.2, V16.3.3 (SD13; for the web link's pairing, its plan, SD20) |
 | Proposed to be kept as they are ([below](#decisions-proposed-by-this-page)) | V3.4.1 and V4.1.1 in part (AS6), V5.2.2 (AS2), V13.3.1 (AS3), V14.3.3 (AS4; SR13 documents it), V16.4.2 (AS5) |
@@ -393,7 +393,7 @@ Cloudflare's.
 
 | Id | L | Requirement | Status | Evidence, or why |
 |---|---|---|---|---|
-| V12.1.1 | 1 | Only TLS 1.2 and 1.3 | not yet | The host accepts TLS 1.0 and 1.1 as well as 1.2 and 1.3 ([the live host](#the-live-host-13-december-2026)). The minimum is the zone's setting in Cloudflare, the maintainer's (web hosting, [the host](web-hosting.md#the-host) and step 6 of [In Cloudflare](web-hosting.md#in-cloudflare)). `site.mjs live` checks it after each deploy, and fails until it is set (`hostProblems`, 'the host is checked for its TLS versions and certificate, the redirect, TRACE and listings') |
+| V12.1.1 | 1 | Only TLS 1.2 and 1.3 | not yet | The host accepts TLS 1.0 and 1.1 as well as 1.2 and 1.3 ([the live host](#the-live-host-13-december-2026)). The minimum is the zone's setting in Cloudflare, the maintainer's (web hosting, [the host](web-hosting.md#the-host) and step 6 of [In Cloudflare](web-hosting.md#in-cloudflare)). `site.mjs live` checks it after each deploy and warns on the run until it is set, without failing the deploy, which cannot change it (`hostProblems`, `liveCheck`: 'the host is checked for its TLS versions and certificate, the redirect, TRACE and listings', "the deploy fails for what the repository sets, and only reports the zone's settings") |
 | V12.1.2 | 2 | Only recommended cipher suites | not yet | The strongest are preferred (ECDHE with AES-GCM or ChaCha20-Poly1305), but on TLS 1.2 the host also accepts CBC suites with SHA-1 and RSA key exchange without forward secrecy ([the live host](#the-live-host-13-december-2026)). Cloudflare lets them be restricted only with Advanced Certificate Manager, a paid add-on: a decision for the maintainer (#920) |
 | V12.1.3 | 2 | mTLS client certificates validated | not applicable | No client certificates |
 | V12.2.1 | 1 | TLS for every external HTTP service, no fallback | met | The site over HTTPS alone: plain HTTP is a `301` to the same address over HTTPS, with HSTS of two years ([the live host](#the-live-host-13-december-2026)); checked after each deploy by `site.mjs live`. The application calls no external service (RA1) |

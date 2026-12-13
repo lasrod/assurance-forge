@@ -11,7 +11,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
-import { DEPLOY_FILES, HEADERS_FILE, compareVersions, directives, everyResponse, headerProblems, headersFor, hostProblems, liveProblems, parseHeaders, parseVersion, previewHeaders, releaseProblems, samplePaths, sitePaths, stage, typeProblem } from './site.mjs';
+import { DEPLOY_FILES, HEADERS_FILE, compareVersions, directives, everyResponse, headerProblems, headersFor, hostProblems, liveCheck, liveProblems, parseHeaders, parseVersion, previewHeaders, releaseProblems, samplePaths, sitePaths, stage, tlsAnswer, tlsOptions, typeProblem } from './site.mjs';
 
 const HEADERS = readFileSync(HEADERS_FILE, 'utf8');
 const COMMIT = 'ec8f18f68f007add996cf348a3b08236e163ce32';
@@ -183,37 +183,131 @@ test('a build with a file the header file gives no type with its charset is refu
   assert.deepEqual(samplePaths(['/', '/assets/a.js', '/assets/b.js', '/assets/c.css', '/splash.js', '/version.json']), ['/', '/assets/a.js', '/assets/c.css', '/version.json']);
 });
 
-/** A probe that answers as a host would that does as `answers` says, and otherwise as it should. */
-function host(answers = {}) {
+/**
+ * A probe that answers as a host would that does as `answers` says, and
+ * otherwise as it should; `calls` records what it was asked.
+ */
+function host(answers = {}, origin = 'https://daily.assurance-forge.com') {
+  const { hostname } = new URL(origin);
   const tls = { TLSv1: 'refused', 'TLSv1.1': 'refused', 'TLSv1.2': 'accepted', 'TLSv1.3': 'accepted', ...answers.tls };
   const requests = {
-    'GET http://daily.assurance-forge.com/version.json': { status: 301, location: 'https://daily.assurance-forge.com/version.json' },
-    'TRACE https://daily.assurance-forge.com/': { status: 405, location: null },
-    'GET https://daily.assurance-forge.com/assets/': { status: 404, location: null },
+    [`GET http://${hostname}/version.json`]: { status: 301, location: new URL('/version.json', origin).href },
+    [`TRACE ${new URL('/', origin).href}`]: { status: 405, location: null },
+    [`GET ${new URL('/assets/', origin).href}`]: { status: 404, location: null },
     ...answers.requests,
   };
-  return { tls: async (_host, version) => tls[version], request: async (url, method) => requests[`${method} ${url}`] };
+  const calls = [];
+  return {
+    calls,
+    tls: async (name, version, port) => {
+      calls.push(`tls ${name}:${port} ${version}`);
+      const answer = tls[version];
+      return typeof answer === 'function' ? answer() : answer;
+    },
+    request: async (url, method) => {
+      calls.push(`${method} ${url}`);
+      return requests[`${method} ${url}`] ?? { error: `no answer for ${method} ${url}` };
+    },
+  };
 }
+
+const texts = (findings) => findings.map((finding) => finding.text);
 
 test('the host is checked for its TLS versions and certificate, the redirect, TRACE and listings', async () => {
   const origin = 'https://daily.assurance-forge.com';
   assert.deepEqual(await hostProblems(origin, { probe: host() }), []);
+  // Each finding says whether it is the zone's setting in Cloudflare (reported) or the site's (failing the deploy).
   const cases = [
-    [{ tls: { 'TLSv1.1': 'accepted' } }, /TLSv1\.1: accepted/],
-    [{ tls: { TLSv1: 'accepted' } }, /TLSv1: accepted/],
+    [{ tls: { 'TLSv1.1': 'accepted' } }, /TLSv1\.1: accepted/, true],
+    [{ tls: { TLSv1: 'accepted' } }, /TLSv1: accepted/, true],
     // A client that could not offer the old version has not shown that the host refuses it.
-    [{ tls: { 'TLSv1.1': 'ERR_SSL_NO_PROTOCOLS_AVAILABLE no protocols available' } }, /TLSv1\.1: could not tell/],
-    [{ tls: { 'TLSv1.2': 'UNABLE_TO_VERIFY_LEAF_SIGNATURE unable to verify the first certificate' } }, /TLSv1\.2: UNABLE_TO_VERIFY/],
-    [{ tls: { 'TLSv1.3': 'refused' } }, /TLSv1\.3: refused/],
-    [{ requests: { 'GET http://daily.assurance-forge.com/version.json': { status: 200, location: null } } }, /not a permanent redirect/],
-    [{ requests: { 'GET http://daily.assurance-forge.com/version.json': { status: 301, location: 'http://daily.assurance-forge.com/version.json' } } }, /not a permanent redirect/],
-    [{ requests: { 'TRACE https://daily.assurance-forge.com/': { status: 200, location: null } } }, /TRACE: 200, not refused/],
-    [{ requests: { 'GET https://daily.assurance-forge.com/assets/': { status: 200, location: null } } }, /\/assets\/: 200, not 404/],
+    [{ tls: { 'TLSv1.1': 'ERR_SSL_NO_PROTOCOLS_AVAILABLE no protocols available' } }, /TLSv1\.1: could not tell/, true],
+    [{ tls: { 'TLSv1.2': 'UNABLE_TO_VERIFY_LEAF_SIGNATURE unable to verify the first certificate' } }, /TLSv1\.2: UNABLE_TO_VERIFY/, true],
+    [{ tls: { 'TLSv1.3': 'refused' } }, /TLSv1\.3: refused/, true],
+    [{ requests: { 'GET http://daily.assurance-forge.com/version.json': { status: 200, location: null } } }, /not a permanent redirect/, true],
+    [{ requests: { 'GET http://daily.assurance-forge.com/version.json': { status: 301, location: 'http://daily.assurance-forge.com/version.json' } } }, /not a permanent redirect/, true],
+    [{ requests: { 'TRACE https://daily.assurance-forge.com/': { status: 200, location: null } } }, /TRACE: 200, not refused/, true],
+    [{ requests: { 'GET https://daily.assurance-forge.com/assets/': { status: 200, location: null } } }, /\/assets\/: 200, not 404/, false],
   ];
-  for (const [answers, expected] of cases) {
-    const problems = await hostProblems(origin, { probe: host(answers) });
-    assert.ok(problems.some((problem) => expected.test(problem)), `${expected} among ${JSON.stringify(problems)}`);
+  for (const [answers, expected, zone] of cases) {
+    const findings = await hostProblems(origin, { probe: host(answers) });
+    const found = findings.find((finding) => expected.test(finding.text));
+    assert.ok(found, `${expected} among ${JSON.stringify(texts(findings))}`);
+    assert.equal(found.zone, zone, `${expected}: the zone's`);
   }
+  const unsure = await hostProblems(origin, { probe: host({ tls: { 'TLSv1.1': 'ECONNRESET socket hang up' } }) });
+  assert.equal(unsure[0].unsure, true);
+});
+
+test('the host is reached by its name, and plain HTTP asked of the same name', async () => {
+  // A port in the origin is no part of the name the certificate is for.
+  const origin = 'https://daily.example.test:8443';
+  const probe = host({}, origin);
+  assert.deepEqual(await hostProblems(origin, { probe }), []);
+  assert.ok(probe.calls.includes('tls daily.example.test:8443 TLSv1.2'), JSON.stringify(probe.calls));
+  assert.ok(probe.calls.includes('GET http://daily.example.test/version.json'), JSON.stringify(probe.calls));
+  assert.ok(probe.calls.includes('TRACE https://daily.example.test:8443/'), JSON.stringify(probe.calls));
+});
+
+test('only the host saying it does not speak the version is a refusal', () => {
+  assert.equal(tlsAnswer({ code: 'ERR_SSL_TLSV1_ALERT_PROTOCOL_VERSION', message: 'tlsv1 alert protocol version' }), 'refused');
+  assert.equal(tlsAnswer({ code: 'ERR_SSL_UNSUPPORTED_PROTOCOL', message: 'unsupported protocol' }), 'refused');
+  // A reset, a handshake failure or a reply that is no TLS shows nothing about the version.
+  for (const code of ['ERR_SSL_WRONG_VERSION_NUMBER', 'ERR_SSL_SSLV3_ALERT_HANDSHAKE_FAILURE', 'ECONNRESET', 'ERR_SSL_NO_PROTOCOLS_AVAILABLE']) {
+    assert.notEqual(tlsAnswer({ code, message: 'm' }), 'refused', code);
+  }
+});
+
+test('only the probes of TLS 1.0 and 1.1 lower the security level; 1.2 and 1.3 are a default client', () => {
+  for (const version of ['TLSv1', 'TLSv1.1']) assert.equal(tlsOptions('daily.example.test', 443, version).ciphers, 'DEFAULT:@SECLEVEL=0', version);
+  for (const version of ['TLSv1.2', 'TLSv1.3']) {
+    const options = tlsOptions('daily.example.test', 443, version);
+    assert.equal(options.ciphers, undefined, version);
+    assert.notEqual(options.rejectUnauthorized, false, version);
+    assert.deepEqual([options.host, options.servername, options.minVersion, options.maxVersion], ['daily.example.test', 'daily.example.test', version, version]);
+  }
+});
+
+/** liveCheck as `site.mjs live` runs it, against fakes, with no waiting: its code and what it said. */
+async function checked({ headers = everyResponse(HEADERS), probe = host(), wait = 0 } = {}) {
+  const said = { log: [], warn: [], error: [] };
+  const code = await liveCheck('https://daily.assurance-forge.com', COMMIT, {
+    fetcher: site(COMMIT, headers),
+    paths: ['/'],
+    probe,
+    wait,
+    sleep: async () => {},
+    log: (line) => said.log.push(line),
+    warn: (line) => said.warn.push(line),
+    error: (line) => said.error.push(line),
+  });
+  return { code, ...said };
+}
+
+test("the deploy fails for what the repository sets, and only reports the zone's settings", async () => {
+  assert.equal((await checked()).code, 0);
+  // TLS 1.0 and 1.1 accepted: the zone's setting, reported, the deploy not failed.
+  const old = await checked({ probe: host({ tls: { TLSv1: 'accepted', 'TLSv1.1': 'accepted' } }) });
+  assert.equal(old.code, 0);
+  assert.match(old.warn.join('\n'), /TLSv1: accepted[\s\S]*TLSv1\.1: accepted/);
+  // A folder listed: the Worker's, the repository's.
+  const listed = await checked({ probe: host({ requests: { 'GET https://daily.assurance-forge.com/assets/': { status: 200, location: null } } }) });
+  assert.equal(listed.code, 1);
+  assert.match(listed.error.join('\n'), /\/assets\/: 200/);
+  // A header of the file not sent.
+  const { 'Content-Security-Policy': _gone, ...rest } = everyResponse(HEADERS);
+  const bare = await checked({ headers: rest });
+  assert.equal(bare.code, 1);
+  assert.match(bare.error.join('\n'), /Content-Security-Policy: not sent/);
+});
+
+test('a probe that could not tell is asked again within the wait', async () => {
+  let first = true;
+  const probe = host({ tls: { 'TLSv1.1': () => (first ? ((first = false), 'ECONNRESET socket hang up') : 'refused') } });
+  const result = await checked({ probe, wait: 60 });
+  assert.equal(result.code, 0);
+  assert.deepEqual(result.warn, []);
+  assert.equal(probe.calls.filter((call) => call.endsWith(' TLSv1.1')).length, 2);
 });
 
 test('a repeated directive keeps its first copy, as a browser does', () => {
