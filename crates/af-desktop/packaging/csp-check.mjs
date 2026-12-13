@@ -71,6 +71,15 @@ function diagnosis() {
       lines.push(`${key}: ${(query.stdout || query.stderr || '').trim().replace(/\s*\r?\n\s*/g, '; ') || '(nothing)'}`);
     }
   }
+  if (process.platform === 'win32') {
+    // Whether the browser process was given the debugging port.
+    const browsers = spawnSync(
+      'powershell',
+      ['-NoProfile', '-Command', "Get-CimInstance Win32_Process -Filter \"Name='msedgewebview2.exe'\" | Where-Object { $_.CommandLine -notmatch '--type=' -and $_.CommandLine -match 'af-desktop' } | ForEach-Object { $_.CommandLine }"],
+      { encoding: 'utf8' },
+    );
+    lines.push(`WebView2 browser processes: ${(browsers.stdout || browsers.stderr || '').trim() || '(none)'}`);
+  }
   lines.push(`af-desktop's standard error:\n${log || '(nothing)'}`);
   return lines.join('\n');
 }
