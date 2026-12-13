@@ -166,11 +166,27 @@ async function withLateFrames(page: Page, choose: () => Promise<void>, file: str
   const chooser = page.waitForEvent('filechooser');
   await page.evaluate(() => {
     const run = window.requestAnimationFrame.bind(window);
-    const held: FrameRequestCallback[] = [];
-    window.requestAnimationFrame = (callback) => held.push(callback);
+    const cancel = window.cancelAnimationFrame.bind(window);
+    // Held frames have ids of their own, far from the browser's, and a held frame cancelled is dropped.
+    const held = new Map<number, FrameRequestCallback>();
+    let next = 1_000_000_000;
+    window.requestAnimationFrame = (callback) => {
+      next += 1;
+      held.set(next, callback);
+      return next;
+    };
+    window.cancelAnimationFrame = (id) => {
+      if (!held.delete(id)) cancel(id);
+    };
     const frames = window as unknown as { stopHolding: () => void; releaseFrames: () => void };
+    // Asked for from here, frames run as the browser draws; a held one can still be cancelled until released.
     frames.stopHolding = () => (window.requestAnimationFrame = run);
-    frames.releaseFrames = () => held.splice(0).forEach((callback) => run(callback));
+    frames.releaseFrames = () => {
+      const callbacks = [...held.values()];
+      held.clear();
+      window.cancelAnimationFrame = cancel;
+      callbacks.forEach((callback) => run(callback));
+    };
   });
   await choose();
   const picked = await chooser;

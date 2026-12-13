@@ -103,7 +103,7 @@ export interface UsePatternAsk {
 
 export function UsePatternDialog(props: {
   ask: UsePatternAsk | null;
-  /** Where the focus goes back to when the dialog closes, if it is left with nothing: where the command was chosen. */
+  /** Where the focus goes back to when the dialog closes, if it is left with nothing: where the command was chosen (the canvas when null or gone). */
   returnTo: HTMLElement | null;
   t: T;
   /** The words for a refusal's code. */
@@ -121,12 +121,19 @@ export function UsePatternDialog(props: {
   // file…, the next file's dialog can open first, while the focus is nowhere,
   // and give it back to nothing (#1157, WCAG 2.4.3); so can one opened before
   // a menu gave the focus back. As soon as a dialog goes, the focus left with
-  // nothing is given to where it was when the command was chosen. After the
+  // nothing is given to where it was when the command was chosen, or to the
+  // canvas when that has left the page. Only as a dialog goes: naming where
+  // the focus goes back, as the command is chosen, moves nothing. After the
   // dialog's own effects are undone: the page outside it is inert until then.
+  const wasOpen = useRef(open);
   useEffect(() => {
-    if (open) return;
+    const closed = wasOpen.current && !open;
+    wasOpen.current = open;
+    if (!closed) return;
     const now = document.activeElement;
-    if ((now === null || now === document.body) && returnTo?.isConnected) returnTo.focus({ preventScroll: true });
+    if (now !== null && now !== document.body) return;
+    const to = returnTo?.isConnected ? returnTo : document.querySelector<HTMLElement>('canvas.af-canvas');
+    to?.focus({ preventScroll: true });
   }, [open, returnTo]);
   // A fresh body for each file and Goal, so no answer of another stays.
   const key = props.ask ? `${props.ask.file}|${props.ask.goal?.id ?? ''}|${props.ask.text.length}` : 'closed';
