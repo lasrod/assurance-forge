@@ -3,7 +3,7 @@
 // accept or reject it. Accept… and Reject… are the Review tab's, beside the
 // proposal chosen there (RT9); the banner goes back to the case.
 
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import type { Proposing } from './core/Core';
 import type { ReactNode } from 'react';
 import { Button, Checkbox, ChevronDown, ChevronUp, Dialog, Field } from './design';
@@ -212,6 +212,7 @@ export function RejectProposalDialog({
 }) {
   const [note, setNote] = useState('');
   const [those, setThose] = useState(false);
+  const builtOnId = useId();
   return (
     <Dialog
       title={t('proposalRejectTitle', { id })}
@@ -231,8 +232,12 @@ export function RejectProposalDialog({
       <Field multiline label={t('proposalRejectNote')} value={note} onChange={(event) => setNote(event.target.value)} data-testid="proposal-reject-note" />
       {builtOnIt.length > 0 && (
         <div className="af-reject-built-on">
-          <span data-testid="proposal-reject-built-on">{t('proposalRejectBuiltOn', { ids: builtOnIt.join(', ') })}</span>
+          <span id={builtOnId} data-testid="proposal-reject-built-on">
+            {t('proposalRejectBuiltOn', { ids: builtOnIt.join(', ') })}
+          </span>
+          {/* Described by which they are, as the dialog is described by nothing (#1148). */}
           <Checkbox
+            aria-describedby={builtOnId}
             data-testid="proposal-reject-those"
             label={t('proposalRejectThoseToo')}
             checked={those}

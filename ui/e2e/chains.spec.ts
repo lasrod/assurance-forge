@@ -91,6 +91,9 @@ test('rejecting one names those built on it and rejects them too when asked', as
   await page.getByTestId('review-proposal-reject').click();
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByTestId('proposal-reject-built-on')).toHaveText('Built on it: P2, P3.');
+  // The dialog is described by nothing: the checkbox, by which they are (#1148).
+  await expect(dialog).toHaveAccessibleDescription('');
+  await expect(dialog.getByRole('checkbox', { name: 'Reject them too' })).toHaveAccessibleDescription('Built on it: P2, P3.');
   await dialog.getByTestId('proposal-reject-those').check();
   await dialog.getByTestId('proposal-reject-confirm').click();
   await expect(page.getByTestId('status')).toContainText('P1, P2, P3');
