@@ -1709,3 +1709,134 @@ fn a_copy_is_taken_out_as_the_pattern_it_is() {
     assert!(af_gsn::pattern::copy_as_pattern(&document, &root.unwrap_or_default()).is_none());
     assert!(af_gsn::pattern::copy_as_pattern(&document, "no-such-copy").is_none());
 }
+
+/// The element of the pattern copy `copy` whose name is `name`.
+fn in_copy(document: &Document, copy: &str, name: &str) -> String {
+    document
+        .elements()
+        .filter(|element| {
+            pattern_package_id(document, element.id().as_str()).as_deref() == Some(copy)
+        })
+        .find(|element| element.name().and_then(|name| name.content()) == Some(name))
+        .map(|element| element.id().as_str().to_owned())
+        .unwrap_or_else(|| panic!("the copy has no {name}"))
+}
+
+#[test]
+fn a_use_gives_no_copied_element_an_id_the_case_reserves() {
+    // #1136: the case reserves the ids a review names (#1094), held by no
+    // element now. A copy keeps an id free in the case, so the pattern's
+    // copy and an instance would take one; neither does, and what names an
+    // element in the copy names its new id.
+    let pattern = sample("pattern-use.sacm.xmi");
+    let (mut document, goal) = case();
+    let reserved = ["G3", "A1", "ic_G2_label"];
+    document.reserve_ids(reserved);
+    let values = values();
+    let balls = [assumption(true), commands(&["open_case", "save_case"])];
+    let made = used(
+        &mut document,
+        &request(&pattern, Some(&goal), &values, &balls),
+    )
+    .expect("built");
+    let document = round_trip(&document);
+    for id in reserved {
+        assert!(document.get(id).is_none(), "{id} was given");
+    }
+    // The copy's lines name its G3 by the id it was given.
+    let g3 = in_copy(&document, &made.copy, "ArgumentsChecked");
+    let i2 = document
+        .get(&in_copy(&document, &made.copy, "I2"))
+        .expect("I2");
+    let sources: Vec<&str> = i2.sources().iter().map(|id| id.as_str()).collect();
+    assert!(sources.contains(&g3.as_str()), "{sources:?}");
+    let e1 = document
+        .get(&in_copy(&document, &made.copy, "E1"))
+        .expect("E1");
+    assert_eq!(e1.target().map(|id| id.as_str()), Some(g3.as_str()));
+    // Its label tag names its constraint by the id that was given.
+    let label = document
+        .elements()
+        .filter(|element| {
+            pattern_package_id(&document, element.id().as_str()).as_deref()
+                == Some(made.copy.as_str())
+        })
+        .find_map(|element| {
+            (element
+                .key()
+                .and_then(|key| key.values().first())
+                .and_then(|value| value.content())
+                == Some("assuranceForge.gsn.multiplicity.label"))
+            .then(|| {
+                element
+                    .content()
+                    .and_then(|content| content.values().first())
+                    .and_then(|value| value.content())
+                    .map(str::to_owned)
+            })
+            .flatten()
+        })
+        .expect("the copy's label tag");
+    assert_eq!(
+        document.get(&label).map(|element| element.kind()),
+        Some(SacmKind::ImplementationConstraint)
+    );
+    // The instances are built as without the reservation.
+    let shown = view(&document, "en");
+    for command in ["open_case", "save_case"] {
+        node(
+            &shown,
+            &format!("{command} refuses an argument outside what it accepts."),
+        );
+    }
+    node(
+        &shown,
+        "The interface reaches the shell by no other way than its commands.",
+    );
+}
+
+#[test]
+fn a_use_whose_kept_content_names_a_reserved_id_is_refused() {
+    // #1136: content the pattern holds and Assurance Forge does not read is
+    // copied as it is. Naming G3, which the case reserves and the copy
+    // gives another id, it would name nothing: the use is refused, and the
+    // case is as it was. Not reserved, G3 keeps its id and the use is made.
+    let path = format!(
+        "{}/../../testdata/sacm/pattern-use.sacm.xmi",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let text = std::fs::read_to_string(&path).expect("the fixture");
+    let text = text.replace(
+        r#"<name content="ShellChecksCommands" />"#,
+        r#"<name content="ShellChecksCommands" /><trace:link xmlns:trace="urn:example:trace" target="G3" />"#,
+    );
+    // Read as a pattern file is read for a use: strictly, the content kept
+    // with a diagnostic.
+    let pattern = xmi::read(
+        text.as_bytes(),
+        &ReadOptions::default().with_mode(Mode::Strict),
+    )
+    .expect("read")
+    .into_document();
+    assert!(
+        pattern
+            .get("G1")
+            .is_some_and(sacm::model::SacmElement::has_preserved_content),
+        "setup: G1 keeps content naming G3"
+    );
+    let values = values();
+    let balls = [assumption(true), commands(&["open_case"])];
+    let (mut free, goal) = case();
+    used(&mut free, &request(&pattern, Some(&goal), &values, &balls)).expect("built");
+    assert!(free.get("G3").is_some(), "setup: the copy keeps G3");
+
+    let (mut document, goal) = case();
+    document.reserve_ids(["G3"]);
+    let before = document.clone();
+    let refused = used(
+        &mut document,
+        &request(&pattern, Some(&goal), &values, &balls),
+    );
+    assert_eq!(refusal(refused), Refusal::PatternNotBuilt);
+    assert_eq!(document, before);
+}

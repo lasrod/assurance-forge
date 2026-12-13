@@ -11,8 +11,8 @@
 
 use af_api::contract::{
     ChallengeEnding, ChallengeOutcome, Doubt, EditResult, ElementKind, FindingStatus, OpenResult,
-    RecordResult, RequestKind, ReviewFinding, ReviewOpened, ReviewResult, ReviewScope, ReviewWrite,
-    WriteResult,
+    PatternBall, PatternUseAsk, PatternValue, RecordResult, RequestKind, ReviewFinding,
+    ReviewOpened, ReviewResult, ReviewScope, ReviewWrite, WriteResult,
 };
 use af_api::{Core, FoundRecovery, RecoveryCopy};
 use af_layout::Style;
@@ -989,6 +989,123 @@ fn cr7_an_undone_counter_goals_id_is_given_to_no_node_saved_and_opened_again() {
     assert_eq!(recorded_as(&again, &id), Some(counter_goal.clone()));
     assert_eq!(finding(&again, &id).recorded_gone, Some(true));
     assert_eq!(listed(&mut again).len(), 1);
+}
+
+/// The case as File ▸ Save writes it.
+fn written(core: &mut Core) -> String {
+    match core.write() {
+        WriteResult::Written { xmi, .. } => xmi,
+        other => panic!("{other:?}"),
+    }
+}
+
+/// pattern-use.sacm.xmi with its G3 given the id `id`: a pattern made in
+/// the application numbers its Claims as a case does.
+fn pattern_holding(id: &str) -> String {
+    let path = format!(
+        "{}/../../testdata/sacm/pattern-use.sacm.xmi",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let pattern = std::fs::read_to_string(&path)
+        .unwrap_or_else(|error| panic!("setup: {path}: {error}"))
+        .replace(r#"xmi:id="G3""#, &format!(r#"xmi:id="{id}""#))
+        .replace(r#"source="G3 G4""#, &format!(r#"source="{id} G4""#))
+        .replace(r#"target="G3""#, &format!(r#"target="{id}""#));
+    assert!(
+        pattern.contains(&format!(r#"xmi:id="{id}""#)) && !pattern.contains(r#""G3""#),
+        "setup: the pattern's G3 has the id {id}"
+    );
+    pattern
+}
+
+/// A use of [`pattern_holding`] on a new top-level Goal, for one command.
+fn used_on_a_new_goal(core: &mut Core, pattern: &str) {
+    let value = |token: &str, value: &str| PatternValue {
+        token: token.to_owned(),
+        value: value.to_owned(),
+    };
+    let ask = PatternUseAsk {
+        goal: None,
+        values: vec![value("{list}", "the shell's command table")],
+        balls: vec![
+            PatternBall::Optional {
+                element: "A1".to_owned(),
+                within: Vec::new(),
+                included: true,
+            },
+            PatternBall::Many {
+                element: "G2".to_owned(),
+                within: Vec::new(),
+                instances: vec![vec![value("{command}", "open_case")]],
+            },
+        ],
+        choices: Vec::new(),
+        take_statement: true,
+        instantiate: false,
+    };
+    let used = core.use_pattern(pattern, &ask, core.revision());
+    assert!(matches!(used, EditResult::Applied { .. }), "{used:?}");
+}
+
+#[test]
+fn cr7_an_undone_counter_goals_id_is_kept_by_no_element_a_pattern_copies_in() {
+    // #1136: recorded and undone, the counter goal's id is free and
+    // reserved. The pattern used holds a node of that id, and a copy keeps
+    // an id free in the case: the pattern's copy in the case would take it.
+    // Saved with its report and opened again, no element has it.
+    let mut core = opened();
+    let (id, counter_goal, _) = recorded_on_g2(&mut core, "A hazard may be missing.", false);
+    assert!(matches!(core.undo(), EditResult::Applied { .. }));
+    used_on_a_new_goal(&mut core, &pattern_holding(&counter_goal));
+    let attribute = format!(r#"xmi:id="{counter_goal}""#);
+    assert!(!written(&mut core).contains(&attribute));
+    let mut again = saved_and_opened(&mut core);
+    let xmi = written(&mut again);
+    assert!(
+        !xmi.contains(&attribute),
+        "an element has the counter goal's id"
+    );
+    assert!(xmi.contains("open_case refuses an argument outside what it accepts."));
+    assert_eq!(recorded_as(&again, &id), Some(counter_goal));
+    assert_eq!(finding(&again, &id).recorded_gone, Some(true));
+}
+
+#[test]
+fn cr7_a_removed_counter_goals_id_is_kept_by_no_node_a_pattern_builds() {
+    // #1136: the pattern is used while the counter goal is there, so its
+    // copy gives the pattern's node another id. The counter goal removed,
+    // its id is free and reserved; used again, the use takes the copy that
+    // is there and copies each node from the pattern, and a copy keeps an id
+    // free in the case: the new instance would be the counter goal's id,
+    // and the case saved with its report and opened again would read the
+    // finding as recorded by it (#1094). It has another id.
+    let mut core = opened();
+    let (id, counter_goal, _) = recorded_on_g2(&mut core, "A hazard may be missing.", false);
+    let pattern = pattern_holding(&counter_goal);
+    used_on_a_new_goal(&mut core, &pattern);
+    assert!(matches!(
+        core.remove(&counter_goal, core.revision()),
+        EditResult::Applied { .. }
+    ));
+    assert_eq!(finding(&core, &id).recorded_gone, Some(true));
+    used_on_a_new_goal(&mut core, &pattern);
+    let attribute = format!(r#"xmi:id="{counter_goal}""#);
+    assert!(!written(&mut core).contains(&attribute));
+    assert_eq!(finding(&core, &id).recorded_gone, Some(true));
+    let mut again = saved_and_opened(&mut core);
+    let xmi = written(&mut again);
+    assert!(
+        !xmi.contains(&attribute),
+        "a node has the counter goal's id"
+    );
+    assert_eq!(
+        xmi.matches("open_case refuses an argument outside what it accepts.")
+            .count(),
+        2,
+        "both uses built their instance"
+    );
+    assert_eq!(recorded_as(&again, &id), Some(counter_goal));
+    assert_eq!(finding(&again, &id).recorded_gone, Some(true));
 }
 
 #[test]

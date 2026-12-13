@@ -11,7 +11,10 @@
 //!   package (R35), once per identifier and version: a second use names the
 //!   same copy. Its label tags (R18), which name a constraint by its id, are
 //!   rewritten through the copy's id map, and a `gid` that one of the case's
-//!   elements has is removed.
+//!   elements has is removed. Neither it nor an instance keeps an id the
+//!   case reserves, such as a counter goal's a review names (#1094, #1136):
+//!   the copy gives the element another, and what names it in the copy
+//!   follows.
 //! - **The instances** (TP12). The Goal the use is made on stands for the
 //!   pattern's top Goal (TP10); with none, the top Goal is added at the top
 //!   level of the package shown. Each other node of the pattern is copied
@@ -49,7 +52,9 @@
 //! (an expression in its description among them), a line into a ball's or
 //! an alternative's branch from outside it besides its own, and a choice
 //! that is not between Goals, has a ball on the line into it (G5-Q1), or
-//! whose label asks more alternatives than it has.
+//! whose label asks more alternatives than it has; and content the pattern
+//! keeps unread that holds an id, or names an element a copy gives another
+//! id, one the case has or reserves (#1136).
 
 use std::collections::{HashMap, HashSet};
 
@@ -1388,12 +1393,13 @@ pub(super) fn use_in(
     let alive_nodes: HashSet<&str> = alive.iter().map(|(node, _)| node.as_str()).collect();
 
     // The copies, built from the pattern before the batch: each names an
-    // element the pattern has.
+    // element the pattern has, and keeps no id the case reserves (#1136).
     let root_copy = match &reused {
         Some(_) => None,
         None => Some(
             CopyElements::new(pattern, [root.id().clone()], case.clone())
-                .map_err(|_| AddError::Refused(Refusal::PatternNotBuilt))?,
+                .map_err(|_| AddError::Refused(Refusal::PatternNotBuilt))?
+                .avoiding_reserved(),
         ),
     };
     // A choice is no node of the instance (T9): its chosen alternatives are
@@ -1405,7 +1411,8 @@ pub(super) fn use_in(
         .filter(|node| alive_nodes.contains(node.as_str()) && shape.choice(node).is_none())
     {
         let copy = CopyElements::new(pattern, [ElementId::from(node.as_str())], package.clone())
-            .map_err(|_| AddError::Refused(Refusal::PatternNotBuilt))?;
+            .map_err(|_| AddError::Refused(Refusal::PatternNotBuilt))?
+            .avoiding_reserved();
         node_copies.insert(node.clone(), copy);
     }
     let once: HashMap<&str, &str> = request
@@ -1450,7 +1457,7 @@ pub(super) fn use_in(
                     .iter()
                     .map(|id| id.as_str().to_owned())
                     .collect();
-                let made = tx.apply(copy)?;
+                let made = copy_in(tx, copy)?;
                 let map: HashMap<String, String> = sources
                     .into_iter()
                     .zip(made.created_ids().iter().map(|id| id.as_str().to_owned()))
@@ -1693,6 +1700,23 @@ fn take_statement(
     Ok(())
 }
 
+/// `copy`, of the pattern's elements into the case, applied in `tx`. Made
+/// by a use, it keeps no id the case reserves (#1136), so content the pattern holds and
+/// no edit reads, copied as it is, may name an id the copy gives another
+/// element or drops: libSACM refuses it (`DuplicateId`), as it does content
+/// that holds an id the case has. The use is then refused as one the
+/// pattern does not build (AF-EDIT-100), the case as it was; Instantiate's
+/// copy of the branch's top within the case too (#1161).
+pub(super) fn copy_in(
+    tx: &mut edit::Batch<'_>,
+    copy: CopyElements,
+) -> Result<edit::Mutation, AddError> {
+    tx.apply(copy).map_err(|error| match error.error() {
+        edit::EditError::DuplicateId { .. } => AddError::Refused(Refusal::PatternNotBuilt),
+        _ => AddError::Edit(error),
+    })
+}
+
 /// One instance of the pattern's node `source` (TP12), made by `copy`,
 /// its copy into the package of the use: concrete, its `abstractForm` the pattern copy's element when it
 /// is uninstantiated, its tokens replaced by `values`, numbered
@@ -1705,8 +1729,8 @@ fn instance(
     map: &HashMap<String, String>,
     values: &HashMap<&str, &str>,
     identifier: String,
-) -> Result<ElementId, BatchError> {
-    let made = tx.apply(copy)?;
+) -> Result<ElementId, AddError> {
+    let made = copy_in(tx, copy)?;
     let id = made.created_ids()[0].clone();
     let created: Vec<ElementId> = made.created_ids().to_vec();
     let Some(element) = tx.document().get(id.as_str()) else {
