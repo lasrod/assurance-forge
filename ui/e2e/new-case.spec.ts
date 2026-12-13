@@ -119,6 +119,8 @@ test('File ▸ New Case asks first about changes not saved, then replaces the ca
   await fileMenu(page, 'New Case');
   const dialog = page.getByRole('alertdialog');
   await expect(dialog).toHaveAccessibleName(`Save the changes to ${SAMPLE}?`);
+  // A destructive confirmation starts on the choice that loses nothing (DATUM 0.4.0-rc.11, #1174).
+  await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused();
   await dialog.getByRole('button', { name: 'Cancel' }).click();
   await expect(dialog).toBeHidden();
   await expect(page).toHaveTitle(`● ${SAMPLE} – Assurance Forge`);
