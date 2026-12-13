@@ -53,12 +53,23 @@ function stop() {
 function diagnosis() {
   const lines = [`af-desktop ${exited === null ? 'still running' : `exited (${exited})`}`];
   try {
-    const files = readdirSync(profile, { recursive: true }).slice(0, 40);
-    lines.push(`WebView2 profile ${profile}: ${files.length ? files.join(', ') : 'empty'}`);
+    const files = readdirSync(profile, { recursive: true });
+    lines.push(`WebView2 profile ${profile}: ${files.length} files`);
     const active = files.find((file) => file.endsWith('DevToolsActivePort'));
-    if (active) lines.push(`DevToolsActivePort: ${readFileSync(join(profile, active), 'utf8').replace(/\s+/g, ' ')}`);
+    lines.push(active ? `DevToolsActivePort: ${readFileSync(join(profile, active), 'utf8').replace(/\s+/g, ' ')}` : 'no DevToolsActivePort');
   } catch (error) {
     lines.push(`WebView2 profile ${profile}: ${error.message}`);
+  }
+  if (process.platform === 'win32') {
+    // A policy can forbid remote debugging; and which WebView2 runtime ran.
+    for (const key of [
+      'HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge',
+      'HKCU\\SOFTWARE\\Policies\\Microsoft\\Edge',
+      'HKLM\\SOFTWARE\\WOW6432Node\\Microsoft\\EdgeUpdate\\Clients\\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}',
+    ]) {
+      const query = spawnSync('reg', ['query', key, '/s'], { encoding: 'utf8' });
+      lines.push(`${key}: ${(query.stdout || query.stderr || '').trim().replace(/\s*\r?\n\s*/g, '; ') || '(nothing)'}`);
+    }
   }
   lines.push(`af-desktop's standard error:\n${log || '(nothing)'}`);
   return lines.join('\n');
