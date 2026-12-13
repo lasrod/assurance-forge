@@ -689,11 +689,11 @@
   }
 
   /* A Tab stop, so the keyboard can scroll a long path (#1140): DATUM's ring
-     on the box's own edge, as a list item's and the canvas's are, until
-     DATUM has a code block (lasrod/datum-ui#160). */
+     over the box's border, as DATUM's bordered fields' (Input, Select) is,
+     until DATUM has a code block (lasrod/datum-ui#160). */
   .af-agents-setup-text:focus-visible {
     outline: var(--datum-focus-width) solid var(--datum-focus-ring);
-    outline-offset: calc(-1 * var(--datum-focus-width));
+    outline-offset: calc(-1 * var(--datum-stroke-structural));
   }
 
   /* The browser gives code the generic monospace face, which in Japanese is
