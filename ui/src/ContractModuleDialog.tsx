@@ -98,7 +98,7 @@ function ContractModuleDialogBody({
             variant="primary"
             unavailable={refused !== null}
             reason={refused ? reason(refused) : undefined}
-            disabled={busy}
+            loading={busy}
             onClick={done}
             data-testid="contract-module-confirm"
           >

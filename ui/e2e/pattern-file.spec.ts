@@ -90,7 +90,8 @@ test('File ▸ New Pattern… asks for the name, identifier and version, and ope
   await page.getByTestId('pattern-name').fill('Argument over each hazard');
   await expect(page.getByTestId('pattern-identifier')).toHaveValue('argument-over-each-hazard');
   await page.getByTestId('pattern-version').fill('');
-  await expect(page.getByTestId('pattern-confirm')).toBeDisabled();
+  await expect(page.getByTestId('pattern-confirm')).toHaveAttribute('aria-disabled', 'true');
+  await expect(page.getByTestId('pattern-confirm')).toHaveAccessibleDescription('Enter a version');
   // No sentence under a field (DP1 to DP3): the version's format is its
   // placeholder, the identifier's purpose behind a (?).
   await expect(page.getByTestId('pattern-version')).toHaveAttribute('placeholder', '1.0');

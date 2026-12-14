@@ -1,7 +1,8 @@
 // File ▸ New pattern… (W64; pattern templates plan, TP2, TP3): the
 // pattern's name, its identifier and its version, asked for before it is
 // made, as a new module's name is (W57). The identifier follows the name
-// until the user types one of their own.
+// until the user types one of their own. While one is blank Create is
+// unavailable and says which (UT4).
 
 import { useState } from 'react';
 import { Button, Dialog, Field, HelpTip } from './design';
@@ -41,6 +42,14 @@ export function patternFileName(name: string, fallback: string): string {
   return kept === '' ? fallback : `${kept}.sacm`;
 }
 
+/** What New pattern still needs, the first in the fields' order, as a message key; null when it can be made. */
+export function patternMissing(asked: PatternAsked): MessageKey | null {
+  if (asked.name.trim() === '') return 'nameMissing';
+  if (asked.identifier.trim() === '') return 'patternIdentifierMissing';
+  if (asked.version.trim() === '') return 'patternVersionMissing';
+  return null;
+}
+
 export function PatternDialog(props: {
   /** Open with these first values, or closed (null). */
   ask: PatternAsked | null;
@@ -69,9 +78,9 @@ function PatternDialogBody({
   const [typed, setTyped] = useState<string | null>(null);
   const [version, setVersion] = useState(ask?.version ?? '');
   const identifier = typed ?? patternIdentifier(name);
-  const ready = name.trim() !== '' && identifier.trim() !== '' && version.trim() !== '';
+  const missing = patternMissing({ name, identifier, version });
   const done = () => {
-    if (!ask || !ready) return;
+    if (!ask || missing !== null) return;
     onDone({ name: name.trim(), identifier: identifier.trim(), version: version.trim() });
   };
   return (
@@ -84,7 +93,7 @@ function PatternDialogBody({
       actions={(close) => (
         <>
           <Button onClick={close}>{t('cancel')}</Button>
-          <Button variant="primary" disabled={!ready} onClick={done} data-testid="pattern-confirm">
+          <Button variant="primary" unavailable={missing !== null} reason={missing !== null ? t(missing) : undefined} onClick={done} data-testid="pattern-confirm">
             {t('patternCreate')}
           </Button>
         </>

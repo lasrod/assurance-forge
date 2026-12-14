@@ -234,7 +234,8 @@ test('All modules adds a Module column and filters every module; a module with n
   await rows(page).last().click();
   await filter(page).fill('nothing like it');
   await expect(rows(page)).toHaveText(['Nothing matches “nothing like it”.']);
-  await expect(dialog(page).getByTestId('away-confirm')).toBeDisabled();
+  await expect(dialog(page).getByTestId('away-confirm')).toHaveAttribute('aria-disabled', 'true');
+  await expect(dialog(page).getByTestId('away-confirm')).toHaveAccessibleDescription('Nothing matches “nothing like it”.');
   // Back: the Steering goal is still chosen, and Enter in the filter adds it.
   await filter(page).fill(steering);
   await expect(rows(page).last()).toHaveAttribute('aria-selected', 'true');

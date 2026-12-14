@@ -37,6 +37,7 @@ import type { TextOutcome } from './textDraft';
 import type { GlossaryAnswer } from './useDocument';
 import { actionable, type Freshness } from './checking';
 import { CheckingNote, checkingClass } from './CheckingNote';
+import { useRefusalFocus } from './refusalFocus';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 
@@ -274,6 +275,13 @@ export function GlossaryPanel({
   const mustAsk = place === null && addable.length > 1;
 
   const [adding, setAdding] = useState(false);
+  // How many times Add a term was opened: an add of an earlier one leaves this one, and what is typed in it, open.
+  const openings = useRef(0);
+  const openAdd = () => {
+    if (!acting) return;
+    openings.current += 1;
+    setAdding(true);
+  };
   const addCategory = (packageId: string | null) => {
     if (!acting) return;
     const taken = packages.find((entry) => entry.id === packageId)?.categories.map((each) => each.name) ?? [];
@@ -347,7 +355,7 @@ export function GlossaryPanel({
         />
         <span className="af-glossary-actions">
           {mode === 'terms' ? (
-            <Button icon={<Plus />} onClick={() => acting && setAdding(true)} unavailable={checking} data-testid="glossary-add">
+            <Button icon={<Plus />} onClick={openAdd} unavailable={checking} data-testid="glossary-add">
               {t('glossaryAddTerm')}
             </Button>
           ) : mustAsk ? (
@@ -448,8 +456,10 @@ export function GlossaryPanel({
         onCancel={() => setAdding(false)}
         onAdd={async (packageId, name, text) => {
           // With no glossary in the file, one is made: said after (DG3).
+          const opening = openings.current;
           const answer = await actions.addTerm(packageId, name, text, addable.length === 0);
           if (answer.element) {
+            if (opening !== openings.current) return null;
             setAdding(false);
             onSelect(answer.element);
             setPane('detail');
@@ -615,12 +625,23 @@ function TermDetail({
 }
 
 /**
+ * Why a term cannot be added yet, as a message key; null when it can: its
+ * text not given, then the package not chosen where one is asked for, then
+ * the glossary being checked (RS10).
+ */
+export function addTermMissing(text: string, unchosen: boolean, checking: boolean): MessageKey | null {
+  if (text.trim() === '') return 'glossaryTextMissing';
+  if (unchosen) return 'glossaryPackageMissing';
+  return checking ? 'checking' : null;
+}
+
+/**
  * Asks for a new term's text and name, and the package it goes in when the
- * file has several and none is chosen (L1). A refusal is shown on the field
- * and the dialog stays. A file with no glossary gets one, said once the
+ * file has several and none is chosen (L1). A refusal is shown on the field,
+ * which takes the focus, and the dialog stays. A file with no glossary gets one, said once the
  * term is added.
  */
-function AddTermDialog({
+export function AddTermDialog({
   open,
   t,
   place,
@@ -645,19 +666,26 @@ function AddTermDialog({
   const [picked, setPicked] = useState<string | null>(null);
   const [refusal, setRefusal] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // Each opening is a new form: an answer to one closed before it came is not this one's.
+  const opening = useRef(0);
   useEffect(() => {
     if (!open) return;
+    opening.current += 1;
     setText('');
     setName('');
     setPicked(null);
     setRefusal(null);
+    setBusy(false);
   }, [open]);
   const packageId = ask ? picked : (place?.id ?? null);
-  const ready = text.trim() !== '' && (ask === null || picked !== null) && !busy;
+  const missing = addTermMissing(text, ask !== null && picked === null, checking);
+  const { field, action } = useRefusalFocus(busy, refusal);
   const add = () => {
-    if (!ready || checking) return;
+    if (missing !== null || busy) return;
     setBusy(true);
+    const asked = opening.current;
     void onAdd(packageId, name, text).then((why) => {
+      if (asked !== opening.current) return;
       setBusy(false);
       setRefusal(why);
     });
@@ -672,7 +700,15 @@ function AddTermDialog({
       actions={(close) => (
         <>
           <Button onClick={close}>{t('cancel')}</Button>
-          <Button variant="primary" disabled={!ready} unavailable={checking} onClick={add} data-testid="add-term-confirm">
+          <Button
+            ref={action}
+            variant="primary"
+            unavailable={missing !== null}
+            reason={missing !== null ? t(missing) : undefined}
+            loading={busy}
+            onClick={add}
+            data-testid="add-term-confirm"
+          >
             {t('glossaryAddTerm')}
           </Button>
         </>
@@ -686,9 +722,11 @@ function AddTermDialog({
         }}
       >
         <Field
+          ref={field}
           label={t('glossaryText')}
           toggletip={<HelpTip label={t('glossaryTextAbout')} text={t('glossaryTextHint')} data-testid="add-term-text-tip" />}
           error={refusal ?? undefined}
+          errorLabel={t('severityError')}
           value={text}
           required
           autoFocus

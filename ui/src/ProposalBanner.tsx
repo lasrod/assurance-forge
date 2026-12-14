@@ -157,7 +157,7 @@ export function AcceptProposalDialog({
       actions={(close) => (
         <>
           <Button onClick={close}>{t('cancel')}</Button>
-          <Button variant="primary" unavailable={checking} data-testid="proposal-accept-confirm" onClick={() => !checking && onAccept(finding !== null && resolve)}>
+          <Button variant="primary" unavailable={checking} reason={t('checking')} data-testid="proposal-accept-confirm" onClick={() => !checking && onAccept(finding !== null && resolve)}>
             {t('proposalAcceptConfirm')}
           </Button>
         </>
@@ -223,7 +223,7 @@ export function RejectProposalDialog({
       actions={(close) => (
         <>
           <Button onClick={close}>{t('cancel')}</Button>
-          <Button variant="danger" unavailable={checking} data-testid="proposal-reject-confirm" onClick={() => !checking && onReject(note, those ? builtOnIt : [])}>
+          <Button variant="danger" unavailable={checking} reason={t('checking')} data-testid="proposal-reject-confirm" onClick={() => !checking && onReject(note, those ? builtOnIt : [])}>
             {t('proposalRejectConfirm')}
           </Button>
         </>

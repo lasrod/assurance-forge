@@ -2,7 +2,7 @@ import { createElement, Fragment, type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { AwayChoice, AwayChoices } from './core/Core';
-import { ALL_MODULES, awayNameCell, awayStatementCell, awayCountText, awayModuleName, awayFilter, awayFirstModule, awayJoin, awayModuleOptions, awayModuleRows, awayModules, interfaceHint } from './AwayDialog';
+import { ALL_MODULES, awayNameCell, awayStatementCell, awayCountText, awayModuleName, awayFilter, awayFirstModule, awayJoin, awayModuleOptions, awayModuleRows, awayModules, awayNothingToAdd, interfaceHint } from './AwayDialog';
 import { awayItems } from './addMenu';
 import { translate } from './i18n/messages';
 
@@ -220,5 +220,14 @@ describe('the language of a row', () => {
     expect(html(awayStatementCell(row, en))).toBe('<span lang="">Braking is safe</span>');
     expect(html(awayNameCell({ ...row, name: null }))).toBe('');
     expect(html(awayStatementCell({ ...row, statement: null }, en))).toBe('<span class="af-away-none">No statement</span>');
+  });
+});
+
+// #1217: why Add is unavailable while no row is shown to choose.
+describe('why nothing can be added', () => {
+  it('is the text no row matches, or that there is none of the kind', () => {
+    expect(awayNothingToAdd('goal', ' brake ', en)).toBe('Nothing matches “brake”.');
+    expect(awayNothingToAdd('solution', ' ', en)).toBe('No solutions');
+    expect(awayNothingToAdd('goal', '', ja)).toBe('ゴールなし');
   });
 });
