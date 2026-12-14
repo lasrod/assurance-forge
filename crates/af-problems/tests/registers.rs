@@ -246,3 +246,108 @@ fn a_term_context_drawn_with_its_terms_definition_is_read_for_acronyms() {
         [row("AF-GLOS-003", &["C1"], Some("ECU"))]
     );
 }
+
+/// A problem's arguments that quote a case's text, each with its `lang`.
+type Languages = Vec<(String, Option<String>)>;
+
+/// The `lang` of each argument that quotes a case's text (WCAG 3.1.2,
+/// #1190): a resource's name and a term's name with theirs, an acronym with
+/// the statement value's it is in, a term's text with none (LG7).
+#[test]
+fn issue_1190_a_quoted_text_carries_its_language() {
+    let path = format!(
+        "{}/../../testdata/sacm/problems-registers.sacm.xmi",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let text = std::fs::read_to_string(&path).expect("setup");
+    let (resource, term) = (
+        r#"<name content="Old report" />"#,
+        r#"<name content="Hazard analysis" />"#,
+    );
+    assert!(text.contains(resource) && text.contains(term), "setup");
+    let text = text
+        .replacen(resource, r#"<name lang="de" content="Alter Bericht" />"#, 1)
+        .replacen(term, r#"<name lang="en" content="Hazard analysis" />"#, 1);
+    let document = xmi::read(
+        text.as_bytes(),
+        &ReadOptions::default().with_mode(Mode::Strict),
+    )
+    .expect("setup")
+    .into_document();
+    let found = listed(&document, "en", false);
+    let languages: Vec<(String, Vec<String>, Languages)> = found
+        .iter()
+        .filter(|problem| matches!(problem.source, Source::Evidence | Source::Glossary))
+        .map(|problem| {
+            (
+                problem.code.clone(),
+                problem.elements.clone(),
+                problem.languages.clone(),
+            )
+        })
+        .collect();
+    let quoted =
+        |name: &str, language: Option<&str>| vec![(name.to_owned(), language.map(str::to_owned))];
+    let row = |code: &str, elements: &[&str], languages: Languages| {
+        (
+            code.to_owned(),
+            elements
+                .iter()
+                .map(|id| (*id).to_owned())
+                .collect::<Vec<_>>(),
+            languages,
+        )
+    };
+    assert_eq!(
+        languages,
+        [
+            // The warnings first (P6).
+            row("AF-REG-001", &["Sn9"], vec![]),
+            row(
+                "AF-GLOS-001",
+                &["term_odd", "term_odd_ja"],
+                quoted("text", None)
+            ),
+            row("AF-REG-002", &["Sn2"], vec![]),
+            row("AF-REG-002", &["Sn9"], vec![]),
+            row("AF-REG-003", &["RES_old"], quoted("name", Some("de"))),
+            // No name, so no text quoted.
+            row("AF-REG-003", &["RES_unnamed"], vec![]),
+            row("AF-GLOS-002", &["term_hara"], quoted("text", Some("en"))),
+            // By its text, which is in no language.
+            row("AF-GLOS-002", &["term_fmea"], quoted("text", None)),
+            row("AF-GLOS-003", &["G2"], quoted("text", Some("en"))),
+            row("AF-GLOS-003", &["G2"], quoted("text", Some("en"))),
+            row("AF-GLOS-003", &["G2"], quoted("text", Some("ja"))),
+        ]
+    );
+}
+
+/// A term with no name and no text is quoted by its SACM id, which is no
+/// case text and is given no language (#1190).
+#[test]
+fn issue_1190_a_term_quoted_by_its_id_carries_no_language() {
+    let path = format!(
+        "{}/../../testdata/sacm/problems-registers.sacm.xmi",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let text = std::fs::read_to_string(&path).expect("setup");
+    let value = r#"value="FMEA""#;
+    assert!(text.contains(value), "setup");
+    let document = xmi::read(
+        text.replacen(value, r#"value="""#, 1).as_bytes(),
+        &ReadOptions::default().with_mode(Mode::Strict),
+    )
+    .expect("setup")
+    .into_document();
+    let found = listed(&document, "en", false);
+    let problem = found
+        .iter()
+        .find(|problem| problem.code == "AF-GLOS-002" && problem.elements == ["term_fmea"])
+        .expect("the term has no definition");
+    assert_eq!(
+        problem.arguments,
+        [("text".to_owned(), Value::Text("term_fmea".to_owned()))]
+    );
+    assert_eq!(problem.languages, []);
+}

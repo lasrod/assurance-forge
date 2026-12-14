@@ -73,8 +73,8 @@ export function fragmentFrom(candidate: Candidate | undefined, node: string, t: 
 export function shownLabel(shown: string | null, language: string | null | undefined, t: T): ReactNode {
   if (shown === null) return t('exportSvgShown', { name: t('exportSvgWholeCase') });
   if (language === undefined) return t('exportSvgShown', { name: shown });
-  // One inline box: DATUM lays a segment's label out as flex items, which would part the words from the name.
-  return <span>{quoting(t('exportSvgShown', { name: slot(0) }), [{ text: shown, language }])}</span>;
+  // `quoting`'s one inline box: DATUM lays a segment's label out as flex items, which would part the words from the name.
+  return quoting(t('exportSvgShown', { name: slot(0) }), [{ text: shown, language }]);
 }
 
 export function ExportSvgDialog({

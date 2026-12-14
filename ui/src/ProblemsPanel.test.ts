@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Problem, ProblemRepair } from './core/Core';
 import { translate } from './i18n/messages';
-import { problemElementName, problemName, repairText, revealWhenShown, shown, sourceFilter, toggled, type Frames } from './ProblemsPanel';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { problemElementName, problemName, repairShown, repairText, revealWhenShown, shown, sourceFilter, toggled, type Frames } from './ProblemsPanel';
 
 const problem = (fields: Partial<Problem>): Problem => ({
   source: 'gsn',
@@ -100,7 +101,7 @@ describe('the repair of a resource nothing cites (W52)', () => {
       { kind: 'removeLabel', relationship: 'I2', from: 'G2', to: 'G4', marks: true, refusal: null },
       { kind: 'removeBall', relationship: 'I2', from: 'G2', to: 'G4', labelled: true, unmarks: false, refusal: null },
       { kind: 'clearLabel', element: 'G4', refusal: null },
-      { kind: 'renumber', nodes: ['a', 'b'], given: [{ element: 'b', name: 'b', identifier: 'G2' }], refusal: null },
+      { kind: 'renumber', nodes: ['a', 'b'], given: [{ element: 'b', name: 'b', nameLanguage: 'en', identifier: 'G2' }], refusal: null },
       { kind: 'foldStrategy', strategy: 'S1', goal: 'G1', goalIdentifier: null, refusal: null },
       { kind: 'removeResource', resource: 'RES_old', refusal: null },
     ] satisfies ProblemRepair[];
@@ -116,9 +117,26 @@ describe('the repair of a resource nothing cites (W52)', () => {
     expect(repairText(repairs[7], named, en)).toBe('Keep a on the first, renumber the others: b as G2');
     expect(repairText(repairs[7], named, ja)).toBe('最初の要素は a のまま、ほかを振り直す：b を G2 に');
     // Nameless, the other reads as its new identifier: still "the others".
-    const nameless = { ...repairs[7], given: [{ element: 'b', name: null, identifier: 'G2' }] };
+    const nameless = { ...repairs[7], given: [{ element: 'b', name: null, nameLanguage: null, identifier: 'G2' }] };
     expect(repairText(nameless, named, en)).toBe('Keep a on the first, renumber the others: G2');
     expect(repairText(repairs[8], named, en)).toBe('Make S1 the reasoning under G1');
+  });
+
+  it('quotes each name the renumbering keeps in its own language (#1190)', () => {
+    const renumber: ProblemRepair = {
+      kind: 'renumber',
+      nodes: ['a', 'b', 'c'],
+      given: [
+        { element: 'b', name: 'Sicher', nameLanguage: 'de', identifier: 'G2' },
+        { element: 'c', name: 'Untagged', nameLanguage: null, identifier: 'G3' },
+        { element: 'd', name: null, nameLanguage: null, identifier: 'G4' },
+      ],
+      refusal: null,
+    };
+    expect(renderToStaticMarkup(repairShown(renumber, named, en))).toBe(
+      '<span>Keep a on the first, renumber the others: <span lang="de">Sicher</span> as G2, <span lang="">Untagged</span> as G3, G4</span>',
+    );
+    expect(repairText(renumber, named, en)).toBe('Keep a on the first, renumber the others: Sicher as G2, Untagged as G3, G4');
   });
 
   it('names the resource for the status as its problem does, or not at all', () => {

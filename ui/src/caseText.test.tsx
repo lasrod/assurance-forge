@@ -2,6 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { AddressText } from './AddressText';
 import { caseText, langOf, quoting, shownLanguage, slot } from './caseText';
+import { unslotted } from './slots';
 import type { AddressOpener } from './openAddress';
 
 // #1171 (WCAG 3.1.2): a case's text in its own span with its own language.
@@ -23,8 +24,13 @@ describe('caseText', () => {
       { text: 'Bremsen', language: 'de' },
       { text: 'Safe', language: null },
     ])}</>);
-    expect(html).toBe('Pattern <span lang="de">Bremsen</span> used with <span lang="">Safe</span>.');
+    expect(html).toBe('<span>Pattern <span lang="de">Bremsen</span> used with <span lang="">Safe</span>.</span>');
     expect(quoting('No slot here.', [])).toBe('No slot here.');
+    // However many: none is dropped.
+    const many = Array.from({ length: 1200 }, (_, index) => ({ text: `claim ${index}`, language: 'en' }));
+    const shown = renderToStaticMarkup(<>{quoting(many.map((_, index) => slot(index)).join(', '), many)}</>);
+    expect(shown).toBe(`<span>${many.map((each) => `<span lang="en">${each.text}</span>`).join(', ')}</span>`);
+    expect(unslotted(many.map((_, index) => slot(index)).join(', '), many)).toBe(many.map((each) => each.text).join(', '));
     expect(renderToStaticMarkup(<>{caseText('Prüfung', 'de', 'Prüfung')}</>)).toBe('<span lang="de" title="Prüfung">Prüfung</span>');
   });
   it("marks a location's words and not its address, whose link keeps the interface's words", () => {
