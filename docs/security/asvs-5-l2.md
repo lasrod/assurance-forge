@@ -71,13 +71,13 @@ Counted from the rows below.
 | [V9 Self-contained Tokens](#v9-self-contained-tokens) | 7 | 0 | 0 | 0 | 0 | 7 |
 | [V10 OAuth and OIDC](#v10-oauth-and-oidc) | 29 | 0 | 0 | 0 | 0 | 29 |
 | [V11 Cryptography](#v11-cryptography) | 14 | 8 | 0 | 0 | 0 | 6 |
-| [V12 Secure Communication](#v12-secure-communication) | 9 | 3 | 1 | 0 | 2 | 3 |
+| [V12 Secure Communication](#v12-secure-communication) | 9 | 3 | 0 | 0 | 3 | 3 |
 | [V13 Configuration](#v13-configuration) | 13 | 11 | 1 | 0 | 1 | 0 |
 | [V14 Data Protection](#v14-data-protection) | 9 | 5 | 0 | 0 | 1 | 3 |
 | [V15 Secure Coding and Architecture](#v15-secure-coding-and-architecture) | 13 | 8 | 2 | 0 | 0 | 3 |
 | [V16 Security Logging and Error Handling](#v16-security-logging-and-error-handling) | 16 | 13 | 1 | 0 | 1 | 1 |
 | [V17 WebRTC](#v17-webrtc) | 7 | 0 | 0 | 0 | 0 | 7 |
-| **All** | **253** | **90** | **8** | **0** | **7** | **148** |
+| **All** | **253** | **90** | **7** | **0** | **8** | **148** |
 
 ## Where the gaps go
 
@@ -86,7 +86,8 @@ Counted from the rows below.
 | SR6, the desktop's configuration (SD15) | V3.4.6, V13.4.2, V15.2.3 |
 | The next daily deploy, whose `site.mjs live` checks it | V4.1.1 |
 | SR15, the release checkpoint (SD6, SD9) | V15.2.1 |
-| Kept as they are by a decision | V2.4.1 in part (an agent's read calls are not capped, and a client deliberately renamed is counted as another, accepted by the maintainer on 13 December 2026, #1151); V12.1.2 (Cloudflare's default cipher suites, accepted by the maintainer on 13 December 2026, for SR15); V4.1.1 in part (Cloudflare's own `405`, AS6, accepted on 13 December 2026); V8.2.2 (SD10 for filing; reading out of scope under SECURITY.md); V16.3.4 (the browser keeps no log, SD13) |
+| Kept as they are by a decision | V2.4.1 in part (an agent's read calls are not capped, and a client deliberately renamed is counted as another, accepted by the maintainer on 13 December 2026, #1151); V4.1.1 in part (Cloudflare's own `405`, AS6, accepted on 13 December 2026); V8.2.2 (SD10 for filing; reading out of scope under SECURITY.md); V16.3.4 (the browser keeps no log, SD13) |
+| Accepted by the maintainer on 13 December 2026, looked at again at SR15 | V12.1.2 (Cloudflare's default cipher suites) |
 | Accepted by the maintainer on 14 December 2026 (#1180) | V4.4.1, V12.3.1, V12.3.3 (`ws://` on the loopback address, GP13); V5.2.2 (AS2), V13.3.1 (AS3), V14.3.3 (AS4; SR13 documents it), V16.4.2 (AS5); V13.4.2 and V15.2.3 in part (TM3) |
 
 ## The live host, 13 December 2026
@@ -401,7 +402,7 @@ Cloudflare's.
 | Id | L | Requirement | Status | Evidence, or why |
 |---|---|---|---|---|
 | V12.1.1 | 1 | Only TLS 1.2 and 1.3 | met | The zone's minimum is TLS 1.2, set by the maintainer on 13 December 2026 (step 6 of [In Cloudflare](web-hosting.md#in-cloudflare)): TLS 1.0 and 1.1 are refused with the protocol version alert, 1.2 and 1.3 accepted ([the live host](#the-live-host-13-december-2026)). `site.mjs live` checks it after each deploy, as a warning on the run, a zone setting failing no deploy (`hostProblems`, `liveCheck`: 'the host is checked for its TLS versions and certificate, the redirect, TRACE and listings', "the deploy fails for what the repository sets, and only reports the zone's settings") |
-| V12.1.2 | 2 | Only recommended cipher suites | partly | The strongest are preferred (ECDHE with AES-GCM or ChaCha20-Poly1305), and nothing below TLS 1.2 is spoken (V12.1.1). Missing: on TLS 1.2 the host also accepts CBC suites with SHA-1 and RSA key exchange without forward secrecy ([the live host](#the-live-host-13-december-2026)), Cloudflare's defaults, which it lets be restricted only with Advanced Certificate Manager, a paid add-on. Kept so, accepted in writing by the maintainer on 13 December 2026, for SR15 ([web hosting](web-hosting.md#the-host)) |
+| V12.1.2 | 2 | Only recommended cipher suites | accepted | The strongest are preferred (ECDHE with AES-GCM or ChaCha20-Poly1305), and nothing below TLS 1.2 is spoken (V12.1.1). On TLS 1.2 the host also accepts CBC suites with SHA-1 and RSA key exchange without forward secrecy ([the live host](#the-live-host-13-december-2026)), Cloudflare's defaults, which it lets be restricted only with Advanced Certificate Manager, a paid add-on. Accepted in writing by the maintainer on 13 December 2026, and counted so by their decision of 14 December 2026 (#1180); the release checkpoint, SR15, looks at it again ([web hosting](web-hosting.md#the-host)) |
 | V12.1.3 | 2 | mTLS client certificates validated | not applicable | No client certificates |
 | V12.2.1 | 1 | TLS for every external HTTP service, no fallback | met | The site over HTTPS alone: plain HTTP is a `301` to the same address over HTTPS, with HSTS of two years ([the live host](#the-live-host-13-december-2026)); checked after each deploy by `site.mjs live`. The application calls no external service (RA1) |
 | V12.2.2 | 1 | Publicly trusted certificates | met | Google Trust Services (WE1), made and renewed by Cloudflare, for the zone and `daily.`, trusted by OpenSSL's and Node's default stores ([the live host](#the-live-host-13-december-2026)); `site.mjs live` connects with Node's defaults, which refuse a certificate not trusted for the name |
