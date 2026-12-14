@@ -24,6 +24,7 @@ import { PATTERN_TOPICS } from './patternEditor';
 import { TextProperty } from './TextProperty';
 import { NameInLanguages, TextInLanguages } from './LanguageFields';
 import { LANGUAGES_UNKNOWN } from './languages';
+import { FIELDS_OF } from './keptDraft';
 import type { TextOutcome } from './textDraft';
 import { applyShortcut } from './shortcuts';
 
@@ -141,7 +142,7 @@ export function PatternProperties({
     );
   };
   return (
-    <div data-testid="pattern-properties">
+    <div {...{ [FIELDS_OF]: 'pattern' }} data-testid="pattern-properties">
       <Section title={t('sectionPattern')}>
         <div className="af-text-properties">{HEADING.map((topic) => field(topic, false))}</div>
       </Section>

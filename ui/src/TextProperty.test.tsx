@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { isMac } from './shortcuts';
 import type { TextOutcome } from './textDraft';
 import { TextProperty } from './TextProperty';
+import { FIELDS_OF, fileShown } from './keptDraft';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -162,5 +163,131 @@ describe('Escape in a text field', () => {
     await type(field, 'Braking is always safe');
     await leave(field);
     expect(commits).toEqual(['Braking is always safe']);
+  });
+});
+
+// A panel drawn anew takes its fields off the page with the focus in them,
+// which sends no blur (#1251).
+describe('a text field that goes with a draft in it', () => {
+  const gone = () => act(async () => root.render(null));
+
+  for (const multiline of [false, true]) {
+    it(`applies what is typed once, in ${multiline ? 'prose' : 'a single line'}`, async () => {
+      await type(show(multiline), 'Braking is always safe');
+      await gone();
+      expect(commits).toEqual(['Braking is always safe']);
+    });
+  }
+
+  it('applies nothing that was not typed, was put back, or was applied before', async () => {
+    show();
+    await gone();
+    const put = show();
+    await type(put, 'Not kept');
+    await escape(put);
+    await gone();
+    expect(commits).toEqual([]);
+    const left = show();
+    await type(left, 'Braking is always safe');
+    await leave(left);
+    await gone();
+    expect(commits).toEqual(['Braking is always safe']);
+  });
+
+  it('applies nothing to a file opened since', async () => {
+    await type(show(), 'For the file before');
+    fileShown();
+    await gone();
+    expect(commits).toEqual([]);
+  });
+
+  const anew = (key: string, value = 'Braking is safe', whose = 'G1') =>
+    act(async () => root.render(<div key={key} {...{ [FIELDS_OF]: whose }}><TextProperty label="Name" value={value} onCommit={onCommit} hint="" multiline data-testid="field" /></div>));
+  const now = () => host.querySelector('[data-testid="field"]') as HTMLTextAreaElement;
+
+  it('gives its draft to the same field drawn in its place, and applies nothing', async () => {
+    await anew('wide');
+    await type(now(), 'Braking is always safe');
+    await anew('medium');
+    expect(now().value).toBe('Braking is always safe');
+    expect(commits).toEqual([]);
+    await act(async () => now().focus());
+    await leave(now());
+    expect(commits).toEqual(['Braking is always safe']);
+  });
+
+  it('gives refused prose on too, still marked', async () => {
+    await anew('wide');
+    onCommit.mockImplementationOnce(async () => 'refused');
+    await act(async () => now().focus());
+    await type(now(), 'Refused');
+    await leave(now());
+    await anew('medium');
+    expect(now().value).toBe('Refused');
+    expect(now().getAttribute('aria-invalid')).toBe('true');
+  });
+
+  it('gives nothing to another element’s field of the same text, refused or not', async () => {
+    await anew('wide', '');
+    await type(now(), 'For G1');
+    await anew('medium', '', 'G2');
+    expect(now().value).toBe('');
+    expect(commits).toEqual(['For G1']);
+    onCommit.mockImplementationOnce(async () => 'refused');
+    await act(async () => now().focus());
+    await type(now(), 'Refused');
+    await leave(now());
+    await anew('wide', '', 'G3');
+    expect(now().value).toBe('');
+    expect(commits).toEqual(['For G1']);
+  });
+
+  it('of two fields alike, gives each its own', async () => {
+    const two = (key: string) =>
+      act(async () =>
+        root.render(
+          <div key={key} {...{ [FIELDS_OF]: 'Sn1' }}>
+            {[0, 1].map((at) => (
+              <TextProperty key={at} label="Location" value="" onCommit={onCommit} hint="" data-testid="field" />
+            ))}
+          </div>,
+        ),
+      );
+    const values = () => [...host.querySelectorAll<HTMLInputElement>('[data-testid="field"]')].map((each) => each.value);
+    await two('wide');
+    await type(host.querySelectorAll<HTMLInputElement>('[data-testid="field"]')[1], 'second');
+    await two('medium');
+    expect(values()).toEqual(['', 'second']);
+    expect(commits).toEqual([]);
+  });
+
+  it('applies nothing where the field shows a stored text otherwise, as a line break in a single line', async () => {
+    act(() => root.render(<TextProperty label="Name" value={'Braking\nis safe'} onCommit={onCommit} hint="" data-testid="field" />));
+    const field = host.querySelector('[data-testid="field"]') as HTMLInputElement;
+    field.focus();
+    await type(field, 'Not kept');
+    await escape(field);
+    await gone();
+    expect(commits).toEqual([]);
+  });
+
+  it('gives nothing to a field of another text, and applies it', async () => {
+    await anew('wide');
+    await type(now(), 'Braking is always safe');
+    await anew('medium', 'Another element');
+    expect(now().value).toBe('Another element');
+    expect(commits).toEqual(['Braking is always safe']);
+  });
+
+  it('sends refused prose once', async () => {
+    const field = show(true);
+    onCommit.mockImplementationOnce(async (text) => {
+      commits.push(text);
+      return 'refused';
+    });
+    await type(field, 'Refused');
+    await leave(field);
+    await gone();
+    expect(commits).toEqual(['Refused']);
   });
 });

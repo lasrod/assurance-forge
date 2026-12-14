@@ -15,6 +15,7 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { EditLanguages, LangText } from './core/Core';
 import { ChoiceField, Consequence, FieldLabel, HelpTip, ReadOnlyField, Status, languageName, type ChoiceFieldOption, type ChoiceFieldValue } from './design';
+import { letGo, showAtOnce, useKeptDraft } from './keptDraft';
 import type { MessageKey } from './i18n/messages';
 import { NO_LANGUAGE, languagesUnknown, nameChoice, nameReplaced, primary, textFields, type LanguageRow } from './languages';
 import { TextProperty, type LanguageCopy } from './TextProperty';
@@ -332,17 +333,68 @@ export function NameInLanguages({
   const wrapRef = useRef<HTMLDivElement>(null);
   const wasOffered = useRef(choice.offered);
   const carried = useRef<{ text: string; focused: boolean } | null>(null);
+  // The draft of the choice's field, held here so that it outlives a field
+  // drawn anew with its panel (#1251), and the one sent and not yet answered.
+  const [draft, drawDraft] = useState<ChoiceFieldValue<string>>();
+  // The same, as last changed: a key pressed as the field goes is in no render of it.
+  const newest = useRef(draft);
+  const setDraft = (next: ChoiceFieldValue<string> | undefined) => {
+    newest.current = next;
+    drawDraft(next);
+  };
+  const sent = useRef<ChoiceFieldValue<string> | null>(null);
+  const commit = async (next: ChoiceFieldValue<string>) => {
+    const text = next.text.trim();
+    if (text === stored.text.trim() && next.choice === stored.choice) return;
+    const before = { text: name ?? '', lang: nameLanguage ?? null };
+    const of = revision;
+    let made: number | null = null;
+    sent.current = next;
+    const outcome = await onCommit(text, next.choice, (revision) => {
+      made = revision;
+    }).finally(() => {
+      if (sent.current === next) sent.current = null;
+    });
+    if (outcome !== 'applied') return;
+    setHeld({ of, value: { text, choice: next.choice } });
+    if (made !== null && nameReplaced(before, next.choice)) setSaid({ made, before });
+  };
+  const typed = useKeptDraft<ChoiceFieldValue<string>>({
+    field: () => fieldRef.current?.querySelector<HTMLInputElement>('input[type="text"]'),
+    of: `${stored.choice} ${stored.text}`,
+    draft: () => (!readOnly && choice.offered && newest.current !== sent.current ? newest.current : undefined),
+    apply: (left) => void commit(left),
+    take: (left) => {
+      setDraft(left);
+      showAtOnce(fieldRef.current?.querySelector<HTMLInputElement>('input[type="text"]'), left.text);
+    },
+  });
+  // DATUM's field can commit once more, on a timer, after it has gone.
+  const there = useRef(true);
+  useLayoutEffect(() => {
+    there.current = true;
+    return () => {
+      there.current = false;
+    };
+  }, []);
   if (choice.offered && !wasOffered.current) {
     const input = wrapRef.current?.querySelector('input');
     const focused = input !== null && input !== undefined && document.activeElement === input;
     carried.current = input && (focused || input.value !== (name ?? '')) ? { text: input.value, focused } : null;
+    if (carried.current && carried.current.text !== stored.text) {
+      typed();
+      setDraft({ text: carried.current.text, choice: stored.choice });
+    }
   }
+  // The choice's field is gone: its draft with it.
+  if (!choice.offered && draft) setDraft(undefined);
   wasOffered.current = choice.offered;
   useLayoutEffect(() => {
     if (!choice.offered || !carried.current) return;
+    letGo(testId);
     if (carried.current.focused) fieldRef.current?.querySelector<HTMLInputElement>('input[type="text"]')?.focus();
     carried.current = null;
-  }, [choice.offered]);
+  }, [choice.offered, testId]);
   if (!choice.offered) {
     return (
       <div className="af-contents" ref={wrapRef}>
@@ -360,20 +412,6 @@ export function NameInLanguages({
       </div>
     );
   }
-  const draft = carried.current && carried.current.text !== stored.text ? { text: carried.current.text, choice: stored.choice } : undefined;
-  const commit = async (next: ChoiceFieldValue<string>) => {
-    const text = next.text.trim();
-    if (text === stored.text.trim() && next.choice === stored.choice) return;
-    const before = { text: name ?? '', lang: nameLanguage ?? null };
-    const of = revision;
-    let made: number | null = null;
-    const outcome = await onCommit(text, next.choice, (revision) => {
-      made = revision;
-    });
-    if (outcome !== 'applied') return;
-    setHeld({ of, value: { text, choice: next.choice } });
-    if (made !== null && nameReplaced(before, next.choice)) setSaid({ made, before });
-  };
   const replaced = said?.before;
   return (
     <div className="af-contents" ref={wrapRef}>
@@ -388,7 +426,11 @@ export function NameInLanguages({
             options={options}
             value={value}
             draft={draft}
-            onCommit={commit}
+            onDraftChange={(next) => {
+              typed();
+              setDraft(next);
+            }}
+            onCommit={(next) => (there.current ? commit(next) : undefined)}
             readOnly={readOnly || waiting}
             aria-describedby={`${id}-hint`}
             pendingLabel={t('notApplied')}

@@ -278,6 +278,38 @@ describe('a name and its language (LG6)', () => {
     expect(host.querySelector('.datum-choice-field')?.getAttribute('data-state')).toBe('pending');
   });
 
+  // A panel drawn anew takes the field with the focus in it, which sends no blur (#1251).
+  it('what is typed is applied once, with its language, when the field goes', async () => {
+    const { onCommit } = name({ name: 'Braking', nameLanguage: 'en' });
+    await act(async () => radio('ja').click());
+    await type(testid('name')!, '制動');
+    await act(async () => root.render(null));
+    expect(vi.mocked(onCommit).mock.calls.map((call) => call.slice(0, 2))).toEqual([['制動', 'ja']]);
+  });
+
+  it('a name sent and not yet answered is not sent again when the field goes', async () => {
+    const onCommit = vi.fn<OnNameIn>(() => new Promise(() => {}));
+    name({ name: 'Braking', nameLanguage: 'en', onCommit });
+    const input = testid('name')!;
+    await type(input, 'Braking is safe');
+    await act(async () => {
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    });
+    await act(async () => root.render(null));
+    expect(onCommit).toHaveBeenCalledTimes(1);
+  });
+
+  it('a draft the choice’s field takes over is not applied until that field goes', async () => {
+    const { onCommit } = name({ name: 'Braking', nameLanguage: 'en' }, LANGUAGES_UNKNOWN);
+    const input = testid('name')!;
+    await act(async () => input.focus());
+    await type(input, 'Braking is safe');
+    name({ name: 'Braking', nameLanguage: 'en', onCommit });
+    expect(onCommit).not.toHaveBeenCalled();
+    await act(async () => root.render(null));
+    expect(vi.mocked(onCommit).mock.calls.map((call) => call.slice(0, 2))).toEqual([['Braking is safe', 'en']]);
+  });
+
   it('a name in another language keeps it offered; with no second language there is no choice', () => {
     name({ name: 'Bremsen', nameLanguage: 'de' });
     expect([...host.querySelectorAll<HTMLInputElement>('input[type="radio"]')].map((each) => each.value)).toEqual(['en', 'ja', 'de']);

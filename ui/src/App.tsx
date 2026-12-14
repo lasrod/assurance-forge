@@ -4664,6 +4664,8 @@ export function App({
                         nameInText: t('patternPropertiesInText'),
                         content: (
                           <PatternProperties
+                            // Another file's fields are its own, with no draft of the one before.
+                            key={opened}
                             pattern={doc.pattern}
                             revision={doc.history?.revision ?? null}
                             t={t}
