@@ -266,7 +266,8 @@ test('its panel moved by the window’s width while a dialog is open, the focus 
   await tier('wide');
   await page.keyboard.press('Escape');
   await expect(dialog(page)).toBeHidden();
-  await expect(page.getByTestId('glossary-add').or(tab('Glossary')).and(page.locator(':focus'))).toHaveCount(1);
+  // Shown at both widths: the button itself.
+  await expect(page.getByTestId('glossary-add')).toBeFocused();
 });
 
 test('a term added after its dialog was cancelled shows nothing and takes no focus', async ({ page }) => {

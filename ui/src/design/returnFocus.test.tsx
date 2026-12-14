@@ -163,13 +163,21 @@ const panelOf = (panel: string, ...held: Element[]) => made('div', { [PANEL_OF]:
 function glossaryInTabs() {
   const tab = (id: string, at: string) => made('button', { id: `d-tab-${id}`, role: 'tab', tabindex: at }, id);
   const bar = made('div', {}, tab('problems', '-1'), tab('glossary', '0'));
-  const holder = made('div', { role: 'tabpanel', id: 'holder', tabindex: '0' }, panelOf('glossary', button('filter', 'Terms'), button('add', 'Add term')));
+  document.querySelector('.datum-workspace')!.setAttribute('data-tier', 'narrow');
+  const holder = made('div', { role: 'tabpanel', id: 'holder', tabindex: '0', 'aria-labelledby': 'd-tab-glossary' }, panelOf('glossary', button('filter', 'Terms'), button('add', 'Add term')));
   at('panel').replaceWith(made('div', { class: 'datum-workspace-dock' }, made('div', { class: 'datum-workspace-tabs' }, bar, holder)));
+}
+
+/** The dock's element showing Problems, where it showed the Glossary. */
+function replaced() {
+  at('holder').replaceChildren(panelOf('problems', button('errors', 'Errors 0')));
+  at('holder').setAttribute('aria-labelledby', 'd-tab-problems');
 }
 
 /** The window made wider: the dock's element shows another panel, and the Glossary is drawn where `elsewhere` is, if it is. */
 function widened(...elsewhere: Element[]) {
-  at('holder').replaceChildren(panelOf('problems', button('errors', 'Errors 0')));
+  replaced();
+  document.querySelector('.datum-workspace')!.setAttribute('data-tier', 'wide');
   document.querySelector('.datum-workspace')!.append(...elsewhere);
 }
 
@@ -206,6 +214,29 @@ it('its panel not shown any more, gives it to the panel’s tab', async () => {
   shown();
   await framesLater();
   expect(focused()).toBe(at('d-tab-glossary'));
+});
+
+it('its panel replaced by the application, gives it to the tab of the one shown now', async () => {
+  glossaryInTabs();
+  at('add').focus();
+  shown('Ask an agent');
+  shown();
+  await framesLater();
+  expect(focused()).toBe(at('add'));
+  replaced();
+  await framesLater();
+  expect(focused()).toBe(at('d-tab-problems'));
+});
+
+it('opened with a panel’s tab focused, which has gone, gives it to that panel and not to another’s tab', async () => {
+  glossaryInTabs();
+  at('d-tab-glossary').focus();
+  shown('Unsaved changes');
+  at('d-tab-glossary').remove();
+  widened(panelOf('glossary', button('filter-anew', 'Terms')));
+  shown();
+  await framesLater();
+  expect(focused()).toBe(at('filter-anew'));
 });
 
 it.each([

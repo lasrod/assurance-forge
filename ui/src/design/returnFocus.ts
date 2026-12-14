@@ -13,7 +13,8 @@
 // 3. where the window's width has moved its panel to another dock (#1243),
 //    the same control drawn anew there, else the panel's Tab stop as in 2;
 //    and where the panel is not shown any more, its tab, or the button that
-//    shows it; else the diagram. DATUM's docks keep their elements for
+//    shows it, or, where the application has shown another in its place, as
+//    Review once an agent is asked, that one's tab; else the diagram. DATUM's docks keep their elements for
 //    another panel, so an element is asked which panel it shows
 //    (`PANEL_OF`, which the application's panels are drawn with);
 // 4. with no case open, the page's first button, the welcome page's.
@@ -52,6 +53,8 @@ interface Place {
   round: Element[];
   /** The panel it is in; null in none, as on the diagram. */
   panel: string | null;
+  /** How DATUM's Workspace arranged its docks then, by the window's width. */
+  tier: string | null;
 }
 
 /** The last element with the focus, or pressed, outside every menu and dialog. */
@@ -60,7 +63,7 @@ let outside: Place | null = null;
 let pressed: HTMLElement | null = null;
 
 function remember(element: HTMLElement) {
-  outside = { element, name: null, round: partsRound(element), panel: panelOf(element) };
+  outside = { element, name: null, round: partsRound(element), panel: panelOf(element), tier: tierNow() };
 }
 
 if (typeof document !== 'undefined') {
@@ -112,6 +115,15 @@ function panelOf(element: Element): string | null {
   if (round) return round.getAttribute(PANEL_OF);
   const tab = element.matches('.datum-workspace [role="tab"]') ? element.id : '';
   return tab.includes('-tab-') ? tab.slice(tab.lastIndexOf('-tab-') + '-tab-'.length) : null;
+}
+
+const tierNow = () => document.querySelector('.datum-workspace')?.getAttribute('data-tier') ?? null;
+
+/** The tab of the panel drawn now where `place` was, the docks being as they were. */
+function inItsPlace({ round, tier }: Place): HTMLElement | null {
+  const holder = tier === tierNow() ? round.find((part) => part.isConnected && part.matches(TAB_PANEL)) : undefined;
+  const tab = document.getElementById(holder?.getAttribute('aria-labelledby') ?? '');
+  return takesFocus(tab) ? tab : null;
 }
 
 /** What is round the content of `panel`, where it is drawn. */
@@ -174,7 +186,7 @@ function placeFor({ from, place }: Origin): HTMLElement | null {
     }
   } else if (place?.panel != null) {
     const anew = panel && place.name !== null ? called(panel, place.name).filter(takesFocus) : [];
-    const again = anew.length === 1 ? anew[0] : panel ? tabStop(panel) : showsPanel(place.panel);
+    const again = anew.length === 1 ? anew[0] : panel ? tabStop(panel) : (inItsPlace(place) ?? showsPanel(place.panel));
     if (again) return again;
   }
   const diagram = document.querySelector('canvas.af-canvas');
