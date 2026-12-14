@@ -158,7 +158,8 @@ test('in Japanese, the button, the link and the definition drawn are in Japanese
   await select(page, 'G1');
   const add = row(page, 'term_odd').getByTestId('term-add-context');
   await expect(add).toHaveText('コンテキストとして追加');
-  await expect(add).toHaveAccessibleName('ODD を G1 のコンテキストとして追加');
+  await expect(add).toHaveAccessibleName('コンテキストとして追加');
+  await expect(add).toHaveAccessibleDescription('ODD');
   await add.click();
   await expect(row(page, 'term_odd').getByTestId('term-context')).toHaveText('コンテキスト C2');
   const context = (await hook(page)).diagram!.diagram.nodes.find((node) => node.text.some((line) => line.text === 'C2'))!;

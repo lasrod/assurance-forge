@@ -284,7 +284,8 @@ test('the Argument Navigator and the drawing share the selection, and a link ope
   expect(ownRow(deepNode)).toBe(deep);
 
   // The drawing is a region of its own whose arrows pan and whose + zooms.
-  const stage = reader.getByRole('region', { name: `Diagram ${data.title}` });
+  const stage = reader.getByRole('region', { name: 'Diagram', exact: true });
+  await expect(stage).toHaveAccessibleDescription(new RegExp(`^${data.title} `));
   await stage.focus();
   const before = await viewBox(reader);
   await reader.keyboard.press('ArrowRight');
