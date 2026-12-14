@@ -115,6 +115,30 @@
     height: 100%;
   }
 
+  /* The menus, and at the bar's end which build this is (#1266), as far from
+     the window's edge as the first menu's text is from the other. Where both
+     do not fit, the build goes under the menus, and breaks only where it
+     does not fit a line of its own (large text): never cut off. */
+  .af-menubar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+
+  .af-build {
+    margin: 0;
+    margin-inline-start: auto;
+    padding: var(--datum-space-4) var(--datum-space-12);
+    overflow-wrap: anywhere;
+    text-align: end;
+  }
+
+  /* A version or a commit is broken only where it is wider than the window. */
+  .af-build-part {
+    display: inline-block;
+    max-inline-size: 100%;
+  }
+
   /* The region between the bars is the Workspace's size container, and it
      scrolls: in a short window (under 40rem) at the narrow tier DATUM gives
      the bottom dock its content's height and lets its container scroll

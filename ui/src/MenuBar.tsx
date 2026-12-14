@@ -3,11 +3,12 @@
 // where the shell has a save dialog), exports the diagram, and closes it.
 // Edit undoes and redoes, and sets the user's name for reviews (RT10); adding is on the canvas's context menu. View holds the panels, each on or off for the user
 // (Claims and evidence off at first, CS11), Development mode (DL18), and Appearance ▸ Theme and
-// Language, as in the C++ application.
+// Language, as in the C++ application. At the bar's end, which build this is (#1266).
 
-import { useEffect, useRef } from 'react';
+import { Fragment, useEffect, useRef } from 'react';
 import type { RecentFile } from './core/Core';
 import type { ThemeChoice, Language, MessageKey } from './i18n/messages';
+import { BUILD, buildLabel, type BuildInfo } from './build';
 import { MenuBar as DatumMenuBar, MenuBarMenu, MenuItem, MenuSection, MenuSeparator, Submenu } from './design';
 import { newCaseShortcut as newCaseKey, openShortcut, redoShortcut, saveAsShortcut, saveShortcut, undoShortcut } from './shortcuts';
 
@@ -115,9 +116,26 @@ export function MenuBar({ onUse, ...props }: MenuBarProps) {
     if (bar.current?.querySelector('[aria-expanded="true"]')) onUse?.();
   }, [onUse]);
   return (
-    <header ref={bar} onPointerOver={onUse} onPointerDownCapture={onUse} onFocusCapture={onUse}>
+    <header ref={bar} className="af-menubar" onPointerOver={onUse} onPointerDownCapture={onUse} onFocusCapture={onUse}>
       <Menus {...props} />
+      {/* Always there, so that a screenshot says which build it is of (#1266). */}
+      <Build t={props.t} />
     </header>
+  );
+}
+
+/** Which build is running (#1266). A release shows its version alone, so what the number is, is said to a screen reader. */
+export function Build({ t, build = BUILD }: { t: MenuBarProps['t']; build?: BuildInfo }) {
+  return (
+    <p className="datum-meta af-build" data-testid="build">
+      {build.channel === 'release' && <span className="af-visually-hidden">{t('buildVersion')} </span>}
+      {buildLabel(t, build).map((part, at) => (
+        <Fragment key={at}>
+          {at > 0 && ' · '}
+          <span className="af-build-part">{part}</span>
+        </Fragment>
+      ))}
+    </p>
   );
 }
 

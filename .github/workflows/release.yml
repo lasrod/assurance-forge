@@ -163,9 +163,22 @@ jobs:
       # DATUM and the Tauri CLI at the versions ui/package.json pins.
       - run: pnpm --dir ui install --frozen-lockfile
       # The interface the application embeds, as `pnpm --dir ui build`
-      # makes it: the production build, checked for test-only switches.
+      # makes it: the production build, checked for test-only switches. A
+      # tag's names itself a release, and shows its version alone; a dry
+      # run's is none, and says so in the window (#1266).
       - run: pnpm --dir ui wasm
-      - run: pnpm --dir ui build
+      - name: The interface
+        shell: bash
+        env:
+          AF_BUILD_CHANNEL: ${{ github.event_name == 'push' && 'release' || '' }}
+        run: |
+          pnpm --dir ui build
+          node -e '
+            const built = JSON.parse(require("node:fs").readFileSync("ui/dist/version.json", "utf8"));
+            console.log(built);
+            const { AF_BUILD_CHANNEL: channel, VERSION: version } = process.env;
+            if (built.channel !== channel || built.version !== version) throw new Error(`the interface says ${built.version}, channel "${built.channel}", not ${version}, channel "${channel}"`);
+          '
       # On macOS the application is signed ad hoc (no certificate): an
       # unsealed one downloaded to Apple silicon is called damaged, with no
       # way past Gatekeeper but the command line.
