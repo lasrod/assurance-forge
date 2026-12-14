@@ -11,6 +11,14 @@
 //   cargo build -p af-desktop --release --features custom-protocol
 //   node crates/af-desktop/packaging/network-check.mjs target/release/af-desktop.exe
 //
+// CI's runner runs everything as an administrator, and there WebView2 takes
+// nothing from the environment
+// (https://learn.microsoft.com/microsoft-edge/webview2/concepts/security).
+// With `--policy` the log is asked for in the machine's policies instead, for
+// an executable of this name alone, and the policy removed afterwards. That
+// needs an administrator and is meant for a machine thrown away: the profile
+// is then the application's own.
+//
 // It starts the application with no file, with its WebView2 profile in a
 // scratch folder (WebView2 takes the one named in the environment before the
 // application's), and stops what it started, by its process id. The log is
@@ -20,12 +28,13 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 
 const [command, ...rest] = process.argv.slice(2);
-const seconds = rest[0] === '--seconds' ? Number(rest[1]) : 90;
+const policy = rest.includes('--policy');
+const seconds = rest.includes('--seconds') ? Number(rest[rest.indexOf('--seconds') + 1]) : 90;
 if (!command || !(seconds > 0)) {
-  console.error('usage: node network-check.mjs <af-desktop.exe> [--seconds <n>]');
+  console.error('usage: node network-check.mjs <af-desktop.exe> [--seconds <n>] [--policy]');
   process.exit(2);
 }
 if (process.platform !== 'win32') {
@@ -39,12 +48,22 @@ const LOOKUPS = ['HOST_RESOLVER_SYSTEM_TASK', 'HOST_RESOLVER_DNS_TASK'];
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 const scratch = mkdtempSync(join(tmpdir(), 'af-network-check-'));
 const logFile = join(scratch, 'netlog.json');
+const netLog = `--log-net-log="${logFile}"`;
+const env = { ...process.env };
+if (policy) {
+  // WebView2 reads the policies only where the environment names nothing.
+  for (const name of Object.keys(env)) if (/^WEBVIEW2_/i.test(name)) delete env[name];
+  const set = reg('add', '/t', 'REG_SZ', '/d', netLog, '/f');
+  if (set.status !== 0) {
+    console.error(`network-check: the policy is not set, which needs an administrator: ${set.stderr}`);
+    process.exit(2);
+  }
+} else {
+  env.WEBVIEW2_USER_DATA_FOLDER = join(scratch, 'profile');
+  env.WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = netLog;
+}
 const app = spawn(command, [], {
-  env: {
-    ...process.env,
-    WEBVIEW2_USER_DATA_FOLDER: join(scratch, 'profile'),
-    WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--log-net-log="${logFile}"`,
-  },
+  env,
   stdio: ['ignore', 'ignore', 'pipe'],
 });
 let stderr = '';
@@ -66,6 +85,7 @@ if (exited === null) {
   if (exited === null) spawnSync('taskkill', ['/PID', String(app.pid), '/T', '/F'], { stdio: 'ignore' });
 }
 app.stderr.destroy();
+if (policy && reg('delete', '/f').status !== 0) console.warn('network-check: the policy is left behind');
 await wait(2000);
 
 const failures = [];
@@ -115,6 +135,12 @@ if (failures.length) {
 }
 console.log('network-check: the webview of the release build made no connection beyond the computer');
 process.exit(0);
+
+/** `reg <verb>` on the policy that gives this executable's WebView2 its arguments. */
+function reg(verb, ...rest) {
+  const key = 'HKLM\\Software\\Policies\\Microsoft\\Edge\\WebView2\\AdditionalBrowserArguments';
+  return spawnSync('reg', [verb, key, '/v', basename(command), ...rest], { encoding: 'utf8' });
+}
 
 /** Counts a connection to `address`, unless it is the loopback's. */
 function count(what, address) {
