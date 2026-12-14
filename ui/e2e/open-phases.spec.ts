@@ -18,10 +18,19 @@ const CHECK = 1500;
 
 const hook = (page: Page) => page.evaluate(() => window.__assuranceForge ?? null);
 
+/** What the open says in one phase: in the middle of the canvas, and its bar's value there and in the status bar. */
+interface PhaseSaid {
+  phase: string;
+  card: string;
+  step: string | null;
+  inline: string | null;
+}
+
 declare global {
   interface Window {
     __openSeen?: string[];
     __openSeenAt?: Record<string, number>;
+    __openSaid?: PhaseSaid[];
     __cancelTook?: { asked?: number; shown?: number };
   }
 }
@@ -29,7 +38,8 @@ declare global {
 /**
  * Records, in the order they first show, each phase the open shows, its
  * Cancel, the diagram drawn and the problem counts; and when each first
- * showed, after the file was chosen (`start`).
+ * showed, after the file was chosen (`start`). And what each phase says,
+ * which a busy machine's test looks for too late, the phase over (#1238).
  */
 async function watch(page: Page) {
   await page.evaluate(() => {
@@ -37,6 +47,8 @@ async function watch(page: Page) {
     const at: Record<string, number> = {};
     window.__openSeen = seen;
     window.__openSeenAt = at;
+    const said: PhaseSaid[] = [];
+    window.__openSaid = said;
     window.addEventListener('change', () => (at.start ??= performance.now()), { capture: true });
     const add = (what: string) => {
       if (seen.includes(what)) return;
@@ -46,6 +58,14 @@ async function watch(page: Page) {
     const look = () => {
       const shown = document.querySelector('[data-testid="opening-card"]') ?? document.querySelector('[data-testid="opening"]');
       if (shown) add(`phase:${shown.getAttribute('data-phase')}`);
+      const card = document.querySelector('[data-testid="opening-card"]');
+      const inline = document.querySelector('[data-testid="opening"]');
+      const phase = card?.getAttribute('data-phase');
+      const value = (of: Element | null) => of?.querySelector('[role="progressbar"]')?.getAttribute('aria-valuetext') ?? null;
+      if (card && phase) {
+        const now = { phase, card: card.textContent ?? '', step: value(card), inline: value(inline) };
+        if (!said.some((each) => JSON.stringify(each) === JSON.stringify(now))) said.push(now);
+      }
       if (document.querySelector('[data-testid="opening-cancel"], [data-testid="opening-card-cancel"]')) add('cancel');
       if (window.__assuranceForge?.revision) add('drawn');
       if (/\d/.test(document.querySelector('[data-testid="problem-counts"]')?.textContent ?? '')) add('counts');
@@ -56,6 +76,13 @@ async function watch(page: Page) {
 }
 
 const seen = (page: Page) => page.evaluate(() => window.__openSeen ?? []);
+
+/** That the open said `words` in `phase`, with its `step` in the card and `inline` in the status bar, whenever it showed. */
+async function expectSaid(page: Page, phase: string, words: string, step: string, inline: string) {
+  await expect
+    .poll(() => page.evaluate(() => window.__openSaid ?? []), { timeout: wait(4 * PHASE) })
+    .toContainEqual({ phase, card: expect.stringContaining(words), step, inline });
+}
 
 /** The page with nothing open, its welcome shown. */
 async function welcome(page: Page, query: string) {
@@ -72,17 +99,10 @@ test('an open shows its phases in order, then the diagram, then the problem list
   // Nothing is shown yet: the open is in the middle of the canvas, and in the status bar.
   const card = page.getByTestId('opening-card');
   await expect(card).toContainText(`Opening ${SAMPLE}…`);
-  await expect(card).toContainText('Reading the file');
-  await expect(card.getByRole('progressbar')).toHaveAttribute('aria-valuetext', 'Step 1 of 3');
-  await expect(page.getByTestId('opening').getByRole('progressbar')).toHaveAttribute('aria-valuetext', 'Reading the file, step 1 of 3');
   await expect(page.getByTestId('open-announced')).toHaveText(`Opening ${SAMPLE}…`);
-  // Cancel only from 2 s.
-  await expect(card.getByRole('button', { name: 'Cancel' })).toHaveCount(0);
-  await expect(card).toContainText('Checking the case');
-  await expect(card.getByRole('progressbar')).toHaveAttribute('aria-valuetext', 'Step 2 of 3');
-  await expect(card).toContainText('Laying out the diagram', { timeout: wait(3 * PHASE) });
-  await expect(card.getByRole('progressbar')).toHaveAttribute('aria-valuetext', 'Step 3 of 3');
-  await expect(card.getByRole('button', { name: 'Cancel' })).toBeVisible();
+  await expectSaid(page, 'AF-OPEN-001', 'Reading the file', 'Step 1 of 3', 'Reading the file, step 1 of 3');
+  await expectSaid(page, 'AF-OPEN-002', 'Checking the case', 'Step 2 of 3', 'Checking the case, step 2 of 3');
+  await expectSaid(page, 'AF-OPEN-003', 'Laying out the diagram', 'Step 3 of 3', 'Laying out the diagram, step 3 of 3');
 
   // The diagram, and the problem list only after it: its read holds the core for CHECK.
   await expect.poll(async () => (await hook(page))?.drawn, { timeout: wait(3 * PHASE) }).toEqual({ nodes: 8, edges: 7 });
@@ -224,22 +244,21 @@ test('a file chosen while another opens shows its own phases alone, not the othe
 
 test('in Japanese: the phases, the step, Cancel and what it says', async ({ page }) => {
   await welcome(page, `lang=ja&slowOpen=${PHASE}`);
+  await watch(page);
   await open(page, SAMPLE);
   const card = page.getByTestId('opening-card');
   await expect(card).toContainText(`${SAMPLE} を開いています…`);
-  await expect(card).toContainText('ファイルを読み込んでいます');
-  await expect(card.getByRole('progressbar')).toHaveAttribute('aria-valuetext', 'ステップ 1/3');
-  await expect(page.getByTestId('opening').getByRole('progressbar')).toHaveAttribute('aria-valuetext', 'ファイルを読み込んでいます（ステップ 1/3）');
-  await expect(card).toContainText('ケースを確認しています');
   const cancel = card.getByRole('button', { name: 'キャンセル' });
   await expect(cancel).toBeVisible({ timeout: wait(3 * PHASE) });
   await cancel.click();
   await expect(page.getByTestId('welcome')).toBeVisible();
   await expect(page.getByTestId('status')).toHaveText(`${SAMPLE} を開くのを取り消しました`);
+  // Cancel comes after the first phase, so both were shown before it.
+  await expectSaid(page, 'AF-OPEN-001', 'ファイルを読み込んでいます', 'ステップ 1/3', 'ファイルを読み込んでいます（ステップ 1/3）');
+  await expectSaid(page, 'AF-OPEN-002', 'ケースを確認しています', 'ステップ 2/3', 'ケースを確認しています（ステップ 2/3）');
   // The layout's phase, in another open.
   await open(page, SAMPLE);
-  await expect(card).toContainText('図をレイアウトしています', { timeout: wait(4 * PHASE) });
-  await expect(card.getByRole('progressbar')).toHaveAttribute('aria-valuetext', 'ステップ 3/3');
+  await expectSaid(page, 'AF-OPEN-003', '図をレイアウトしています', 'ステップ 3/3', '図をレイアウトしています（ステップ 3/3）');
   await expect.poll(async () => (await hook(page))?.drawn, { timeout: wait(3 * PHASE) }).toEqual({ nodes: 8, edges: 7 });
   await expect(page.getByTestId('status')).toHaveText('ノード 8 個、エッジ 7 本');
 });
