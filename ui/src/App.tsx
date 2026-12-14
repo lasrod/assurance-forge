@@ -593,7 +593,7 @@ function message(state: DocumentState, t: T, language: Language): StatusWords {
     case 'patternRemoved':
       return nameWords(t, 'patternRemoved', state.name, state.language);
     case 'renumbered':
-      return { text: t('renumbered', { identifiers: state.identifiers.join(', ') }) };
+      return { text: t('renumbered', { identifiers: state.identifiers.join(t('listSeparator')) }) };
     case 'repaired': {
       const said = [t('repaired', { kind: state.repaired ? kindName(state.repaired, t) : '', identifier: state.identifier }).trim()];
       // The line it leaves keeps its description (#944).

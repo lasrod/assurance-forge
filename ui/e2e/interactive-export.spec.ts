@@ -476,3 +476,46 @@ test('each text of the case says its own language on the page exported (#1190)',
   // The row is named as before, its kind first.
   await expect(reader.locator('#case [role=treeitem]').first()).toHaveAccessibleName(/Goal.*Bremsen sicher/);
 });
+
+test('a Japanese name is drawn in one face whatever its language, not one the browser picks by lang (#1190)', async ({ page, context, browserName }, info) => {
+  test.skip(browserName !== 'chromium', 'only Chromium says which faces drew a text');
+  // Names tagged English (W16), in no language and tagged Japanese; the page's faces hold the characters drawn in each weight, so the names, drawn semibold, are not in its regular one.
+  const claim = (id: string, lang: string, name: string) =>
+    `<argumentElement xmi:type="sacm:Claim" xmi:id="${id}"><name${lang} content="${name}" /><description xmi:id="d_${id}"><content><value lang="ja" content="車両は安全である。" /></content></description></argumentElement>`;
+  const names = ['直進時の骨格強度', '誤認識の低減', '運行設計領域'];
+  const xmi = `<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
+  <name content="Case" />
+  <argumentPackage xmi:id="pkg"><name content="Argument" />
+    ${claim('G1', ' lang="en"', names[0])}${claim('G2', '', names[1])}${claim('G3', ' lang="ja"', names[2])}
+  </argumentPackage>
+</sacm:AssuranceCasePackage>
+`;
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto('/?lang=en');
+  await page.getByTestId('open-file').setInputFiles({ name: 'namen.sacm.xmi', mimeType: 'application/xml', buffer: Buffer.from(xmi) });
+  await expect.poll(async () => (await hook(page))?.revision).toBe(1);
+  const file = await exported(page, info);
+  const reader = await context.newPage();
+  await openedFromDisk(reader, file.path);
+  const tree = reader.locator('#case [role=tree]');
+  expect(await Promise.all(names.map((name) => tree.getByText(name, { exact: true }).getAttribute('lang')))).toEqual(['en', '', 'ja']);
+  // A Japanese family of the reader's, by a face the test brings: which are installed differs from machine to machine.
+  const face = readFileSync(new URL('../node_modules/@assurance-forge/datum-fonts/dist/measured/IBMPlexSansJP-Regular.ttf', import.meta.url)).toString('base64');
+  await reader.evaluate(async (base64) => {
+    const bytes = Uint8Array.from(atob(base64), (character) => character.charCodeAt(0));
+    document.fonts.add(await new FontFace('Hiragino Sans', bytes).load());
+  }, face);
+  const client = await context.newCDPSession(reader);
+  await client.send('DOM.enable');
+  await client.send('CSS.enable');
+  const { root } = await client.send('DOM.getDocument');
+  const drawn = async (name: string) => {
+    const mark = `face-${names.indexOf(name)}`;
+    await tree.getByText(name, { exact: true }).evaluate((element, id) => element.setAttribute('data-test-face', id), mark);
+    const { nodeId } = await client.send('DOM.querySelector', { nodeId: root.nodeId, selector: `[data-test-face="${mark}"]` });
+    const { fonts } = await client.send('CSS.getPlatformFontsForNode', { nodeId });
+    return fonts.map((font) => `${font.familyName}${font.isCustomFont ? '' : ', installed'}: ${font.glyphCount}`);
+  };
+  for (const name of names) await expect.poll(() => drawn(name), name).toEqual([`IBM Plex Sans JP: ${name.length}`]);
+});

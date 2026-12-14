@@ -5,6 +5,8 @@
 // viewers on one page with ids of their own, and the module the kit carries.
 // The element itself is tried in the browsers (e2e/website-kit.spec.ts).
 
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import type { DiagramData, DiagramNode, Edge, Row, TreeElement } from './data';
@@ -160,9 +162,18 @@ describe('the faces (DX12, DX14)', () => {
 
   it('are named for their data alone, in the stacks the drawing is set in', () => {
     expect(stacks({ sans: 'a-sans', sansJp: 'a-jp', mono: 'a-mono' })).toEqual({
-      sans: "'a-sans','a-jp',system-ui,sans-serif",
+      sans: "'a-sans','a-jp',system-ui,'Hiragino Sans','Yu Gothic UI','Noto Sans CJK JP','Noto Sans JP',sans-serif",
       mono: "'a-mono','a-sans','a-jp',ui-monospace,monospace",
     });
+  });
+
+  it('name the Japanese families before the generic one, whose face a browser picks by lang (#1190)', () => {
+    const css = readFileSync(resolve(__dirname, 'viewer.css'), 'utf-8');
+    const named = [...css.matchAll(/font-family:([^;]*\bsans-serif)\b/g)].map((match) => match[1].replace(/\)+$/, ''));
+    expect(named).toHaveLength(2);
+    for (const stack of [...named, stacks({ sans: 'a', sansJp: 'b', mono: 'c' }).sans]) {
+      expect(stack.replace(/, /g, ',')).toMatch(/,'Hiragino Sans','Yu Gothic UI','Noto Sans CJK JP','Noto Sans JP',sans-serif$/);
+    }
   });
 });
 

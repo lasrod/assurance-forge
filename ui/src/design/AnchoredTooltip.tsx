@@ -33,9 +33,10 @@ interface Open {
 
 /**
  * The tooltip of `subject`, the target the pointer is on, at `anchor`; null
- * when it is on none. Plain text only. It opens after `delay` ms, stays open
- * while the pointer is on it, and closes on a press or a wheel outside it, a
- * window blur, and Escape, which does nothing else.
+ * when it is on none. Text only, with spans for the languages of a case's
+ * texts it quotes; no control. It opens after `delay` ms, stays open while
+ * the pointer is on it, and closes on a press or a wheel outside it, a window
+ * blur, and Escape, which does nothing else.
  */
 export function AnchoredTooltip({
   anchor,
