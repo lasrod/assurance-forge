@@ -117,7 +117,8 @@
 
   /* The menus, and at the bar's end which build this is (#1266), as far from
      the window's edge as the first menu's text is from the other. Where both
-     do not fit, the build goes under the menus, whole, rather than be cut. */
+     do not fit, the build goes under the menus, and breaks only where it
+     does not fit a line of its own (large text): never cut off. */
   .af-menubar {
     display: flex;
     flex-wrap: wrap;
@@ -128,7 +129,8 @@
     margin: 0;
     margin-inline-start: auto;
     padding: var(--datum-space-4) var(--datum-space-12);
-    white-space: nowrap;
+    overflow-wrap: anywhere;
+    text-align: end;
   }
 
   /* The region between the bars is the Workspace's size container, and it

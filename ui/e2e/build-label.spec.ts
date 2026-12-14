@@ -45,3 +45,19 @@ test('in a window too narrow for both, the build goes under the menus, whole', a
   const tops = await page.getByRole('menubar').getByRole('menuitem').evaluateAll((items) => items.map((item) => item.getBoundingClientRect().top));
   expect(new Set(tops).size).toBe(1);
 });
+
+test('with text too large for one line, the build breaks and is not cut off', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await opened(page);
+  await page.addStyleTag({ content: '[data-testid="build"] { font-size: 24px !important; line-height: 1.5 !important; }' });
+  const { right, left, clipped, lines } = await label(page).evaluate((element) => {
+    const box = element.getBoundingClientRect();
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    return { left: box.left, right: box.right, clipped: element.scrollWidth > element.clientWidth, lines: new Set([...range.getClientRects()].map((rect) => rect.top)).size };
+  });
+  expect(lines).toBeGreaterThan(1);
+  expect(left).toBeGreaterThanOrEqual(0);
+  expect(right).toBeLessThanOrEqual(320.5);
+  expect(clipped).toBe(false);
+});

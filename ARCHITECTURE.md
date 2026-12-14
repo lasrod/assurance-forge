@@ -1210,10 +1210,12 @@ CycloneDX SBOM of af-desktop, af-mcp and the interface's production
 packages; and for the release, the interface's licence report, a manifest
 (the commit, each system's toolchain, the DATUM version) and
 `SHA256SUMS`, every file attested by GitHub (`actions/attest-build-provenance`).
-Two things differ from `pnpm --dir ui package` run by hand: the `.deb` is
+Three things differ from `pnpm --dir ui package` run by hand: the `.deb` is
 made again with apt's order of the version (`0.4.0-alpha.1` becomes
 `0.4.0~alpha.1`, which sorts before `0.4.0`; DI13), its files unchanged;
-and the macOS application is signed ad hoc (`APPLE_SIGNING_IDENTITY=-`, no
+a tag's interface is built with `AF_BUILD_CHANNEL=release`, so the window
+shows the version alone where a package made by hand, or by a dry run, says
+it is a development build (#1266); and the macOS application is signed ad hoc (`APPLE_SIGNING_IDENTITY=-`, no
 certificate), as Apple silicon calls an unsealed application downloaded
 from the web damaged, with no way past Gatekeeper but the command line.
 The files are named `assurance-forge-<version>-<system>-<processor>`, as

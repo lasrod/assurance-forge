@@ -62,8 +62,10 @@ function git(...args: string[]): string | null {
  * built from, that commit's date (UTC), so that a commit always names the
  * same date wherever it is built, and its channel: `daily` for the daily
  * build of main, `release` for a release, nothing for any other build.
- * The Web application workflow sets AF_BUILD_CHANNEL; the commit and the
- * date can be given as AF_BUILD_COMMIT and AF_BUILD_DATE where there is no
+ * The Web application and Release workflows set AF_BUILD_CHANNEL. The
+ * commit is the one checked out as the build, or the development server,
+ * starts: changes not committed are not marked. The commit and the date can
+ * be given as AF_BUILD_COMMIT and AF_BUILD_DATE where there is no
  * git.
  */
 function buildInfo(): BuildInfo {
