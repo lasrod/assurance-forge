@@ -114,6 +114,21 @@ it('gives it to what was pressed, where the press gave the focus to what holds i
   expect(focused()).toBe(at('opener'));
 });
 
+it('gives it to what has it as a menu is asked for by key, not to what was pressed and took none', async () => {
+  at('chosen').focus();
+  // A row's open and close mark: pressed, it leaves the focus where it is.
+  at('above').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+  at('chosen').dispatchEvent(new KeyboardEvent('keydown', { key: 'F10', shiftKey: true, bubbles: true }));
+  const menu = made('div', { class: 'datum-popover' }, button('item', 'Rename'));
+  document.body.append(menu);
+  at('item').focus();
+  shown('Rename');
+  menu.remove();
+  shown();
+  await framesLater();
+  expect(focused()).toBe(at('chosen'));
+});
+
 it('what opened it gone, stays in what is left round it: its bar, else its panel’s Tab stop', async () => {
   at('opener').focus();
   shown('Accept P1');

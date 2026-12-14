@@ -15,7 +15,7 @@
 //
 // What opened it can go after it got the focus, as an accepted proposal's
 // Accept does once the review is read again: that is watched for until the
-// focus moves, or the person presses something.
+// focus moves, or the pointer is pressed.
 
 import { useLayoutEffect, useRef } from 'react';
 
@@ -64,7 +64,16 @@ if (typeof document !== 'undefined') {
     },
     true,
   );
-  document.addEventListener('keydown', () => (pressed = null), true);
+  // A key says where the person is: a press can leave the focus where it was, as one on a tree's open and close mark does.
+  document.addEventListener(
+    'keydown',
+    () => {
+      pressed = null;
+      const at = document.activeElement;
+      if (at instanceof HTMLElement && at.matches(FOCUSABLE) && !at.closest(OVERLAY)) remember(at);
+    },
+    true,
+  );
 }
 
 /** The parts of the page round `element`, up to its panel. */
@@ -120,7 +129,7 @@ const SETTLED = 2;
 /**
  * Once a dialog opened from `origin` has gone: gives the focus a place where
  * nothing has it, then, and again if what has it leaves the page, until it
- * moves or something is pressed.
+ * moves or the pointer is pressed.
  */
 function keepFocus(origin: Origin) {
   let held: Element | null = null;

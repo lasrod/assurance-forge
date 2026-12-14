@@ -326,7 +326,7 @@ changed with each English text.
 | DPr2 | `:151` | `proposalAcceptChainText` | These are accepted together, as one change Undo takes back; each is recorded as accepted on its own: | Accept a chain | What happens | Delete | The list of proposals stays |
 | DPr3 | `:221` | `proposalRejectBuiltOn` | Built on it, and stale once it is rejected: {ids}. | Reject, others built on it | A side effect | Shorten | "Built on it: {ids}." beside "Reject them too" |
 
-**Add a term** (`GlossaryPanel.tsx`)
+**Add a term** (`AddTermDialog.tsx`)
 
 | # | Where | Key | English | When | What it tries to say | Treatment | New text |
 |---|---|---|---|---|---|---|---|

@@ -1904,9 +1904,18 @@ export function App({
   const [addingTerm, setAddingTerm] = useState(false);
   const [termMade, setTermMade] = useState<string | null>(null);
   const forgetTermMade = useCallback(() => setTermMade(null), []);
-  // How many times it was opened: an add of an earlier one leaves this one, and what is typed in it, open.
+  // Counts each opening and each end: an add answered after its dialog was
+  // cancelled, or opened again, or after another file was opened, shows
+  // nothing and takes no focus.
   const termOpenings = useRef(0);
-  useEffect(() => setAddingTerm(false), [opened]);
+  const endAddTerm = useCallback(() => {
+    termOpenings.current += 1;
+    setAddingTerm(false);
+  }, []);
+  useEffect(() => {
+    endAddTerm();
+    setTermMade(null);
+  }, [opened, endAddTerm]);
   // What the Workspace shows now, as it last measured: its docks, and which
   // views show (RS11 reads the Evidence register only while it is used).
   const [measure, setMeasure] = useState<WorkspaceMeasure | null>(null);
@@ -5426,7 +5435,7 @@ export function App({
             t={t}
             {...termPlace(glossary, glossarySelected)}
             checking={glossaryFreshness === 'checking'}
-            onCancel={() => setAddingTerm(false)}
+            onCancel={endAddTerm}
             onAdd={addTerm}
           />
         )}

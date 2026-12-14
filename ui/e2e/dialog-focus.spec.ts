@@ -219,6 +219,28 @@ test('Add term and what is typed in it stay while the window narrows to 640 px a
   await expect(page.getByTestId('glossary-text')).toHaveValue('fault');
 });
 
+test('a term added after its dialog was cancelled shows nothing and takes no focus', async ({ page }) => {
+  await opened(page, 'terms.sacm.xmi', { method: 'addTerm' });
+  await page.getByRole('button', { name: 'Glossary', exact: true }).click();
+  await page.getByTestId('glossary-list').getByRole('treeitem', { name: /^Standards/ }).click();
+  await page.getByTestId('glossary-add').click();
+  await dialog(page).getByTestId('add-term-text').fill('fault');
+  await page.keyboard.press('Enter');
+  await expect.poll(() => held(page)).toBe(1);
+  await page.keyboard.press('Escape');
+  await expect(dialog(page)).toBeHidden();
+  await expect(page.getByTestId('glossary-add')).toBeFocused();
+  // The person has gone to another tab when the answer comes.
+  await page.getByTestId('problem-counts').click();
+  await expect(page.getByTestId('glossary-add')).toBeHidden();
+  await canvas(page).focus();
+  await release(page);
+  await expect.poll(() => revision(page)).toBe(2);
+  await expect(page.getByTestId('status')).toHaveText('Term fault added.');
+  await expect(canvas(page)).toBeFocused();
+  await expect(page.getByTestId('glossary-add')).toBeHidden();
+});
+
 test('Repair keeps the focus while it works and once it is refused', async ({ page }) => {
   await opened(page, 'sacm_example_core_argument.sacm.xmi', { method: 'repairJoin' });
   await page.getByTestId('problem-counts').click();
