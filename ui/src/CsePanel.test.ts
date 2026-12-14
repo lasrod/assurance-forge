@@ -189,7 +189,14 @@ describe('the language of what a pairing says', () => {
     const g1 = pairing('Sn4', 'G1', 'I1', { claimStatement: 'Sicher', claimStatementLanguage: 'de' });
     const g2 = pairing('Sn4', 'G2', 'I1', { claimStatement: 'Safe', claimStatementLanguage: 'en' });
     expect(shares(g1, [g1, g2], t)).toBe('Sn4 for G2 Safe');
-    expect(html(sharesShown(g1, [g1, g2], t))).toBe('Sn4 for G2 <span lang="en">Safe</span>');
-    expect(html(sharesShown(g2, [g1, g2], t))).toBe('Sn4 for G1 <span lang="de">Sicher</span>');
+    expect(html(sharesShown(g1, [g1, g2], t))).toBe('<span>Sn4 for G2 <span lang="en">Safe</span></span>');
+    expect(html(sharesShown(g2, [g1, g2], t))).toBe('<span>Sn4 for G1 <span lang="de">Sicher</span></span>');
+  });
+  it('says every claim one relationship covers, however many', () => {
+    const rows = Array.from({ length: 300 }, (_, index) =>
+      pairing('Sn4', `G${index}`, 'I1', { claimStatement: `Claim ${index} holds`, claimStatementLanguage: 'en' }),
+    );
+    const others = rows.slice(1).map((_, at) => `Sn4 for G${at + 1} <span lang="en">Claim ${at + 1} holds</span>`);
+    expect(html(sharesShown(rows[0], rows, t))).toBe(`<span>${others.join(', ')}</span>`);
   });
 });

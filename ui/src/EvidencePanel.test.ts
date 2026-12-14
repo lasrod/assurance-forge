@@ -188,8 +188,8 @@ describe('the language of the evidence texts', () => {
       { id: 'R1', class: 'Resource', name: null, nameLanguage: null },
     ];
     const cell = html(citesCell(row('Sn1', { cites, hrefs: ['other.sacm.xmi#A'] }), t));
-    expect(cell).toBe('Artifact “<span lang="fr">Rapport d&#x27;essai</span>”; Resource; other.sacm.xmi#A');
-    expect(html(citesCell(row('Sn1', { cites: cites.slice(0, 1) }), words('ja')))).toBe('成果物「<span lang="fr">Rapport d&#x27;essai</span>」');
+    expect(cell).toBe('<span>Artifact “<span lang="fr">Rapport d&#x27;essai</span>”</span>; Resource; other.sacm.xmi#A');
+    expect(html(citesCell(row('Sn1', { cites: cites.slice(0, 1) }), words('ja')))).toBe('<span>成果物「<span lang="fr">Rapport d&#x27;essai</span>」</span>');
     expect(html(citesCell(row('Sn7'), t))).toBe('Cites nothing');
   });
 });

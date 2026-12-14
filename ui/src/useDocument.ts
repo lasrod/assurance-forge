@@ -89,6 +89,9 @@ import exampleUrl from '../../testdata/sacm/assurance-forge-example.sacm.xmi?url
  */
 const EXAMPLE_NAME = 'assurance-forge-example.sacm.xmi';
 
+/** The language a name first written is tagged with (W16), as the core's `af_terms::text::DEFAULT_LANGUAGE`. */
+const ENGLISH = 'en';
+
 /** How long after the last change a recovery copy is kept, in milliseconds (R2). */
 /** The frontend's own code: a review call the shell or the core did not answer. */
 export const REVIEW_NOT_ANSWERED = 'AF-REVIEW-011';
@@ -207,17 +210,21 @@ type Said =
   | { kind: 'strategyFolded'; strategy: string; goal: string }
   | { kind: 'choiceAdded'; goal: string }
   | { kind: 'choiceRemoved' }
-  /** A term or a category added or removed: its name, or a term's text when it has none. */
-  | { kind: 'termAdded'; name: string; newGlossary: boolean }
-  | { kind: 'termRemoved'; name: string }
+  /**
+   * A term or a category added or removed: its name, or a term's text when
+   * it has none; `language`, the name's (#1190): null for a text in none,
+   * undefined for an id, which is no case text. So for each name below.
+   */
+  | { kind: 'termAdded'; name: string; language?: string | null; newGlossary: boolean }
+  | { kind: 'termRemoved'; name: string; language?: string | null }
   /** A token declared a parameter of the pattern (W79). */
   | { kind: 'parameterDeclared'; token: string }
   /** A parameter no text uses removed (W43). */
   | { kind: 'parameterRemoved'; token: string }
   /** A pattern used in the case (W80, W81): its name. */
-  | { kind: 'patternUsed'; name: string }
-  | { kind: 'categoryAdded'; name: string }
-  | { kind: 'categoryRemoved'; name: string }
+  | { kind: 'patternUsed'; name: string; language?: string | null }
+  | { kind: 'categoryAdded'; name: string; language?: string | null }
+  | { kind: 'categoryRemoved'; name: string; language?: string | null }
   /** A term's text or categories, or a category's name, changed. */
   | { kind: 'glossaryChanged' }
   /** An evidence's location changed: with `shared`, every evidence whose location it is, its own first (EV8). */
@@ -225,8 +232,12 @@ type Said =
   /** An evidence's version or date changed (W53): with `shared`, every evidence whose artifact it is, its own first. */
   | { kind: 'artifactChanged'; field: ArtifactField; shared?: string[] }
   /** A Resource nothing cited removed: its name, or null when it has none. */
-  | { kind: 'resourceRemoved'; name: string | null }
-  /** A module added, renamed or removed (W57 to W59): its name, the new one for a rename. */
+  | { kind: 'resourceRemoved'; name: string | null; language?: string | null }
+  /**
+   * A module added, renamed or removed (W57 to W59): its name, the new one
+   * for a rename. It says which module, as its identifier does (MX5), so it
+   * takes no language (the maintainer's decision on #1190).
+   */
   | { kind: 'moduleAdded'; name: string }
   | { kind: 'moduleAddedInside'; name: string; inside: string }
   /** A contract module made (W71), between the modules `modules` names. */
@@ -234,7 +245,7 @@ type Said =
   | { kind: 'moduleRenamed'; name: string; contract?: boolean }
   | { kind: 'moduleRemoved'; name: string; contract?: boolean }
   /** A pattern's copy removed from the case (W82): the pattern's name. */
-  | { kind: 'patternRemoved'; name: string }
+  | { kind: 'patternRemoved'; name: string; language?: string | null }
   | { kind: 'undone' }
   | { kind: 'redone' }
   /**
@@ -2180,12 +2191,13 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
   /**
    * Removes the Resource `resource`, which nothing cites, with what it holds
    * (W52), as its problem of `revision` offered; `name` is its name, if it
-   * has one, for the status. The canvas keeps its view and selection.
+   * has one, for the status, in `language`. The canvas keeps its view and
+   * selection.
    */
   const removeResource = useCallback(
-    (resource: string, revision: number, name: string | null, onShown: EditShown) =>
+    (resource: string, revision: number, name: string | null, onShown: EditShown, language?: string | null) =>
       // At the revision offered, as a renumbering: an edit made meanwhile refuses it (AF-EDIT-009).
-      edit((on) => on.removeResource(resource, revision), 'mark', null, null, onShown, { kind: 'resourceRemoved', name }),
+      edit((on) => on.removeResource(resource, revision), 'mark', null, null, onShown, { kind: 'resourceRemoved', name, language }),
     [edit],
   );
   /**
@@ -2195,7 +2207,13 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
    */
   const addTerm = useCallback(
     (packageId: string | null, newPackageName: string, name: string, text: string, newGlossary: boolean, onShown: EditShown) =>
-      glossaryEdit((on) => on.addTerm(packageId, newPackageName, name, text), onShown, { kind: 'termAdded', name: name.trim() || text.trim(), newGlossary }),
+      // A new name is written in English (W16); a term's text is in no language (LG7).
+      glossaryEdit((on) => on.addTerm(packageId, newPackageName, name, text), onShown, {
+        kind: 'termAdded',
+        name: name.trim() || text.trim(),
+        language: name.trim() ? ENGLISH : null,
+        newGlossary,
+      }),
     [glossaryEdit],
   );
   /** Sets a text of the term `id` (W41). */
@@ -2209,9 +2227,10 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     (id: string, categories: string[], onShown: EditShown) => glossaryEdit((on) => on.setTermCategories(id, categories), onShown),
     [glossaryEdit],
   );
-  /** Removes the term `id`, named `name` in the status (W43). */
+  /** Removes the term `id`, named `name` in the status, in `language` (W43). */
   const removeTerm = useCallback(
-    (id: string, name: string, onShown: EditShown) => glossaryEdit((on) => on.removeTerm(id), onShown, { kind: 'termRemoved', name }),
+    (id: string, name: string, onShown: EditShown, language?: string | null) =>
+      glossaryEdit((on) => on.removeTerm(id), onShown, { kind: 'termRemoved', name, language }),
     [glossaryEdit],
   );
   /**
@@ -2227,12 +2246,13 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
   /**
    * Uses the pattern whose file text is `text` as `ask` says, as asked at
    * `revision` (W80, W81): one undo step, the Goal that stands for the
-   * pattern's top selected. Null when it is made, else the code it was
+   * pattern's top selected. `name` is the pattern's, in `language`, for the
+   * status. Null when it is made, else the code it was
    * refused with, which the status line says too: empty when the core gave
    * none (it failed, and the status line says so).
    */
   const applyPattern = useCallback(
-    async (text: string, ask: PatternUseAsk, revision: number, name: string, onShown: EditShown): Promise<string | null> => {
+    async (text: string, ask: PatternUseAsk, revision: number, name: string, onShown: EditShown, language?: string | null): Promise<string | null> => {
       let code: string | null = null;
       const outcome = await edit(
         async (on) => {
@@ -2244,7 +2264,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
         ask.goal,
         'goal',
         onShown,
-        { kind: 'patternUsed', name },
+        { kind: 'patternUsed', name, language },
       );
       return outcome === 'applied' ? null : (code ?? '');
     },
@@ -2258,7 +2278,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
   /** Adds a category named `name`, placed as a term is (W42). */
   const addCategory = useCallback(
     (packageId: string | null, newPackageName: string, name: string, onShown: EditShown) =>
-      glossaryEdit((on) => on.addCategory(packageId, newPackageName, name), onShown, { kind: 'categoryAdded', name }),
+      glossaryEdit((on) => on.addCategory(packageId, newPackageName, name), onShown, { kind: 'categoryAdded', name, language: name.trim() ? ENGLISH : null }),
     [glossaryEdit],
   );
   /** Renames the category `id` (W42). */
@@ -2267,9 +2287,10 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       (await glossaryEdit((on) => on.setCategoryName(id, name, language), onShown, undefined, onMade)).outcome,
     [glossaryEdit],
   );
-  /** Removes the category `id`, named `name` in the status (W43). */
+  /** Removes the category `id`, named `name` in the status, in `language` (W43). */
   const removeCategory = useCallback(
-    (id: string, name: string, onShown: EditShown) => glossaryEdit((on) => on.removeCategory(id), onShown, { kind: 'categoryRemoved', name }),
+    (id: string, name: string, onShown: EditShown, language?: string | null) =>
+      glossaryEdit((on) => on.removeCategory(id), onShown, { kind: 'categoryRemoved', name, language }),
     [glossaryEdit],
   );
   /**
@@ -2364,9 +2385,9 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
    * refuses it as out of date.
    */
   const removePattern = useCallback(
-    (id: string, name: string, onShown: EditShown) => {
+    (id: string, name: string, onShown: EditShown, language?: string | null) => {
       const revision = shown.current ?? 0;
-      return moduleEdit(async (on) => on.removePattern(id, await followingEdits(revision)), onShown, { kind: 'patternRemoved', name });
+      return moduleEdit(async (on) => on.removePattern(id, await followingEdits(revision)), onShown, { kind: 'patternRemoved', name, language });
     },
     [moduleEdit, followingEdits],
   );

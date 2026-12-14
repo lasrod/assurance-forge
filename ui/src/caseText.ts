@@ -4,8 +4,9 @@
 // interface's (WCAG 3.1.2, Language of Parts; #1171). The core gives each
 // text's language with it (`nameLanguage`, `statementLanguage`).
 
-import { createElement, Fragment, type ReactNode } from 'react';
+import { createElement, type ReactNode } from 'react';
 import type { LangText } from './core/Core';
+import { slot, slotted } from './slots';
 
 /**
  * The `lang` a case's text takes, as DATUM's language fields and Element
@@ -37,28 +38,24 @@ export interface Quoted {
   language: string | null | undefined;
 }
 
-/** The marker that holds the place of the `index`th quoted text in a sentence: a private use character, which no translation holds. */
-export function slot(index: number): string {
-  return String.fromCharCode(0xe000 + index);
-}
-
-/** Any slot: U+E000 to U+E0FF. */
-const SLOTS = /([\uE000-\uE0FF])/;
+export { slot };
 
 /**
  * A sentence of the interface's, made with each case text's place held by
- * its `slot`, with each text in its own span and language. A sentence with
- * no slot is itself.
+ * its `slot`, with each text in its own span and language. All of it in one
+ * span, so that a control that lays its children out apart (a button, a
+ * status) takes it as one sentence. A sentence with no slot is itself.
  */
 export function quoting(sentence: string, quoted: readonly Quoted[]): ReactNode {
-  if (!SLOTS.test(sentence)) return sentence;
+  const parts = slotted(sentence);
+  if (parts.length === 1) return sentence;
   return createElement(
-    Fragment,
+    'span',
     null,
-    ...sentence.split(SLOTS).map((part, index) => {
-      const at = part.length === 1 ? part.charCodeAt(0) - 0xe000 : -1;
-      const text = at >= 0 && at < 256 ? quoted[at] : undefined;
-      return text ? createElement('span', { key: index, lang: langOf(text.language) }, text.text) : part;
+    ...parts.map((part, index) => {
+      if (typeof part === 'string') return part;
+      const text = quoted[part];
+      return text ? createElement('span', { key: index, lang: langOf(text.language) }, text.text) : slot(part);
     }),
   );
 }

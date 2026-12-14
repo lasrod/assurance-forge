@@ -10,7 +10,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Button, ChevronLeft, CircleX, FolderOpen, Plus, PropertyGrid, PropertyRow, Trash2, Tree, TriangleAlert, type TreeNode } from './design';
 import type { Language, MessageKey } from './i18n/messages';
-import { wordProblem } from './i18n/problems';
+import { problemWords } from './problemWords';
 import { marked, type AddedFiles, type LibraryEntry, type LibraryGroup } from './patternLibrary';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
@@ -303,7 +303,7 @@ function EntryDetail({
           {wrong.map((problem, at) => (
             <li key={at} className={problem.severity === 'error' ? 'af-patterns-error' : undefined}>
               {problem.severity === 'error' ? <CircleX aria-hidden="true" /> : <TriangleAlert aria-hidden="true" />}
-              <span>{wordProblem(problem, language)}</span>
+              <span>{problemWords(problem, language)}</span>
             </li>
           ))}
         </ul>

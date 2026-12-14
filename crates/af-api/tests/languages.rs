@@ -573,6 +573,170 @@ fn issue_1190_a_proposal_quotes_a_name_renamed_in_the_language_it_is_written() {
     assert!(xmi.contains(r#"<name content="Scopes""#), "{xmi}");
 }
 
+/// The languages of each change's texts in the proposal at `index`.
+fn proposed_languages(core: &Core, index: usize) -> Vec<Vec<Option<String>>> {
+    core.review().expect("review").proposals[index]
+        .changes
+        .iter()
+        .map(|change| change.text_languages.clone())
+        .collect()
+}
+
+/// A rename that names no language is quoted in the one the changes before
+/// it leave the name in (LG6, #1190), whether or not the proposal is shown:
+/// a module the proposal adds, named with no `lang`; a name an earlier change
+/// re-tagged; and one the proposal it is built on re-tagged (AU4).
+#[test]
+fn issue_1190_a_rename_is_quoted_in_the_language_the_changes_before_it_leave() {
+    let some = |tag: &str| Some(tag.to_owned());
+    let path = format!(
+        "{}/../../testdata/sacm/terms.sacm.xmi",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let bytes = std::fs::read(&path).expect("setup");
+    let mut core = opened(&bytes, JA);
+    let started = core.start_proposal(None, Some("Ana"), 1.0);
+    assert!(matches!(started, EditResult::Shown { .. }), "{started:?}");
+    let EditResult::Applied {
+        element: Some(module),
+        ..
+    } = core.add_module(None, "Braking")
+    else {
+        panic!("no module added");
+    };
+    applied(core.rename_module(&module, "Brakes"));
+    applied(core.set_category_name_in("cat_scope", "範囲", Some(JA)));
+    applied(core.set_category_name("cat_scope", "適用範囲"));
+    let expected = [vec![None], vec![None], vec![some("ja")], vec![some("ja")]];
+    assert_eq!(proposed_languages(&core, 0), expected, "shown");
+    let closed = core.close_proposal(2.0);
+    assert!(matches!(closed, EditResult::Shown { .. }), "{closed:?}");
+    assert_eq!(proposed_languages(&core, 0), expected, "not shown");
+
+    // Built on that one: the category is as it leaves it.
+    let state = state(&mut core);
+    let after = core.review().expect("review").proposals[0].id.clone();
+    let filed = core.answer(
+        Request::Propose(af_agent::ProposeRequest {
+            commands: vec![af_agent::ProposedCommand(
+                serde_json::json!({
+                    "command": "setCategoryName",
+                    "element": "cat_scope",
+                    "name": "範囲の種類"
+                })
+                .as_object()
+                .cloned()
+                .unwrap_or_default(),
+            )],
+            answers: None,
+            state,
+            preview: Some(false),
+            reviewer: None,
+            after: Some(after),
+            new_pattern: None,
+            why: None,
+        }),
+        context(),
+    );
+    assert!(matches!(filed, Ok(Answer::Proposed(_))), "{filed:?}");
+    assert_eq!(proposed_languages(&core, 1), [vec![some("ja")]]);
+}
+
+/// #1190 and #1195: a name renamed after the proposal tags the case's
+/// untagged texts has the language it gives them, as the rename leaves it.
+#[test]
+fn issue_1190_a_rename_after_tagging_is_quoted_in_the_language_tagged() {
+    let path = format!(
+        "{}/../../testdata/sacm/terms.sacm.xmi",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let bytes = std::fs::read(&path).expect("setup");
+    let mut core = opened(&bytes, JA);
+    let started = core.start_proposal(None, Some("Ana"), 1.0);
+    assert!(matches!(started, EditResult::Shown { .. }), "{started:?}");
+    let added = |result: EditResult| match result {
+        EditResult::Applied {
+            element: Some(module),
+            ..
+        } => module,
+        other => panic!("{other:?}"),
+    };
+    let before = added(core.add_module(None, "Braking"));
+    let revision = core.revision();
+    applied(core.tag_untagged("ja", revision));
+    let after = added(core.add_module(None, "Steering"));
+    applied(core.rename_module(&before, "制動"));
+    applied(core.rename_module(&after, "操舵"));
+    let last: Vec<_> = proposed_languages(&core, 0).split_off(3);
+    assert_eq!(last, [vec![Some("ja".to_owned())], vec![None]]);
+}
+
+/// A module a proposal adds and renames is named with no `lang`, also while
+/// the proposal is not shown and no document holds it (#1190).
+#[test]
+fn issue_1190_a_module_added_and_renamed_is_quoted_in_no_language() {
+    let mut core = opened(ENGLISH_CASE.as_bytes(), "en");
+    let started = core.start_proposal(None, Some("Ana"), 1.0);
+    assert!(matches!(started, EditResult::Shown { .. }), "{started:?}");
+    let EditResult::Applied {
+        element: Some(module),
+        ..
+    } = core.add_module(None, "Braking")
+    else {
+        panic!("no module added");
+    };
+    applied(core.rename_module(&module, "Brakes"));
+    assert_eq!(proposed_languages(&core, 0), [[None], [None]]);
+    let closed = core.close_proposal(2.0);
+    assert!(matches!(closed, EditResult::Shown { .. }), "{closed:?}");
+    assert_eq!(proposed_languages(&core, 0), [[None], [None]], "not shown");
+}
+
+/// A text written in English into a value tagged `en-GB` keeps that tag
+/// (LG1, LG6), and is quoted in it (#1190).
+#[test]
+fn issue_1190_a_text_is_quoted_in_the_tag_its_value_keeps() {
+    // G1's texts alone: the case's English is `en`.
+    let british = ENGLISH_CASE
+        .replace(
+            r#"lang="en" content="Safe""#,
+            r#"lang="en-GB" content="Safe""#,
+        )
+        .replace(
+            r#"lang="en" content="The system"#,
+            r#"lang="en-GB" content="The system"#,
+        );
+    assert_eq!(british.matches("en-GB").count(), 2, "setup");
+    let mut core = opened(british.as_bytes(), "en");
+    let started = core.start_proposal(None, Some("Ana"), 1.0);
+    assert!(matches!(started, EditResult::Shown { .. }), "{started:?}");
+    applied(core.set_text_in("G1", TextField::Name, "Safer", "en"));
+    applied(core.set_text_in("G1", TextField::Statement, "The system is safer", "en"));
+    let tag = Some("en-GB".to_owned());
+    assert_eq!(proposed_languages(&core, 0), [vec![tag.clone()], vec![tag]]);
+    let proposal = core.review().expect("review").proposals[0].id.clone();
+    applied(core.accept_proposal(&proposal, None, None, 2.0));
+    assert_eq!(written(&mut core).matches("en-GB").count(), 2, "kept");
+}
+
+/// A parameter a proposal declares: its token is a term's text, in no
+/// language (LG7), its definition in English as it is written (#1190).
+#[test]
+fn issue_1190_a_declared_parameters_token_is_quoted_in_no_language() {
+    let path = format!(
+        "{}/../../testdata/sacm/pattern-file.sacm.xmi",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let mut core = opened(&std::fs::read(&path).expect("setup"), "en");
+    let started = core.start_proposal(None, Some("Ana"), 1.0);
+    assert!(matches!(started, EditResult::Shown { .. }), "{started:?}");
+    applied(core.declare_parameter("{vehicle}", "The vehicle.", "Glossary"));
+    assert_eq!(
+        proposed_languages(&core, 0),
+        [vec![None, Some("en".to_owned())]]
+    );
+}
+
 /// The page's write without a language keeps a name's language: a typo
 /// fixed in an English name in the Japanese interface leaves it English
 /// (LG1), and a name with none keeps none: a node's name and a term's
@@ -825,6 +989,82 @@ fn lg7_an_agent_writes_in_one_of_the_two_languages() {
         Err(refusal) => assert_eq!(refusal.arguments, ["1", "AF-EDIT-127", "ja", "en"]),
         other => panic!("not refused: {other:?}"),
     }
+}
+
+/// A problem's argument that quotes a case's text carries its language, for
+/// the sentence that quotes it (WCAG 3.1.2, #1190): an acronym in the
+/// Japanese value of a statement in Japanese, a term's text in none (LG7);
+/// an argument that is no case text, such as the texts an away element
+/// differs in, none at all.
+#[test]
+fn issue_1190_a_problem_gives_the_language_of_the_text_it_quotes() {
+    let mut core = sample("problems-registers.sacm.xmi", "en");
+    let problems = core.problems().expect("problems").problems;
+    let quoted = |code: &str, text: &str| {
+        problems
+            .iter()
+            .filter(|problem| problem.code == code)
+            .flat_map(|problem| &problem.arguments)
+            .find(|argument| {
+                matches!(&argument.value, af_api::contract::ArgumentValue::Text(value) if value == text)
+            })
+            .map(|argument| argument.language.clone())
+            .unwrap_or_else(|| panic!("no {code} quoting {text}"))
+    };
+    assert_eq!(quoted("AF-GLOS-003", "SOTIF"), Some(Some("ja".to_owned())));
+    assert_eq!(quoted("AF-GLOS-003", "ECU"), Some(Some("en".to_owned())));
+    assert_eq!(quoted("AF-GLOS-001", "ODD"), Some(None));
+    assert_eq!(quoted("AF-REG-003", "Old report"), Some(None));
+    // The texts an away element differs in (AF-GSN-015) are no case text.
+    let mut core = sample("modular-checks.sacm.xmi", "en");
+    let problems = core.problems().expect("problems").problems;
+    let differs: Vec<_> = problems
+        .iter()
+        .filter(|problem| problem.code == "AF-GSN-015")
+        .flat_map(|problem| &problem.arguments)
+        .collect();
+    assert!(!differs.is_empty());
+    assert!(differs.iter().all(|argument| argument.language.is_none()));
+}
+
+/// The renumber repair names each node it gives a new identifier by its
+/// name, with the name's language (#1190).
+#[test]
+fn issue_1190_the_renumber_repair_gives_each_name_its_language() {
+    let tagged = |id: &str, name: &str| {
+        format!(
+            r#"<argumentElement xmi:type="sacm:Claim" xmi:id="{id}">{name}<taggedValue xmi:id="t{id}"><key><value content="assuranceForge.gsn.identifier"/></key><content><value content="G1"/></content></taggedValue></argumentElement>"#
+        )
+    };
+    let xml = format!(
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
+  <name content="Case"/>
+  <argumentPackage xmi:id="p"><name content="P"/>{}{}{}</argumentPackage>
+</sacm:AssuranceCasePackage>"#,
+        tagged("a", r#"<name lang="en" content="Safe"/>"#),
+        tagged("b", r#"<name lang="de" content="Sicher"/>"#),
+        tagged("c", r#"<name content="Untagged"/>"#),
+    );
+    let mut core = opened(xml.as_bytes(), "en");
+    let problems = core.problems().expect("problems").problems;
+    let given: Vec<_> = problems
+        .iter()
+        .filter(|problem| problem.code == "AF-GSN-009")
+        .flat_map(|problem| &problem.repairs)
+        .flat_map(|repair| match repair {
+            af_api::contract::ProblemRepair::Renumber { given, .. } => given.clone(),
+            _ => Vec::new(),
+        })
+        .map(|node| (node.name, node.name_language))
+        .collect();
+    assert_eq!(
+        given,
+        [
+            (Some("Sicher".to_owned()), Some("de".to_owned())),
+            (Some("Untagged".to_owned()), None)
+        ]
+    );
 }
 
 /// A case written with no language at all, as most files are (#1195): a

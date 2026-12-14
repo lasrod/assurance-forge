@@ -68,8 +68,8 @@ describe('the language of the texts the dialog shows', () => {
   it('gives a node to cut at its language, in its checkbox and in the hint of the fragment it starts', () => {
     expect(html(candidateLabel(g2))).toBe('G2 <span lang="de">Bremsen</span>');
     expect(html(candidateLabel({ ...g2, name: '' }))).toBe('G2');
-    expect(html(fragmentFrom(g2, 'g2', en))).toBe('From G2 <span lang="de">Bremsen</span> down');
-    expect(html(fragmentFrom(g2, 'g2', ja))).toBe('G2 <span lang="de">Bremsen</span> から下');
+    expect(html(fragmentFrom(g2, 'g2', en))).toBe('<span>From G2 <span lang="de">Bremsen</span> down</span>');
+    expect(html(fragmentFrom(g2, 'g2', ja))).toBe('<span>G2 <span lang="de">Bremsen</span> から下</span>');
     expect(html(fragmentFrom(undefined, 'g2', en))).toBe('From g2 down');
   });
   it("gives the module shown its name's language, and an unnamed one the interface's words", () => {

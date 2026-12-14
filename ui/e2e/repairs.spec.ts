@@ -127,6 +127,8 @@ test('a shared identifier is renumbered from its problem, and Undo takes it back
   const shared = rows(page).filter({ hasText: 'AF-GSN-009' });
   await shared.click();
   await expect(offered(page).getByRole('button')).toHaveText('Keep G1 on the first, renumber the others: b as G2');
+  // Drawn as one sentence, the name it quotes not laid out apart (#1190).
+  expect(await offered(page).getByRole('button').evaluate((button) => (button as HTMLElement).innerText)).toBe('Keep G1 on the first, renumber the others: b as G2');
   await offered(page).getByRole('button').click();
 
   await expect(status(page)).toHaveText('Renumbered as G2.');
