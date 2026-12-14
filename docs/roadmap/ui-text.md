@@ -137,9 +137,13 @@ toggletip beside a `Dialog`'s title, outside its name and its description
 
 | Component | What it is | Today |
 |---|---|---|
-| A code block | The setup of each client in Agents (MCP) (#1140) | DATUM has one since 0.4.0 (`CodeBlock`, lasrod/datum-ui#160), not used yet. The dialog draws a `<pre>` that scrolls sideways; since #1140 it is a Tab stop named for its setup (`role="group"`, not a landmark), with DATUM's focus ring, so the keyboard can scroll it |
-| A toggletip by a `Select`'s label | UT2 by Module (DA2) | `Select` has a `toggletip` since DATUM 0.4.0 (lasrod/datum-ui#96), not used yet. Since U5 the away dialog hides the select's label and draws one of its own with the tip, which focuses the select when pressed |
-| A toggletip in a `ListBox` row | UT2 on a problem row (U8) | A row is an option, whose children a screen reader does not read as controls, and each (?) in it would be a Tab stop. Since U8 the Problems panel puts DATUM's `Toggletip` in the row's meta and `HelpTip` takes every one but that of the list's stop row (the chosen one, else the first) out of the Tab order; a slot in the row, reached from it as a grid's cell is, would be DATUM's |
+| A toggletip in a `ListBox` row | UT2 on a problem row (U8) | A row is an option, whose children a screen reader does not read as controls, and each (?) in it would be a Tab stop. Since U8 the Problems panel puts DATUM's `Toggletip` in the row's meta and `HelpTip` takes every one but that of the list's stop row (the chosen one, else the first) out of the Tab order; DATUM's answer (lasrod/datum-ui#97, closed) is a `Table` with a `Toggletip` on every row, which the panel does not use |
+
+DATUM 0.4.0 also has two parts the interface does not use yet: `CodeBlock`
+(lasrod/datum-ui#160), for the setup of each client in Agents (MCP), which the
+dialog draws as a `<pre>` that is a Tab stop named for its setup (#1140); and
+a `toggletip` on `Select` (lasrod/datum-ui#96), for Module in the away dialog
+(DA2), which hides the select's label and draws one of its own with the tip.
 
 `ui/src/design/index.ts` does not export DATUM's `Popover` today; nothing
 here needs it.

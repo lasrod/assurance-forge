@@ -372,8 +372,8 @@ export function AgentsDialog({
                 </span>
               )}
               <div className="af-agents-setup">
-                {/* A long path scrolls sideways: a Tab stop, named, so the keyboard can scroll it (#1140), until
-                    DATUM has a code block (lasrod/datum-ui#160). */}
+                {/* A long path scrolls sideways: a Tab stop, named, so the keyboard can scroll it (#1140).
+                    DATUM has a CodeBlock since 0.4.0, not used here yet. */}
                 <pre
                   className="af-agents-setup-text"
                   data-testid="agents-setup-text"

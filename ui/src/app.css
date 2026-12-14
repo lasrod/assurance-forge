@@ -798,8 +798,8 @@
   }
 
   /* A Tab stop, so the keyboard can scroll a long path (#1140): DATUM's ring
-     over the box's border, as DATUM's bordered fields' (Input, Select) is,
-     until DATUM has a code block (lasrod/datum-ui#160). */
+     over the box's border, as DATUM's bordered fields' (Input, Select) is.
+     DATUM has a CodeBlock since 0.4.0, not used here yet. */
   .af-agents-setup-text:focus-visible {
     outline: var(--datum-focus-width) solid var(--datum-focus-ring);
     outline-offset: calc(-1 * var(--datum-stroke-structural));
@@ -1371,10 +1371,9 @@
     margin: 0;
   }
 
-  /* Interactive Diagram…: what readers can see (X4), a checkbox each, one under another. Its block margin
-     is the dialog's, which sets it from a title with a (?) (standins.css). */
+  /* Interactive Diagram…: what readers can see (X4), a checkbox each, one under another. */
   .af-export-page-readers {
-    margin-inline: 0;
+    margin: 0;
     padding: 0;
     border: 0;
     display: grid;
@@ -1940,11 +1939,13 @@
   }
 
   /* A single-line value in another language, read only, on the label and
-     field columns as the fields beside it. */
+     field columns as the fields beside it: with their gap, as a subgrid of a
+     narrower one starts its second column half the difference to the left. */
   .af-text-property:not([data-multiline]) > .af-language-row {
     display: grid;
     grid-column: 1 / -1;
     grid-template-columns: subgrid;
+    column-gap: inherit;
     align-items: center;
   }
 

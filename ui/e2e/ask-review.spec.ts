@@ -146,6 +146,7 @@ test('asking records the request, shows it in the Review tab and on the diagram,
   await expect(dialog.locator('p')).toHaveCount(0);
   // None is active yet: nothing is replaced.
   await expect(dialog.getByTestId('ask-review-replaces')).toHaveCount(0);
+  await expect(dialog).toHaveAccessibleDescription('');
   // G2 has G4 under it, and G4 its six Solutions.
   await dialog.getByRole('radio', { name: 'It and everything under it (7 more)' }).check();
   await dialog.getByTestId('ask-review-ask').click();
@@ -182,6 +183,14 @@ test('asking records the request, shows it in the Review tab and on the diagram,
   await page.getByRole('menu').getByRole('menuitem', { name: 'Ask an agent to review…' }).click();
   const second = page.getByRole('dialog', { name: 'Ask an agent to review Goal G3' });
   await expect(second.getByTestId('ask-review-replaces')).toHaveText('Replaces R1.');
+  await expect(second).toHaveAccessibleDescription('Replaces R1.');
+  // Escape on the (?) opened by pointing at it closes only its text (lasrod/datum-ui#222).
+  await second.getByTestId('ask-review-tip').hover();
+  const tip = page.getByText(/^A review takes about 2–3 minutes a claim/).filter({ visible: true });
+  await expect(tip).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(tip).toHaveCount(0);
+  await expect(second).toBeVisible();
   // Nothing is under G3: that choice says why it cannot be made.
   await expect(second.getByRole('radio', { name: /It and everything under it/ })).toBeDisabled();
   await second.getByRole('radio', { name: /^The whole case/ }).check();

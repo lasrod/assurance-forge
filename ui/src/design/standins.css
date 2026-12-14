@@ -1,8 +1,6 @@
-/* The stand-in's look (Dialog.tsx), on DATUM's tokens and in DATUM's
-   layer: it goes with the stand-in when DATUM has it. HelpTip and
-   Consequence are DATUM's Toggletip and ConsequencePopover, and Button,
-   Checkbox, MenuItem and the status bar's buttons are DATUM's, which bring
-   their own. */
+/* What the interface adds to DATUM's parts, on DATUM's tokens and in its
+   layer, until DATUM has it: a dialog's empty body, and the radio group of
+   ChoiceGroup.tsx. */
 @layer datum.components {
   /* A body left with nothing to say takes no room. */
   .datum-dialog-body:empty {
