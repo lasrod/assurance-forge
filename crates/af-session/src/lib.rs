@@ -1399,7 +1399,19 @@ impl Session {
             Command::ClearDeclaration { relationship } => {
                 gsn(self.clear_declaration(&view, relationship))?
             }
-            Command::TagUntagged { language } => gsn(self.tag_untagged(language))?,
+            // W92: English or the second language, which a file that holds
+            // several takes from the interface's (LG4), so that no text
+            // becomes read only (#1219): as a proposal is filed, previewed
+            // and accepted alike.
+            Command::TagUntagged { language: asked } => {
+                if af_terms::text::is_well_formed_tag(asked)
+                    && af_terms::text::EditLanguages::of(&self.document, language)
+                        .is_third(&self.document, asked)
+                {
+                    return Err(RunError::Refused(commands::Refusal::LanguageThird.code()));
+                }
+                gsn(self.tag_untagged(asked))?
+            }
             Command::AddTerm {
                 package,
                 new_package_name,
@@ -1579,20 +1591,6 @@ impl Session {
                 return Err(Replayed {
                     index,
                     error: Some(RunError::Refused(af_terms::text::LANGUAGE_NOT_EDITED)),
-                });
-            }
-            // W92, checked again in the same way: the texts with no
-            // language are given English or the second language, which a
-            // file that holds several takes from the interface's (LG4), so
-            // none becomes read only (#1219).
-            if let Command::TagUntagged { language: asked } = &command
-                && af_terms::text::is_well_formed_tag(asked)
-                && af_terms::text::EditLanguages::of(session.document(), language)
-                    .is_third(session.document(), asked)
-            {
-                return Err(Replayed {
-                    index,
-                    error: Some(RunError::Refused(commands::Refusal::LanguageThird.code())),
                 });
             }
             let record = session.run(&command, language).map_err(|error| Replayed {
