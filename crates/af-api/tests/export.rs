@@ -745,12 +745,46 @@ fn issue_1190_each_text_says_its_language() {
     );
     // No definition, so no language of one.
     assert_eq!(said(&data["glossary"][1], &term_keys), [none(), None]);
+    // The title says which of its words are the case's (a name untagged).
+    let parts = |view: &serde_json::Value| view["titleParts"].clone();
+    assert_eq!(
+        parts(&data),
+        serde_json::json!([{ "text": "Case " }, { "text": "Case", "language": null }])
+    );
     // Without the descriptions, the row alone says its language.
     let data = page_data(&mut core, PageReading::default());
     assert_eq!(
         said(named(&data, "G2"), &node_keys),
         [none(), None, tag("ja")]
     );
+    // A module's title: the interface's words about the two names.
+    let mut core = opened("modular.sacm.xmi");
+    let data = page_data(
+        &mut core,
+        PageReading {
+            modules: true,
+            ..PageReading::default()
+        },
+    );
+    let modules = data["modules"].as_array().cloned().unwrap_or_default();
+    let module = modules.iter().find(|view| view["architecture"] != true);
+    let module = module.unwrap_or_else(|| panic!("a module"));
+    let cut = parts(module);
+    let pieces: Vec<(&str, bool)> = cut
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|part| {
+            (
+                part["text"].as_str().unwrap_or_default(),
+                part.get("language").is_some(),
+            )
+        })
+        .collect();
+    let whole: String = pieces.iter().map(|(text, _)| *text).collect();
+    assert_eq!(module["title"], whole);
+    let cases: Vec<bool> = pieces.iter().map(|(_, case)| *case).collect();
+    assert_eq!(cases, [false, true, false, true], "{pieces:?}");
 }
 
 #[test]

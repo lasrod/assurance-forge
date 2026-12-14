@@ -148,9 +148,16 @@ export function shownIdentifier(node: Pick<DiagramNode, 'identifier' | 'module'>
   return node.module ? `[${node.module}]${node.identifier}` : node.identifier;
 }
 
+/** A piece of a title: a text of the case with its language, null for none, or the interface's words, which say none (#1190). Absent from data written before. */
+export interface TitlePart {
+  text: string;
+  language?: string | null;
+}
+
 /** A diagram the page shows: its own, or a module's (X4). */
 export interface DiagramView {
   title: string;
+  titleParts?: TitlePart[];
   /** The argument package it is of; absent for the whole case. */
   module?: Module;
   /** The architecture view of its module or of the whole case (CA9), not an argument view. */
@@ -195,6 +202,7 @@ export interface DiagramData {
   generator: string;
   language: string;
   title: string;
+  titleParts?: TitlePart[];
   drawing: TreeElement;
   nodes: DiagramNode[];
   outline: Row[];
@@ -247,7 +255,7 @@ function isView(value: unknown): value is DiagramView {
 /** The views of `data`: its own first, then each module's it carries; one it cannot show is left out. */
 export function viewsOf(data: DiagramData): DiagramView[] {
   const modules = Array.isArray(data.modules) ? data.modules.filter(isView) : [];
-  return [{ title: data.title, module: data.module, architecture: data.architecture, drawing: data.drawing, nodes: data.nodes, outline: data.outline, edges: data.edges }, ...modules];
+  return [{ title: data.title, titleParts: data.titleParts, module: data.module, architecture: data.architecture, drawing: data.drawing, nodes: data.nodes, outline: data.outline, edges: data.edges }, ...modules];
 }
 
 /** The glossary `data` carries, empty when the glossary was not chosen. */
@@ -331,6 +339,12 @@ export function termLabelLanguage(term: Term): string | null | undefined {
 export function speak<E extends Element>(element: E, language: unknown): E {
   if (language === null || typeof language === 'string') element.setAttribute('lang', (language ?? '').replace(/_/g, '-'));
   return element;
+}
+
+/** The pieces of `view`'s title, each the case's text in its language or the page's words: the title whole where the data does not cut it, or cuts another. */
+export function titleParts({ title, titleParts: parts }: Pick<DiagramView, 'title' | 'titleParts'>): TitlePart[] {
+  const whole = Array.isArray(parts) && parts.every((part) => isObject(part) && typeof part.text === 'string') && parts.map((part) => part.text).join('') === title;
+  return whole ? parts : [{ text: title }];
 }
 
 /** `statement` cut at the terms `uses` marks in it: text, and each use with its text, in order; a use without a place in it, or overlapping one before it, is left out. */

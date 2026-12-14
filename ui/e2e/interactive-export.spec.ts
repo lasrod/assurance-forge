@@ -440,3 +440,38 @@ test('a case whose text holds </script>, <!--, & and U+2028 opens and shows its 
   expect(outside()).toEqual([]);
   writeFileSync(info.outputPath('statement.txt'), statement);
 });
+
+test('each text of the case says its own language on the page exported (#1190)', async ({ page, context }, info) => {
+  const xmi = `<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
+  <name lang="de" content="Fahrzeug" />
+  <terminologyPackage xmi:id="tp"><name content="Glossary" />
+    <terminologyElement xmi:type="sacm:Term" xmi:id="t1" value="ODD"><name lang="de" content="Einsatzbereich" /><description xmi:id="dt1"><content><value lang="ja" content="設計条件" /></content></description></terminologyElement>
+  </terminologyPackage>
+  <argumentPackage xmi:id="pkg">
+    <name content="Argument" />
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G1">
+      <name lang="de" content="Bremsen sicher" />
+      <description xmi:id="d_G1"><content><value lang="en" content="Safe in its ODD." /></content></description>
+    </argumentElement>
+  </argumentPackage>
+</sacm:AssuranceCasePackage>
+`;
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto('/?lang=en');
+  await page.getByTestId('open-file').setInputFiles({ name: 'sprachen.sacm.xmi', mimeType: 'application/xml', buffer: Buffer.from(xmi) });
+  await expect.poll(async () => (await hook(page))?.revision).toBe(1);
+  const file = await exported(page, info);
+  const reader = await context.newPage();
+  await openedFromDisk(reader, file.path);
+  await reader.locator('#case [role=treeitem]').first().click();
+  const lang = (within: string, text: string) => reader.locator(within).getByText(text, { exact: true }).evaluateAll((each) => each.map((element) => element.getAttribute('lang')));
+  expect(await lang('#case .afv-title', 'Fahrzeug')).toEqual(['de']);
+  expect(await lang('#case [role=tree]', 'Bremsen sicher')).toEqual(['de']);
+  expect(await lang('#case .afv-details', 'Bremsen sicher')).toEqual(['de']);
+  expect(await lang('#case .afv-glossary', 'Einsatzbereich')).toEqual(['de']);
+  expect(await lang('#case .afv-glossary', '設計条件')).toEqual(['ja']);
+  await expect(reader.locator('#case .afv-description')).toHaveAttribute('lang', 'en');
+  // The row is named as before, its kind first.
+  await expect(reader.locator('#case [role=treeitem]').first()).toHaveAccessibleName(/Goal.*Bremsen sicher/);
+});

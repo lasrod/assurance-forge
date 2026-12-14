@@ -97,6 +97,9 @@ pub struct Shown<'a> {
     pub diagram: &'a Diagram,
     /// The diagram's title and description, in the interface's words.
     pub title: &'a str,
+    /// `title` cut where it quotes the case's text, each text with its
+    /// language (WCAG 3.1.2, #1190).
+    pub title_parts: &'a [TitlePart],
     pub description: &'a str,
     /// The argument package it is the diagram of; `None` for the whole
     /// case.
@@ -104,6 +107,15 @@ pub struct Shown<'a> {
     /// Whether it is the architecture view of its module or of the whole
     /// case (contracts plan CA9), not an argument view.
     pub architecture: bool,
+}
+
+/// A piece of a diagram's title.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TitlePart {
+    pub text: String,
+    /// The `lang` of a text of the case, its `None` for one in no language;
+    /// `None` for the interface's words, which are in the page's.
+    pub language: Option<Option<String>>,
 }
 
 /// An argument package as a view of the page names it.
@@ -556,6 +568,13 @@ fn view_data(
         .collect();
     let mut out = Map::new();
     out.insert("title".into(), json!(shown.title));
+    if !shown.title_parts.is_empty() {
+        let parts = shown.title_parts.iter().map(|part| match &part.language {
+            Some(language) => json!({ "text": part.text, "language": language }),
+            None => json!({ "text": part.text }),
+        });
+        out.insert("titleParts".into(), parts.collect());
+    }
     if shown.architecture {
         out.insert("architecture".into(), json!(true));
     }

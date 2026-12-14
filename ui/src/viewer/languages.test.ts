@@ -40,7 +40,7 @@ function diagram(nodes: DiagramNode[], glossary: DiagramData['glossary']): Diagr
 function shown(data: DiagramData) {
   const host = document.createElement('div');
   document.body.replaceChildren(host);
-  const page: Page = { document, window, theme: { isDark: () => false, toggle: () => {}, watch: () => () => {} } };
+  const page: Page = { document, window, root: document, theme: { isDark: () => false, toggle: () => {}, watch: () => () => {} } };
   mount(host, data, page);
   return host;
 }
@@ -75,6 +75,21 @@ describe('each text in its own language (#1190)', () => {
     expect(langs(tree, 'Untagged')).toEqual(['']);
     // The words for its kind and that it is here again are the page's.
     expect(tree.querySelectorAll('.afv-hidden-text[lang], [lang] .afv-hidden-text').length).toBe(0);
+  });
+
+  it('in the title, where it names the case', () => {
+    const titled = { ...data, title: 'Fahrzeug: Brakes architecture' };
+    const title = (parts: DiagramData['titleParts']) =>
+      [...shown({ ...titled, titleParts: parts }).querySelector('.afv-title')!.childNodes].map((each) => [each.textContent, each instanceof Element ? each.getAttribute('lang') : null]);
+    expect(title([{ text: 'Fahrzeug', language: 'de' }, { text: ': ' }, { text: 'Brakes', language: null }, { text: ' architecture' }])).toEqual([
+      ['Fahrzeug', 'de'],
+      [': ', null],
+      ['Brakes', ''],
+      [' architecture', null],
+    ]);
+    // The title as it is, where the data does not cut it, or not as it reads.
+    expect(title(undefined)).toEqual([[titled.title, null]]);
+    expect(title([{ text: 'Fahrzeug', language: 'de' }])).toEqual([[titled.title, null]]);
   });
 
   it('in the details', () => {

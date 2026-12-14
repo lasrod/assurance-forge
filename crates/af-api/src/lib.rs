@@ -3726,7 +3726,7 @@ impl Core {
             if engine.wants_faces() {
                 return Err(contract::FACES_WANTED);
             }
-            let title = diagram_title(document, package, architecture.is_some(), words);
+            let (title, _) = diagram_title(document, package, architecture.is_some(), words);
             let title = match fragment {
                 Some(name) => af_export::fill(
                     &words.fragment_title,
@@ -4087,11 +4087,12 @@ impl Core {
             .iter()
             .zip(&drawn)
             .map(
-                |((_, view, architecture), (laid, title, description, module))| {
+                |((_, view, architecture), (laid, (title, title_parts), description, module))| {
                     af_export::page::Shown {
                         view,
                         diagram: laid,
                         title,
+                        title_parts,
                         description,
                         module: module.clone(),
                         architecture: architecture.is_some(),
@@ -7593,16 +7594,21 @@ fn export_views(packages: Vec<Package>) -> Vec<(String, bool)> {
     views
 }
 
-/// The name of the case of `document`, or `words`' for a case with none.
-fn case_name(document: &sacm::model::Document, words: &contract::ExportWords) -> String {
-    document
-        .roots()
-        .find(|root| root.kind() == sacm::model::ElementKind::AssuranceCasePackage)
-        .and_then(|root| root.name().and_then(|name| name.content()))
+/// The name of `element`, or `unnamed`, the interface's words, where it has
+/// none: as a piece of a title, with its language (#1190).
+fn named_part(
+    element: Option<sacm::model::SacmElement<'_>>,
+    unnamed: &str,
+) -> af_export::page::TitlePart {
+    let name = element
+        .and_then(|element| element.name())
+        .and_then(|name| name.content())
         .map(str::trim)
-        .filter(|name| !name.is_empty())
-        .unwrap_or(&words.unnamed_case)
-        .to_owned()
+        .filter(|name| !name.is_empty());
+    af_export::page::TitlePart {
+        text: name.unwrap_or(unnamed).to_owned(),
+        language: name.map(|_| convert::name_language(element)),
+    }
 }
 
 /// The name of the package `id`, or `words`' for a package with none.
@@ -7611,25 +7617,23 @@ fn module_name(
     id: &str,
     words: &contract::ExportWords,
 ) -> String {
-    document
-        .get(id)
-        .and_then(|package| package.name().and_then(|name| name.content()))
-        .map(str::trim)
-        .filter(|name| !name.is_empty())
-        .unwrap_or(&words.unnamed_module)
-        .to_owned()
+    named_part(document.get(id), &words.unnamed_module).text
 }
 
 /// An exported diagram's title (DX4): `package`'s diagram or the whole
 /// case's, its argument view or, with `architecture`, its architecture
-/// view (contracts plan CA9), in `words`.
+/// view (contracts plan CA9), in `words`. Cut where it quotes the case's
+/// text, each in its own language (#1190).
 fn diagram_title(
     document: &sacm::model::Document,
     package: Option<&str>,
     architecture: bool,
     words: &contract::ExportWords,
-) -> String {
-    let case = case_name(document, words);
+) -> (String, Vec<af_export::page::TitlePart>) {
+    let case = document
+        .roots()
+        .find(|root| root.kind() == sacm::model::ElementKind::AssuranceCasePackage);
+    let case = named_part(case, &words.unnamed_case);
     let (module_title, case_title) = if architecture {
         (
             &words.module_architecture_title,
@@ -7638,16 +7642,28 @@ fn diagram_title(
     } else {
         (&words.module_title, &words.case_title)
     };
-    match package {
-        Some(id) => af_export::fill(
-            module_title,
-            &[
-                ("case", &case),
-                ("module", &module_name(document, id, words)),
-            ],
-        ),
-        None => af_export::fill(case_title, &[("case", &case)]),
-    }
+    let module = package.map(|id| named_part(document.get(id), &words.unnamed_module));
+    let template = if module.is_some() {
+        module_title
+    } else {
+        case_title
+    };
+    let quoted: Vec<(&str, &af_export::page::TitlePart)> = std::iter::once(("case", &case))
+        .chain(module.as_ref().map(|module| ("module", module)))
+        .collect();
+    let values: Vec<(&str, &str)> = quoted
+        .iter()
+        .map(|(name, part)| (*name, part.text.as_str()))
+        .collect();
+    let parts: Vec<af_export::page::TitlePart> = af_export::fill_parts(template, &values)
+        .into_iter()
+        .map(|(text, value)| af_export::page::TitlePart {
+            text: text.to_owned(),
+            language: value.and_then(|value| quoted[value].1.language.clone()),
+        })
+        .collect();
+    let title = parts.iter().map(|part| part.text.as_str()).collect();
+    (title, parts)
 }
 
 /// An exported diagram's description (DX4): what `laid` draws, counted;

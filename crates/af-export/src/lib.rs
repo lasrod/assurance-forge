@@ -477,30 +477,36 @@ pub fn counts(diagram: &Diagram) -> Counts {
 /// is not read again for names, and a name `values` does not give is left
 /// as written.
 pub fn fill(template: &str, values: &[(&str, &str)]) -> String {
-    let mut out = String::new();
-    let mut rest = template;
-    while let Some(open) = rest.find('{') {
-        out.push_str(&rest[..open]);
-        let after = &rest[open + 1..];
+    let parts = fill_parts(template, values);
+    parts.into_iter().map(|(text, _)| text).collect()
+}
+
+/// `template` as [`fill`] fills it, cut where a value begins and ends: each
+/// text in turn, with the place in `values` of the one it is.
+pub fn fill_parts<'a>(
+    template: &'a str,
+    values: &[(&str, &'a str)],
+) -> Vec<(&'a str, Option<usize>)> {
+    let mut out = Vec::new();
+    // Where the template's own words not yet in `out` begin, and where the
+    // next name is looked for.
+    let (mut from, mut at) = (0, 0);
+    while let Some(open) = template[at..].find('{').map(|open| at + open) {
+        let after = &template[open + 1..];
         let given = after.find('}').and_then(|close| {
             let name = &after[..close];
-            values
-                .iter()
-                .find(|(each, _)| *each == name)
-                .map(|(_, value)| (close, *value))
+            let value = values.iter().position(|(each, _)| *each == name)?;
+            Some((open + close + 2, value))
         });
-        match given {
-            Some((close, value)) => {
-                out.push_str(value);
-                rest = &after[close + 1..];
-            }
-            None => {
-                out.push('{');
-                rest = after;
-            }
+        at = open + 1;
+        if let Some((end, value)) = given {
+            out.push((&template[from..open], None));
+            out.push((values[value].1, Some(value)));
+            (from, at) = (end, end);
         }
     }
-    out.push_str(rest);
+    out.push((&template[from..], None));
+    out.retain(|(text, _)| !text.is_empty());
     out
 }
 
@@ -630,6 +636,13 @@ mod tests {
             &[("case", "A {module}"), ("module", "B")],
         );
         assert_eq!(filled, "A {module}: B {other} {");
+        assert_eq!(
+            super::fill_parts(
+                "{other} of {module}",
+                &[("case", "A"), ("module", "B {case}")]
+            ),
+            [("{other} of ", None), ("B {case}", Some(1))]
+        );
     }
 
     #[test]

@@ -654,6 +654,11 @@ As decided:
       Chromium, Firefox and WebKit: each option on and off, the toggletip by
       keyboard and pointer, a module opened by its compartment, the picker,
       the button and a link, and no request and no breach of the policy.
+      Since #1190 each text of the case in the data says its language (WCAG
+      3.1.2): a node's name, statement and row label, a term's name and
+      definition, and the case's and a module's name in a title
+      (`titleParts`, which make the title); the viewer marks each with it,
+      and claims none for data written before.
       Choices of this step that no decision above makes, **proposed**:
       Descriptions is the element's description as the view draws it (T3,
       the app's "Description"), shown in the details, now labelled

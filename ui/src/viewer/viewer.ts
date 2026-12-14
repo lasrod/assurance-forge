@@ -33,6 +33,7 @@ import {
   statementParts,
   termLabel,
   termLabelLanguage,
+  titleParts,
   viewsOf,
   type Area,
   type DiagramData,
@@ -377,7 +378,9 @@ function mountView(
   // The frame: the bar of buttons, the drawing, the details and the Argument Navigator.
   const bar = make(document, 'header', 'afv-bar');
   bar.setAttribute('part', 'toolbar');
-  const title = heading(1, 'afv-title', shown.title);
+  const title = heading(1, 'afv-title', '');
+  // The case's names in it, each in its own language (WCAG 3.1.2, #1190).
+  title.append(...titleParts(shown).map((part) => (part.language === undefined ? part.text : speak(make(document, 'span', '', part.text), part.language))));
   const tools = make(document, 'div', 'afv-tools');
   tools.setAttribute('role', 'group');
   tools.setAttribute('aria-label', words.toolbar);
