@@ -51,17 +51,16 @@ const SETTINGS: [&str; 4] = ["EBWebView", "Default", "Local Storage", "leveldb"]
 /// starts with its defaults.
 pub fn profile(local_data: &Path) -> PathBuf {
     let profile = local_data.join(PROFILE);
-    if !profile.exists() {
-        let within = |root: &Path| {
-            SETTINGS
-                .iter()
-                .fold(root.to_owned(), |at, part| at.join(part))
-        };
-        let to = within(&profile);
-        if copy_files(&within(&local_data.join(EARLIER)), &to).is_err() {
-            // Half a database is worse than none.
-            let _ = std::fs::remove_dir_all(&to);
-        }
+    let within = |root: &Path| {
+        SETTINGS
+            .iter()
+            .fold(root.to_owned(), |at, part| at.join(part))
+    };
+    // Not the profile's folder, which is made empty before WebView2 fills it.
+    let to = within(&profile);
+    if !to.exists() && copy_files(&within(&local_data.join(EARLIER)), &to).is_err() {
+        // Half a database is worse than none.
+        let _ = std::fs::remove_dir_all(&to);
     }
     profile
 }
@@ -116,6 +115,8 @@ mod tests {
         std::fs::create_dir_all(&earlier).expect("setup: the earlier profile");
         std::fs::write(earlier.join("000003.log"), "first").expect("setup: its settings");
         std::fs::write(earlier.join("LOCK"), "").expect("setup: its lock");
+
+        std::fs::create_dir_all(folder.join(PROFILE)).expect("setup: the folder, empty");
 
         let made = profile(&folder);
         let carried = settings(&made);
