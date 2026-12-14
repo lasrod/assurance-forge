@@ -232,13 +232,17 @@ type Said =
   | { kind: 'artifactChanged'; field: ArtifactField; shared?: string[] }
   /** A Resource nothing cited removed: its name, or null when it has none. */
   | { kind: 'resourceRemoved'; name: string | null; language?: string | null }
-  /** A module added, renamed or removed (W57 to W59): its name, the new one for a rename. */
-  | { kind: 'moduleAdded'; name: string; language?: string | null }
-  | { kind: 'moduleAddedInside'; name: string; language?: string | null; inside: string; insideLanguage?: string | null }
+  /**
+   * A module added, renamed or removed (W57 to W59): its name, the new one
+   * for a rename. It says which module, as its identifier does (MX5), so it
+   * takes no language (the maintainer's decision on #1190).
+   */
+  | { kind: 'moduleAdded'; name: string }
+  | { kind: 'moduleAddedInside'; name: string; inside: string }
   /** A contract module made (W71), between the modules `modules` names. */
-  | { kind: 'contractModuleAdded'; name: string; language?: string | null; modules: string }
-  | { kind: 'moduleRenamed'; name: string; language?: string | null; contract?: boolean }
-  | { kind: 'moduleRemoved'; name: string; language?: string | null; contract?: boolean }
+  | { kind: 'contractModuleAdded'; name: string; modules: string }
+  | { kind: 'moduleRenamed'; name: string; contract?: boolean }
+  | { kind: 'moduleRemoved'; name: string; contract?: boolean }
   /** A pattern's copy removed from the case (W82): the pattern's name. */
   | { kind: 'patternRemoved'; name: string; language?: string | null }
   | { kind: 'undone' }
@@ -2292,24 +2296,17 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
    */
   const addModule = useCallback(
     (beside: string | null, name: string, onShown: EditShown) =>
-      // A module's name is written in no language.
-      moduleEdit((on) => on.addModule(beside, name), onShown, { kind: 'moduleAdded', name: name.trim(), language: null }),
+      moduleEdit((on) => on.addModule(beside, name), onShown, { kind: 'moduleAdded', name: name.trim() }),
     [moduleEdit],
   );
   /**
    * Adds an empty argument package named `name` inside `inside`, named
-   * `holder` in the status, in `holderLanguage` (W57, MX21 a). Answers the
-   * package made, which the caller shows.
+   * `holder` in the status (W57, MX21 a). Answers the package made, which
+   * the caller shows.
    */
   const addModuleInside = useCallback(
-    (inside: string, holder: string, name: string, onShown: EditShown, holderLanguage?: string | null) =>
-      moduleEdit((on) => on.addModuleInside(inside, name), onShown, {
-        kind: 'moduleAddedInside',
-        name: name.trim(),
-        language: null,
-        inside: holder,
-        insideLanguage: holderLanguage,
-      }),
+    (inside: string, holder: string, name: string, onShown: EditShown) =>
+      moduleEdit((on) => on.addModuleInside(inside, name), onShown, { kind: 'moduleAddedInside', name: name.trim(), inside: holder }),
     [moduleEdit],
   );
   /**
@@ -2319,7 +2316,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
    */
   const addContractModule = useCallback(
     (name: string, participants: string[], modules: string, onShown: EditShown) =>
-      moduleEdit((on) => on.addContractModule(name, participants), onShown, { kind: 'contractModuleAdded', name: name.trim(), language: null, modules }),
+      moduleEdit((on) => on.addContractModule(name, participants), onShown, { kind: 'contractModuleAdded', name: name.trim(), modules }),
     [moduleEdit],
   );
   /** The modules a new contract module may relate (W71), or null when nothing is open. */
@@ -2334,13 +2331,10 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     if (!on) return null;
     return on.contractTable(id);
   }, []);
-  /**
-   * Renames the argument package or, when `contract`, the contract module
-   * `id` (W58, W73); `language`, the language the name keeps (W16).
-   */
+  /** Renames the argument package or, when `contract`, the contract module `id` (W58, W73). */
   const renameModule = useCallback(
-    (id: string, name: string, onShown: EditShown, contract = false, language?: string | null) =>
-      moduleEdit((on) => on.renameModule(id, name), onShown, { kind: 'moduleRenamed', name: name.trim(), language, contract }),
+    (id: string, name: string, onShown: EditShown, contract = false) =>
+      moduleEdit((on) => on.renameModule(id, name), onShown, { kind: 'moduleRenamed', name: name.trim(), contract }),
     [moduleEdit],
   );
   /**
@@ -2349,9 +2343,9 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
    * refuses it as out of date.
    */
   const removeModule = useCallback(
-    (id: string, name: string, onShown: EditShown, contract = false, language?: string | null) => {
+    (id: string, name: string, onShown: EditShown, contract = false) => {
       const revision = shown.current ?? 0;
-      return moduleEdit(async (on) => on.removeModule(id, await followingEdits(revision)), onShown, { kind: 'moduleRemoved', name, language, contract });
+      return moduleEdit(async (on) => on.removeModule(id, await followingEdits(revision)), onShown, { kind: 'moduleRemoved', name, contract });
     },
     [moduleEdit, followingEdits],
   );

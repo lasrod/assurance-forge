@@ -573,6 +573,141 @@ fn issue_1190_a_proposal_quotes_a_name_renamed_in_the_language_it_is_written() {
     assert!(xmi.contains(r#"<name content="Scopes""#), "{xmi}");
 }
 
+/// The languages of each change's texts in the proposal at `index`.
+fn proposed_languages(core: &Core, index: usize) -> Vec<Vec<Option<String>>> {
+    core.review().expect("review").proposals[index]
+        .changes
+        .iter()
+        .map(|change| change.text_languages.clone())
+        .collect()
+}
+
+/// A rename that names no language is quoted in the one the changes before
+/// it leave the name in (LG6, #1190), whether or not the proposal is shown:
+/// a module the proposal adds, named with no `lang`; a name an earlier change
+/// re-tagged; and one the proposal it is built on re-tagged (AU4).
+#[test]
+fn issue_1190_a_rename_is_quoted_in_the_language_the_changes_before_it_leave() {
+    let some = |tag: &str| Some(tag.to_owned());
+    let path = format!(
+        "{}/../../testdata/sacm/terms.sacm.xmi",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let bytes = std::fs::read(&path).expect("setup");
+    let mut core = opened(&bytes, JA);
+    let started = core.start_proposal(None, Some("Ana"), 1.0);
+    assert!(matches!(started, EditResult::Shown { .. }), "{started:?}");
+    let EditResult::Applied {
+        element: Some(module),
+        ..
+    } = core.add_module(None, "Braking")
+    else {
+        panic!("no module added");
+    };
+    applied(core.rename_module(&module, "Brakes"));
+    applied(core.set_category_name_in("cat_scope", "範囲", Some(JA)));
+    applied(core.set_category_name("cat_scope", "適用範囲"));
+    let expected = [vec![None], vec![None], vec![some("ja")], vec![some("ja")]];
+    assert_eq!(proposed_languages(&core, 0), expected, "shown");
+    let closed = core.close_proposal(2.0);
+    assert!(matches!(closed, EditResult::Shown { .. }), "{closed:?}");
+    assert_eq!(proposed_languages(&core, 0), expected, "not shown");
+
+    // Built on that one: the category is as it leaves it.
+    let state = state(&mut core);
+    let after = core.review().expect("review").proposals[0].id.clone();
+    let filed = core.answer(
+        Request::Propose(af_agent::ProposeRequest {
+            commands: vec![af_agent::ProposedCommand(
+                serde_json::json!({
+                    "command": "setCategoryName",
+                    "element": "cat_scope",
+                    "name": "範囲の種類"
+                })
+                .as_object()
+                .cloned()
+                .unwrap_or_default(),
+            )],
+            answers: None,
+            state,
+            preview: Some(false),
+            reviewer: None,
+            after: Some(after),
+            new_pattern: None,
+            why: None,
+        }),
+        context(),
+    );
+    assert!(matches!(filed, Ok(Answer::Proposed(_))), "{filed:?}");
+    assert_eq!(proposed_languages(&core, 1), [vec![some("ja")]]);
+}
+
+/// A module a proposal adds and renames is named with no `lang`, also while
+/// the proposal is not shown and no document holds it (#1190).
+#[test]
+fn issue_1190_a_module_added_and_renamed_is_quoted_in_no_language() {
+    let mut core = opened(ENGLISH_CASE.as_bytes(), "en");
+    let started = core.start_proposal(None, Some("Ana"), 1.0);
+    assert!(matches!(started, EditResult::Shown { .. }), "{started:?}");
+    let EditResult::Applied {
+        element: Some(module),
+        ..
+    } = core.add_module(None, "Braking")
+    else {
+        panic!("no module added");
+    };
+    applied(core.rename_module(&module, "Brakes"));
+    assert_eq!(proposed_languages(&core, 0), [[None], [None]]);
+    let closed = core.close_proposal(2.0);
+    assert!(matches!(closed, EditResult::Shown { .. }), "{closed:?}");
+    assert_eq!(proposed_languages(&core, 0), [[None], [None]], "not shown");
+}
+
+/// A text written in English into a value tagged `en-GB` keeps that tag
+/// (LG1, LG6), and is quoted in it (#1190).
+#[test]
+fn issue_1190_a_text_is_quoted_in_the_tag_its_value_keeps() {
+    // G1's texts alone: the case's English is `en`.
+    let british = ENGLISH_CASE
+        .replace(
+            r#"lang="en" content="Safe""#,
+            r#"lang="en-GB" content="Safe""#,
+        )
+        .replace(
+            r#"lang="en" content="The system"#,
+            r#"lang="en-GB" content="The system"#,
+        );
+    assert_eq!(british.matches("en-GB").count(), 2, "setup");
+    let mut core = opened(british.as_bytes(), "en");
+    let started = core.start_proposal(None, Some("Ana"), 1.0);
+    assert!(matches!(started, EditResult::Shown { .. }), "{started:?}");
+    applied(core.set_text_in("G1", TextField::Name, "Safer", "en"));
+    applied(core.set_text_in("G1", TextField::Statement, "The system is safer", "en"));
+    let tag = Some("en-GB".to_owned());
+    assert_eq!(proposed_languages(&core, 0), [vec![tag.clone()], vec![tag]]);
+    let proposal = core.review().expect("review").proposals[0].id.clone();
+    applied(core.accept_proposal(&proposal, None, None, 2.0));
+    assert_eq!(written(&mut core).matches("en-GB").count(), 2, "kept");
+}
+
+/// A parameter a proposal declares: its token is a term's text, in no
+/// language (LG7), its definition in English as it is written (#1190).
+#[test]
+fn issue_1190_a_declared_parameters_token_is_quoted_in_no_language() {
+    let path = format!(
+        "{}/../../testdata/sacm/pattern-file.sacm.xmi",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let mut core = opened(&std::fs::read(&path).expect("setup"), "en");
+    let started = core.start_proposal(None, Some("Ana"), 1.0);
+    assert!(matches!(started, EditResult::Shown { .. }), "{started:?}");
+    applied(core.declare_parameter("{vehicle}", "The vehicle.", "Glossary"));
+    assert_eq!(
+        proposed_languages(&core, 0),
+        [vec![None, Some("en".to_owned())]]
+    );
+}
+
 /// The page's write without a language keeps a name's language: a typo
 /// fixed in an English name in the Japanese interface leaves it English
 /// (LG1), and a name with none keeps none: a node's name and a term's

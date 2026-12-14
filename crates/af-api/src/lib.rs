@@ -5149,6 +5149,11 @@ impl Core {
                         state_of(proposal),
                         &views_of(proposal),
                         &documents_of(proposal),
+                        proposal
+                            .after
+                            .as_ref()
+                            .and_then(|after| base_views.get(after))
+                            .map_or(against, |(_, document)| document),
                     );
                     made.checking = checking;
                     made.pattern = convert::proposed_pattern(proposal, &self.language);

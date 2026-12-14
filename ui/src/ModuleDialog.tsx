@@ -11,13 +11,12 @@ type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 
 /**
  * What the dialog asks for: a new module's name, beside `beside` or inside
- * the argument package `inside` (MX21 a), whose name the status quotes in its
- * `language` (#1190), or another for the module, or the contract module
- * (W73), `id`, whose name keeps `language` (W16).
+ * the argument package `inside` (MX21 a), or another for the module, or the
+ * contract module (W73), `id`.
  */
 export type ModuleAsk =
-  | { mode: 'add'; beside: string | null; inside?: { id: string; name: string; language?: string | null }; name: string }
-  | { mode: 'rename'; id: string; name: string; contract?: boolean; language?: string | null };
+  | { mode: 'add'; beside: string | null; inside?: { id: string; name: string }; name: string }
+  | { mode: 'rename'; id: string; name: string; contract?: boolean };
 
 /** The packages MX5 counts as modules: argument packages and their interfaces. */
 export function isModule(item: Package): boolean {

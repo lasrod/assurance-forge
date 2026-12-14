@@ -50,6 +50,9 @@ class Agent {
     private readonly child: ChildProcessWithoutNullStreams,
     private readonly instances: string,
   ) {
+    // Its log, a line of JSON for each event, read and let go, so that a
+    // full pipe never holds af-mcp up.
+    child.stderr.resume();
     createInterface({ input: child.stdout }).on('line', (line) => {
       const message = JSON.parse(line) as Record<string, unknown>;
       const id = message.id as number | undefined;
@@ -397,7 +400,8 @@ test('the page dials while on, and stops when turned off', async ({ page, baseUR
 
 test('a page of an origin af-mcp does not let in is never paired', async ({ page }) => {
   const port = await freePort();
-  // No --web-origin: only the deployed sites and the development server.
+  // No --web-origin: only the deployed sites, and in a debug build the
+  // development server (WL3); the preview's origin is neither.
   agent = await Agent.start(port, []);
   await opened(page, port);
   const dialog = await agentsDialog(page);

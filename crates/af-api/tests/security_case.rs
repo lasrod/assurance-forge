@@ -308,9 +308,11 @@ fn the_asvs_challenge_states_the_assessments_counts() {
         .map(|cell| cell.trim().trim_matches('*'))
         .filter(|cell| !cell.is_empty())
         .collect();
-    // All, rows, met, partly, not yet, not applicable.
-    let (partly, not_yet) = (cells[3], cells[4]);
-    let said = format!("{not_yet} requirements are not yet met and {partly} partly");
+    // All, rows, met, partly, not yet, accepted, not applicable.
+    let (partly, not_yet, accepted) = (cells[3], cells[4], cells[5]);
+    let said = format!(
+        "{not_yet} requirements are not yet met and {partly} partly, {accepted} are accepted in writing"
+    );
     assert!(
         committed().contains(&said),
         "the security case's ASVS challenge should say \"{said}\", as docs/security/asvs-5-l2.md counts"
