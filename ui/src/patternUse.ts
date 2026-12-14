@@ -382,6 +382,40 @@ export function filled(text: string, values: Readonly<Record<string, string>>): 
   return out + text.slice(at);
 }
 
+/**
+ * The values of the instance `scope` names (#1192): each column of each
+ * solid ball around a place, by token, read back from the keys of their
+ * lines, outermost first as `scope` holds them. The place is the one
+ * `within` and `alternative` name, as a ball's or a choice's do: a solid
+ * ball's branch, a hollow ball's, or a choice's alternative's. A token an
+ * inner ball and an outer one both vary takes the inner one's value.
+ */
+export function scopeValues(form: PatternForm, within: string | null, alternative: string | null, scope: readonly string[]): Record<string, string> {
+  const values: Record<string, string> = {};
+  let depth = scope.length - 1;
+  let at: { within: string | null; alternative: string | null } | undefined = { within, alternative };
+  // Each step goes one place outward; a form is a tree, so no more steps than it has balls and choices.
+  for (let steps = form.balls.length + form.choices.length; at && at.within !== null && steps > 0; steps--) {
+    const element: string = at.within;
+    if (at.alternative !== null) {
+      at = form.choices.find((choice) => choice.element === element);
+      continue;
+    }
+    const ball = form.balls.find((each) => each.element === element);
+    if (ball?.kind === 'many') {
+      const key = scope[depth--] ?? '';
+      const written = key.slice(key.indexOf(':') + 1);
+      const columns = columnsOf(ball);
+      const cells = columns.length <= 1 ? [written] : written.split('\t');
+      columns.forEach((token, column) => {
+        if (!(token in values)) values[token] = cells[column] ?? '';
+      });
+    }
+    at = ball;
+  }
+  return values;
+}
+
 /** The balls and choices inside `ball`'s branch, at any depth, through the alternatives of a choice too. */
 function ballsBelow(form: PatternForm, ball: FormBall): Set<string> {
   const below = new Set<string>();
