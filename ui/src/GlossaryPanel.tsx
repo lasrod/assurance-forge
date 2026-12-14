@@ -275,6 +275,13 @@ export function GlossaryPanel({
   const mustAsk = place === null && addable.length > 1;
 
   const [adding, setAdding] = useState(false);
+  // How many times Add a term was opened: an add of an earlier one leaves this one, and what is typed in it, open.
+  const openings = useRef(0);
+  const openAdd = () => {
+    if (!acting) return;
+    openings.current += 1;
+    setAdding(true);
+  };
   const addCategory = (packageId: string | null) => {
     if (!acting) return;
     const taken = packages.find((entry) => entry.id === packageId)?.categories.map((each) => each.name) ?? [];
@@ -348,7 +355,7 @@ export function GlossaryPanel({
         />
         <span className="af-glossary-actions">
           {mode === 'terms' ? (
-            <Button icon={<Plus />} onClick={() => acting && setAdding(true)} unavailable={checking} data-testid="glossary-add">
+            <Button icon={<Plus />} onClick={openAdd} unavailable={checking} data-testid="glossary-add">
               {t('glossaryAddTerm')}
             </Button>
           ) : mustAsk ? (
@@ -449,8 +456,10 @@ export function GlossaryPanel({
         onCancel={() => setAdding(false)}
         onAdd={async (packageId, name, text) => {
           // With no glossary in the file, one is made: said after (DG3).
+          const opening = openings.current;
           const answer = await actions.addTerm(packageId, name, text, addable.length === 0);
           if (answer.element) {
+            if (opening !== openings.current) return null;
             setAdding(false);
             onSelect(answer.element);
             setPane('detail');

@@ -100,12 +100,13 @@ test('at work the action keeps the focus and asks once; a refusal at a field giv
   const rename = dialog(page).getByTestId('module-confirm');
   await name.fill('Vehicle');
   await tabTo(page, 'module-confirm');
-  // Twice: the same refusal is said at the field again.
+  // Twice, the same refusal said at the field again: pressed from the keyboard, then with the mouse,
+  // which in Safari gives the focus to the dialog, not the button.
   for (const asked of [1, 2]) {
-    await rename.focus();
-    await page.keyboard.press('Enter');
+    if (asked === 1) await page.keyboard.press('Enter');
+    else await rename.click();
     await expect.poll(() => held(page)).toBe(asked);
-    await expect(rename).toBeFocused();
+    if (asked === 1) await expect(rename).toBeFocused();
     await expect(rename).toHaveAttribute('aria-busy', 'true');
     await page.keyboard.press('Enter');
     expect(await held(page)).toBe(asked);
@@ -135,4 +136,26 @@ test('a refusal under the form leaves the focus on the action', async ({ page })
   await expect(dialog(page).getByRole('alert')).toHaveText(TAKEN);
   await expect(create).not.toHaveAttribute('aria-busy', 'true');
   await expect(create).toBeFocused();
+});
+
+test('a term added from a dialog cancelled meanwhile leaves the next one open, with what is typed in it', async ({ page }) => {
+  await opened(page, 'terms.sacm.xmi', 'addTerm');
+  await page.getByRole('button', { name: 'Glossary', exact: true }).click();
+  await page.getByTestId('glossary-list').getByRole('treeitem', { name: /^Standards/ }).click();
+  await page.getByTestId('glossary-add').click();
+  const text = dialog(page).getByTestId('add-term-text');
+  const add = dialog(page).getByTestId('add-term-confirm');
+  await text.fill('fault');
+  await add.click();
+  await expect.poll(() => held(page)).toBe(1);
+  await dialog(page).getByRole('button', { name: 'Cancel' }).click();
+  await expect(dialog(page)).toBeHidden();
+  await page.getByTestId('glossary-add').click();
+  await expect(add).not.toHaveAttribute('aria-busy', 'true');
+  await text.fill('failure');
+  await release(page);
+  await expect.poll(async () => (await hook(page)).revision).toBe(2);
+  await expect(page.getByTestId('status')).toHaveText('Term fault added.');
+  await expect(text).toHaveValue('failure');
+  await expect(text).toBeFocused();
 });

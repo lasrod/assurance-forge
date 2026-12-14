@@ -14,8 +14,9 @@ export function useRefusalFocus(busy: boolean, refusal: string | null) {
   useEffect(() => {
     if (busy || refusal === null) return;
     const at = document.activeElement;
-    // Nowhere, too: Safari gives a button pressed with the mouse no focus.
-    if (at === null || at === document.body || at === action.current) field.current?.focus();
+    // On the action, or on what holds it: Safari gives a button pressed with
+    // the mouse no focus, and the dialog round it takes it.
+    if (at === null || at.contains(action.current)) field.current?.focus();
   }, [busy, refusal]);
   return { field, action };
 }

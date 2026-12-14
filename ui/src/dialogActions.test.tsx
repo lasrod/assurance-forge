@@ -118,15 +118,15 @@ describe('the action of a dialog at work (#1217)', () => {
     if (action === 'contract-module-confirm') for (const id of ['a', 'b']) await act(async () => testid(`contract-module-participant-${id}`).click());
     if (action === 'add-term-confirm') type('add-term-text', 'ODD');
     expect(testid(action).getAttribute('aria-disabled')).toBeNull();
-    for (const times of [1, 2]) {
+    for (const [times, why] of [[1, 'Refused.'], [2, 'Refused again.']] as const) {
       await press(action);
       expect(testid(action).getAttribute('aria-busy')).toBe('true');
       expect(testid(action).hasAttribute('disabled')).toBe(false);
       await press(action);
       expect(asked).toBe(times);
-      await answer('Refused.');
+      await answer(why);
       expect(testid(action).getAttribute('aria-busy')).toBeNull();
-      expect(document.body.textContent).toContain('Refused.');
+      expect(document.body.textContent).toContain(why);
     }
   });
 });
@@ -139,6 +139,12 @@ describe('the focus after a refusal that is the field’s error', () => {
     await act(async () => root.render(dialog));
     type(field, 'ODD');
     await press(action);
+    await answer('Refused.');
+    expect(document.activeElement).toBe(testid(field));
+    // Pressed with the mouse in Safari: the focus is on the dialog, not the button.
+    await press(action);
+    document.querySelector<HTMLElement>('[role="dialog"]')!.focus();
+    expect(document.activeElement).toBe(document.querySelector('[role="dialog"]'));
     await answer('Refused.');
     expect(document.activeElement).toBe(testid(field));
     // The person has gone to Cancel while it is at work.
