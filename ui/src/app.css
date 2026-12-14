@@ -639,9 +639,8 @@
 
   /* A module's dialog asks in a form, so Enter confirms: its controls are as
      far apart as a dialog's body sets its own. */
-  .af-module-form {
-    display: grid;
-    gap: var(--datum-space-8);
+  .af-module-form > * + * {
+    margin-block-start: var(--datum-space-8);
   }
 
   /* A section is an h3 under the dialog's h2 title (#1146): DATUM's section
