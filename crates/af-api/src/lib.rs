@@ -4214,6 +4214,13 @@ impl Core {
                 &reading,
                 &stem,
                 &kit.readme,
+                &af_export::kit::Unopened {
+                    why: &kit.unopened.why,
+                    serve: &kit.unopened.serve,
+                    command: &kit.unopened.command,
+                    open: &kit.unopened.open,
+                    instead: &kit.unopened.instead,
+                },
             )
             .map_err(af_export::Refusal::code)?;
             return Ok(af_export::Export::Kit {

@@ -1300,9 +1300,10 @@
     margin: 0;
   }
 
-  /* Interactive Diagram…: what readers can see (X4), a checkbox each, one under another. */
+  /* Interactive Diagram…: what readers can see (X4), a checkbox each, one under another. Its block margin
+     is the dialog's, which sets it from a title with a (?) (standins.css). */
   .af-export-page-readers {
-    margin: 0;
+    margin-inline: 0;
     padding: 0;
     border: 0;
     display: grid;

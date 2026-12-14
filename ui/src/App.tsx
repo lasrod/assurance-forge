@@ -13,7 +13,7 @@ import { connectedAgent, loadAgentChallenges, loadAgents, loadFindingsCap, loadS
 import type { AgentAnswer, AgentChallenges, AgentFiled, AgentSaved, Agents, AgentServer, ContractTable, Doubt, RequestKind, DefeatChoice, ExportScope, ExportSplitOffer, ExportTheme, PageReading, PatternUseAsk, ReviewAsk, ReviewScope } from './core/Core';
 import { ExportPageDialog } from './ExportPageDialog';
 import { exportWords as exportWordsOf } from './export/exportWords';
-import { kitReadme } from './export/kitReadme';
+import { kitReadme, kitUnopened } from './export/kitReadme';
 import { asked as readingAsked, loadReading, saveReading } from './exportReading';
 import { ExportSvgDialog, moduleFiles, shownModuleLanguage } from './ExportSvgDialog';
 import { NO_SPLIT, caseKey, loadSplit, saveSplit, splitRequest, viewKey, type KeptSplit } from './exportSplit';
@@ -4023,7 +4023,7 @@ export function App({
     setExportingPage(null);
     // What readers can see is kept as chosen (X4), and asked of the core as the case allows.
     saveReading(reading);
-    void exportPageWith({ words: exportWords(), reading: readingAsked(reading, argumentPackages), kit: kit ? { readme: kitReadme(language) } : null }, async () => {
+    void exportPageWith({ words: exportWords(), reading: readingAsked(reading, argumentPackages), kit: kit ? { readme: kitReadme(language), unopened: kitUnopened(t) } : null }, async () => {
       const { script, style } = kit ? await import('virtual:af-viewer-kit') : await import('virtual:af-viewer');
       return { script, style };
     });
