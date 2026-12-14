@@ -1436,6 +1436,20 @@ impl Core {
             // names, so a name's own language is read from the element named.
             let two = af_terms::text::EditLanguages::of(case, &language);
             for (index, step) in steps.iter_mut().enumerate() {
+                // Texts with no language are given one of the two as well,
+                // as the dialog offers (W92, #1219).
+                if let af_session::Command::TagUntagged { language } = &step.command
+                    && af_terms::text::is_well_formed_tag(language)
+                    && two.is_third(case, language)
+                {
+                    return Err(Refusal::new(
+                        af_review::COMMAND_REFUSED,
+                        vec![
+                            (index + 1).to_string(),
+                            af_gsn::commands::Refusal::LanguageThird.code().to_owned(),
+                        ],
+                    ));
+                }
                 // A name may keep the language it has (LG6).
                 match step.command.edit_language(case, &two) {
                     Ok(None) => {}

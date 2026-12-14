@@ -1258,6 +1258,7 @@ impl Core {
                         &self.language,
                     ),
                     name: term.label().to_owned(),
+                    name_language: convert::name_language(document.get(&term.id)),
                     id: term.id,
                     definition: term.definition,
                 })
@@ -1960,7 +1961,9 @@ impl Core {
             language.and_then(|language| {
                 if !af_terms::text::is_well_formed_tag(language) {
                     Some(commands::Refusal::LanguageTagMalformed.code().to_owned())
-                } else if counts.third {
+                } else if af_terms::text::EditLanguages::of(document, &self.language)
+                    .is_third(document, language)
+                {
                     Some(commands::Refusal::LanguageThird.code().to_owned())
                 } else {
                     None
@@ -1980,8 +1983,9 @@ impl Core {
     /// Tags each text of the open case that has no language with
     /// `language`, a BCP 47 tag the person chose (#1195, W92), as asked at
     /// `revision`: asked at another, it is refused (AF-EDIT-009). One undo
-    /// step; `Unchanged` when no text was tagged. A tag not shaped as one is
-    /// refused (AF-EDIT-128).
+    /// step; `Unchanged` when no text was tagged. A tag that is not
+    /// well-formed is refused (AF-EDIT-128), and one that is neither English
+    /// nor the case's second language once it holds one (AF-EDIT-129).
     pub fn tag_untagged(&mut self, language: &str, revision: u32) -> EditResult {
         if let Some(refused) = self.read_only_refusal() {
             return refused;
@@ -1991,6 +1995,12 @@ impl Core {
         };
         if revision != self.revision {
             return refused(OUT_OF_DATE);
+        }
+        let two = af_terms::text::EditLanguages::of(open.session.document(), &self.language);
+        if af_terms::text::is_well_formed_tag(language)
+            && two.is_third(open.session.document(), language)
+        {
+            return refused(commands::Refusal::LanguageThird.code());
         }
         match open.session.tag_untagged(language) {
             Ok(Some(record)) => self.changed(&record, None),
@@ -2446,6 +2456,8 @@ impl Core {
                             identifier: node.identifier.clone(),
                             name: node.name.clone(),
                             statement: node.statement.clone(),
+                            name_language: node.name_language.clone(),
+                            statement_language: node.statement_language.clone(),
                         })
                         .collect(),
                     id: module.package,
@@ -5020,6 +5032,8 @@ impl Core {
             identifier: side.identifier,
             name: side.name,
             statement: side.statement,
+            name_language: side.name_language,
+            statement_language: side.statement_language,
         };
         let rows = af_registers::cse::pairings(open.session.document(), &open.view)
             .into_iter()
@@ -5033,6 +5047,8 @@ impl Core {
                 claim: evidence_target(pairing.claim),
                 claim_name: pairing.claim_name,
                 claim_statement: pairing.claim_statement,
+                claim_name_language: pairing.claim_name_language,
+                claim_statement_language: pairing.claim_statement_language,
                 counter: pairing.counter,
                 via: pairing.via.map(|via| contract::EvidenceNode {
                     id: via.id,

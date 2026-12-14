@@ -30,7 +30,7 @@ import { PreviewPicture } from './canvas/PreviewPicture';
 import type { FormBall, FormChoice, PatternForm, PatternFormResult, PatternPreview, PatternUseAsk } from './core/Core';
 import { Button, Checkbox, Dialog, Field, FieldLabel, HelpTip, ListBox, PropertyGrid, PropertyRow, SegmentedControl, Status } from './design';
 import type { MessageKey } from './i18n/messages';
-import { caseText } from './caseText';
+import { caseText, langOf } from './caseText';
 import {
   allMissing,
   answerKey,
@@ -386,9 +386,10 @@ function Answering({
           <PropertyGrid data-values="text" className="af-use-pattern-about">
             <PropertyRow label={t('patternIdentifier')} value={form.identifier} mono />
             <PropertyRow label={t('patternVersion')} value={form.version} mono />
-            {form.intent && <PropertyRow label={t('patternIntent')} value={form.intent} />}
-            {form.applicability && <PropertyRow label={t('patternApplicability')} value={form.applicability} />}
-            {form.consequences && <PropertyRow label={t('patternConsequences')} value={form.consequences} />}
+            {/* The pattern file's texts, each in its language (WCAG 3.1.2, #1190). */}
+            {form.intent && <PropertyRow label={t('patternIntent')} value={caseText(form.intent, form.intentLanguage)} />}
+            {form.applicability && <PropertyRow label={t('patternApplicability')} value={caseText(form.applicability, form.applicabilityLanguage)} />}
+            {form.consequences && <PropertyRow label={t('patternConsequences')} value={caseText(form.consequences, form.consequencesLanguage)} />}
           </PropertyGrid>
 
           <fieldset className="af-use-pattern-group" data-testid="use-pattern-goal">
@@ -402,7 +403,14 @@ function Answering({
             )}
             {topFilled !== null && (
               <PropertyGrid data-values="text">
-                <PropertyRow label={t('usePatternTopStatement')} value={<span data-testid="use-pattern-top">{topFilled}</span>} />
+                <PropertyRow
+                  label={t('usePatternTopStatement')}
+                  value={
+                    <span data-testid="use-pattern-top" lang={langOf(form.topStatementLanguage)}>
+                      {topFilled}
+                    </span>
+                  }
+                />
               </PropertyGrid>
             )}
             {goal && topFilled !== null && (
@@ -436,6 +444,7 @@ function Answering({
                           token: parameter.token,
                         })}
                         text={parameter.definition}
+                        lang={langOf(parameter.definitionLanguage)}
                         data-testid="use-pattern-parameter-tip"
                       />
                     ) : undefined
@@ -571,7 +580,8 @@ function Choice({
   // Each alternative's statement as this instance would build it (#1192): the
   // parameters asked once and the columns of the lines around it filled in.
   const values = { ...answers.values, ...scopeValues(form, choice.within, choice.alternative, scope) };
-  const statementOf = (each: FormChoice['alternatives'][number]) => (each.statement === null ? null : filled(each.statement, values));
+  // Filled in, the pattern's text keeps its language (#1190).
+  const statementOf = (each: FormChoice['alternatives'][number]) => (each.statement === null ? null : caseText(filled(each.statement, values), each.statementLanguage));
   const toggle = (element: string, on: boolean) =>
     change((now) => {
       const before = now.chosen[key] ?? [];
@@ -608,7 +618,7 @@ function Choice({
           {choice.label && (
             <>
               {' · '}
-              {t('usePatternChoiceLabel')}: {choice.label}
+              {t('usePatternChoiceLabel')}: {caseText(choice.label, choice.labelLanguage)}
             </>
           )}
         </p>
@@ -667,7 +677,11 @@ function Ball({
     return (
       <fieldset className="af-use-pattern-group" data-testid={`use-pattern-ball-${testId}`}>
         {legend}
-        {statement !== null && <p className="af-use-pattern-node">{statement}</p>}
+        {statement !== null && (
+          <p className="af-use-pattern-node" lang={langOf(ball.statementLanguage)}>
+            {statement}
+          </p>
+        )}
         <SegmentedControl<Exclude<HollowAnswer, ''>>
           legend={t('usePatternMissingHollow', { identifier: name })}
           options={[
@@ -696,7 +710,7 @@ function Ball({
     <fieldset className="af-use-pattern-group" data-testid={`use-pattern-ball-${testId}`}>
       {legend}
       {statement !== null && (
-        <p id={statementId} className="af-use-pattern-node">
+        <p id={statementId} className="af-use-pattern-node" lang={langOf(ball.statementLanguage)}>
           {statement}
         </p>
       )}
@@ -741,7 +755,7 @@ function Ball({
           {ball.label && (
             <>
               {' · '}
-              {t('multiplicity')}: {ball.label}
+              {t('multiplicity')}: {caseText(ball.label, ball.labelLanguage)}
             </>
           )}
         </p>

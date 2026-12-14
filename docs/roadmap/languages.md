@@ -159,9 +159,20 @@ nothing the page sends is refused with AF-EDIT-127. The code is
   the case is in it and wrong when it is not; only real tags are right for
   every case, and the command below tags a whole case's untagged texts
   with a language the person chooses (#1195).
-  Status messages and problem sentences that quote a name, the Claims and
-  evidence tab, a few dialogs, the website viewer, and a name inside an
-  accessible name (the canvas's, a dialog's title) do not yet: #1190.
+  The Claims and evidence tab, the away dialog, the contract table, Export
+  SVG's split list and the module it names, Element Properties' term and a
+  node's terms, Use pattern…'s texts (the intent, applicability and
+  consequences, the top Goal's statement filled in, each ball's and
+  alternative's statement and label, a choice's label, a parameter's
+  definition), Element Properties' ball label and participant text shown
+  read only, and a proposal's words in the Review tab (the texts it writes,
+  a term or category it names, and a pattern's name, each in the language
+  its command writes it: a term's or category's name first written in
+  English, W16; a module's name added untagged; a name renamed in the
+  language the rename leaves it in, LG6) do too (#1190).
+  Status messages and problem sentences that quote a name, the website
+  viewer, and a name inside an accessible name (the canvas's, a dialog's
+  title) do not yet: #1190.
 
 ### Tagging the texts with no language (#1195, built)
 

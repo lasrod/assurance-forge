@@ -1900,11 +1900,6 @@
   /* Edit ▸ Set language of untagged texts… (#1195): the language, a tag
      typed, and what it tags, one under the other; a tag is a code, in the
      monospace face. */
-  /* MenuBar's wrapper for the events of its use: no box of its own. */
-  .af-menubar-use {
-    display: contents;
-  }
-
   .af-untagged {
     display: grid;
     gap: var(--datum-space-16);

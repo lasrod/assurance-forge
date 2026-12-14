@@ -3332,14 +3332,16 @@ export function useUntaggedTexts(core: Core | null, diagram: DiagramAt | null): 
   const ask = useCallback(() => {
     if (!core || revision === null) return;
     if (asked.current?.core === core && asked.current.revision === revision) return;
-    asked.current = { core, revision };
+    const mine = { core, revision };
+    asked.current = mine;
     core.untaggedTexts(null).then(
       (next) => {
-        if (next) setUntagged(next);
+        // An answer overtaken by a later revision's is not shown over it.
+        if (next && asked.current === mine) setUntagged(next);
       },
       () => {
         // Asked again the next time the menu bar is used.
-        if (asked.current?.core === core && asked.current.revision === revision) asked.current = null;
+        if (asked.current === mine) asked.current = null;
       },
     );
   }, [core, revision]);

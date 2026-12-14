@@ -1067,6 +1067,8 @@ pub(crate) fn proposal(
                 } => Some(multiplicity_kind(*kind)),
                 _ => None,
             };
+            // The pattern file's name's language, read with its names.
+            let mut pattern_language = None;
             let texts = match &step.command {
                 Command::SetText { text, .. }
                 | Command::SetPatternText { text, .. }
@@ -1088,7 +1090,11 @@ pub(crate) fn proposal(
                 } => copy_names(documents, copy, Some(language)),
                 Command::UsePattern {
                     pattern, language, ..
-                } => pattern_names(pattern, language),
+                } => {
+                    let (names, name_language) = pattern_names(pattern, language);
+                    pattern_language = name_language;
+                    names
+                }
                 // The copy by its pattern's name and version, from the
                 // first of the documents that holds it (W82).
                 Command::RemovePattern { element } => copy_names(documents, element, None),
@@ -1110,6 +1116,81 @@ pub(crate) fn proposal(
                 } => vec![package_name.clone()],
                 _ => Vec::new(),
             };
+            // The language each of `texts` is written in (#1190), as the
+            // command writes it: the one it names; English for a term's or a
+            // category's name first written (W16); for a name renamed, the
+            // language the rename leaves it in (LG6); none for a module's name
+            // added, which is written untagged, nor for an identifier, a
+            // version, a date or a term's text (LG7).
+            let en = || Some(af_terms::text::DEFAULT_LANGUAGE.to_owned());
+            let named = |language: &str| Some(language.to_owned()).filter(|tag| !tag.is_empty());
+            let held_name =
+                |id: &str| name_language(documents.iter().find_map(|document| document.get(id)));
+            // As `af_terms::text::renamed` writes it, over the name the case
+            // holds, none for an element an earlier change of the proposal adds.
+            let renamed_language = |id: &str, text: &str, language: Option<&str>| {
+                let name = documents
+                    .iter()
+                    .find_map(|document| document.get(id))
+                    .and_then(|element| element.name().cloned())
+                    .unwrap_or_default();
+                let written = af_terms::text::renamed(&name, text, language).unwrap_or(name);
+                written
+                    .lang()
+                    .filter(|tag| !tag.is_empty())
+                    .map(str::to_owned)
+            };
+            let mut text_languages = match &step.command {
+                Command::SetText {
+                    field, language, ..
+                } => vec![
+                    (*field != af_gsn::commands::TextField::Identifier)
+                        .then(|| named(language))
+                        .flatten(),
+                ],
+                Command::SetPatternText {
+                    topic, language, ..
+                } => vec![
+                    (!matches!(
+                        topic,
+                        af_gsn::pattern::PatternTopic::Identifier
+                            | af_gsn::pattern::PatternTopic::Version
+                    ))
+                    .then(|| named(language))
+                    .flatten(),
+                ],
+                Command::SetTermText {
+                    field, language, ..
+                } => vec![
+                    matches!(
+                        field,
+                        af_terms::edit::TermField::Name | af_terms::edit::TermField::Definition
+                    )
+                    .then(|| named(language))
+                    .flatten(),
+                ],
+                Command::SetEvidenceLocation { language, .. } => vec![named(language)],
+                Command::SetEvidenceArtifact { .. } => vec![None],
+                Command::AddTerm { .. } => vec![en(), None],
+                Command::DeclareParameter { .. } => vec![en(), en()],
+                Command::UsePattern {
+                    copy: Some(copy), ..
+                } => vec![held_name(copy), None, None],
+                Command::UsePattern { .. } => vec![pattern_language, None, None],
+                Command::RemovePattern { element } => vec![held_name(element), None],
+                Command::AddCategory { .. } => vec![en()],
+                Command::SetCategoryName {
+                    element,
+                    name,
+                    language,
+                } => vec![renamed_language(element, name, language.as_deref())],
+                Command::RenameModule { element, name } => {
+                    vec![renamed_language(element, name, None)]
+                }
+                _ => Vec::new(),
+            };
+            // One for each text: a copy no document holds has none.
+            text_languages.resize(texts.len(), None);
             let artifact_field = match &step.command {
                 Command::SetEvidenceArtifact { field, .. } => Some(match field {
                     af_session::ArtifactField::Version => crate::contract::ArtifactField::Version,
@@ -1135,6 +1216,7 @@ pub(crate) fn proposal(
                     }
                 ),
                 texts,
+                text_languages,
                 // An add names its parent alone, not the package a top-level
                 // Goal goes into: the change in words needs only the node.
                 // So does a pattern's use, the Goal it is used on (none for
@@ -1273,6 +1355,8 @@ pub(crate) fn contract_table(
         identifier: cited.identifier,
         name: cited.name,
         statement: cited.statement,
+        name_language: cited.name_language,
+        statement_language: cited.statement_language,
         module: module(cited.module),
     };
     ContractTable {
@@ -1322,6 +1406,7 @@ pub(crate) fn pattern_form(form: af_gsn::commands::PatternForm) -> crate::contra
     let parameter = |parameter: af_gsn::commands::FormParameter| crate::contract::FormParameter {
         token: parameter.token,
         definition: parameter.definition,
+        definition_language: parameter.definition_language,
     };
     crate::contract::PatternForm {
         name: form.name,
@@ -1330,8 +1415,13 @@ pub(crate) fn pattern_form(form: af_gsn::commands::PatternForm) -> crate::contra
         intent: form.intent,
         applicability: form.applicability,
         consequences: form.consequences,
+        name_language: form.name_language,
+        intent_language: form.intent_language,
+        applicability_language: form.applicability_language,
+        consequences_language: form.consequences_language,
         top: form.top,
         top_statement: form.top_statement,
+        top_statement_language: form.top_statement_language,
         parameters: form.parameters.into_iter().map(parameter).collect(),
         balls: form
             .balls
@@ -1341,7 +1431,9 @@ pub(crate) fn pattern_form(form: af_gsn::commands::PatternForm) -> crate::contra
                 identifier: ball.identifier,
                 kind: multiplicity_kind(ball.kind),
                 statement: ball.statement,
+                statement_language: ball.statement_language,
                 label: ball.label,
+                label_language: ball.label_language,
                 parameters: ball.parameters.into_iter().map(parameter).collect(),
                 within: ball.within,
                 alternative: ball.alternative,
@@ -1355,6 +1447,7 @@ pub(crate) fn pattern_form(form: af_gsn::commands::PatternForm) -> crate::contra
                 element: choice.element,
                 goal: choice.goal,
                 label: choice.label,
+                label_language: choice.label_language,
                 bound: choice.bound,
                 alternatives: choice
                     .alternatives
@@ -1363,6 +1456,7 @@ pub(crate) fn pattern_form(form: af_gsn::commands::PatternForm) -> crate::contra
                         element: each.element,
                         identifier: each.identifier,
                         statement: each.statement,
+                        statement_language: each.statement_language,
                     })
                     .collect(),
                 within: choice.within,
@@ -1461,9 +1555,13 @@ fn value_given(value: &af_session::PatternValue) -> crate::contract::PatternValu
     }
 }
 
+/// The `lang` of the name of the pattern whose file text is `text`, read in
+/// `language` as [`pattern_names`] reads it (#1190); `None` for one in no
+/// language, or a file that does not read.
 /// The name, identifier and version of the pattern whose file text is
-/// `text`, each empty where it has none or does not read.
-fn pattern_names(text: &str, language: &str) -> Vec<String> {
+/// `text`, each empty where it has none or does not read; and the name's
+/// language, the value shown (#1190).
+fn pattern_names(text: &str, language: &str) -> (Vec<String>, Option<String>) {
     use af_gsn::pattern::{PatternTopic, pattern_text};
     use sacm::xmi::{self, Mode, ReadOptions};
     let read = xmi::read(
@@ -1471,7 +1569,7 @@ fn pattern_names(text: &str, language: &str) -> Vec<String> {
         &ReadOptions::default().with_mode(Mode::Strict),
     )
     .ok();
-    [
+    let names = [
         PatternTopic::Name,
         PatternTopic::Identifier,
         PatternTopic::Version,
@@ -1482,7 +1580,11 @@ fn pattern_names(text: &str, language: &str) -> Vec<String> {
             .and_then(|read| pattern_text(read.document(), topic, language))
             .unwrap_or_default()
     })
-    .collect()
+    .collect();
+    let name_language = read.as_ref().and_then(|read| {
+        af_gsn::pattern::topic_language(read.document(), PatternTopic::Name, language)
+    });
+    (names, name_language)
 }
 
 /// What a new pattern proposed says of itself (TP18 b; T8), its texts read
@@ -1501,7 +1603,13 @@ pub(crate) fn proposed_pattern(
     let file = read
         .as_ref()
         .and_then(|read| af_gsn::pattern::pattern(read.document(), language));
+    let topic_language = |topic| {
+        read.as_ref()
+            .and_then(|read| af_gsn::pattern::topic_language(read.document(), topic, language))
+    };
     Some(crate::contract::ProposedPattern {
+        name_language: topic_language(af_gsn::pattern::PatternTopic::Name),
+        intent_language: topic_language(af_gsn::pattern::PatternTopic::Intent),
         intent: file
             .as_ref()
             .and_then(|file| file.text(af_gsn::pattern::PatternTopic::Intent))

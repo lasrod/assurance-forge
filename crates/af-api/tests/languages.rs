@@ -7,7 +7,8 @@
 
 use af_agent::{Answer, Refusal, Request};
 use af_api::contract::{
-    EditResult, LangText, LangValue, OpenResult, PatternTopic, TermField, TextField, WriteResult,
+    EditResult, LangText, LangValue, OpenResult, PatternFormResult, PatternTopic, TermField,
+    TextField, WriteResult,
 };
 use af_api::{AgentContext, Core};
 use af_layout::Style;
@@ -270,6 +271,306 @@ fn issue_1171_the_lists_give_the_language_of_each_text_they_show() {
     // is in no language: a term's value is a `String` (SACM 2.3 §10.9).
     let terms = sample("terms.sacm.xmi", "en");
     assert_eq!(row(&terms, "G3"), (None, None));
+}
+
+/// #1190: the other views that show a case's text give its language too,
+/// for the page's `lang` (WCAG 3.1.2): the Claims and evidence tab, the
+/// away dialog, the contract table, a term context's term, Use pattern…'s
+/// form, and the words a proposal writes.
+#[test]
+fn issue_1190_every_view_gives_the_language_of_each_text_it_shows() {
+    let some = |tag: &str| Some(tag.to_owned());
+    let core = sample("languages.sacm.xmi", "en");
+    let cse = core.cse().expect("cse");
+    let pairing = cse
+        .rows
+        .iter()
+        .find(|row| row.evidence.id == "Sn1")
+        .expect("Sn1's pairing");
+    assert_eq!(
+        (
+            pairing.evidence.name_language.clone(),
+            pairing.evidence.statement_language.clone()
+        ),
+        (some("de"), some("de"))
+    );
+    // G3: an English name, its statement held in German alone (LG5).
+    assert_eq!(
+        (
+            pairing.claim_name_language.clone(),
+            pairing.claim_statement_language.clone()
+        ),
+        (some("en"), some("de"))
+    );
+
+    // The contract table and the away dialog: statements in English and
+    // Japanese, names with no `lang`.
+    let mut core = sample("contract-table.sacm.xmi", JA);
+    let table = core.contract_table("contract_vehicle").expect("a table");
+    let required = &table.matched[0].required;
+    assert_eq!(
+        (
+            required.name_language.clone(),
+            required.statement_language.clone()
+        ),
+        (None, some("ja"))
+    );
+    core.set_language("en");
+    let table = core.contract_table("contract_vehicle").expect("a table");
+    assert_eq!(table.matched[0].required.statement_language, some("en"));
+    let choices = core.away_choices("v_G1").expect("away choices");
+    let candidate = choices
+        .modules
+        .iter()
+        .flat_map(|module| &module.elements)
+        .find(|element| element.id == "s_G1")
+        .expect("s_G1");
+    assert_eq!(
+        (
+            candidate.name_language.clone(),
+            candidate.statement_language.clone()
+        ),
+        (None, some("en"))
+    );
+
+    // A term context's term: its name's `lang`; none for a term shown by
+    // its value, which is in no language (LG7).
+    let named = std::fs::read_to_string(format!(
+        "{}/../../testdata/sacm/terms.sacm.xmi",
+        env!("CARGO_MANIFEST_DIR")
+    ))
+    .expect("setup");
+    let tagged = opened(
+        named
+            .replace(
+                r#"<name content="Hazard" />"#,
+                r#"<name content="Gefährdung" lang="de" />"#,
+            )
+            .as_bytes(),
+        "en",
+    );
+    let term = tagged
+        .element("C1")
+        .and_then(|c1| c1.term)
+        .expect("C1's term");
+    assert_eq!(
+        (term.name.as_str(), term.name_language),
+        ("Gefährdung", some("de"))
+    );
+    let untagged = opened(named.as_bytes(), "en");
+    let term = untagged
+        .element("C1")
+        .and_then(|c1| c1.term)
+        .expect("C1's term");
+    assert_eq!(term.name_language, None);
+    let by_value = opened(
+        named
+            .replace(
+                r#"<name content="Hazard" />"#,
+                r#"<name lang="en" content="" />"#,
+            )
+            .as_bytes(),
+        "en",
+    );
+    let term = by_value
+        .element("C1")
+        .and_then(|c1| c1.term)
+        .expect("C1's term");
+    assert_eq!((term.name.as_str(), term.name_language), ("hazard", None));
+
+    // Use pattern…: each text in the language it is read in (LG5).
+    let pattern = std::fs::read_to_string(format!(
+        "{}/../../testdata/sacm/pattern-choice.sacm.xmi",
+        env!("CARGO_MANIFEST_DIR")
+    ))
+    .expect("setup");
+    let core = opened(ENGLISH_CASE.as_bytes(), JA);
+    let PatternFormResult::Form { form } = core.pattern_form(&pattern) else {
+        panic!("not a form")
+    };
+    assert_eq!(form.name_language, None);
+    assert_eq!(form.intent_language, some("ja"));
+    assert_eq!(form.applicability_language, some("ja"));
+    assert_eq!(form.consequences_language, some("ja"));
+    assert_eq!(form.top_statement_language, some("ja"));
+    let choice = &form.choices[0];
+    // "1 of 3" is held in English alone.
+    assert_eq!(choice.label_language, some("en"));
+    assert!(
+        choice
+            .alternatives
+            .iter()
+            .all(|each| each.statement_language == some("ja")),
+        "{:?}",
+        choice.alternatives
+    );
+    let hazards = std::fs::read_to_string(format!(
+        "{}/../../testdata/sacm/pattern-hazards.sacm.xmi",
+        env!("CARGO_MANIFEST_DIR")
+    ))
+    .expect("setup");
+    let PatternFormResult::Form { form } = core.pattern_form(&hazards) else {
+        panic!("not a form")
+    };
+    assert!(!form.balls.is_empty(), "setup: balls");
+    assert!(
+        form.balls
+            .iter()
+            .filter(|ball| ball.statement.is_some())
+            .all(|ball| ball.statement_language == some("en")),
+        "{:?}",
+        form.balls
+    );
+    // A solid ball's label, and a parameter's definition (its (?)).
+    let g3 = form
+        .balls
+        .iter()
+        .find(|ball| ball.identifier == "G3")
+        .expect("G3's ball");
+    assert_eq!(g3.label_language, some("en"));
+    assert!(
+        form.parameters
+            .iter()
+            .chain(form.balls.iter().flat_map(|ball| &ball.parameters))
+            .all(|parameter| parameter.definition.is_some()
+                && parameter.definition_language == some("en")),
+        "{:?}",
+        form.parameters
+    );
+
+    // A new pattern an agent proposes: its name and intent in their
+    // languages, as the Review tab shows them.
+    let mut core = opened(ENGLISH_CASE.as_bytes(), JA);
+    let state = state(&mut core);
+    let filed = core.answer(
+        Request::Propose(af_agent::ProposeRequest {
+            commands: Vec::new(),
+            answers: None,
+            state,
+            preview: Some(false),
+            reviewer: None,
+            after: None,
+            new_pattern: Some(pattern.clone()),
+            why: None,
+        }),
+        context(),
+    );
+    assert!(matches!(filed, Ok(Answer::Proposed(_))), "{filed:?}");
+    let proposed = core.review().expect("review").proposals[0]
+        .pattern
+        .clone()
+        .expect("a new pattern");
+    assert_eq!(
+        (proposed.name_language, proposed.intent_language),
+        (None, some("ja"))
+    );
+
+    // A proposal's words, each in the language its command writes.
+    let mut core = opened(ENGLISH_CASE.as_bytes(), JA);
+    let started = core.start_proposal(None, Some("Ana"), 1.0);
+    assert!(matches!(started, EditResult::Shown { .. }), "{started:?}");
+    applied(core.set_text_in("G1", TextField::Statement, "安全である", JA));
+    applied(core.set_text_in("G1", TextField::Identifier, "G9", JA));
+    applied(core.add_term(None, "Glossary", "Hazard", "hazard"));
+    applied(core.add_module(None, "Braking"));
+    let review = core.review().expect("review");
+    let languages: Vec<_> = review.proposals[0]
+        .changes
+        .iter()
+        .map(|change| (change.texts.clone(), change.text_languages.clone()))
+        .collect();
+    assert_eq!(
+        languages,
+        [
+            (vec!["安全である".to_owned()], vec![some("ja")]),
+            (vec!["G9".to_owned()], vec![None]),
+            (
+                vec!["Hazard".to_owned(), "hazard".to_owned()],
+                vec![some("en"), None]
+            ),
+            (vec!["Braking".to_owned()], vec![None]),
+        ]
+    );
+    // What the file says once accepted: the term's name in English, the
+    // module's name with no `lang`.
+    let proposal = review.proposals[0].id.clone();
+    applied(core.accept_proposal(&proposal, None, None, 2.0));
+    let xmi = written(&mut core);
+    assert!(xmi.contains(r#"<name lang="en" content="Hazard""#), "{xmi}");
+    assert!(xmi.contains(r#"<name content="Braking""#), "{xmi}");
+}
+
+/// A name a proposal renames is quoted in the language the rename leaves it
+/// in, as `af_terms::text::renamed` writes it (W16, LG6; #1190): a category
+/// an earlier change adds, first named in English, renamed with no language
+/// stays English; a module named with no `lang` keeps none.
+#[test]
+fn issue_1190_a_proposal_quotes_a_name_renamed_in_the_language_it_is_written() {
+    let some = |tag: &str| Some(tag.to_owned());
+    let mut core = opened(ENGLISH_CASE.as_bytes(), "en");
+    let started = core.start_proposal(None, Some("Ana"), 1.0);
+    assert!(matches!(started, EditResult::Shown { .. }), "{started:?}");
+    let EditResult::Applied {
+        element: Some(category),
+        ..
+    } = core.add_category(None, "Glossary", "Hazards")
+    else {
+        panic!("no category added");
+    };
+    applied(core.set_category_name(&category, "Hazard kinds"));
+    let EditResult::Applied {
+        element: Some(module),
+        ..
+    } = core.add_module(None, "Braking")
+    else {
+        panic!("no module added");
+    };
+    applied(core.rename_module(&module, "Brakes"));
+    let review = core.review().expect("review");
+    let languages: Vec<_> = review.proposals[0]
+        .changes
+        .iter()
+        .map(|change| change.text_languages.clone())
+        .collect();
+    assert_eq!(
+        languages,
+        [vec![some("en")], vec![some("en")], vec![None], vec![None]]
+    );
+    let proposal = review.proposals[0].id.clone();
+    applied(core.accept_proposal(&proposal, None, None, 2.0));
+    let xmi = written(&mut core);
+    assert!(
+        xmi.contains(r#"<name lang="en" content="Hazard kinds""#),
+        "{xmi}"
+    );
+    assert!(xmi.contains(r#"<name content="Brakes""#), "{xmi}");
+
+    // A category the case holds with no name is first named in English; one
+    // named with no `lang` keeps none.
+    let path = format!(
+        "{}/../../testdata/sacm/terms.sacm.xmi",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let text = std::fs::read_to_string(&path).expect("setup");
+    let unnamed = r#"<name content="Risk" />"#;
+    assert!(text.contains(unnamed), "setup");
+    let mut core = opened(text.replacen(unnamed, "", 1).as_bytes(), "en");
+    let started = core.start_proposal(None, Some("Ana"), 1.0);
+    assert!(matches!(started, EditResult::Shown { .. }), "{started:?}");
+    applied(core.set_category_name("cat_risk", "Risks"));
+    applied(core.set_category_name("cat_scope", "Scopes"));
+    let review = core.review().expect("review");
+    let languages: Vec<_> = review.proposals[0]
+        .changes
+        .iter()
+        .map(|change| change.text_languages.clone())
+        .collect();
+    assert_eq!(languages, [vec![some("en")], vec![None]]);
+    let proposal = review.proposals[0].id.clone();
+    applied(core.accept_proposal(&proposal, None, None, 2.0));
+    let xmi = written(&mut core);
+    assert!(xmi.contains(r#"<name lang="en" content="Risks""#), "{xmi}");
+    assert!(xmi.contains(r#"<name content="Scopes""#), "{xmi}");
 }
 
 /// The page's write without a language keeps a name's language: a typo
@@ -635,6 +936,37 @@ fn issue_1195_a_third_language_is_refused() {
         propose(&mut core, tag("de")),
         Ok(Answer::Proposed(_))
     ));
+}
+
+/// #1219: a file that holds German and French beside English already: only
+/// the one that is its second language in the interface shown (LG4), which
+/// the dialog offers, is taken; the other's texts are read only.
+#[test]
+fn issue_1195_of_two_other_languages_held_only_the_second_is_taken() {
+    let held = UNTAGGED_CASE.replace(
+        r#"<name lang="en" content="Tested"/>"#,
+        r#"<name lang="de" content="Geprüft"/><description xmi:id="dx"><content><value lang="de" content="Sicher"/><value lang="fr" content="Sûr"/></content></description>"#,
+    );
+    assert_ne!(held, UNTAGGED_CASE, "setup");
+    for (interface, second, third) in [("en", "de", "fr"), ("fr", "fr", "de")] {
+        let mut core = opened(held.as_bytes(), interface);
+        let two = core.edit_languages().expect("open");
+        assert_eq!(two.second.as_deref(), Some(second), "setup");
+        let counted = core.untagged_texts(Some(third)).expect("open");
+        assert_eq!(counted.refusal.as_deref(), Some("AF-EDIT-129"));
+        refused(core.tag_untagged(third, counted.revision), "AF-EDIT-129");
+        let tag = |language: &str| serde_json::json!([{ "command": "tagUntagged", "language": language }]);
+        match propose(&mut core, tag(third)) {
+            Err(refusal) => assert_eq!(refusal.arguments, ["1", "AF-EDIT-129"]),
+            other => panic!("not refused: {other:?}"),
+        }
+        let taken = core.untagged_texts(Some(second)).expect("open");
+        assert_eq!(taken.refusal, None);
+        assert!(matches!(
+            propose(&mut core, tag(second)),
+            Ok(Answer::Proposed(_))
+        ));
+    }
 }
 
 /// #1195: a GSN Metamodel file, open read-only, is not tagged (AF-EDIT-126).

@@ -101,6 +101,8 @@ export interface Candidate {
   id: string;
   identifier: string;
   name: string;
+  /** The `lang` of `name` (WCAG 3.1.2, #1190): null for one in no language, undefined when the core has not said. */
+  language?: string | null;
 }
 
 /**
@@ -122,11 +124,19 @@ export function candidates(diagram: Diagram, outline: readonly OutlineRow[], cut
       .filter((line) => line.role === role)
       .map((line) => line.text)
       .join(' ');
+  // A name, else the statement, with the language the Navigator gives it.
+  const said = (node: Diagram['nodes'][number]) => {
+    const name = text(node, 'name');
+    const at = order.get(node.id);
+    const row = at === undefined ? undefined : outline[at];
+    if (name) return { name, language: row?.nameLanguage };
+    return { name: text(node, 'statement'), language: row?.statementLanguage };
+  };
   return diagram.nodes
     .map((node, index) => ({ node, index }))
     .filter(({ node }) => offered.has(node.id))
     .sort((a, b) => (order.get(a.node.id) ?? outline.length + a.index) - (order.get(b.node.id) ?? outline.length + b.index))
-    .map(({ node }) => ({ id: node.id, identifier: text(node, 'identifier') || node.id, name: text(node, 'name') || text(node, 'statement') }));
+    .map(({ node }) => ({ id: node.id, identifier: text(node, 'identifier') || node.id, ...said(node) }));
 }
 
 /**

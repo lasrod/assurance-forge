@@ -75,9 +75,9 @@ interface MenuBarProps {
    */
   untagged?: { reason: string | null; onAction: () => void } | null;
   /**
-   * The menu bar is about to be used: the pointer over it, or the focus
-   * in it. For what its menus ask the core only when they may be opened
-   * (#1195), never after every edit.
+   * The menus may be about to open: the pointer over the bar or pressed on
+   * it, or the focus in it. For what a menu asks of the core only then, not
+   * after every edit (#1195). DATUM's menus do not say when they open.
    */
   onUse?: () => void;
   /**
@@ -104,9 +104,9 @@ interface MenuBarProps {
  * The window's banner: a landmark, so a screen reader that moves by
  * landmark reaches the menus as it does the page and the status bar (#1068).
  */
-export function MenuBar(props: MenuBarProps) {
+export function MenuBar({ onUse, ...props }: MenuBarProps) {
   return (
-    <header>
+    <header onPointerOver={onUse} onPointerDownCapture={onUse} onFocusCapture={onUse}>
       <Menus {...props} />
     </header>
   );
@@ -143,7 +143,6 @@ function Menus({
   onReviewerName,
   usePattern = null,
   untagged = null,
-  onUse,
   panels,
   theme,
   onThemeChange,
@@ -154,235 +153,232 @@ function Menus({
   onDevelopmentChange,
   sharedOnce,
   onSharedOnceChange,
-}: MenuBarProps) {
+}: Omit<MenuBarProps, 'onUse'>) {
   return (
-    // Its events heard around it; the wrapper draws no box (`display: contents`).
-    <div className="af-menubar-use" onPointerOver={onUse} onFocusCapture={onUse}>
-      <DatumMenuBar label={t('menu')}>
-        <MenuBarMenu id="file" label={t('file')}>
-          <MenuItem
-            id="newCase"
-            shortcut={newCaseShortcut ? newCaseKey() : undefined}
-            textValue={t('newCaseMenu')}
-            unavailable={!canOpen}
-            reason={!canOpen && starting ? t('starting') : undefined}
-            onAction={onNewCase}
-          >
-            {t('newCaseMenu')}
-          </MenuItem>
-          <MenuItem
-            id="newPattern"
-            textValue={t('newPatternMenu')}
-            unavailable={!canOpen}
-            reason={!canOpen && starting ? t('starting') : undefined}
-            onAction={onNewPattern}
-          >
-            {t('newPatternMenu')}
-          </MenuItem>
-          <MenuItem
-            id="open"
-            shortcut={openShortcut()}
-            textValue={t('open')}
-            unavailable={!canOpen}
-            reason={!canOpen && starting ? t('starting') : undefined}
-            onAction={onOpen}
-          >
-            {t('open')}
-          </MenuItem>
-          {recent.length > 0 ? (
-            <Submenu id="recent" label={t('openRecent')}>
-              {recent.map((file) => (
-                <MenuItem key={file.id} id={`recent:${file.id}`} textValue={file.name} unavailable={!canOpen} onAction={() => onRecent(file.id)}>
-                  {file.name}
-                </MenuItem>
-              ))}
-            </Submenu>
-          ) : (
-            <MenuItem id="recent" unavailable reason={t('noRecent')}>
-              {t('openRecent')}
-            </MenuItem>
-          )}
-          <MenuItem
-            id="importGsn"
-            textValue={t('importGsnMenu')}
-            unavailable={importGsn === null || importGsn.reason !== null}
-            reason={importGsn?.reason ?? undefined}
-            onAction={() => importGsn?.onAction()}
-          >
-            {t('importGsnMenu')}
-          </MenuItem>
-          <MenuSeparator />
-          <MenuItem id="save" shortcut={saveShortcut()} textValue={t('save')} unavailable={!canClose || saveReason !== null} reason={canClose && saveReason !== null ? saveReason : undefined} onAction={onSave}>
-            {t('save')}
-          </MenuItem>
-          {onSaveAs && (
-            <MenuItem id="saveAs" shortcut={saveAsShortcut()} textValue={t('saveAs')} unavailable={!canClose || saveReason !== null} reason={canClose && saveReason !== null ? saveReason : undefined} onAction={onSaveAs}>
-              {t('saveAs')}
-            </MenuItem>
-          )}
-          <MenuSeparator />
-          <MenuItem
-            id="linkedFiles"
-            textValue={t('linkedMenu')}
-            unavailable={!onLinkedFiles}
-            reason={canClose && !onLinkedFiles ? t('linkedNone') : undefined}
-            onAction={() => onLinkedFiles?.()}
-          >
-            {t('linkedMenu')}
-          </MenuItem>
-          <MenuSeparator />
-          <MenuItem id="openReview" unavailable={!canClose} onAction={onOpenReview}>
-            {t('openReview')}
-          </MenuItem>
-          <MenuItem id="saveReview" unavailable={!canClose} onAction={onSaveReview}>
-            {t('saveReview')}
-          </MenuItem>
-          {onSaveReviewAs && (
-            <MenuItem id="saveReviewAs" unavailable={!canClose} onAction={onSaveReviewAs}>
-              {t('saveReviewAs')}
-            </MenuItem>
-          )}
-          <MenuItem id="exportReview" unavailable={!canClose || !onExportReview} onAction={() => onExportReview?.()}>
-            {t('exportReview')}
-          </MenuItem>
-          <Submenu id="export" label={t('exportMenu')}>
-            <MenuItem
-              id="exportSvg"
-              textValue={t('exportSvgMenu')}
-              unavailable={!canClose || exportReason !== null}
-              reason={canClose && exportReason !== null ? exportReason : undefined}
-              onAction={onExportSvg}
-            >
-              {t('exportSvgMenu')}
-            </MenuItem>
-            <MenuItem
-              id="exportPage"
-              textValue={t('exportPageMenu')}
-              unavailable={!canClose || exportReason !== null}
-              reason={canClose && exportReason !== null ? exportReason : undefined}
-              onAction={onExportPage}
-            >
-              {t('exportPageMenu')}
-            </MenuItem>
-            <MenuItem
-              id="exportKit"
-              textValue={t('exportKitMenu')}
-              unavailable={!canClose || exportReason !== null}
-              reason={canClose && exportReason !== null ? exportReason : undefined}
-              onAction={onExportKit}
-            >
-              {t('exportKitMenu')}
-            </MenuItem>
+    <DatumMenuBar label={t('menu')}>
+      <MenuBarMenu id="file" label={t('file')}>
+        <MenuItem
+          id="newCase"
+          shortcut={newCaseShortcut ? newCaseKey() : undefined}
+          textValue={t('newCaseMenu')}
+          unavailable={!canOpen}
+          reason={!canOpen && starting ? t('starting') : undefined}
+          onAction={onNewCase}
+        >
+          {t('newCaseMenu')}
+        </MenuItem>
+        <MenuItem
+          id="newPattern"
+          textValue={t('newPatternMenu')}
+          unavailable={!canOpen}
+          reason={!canOpen && starting ? t('starting') : undefined}
+          onAction={onNewPattern}
+        >
+          {t('newPatternMenu')}
+        </MenuItem>
+        <MenuItem
+          id="open"
+          shortcut={openShortcut()}
+          textValue={t('open')}
+          unavailable={!canOpen}
+          reason={!canOpen && starting ? t('starting') : undefined}
+          onAction={onOpen}
+        >
+          {t('open')}
+        </MenuItem>
+        {recent.length > 0 ? (
+          <Submenu id="recent" label={t('openRecent')}>
+            {recent.map((file) => (
+              <MenuItem key={file.id} id={`recent:${file.id}`} textValue={file.name} unavailable={!canOpen} onAction={() => onRecent(file.id)}>
+                {file.name}
+              </MenuItem>
+            ))}
           </Submenu>
-          <MenuSeparator />
-          <MenuItem id="close" unavailable={!canClose} onAction={onClose}>
-            {t('close')}
+        ) : (
+          <MenuItem id="recent" unavailable reason={t('noRecent')}>
+            {t('openRecent')}
           </MenuItem>
-        </MenuBarMenu>
-        <MenuBarMenu id="edit" label={t('edit')}>
+        )}
+        <MenuItem
+          id="importGsn"
+          textValue={t('importGsnMenu')}
+          unavailable={importGsn === null || importGsn.reason !== null}
+          reason={importGsn?.reason ?? undefined}
+          onAction={() => importGsn?.onAction()}
+        >
+          {t('importGsnMenu')}
+        </MenuItem>
+        <MenuSeparator />
+        <MenuItem id="save" shortcut={saveShortcut()} textValue={t('save')} unavailable={!canClose || saveReason !== null} reason={canClose && saveReason !== null ? saveReason : undefined} onAction={onSave}>
+          {t('save')}
+        </MenuItem>
+        {onSaveAs && (
+          <MenuItem id="saveAs" shortcut={saveAsShortcut()} textValue={t('saveAs')} unavailable={!canClose || saveReason !== null} reason={canClose && saveReason !== null ? saveReason : undefined} onAction={onSaveAs}>
+            {t('saveAs')}
+          </MenuItem>
+        )}
+        <MenuSeparator />
+        <MenuItem
+          id="linkedFiles"
+          textValue={t('linkedMenu')}
+          unavailable={!onLinkedFiles}
+          reason={canClose && !onLinkedFiles ? t('linkedNone') : undefined}
+          onAction={() => onLinkedFiles?.()}
+        >
+          {t('linkedMenu')}
+        </MenuItem>
+        <MenuSeparator />
+        <MenuItem id="openReview" unavailable={!canClose} onAction={onOpenReview}>
+          {t('openReview')}
+        </MenuItem>
+        <MenuItem id="saveReview" unavailable={!canClose} onAction={onSaveReview}>
+          {t('saveReview')}
+        </MenuItem>
+        {onSaveReviewAs && (
+          <MenuItem id="saveReviewAs" unavailable={!canClose} onAction={onSaveReviewAs}>
+            {t('saveReviewAs')}
+          </MenuItem>
+        )}
+        <MenuItem id="exportReview" unavailable={!canClose || !onExportReview} onAction={() => onExportReview?.()}>
+          {t('exportReview')}
+        </MenuItem>
+        <Submenu id="export" label={t('exportMenu')}>
           <MenuItem
-            id="undo"
-            shortcut={undoShortcut()}
-            textValue={t('undo')}
-            unavailable={!history?.canUndo}
-            onAction={onUndo}
+            id="exportSvg"
+            textValue={t('exportSvgMenu')}
+            unavailable={!canClose || exportReason !== null}
+            reason={canClose && exportReason !== null ? exportReason : undefined}
+            onAction={onExportSvg}
           >
-            {t('undo')}
+            {t('exportSvgMenu')}
           </MenuItem>
           <MenuItem
-            id="redo"
-            shortcut={redoShortcut()}
-            textValue={t('redo')}
-            unavailable={!history?.canRedo}
-            onAction={onRedo}
+            id="exportPage"
+            textValue={t('exportPageMenu')}
+            unavailable={!canClose || exportReason !== null}
+            reason={canClose && exportReason !== null ? exportReason : undefined}
+            onAction={onExportPage}
           >
-            {t('redo')}
+            {t('exportPageMenu')}
           </MenuItem>
-          <MenuSeparator />
-          {usePattern && (
-            <MenuItem id="usePattern" unavailable={usePattern.reason !== null} reason={usePattern.reason ?? undefined} onAction={usePattern.onAction}>
-              {t('usePattern')}
-            </MenuItem>
-          )}
-          {untagged && (
-            <MenuItem id="untagged" unavailable={untagged.reason !== null} reason={untagged.reason ?? undefined} onAction={untagged.onAction}>
-              {t('untaggedMenu')}
-            </MenuItem>
-          )}
-          {(usePattern || untagged) && <MenuSeparator />}
-          <MenuItem id="reviewerName" onAction={onReviewerName}>
-            {t('reviewerNameMenu')}
+          <MenuItem
+            id="exportKit"
+            textValue={t('exportKitMenu')}
+            unavailable={!canClose || exportReason !== null}
+            reason={canClose && exportReason !== null ? exportReason : undefined}
+            onAction={onExportKit}
+          >
+            {t('exportKitMenu')}
           </MenuItem>
-        </MenuBarMenu>
-        <MenuBarMenu id="view" label={t('view')}>
-          {panels && (
+        </Submenu>
+        <MenuSeparator />
+        <MenuItem id="close" unavailable={!canClose} onAction={onClose}>
+          {t('close')}
+        </MenuItem>
+      </MenuBarMenu>
+      <MenuBarMenu id="edit" label={t('edit')}>
+        <MenuItem
+          id="undo"
+          shortcut={undoShortcut()}
+          textValue={t('undo')}
+          unavailable={!history?.canUndo}
+          onAction={onUndo}
+        >
+          {t('undo')}
+        </MenuItem>
+        <MenuItem
+          id="redo"
+          shortcut={redoShortcut()}
+          textValue={t('redo')}
+          unavailable={!history?.canRedo}
+          onAction={onRedo}
+        >
+          {t('redo')}
+        </MenuItem>
+        <MenuSeparator />
+        {usePattern && (
+          <MenuItem id="usePattern" unavailable={usePattern.reason !== null} reason={usePattern.reason ?? undefined} onAction={usePattern.onAction}>
+            {t('usePattern')}
+          </MenuItem>
+        )}
+        {untagged && (
+          <MenuItem id="untagged" unavailable={untagged.reason !== null} reason={untagged.reason ?? undefined} onAction={untagged.onAction}>
+            {t('untaggedMenu')}
+          </MenuItem>
+        )}
+        {(usePattern || untagged) && <MenuSeparator />}
+        <MenuItem id="reviewerName" onAction={onReviewerName}>
+          {t('reviewerNameMenu')}
+        </MenuItem>
+      </MenuBarMenu>
+      <MenuBarMenu id="view" label={t('view')}>
+        {panels && (
+          <MenuSection
+            title={t('panels')}
+            selection="multiple"
+            selected={panels.all.filter((panel) => panels.on.includes(panel.id)).map((panel) => panel.id)}
+            onSelectionChange={panels.onChange}
+          >
+            {panels.all.map((panel) => (
+              <MenuItem key={panel.id} id={panel.id}>
+                {panel.name}
+              </MenuItem>
+            ))}
+          </MenuSection>
+        )}
+        {panels && <MenuSeparator />}
+        <MenuSection
+          label={t('drawSharedOnce')}
+          selection="multiple"
+          selected={sharedOnce ? ['sharedOnce'] : []}
+          onSelectionChange={(on) => onSharedOnceChange(on.includes('sharedOnce'))}
+        >
+          <MenuItem id="sharedOnce">{t('drawSharedOnce')}</MenuItem>
+        </MenuSection>
+        <MenuSeparator />
+        {onAgents && (
+          <MenuItem id="agents" onAction={onAgents}>
+            {t('agentsMenu')}
+          </MenuItem>
+        )}
+        <MenuSection
+          label={t('developmentMode')}
+          selection="multiple"
+          selected={development ? ['development'] : []}
+          onSelectionChange={(on) => onDevelopmentChange(on.includes('development'))}
+        >
+          <MenuItem id="development">{t('developmentMode')}</MenuItem>
+        </MenuSection>
+        <Submenu id="appearance" label={t('appearance')}>
+          <Submenu id="theme" label={t('theme')}>
             <MenuSection
-              title={t('panels')}
-              selection="multiple"
-              selected={panels.all.filter((panel) => panels.on.includes(panel.id)).map((panel) => panel.id)}
-              onSelectionChange={panels.onChange}
+              label={t('theme')}
+              selection="single"
+              selected={[theme]}
+              onSelectionChange={([next]) => {
+                if (next === 'system' || next === 'light' || next === 'dark') onThemeChange(next);
+              }}
             >
-              {panels.all.map((panel) => (
-                <MenuItem key={panel.id} id={panel.id}>
-                  {panel.name}
-                </MenuItem>
-              ))}
+              <MenuItem id="system">{t('themeSystem')}</MenuItem>
+              <MenuItem id="light">{t('themeLight')}</MenuItem>
+              <MenuItem id="dark">{t('themeDark')}</MenuItem>
             </MenuSection>
-          )}
-          {panels && <MenuSeparator />}
-          <MenuSection
-            label={t('drawSharedOnce')}
-            selection="multiple"
-            selected={sharedOnce ? ['sharedOnce'] : []}
-            onSelectionChange={(on) => onSharedOnceChange(on.includes('sharedOnce'))}
-          >
-            <MenuItem id="sharedOnce">{t('drawSharedOnce')}</MenuItem>
-          </MenuSection>
-          <MenuSeparator />
-          {onAgents && (
-            <MenuItem id="agents" onAction={onAgents}>
-              {t('agentsMenu')}
-            </MenuItem>
-          )}
-          <MenuSection
-            label={t('developmentMode')}
-            selection="multiple"
-            selected={development ? ['development'] : []}
-            onSelectionChange={(on) => onDevelopmentChange(on.includes('development'))}
-          >
-            <MenuItem id="development">{t('developmentMode')}</MenuItem>
-          </MenuSection>
-          <Submenu id="appearance" label={t('appearance')}>
-            <Submenu id="theme" label={t('theme')}>
-              <MenuSection
-                label={t('theme')}
-                selection="single"
-                selected={[theme]}
-                onSelectionChange={([next]) => {
-                  if (next === 'system' || next === 'light' || next === 'dark') onThemeChange(next);
-                }}
-              >
-                <MenuItem id="system">{t('themeSystem')}</MenuItem>
-                <MenuItem id="light">{t('themeLight')}</MenuItem>
-                <MenuItem id="dark">{t('themeDark')}</MenuItem>
-              </MenuSection>
-            </Submenu>
-            <Submenu id="language" label={t('language')}>
-              <MenuSection
-                label={t('language')}
-                selection="single"
-                selected={[language]}
-                onSelectionChange={([next]) => {
-                  if (next === 'en' || next === 'ja') onLanguageChange(next);
-                }}
-              >
-                <MenuItem id="en">{t('english')}</MenuItem>
-                <MenuItem id="ja">{t('japanese')}</MenuItem>
-              </MenuSection>
-            </Submenu>
           </Submenu>
-        </MenuBarMenu>
-      </DatumMenuBar>
-    </div>
+          <Submenu id="language" label={t('language')}>
+            <MenuSection
+              label={t('language')}
+              selection="single"
+              selected={[language]}
+              onSelectionChange={([next]) => {
+                if (next === 'en' || next === 'ja') onLanguageChange(next);
+              }}
+            >
+              <MenuItem id="en">{t('english')}</MenuItem>
+              <MenuItem id="ja">{t('japanese')}</MenuItem>
+            </MenuSection>
+          </Submenu>
+        </Submenu>
+      </MenuBarMenu>
+    </DatumMenuBar>
   );
 }

@@ -368,6 +368,14 @@ impl EditLanguages {
             .filter(|_| is_tag(asked))
     }
 
+    /// Whether texts tagged `asked` would be read only beside the two
+    /// (LG2): `document` holds a language other than English already, and
+    /// `asked` is neither English nor its second, by primary subtag. While
+    /// it holds none, any language may become its second (LG4).
+    pub fn is_third(&self, document: &Document, asked: &str) -> bool {
+        self.written_in(asked).is_none() && languages(document).iter().any(|lang| !is_english(lang))
+    }
+
     /// [`Self::written_in`] for a name, which may also be written in the
     /// language it has now, `held` (its `lang`, `None` for none), as the
     /// name's choice offers it while neither of the two is chosen (LG6):

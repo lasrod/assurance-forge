@@ -61,7 +61,12 @@ const cuts = ['S1', 'G3', 'G2'];
 describe('candidates', () => {
   it('offers the nodes the core offers, named from the diagram, in the argument order', () => {
     expect(candidates(diagram, outline, cuts).map((each) => each.id)).toEqual(['S1', 'G2', 'G3']);
-    expect(candidates(diagram, outline, cuts)[1]).toEqual({ id: 'G2', identifier: 'G2', name: 'Name of G2' });
+    expect(candidates(diagram, outline, cuts)[1]).toEqual({ id: 'G2', identifier: 'G2', name: 'Name of G2', language: null });
+  });
+
+  it("gives the name the Navigator's language (#1190)", () => {
+    const german = outline.map((each) => (each.id === 'G2' ? { ...each, nameLanguage: 'de', statementLanguage: 'en' } : each));
+    expect(candidates(diagram, german, cuts)[1].language).toBe('de');
   });
 
   it('offers no node the core does not, nor one the diagram does not draw', () => {

@@ -102,7 +102,6 @@ fn counts_the_texts_with_no_language() {
             texts,
             tagged: 0,
             left: 0,
-            third: false,
         }
     );
     // d3's two values cannot both be German, and d2 holds English already
@@ -113,7 +112,6 @@ fn counts_the_texts_with_no_language() {
             texts,
             tagged: texts - 2,
             left: 2,
-            third: false,
         }
     );
     assert_eq!(
@@ -122,7 +120,6 @@ fn counts_the_texts_with_no_language() {
             texts,
             tagged: texts - 3,
             left: 3,
-            third: false,
         }
     );
 }
@@ -272,18 +269,14 @@ fn a_third_language_is_refused() {
             "{asked:?}"
         );
         assert_eq!(document, before);
-        let counted = untagged(&case(), Some(asked));
-        assert!(counted.third, "{asked:?}");
     }
     assert_eq!(Refusal::LanguageThird.code(), "AF-EDIT-129");
     for asked in ["en", "en-GB", "de", "de-CH"] {
         let mut document = case();
         assert!(tag_untagged(&mut document, asked).is_ok(), "{asked:?}");
-        assert!(!untagged(&case(), Some(asked)).third, "{asked:?}");
     }
     // With no second language held, any language may become it.
     assert!(tag_untagged(&mut english_case(), "fr").is_ok());
-    assert!(!untagged(&english_case(), Some("fr")).third);
 }
 
 /// In a pattern file the whole file is the pattern: its texts are tagged.
@@ -325,7 +318,6 @@ fn the_untagged_sample_counts_as_its_comment_says() {
             texts: 11,
             tagged: 11,
             left: 0,
-            third: false,
         }
     );
     assert_eq!(
@@ -334,7 +326,6 @@ fn the_untagged_sample_counts_as_its_comment_says() {
             texts: 11,
             tagged: 10,
             left: 1,
-            third: false,
         }
     );
 }

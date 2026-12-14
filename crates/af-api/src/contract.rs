@@ -188,10 +188,19 @@ pub struct PatternForm {
     pub intent: Option<String>,
     pub applicability: Option<String>,
     pub consequences: Option<String>,
+    /// The `lang` of the name, the intent, the applicability and the
+    /// consequences, which the dialog's text takes (WCAG 3.1.2, #1190).
+    /// Null for one in no language.
+    pub name_language: Option<String>,
+    pub intent_language: Option<String>,
+    pub applicability_language: Option<String>,
+    pub consequences_language: Option<String>,
     /// The SACM id, in the pattern, of its top Goal.
     pub top: String,
     /// The top Goal's statement, its tokens as written.
     pub top_statement: Option<String>,
+    /// The `lang` of its statement (#1190).
+    pub top_statement_language: Option<String>,
     /// The parameters asked once: those no solid ball holds every use of.
     pub parameters: Vec<FormParameter>,
     /// The balls, in the pattern's order from its top.
@@ -208,6 +217,8 @@ pub struct PatternForm {
 pub struct FormParameter {
     pub token: String,
     pub definition: Option<String>,
+    /// The `lang` of its definition (#1190). Null for one in no language.
+    pub definition_language: Option<String>,
 }
 
 /// A ball Use pattern… asks about (TP11): on the pattern element `element`.
@@ -222,9 +233,13 @@ pub struct FormBall {
     pub kind: MultiplicityKind,
     /// The element's statement, its tokens as written.
     pub statement: Option<String>,
+    /// The `lang` of its statement (#1190). Null for one in no language.
+    pub statement_language: Option<String>,
     /// A solid ball's label: what the count of its instances is to
     /// satisfy, which the user reads and the tool does not check.
     pub label: Option<String>,
+    /// The `lang` of its label (#1190). Null for one in no language.
+    pub label_language: Option<String>,
     /// For a solid ball, the parameters that vary per instance, its list's
     /// columns; empty for a hollow ball.
     pub parameters: Vec<FormParameter>,
@@ -257,6 +272,8 @@ pub struct FormChoice {
     pub goal: String,
     /// Its label, as written.
     pub label: Option<String>,
+    /// The `lang` of its label (#1190). Null for one in no language.
+    pub label_language: Option<String>,
     /// How many alternatives to choose: `m` of a label "m of n"; null for
     /// any other label or none, one at least.
     pub bound: Option<u32>,
@@ -278,6 +295,8 @@ pub struct FormAlternative {
     pub identifier: String,
     /// Its statement, its tokens as written.
     pub statement: Option<String>,
+    /// The `lang` of its statement (#1190). Null for one in no language.
+    pub statement_language: Option<String>,
 }
 
 /// The form of a pattern file (`Core::pattern_form`), or why no use can be
@@ -808,6 +827,10 @@ pub struct ElementTerm {
     /// What it is drawn with while it has no name of its own: the term's
     /// name, or its value when it has none.
     pub name: String,
+    /// The `lang` of its name (LG6), which Element Properties' text takes
+    /// (#1190). Null when it has none, or `name` is its value, which is in
+    /// no language (LG7).
+    pub name_language: Option<String>,
     /// What it is drawn with while it has no statement of its own: the
     /// term's definition in the interface language, or null.
     pub definition: Option<String>,
@@ -1593,6 +1616,10 @@ pub struct AwayCandidate {
     pub name: Option<String>,
     /// In the interface language.
     pub statement: Option<String>,
+    /// The `lang` of each, which the dialog's text takes (WCAG 3.1.2,
+    /// #1190). Null for one in no language.
+    pub name_language: Option<String>,
+    pub statement_language: Option<String>,
 }
 
 /// Another argument package of the file whose elements an away element may
@@ -1751,6 +1778,10 @@ pub struct ContractTableElement {
     pub identifier: String,
     pub name: Option<String>,
     pub statement: Option<String>,
+    /// The `lang` of each, which the table's text takes (#1190). Null for
+    /// one in no language.
+    pub name_language: Option<String>,
+    pub statement_language: Option<String>,
     /// The module that declares it.
     pub module: ContractTableModule,
 }
@@ -3029,6 +3060,10 @@ pub struct CsePairing {
     /// The claim's name and statement, when it is a node (T2, T3).
     pub claim_name: Option<String>,
     pub claim_statement: Option<String>,
+    /// The `lang` of each, which the tab's text takes (WCAG 3.1.2,
+    /// #1190). Null for one in no language.
+    pub claim_name_language: Option<String>,
+    pub claim_statement_language: Option<String>,
     /// It challenges its claim (CS2).
     pub counter: bool,
     /// The Strategy it supports its claim through (CS3).
@@ -3083,6 +3118,9 @@ pub struct CseSide {
     pub identifier: String,
     pub name: Option<String>,
     pub statement: Option<String>,
+    /// The `lang` of each (#1190). Null for one in no language.
+    pub name_language: Option<String>,
+    pub statement_language: Option<String>,
 }
 
 /// An assurance claim point: its confidence `Claim` and its label (E11).
@@ -3970,6 +4008,10 @@ pub struct ProposedPattern {
     pub version: Option<String>,
     /// In the interface language, as a statement is.
     pub intent: Option<String>,
+    /// The `lang` of the name and of the intent, which the Review tab's
+    /// text takes (WCAG 3.1.2, #1190). Null for one in no language.
+    pub name_language: Option<String>,
+    pub intent_language: Option<String>,
 }
 
 /// Why a proposal is stale (AU2): `AF-REVIEW-014` (a command refused, by
@@ -4030,6 +4072,13 @@ pub struct ProposalChange {
     /// the words and are not quoted; a `tagUntagged`'s its language tag,
     /// which the words name (#1195).
     pub texts: Vec<String>,
+    /// The `lang` of each of `texts`, in the same order, which the words
+    /// that quote it give it (WCAG 3.1.2, #1190): the language the command
+    /// writes it in, a name renamed in the language the rename leaves it
+    /// in. Null for a text in no language: an identifier, a version, a
+    /// date, a term's text, or a module's name added, which is written
+    /// untagged.
+    pub text_languages: Vec<Option<String>>,
     /// The nodes, lines, terms and other elements it names, in the order of
     /// its fields: with an identifier and kind where the case, or the
     /// proposal open, draws one as a node. An add names its parent alone

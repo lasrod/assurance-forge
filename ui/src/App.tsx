@@ -15,7 +15,7 @@ import { ExportPageDialog } from './ExportPageDialog';
 import { exportWords as exportWordsOf } from './export/exportWords';
 import { kitReadme } from './export/kitReadme';
 import { asked as readingAsked, loadReading, saveReading } from './exportReading';
-import { ExportSvgDialog, moduleFiles } from './ExportSvgDialog';
+import { ExportSvgDialog, moduleFiles, shownModuleLanguage } from './ExportSvgDialog';
 import { NO_SPLIT, caseKey, loadSplit, saveSplit, splitRequest, viewKey, type KeptSplit } from './exportSplit';
 import { DiagramCanvas, ZOOM_STEP, type LinkPointed, type ProblemPointed, type TermPointed } from './canvas/DiagramCanvas';
 import type { DragEnd } from './canvas/drag';
@@ -1691,9 +1691,10 @@ export function App({
   const termName: TermName = (id) => {
     for (const held of glossary?.packages ?? []) {
       const term = held.terms.find((each) => each.id === id);
-      if (term) return term.name ?? term.value;
+      // With its language (#1190): a term shown by its text is in none (LG7).
+      if (term) return term.name !== null ? { name: term.name, language: term.nameLanguage } : { name: term.value, language: null };
       const category = held.categories.find((each) => each.id === id);
-      if (category) return category.name;
+      if (category) return category.name === null ? null : { name: category.name, language: category.nameLanguage };
     }
     return null;
   };
@@ -5449,6 +5450,7 @@ export function App({
         {hasFile && exportingSvg !== null && (
           <ExportSvgDialog
             shown={shownPackage === null ? null : (packages.find((item) => item.id === shownPackage)?.name?.trim() || t('exportSvgUnnamedModule'))}
+            shownLanguage={shownPackage === null ? undefined : shownModuleLanguage(packages.find((item) => item.id === shownPackage))}
             modules={argumentPackages}
             files={moduleFiles(packages)}
             diagram={diagram?.diagram ?? null}

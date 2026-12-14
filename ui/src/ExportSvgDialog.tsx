@@ -9,14 +9,17 @@
 //
 // No sentence stands in it (U6 of docs/roadmap/ui-text.md): how many files
 // and the .zip are said by the choice of modules and by the Export button
-// (R12), how to pick where to split by a (?) beside Split.
+// (R12), how to pick where to split by a (?) beside Split. A case's text in
+// it, the module's name and each node's, is in a span of its own with its
+// language (WCAG 3.1.2, #1190).
 
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 
 import type { Diagram, ExportScope, ExportSplitOffer, ExportTheme, OutlineRow, Package } from './core/Core';
+import { caseText, quoting, slot } from './caseText';
 import { Button, Checkbox, Dialog, Field, HelpTip, SegmentedControl } from './design';
 import { SplitPicture } from './export/SplitPicture';
-import { candidates as cutCandidates, keptAgainst, toggleCut, type KeptSplit } from './exportSplit';
+import { candidates as cutCandidates, keptAgainst, toggleCut, type Candidate, type KeptSplit } from './exportSplit';
 import type { MessageKey } from './i18n/messages';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
@@ -43,8 +46,40 @@ export function exportLabel(scope: ExportScope, splitting: boolean, cuts: number
   return t('exportSvgExport');
 }
 
+/** The `lang` of a module's name as the choice of the diagram shown says it: undefined for none, which the interface's words stand for. */
+export function shownModuleLanguage(item: Package | undefined): string | null | undefined {
+  return item?.name?.trim() ? item.nameLanguage : undefined;
+}
+
+/** A node to cut at, as its checkbox names it: its identifier, then what it says in its language. */
+export function candidateLabel(candidate: Candidate): ReactNode {
+  return candidate.name ? (
+    <>
+      {candidate.identifier} {caseText(candidate.name, candidate.language)}
+    </>
+  ) : (
+    candidate.identifier
+  );
+}
+
+/** Where a fragment starts, as its name field's hint says it: the node, what it says in its language. */
+export function fragmentFrom(candidate: Candidate | undefined, node: string, t: T): ReactNode {
+  if (!candidate) return t('exportSplitFrom', { node });
+  if (!candidate.name) return t('exportSplitFrom', { node: candidate.identifier });
+  return quoting(t('exportSplitFrom', { node: `${candidate.identifier} ${slot(0)}` }), [{ text: candidate.name, language: candidate.language }]);
+}
+
+/** The choice of the diagram shown: the module's name in its language (undefined: the interface's words), or the whole case. */
+export function shownLabel(shown: string | null, language: string | null | undefined, t: T): ReactNode {
+  if (shown === null) return t('exportSvgShown', { name: t('exportSvgWholeCase') });
+  if (language === undefined) return t('exportSvgShown', { name: shown });
+  // One inline box: DATUM lays a segment's label out as flex items, which would part the words from the name.
+  return <span>{quoting(t('exportSvgShown', { name: slot(0) }), [{ text: shown, language }])}</span>;
+}
+
 export function ExportSvgDialog({
   shown,
+  shownLanguage,
   modules,
   files,
   diagram,
@@ -57,6 +92,8 @@ export function ExportSvgDialog({
 }: {
   /** The name of the module shown, or null for the whole case. */
   shown: string | null;
+  /** The `lang` of `shown`: null for a name in no language, undefined for the interface's words (an unnamed module's). */
+  shownLanguage?: string | null;
   /** How many modules (argument packages) the case has. */
   modules: number;
   /** How many files every module makes: `moduleFiles`. */
@@ -98,10 +135,12 @@ export function ExportSvgDialog({
       index === 0 ? { ...now, first: name } : { ...now, cuts: now.cuts.map((cut, at) => (at === index - 1 ? { ...cut, name } : cut)) },
     );
   const fragments = split.cuts.length + 1;
-  const labelOf = (node: string) => {
-    const candidate = offered.find((each) => each.id === node);
-    return candidate ? `${candidate.identifier} ${candidate.name}`.trim() : node;
-  };
+  const labelOf = (node: string) =>
+    fragmentFrom(
+      offered.find((each) => each.id === node),
+      node,
+      t,
+    );
   return (
     <Dialog
       title={t('exportSvgTitle')}
@@ -124,7 +163,7 @@ export function ExportSvgDialog({
         showLegend
         name="export-svg-scope"
         options={[
-          { value: 'shown', label: t('exportSvgShown', { name: shown ?? t('exportSvgWholeCase') }) },
+          { value: 'shown', label: shownLabel(shown, shownLanguage, t) },
           {
             value: 'modules',
             label: t('exportSvgModules', { count: files }),
@@ -180,7 +219,7 @@ export function ExportSvgDialog({
                 {listed.map((candidate) => (
                   <Checkbox
                     key={candidate.id}
-                    label={`${candidate.identifier} ${candidate.name}`.trim()}
+                    label={candidateLabel(candidate)}
                     checked={chosen.has(candidate.id)}
                     onChange={() => toggle(candidate.id)}
                   />
@@ -205,7 +244,7 @@ export function ExportSvgDialog({
                       placeholder={fallback(index + 1)}
                       autoComplete="off"
                       onChange={(event) => named(index, event.target.value)}
-                      hint={cut ? t('exportSplitFrom', { node: labelOf(cut.node) }) : t('exportSplitTop')}
+                      hint={cut ? labelOf(cut.node) : t('exportSplitTop')}
                     />
                   </li>
                 );
