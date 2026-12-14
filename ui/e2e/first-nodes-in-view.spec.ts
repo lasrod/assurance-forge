@@ -7,6 +7,7 @@
 // while what it adds is in view.
 
 import { expect, test, type Page } from '@playwright/test';
+import { wait } from './waits';
 
 const hook = (page: Page) => page.evaluate(() => window.__assuranceForge!);
 const canvas = (page: Page) => page.locator('canvas.af-canvas');
@@ -192,7 +193,7 @@ test('the goal of a new case, and what is first added under it, are drawn in vie
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto('/?lang=en');
   await page.getByTestId('welcome').getByRole('button', { name: 'New case' }).click();
-  await expect.poll(async () => (await hook(page))?.diagram?.diagram.nodes.length ?? null, { timeout: 15_000 }).toBe(1);
+  await expect.poll(async () => (await hook(page))?.diagram?.diagram.nodes.length ?? null, { timeout: wait(15_000) }).toBe(1);
   await expect.poll(() => outOfView(page)).toEqual([]);
   const goal = (await hook(page)).diagram!.diagram.nodes[0]!.id;
   await (await menuOf(page, goal)).getByRole('menuitem', { name: 'Add Strategy' }).click();

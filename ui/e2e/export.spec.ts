@@ -8,6 +8,7 @@ import { expect, test, type Browser, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 
 import { toggletipSaid } from './patterns';
+import { wait } from './waits';
 
 const hook = (page: Page) => page.evaluate(() => window.__assuranceForge!);
 const status = (page: Page) => page.getByTestId('status');
@@ -248,16 +249,16 @@ test('after Cancel restarts the core, the next export loads the module again in 
   const sample = 'sacm_example_core_argument.sacm.xmi';
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto(`/?sample=${sample}&slowOpen=1200`);
-  await expect.poll(async () => (await hook(page))?.revision, { timeout: 10_000 }).toBe(1);
+  await expect.poll(async () => (await hook(page))?.revision, { timeout: wait(10_000) }).toBe(1);
   await exportDialog(page);
   expect((await downloaded(page)).name).toBe('sacm_example_core_argument.svg');
   expect(fetched).toHaveLength(1);
   // Another open, cancelled: the worker is stopped and another started.
   await page.getByTestId('open-file').setInputFiles('../testdata/sacm/safety-case-sanitized-strict.sacm.xmi');
-  await page.getByTestId('opening').getByRole('button', { name: 'Cancel' }).click({ timeout: 6_000 });
+  await page.getByTestId('opening').getByRole('button', { name: 'Cancel' }).click({ timeout: wait(6_000) });
   await expect(page.getByTestId('welcome')).toBeVisible();
   await page.getByTestId('open-file').setInputFiles(`../testdata/sacm/${sample}`);
-  await expect.poll(async () => (await hook(page))?.drawn, { timeout: 10_000 }).toEqual({ nodes: 8, edges: 7 });
+  await expect.poll(async () => (await hook(page))?.drawn, { timeout: wait(10_000) }).toEqual({ nodes: 8, edges: 7 });
   await exportDialog(page);
   expect((await downloaded(page)).bytes.toString('utf-8')).toContain('@font-face');
   expect(fetched).toHaveLength(2);

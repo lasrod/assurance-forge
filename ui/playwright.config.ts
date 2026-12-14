@@ -1,5 +1,6 @@
 import { defineConfig, devices, webkit } from '@playwright/test';
 import { releaseExitedBrowserPipes } from './e2e/browserPipes';
+import { expectTimeout, testTimeout } from './e2e/waits';
 
 // The port and the workers can be set from outside, as the nightly run does
 // (docs/testing/nightly.md): its own port, so a preview left on 4174 by
@@ -10,8 +11,6 @@ const port = Number(process.env.AF_E2E_PORT) || 4174;
 // it is 4187, 4197 or 4207, none of them a port another run takes (the
 // capture server's 4175, the nightly run's 4195 and 4196).
 const headersPort = port + 13;
-// How long an expectation waits: the nightly run sets it longer (below).
-const expectTimeout = Number(process.env.AF_E2E_EXPECT_TIMEOUT) || 5000;
 // The servers listen on IPv4 loopback, and the pages are opened there: by
 // the name localhost, Vite listened on ::1 alone while Firefox tried
 // 127.0.0.1 first, and under load a page could fail to open with
@@ -42,9 +41,11 @@ export default defineConfig({
   // waits longer: Playwright's 5 s for an expectation and 30 s for a test
   // otherwise. Under load, Firefox has taken over 5 s to open a sample (the
   // core compiled, the case read) in each night's run, a different test
-  // each time, and on 11 December over 30 s to make a page (#1183).
+  // each time, and on 11 December over 30 s to make a page (#1183). A
+  // wait or test time a test sets itself is lengthened by the same ratio,
+  // written `wait(…)` and `testTime(…)` (e2e/waits.ts, #1207).
   expect: { timeout: expectTimeout },
-  timeout: Number(process.env.AF_E2E_TEST_TIMEOUT) || 30000,
+  timeout: testTimeout,
   reporter: 'list',
   // A failure keeps its trace, which `pnpm verify` puts in its report. Its
   // own folder: the capture run empties another.

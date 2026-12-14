@@ -7,6 +7,7 @@
 // its repairs unavailable, as the status bar's counts say "Checking…".
 
 import { expect, test, type Page } from '@playwright/test';
+import { exactly, testTime, wait } from './waits';
 
 // Each derived read holds the core this long.
 const SLOW = 1000;
@@ -25,7 +26,7 @@ const sent = (page: Page) => page.evaluate(() => (window.__assuranceForgeSent ??
 /** Every read the page shows is of the revision on screen. */
 async function settled(page: Page, at: number) {
   await expect
-    .poll(() => page.evaluate(() => window.__assuranceForgeReads ?? null), { timeout: 20 * SLOW })
+    .poll(() => page.evaluate(() => window.__assuranceForgeReads ?? null), { timeout: wait(20 * SLOW) })
     .toMatchObject({ problems: at, evidence: null, glossary: at, termUses: at });
   await expect(counts(page)).toHaveText(/\d+ errors?, \d+ warnings?/);
 }
@@ -33,7 +34,7 @@ async function settled(page: Page, at: number) {
 /** The core sample, slowed, with its problems shown and the stale undeveloped mark's problem chosen: cl_sub_2 is selected. */
 async function opened(page: Page) {
   await page.goto(`/?sample=${SAMPLE}&slowChecks=${SLOW}`);
-  await expect.poll(() => revision(page), { timeout: 20 * SLOW }).toBe(1);
+  await expect.poll(() => revision(page), { timeout: wait(20 * SLOW) }).toBe(1);
   await settled(page, 1);
   await counts(page).click();
   await rows(page).filter({ hasText: 'AF-GSN-010' }).click();
@@ -58,7 +59,7 @@ test('an edit waits only for the check already sent, and the checks of the revis
   const asked = Date.now();
   await rename(page, 'Second name');
   // Looked at closely: the moment revision 3 is on screen.
-  await expect.poll(() => revision(page), { timeout: 20 * SLOW, intervals: [20] }).toBe(3);
+  await expect.poll(() => revision(page), { timeout: wait(20 * SLOW), intervals: [20] }).toBe(3);
   const answered = Date.now() - asked;
   // Answered while the checks are still being made: the problem list shown
   // is an older revision's, and the counts say so once it has taken 300 ms.
@@ -101,7 +102,7 @@ test('a problem list being made again is kept, dimmed and headed Checking…, an
   expect(await revision(page)).toBe(2);
 
   // The list of revision 2 comes: current, nothing marked.
-  await expect(counts(page)).toHaveText(/\d+ errors?, \d+ warnings?/, { timeout: 20 * SLOW });
+  await expect(counts(page)).toHaveText(/\d+ errors?, \d+ warnings?/, { timeout: wait(20 * SLOW) });
   await expect(note(page)).toHaveCount(0);
   await expect(page.getByRole('listbox', { name: 'Problems' })).not.toHaveClass(/af-checking/);
   // Chosen again from it, the repair is made.
@@ -109,7 +110,7 @@ test('a problem list being made again is kept, dimmed and headed Checking…, an
   await expect(repair).not.toHaveAttribute('aria-disabled', 'true');
   await repair.click();
   await expect.poll(() => revision(page)).toBe(3);
-  await expect(rows(page).filter({ hasText: 'AF-GSN-010' })).toHaveCount(0, { timeout: 20 * SLOW });
+  await expect(rows(page).filter({ hasText: 'AF-GSN-010' })).toHaveCount(0, { timeout: wait(20 * SLOW) });
 });
 
 test('a check that is quick says nothing: no Checking…, no dimming', async ({ page }) => {
@@ -134,7 +135,7 @@ test('a check that is quick says nothing: no Checking…, no dimming', async ({ 
 
 test('a text set and taken back before the answer that held it was read shows the text taken back', async ({ page }) => {
   await page.goto(`/?sample=terms.sacm.xmi&slowChecks=${SLOW}`);
-  await expect.poll(() => revision(page), { timeout: 20 * SLOW }).toBe(1);
+  await expect.poll(() => revision(page), { timeout: wait(20 * SLOW) }).toBe(1);
   await settled(page, 1);
   await page.getByRole('button', { name: 'Glossary', exact: true }).click();
   await page.getByTestId('glossary-list').getByRole('treeitem', { name: /^Operational design domain/ }).click();
@@ -147,8 +148,8 @@ test('a text set and taken back before the answer that held it was read shows th
   // set, is dropped unsent behind revision 2's problem list.
   await source.blur();
   await page.keyboard.press('ControlOrMeta+z');
-  await expect.poll(() => revision(page), { timeout: 20 * SLOW }).toBe(3);
-  await expect.poll(() => page.evaluate(() => window.__assuranceForgeReads?.glossary ?? null), { timeout: 20 * SLOW }).toBe(3);
+  await expect.poll(() => revision(page), { timeout: wait(20 * SLOW) }).toBe(3);
+  await expect.poll(() => page.evaluate(() => window.__assuranceForgeReads?.glossary ?? null), { timeout: wait(20 * SLOW) }).toBe(3);
   await expect(source).toHaveValue('ISO 34503:2023');
   const sent = await page.evaluate(() => (window.__assuranceForgeSent ?? []).filter((call) => call.method === 'glossary').length);
   // Read at the open and at revision 3 only.
@@ -157,7 +158,7 @@ test('a text set and taken back before the answer that held it was read shows th
 
 test('a text set and typed back before the answer that held it was read is applied', async ({ page }) => {
   await page.goto(`/?sample=terms.sacm.xmi&slowChecks=${SLOW}`);
-  await expect.poll(() => revision(page), { timeout: 20 * SLOW }).toBe(1);
+  await expect.poll(() => revision(page), { timeout: wait(20 * SLOW) }).toBe(1);
   await settled(page, 1);
   await page.getByRole('button', { name: 'Glossary', exact: true }).click();
   await page.getByTestId('glossary-list').getByRole('treeitem', { name: /^Operational design domain/ }).click();
@@ -168,15 +169,15 @@ test('a text set and typed back before the answer that held it was read is appli
   // The glossary still shows the text before: typed back, it is a change.
   await source.fill('ISO 34503:2023');
   await source.press('Enter');
-  await expect.poll(() => revision(page), { timeout: 20 * SLOW }).toBe(3);
-  await expect.poll(() => page.evaluate(() => window.__assuranceForgeReads?.glossary ?? null), { timeout: 20 * SLOW }).toBe(3);
+  await expect.poll(() => revision(page), { timeout: wait(20 * SLOW) }).toBe(3);
+  await expect.poll(() => page.evaluate(() => window.__assuranceForgeReads?.glossary ?? null), { timeout: wait(20 * SLOW) }).toBe(3);
   await expect(source).toHaveValue('ISO 34503:2023');
 });
 
 /** The terms sample, slowed, its glossary shown and Operational design domain chosen. */
 async function glossaryOpened(page: Page, query = '') {
   await page.goto(`/?sample=terms.sacm.xmi&slowChecks=${SLOW}${query}`);
-  await expect.poll(() => revision(page), { timeout: 20 * SLOW }).toBe(1);
+  await expect.poll(() => revision(page), { timeout: wait(20 * SLOW) }).toBe(1);
   await settled(page, 1);
   await page.getByRole('button', { name: 'Glossary', exact: true }).click();
   await page.getByTestId('glossary-list').getByRole('treeitem', { name: /^Operational design domain/ }).click();
@@ -184,7 +185,7 @@ async function glossaryOpened(page: Page, query = '') {
 
 /** Waits until the glossary shown is of revision `at`. */
 const glossaryAt = (page: Page, at: number) =>
-  expect.poll(() => page.evaluate(() => window.__assuranceForgeReads?.glossary ?? null), { timeout: 20 * SLOW }).toBe(at);
+  expect.poll(() => page.evaluate(() => window.__assuranceForgeReads?.glossary ?? null), { timeout: wait(20 * SLOW) }).toBe(at);
 
 test('a text applied and then written again after another is sent is applied: the last written wins', async ({ page }) => {
   // Each text's answer comes late too, so the next is sent while it is on its way.
@@ -199,7 +200,7 @@ test('a text applied and then written again after another is sent is applied: th
   await source.press('Enter');
   await source.fill('B source');
   await source.press('Enter');
-  await expect.poll(() => revision(page), { timeout: 20 * SLOW }).toBe(4);
+  await expect.poll(() => revision(page), { timeout: wait(20 * SLOW) }).toBe(4);
   await glossaryAt(page, 4);
   await expect(source).toHaveValue('B source');
 });
@@ -244,7 +245,7 @@ test('a review changed is checked from the moment it changes, and choosing a fin
   // Slower here: the review is said to be checked long before the problem
   // list that brings its new revision is read.
   const slow = 2 * SLOW;
-  test.setTimeout(60 * slow);
+  test.setTimeout(testTime(60 * slow));
   const review = page.getByTestId('review-panel');
   const reviewNote = review.getByTestId('checking-note');
   const options = review.getByRole('listbox', { name: 'Review' }).getByRole('option');
@@ -262,33 +263,33 @@ test('a review changed is checked from the moment it changes, and choosing a fin
   };
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto(`/?sample=prechecks.sacm.xmi&slowChecks=${slow}`);
-  await expect.poll(() => revision(page), { timeout: 20 * slow }).toBe(1);
-  await expect(counts(page)).toHaveText(/\d+ errors?, \d+ warnings?/, { timeout: 20 * slow });
+  await expect.poll(() => revision(page), { timeout: wait(20 * slow) }).toBe(1);
+  await expect(counts(page)).toHaveText(/\d+ errors?, \d+ warnings?/, { timeout: wait(20 * slow) });
   await page.getByRole('tab', { name: /^Review/ }).or(page.locator('.datum-rail').getByRole('button', { name: /^Review/ })).filter({ visible: true }).first().click();
   await expect(review).toBeVisible();
   await select(/ G3$/, 'G3');
-  await expect(reviewNote).toHaveCount(0, { timeout: 20 * slow });
+  await expect(reviewNote).toHaveCount(0, { timeout: wait(20 * slow) });
 
   // A finding filed: the review shown is the one before it, checked at once.
   await file(/^CL[.]1 /, 'Vague.');
-  await expect(reviewNote).toBeVisible({ timeout: 0.75 * slow });
-  await expect(reviewNote).toHaveCount(0, { timeout: 20 * slow });
+  await expect(reviewNote).toBeVisible({ timeout: exactly(0.75 * slow) });
+  await expect(reviewNote).toHaveCount(0, { timeout: wait(20 * slow) });
   await select(/ G2$/, 'G2');
   await file(/^CL[.]2 /, 'Two claims in one.');
-  await expect(reviewNote).toHaveCount(0, { timeout: 20 * slow });
+  await expect(reviewNote).toHaveCount(0, { timeout: wait(20 * slow) });
 
   // A proposal answering F1, previewed, and edited: its review is checked again.
   await options.filter({ hasText: 'F1 ·' }).click();
   await review.getByTestId('review-propose').click();
-  await expect(banner).toContainText('Previewing P1', { timeout: 20 * slow });
-  await expect(reviewNote).toHaveCount(0, { timeout: 20 * slow });
+  await expect(banner).toContainText('Previewing P1', { timeout: wait(20 * slow) });
+  await expect(reviewNote).toHaveCount(0, { timeout: wait(20 * slow) });
   const before = (await revision(page))!;
   await page.getByTestId('element-statement').fill('Unintended braking is detected within 50 ms.');
   await page.getByTestId('element-statement').press('ControlOrMeta+Enter');
-  await expect.poll(() => revision(page), { timeout: 20 * slow }).toBeGreaterThan(before);
-  await expect(reviewNote).toBeVisible({ timeout: 20 * slow });
+  await expect.poll(() => revision(page), { timeout: wait(20 * slow) }).toBeGreaterThan(before);
+  await expect(reviewNote).toBeVisible({ timeout: wait(20 * slow) });
   // Another finding chosen: nothing is previewed, but the case is shown
   // again, once the reads already sent let the proposal be closed.
   await options.filter({ hasText: 'F2 ·' }).click();
-  await expect(banner).toHaveCount(0, { timeout: 20 * slow });
+  await expect(banner).toHaveCount(0, { timeout: wait(20 * slow) });
 });

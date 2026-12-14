@@ -9,6 +9,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
+import { wait } from './waits';
 
 const PATTERN = fileURLToPath(new URL('../../testdata/sacm/pattern-use.sacm.xmi', import.meta.url));
 const NOT_A_PATTERN = fileURLToPath(new URL('../../testdata/sacm/sacm_example_core_argument.sacm.xmi', import.meta.url));
@@ -41,7 +42,7 @@ function variant(test: string, change: (text: string) => string): string {
 async function newCase(page: Page): Promise<string> {
   await page.goto('/');
   await page.getByTestId('welcome').getByRole('button', { name: 'New case' }).click();
-  await expect.poll(() => nodes(page), { timeout: 15_000 }).toBe(1);
+  await expect.poll(() => nodes(page), { timeout: wait(15_000) }).toBe(1);
   return (await hook(page)).diagram!.diagram.nodes[0]!.id;
 }
 
@@ -151,7 +152,7 @@ test('files added are kept in this browser until removed, and what is no pattern
   // Kept after the page is loaded again.
   await page.reload();
   await page.getByTestId('welcome').getByRole('button', { name: 'New case' }).click();
-  await expect.poll(() => nodes(page), { timeout: 15_000 }).toBe(1);
+  await expect.poll(() => nodes(page), { timeout: wait(15_000) }).toBe(1);
   await openPatterns(page);
   await expect(row(page, 'Argument over each command')).toBeVisible();
 
@@ -169,7 +170,7 @@ test('files added are kept in this browser until removed, and what is no pattern
   await expect(list(page).getByRole('treeitem', { name: 'Added in this browser' })).toHaveCount(0);
   await page.reload();
   await page.getByTestId('welcome').getByRole('button', { name: 'New case' }).click();
-  await expect.poll(() => nodes(page), { timeout: 15_000 }).toBe(1);
+  await expect.poll(() => nodes(page), { timeout: wait(15_000) }).toBe(1);
   await openPatterns(page);
   await expect(row(page, 'Argument over each command')).toHaveCount(0);
 });

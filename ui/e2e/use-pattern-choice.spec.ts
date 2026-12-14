@@ -9,6 +9,7 @@
 
 import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
+import { wait } from './waits';
 
 // GSN v3 Figure 1:3-1: G1 over a choice "1 of 3" of G2, G3 and G4.
 const CHOICE = fileURLToPath(new URL('../../testdata/sacm/pattern-choice.sacm.xmi', import.meta.url));
@@ -28,7 +29,7 @@ const kinds = async (page: Page) => (await hook(page)).diagram!.diagram.nodes.ma
 async function newCase(page: Page): Promise<string> {
   await page.goto('/');
   await page.getByTestId('welcome').getByRole('button', { name: 'New case' }).click();
-  await expect.poll(() => counts(page), { timeout: 15_000 }).toEqual({ nodes: 1, edges: 0 });
+  await expect.poll(() => counts(page), { timeout: wait(15_000) }).toEqual({ nodes: 1, edges: 0 });
   return (await hook(page)).diagram!.diagram.nodes[0]!.id;
 }
 

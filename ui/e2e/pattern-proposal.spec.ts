@@ -8,6 +8,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { wait } from './waits';
 
 const SAMPLE = 'prechecks.sacm.xmi';
 const read = (path: string) => readFileSync(fileURLToPath(new URL(path, import.meta.url)), 'utf-8');
@@ -80,7 +81,7 @@ test('accepted in the Review tab, a new pattern opens as a new pattern, not save
   // The review changed: asked about before the case closes.
   await discard(page);
   // Not saved: the title says so, as for any change not saved.
-  await expect(page).toHaveTitle('● Argument over each command.sacm – Pattern – Assurance Forge', { timeout: 15_000 });
+  await expect(page).toHaveTitle('● Argument over each command.sacm – Pattern – Assurance Forge', { timeout: wait(15_000) });
   await expect(page.getByTestId('pattern-mode')).toHaveText('Pattern argument-over-each-command 1.1');
   await expect(page.getByTestId('modified')).toHaveCount(1);
   const state = await hook(page);
@@ -101,6 +102,6 @@ test('accepted and not opened, it stays accepted, and the Review tab opens it', 
   await expect(page.getByTestId('review-proposal-accept')).toHaveCount(0);
   await page.getByTestId('review-proposal-open-pattern').click();
   await discard(page);
-  await expect(page.getByTestId('pattern-mode')).toHaveText('Pattern argument-over-each-command 1.1', { timeout: 15_000 });
+  await expect(page.getByTestId('pattern-mode')).toHaveText('Pattern argument-over-each-command 1.1', { timeout: wait(15_000) });
   await expect(page.getByTestId('modified')).toHaveCount(1);
 });

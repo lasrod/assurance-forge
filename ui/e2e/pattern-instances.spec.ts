@@ -6,6 +6,7 @@
 
 import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
+import { wait } from './waits';
 
 const PATTERN = fileURLToPath(new URL('../../testdata/sacm/pattern-use.sacm.xmi', import.meta.url));
 
@@ -49,7 +50,7 @@ async function used(page: Page, commands: string, assumption: boolean, nodes: nu
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/');
   await page.getByTestId('welcome').getByRole('button', { name: 'New case' }).click();
-  await expect.poll(() => counts(page), { timeout: 15_000 }).toEqual({ nodes: 1, edges: 0 });
+  await expect.poll(() => counts(page), { timeout: wait(15_000) }).toEqual({ nodes: 1, edges: 0 });
   const goal = (await hook(page)).diagram!.diagram.nodes[0]!.id;
   const point = await nodeCentre(page, goal);
   await page.mouse.click(point.x, point.y, { button: 'right' });

@@ -24,6 +24,10 @@ ASCII, and every file it writes is UTF-8 without a BOM.
 
 .PARAMETER DryRun
 Print the plan and check what the run needs. Builds and runs nothing.
+
+.PARAMETER TaskName
+The scheduled task the dry run reports, named as register.ps1 -TaskName
+named it. Read only: the run never registers or changes a task.
 #>
 [CmdletBinding()]
 param(
@@ -46,6 +50,8 @@ param(
     [string[]]$Skip = @(),
     # Write the report, but open and comment on no issue.
     [switch]$NoIssue,
+    # The scheduled task -DryRun reports, as register.ps1 -TaskName names it.
+    [string]$TaskName = 'Assurance Forge nightly',
     # Set when this script starts the checkout's own copy of itself.
     [switch]$Relaunched,
     [string]$RunDir = '',
@@ -324,6 +330,48 @@ function Invoke-Zap {
 
 # ===== The dry run =====
 
+# Whether a task starts this script: register.ps1's runs scripts\nightly\run.ps1.
+function Test-StartsNightly($Task) {
+    foreach ($action in @($Task.Actions)) {
+        $arguments = @($action.CimInstanceProperties | Where-Object { $_.Name -eq 'Arguments' } | ForEach-Object { $_.Value }) -join ' '
+        if ($arguments -match 'scripts\\nightly\\run\.ps1') { return $true }
+    }
+    return $false
+}
+
+# The scheduled task, read only: -TaskName's, or else one that starts this
+# script under another name, and when it runs next and how it ended last.
+function Get-Schedule {
+    # Every task listed and compared by name: -TaskName would take the name
+    # as a wildcard pattern.
+    $tasks = @(Get-ScheduledTask -ErrorAction SilentlyContinue)
+    $task = $tasks | Where-Object { $_.TaskName -eq $TaskName } | Select-Object -First 1
+    $named = ''
+    if (-not $task) {
+        $task = $tasks | Where-Object { Test-StartsNightly $_ } | Select-Object -First 1
+        if ($task) { $named = " (not '$TaskName': -TaskName names it)" }
+    }
+    if (-not $task) { return "not registered as '$TaskName', nor under another name: nothing runs each night (scripts\nightly\register.ps1)" }
+    $line = "'$($task.TaskName)'$named registered ($($task.State))"
+    $info = Get-ScheduledTaskInfo -InputObject $task -ErrorAction SilentlyContinue
+    if ($info) {
+        if ($info.NextRunTime) { $line += ", next run $($info.NextRunTime.ToString('yyyy-MM-dd HH:mm'))" }
+        $result = [int64]$info.LastTaskResult
+        $last = if ($info.LastRunTime) { "last run $($info.LastRunTime.ToString('yyyy-MM-dd HH:mm'))" } else { 'last run' }
+        # The run's own exit codes, or Task Scheduler's: 0x41303 has not yet
+        # run, 0x41301 running, 0x41306 stopped (at its 4 hours, or by hand).
+        $line += switch ($result) {
+            0 { ", $last passed" }
+            1 { ", $last failed" }
+            267011 { ', never run' }
+            267009 { ", running now (started $($info.LastRunTime.ToString('yyyy-MM-dd HH:mm')))" }
+            267014 { ", $last stopped before it ended" }
+            default { ", $last ended 0x$('{0:X}' -f ($result -band 0xFFFFFFFF))" }
+        }
+    }
+    return $line
+}
+
 function Show-Plan {
     $script:RunDir = Join-Path $Reports '<date>-<time>-<sha>'
     Write-Host "Assurance Forge nightly run: the plan (dry run; nothing is built or run)"
@@ -331,6 +379,7 @@ function Show-Plan {
     Write-Host "Checkout   $Checkout (reset to origin/$Ref; never the working checkout)"
     Write-Host "Target     $TargetDir (CARGO_TARGET_DIR)"
     Write-Host "Reports    $Reports\<date>-<time>-<sha>, the last $Keep kept"
+    Write-Host "Schedule   $(Get-Schedule)"
     Write-Host "Limits     priority BelowNormal, CARGO_BUILD_JOBS=$Jobs, --test-threads=$Jobs, Playwright workers $Workers, waits $($ExpectMs / 1000) s, tests $($TestMs / 1000) s; ports $E2ePort (and $($E2ePort + 13), its headers server), $CapturePort, $ZapPort; $TotalMinutes minutes in all"
     Write-Host ''
     Write-Host 'Steps'
@@ -390,8 +439,6 @@ function Show-Plan {
         $held = @(Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue).Count -gt 0
         Show-Check "port $port" (-not $held) $(if ($held) { 'held by another process now' } else { 'free' })
     }
-    $task = Get-ScheduledTask -TaskName 'Assurance Forge nightly' -ErrorAction SilentlyContinue
-    Show-Check 'scheduled task' ([bool]$task) $(if ($task) { "registered ($($task.State))" } else { 'not registered (scripts/nightly/register.ps1)' }) $false
     Write-Host ''
     if ($script:missing -gt 0) { Write-Host "$($script:missing) prerequisite(s) missing."; return 1 }
     Write-Host 'Everything the run needs is here.'
@@ -472,7 +519,7 @@ if (-not $Relaunched) {
         Write-Log 'running the checkout''s own copy of this script'
         $passOn = @('-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', $fresh, '-Relaunched', '-RunDir', $RunDir, '-StartedAt', $Started.ToString('o'))
         foreach ($key in $PSBoundParameters.Keys) {
-            if ($key -in @('Relaunched', 'RunDir', 'StartedAt', 'DryRun')) { continue }
+            if ($key -in @('Relaunched', 'RunDir', 'StartedAt', 'DryRun', 'TaskName')) { continue }
             $value = $PSBoundParameters[$key]
             if ($value -is [switch]) { if ($value) { $passOn += "-$key" } }
             elseif ($value -is [array]) { $passOn += "-$key"; $passOn += ($value -join ',') }

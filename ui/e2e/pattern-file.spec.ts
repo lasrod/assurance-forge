@@ -10,6 +10,7 @@ import { toggletipSaid } from './patterns';
 import { asPattern } from './patternFile';
 import { copies } from './recovery-copies';
 import { middle, toPage } from './canvasPoint';
+import { wait } from './waits';
 
 const PATTERN = 'pattern.sacm.xmi';
 const PATTERN_FILE = 'pattern-file.sacm.xmi';
@@ -103,7 +104,7 @@ test('File ▸ New Pattern… asks for the name, identifier and version, and ope
   await page.getByTestId('pattern-confirm').click();
   await expect(dialog).toBeHidden();
 
-  await expect.poll(() => counts(page), { timeout: 15_000 }).toEqual({ nodes: 1, edges: 0 });
+  await expect.poll(() => counts(page), { timeout: wait(15_000) }).toEqual({ nodes: 1, edges: 0 });
   await expect(page).toHaveTitle('Argument over each hazard.sacm – Pattern – Assurance Forge');
   await expect(mode(page)).toHaveText('Pattern argument-over-each-hazard 1.0');
   await expect(page.getByTestId('modified')).toHaveCount(0);
@@ -153,7 +154,7 @@ test('New pattern on the welcome page is worded in Japanese, and the window says
   await expect(page.getByTestId('pattern-identifier')).toHaveValue('新しいパターン');
   await page.getByTestId('pattern-identifier').fill('hazard-pattern');
   await dialog.getByRole('button', { name: '作成' }).click();
-  await expect.poll(() => counts(page), { timeout: 15_000 }).toEqual({ nodes: 1, edges: 0 });
+  await expect.poll(() => counts(page), { timeout: wait(15_000) }).toEqual({ nodes: 1, edges: 0 });
   await expect(page).toHaveTitle('新しいパターン.sacm – パターン – Assurance Forge');
   await expect(mode(page)).toHaveText('パターン hazard-pattern 0.1');
   const top = (await hook(page)).diagram!.diagram.nodes[0]!.id;
@@ -305,7 +306,7 @@ test('a new pattern has nothing to undo: Undo leaves it a pattern', async ({ pag
   await page.goto('/');
   await page.getByTestId('welcome-new-pattern').click();
   await page.getByTestId('pattern-confirm').click();
-  await expect.poll(() => counts(page), { timeout: 15_000 }).toEqual({ nodes: 1, edges: 0 });
+  await expect.poll(() => counts(page), { timeout: wait(15_000) }).toEqual({ nodes: 1, edges: 0 });
   await expect(page).toHaveTitle('New pattern.sacm – Pattern – Assurance Forge');
   await canvas(page).focus();
   await page.keyboard.press('ControlOrMeta+z');

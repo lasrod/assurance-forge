@@ -6,6 +6,7 @@
 // typed for the node picked goes to the one left.
 
 import { expect, test, type Page } from '@playwright/test';
+import { wait } from './waits';
 
 // Each derived read holds the core this long.
 const SLOW = 1000;
@@ -20,7 +21,7 @@ const sent = (page: Page) => page.evaluate(() => (window.__assuranceForgeSent ??
 /** Every read the page shows is of the revision on screen. */
 async function settled(page: Page, at: number) {
   await expect
-    .poll(() => page.evaluate(() => window.__assuranceForgeReads ?? null), { timeout: 20 * SLOW })
+    .poll(() => page.evaluate(() => window.__assuranceForgeReads ?? null), { timeout: wait(20 * SLOW) })
     .toMatchObject({ problems: at, evidence: null, glossary: at, termUses: at });
 }
 
@@ -39,7 +40,7 @@ async function nodeCentre(page: Page, id: string) {
 /** The core sample, slowed, with cl_sub_2 selected, and no call recorded as sent yet. */
 async function secondSelected(page: Page) {
   await page.goto(`/?sample=${SAMPLE}&slowChecks=${SLOW}`);
-  await expect.poll(() => revision(page), { timeout: 20 * SLOW }).toBe(1);
+  await expect.poll(() => revision(page), { timeout: wait(20 * SLOW) }).toBe(1);
   await settled(page, 1);
   await row(page, 'cl_sub_2').click();
   await expect(page.getByTestId('element-identifier')).toHaveValue('cl_sub_2');
@@ -119,7 +120,7 @@ async function rename(page: Page, name: string) {
 
 /** Both names once every read is of revision `at`: the navigator's rows. */
 async function names(page: Page, at: number) {
-  await expect.poll(() => revision(page), { timeout: 20 * SLOW }).toBe(at);
+  await expect.poll(() => revision(page), { timeout: wait(20 * SLOW) }).toBe(at);
   await settled(page, at);
   await expect(row(page, 'cl_sub_2')).toContainText('First');
   await expect(row(page, 'cl_sub_1')).toContainText('Second');
@@ -176,13 +177,13 @@ test('until the details of the node picked are shown, the panel showing the node
   // stale undeveloped mark, which None would clear: the click does nothing.
   expect(await meanwhile).toEqual({ identifier: 'cl_sub_2', busy: 'true', editable: [], undeveloped: true, undevelopedAfterNone: true, sentForNone: [] });
   // Once cl_sub_1's details come, they are shown and can be changed.
-  await expect(page.getByTestId('element-identifier')).toHaveValue('cl_sub_1', { timeout: 20 * SLOW });
+  await expect(page.getByTestId('element-identifier')).toHaveValue('cl_sub_1', { timeout: wait(20 * SLOW) });
   await expect(properties).not.toHaveAttribute('aria-busy');
   await expect(page.getByTestId('element-name')).toBeEditable();
   await settled(page, 2);
   expect(await revision(page)).toBe(2);
   await row(page, 'cl_sub_2').click();
-  await expect(page.getByTestId('element-identifier')).toHaveValue('cl_sub_2', { timeout: 20 * SLOW });
+  await expect(page.getByTestId('element-identifier')).toHaveValue('cl_sub_2', { timeout: wait(20 * SLOW) });
   await expect(page.getByTestId('element-type')).toHaveText('Goal, undeveloped');
 });
 
@@ -205,9 +206,9 @@ test('a name typed and not yet applied when another node is selected, before the
   const point = await nodeCentre(page, 'cl_sub_1');
   await page.mouse.click(point.x, point.y);
   await expect.poll(async () => (await hook(page)).selected).toBe('cl_sub_1');
-  await expect(page.getByTestId('element-identifier')).toHaveValue('cl_sub_1', { timeout: 20 * SLOW });
+  await expect(page.getByTestId('element-identifier')).toHaveValue('cl_sub_1', { timeout: wait(20 * SLOW) });
   expect(await page.evaluate(() => (window as unknown as { blurredWaiting?: boolean }).blurredWaiting ?? null)).toBe(true);
-  await expect.poll(() => revision(page), { timeout: 20 * SLOW }).toBe(3);
+  await expect.poll(() => revision(page), { timeout: wait(20 * SLOW) }).toBe(3);
   await settled(page, 3);
   await expect(row(page, 'cl_sub_2')).toContainText('Draft');
   await expect(row(page, 'cl_sub_1')).not.toContainText('Draft');
@@ -220,8 +221,8 @@ test('the Guidelines tab files on the node shown only once it is the one selecte
   const file = page.getByTestId('guideline-file');
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto(`/?sample=prechecks.sacm.xmi&slowChecks=${SLOW}`);
-  await expect.poll(() => revision(page), { timeout: 20 * SLOW }).toBe(1);
-  await expect(page.getByTestId('problem-counts')).toHaveText(/\d+ errors?, \d+ warnings?/, { timeout: 20 * SLOW });
+  await expect.poll(() => revision(page), { timeout: wait(20 * SLOW) }).toBe(1);
+  await expect(page.getByTestId('problem-counts')).toHaveText(/\d+ errors?, \d+ warnings?/, { timeout: wait(20 * SLOW) });
   await row(page, 'G3').click();
   await expect(page.getByTestId('element-identifier')).toHaveValue('G3');
   await page.getByRole('button', { name: 'Guidelines', exact: true }).click();
@@ -259,7 +260,7 @@ test('the Guidelines tab files on the node shown only once it is the one selecte
   expect(seen.dialogs).toBe(0);
   expect(seen.sentForFile).toEqual([]);
   // G2's come: it is filed on G2.
-  await expect(file).toHaveText(/G2$/, { timeout: 20 * SLOW });
+  await expect(file).toHaveText(/G2$/, { timeout: wait(20 * SLOW) });
   await expect(dialog).toHaveCount(0);
   await expect(file).not.toHaveAttribute('aria-disabled', 'true');
   await file.click();

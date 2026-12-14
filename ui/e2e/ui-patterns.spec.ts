@@ -7,6 +7,7 @@
 
 import { expect, test, type Page } from '@playwright/test';
 import { consequence, toggletipSaid } from './patterns';
+import { wait } from './waits';
 
 const SAMPLE = 'modular-contract.sacm.xmi';
 const PUBLIC = 'modular-public.sacm.xmi';
@@ -84,7 +85,7 @@ test.describe('the toggletip (UT2)', () => {
     const help = support(page).getByRole('button', { name: 'About Support' });
     const text = page.getByText(TIP);
     await help.hover();
-    await expect(text).toBeVisible({ timeout: HOVER_MS + 2000 });
+    await expect(text).toBeVisible({ timeout: wait(HOVER_MS + 2000) });
     // Onto the text: it stays (WCAG 1.4.13).
     await text.hover();
     await page.waitForTimeout(500);
@@ -150,7 +151,7 @@ test.describe('the unavailable checkbox (UT4)', () => {
     await page.getByTestId('element-type').click();
     await expect(reason).toBeHidden();
     await page.getByTestId('element-public').getByText('Public', { exact: true }).hover();
-    await expect(reason).toBeVisible({ timeout: HOVER_MS + 2000 });
+    await expect(reason).toBeVisible({ timeout: wait(HOVER_MS + 2000) });
   });
 
   test('is one tip open at a time with the toggletip beside it', async ({ page }) => {
