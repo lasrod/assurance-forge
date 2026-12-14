@@ -6,7 +6,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { AgentsDialog } from './AgentsDialog';
+import { AgentsDialog, failedText } from './AgentsDialog';
 import type { AgentChallenges, Agents } from './core/Core';
 import { translate, type Language, type MessageKey } from './i18n/messages';
 
@@ -43,9 +43,9 @@ afterEach(() => {
 
 const client = (name: string, library: boolean) => ({ name, title: null, reads: true, files: false, library, requests: [] });
 
-function shown(clients: Agents['clients'], language: Language = 'en', challenges?: AgentChallenges, pairing: Agents['pairing'] = null) {
+function shown(clients: Agents['clients'], language: Language = 'en', challenges?: AgentChallenges, pairing: Agents['pairing'] = null, failed: string | null = null) {
   const t = (key: MessageKey, values?: Record<string, string | number>) => translate(language, key, values);
-  const agents: Agents = { on: true, listening: true, failed: null, asks: [], clients, always: [], activity: null, pairing };
+  const agents: Agents = { on: true, listening: !failed, failed, asks: [], clients, always: [], activity: null, pairing };
   act(() =>
     root.render(
       <AgentsDialog
@@ -194,6 +194,34 @@ describe('the pattern library shared with a client (#900)', () => {
     shown([client('claude-code', true)], 'ja');
     expect(of('claude-code').textContent).toContain('パターンライブラリを読み取り可');
     expect(of('claude-code').textContent).toContain('パターンライブラリの共有を停止');
+  });
+});
+
+describe('a link that did not start (#1204)', () => {
+  const say = (language: Language) => (key: MessageKey, values?: Record<string, string | number>) => translate(language, key, values);
+
+  it('says when its socket had no place, and why, with the code', () => {
+    expect(failedText('link-socket-too-long', say('en'))).toBe(
+      'On, but the link to agents did not start: its socket’s path would be longer than this system allows (link-socket-too-long).',
+    );
+    expect(failedText('link-socket-folder', say('en'))).toBe(
+      'On, but the link to agents did not start: /tmp/assurance-forge-<user id> is not yours alone. Have it removed and try again (link-socket-folder).',
+    );
+    expect(failedText('link-failed', say('en'))).toBe('On, but the link to agents did not start (link-failed).');
+  });
+
+  it('says it in Japanese', () => {
+    expect(failedText('link-socket-too-long', say('ja'))).toContain('ソケットのパス');
+    expect(failedText('link-socket-folder', say('ja'))).toContain('ソケット用のフォルダー /tmp/assurance-forge-<ユーザー ID>');
+    expect(failedText('link-socket-folder', say('ja'))).toContain('（link-socket-folder）');
+  });
+
+  it('keeps the code on one line in the status line', () => {
+    shown([], 'en', undefined, null, 'link-socket-folder');
+    const state = document.querySelector('[data-testid="agents-state"]')!;
+    expect(state.getAttribute('role')).toBe('status');
+    expect(state.textContent).toBe(failedText('link-socket-folder', say('en')));
+    expect(state.querySelector('.af-agents-state-code')?.textContent).toBe('link-socket-folder');
   });
 });
 

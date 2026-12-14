@@ -212,6 +212,55 @@ fn the_folder_the_record_and_the_socket_are_the_users_alone() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+#[cfg(unix)]
+#[test]
+fn a_link_under_a_long_folder_listens_in_the_short_folder_and_is_found() {
+    // #1204: a folder of records under a long home folder. The socket
+    // could not be bound there; it is in `/tmp/assurance-forge-<uid>`, the
+    // user's alone, and the record names it, so af-mcp finds it.
+    use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
+    let dir = folder("long").join("a".repeat(120));
+    let server = echo(&dir);
+    let socket = PathBuf::from(&server.record().endpoint);
+    assert!(socket.as_os_str().len() <= 103, "{}", socket.display());
+    let short = socket
+        .parent()
+        .unwrap_or_else(|| panic!("{}", socket.display()));
+    let metadata = std::fs::symlink_metadata(short).unwrap_or_else(|error| panic!("{error}"));
+    assert!(short.starts_with("/tmp"), "{}", short.display());
+    assert!(metadata.is_dir());
+    assert_eq!(metadata.permissions().mode() & 0o777, 0o700);
+    assert_eq!(
+        short,
+        PathBuf::from(format!("/tmp/assurance-forge-{}", metadata.uid()))
+    );
+    let Found::One(mut link) = find(&dir) else {
+        panic!("not found")
+    };
+    assert!(link.call(&call("status")).is_ok());
+    drop(link);
+    drop(server);
+    assert!(!socket.exists(), "the socket goes with the server");
+    // A crash's socket in the short folder goes with its record too.
+    let gone = short.join(format!("gone{}.sock", std::process::id()));
+    drop(std::os::unix::net::UnixListener::bind(&gone).unwrap_or_else(|error| panic!("{error}")));
+    let left = Record {
+        instance: "0".repeat(32),
+        pid: 1,
+        endpoint: gone.to_string_lossy().into_owned(),
+        token: "0".repeat(64),
+        version: "0".to_owned(),
+    };
+    std::fs::write(
+        dir.join("1.json"),
+        serde_json::to_vec(&left).unwrap_or_default(),
+    )
+    .unwrap_or_else(|error| panic!("{error}"));
+    assert!(matches!(find(&dir), Found::None));
+    assert!(!gone.exists());
+    let _ = std::fs::remove_dir_all(folder("long"));
+}
+
 #[test]
 fn a_server_stopped_leaves_another_servers_record() {
     let dir = folder("replaced");
