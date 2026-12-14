@@ -703,6 +703,12 @@ fn handshake(
         id
     };
     shared.changed.notify_all();
+    // Logged before the page hears it, so the log never lags the pairing.
+    Line {
+        page: Some(id),
+        ..Line::new(log_codes::WEB_PAIRED).in_session(session)
+    }
+    .write();
     let welcome = Welcome {
         welcome: Session {
             session: session.to_owned(),
@@ -712,11 +718,6 @@ fn handshake(
         gone(shared, id);
         return None;
     }
-    Line {
-        page: Some(id),
-        ..Line::new(log_codes::WEB_PAIRED).in_session(session)
-    }
-    .write();
     Some((socket, id, calls))
 }
 
