@@ -396,6 +396,9 @@ fn changed(command: &af_session::Command) -> Vec<Changed<'_>> {
         | C::AddCategory { .. }
         | C::SetPatternText { .. }
         | C::DeclareParameter { .. }
+        // A text's language, of the whole case: no node's support or
+        // context changes (#1195).
+        | C::TagUntagged { .. }
         | C::Restore
         | C::Relink { .. }
         | C::Accept { .. }
@@ -1431,8 +1434,18 @@ impl Core {
             // case holds it (`ja` for `ja-JP` in a case that holds `ja`);
             // any other is refused before anything is made. After the local
             // names, so a name's own language is read from the element named.
-            let two = af_terms::text::EditLanguages::of(case, &language);
+            let mut two = af_terms::text::EditLanguages::of(case, &language);
             for (index, step) in steps.iter_mut().enumerate() {
+                // The language a case that holds none but English has its
+                // texts tagged with is its second from there on (W92); one
+                // it may not be is refused as the step is made (AF-EDIT-129).
+                if let af_session::Command::TagUntagged { language: tagged } = &step.command
+                    && af_terms::text::is_well_formed_tag(tagged)
+                    && two.written_in(tagged).is_none()
+                    && !two.is_third(case, tagged)
+                {
+                    two.second = Some(tagged.clone());
+                }
                 // A name may keep the language it has (LG6).
                 match step.command.edit_language(case, &two) {
                     Ok(None) => {}

@@ -5,6 +5,7 @@
 // (Claims and evidence off at first, CS11), Development mode (DL18), and Appearance ▸ Theme and
 // Language, as in the C++ application.
 
+import { useEffect, useRef } from 'react';
 import type { RecentFile } from './core/Core';
 import type { ThemeChoice, Language, MessageKey } from './i18n/messages';
 import { MenuBar as DatumMenuBar, MenuBarMenu, MenuItem, MenuSection, MenuSeparator, Submenu } from './design';
@@ -70,6 +71,19 @@ interface MenuBarProps {
    */
   usePattern?: { reason: string | null; onAction: () => void } | null;
   /**
+   * Edit ▸ Set language of untagged texts… (#1195): with why not, when it
+   * cannot be chosen. Null while nothing is open.
+   */
+  untagged?: { reason: string | null; onAction: () => void } | null;
+  /**
+   * The menus may be about to open: the pointer over the bar or pressed on
+   * it, or the focus in it. For what a menu asks of the core only then, not
+   * after every edit (#1195). DATUM's menus do not say when they open
+   * (lasrod/datum-ui#215). A new function is called at once when a menu is
+   * open, as one that asks of a new revision is.
+   */
+  onUse?: () => void;
+  /**
    * Every panel, and the ones on: in the workspace, in their docks, whether
    * their tab is chosen or their dock closed. Unchecked, a panel is not there
    * at all. Null while there is no workspace.
@@ -93,9 +107,15 @@ interface MenuBarProps {
  * The window's banner: a landmark, so a screen reader that moves by
  * landmark reaches the menus as it does the page and the status bar (#1068).
  */
-export function MenuBar(props: MenuBarProps) {
+export function MenuBar({ onUse, ...props }: MenuBarProps) {
+  const bar = useRef<HTMLElement>(null);
+  // An edit made with a menu open, as by the press that opened it taking the
+  // focus from a text being written: what the menu asks is asked again.
+  useEffect(() => {
+    if (bar.current?.querySelector('[aria-expanded="true"]')) onUse?.();
+  }, [onUse]);
   return (
-    <header>
+    <header ref={bar} onPointerOver={onUse} onPointerDownCapture={onUse} onFocusCapture={onUse}>
       <Menus {...props} />
     </header>
   );
@@ -131,6 +151,7 @@ function Menus({
   onRedo,
   onReviewerName,
   usePattern = null,
+  untagged = null,
   panels,
   theme,
   onThemeChange,
@@ -141,7 +162,7 @@ function Menus({
   onDevelopmentChange,
   sharedOnce,
   onSharedOnceChange,
-}: MenuBarProps) {
+}: Omit<MenuBarProps, 'onUse'>) {
   return (
     <DatumMenuBar label={t('menu')}>
       <MenuBarMenu id="file" label={t('file')}>
@@ -289,7 +310,12 @@ function Menus({
             {t('usePattern')}
           </MenuItem>
         )}
-        {usePattern && <MenuSeparator />}
+        {untagged && (
+          <MenuItem id="untagged" unavailable={untagged.reason !== null} reason={untagged.reason ?? undefined} onAction={untagged.onAction}>
+            {t('untaggedMenu')}
+          </MenuItem>
+        )}
+        {(usePattern || untagged) && <MenuSeparator />}
         <MenuItem id="reviewerName" onAction={onReviewerName}>
           {t('reviewerNameMenu')}
         </MenuItem>

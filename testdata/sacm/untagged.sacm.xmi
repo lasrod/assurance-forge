@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Written by hand on 14 December 2026 for #1195 ("mark unknown, tag
+     later"): a small braking case in German whose texts carry no language,
+     as most files do, but for G2's statement, which holds an English value
+     beside a German one with none. Tagged German, every text with none is
+     tagged; tagged English, G2's German is left, as it would give G2's
+     statement two English values. -->
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
+  <name content="Bremsfall" />
+  <argumentPackage xmi:id="arguments">
+    <name content="Bremsargument" />
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G1">
+      <name content="Bremsen" />
+      <description xmi:id="d_G1"><content><value content="Das Bremssystem hält das Fahrzeug innerhalb des angegebenen Weges an." /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G2">
+      <name content="Nasse Straße" />
+      <description xmi:id="d_G2"><content><value lang="en" content="Braking is safe on a wet road." /><value content="Das Bremsen ist auf nasser Straße sicher." /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn1" referencedArtifactElement="RES_test">
+      <name content="Bremsprüfung" />
+      <description xmi:id="d_Sn1"><content><value content="Bremsprüfung auf nasser Straße" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I1" source="G2" target="G1"><name content="" /></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="E1" source="Sn1" target="G2"><name content="" /></argumentElement>
+  </argumentPackage>
+  <artifactPackage xmi:id="artifacts">
+    <name content="Nachweise" />
+    <artifactElement xmi:type="sacm:Resource" xmi:id="RES_test"><name content="Prüfbericht" /><location xmi:id="l_test"><value content="berichte/bremsen-nass.pdf" /></location></artifactElement>
+  </artifactPackage>
+</sacm:AssuranceCasePackage>

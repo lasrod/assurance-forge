@@ -37,6 +37,7 @@ import type {
   Core,
   DiagramAt,
   EditLanguages,
+  UntaggedTexts,
   EditResult,
   ElementDetails,
   History,
@@ -448,6 +449,8 @@ export function createWasmCalls(
     addTermContext: async (node, term, revision) => answered<EditResult>(core.addTermContext(node, term, revision)),
     repairJoin: async (id, relationship, revision) => answered<EditResult>(core.repairJoin(id, relationship, revision)),
     editLanguages: async () => answered<EditLanguages | null>(core.editLanguages()),
+    untaggedTexts: async (language) => answered<UntaggedTexts | null>(core.untaggedTexts(language ?? undefined)),
+    tagUntagged: async (language, revision) => answered<EditResult>(core.tagUntagged(language, revision)),
     setText: async (id, field, text, language) => {
       const answer = answered<EditResult>(core.setText(id, field, text, language));
       // The browser tests stand in the desktop's slower answer, in a build

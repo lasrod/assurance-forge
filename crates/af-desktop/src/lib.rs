@@ -3005,6 +3005,28 @@ fn set_defeated(
         .set_defeated(&at, line, defeated, revision))
 }
 
+/// How many texts of the case have no language, and, with `language`, how
+/// many tagging them with it would tag and leave (#1195); null with
+/// nothing open.
+#[tauri::command]
+fn untagged_texts(
+    language: Option<String>,
+    state: Shared<'_>,
+) -> Result<Option<af_api::contract::UntaggedTexts>, String> {
+    Ok(lock(&state)?.core.untagged_texts(language.as_deref()))
+}
+
+/// Tags each text of the case that has no language with `language`
+/// (#1195, W92), as asked at `revision`.
+#[tauri::command]
+fn tag_untagged(
+    language: String,
+    revision: u32,
+    state: Shared<'_>,
+) -> Result<af_api::contract::EditResult, String> {
+    Ok(lock(&state)?.core.tag_untagged(&language, revision))
+}
+
 #[tauri::command]
 fn clear_declaration(
     relationship: String,
@@ -4496,6 +4518,8 @@ pub fn run(args: Args) -> i32 {
             defeat_choice,
             set_defeated,
             clear_declaration,
+            untagged_texts,
+            tag_untagged,
             move_to_line,
             show_package,
             show_architecture,

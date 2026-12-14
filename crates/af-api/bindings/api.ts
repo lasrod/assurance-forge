@@ -2936,6 +2936,42 @@ second: string | null,
  */
 others: Array<string>, };
 
+export type UntaggedTexts = { 
+/**
+ * The revision it was counted at.
+ */
+revision: number, 
+/**
+ * How many texts have no language.
+ */
+texts: number, 
+/**
+ * With a language asked, how many of them tagging with it tags; 0
+ * when none is asked.
+ */
+tagged: number, 
+/**
+ * With a language asked, how many it leaves with none: each holds a
+ * value in that language already, or several with none, and a text
+ * may not hold two values in one language (SACM 2.3 §8.5).
+ */
+left: number, 
+/**
+ * The languages the case's texts are held in, in the order the file
+ * first uses them (the case's own first): which of the two languages
+ * the file holds, and which the interface supplies (LG4).
+ */
+held: Array<string>, 
+/**
+ * Why the texts cannot be tagged with the language asked: `AF-EDIT-128`
+ * when it is no language tag, `AF-EDIT-129` when it is neither English
+ * nor the second language of a case that holds one, `AF-EDIT-126` for
+ * a file open read-only.
+ * Null when they can, or when none is asked and the file can be
+ * edited.
+ */
+refusal: string | null, };
+
 export type LangText = { 
 /**
  * Each value that reads as something, in the order the file holds
@@ -2999,7 +3035,8 @@ asContext: boolean,
  * change that writes none. A `usePattern`'s are its pattern's name,
  * identifier and version, a `removePattern`'s its copy's name and
  * version, each empty where there is none: they name the pattern in
- * the words and are not quoted.
+ * the words and are not quoted; a `tagUntagged`'s its language tag,
+ * which the words name (#1195).
  */
 texts: Array<string>, 
 /**
