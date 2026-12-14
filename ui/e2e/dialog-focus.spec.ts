@@ -53,9 +53,10 @@ async function opened(page: Page, sample: string, { method = '', language = 'en'
 const held = (page: Page) => page.evaluate(() => window.__heldCalls!.count());
 const release = (page: Page, refused = false) => page.evaluate((refused) => window.__heldCalls!.release(refused), refused);
 
-/** Chooses `item` of the menu open, with the arrows and Enter. */
+/** Chooses `item` of the menu open, with the arrows and Enter, once the menu has the focus: an arrow before that is the row's. */
 async function chooseByKey(page: Page, item: Locator) {
   await expect(item).toBeVisible();
+  await expect.poll(() => page.evaluate(() => document.activeElement?.closest('[role="menu"]') !== null)).toBe(true);
   for (let presses = 0; presses < 30; presses += 1) {
     if (await item.evaluate((element) => element === document.activeElement)) break;
     await page.keyboard.press('ArrowDown');
@@ -219,6 +220,39 @@ test('Add term and what is typed in it stay while the window narrows to 640 px a
   await expect(page.getByTestId('glossary-text')).toHaveValue('fault');
 });
 
+test('its panel moved by the window’s width while a dialog is open, the focus goes to the same button there, or to the panel’s tab, never to another panel', async ({ page }) => {
+  await opened(page, 'prechecks.sacm.xmi');
+  await page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem', { name: /\bG3$/ }).first().click();
+  await expect.poll(async () => (await hook(page)).selected).toBe('G3');
+  const file = page.getByTestId('element-review-file');
+  const tier = (named: string) => expect(page.locator('.datum-workspace')).toHaveAttribute('data-tier', named);
+  const tab = (name: string) => page.locator('.datum-workspace').getByRole('tab', { name, exact: true });
+  /** A panel's tab, or its button where its dock is closed. */
+  const shows = (name: string) => tab(name).or(page.locator('.datum-workspace .datum-rail').getByRole('button', { name, exact: true }));
+  await page.setViewportSize({ width: 640, height: 900 });
+  await tier('narrow');
+  await shows('Element').click();
+  await file.click();
+  await expect(dialog(page)).toBeVisible();
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await tier('wide');
+  await page.keyboard.press('Escape');
+  await expect(dialog(page)).toBeHidden();
+  // The button, drawn in a dock of its own now; DATUM draws Problems in the place it had.
+  await expect(file).toBeFocused();
+
+  await page.setViewportSize({ width: 640, height: 900 });
+  await tier('narrow');
+  await shows('Glossary').click();
+  await page.getByTestId('glossary-add').click();
+  await expect(dialog(page)).toBeVisible();
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await tier('wide');
+  await page.keyboard.press('Escape');
+  await expect(dialog(page)).toBeHidden();
+  await expect(page.getByTestId('glossary-add').or(tab('Glossary')).and(page.locator(':focus'))).toHaveCount(1);
+});
+
 test('a term added after its dialog was cancelled shows nothing and takes no focus', async ({ page }) => {
   await opened(page, 'terms.sacm.xmi', { method: 'addTerm' });
   await page.getByRole('button', { name: 'Glossary', exact: true }).click();
@@ -258,6 +292,7 @@ test('Repair keeps the focus while it works and once it is refused', async ({ pa
   // At work, it asks once.
   await page.keyboard.press('Enter');
   expect(await held(page)).toBe(1);
+  await expect(repair).toHaveAccessibleDescription('');
   await release(page, true);
   await expect(repair).not.toHaveAttribute('aria-busy', 'true');
   await expect(page.getByTestId('status')).toContainText('changed');

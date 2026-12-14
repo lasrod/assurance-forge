@@ -8,9 +8,12 @@
 // 1. what opened it: the control in the dialog it was opened over, else the
 //    last one with the focus, or pressed, outside every menu and dialog: the
 //    Case Explorer's row, the diagram, the menu bar's title, a button;
-// 2. where that has gone, the part of its panel round it that is still
-//    there: its Tab stop, such as a tree's selected row;
-// 3. where its panel has gone too, the diagram;
+// 2. where that has gone and its panel is still there, what is left round
+//    it: the row selected there, else the first Tab stop;
+// 3. where its panel has gone, as where the window's width moves it to
+//    another dock (#1243): the same control drawn anew, else the panel's tab
+//    or button, else the diagram. DATUM's docks keep their elements for
+//    another panel, so what is left of a panel is asked which it shows;
 // 4. with no case open, the page's first button, the welcome page's.
 //
 // What opened it can go after it got the focus, as an accepted proposal's
@@ -21,24 +24,40 @@ import { useLayoutEffect, useRef } from 'react';
 
 const OVERLAY = '.datum-popover, .datum-dialog';
 const FOCUSABLE = 'a[href], button, input, select, textarea, [tabindex]';
-/** What holds every panel: past these, an ancestor says nothing of where the person was. */
-const WHOLE = '.datum-workspace, main, .datum-app, body';
+/** What holds more than one panel: from these on, an ancestor says nothing of where the person was. */
+const WHOLE = '.datum-workspace-tabs, .datum-workspace-stack, .datum-workspace-dock, .datum-workspace, main, .datum-app, body';
+/** A panel among others of its dock, as DATUM's Workspace draws it: under its tab, or in its stack. */
+const TABBED = '.datum-workspace-tabs [role="tabpanel"]';
+const STACKED = '.datum-workspace-stack-view[data-view]';
+/** The row chosen in a list, a tree or a table: where a person was in it. */
+const CHOSEN = ':is([role="option"], [role="treeitem"], [role="row"])[aria-selected="true"]';
 
 /** Where a dialog was opened from. */
 interface Origin {
   /** The control, and, where it was in another dialog or a menu, the one outside them. */
   from: HTMLElement[];
-  /** The parts of the page round the last of them, the nearest first, as they were then. */
-  round: Element[];
+  /** What was round the last of them; null before anything had the focus. */
+  place: Place | null;
 }
 
-/** The last element with the focus, or pressed, outside every menu and dialog, and what was round it. */
-let outside: { element: HTMLElement; round: Element[] } | null = null;
+/** An element outside every menu and dialog, and where it was then. */
+interface Place {
+  element: HTMLElement;
+  /** What it is called: the same control drawn anew has the same name. */
+  name: string | null;
+  /** The parts of the page round it, up to its panel, the nearest first. */
+  round: Element[];
+  /** Its panel, where it is one among others of its dock. */
+  view: string | null;
+}
+
+/** The last element with the focus, or pressed, outside every menu and dialog. */
+let outside: Place | null = null;
 /** Safari gives a button pressed no focus, but what holds it: what is pressed is remembered until a key is. */
 let pressed: HTMLElement | null = null;
 
 function remember(element: HTMLElement) {
-  outside = { element, round: partsRound(element) };
+  outside = { element, name: nameOf(element), round: partsRound(element), view: viewOf(element) };
 }
 
 if (typeof document !== 'undefined') {
@@ -57,10 +76,11 @@ if (typeof document !== 'undefined') {
     'pointerdown',
     (event) => {
       pressed = null;
-      const at = event.target instanceof Element && !event.target.closest(OVERLAY) ? event.target.closest<HTMLElement>(FOCUSABLE) : null;
-      if (!at || at.matches(':disabled')) return;
+      const at = event.target instanceof Element ? event.target.closest<HTMLElement>(FOCUSABLE) : null;
+      const over = at?.closest(OVERLAY);
+      if (!at || at.matches(':disabled') || over?.matches('.datum-popover')) return;
       pressed = at;
-      remember(at);
+      if (!over) remember(at);
     },
     true,
   );
@@ -83,6 +103,25 @@ function partsRound(element: Element): Element[] {
   return parts;
 }
 
+/** The panel `element` is in, where it is one among others of its dock; null elsewhere. */
+function viewOf(element: Element): string | null {
+  const tab = element.closest(TABBED)?.getAttribute('aria-labelledby');
+  return tab ? tab.slice(tab.lastIndexOf('-tab-') + '-tab-'.length) : (element.closest(STACKED)?.getAttribute('data-view') ?? null);
+}
+
+/** What `element` is, and is called; null for one its words do not name. */
+function nameOf(element: Element): string | null {
+  const words = element.getAttribute('aria-label') ?? element.textContent?.trim();
+  return words ? `${element.getAttribute('role') ?? element.tagName} ${words}` : null;
+}
+
+/** The tab of the panel `view`, or the button that shows it, where it is not shown. */
+function showsView(view: string): HTMLElement | null {
+  const ways = [...document.querySelectorAll('.datum-workspace [role="tab"], .datum-workspace [data-workspace-rail-view], .datum-workspace [data-workspace-show-view]')];
+  const its = (way: Element) => way.id.endsWith(`-tab-${view}`) || [way.getAttribute('data-workspace-rail-view'), way.getAttribute('data-workspace-show-view')].includes(view);
+  return ways.filter(its).find(takesFocus) ?? null;
+}
+
 /** Whether `element` takes the focus now: in the page and shown, not disabled, nor behind a dialog. */
 function takesFocus(element: Element | null): element is HTMLElement {
   return (
@@ -95,26 +134,37 @@ function takesFocus(element: Element | null): element is HTMLElement {
   );
 }
 
-/** The first Tab stop in `part`. */
+/** The Tab stop in `part` where a person was: the row chosen, else the first. */
 function tabStop(part: Element): HTMLElement | null {
-  return [...part.querySelectorAll<HTMLElement>(FOCUSABLE)].find((each) => each.tabIndex >= 0 && takesFocus(each)) ?? null;
+  const stops = [...part.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((each) => each.tabIndex >= 0 && takesFocus(each));
+  return stops.find((each) => each.matches(CHOSEN)) ?? stops[0] ?? null;
 }
 
 /** Where the focus is now, or was last outside every overlay: what a dialog opening now was opened from. */
 function originNow(): Origin {
   const at = document.activeElement;
-  const over = at instanceof HTMLElement && at.closest(OVERLAY) ? [at] : [];
-  return { from: [...over, ...(outside ? [outside.element] : [])], round: outside?.round ?? [] };
+  const over = at instanceof HTMLElement && at.closest(OVERLAY) ? [pressed && at.contains(pressed) ? pressed : at] : [];
+  return { from: [...over, ...(outside ? [outside.element] : [])], place: outside };
 }
 
 /** Where the focus goes back to, by the order above; null where nothing on the page takes it. */
-function placeFor({ from, round }: Origin): HTMLElement | null {
+function placeFor({ from, place }: Origin): HTMLElement | null {
   const there = from.find(takesFocus);
   if (there) return there;
-  const panel = round.filter((part) => part.isConnected);
-  for (const part of panel) {
-    const stop = tabStop(part);
-    if (stop) return stop;
+  if (place) {
+    // Its panel is the last part round it: there, and still the same one.
+    const panel = place.round[place.round.length - 1];
+    if (panel?.isConnected && viewOf(panel) === place.view) {
+      for (const part of place.round) {
+        const stop = part.isConnected ? tabStop(part) : null;
+        if (stop) return stop;
+      }
+    } else {
+      // One control of its name is the same one, drawn anew; of two, neither is known to be.
+      const anew = [...document.querySelectorAll(`.datum-workspace :is(${FOCUSABLE})`)].filter((each) => place.name !== null && nameOf(each) === place.name).filter(takesFocus);
+      const again = anew.length === 1 ? anew[0] : place.view === null ? null : showsView(place.view);
+      if (again) return again;
+    }
   }
   const diagram = document.querySelector('canvas.af-canvas');
   return takesFocus(diagram) ? diagram : ([...document.querySelectorAll('main')].map(tabStop).find((each) => each !== null) ?? null);
@@ -154,8 +204,8 @@ function keepFocus(origin: Origin) {
   const give = () => {
     const place = placeFor(origin);
     held = document.activeElement;
-    // Nothing has it, or what holds the button that was pressed, as Safari leaves it.
-    if (lost() || (held !== place && held?.contains(place) && held.closest(OVERLAY) === null)) {
+    // Nothing has it, or what holds the button that was pressed, as Safari leaves it, a dialog too.
+    if (lost() || (held !== place && held?.contains(place))) {
       held = place;
       place?.focus();
     }

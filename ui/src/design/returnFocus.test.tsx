@@ -144,6 +144,59 @@ it('what opened it gone, stays in what is left round it: its bar, else its panel
   expect(focused()).toBe(at('chosen'));
 });
 
+it('of what is left round it, the row chosen comes before the first Tab stop', async () => {
+  at('opener').focus();
+  shown('Accept P1');
+  at('bar').replaceWith(button('filter', 'View'));
+  at('chosen').setAttribute('role', 'treeitem');
+  at('chosen').setAttribute('aria-selected', 'true');
+  shown();
+  await framesLater();
+  expect(focused()).toBe(at('chosen'));
+});
+
+/** A dock's tabs, as DATUM draws them: the same panel element whichever is shown. */
+function tabs(view: string, ...held: HTMLElement[]) {
+  const tab = (id: string) => made('button', { id: `d-tab-${id}`, role: 'tab', tabindex: id === view ? '0' : '-1' }, id);
+  return made('div', { class: 'datum-workspace-dock' }, made('div', { class: 'datum-workspace-tabs' }, tab('problems'), tab('glossary'), made('div', { role: 'tabpanel', 'aria-labelledby': `d-tab-${view}`, tabindex: '0' }, ...held)));
+}
+
+it('its panel moved to another dock, gives it to the same control there, and never to the panel drawn in its place', async () => {
+  at('panel').replaceWith(tabs('glossary', button('add', 'Add term')));
+  at('add').focus();
+  shown('Add a term');
+  const panel = document.querySelector('[role="tabpanel"]')!;
+  panel.setAttribute('aria-labelledby', 'd-tab-problems');
+  panel.replaceChildren(button('errors', 'Errors 0'));
+  document.querySelector('.datum-workspace')!.append(made('section', {}, button('add-anew', 'Add term')));
+  shown();
+  await framesLater();
+  expect(focused()).toBe(at('add-anew'));
+});
+
+it('its panel not shown any more, gives it to the panel’s tab', async () => {
+  at('panel').replaceWith(tabs('glossary', button('add', 'Add term')));
+  at('add').focus();
+  shown('Add a term');
+  const panel = document.querySelector('[role="tabpanel"]')!;
+  panel.setAttribute('aria-labelledby', 'd-tab-problems');
+  panel.replaceChildren(button('errors', 'Errors 0'));
+  shown();
+  await framesLater();
+  expect(focused()).toBe(at('d-tab-glossary'));
+});
+
+it('pressed in a dialog, where the press gave the focus to the dialog, as in Safari, gives it to what was pressed', async () => {
+  at('opener').focus();
+  shown('File finding');
+  at('File finding').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+  document.querySelector<HTMLElement>('[role="dialog"]')!.focus();
+  shown('File finding', 'Your name');
+  shown('File finding');
+  await framesLater();
+  expect(focused()).toBe(at('File finding'));
+});
+
 it('its panel gone too, gives it to the diagram, and with no diagram to the page’s first button', async () => {
   at('opener').focus();
   shown('Accept P1');

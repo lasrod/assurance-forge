@@ -5,6 +5,9 @@
 // come first, in the browser's language and not the interface's. The Enter
 // that takes an input method's word, as in Japanese, is no Enter here: the
 // browser submits no form for it, and only its submit is heard.
+//
+// File a finding has no form: its first field searches the guidelines, where
+// Enter would file, and its problem is prose, where Enter begins a line.
 
 import type { ComponentPropsWithRef, RefObject } from 'react';
 

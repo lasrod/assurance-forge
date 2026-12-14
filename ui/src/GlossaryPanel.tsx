@@ -383,7 +383,7 @@ export function GlossaryPanel({
               {t('glossaryAddCategory')}
             </Button>
           )}
-          <Button icon={<Trash2 />} onClick={remove} unavailable={!removable || checking} reason={checking ? t('checking') : undefined} data-testid="glossary-remove">
+          <Button icon={<Trash2 />} onClick={remove} unavailable={!removable || checking} reason={t(checking ? 'checking' : mode === 'terms' ? 'glossaryRemoveTermMissing' : 'glossaryRemoveCategoryMissing')} data-testid="glossary-remove">
             {t('remove')}
           </Button>
         </span>

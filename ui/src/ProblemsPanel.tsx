@@ -382,7 +382,7 @@ export function ProblemsPanel({
           >
             {offered.map(({ repair }, index) => (
               // DATUM opens the menu of a trigger at work or unavailable too (lasrod/datum-ui#225): its items say why then.
-              <MenuItem key={index} id={String(index)} textValue={repairText(repair, named, t)} unavailable={busy || checking} reason={t('checking')}>
+              <MenuItem key={index} id={String(index)} textValue={repairText(repair, named, t)} unavailable={busy || checking} reason={t(busy ? 'repairing' : 'checking')}>
                 {repairShown(repair, named, t)}
               </MenuItem>
             ))}
