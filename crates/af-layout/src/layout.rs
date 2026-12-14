@@ -3871,8 +3871,14 @@ fn ball_room(
         room.lane[to] = room.lane[to]
             .max(ARROW_LENGTH + BALL_GAP + 2.0 * BALL_RADIUS + width + BALL_LABEL_MARGIN);
         room.row[to] = room.row[to].max(BALL_RADIUS + BALL_LABEL_GAP + width);
-        // Into a choice, it starts where the choice's label does (#1193).
-        if view.nodes[to].kind == NodeKind::Choice {
+        // Into a choice with a label, it starts where that label does (#1193).
+        let choice = &view.nodes[to];
+        if choice.kind == NodeKind::Choice
+            && choice
+                .statement
+                .as_deref()
+                .is_some_and(|statement| !statement.trim().is_empty())
+        {
             room.row[to] = room.row[to].max(CHOICE_WIDTH / 2.0 + CHOICE_LABEL_GAP + width);
         }
     }
@@ -4002,7 +4008,7 @@ fn place_balls(
                     // A line across it, or a node or point under it, asks
                     // for room above its row (#818).
                     unplaced.push(index);
-                    *sides.iter().find(|rect| clear(rect)).unwrap_or(&sides[0])
+                    *tried.iter().find(|rect| clear(rect)).unwrap_or(&sides[0])
                 }
             };
             edge.bounds = edge.bounds.union(&rect);
