@@ -117,7 +117,9 @@ struct Client {
     /// af-mcp's standard error, its log (MF12), read whole on a thread of
     /// its own as it is written, so af-mcp never waits on a full pipe: kept,
     /// not thrown away, for a test to check that it holds no case's text.
-    logging: Option<std::thread::JoinHandle<Vec<u8>>>,
+    logging: Option<std::thread::JoinHandle<()>>,
+    /// What it has written to its standard error so far.
+    logged: Arc<Mutex<Vec<u8>>>,
 }
 
 impl Client {
@@ -159,10 +161,13 @@ impl Client {
         let stdin = child.stdin.take().unwrap_or_else(|| panic!("stdin"));
         let stdout = BufReader::new(child.stdout.take().unwrap_or_else(|| panic!("stdout")));
         let mut stderr = child.stderr.take().unwrap_or_else(|| panic!("stderr"));
+        let logged = Arc::new(Mutex::new(Vec::new()));
+        let log = Arc::clone(&logged);
         let logging = std::thread::spawn(move || {
-            let mut log = Vec::new();
-            let _ = std::io::Read::read_to_end(&mut stderr, &mut log);
-            log
+            let mut part = [0_u8; 4096];
+            while let Ok(read @ 1..) = stderr.read(&mut part) {
+                held(&log).extend_from_slice(&part[..read]);
+            }
         });
         let mut client = Self {
             child,
@@ -170,6 +175,7 @@ impl Client {
             stdout,
             next: 0,
             logging: Some(logging),
+            logged,
         };
         let answer = client.send(
             "initialize",
@@ -255,13 +261,36 @@ impl Client {
     fn log(mut self) -> String {
         let _ = self.child.kill();
         let _ = self.child.wait();
-        let log = self
-            .logging
-            .take()
-            .and_then(|logging| logging.join().ok())
-            .unwrap_or_default();
-        String::from_utf8_lossy(&log).into_owned()
+        if let Some(logging) = self.logging.take() {
+            let _ = logging.join();
+        }
+        self.so_far()
     }
+
+    /// [`Client::log`] once it holds `count` lines of `code`, or after ten
+    /// seconds without them: a connection's line is written by a thread of
+    /// its own, a moment after the connection is seen to end, and ending
+    /// af-mcp at once would lose it.
+    fn log_holding(self, code: &str, count: usize) -> String {
+        let code = format!(r#""code":"{code}""#);
+        let started = std::time::Instant::now();
+        while self.so_far().matches(&code).count() < count
+            && started.elapsed() < Duration::from_secs(10)
+        {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        self.log()
+    }
+
+    fn so_far(&self) -> String {
+        String::from_utf8_lossy(&held(&self.logged)).into_owned()
+    }
+}
+
+/// The log read so far, whatever became of a thread that held it.
+fn held(log: &Mutex<Vec<u8>>) -> std::sync::MutexGuard<'_, Vec<u8>> {
+    log.lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 /// af-mcp's log `log`, each line read as the security event log's form
@@ -622,7 +651,7 @@ fn only_an_allowed_origin_to_the_loopback_host_at_the_root_is_let_in() {
         cfg!(debug_assertions)
     );
     // Each refusal is logged, with the origin it sent (SD13, V16.3.1).
-    let lines = lines(&client.log());
+    let lines = lines(&client.log_holding("AF-SEC-021", 6));
     let forbidden: Vec<Value> = coded(&lines, "AF-SEC-021")
         .into_iter()
         .map(|line| line["origin"].clone())
@@ -1238,9 +1267,9 @@ fn four_handshakes_are_held_at_once_and_a_fifth_closed_unread() {
     };
     assert_eq!(pair(&mut page, READ, None), Paired::Welcome);
     drop(page);
-    let lines = lines(&client.log());
-    assert_eq!(coded(&lines, "AF-SEC-027").len(), 1);
     // The four held said nothing in time.
+    let lines = lines(&client.log_holding("AF-SEC-023", 4));
+    assert_eq!(coded(&lines, "AF-SEC-027").len(), 1);
     assert_eq!(coded(&lines, "AF-SEC-023").len(), 4);
 }
 

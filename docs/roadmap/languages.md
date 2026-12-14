@@ -157,8 +157,8 @@ nothing the page sends is refused with AF-EDIT-127. The code is
   a case written with no tags at all (most files today) has every name
   "unknown", where inheriting the interface's language would be right when
   the case is in it and wrong when it is not; only real tags are right for
-  every case, and a command that tags a whole case's untagged texts with a
-  language the person chooses comes after 1.0 (#1195).
+  every case, and the command below tags a whole case's untagged texts
+  with a language the person chooses (#1195).
   The Claims and evidence tab, the away dialog, the contract table, Export
   SVG's split list and the module it names, Element Properties' term and a
   node's terms, Use pattern…'s texts (the intent, applicability and
@@ -182,6 +182,57 @@ nothing the page sends is refused with AF-EDIT-127. The code is
   the case's text, as in the Case Explorer, its name has its own.
   The website viewer, and a name inside an accessible name (the canvas's, a
   dialog's title), do not yet: #1190.
+
+### Tagging the texts with no language (#1195, built)
+
+"Tag later": **Edit ▸ Set language of untagged texts…**
+(「言語のないテキストに言語を設定…」) gives every text of the case that
+has no language the one the person chooses, one SACM edit per text and one
+undo step (W92 of the mapping record). Proposed by DATUM's interaction
+designer on 14 December 2026 and built as recommended; the choices the
+accepted design did not settle are the maintainer's, in its pull request.
+
+- **The texts** are those the application shows and writes in a language
+  (LG7): each name, each value of a description (a statement), an evidence
+  location, a ball's label, a pattern's topic and a participant text, with
+  no `lang` (or `lang=""`) and reading as something. Never one already
+  tagged (LG1), an identifier, a version, a term's text, a note, a tagged
+  value of another kind, an `ExpressionLangString` (L8), or a pattern's
+  copy in a case (TP14). A value is left as it is where its text holds a
+  value in the language chosen already, or more than one with none: one
+  text would then hold two values in one language (SACM 2.3 §8.5).
+- **Nothing is chosen at first** (LG8): the dialog opens on "Choose a
+  language", and the button that tags names the count, "Tag 11 texts"
+  (「11 件にタグ付け」). Offered: English; the second language (the
+  file's, else the interface's when it is not English); and, while the
+  file holds no second language of its own, "Other language", a tag typed
+  in a field that then takes the focus. A tag is checked once typing
+  rests, the field is left or Enter is pressed, so "de-" on the way to
+  "de-DE" is not called wrong; a character no tag has is said at once. A
+  tag that is not well-formed (RFC 5646 §2.1) is refused, AF-EDIT-128. A
+  language the file holds beyond the two is not offered: its texts would
+  be read only (LG2).
+- **Before it is made** the dialog shows how many texts have no language
+  from the moment it opens, and once a language is chosen how many it tags
+  and how many it leaves, with a (?) saying why; a screen reader hears one
+  sentence when the count is in. The button stays in the tab order while it
+  cannot tag, and says why ("Choose a language", "Checking…"). After, the
+  status says "Tagged 11 texts as German." with Undo; with nothing left,
+  the item is unavailable, "Every text has a language". No confirmation:
+  it is one undo step.
+- **The language chosen is English, the second, or, while the case has
+  none, any well-formed BCP 47 tag**: tagging a German case `de` makes
+  German its second language (LG4), so Element Properties then shows
+  German's field. A language that would be a third, whose texts are read
+  only (LG2), is refused, AF-EDIT-129: the dialog does not offer one, and
+  an agent's proposal cannot make one, checked again as it is accepted
+  (decided by the maintainer on 14 December 2026, #1219).
+- **Counted when asked for**: how many texts have no language is counted
+  as the menu bar is used (the pointer over it or the focus in it), once
+  for each revision, again when an edit is made with a menu open, and for
+  a language as the dialog asks; never after every edit on its own.
+- **An agent** proposes it as `tagUntagged` with the tag the user named,
+  never one guessed; the person accepts or rejects it.
 
 ### Not in 1.0
 

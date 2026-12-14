@@ -471,6 +471,21 @@ impl WasmCore {
         json(&self.core.clear_declaration(relationship, revision))
     }
 
+    /// `UntaggedTexts` as JSON: how many texts of the case have no
+    /// language, and, with `language`, how many tagging them with it would
+    /// tag and leave (#1195); `None` when nothing is open.
+    #[wasm_bindgen(js_name = untaggedTexts)]
+    pub fn untagged_texts(&self, language: Option<String>) -> Result<String, JsError> {
+        json(&self.core.untagged_texts(language.as_deref()))
+    }
+
+    /// Tags each text of the case that has no language with `language`
+    /// (#1195, W92), as asked at `revision`. `EditResult` as JSON.
+    #[wasm_bindgen(js_name = tagUntagged)]
+    pub fn tag_untagged(&mut self, language: &str, revision: u32) -> Result<String, JsError> {
+        json(&self.core.tag_untagged(language, revision))
+    }
+
     /// `AddChoices` as JSON: which challengers may challenge the node `at`,
     /// or, with `from` and `to`, the line between those nodes of the
     /// relationship `at`; `None` when nothing is open.

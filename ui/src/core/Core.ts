@@ -24,6 +24,7 @@ import type {
   ContractTable,
   DiagramAt,
   EditLanguages,
+  UntaggedTexts,
   EditResult,
   ElementDetails,
   ElementKind,
@@ -879,6 +880,21 @@ export interface Core {
    * open. Every page edit of a text passes one of the two.
    */
   editLanguages(): Promise<EditLanguages | null>;
+  /**
+   * How many texts of the open case have no language, and, with
+   * `language`, how many tagging them with it would tag and leave (#1195,
+   * W92), with the languages the file holds; null when nothing is open.
+   */
+  untaggedTexts(language: string | null): Promise<UntaggedTexts | null>;
+  /**
+   * Tags each text of the case that has no language with `language`, a
+   * BCP 47 tag the person chose (#1195, W92), from the count of
+   * `revision`: refused (AF-EDIT-009) when the document has changed since,
+   * AF-EDIT-128 for a tag that is not well-formed, AF-EDIT-129 for one that
+   * is neither English nor the second language of a case that holds one. One undo step; `unchanged`
+   * when nothing was tagged.
+   */
+  tagUntagged(language: string, revision: number): Promise<EditResult>;
   /**
    * Sets a topic of the open pattern's description (W77): one held in
    * several languages in `language`, one of `editLanguages`, as a statement

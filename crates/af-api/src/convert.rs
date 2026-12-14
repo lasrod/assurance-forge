@@ -997,6 +997,20 @@ pub(crate) fn topic_of(topic: af_gsn::pattern::PatternTopic) -> crate::contract:
     }
 }
 
+/// Gives `name` `language` as tagging a case's untagged texts does
+/// (#1195): where it has none and reads as something.
+fn tag_name(name: &mut sacm::model::LangString, language: Option<&str>) {
+    let untagged = name.lang().is_none_or(str::is_empty);
+    let reads = name.content().is_some_and(|text| !text.is_empty());
+    if let Some(language) = language
+        && untagged
+        && reads
+        && !name.is_expression_lang_string()
+    {
+        name.set_lang(Some(language.to_owned()));
+    }
+}
+
 /// A proposal of the review, with its state, in the contract's form. Each
 /// element its commands name is drawn from the first of `views` that has
 /// it as a node, or as an ACP's description (R17): the case shown, then the
@@ -1047,6 +1061,8 @@ pub(crate) fn proposal(
     // `made_on` has them as they were, and no preview has them in between.
     let mut written_names: std::collections::HashMap<String, sacm::model::LangString> =
         std::collections::HashMap::new();
+    // The language its changes so far give the names with none (#1195).
+    let mut untagged_names: Option<&str> = None;
     let changes = proposal
         .steps
         .iter()
@@ -1119,6 +1135,9 @@ pub(crate) fn proposal(
                 | Command::AddModuleInside { name, .. }
                 | Command::AddContractModule { name, .. }
                 | Command::RenameModule { name, .. } => vec![name.clone()],
+                // The language tag the texts with none are given (#1195),
+                // which the words name in the interface's language.
+                Command::TagUntagged { language } => vec![language.clone()],
                 // A description's text is set by a later change; an argument
                 // goes into a package of this name.
                 Command::AddAcp {
@@ -1142,11 +1161,13 @@ pub(crate) fn proposal(
             // changes before this one leave it.
             let mut renamed_language = |id: &str, text: &str, language: Option<&str>| {
                 let name = written_names.get(id).cloned().unwrap_or_else(|| {
-                    std::iter::once(&made_on)
+                    let mut name = std::iter::once(&made_on)
                         .chain(documents)
                         .find_map(|document| document.get(id))
                         .and_then(|element| element.name().cloned())
-                        .unwrap_or_default()
+                        .unwrap_or_default();
+                    tag_name(&mut name, untagged_names);
+                    name
                 });
                 let written = af_terms::text::renamed(&name, text, language).unwrap_or(name);
                 let tag = written
@@ -1224,6 +1245,12 @@ pub(crate) fn proposal(
             };
             // One for each text: a copy no document holds has none.
             text_languages.resize(texts.len(), None);
+            if let Command::TagUntagged { language } = &step.command {
+                for name in written_names.values_mut() {
+                    tag_name(name, Some(language));
+                }
+                untagged_names = untagged_names.or(Some(language));
+            }
             // What it names an element it adds, for a change after it.
             let added = match &step.command {
                 Command::AddTerm { name, .. } | Command::AddCategory { name, .. } => Some(

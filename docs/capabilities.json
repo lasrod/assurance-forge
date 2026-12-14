@@ -803,7 +803,7 @@
     {
       "id": "AF-ENG-012",
       "title": "Content in several languages",
-      "description": "A case's texts are held in English and one second language read from the file, and shown in the interface language, else in English. Element Properties, Pattern Properties and the Glossary show a field for each of the two, the other languages read only, and say which one the diagram shows; an edit writes the language of its field, beside the others, never in place of one, and a name takes the language chosen beside it.",
+      "description": "A case's texts are held in English and one second language read from the file, and shown in the interface language, else in English. Element Properties, Pattern Properties and the Glossary show a field for each of the two, the other languages read only, and say which one the diagram shows; an edit writes the language of its field, beside the others, never in place of one, and a name takes the language chosen beside it. Edit ▸ Set language of untagged texts… gives the texts a file left with no language the one the person chooses, after showing how many it tags, in one undo step; an agent can propose it.",
       "status": "available",
       "milestone": 2,
       "tests": [
@@ -815,7 +815,11 @@
         "ui/e2e/languages.spec.ts::an English-only case in the Japanese interface: a Japanese description is added beside the English, which is kept",
         "ui/e2e/languages.spec.ts::a name typed with the Japanese choice takes Japanese, as one edit; the popup says the English name was replaced, and its Undo restores it",
         "ui/e2e/languages.spec.ts::a case in English, German and French: German is the second language, French and the untagged value are shown read only and kept",
-        "ui/e2e/languages.spec.ts::the Japanese interface on a case in English and German writes German and English, never Japanese: nothing is refused (AF-EDIT-127)"
+        "ui/e2e/languages.spec.ts::the Japanese interface on a case in English and German writes German and English, never Japanese: nothing is refused (AF-EDIT-127)",
+        "crates/af-gsn/tests/tag_language.rs::tags_each_text_with_no_language_and_nothing_else",
+        "crates/af-api/tests/languages.rs::issue_1195_the_texts_with_no_language_are_tagged_with_the_one_chosen",
+        "crates/af-api/tests/languages.rs::issue_1195_an_agent_proposes_the_language_of_the_untagged_texts",
+        "ui/e2e/untagged.spec.ts::the texts with no language are tagged with the language chosen, in one undo step"
       ],
       "docs": []
     },

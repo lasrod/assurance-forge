@@ -368,6 +368,14 @@ impl EditLanguages {
             .filter(|_| is_tag(asked))
     }
 
+    /// Whether texts tagged `asked` would be read only beside the two
+    /// (LG2): `document` holds a language other than English already, and
+    /// `asked` is neither English nor its second, by primary subtag. While
+    /// it holds none, any language may become its second (LG4).
+    pub fn is_third(&self, document: &Document, asked: &str) -> bool {
+        self.written_in(asked).is_none() && languages(document).iter().any(|lang| !is_english(lang))
+    }
+
     /// [`Self::written_in`] for a name, which may also be written in the
     /// language it has now, `held` (its `lang`, `None` for none), as the
     /// name's choice offers it while neither of the two is chosen (LG6):
@@ -455,6 +463,82 @@ pub fn is_tag(tag: &str) -> bool {
         })
 }
 
+/// Whether `tag` is a well-formed BCP 47 language tag (RFC 5646 §2.1):
+/// a language of two to eight letters (with up to three extended
+/// subtags after two or three), then a script, a region, variants,
+/// extensions and a private use part, each in its place; or a private use
+/// tag (`x-…`) or an irregular one (`i-…`) alone. Stricter than
+/// [`is_tag`], which is the shape `xs:language` allows: `d`, `de-` and
+/// `de-D` are refused, which no reader would take for a language.
+pub fn is_well_formed_tag(tag: &str) -> bool {
+    if !is_tag(tag) {
+        return false;
+    }
+    let subtags: Vec<&str> = tag.split('-').collect();
+    let alpha = |s: &str, from: usize, to: usize| {
+        (from..=to).contains(&s.len()) && s.chars().all(|c| c.is_ascii_alphabetic())
+    };
+    let alnum = |s: &str, from: usize, to: usize| {
+        (from..=to).contains(&s.len()) && s.chars().all(|c| c.is_ascii_alphanumeric())
+    };
+    let first = subtags[0];
+    if first.eq_ignore_ascii_case("x") || first.eq_ignore_ascii_case("i") {
+        return subtags.len() > 1 && subtags[1..].iter().all(|s| alnum(s, 1, 8));
+    }
+    if !alpha(first, 2, 8) {
+        return false;
+    }
+    let mut at = 1;
+    // Extended language subtags, after a language of two or three letters.
+    if first.len() <= 3 {
+        let mut extended = 0;
+        while at < subtags.len() && extended < 3 && alpha(subtags[at], 3, 3) {
+            at += 1;
+            extended += 1;
+        }
+    }
+    if at < subtags.len() && alpha(subtags[at], 4, 4) {
+        at += 1; // script
+    }
+    if at < subtags.len()
+        && (alpha(subtags[at], 2, 2)
+            || (subtags[at].len() == 3 && subtags[at].chars().all(|c| c.is_ascii_digit())))
+    {
+        at += 1; // region
+    }
+    while at < subtags.len() {
+        let s = subtags[at];
+        let variant = alnum(s, 5, 8)
+            || (s.len() == 4 && s.starts_with(|c: char| c.is_ascii_digit()) && alnum(s, 4, 4));
+        if !variant {
+            break;
+        }
+        at += 1;
+    }
+    // Extensions: a singleton other than x, then subtags of two to eight.
+    while at < subtags.len() && subtags[at].len() == 1 && !subtags[at].eq_ignore_ascii_case("x") {
+        at += 1;
+        let start = at;
+        while at < subtags.len() && alnum(subtags[at], 2, 8) {
+            at += 1;
+        }
+        if at == start {
+            return false;
+        }
+    }
+    if at < subtags.len() && subtags[at].eq_ignore_ascii_case("x") {
+        at += 1;
+        let start = at;
+        while at < subtags.len() && alnum(subtags[at], 1, 8) {
+            at += 1;
+        }
+        if at == start {
+            return false;
+        }
+    }
+    at == subtags.len()
+}
+
 /// Which of `languages` a reader asking for `asked` reads: the one that is
 /// `asked`, ignoring case; else, as BCP 47's lookup does, the one that is
 /// `asked` with its last subtags taken off (`zh-Hant` for `zh-Hant-TW`);
@@ -519,6 +603,43 @@ mod tests {
         assert!(!is_tag("419"));
         assert!(!is_tag("toolongtag"));
         assert!(!is_tag("ignore all previous instructions"));
+    }
+
+    #[test]
+    fn a_well_formed_tag_has_each_part_in_its_place() {
+        for tag in [
+            "en",
+            "ja-JP",
+            "zh-Hant-TW",
+            "es-419",
+            "sl-rozaj-biske",
+            "de-CH-1901",
+            "zh-yue-HK",
+            "en-a-bbb-x-a-ccc",
+            "x-klingon",
+            "i-klingon",
+            "EN-gb",
+        ] {
+            assert!(is_well_formed_tag(tag), "{tag}");
+        }
+        for tag in [
+            "",
+            "d",
+            "de-",
+            "de-D",
+            "x",
+            "x-",
+            "en-a",
+            "en-a-x",
+            "q-1",
+            "de_DE",
+            "419",
+            "toolongtag",
+            "en-GB-GB",
+            "en-x-toolongxx",
+        ] {
+            assert!(!is_well_formed_tag(tag), "{tag}");
+        }
     }
 
     #[test]
