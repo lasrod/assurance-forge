@@ -15,7 +15,8 @@
 //!   and `OFL.txt`, their licence;
 //! - `<case>.svg`, the diagram shown as a picture, light, for where scripts
 //!   cannot run;
-//! - `index.html`, a preview, which carries the kit's own policy;
+//! - `index.html`, a preview, which carries the kit's own policy, and says
+//!   how to open it where the viewer cannot run, as from disk (#1226);
 //! - `README.txt`, the interface's words with each system's snippet, and
 //!   `layouts/shortcodes/af-diagram.html`, Hugo's shortcode (DX18 a).
 //!
@@ -50,6 +51,22 @@ const FAMILIES: Families<'static> = Families {
     sans: "var(--afv-sans)",
     mono: "var(--afv-mono)",
 };
+
+/// What the preview says in the diagram's place until the viewer runs: a
+/// page opened from disk cannot load it (#1226), nor one whose reader has
+/// turned scripts off. The interface's words.
+#[derive(Clone, Copy, Debug)]
+pub struct Unopened<'a> {
+    /// Why no diagram is shown.
+    pub why: &'a str,
+    /// How to see it on this computer, with the command after it.
+    pub serve: &'a str,
+    pub command: &'a str,
+    /// What to open once the command runs.
+    pub open: &'a str,
+    /// The export to open from disk or send instead.
+    pub instead: &'a str,
+}
 
 /// A kit without its faces: what [`files`] writes once they are subset.
 /// It crosses to the browser's export module as JSON, as a page does (DX3).
@@ -132,20 +149,34 @@ pub fn style(viewer: &str) -> String {
 
 /// The preview: the element on a page of its own, under the policy the kit
 /// needs and no more (DX14): its own script, its data and its faces, from
-/// where it is served. A file opened from disk cannot fetch its data.
-pub fn index(title: &str, language: &str, stem: &str) -> String {
+/// where it is served. A browser loads neither the module nor the data for
+/// a page opened from disk, so the element is never defined there, and its
+/// own content is shown: `unopened`, plain HTML, since the policy allows no
+/// style. Where the viewer loads, its shadow root has no slot, so nothing of
+/// that content is drawn or read; `blocking="render"` keeps the page from
+/// being drawn before then. Firefox does not know it, and draws the text
+/// until the viewer runs: for a frame or two from this computer, longer over
+/// a slow connection.
+pub fn index(title: &str, language: &str, stem: &str, unopened: &Unopened<'_>) -> String {
     format!(
         "<!DOCTYPE html>\n<html lang=\"{lang}\">\n<head>\n<meta charset=\"utf-8\">\n\
          <meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'self'; connect-src 'self'; font-src 'self'\">\n\
          <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n\
          <meta name=\"generator\" content=\"Assurance Forge {version}\">\n\
          <title>{title}</title>\n\
-         <script type=\"module\" src=\"{SCRIPT}\"></script>\n</head>\n<body>\n\
-         <af-diagram id=\"case\" src=\"{src}\"></af-diagram>\n</body>\n</html>\n",
+         <script type=\"module\" blocking=\"render\" src=\"{SCRIPT}\"></script>\n</head>\n<body>\n\
+         <af-diagram id=\"case\" src=\"{src}\">\n\
+         <p>{why}</p>\n<p>{serve}</p>\n<pre><code>{command}</code></pre>\n<p>{open}</p>\n<p>{instead}</p>\n\
+         </af-diagram>\n</body>\n</html>\n",
         lang = page::escape(language),
         version = env!("CARGO_PKG_VERSION"),
         title = page::escape(title),
         src = page::escape(&url_segment(&data_file(stem))),
+        why = page::escape(unopened.why),
+        serve = page::escape(unopened.serve),
+        command = page::escape(unopened.command),
+        open = page::escape(unopened.open),
+        instead = page::escape(unopened.instead),
     )
 }
 
@@ -153,7 +184,8 @@ pub fn index(title: &str, language: &str, stem: &str) -> String {
 /// interactive page ([`page::data`]) with the faces it names, `modules`
 /// and what else `reading` chooses as there; the viewer handed in, its
 /// style after the colours and the drawing's rules; `<stem>.svg` of
-/// `main`, light; the preview; `readme`, with `{title}`, `{stem}`,
+/// `main`, light; the preview, which says `unopened` where the viewer
+/// cannot run; `readme`, with `{title}`, `{stem}`,
 /// `{data}` (the data's file as a URL), `{script}` and `{version}` filled;
 /// and `notice` (a template as [`crate::NOTICE`]) with the faces' licence.
 ///
@@ -171,6 +203,7 @@ pub fn kit(
     reading: &Reading,
     stem: &str,
     readme: &str,
+    unopened: &Unopened<'_>,
 ) -> Result<Kit, Refusal> {
     let shown: Vec<&Shown<'_>> = std::iter::once(main).chain(modules).collect();
     let faces = crate::faces_of(
@@ -227,7 +260,7 @@ pub fn kit(
         script: viewer.script.clone(),
         style: style(&viewer.style),
         picture: picture.unpacked(),
-        index: index(main.title, language, stem),
+        index: index(main.title, language, stem, unopened),
         readme,
         licence: crate::licence(notice),
         faces,

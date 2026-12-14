@@ -97,7 +97,8 @@ test('with several packages and none chosen, the add asks which', async ({ page 
   await page.keyboard.press('Escape');
   await expect(dialog).toBeVisible();
   await dialog.getByTestId('add-term-text').fill('fault');
-  await expect(dialog.getByTestId('add-term-confirm')).toBeDisabled();
+  await expect(dialog.getByTestId('add-term-confirm')).toHaveAttribute('aria-disabled', 'true');
+  await expect(dialog.getByTestId('add-term-confirm')).toHaveAccessibleDescription('Choose a package');
   await dialog.getByRole('option', { name: 'CoreTerms' }).click();
   await dialog.getByTestId('add-term-confirm').click();
   await expect.poll(() => revision(page)).toBe(2);

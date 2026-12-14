@@ -286,7 +286,7 @@ export function PacketDialog({
               {t(copied === 'copied' ? 'packetCopied' : 'packetCopyFailed')}
             </span>
           )}
-          <Button onClick={copy} disabled={!packet} data-testid="packet-copy">
+          <Button onClick={copy} unavailable={packet === null} reason={t(refused === null ? 'checking' : 'packetCopyNothing')} data-testid="packet-copy">
             {t('packetCopy')}
           </Button>
           <Button variant="primary" onClick={close}>

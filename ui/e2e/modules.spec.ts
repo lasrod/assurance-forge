@@ -149,7 +149,8 @@ test('the module commands are worded in Japanese', async ({ page }) => {
   const name = dialog(page).getByTestId('module-name');
   await expect(name).toHaveValue('新しいモジュール');
   await name.fill('');
-  await expect(dialog(page).getByTestId('module-confirm')).toBeDisabled();
+  await expect(dialog(page).getByTestId('module-confirm')).toHaveAttribute('aria-disabled', 'true');
+  await expect(dialog(page).getByTestId('module-confirm')).toHaveAccessibleDescription('名前を入力');
   await name.fill('操舵');
   await name.press('Enter');
   await expect(status(page)).toHaveText('モジュール 操舵 を追加しました。');
