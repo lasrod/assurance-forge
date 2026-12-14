@@ -1509,9 +1509,10 @@ impl ServerHandler for Mcp {
     fn read_resource(
         &self,
         request: ReadResourceRequestParams,
-        _context: RequestContext<RoleServer>,
+        context: RequestContext<RoleServer>,
     ) -> impl Future<Output = Result<ReadResourceResponse, rmcp::ErrorData>> + MaybeSendFuture + '_
     {
+        let client = context.client_info().map(Client::from);
         std::future::ready(match af_api::agent_resource(&request.uri) {
             Ok(text) => Ok(ReadResourceResult::new(vec![
                 ResourceContents::text(text, request.uri).with_mime_type("application/json"),
@@ -1519,6 +1520,7 @@ impl ServerHandler for Mcp {
             .into()),
             Err(refusal) => {
                 log::Line {
+                    client: client.map(|client| client.name),
                     tool: Some("resources/read".to_owned()),
                     refusal: Some(refusal.code.clone()),
                     ..log::Line::new(log::codes::CALL_REFUSED).in_session(&self.session)
@@ -1779,6 +1781,12 @@ mod tests {
         }
     }
 
+    /// The report's folder, resolved before each read and write, made a
+    /// link to another computer's share, or a junction to a link to one:
+    /// refused before it is followed, within 2 s (MC16, #1123). 192.0.2.0/24
+    /// is kept for documentation, so a folder followed there waits for its
+    /// connection to time out.
+    #[cfg(windows)]
     #[test]
     fn a_reports_folder_linked_to_another_computer_is_refused_before_it_is_followed() {
         let root = std::env::temp_dir().join(format!("af-mcp-report-share-{}", std::process::id()));

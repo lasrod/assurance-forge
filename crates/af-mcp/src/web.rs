@@ -672,14 +672,15 @@ fn handshake(
     // A connection that leaves with af-mcp's proof and proves nothing
     // counts as a wrong proof: proofs are not handed out without limit.
     let Some(given) = read_message::<PageProof>(&mut socket, started + HANDSHAKE_WAIT) else {
-        refused(codes::CODE_MISMATCH, session);
         wrong_proof(shared, &code);
+        refused(codes::CODE_MISMATCH, session);
         return None;
     };
     if !page_proved(&code, &hello.pair.page, &mcp, &given.proof) {
-        let socket = refuse(socket, codes::CODE_MISMATCH, session);
+        // Counted before the page hears it, so that a page dialling again
+        // at once finds the code dropped after its last try.
         wrong_proof(shared, &code);
-        return socket;
+        return refuse(socket, codes::CODE_MISMATCH, session);
     }
     let (jobs, calls) = mpsc::channel();
     let id = {

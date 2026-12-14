@@ -27,7 +27,8 @@ pub struct Line {
     pub client: Option<String>,
     /// af-mcp's session: the instance the desktop's log names it by too.
     pub session: Option<String>,
-    /// A call's tool; an unknown one's name cut to [`TOOL_CHARACTERS`].
+    /// A call's tool; an unknown one's name cut to [`TOOL_CHARACTERS`]
+    /// by the caller, at most 259 bytes with its `...`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tool: Option<String>,
     /// A refusal, by its code.
@@ -93,7 +94,8 @@ impl Line {
         self.time = af_link::log::utc(now);
         self.client = short(self.client);
         self.session = short(self.session);
-        self.tool = short(self.tool);
+        // A tool's name is cut by its caller ([`cut`], to
+        // [`TOOL_CHARACTERS`]), so that its `...` is kept.
         self.at = short(self.at);
         self.panic = short(self.panic);
         self.origin = short(self.origin);
@@ -151,6 +153,16 @@ mod tests {
         // #921, V16.4.1: one line, whatever the client sent.
         assert_eq!(cut(&"x".repeat(64), 64), "x".repeat(64));
         assert_eq!(cut(&"x".repeat(65), 64), format!("{}...", "x".repeat(64)));
+        // A name of wide characters keeps its mark of the cut.
+        let wide = Line {
+            tool: Some(cut(&"\u{1f600}".repeat(65), TOOL_CHARACTERS)),
+            ..Line::new(codes::CALL_REFUSED)
+        }
+        .text_at(UNIX_EPOCH);
+        assert!(
+            wide.contains(r#"..."}"#) || wide.contains(r#"...","#),
+            "{wide}"
+        );
         let line = Line {
             error: Some(cut(&"\n".repeat(10_000), ERROR_CHARACTERS)),
             ..Line::new(codes::ENDED)

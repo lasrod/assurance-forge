@@ -572,10 +572,15 @@ fn af_mcps_log_is_json_lines_naming_each_refusal_and_never_the_token() {
     let mut again = Client::start(&[&allowed], LEGACY);
     again.answered("open_case", json!({ "path": "prechecks.sacm.xmi" }));
     assert_eq!(again.refused("file_finding", finding).0, "AF-MCP-006");
+    // A resource there is not, refused, names its client too.
+    let unknown = again.send("resources/read", json!({ "uri": "sccg://nothing" }));
+    assert!(unknown["error"].is_object(), "{unknown}");
     let stale = log_lines(&again.log());
     assert_eq!(stale[1]["tool"], "file_finding");
     assert_eq!(stale[1]["refusal"], "AF-MCP-006");
     assert_ne!(stale[1]["session"], lines[0]["session"]);
+    assert_eq!(stale[2]["tool"], "resources/read");
+    assert_eq!(stale[2]["client"], "scripted");
     // The path refused is not written: a path is not the log's.
     assert!(!log.contains("sample.sacm.xmi"), "{log}");
 
