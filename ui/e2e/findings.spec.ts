@@ -70,7 +70,7 @@ test('a finding filed from Element Properties is listed on its node and in the P
   const row = page.getByRole('listbox', { name: 'Problems' }).getByRole('option').filter({ hasText: 'Finding F1 on Goal G3' });
   await expect(row).toContainText('“Mitigated” says nothing of how far.');
   // Filing is not an edit of the document.
-  expect((await hook(page)).revision).toBe(1);
+  expect((await hook(page))?.revision).toBe(1);
 });
 
 test('a candidate is filed as a finding with its guideline and words', async ({ page }) => {

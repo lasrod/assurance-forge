@@ -59,14 +59,14 @@ test('a node dragged onto a goal moves under it, and Undo takes it back', async 
   await expect(page.locator('.af-move-banner')).toBeHidden();
   await page.mouse.up();
 
-  await expect.poll(async () => (await hook(page)).revision).toBe(2);
+  await expect.poll(async () => (await hook(page))?.revision).toBe(2);
   expect(await parents(page, 'ev_2')).toEqual(['cl_sub_1']);
   await expect(status(page)).toHaveText('Solution ev_2 moved under cl_sub_1.');
   expect((await hook(page)).selected).toBe('ev_2');
   expect((await hook(page)).dragging).toBeNull();
 
   await page.keyboard.press('ControlOrMeta+z');
-  await expect.poll(async () => (await hook(page)).revision).toBe(3);
+  await expect.poll(async () => (await hook(page))?.revision).toBe(3);
   expect(await parents(page, 'ev_2')).toEqual(['cl_sub_2']);
 });
 
@@ -74,7 +74,7 @@ test('a branch moves with what is under it', async ({ page }) => {
   await opened(page);
   await dragTo(page, 'cl_sub_2', 'cl_top');
   await page.mouse.up();
-  await expect.poll(async () => (await hook(page)).revision).toBe(2);
+  await expect.poll(async () => (await hook(page))?.revision).toBe(2);
   expect(await parents(page, 'cl_sub_2')).toEqual(['cl_top']);
   expect(await parents(page, 'ev_2')).toEqual(['cl_sub_2']);
 });
@@ -84,7 +84,7 @@ test('a drop on a place the node cannot go says why, and the drag is over', asyn
   await dragTo(page, 'ev_2', 'ar_1');
   await page.mouse.up();
   await expect(status(page)).toHaveText('Nothing changed. In GSN a Strategy is supported only by Goals.');
-  expect((await hook(page)).revision).toBe(1);
+  expect((await hook(page))?.revision).toBe(1);
   expect((await hook(page)).dragging).toBeNull();
   // The choice did not stay open: a click selects again.
   const point = await nodeCentre(page, 'cl_sub_1');
@@ -99,12 +99,12 @@ test('a drop on nothing, or back on the node, changes nothing', async ({ page })
   await dragTo(page, 'cl_sub_2', { x: box.x + box.width / 2, y: box.y + box.height - 80 });
   await page.mouse.up();
   await expect.poll(async () => (await hook(page)).dragging).toBeNull();
-  expect((await hook(page)).revision).toBe(1);
+  expect((await hook(page))?.revision).toBe(1);
 
   await dragTo(page, 'cl_sub_2', 'cl_sub_2');
   await page.mouse.up();
   await expect.poll(async () => (await hook(page)).dragging).toBeNull();
-  expect((await hook(page)).revision).toBe(1);
+  expect((await hook(page))?.revision).toBe(1);
   expect(await parents(page, 'cl_sub_2')).toEqual(['ar_1']);
 });
 
@@ -121,7 +121,7 @@ test('Escape gives the drag up, and the rest of the press does nothing', async (
   await page.mouse.move(end.x, end.y, { steps: 6 });
   await page.mouse.up();
   expect((await hook(page)).selected).toBe('ev_2');
-  expect((await hook(page)).revision).toBe(1);
+  expect((await hook(page))?.revision).toBe(1);
   expect((await hook(page)).viewport).toEqual(view);
   await expect(page.locator('.af-move-banner')).toBeHidden();
 });
@@ -137,7 +137,7 @@ test('a drag that begins on the empty canvas pans, and moves nothing', async ({ 
   const after = (await hook(page)).viewport!;
   expect(after.offsetX - before.offsetX).toBeCloseTo(100, 0);
   expect(after.offsetY - before.offsetY).toBeCloseTo(-50, 0);
-  expect((await hook(page)).revision).toBe(1);
+  expect((await hook(page))?.revision).toBe(1);
 });
 
 test('a node that cannot be moved says why at once, and nothing follows the pointer', async ({ page }) => {
@@ -170,7 +170,7 @@ test('a node that cannot be moved says why at once, and nothing follows the poin
   await expect.poll(async () => (await hook(page)).viewport!.offsetX - view.offsetX).toBeGreaterThan(100);
   await expect(canvas(page)).toHaveCSS('cursor', 'grabbing');
   await page.mouse.up();
-  expect((await hook(page)).revision).toBe(1);
+  expect((await hook(page))?.revision).toBe(1);
 
   // A Goal's menu still opens.
   // One in view: the view was zoomed in and panned.
@@ -196,7 +196,7 @@ test('a long press opens no menu while a node is dragged, and ends a press held 
   await expect(page.getByRole('menu')).toBeHidden();
   expect((await hook(page)).dragging).toBe('ev_2');
   await page.mouse.up();
-  await expect.poll(async () => (await hook(page)).revision).toBe(2);
+  await expect.poll(async () => (await hook(page))?.revision).toBe(2);
 
   // Held still on a node: the menu opens, and no drag follows.
   const start = await nodeCentre(page, 'cl_sub_2');
@@ -207,7 +207,7 @@ test('a long press opens no menu while a node is dragged, and ends a press held 
   await page.mouse.move(start.x + 40, start.y + 40, { steps: 4 });
   expect((await hook(page)).dragging ?? null).toBeNull();
   await page.mouse.up();
-  expect((await hook(page)).revision).toBe(2);
+  expect((await hook(page))?.revision).toBe(2);
 });
 
 test('the view pans when a dragged node nears an edge', async ({ page }) => {
@@ -219,7 +219,7 @@ test('the view pans when a dragged node nears an edge', async ({ page }) => {
   await expect.poll(async () => (await hook(page)).viewport!.offsetX - before.offsetX).toBeGreaterThan(60);
   await page.keyboard.press('Escape');
   await page.mouse.up();
-  expect((await hook(page)).revision).toBe(1);
+  expect((await hook(page))?.revision).toBe(1);
 });
 
 test('zoomed out too far to read a node, a drag on it pans', async ({ page }) => {
@@ -241,7 +241,7 @@ test('zoomed out too far to read a node, a drag on it pans', async ({ page }) =>
   expect((await hook(page)).dragging).toBeNull();
   await page.mouse.up();
   expect((await hook(page)).viewport!.offsetX - viewport!.offsetX).toBeCloseTo(60, 0);
-  expect((await hook(page)).revision).toBe(1);
+  expect((await hook(page))?.revision).toBe(1);
 });
 
 test('a touch on a node pans, and moves it only once it has been held', async ({ page, browserName }) => {
@@ -265,7 +265,7 @@ test('a touch on a node pans, and moves it only once it has been held', async ({
   await touch('touchEnd');
   await expect.poll(async () => (await hook(page)).viewport!.offsetX - before.offsetX).toBeCloseTo(-80, 0);
   expect((await hook(page)).dragging ?? null).toBeNull();
-  expect((await hook(page)).revision).toBe(1);
+  expect((await hook(page))?.revision).toBe(1);
 
   // Held first: the node is dragged, and dropped on a goal it moves there.
   start = await nodeCentre(page, 'ev_2');
@@ -277,7 +277,7 @@ test('a touch on a node pans, and moves it only once it has been held', async ({
   await expect.poll(async () => (await hook(page)).dragging).toBe('ev_2');
   expect((await hook(page)).viewport).toEqual(held);
   await touch('touchEnd');
-  await expect.poll(async () => (await hook(page)).revision).toBe(2);
+  await expect.poll(async () => (await hook(page))?.revision).toBe(2);
   expect(await parents(page, 'ev_2')).toEqual(['cl_sub_1']);
 });
 
@@ -305,5 +305,5 @@ test('a second finger during a touch drag gives the drag up', async ({ page, bro
   const goal = await nodeCentre(page, 'cl_sub_1');
   await page.mouse.click(goal.x, goal.y);
   await expect.poll(async () => (await hook(page)).selected).toBe('cl_sub_1');
-  expect((await hook(page)).revision).toBe(1);
+  expect((await hook(page))?.revision).toBe(1);
 });

@@ -79,7 +79,7 @@ test('a term is added as context of its node, which stays selected, the Context 
 
   // One undo step: the Context goes, and the button comes back.
   await page.keyboard.press('Control+z');
-  await expect.poll(async () => (await hook(page)).revision).toBe(3);
+  await expect.poll(async () => (await hook(page))?.revision).toBe(3);
   expect(await drawn(page, context.id)).toBeNull();
   await expect(odd.getByTestId('term-add-context')).toBeVisible();
 });

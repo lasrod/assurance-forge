@@ -67,7 +67,7 @@ test('a line takes an ACP with a description, whose text is ready to type, and U
   ]);
   await menu.getByRole('menuitem', { name: 'Add ACP with Description' }).click();
 
-  await expect.poll(async () => (await hook(page)).revision).toBe(2);
+  await expect.poll(async () => (await hook(page))?.revision).toBe(2);
   await expect(status(page)).toHaveText('ACP5 added.');
   await expect.poll(async () => acpsOn(page, 'E2')).toEqual(['ACP5']);
   // Not a node: its text is the ACP's, ready to type.
@@ -75,7 +75,7 @@ test('a line takes an ACP with a description, whose text is ready to type, and U
   await expect(description).toBeFocused();
   await page.keyboard.type('The test rig was calibrated before each run.');
   await canvas(page).focus();
-  await expect.poll(async () => (await hook(page)).revision).toBe(3);
+  await expect.poll(async () => (await hook(page))?.revision).toBe(3);
   // The description stays selected: its text is kept in view.
   const claim = (await hook(page)).selected;
   expect(claim).not.toBeNull();
@@ -83,7 +83,7 @@ test('a line takes an ACP with a description, whose text is ready to type, and U
 
   await page.keyboard.press('ControlOrMeta+z');
   await page.keyboard.press('ControlOrMeta+z');
-  await expect.poll(async () => (await hook(page)).revision).toBe(5);
+  await expect.poll(async () => (await hook(page))?.revision).toBe(5);
   await expect.poll(async () => acpsOn(page, 'E2')).toEqual([]);
 });
 
@@ -93,7 +93,7 @@ test('a confidence argument is a package of its own, shown with its goal named',
   await page.mouse.click(at.x, at.y, { button: 'right' });
   await page.getByRole('menu', { name: 'Line' }).getByRole('menuitem', { name: 'Add ACP with Confidence Argument' }).click();
 
-  await expect.poll(async () => (await hook(page)).revision).toBe(2);
+  await expect.poll(async () => (await hook(page))?.revision).toBe(2);
   await expect.poll(() => shown(page)).not.toBeNull();
   await expect(explorer(page).getByRole('treeitem', { name: /Confidence ACP5/ })).toHaveAttribute('aria-selected', 'true');
   const goal = (await hook(page)).diagram!.diagram.nodes;
@@ -145,7 +145,7 @@ test("a Solution's Add ACP says it comes with SACM 2.4", async ({ page }) => {
   await page.mouse.click(at.x, at.y, { button: 'right' });
   await page.getByRole('menu').getByRole('menuitem', { name: 'Add ACP' }).click();
   await expect(status(page)).toHaveText(/^Nothing changed\. An ACP on a Solution or a Context comes with SACM 2\.4/);
-  expect((await hook(page)).revision).toBe(1);
+  expect((await hook(page))?.revision).toBe(1);
 });
 
 test('the ACP items are worded in Japanese', async ({ page }) => {
@@ -302,7 +302,7 @@ async function localGoal(page: Page, item = 'Add ACP with Goal in This Module') 
   const at = await onLine(page, 'E2', 'Sn2');
   await page.mouse.click(at.x, at.y, { button: 'right' });
   await page.getByRole('menu').getByRole('menuitem', { name: item }).click();
-  await expect.poll(async () => (await hook(page)).revision).toBe(2);
+  await expect.poll(async () => (await hook(page))?.revision).toBe(2);
   await expect.poll(async () => acpsOn(page, 'E2')).toEqual(['ACP5']);
   return (await hook(page)).selected!;
 }
@@ -414,7 +414,7 @@ test('a node is not connected or moved under the confidence argument of a line u
     await expect(status(page)).toHaveText(
       'Nothing changed. That place is in the confidence argument of a line below this element: under it, the line would be part of its own confidence argument.',
     );
-    expect((await hook(page)).revision).toBe(2);
+    expect((await hook(page))?.revision).toBe(2);
     await page.locator('.af-move-banner').getByRole('button', { name: /^Cancel/ }).click();
     await expect(page.locator('.af-move-banner')).toBeHidden();
   }

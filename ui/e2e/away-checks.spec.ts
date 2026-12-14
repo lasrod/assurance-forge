@@ -15,7 +15,7 @@ const MODULAR = 'modular.sacm.xmi';
 const hook = (page: Page) => page.evaluate(() => window.__assuranceForge!);
 const canvas = (page: Page) => page.locator('canvas.af-canvas');
 const status = (page: Page) => page.getByTestId('status');
-const revision = async (page: Page) => (await hook(page)).revision;
+const revision = async (page: Page) => (await hook(page))?.revision;
 const selected = async (page: Page) => (await hook(page))?.selected ?? null;
 const problems = (page: Page, name = 'Problems') => page.getByRole('listbox', { name }).getByRole('option');
 const offered = (page: Page) => page.getByTestId('problem-repair');

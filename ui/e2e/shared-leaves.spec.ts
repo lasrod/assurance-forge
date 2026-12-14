@@ -119,7 +119,7 @@ test('an edit of a shared Solution’s text shows on every copy, at one revision
   await name.fill('Fuzzing');
   await name.press('Enter');
   await expect(status(page)).toHaveText('Name changed.');
-  expect((await hook(page)).revision).toBe(2);
+  expect((await hook(page))?.revision).toBe(2);
   const texts = (await drawn(page, 'Sn1')).map((copy) => copy.text.map((line) => line.text).join(' '));
   expect(texts).toHaveLength(5);
   for (const text of texts) expect(text).toContain('Fuzzing');
@@ -149,7 +149,7 @@ test('View ▸ Draw shared elements once draws each shared leaf once, at the sam
   expect((await drawn(page, 'Sn1'))[0].copyUnder).toBeNull();
   expect((await drawn(page, 'C1')).length).toBe(1);
   // A view of the same case: nothing changed in it.
-  expect((await hook(page)).revision).toBe(1);
+  expect((await hook(page))?.revision).toBe(1);
   // Five lines into the one Solution.
   const one = (await drawn(page, 'Sn1'))[0];
   const lines = (await hook(page)).diagram!.diagram.edges.filter((edge) => edge.to === 'Sn1');
@@ -190,7 +190,7 @@ test('a drag of a copy is a move of the element, which is under several Goals: i
   await page.mouse.move(start.x + 30, start.y + 30, { steps: 4 });
   await expect(status(page)).toHaveText('Nothing changed. This element is under more than one element, so there is no single line to move.');
   await page.mouse.up();
-  expect((await hook(page)).revision).toBe(1);
+  expect((await hook(page))?.revision).toBe(1);
 });
 
 test('the copy in view is the one shown: Fit selection, the Navigator, a narrower centre and the menu key keep to it', async ({ page }) => {

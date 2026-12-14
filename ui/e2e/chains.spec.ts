@@ -81,9 +81,9 @@ test('each says what it is built on, and the first accepts the chain as one chan
   await expect(banner(page)).toHaveCount(0);
   for (const id of ['P1', 'P2', 'P3']) await expect(row(page, id)).toHaveCount(0);
   // One step: Undo takes the whole chain back.
-  const before = (await hook(page)).revision;
+  const before = (await hook(page))?.revision;
   await page.keyboard.press('Control+z');
-  await expect.poll(async () => (await hook(page)).revision).not.toBe(before);
+  await expect.poll(async () => (await hook(page))?.revision).not.toBe(before);
 });
 
 test('rejecting one names those built on it and rejects them too when asked', async ({ page }) => {

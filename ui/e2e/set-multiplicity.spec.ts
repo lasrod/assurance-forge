@@ -16,7 +16,7 @@ const hook = (page: Page) => page.evaluate(() => window.__assuranceForge!);
 const canvas = (page: Page) => page.locator('canvas.af-canvas');
 const status = (page: Page) => page.getByTestId('status');
 const menu = (page: Page) => page.getByRole('menu').first();
-const revision = async (page: Page) => (await hook(page)).revision;
+const revision = async (page: Page) => (await hook(page))?.revision;
 
 async function opened(page: Page, query = '') {
   await openAsPattern(page, CORE, query);

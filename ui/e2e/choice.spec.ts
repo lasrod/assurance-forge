@@ -13,7 +13,7 @@ const SAMPLE = 'pattern-choice.sacm.xmi';
 const hook = (page: Page) => page.evaluate(() => window.__assuranceForge!);
 const canvas = (page: Page) => page.locator('canvas.af-canvas');
 const status = (page: Page) => page.getByTestId('status');
-const revision = async (page: Page) => (await hook(page)).revision;
+const revision = async (page: Page) => (await hook(page))?.revision;
 
 /** The fixture opened as it is, a pattern file, or as a case: its root not abstract. */
 async function opened(page: Page, asCase = false, edit: (text: string) => string = (text) => text) {

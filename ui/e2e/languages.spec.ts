@@ -20,7 +20,7 @@ const REFUSED_JA = 'ここの文は英語ともう 1 つの言語で書きます
 const hook = (page: Page) => page.evaluate(() => window.__assuranceForge!);
 const canvas = (page: Page) => page.locator('canvas.af-canvas');
 const status = (page: Page) => page.getByTestId('status');
-const revision = async (page: Page) => (await hook(page)).revision;
+const revision = async (page: Page) => (await hook(page))?.revision;
 
 async function opened(page: Page, sample: string, language: 'en' | 'ja' = 'en') {
   await page.setViewportSize({ width: 1280, height: 900 });

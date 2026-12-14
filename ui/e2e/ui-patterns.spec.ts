@@ -20,7 +20,7 @@ const canvas = (page: Page) => page.locator('canvas.af-canvas');
 const status = (page: Page) => page.getByTestId('status');
 const support = (page: Page) => page.getByTestId('element-support');
 const option = (page: Page, name: string) => support(page).getByRole('radio', { name });
-const revision = async (page: Page) => (await hook(page)).revision;
+const revision = async (page: Page) => (await hook(page))?.revision;
 /** The toggletip's live region: what a screen reader is told when it opens. */
 const helpSaid = (page: Page) => toggletipSaid(page.getByTestId('element-support-tip'));
 

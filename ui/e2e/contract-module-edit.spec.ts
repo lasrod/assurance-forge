@@ -17,7 +17,7 @@ const dialog = (page: Page) => page.getByRole('dialog');
 const explorer = (page: Page) => page.locator('.af-explorer').getByRole('tree');
 const row = (page: Page, name: string | RegExp) => explorer(page).getByRole('treeitem', { name });
 const shown = async (page: Page) => (await hook(page)).diagram?.package ?? null;
-const revision = async (page: Page) => (await hook(page)).revision;
+const revision = async (page: Page) => (await hook(page))?.revision;
 const rows = (page: Page) => dialog(page).getByTestId('away-elements').getByRole('grid').locator('tbody [role="row"]');
 
 async function opened(page: Page, query = '&lang=en') {

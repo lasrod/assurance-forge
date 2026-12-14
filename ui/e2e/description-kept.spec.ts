@@ -12,7 +12,7 @@ const KEPT_JA = '{to} への関係は説明を保持していますが、その�
 const hook = (page: Page) => page.evaluate(() => window.__assuranceForge!);
 const canvas = (page: Page) => page.locator('canvas.af-canvas');
 const status = (page: Page) => page.getByTestId('status');
-const revision = async (page: Page) => (await hook(page)).revision;
+const revision = async (page: Page) => (await hook(page))?.revision;
 
 async function opened(page: Page, language = 'en') {
   await page.setViewportSize({ width: 1280, height: 900 });

@@ -124,7 +124,7 @@ test('a row that moves to another element’s heading keeps the focus, and the a
   await select(page, /\bG5$/);
   await page.locator('canvas.af-canvas').focus();
   await page.keyboard.press('Delete');
-  await expect.poll(async () => (await hook(page)).revision).toBe(2);
+  await expect.poll(async () => (await hook(page))?.revision).toBe(2);
   await reviewTab(page);
   const groups = list(page).getByRole('group');
   await expect(groups).toHaveCount(2);
@@ -138,7 +138,7 @@ test('a row that moves to another element’s heading keeps the focus, and the a
   await expect(p1).toHaveAttribute('aria-selected', 'false');
   // Undone, G5 is drawn again: P1 moves to G5's heading, with the focus.
   await page.keyboard.press('ControlOrMeta+z');
-  await expect.poll(async () => (await hook(page)).revision).toBe(3);
+  await expect.poll(async () => (await hook(page))?.revision).toBe(3);
   await expect(groups).toHaveCount(3);
   await expect(groups.nth(0)).toHaveAccessibleName('Goal G5');
   const moved = reviewRow(groups.nth(0), 'P1');

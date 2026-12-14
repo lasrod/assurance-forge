@@ -17,7 +17,7 @@ const dialog = (page: Page) => page.getByRole('dialog');
 const explorer = (page: Page) => page.getByRole('tree', { name: 'Case Explorer' });
 const shown = async (page: Page) => (await hook(page)).diagram?.package ?? null;
 const nodes = async (page: Page) => (await hook(page)).diagram!.diagram.nodes.length;
-const revision = async (page: Page) => (await hook(page)).revision;
+const revision = async (page: Page) => (await hook(page))?.revision;
 const moduleField = (page: Page) => dialog(page).getByTestId('reference-module').getByRole('button');
 const listbox = (page: Page) => page.getByRole('listbox');
 

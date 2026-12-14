@@ -327,7 +327,7 @@ test('what an agent files or saves leaves the Undo of the user’s last edit', a
   const before = await statement.inputValue();
   await statement.fill('The driver is warned within 1 s.');
   await page.locator('canvas.af-canvas').focus();
-  await expect.poll(async () => (await hook(page)).revision).toBe(2);
+  await expect.poll(async () => (await hook(page))?.revision).toBe(2);
   const undo = page.getByTestId('status-undo');
   await expect(undo).toBeVisible();
   const edited = (await page.getByTestId('status').textContent()) ?? '';
@@ -348,7 +348,7 @@ test('what an agent files or saves leaves the Undo of the user’s last edit', a
 
   // Enter on it undoes the user's edit.
   await page.keyboard.press('Enter');
-  await expect.poll(async () => (await hook(page)).revision).toBe(3);
+  await expect.poll(async () => (await hook(page))?.revision).toBe(3);
   await expect(statement).toHaveValue(before);
   await expect(undo).toHaveCount(0);
   // After a message of no edit, the agent's news stands alone.

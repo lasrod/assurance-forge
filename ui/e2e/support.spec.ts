@@ -21,7 +21,7 @@ const status = (page: Page) => page.getByTestId('status');
 const support = (page: Page) => page.getByTestId('element-support');
 const option = (page: Page, name: string) => support(page).getByRole('radio', { name });
 const popup = consequence;
-const revision = async (page: Page) => (await hook(page)).revision;
+const revision = async (page: Page) => (await hook(page))?.revision;
 
 async function opened(page: Page, sample = SAMPLE, language = 'en') {
   await page.setViewportSize({ width: 1280, height: 900 });

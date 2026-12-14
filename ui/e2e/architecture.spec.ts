@@ -63,7 +63,7 @@ test('the case’s row shows the whole case’s architecture view, read-only, an
   const box = (await canvas(page).boundingBox())!;
   await page.mouse.click(box.x + 8, box.y + box.height - 8, { button: 'right' });
   await expect(page.getByRole('menu')).toHaveCount(0);
-  expect((await hook(page)).revision).toBe(1);
+  expect((await hook(page))?.revision).toBe(1);
 
   // A module of modules' symbol opens its architecture view.
   layout = (await hook(page)).diagram!.layout;
@@ -187,5 +187,5 @@ test('a move chosen in an argument view ends when the architecture view is shown
   await page.mouse.click(vehicle.x, vehicle.y);
   await relaid(page, layout);
   expect(await shown(page)).toEqual({ package: 'pkg_vehicle', architecture: false });
-  expect((await hook(page)).revision).toBe(1);
+  expect((await hook(page))?.revision).toBe(1);
 });
