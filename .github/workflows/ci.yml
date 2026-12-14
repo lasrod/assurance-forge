@@ -304,7 +304,9 @@ jobs:
   # with the sample. The release build embeds a placeholder page, as the
   # Interface job checks the interface: what is checked here is the shell and
   # the core, which open the file and log what was read before any page loads,
-  # and the CSP the release build serves its page with (SD15, #1167).
+  # the CSP the release build serves its page with and its devtools being off
+  # (SD15, #1167, #1180), and that no release build loads the development
+  # server.
   desktop:
     name: Desktop (Windows build and smoke test)
     needs: changes
@@ -322,6 +324,21 @@ jobs:
           components: clippy
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: cargo clippy -p af-desktop --all-targets -- -D warnings
+      # A release build without custom-protocol would load the development
+      # server's address (SD15, ASVS V13.4.2): src/main.rs refuses it where
+      # debug assertions are off and Tauri was built without the feature.
+      # Checked with af-desktop's debug assertions off alone, which is that
+      # case, so that the dependencies checked above are not built again.
+      - name: A release build without custom-protocol is refused
+        shell: bash
+        env:
+          CARGO_TERM_COLOR: never # its message is read below
+        run: |
+          code=0
+          cargo check -p af-desktop --config 'profile.dev.package.af-desktop.debug-assertions=false' 2> refused.log || code=$?
+          cat refused.log
+          test "$code" -ne 0
+          grep -F 'error: a release build of af-desktop needs `--features custom-protocol`' refused.log
       # Includes tests/smoke.rs, which starts the debug build with the sample.
       - run: cargo test -p af-desktop
       # af-mcp resolves paths and links the operating system's way: its
@@ -329,10 +346,11 @@ jobs:
       # tests/distribution.rs launches af-mcp as the bundle and the plugin do.
       - run: cargo test -p af-mcp -p af-files -p af-link
       - run: cargo xtask distribution target/debug/af-mcp target/distribution
-      # The placeholder page is the CSP probe (SD15, #1167): a debug build
-      # enforces no CSP, so the policy is checked in this release build. The
-      # page adds a <base> and an <object> on its own origin, which base-uri
-      # 'none' and object-src 'none' must block, and reports through the
+      # The placeholder page is the CSP probe (SD15, #1167, #1180): a debug
+      # build enforces no CSP and has devtools, so both are checked in this
+      # release build. The page adds a <base> and an <object>, frames itself
+      # and submits a form, all on its own origin, which the policy must
+      # block, asks Tauri for the devtools, and reports through the
       # application's navigation guard.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:

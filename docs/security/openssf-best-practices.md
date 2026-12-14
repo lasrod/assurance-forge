@@ -234,7 +234,7 @@ signing, which is after 1.0.
 | `signed_releases` | MUST | Open | Signing is after 1.0 (#712's Priority 2; #793 for the bundle). Whether SR12's artifact attestations, with `gh attestation verify` in SR13's guide, count as the signature is the maintainer's question |
 | `version_tags_signed` | SUGGESTED | Before 1.0 | The tags so far are not signed. The 1.0 tag can be signed with `git tag -s` |
 | `input_validation` | MUST | Met | Each input's rules and what refuses it: https://github.com/lasrod/assurance-forge/blob/main/docs/security/threat-model.md#inputs-and-their-validation-rules-v211-to-v213 |
-| `hardening` | SHOULD | Before 1.0 | The desktop's CSP and capabilities are checked in CI; its missing directives and the web build's CSP and headers are SR6 (GP7, GP8): https://github.com/lasrod/assurance-forge/blob/main/docs/security/threat-model.md#gaps |
+| `hardening` | SHOULD | Before 1.0 | The desktop's CSP and capabilities, the CSP in its running release build, and the web build's CSP and headers are checked in CI (SR6; GP7 and GP8, closed): https://github.com/lasrod/assurance-forge/blob/main/docs/security/threat-model.md#gaps |
 | `assurance_case` | MUST | Met | A security assurance case in GSN, built with Assurance Forge, over the threat model's trust boundaries and the OWASP assessments: https://github.com/lasrod/assurance-forge/blob/main/docs/assurance/security-1-0.sacm |
 | `static_analysis_common_vulnerabilities` | MUST | Met | CodeQL's `security-extended` queries: https://github.com/lasrod/assurance-forge/blob/main/.github/workflows/security.yml |
 | `dynamic_analysis_unsafe` | MUST | N/A | No code of the project's is in a memory-unsafe language; `unsafe` is forbidden |

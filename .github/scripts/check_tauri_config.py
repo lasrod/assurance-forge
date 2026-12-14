@@ -8,8 +8,13 @@ crates/af-desktop/capabilities, and fails, naming each problem, when:
 - the Content Security Policy is missing, allows eval or a remote source,
   allows any source the shell does not use today (each directive's sources
   are listed below, so a new one is a deliberate change made here), or
-  leaves out `object-src 'none'` or `base-uri 'none'`, which the web build
-  has too (ASVS V3.4.3, SD15);
+  leaves out `object-src 'none'`, `base-uri 'none'`, `form-action 'none'` or
+  `frame-ancestors 'none'`, which the web build has too (ASVS V3.4.3, V3.4.6,
+  SD15);
+- a release build could open the devtools: a crate of the workspace turns on
+  Tauri's `devtools` feature, for a dependency or in a feature of its own, the
+  release profile has debug assertions, or a window asks for devtools (ASVS
+  V13.4.2, SD15);
 - a capability reaches another window or a remote URL, or grants a
   permission beyond `core:default`;
 - the page is given the global Tauri object, the asset protocol, or a
@@ -47,6 +52,7 @@ import json
 import posixpath
 import re
 import sys
+import tomllib
 import xml.etree.ElementTree as ElementTree
 from pathlib import Path
 
@@ -54,9 +60,8 @@ ROOT = Path(__file__).resolve().parents[2]
 DESKTOP = ROOT / "crates" / "af-desktop"
 
 # Each directive the CSP has, with every source it may name. A fetch
-# directive not listed falls back to default-src, which is 'self' alone.
-# form-action and frame-ancestors do not fall back, and are not set yet
-# (issue #694); one set later is a deliberate change made here.
+# directive not listed falls back to default-src, which is 'self' alone;
+# base-uri, form-action and frame-ancestors do not fall back.
 CSP = {
     "default-src": {"'self'"},
     # Element styles set by React and DATUM; no script runs from them.
@@ -66,13 +71,17 @@ CSP = {
     # Tauri's IPC: the ipc: scheme, and its fallback on Windows.
     "connect-src": {"'self'", "ipc:", "http://ipc.localhost"},
     # No plugin content, and no <base> to move where relative URLs lead
-    # (ASVS V3.4.3): base-uri does not fall back to default-src.
+    # (ASVS V3.4.3).
     "object-src": {"'none'"},
     "base-uri": {"'none'"},
+    # The page's forms are read by its script and sent nowhere, and nothing
+    # frames it (ASVS V3.4.6).
+    "form-action": {"'none'"},
+    "frame-ancestors": {"'none'"},
 }
 
 # Directives the CSP must have, each with exactly its sources above.
-REQUIRED = {name: CSP[name] for name in ("object-src", "base-uri")}
+REQUIRED = {name: CSP[name] for name in ("object-src", "base-uri", "form-action", "frame-ancestors")}
 
 # Sources that are never allowed, in any directive.
 FORBIDDEN = {
@@ -170,6 +179,8 @@ def check_config(config: dict, problems: list[str]) -> None:
         url = window.get("url")
         if url is not None and (not isinstance(url, str) or ":" in url or url.startswith("//")):
             problems.append(f"window {window.get('label')} loads {url}; a window loads only the application's own page")
+        if window.get("devtools"):
+            problems.append(f"window {window.get('label')} turns devtools on; they are for a debug build, which has them without it")
         if window.get("create", True) is not False:
             problems.append(
                 f"window {window.get('label')} is made by Tauri from the configuration; set create to false: "
@@ -191,6 +202,27 @@ def check_config(config: dict, problems: list[str]) -> None:
     check_linux(CONFIG, table(config.get("bundle")), DESKTOP, problems)
     if config.get("plugins"):
         problems.append("plugins has configuration; a plugin's scope is a capability's to give, checked here first")
+
+
+def check_cargo(where: str, manifest: dict, problems: list[str]) -> None:
+    """No build of the shell turns on Tauri's `devtools` feature: a debug
+    build has devtools without it, and a release build only with it, or with
+    debug assertions, which would also let a release build without
+    `custom-protocol` through (crates/af-desktop/src/main.rs)."""
+    workspace = table(manifest.get("workspace"))
+    for held in (manifest, workspace, *(table(target) for target in table(manifest.get("target")).values())):
+        for kind in ("dependencies", "dev-dependencies", "build-dependencies"):
+            for name, dependency in table(held.get(kind)).items():
+                if "devtools" in (table(dependency).get("features") or []):
+                    problems.append(f"{where} turns on the devtools feature of {name}; a release build has no devtools")
+    for name, enabled in table(manifest.get("features")).items():
+        for feature in enabled:
+            if feature.rpartition("/")[2] == "devtools":
+                problems.append(f"{where}'s feature {name} turns on {feature}; a release build has no devtools")
+    release = table(table(manifest.get("profile")).get("release"))
+    for profile in (release, *(table(each) for each in table(release.get("package")).values())):
+        if profile.get("debug-assertions"):
+            problems.append(f"{where} turns debug assertions on in the release profile; Tauri's devtools come with them")
 
 
 def check_packages(packages: dict, problems: list[str]) -> None:
@@ -370,6 +402,10 @@ def main() -> int:
             problems.append(f"{path.name}: Tauri would read it beside {CONFIG}, unchecked; put the setting in {CONFIG}")
     config = json.loads((DESKTOP / CONFIG).read_text(encoding="utf-8"))
     check_config(table(config), problems)
+    # Cargo joins the features every crate of the workspace asks for, and
+    # reads the profiles from its root.
+    for path in (ROOT / "Cargo.toml", *sorted(DESKTOP.parent.glob("*/Cargo.toml"))):
+        check_cargo(path.relative_to(ROOT).as_posix(), tomllib.loads(path.read_text(encoding="utf-8")), problems)
     packages_path = DESKTOP / PACKAGES
     if packages_path.is_file():
         check_packages(table(json.loads(packages_path.read_text(encoding="utf-8"))), problems)
