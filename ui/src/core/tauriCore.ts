@@ -203,6 +203,7 @@ export async function createTauriCore(fonts: FontBytes, language: string): Promi
     contractTable: (id) => invoke<ContractTable | null>('contract_table', { id }),
     addContractModule: (name, participants) => invoke<EditResult>('add_contract_module', { name, participants }),
     renameModule: (id, name) => invoke<EditResult>('rename_module', { id, name }),
+    setCaseName: (id, name, language, revision) => invoke<EditResult>('set_case_name', { id, name, language, revision }),
     removeModule: (id, revision) => invoke<EditResult>('remove_module', { id, revision }),
     removePattern: (id, revision) => invoke<EditResult>('remove_pattern', { id, revision }),
     problems: () => invoke<Problems | null>('problems'),

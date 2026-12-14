@@ -1582,6 +1582,7 @@ impl Core {
                         )
                     })
                     .flatten(),
+                the_case: commands::is_the_case(element),
             });
             let inner: Vec<_> = element
                 .children()
@@ -6698,6 +6699,46 @@ impl Core {
             return refused(NOTHING_OPEN);
         };
         match open.session.rename_module(id, name) {
+            Ok(Some(record)) => self.changed(&record, None),
+            Ok(None) => EditResult::Unchanged,
+            Err(commands::AddError::Refused(refusal)) => refused(refusal.code()),
+            Err(commands::AddError::Edit(error)) => not_made(&error),
+        }
+    }
+
+    /// Sets the name of the case's package `id` (W93), as the Case Explorer
+    /// of `revision` offered it: one asked for at another revision is
+    /// refused (AF-EDIT-009). In `language` when one is given (LG6):
+    /// English, the case's second language, or the one the name has (empty
+    /// for none; else `AF-EDIT-127`), which the name then takes; with none,
+    /// its own kept. `Unchanged` when it was named that already.
+    pub fn set_case_name(
+        &mut self,
+        id: &str,
+        name: &str,
+        language: Option<&str>,
+        revision: u32,
+    ) -> EditResult {
+        if let Some(refused) = self.read_only_refusal() {
+            return refused;
+        }
+        if self.open.is_none() {
+            return refused(NOTHING_OPEN);
+        }
+        if revision != self.revision {
+            return refused(OUT_OF_DATE);
+        }
+        let language = match language {
+            None => None,
+            Some(asked) => match self.name_written_in(self.name_language(id), asked) {
+                Ok(language) => Some(language),
+                Err(refusal) => return refusal,
+            },
+        };
+        let Some(open) = self.open.as_mut() else {
+            return refused(NOTHING_OPEN);
+        };
+        match open.session.set_case_name(id, name, language.as_deref()) {
             Ok(Some(record)) => self.changed(&record, None),
             Ok(None) => EditResult::Unchanged,
             Err(commands::AddError::Refused(refusal)) => refused(refusal.code()),

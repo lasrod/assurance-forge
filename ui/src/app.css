@@ -642,6 +642,12 @@
     inline-size: min(40rem, 100%);
   }
 
+  /* A module's dialog asks in a form, so Enter confirms: its controls are as
+     far apart as a dialog's body sets its own. */
+  .af-module-form > * + * {
+    margin-block-start: var(--datum-space-8);
+  }
+
   /* A section is an h3 under the dialog's h2 title (#1146): DATUM's section
      heading, control size, semibold, primary, 16px above and below each. Its
      own two headings only, not a DATUM heading put in the dialog; a class

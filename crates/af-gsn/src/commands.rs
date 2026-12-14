@@ -33,6 +33,8 @@
 //! another, a module of modules (MX21 a), which then holds no node
 //! (AF-EDIT-086), as a package that holds an argument takes no module
 //! (AF-EDIT-087).
+//! [`set_case_name`] sets the case's own name, the one an export is titled
+//! by (W93).
 //! [`away_choices`] and [`add_away`] add an away goal, assumption,
 //! justification, solution or context citing an element of another module
 //! (W60 to W63, W66), only what an interface publishes when the module has
@@ -81,6 +83,7 @@ use crate::view::{Code, EdgeKind, NodeKind, PLACEHOLDER_KEY, PLACEHOLDER_VALUE, 
 
 mod acp;
 mod away;
+mod case_name;
 mod challenge;
 mod choice;
 mod connect;
@@ -123,6 +126,7 @@ pub use away::{
     AWAY_KINDS, AwayChoice, AwayChoices, AwayModule, add_away, add_away_linked, add_away_recorded,
     away_choices, away_choices_linked, linked_cite_refused,
 };
+pub use case_name::{is_the_case, set_case_name};
 pub use challenge::{
     CHALLENGERS, Challenged, LineTarget, challenge, challenge_choices, move_challenge,
 };
@@ -631,6 +635,12 @@ pub enum Refusal {
     /// one: it would add a third, whose texts are read only (W92, LG2,
     /// decided on 14 December 2026, #1219).
     LanguageThird,
+    /// AF-EDIT-130: the element is no `AssuranceCasePackage` at the top of
+    /// the file, whose name is the case's, or is a pattern's, whose name is
+    /// set as a topic of its description (W93, W77; #1235).
+    NotTheCase,
+    /// AF-EDIT-131: the case's name cannot be empty (W93, #1235).
+    CaseNameEmpty,
 }
 
 impl Refusal {
@@ -755,6 +765,8 @@ impl Refusal {
             Refusal::InstantiateBranchShared => "AF-EDIT-125",
             Refusal::LanguageTagMalformed => "AF-EDIT-128",
             Refusal::LanguageThird => "AF-EDIT-129",
+            Refusal::NotTheCase => "AF-EDIT-130",
+            Refusal::CaseNameEmpty => "AF-EDIT-131",
         }
     }
 }

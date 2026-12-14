@@ -249,6 +249,16 @@ function OtherRow({
   );
 }
 
+/** A name's choice as a control's options (LG6): each language by its code, named in the interface's language, `ui`. */
+export function nameOptions(tags: readonly string[], ui: string, t: T): ChoiceFieldOption<string>[] {
+  return tags.map((tag) => ({
+    value: tag,
+    label: tag === NO_LANGUAGE ? '—' : primary(tag).toUpperCase(),
+    accessibleName: tag === NO_LANGUAGE ? t('languageNone') : languageName(tag, ui),
+    lang: tag,
+  }));
+}
+
 /** Applies a name and its language as one edit; `onMade` hears the revision it made, for Undo. */
 export type OnNameIn = (text: string, language: string, onMade: (revision: number) => void) => Promise<TextOutcome>;
 
@@ -311,16 +321,7 @@ export function NameInLanguages({
   // covers the name it speaks of when the choice is on a line of its own.
   const fieldRef = useRef<HTMLDivElement>(null);
   const ui = languages.interface;
-  const options = useMemo<ChoiceFieldOption<string>[]>(
-    () =>
-      choice.options.map((tag) => ({
-        value: tag,
-        label: tag === NO_LANGUAGE ? '—' : primary(tag).toUpperCase(),
-        accessibleName: tag === NO_LANGUAGE ? t('languageNone') : languageName(tag, ui),
-        lang: tag,
-      })),
-    [choice.options, t, ui],
-  );
+  const options = useMemo(() => nameOptions(choice.options, ui, t), [choice.options, t, ui]);
   // Without a second language the name is the text alone, the product's
   // field, as before: while the panel waits for the details of a node just
   // picked, it takes no typing but still applies a draft typed before as it

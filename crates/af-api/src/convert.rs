@@ -1134,7 +1134,8 @@ pub(crate) fn proposal(
                 | Command::AddModule { name, .. }
                 | Command::AddModuleInside { name, .. }
                 | Command::AddContractModule { name, .. }
-                | Command::RenameModule { name, .. } => vec![name.clone()],
+                | Command::RenameModule { name, .. }
+                | Command::SetCaseName { name, .. } => vec![name.clone()],
                 // The language tag the texts with none are given (#1195),
                 // which the words name in the interface's language.
                 Command::TagUntagged { language } => vec![language.clone()],
@@ -1234,6 +1235,11 @@ pub(crate) fn proposal(
                 Command::RemovePattern { element } => vec![held_name(element), None],
                 Command::AddCategory { .. } => vec![en()],
                 Command::SetCategoryName {
+                    element,
+                    name,
+                    language,
+                }
+                | Command::SetCaseName {
                     element,
                     name,
                     language,

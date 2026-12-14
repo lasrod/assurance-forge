@@ -1015,7 +1015,13 @@ pattern: boolean,
  * a copy of (TP14), which tells two copies of one pattern apart; null
  * for every other package.
  */
-patternVersion: string | null, };
+patternVersion: string | null, 
+/**
+ * Whether it is the case's own package, whose name is the case's and
+ * is set from its row (`set_case_name`, W93): at the top of the file,
+ * and no pattern's.
+ */
+theCase: boolean, };
 
 export type Point = { x: number, y: number, };
 

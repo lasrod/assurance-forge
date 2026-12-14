@@ -544,11 +544,16 @@ fn every_command() -> Vec<Command> {
             language: s("en"),
         },
         Command::TagUntagged { language: s("de") },
+        Command::SetCaseName {
+            element: s("CP1"),
+            name: s("Braking System"),
+            language: Some(s("en")),
+        },
     ]
 }
 
 /// How many commands a proposal may hold.
-const RUNNABLE: usize = 47;
+const RUNNABLE: usize = 48;
 
 /// The place of `command` among them; Undo, Redo, Restore, Relink and
 /// Accept have none. No `_` arm: a new command must be placed.
@@ -601,6 +606,7 @@ fn listed(command: &Command) -> usize {
         Command::ClearDeclaration { .. } => 44,
         Command::Instantiate { .. } => 45,
         Command::TagUntagged { .. } => 46,
+        Command::SetCaseName { .. } => 47,
         Command::Restore
         | Command::Relink { .. }
         | Command::Accept { .. }

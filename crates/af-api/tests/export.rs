@@ -7,8 +7,8 @@
 
 use af_api::Core;
 use af_api::contract::{
-    ExportCut, ExportKit, ExportScope, ExportSplit, ExportTheme, ExportViewer, ExportWords,
-    KitUnopened, PageExport, PageReading, SvgExport,
+    EditResult, ExportCut, ExportKit, ExportScope, ExportSplit, ExportTheme, ExportViewer,
+    ExportWords, KitUnopened, PageExport, PageReading, SvgExport,
 };
 use af_layout::{Fonts, Style};
 
@@ -489,6 +489,40 @@ fn page_request(file: &str, script: &str) -> PageExport {
         },
         kit: None,
     }
+}
+
+/// #1235: an export of a case made with New Case is titled by the name the
+/// case is then given, and names its modules with it (DX4).
+#[test]
+fn issue_1235_an_export_is_titled_by_the_name_the_case_is_given() {
+    let mut core = Core::new(fonts(), Style::default(), "en");
+    core.new_case("New assurance case", "Main argument");
+    let case = core.packages()[0].id.clone();
+    let mut titled = |title: &str| {
+        let svg = packed(
+            &mut core,
+            &request(ExportScope::Shown, ExportTheme::Light, "new.sacm"),
+        )
+        .unwrap_or_else(|code| panic!("{code}"));
+        assert_eq!(first(text(&svg.bytes), "title"), title);
+        let page = core
+            .export_page(&page_request("new.sacm", "void 0;"))
+            .unwrap_or_else(|code| panic!("{code}"));
+        let page = af_export::pack(&page, |face| core.font_bytes(face).unwrap_or_default())
+            .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+        let titled = format!("<title>{title}</title>");
+        assert!(text(&page).contains(&titled), "{titled}");
+        let revision = core.revision();
+        core.set_case_name(&case, "Enterprise trust", Some(""), revision)
+    };
+    assert!(matches!(
+        titled("Case New assurance case"),
+        EditResult::Applied { .. }
+    ));
+    assert!(matches!(
+        titled("Case Enterprise trust"),
+        EditResult::Unchanged
+    ));
 }
 
 #[test]

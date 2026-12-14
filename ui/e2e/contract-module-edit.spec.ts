@@ -87,6 +87,8 @@ test('a contract module is made between two modules, given away elements, emptie
   await create.click();
   await expect(dialog(page)).toBeHidden();
   await expect(status(page)).toHaveText('Contract module Braking supply made between Vehicle, Braking.');
+  // The row it was chosen from has the focus again (#1242).
+  await expect(row(page, /^ContractModule/)).toBeFocused();
   await expect.poll(() => revision(page)).toBe(2);
   // It is shown, empty, and its row says what it is.
   const contract = row(page, /^Braking supply/);

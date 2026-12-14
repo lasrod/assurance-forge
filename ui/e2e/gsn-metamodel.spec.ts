@@ -32,6 +32,7 @@ const WORDS = {
     module: 'Braking argument',
     newModule: 'New Module…',
     renameModule: 'Rename Module…',
+    renameCase: 'Rename Case…',
   },
   ja: {
     readOnly: '読み取り専用',
@@ -44,6 +45,7 @@ const WORDS = {
     module: 'Braking argument',
     newModule: '新しいモジュール…',
     renameModule: 'モジュール名を変更…',
+    renameCase: 'ケース名を変更…',
   },
 } as const;
 
@@ -115,6 +117,10 @@ for (const language of ['en', 'ja'] as const) {
     const menu = page.getByRole('menu');
     await expect(menu.getByRole('menuitem', { name: words.newModule, exact: true })).toHaveAttribute('aria-disabled', 'true');
     await expect(menu.getByRole('menuitem', { name: words.renameModule, exact: true })).toHaveAttribute('aria-disabled', 'true');
+    await page.keyboard.press('Escape');
+    // Nor is the case itself renamed (W93).
+    await page.getByRole('tree', { name: words.explorer }).getByRole('treeitem').nth(1).click({ button: 'right' });
+    await expect(menu.getByRole('menuitem', { name: words.renameCase, exact: true })).toHaveAttribute('aria-disabled', 'true');
     await page.keyboard.press('Escape');
 
     const after = await hook(page);

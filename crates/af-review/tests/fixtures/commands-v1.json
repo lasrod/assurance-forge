@@ -438,5 +438,14 @@
       "new46"
     ],
     "language": "de"
+  },
+  {
+    "command": "setCaseName",
+    "created": [
+      "new47"
+    ],
+    "element": "CP1",
+    "language": "en",
+    "name": "Braking System"
   }
 ]

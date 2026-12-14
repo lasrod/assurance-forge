@@ -393,6 +393,7 @@ export function createWasmCalls(
     contractTable: async (id) => parse<ContractTable>(core.contractTable(id)),
     addContractModule: async (name, participants) => answered<EditResult>(core.addContractModule(name, participants)),
     renameModule: async (id, name) => answered<EditResult>(core.renameModule(id, name)),
+    setCaseName: async (id, name, language, revision) => answered<EditResult>(core.setCaseName(id, name, language, revision)),
     removeModule: async (id, revision) => answered<EditResult>(core.removeModule(id, revision)),
     removePattern: async (id, revision) => answered<EditResult>(core.removePattern(id, revision)),
     problems: async () => checked(() => parse<Problems>(core.problems())),

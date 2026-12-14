@@ -2616,8 +2616,8 @@ fn a_branch_of_three_levels_is_proposed_in_one_call_with_local_names() {
 
 #[test]
 fn a_module_added_renamed_or_removed_reaches_propose() {
-    // The commands of the Case Explorer's modules (W57 to W59) reach
-    // propose, which needs the application.
+    // The commands of the Case Explorer's modules and case (W57 to W59,
+    // W93) reach propose, which needs the application.
     let folder = scratch("modules", &["modular.sacm.xmi"]);
     let dir = instances("modules");
     let _app = application(&dir, "modular.sacm.xmi", Fail::Never);
@@ -2628,7 +2628,9 @@ fn a_module_added_renamed_or_removed_reaches_propose() {
         json!({
             "commands": [
                 { "command": "addModule", "beside": "pkg_vehicle", "name": "Steering" },
-                { "command": "renameModule", "element": "pkg_braking", "name": "Brakes" }
+                { "command": "renameModule", "element": "pkg_braking", "name": "Brakes" },
+                // The case itself (W93), keeping its name's language.
+                { "command": "setCaseName", "element": "case_vehicle", "name": "Vehicle" }
             ],
             "state": state
         }),

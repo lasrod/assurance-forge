@@ -330,8 +330,9 @@ fn propose_takes_the_editors_commands_as_their_types_describe_them() {
         // Every field is required, as a missing one is refused; `created` and
         // `as`, a local name (#999), are not, nor is a field left out when
         // not given: `usePattern`'s
-        // pattern and copy, one of which it takes (T8); and nothing else is
-        // taken.
+        // pattern and copy, one of which it takes (T8), and the language of
+        // a category's and the case's name, kept without it (LG6); and
+        // nothing else is taken.
         let fields: Vec<&String> = variant["properties"]
             .as_object()
             .map(|fields| fields.keys().collect())
@@ -339,18 +340,26 @@ fn propose_takes_the_editors_commands_as_their_types_describe_them() {
         let required = variant["required"].as_array().cloned().unwrap_or_default();
         assert!(fields.iter().any(|field| *field == "created"), "{variant}");
         assert!(fields.iter().any(|field| *field == "as"), "{variant}");
-        let left_out = if variant.pointer("/properties/command/const")
-            == Some(&serde_json::json!("usePattern"))
+        let left_out: &[&str] = match variant
+            .pointer("/properties/command/const")
+            .and_then(serde_json::Value::as_str)
         {
-            for field in ["pattern", "copy"] {
-                assert!(fields.iter().any(|each| *each == field), "{variant}");
-                assert!(!required.contains(&serde_json::json!(field)), "{variant}");
-            }
-            2
-        } else {
-            0
+            Some("usePattern") => &["pattern", "copy"],
+            Some("setCategoryName" | "setCaseName") => &["language"],
+            _ => &[],
         };
-        assert_eq!(required.len() + 2 + left_out, fields.len(), "{variant}");
+        for field in left_out {
+            assert!(fields.iter().any(|each| each == field), "{variant}");
+            assert!(!required.contains(&serde_json::json!(field)), "{variant}");
+            // Left out, never null, which is refused (AF-MCP-011).
+            let of = &variant["properties"][field]["type"];
+            assert_eq!(of, "string", "{variant}");
+        }
+        assert_eq!(
+            required.len() + 2 + left_out.len(),
+            fields.len(),
+            "{variant}"
+        );
         for optional in ["created", "as"] {
             assert!(
                 !required.contains(&serde_json::json!(optional)),
@@ -389,6 +398,7 @@ fn propose_takes_the_module_and_away_commands_with_their_descriptions() {
             "module of modules",
         ),
         ("renameModule", &["element", "name"][..], "argument package"),
+        ("setCaseName", &["element", "name"][..], "case_overview"),
         ("removeModule", &["element"][..], "holds nothing"),
         ("removePattern", &["element"][..], "abstractForm"),
         (
