@@ -74,6 +74,29 @@ describe('a text held in languages (LG1, LG2)', () => {
     expect(commit).toHaveBeenCalledWith('Stops in time.', 'en');
   });
 
+  for (const drawnAnew of [false, true]) {
+    it(`a text refused in the second language is not in the field of another, the panel ${drawnAnew ? 'opened again' : 'still shown'}`, async () => {
+      const commit = vi.fn(async () => 'refused' as const);
+      const second = (language: string) =>
+        act(async () =>
+          root.render(
+            <div {...{ [FIELDS_OF]: 'G1' }}>
+              <TextInLanguages label="Description" texts={{ values: [{ lang: 'en', text: 'Stops.' }, { lang: 'fr', text: '' }], shown: 0 }} languages={{ ...JA_SECOND_EN, second: language }} t={en} onCommit={commit} hint="" multiline data-testid="statement" />
+            </div>,
+          ),
+        );
+      await second('ja');
+      await type(testid('statement-second')!, '安全');
+      await leave(testid('statement-second')!);
+      if (drawnAnew) await act(async () => root.render(null));
+      await second('de');
+      const field = testid('statement-second') as HTMLTextAreaElement;
+      expect([field.value, field.getAttribute('aria-invalid')]).toEqual(['', null]);
+      await leave(field);
+      expect(commit.mock.calls).toEqual([['安全', 'ja']]);
+    });
+  }
+
   it('the Japanese field writes Japanese, and the English is not sent', async () => {
     const commit = description({ values: [{ lang: 'en', text: 'Stops.' }], shown: 0 }, JA_SECOND);
     const japanese = testid('statement-second')!;
@@ -351,6 +374,19 @@ describe('a name and its language (LG6)', () => {
       expect(input().value).toBe('制動は安全');
       await enter();
       expect(sent(onCommit)).toEqual([['制動', 'ja'], ['制動は安全', 'ja']]);
+    });
+
+    it('the name before, typed back while another is on its way, is sent too', async () => {
+      const answers: ((outcome: 'applied') => void)[] = [];
+      const onCommit = vi.fn<OnNameIn>(() => new Promise((resolve) => answers.push(resolve)));
+      await drawn('wide', stored, onCommit);
+      for (const text of ['Brakes', 'Braking']) {
+        await type(input(), text);
+        await enter();
+      }
+      expect(sent(onCommit)).toEqual([['Brakes', 'en'], ['Braking', 'en']]);
+      await act(async () => answers.forEach((answer) => answer('applied')));
+      expect(input().value).toBe('Braking');
     });
 
     it('refused, is the name the element has', async () => {

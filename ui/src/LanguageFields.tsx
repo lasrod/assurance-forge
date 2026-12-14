@@ -39,6 +39,8 @@ export interface TextInLanguagesProps {
   t: T;
   /** The answer the texts are of, as `TextProperty`'s. */
   of?: unknown;
+  /** Which text it is, as `TextProperty`'s; each field adds its language. */
+  holds?: string;
   onCommit: OnTextIn;
   hint: string;
   multiline?: boolean;
@@ -67,6 +69,7 @@ export function TextInLanguages({
   languages,
   t,
   of,
+  holds = '',
   onCommit,
   hint,
   multiline = false,
@@ -152,6 +155,7 @@ export function TextInLanguages({
           label={label}
           value={english.text}
           of={of}
+          holds={`${holds} ${english.writes}`}
           waiting={waiting}
           onCommit={(text) => onCommit(text, english.writes)}
           hint={hint}
@@ -174,6 +178,7 @@ export function TextInLanguages({
         label={label}
         value={english.text}
         of={of}
+        holds={`${holds} ${english.writes}`}
         waiting={waiting}
         onCommit={(text) => onCommit(text, english.writes)}
         hint={hint}
@@ -190,9 +195,12 @@ export function TextInLanguages({
       />
       {second && (
         <TextProperty
+          // Keyed by its language: the second one can become another, and a draft never moves to it.
+          key={second.writes}
           label={label}
           value={second.text}
           of={of}
+          holds={`${holds} ${second.writes}`}
           waiting={waiting}
           onCommit={(text) => onCommit(text, second.writes)}
           hint={hint}
@@ -365,7 +373,9 @@ export function NameInLanguages({
   const sent = useRef<SentName | null>(null);
   const commit = async (next: ChoiceFieldValue<string>) => {
     const text = next.text.trim();
-    if (text === stored.text.trim() && next.choice === stored.choice) return;
+    // Against the name as it will stand: the one before, typed back while another is on its way, is sent too.
+    const standing = sent.current?.value ?? value;
+    if (text === standing.text.trim() && next.choice === standing.choice) return;
     const before = { text: name ?? '', lang: nameLanguage ?? null };
     const of = revision;
     let made: number | null = null;
@@ -374,11 +384,20 @@ export function NameInLanguages({
     });
     const on: SentName = { next, value: { text, choice: next.choice }, answer: answer.catch(() => 'refused' as const) };
     sent.current = on;
-    const outcome = await answer.finally(() => {
+    // Shown as if applied meanwhile, so that a change from it is one, and
+    // put back unless it is.
+    const shown: HeldName = { of, value: on.value };
+    setHeld(shown);
+    const settle = (applied: boolean) => {
       if (sent.current === on) sent.current = null;
+      if (!applied) setHeld((now) => (now === shown ? null : now));
+    };
+    const outcome = await answer.catch((error: unknown) => {
+      settle(false);
+      throw error;
     });
+    settle(outcome === 'applied');
     if (outcome !== 'applied') return;
-    setHeld({ of, value: { text, choice: next.choice } });
     if (made !== null && nameReplaced(before, next.choice)) setSaid({ made, before });
   };
   const input = () => fieldRef.current?.querySelector<HTMLInputElement>('input[type="text"]');

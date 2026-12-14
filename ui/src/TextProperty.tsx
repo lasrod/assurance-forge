@@ -5,7 +5,7 @@
 // in the field; a second Escape, with nothing to put back, is the panel's
 // (DATUM's draft and commit). What the draft does is decided in textDraft.ts.
 
-import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { FieldLabel } from './design';
 import { showAtOnce, useKeptDraft } from './keptDraft';
 import { afterAnswer, followAnswer, followValue, standing, toSend, type TextOutcome } from './textDraft';
@@ -22,6 +22,12 @@ export interface TextPropertyProps {
    * before the answer that held it was read; RS5).
    */
   of?: unknown;
+  /**
+   * Which of the texts shown in this place it is, where that can change: the
+   * language it writes, the resource it is a location of. What was typed in
+   * it is never handed to a field of another (keptDraft.ts).
+   */
+  holds?: string;
   /** Applies the text, and answers what the core made of it. */
   onCommit: (text: string) => Promise<TextOutcome>;
   /** How it is applied and cancelled, for a screen reader. */
@@ -110,6 +116,7 @@ export function TextProperty({
   label,
   value,
   of,
+  holds = '',
   onCommit,
   hint,
   multiline = false,
@@ -136,17 +143,19 @@ export function TextProperty({
   const applied = useRef<string | null>(null);
   // Prose the core refused: it stays in the field, marked, until it is changed.
   const [refused, setRefused] = useState(false);
+  // What the field shows, also before it is drawn: a key pressed just as it
+  // goes, or a draft just taken over, is in no render of it.
+  const newest = useRef({ text: draft, refused });
+  newest.current = { text: draft, refused };
 
   // The element's text changed (an applied edit, an undo, another language):
   // the field follows, unless that would lose what the user is typing.
   // A newer answer with the same text (`of`) is followed too, by its own rule.
-  const drawn = useRef(false);
+  const followed = useRef({ value, of });
   useEffect(() => {
     // Just drawn, it shows its text or what it took over: nothing to follow.
-    if (!drawn.current) {
-      drawn.current = true;
-      return;
-    }
+    if (followed.current.value === value && followed.current.of === of) return;
+    followed.current = { value, of };
     // Read now: React may run the update later, when `base` is already the
     // new text and the draft would look typed over.
     const from = base.current;
@@ -168,7 +177,6 @@ export function TextProperty({
     if (text === null) return;
     // A single line shows what is sent, without the space around it.
     if (!multiline) setDraft(text);
-    pending.current = text;
     follow({ text, answer: onCommit(text).then((outcome) => outcome, () => 'refused' as const) });
   };
   // Waits for the answer to a text sent, by this field or the one it was drawn in the place of.
@@ -185,26 +193,21 @@ export function TextProperty({
       // Refused, a single line shows the text as it stands, not an older answer's.
       const now = standing(pending.current, applied.current, latest.current);
       setDraft((current) => afterAnswer(current, text, outcome, now, multiline));
-      if (multiline) setRefused(outcome === 'refused');
+      // What was typed since is not what was refused: it is sent as it is left.
+      if (multiline && newest.current.text === text) setRefused(outcome === 'refused');
     });
   };
 
-  // Refused prose was said so as it was sent: it is not sent again.
   const field = useRef<HTMLInputElement & HTMLTextAreaElement>(null);
-  // What was typed since the field was last drawn: a key pressed just as it goes is in no render of it.
-  const undrawn = useRef<string | null>(null);
-  useLayoutEffect(() => {
-    undrawn.current = null;
-  });
   const typed = useKeptDraft<Kept>({
     field: () => field.current,
-    of: value,
+    of: `${holds} ${value}`,
     draft: () => {
-      const text = undrawn.current ?? draft;
+      const { text, refused } = newest.current;
       const unsent = toSend(text, standing(pending.current, applied.current, value), multiline) !== null;
       const ahead = sending.current !== null || (applied.current !== null && applied.current !== value);
       if (readOnly || !(unsent || ahead)) return undefined;
-      return { text, refused: refused && text === draft, sent: sending.current, applied: applied.current, at: of };
+      return { text, refused, sent: sending.current, applied: applied.current, at: of };
     },
     apply: (left) => {
       if (left.refused) return { now: left };
@@ -222,6 +225,7 @@ export function TextProperty({
       if (!left.refused && !left.sent && done === null && left.text === left.applied) return;
       applied.current = done;
       if (left.sent) follow(left.sent);
+      newest.current = { text: left.text, refused: left.refused };
       setDraft(left.text);
       setRefused(left.refused);
       showAtOnce(field.current, left.text);
@@ -251,7 +255,7 @@ export function TextProperty({
 
   const onChange = (text: string) => {
     typed();
-    undrawn.current = text;
+    newest.current = { text, refused: false };
     setDraft(text);
     setRefused(false);
   };
@@ -271,7 +275,10 @@ export function TextProperty({
     'aria-invalid': refused || undefined,
     'data-mono': mono ? '' : undefined,
     'data-testid': testId,
-    onBlur: () => commit(draft),
+    // Refused prose was said so as it was sent: left, it is not sent again.
+    onBlur: () => {
+      if (!refused) commit(draft);
+    },
     onKeyDown,
   };
   return (

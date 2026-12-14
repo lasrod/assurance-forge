@@ -5,7 +5,7 @@
 // Escape, with nothing to put back, goes on to the panel. The browser check
 // is in e2e/editing.spec.ts.
 
-import { act } from 'react';
+import { act, StrictMode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { isMac } from './shortcuts';
@@ -376,6 +376,63 @@ describe('a text field that goes with a draft in it', () => {
     expect([now().value, invalid()]).toEqual(['Braking is safe', null]);
     expect(commits).toEqual(['Braking is always safe']);
   });
+
+  it('does not send refused prose again as it is only passed through, but does on Ctrl+Enter', async () => {
+    await anew('wide');
+    const answer = answering();
+    await act(async () => now().focus());
+    await type(now(), 'Refused');
+    await leave(now());
+    await answer('refused');
+    await act(async () => now().focus());
+    await leave(now());
+    expect(commits).toEqual(['Refused']);
+    await act(async () => now().focus());
+    await press(now(), 'Enter');
+    expect(commits).toEqual(['Refused', 'Refused']);
+    // Applied this time: no longer marked.
+    expect(invalid()).toBeNull();
+  });
+
+  it('what is typed since the text refused was sent is not marked, and is sent', async () => {
+    await anew('wide');
+    const answer = answering();
+    await act(async () => now().focus());
+    await type(now(), 'Refused');
+    await press(now(), 'Enter');
+    await type(now(), 'Refused, then changed');
+    await answer('refused');
+    expect([now().value, invalid()]).toEqual(['Refused, then changed', null]);
+    await leave(now());
+    expect(commits).toEqual(['Refused', 'Refused, then changed']);
+  });
+
+  for (const multiline of [false, true]) {
+    it(`keeps what is sent where React runs each effect twice, in ${multiline ? 'prose' : 'a single line'}`, async () => {
+      const strict = (key: string) =>
+        act(async () =>
+          root.render(
+            <StrictMode>
+              <div key={key} {...{ [FIELDS_OF]: 'G1' }}>
+                <TextProperty label="Name" value="Braking is safe" onCommit={onCommit} hint="" multiline={multiline} data-testid="field" />
+              </div>
+            </StrictMode>,
+          ),
+        );
+      await strict('wide');
+      const answer = answering();
+      await act(async () => now().focus());
+      await type(now(), 'Braking is always safe');
+      await leave(now());
+      await strict('medium');
+      expect(now().value).toBe('Braking is always safe');
+      await act(async () => now().focus());
+      await leave(now());
+      expect(commits).toEqual(['Braking is always safe']);
+      await answer('refused');
+      expect(now().value).toBe(multiline ? 'Braking is always safe' : 'Braking is safe');
+    });
+  }
 
   it('gives nothing to a field of another text, and applies it', async () => {
     await anew('wide');
