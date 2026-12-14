@@ -113,8 +113,10 @@ argument unknown, of the wrong type or missing is refused, never ignored
 (AF-MCP-011, MF9), as is a limit over its cap (MF6). Text read from a case
 comes back only in the fields of an answer, never in a tool's
 description, a prompt or the instructions, and the instructions tell the
-agent it is data (MF10, RA15). af-mcp logs tool names, codes and timings
-to stderr, never a case's text (MF12). Every code it sends carries its
+agent it is data (MF10, RA15). af-mcp logs to stderr a line of JSON for
+each call, with its UTC time, the client, the tool, the code and the time
+taken, never a case's text, a token or a pairing code (MF12). Every code it
+sends carries its
 meaning in English (MF15).
 
 ## 2. The tools at a glance

@@ -19,7 +19,9 @@ use std::cell::Cell;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::SystemTime;
+
+use af_link::log::short;
 
 use serde::Serialize;
 
@@ -32,61 +34,10 @@ pub const OLDER: &str = "security-events.1.jsonl";
 /// The most a log file holds: 512 KiB, a few thousand events.
 pub const BYTES_MAX: u64 = 512 * 1024;
 
-/// The longest a name in a line is kept: a client's, a session's, a tool's,
-/// a command's; and a panic's place and message.
-pub const NAME_MAX: usize = 256;
-
-/// af-mcp connects once per call: a connection let in is logged once in
-/// this long, so that polls do not crowd grants and filings out of the
-/// log. Each refusal is logged.
-pub const ACCEPTED_EVERY: std::time::Duration = std::time::Duration::from_secs(60);
-
-/// What each line says happened.
-pub mod codes {
-    /// Agents (MCP) turned on: the link listens.
-    pub const AGENTS_ON: &str = "AF-SEC-001";
-    /// Agents (MCP) turned off: the link stops.
-    pub const AGENTS_OFF: &str = "AF-SEC-002";
-    /// A connection to the link greeted with its token: let in.
-    pub const LINK_ACCEPTED: &str = "AF-SEC-003";
-    /// A connection greeted with another token, or with no greeting.
-    pub const LINK_WRONG_TOKEN: &str = "AF-SEC-004";
-    /// A connection refused: as many were open as the link keeps.
-    pub const LINK_TOO_MANY: &str = "AF-SEC-005";
-    /// A connection closed: it sent no greeting in time.
-    pub const LINK_NO_GREETING: &str = "AF-SEC-006";
-    /// The user let a client read or file.
-    pub const GRANT_GIVEN: &str = "AF-SEC-007";
-    /// The user refused a client (**Not now**).
-    pub const GRANT_REFUSED: &str = "AF-SEC-008";
-    /// A client filed in the review: a finding, a mark, a word on a
-    /// finding, or a proposal.
-    pub const FILING_ALLOWED: &str = "AF-SEC-009";
-    /// A client's filing was refused, with the refusal's code.
-    pub const FILING_REFUSED: &str = "AF-SEC-010";
-    /// The user stopped sharing their pattern library with a client
-    /// (TP15, #900).
-    pub const LIBRARY_WITHDRAWN: &str = "AF-SEC-011";
-    /// A client's `save` (or `save_review`) wrote the case, its review or
-    /// both (`wrote`) to the user's files, with the refusal that stopped
-    /// the rest if one did (SG6 of the agent save plan).
-    pub const SAVE_ALLOWED: &str = "AF-SEC-012";
-    /// A client's `save` was refused before it wrote anything, with the
-    /// refusal's code.
-    pub const SAVE_REFUSED: &str = "AF-SEC-013";
-    /// A client's `cited_file` was answered: the application gave af-mcp
-    /// the location of a file the case cites, which af-mcp reads inside its
-    /// allowed folders (#1025). Never the location.
-    pub const CITED_GIVEN: &str = "AF-SEC-014";
-    /// A client's `cited_file` was refused by the application, with the
-    /// refusal's code.
-    pub const CITED_REFUSED: &str = "AF-SEC-015";
-    /// A command of the page, or a client's call over the link, panicked:
-    /// refused, and the application went on (ASVS V16.3.4, #920). With
-    /// the command or the tool, where in the source the panic began, and
-    /// its message when it is fixed text (`af_link::panics`).
-    pub const PANICKED: &str = "AF-SEC-016";
-}
+/// The longest a name in a line is kept, and what each line says happened:
+/// the security event log's form, which af-mcp's standard error shares
+/// (`af_link::log`).
+pub use af_link::log::{NAME_MAX, codes, utc};
 
 /// One line of the log.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
@@ -348,21 +299,6 @@ pub fn files(call: &af_link::Call) -> bool {
     }
 }
 
-/// `name` cut to [`NAME_MAX`] bytes, at a character's end: a client
-/// names itself, and a name of megabytes would break the log's cap.
-fn short(name: Option<String>) -> Option<String> {
-    name.map(|mut name| {
-        if name.len() > NAME_MAX {
-            let mut end = NAME_MAX;
-            while !name.is_char_boundary(end) {
-                end -= 1;
-            }
-            name.truncate(end);
-        }
-        name
-    })
-}
-
 /// `value` as its serde name.
 fn word(value: &impl Serialize) -> Option<String> {
     serde_json::to_value(value)
@@ -396,8 +332,6 @@ impl Drop for Writing {
 #[derive(Clone, Default)]
 pub struct SecurityLog {
     folder: Arc<Mutex<Option<PathBuf>>>,
-    /// When a connection let in was last logged ([`ACCEPTED_EVERY`]).
-    accepted: Arc<Mutex<Option<std::time::Instant>>>,
 }
 
 impl SecurityLog {
@@ -470,27 +404,21 @@ impl SecurityLog {
         entry.command = short(entry.command);
         entry.at = short(entry.at);
         entry.panic = short(entry.panic);
-        let Ok(mut line) = serde_json::to_vec(&entry) else {
+        let Some(mut line) = af_link::log::line(&entry) else {
             return false;
         };
-        line.push(b'\n');
-        append(folder, &line).is_ok()
+        line.push('\n');
+        append(folder, line.as_bytes()).is_ok()
     }
 
-    /// What hears the link's connections (af-link's [`af_link::Events`]).
+    /// What hears the link's connections (af-link's [`af_link::Events`]):
+    /// each one, let in or refused (SD13, changed on 14 December 2026: af-mcp
+    /// connects once per call, a wait for the user's decision included, and
+    /// each is an authentication, ASVS V16.3.1).
     #[must_use]
     pub fn link_events(&self) -> af_link::Events {
         let log = self.clone();
-        Arc::new(move |event| {
-            if event == af_link::Event::Accepted {
-                let mut last = log.accepted.lock().unwrap_or_else(PoisonError::into_inner);
-                if last.is_some_and(|last| last.elapsed() < ACCEPTED_EVERY) {
-                    return;
-                }
-                *last = Some(std::time::Instant::now());
-            }
-            log.record(Entry::link(event));
-        })
+        Arc::new(move |event| log.record(Entry::link(event)))
     }
 }
 
@@ -514,60 +442,15 @@ fn append(folder: &Path, line: &[u8]) -> std::io::Result<()> {
         .write_all(line)
 }
 
-/// `time` in UTC, to the second, as ISO 8601: `2026-12-08T21:04:05Z`.
-#[must_use]
-pub fn utc(time: SystemTime) -> String {
-    let seconds = time
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |since| since.as_secs());
-    let days = i64::try_from(seconds / 86_400).unwrap_or(0);
-    let of_day = seconds % 86_400;
-    // Howard Hinnant's days-to-civil: the proleptic Gregorian calendar.
-    let shifted = days + 719_468;
-    let era = shifted.div_euclid(146_097);
-    let of_era = shifted.rem_euclid(146_097);
-    let year_of_era = (of_era - of_era / 1460 + of_era / 36_524 - of_era / 146_096) / 365;
-    let of_year = of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
-    let shifted_month = (5 * of_year + 2) / 153;
-    let day = of_year - (153 * shifted_month + 2) / 5 + 1;
-    let month = if shifted_month < 10 {
-        shifted_month + 3
-    } else {
-        shifted_month - 9
-    };
-    let year = year_of_era + era * 400 + i64::from(month <= 2);
-    format!(
-        "{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}Z",
-        of_day / 3600,
-        of_day % 3600 / 60,
-        of_day % 60
-    )
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::time::Duration;
 
-    fn at(seconds: u64) -> SystemTime {
-        UNIX_EPOCH + Duration::from_secs(seconds)
-    }
-
-    #[test]
-    fn times_are_utc_to_the_second() {
-        assert_eq!(utc(at(0)), "1970-01-01T00:00:00Z");
-        // 2000-02-29, a leap day of a year divisible by 400.
-        assert_eq!(utc(at(951_782_400)), "2000-02-29T00:00:00Z");
-        assert_eq!(utc(at(1_796_763_845)), "2026-12-08T21:04:05Z");
-        assert_eq!(utc(at(1_798_761_599)), "2026-12-31T23:59:59Z");
-        assert_eq!(utc(at(1_798_761_600)), "2027-01-01T00:00:00Z");
-    }
-
     #[test]
     fn the_cap_holds_its_value() {
         assert_eq!(BYTES_MAX, 512 * 1024);
         assert_eq!(NAME_MAX, 256);
-        assert_eq!(ACCEPTED_EVERY, Duration::from_secs(60));
     }
 
     #[test]
@@ -599,14 +482,5 @@ mod tests {
         assert_eq!(text.lines().count(), 1, "{text}");
         // Not kept: nothing written, and said so.
         assert!(!SecurityLog::default().try_record(Entry::new(codes::PANICKED)));
-    }
-
-    #[test]
-    fn a_name_is_kept_to_its_cap_at_a_characters_end() {
-        let long = format!("a{}", "é".repeat(200));
-        let kept = short(Some(long)).unwrap_or_default();
-        assert_eq!(kept.len(), NAME_MAX - 1);
-        assert!(kept.ends_with('é'));
-        assert_eq!(short(Some("codex".to_owned())).as_deref(), Some("codex"));
     }
 }
