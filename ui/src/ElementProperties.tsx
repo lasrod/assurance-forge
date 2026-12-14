@@ -37,7 +37,6 @@ import type { TextOutcome } from './textDraft';
 import { applyShortcut } from './shortcuts';
 import { choiceLabelShown, labelShown } from './patternEditor';
 import { useFreshness } from './checking';
-import { checkingClass } from './CheckingNote';
 
 /**
  * Sets a text of the element `id`, of kind `about`, and answers what the
@@ -1119,7 +1118,7 @@ function ElementSection({
   // Until the details of the node selected come, the details shown stay,
   // inert: nothing in them can be focused, typed in or clicked, and their
   // texts are read-only. Dimmed once it has taken 300 ms, as an answer being
-  // checked is (RS10), so a quick read never flickers.
+  // checked is said to be (RS10), so a quick read never flickers.
   const freshness = useFreshness(behind);
   // An away element (R19): it reads as a citation (R3). Its texts and marks
   // are the cited element's, shown here as values and changed there (W62,
@@ -1357,7 +1356,7 @@ function ElementSection({
   );
 
   return (
-    <div ref={panel} data-testid="element-properties" inert={behind} aria-busy={behind || undefined} className={checkingClass(freshness) || undefined}>
+    <div ref={panel} data-testid="element-properties" inert={behind} aria-busy={behind || undefined} className={freshness === 'checking' ? 'af-behind' : undefined}>
       <Section title={t('sectionElement')}>
         {/* What it is, then as the element reads: its identifier, its name,
             then what it says. The SACM id is the file's own and is not

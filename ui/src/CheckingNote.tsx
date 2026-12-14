@@ -1,4 +1,4 @@
-// "Checking…" above a derived answer being made again (RS10, checking.ts):
+// "Checking…" beside a derived answer being made again (RS10, checking.ts):
 // shown once it has taken 300 ms. Not announced: it comes after every edit,
 // and saying it each time would be noise. An action that waits for it has it
 // as its reason, which DATUM says where that action has the focus (#1241).
@@ -28,7 +28,7 @@ export function CheckingSlot({ freshness, t, under = false }: { freshness: Fresh
   const on = freshness === 'checking';
   return (
     <p className={`af-checking-note af-checking-slot${under ? ' af-checking-under' : ''} datum-meta`} data-idle={on ? undefined : ''} data-testid={on ? 'checking-note' : undefined}>
-      {t('checking')}
+      <span>{t('checking')}</span>
     </p>
   );
 }

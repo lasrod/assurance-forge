@@ -1092,7 +1092,7 @@ inline in the status bar, and its `Button` with `loading` are the pieces.
 |---|---|
 | An edit within its budget | Nothing new: the diagram changes and the status bar says what was done ("Goal G12 added"), as now |
 | An edit still running after 300 ms | The status bar: "Applying…", with an indeterminate bar. The canvas still pans and zooms; commands given meanwhile wait their turn, in order |
-| Checks after an edit (background) | After 300 ms only, so a fast check never flickers: the status bar's problem counts read "Checking…". The Problems panel keeps the last list, in the secondary text colour, says "Checking…" where it moves nothing, its repairs unavailable until the list is current. The Evidence, Claims and evidence and Glossary tabs do the same. The diagram's problem marks stay until the new list replaces them |
+| Checks after an edit (background) | After 300 ms only, so a fast check never flickers: the status bar's problem counts read "Checking…". The Problems panel keeps the last list, in the secondary text colour, with "Checking…" in its bar, its repairs unavailable until the list is current. The Evidence, Claims and evidence and Glossary tabs do the same. The diagram's problem marks stay until the new list replaces them |
 | Proposals being made again (background) | Each open proposal in the Review tab reads "Checking against the case…"; its Accept is unavailable until it is current or stale |
 | Opening a file | After 300 ms: "Opening safety-case.sacm…" in the status bar, and in the middle of the canvas while nothing is shown, with the phase: "Reading the file", "Checking the case", "Laying out the diagram" ("Step 2 of 3"). From 2 s, Cancel. A cancelled open leaves nothing open, and the status bar says "Opening safety-case.sacm was cancelled" |
 | Saving | After 300 ms: "Saving safety-case.sacm…", indeterminate; Save unavailable meanwhile; no Cancel, as a save is whole or nothing |
@@ -1320,7 +1320,7 @@ In order; each is small and checked on its own.
       made while revision 2's checks run waits only for the one read
       already sent (about 1 s), and is on screen while revision 3's are
       still being made; revision 2's other four reads are never sent; the
-      problem list is kept, dimmed and headed "Checking…", the status
+      problem list is kept, quieter and said to be "Checking…", the status
       bar's counts too, its repair unavailable and a click on it doing
       nothing, and the repair is made once the list is current; a quick
       check shows neither; a glossary text set and taken back at once

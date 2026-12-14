@@ -12,38 +12,41 @@ const AXE = createRequire(import.meta.url).resolve('axe-core/axe.min.js');
 const SLOW = 1500;
 const hook = (page: Page) => page.evaluate(() => window.__assuranceForge!);
 
-async function opened(page: Page, width: number, language = 'en', more = '') {
-  await page.setViewportSize({ width, height: 900 });
-  await page.goto(`/?sample=prechecks.sacm.xmi&lang=${language}&slowChecks=${SLOW}${more}`);
-  await expect.poll(async () => (await hook(page))?.revision, { timeout: wait(20 * SLOW) }).toBe(1);
-  await expect.poll(() => page.evaluate(() => window.__assuranceForgeReads ?? null), { timeout: wait(20 * SLOW) }).toMatchObject({ problems: 1, glossary: 1, termUses: 1 });
+async function opened(page: Page, width: number, language = 'en', { theme = 'light', height = 900, sample = 'prechecks.sacm.xmi', slow = SLOW } = {}) {
+  await page.setViewportSize({ width, height });
+  await page.goto(`/?sample=${sample}&lang=${language}&theme=${theme}&slowChecks=${slow}`);
+  await expect.poll(async () => (await hook(page))?.revision, { timeout: wait(20 * slow) }).toBe(1);
+  await expect.poll(() => page.evaluate(() => window.__assuranceForgeReads ?? null), { timeout: wait(20 * slow) }).toMatchObject({ problems: 1, glossary: 1, termUses: 1 });
 }
 
 /** Renames G3, which makes every list again: revision 2. */
-async function edit(page: Page) {
+async function edit(page: Page, text = 'Renamed', revision = 2) {
   const name = page.getByTestId('element-name');
-  await name.fill('Renamed');
+  await name.fill(text);
   await name.press('Enter');
-  await expect.poll(async () => (await hook(page)).revision).toBe(2);
+  await expect.poll(async () => (await hook(page)).revision).toBe(revision);
 }
 
-async function selectG3(page: Page) {
+const selectG3 = (page: Page) => select(page, 'G3');
+
+async function select(page: Page, id: string) {
   const box = (await page.locator('canvas.af-canvas').boundingBox())!;
   const state = await hook(page);
-  const bounds = state.diagram!.diagram.nodes.find((node) => node.id === 'G3')!.bounds;
+  const bounds = state.diagram!.diagram.nodes.find((node) => node.id === id)!.bounds;
   const view = state.viewport!;
   await page.mouse.click(box.x + (bounds.x + bounds.width / 2) * view.scale + view.offsetX, box.y + (bounds.y + bounds.height / 2) * view.scale + view.offsetY);
-  await expect(page.getByTestId('element-identifier')).toHaveValue('G3');
+  await expect(page.getByTestId('element-identifier')).toHaveValue(id);
 }
 
-/** Where each of `buttons` is, before the lists are made again and while they are. */
-async function unmoved(page: Page, buttons: Locator[]) {
+/** Where each of `buttons` is, before the lists are made again and while they are; `meanwhile` looks at the note then. */
+async function unmoved(page: Page, buttons: Locator[], meanwhile?: () => Promise<unknown>) {
   const places = () => Promise.all(buttons.map((button) => button.boundingBox()));
   const before = await places();
   await edit(page);
   const note = page.getByTestId('checking-note').filter({ visible: true });
   await expect(note).toBeVisible({ timeout: wait(3 * SLOW) });
   expect(await places()).toEqual(before);
+  await meanwhile?.();
   await expect(note).toHaveCount(0, { timeout: wait(20 * SLOW) });
   expect(await places()).toEqual(before);
 }
@@ -95,43 +98,115 @@ async function shown(page: Page, id: keyof typeof NAMES) {
   await expect(page.getByRole('tab', { name: NAMES[id] })).toHaveAttribute('aria-selected', 'true');
 }
 
+/** What `read` says of the part of the dock that scrolls round `panel`. */
+async function dockOf<R>(panel: Locator, read: (element: Element) => R): Promise<R> {
+  const scroller = await panel.evaluateHandle((element) => {
+    let each = element.parentElement!;
+    while (getComputedStyle(each).overflowY !== 'auto') each = each.parentElement!;
+    return each as Element;
+  });
+  return scroller.evaluate(read as (element: Element) => unknown) as Promise<R>;
+}
+
 for (const id of ['evidence', 'cse'] as const) {
-  test(`${id}: the note moves neither the table's head nor its rows, and is in sight`, async ({ page }) => {
+  // The dock made so short that the table scrolls in it, and too narrow for
+  // its columns.
+  test(`${id}: the note moves neither the table's head nor its rows, and stays in sight as the table scrolls`, async ({ page }) => {
     test.slow();
-    await opened(page, 1280);
+    await opened(page, 1000);
     await selectG3(page);
     await shown(page, id);
     const panel = page.getByTestId(`${id}-panel`);
-    await expect(panel.getByRole('row').nth(1)).toBeVisible();
-    await unmoved(page, [panel.getByRole('columnheader').first(), panel.getByRole('row').nth(1), panel.getByRole('row').last()]);
+    const rows = panel.getByRole('row');
+    await expect(rows.nth(1)).toBeVisible();
+    const splitter = page.getByRole('separator', { name: /problems, glossary/i });
+    await splitter.focus();
+    const rest = () => dockOf(panel, (element) => element.scrollHeight - element.clientHeight);
+    for (let step = 0; step < 30 && (await rest()) < 40; step += 1) {
+      await page.keyboard.press('ArrowDown');
+      await page.waitForTimeout(30);
+    }
+    expect(await rest()).toBeGreaterThanOrEqual(40);
+    const note = panel.getByTestId('checking-note');
+    const inSight = async () => {
+      await expect(note.locator('span')).toBeInViewport({ ratio: 1 });
+      const box = (await note.locator('span').boundingBox())!;
+      const strip = (await note.boundingBox())!;
+      const dock = await dockOf(panel, (element) => {
+        const { x, width } = element.getBoundingClientRect();
+        return { x, width };
+      });
+      expect(box.x).toBeGreaterThanOrEqual(dock.x);
+      expect(box.x + box.width).toBeLessThanOrEqual(dock.x + dock.width + 1);
+      // No row shows beside it.
+      expect(strip.x).toBeLessThanOrEqual(dock.x + 1);
+      expect(strip.x + strip.width).toBeGreaterThanOrEqual(dock.x + dock.width - 1);
+      return strip;
+    };
+    await unmoved(page, [panel.getByRole('columnheader').first(), rows.nth(1), rows.last()], inSight);
+
+    // Scrolled down by a key while it is checked, the row with the focus is clear of the note.
+    await rows.nth(1).focus();
+    await edit(page, 'Renamed again', 3);
+    await rows.nth(1).focus();
+    await expect(note).toBeVisible({ timeout: wait(3 * SLOW) });
+    const scrolled = () => dockOf(panel, (element) => element.scrollTop);
+    for (let step = 0; step < 8 && (await scrolled()) === 0; step += 1) {
+      await page.keyboard.press('ArrowDown');
+      await page.waitForTimeout(50);
+    }
+    expect(await scrolled()).toBeGreaterThan(0);
+    const row = await page.evaluate(() => document.activeElement!.getBoundingClientRect().bottom);
+    expect(row).toBeLessThanOrEqual((await inSight()).y + 1);
+    expect(await dockOf(panel, (element) => {
+      element.scrollBy({ left: 400 });
+      return element.scrollLeft;
+    })).toBeGreaterThan(0);
+    await inSight();
   });
 }
 
-/** axe-core's contrast findings in `selector`, as what each is of and its ratio. */
-async function lowContrast(page: Page, selector: string) {
-  return page.evaluate(async (within) => {
-    const axe = (window as unknown as { axe: { run: (context: string, options: object) => Promise<{ violations: { nodes: { target: string[]; any: { data: { contrastRatio: number } }[] }[] }[]; passes: { nodes: unknown[] }[] }> } }).axe;
-    const result = await axe.run(within, { runOnly: { type: 'rule', values: ['color-contrast'] } });
-    return { low: result.violations.flatMap((each) => each.nodes.map((node) => `${node.target.join(' ')} ${node.any[0]?.data.contrastRatio}`)), read: result.passes.flatMap((each) => each.nodes).length };
-  }, selector);
+test('No problems: the note is under the line, which does not move', async ({ page }) => {
+  test.slow();
+  await opened(page, 1280, 'en', { sample: 'no-problems.sacm.xmi' });
+  const id = (await hook(page)).diagram!.diagram.nodes[0].id;
+  await select(page, id);
+  await shown(page, 'problems');
+  await unmoved(page, [page.getByTestId('problems-none')]);
+});
+
+/** axe-core's contrast findings in what is being checked in `panel`: what is too low, and how many texts of its rows it read. */
+async function lowContrast(panel: Locator) {
+  return panel.evaluate(async (within) => {
+    type Found = { nodes: { target: string[]; any: { data: { contrastRatio: number } }[] }[] }[];
+    const axe = (window as unknown as { axe: { run: (context: Element, options: object) => Promise<{ violations: Found; passes: Found }> } }).axe;
+    const result = await axe.run(within.closest('.af-checking') ?? within.querySelector('.af-checking')!, { runOnly: { type: 'rule', values: ['color-contrast'] } });
+    const named = (found: Found) => found.flatMap((each) => each.nodes.map((node) => `${node.target.join(' ')} ${node.any[0]?.data.contrastRatio}`));
+    const rows = result.passes.flatMap((each) => each.nodes).filter((node) => document.querySelector(node.target[0])?.closest('[role="option"], [role="treeitem"], .datum-table-body'));
+    return { low: named(result.violations), rows: rows.length };
+  });
 }
+
+const PANELS = { problems: '.af-problems-panel', glossary: '[data-testid="glossary-panel"]', evidence: '[data-testid="evidence-panel"]', cse: '[data-testid="cse-panel"]' } as const;
 
 for (const theme of ['light', 'dark'] as const) {
   for (const id of ['problems', 'glossary', 'evidence', 'cse'] as const) {
     test(`${id}: what is being checked can be read, in the ${theme} theme (WCAG 1.4.3)`, async ({ page }) => {
       test.slow();
-      await opened(page, 1280, 'en', `&theme=${theme}`);
+      // Longer, so that it is still being checked when axe is done.
+      const slow = 2 * SLOW;
+      await opened(page, 1280, 'en', { theme, slow, sample: id === 'glossary' ? 'terms.sacm.xmi' : undefined });
       await page.addScriptTag({ path: AXE });
       await selectG3(page);
       await shown(page, id);
       await edit(page);
-      const quiet = page.locator('.af-checking').filter({ visible: true }).first();
-      await expect(quiet).toBeVisible({ timeout: wait(3 * SLOW) });
-      const { low, read } = await lowContrast(page, '.af-checking');
-      // Still being checked as axe was done: it read what it was to read.
-      await expect(quiet).toBeVisible();
-      expect(read).toBeGreaterThan(0);
-      expect(low).toEqual([]);
+      const panel = page.locator(PANELS[id]);
+      const note = panel.getByTestId('checking-note');
+      await expect(note).toBeVisible({ timeout: wait(3 * slow) });
+      const found = await lowContrast(panel);
+      await expect(note).toBeVisible();
+      expect(found.low).toEqual([]);
+      expect(found.rows).toBeGreaterThan(0);
     });
   }
 }
