@@ -6,4 +6,5 @@
   pattern's actions and an exported diagram's drawing are described by the
   pattern's or the case's name in the same way, and the titles of Use
   pattern… and New Module Inside…, the Patterns tab and a proposal's row in the Review tab mark the names
-  they quote with their language (#1190). Nothing changes on screen.
+  they quote with their language (#1190). In Japanese, a
+  renumber repair lists its names with 「、」.
