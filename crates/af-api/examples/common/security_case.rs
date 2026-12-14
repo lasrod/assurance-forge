@@ -510,11 +510,15 @@ fn agents() -> Node {
                     "Over the web link, only a page of an allowed origin that proves the pairing code reaches af-mcp, and the desktop's grants hold there too (WB1 to WB8).",
                     vec![
                         Context(
-                            "The web link is in 1.0 only if its plan is decided by mid-January 2027 (SD20); WL3, WL4, WL5, WL7 and WL10 wait on the user.",
+                            "The web link is in 1.0 only if its plan is decided by mid-January 2027 (SD20); WL3 and WL5 were decided on 14 December 2026, and WL4, WL7 and WL10 wait on the user.",
                         ),
                         Solution(
                             "The test that only an allowed origin, to the loopback host at the root, is let in.",
                             "crates/af-mcp/tests/web.rs#only_an_allowed_origin_to_the_loopback_host_at_the_root_is_let_in",
+                        ),
+                        Solution(
+                            "The test that a released af-mcp lets in only the deployed sites.",
+                            "crates/af-mcp/src/web.rs#a_released_af_mcp_lets_in_only_the_deployed_sites",
                         ),
                         Solution(
                             "The test that a wrong code is refused, and after five wrong proofs the page dropped.",
@@ -537,7 +541,7 @@ fn agents() -> Node {
                             "crates/af-mcp/tests/web.rs#four_handshakes_are_held_at_once_and_a_fifth_closed_unread",
                         ),
                         Challenge(
-                            "The web link is ws://, not wss:// (ASVS V4.4.1, GP13), and the shipped af-mcp allows the development server's origins (WL3, proposed).",
+                            "The web link is ws://, not wss:// (ASVS V4.4.1, V12.3.3, GP13), accepted in writing by the maintainer on 14 December 2026.",
                             vec![Solution(
                                 "The threat model's rows of the web link and its residual risk.",
                                 "docs/security/threat-model.md#b6-af-mcp-and-the-page-over-the-web-link",
@@ -616,6 +620,10 @@ fn accountability() -> Node {
                             Solution(
                                 "The test that grants and filings are logged without the case's text.",
                                 "crates/af-desktop/tests/link.rs#grants_and_filings_are_logged_without_the_cases_text",
+                            ),
+                            Solution(
+                                "The test that af-mcp's log is JSON lines in the same form, naming each refusal and never the token.",
+                                "crates/af-mcp/tests/stdio.rs#af_mcps_log_is_json_lines_naming_each_refusal_and_never_the_token",
                             ),
                         ],
                     ),
@@ -703,7 +711,7 @@ fn development() -> Node {
                         "G1.5.4",
                         "A test-only switch acts only in the build for the tests, never in what ships (PG5, TM3).",
                         vec![
-                            Context("TM3 is proposed by the threat model and waits on the user."),
+                            Context("TM3 was accepted by the maintainer on 14 December 2026."),
                             Solution(
                                 "The check that fails when the built interface names a test-only switch.",
                                 "ui/scripts/check-dist.mjs#switchesIn",
@@ -718,7 +726,7 @@ fn development() -> Node {
                 ],
             ),
             Challenge(
-                "ASVS 5.0 Level 2 is not met in full: 3 requirements are not yet met and 18 partly, and the gaps no step closes are #920.",
+                "ASVS 5.0 Level 2 is not met in full: 0 requirements are not yet met and 8 partly, 7 are accepted in writing, and the gaps no step closes are #920.",
                 vec![Solution(
                     "Where the ASVS assessment's gaps go.",
                     "docs/security/asvs-5-l2.md#where-the-gaps-go",
