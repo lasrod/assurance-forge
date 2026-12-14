@@ -245,7 +245,7 @@
         </content>
       </description>
     </argumentElement>
-    <argumentElement xmi:type="sacm:Claim" xmi:id="claim_10" assertionDeclaration="needsSupport">
+    <argumentElement xmi:type="sacm:Claim" xmi:id="claim_10">
       <name />
       <taggedValue xmi:id="tagged_value_17">
         <content>
@@ -1259,6 +1259,130 @@
         </content>
       </description>
     </argumentElement>
+    <argumentElement xmi:type="sacm:ArgumentReasoning" xmi:id="argument_reasoning_8">
+      <name />
+      <taggedValue xmi:id="tagged_value_7">
+        <content>
+          <value content="S8" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="description_72">
+        <content>
+          <value lang="en" content="Argument over what could open a connection: the project's own code, and the browser component the system supplies to draw the window." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="claim_35">
+      <name />
+      <taggedValue xmi:id="tagged_value_26">
+        <content>
+          <value content="G32" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="description_73">
+        <content>
+          <value lang="en" content="The project's own code opens no connection beyond the user's computer." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="asserted_inference_8" reasoning="argument_reasoning_8" source="claim_35 claim_36 claim_37" target="claim_10">
+      <name />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_31" referencedArtifactElement="resource_22">
+      <name />
+      <taggedValue xmi:id="tagged_value_39">
+        <content>
+          <value content="Sn22" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="description_74">
+        <content>
+          <value lang="en" content="Test: no line of the project's source code opens a connection" />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="asserted_evidence_22" source="artifact_reference_31" target="claim_35">
+      <name />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_32" referencedArtifactElement="resource_23">
+      <name />
+      <taggedValue xmi:id="tagged_value_50">
+        <content>
+          <value content="Sn23" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="description_75">
+        <content>
+          <value lang="en" content="The cargo-deny rule that refuses HTTP clients, except the one the Tauri framework includes" />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="asserted_evidence_23" source="artifact_reference_32" target="claim_35">
+      <name />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="claim_36">
+      <name />
+      <taggedValue xmi:id="tagged_value_61">
+        <content>
+          <value content="G33" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="description_76">
+        <content>
+          <value lang="en" content="On Windows, the browser component makes no connection beyond the user's computer." />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="artifact_reference_34" referencedArtifactElement="resource_24">
+      <name />
+      <taggedValue xmi:id="tagged_value_79">
+        <content>
+          <value content="Sn24" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="description_78">
+        <content>
+          <value lang="en" content="The network check of the release build: 90 seconds open with no case, its network log read" />
+        </content>
+      </description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="asserted_evidence_24" source="artifact_reference_34" target="claim_36">
+      <name />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="claim_37" assertionDeclaration="needsSupport">
+      <name />
+      <taggedValue xmi:id="tagged_value_80">
+        <content>
+          <value content="G34" />
+        </content>
+        <key>
+          <value content="assuranceForge.gsn.identifier" />
+        </key>
+      </taggedValue>
+      <description xmi:id="description_79">
+        <content>
+          <value lang="en" content="On macOS and Linux, the browser component makes no connection beyond the user's computer." />
+        </content>
+      </description>
+    </argumentElement>
   </argumentPackage>
   <artifactPackage xmi:id="artifact_package_1">
     <name lang="en" content="Evidence" />
@@ -1450,6 +1574,24 @@
     </artifactElement>
     <artifactElement xmi:type="sacm:Artifact" xmi:id="artifact_21" version="3a20ba6a">
       <name />
+    </artifactElement>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="resource_22">
+      <name />
+      <location>
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c3555d48e383a9503746bd08b848ceef4dcb9ac8/crates/xtask/tests/network.rs#L50" />
+      </location>
+    </artifactElement>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="resource_23">
+      <name />
+      <location>
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c3555d48e383a9503746bd08b848ceef4dcb9ac8/deny.toml#L38" />
+      </location>
+    </artifactElement>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="resource_24">
+      <name />
+      <location>
+        <value lang="en" content="https://github.com/lasrod/assurance-forge/blob/c3555d48e383a9503746bd08b848ceef4dcb9ac8/.github/workflows/ci.yml#L377" />
+      </location>
     </artifactElement>
   </artifactPackage>
 </sacm:AssuranceCasePackage>
