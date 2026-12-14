@@ -3313,6 +3313,7 @@ impl Core {
                 &choices,
                 ask.take_statement,
                 &self.language,
+                &self.language,
             )
         };
         let (document, used) = match previewed {
@@ -3422,6 +3423,7 @@ impl Core {
                 &balls,
                 &choices,
                 ask.take_statement,
+                &self.language,
                 &self.language,
             )
         };

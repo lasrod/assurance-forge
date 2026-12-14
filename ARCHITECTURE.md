@@ -405,7 +405,10 @@ pattern file into the case once per identifier and version, as an abstract
 package below its root, a **pattern package** (TP14, R35, W80), and builds
 the pattern's structure under the Goal, each instance concrete, its tokens
 replaced by the answers, numbered by W10 and linked to the copy's element
-by `abstractForm` when that is uninstantiated (TP10 to TP13, W81). It is
+by `abstractForm` when that is uninstantiated (TP10 to TP13, W81). The copy
+keeps every language of the pattern; the nodes built, and the statement the
+Goal takes, are in the case's own two languages alone, read before the use
+(`EditLanguages::built`, #1222), a text that holds neither as it is. It is
 one command and one undo step (`Command::UsePattern`), so `propose` takes
 it, carrying the pattern's file text. A pattern package is the pattern's,
 read only: the case's diagram, architecture view, checks and numbering
@@ -433,7 +436,8 @@ from (the nearest concrete Goal above every node of notation on the way
 up), moves what is below it into a new pattern package, identified by the
 Goal's identifier at version 1, each element keeping its SACM id and
 identifier, with a copy of the Goal as the pattern's top, and uses the
-package on the Goal as a use of a copy does, as one batch and one undo step
+package on the Goal as a use of a copy does, but in every language the
+branch holds, its texts being the case's own, as one batch and one undo step
 (`Command::Instantiate`, which `propose` takes). The dialog is Use
 pattern…'s, its form read from the branch (`branch_pattern`) so its answers
 name the case's own ids. A branch the rest of the case names, by a second

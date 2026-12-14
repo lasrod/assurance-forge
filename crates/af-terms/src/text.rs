@@ -381,6 +381,30 @@ impl EditLanguages {
             && own_languages(document).iter().any(|lang| !is_english(lang))
     }
 
+    /// The values of a pattern's text `values`, of `document`, that a use
+    /// builds in the case written in these two (#1222; W81 of
+    /// `docs/standards/sacm-gsn-mapping.md`): those in one of the two, by
+    /// primary subtag, and those in no known language (LG8: no `lang`, or
+    /// one that is no language tag, [`is_tag`]), in their order. `None`
+    /// when the text is built as it is: it holds no value in another
+    /// language, or nothing that reads as something would be left of it,
+    /// since no text is emptied.
+    pub fn built(&self, document: &Document, values: &[LangString]) -> Option<Vec<LangString>> {
+        let kept: Vec<LangString> = values
+            .iter()
+            .filter(|value| {
+                value
+                    .lang()
+                    .is_none_or(|lang| !is_tag(lang) || self.written_in(lang).is_some())
+            })
+            .cloned()
+            .collect();
+        let reads = kept
+            .iter()
+            .any(|value| value_text(document, value).is_some());
+        (reads && kept.len() < values.len()).then_some(kept)
+    }
+
     /// [`Self::written_in`] for a name, which may also be written in the
     /// language it has now, `held` (its `lang`, `None` for none), as the
     /// name's choice offers it while neither of the two is chosen (LG6):
@@ -850,6 +874,51 @@ mod tests {
         assert_eq!(languages.name_written_in(Some("de"), "de"), s("de"));
         assert_eq!(languages.name_written_in(None, ""), s(""));
         assert_eq!(languages.name_written_in(Some("en"), ""), None);
+    }
+
+    /// #1222, W81: what of a pattern's text a use builds in a case: its
+    /// values in the case's two languages, and those in no known language.
+    /// A text that would be left with nothing to read is built as it is.
+    #[test]
+    fn issue_1222_a_use_builds_a_text_in_the_cases_two_languages() {
+        let value = |lang: &str, text: &str| match lang {
+            "" => LangString::new(text),
+            lang => LangString::new(text).with_lang(lang),
+        };
+        let document = Document::new();
+        let two = |second: Option<&str>| EditLanguages {
+            english: "en".to_owned(),
+            second: second.map(str::to_owned),
+            others: Vec::new(),
+        };
+        // The tags of what is built; `None` for the text as it is.
+        let built = |second: Option<&str>, values: &[(&str, &str)]| {
+            let values: Vec<LangString> = values.iter().map(|(l, t)| value(l, t)).collect();
+            two(second).built(&document, &values).map(|built| {
+                built
+                    .iter()
+                    .map(|value| value.lang().unwrap_or_default().to_owned())
+                    .collect::<Vec<_>>()
+            })
+        };
+        let both = [("ja", "A"), ("en-GB", "B")];
+        assert_eq!(built(None, &both), Some(vec!["en-GB".to_owned()]));
+        assert_eq!(built(Some("de"), &both), Some(vec!["en-GB".to_owned()]));
+        assert_eq!(built(Some("ja-JP"), &both), None);
+        // Neither of the two: as it is.
+        assert_eq!(built(None, &[("ja", "A"), ("fr", "B")]), None);
+        assert_eq!(built(None, &[("ja", "A"), ("en", "")]), None);
+        assert_eq!(built(None, &[]), None);
+        // A value in no known language is kept, and is a text to read.
+        assert_eq!(
+            built(None, &[("ja", "A"), ("", "B"), ("en", "C")]),
+            Some(vec![String::new(), "en".to_owned()])
+        );
+        assert_eq!(
+            built(None, &[("ja", "A"), ("", "B")]),
+            Some(vec![String::new()])
+        );
+        assert_eq!(built(None, &[("not a tag", "A"), ("en", "B")]), None);
     }
 
     /// #1222: the two languages are the case's own. A pattern's copy in it
