@@ -169,7 +169,8 @@ nothing the page sends is refused with AF-EDIT-127. The code is
   a term or category it names, and a pattern's name, each in the language
   its command writes it: a term's or category's name first written in
   English, W16; a module's name added untagged; a name renamed in the
-  language the rename leaves it in, LG6) do too (#1190).
+  language the rename leaves it in after the changes before it, LG6) do
+  too (#1190).
   Status messages that add or remove a term or a category, remove a
   resource, or use, open or remove a pattern, and problem sentences that
   quote a resource's name, a term or an acronym, do too: each text in its
