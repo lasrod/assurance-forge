@@ -559,6 +559,7 @@ impl Core {
                 let text = |name: &str, value: String| MessageArgument {
                     name: name.to_owned(),
                     value: ArgumentValue::Text(value),
+                    language: None,
                 };
                 return OpenResult::Refused(Refusal {
                     code: gsn_metamodel::LINE_NOT_TURNED.to_owned(),
@@ -740,6 +741,7 @@ impl Core {
                     arguments: vec![MessageArgument {
                         name: "cause".to_owned(),
                         value: ArgumentValue::Text(cause.to_owned()),
+                        language: None,
                     }],
                     line: None,
                     column: None,
@@ -777,6 +779,7 @@ impl Core {
                 arguments: vec![MessageArgument {
                     name: "proposal".to_owned(),
                     value: ArgumentValue::Text(id.to_owned()),
+                    language: None,
                 }],
                 line: None,
                 column: None,
@@ -7868,6 +7871,7 @@ fn too_large(length: u64) -> Refusal {
     let count = |name: &str, count: u64| MessageArgument {
         name: name.to_owned(),
         value: ArgumentValue::Count(count),
+        language: None,
     };
     Refusal {
         code: "SACM-SEC-003".to_owned(),
@@ -7889,6 +7893,7 @@ fn argument(argument: &sacm::diagnostic::Argument) -> Option<MessageArgument> {
     Some(MessageArgument {
         name: argument.name().to_owned(),
         value,
+        language: None,
     })
 }
 

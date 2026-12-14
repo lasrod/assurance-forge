@@ -6,6 +6,7 @@
 
 import { createElement, Fragment, type ReactNode } from 'react';
 import type { LangText } from './core/Core';
+import { SLOTS } from './slots';
 
 /**
  * The `lang` a case's text takes, as DATUM's language fields and Element
@@ -37,13 +38,7 @@ export interface Quoted {
   language: string | null | undefined;
 }
 
-/** The marker that holds the place of the `index`th quoted text in a sentence: a private use character, which no translation holds. */
-export function slot(index: number): string {
-  return String.fromCharCode(0xe000 + index);
-}
-
-/** Any slot: U+E000 to U+E0FF. */
-const SLOTS = /([\uE000-\uE0FF])/;
+export { slot } from './slots';
 
 /**
  * A sentence of the interface's, made with each case text's place held by

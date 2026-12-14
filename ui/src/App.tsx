@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type DragEvent } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { AgentAskDialog } from './AgentAskDialog';
 import { ArgumentNavigator } from './ArgumentNavigator';
@@ -32,8 +32,9 @@ import { ContractModuleDialog, chosenNames, type ContractModuleAsk } from './Con
 import { ModuleDialog, freshModuleName, type ModuleAsk } from './ModuleDialog';
 import { PATTERN_UNREADABLE } from './patternUse';
 import { PatternDialog, patternFileName, patternIdentifier, type PatternAsked } from './PatternDialog';
-import { ProblemsPanel, problemElementName, problemName, shown } from './ProblemsPanel';
-import { wordProblem } from './i18n/problems';
+import { ProblemsPanel, problemElementName, problemName, problemNameLanguage, shown } from './ProblemsPanel';
+import { wordProblemQuoting } from './i18n/problems';
+import { problemWords } from './problemWords';
 import { CsePanel } from './CsePanel';
 import { EvidencePanel } from './EvidencePanel';
 import { LinkedFilesDialog, LinkedSaveDialog, linkedFileName, linkedIsOwnFile, linkedReason } from './LinkedFilesDialog';
@@ -85,6 +86,7 @@ import {
   type WorkspaceMeasure,
 } from './design';
 import { initialTheme, isExportRefusal, nameList, translate, type Language, type MessageKey, type ThemeChoice } from './i18n/messages';
+import { quoting, slot, type Quoted } from './caseText';
 import { wordRefusal } from './i18n/refusals';
 import {
   choosePanels,
@@ -377,7 +379,34 @@ function messageKey(state: DocumentState): number {
  */
 const saidAtControl = new WeakSet<DocumentState>();
 
-function message(state: DocumentState, t: T, language: Language): { text: string; tone?: 'error' } {
+/**
+ * What the status line says: the interface's words, with the place of each
+ * case text it quotes held by its `slot`, and those texts with their
+ * languages (WCAG 3.1.2, #1190).
+ */
+interface StatusWords {
+  text: string;
+  tone?: 'error';
+  quoted?: Quoted[];
+}
+
+/** A status's words on the page: each case text it quotes in a span with its `lang`. */
+function statusShown(words: Pick<StatusWords, 'text' | 'quoted'>): ReactNode {
+  return words.quoted ? quoting(words.text, words.quoted) : words.text;
+}
+
+/** The sentence `key` says, its `name` the case text `name` in `language`. */
+function naming(t: T, key: MessageKey, name: string, language: string | null | undefined, values: Record<string, string | number> = {}): StatusWords {
+  return { text: t(key, { ...values, name: slot(0) }), quoted: [{ text: name, language }] };
+}
+
+/** A package as the status names it: its name in its language, else its id, which is no case text (#1190). */
+function packageNamed(item: Package): { name: string; language: string | null | undefined } {
+  const name = item.name?.trim();
+  return name ? { name, language: item.nameLanguage } : { name: item.id, language: undefined };
+}
+
+function message(state: DocumentState, t: T, language: Language): StatusWords {
   switch (state.kind) {
     case 'starting':
       return { text: t('starting') };
@@ -518,10 +547,11 @@ function message(state: DocumentState, t: T, language: Language): { text: string
       return { text: t('choiceRemoved') };
     case 'strategyFolded':
       return { text: t('strategyFolded', { strategy: state.strategy, goal: state.goal }) };
+    // A name quoted from the case, in its language (#1190).
     case 'termAdded':
-      return { text: t(state.newGlossary ? 'termAddedNewGlossary' : 'termAdded', { name: state.name }) };
+      return naming(t, state.newGlossary ? 'termAddedNewGlossary' : 'termAdded', state.name, state.language);
     case 'termRemoved':
-      return { text: t('termRemoved', { name: state.name }) };
+      return naming(t, 'termRemoved', state.name, state.language);
     case 'parameterDeclared':
       return { text: t('parameterDeclared', { token: state.token }) };
     case 'parameterRemoved':
@@ -529,9 +559,9 @@ function message(state: DocumentState, t: T, language: Language): { text: string
     case 'patternUsed':
       return { text: t('usePatternUsed', { name: state.name }) };
     case 'categoryAdded':
-      return { text: t('categoryAdded', { name: state.name }) };
+      return naming(t, 'categoryAdded', state.name, state.language);
     case 'categoryRemoved':
-      return { text: t('categoryRemoved', { name: state.name }) };
+      return naming(t, 'categoryRemoved', state.name, state.language);
     case 'glossaryChanged':
       return { text: t('glossaryChanged') };
     // Shared with other evidence (EV8): the change is theirs too, and said so.
@@ -541,19 +571,25 @@ function message(state: DocumentState, t: T, language: Language): { text: string
       if (state.shared) return { text: t(state.field === 'version' ? 'versionChangedFor' : 'dateChangedFor', { identifiers: nameList(language, state.shared) }) };
       return { text: t(state.field === 'version' ? 'versionChanged' : 'dateChanged') };
     case 'resourceRemoved':
-      return { text: state.name === null ? t('resourceRemovedUnnamed') : t('resourceRemoved', { name: state.name }) };
+      return state.name === null ? { text: t('resourceRemovedUnnamed') } : naming(t, 'resourceRemoved', state.name, state.language);
     case 'moduleAdded':
-      return { text: t('moduleAdded', { name: state.name }) };
+      return naming(t, 'moduleAdded', state.name, state.language);
     case 'moduleAddedInside':
-      return { text: t('moduleAddedInside', { name: state.name, inside: state.inside }) };
+      return {
+        text: t('moduleAddedInside', { name: slot(0), inside: slot(1) }),
+        quoted: [
+          { text: state.name, language: state.language },
+          { text: state.inside, language: state.insideLanguage },
+        ],
+      };
     case 'contractModuleAdded':
-      return { text: t('contractModuleAdded', { name: state.name, modules: state.modules }) };
+      return naming(t, 'contractModuleAdded', state.name, state.language, { modules: state.modules });
     case 'moduleRenamed':
-      return { text: t(state.contract ? 'contractModuleRenamed' : 'moduleRenamed', { name: state.name }) };
+      return naming(t, state.contract ? 'contractModuleRenamed' : 'moduleRenamed', state.name, state.language);
     case 'moduleRemoved':
-      return { text: t(state.contract ? 'contractModuleRemoved' : 'moduleRemoved', { name: state.name }) };
+      return naming(t, state.contract ? 'contractModuleRemoved' : 'moduleRemoved', state.name, state.language);
     case 'patternRemoved':
-      return { text: t('patternRemoved', { name: state.name }) };
+      return naming(t, 'patternRemoved', state.name, state.language);
     case 'renumbered':
       return { text: t('renumbered', { identifiers: state.identifiers.join(', ') }) };
     case 'repaired': {
@@ -3280,7 +3316,7 @@ export function App({
     const fresh = freshModuleName(t('newModuleName'), packages);
     // MX21 (a): New Module… on a module of modules' row adds one inside it;
     // New Module Inside… does so on an argument package that holds none.
-    const inside = (into: Package) => setModuleAsk({ mode: 'add', beside: null, inside: { id: into.id, name: into.name?.trim() || into.id }, name: fresh });
+    const inside = (into: Package) => setModuleAsk({ mode: 'add', beside: null, inside: { id: into.id, ...packageNamed(into) }, name: fresh });
     // A file open read-only (GF-1): no module is added, renamed or removed.
     if (fileReadOnly !== null) return;
     if (id === NEW_MODULE && menuModule && menuInside) inside(menuModule);
@@ -3294,11 +3330,22 @@ export function App({
           setContractAsk({ name: freshModuleName(t('newContractModuleName'), packages), modules: answer.modules });
       });
     }
-    else if (id === RENAME_MODULE && menuModule) setModuleAsk({ mode: 'rename', id: menuModule.id, name: menuModule.name ?? '', contract: menuContract });
-    else if (id === REMOVE_MODULE && menuModule && menuModule.removalRefusal === null)
-      void removeModuleWith(menuModule.id, menuModule.name?.trim() || menuModule.id, (before, next) => followEdit(before, next, null, null), menuContract);
-    else if (id === REMOVE_PATTERN && menuCopy && menuCopy.removalRefusal === null)
-      void removePatternWith(menuCopy.id, menuCopy.name?.trim() || menuCopy.id, (before, next) => followEdit(before, next, null, null));
+    else if (id === RENAME_MODULE && menuModule)
+      setModuleAsk({
+        mode: 'rename',
+        id: menuModule.id,
+        name: menuModule.name ?? '',
+        contract: menuContract,
+        // A name keeps its language; a first one is written in English (W16).
+        language: menuModule.name?.trim() ? menuModule.nameLanguage : (menuModule.nameLanguage ?? 'en'),
+      });
+    else if (id === REMOVE_MODULE && menuModule && menuModule.removalRefusal === null) {
+      const named = packageNamed(menuModule);
+      void removeModuleWith(menuModule.id, named.name, (before, next) => followEdit(before, next, null, null), menuContract, named.language);
+    } else if (id === REMOVE_PATTERN && menuCopy && menuCopy.removalRefusal === null) {
+      const named = packageNamed(menuCopy);
+      void removePatternWith(menuCopy.id, named.name, (before, next) => followEdit(before, next, null, null), named.language);
+    }
   };
   // A new contract module being named and given its modules (W71).
   const [contractAsk, setContractAsk] = useState<ContractModuleAsk | null>(null);
@@ -3321,9 +3368,9 @@ export function App({
     const shownAfter: EditShown = (before, next) => followEdit(before, next, null, null);
     const answer =
       ask.mode === 'rename'
-        ? await renameModuleWith(ask.id, name, shownAfter, ask.contract ?? false)
+        ? await renameModuleWith(ask.id, name, shownAfter, ask.contract ?? false, ask.language)
         : ask.inside
-          ? await addModuleInsideWith(ask.inside.id, ask.inside.name, name, shownAfter)
+          ? await addModuleInsideWith(ask.inside.id, ask.inside.name, name, shownAfter, ask.inside.language)
           : await addModuleWith(ask.beside, name, shownAfter);
     if (answer.outcome === 'refused' && answer.code) return refusalText(answer.code, null, t);
     setModuleAsk(null);
@@ -4050,10 +4097,10 @@ export function App({
     addTerm: (packageId, name, text, newGlossary) => doc.addTerm(packageId, t('glossary'), name, text, newGlossary, followEdit),
     setTermText: (id, field, text, language, onMade) => doc.setTermText(id, field, text, followEdit, language, onMade),
     setTermCategories: (id, categories) => doc.setTermCategories(id, categories, followEdit),
-    removeTerm: (id, name) => doc.removeTerm(id, name, followEdit),
+    removeTerm: (id, name, language) => doc.removeTerm(id, name, followEdit, language),
     addCategory: (packageId, name) => doc.addCategory(packageId, t('glossary'), name, followEdit),
     setCategoryName: (id, name, language, onMade) => doc.setCategoryName(id, name, followEdit, language, onMade),
-    removeCategory: (id, name) => doc.removeCategory(id, name, followEdit),
+    removeCategory: (id, name, language) => doc.removeCategory(id, name, followEdit, language),
     uses: doc.glossaryUses,
     showNode,
   };
@@ -4078,7 +4125,7 @@ export function App({
   // are the Undo's description.
   const besideNews =
     state.edit !== undefined && statusUndo !== null && !status.tone
-      ? { news: status.text.replace(/[.。]$/, ''), edit: message(state.edit, t, language).text }
+      ? { news: statusShown({ ...status, text: status.text.replace(/[.。]$/, '') }), edit: statusShown(message(state.edit, t, language)) }
       : null;
   const statusEditId = useId();
   // The canvas's popup, while its edit is the last: at the node while it is
@@ -4616,7 +4663,8 @@ export function App({
                           return foldStrategyWith(repair.strategy, revision, { strategy: name(repair.strategy), goal: repair.goalIdentifier ?? name(repair.goal ?? '') }, followEdit);
                         }
                         if (repair.kind === 'renumber') return renumberWith(repair.nodes, revision, repair.given.map((node) => node.identifier), followEdit);
-                        if (repair.kind === 'removeResource') return removeResourceWith(repair.resource, revision, problemName(problem), followEdit);
+                        if (repair.kind === 'removeResource')
+                          return removeResourceWith(repair.resource, revision, problemName(problem), followEdit, problemNameLanguage(problem));
                         // G5-Q1: a ball on the line into a choice is named by the Goal above it.
                         const choiceAbove = (to: string, from: string) =>
                           outline.some((row) => row.id === to && row.kind === 'choice') ? (outline.find((row) => row.id === from)?.identifier ?? from) : null;
@@ -4908,8 +4956,12 @@ export function App({
           >
             {pointedProblems[0]
               ? pointedProblems.length === 1
-                ? wordProblem(pointedProblems[0].problem, language)
-                : t('problemMarkMany', { count: pointedProblems.length, words: wordProblem(pointedProblems[0].problem, language) })
+                ? problemWords(pointedProblems[0].problem, language)
+                : // The first problem's words, each case's text in its language (#1190).
+                  (() => {
+                    const { text, quoted } = wordProblemQuoting(pointedProblems[0].problem, language);
+                    return quoting(t('problemMarkMany', { count: pointedProblems.length, words: text }), quoted);
+                  })()
               : null}
           </AnchoredTooltip>
         )}
@@ -5369,7 +5421,7 @@ export function App({
             onDismiss={() => setCanvasSaid(null)}
           >
             {/* The edit's own words, also beside an agent's news after it (#1075). */}
-            {canvasSaidShown ? (state.edit !== undefined ? message(state.edit, t, language).text : status.text) : null}
+            {canvasSaidShown ? statusShown(state.edit !== undefined ? message(state.edit, t, language) : status) : null}
           </Consequence>
         )}
         {hasFile && development && packetFor && (
@@ -5477,7 +5529,7 @@ export function App({
             // An error says so by its sign as well as its words; a message
             // that is only news is plain text, unlike the standing states.
             <Status tone={status.tone} id={statusTextId} aria-hidden={statusQuiet || undefined} data-testid="status">
-              {status.text}
+              {statusShown(status)}
             </Status>
           ) : (
             // Shown, and said by the popup alone where one says it (#990).
@@ -5492,7 +5544,7 @@ export function App({
                   </span>
                 </>
               ) : (
-                status.text
+                statusShown(status)
               )}
             </span>
           )}

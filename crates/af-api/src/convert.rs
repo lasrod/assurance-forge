@@ -590,6 +590,12 @@ pub(crate) fn problem(
             .arguments
             .into_iter()
             .map(|(name, value)| MessageArgument {
+                // A case's text it quotes, with its language (#1190).
+                language: problem
+                    .languages
+                    .iter()
+                    .find(|(quoted, _)| *quoted == name)
+                    .map(|(_, language)| language.clone()),
                 name,
                 value: match value {
                     af_problems::Value::Text(text) => ArgumentValue::Text(text),
@@ -726,15 +732,18 @@ pub(crate) fn repair(
             nodes,
             given: given
                 .into_iter()
-                .map(|(element, identifier)| crate::contract::RenumberedNode {
-                    name: view
-                        .nodes
-                        .iter()
-                        .find(|node| node.id == element)
+                .map(|(element, identifier)| {
+                    let node = view.nodes.iter().find(|node| node.id == element);
+                    let name = node
                         .and_then(|node| node.name.clone())
-                        .filter(|name| !name.is_empty()),
-                    element,
-                    identifier,
+                        .filter(|name| !name.is_empty());
+                    crate::contract::RenumberedNode {
+                        // As the diagram draws it, with its language (#1190).
+                        name_language: name.as_ref().and_then(|_| node?.name_language.clone()),
+                        name,
+                        element,
+                        identifier,
+                    }
                 })
                 .collect(),
             refusal: code(refusal),

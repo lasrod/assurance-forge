@@ -96,6 +96,11 @@ pub struct Problem {
     /// Where in the file, for what libSACM reported reading it.
     pub line: Option<u32>,
     pub column: Option<u32>,
+    /// The `lang` of each argument that quotes a case's text, by the
+    /// argument's name, none for a text in no language (WCAG 3.1.2, #1190):
+    /// a resource's name (AF-REG-003), a glossary finding's text. An
+    /// argument not listed is in the interface's words, or an identifier.
+    pub languages: Vec<(String, Option<String>)>,
 }
 
 /// The list: `read`, what libSACM reported reading the file; the validation
@@ -232,6 +237,7 @@ fn gsn(document: &Document, view: &View, finding: wellformed::Finding) -> Proble
         relationship: finding.relationship,
         line: None,
         column: None,
+        languages: Vec::new(),
     }
 }
 
@@ -259,6 +265,7 @@ fn pattern(finding: af_gsn::parameters::PatternFinding) -> Problem {
         relationship: None,
         line: None,
         column: None,
+        languages: Vec::new(),
     }
 }
 
@@ -307,6 +314,7 @@ fn diagnostic(source: Source, diagnostic: &Diagnostic) -> Problem {
         relationship: None,
         line: location.map(|location| location.line()),
         column: location.map(|location| location.column()),
+        languages: Vec::new(),
     }
 }
 
@@ -371,6 +379,7 @@ pub fn with_review(
             relationship: None,
             line: None,
             column: None,
+            languages: Vec::new(),
         });
     }
     // Stable: within a severity and source, the order found.
@@ -409,6 +418,7 @@ fn prechecks(document: &Document, view: &View) -> Vec<Problem> {
             relationship: None,
             line: None,
             column: None,
+            languages: Vec::new(),
         })
         .collect()
 }
@@ -421,14 +431,28 @@ fn register(
     source: Source,
     finding: af_registers::problems::Finding,
 ) -> Problem {
-    let name = (finding.rule == af_registers::problems::Rule::ResourceUncited)
+    let named = (finding.rule == af_registers::problems::Rule::ResourceUncited)
         .then(|| document.get(&finding.element))
         .flatten()
-        .and_then(|element| element.name())
+        .and_then(|element| element.name());
+    let name = named
         // A name that is a term reads as the term (L8).
         .and_then(|name| af_terms::text::value_text(document, name))
         .filter(|name| !name.trim().is_empty())
         .map(|name| ("name".to_owned(), Value::Text(name.to_owned())));
+    // Its own name's language; a term's text, which it reads as, has none (LG7).
+    let languages = name
+        .as_ref()
+        .map(|_| {
+            let language = named
+                .filter(|name| !name.is_expression_lang_string())
+                .and_then(|name| name.lang())
+                .filter(|tag| !tag.is_empty())
+                .map(str::to_owned);
+            ("name".to_owned(), language)
+        })
+        .into_iter()
+        .collect();
     Problem {
         source,
         severity: if finding.rule.is_warning() {
@@ -444,6 +468,7 @@ fn register(
         relationship: None,
         line: None,
         column: None,
+        languages,
     }
 }
 
@@ -465,6 +490,7 @@ fn glossary(finding: af_terms::problems::Finding) -> Problem {
         relationship: None,
         line: None,
         column: None,
+        languages: vec![("text".to_owned(), finding.language)],
     }
 }
 
@@ -499,5 +525,6 @@ fn info(code: ViewCode, element: String, arguments: Vec<(String, Value)>) -> Pro
         relationship: None,
         line: None,
         column: None,
+        languages: Vec::new(),
     }
 }

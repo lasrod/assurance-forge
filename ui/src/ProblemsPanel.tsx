@@ -1,10 +1,13 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { quoting, slot, type Quoted } from './caseText';
+import { unslotted } from './slots';
 import type { Problem, ProblemElement, ProblemRepair, ProblemSeverity, ProblemSource, Problems } from './core/Core';
 import { heldText, refusalText } from './addMenu';
 import { Button, ChevronDown, CircleX, HelpTip, Info, ListBox, Menu, MenuItem, Toolbar, ToolbarGroup, TriangleAlert } from './design';
 import { SEVERITY_FILTERS, SOURCE_FILTERS, type ProblemFilters, type SeverityFilter, type SourceFilter } from './layout';
 import type { Language, MessageKey } from './i18n/messages';
-import { problemMeta, problemTip, wordProblem } from './i18n/problems';
+import { problemMeta, problemTip } from './i18n/problems';
+import { problemWords } from './problemWords';
 import { actionable, type Freshness } from './checking';
 import { CheckingNote, checkingClass } from './CheckingNote';
 
@@ -237,7 +240,7 @@ export function ProblemsPanel({
     const tip = problemTip(problem, language);
     return {
       value: row,
-      label: wordProblem(problem, language),
+      label: problemWords(problem, language),
       icon: <Mark problem={problem} t={t} />,
       meta: tip ? (
         <>
@@ -357,7 +360,7 @@ export function ProblemsPanel({
         // The button is the repair: it says what it does (R8).
         <div className="af-problem-repair" data-testid="problem-repair">
           <Button disabled={busy} unavailable={checking} onClick={() => make(offered[0].repair)}>
-            {repairText(offered[0].repair, named, t)}
+            {repairShown(offered[0].repair, named, t)}
           </Button>
         </div>
       )}
@@ -379,7 +382,7 @@ export function ProblemsPanel({
           >
             {offered.map(({ repair }, index) => (
               <MenuItem key={index} id={String(index)}>
-                {repairText(repair, named, t)}
+                {repairShown(repair, named, t)}
               </MenuItem>
             ))}
           </Menu>
@@ -442,6 +445,11 @@ export function problemName(problem: Problem): string | null {
   return named?.type === 'text' && named.value !== '' ? named.value : null;
 }
 
+/** The language of the name `problemName` gives (#1190): null for none. */
+export function problemNameLanguage(problem: Problem): string | null | undefined {
+  return problem.arguments.find((argument) => argument.name === 'name')?.language;
+}
+
 /**
  * A node of a problem by its identifier; a choice, which shows none, by the
  * Goal above it among the problem's nodes, as a ball on the line into it is
@@ -458,6 +466,35 @@ export function problemElementName(elements: readonly ProblemElement[], id: stri
 
 /** What a repair does, naming nodes by their identifiers. */
 export function repairText(repair: ProblemRepair, named: (id: string) => string, t: T): string {
+  const { text, quoted } = repairWords(repair, named, t);
+  return unslotted(text, quoted);
+}
+
+/** What a repair does on the page: a node's name it quotes in its language (#1190). */
+export function repairShown(repair: ProblemRepair, named: (id: string) => string, t: T): ReactNode {
+  const { text, quoted } = repairWords(repair, named, t);
+  return quoting(text, quoted);
+}
+
+/** What a repair does, each case's text it quotes held by its slot. */
+function repairWords(repair: ProblemRepair, named: (id: string) => string, t: T): { text: string; quoted: Quoted[] } {
+  if (repair.kind === 'renumber') {
+    // Each by its name, in its language: the others all read as the identifier they share.
+    const quoted: Quoted[] = [];
+    const identifiers = repair.given
+      .map((node) => {
+        if (!node.name) return node.identifier;
+        quoted.push({ text: node.name, language: node.nameLanguage });
+        return t('renumberedAs', { name: slot(quoted.length - 1), identifier: node.identifier });
+      })
+      .join(', ');
+    return { text: t('repairRenumber', { identifier: named(repair.nodes[0] ?? ''), identifiers }), quoted };
+  }
+  return { text: repairPlain(repair, named, t), quoted: [] };
+}
+
+/** What a repair that quotes no case text does. */
+function repairPlain(repair: Exclude<ProblemRepair, { kind: 'renumber' }>, named: (id: string) => string, t: T): string {
   switch (repair.kind) {
     case 'makeContext':
       return t('repairJoin', { identifier: named(repair.element) });
@@ -482,11 +519,5 @@ export function repairText(repair: ProblemRepair, named: (id: string) => string,
       return t('repairDeclareParameter', { token: repair.token });
     case 'removeParameter':
       return t('repairRemoveParameter', { token: repair.token });
-    case 'renumber':
-      return t('repairRenumber', {
-        identifier: named(repair.nodes[0] ?? ''),
-        // Each by its name: the others all read as the identifier they share.
-        identifiers: repair.given.map((node) => (node.name ? t('renumberedAs', { name: node.name, identifier: node.identifier }) : node.identifier)).join(', '),
-      });
   }
 }

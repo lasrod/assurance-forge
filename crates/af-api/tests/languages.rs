@@ -525,3 +525,80 @@ fn lg7_an_agent_writes_in_one_of_the_two_languages() {
         other => panic!("not refused: {other:?}"),
     }
 }
+
+/// A problem's argument that quotes a case's text carries its language, for
+/// the sentence that quotes it (WCAG 3.1.2, #1190): an acronym in the
+/// Japanese value of a statement in Japanese, a term's text in none (LG7);
+/// an argument of the interface's words, such as a diagram finding's `end`,
+/// none at all.
+#[test]
+fn issue_1190_a_problem_gives_the_language_of_the_text_it_quotes() {
+    let mut core = sample("problems-registers.sacm.xmi", "en");
+    let problems = core.problems().expect("problems").problems;
+    let quoted = |code: &str, text: &str| {
+        problems
+            .iter()
+            .filter(|problem| problem.code == code)
+            .flat_map(|problem| &problem.arguments)
+            .find(|argument| {
+                matches!(&argument.value, af_api::contract::ArgumentValue::Text(value) if value == text)
+            })
+            .map(|argument| argument.language.clone())
+            .unwrap_or_else(|| panic!("no {code} quoting {text}"))
+    };
+    assert_eq!(quoted("AF-GLOS-003", "SOTIF"), Some(Some("ja".to_owned())));
+    assert_eq!(quoted("AF-GLOS-003", "ECU"), Some(Some("en".to_owned())));
+    assert_eq!(quoted("AF-GLOS-001", "ODD"), Some(None));
+    assert_eq!(quoted("AF-REG-003", "Old report"), Some(None));
+    // Every other argument is not a case's text.
+    assert!(
+        problems
+            .iter()
+            .filter(|problem| !matches!(
+                problem.code.as_str(),
+                "AF-GLOS-001" | "AF-GLOS-002" | "AF-GLOS-003" | "AF-REG-003"
+            ))
+            .flat_map(|problem| &problem.arguments)
+            .all(|argument| argument.language.is_none())
+    );
+}
+
+/// The renumber repair names each node it gives a new identifier by its
+/// name, with the name's language (#1190).
+#[test]
+fn issue_1190_the_renumber_repair_gives_each_name_its_language() {
+    let tagged = |id: &str, name: &str| {
+        format!(
+            r#"<argumentElement xmi:type="sacm:Claim" xmi:id="{id}">{name}<taggedValue xmi:id="t{id}"><key><value content="assuranceForge.gsn.identifier"/></key><content><value content="G1"/></content></taggedValue></argumentElement>"#
+        )
+    };
+    let xml = format!(
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
+  <name content="Case"/>
+  <argumentPackage xmi:id="p"><name content="P"/>{}{}{}</argumentPackage>
+</sacm:AssuranceCasePackage>"#,
+        tagged("a", r#"<name lang="en" content="Safe"/>"#),
+        tagged("b", r#"<name lang="de" content="Sicher"/>"#),
+        tagged("c", r#"<name content="Untagged"/>"#),
+    );
+    let mut core = opened(xml.as_bytes(), "en");
+    let problems = core.problems().expect("problems").problems;
+    let given: Vec<_> = problems
+        .iter()
+        .filter(|problem| problem.code == "AF-GSN-009")
+        .flat_map(|problem| &problem.repairs)
+        .flat_map(|repair| match repair {
+            af_api::contract::ProblemRepair::Renumber { given, .. } => given.clone(),
+            _ => Vec::new(),
+        })
+        .map(|node| (node.name, node.name_language))
+        .collect();
+    assert_eq!(
+        given,
+        [
+            (Some("Sicher".to_owned()), Some("de".to_owned())),
+            (Some("Untagged".to_owned()), None)
+        ]
+    );
+}

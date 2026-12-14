@@ -10,6 +10,7 @@
 // viewer holds nothing of the app's design system (DX20).
 
 import { findingSummary } from '../findingSummary';
+import { slot, unslotted } from '../slots';
 import type { NodeKind, Problem, ProblemElement } from '../core/Core';
 import type { Language } from './messages';
 
@@ -373,9 +374,34 @@ export type WordedProblem = Pick<Problem, 'code' | 'arguments' | 'elements'>;
 
 /** The problem in words, without its code: what the Problems panel shows, and an export's viewer (X7). */
 export function wordProblem(problem: WordedProblem, language: Language): string {
+  const { text, quoted } = wordProblemQuoting(problem, language);
+  return unslotted(text, quoted);
+}
+
+/** A case's text a problem's words quote, with its language: null for none. */
+export interface ProblemQuote {
+  text: string;
+  language: string | null;
+}
+
+/**
+ * The problem in words, each case's text it quotes held by its `slot`, with
+ * the texts and their languages (WCAG 3.1.2, #1190): an argument the core
+ * gives a language (a resource's name, a glossary finding's text).
+ */
+export function wordProblemQuoting(problem: WordedProblem, language: Language): { text: string; quoted: ProblemQuote[] } {
   const words = language === 'ja' ? ja : en;
   const [a, b, c] = problem.elements;
+  const quoted: ProblemQuote[] = [];
   const argument = (name: string) => problem.arguments.find((each) => each.name === name)?.value.value;
+  // A case's text: its slot, in the order the sentence meets it.
+  const quoting = (name: string) => {
+    const given = problem.arguments.find((each) => each.name === name);
+    const value = String(given?.value.value ?? '');
+    if (given?.language === undefined || value === '') return value;
+    quoted.push({ text: value, language: given.language });
+    return slot(quoted.length - 1);
+  };
   const end = argument('end');
   const key = variant(problem, end !== undefined);
   const known = words[key];
@@ -390,8 +416,8 @@ export function wordProblem(problem: WordedProblem, language: Language): string 
       all: problem.elements.map((element) => elementName(element, language)).join(LIST[language]),
       identifier: a?.identifier ?? a?.id ?? '',
       end: end === undefined ? '' : String(end),
-      text: String(argument('text') ?? ''),
-      name: String(argument('name') ?? ''),
+      text: quoting('text'),
+      name: quoting('name'),
       count: String(problem.elements.length),
       // What libSACM's validation lists at most, in bytes, as MiB (SACM-SEC-004).
       limit: `${Math.round(Number(argument('max') ?? 0) / (1024 * 1024))} MiB`,
@@ -419,12 +445,14 @@ export function wordProblem(problem: WordedProblem, language: Language): string 
       // What the pattern lacks (AF-GSN-031, AF-GSN-032).
       topic: PATTERN_TOPICS[language][String(argument('topic') ?? '')] ?? String(argument('topic') ?? ''),
     };
+    // A slot a sentence does not say is no quote of it: the texts are numbered by their slots.
     const sentence = known.replace(/\{(\w+)\}/g, (_, name: string) => values[name] ?? `{${name}}`);
     // libSACM's own codes are general; the arguments say what is wrong.
     // SACM-SEC-004's one argument, its limit, is in the sentence with its unit.
-    return problem.code.startsWith('SACM-') && problem.code !== 'SACM-SEC-004' ? withArguments(sentence, problem) : sentence;
+    if (problem.code.startsWith('SACM-') && problem.code !== 'SACM-SEC-004') return { text: withArguments(unslotted(sentence, quoted), problem), quoted: [] };
+    return { text: sentence, quoted };
   }
-  return withArguments(fallback[language], problem);
+  return { text: withArguments(fallback[language], problem), quoted: [] };
 }
 
 /** Which form of the code's words fits: one element or several, an end named or not. */

@@ -14,9 +14,14 @@ type T = (key: MessageKey, values?: Record<string, string | number>) => string;
  * the argument package `inside` (MX21 a), or another for the module, or the
  * contract module (W73), `id`.
  */
+/**
+ * What the dialog is asked: to add a module, beside one or inside one (its
+ * name in its `language` for the status, #1190), or to rename one, whose name
+ * keeps `language` (W16).
+ */
 export type ModuleAsk =
-  | { mode: 'add'; beside: string | null; inside?: { id: string; name: string }; name: string }
-  | { mode: 'rename'; id: string; name: string; contract?: boolean };
+  | { mode: 'add'; beside: string | null; inside?: { id: string; name: string; language?: string | null }; name: string }
+  | { mode: 'rename'; id: string; name: string; contract?: boolean; language?: string | null };
 
 /** The packages MX5 counts as modules: argument packages and their interfaces. */
 export function isModule(item: Package): boolean {

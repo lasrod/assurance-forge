@@ -416,7 +416,13 @@ template: string, arguments: Array<MessageArgument>,
  */
 line: number | null, column: number | null, };
 
-export type MessageArgument = { name: string, value: ArgumentValue, };
+export type MessageArgument = { name: string, value: ArgumentValue, 
+/**
+ * For a text that quotes a case's text, its `lang`, which the words
+ * give it (WCAG 3.1.2, #1190): null for a text in no language. Absent
+ * for the interface's words, an identifier or a count.
+ */
+language?: string | null, };
 
 export type ArgumentValue = { "type": "text", "value": string } | { "type": "count", "value": number };
 
@@ -1927,7 +1933,12 @@ element: string,
  * Its name (T2), which tells it from the others that share its
  * identifier; null when it has none.
  */
-name: string | null, identifier: string, };
+name: string | null, 
+/**
+ * The `lang` of its name, which the repair's words give it (WCAG
+ * 3.1.2, #1190); null for none.
+ */
+nameLanguage: string | null, identifier: string, };
 
 export type Glossary = { revision: number, 
 /**

@@ -122,12 +122,15 @@ test('only an empty module is removed; the menu says why another is not', async 
   await dialog(page).getByTestId('module-name').fill('Spare');
   await dialog(page).getByTestId('module-confirm').click();
   await expect(status(page)).toHaveText('Module Spare added.');
+  // A module's name is written in no language, and quoted so (#1190).
+  await expect(status(page).locator('span[lang=""]')).toHaveText('Spare');
   await expect.poll(() => shown(page)).not.toBeNull();
 
   // Removed while shown: the whole case is shown.
   await row(page, /^Spare/).click({ button: 'right' });
   await page.getByRole('menu', { name: 'Case Explorer: Spare' }).getByRole('menuitem', { name: 'Remove Module' }).click();
   await expect(status(page)).toHaveText('Module Spare removed.');
+  await expect(status(page).locator('span[lang=""]')).toHaveText('Spare');
   await expect(row(page, /^Spare/)).toHaveCount(0);
   await expect.poll(() => shown(page)).toBeNull();
   expect((await hook(page))?.revision).toBe(3);
