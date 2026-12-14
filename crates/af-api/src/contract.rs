@@ -3936,6 +3936,40 @@ pub struct EditLanguages {
     pub others: Vec<String>,
 }
 
+/// The texts of the open case that have no language (#1195, W92;
+/// `Core::untagged_texts`): what tagging them with a language the person
+/// chooses would do, said before it is made. A text is a name, a
+/// description's value (a statement), an evidence location's, a ball's
+/// label's, a pattern topic's or a participant text's, that reads as
+/// something and has no `lang`; never one inside a pattern's copy.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct UntaggedTexts {
+    /// The revision it was counted at.
+    pub revision: u32,
+    /// How many texts have no language.
+    pub texts: u32,
+    /// With a language asked, how many of them tagging with it tags; 0
+    /// when none is asked.
+    pub tagged: u32,
+    /// With a language asked, how many it leaves with none: each holds a
+    /// value in that language already, or several with none, and a text
+    /// may not hold two values in one language (SACM 2.3 §8.5).
+    pub left: u32,
+    /// The languages the case's texts are held in, in the order the file
+    /// first uses them (the case's own first): which of the two languages
+    /// the file holds, and which the interface supplies (LG4).
+    pub held: Vec<String>,
+    /// Why the texts cannot be tagged with the language asked: `AF-EDIT-128`
+    /// when it is no language tag, `AF-EDIT-129` when it is neither English
+    /// nor the second language of a case that holds one, `AF-EDIT-126` for
+    /// a file open read-only.
+    /// Null when they can, or when none is asked and the file can be
+    /// edited.
+    pub refusal: Option<String>,
+}
+
 /// A text as it is held in each language (LG2, LG5 of
 /// `docs/roadmap/languages.md`): what Element Properties shows a field per
 /// language from, English and the second language edited, the others and a
@@ -4046,7 +4080,8 @@ pub struct ProposalChange {
     /// change that writes none. A `usePattern`'s are its pattern's name,
     /// identifier and version, a `removePattern`'s its copy's name and
     /// version, each empty where there is none: they name the pattern in
-    /// the words and are not quoted.
+    /// the words and are not quoted; a `tagUntagged`'s its language tag,
+    /// which the words name (#1195).
     pub texts: Vec<String>,
     /// The `lang` of each of `texts`, in the same order, which the words
     /// that quote it give it (WCAG 3.1.2, #1190): the language the command
@@ -4990,6 +5025,7 @@ pub fn typescript() -> String {
         ReviewProposal::decl(&cfg),
         ProposedPattern::decl(&cfg),
         EditLanguages::decl(&cfg),
+        UntaggedTexts::decl(&cfg),
         LangText::decl(&cfg),
         LangValue::decl(&cfg),
         PatternTopicTexts::decl(&cfg),

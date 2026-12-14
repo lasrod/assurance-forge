@@ -1897,6 +1897,18 @@
     font-family: var(--datum-font-family-mono);
   }
 
+  /* Edit ▸ Set language of untagged texts… (#1195): the language, a tag
+     typed, and what it tags, one under the other; a tag is a code, in the
+     monospace face. */
+  .af-untagged {
+    display: grid;
+    gap: var(--datum-space-16);
+  }
+
+  .af-untagged-tag input {
+    font-family: var(--datum-font-family-mono);
+  }
+
   /* Prose is DATUM's text area, which grows with what it says from its rows
      to 10 lines, then scrolls (--datum-textarea-rows sets where it starts). */
   textarea.af-text-input {

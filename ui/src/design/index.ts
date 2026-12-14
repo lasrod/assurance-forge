@@ -49,6 +49,7 @@ export {
   Tree,
   Workspace,
   externalHref,
+  languageCode,
   languageName,
   useContextMenu,
 } from '@assurance-forge/datum-react';

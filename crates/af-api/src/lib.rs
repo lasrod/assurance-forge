@@ -1949,6 +1949,70 @@ impl Core {
         }
     }
 
+    /// The texts of the open case that have no language, and, with
+    /// `language`, how many tagging them with it would tag and leave (#1195,
+    /// W92): what the person sees before choosing. `None` when nothing is
+    /// open.
+    pub fn untagged_texts(&self, language: Option<&str>) -> Option<contract::UntaggedTexts> {
+        let open = self.open.as_ref()?;
+        let document = open.session.document();
+        let counts = commands::untagged(document, language);
+        let count = |n: usize| u32::try_from(n).unwrap_or(u32::MAX);
+        let refusal = if open.read_only {
+            Some(gsn_metamodel::EDIT_READ_ONLY.to_owned())
+        } else {
+            language.and_then(|language| {
+                if !af_terms::text::is_well_formed_tag(language) {
+                    Some(commands::Refusal::LanguageTagMalformed.code().to_owned())
+                } else if af_terms::text::EditLanguages::of(document, &self.language)
+                    .is_third(document, language)
+                {
+                    Some(commands::Refusal::LanguageThird.code().to_owned())
+                } else {
+                    None
+                }
+            })
+        };
+        Some(contract::UntaggedTexts {
+            revision: self.revision,
+            texts: count(counts.texts),
+            tagged: count(counts.tagged),
+            left: count(counts.left),
+            held: af_terms::text::languages(document),
+            refusal,
+        })
+    }
+
+    /// Tags each text of the open case that has no language with
+    /// `language`, a BCP 47 tag the person chose (#1195, W92), as asked at
+    /// `revision`: asked at another, it is refused (AF-EDIT-009). One undo
+    /// step; `Unchanged` when no text was tagged. A tag that is not
+    /// well-formed is refused (AF-EDIT-128), and one that is neither English
+    /// nor the case's second language once it holds one (AF-EDIT-129).
+    pub fn tag_untagged(&mut self, language: &str, revision: u32) -> EditResult {
+        if let Some(refused) = self.read_only_refusal() {
+            return refused;
+        }
+        let Some(open) = self.open.as_mut() else {
+            return refused(NOTHING_OPEN);
+        };
+        if revision != self.revision {
+            return refused(OUT_OF_DATE);
+        }
+        let two = af_terms::text::EditLanguages::of(open.session.document(), &self.language);
+        if af_terms::text::is_well_formed_tag(language)
+            && two.is_third(open.session.document(), language)
+        {
+            return refused(commands::Refusal::LanguageThird.code());
+        }
+        match open.session.tag_untagged(language) {
+            Ok(Some(record)) => self.changed(&record, None),
+            Ok(None) => EditResult::Unchanged,
+            Err(commands::AddError::Refused(refusal)) => refused(refusal.code()),
+            Err(commands::AddError::Edit(error)) => not_made(&error),
+        }
+    }
+
     /// Which challengers, a Goal and a Solution, may challenge `at`: the node
     /// with that SACM id, or with `line` the line from one node to another of
     /// the relationship with that id (W29, W30). `None` when nothing is open.

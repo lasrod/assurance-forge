@@ -642,6 +642,35 @@ fn issue_1190_a_rename_is_quoted_in_the_language_the_changes_before_it_leave() {
     assert_eq!(proposed_languages(&core, 1), [vec![some("ja")]]);
 }
 
+/// #1190 and #1195: a name renamed after the proposal tags the case's
+/// untagged texts has the language it gives them, as the rename leaves it.
+#[test]
+fn issue_1190_a_rename_after_tagging_is_quoted_in_the_language_tagged() {
+    let path = format!(
+        "{}/../../testdata/sacm/terms.sacm.xmi",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let bytes = std::fs::read(&path).expect("setup");
+    let mut core = opened(&bytes, JA);
+    let started = core.start_proposal(None, Some("Ana"), 1.0);
+    assert!(matches!(started, EditResult::Shown { .. }), "{started:?}");
+    let added = |result: EditResult| match result {
+        EditResult::Applied {
+            element: Some(module),
+            ..
+        } => module,
+        other => panic!("{other:?}"),
+    };
+    let before = added(core.add_module(None, "Braking"));
+    let revision = core.revision();
+    applied(core.tag_untagged("ja", revision));
+    let after = added(core.add_module(None, "Steering"));
+    applied(core.rename_module(&before, "制動"));
+    applied(core.rename_module(&after, "操舵"));
+    let last: Vec<_> = proposed_languages(&core, 0).split_off(3);
+    assert_eq!(last, [vec![Some("ja".to_owned())], vec![None]]);
+}
+
 /// A module a proposal adds and renames is named with no `lang`, also while
 /// the proposal is not shown and no document holds it (#1190).
 #[test]
@@ -1036,4 +1065,174 @@ fn issue_1190_the_renumber_repair_gives_each_name_its_language() {
             (Some("Untagged".to_owned()), None)
         ]
     );
+}
+
+/// A case written with no language at all, as most files are (#1195): a
+/// German Goal, and one name already tagged English.
+const UNTAGGED_CASE: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
+  <name content="Fall"/>
+  <argumentPackage xmi:id="p"><name content="P"/>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G1">
+      <name content="Bremsen"/>
+      <description xmi:id="d1"><content><value content="Das Bremsen ist sicher"/></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G2"><name lang="en" content="Tested"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I1" source="G2" target="G1"><name content=""/></argumentElement>
+  </argumentPackage>
+</sacm:AssuranceCasePackage>"#;
+
+/// #1195, "tag later": the texts with no language are counted, and tagged
+/// with the one the person chooses, one undo step; a tagged text is left
+/// as it is (LG1), and the language chosen is then the case's second (LG4).
+#[test]
+fn issue_1195_the_texts_with_no_language_are_tagged_with_the_one_chosen() {
+    let mut core = opened(UNTAGGED_CASE.as_bytes(), "en");
+    let counted = core.untagged_texts(None).expect("open");
+    // Fall, P, Bremsen and the statement; not Tested, nor I1's empty name.
+    assert_eq!((counted.texts, counted.tagged, counted.left), (4, 0, 0));
+    assert_eq!(counted.held, ["en"]);
+    assert_eq!(counted.refusal, None);
+    let asked = core.untagged_texts(Some("de")).expect("open");
+    assert_eq!((asked.texts, asked.tagged, asked.left), (4, 4, 0));
+    assert_eq!(asked.refusal, None);
+    assert_eq!(
+        core.untagged_texts(Some("de_DE"))
+            .and_then(|asked| asked.refusal)
+            .as_deref(),
+        Some("AF-EDIT-128")
+    );
+    assert_eq!(core.edit_languages().and_then(|two| two.second), None);
+    let revision = counted.revision;
+    refused(core.tag_untagged("de", revision + 1), "AF-EDIT-009");
+    refused(core.tag_untagged("de_DE", revision), "AF-EDIT-128");
+    applied(core.tag_untagged("de", revision));
+    assert_eq!(core.untagged_texts(None).map(|left| left.texts), Some(0));
+    assert_eq!(
+        core.edit_languages().and_then(|two| two.second).as_deref(),
+        Some("de")
+    );
+    let xmi = written(&mut core);
+    assert!(xmi.contains(r#"lang="de" content="Bremsen""#), "{xmi}");
+    assert!(
+        xmi.contains(r#"lang="de" content="Das Bremsen ist sicher""#),
+        "{xmi}"
+    );
+    assert!(xmi.contains(r#"lang="en" content="Tested""#), "{xmi}");
+    // Nothing left to tag: unchanged.
+    let now = core.untagged_texts(None).expect("open").revision;
+    assert!(matches!(
+        core.tag_untagged("de", now),
+        EditResult::Unchanged
+    ));
+    // One undo step takes every tag back.
+    applied(core.undo());
+    assert_eq!(core.untagged_texts(None).map(|left| left.texts), Some(4));
+}
+
+/// #1195 for an agent: `propose` takes `tagUntagged`, which the person
+/// accepts or rejects; a language that is no tag is refused, AF-EDIT-128.
+#[test]
+fn issue_1195_an_agent_proposes_the_language_of_the_untagged_texts() {
+    let mut core = opened(UNTAGGED_CASE.as_bytes(), "en");
+    let tag =
+        |language: &str| serde_json::json!([{ "command": "tagUntagged", "language": language }]);
+    assert!(matches!(
+        propose(&mut core, tag("de")),
+        Ok(Answer::Proposed(_))
+    ));
+    match propose(&mut core, tag("de_DE")) {
+        Err(refusal) => {
+            assert_eq!(refusal.code, "AF-REVIEW-028");
+            assert_eq!(refusal.arguments, ["1", "AF-EDIT-128"]);
+        }
+        other => panic!("not refused: {other:?}"),
+    }
+}
+
+/// #1219: in a case that holds a second language, an agent's proposal of a
+/// third is refused, as the dialog does not offer one (AF-EDIT-129).
+#[test]
+fn issue_1195_a_third_language_is_refused() {
+    let german = UNTAGGED_CASE.replace(
+        r#"<name lang="en" content="Tested"/>"#,
+        r#"<name lang="de" content="Geprüft"/>"#,
+    );
+    assert_ne!(german, UNTAGGED_CASE, "setup");
+    let mut core = opened(german.as_bytes(), "en");
+    let counted = core.untagged_texts(Some("fr")).expect("open");
+    assert_eq!(counted.refusal.as_deref(), Some("AF-EDIT-129"));
+    refused(core.tag_untagged("fr", counted.revision), "AF-EDIT-129");
+    let tag =
+        |language: &str| serde_json::json!([{ "command": "tagUntagged", "language": language }]);
+    match propose(&mut core, tag("fr")) {
+        Err(refusal) => {
+            assert_eq!(refusal.code, "AF-REVIEW-028");
+            assert_eq!(refusal.arguments, ["1", "AF-EDIT-129"]);
+        }
+        other => panic!("not refused: {other:?}"),
+    }
+    assert!(matches!(
+        propose(&mut core, tag("de")),
+        Ok(Answer::Proposed(_))
+    ));
+}
+
+/// #1219: a file that holds German and French beside English already: only
+/// the one that is its second language in the interface shown (LG4), which
+/// the dialog offers, is taken; the other's texts are read only.
+#[test]
+fn issue_1195_of_two_other_languages_held_only_the_second_is_taken() {
+    let held = UNTAGGED_CASE.replace(
+        r#"<name lang="en" content="Tested"/>"#,
+        r#"<name lang="de" content="Geprüft"/><description xmi:id="dx"><content><value lang="de" content="Sicher"/><value lang="fr" content="Sûr"/></content></description>"#,
+    );
+    assert_ne!(held, UNTAGGED_CASE, "setup");
+    for (interface, second, third) in [("en", "de", "fr"), ("fr", "fr", "de")] {
+        let mut core = opened(held.as_bytes(), interface);
+        let two = core.edit_languages().expect("open");
+        assert_eq!(two.second.as_deref(), Some(second), "setup");
+        let counted = core.untagged_texts(Some(third)).expect("open");
+        assert_eq!(counted.refusal.as_deref(), Some("AF-EDIT-129"));
+        refused(core.tag_untagged(third, counted.revision), "AF-EDIT-129");
+        let tag = |language: &str| serde_json::json!([{ "command": "tagUntagged", "language": language }]);
+        match propose(&mut core, tag(third)) {
+            Err(refusal) => assert_eq!(refusal.arguments, ["1", "AF-EDIT-129"]),
+            other => panic!("not refused: {other:?}"),
+        }
+        let taken = core.untagged_texts(Some(second)).expect("open");
+        assert_eq!(taken.refusal, None);
+        assert!(matches!(
+            propose(&mut core, tag(second)),
+            Ok(Answer::Proposed(_))
+        ));
+    }
+}
+
+/// #1219: a proposal that gives an untagged case its second language may
+/// write in it from there on.
+#[test]
+fn issue_1195_a_proposal_tags_the_texts_and_then_writes_in_that_language() {
+    let mut core = opened(UNTAGGED_CASE.as_bytes(), "en");
+    let write = |language: &str| {
+        serde_json::json!([
+            { "command": "tagUntagged", "language": "de" },
+            { "command": "setText", "element": "G2", "field": "Name", "text": "Geprüft", "language": language },
+        ])
+    };
+    let answer = propose(&mut core, write("de"));
+    assert!(matches!(answer, Ok(Answer::Proposed(_))), "{answer:?}");
+    match propose(&mut core, write("fr")) {
+        Err(refusal) => assert_eq!(refusal.arguments, ["2", "AF-EDIT-127", "fr", "en", "de"]),
+        other => panic!("not refused: {other:?}"),
+    }
+}
+
+/// #1195: a GSN Metamodel file, open read-only, is not tagged (AF-EDIT-126).
+#[test]
+fn issue_1195_a_file_open_read_only_is_not_tagged() {
+    let mut core = sample("gsn-metamodel.xmi", "en");
+    let counted = core.untagged_texts(Some("en")).expect("open");
+    assert_eq!(counted.refusal.as_deref(), Some("AF-EDIT-126"));
+    refused(core.tag_untagged("en", counted.revision), "AF-EDIT-126");
 }

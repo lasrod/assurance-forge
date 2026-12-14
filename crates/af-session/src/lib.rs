@@ -494,6 +494,20 @@ pub enum Command {
     /// back to `asserted` (W89, #940): not one declared `defeated` (DF8)
     /// or `asCited`.
     ClearDeclaration { relationship: String },
+    /// Tag each text of the case that has no language with `language`, a
+    /// BCP 47 language tag, as the person says the case's texts with none
+    /// are written in it (W92, #1195): each name, statement, description,
+    /// evidence location, ball label, pattern topic and participant text
+    /// that reads as something and has no `lang` (or an empty one) is given
+    /// it, one undo step. A text already tagged is never changed (LG1), nor
+    /// an identifier, a version, a term's text or a text inside a
+    /// pattern's copy; a text that holds a value in `language` already, or
+    /// several with none, is left as it is. English, the case's second
+    /// language, or, while its texts hold none, any language, which then
+    /// becomes its second (LG4); a third is refused (AF-EDIT-129). A tag
+    /// that is not well-formed is refused (AF-EDIT-128). Only with the person's
+    /// choice of language: the file cannot say what its texts are in (LG8).
+    TagUntagged { language: String },
     /// Add an assurance claim point of `kind` to the line from `from` to
     /// `to` of `relationship`; a confidence argument's package is named
     /// `packageName`.
@@ -960,6 +974,7 @@ impl Command {
                 .collect(),
             Command::SetPatternText { .. }
             | Command::DeclareParameter { .. }
+            | Command::TagUntagged { .. }
             | Command::Restore
             | Command::Relink { .. }
             | Command::Accept { .. }
@@ -1383,6 +1398,19 @@ impl Session {
             Command::RemoveChoice { element } => Some(gsn(self.remove_choice(&view, element))?),
             Command::ClearDeclaration { relationship } => {
                 gsn(self.clear_declaration(&view, relationship))?
+            }
+            // W92: English or the second language, which a file that holds
+            // several takes from the interface's (LG4), so that no text
+            // becomes read only (#1219): as a proposal is filed, previewed
+            // and accepted alike.
+            Command::TagUntagged { language: asked } => {
+                if af_terms::text::is_well_formed_tag(asked)
+                    && af_terms::text::EditLanguages::of(&self.document, language)
+                        .is_third(&self.document, asked)
+                {
+                    return Err(RunError::Refused(commands::Refusal::LanguageThird.code()));
+                }
+                gsn(self.tag_untagged(asked))?
             }
             Command::AddTerm {
                 package,
@@ -2274,6 +2302,25 @@ impl Session {
         };
         let command = Command::ClearDeclaration {
             relationship: relationship.to_owned(),
+        };
+        Ok(Some(self.made(before, command, &mutation)?))
+    }
+
+    /// Tags each text of the case that has no language with `language`
+    /// (W92, #1195), one undo step. `None` when no text was tagged.
+    ///
+    /// # Errors
+    ///
+    /// What [`commands::tag_untagged`] refuses; the document and the
+    /// revision are then unchanged.
+    pub fn tag_untagged(&mut self, language: &str) -> Result<Option<ChangeRecord>, AddError> {
+        let before = self.document.clone();
+        let set = commands::tag_untagged(&mut self.document, language)?;
+        let TextSet::Changed(mutation) = set else {
+            return Ok(None);
+        };
+        let command = Command::TagUntagged {
+            language: language.to_owned(),
         };
         Ok(Some(self.made(before, command, &mutation)?))
     }

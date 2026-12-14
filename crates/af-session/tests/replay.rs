@@ -435,3 +435,42 @@ fn a_kept_step_in_a_language_not_of_the_two_is_refused_when_made_again() {
     assert_eq!(made(&[step("en")], "ja"), Ok(()));
     assert_eq!(made(&[step("de")], "de-AT"), Ok(()));
 }
+
+/// W92 checked again as a kept step is made (#1219): on a case that holds
+/// German and French, most of it German, its texts with no language may be
+/// tagged German in the English interface, and not in the French one, where
+/// French is its second language (LG4) and German is read only.
+#[test]
+fn a_kept_tag_that_is_now_a_third_language_is_refused_when_made_again() {
+    let case = r#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
+  <name content="Fall"/>
+  <argumentPackage xmi:id="p"><name lang="de" content="P"/>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G1">
+      <name lang="de" content="Sicher"/>
+      <description xmi:id="d1"><content><value lang="fr" content="Sûr"/></content></description>
+    </argumentElement>
+  </argumentPackage>
+</sacm:AssuranceCasePackage>"#;
+    let document = match xmi::read(case.as_bytes(), &ReadOptions::default()) {
+        Ok(output) => output.into_document(),
+        Err(error) => panic!("setup: {error:?}"),
+    };
+    let made = |language: &str, interface: &str| {
+        let step = Step {
+            command: Command::TagUntagged {
+                language: language.to_owned(),
+            },
+            created: Vec::new(),
+        };
+        Session::replayed(document.clone(), 0, &[step], interface).map(|_| ())
+    };
+    let third = Err(Replayed {
+        index: 0,
+        error: Some(RunError::Refused("AF-EDIT-129")),
+    });
+    assert_eq!(made("de", "en"), Ok(()));
+    assert_eq!(made("fr", "en"), third);
+    assert_eq!(made("fr", "fr"), Ok(()));
+    assert_eq!(made("de", "fr"), third);
+}
