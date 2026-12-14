@@ -29,8 +29,7 @@ describe('caseText', () => {
     // However many: none is dropped.
     const many = Array.from({ length: 1200 }, (_, index) => ({ text: `claim ${index}`, language: 'en' }));
     const shown = renderToStaticMarkup(<>{quoting(many.map((_, index) => slot(index)).join(', '), many)}</>);
-    expect(shown.match(/<span lang="en">claim \d+<\/span>/g)).toHaveLength(1200);
-    expect(shown.replace(/<[^>]+>/g, '')).toBe(many.map((each) => each.text).join(', '));
+    expect(shown).toBe(`<span>${many.map((each) => `<span lang="en">${each.text}</span>`).join(', ')}</span>`);
     expect(unslotted(many.map((_, index) => slot(index)).join(', '), many)).toBe(many.map((each) => each.text).join(', '));
     expect(renderToStaticMarkup(<>{caseText('Prüfung', 'de', 'Prüfung')}</>)).toBe('<span lang="de" title="Prüfung">Prüfung</span>');
   });
