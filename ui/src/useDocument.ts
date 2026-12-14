@@ -438,6 +438,10 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
   // dialog included): a phase the core tells is of that open, and shown
   // only while that request is the page's latest (RS9).
   const sentFor = useRef<number | null>(null);
+  // From an open sent to the core until it is shown: the core holds the next
+  // document while the page still shows the one before, so an edit of the
+  // one shown is refused, not made in the other (#1251).
+  const coreAhead = useRef(false);
   // What Edit ▸ Undo and Redo can do; null while nothing is open.
   const [history, setHistory] = useState<History | null>(null);
   // What the document on screen says of itself when it is a pattern (R24,
@@ -491,6 +495,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
   /** Nothing is open on the page: the welcome page shows. */
   const clear = useCallback(() => {
     shown.current = null;
+    coreAhead.current = false;
     followed.current = [];
     setDiagram(null);
     setOutline([]);
@@ -617,6 +622,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
    */
   const show = useCallback(
     async (on: Laned, opening: () => Promise<OpenedFile>, request: number) => {
+      coreAhead.current = true;
       try {
         const { name, result } = await opening();
         const isOpen = result.result === 'opened';
@@ -1115,7 +1121,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       described: string[] = [],
     ): Promise<TextOutcome> => {
       const on = coreRef.current;
-      if (!on || shown.current === null) return 'refused';
+      if (!on || shown.current === null || coreAhead.current) return 'refused';
       const request = latest.current;
       const from = shown.current;
       // Undo, redo and a proposal change the argument other than the click

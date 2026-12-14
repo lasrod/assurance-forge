@@ -6,6 +6,7 @@
 
 import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
+import { wait } from './waits';
 
 const ENGLISH_ONLY = 'languages-en.sacm.xmi';
 const hook = (page: Page) => page.evaluate(() => window.__assuranceForge!);
@@ -23,9 +24,9 @@ async function pick(page: Page, id: string) {
   await expect(page.getByTestId('element-identifier')).toHaveValue(id);
 }
 
-async function selected(page: Page, sample: string, id: string, language: 'en' | 'ja' = 'en') {
+async function selected(page: Page, sample: string, id: string, language: 'en' | 'ja' = 'en', more = '') {
   await resize(page, 1280);
-  await page.goto(`/?sample=${sample}&lang=${language}`);
+  await page.goto(`/?sample=${sample}&lang=${language}${more}`);
   await expect.poll(() => revision(page)).toBe(1);
   await pick(page, id);
 }
@@ -85,16 +86,35 @@ test('a text put back with Escape is not applied when the window narrows', async
   expect(await revision(page)).toBe(1);
 });
 
+/** The English case again under another name, so it holds a G1 a text could be written to. */
+async function openNext(page: Page) {
+  const buffer = readFileSync(new URL(`../../testdata/sacm/${ENGLISH_ONLY}`, import.meta.url));
+  await page.getByTestId('open-file').setInputFiles({ name: 'next.sacm.xmi', mimeType: 'application/xml', buffer });
+}
+
+const sent = (page: Page, from = 0) => page.evaluate((at) => (window.__assuranceForgeSent ?? []).slice(at).map((call) => call.method), from);
+
 test('text typed in one file is never applied to the file opened after it', async ({ page }) => {
   await selected(page, ENGLISH_ONLY, 'G1');
   await typeAtEnd(page, 'element-statement');
-  // The same case, so it holds a G1 the text could be written to.
-  const buffer = readFileSync(new URL(`../../testdata/sacm/${ENGLISH_ONLY}`, import.meta.url));
-  await page.getByTestId('open-file').setInputFiles({ name: 'next.sacm.xmi', mimeType: 'application/xml', buffer });
+  await openNext(page);
   await expect(page.getByText('next.sacm.xmi').first()).toBeVisible();
   await expect(page.getByTestId('element-statement')).toHaveCount(0);
   await pick(page, 'G1');
   await expect(page.getByTestId('element-statement')).not.toHaveValue(/DRAFT/);
   // No text was sent to the core; opening the file made the revision.
-  expect(await page.evaluate(() => (window.__assuranceForgeSent ?? []).map((call) => call.method))).not.toContain('setText');
+  expect(await sent(page)).not.toContain('setText');
+});
+
+test('text typed is not applied to a file still being opened, which the core holds before the page shows it', async ({ page }) => {
+  test.slow();
+  await selected(page, ENGLISH_ONLY, 'G1', 'en', '&slowOpen=600');
+  await typeAtEnd(page, 'element-statement');
+  const before = (await sent(page)).length;
+  await openNext(page);
+  await expect.poll(() => sent(page, before), { intervals: [10] }).toContain('open');
+  await resize(page, 640);
+  await expect(page.getByTestId('element-statement')).toHaveCount(0);
+  await expect(page.getByText('next.sacm.xmi').first()).toBeAttached({ timeout: wait(20_000) });
+  expect(await sent(page)).not.toContain('setText');
 });
