@@ -134,7 +134,7 @@ describe('the repair of a resource nothing cites (W52)', () => {
       refusal: null,
     };
     expect(renderToStaticMarkup(repairShown(renumber, named, en))).toBe(
-      'Keep a on the first, renumber the others: <span lang="de">Sicher</span> as G2, <span lang="">Untagged</span> as G3, G4',
+      '<span>Keep a on the first, renumber the others: <span lang="de">Sicher</span> as G2, <span lang="">Untagged</span> as G3, G4</span>',
     );
     expect(repairText(renumber, named, en)).toBe('Keep a on the first, renumber the others: Sicher as G2, Untagged as G3, G4');
   });

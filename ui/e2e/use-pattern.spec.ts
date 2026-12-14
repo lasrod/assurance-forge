@@ -304,6 +304,8 @@ test('The copy is listed under Patterns and opens as the pattern’s diagram, re
   await expect(canvas(page)).toHaveAccessibleName('Pattern Argument over each command, read only');
   await expect(page.getByTestId('pattern-copy-shown')).toHaveText('Pattern Argument over each command, read only');
   await expect(page.getByTestId('pattern-copy-shown').locator('span[lang=""]')).toHaveText('Argument over each command');
+  // One sentence as drawn, not its pieces laid out apart (innerText breaks between those).
+  expect(await page.getByTestId('pattern-copy-shown').evaluate((chip) => (chip as HTMLElement).innerText)).toBe('Pattern Argument over each command, read only');
   // Nothing is added there: no menu opens.
   const { diagram } = await hook(page);
   const point = await nodeCentre(page, diagram!.diagram.nodes[0]!.id);

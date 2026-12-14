@@ -4,7 +4,7 @@
 // interface's (WCAG 3.1.2, Language of Parts; #1171). The core gives each
 // text's language with it (`nameLanguage`, `statementLanguage`).
 
-import { createElement, Fragment, type ReactNode } from 'react';
+import { createElement, type ReactNode } from 'react';
 import type { LangText } from './core/Core';
 import { SLOTS } from './slots';
 
@@ -42,13 +42,14 @@ export { slot } from './slots';
 
 /**
  * A sentence of the interface's, made with each case text's place held by
- * its `slot`, with each text in its own span and language. A sentence with
- * no slot is itself.
+ * its `slot`, with each text in its own span and language. All of it in one
+ * span, so that a control that lays its children out apart (a button, a
+ * status) takes it as one sentence. A sentence with no slot is itself.
  */
 export function quoting(sentence: string, quoted: readonly Quoted[]): ReactNode {
   if (!SLOTS.test(sentence)) return sentence;
   return createElement(
-    Fragment,
+    'span',
     null,
     ...sentence.split(SLOTS).map((part, index) => {
       const at = part.length === 1 ? part.charCodeAt(0) - 0xe000 : -1;
