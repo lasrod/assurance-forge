@@ -403,6 +403,9 @@ export interface Opening {
   phase: OpenPhase | null;
 }
 
+/** Among the opens on their way, the open dialog's, which has no request until a file is chosen. */
+const DIALOG = -1;
+
 export function useDocument(start: (language: Language) => Promise<Core>, initialLanguage: Language, language: Language, sharedOnce = false) {
   // The core behind the two lanes (core/lanes.ts, RS5): the user's commands
   // and their answers first, the answers derived from a revision after.
@@ -438,10 +441,11 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
   // dialog included): a phase the core tells is of that open, and shown
   // only while that request is the page's latest (RS9).
   const sentFor = useRef<number | null>(null);
-  // From an open reaching the core until it is shown: the core holds the next
-  // document while the page still shows the one before, so an edit of the
-  // one shown is not made: it goes with its file, not into the other (#1251).
-  const coreAhead = useRef(false);
+  // The requests whose open the core may have made and the page not yet
+  // shown (DIALOG for the open dialog's): the core holds the next document
+  // while the page still shows the one before, so an edit of the one shown
+  // is not made: it goes with its file, not into the other (#1251).
+  const coreAhead = useRef(new Set<number>());
   // What Edit ▸ Undo and Redo can do; null while nothing is open.
   const [history, setHistory] = useState<History | null>(null);
   // What the document on screen says of itself when it is a pattern (R24,
@@ -495,7 +499,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
   /** Nothing is open on the page: the welcome page shows. */
   const clear = useCallback(() => {
     shown.current = null;
-    coreAhead.current = false;
+    coreAhead.current.clear();
     followed.current = [];
     setDiagram(null);
     setOutline([]);
@@ -622,7 +626,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
    */
   const show = useCallback(
     async (on: Laned, opening: () => Promise<OpenedFile>, request: number) => {
-      coreAhead.current = true;
+      coreAhead.current.add(request);
       try {
         const { name, result } = await opening();
         const isOpen = result.result === 'opened';
@@ -860,8 +864,6 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     () =>
       core?.onOpenPhase(({ phase, name }) => {
         if (sentFor.current !== latest.current) return;
-        // A recent file, or one the desktop's dialog chose, is in the core before the shell answers.
-        coreAhead.current = true;
         setOpening((now) => {
           if (now) return { ...now, phase, name: now.name ?? name };
           openings.current += 1;
@@ -975,15 +977,19 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     if (!core) return;
     const request = begin(name);
     sentFor.current = request;
+    // The shell reads the file and opens it in one call, and answers the
+    // calls in order: an edit sent from here on would be made after it.
+    coreAhead.current.add(request);
     reading(() => request === latest.current).then(
       (file) => {
+        if (!file) coreAhead.current.delete(request);
         if (file) {
           void show(core, async () => file, request);
           return;
         }
         if (request !== latest.current) return;
         // An open given up for this one had reached the core: what was open is gone there.
-        if (coreAhead.current) {
+        if (coreAhead.current.size > 0) {
           clear();
           void core.close();
           setState({ kind: gone });
@@ -1068,8 +1074,11 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       const asked = latest.current;
       sentFor.current = asked;
       const done = () => latest.current === asked;
+      // As in openKept: the dialog's answer comes once the core has the file.
+      coreAhead.current.add(DIALOG);
       dialog().then(
         (file) => {
+          if (!file) coreAhead.current.delete(DIALOG);
           if (done() && file) void show(core, async () => file, begin());
         },
         () => {
@@ -1133,7 +1142,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       const on = coreRef.current;
       if (!on || shown.current === null) return 'refused';
       // Not refused, which would mark the field: its file is on its way out.
-      if (coreAhead.current) return 'unchanged';
+      if (coreAhead.current.size > 0) return 'unchanged';
       const request = latest.current;
       const from = shown.current;
       // Undo, redo and a proposal change the argument other than the click

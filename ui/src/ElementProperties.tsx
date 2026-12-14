@@ -32,6 +32,7 @@ import { findingOpen } from './challenges';
 import { TextProperty } from './TextProperty';
 import { NameInLanguages, TextInLanguages } from './LanguageFields';
 import { LANGUAGES_UNKNOWN, languagesUnknown, textFields } from './languages';
+import { FIELDS_OF } from './keptDraft';
 import type { TextOutcome } from './textDraft';
 import { applyShortcut } from './shortcuts';
 import { choiceLabelShown, labelShown } from './patternEditor';
@@ -583,7 +584,7 @@ function EvidenceSection({
   return (
     <Section title={t('sectionEvidence')}>
       {/* Keyed by the evidence, so a draft never moves to another. */}
-      <div className="af-text-properties" key={row.id} data-testid="element-evidence">
+      <div className="af-text-properties" key={row.id} {...{ [FIELDS_OF]: row.id }} data-testid="element-evidence">
         {fields.map((field, index) => {
           const label = fields.length > 1 ? t('locationNumbered', { n: index + 1 }) : t('propertyLocation');
           // The stored location's addresses, which open: the field above is
@@ -1362,7 +1363,7 @@ function ElementSection({
             then what it says. The SACM id is the file's own and is not
             shown: relationships name it, and it never changes. The fields
             are keyed by the element, so a draft never moves to another one. */}
-        <div className="af-text-properties" key={details.id}>
+        <div className="af-text-properties" key={details.id} {...{ [FIELDS_OF]: details.id }}>
           <div className="af-text-property">
             <span className="af-text-label">{t('propertyType')}</span>
             <p className="af-text-value" data-testid="element-type">

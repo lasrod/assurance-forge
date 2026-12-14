@@ -5,7 +5,7 @@
 // in the field; a second Escape, with nothing to put back, is the panel's
 // (DATUM's draft and commit). What the draft does is decided in textDraft.ts.
 
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { FieldLabel } from './design';
 import { showAtOnce, useKeptDraft } from './keptDraft';
 import { afterAnswer, followAnswer, followValue, standing, toSend, type TextOutcome } from './textDraft';
@@ -157,12 +157,16 @@ export function TextProperty({
 
   // Refused prose was said so as it was sent: it is not sent again.
   const field = useRef<HTMLInputElement & HTMLTextAreaElement>(null);
+  // What was typed since the field was last drawn: a key pressed just as it goes is in no render of it.
+  const undrawn = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    undrawn.current = null;
+  });
   const typed = useKeptDraft<{ text: string; refused: boolean }>({
-    field: testId ?? '',
+    field: () => field.current,
     of: value,
     draft: () => {
-      // Read from the field: a key pressed as it went is in no render of it.
-      const text = field.current?.value ?? draft;
+      const text = undrawn.current ?? draft;
       const unsent = toSend(text, standing(pending.current, applied.current, value), multiline) !== null;
       return unsent && !readOnly ? { text, refused: refused && text === draft } : undefined;
     },
@@ -197,6 +201,7 @@ export function TextProperty({
 
   const onChange = (text: string) => {
     typed();
+    undrawn.current = text;
     setDraft(text);
     setRefused(false);
   };

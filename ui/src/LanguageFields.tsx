@@ -360,7 +360,7 @@ export function NameInLanguages({
     if (made !== null && nameReplaced(before, next.choice)) setSaid({ made, before });
   };
   const typed = useKeptDraft<ChoiceFieldValue<string>>({
-    field: testId,
+    field: () => fieldRef.current?.querySelector<HTMLInputElement>('input[type="text"]'),
     of: `${stored.choice} ${stored.text}`,
     draft: () => (!readOnly && choice.offered && newest.current !== sent.current ? newest.current : undefined),
     apply: (left) => void commit(left),

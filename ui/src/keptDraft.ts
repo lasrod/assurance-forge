@@ -9,6 +9,13 @@
 
 import { useLayoutEffect, useRef } from 'react';
 
+/**
+ * The attribute that says whose texts the fields in it are: an element's, a
+ * term's, the pattern's. A draft is taken over by a field of the same one
+ * only; a field in none only applies its own.
+ */
+export const FIELDS_OF = 'data-af-fields-of';
+
 /** Counts the files opened: a draft typed in one is never taken or applied in the next. */
 let files = 0;
 
@@ -17,13 +24,21 @@ export function fileShown() {
   files += 1;
 }
 
+/** Which field `field` is, the same wherever its panel is drawn: whose, its test id, and which of those that share it. */
+function placeOf(field: HTMLElement | null | undefined): string | null {
+  const whose = field?.closest(`[${FIELDS_OF}]`);
+  const id = field?.dataset.testid;
+  if (!field || !whose || !id) return null;
+  return [whose.getAttribute(FIELDS_OF), id, [...whose.querySelectorAll(`[data-testid="${id}"]`)].indexOf(field)].join(' ');
+}
+
 /** The drafts of the fields that went in the commit being made, each until a field takes it or the commit is over. */
-const left = new Set<{ field: string; of: string; file: number; draft: unknown; apply: () => void }>();
+const left = new Set<{ place: string | null; id: string | undefined; of: string; file: number; draft: unknown; apply: () => void }>();
 
 export interface KeptDraft<D> {
-  /** The field's test id, the same wherever its panel is drawn. */
-  field: string;
-  /** The text the draft was typed over: with `field`, what says it is the same one. */
+  /** The field on the page. */
+  field: () => HTMLInputElement | HTMLTextAreaElement | null | undefined;
+  /** The text the draft was typed over: a field of another is not given it. */
   of: string;
   /** What was typed and not sent; undefined for nothing. Asked as the field goes. */
   draft: () => D | undefined;
@@ -42,8 +57,9 @@ export function useKeptDraft<D>(kept: KeptDraft<D>): () => void {
   // new field's effect, then the Workspace's, which moves the focus.
   useLayoutEffect(() => {
     const { field, of, take } = latest.current;
+    const place = left.size > 0 ? placeOf(field()) : null;
     for (const each of left) {
-      if (each.field !== field || each.of !== of || each.file !== files) continue;
+      if (place === null || each.place !== place || each.of !== of || each.file !== files) continue;
       left.delete(each);
       typedFor.current = files;
       take(each.draft as D);
@@ -52,7 +68,7 @@ export function useKeptDraft<D>(kept: KeptDraft<D>): () => void {
       const { field, of, draft: asked, apply } = latest.current;
       const draft = typedFor.current === files ? asked() : undefined;
       if (draft === undefined) return;
-      const each = { field, of, file: files, draft, apply: () => apply(draft) };
+      const each = { place: placeOf(field()), id: field()?.dataset.testid, of, file: files, draft, apply: () => apply(draft) };
       left.add(each);
       queueMicrotask(() => {
         if (left.delete(each) && each.file === files) each.apply();
@@ -64,9 +80,9 @@ export function useKeptDraft<D>(kept: KeptDraft<D>): () => void {
   };
 }
 
-/** Lets go of `field`'s draft: something that was on the page already has taken it over. */
-export function letGo(field: string) {
-  for (const each of left) if (each.field === field) left.delete(each);
+/** Lets go of the draft of the field of test id `id`: what drew it has taken it over. */
+export function letGo(id: string) {
+  for (const each of left) if (each.id === id) left.delete(each);
 }
 
 /**

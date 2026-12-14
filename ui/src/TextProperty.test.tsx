@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { isMac } from './shortcuts';
 import type { TextOutcome } from './textDraft';
 import { TextProperty } from './TextProperty';
-import { fileShown } from './keptDraft';
+import { FIELDS_OF, fileShown } from './keptDraft';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -201,8 +201,8 @@ describe('a text field that goes with a draft in it', () => {
     expect(commits).toEqual([]);
   });
 
-  const anew = (key: string, value = 'Braking is safe') =>
-    act(async () => root.render(<div key={key}><TextProperty label="Name" value={value} onCommit={onCommit} hint="" multiline data-testid="field" /></div>));
+  const anew = (key: string, value = 'Braking is safe', whose = 'G1') =>
+    act(async () => root.render(<div key={key} {...{ [FIELDS_OF]: whose }}><TextProperty label="Name" value={value} onCommit={onCommit} hint="" multiline data-testid="field" /></div>));
   const now = () => host.querySelector('[data-testid="field"]') as HTMLTextAreaElement;
 
   it('gives its draft to the same field drawn in its place, and applies nothing', async () => {
@@ -225,6 +225,50 @@ describe('a text field that goes with a draft in it', () => {
     await anew('medium');
     expect(now().value).toBe('Refused');
     expect(now().getAttribute('aria-invalid')).toBe('true');
+  });
+
+  it('gives nothing to another element’s field of the same text, refused or not', async () => {
+    await anew('wide', '');
+    await type(now(), 'For G1');
+    await anew('medium', '', 'G2');
+    expect(now().value).toBe('');
+    expect(commits).toEqual(['For G1']);
+    onCommit.mockImplementationOnce(async () => 'refused');
+    await act(async () => now().focus());
+    await type(now(), 'Refused');
+    await leave(now());
+    await anew('wide', '', 'G3');
+    expect(now().value).toBe('');
+    expect(commits).toEqual(['For G1']);
+  });
+
+  it('of two fields alike, gives each its own', async () => {
+    const two = (key: string) =>
+      act(async () =>
+        root.render(
+          <div key={key} {...{ [FIELDS_OF]: 'Sn1' }}>
+            {[0, 1].map((at) => (
+              <TextProperty key={at} label="Location" value="" onCommit={onCommit} hint="" data-testid="field" />
+            ))}
+          </div>,
+        ),
+      );
+    const values = () => [...host.querySelectorAll<HTMLInputElement>('[data-testid="field"]')].map((each) => each.value);
+    await two('wide');
+    await type(host.querySelectorAll<HTMLInputElement>('[data-testid="field"]')[1], 'second');
+    await two('medium');
+    expect(values()).toEqual(['', 'second']);
+    expect(commits).toEqual([]);
+  });
+
+  it('applies nothing where the field shows a stored text otherwise, as a line break in a single line', async () => {
+    act(() => root.render(<TextProperty label="Name" value={'Braking\nis safe'} onCommit={onCommit} hint="" data-testid="field" />));
+    const field = host.querySelector('[data-testid="field"]') as HTMLInputElement;
+    field.focus();
+    await type(field, 'Not kept');
+    await escape(field);
+    await gone();
+    expect(commits).toEqual([]);
   });
 
   it('gives nothing to a field of another text, and applies it', async () => {

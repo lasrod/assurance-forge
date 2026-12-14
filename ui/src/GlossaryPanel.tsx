@@ -28,6 +28,7 @@ import { applyShortcut } from './shortcuts';
 import { TextProperty } from './TextProperty';
 import { NameInLanguages, TextInLanguages } from './LanguageFields';
 import { LANGUAGES_UNKNOWN } from './languages';
+import { FIELDS_OF } from './keptDraft';
 import type { TextOutcome } from './textDraft';
 import type { GlossaryAnswer } from './useDocument';
 import { actionable, type Freshness } from './checking';
@@ -430,7 +431,7 @@ export function GlossaryPanel({
               onSelect(term.pkg.id);
             }} />
           ) : mode === 'categories' && category ? (
-            <div className="af-text-properties" key={category.category.id}>
+            <div className="af-text-properties" key={category.category.id} {...{ [FIELDS_OF]: category.category.id }}>
               <NameInLanguages
                 label={t('glossaryName')}
                 name={category.category.name}
@@ -525,7 +526,7 @@ function TermDetail({
   const offered = categoryChoices(term, pkg, packages);
   return (
     // Keyed by the term, so a draft never moves to another one.
-    <div className="af-text-properties" key={term.id}>
+    <div className="af-text-properties" key={term.id} {...{ [FIELDS_OF]: term.id }}>
       <NameInLanguages
         label={t('glossaryName')}
         name={term.name}
