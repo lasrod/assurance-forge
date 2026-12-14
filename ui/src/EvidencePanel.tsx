@@ -73,7 +73,7 @@ export function argues(row: EvidenceRow, t: T): string {
   if (row.challenges.length + row.awayChallenges.length > 0) {
     parts.push(t('evidenceChallenges', { targets: targetsText(row.challenges, row.awayChallenges, t) }));
   }
-  return parts.join('; ');
+  return parts.join(t('partSeparator'));
 }
 
 /** The cell: what it argues, or that it is linked to nothing. */
@@ -90,7 +90,7 @@ export function citedText(cited: EvidenceCited, t: T): string {
 
 /** What a row's reference cites, in order, then what it cites in other documents, as written (EV5); empty when it cites nothing. */
 export function cites(row: EvidenceRow, t: T): string {
-  return [...row.cites.map((cited) => citedText(cited, t)), ...row.hrefs].join('; ');
+  return [...row.cites.map((cited) => citedText(cited, t)), ...row.hrefs].join(t('partSeparator'));
 }
 
 /** The cell: what it cites, or that it cites nothing. */
@@ -111,7 +111,7 @@ export function citesCell(row: EvidenceRow, t: T): ReactNode {
   ];
   return parts.map((part, index) => (
     <Fragment key={index}>
-      {index > 0 && '; '}
+      {index > 0 && t('partSeparator')}
       {part}
     </Fragment>
   ));
@@ -123,7 +123,7 @@ function classWords(sacmClass: string, t: T): string {
   return key ? t(key) : sacmClass;
 }
 
-/** Each location the row has, in full (EV6, EV12); empty when it has none. */
+/** Each location the row has, in full (EV6, EV12); empty when it has none. Addresses, set apart the same in every language. */
 export function locationText(row: EvidenceRow): string {
   return row.locations.map((location) => location.text).join('; ');
 }
