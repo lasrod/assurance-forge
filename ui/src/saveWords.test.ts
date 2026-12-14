@@ -113,7 +113,7 @@ describe('what the status line says of an accept saved (SG9 of the agent save pl
 });
 
 describe('a save on accept that wrote less than asked is always said (SG9)', () => {
-  const accepted = { kind: 'proposalAccepted', id: 'P1' } as const;
+  const accepted = { kind: 'proposalAccepted', ids: ['P1'] } as const;
   it('is said when the case or the review was not saved', () => {
     expect(saveNeedsSaying({ ...accepted, saved: { result: 'refused', code: 'AF-SAVE-004' } })).toBe(true);
     expect(saveNeedsSaying({ ...accepted, saved: { result: 'saved', revision: 3, name: 'a.sacm', review: { result: 'refused', code: 'AF-REPORT-015' } } })).toBe(true);

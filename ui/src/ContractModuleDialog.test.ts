@@ -18,7 +18,7 @@ describe('a new contract module (W71)', () => {
   });
 
   it('names the modules chosen in the order the dialog lists them', () => {
-    expect(chosenNames(modules, ['vehicle', 'braking'])).toBe('Braking, Vehicle');
-    expect(chosenNames(modules, [])).toBe('');
+    expect(chosenNames(modules, ['vehicle', 'braking'])).toEqual(['Braking', 'Vehicle']);
+    expect(chosenNames(modules, [])).toEqual([]);
   });
 });

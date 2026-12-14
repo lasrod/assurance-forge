@@ -88,10 +88,10 @@ export function ProposalBanner({
         </span>
       )}
       {removed.length > 0 && (
-        <span data-testid="proposal-removes">{t('proposalRemoves', { nodes: removed.map((node) => elementName(node, language)).join(', ') })}</span>
+        <span data-testid="proposal-removes">{t('proposalRemoves', { nodes: removed.map((node) => elementName(node, language)).join(t('listSeparator')) })}</span>
       )}
       {described.length > 0 && (
-        <span data-testid="proposal-described">{t(described.length > 1 ? 'proposalDescribedMany' : 'proposalDescribed', { identifiers: described.join(', ') })}</span>
+        <span data-testid="proposal-described">{t(described.length > 1 ? 'proposalDescribedMany' : 'proposalDescribed', { identifiers: described.join(t('listSeparator')) })}</span>
       )}
       <span className="datum-meta af-proposal-legend" data-testid="proposal-legend">
         <span className="af-proposal-key af-proposal-key-added" aria-hidden="true" /> {t('proposalLegendAdded')}{' '}
@@ -99,7 +99,7 @@ export function ProposalBanner({
         {proposing?.after && (
           <span data-testid="proposal-legend-theirs">
             {' '}
-            <span className="af-proposal-key af-proposal-key-theirs" aria-hidden="true" /> {t('proposalLegendTheirs', { ids: proposing.after.ids.join(', ') })}
+            <span className="af-proposal-key af-proposal-key-theirs" aria-hidden="true" /> {t('proposalLegendTheirs', { ids: proposing.after.ids.join(t('listSeparator')) })}
           </span>
         )}
       </span>
@@ -233,7 +233,7 @@ export function RejectProposalDialog({
       {builtOnIt.length > 0 && (
         <div className="af-reject-built-on">
           <span id={builtOnId} data-testid="proposal-reject-built-on">
-            {t('proposalRejectBuiltOn', { ids: builtOnIt.join(', ') })}
+            {t('proposalRejectBuiltOn', { ids: builtOnIt.join(t('listSeparator')) })}
           </span>
           {/* Described by which they are, as the dialog is described by nothing (#1148). */}
           <Checkbox

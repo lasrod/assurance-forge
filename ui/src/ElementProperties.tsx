@@ -21,6 +21,7 @@ import { Button, Checkbox, Consequence, ExternalLink, FieldLabelRow, HelpTip, Pr
 import type { AddressOpener } from './openAddress';
 import { citerNames, heldLineName, publicOffered, reasonPhrase, refusalText } from './addMenu';
 import { definitionOf } from './terms';
+import { codeList } from './codeList';
 import { isMessageKey, type Language, type MessageKey } from './i18n/messages';
 import { roleText } from './GuidelinesPanel';
 import { proposalSummary, staleTag, type TermName } from './proposalWords';
@@ -293,7 +294,7 @@ const RELATIONSHIPS: Record<EdgeKind, MessageKey> = {
 
 /** A11: what a node of a confidence argument is, such as "Confidence argument for ACP1, ACP2[Confidence]". */
 export function confidenceFor(labels: readonly string[], t: T): string {
-  return t('confidenceFor', { acps: labels.join(', ') });
+  return t('confidenceFor', { acps: labels.join(t('listSeparator')) });
 }
 
 /** The GSN kind in words, and whether it is undeveloped or to be supported by contract (R29, MX18). */
@@ -615,7 +616,7 @@ function EvidenceSection({
             )}
             {field.sharedWith.length > 0 && (
               <p className="datum-meta af-location-shared" data-testid="location-shared">
-                {t('sharedWith', { identifiers: field.sharedWith.join(', ') })}
+                {t('sharedWith', { identifiers: field.sharedWith.join(t('listSeparator')) })}
               </p>
             )}
           </Fragment>
@@ -646,7 +647,7 @@ function EvidenceSection({
             />
             {pair.sharedWith.length > 0 && (
               <p className="datum-meta af-location-shared" data-testid="artifact-shared">
-                {t('sharedWith', { identifiers: pair.sharedWith.join(', ') })}
+                {t('sharedWith', { identifiers: pair.sharedWith.join(t('listSeparator')) })}
               </p>
             )}
           </Fragment>
@@ -730,6 +731,7 @@ export function ElementFinding({ finding, t, onOpen }: { finding: ReviewFinding;
             {typeof part !== 'string'
               ? part.guidelines.map((id, at) => (
                   <Fragment key={id}>
+                    {/* eslint-disable-next-line no-restricted-syntax -- guideline ids: codes keep the comma (codeList.ts) */}
                     {at > 0 && ', '}
                     <span className="af-element-finding-mark">
                       <ReferenceLink mono onClick={() => onOpen(id)}>
@@ -876,7 +878,7 @@ export function ElementCandidate({
           {/* Described by its candidate, and by its guideline, which its words no longer say (#1119). */}
           {answered ? (
             <span className="datum-meta af-element-candidate-filed" ref={filedLine} tabIndex={-1} data-testid="element-candidate-filed">
-              {t('sccgCandidateFiled')} <span className="datum-mono">{filed.join(', ')}</span>
+              {t('sccgCandidateFiled')} <span className="datum-mono">{filed.join(t('listSeparator'))}</span>
             </span>
           ) : (
             onFile && (
@@ -1748,7 +1750,7 @@ function ElementSection({
             <div className="af-text-property">
               <span className="af-text-label">{t('propertyCodes')}</span>
               <p className="af-text-value" data-mono="">
-                {details.codes.map((code) => code.code).join(', ')}
+                {codeList(details.codes.map((code) => code.code))}
               </p>
             </div>
           )}
@@ -1781,7 +1783,7 @@ function RelationshipSection({
   const details = selected.relationship;
   const { from, to } = lineEnds(selected, t);
   const ball = selected.edge.multiplicity ?? null;
-  const ends = (list: RelationshipEnd[]) => (list.length > 0 ? list.map((end) => endLabel(end, t)).join(', ') : null);
+  const ends = (list: RelationshipEnd[]) => (list.length > 0 ? list.map((end) => endLabel(end, t)).join(t('listSeparator')) : null);
   // #940: the declaration GSN draws no notation for (E6, AF-VIEW-008),
   // shown here and cleared here (W89). Asserted is the default, cleared
   // already; a defeated or cited one is refused, and says why.
@@ -1797,7 +1799,7 @@ function RelationshipSection({
   const upper = details.reasoning ?? details.target;
   const uppers = details.reasoning ? [details.reasoning] : details.target ? [details.target, ...details.otherTargets] : [];
   const lineName = upper
-    ? heldLineName({ from: uppers.map((end) => end.identifier ?? end.id).join(', '), to: details.sources.map((end) => end.identifier ?? end.id) }, t)
+    ? heldLineName({ from: uppers.map((end) => end.identifier ?? end.id).join(t('listSeparator')), to: details.sources.map((end) => end.identifier ?? end.id) }, t)
     : details.id;
   return (
     <div data-testid="relationship-properties">
@@ -1847,7 +1849,7 @@ function RelationshipSection({
           {details.cited && <PropertyRow label={t('propertyLineCited')} value={t('propertyYes')} />}
           {details.description && <PropertyRow label={t('propertyLineDescription')} value={details.description} data-testid="line-description" />}
           {details.codes.length > 0 && (
-            <PropertyRow label={t('propertyCodes')} value={details.codes.map((code) => code.code).join(', ')} mono />
+            <PropertyRow label={t('propertyCodes')} value={codeList(details.codes.map((code) => code.code))} mono />
           )}
         </PropertyGrid>
         {clearOffered && (

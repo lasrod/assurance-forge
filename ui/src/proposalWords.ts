@@ -196,7 +196,7 @@ function wordsWith(change: ProposalChange, t: T, termName: TermName, node: NodeW
       return t('proposalChangeAddModuleInside', { module: module(a) });
     case 'addContractModule':
       // The modules it relates, by their module identifiers (W71).
-      return t('proposalChangeAddContractModule', { modules: change.elements.map(module).join(', ') });
+      return t('proposalChangeAddContractModule', { modules: change.elements.map(module).join(t('listSeparator')) });
     case 'renameModule':
       // By its module identifier (MX5), which the core gives from the case
       // and the proposals it is built on; else by its id.

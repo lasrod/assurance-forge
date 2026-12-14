@@ -211,7 +211,7 @@ test('in Japanese', async ({ page }) => {
   await expect(page.getByRole('dialog')).toContainText('ゴール G4 のレビューパケット');
   await expect(pkg(page, 'SELECTED_CLAIM')).toContainText('各センサーは 80 m 以内の停止車両を検知する。');
   await expect(pkg(page, 'PARENT').getByTestId('packet-package-state')).toHaveText('未実装');
-  await expect(pkg(page, 'PARENT').getByTestId('packet-package-reason')).toContainText('ケースには複数あります（S2, S3）');
+  await expect(pkg(page, 'PARENT').getByTestId('packet-package-reason')).toContainText('ケースには複数あります（S2、S3）');
   await packetPass(page, 'wording').getByTestId('packet-mark').click();
   await expect(packetPass(page, 'wording').getByTestId('packet-pass-standing')).toHaveText('指摘なし');
   await close(page);

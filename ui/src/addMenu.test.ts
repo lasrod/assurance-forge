@@ -59,7 +59,7 @@ describe('the add menu', () => {
     // Two of one module citing one element: the same identifier and module.
     const twins = [citer('away_solution', 'Vehicle'), citer('away_solution_interface', 'Vehicle')];
     expect(citerNames(twins, en)).toBe('BSn1 (Vehicle, SACM ID away_solution), BSn1 (Vehicle, SACM ID away_solution_interface)');
-    expect(citerNames(twins, ja)).toBe('BSn1 (Vehicle、SACM ID away_solution), BSn1 (Vehicle、SACM ID away_solution_interface)');
+    expect(citerNames(twins, ja)).toBe('BSn1 (Vehicle、SACM ID away_solution)、BSn1 (Vehicle、SACM ID away_solution_interface)');
     // Apart already: each by its identifier and module alone.
     expect(citerNames([citer('a1', 'Vehicle'), citer('a2', 'Steering')], en)).toBe('BSn1 (Vehicle), BSn1 (Steering)');
     expect(citerNames([], en)).toBe('');

@@ -496,7 +496,7 @@ describe('a contract module proposed (W71)', () => {
       'Makes a contract module between Vehicle, Braking',
     );
     expect(changeWords(change('addContractModule', [pkg('pkg_a', 'Vehicle'), pkg('new2')], { texts: ['K'] }), ja, noTerms)).toBe(
-      'Vehicle, new2 の間に契約モジュールを作成',
+      'Vehicle、new2 の間に契約モジュールを作成',
     );
   });
 });
