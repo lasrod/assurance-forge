@@ -126,7 +126,7 @@ pub use away::{
     AWAY_KINDS, AwayChoice, AwayChoices, AwayModule, add_away, add_away_linked, add_away_recorded,
     away_choices, away_choices_linked, linked_cite_refused,
 };
-pub use case_name::set_case_name;
+pub use case_name::{is_the_case, set_case_name};
 pub use challenge::{
     CHALLENGERS, Challenged, LineTarget, challenge, challenge_choices, move_challenge,
 };

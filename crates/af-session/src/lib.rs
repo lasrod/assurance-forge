@@ -686,8 +686,8 @@ pub enum Command {
         name: String,
     },
     /// Set the name of the case itself, the `AssuranceCasePackage`
-    /// `element` at the top of the file, which its exports are titled by
-    /// (W93). `case_overview` gives its id among the packages. A pattern's
+    /// `element` at the top of the file, which its exports are titled by,
+    /// the first one's where the file holds several (W93). `case_overview` gives its id among the packages. A pattern's
     /// name is `setPatternText`'s, and a module's `renameModule`'s
     /// (AF-EDIT-130).
     SetCaseName {

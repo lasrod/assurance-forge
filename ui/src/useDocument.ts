@@ -245,7 +245,7 @@ type Said =
   | { kind: 'moduleRenamed'; name: string; contract?: boolean }
   | { kind: 'moduleRemoved'; name: string; contract?: boolean }
   /** The case itself renamed (W93): its new name, the case's text, in its language. */
-  | { kind: 'caseRenamed'; name: string; language: string | null }
+  | { kind: 'caseRenamed'; name: string; language: string | null; retagged: boolean }
   /** A pattern's copy removed from the case (W82): the pattern's name. */
   | { kind: 'patternRemoved'; name: string; language?: string | null }
   | { kind: 'undone' }
@@ -2371,13 +2371,13 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
   );
   /**
    * Sets the case's own name, that of its package `id` (W93), in `language`
-   * (LG6), which leaves it in `written`, as the Case Explorer on screen
-   * offered it: at another revision the core refuses it as out of date.
+   * (LG6), which leaves it in `written`, and is all that changes when it is
+   * `retagged`, as the Case Explorer on screen offered it: at another revision the core refuses it as out of date.
    */
   const setCaseName = useCallback(
-    (id: string, name: string, language: string, written: string | null, onShown: EditShown) => {
+    (id: string, name: string, language: string, { written, retagged }: { written: string | null; retagged: boolean }, onShown: EditShown) => {
       const revision = shown.current ?? 0;
-      return moduleEdit(async (on) => on.setCaseName(id, name, language, await followingEdits(revision)), onShown, { kind: 'caseRenamed', name: name.trim(), language: written });
+      return moduleEdit(async (on) => on.setCaseName(id, name, language, await followingEdits(revision)), onShown, { kind: 'caseRenamed', name: name.trim(), language: written, retagged });
     },
     [moduleEdit, followingEdits],
   );

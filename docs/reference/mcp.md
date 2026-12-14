@@ -1985,7 +1985,7 @@ Rename the argument package or contract module `element` (W58, W73).
 
 ### `setCaseName`
 
-Set the name of the case itself, the `AssuranceCasePackage` `element` at the top of the file, which its exports are titled by (W93). `case_overview` gives its id among the packages. A pattern's name is `setPatternText`'s, and a module's `renameModule`'s (AF-EDIT-130).
+Set the name of the case itself, the `AssuranceCasePackage` `element` at the top of the file, which its exports are titled by, the first one's where the file holds several (W93). `case_overview` gives its id among the packages. A pattern's name is `setPatternText`'s, and a module's `renameModule`'s (AF-EDIT-130).
 
 - `as` (string, optional): A local name for the first element this command creates (the node an add adds), within this proposal: a later command of it names that element by the name after a `$` (`$g1` for an `as` of `g1`), wherever it takes an element's id, with no preview needed. A name is given once, before it is used, and only on a command that creates something. The answer's `named` gives the id each stands for.
 - `element` (string, required): named in the description above.
@@ -2424,7 +2424,7 @@ The 359 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside
 | AF-EDIT-058 | A module's name cannot be empty: it is the module identifier GSN draws. |
 | AF-EDIT-059 | Another argument package or interface of the file has that name, or that id, so the name would not identify the module. |
 | AF-EDIT-060 | The element is not an argument package of the file, or is one in a pattern's copy, which is no module of the case, so it is not added beside or inside, renamed or removed as a module, related by a contract module or named by a module reference. |
-| AF-EDIT-130 | setCaseName names the case's own package, an AssuranceCasePackage at the top of the file, which case\_overview gives with its id, and the element named is not one. A module's name is set with renameModule. In a pattern file, one whose top packages are all abstract (case\_overview says pattern), the top package's name is the pattern's: set it with setPatternText (topic Name). |
+| AF-EDIT-130 | setCaseName names the case's own package, an AssuranceCasePackage at the top of the file, which case\_overview gives with its id, and the element named is not one. A module's name is set with renameModule. An abstract package is a pattern's, and its name the pattern's: in a pattern file, one whose top packages are all abstract (case\_overview says pattern), set it with setPatternText (topic Name); beside a case it is not changed. |
 | AF-EDIT-131 | The case's name cannot be empty: it is what its exports are titled by. |
 | AF-EDIT-061 | The module holds elements, a link to an element of another file, or content Assurance Forge does not read, so it is not removed: only an empty module is. |
 | AF-EDIT-062 | Something outside the module, or outside the pattern package (removePattern), refers to it or into it, so it is not removed. |

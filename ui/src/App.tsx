@@ -593,6 +593,8 @@ function message(state: DocumentState, t: T, language: Language): StatusWords {
     case 'moduleRemoved':
       return { text: t(state.contract ? 'contractModuleRemoved' : 'moduleRemoved', { name: state.name }) };
     case 'caseRenamed':
+      // Its name shown is what it was when its language alone changed (LG6).
+      if (state.retagged && state.language) return { text: t('caseNameLanguage', { language: languageName(state.language, language) }) };
       return nameWords(t, 'caseRenamed', state.name, state.language);
     case 'patternRemoved':
       return nameWords(t, 'patternRemoved', state.name, state.language);
@@ -3314,7 +3316,7 @@ export function App({
   const menuContract = menuModule?.kind === 'ArgumentPackageBinding';
   /** The case's own row, whose name is the case's (W93). A pattern's is set in Pattern Properties (W77). */
   const menuCase =
-    (!isPattern && packages.find((item) => item.id === explorerMenuRow && item.level === 1 && !item.pattern && item.kind === 'AssuranceCasePackage')) || null;
+    packages.find((item) => item.id === explorerMenuRow && item.theCase) ?? null;
   /** A pattern's copy itself (TP14), removed whole while no instance names it (W82). */
   const menuCopy = packages.find((item) => item.id === explorerMenuRow && item.pattern && item.kind === 'AssuranceCasePackage' && item.opens) ?? null;
   /** New Module… on the row adds inside it: a module of modules that takes one (MX21 a). */
@@ -3324,6 +3326,9 @@ export function App({
   const menuRowFocus = () =>
     document.querySelector<HTMLElement>(`.af-explorer [role="treeitem"][data-value="${CSS.escape(explorerMenuRow)}"]`) ?? document.querySelector<HTMLElement>('canvas.af-canvas');
   const [moduleAsk, setModuleAsk] = useState<ModuleAsk | null>(null);
+  // Asked of the file that was open: another's package may have the same id,
+  // and the revision is read as the answer is given.
+  useEffect(() => setModuleAsk(null), [opened]);
   // Edit ▸ Set language of untagged texts… (#1195, W92): open on the count it was chosen at.
   const [untaggedAsk, setUntaggedAsk] = useState<UntaggedAsk | null>(null);
   const untaggedReturn = useRef<HTMLElement | null>(null);
@@ -3392,7 +3397,8 @@ export function App({
     const modules = chosenNames(contractAsk?.modules ?? [], chosen);
     const answer = await addContractModuleWith(name, chosen, modules, (before, next) => followEdit(before, next, null, null));
     if (answer.outcome === 'refused' && answer.code) return refusalText(answer.code, null, t);
-    setContractAsk(null);
+    // At once, for the focus: see `moduleDone`.
+    flushSync(() => setContractAsk(null));
     if (answer.element) void showPackage(answer.element);
     return null;
   };
@@ -3403,7 +3409,7 @@ export function App({
       ask.mode === 'rename'
         ? await renameModuleWith(ask.id, name, shownAfter, ask.contract ?? false)
         : ask.mode === 'case'
-          ? await setCaseNameWith(ask.id, name, language, nameWrittenIn(ask.language, language), shownAfter)
+          ? await setCaseNameWith(ask.id, name, language, { written: nameWrittenIn(ask.language, language), retagged: name.trim() === ask.name }, shownAfter)
           : ask.inside
             ? await addModuleInsideWith(ask.inside.id, ask.inside.name ?? ask.inside.id, name, shownAfter)
             : await addModuleWith(ask.beside, name, shownAfter);
@@ -5450,7 +5456,7 @@ export function App({
             returnFocus={() => (untaggedReturn.current?.isConnected ? untaggedReturn.current : document.querySelector<HTMLCanvasElement>('canvas.af-canvas'))}
           />
         )}
-        {hasFile && <ContractModuleDialog ask={contractAsk} t={t} onCancel={() => setContractAsk(null)} onDone={contractDone} />}
+        {hasFile && <ContractModuleDialog ask={contractAsk} t={t} onCancel={() => setContractAsk(null)} onDone={contractDone} returnFocus={menuRowFocus} />}
         {hasFile && (
           <AwayDialog
             ask={awayAsk}

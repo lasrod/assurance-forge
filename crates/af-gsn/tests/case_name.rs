@@ -3,7 +3,7 @@
 //! (LG6) or the one it has. Each refusal leaves the document as it was, and
 //! the change is written and read back strictly with nothing else changed.
 
-use af_gsn::commands::{AddError, Refusal, TextSet, new_case, set_case_name};
+use af_gsn::commands::{AddError, Refusal, TextSet, is_the_case, new_case, set_case_name};
 use sacm::model::Document;
 use sacm::xmi::{self, Mode, ReadOptions, WriteOptions};
 
@@ -152,6 +152,39 @@ fn a_patterns_name_is_not_set_as_a_cases() {
         Refusal::NotTheCase
     );
     assert!(document == original);
+}
+
+/// A pattern's package beside a case, at the top of one file, which is no
+/// pattern file: the case is named, the pattern is not.
+#[test]
+fn a_pattern_beside_a_case_is_not_the_case() {
+    let packages = CASE.split_once("<sacm:").expect("setup").1;
+    let packages = format!("<sacm:{packages}")
+        .replace(
+            r#" xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001""#,
+            "",
+        );
+    let text = format!(
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<xmi:XMI xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001"><sacm:AssuranceCasePackage xmi:id="pattern" isAbstract="true"><name content="Hazard"/></sacm:AssuranceCasePackage>{packages}</xmi:XMI>"#
+    );
+    let original = strict(&text);
+    assert!(!af_gsn::pattern::is_pattern(&original), "setup");
+    let mut document = original.clone();
+    let the_case = |id: &str| is_the_case(original.get(id).expect("setup"));
+    assert!(the_case("case"));
+    for not in ["pattern", "inner", "copy", "module", "G1"] {
+        assert!(!the_case(not), "{not}");
+    }
+    assert_eq!(
+        refused(set_case_name(&mut document, "pattern", "Braking", None)),
+        Refusal::NotTheCase
+    );
+    assert!(document == original);
+    assert!(matches!(
+        set_case_name(&mut document, "case", "Braking", None),
+        Ok(TextSet::Changed(_))
+    ));
 }
 
 /// A name that is a terminology expression's value is not edited as text

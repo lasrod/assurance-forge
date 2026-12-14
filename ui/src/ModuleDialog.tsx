@@ -113,25 +113,23 @@ function ModuleDialogBody({ ask, t, languages, onCancel, onDone, returnFocus }: 
         </>
       )}
     >
-      {choice?.offered && (
-        <SegmentedControl<string>
-          legend={t('nameLanguage')}
-          showLegend
-          name="module-name-language"
-          options={nameOptions(choice.options, spoken.interface, t)}
-          value={language}
-          onChange={(next) => {
-            setChosen(next);
-            setRefusal(null);
-          }}
-        />
-      )}
       <form
+        className="af-module-form"
         onSubmit={(event) => {
           event.preventDefault();
           done();
         }}
       >
+        {choice?.offered && (
+          <SegmentedControl<string>
+            legend={t('nameLanguage')}
+            showLegend
+            name="module-name-language"
+            options={nameOptions(choice.options, spoken.interface, t)}
+            value={language}
+            onChange={setChosen}
+          />
+        )}
         <Field
           ref={field}
           label={t('moduleName')}

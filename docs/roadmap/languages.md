@@ -136,7 +136,8 @@ nothing the page sends is refused with AF-EDIT-127. The code is
 - **The case's own name (W93) has one** (#1235): a module's name is its
   identifier, the case's is the case's text. Rename Case… in the Case
   Explorer offers the language before the name, by LG6's rule, where the
-  case has two.
+  case has two. The status says the name's new language when that is all
+  that changed.
 - **Japanese faces:** a Japanese value in Element Properties is drawn in the
   interface's IBM Plex Sans JP, which the browser fetches for the characters
   that need it (DATUM's fonts, by `unicode-range`), whatever the diagram

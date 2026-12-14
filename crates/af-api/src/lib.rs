@@ -1582,6 +1582,7 @@ impl Core {
                         )
                     })
                     .flatten(),
+                the_case: commands::is_the_case(element),
             });
             let inner: Vec<_> = element
                 .children()

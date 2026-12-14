@@ -1133,6 +1133,10 @@ pub struct Package {
     /// a copy of (TP14), which tells two copies of one pattern apart; null
     /// for every other package.
     pub pattern_version: Option<String>,
+    /// Whether it is the case's own package, whose name is the case's and
+    /// is set from its row (`set_case_name`, W93): at the top of the file,
+    /// and no pattern's.
+    pub the_case: bool,
 }
 
 // ===== The render model =====

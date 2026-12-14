@@ -99,9 +99,37 @@ test('a case in two languages is named in the one chosen, and the name says so w
   await page.getByRole('menuitem', { name: 'Rename Case…' }).click();
   await expect(choice.getByRole('radio', { name: 'German' })).toBeChecked();
   await choice.getByRole('radio', { name: 'English' }).check();
-  await dialog(page).getByTestId('module-confirm').click();
-  await expect(status(page).locator('[lang="en"]')).toHaveText('Bremsen');
+  // Enter on the choice confirms, as in the name; the status says what changed.
+  await choice.getByRole('radio', { name: 'English' }).press('Enter');
+  await expect(dialog(page)).toHaveCount(0);
+  await expect(status(page)).toHaveText('The case’s name is now in English.');
+  await expect(row(page, /^Bremsen/).locator('[lang="en"]').first()).toHaveText('Bremsen');
   expect(await revision(page)).toBe(3);
+});
+
+test('another file opened while the name is asked for takes the dialog with it', async ({ page }) => {
+  await opened(page, 'languages.sacm.xmi');
+  await row(page, /^Languages/).click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Rename Case…' }).click();
+  await dialog(page).getByTestId('module-name').fill('Meant for the first');
+  // As a file still being read comes in: its case has the id of the first's.
+  const other = readFileSync('../testdata/sacm/languages.sacm.xmi', 'utf8').replaceAll('content="Languages"', 'content="Second"');
+  await page.getByTestId('open-file').setInputFiles({ name: 'second.sacm', mimeType: 'application/xml', buffer: Buffer.from(other) });
+  await expect(row(page, /^Second/)).toBeVisible();
+  await expect(dialog(page)).toHaveCount(0);
+});
+
+test('a pattern beside a case in one file has no Rename Case…, which the core would refuse', async ({ page }) => {
+  await opened(page, 'languages.sacm.xmi');
+  const ns = 'xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001"';
+  const mixed = `<?xml version="1.0" encoding="UTF-8"?><xmi:XMI ${ns}><sacm:AssuranceCasePackage xmi:id="pattern" isAbstract="true"><name content="Hazard"/></sacm:AssuranceCasePackage><sacm:AssuranceCasePackage xmi:id="case"><name content="Braking"/><argumentPackage xmi:id="m"><name content="Main"/></argumentPackage></sacm:AssuranceCasePackage></xmi:XMI>`;
+  await page.getByTestId('open-file').setInputFiles({ name: 'mixed.sacm', mimeType: 'application/xml', buffer: Buffer.from(mixed) });
+  await row(page, /^Hazard/).click({ button: 'right' });
+  await expect(page.getByRole('menuitem', { name: 'New Module…' })).toBeVisible();
+  await expect(page.getByRole('menuitem', { name: 'Rename Case…' })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await row(page, /^Braking/).click({ button: 'right' });
+  await expect(page.getByRole('menuitem', { name: 'Rename Case…' })).toBeVisible();
 });
 
 test('a pattern’s own row has no Rename Case…: its name is set in Pattern Properties', async ({ page }) => {

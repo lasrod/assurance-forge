@@ -61,6 +61,7 @@ describe('the messages of a pattern file (#838)', () => {
     'caseExplorerInText',
     'caseExplorer',
     'caseRenamed',
+    'caseNameLanguage',
     'renameCase',
     'caseRenameTitle',
     'explorerMenu',

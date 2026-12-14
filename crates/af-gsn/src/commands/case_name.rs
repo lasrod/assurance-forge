@@ -10,9 +10,18 @@
 
 use af_terms::scope::is_abstract_case_package;
 use sacm::edit::{self, BatchError};
-use sacm::model::{Document, ElementKind as SacmKind};
+use sacm::model::{Document, ElementKind as SacmKind, SacmElement};
 
 use super::{AddError, Refusal, TextSet, name_operation};
+
+/// Whether `element` is the case's own package, whose name is the case's
+/// (W93): an `AssuranceCasePackage` at the top of the file that is not
+/// abstract, as a pattern's is, alone in its file or beside a case.
+pub fn is_the_case(element: SacmElement<'_>) -> bool {
+    element.kind() == SacmKind::AssuranceCasePackage
+        && element.parent().is_none()
+        && !is_abstract_case_package(element)
+}
 
 /// W93: sets the name of the case's package `package` to `name`, without
 /// the space around it, as W16 sets a name: `SetName`, in `language` when
@@ -36,11 +45,7 @@ pub fn set_case_name(
 ) -> Result<TextSet, AddError> {
     let element = document
         .get(package)
-        .filter(|element| {
-            element.kind() == SacmKind::AssuranceCasePackage
-                && element.parent().is_none()
-                && !is_abstract_case_package(*element)
-        })
+        .filter(|element| is_the_case(*element))
         .ok_or(AddError::Refused(Refusal::NotTheCase))?;
     let name = name.trim();
     if name.is_empty() {

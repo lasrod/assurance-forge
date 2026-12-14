@@ -907,7 +907,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     // The case's own name (W93, #1235).
     (
         "AF-EDIT-130",
-        "setCaseName names the case's own package, an AssuranceCasePackage at the top of the file, which case_overview gives with its id, and the element named is not one. A module's name is set with renameModule. In a pattern file, one whose top packages are all abstract (case_overview says pattern), the top package's name is the pattern's: set it with setPatternText (topic Name).",
+        "setCaseName names the case's own package, an AssuranceCasePackage at the top of the file, which case_overview gives with its id, and the element named is not one. A module's name is set with renameModule. An abstract package is a pattern's, and its name the pattern's: in a pattern file, one whose top packages are all abstract (case_overview says pattern), set it with setPatternText (topic Name); beside a case it is not changed.",
     ),
     (
         "AF-EDIT-131",
