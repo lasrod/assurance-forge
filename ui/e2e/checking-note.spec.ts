@@ -47,6 +47,9 @@ async function unmoved(page: Page, buttons: Locator[]) {
 for (const [width, language] of [
   [1280, 'en'],
   [1024, 'en'],
+  // Where the filters all but fill their row.
+  [830, 'en'],
+  [758, 'ja'],
   [1280, 'ja'],
 ] as const) {
   test(`Glossary: the note moves neither action, at ${width} px in ${language}`, async ({ page }) => {
@@ -64,5 +67,13 @@ for (const [width, language] of [
     await page.getByTestId('problem-counts').click();
     const panel = page.locator('.af-problems-panel');
     await unmoved(page, [panel.getByRole('toolbar').getByRole('button').first(), panel.getByRole('toolbar').getByRole('button').last(), panel.getByRole('listbox')]);
+  });
+
+  test(`Review: the note moves neither its buttons nor what is under them, at ${width} px in ${language}`, async ({ page }) => {
+    test.slow();
+    await opened(page, width, language);
+    await selectG3(page);
+    await page.locator('[data-workspace-rail-view="review"]').click();
+    await unmoved(page, [page.getByTestId('review-view'), page.getByTestId('review-propose-new'), page.getByTestId('review-panel').locator(':scope > *').nth(1)]);
   });
 }

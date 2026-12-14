@@ -18,15 +18,16 @@ export function CheckingNote({ freshness, t }: { freshness: Freshness; t: T }) {
 }
 
 /**
- * The note in a bar, in room of its own that is always there, so that its
- * coming and going moves no button beside or under it (#1258): the free space
- * of the bar, and no more, where its end is cut short.
+ * The note in a bar, whose room is always there, so that its coming and
+ * going moves nothing beside or under it at any width (#1258): drawn unseen
+ * and unheard while there is nothing to say.
  */
-export function CheckingSlot(props: { freshness: Freshness; t: T }) {
+export function CheckingSlot({ freshness, t }: { freshness: Freshness; t: T }) {
+  const on = freshness === 'checking';
   return (
-    <div className="af-checking-slot">
-      <CheckingNote {...props} />
-    </div>
+    <p className="af-checking-note af-checking-slot datum-meta" data-idle={on ? undefined : ''} data-testid={on ? 'checking-note' : undefined}>
+      {t('checking')}
+    </p>
   );
 }
 

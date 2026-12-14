@@ -27,7 +27,7 @@ import { proposalHeldWords, proposalLines, proposalRenamedWords, proposalSummary
 import { RecordedAs } from './ReviewerDialog';
 import { agentName } from './agentNames';
 import { actionable, type Freshness } from './checking';
-import { CheckingNote, checkingClass } from './CheckingNote';
+import { CheckingSlot, checkingClass } from './CheckingNote';
 import { caseText, langOf } from './caseText';
 import {
   challengeGroups,
@@ -1235,7 +1235,7 @@ export function ReviewPanel({
             </div>
           )}
         </div>
-        <CheckingNote freshness={freshness} t={t} />
+        <CheckingSlot freshness={freshness} t={t} />
       </div>
       {request}
       {empty ? (

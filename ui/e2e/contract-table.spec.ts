@@ -84,6 +84,8 @@ test('a row of the table shows its element in the diagram, and another package g
   await expect.poll(async () => (await hook(page)).selected).toBe('away_s_G1');
   expect(await shown(page)).toBe('contract_vehicle');
   await expect(form(page).getByRole('radio', { name: 'Diagram' })).toBeChecked();
+  // The row went with the focus: the diagram has it (WCAG 2.4.3).
+  await expect(page.locator('canvas.af-canvas')).toBeFocused();
   // Enter on a reference: the away element in the module referring, which opens.
   await form(page).getByRole('radio', { name: 'Table' }).check();
   const reference = grid(page, 'References between participant modules').locator('tbody tr').nth(1);
@@ -92,6 +94,7 @@ test('a row of the table shows its element in the diagram, and another package g
   await expect.poll(() => shown(page)).toBe('pkg_sensing');
   await expect.poll(async () => (await hook(page)).selected).toBe('s_away_market');
   await expect(form(page)).toHaveCount(0);
+  await expect(page.locator('canvas.af-canvas')).toBeFocused();
   // Back to the contract module: its diagram first.
   await explorer(page).getByRole('treeitem', { name: /^VehicleContract/ }).click();
   await expect.poll(() => shown(page)).toBe('contract_vehicle');

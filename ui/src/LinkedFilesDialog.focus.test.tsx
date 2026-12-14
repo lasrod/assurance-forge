@@ -27,12 +27,12 @@ afterEach(() => {
   host.remove();
 });
 
-/** The dialog of files a, b and c, those named read. */
+/** The dialog of files a to d, those named read. */
 const show = (...read: string[]) =>
   act(() =>
     root.render(
       <LinkedFilesDialog
-        files={['a', 'b', 'c'].map((name) => file(name, read.includes(name) ? 'read' : 'unread'))}
+        files={['a', 'b', 'c', 'd'].map((name) => file(name, read.includes(name) ? 'read' : 'unread'))}
         t={t}
         reads={false}
         onRead={() => {}}
@@ -50,9 +50,19 @@ it('goes to the next file still to be read, round to the first, and last to Clos
   show('b');
   expect(document.activeElement).toBe(choose('c'));
   show('b', 'c');
+  expect(document.activeElement).toBe(choose('d'));
+  show('b', 'c', 'd');
   expect(document.activeElement).toBe(choose('a'));
-  show('a', 'b', 'c');
+  show('a', 'b', 'c', 'd');
   expect(document.activeElement).toBe(close());
+});
+
+it('two read at once, goes on from the one the person was at', () => {
+  show();
+  choose('a').focus();
+  choose('c').focus();
+  show('a', 'c');
+  expect(document.activeElement).toBe(choose('d'));
 });
 
 it('stays where the person has gone meanwhile', () => {

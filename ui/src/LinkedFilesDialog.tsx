@@ -88,11 +88,14 @@ export function LinkedFilesDialog({
   // dialog's first control; not when the focus is on something still there.
   const list = useRef<HTMLUListElement>(null);
   const askable = useRef<string[]>([]);
+  const lastAt = useRef<string | null>(null);
   useLayoutEffect(() => {
     const before = askable.current;
     const now = (files ?? []).filter(linkedAskable).map((file) => file.document);
     askable.current = now;
-    const gone = before.findIndex((document) => !now.includes(document));
+    // The row the person was in, where several are read at once.
+    const was = before.indexOf(lastAt.current ?? '');
+    const gone = was >= 0 && !now.includes(before[was]) ? was : before.findIndex((document) => !now.includes(document));
     const dialog = list.current?.closest('[role="dialog"]');
     const at = document.activeElement;
     if (gone < 0 || !files || !dialog || (at !== null && at !== document.body && at !== dialog)) return;
@@ -140,6 +143,9 @@ export function LinkedFilesDialog({
         ref={list}
         className="af-linked-files"
         data-testid="linked-files"
+        onFocus={(event) => {
+          lastAt.current = event.target.closest('[data-document]')?.getAttribute('data-document') ?? null;
+        }}
         onDragOver={(event) => {
           event.preventDefault();
           event.stopPropagation();
