@@ -93,7 +93,7 @@ export function LinkedFilesDialog({
   return (
     <Dialog
       title={t('linkedTitle')}
-      titleTip={<HelpTip label={t('linkedAbout')} text={t('linkedTip')} data-testid="linked-tip" />}
+      toggletip={<HelpTip label={t('linkedAbout')} text={t('linkedTip')} data-testid="linked-tip" />}
       open={files !== null}
       onOpenChange={(next) => {
         if (!next) onClose();

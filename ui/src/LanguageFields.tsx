@@ -326,8 +326,8 @@ export function NameInLanguages({
   // Without a second language the name is the text alone, the product's
   // field, as before: while the panel waits for the details of a node just
   // picked, it takes no typing but still applies a draft typed before as it
-  // is left (#737). DATUM's ChoiceField, read only then, drops it (#1196,
-  // lasrod/datum-ui#199). When the case's languages come and offer a
+  // is left (#737). DATUM's ChoiceField, read only then, does the same
+  // (#1196). When the case's languages come and offer a
   // choice, a name being typed goes on in the choice's field: its draft and
   // focus are carried over, read from the field it leaves.
   const wrapRef = useRef<HTMLDivElement>(null);

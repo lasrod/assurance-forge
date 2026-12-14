@@ -37,19 +37,19 @@ async function nodeCentre(page: Page, id: string) {
   };
 }
 
-/** The core sample, slowed, with cl_sub_2 selected, and no call recorded as sent yet. */
-async function secondSelected(page: Page) {
-  await page.goto(`/?sample=${SAMPLE}&slowChecks=${SLOW}`);
+/** The sample, slowed, with `id` selected, and no call recorded as sent yet. */
+async function secondSelected(page: Page, sample = SAMPLE, id = 'cl_sub_2') {
+  await page.goto(`/?sample=${sample}&slowChecks=${SLOW}`);
   await expect.poll(() => revision(page), { timeout: wait(20 * SLOW) }).toBe(1);
   await settled(page, 1);
-  await row(page, 'cl_sub_2').click();
-  await expect(page.getByTestId('element-identifier')).toHaveValue('cl_sub_2');
+  await row(page, id).click();
+  await expect(page.getByTestId('element-identifier')).toHaveValue(id);
   await page.evaluate(() => {
     window.__assuranceForgeSent = [];
   });
 }
 
-/** cl_sub_2 renamed First: revision 2, whose checks then hold the core. */
+/** The element shown renamed First: revision 2, whose checks then hold the core. */
 async function renameFirst(page: Page) {
   const name = page.getByTestId('element-name');
   await name.fill('First');
@@ -57,12 +57,12 @@ async function renameFirst(page: Page) {
 }
 
 /**
- * The core sample, slowed, with cl_sub_2 selected and renamed First: the
+ * The sample, slowed, with `id` selected and renamed First: the
  * checks of revision 2 are being made, the first of them sent, so the
  * details of a node picked now wait behind it.
  */
-async function checking(page: Page) {
-  await secondSelected(page);
+async function checking(page: Page, sample = SAMPLE, id = 'cl_sub_2') {
+  await secondSelected(page, sample, id);
   await renameFirst(page);
   await expect.poll(() => revision(page)).toBe(2);
   await expect.poll(() => sent(page), { intervals: [10] }).toContain('second:problems');
@@ -187,34 +187,42 @@ test('until the details of the node picked are shown, the panel showing the node
   await expect(page.getByTestId('element-type')).toHaveText('Goal, undeveloped');
 });
 
-test('a name typed and not yet applied when another node is selected, before the field is left, is applied once to its own node', async ({ page }) => {
-  await checking(page);
-  const name = page.getByTestId('element-name');
-  await name.fill('Draft');
-  await page.evaluate(() => {
-    window.__assuranceForgeSent = [];
+// A case with a second language has its names in DATUM's ChoiceField, not in
+// the product's field: the same holds in both (#1196).
+for (const { sample, left, picked, choice, says } of [
+  { sample: SAMPLE, left: 'cl_sub_2', picked: 'cl_sub_1', choice: false, says: '' },
+  { sample: 'languages.sacm.xmi', left: 'G2', picked: 'G3', choice: true, says: ', in a case in two languages (#1196)' },
+]) {
+  test(`a name typed and not yet applied when another node is selected, before the field is left, is applied once to its own node${says}`, async ({ page }) => {
+    await checking(page, sample, left);
+    await expect(page.getByTestId('element-name-row')).toHaveCount(choice ? 1 : 0);
+    const name = page.getByTestId('element-name');
+    await name.fill('Draft');
+    await page.evaluate(() => {
+      window.__assuranceForgeSent = [];
+    });
+    // A press on the diagram that keeps the focus where it is: the node is
+    // selected while the field still has it, and the panel waits.
+    await page.locator('canvas.af-canvas').evaluate((canvas) => canvas.addEventListener('mousedown', (event) => event.preventDefault()));
+    // Whether the panel was waiting when the field lost the focus.
+    await name.evaluate((field) =>
+      field.addEventListener('blur', () => {
+        (window as unknown as { blurredWaiting: boolean }).blurredWaiting = document.querySelector('[data-testid="element-properties"]')!.hasAttribute('aria-busy');
+      }),
+    );
+    const point = await nodeCentre(page, picked);
+    await page.mouse.click(point.x, point.y);
+    await expect.poll(async () => (await hook(page)).selected).toBe(picked);
+    await expect(page.getByTestId('element-identifier')).toHaveValue(picked, { timeout: wait(20 * SLOW) });
+    expect(await page.evaluate(() => (window as unknown as { blurredWaiting?: boolean }).blurredWaiting ?? null)).toBe(true);
+    await expect.poll(() => revision(page), { timeout: wait(20 * SLOW) }).toBe(3);
+    await settled(page, 3);
+    await expect(row(page, left)).toContainText('Draft');
+    await expect(row(page, picked)).not.toContainText('Draft');
+    await expect(page.getByTestId('element-name')).not.toHaveValue('Draft');
+    expect((await sent(page)).filter((call) => call === 'first:setText')).toHaveLength(1);
   });
-  // A press on the diagram that keeps the focus where it is: the node is
-  // selected while the field still has it, and the panel waits.
-  await page.locator('canvas.af-canvas').evaluate((canvas) => canvas.addEventListener('mousedown', (event) => event.preventDefault()));
-  // Whether the panel was waiting when the field lost the focus.
-  await name.evaluate((field) =>
-    field.addEventListener('blur', () => {
-      (window as unknown as { blurredWaiting: boolean }).blurredWaiting = document.querySelector('[data-testid="element-properties"]')!.hasAttribute('aria-busy');
-    }),
-  );
-  const point = await nodeCentre(page, 'cl_sub_1');
-  await page.mouse.click(point.x, point.y);
-  await expect.poll(async () => (await hook(page)).selected).toBe('cl_sub_1');
-  await expect(page.getByTestId('element-identifier')).toHaveValue('cl_sub_1', { timeout: wait(20 * SLOW) });
-  expect(await page.evaluate(() => (window as unknown as { blurredWaiting?: boolean }).blurredWaiting ?? null)).toBe(true);
-  await expect.poll(() => revision(page), { timeout: wait(20 * SLOW) }).toBe(3);
-  await settled(page, 3);
-  await expect(row(page, 'cl_sub_2')).toContainText('Draft');
-  await expect(row(page, 'cl_sub_1')).not.toContainText('Draft');
-  await expect(page.getByTestId('element-name')).not.toHaveValue('Draft');
-  expect((await sent(page)).filter((call) => call === 'first:setText')).toHaveLength(1);
-});
+}
 
 test('the Guidelines tab files on the node shown only once it is the one selected', async ({ page }) => {
   const dialog = page.getByRole('dialog');

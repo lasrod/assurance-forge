@@ -297,7 +297,7 @@ function AwayDialogBody({
     <Dialog
       className="af-away-dialog"
       title={ask ? t('awayAddTitle', { kind: t(KIND_KEY[ask.kind]), identifier: ask.parentIdentifier }) : ''}
-      titleTip={<HelpTip label={t('awayAbout')} text={t('awayTip')} data-testid="away-tip" />}
+      toggletip={<HelpTip label={t('awayAbout')} text={t('awayTip')} data-testid="away-tip" />}
       open={ask !== null}
       onOpenChange={(next) => {
         if (!next) onCancel();

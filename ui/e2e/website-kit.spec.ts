@@ -516,3 +516,28 @@ test('the kit’s dialog says behind a (?) that its page needs a web server, and
   await page.getByRole('menuitem', { name: 'Interactive Diagram…' }).click();
   await expect(page.getByRole('dialog', { name: 'Export an interactive diagram' }).getByRole('button', { name: /^About/ })).toHaveCount(0);
 });
+
+// #1246: the (?) by the title was alone on a line where the title filled its
+// own, and sat about 3 px under the title's centre line.
+for (const language of ['en', 'ja'] as const) {
+  test(`the (?) stays with the last word of the dialog's title, on its centre line, at any width, in ${language} (#1246)`, async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto(`/?sample=prechecks.sacm.xmi&theme=light&lang=${language}`);
+    await expect.poll(() => page.evaluate(() => window.__assuranceForge?.revision)).toBe(1);
+    const dialog = await kitDialog(page, WORDS[language]);
+    for (const width of [1280, 340, 325, 320, 317, 314, 310]) {
+      await page.setViewportSize({ width, height: 900 });
+      const at = await dialog.evaluate((element) => {
+        const title = element.querySelector('.datum-dialog-title')!;
+        const words = document.createRange();
+        words.selectNodeContents(title);
+        const lines = [...words.getClientRects()];
+        const last = lines[lines.length - 1]!;
+        const tip = element.querySelector('.datum-dialog-title-row button')!.getBoundingClientRect();
+        return { apart: (tip.top + tip.bottom) / 2 - (last.top + last.bottom) / 2, after: tip.right - last.right };
+      });
+      expect(Math.abs(at.apart), `${width} px wide: off the last line's centre`).toBeLessThanOrEqual(1);
+      expect(at.after, `${width} px wide: after the last word`).toBeGreaterThan(0);
+    }
+  });
+}

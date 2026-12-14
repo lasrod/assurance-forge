@@ -443,7 +443,7 @@ test('in Japanese', async ({ page }) => {
 /**
  * How far a dialog's body is from its title and from its first button, as
  * drawn. The title is measured by its text, whether it is a block or flows
- * inline with a (?) (Dialog.tsx), so that the two are measured alike.
+ * inline with a (?), so that the two are measured alike.
  */
 function spacing(dialog: Locator) {
   return dialog.evaluate((element) => {
@@ -451,7 +451,7 @@ function spacing(dialog: Locator) {
     words.selectNodeContents(element.querySelector('.datum-dialog-title')!);
     const title = words.getBoundingClientRect();
     const blocks = [...element.querySelector('.datum-dialog-body')!.children].filter(
-      (child) => !child.classList.contains('af-dialog-title-tip') && child.getClientRects().length > 0,
+      (child) => child.getClientRects().length > 0,
     );
     const first = blocks[0]!.getBoundingClientRect();
     const last = blocks[blocks.length - 1]!.getBoundingClientRect();

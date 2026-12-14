@@ -50,9 +50,11 @@ export function AskReviewDialog({
   return (
     <Dialog
       title={t(challenge ? 'askChallengeTitle' : 'askReviewTitle', { node: about.name })}
-      titleTip={
+      toggletip={
         <HelpTip label={t(challenge ? 'askChallengeAbout' : 'askReviewAbout')} text={t(challenge ? 'askChallengeTip' : 'askReviewTip')} data-testid="ask-review-tip" />
       }
+      // What asking does to the request there is, first: it describes the dialog too.
+      description={replacing ? <span data-testid="ask-review-replaces">{t('askReviewReplaces', { id: replacing })}</span> : undefined}
       open
       onOpenChange={(open) => {
         if (!open) onClose();
@@ -83,11 +85,6 @@ export function AskReviewDialog({
         value={scope}
         onChange={setScope}
       />
-      {replacing && (
-        <p className="datum-meta" data-testid="ask-review-replaces">
-          {t('askReviewReplaces', { id: replacing })}
-        </p>
-      )}
     </Dialog>
   );
 }
