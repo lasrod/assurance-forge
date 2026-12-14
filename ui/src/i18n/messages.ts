@@ -1911,6 +1911,8 @@ const en = {
   exportSplitFragment: 'Diagram {n}',
   exportSplitFragmentTitle: '{title} ({fragment})',
   listSeparator: ', ',
+  // Between the parts of a list that hold lists, or commas, of their own (#1255).
+  partSeparator: '; ',
   exportPageMenu: 'Interactive Diagram…',
   exportPageTitle: 'Export an interactive diagram',
   exportPageReaders: 'What readers can see',
@@ -3993,6 +3995,7 @@ const ja: Record<MessageKey | PatternKey, string> = {
   exportSplitFragment: 'ダイアグラム {n}',
   exportSplitFragmentTitle: '{title}（{fragment}）',
   listSeparator: '、',
+  partSeparator: '；',
   exportPageMenu: 'インタラクティブなダイアグラム…',
   exportPageTitle: 'インタラクティブなダイアグラムを書き出す',
   exportPageReaders: '読み手に見せるもの',

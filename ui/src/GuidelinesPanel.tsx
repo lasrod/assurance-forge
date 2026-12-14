@@ -405,7 +405,7 @@ function GuidelineDetail({
           <p data-testid="guideline-roles" lang={language}>
             {profiles.map((profile, index) => (
               <span key={profile.id}>
-                {index > 0 && '; '}
+                {index > 0 && t('partSeparator')}
                 {profile.roles.map((role) => roleText(role, t)).join(t('listSeparator'))} (<span lang="en">{profile.displayName}</span>)
               </span>
             ))}

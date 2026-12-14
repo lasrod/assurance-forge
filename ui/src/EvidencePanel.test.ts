@@ -2,6 +2,7 @@ import { createElement, Fragment, type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { EvidenceRow } from './core/Core';
+import { artifactFields, locationFields } from './ElementProperties';
 import { arguesText, citesCell, citesText, evidenceCell, evidenceText, locationText, sortKeys, sortedRows, targetText } from './EvidencePanel';
 import { translate, type Language, type MessageKey } from './i18n/messages';
 
@@ -65,6 +66,10 @@ describe('what it supports and challenges through away solutions (V32)', () => {
     });
     expect(arguesText(cited, t)).toBe('BG1, G1 (away, in Vehicle)');
     expect(arguesText(cited, words('ja'))).toBe('BG1、G1（外部、Vehicle 内）');
+    // What it supports and what it challenges, each a list, apart (#1255).
+    const both = row('CE1', { supports: [node('G1'), node('G2')], challenges: [node('G3')] });
+    expect(arguesText(both, t)).toBe('G1, G2; Challenges G3');
+    expect(arguesText(both, words('ja'))).toBe('G1、G2；G3 に異議');
     // Supporting nothing in its own module, it is not linked to nothing.
     expect(arguesText(row('BSn1', { awaySupports: [away('G1', 'a', 'Vehicle')] }), t)).toBe('G1 (away, in Vehicle)');
     expect(arguesText(row('BSn1', { counter: true, awayChallenges: [away('G2', 'a', 'Vehicle')] }), t)).toBe('Challenges G2 (away, in Vehicle)');
@@ -83,6 +88,9 @@ describe('what a reference cites (V3, EV5)', () => {
       'Artifact “Test report”; Resource; ArtifactAssetRelationship “holds”; gone, not in the file; other.sacm.xmi#A',
     );
     expect(citesText(row('Sn1', { cites: cites.slice(0, 1) }), words('ja'))).toBe('成果物「Test report」');
+    const twice = row('Sn1', { cites: [cites[0]!, cites[0]!] });
+    expect(citesText(twice, words('ja'))).toBe('成果物「Test report」；成果物「Test report」');
+    expect(renderToStaticMarkup(createElement(Fragment, null, citesCell(twice, words('ja'))))).toContain('；');
     expect(citesText(row('Sn7'), t)).toBe('Cites nothing');
   });
 });
@@ -136,8 +144,7 @@ describe('a row with nothing in the sorted column goes last, though its cell say
 
 describe('the location fields of Element Properties (EV7, EV8, EV10)', () => {
   const resource = (id: string) => ({ id, class: 'Resource', name: null, nameLanguage: null });
-  it('has one for each Resource cited, in order, located or not', async () => {
-    const { locationFields } = await import('./ElementProperties');
+  it('has one for each Resource cited, in order, located or not', () => {
     // An Artifact is no place for a location; a Resource cited twice has one field.
     const cites = [{ id: 'art', class: 'Artifact', name: 'Report', nameLanguage: null }, resource('r1'), resource('r2'), resource('r1')];
     const sn6 = row('Sn6', { cites, locations: [{ resource: 'r2', text: 'b.md', texts: NO_TEXTS, sharedWith: ['Sn5'] }] });
@@ -148,16 +155,14 @@ describe('the location fields of Element Properties (EV7, EV8, EV10)', () => {
     ]);
   });
 
-  it('names the others citing a Resource, located or not, and gives a new one where none is cited', async () => {
-    const { locationFields } = await import('./ElementProperties');
+  it('names the others citing a Resource, located or not, and gives a new one where none is cited', () => {
     const sn4 = row('Sn4', { cites: [resource('shared')] });
     const sn5 = row('Sn5', { cites: [resource('shared')] });
     expect(locationFields(sn4, [sn4, sn5])[0].sharedWith).toEqual(['Sn5']);
     expect(locationFields(row('Sn7'), [])).toEqual([{ resource: null, text: '', texts: NO_TEXTS, sharedWith: [] }]);
   });
 
-  it('has a version and a date for each Artifact cited, in order, and one pair for a new one where none is (W53)', async () => {
-    const { artifactFields } = await import('./ElementProperties');
+  it('has a version and a date for each Artifact cited, in order, and one pair for a new one where none is (W53)', () => {
     const sn1 = row('Sn1', {
       artifacts: [
         { artifact: 'a1', version: 'abc1234', date: null },
