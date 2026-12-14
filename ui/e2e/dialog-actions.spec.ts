@@ -104,8 +104,9 @@ test('at work the action keeps the focus and asks once; a refusal at a field giv
   for (const asked of [1, 2]) {
     await rename.focus();
     await page.keyboard.press('Enter');
-    await expect(rename).toHaveAttribute('aria-busy', 'true');
+    await expect.poll(() => held(page)).toBe(asked);
     await expect(rename).toBeFocused();
+    await expect(rename).toHaveAttribute('aria-busy', 'true');
     await page.keyboard.press('Enter');
     expect(await held(page)).toBe(asked);
     await release(page);
@@ -127,8 +128,9 @@ test('a refusal under the form leaves the focus on the action', async ({ page })
   const create = dialog(page).getByTestId('contract-module-confirm');
   await create.focus();
   await page.keyboard.press('Enter');
-  await expect(create).toHaveAttribute('aria-busy', 'true');
+  await expect.poll(() => held(page)).toBe(1);
   await expect(create).toBeFocused();
+  await expect(create).toHaveAttribute('aria-busy', 'true');
   await release(page);
   await expect(dialog(page).getByRole('alert')).toHaveText(TAKEN);
   await expect(create).not.toHaveAttribute('aria-busy', 'true');
