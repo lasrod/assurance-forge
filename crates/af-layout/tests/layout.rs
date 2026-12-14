@@ -2068,6 +2068,47 @@ fn e14_a_ball_before_a_choice_sits_on_the_line_into_the_diamond_and_no_triangle(
     assert!(report.is_valid(), "{report:?}");
 }
 
+/// #1193: the ball's label on the line into a choice and the choice's label
+/// start at one x, the choice label's, so the two read as one block, not a
+/// ragged pair; each still clear of its own mark.
+#[test]
+fn e14_a_ball_before_a_choice_starts_its_label_where_the_choice_label_starts() {
+    for locale in ["en", "ja"] {
+        let diagram = engine().layout(&sample_view("pattern-choice-ball.sacm.xmi", locale));
+        let choice = node(&diagram, "Ch1");
+        let choice_label = choice
+            .decorators
+            .iter()
+            .find_map(|decorator| match decorator {
+                Decorator::ChoiceLabel { label } => Some(label),
+                _ => None,
+            })
+            .expect("the choice's label");
+        let into = diagram
+            .edges
+            .iter()
+            .find(|edge| edge.from == "G1" && edge.to == "Ch1")
+            .expect("the line into the choice");
+        let ball = into.multiplicity.as_ref().expect("its ball");
+        let label = ball.label.as_ref().expect("the ball's label");
+        assert!(
+            (label.x - choice_label.x).abs() < 0.01,
+            "{locale}: the ball's label at x {}, the choice's at {}",
+            label.x,
+            choice_label.x
+        );
+        assert!(label.x >= ball.centre.x + ball.radius, "{locale}");
+        assert!(choice_label.x >= choice.shape.rect.right(), "{locale}");
+        // Two lines, the ball's above the choice's, not over each other.
+        assert!(
+            !label_box(label).overlaps(&label_box(choice_label)),
+            "{locale}"
+        );
+        let report = check(&diagram);
+        assert!(report.is_valid(), "{locale}: {report:?}");
+    }
+}
+
 // ===== Multiplicity and optionality (E13) =====
 
 /// The box a label's text is drawn in, as the geometry check measures it.

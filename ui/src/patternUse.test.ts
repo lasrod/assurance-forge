@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { PatternForm } from './core/Core';
-import { answerKey, askOf, askedBalls, askedChoices, askedQuestions, carriedOver, emptyAnswers, filled, allMissing, firstMissing, missingPerLine, pathTo, readList, selectionCarriedOver, tokensOf } from './patternUse';
+import { answerKey, askOf, askedBalls, askedChoices, askedQuestions, carriedOver, emptyAnswers, filled, allMissing, firstMissing, missingPerLine, pathTo, readList, scopeValues, selectionCarriedOver, tokensOf } from './patternUse';
 
 // The form of testdata/sacm/pattern-use.sacm.xmi, as the core gives it.
 const form: PatternForm = {
@@ -442,6 +442,43 @@ describe('a ball before a choice (G5-Q1)', () => {
     answers.chosen[answerKey('Ch1', ['1:overheting'])] = ['G3'];
     const mended = carriedOver(ballBeforeChoice, { ...answers, lists: { Ch1: 'overheating' } }, ballBeforeChoice.balls[0]!, [], 'overheting', 'overheating');
     expect(mended.chosen[answerKey('Ch1', ['1:overheating'])]).toEqual(['G3']);
+  });
+});
+
+// #1192: an alternative is shown as its instance would build it, the
+// columns of the lines around it read back from the keys of their lines.
+describe('the values of an instance', () => {
+  it('reads each solid ball’s columns around a choice from its scope, through an alternative too', () => {
+    const answers = emptyAnswers(choices);
+    answers.lists.G2 = ['overheating', 'lock-up', 'overheating'].join('\n');
+    const [, , again] = askedChoices(choices, answers);
+    expect(again?.scope).toEqual(['2:overheating']);
+    expect(scopeValues(choices, 'G2', null, ['2:overheating'])).toEqual({ '{hazard}': 'overheating' });
+    // Ch2, inside G4's branch of Ch1, inside G2.
+    const ch2 = choices.choices[1]!;
+    expect(scopeValues(choices, ch2.within, ch2.alternative, ['1:lock-up'])).toEqual({ '{hazard}': 'lock-up' });
+    // Nothing around a choice at the top.
+    expect(scopeValues(choices, null, null, [])).toEqual({});
+  });
+
+  it('reads the ball on the line into a choice, whose element is the choice’s', () => {
+    const choice = ballBeforeChoice.choices[0]!;
+    const values = scopeValues(ballBeforeChoice, choice.within, choice.alternative, ['1:overheating']);
+    expect(values).toEqual({ '{hazard}': 'overheating' });
+    expect(filled(choice.alternatives[0]!.statement!, values)).toBe('overheating is eliminated by design.');
+  });
+
+  it('splits a line of several columns at its tabs, an inner ball’s value first', () => {
+    const twoDeep: PatternForm = {
+      ...form,
+      balls: [
+        { ...form.balls[1]!, parameters: [{ token: '{command}', definition: null, definitionLanguage: null }, { token: '{shell}', definition: null, definitionLanguage: null }] },
+        { element: 'C2', identifier: 'C2', kind: 'many', statement: null, statementLanguage: null, label: null, labelLanguage: null, parameters: [{ token: '{shell}', definition: null, definitionLanguage: null }], within: 'G2', alternative: null, choice: null },
+        { element: 'A2', identifier: 'A2', kind: 'optional', statement: null, statementLanguage: null, label: null, labelLanguage: null, parameters: [], within: 'C2', alternative: null, choice: null },
+      ],
+    };
+    // Inside hollow A2, inside C2's line "zsh", inside G2's line "open_case<tab>bash".
+    expect(scopeValues(twoDeep, 'A2', null, ['1:open_case\tbash', '1:zsh'])).toEqual({ '{command}': 'open_case', '{shell}': 'zsh' });
   });
 });
 

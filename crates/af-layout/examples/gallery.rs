@@ -163,7 +163,7 @@ fn picture(
 
 /// The gallery: file in `testdata/sacm`, the language its text is shown in,
 /// and what it is there to show.
-const FIXTURES: [(&str, &str, &str); 21] = [
+const FIXTURES: [(&str, &str, &str); 22] = [
     (
         "sacm_example_core_argument.sacm.xmi",
         "en",
@@ -228,6 +228,11 @@ const FIXTURES: [(&str, &str, &str); 21] = [
         "pattern-choice.sacm.xmi",
         "en",
         "a pattern with a choice: the solid diamond labelled 1 of 3 (GSN Figure 1:3-1)",
+    ),
+    (
+        "pattern-choice-ball.sacm.xmi",
+        "en",
+        "a ball before a choice: for each hazard, choose 1 of 2 (GSN v3 2:8.1.6), the ball's label and the choice's starting at one x",
     ),
     (
         "modular.sacm.xmi",

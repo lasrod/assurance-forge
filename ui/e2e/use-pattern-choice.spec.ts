@@ -116,13 +116,17 @@ test('A choice under a solid ball is asked per line, and one inside an alternati
   const overheating = dialog(page).getByRole('group', { name: 'G2 overheating', exact: true });
   const lockUp = dialog(page).getByRole('group', { name: 'G2 lock-up', exact: true });
   await expect(apply).toHaveAccessibleDescription('Choose 1 of 2 for G2’s alternatives for overheating');
-  await overheating.getByRole('checkbox', { name: 'G3 {hazard} is eliminated by design.' }).check();
+  // Each alternative as this line would build it (#1192).
+  await overheating.getByRole('checkbox', { name: 'G3 overheating is eliminated by design.' }).check();
   await expect(apply).toHaveAccessibleDescription('Choose 1 of 2 for G2’s alternatives for lock-up');
   // Nothing is asked inside G4 before it is chosen.
   await expect(lockUp.getByRole('group', { name: 'G4’s alternatives' })).toHaveCount(0);
-  await lockUp.getByRole('checkbox', { name: 'G4 {hazard} is mitigated by a safety function.' }).check();
+  await lockUp.getByRole('checkbox', { name: 'G4 lock-up is mitigated by a safety function.' }).check();
   const g4 = lockUp.getByRole('group', { name: 'G4’s alternatives', exact: true });
   await expect(g4).toBeVisible();
+  // The section of what G4 holds, and the alternatives of the choice in it, filled in for lock-up too.
+  await expect(lockUp.getByRole('group', { name: 'G4 lock-up is mitigated by a safety function.', exact: true })).toBeVisible();
+  await expect(g4.getByRole('checkbox', { name: 'G5 Testing shows the safety function for lock-up works.', exact: true })).toBeVisible();
   // A label that is a parameter asks one at least, and holds any number.
   await expect(apply).toHaveAccessibleDescription('Choose at least one of G4’s alternatives for lock-up');
   await expect(lockUp.getByTestId('use-pattern-chosen-G4')).toHaveText('0 chosen · Choice: {k} of 3');
@@ -176,9 +180,10 @@ test('A ball before a choice is asked first, then the choice once per line, and 
   const overheating = dialog(page).getByRole('group', { name: 'G1’s choice for overheating', exact: true });
   const lockUp = dialog(page).getByRole('group', { name: 'G1’s choice for lock-up', exact: true });
   await expect(apply).toHaveAccessibleDescription('Choose 1 of 2 for G1’s alternatives for overheating');
-  await overheating.getByRole('checkbox', { name: 'G2 {hazard} is eliminated by design.' }).check();
+  // Each alternative as this line would build it (#1192).
+  await overheating.getByRole('checkbox', { name: 'G2 overheating is eliminated by design.' }).check();
   await expect(apply).toHaveAccessibleDescription('Choose 1 of 2 for G1’s alternatives for lock-up');
-  await lockUp.getByRole('checkbox', { name: 'G3 {hazard} is mitigated by a safety function.' }).check();
+  await lockUp.getByRole('checkbox', { name: 'G3 lock-up is mitigated by a safety function.' }).check();
   await expect(apply).not.toHaveAttribute('aria-disabled', 'true');
   // G1; overheating: G2 and Sn1; lock-up: G3. No diamond.
   const picture = page.getByTestId('use-pattern-picture');
