@@ -206,6 +206,8 @@ test('a case’s menus offer only removing pattern notation, never adding it', a
   await expect(page.getByTestId('element-multiplicity-label')).toHaveCount(0);
   const shown = page.getByTestId('element-multiplicity-label-case');
   await expect(shown).toContainText('one per command (99)');
+  // In its language (#1190).
+  await expect(shown.locator('[lang="en"]')).toHaveText('one per command (99)');
   // Why it is only removed: behind a (?), not standing (EP12).
   await expect(shown).not.toContainText('pattern file');
   await shown.getByRole('button', { name: 'About the label' }).click();

@@ -1,6 +1,21 @@
+import { createElement, Fragment, type ReactNode } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { CsePairing } from './core/Core';
-import { acps, awayText, chosenPairing, claimText, evidenceSideText, pairingId, shares, sortedPairings, stanceText } from './CsePanel';
+import {
+  acps,
+  awayText,
+  chosenPairing,
+  claimShown,
+  claimText,
+  evidenceShown,
+  evidenceSideText,
+  pairingId,
+  shares,
+  sharesShown,
+  sortedPairings,
+  stanceText,
+} from './CsePanel';
 import { translate, type Language, type MessageKey } from './i18n/messages';
 
 const words = (language: Language) => (key: MessageKey, values?: Record<string, string | number>) => translate(language, key, values);
@@ -11,10 +26,12 @@ const node = (identifier: string) => ({ type: 'node' as const, id: identifier, i
 function pairing(evidence: string, claim: string, relationship: string, fields: Partial<CsePairing> = {}): CsePairing {
   return {
     line: { relationship, from: claim, to: evidence },
-    evidence: { id: evidence, identifier: evidence, name: null, statement: `${evidence} says` },
+    evidence: { id: evidence, identifier: evidence, name: null, statement: `${evidence} says`, nameLanguage: null, statementLanguage: 'en' },
     claim: node(claim),
     claimName: null,
     claimStatement: `${claim} says`,
+    claimNameLanguage: null,
+    claimStatementLanguage: 'en',
     counter: false,
     via: null,
     acps: [],
@@ -44,10 +61,10 @@ describe('what a pairing says (CS5)', () => {
     expect(claimText(sn1, t)).toBe('G2 G2 says');
     expect(evidenceSideText(sn1.evidence)).toBe('Sn1 Sn1 says');
     // A name before a statement; neither, the identifier alone.
-    expect(evidenceSideText({ id: 'x', identifier: 'Sn7', name: 'Report', statement: 'Long text' })).toBe('Sn7 Report');
-    expect(evidenceSideText({ id: 'x', identifier: 'Sn7', name: null, statement: null })).toBe('Sn7');
+    expect(evidenceSideText({ id: 'x', identifier: 'Sn7', name: 'Report', statement: 'Long text', nameLanguage: null, statementLanguage: null })).toBe('Sn7 Report');
+    expect(evidenceSideText({ id: 'x', identifier: 'Sn7', name: null, statement: null, nameLanguage: null, statementLanguage: null })).toBe('Sn7');
     // A name that is the identifier again says nothing more: the statement.
-    expect(evidenceSideText({ id: 'x', identifier: 'Sn7', name: 'Sn7', statement: 'Long text' })).toBe('Sn7 Long text');
+    expect(evidenceSideText({ id: 'x', identifier: 'Sn7', name: 'Sn7', statement: 'Long text', nameLanguage: null, statementLanguage: null })).toBe('Sn7 Long text');
     // A line claimed is named by its ends, as the Evidence tab names it.
     expect(claimText(ce2, t)).toBe('the line from G2 to Sn1');
   });
@@ -148,5 +165,31 @@ describe('sorting the pairings (CS6)', () => {
     expect(byStance.map((row) => row.evidence.identifier)).toEqual(['Sn9', 'Sn0']);
     // The stance's words are the same: the cross says the defeat.
     expect(stanceText(lost, t)).toBe(stanceText(live, t));
+  });
+});
+
+// #1190 (WCAG 3.1.2): what a node says is in its own language; the identifier and the tab's words keep the interface's.
+describe('the language of what a pairing says', () => {
+  const html = (node: ReactNode) => renderToStaticMarkup(createElement(Fragment, null, node));
+  const german = pairing('Sn1', 'G3', 'AE1', {
+    evidence: { id: 'Sn1', identifier: 'Sn1', name: 'Bremsprüfung', nameLanguage: 'de', statement: 'Prüfbericht', statementLanguage: 'de' },
+    claimName: 'Wet road',
+    claimNameLanguage: 'en',
+    claimStatement: 'Auf nasser Straße',
+    claimStatementLanguage: 'de',
+  });
+  it('gives the claim and the evidence the language of what each says', () => {
+    expect(html(claimShown(german, t))).toBe('<span class="datum-mono">G3</span> <span lang="en">Wet road</span>');
+    expect(html(evidenceShown(german.evidence))).toBe('<span class="datum-mono">Sn1</span> <span lang="de">Bremsprüfung</span>');
+    // The statement where the name is the identifier again; "" for one in no language.
+    const unnamed = pairing('Sn1', 'G3', 'AE1', { claimName: 'G3', claimStatement: 'Nass', claimStatementLanguage: null });
+    expect(html(claimShown(unnamed, t))).toBe('<span class="datum-mono">G3</span> <span lang="">Nass</span>');
+  });
+  it("gives a claim another row names its language, inside the tab's words", () => {
+    const g1 = pairing('Sn4', 'G1', 'I1', { claimStatement: 'Sicher', claimStatementLanguage: 'de' });
+    const g2 = pairing('Sn4', 'G2', 'I1', { claimStatement: 'Safe', claimStatementLanguage: 'en' });
+    expect(shares(g1, [g1, g2], t)).toBe('Sn4 for G2 Safe');
+    expect(html(sharesShown(g1, [g1, g2], t))).toBe('Sn4 for G2 <span lang="en">Safe</span>');
+    expect(html(sharesShown(g2, [g1, g2], t))).toBe('Sn4 for G1 <span lang="de">Sicher</span>');
   });
 });

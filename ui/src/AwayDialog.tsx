@@ -6,9 +6,10 @@
 // (GSN v3 §1:4.3.8), chosen as the module reference dialog's join is (R5 of
 // docs/roadmap/ui-text.md). A refusal is shown and the dialog stays.
 
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 import type { AwayCandidate, AwayChoice, AwayChoices, ElementKind, NodeKind } from './core/Core';
 import { reasonPhrase } from './addMenu';
+import { caseText } from './caseText';
 import { Button, Dialog, Field, HelpTip, SegmentedControl, Select, Table, type SelectItem, type TableColumn } from './design';
 import type { MessageKey } from './i18n/messages';
 import type { ReferenceJoin } from './ReferenceDialog';
@@ -179,6 +180,18 @@ const KIND_KEY: Record<ElementKind, MessageKey> = {
 
 const rowId = (row: AwayRow) => row.element.id;
 
+/** A row's name, in its language (WCAG 3.1.2, #1190); nothing for none. */
+export function awayNameCell(element: AwayCandidate): ReactNode {
+  const name = element.name?.trim();
+  return name ? caseText(name, element.nameLanguage) : '';
+}
+
+/** A row's statement, in its language (#1190); the dialog's words for none. */
+export function awayStatementCell(element: AwayCandidate, t: T): ReactNode {
+  const statement = element.statement?.trim();
+  return statement ? caseText(statement, element.statementLanguage) : <span className="af-away-none">{t('awayNoStatement')}</span>;
+}
+
 /**
  * The table's columns. A name or a module identifier is one line, cut with
  * an ellipsis, as an identifier is: the table shows the whole text on hover
@@ -199,13 +212,13 @@ function columnsOf(t: T, everyModule: boolean): TableColumn<AwayRow>[] {
       rowHeader: true,
     },
     ...(everyModule ? [{ id: 'module', header: t('awayModule'), share: 2, minWidth: '6rem', cell: (row: AwayRow) => awayModuleName(row.module, t), truncate: true }] : []),
-    { id: 'name', header: t('awayName'), share: 2, minWidth: '7rem', cell: (row) => row.element.name?.trim() ?? '', truncate: true },
+    { id: 'name', header: t('awayName'), share: 2, minWidth: '7rem', cell: (row) => awayNameCell(row.element), truncate: true },
     {
       id: 'statement',
       header: t('awayStatement'),
       share: 5,
       minWidth: '12rem',
-      cell: (row) => row.element.statement?.trim() || <span className="af-away-none">{t('awayNoStatement')}</span>,
+      cell: (row) => awayStatementCell(row.element, t),
     },
   ];
 }

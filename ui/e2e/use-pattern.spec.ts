@@ -659,6 +659,12 @@ test('A short outer list stays stacked, a section per line', async ({ page }) =>
   await dialog(page).getByTestId('use-pattern-value-{system}').fill('the engine system');
   await dialog(page).getByTestId('use-pattern-value-{software}').fill('the fuel control software');
   await dialog(page).getByTestId('use-pattern-list-G3').fill('fuel starvation\nfuel exhaustion');
+  // The ball's label and a parameter's definition are the pattern's English (#1190).
+  await expect(dialog(page).getByTestId('use-pattern-count-G3').locator('[lang="en"]')).toHaveText('one per hazard relevant for {software}');
+  const about = dialog(page).getByRole('button', { name: 'About {software}' });
+  await about.click();
+  await expect(page.locator('.datum-toggletip-content [lang="en"]')).toHaveText('The software item argued safe.');
+  await about.click();
   await expect(dialog(page).getByTestId('use-pattern-master-detail')).toHaveCount(0);
   const starvation = dialog(page).getByRole('group', { name: 'G3 fuel starvation', exact: true });
   const exhaustion = dialog(page).getByRole('group', { name: 'G3 fuel exhaustion', exact: true });

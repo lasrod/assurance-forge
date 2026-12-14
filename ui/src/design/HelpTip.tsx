@@ -10,7 +10,7 @@ interface Common {
   label: string;
   /** Plain text, a short sentence. Nothing interactive: a link or a button belongs beside it. */
   text: string;
-  /** The text's language, where it is not the interface's: a catalogue's English, say. */
+  /** The text's language, where it is not the interface's: a catalogue's English, say; "" for a case's text in no language ("unknown"). */
   lang?: string;
   /**
    * Whether Tab reaches it (true by default). In a list's row, only the
@@ -58,7 +58,7 @@ export function HelpTip({ label, text, tone = 'info', warningLead, lang, tabbabl
   return (
     <span ref={host} className="af-help-tip" data-testid={testId}>
       <Toggletip label={label} variant={tone} warningLead={warningLead}>
-        {lang ? <span lang={lang}>{text}</span> : text}
+        {lang !== undefined ? <span lang={lang}>{text}</span> : text}
       </Toggletip>
     </span>
   );

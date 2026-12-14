@@ -12,14 +12,21 @@ const form: PatternForm = {
   consequences: null,
   top: 'G1',
   topStatement: 'Every command checks its arguments.',
-  parameters: [{ token: '{list}', definition: "Where the shell's commands are listed." }],
+  nameLanguage: null,
+  intentLanguage: null,
+  applicabilityLanguage: null,
+  consequencesLanguage: null,
+  topStatementLanguage: null,
+  parameters: [{ token: '{list}', definition: "Where the shell's commands are listed.", definitionLanguage: null }],
   balls: [
     {
       element: 'A1',
       identifier: 'A1',
       kind: 'optional',
       statement: 'No other way.',
+      statementLanguage: null,
       label: null,
+      labelLanguage: null,
       parameters: [],
       within: null,
       alternative: null,
@@ -30,8 +37,10 @@ const form: PatternForm = {
       identifier: 'G2',
       kind: 'many',
       statement: '{command} checks its arguments.',
+      statementLanguage: null,
       label: 'one per command (99)',
-      parameters: [{ token: '{command}', definition: null }],
+      labelLanguage: null,
+      parameters: [{ token: '{command}', definition: null, definitionLanguage: null }],
       within: null,
       alternative: null,
       choice: null,
@@ -170,10 +179,10 @@ const nested: PatternForm = {
   version: '1.0',
   parameters: [],
   balls: [
-    { element: 'G2', identifier: 'G2', kind: 'many', statement: '{command} checks.', label: 'one per command (99)', parameters: [{ token: '{command}', definition: null }], within: null, alternative: null, choice: null },
-    { element: 'C2', identifier: 'C2', kind: 'many', statement: 'Threats to {command}.', label: 'one per threat', parameters: [], within: 'G2', alternative: null, choice: null },
-    { element: 'Sn1', identifier: 'Sn1', kind: 'many', statement: 'Tests of {command}.', label: null, parameters: [], within: 'G2', alternative: null, choice: null },
-    { element: 'G4', identifier: 'G4', kind: 'optional', statement: '{command} keeps to its folder.', label: null, parameters: [], within: 'G2', alternative: null, choice: null },
+    { element: 'G2', identifier: 'G2', kind: 'many', statement: '{command} checks.', statementLanguage: null, label: 'one per command (99)', labelLanguage: null, parameters: [{ token: '{command}', definition: null, definitionLanguage: null }], within: null, alternative: null, choice: null },
+    { element: 'C2', identifier: 'C2', kind: 'many', statement: 'Threats to {command}.', statementLanguage: null, label: 'one per threat', labelLanguage: null, parameters: [], within: 'G2', alternative: null, choice: null },
+    { element: 'Sn1', identifier: 'Sn1', kind: 'many', statement: 'Tests of {command}.', statementLanguage: null, label: null, labelLanguage: null, parameters: [], within: 'G2', alternative: null, choice: null },
+    { element: 'G4', identifier: 'G4', kind: 'optional', statement: '{command} keeps to its folder.', statementLanguage: null, label: null, labelLanguage: null, parameters: [], within: 'G2', alternative: null, choice: null },
   ],
 };
 
@@ -245,7 +254,7 @@ describe('a ball under a ball (T7)', () => {
       outers: ['G2'],
       scope: ['2:open_case'],
     });
-    const twoColumns: PatternForm = { ...nested, balls: [{ ...nested.balls[0]!, parameters: [{ token: '{a}', definition: null }, { token: '{b}', definition: null }] }, ...nested.balls.slice(1)] };
+    const twoColumns: PatternForm = { ...nested, balls: [{ ...nested.balls[0]!, parameters: [{ token: '{a}', definition: null, definitionLanguage: null }, { token: '{b}', definition: null, definitionLanguage: null }] }, ...nested.balls.slice(1)] };
     const bad = emptyAnswers(twoColumns);
     bad.lists.G2 = 'one';
     expect(askedBalls(twoColumns, bad).map((each) => each.ball.element)).toEqual(['G2']);
@@ -286,17 +295,18 @@ describe('a ball under a ball (T7)', () => {
 const choices: PatternForm = {
   ...form,
   version: '1.0',
-  parameters: [{ token: '{system}', definition: null }],
-  balls: [{ element: 'G2', identifier: 'G2', kind: 'many', statement: '{hazard} is managed.', label: 'one per hazard', parameters: [{ token: '{hazard}', definition: null }], within: null, alternative: null, choice: null }],
+  parameters: [{ token: '{system}', definition: null, definitionLanguage: null }],
+  balls: [{ element: 'G2', identifier: 'G2', kind: 'many', statement: '{hazard} is managed.', statementLanguage: null, label: 'one per hazard', labelLanguage: null, parameters: [{ token: '{hazard}', definition: null, definitionLanguage: null }], within: null, alternative: null, choice: null }],
   choices: [
     {
       element: 'Ch1',
       goal: 'G2',
       label: '1 of 2',
+      labelLanguage: null,
       bound: 1,
       alternatives: [
-        { element: 'G3', identifier: 'G3', statement: '{hazard} is eliminated.' },
-        { element: 'G4', identifier: 'G4', statement: '{hazard} is mitigated.' },
+        { element: 'G3', identifier: 'G3', statement: '{hazard} is eliminated.', statementLanguage: null },
+        { element: 'G4', identifier: 'G4', statement: '{hazard} is mitigated.', statementLanguage: null },
       ],
       within: 'G2',
       alternative: null,
@@ -305,11 +315,12 @@ const choices: PatternForm = {
       element: 'Ch2',
       goal: 'G4',
       label: '{k} of 3',
+      labelLanguage: null,
       bound: null,
       alternatives: [
-        { element: 'G5', identifier: 'G5', statement: 'Testing.' },
-        { element: 'G6', identifier: 'G6', statement: 'Analysis.' },
-        { element: 'G7', identifier: 'G7', statement: 'Field experience.' },
+        { element: 'G5', identifier: 'G5', statement: 'Testing.', statementLanguage: null },
+        { element: 'G6', identifier: 'G6', statement: 'Analysis.', statementLanguage: null },
+        { element: 'G7', identifier: 'G7', statement: 'Field experience.', statementLanguage: null },
       ],
       within: 'Ch1',
       alternative: 'G4',
@@ -373,17 +384,18 @@ describe('a choice (T9)', () => {
 const ballBeforeChoice: PatternForm = {
   ...form,
   version: '1.0',
-  parameters: [{ token: '{system}', definition: null }],
-  balls: [{ element: 'Ch1', identifier: '', kind: 'many', statement: '1 of 2', label: 'one per hazard', parameters: [{ token: '{hazard}', definition: null }], within: null, alternative: null, choice: 'G1' }],
+  parameters: [{ token: '{system}', definition: null, definitionLanguage: null }],
+  balls: [{ element: 'Ch1', identifier: '', kind: 'many', statement: '1 of 2', statementLanguage: null, label: 'one per hazard', labelLanguage: null, parameters: [{ token: '{hazard}', definition: null, definitionLanguage: null }], within: null, alternative: null, choice: 'G1' }],
   choices: [
     {
       element: 'Ch1',
       goal: 'G1',
       label: '1 of 2',
+      labelLanguage: null,
       bound: 1,
       alternatives: [
-        { element: 'G2', identifier: 'G2', statement: '{hazard} is eliminated by design.' },
-        { element: 'G3', identifier: 'G3', statement: '{hazard} is mitigated by a safety function.' },
+        { element: 'G2', identifier: 'G2', statement: '{hazard} is eliminated by design.', statementLanguage: null },
+        { element: 'G3', identifier: 'G3', statement: '{hazard} is mitigated by a safety function.', statementLanguage: null },
       ],
       within: 'Ch1',
       alternative: null,
@@ -460,9 +472,9 @@ describe('the values of an instance', () => {
     const twoDeep: PatternForm = {
       ...form,
       balls: [
-        { ...form.balls[1]!, parameters: [{ token: '{command}', definition: null }, { token: '{shell}', definition: null }] },
-        { element: 'C2', identifier: 'C2', kind: 'many', statement: null, label: null, parameters: [{ token: '{shell}', definition: null }], within: 'G2', alternative: null, choice: null },
-        { element: 'A2', identifier: 'A2', kind: 'optional', statement: null, label: null, parameters: [], within: 'C2', alternative: null, choice: null },
+        { ...form.balls[1]!, parameters: [{ token: '{command}', definition: null, definitionLanguage: null }, { token: '{shell}', definition: null, definitionLanguage: null }] },
+        { element: 'C2', identifier: 'C2', kind: 'many', statement: null, statementLanguage: null, label: null, labelLanguage: null, parameters: [{ token: '{shell}', definition: null, definitionLanguage: null }], within: 'G2', alternative: null, choice: null },
+        { element: 'A2', identifier: 'A2', kind: 'optional', statement: null, statementLanguage: null, label: null, labelLanguage: null, parameters: [], within: 'C2', alternative: null, choice: null },
       ],
     };
     // Inside hollow A2, inside C2's line "zsh", inside G2's line "open_case<tab>bash".
@@ -490,9 +502,9 @@ describe('what is missing per outer instance (#894)', () => {
     ...nested,
     balls: [
       ...nested.balls,
-      { element: 'G5', identifier: 'G5', kind: 'many', statement: '{other} holds.', label: null, parameters: [{ token: '{other}', definition: null }], within: null, alternative: null, choice: null },
-      { element: 'Sn5', identifier: 'Sn5', kind: 'many', statement: 'Tests of {other}.', label: null, parameters: [], within: 'G5', alternative: null, choice: null },
-      { element: 'A3', identifier: 'A3', kind: 'optional', statement: 'Mitigated.', label: null, parameters: [], within: 'C2', alternative: null, choice: null },
+      { element: 'G5', identifier: 'G5', kind: 'many', statement: '{other} holds.', statementLanguage: null, label: null, labelLanguage: null, parameters: [{ token: '{other}', definition: null, definitionLanguage: null }], within: null, alternative: null, choice: null },
+      { element: 'Sn5', identifier: 'Sn5', kind: 'many', statement: 'Tests of {other}.', statementLanguage: null, label: null, labelLanguage: null, parameters: [], within: 'G5', alternative: null, choice: null },
+      { element: 'A3', identifier: 'A3', kind: 'optional', statement: 'Mitigated.', statementLanguage: null, label: null, labelLanguage: null, parameters: [], within: 'C2', alternative: null, choice: null },
     ],
   };
 

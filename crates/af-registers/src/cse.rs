@@ -31,6 +31,10 @@ pub struct Side {
     /// Its name and statement as the view draws them (T2, T3).
     pub name: Option<String>,
     pub statement: Option<String>,
+    /// The `lang` of each, as the view gives it (#1190, WCAG 3.1.2):
+    /// `None` for one in no language.
+    pub name_language: Option<String>,
+    pub statement_language: Option<String>,
 }
 
 /// The line of the diagram a pairing is drawn as: the one ending at its
@@ -64,9 +68,12 @@ pub struct Pairing {
     /// What it supports or challenges: a node, a line, or a relationship the
     /// view draws no line for (V2).
     pub claim: Target,
-    /// The claim's name and statement, when it is a node.
+    /// The claim's name and statement, when it is a node, and the `lang`
+    /// of each (#1190).
     pub claim_name: Option<String>,
     pub claim_statement: Option<String>,
+    pub claim_name_language: Option<String>,
+    pub claim_statement_language: Option<String>,
     /// It challenges its claim (CS2).
     pub counter: bool,
     /// The Strategy it supports its claim through (CS3, V6).
@@ -155,15 +162,10 @@ pub fn pairings(document: &Document, view: &View) -> Vec<Pairing> {
         identifier: node.shown_identifier(),
         name: node.name.clone(),
         statement: node.statement.clone(),
+        name_language: node.name_language.clone(),
+        statement_language: node.statement_language.clone(),
     };
-    let claim_node = |id: &str| {
-        let node = nodes.get(id);
-        (
-            Target::Node(node_ref(id)),
-            node.and_then(|node| node.name.clone()),
-            node.and_then(|node| node.statement.clone()),
-        )
-    };
+    let claim_node = |id: &str| (Target::Node(node_ref(id)), nodes.get(id).copied());
     // GSN's cross (DF10): on a node, or on a relationship, set on every
     // line the view draws for it.
     let defeated_relationship = |id: &str| first_line.get(id).is_some_and(|edge| edge.defeated);
@@ -214,10 +216,10 @@ pub fn pairings(document: &Document, view: &View) -> Vec<Pairing> {
         );
         for (carrier, away) in carriers {
             let mut pair = |edge: &Edge,
-                            claim: (Target, Option<String>, Option<String>),
+                            claim: (Target, Option<&Node>),
                             counter: bool,
                             via: Option<NodeRef>| {
-                let (claim, claim_name, claim_statement) = claim;
+                let (claim, said) = claim;
                 let claim_defeated = claim_defeated(&claim);
                 found.push(Pairing {
                     line: Line {
@@ -227,8 +229,10 @@ pub fn pairings(document: &Document, view: &View) -> Vec<Pairing> {
                     },
                     evidence: side(evidence),
                     claim,
-                    claim_name,
-                    claim_statement,
+                    claim_name: said.and_then(|node| node.name.clone()),
+                    claim_statement: said.and_then(|node| node.statement.clone()),
+                    claim_name_language: said.and_then(|node| node.name_language.clone()),
+                    claim_statement_language: said.and_then(|node| node.statement_language.clone()),
                     counter,
                     via,
                     acps: acps
@@ -256,7 +260,7 @@ pub fn pairings(document: &Document, view: &View) -> Vec<Pairing> {
             }
             for edge in starting.get(carrier.id.as_str()).into_iter().flatten() {
                 let claim = if edge.to_relationship {
-                    (line(&edge.to, &first_line, &node_ref, 0), None, None)
+                    (line(&edge.to, &first_line, &node_ref, 0), None)
                 } else {
                     claim_node(&edge.to)
                 };

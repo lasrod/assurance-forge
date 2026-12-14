@@ -96,6 +96,9 @@ pub struct FormParameter {
     /// Its definition, read in the language asked; `None` when it has none
     /// or no term declares it.
     pub definition: Option<String>,
+    /// The `lang` of the definition's value read (#1190): `None` for one in
+    /// no language.
+    pub definition_language: Option<String>,
 }
 
 /// A ball a use asks about (TP11).
@@ -109,9 +112,14 @@ pub struct FormBall {
     pub kind: MultiplicityKind,
     /// Its statement, in the language asked.
     pub statement: Option<String>,
+    /// The `lang` of the statement's value read (#1190): `None` for one in
+    /// no language.
+    pub statement_language: Option<String>,
     /// A solid ball's label: what the count must satisfy (Table 1:3-1),
     /// which the user reads and the tool does not check.
     pub label: Option<String>,
+    /// The `lang` of the label's value read (#1190).
+    pub label_language: Option<String>,
     /// A solid ball's columns: the parameters every use of which is in its
     /// branch, and in no inner solid ball's, which vary per instance. Empty
     /// for a hollow ball.
@@ -141,6 +149,8 @@ pub struct FormAlternative {
     pub identifier: String,
     /// Its statement, in the language asked.
     pub statement: Option<String>,
+    /// The `lang` of the statement's value read (#1190).
+    pub statement_language: Option<String>,
 }
 
 /// A choice a use asks about (T9; R37): which of its alternatives the
@@ -153,6 +163,8 @@ pub struct FormChoice {
     pub goal: String,
     /// Its label, in the language asked.
     pub label: Option<String>,
+    /// The `lang` of the label's value read (#1190).
+    pub label_language: Option<String>,
     /// The number to choose, `m` of a label "m of n" (R37); `None` for any
     /// other label or none: one at least, up to all.
     pub bound: Option<u32>,
@@ -174,11 +186,19 @@ pub struct PatternForm {
     pub intent: Option<String>,
     pub applicability: Option<String>,
     pub consequences: Option<String>,
+    /// The `lang` of the name, the intent, the applicability and the
+    /// consequences read (#1190): `None` for one in no language.
+    pub name_language: Option<String>,
+    pub intent_language: Option<String>,
+    pub applicability_language: Option<String>,
+    pub consequences_language: Option<String>,
     /// The SACM id of the pattern's top Goal.
     pub top: String,
     /// Its statement, in the language asked, tokens and all: what the
     /// Goal the use is made on may take (TP10).
     pub top_statement: Option<String>,
+    /// The `lang` of its value read (#1190).
+    pub top_statement_language: Option<String>,
     /// The parameters asked once: used above every ball, or not all within
     /// one solid ball's branch.
     pub parameters: Vec<FormParameter>,
@@ -782,16 +802,29 @@ fn choices(pattern: &Document, view: &View, order: &[String]) -> Result<Vec<Choi
 pub fn pattern_form(pattern: &Document, language: &str) -> Result<PatternForm, Refusal> {
     let shape = shape(pattern, language)?;
     let declared = crate::parameters::parameters(pattern, language);
-    let parameter = |token: &str| FormParameter {
-        token: token.to_owned(),
-        definition: declared
-            .iter()
-            .find(|parameter| parameter.token == token)
-            .and_then(|parameter| parameter.definition.clone()),
+    // The `lang` of the value a text of the element `id` is read in (#1190).
+    let language_of = |id: &str, field: super::TextField| {
+        let values = super::text_values(pattern, id, field);
+        af_terms::text::in_language_tag(pattern, &values, language).map(str::to_owned)
+    };
+    let parameter = |token: &str| {
+        let declaring = declared.iter().find(|parameter| parameter.token == token);
+        FormParameter {
+            token: token.to_owned(),
+            definition: declaring.and_then(|parameter| parameter.definition.clone()),
+            definition_language: declaring
+                .filter(|parameter| parameter.definition.is_some())
+                .and_then(|parameter| language_of(&parameter.id, super::TextField::Statement)),
+        }
     };
     let node = |id: &str| shape.view.nodes.iter().find(|node| node.id == id);
     let text = |topic| pattern_text(pattern, topic, language);
+    let text_language = |topic| crate::pattern::topic_language(pattern, topic, language);
     Ok(PatternForm {
+        name_language: text_language(PatternTopic::Name),
+        intent_language: text_language(PatternTopic::Intent),
+        applicability_language: text_language(PatternTopic::Applicability),
+        consequences_language: text_language(PatternTopic::Consequences),
         name: text(PatternTopic::Name),
         identifier: text(PatternTopic::Identifier).unwrap_or_default(),
         version: text(PatternTopic::Version).unwrap_or_default(),
@@ -800,6 +833,7 @@ pub fn pattern_form(pattern: &Document, language: &str) -> Result<PatternForm, R
         consequences: text(PatternTopic::Consequences),
         top: shape.top.clone(),
         top_statement: node(&shape.top).and_then(|top| top.statement.clone()),
+        top_statement_language: node(&shape.top).and_then(|top| top.statement_language.clone()),
         parameters: shape
             .tokens
             .iter()
@@ -831,7 +865,12 @@ pub fn pattern_form(pattern: &Document, language: &str) -> Result<PatternForm, R
                         .unwrap_or_default(),
                     kind,
                     statement: node(element).and_then(|node| node.statement.clone()),
+                    statement_language: node(element)
+                        .and_then(|node| node.statement_language.clone()),
                     label: label.clone(),
+                    label_language: label
+                        .as_ref()
+                        .and_then(|_| language_of(element, super::TextField::MultiplicityLabel)),
                     parameters: shape.columns(index).into_iter().map(parameter).collect(),
                     within,
                     alternative,
@@ -850,6 +889,8 @@ pub fn pattern_form(pattern: &Document, language: &str) -> Result<PatternForm, R
                         .map(|node| node.identifier.clone())
                         .unwrap_or_default(),
                     label: node(&choice.element).and_then(|node| node.statement.clone()),
+                    label_language: node(&choice.element)
+                        .and_then(|node| node.statement_language.clone()),
                     bound: choice.bound,
                     alternatives: choice
                         .alternatives
@@ -860,6 +901,8 @@ pub fn pattern_form(pattern: &Document, language: &str) -> Result<PatternForm, R
                                 .map(|node| node.identifier.clone())
                                 .unwrap_or_default(),
                             statement: node(element).and_then(|node| node.statement.clone()),
+                            statement_language: node(element)
+                                .and_then(|node| node.statement_language.clone()),
                         })
                         .collect(),
                     within,

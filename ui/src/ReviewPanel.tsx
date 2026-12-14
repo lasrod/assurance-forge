@@ -2012,13 +2012,18 @@ function ProposalDetail({
         // changes, of which it has none.
         <div data-testid="review-proposal-pattern">
           <h4>{t('proposalPatternHeading')}</h4>
-          <p>{proposal.pattern.name ?? proposal.pattern.identifier}</p>
+          {/* Its name and intent in their language (#1190); an identifier in its name's place keeps the interface's. */}
+          <p lang={proposal.pattern.name !== null ? langOf(proposal.pattern.nameLanguage) : undefined}>{proposal.pattern.name ?? proposal.pattern.identifier}</p>
           {proposal.pattern.identifier && (
             <p className="datum-meta">
               {t('proposalPatternVersion', { identifier: proposal.pattern.identifier, version: proposal.pattern.version ?? '' })}
             </p>
           )}
-          {proposal.pattern.intent && <blockquote className="af-proposal-quote">{proposal.pattern.intent}</blockquote>}
+          {proposal.pattern.intent && (
+            <blockquote className="af-proposal-quote" lang={langOf(proposal.pattern.intentLanguage)}>
+              {proposal.pattern.intent}
+            </blockquote>
+          )}
         </div>
       ) : (
         <h4>{t('proposalChangesHeading', { count: proposal.changes.length })}</h4>
@@ -2032,15 +2037,20 @@ function ProposalDetail({
               {line.parts.map((part, at) =>
                 typeof part === 'string' ? (
                   <span key={at}>{part}</span>
-                ) : (
+                ) : 'node' in part ? (
                   <ReferenceLink key={at} mono onClick={() => onShow(part.node)}>
                     {part.label}
                   </ReferenceLink>
+                ) : (
+                  // A text it quotes, a pattern's name, in its language (WCAG 3.1.2, #1190).
+                  <span key={at} lang={langOf(part.language)}>
+                    {part.text}
+                  </span>
                 ),
               )}
               {line.quotes.map((quote, at) => (
-                <blockquote key={at} className="af-proposal-quote" data-testid="review-proposal-quote">
-                  {quote}
+                <blockquote key={at} className="af-proposal-quote" data-testid="review-proposal-quote" lang={langOf(quote.language)}>
+                  {quote.text}
                 </blockquote>
               ))}
             </li>
