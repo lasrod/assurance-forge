@@ -875,7 +875,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     // (LG7 of the languages plan, #837).
     (
         "AF-EDIT-127",
-        "The text is to be written in a language that is neither of the two the case's texts are written in: English, and the case's second language (case_overview's editLanguages; the language other than English its texts hold, else the one the case is read in when that is not English). In a proposal, AF-REVIEW-028 then gives the language asked (empty when it is not shaped as a language tag), English as the case holds it, and the second language when it has one. A name may also be written in the language it has, or with an empty language when it has none. Write the text in one of those: a statement in a language it does not hold is added beside the others, never in place of one.",
+        "The text is to be written in a language that is neither of the two the case's texts are written in: English, and the case's second language (case_overview's edit_languages; the language other than English its own texts hold, not those inside a pattern's copy, else the one the case is read in when that is not English). In a proposal, AF-REVIEW-028 then gives the language asked (empty when it is not shaped as a language tag), English as the case holds it, and the second language when it has one. A name may also be written in the language it has, or with an empty language when it has none. Write the text in one of those: a statement in a language it does not hold is added beside the others, never in place of one.",
     ),
     // The case's texts with no language tagged (W92, #1195).
     (
@@ -884,7 +884,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-EDIT-129",
-        "tagUntagged was given a language that would be the case's third: its texts already hold a second language besides English, and the language given is neither English nor that one, so no text was tagged. A third language's texts are read only in the editor. Give English or the case's second language (case_overview names the languages its texts are in), whichever the user says the texts with no language are in.",
+        "tagUntagged was given a language that would be the case's third: its own texts, not those inside a pattern's copy, already hold a second language besides English, and the language given is neither English nor that one, so no text was tagged. A third language's texts are read only in the editor. Give English or the case's second language (case_overview's edit_languages), whichever the user says the texts with no language are in.",
     ),
     (
         "AF-EDIT-020",

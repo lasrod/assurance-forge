@@ -7,8 +7,8 @@
 
 use af_agent::{Answer, Refusal, Request};
 use af_api::contract::{
-    EditResult, LangText, LangValue, OpenResult, PatternFormResult, PatternTopic, TermField,
-    TextField, WriteResult,
+    EditResult, LangText, LangValue, OpenResult, PatternBall, PatternFormResult, PatternTopic,
+    PatternUseAsk, PatternValue, TermField, TextField, WriteResult,
 };
 use af_api::{AgentContext, Core};
 use af_layout::Style;
@@ -995,4 +995,107 @@ fn issue_1195_a_file_open_read_only_is_not_tagged() {
     let counted = core.untagged_texts(Some("en")).expect("open");
     assert_eq!(counted.refusal.as_deref(), Some("AF-EDIT-126"));
     refused(core.tag_untagged("en", counted.revision), "AF-EDIT-126");
+}
+
+/// The case [`UNTAGGED_CASE`] with `pattern-use.sacm.xmi` used on its G2,
+/// for one command: the pattern's copy below the case's package (TP14), its
+/// instances in the case's argument. With `bilingual` the pattern is as the
+/// file has it, every text in English and Japanese; without, its argument is
+/// in English alone, and only what stays in the copy (the intent, the
+/// parameters' definitions) is in Japanese too.
+fn with_a_pattern_used(bilingual: bool) -> Core {
+    let mut core = opened(UNTAGGED_CASE.as_bytes(), "en");
+    let path = format!(
+        "{}/../../testdata/sacm/pattern-use.sacm.xmi",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let text =
+        std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("setup: {path}: {error}"));
+    let (texts, argument) = text.split_once("<argumentPackage").expect("setup");
+    let pattern = if bilingual {
+        text.clone()
+    } else {
+        // Each Japanese value taken out, with what closes it.
+        let mut parts = argument.split(r#"<value lang="ja""#);
+        let first = parts.next().unwrap_or_default().to_owned();
+        let english = parts.fold(first, |kept, part| {
+            kept + part.split_once("/>").expect("setup").1
+        });
+        assert!(texts.contains(r#"lang="ja""#), "setup");
+        format!("{texts}<argumentPackage{english}")
+    };
+    let value = |token: &str, value: &str| PatternValue {
+        token: token.to_owned(),
+        value: value.to_owned(),
+    };
+    let ask = PatternUseAsk {
+        goal: Some("G2".to_owned()),
+        values: vec![value("{list}", "die Befehlsliste")],
+        balls: vec![
+            PatternBall::Optional {
+                element: "A1".to_owned(),
+                within: Vec::new(),
+                included: true,
+            },
+            PatternBall::Many {
+                element: "G2".to_owned(),
+                within: Vec::new(),
+                instances: vec![vec![value("{command}", "open_case")]],
+            },
+        ],
+        choices: Vec::new(),
+        take_statement: false,
+        instantiate: false,
+    };
+    let revision = core.revision();
+    applied(core.use_pattern(&pattern, &ask, revision));
+    core
+}
+
+/// #1222: the texts inside a pattern's copy do not set the case's second
+/// language. A German case with no tags, after a pattern whose copy holds
+/// Japanese is used, still has none, so its texts can be tagged German, by
+/// the person and by an agent; the languages it can be read in still list
+/// Japanese, which the copy's diagram is shown in.
+#[test]
+fn issue_1222_a_patterns_copy_does_not_set_the_second_language() {
+    let mut core = with_a_pattern_used(false);
+    let two = core.edit_languages().expect("open");
+    assert_eq!((two.second, two.others), (None, vec![]));
+    assert_eq!(core.case_languages(), ["en", "ja"]);
+    match core.answer(Request::CaseOverview, context()) {
+        Ok(Answer::Overview(overview)) => {
+            assert_eq!(overview.edit_languages, ["en"]);
+            assert_eq!(overview.languages, ["en", "ja"]);
+        }
+        other => panic!("{other:?}"),
+    }
+    let counted = core.untagged_texts(Some("de")).expect("open");
+    assert_eq!(counted.refusal, None);
+    assert_eq!(counted.held, ["en"]);
+    // Nothing of the case's is written in the copy's language (AF-EDIT-127).
+    refused(
+        core.set_text_in("G1", TextField::Statement, "安全", "ja"),
+        "AF-EDIT-127",
+    );
+    let tag = serde_json::json!([{ "command": "tagUntagged", "language": "de" }]);
+    let answer = propose(&mut core, tag);
+    assert!(matches!(answer, Ok(Answer::Proposed(_))), "{answer:?}");
+    applied(core.tag_untagged("de", counted.revision));
+    assert_eq!(
+        core.edit_languages().and_then(|two| two.second).as_deref(),
+        Some("de")
+    );
+}
+
+/// The nodes a use builds are the case's own (W81): built from a pattern in
+/// English and Japanese, they hold Japanese, which is then the case's second
+/// language, as of any text written in it (LG4).
+#[test]
+fn the_texts_a_use_builds_count_among_the_cases_own() {
+    let core = with_a_pattern_used(true);
+    assert_eq!(
+        core.edit_languages().and_then(|two| two.second).as_deref(),
+        Some("ja")
+    );
 }

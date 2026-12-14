@@ -1596,7 +1596,8 @@ impl Core {
     }
 
     /// The languages the open case's texts are held in, the case's own
-    /// first (#806; `af_terms::text::languages`); none with nothing open.
+    /// first (#806; `af_terms::text::languages`), those it can be read in: a
+    /// pattern's copy's count too. None with nothing open.
     pub fn case_languages(&self) -> Vec<String> {
         self.open
             .as_ref()
@@ -1605,7 +1606,8 @@ impl Core {
     }
 
     /// The two languages the open case's texts are written in, and the
-    /// others it holds (LG2, LG4): read from the file as it is now, in the
+    /// others it holds (LG2, LG4): read from the case's own texts as they
+    /// are now, those inside a pattern's copy left out (TP14, #1222), in the
     /// interface language, with nothing stored. `None` with nothing open.
     pub fn edit_languages(&self) -> Option<contract::EditLanguages> {
         let open = self.open.as_ref()?;
@@ -1975,7 +1977,7 @@ impl Core {
             texts: count(counts.texts),
             tagged: count(counts.tagged),
             left: count(counts.left),
-            held: af_terms::text::languages(document),
+            held: af_terms::text::own_languages(document),
             refusal,
         })
     }

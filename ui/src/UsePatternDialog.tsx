@@ -671,7 +671,11 @@ function Ball({
   // no statement of its own: the choice's label is shown in each instance's
   // question, beside the count it bounds, not here beside the list's count.
   const legend = <legend className={ball.choice === null ? 'datum-field-label datum-mono' : 'datum-field-label'}>{name}</legend>;
-  const statement = ball.choice === null ? ball.statement : null;
+  // Otherwise its statement, filled in as a choice's alternatives are
+  // (#1213): the parameters asked once and the columns of the lines around
+  // it. Its own columns, which its list gives, stay as their tokens.
+  const values = { ...answers.values, ...scopeValues(form, ball.within, ball.alternative, scope) };
+  const statement = ball.choice === null && ball.statement !== null ? filled(ball.statement, values) : null;
   if (ball.kind === 'optional') {
     const answer = answers.hollow[key] ?? '';
     return (

@@ -653,7 +653,7 @@ test('Master–detail answers each line its own, and Use pattern applies every o
 });
 
 // Figure 2:8-1's two hazards read well stacked, and stay so.
-test('A short outer list stays stacked, a section per line', async ({ page }) => {
+test('A short outer list stays stacked, a section per line', async ({ page }, info) => {
   const goal = await newCase(page);
   await usePattern(page, goal, HAZARDS);
   await dialog(page).getByTestId('use-pattern-value-{system}').fill('the engine system');
@@ -674,6 +674,21 @@ test('A short outer list stays stacked, a section per line', async ({ page }) =>
   await starvation.getByTestId('use-pattern-list-G4').fill('pump failure\nblocked filter\nvalve fault');
   await exhaustion.getByRole('radio', { name: 'Leave out' }).check();
   await exhaustion.getByTestId('use-pattern-list-G4').fill('leak\nmiscount');
+  // Each ball's statement as its instance would build it (#1213): the
+  // parameters asked once and the hazard of the section it is in, filled;
+  // its own columns, which its list gives, as their tokens.
+  const software = 'the fuel control software';
+  await expect(dialog(page).getByText(`The contribution of ${software} to {hazard} is acceptably managed.`, { exact: true })).toBeVisible();
+  for (const [section, hazard] of [
+    [starvation, 'fuel starvation'],
+    [exhaustion, 'fuel exhaustion'],
+  ] as const) {
+    await expect(section.getByText(`The safety requirement on the contribution of ${software} to ${hazard}.`, { exact: true })).toBeVisible();
+    await expect(section.getByText(`{contribution} by ${software} to ${hazard} is acceptably managed.`, { exact: true })).toBeVisible();
+    // The pattern's text keeps its language (#1190), and describes its list.
+    await expect(section.getByTestId('use-pattern-list-G4')).toHaveAccessibleDescription(new RegExp(`^\\{contribution\\} by ${software} to ${hazard} is acceptably managed\\.`));
+  }
+  await dialog(page).screenshot({ path: info.outputPath('use-pattern-ball-statements.png') });
   const apply = page.getByTestId('use-pattern-apply');
   await expect(apply).not.toHaveAttribute('aria-disabled', 'true');
   await apply.click();
