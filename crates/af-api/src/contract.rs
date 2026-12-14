@@ -343,6 +343,10 @@ pub struct PatternSummary {
     pub version: Option<String>,
     /// In the interface language, as a statement is.
     pub intent: Option<String>,
+    /// The `lang` of the name and of the intent, which the Patterns panel's
+    /// text takes (WCAG 3.1.2, #1190). Null for one in no language.
+    pub name_language: Option<String>,
+    pub intent_language: Option<String>,
     /// Its problem list as it would be opened, with no review.
     pub problems: Vec<Problem>,
     pub counts: DiagnosticCounts,

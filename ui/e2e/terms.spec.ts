@@ -119,7 +119,7 @@ test('a term in the list opens it in the Glossary tab, its package opened, the f
   await expect(page.getByTestId('glossary-list').getByRole('treeitem', { name: /^Hazard/ })).toHaveCount(0);
 
   await select(page, 'G2');
-  await terms(page).getByRole('button', { name: 'hazard: show in the Glossary' }).focus();
+  await terms(page).getByRole('button', { name: 'hazard', exact: true }).focus();
   await page.keyboard.press('Enter');
   const row = page.getByTestId('glossary-list').getByRole('treeitem', { name: /^Hazard/ });
   await expect(row).toHaveAttribute('aria-selected', 'true');
@@ -252,7 +252,7 @@ test('Escape in a field closes the definition and still puts back the field', as
 test('a term opened from the list is not opened again when the Glossary tab is shown again', async ({ page }) => {
   await opened(page);
   await select(page, 'G2');
-  await terms(page).getByRole('button', { name: 'hazard: show in the Glossary' }).click();
+  await terms(page).getByRole('button', { name: 'hazard', exact: true }).click();
   const row = page.getByTestId('glossary-list').getByRole('treeitem', { name: /^Hazard/ });
   await expect(row).toBeFocused();
   // Another term chosen, the Problems tab shown, then the Glossary again.

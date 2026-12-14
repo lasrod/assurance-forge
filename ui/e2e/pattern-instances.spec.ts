@@ -87,7 +87,8 @@ test('Element Properties of an instance names its pattern, version and element, 
   await open.click();
   // The pattern's diagram, read only, its G2 selected.
   await expect.poll(() => counts(page)).toEqual({ nodes: 9, edges: 8 });
-  await expect(canvas(page)).toHaveAccessibleName('Pattern Argument over each command, read only');
+  await expect(canvas(page)).toHaveAccessibleName('GSN diagram of a pattern, read only');
+  await expect(canvas(page)).toHaveAccessibleDescription('Argument over each command');
   const shown = await hook(page);
   const selected = shown.diagram!.diagram.nodes.find((node) => node.id === shown.selected);
   expect(selected?.text.find((line) => line.role === 'identifier')?.text).toBe('G2');
@@ -106,12 +107,13 @@ test('Show G2 in the pattern, by keyboard, leaves the focus on the canvas with G
     element.addEventListener('focus', () => element.setAttribute('data-focused-as', element.getAttribute('aria-label') ?? ''), { once: true }),
   );
   await page.keyboard.press('Enter');
-  await expect(canvas(page)).toHaveAccessibleName('Pattern Argument over each command, read only');
+  await expect(canvas(page)).toHaveAccessibleName('GSN diagram of a pattern, read only');
+  await expect(canvas(page)).toHaveAccessibleDescription('Argument over each command');
   await expect.poll(async () => (await hook(page)).selected).not.toBeNull();
   const shown = await hook(page);
   expect(shown.diagram!.diagram.nodes.find((node) => node.id === shown.selected)?.text.find((line) => line.role === 'identifier')?.text).toBe('G2');
   await expect(canvas(page)).toBeFocused();
-  await expect(canvas(page)).toHaveAttribute('data-focused-as', 'Pattern Argument over each command, read only');
+  await expect(canvas(page)).toHaveAttribute('data-focused-as', 'GSN diagram of a pattern, read only');
   // From there the keyboard goes on: Escape clears the selection.
   await page.keyboard.press('Escape');
   await expect.poll(async () => (await hook(page)).selected).toBeNull();
@@ -159,7 +161,8 @@ test('New Module… on the copy’s row adds a module of the case, as on the cas
   await used(page, 'open_case', false, 8);
   // The copy's own diagram shown, read only: still no module of it.
   await copyRow(page).click();
-  await expect(canvas(page)).toHaveAccessibleName('Pattern Argument over each command, read only');
+  await expect(canvas(page)).toHaveAccessibleName('GSN diagram of a pattern, read only');
+  await expect(canvas(page)).toHaveAccessibleDescription('Argument over each command');
   const revision = (await hook(page))?.revision;
   await copyRow(page).click({ button: 'right' });
   await page.getByRole('menu').getByRole('menuitem', { name: 'New Module…' }).click();

@@ -487,7 +487,7 @@ function repairWords(repair: ProblemRepair, named: (id: string) => string, t: T)
         quoted.push({ text: node.name, language: node.nameLanguage });
         return t('renumberedAs', { name: slot(quoted.length - 1), identifier: node.identifier });
       })
-      .join(', ');
+      .join(t('listSeparator'));
     return { text: t('repairRenumber', { identifier: named(repair.nodes[0] ?? ''), identifiers }), quoted };
   }
   return { text: repairPlain(repair, named, t), quoted: [] };

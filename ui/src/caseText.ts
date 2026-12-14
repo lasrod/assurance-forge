@@ -36,6 +36,8 @@ export function caseText(text: string, language: string | null | undefined, titl
 export interface Quoted {
   text: string;
   language: string | null | undefined;
+  /** The id of its span, for a control that the text describes, its name leaving the text out (#1190). */
+  id?: string;
 }
 
 export { slot };
@@ -55,7 +57,7 @@ export function quoting(sentence: string, quoted: readonly Quoted[]): ReactNode 
     ...parts.map((part, index) => {
       if (typeof part === 'string') return part;
       const text = quoted[part];
-      return text ? createElement('span', { key: index, lang: langOf(text.language) }, text.text) : slot(part);
+      return text ? createElement('span', { key: index, id: text.id, lang: langOf(text.language) }, text.text) : slot(part);
     }),
   );
 }

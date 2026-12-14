@@ -7,8 +7,9 @@
 // The layout is the Glossary's: the list beside the detail, one of them at a
 // time when the dock is narrow.
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Button, ChevronLeft, CircleX, FolderOpen, Plus, PropertyGrid, PropertyRow, Trash2, Tree, TriangleAlert, type TreeNode } from './design';
+import { caseText, langOf, quoting, slot, type Quoted } from './caseText';
 import type { Language, MessageKey } from './i18n/messages';
 import { problemWords } from './problemWords';
 import { marked, type AddedFiles, type LibraryEntry, type LibraryGroup } from './patternLibrary';
@@ -62,13 +63,28 @@ export function entryName(entry: LibraryEntry): string {
   return entry.summary.name?.trim() || entry.file.name;
 }
 
+/** The language of `entryName`'s text: undefined for its file's name, which is the computer's (#1190). */
+function entryLanguage(entry: LibraryEntry): string | null | undefined {
+  return entry.summary.name?.trim() ? entry.summary.nameLanguage : undefined;
+}
+
 /** Where another pattern is, for a clash: its name, version and group. */
-function clashText(key: string, groups: readonly LibraryGroup[], t: T): string {
+function clashText(key: string, groups: readonly LibraryGroup[], t: T, quote: (entry: LibraryEntry) => string): string {
   for (const group of groups) {
     const entry = group.entries.find((each) => each.key === key);
-    if (entry) return t('patternsClashWhere', { name: entryName(entry), group: groupName(group, t, groups) });
+    if (entry) return t('patternsClashWhere', { name: quote(entry), group: groupName(group, t, groups) });
   }
   return key;
+}
+
+/** Where the patterns of `keys`, which clash with this one, are: each name in its language (#1190). */
+export function clashesShown(keys: readonly string[], groups: readonly LibraryGroup[], t: T): ReactNode {
+  const quoted: Quoted[] = [];
+  const quote = (entry: LibraryEntry) => {
+    quoted.push({ text: entryName(entry), language: entryLanguage(entry) });
+    return slot(quoted.length - 1);
+  };
+  return quoting(t('patternsClash', { where: keys.map((key) => clashText(key, groups, t, quote)).join(t('listSeparator')) }), quoted);
 }
 
 /**
@@ -118,7 +134,7 @@ export function PatternsPanel({ groups, reading, adds, t, language, whyNotUse, o
           meta: each.found ? undefined : t('patternsFolderGone'),
           children: each.entries.map((one) => ({
             value: `p:${one.key}` as Row,
-            label: entryName(one),
+            label: caseText(entryName(one), entryLanguage(one)),
             textValue: entryName(one),
             // The mark after the name and version, so that the row is read by its name first.
             meta:
@@ -254,7 +270,8 @@ function Mark({ entry, t, language }: { entry: LibraryEntry; t: T; language: Lan
   );
 }
 
-function EntryDetail({
+/** A pattern of the library, chosen. Exported for its test. */
+export function EntryDetail({
   entry,
   groups,
   t,
@@ -272,13 +289,16 @@ function EntryDetail({
   onOpen: () => void;
 }) {
   const { summary } = entry;
+  const nameId = useId();
   const group = groups.find((each) => each.key === entry.group);
   const wrong = summary.problems.filter((problem) => problem.severity !== 'info');
   const none = t('propertyNone');
   return (
     <div className="af-patterns-entry" data-testid="patterns-entry">
-      <h3 className="af-patterns-name">{entryName(entry)}</h3>
-      <div className="af-patterns-actions" role="group" aria-label={t('patternsActionsFor', { name: entryName(entry) })}>
+      <h3 className="af-patterns-name" id={nameId} lang={langOf(entryLanguage(entry))}>
+        {entryName(entry)}
+      </h3>
+      <div className="af-patterns-actions" role="group" aria-label={t('patternsActions')} aria-describedby={nameId}>
         <Button variant="primary" unavailable={whyNot !== null} reason={whyNot ?? undefined} onClick={onUse} data-testid="patterns-use">
           {t('usePattern')}
         </Button>
@@ -289,13 +309,13 @@ function EntryDetail({
       <PropertyGrid data-values="text" className="af-properties" data-testid="patterns-properties">
         <PropertyRow label={t('patternIdentifier')} value={summary.identifier ?? none} mono />
         <PropertyRow label={t('patternVersion')} value={summary.version ?? none} />
-        <PropertyRow label={t('patternIntent')} value={summary.intent ?? none} />
+        <PropertyRow label={t('patternIntent')} value={summary.intent !== null ? caseText(summary.intent, summary.intentLanguage) : none} />
         <PropertyRow label={t('patternsFile')} value={entry.file.name} mono />
         <PropertyRow label={t('patternsFrom')} value={group ? (group.location ?? groupName(group, t)) : none} />
       </PropertyGrid>
       {entry.clashes.length > 0 && (
         <Said icon={<TriangleAlert aria-hidden="true" />} testid="patterns-clash">
-          {t('patternsClash', { where: entry.clashes.map((key) => clashText(key, groups, t)).join(', ') })}
+          {clashesShown(entry.clashes, groups, t)}
         </Said>
       )}
       {wrong.length > 0 && (

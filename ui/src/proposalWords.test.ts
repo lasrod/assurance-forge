@@ -1,3 +1,5 @@
+import { createElement, type ReactNode } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { ProblemElement, ProposalChange, ReviewFinding, ReviewProposal } from './core/Core';
 import { translate } from './i18n/messages';
@@ -183,6 +185,23 @@ describe('a proposal’s summary', () => {
     expect(proposalSummary(proposal('P1', [set]), en, noTerms)).toBe('Sets the statement of G3');
     expect(proposalSummary(proposal('P1', [set, set, set]), en, noTerms)).toBe('Sets the statement of G3, and 2 more');
   });
+
+  it('says each text of the case it quotes in its own language (#1190)', () => {
+    const html = (shown: ReactNode) => renderToStaticMarkup(createElement('p', null, shown));
+    const pattern = (name: string | null, nameLanguage: string | null) =>
+      proposal('P1', [], { pattern: { name, nameLanguage, identifier: 'befehle', version: '1', intent: null, intentLanguage: null } });
+    expect(html(proposalSummary(pattern('Argument über Befehle', 'de'), en, noTerms))).toBe('<p><span>New pattern: <span lang="de">Argument über Befehle</span></span></p>');
+    expect(html(proposalSummary(pattern(null, null), en, noTerms))).toBe('<p>New pattern: befehle</p>');
+    const term = change('removeTerm', [node('t1', null)]);
+    const terms = () => ({ name: 'Einsatzbereich', language: 'de' });
+    expect(html(proposalSummary(proposal('P1', [term, term]), en, terms))).toBe('<p><span>Removes the term <span lang="de">Einsatzbereich</span>, and 1 more</span></p>');
+  });
+
+  it('shows a text that holds the character of a quoted text’s place without it (#1190)', () => {
+    const place = String.fromCharCode(0xe000, 0xe001, 0xe00b);
+    const removal = change('removePattern', [node('p1', null)], { texts: ['Braking', `2${place}`] });
+    expect(renderToStaticMarkup(createElement('p', null, proposalSummary(proposal('P1', [removal]), en, noTerms)))).toBe('<p><span>Removes the pattern “<span>Braking</span>” (version 2) from the case</span></p>');
+  });
 });
 
 describe('the open proposals that touch a node (PP9)', () => {
@@ -348,6 +367,12 @@ describe('why a proposal is stale, and its ids now (AU2, AU3)', () => {
     expect(proposalHeldWords(proposal('P1', []), en, noTerms)).toBeNull();
     expect(proposalHeldWords(held('AF-REVIEW-999', 'x'), en, noTerms)).toBeNull();
   });
+  it('lists the nodes renumbered as the language lists them', () => {
+    const renumber = change('renumber', [node('G3'), node('G4')]);
+    expect(changeWords(renumber, en, noTerms)).toContain('G3, G4');
+    expect(changeWords(renumber, ja, noTerms)).toContain('G3、G4');
+  });
+
   it('says each node renumbered, and not the parts of one', () => {
     const renamed = proposal('P2', [], {
       renamed: [

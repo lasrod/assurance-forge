@@ -264,6 +264,11 @@ export type PatternSummary = { name: string | null, identifier: string | null, v
  */
 intent: string | null, 
 /**
+ * The `lang` of the name and of the intent, which the Patterns panel's
+ * text takes (WCAG 3.1.2, #1190). Null for one in no language.
+ */
+nameLanguage: string | null, intentLanguage: string | null, 
+/**
  * Its problem list as it would be opened, with no review.
  */
 problems: Array<Problem>, counts: DiagnosticCounts, 
