@@ -59,12 +59,13 @@ export function untaggedMenuReason(untagged: UntaggedTexts | null, proposalOpen:
 
 /**
  * Whether a tag typed is to be checked at once: when it holds a character
- * no tag has, which more typing cannot mend. Otherwise it is checked once
+ * no tag has, which more typing cannot mend, and when it holds nothing, so
+ * that Enter then says a tag is missing (#1244). Otherwise it is checked once
  * the person stops typing, leaves the field or presses Enter, so that
  * "de-" on the way to "de-DE" is not called wrong (#1195).
  */
 export function checkTypedAtOnce(typed: string): boolean {
-  return /[^A-Za-z0-9-]/.test(typed.trim());
+  return typed.trim() === '' || /[^A-Za-z0-9-]/.test(typed.trim());
 }
 
 /** Why the dialog's Tag button cannot be pressed, as a message key; null when it can. */

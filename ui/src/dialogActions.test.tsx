@@ -14,7 +14,7 @@ import { AwayDialog } from './AwayDialog';
 import { ContractModuleDialog } from './ContractModuleDialog';
 import type { AwayChoices, Guidelines } from './core/Core';
 import { FindingDialog } from './FindingDialog';
-import { AddTermDialog } from './GlossaryPanel';
+import { AddTermDialog } from './AddTermDialog';
 import { translate, type MessageKey } from './i18n/messages';
 import { ModuleDialog } from './ModuleDialog';
 import { ReferenceDialog } from './ReferenceDialog';

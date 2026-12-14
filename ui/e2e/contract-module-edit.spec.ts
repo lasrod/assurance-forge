@@ -77,8 +77,8 @@ test('a contract module is made between two modules, given away elements, emptie
   await expect(create).toHaveAttribute('aria-disabled', 'true');
   // Unavailable, not disabled: a click is taken, and says why.
   await create.click({ force: true });
-  await expect(page.locator('.datum-tooltip').filter({ hasText: 'A contract module relates two or more modules.' })).toBeVisible();
-  await expect(create).toHaveAccessibleDescription('A contract module relates two or more modules.');
+  await expect(page.locator('.datum-tooltip').filter({ hasText: 'Choose two or more modules' })).toBeVisible();
+  await expect(create).toHaveAccessibleDescription('Choose two or more modules');
   await expect.poll(() => revision(page)).toBe(1);
   await name.fill('Braking supply');
   await vehicle.check();

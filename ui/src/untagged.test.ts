@@ -50,6 +50,7 @@ describe('a tag being typed', () => {
   it('is checked at once only when more typing cannot mend it', () => {
     expect(checkTypedAtOnce('de_DE')).toBe(true);
     expect(checkTypedAtOnce('de DE')).toBe(true);
+    expect(checkTypedAtOnce('')).toBe(true);
     expect(checkTypedAtOnce('de-')).toBe(false);
     expect(checkTypedAtOnce(' ja-JP ')).toBe(false);
   });

@@ -9,6 +9,7 @@ import { useState, type ReactNode } from 'react';
 import { quoting, slot } from './caseText';
 import type { EditLanguages, Package } from './core/Core';
 import { Button, Dialog, Field, SegmentedControl } from './design';
+import { DialogForm } from './DialogForm';
 import type { MessageKey } from './i18n/messages';
 import { nameOptions } from './LanguageFields';
 import { ENGLISH_ONLY, nameChoice } from './languages';
@@ -65,8 +66,6 @@ interface ModuleDialogProps {
   onCancel: () => void;
   /** Adds or renames it, the case in `language`; answers why it was not, in words, or null. */
   onDone: (ask: ModuleAsk, name: string, language: string) => Promise<string | null>;
-  /** Where the focus goes once it closes: the row whose menu it was chosen from (#1242). */
-  returnFocus?: () => HTMLElement | null;
 }
 
 export function ModuleDialog(props: ModuleDialogProps) {
@@ -77,7 +76,7 @@ export function ModuleDialog(props: ModuleDialogProps) {
   return <ModuleDialogBody key={key} {...props} />;
 }
 
-function ModuleDialogBody({ ask, t, languages, onCancel, onDone, returnFocus }: ModuleDialogProps) {
+function ModuleDialogBody({ ask, t, languages, onCancel, onDone }: ModuleDialogProps) {
   const [name, setName] = useState(ask?.name ?? '');
   const spoken = languages ?? ENGLISH_ONLY;
   const choice = ask?.mode === 'case' ? nameChoice(ask.name, ask.language, spoken) : null;
@@ -100,7 +99,6 @@ function ModuleDialogBody({ ask, t, languages, onCancel, onDone, returnFocus }: 
     <Dialog
       title={moduleDialogTitle(ask, t)}
       open={ask !== null}
-      returnFocus={returnFocus}
       onOpenChange={(next) => {
         if (!next) onCancel();
       }}
@@ -113,13 +111,7 @@ function ModuleDialogBody({ ask, t, languages, onCancel, onDone, returnFocus }: 
         </>
       )}
     >
-      <form
-        className="af-module-form"
-        onSubmit={(event) => {
-          event.preventDefault();
-          done();
-        }}
-      >
+      <DialogForm action={action} missing={!named} className="af-module-form" onDone={done}>
         {choice?.offered && (
           <SegmentedControl<string>
             legend={t('nameLanguage')}
@@ -147,9 +139,7 @@ function ModuleDialogBody({ ask, t, languages, onCancel, onDone, returnFocus }: 
           onFocus={(event) => event.target.select()}
           data-testid="module-name"
         />
-        {/* Enter in the field confirms. */}
-        <button type="submit" hidden />
-      </form>
+      </DialogForm>
     </Dialog>
   );
 }

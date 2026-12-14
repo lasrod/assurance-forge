@@ -41,7 +41,7 @@ it('counts again after a refusal, and asks from the case as it is now', async ()
   };
   const ask = { languages: { interface: 'en', english: 'en', second: null, others: [] }, untagged: await count() };
   await act(async () =>
-    root.render(<UntaggedDialog ask={ask} t={t} locale="en" count={count} onCancel={() => undefined} onDone={done} returnFocus={() => null} />),
+    root.render(<UntaggedDialog ask={ask} t={t} locale="en" count={count} onCancel={() => undefined} onDone={done} />),
   );
   await act(async () => document.querySelector<HTMLElement>('[data-testid="untagged-language"] button')!.click());
   await act(async () => document.querySelector<HTMLElement>('[role="option"]')!.click());
@@ -55,4 +55,28 @@ it('counts again after a refusal, and asks from the case as it is now', async ()
   expect(texts()).toContain('6');
   await tag();
   expect(made).toEqual([5, 6]);
+});
+
+// #1244: a tag is called wrong on its field, so Enter leaves the focus there, also before the core has said so.
+it('keeps the focus on a tag’s field at Enter, while it is counted and once it is wrong', async () => {
+  let answer: (counted: UntaggedTexts) => void = () => undefined;
+  const counted: UntaggedTexts = { revision: 5, texts: 5, tagged: 0, left: 5, held: [], refusal: null };
+  const count = () => new Promise<UntaggedTexts>((resolve) => (answer = resolve));
+  const ask = { languages: { interface: 'en', english: 'en', second: null, others: [] }, untagged: counted };
+  await act(async () => root.render(<UntaggedDialog ask={ask} t={t} locale="en" count={count} onCancel={() => undefined} onDone={async () => null} />));
+  await act(async () => document.querySelector<HTMLElement>('[data-testid="untagged-language"] button')!.click());
+  await act(async () => [...document.querySelectorAll<HTMLElement>('[role="option"]')].at(-1)!.click());
+  const field = document.querySelector<HTMLInputElement>('[data-testid="untagged-tag"]')!;
+  const enter = () => act(async () => field.form!.requestSubmit());
+  await act(async () => {
+    field.focus();
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, 'de_');
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await enter();
+  expect(document.activeElement).toBe(field);
+  await act(async () => answer({ ...counted, refusal: 'AF-EDIT-128' }));
+  expect(document.body.textContent).toContain(translate('en', 'untaggedTagBad'));
+  await enter();
+  expect(document.activeElement).toBe(field);
 });

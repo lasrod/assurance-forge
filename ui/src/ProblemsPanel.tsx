@@ -268,7 +268,7 @@ export function ProblemsPanel({
   // A list being made again offers nothing to repair: it may be of an older revision.
   const checking = freshness === 'checking';
   const make = (repair: ProblemRepair) => {
-    if (!picked || value === null || !actionable(freshness)) return;
+    if (!picked || value === null || busy || !actionable(freshness)) return;
     const asked = { revision: problems.revision, row: value };
     setRepairing(asked);
     setRefocus(problems.revision);
@@ -359,7 +359,7 @@ export function ProblemsPanel({
       {picked && offered.length === 1 && (
         // The button is the repair: it says what it does (R8).
         <div className="af-problem-repair" data-testid="problem-repair">
-          <Button disabled={busy} unavailable={checking} onClick={() => make(offered[0].repair)}>
+          <Button loading={busy} unavailable={checking} reason={t('checking')} onClick={() => make(offered[0].repair)}>
             {repairShown(offered[0].repair, named, t)}
           </Button>
         </div>
@@ -371,7 +371,7 @@ export function ProblemsPanel({
           <Menu
             label={t('repairs')}
             trigger={
-              <Button icon={<ChevronDown />} disabled={busy} unavailable={checking}>
+              <Button icon={<ChevronDown />} loading={busy} unavailable={checking} reason={t('checking')}>
                 {t('repair')}
               </Button>
             }
@@ -381,7 +381,8 @@ export function ProblemsPanel({
             }}
           >
             {offered.map(({ repair }, index) => (
-              <MenuItem key={index} id={String(index)} textValue={repairText(repair, named, t)}>
+              // DATUM opens the menu of a trigger at work or unavailable too (lasrod/datum-ui#225): its items say why then.
+              <MenuItem key={index} id={String(index)} textValue={repairText(repair, named, t)} unavailable={busy || checking} reason={t(busy ? 'repairing' : 'checking')}>
                 {repairShown(repair, named, t)}
               </MenuItem>
             ))}

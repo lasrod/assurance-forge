@@ -1,0 +1,140 @@
+// Add term… of the Glossary tab (milestone 3, step 1, G2): drawn by the
+// application and not in the tab, which is made anew when the window's width
+// puts it in another dock, and would take what is typed here along (#1243).
+
+import { useEffect, useRef, useState } from 'react';
+import type { GlossaryPackage } from './core/Core';
+import { Button, Dialog, Field, HelpTip, ListBox } from './design';
+import { DialogForm } from './DialogForm';
+import type { MessageKey } from './i18n/messages';
+import { caseText } from './caseText';
+import { useRefusalFocus } from './refusalFocus';
+
+type T = (key: MessageKey, values?: Record<string, string | number>) => string;
+
+/**
+ * Why a term cannot be added yet, as a message key; null when it can: its
+ * text not given, then the package not chosen where one is asked for, then
+ * the glossary being checked (RS10).
+ */
+export function addTermMissing(text: string, unchosen: boolean, checking: boolean): MessageKey | null {
+  if (text.trim() === '') return 'glossaryTextMissing';
+  if (unchosen) return 'glossaryPackageMissing';
+  return checking ? 'checking' : null;
+}
+
+/**
+ * Asks for a new term's text and name, and the package it goes in when the
+ * file has several and none is chosen (L1). A refusal is shown on the field,
+ * which takes the focus, and the dialog stays. A file with no glossary gets one, said once the
+ * term is added.
+ */
+export function AddTermDialog({
+  open,
+  t,
+  place,
+  ask,
+  checking,
+  onCancel,
+  onAdd,
+}: {
+  open: boolean;
+  t: T;
+  place: GlossaryPackage | null;
+  /** The packages to choose from, or null when there is no question. */
+  ask: GlossaryPackage[] | null;
+  /** The glossary is being checked: the packages offered may be an older revision's, so nothing is added from them (RS10). */
+  checking: boolean;
+  onCancel: () => void;
+  /** Adds it; answers why it was not added, in words, or null. */
+  onAdd: (packageId: string | null, name: string, text: string) => Promise<string | null>;
+}) {
+  const [text, setText] = useState('');
+  const [name, setName] = useState('');
+  const [picked, setPicked] = useState<string | null>(null);
+  const [refusal, setRefusal] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  // Each opening is a new form: an answer to one closed before it came is not this one's.
+  const opening = useRef(0);
+  useEffect(() => {
+    if (!open) return;
+    opening.current += 1;
+    setText('');
+    setName('');
+    setPicked(null);
+    setRefusal(null);
+    setBusy(false);
+  }, [open]);
+  const packageId = ask ? picked : (place?.id ?? null);
+  const missing = addTermMissing(text, ask !== null && picked === null, checking);
+  const { field, action } = useRefusalFocus(busy, refusal);
+  const add = () => {
+    if (missing !== null || busy) return;
+    setBusy(true);
+    const asked = opening.current;
+    void onAdd(packageId, name, text).then((why) => {
+      if (asked !== opening.current) return;
+      setBusy(false);
+      setRefusal(why);
+    });
+  };
+  return (
+    <Dialog
+      title={t('glossaryAddTermTitle')}
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) onCancel();
+      }}
+      actions={(close) => (
+        <>
+          <Button onClick={close}>{t('cancel')}</Button>
+          <Button
+            ref={action}
+            variant="primary"
+            unavailable={missing !== null}
+            reason={missing !== null ? t(missing) : undefined}
+            loading={busy}
+            onClick={add}
+            data-testid="add-term-confirm"
+          >
+            {t('glossaryAddTerm')}
+          </Button>
+        </>
+      )}
+    >
+      <DialogForm action={action} missing={missing !== null} className="af-glossary-add" onDone={add}>
+        <Field
+          ref={field}
+          label={t('glossaryText')}
+          toggletip={<HelpTip label={t('glossaryTextAbout')} text={t('glossaryTextHint')} data-testid="add-term-text-tip" />}
+          error={refusal ?? undefined}
+          errorLabel={t('severityError')}
+          value={text}
+          required
+          autoFocus
+          autoComplete="off"
+          onChange={(event) => {
+            setText(event.target.value);
+            setRefusal(null);
+          }}
+          data-testid="add-term-text"
+        />
+        <Field label={t('glossaryName')} value={name} autoComplete="off" onChange={(event) => setName(event.target.value)} data-testid="add-term-name" />
+        {ask && (
+          <div className="af-glossary-add-package">
+            {/* The list's label, seen: its name is the ListBox's own (DG2). */}
+            <span className="datum-field-label" aria-hidden>
+              {t('glossaryPackage')}
+            </span>
+            <ListBox
+              label={t('glossaryPackage')}
+              items={ask.map((entry) => ({ value: entry.id, label: entry.name !== null ? caseText(entry.name, entry.nameLanguage) : t('glossaryPackageUnnamed') }))}
+              value={picked}
+              onChange={setPicked}
+            />
+          </div>
+        )}
+      </DialogForm>
+    </Dialog>
+  );
+}

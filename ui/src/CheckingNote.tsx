@@ -1,6 +1,7 @@
 // "Checking…" above a derived answer being made again (RS10, checking.ts):
 // shown once it has taken 300 ms. Not announced: it comes after every edit,
-// and saying it each time would be noise.
+// and saying it each time would be noise. An action that waits for it has it
+// as its reason, which DATUM says where that action has the focus (#1241).
 
 import type { Freshness } from './checking';
 import type { MessageKey } from './i18n/messages';

@@ -4,8 +4,9 @@
 // until the user types one of their own. While one is blank Create is
 // unavailable and says which (UT4).
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Button, Dialog, Field, HelpTip } from './design';
+import { DialogForm } from './DialogForm';
 import type { MessageKey } from './i18n/messages';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
@@ -79,6 +80,7 @@ function PatternDialogBody({
   const [version, setVersion] = useState(ask?.version ?? '');
   const identifier = typed ?? patternIdentifier(name);
   const missing = patternMissing({ name, identifier, version });
+  const action = useRef<HTMLButtonElement>(null);
   const done = () => {
     if (!ask || missing !== null) return;
     onDone({ name: name.trim(), identifier: identifier.trim(), version: version.trim() });
@@ -93,19 +95,13 @@ function PatternDialogBody({
       actions={(close) => (
         <>
           <Button onClick={close}>{t('cancel')}</Button>
-          <Button variant="primary" unavailable={missing !== null} reason={missing !== null ? t(missing) : undefined} onClick={done} data-testid="pattern-confirm">
+          <Button ref={action} variant="primary" unavailable={missing !== null} reason={missing !== null ? t(missing) : undefined} onClick={done} data-testid="pattern-confirm">
             {t('patternCreate')}
           </Button>
         </>
       )}
     >
-      <form
-        className="af-pattern-form"
-        onSubmit={(event) => {
-          event.preventDefault();
-          done();
-        }}
-      >
+      <DialogForm action={action} missing={missing !== null} className="af-pattern-form" onDone={done}>
         <Field
           label={t('patternName')}
           value={name}
@@ -134,9 +130,7 @@ function PatternDialogBody({
           onChange={(event) => setVersion(event.target.value)}
           data-testid="pattern-version"
         />
-        {/* Enter in a field confirms. */}
-        <button type="submit" hidden />
-      </form>
+      </DialogForm>
     </Dialog>
   );
 }

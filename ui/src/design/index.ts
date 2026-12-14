@@ -76,6 +76,7 @@ export type {
   WorkspaceMeasure,
 } from '@assurance-forge/datum-react';
 export { watchCanvasStyle, type CanvasStyle } from '@assurance-forge/datum-charts';
+export { PANEL_OF } from './returnFocus';
 // Until DATUM has a tooltip anchored at a rectangle: its stand-in.
 export { AnchoredTooltip, type AnchorRect } from './AnchoredTooltip';
 // The toggletip and the popup at a control (UT2, UT3 of

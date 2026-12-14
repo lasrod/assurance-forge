@@ -6,6 +6,7 @@
 
 import { useState } from 'react';
 import { Button, Dialog, Field, HelpTip, ReferenceLink } from './design';
+import { DialogForm } from './DialogForm';
 import type { MessageKey } from './i18n/messages';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
@@ -30,12 +31,7 @@ export function ReviewerNameDialog({ name, t, onSave, onCancel }: { name: string
         </>
       )}
     >
-      <form
-        onSubmit={(event) => {
-          event.preventDefault();
-          onSave(typed);
-        }}
-      >
+      <DialogForm onDone={() => onSave(typed)}>
         <Field
           label={t('reviewerNameField')}
           toggletip={<HelpTip label={t('reviewerNameAbout')} text={t('reviewerNameWhere')} data-testid="reviewer-name-where" />}
@@ -46,7 +42,7 @@ export function ReviewerNameDialog({ name, t, onSave, onCancel }: { name: string
           onChange={(event) => setTyped(event.target.value)}
           data-testid="reviewer-name"
         />
-      </form>
+      </DialogForm>
     </Dialog>
   );
 }

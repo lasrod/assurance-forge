@@ -68,9 +68,10 @@ test('an action that cannot be used yet is reached by Tab, says what is missing,
   await expect(add).not.toHaveAttribute('aria-disabled', 'true');
   await expect(add).toHaveAccessibleDescription('');
   await name.fill('');
-  // Enter in the field submits nothing, as before.
+  // Enter in the field submits nothing: the focus goes to the action, which says why (dialog-focus.spec.ts).
   await name.press('Enter');
-  await expect(name).toBeFocused();
+  await expect(add).toBeFocused();
+  await name.focus();
   // The button has its Tab stop, its reason as its description, and shown.
   await tabTo(page, 'module-confirm');
   await expect(add).toHaveAttribute('aria-disabled', 'true');

@@ -89,6 +89,14 @@ test('the texts with no language are tagged with the language chosen, in one und
   // A character no tag has is said at once.
   await tag.fill('de_DE');
   await expect(dialog(page)).toContainText(error);
+  // Enter leaves the focus on the field its error is at; with nothing typed, it goes to the action, which says so.
+  await tag.press('Enter');
+  await expect(tag).toBeFocused();
+  await tag.fill('');
+  await expect(dialog(page)).not.toContainText(error);
+  await tag.press('Enter');
+  await expect(confirm(page)).toBeFocused();
+  await expect(confirm(page)).toHaveAccessibleDescription('Enter a language tag');
   await tag.fill('de');
   await expect(dialog(page)).not.toContainText(error);
   await expect(page.getByTestId('untagged-to-tag')).toContainText('11');

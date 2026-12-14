@@ -21,7 +21,7 @@ let host: HTMLElement;
 let root: Root;
 let cancelled: number;
 
-function show(refusal: string | null, asking: Asking = 'remove') {
+function show(refusal: string | null, asking: Asking = 'remove', checking = false) {
   act(() =>
     root.render(
       <ItemAsks
@@ -44,7 +44,7 @@ function show(refusal: string | null, asking: Asking = 'remove') {
         onEnd={none}
         onWhy={none}
         onRemove={none}
-        checking={false}
+        checking={checking}
       />,
     ),
   );
@@ -102,6 +102,15 @@ describe('Escape in what is asked (#1054)', () => {
     show('Refused.', null);
     escape(host.querySelector('[role="alert"]')!);
     expect(cancelled).toBe(0);
+  });
+});
+
+describe('what is asked, while the review is checked (#1241)', () => {
+  it.each(['resolve', 'challenge', 'why', 'remove'] as const)('says why %s cannot be done yet', (asking) => {
+    show(null, asking, true);
+    const action = host.querySelector('button[aria-disabled="true"]')!;
+    const why = (action.getAttribute('aria-describedby') ?? '').split(' ').map((id) => document.getElementById(id)?.textContent ?? '');
+    expect(why.join(' ').trim()).toBe('Checking…');
   });
 });
 

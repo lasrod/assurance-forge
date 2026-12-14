@@ -1,13 +1,15 @@
 // A new contract module (W71): its name, and the modules it relates, two or
 // more, each through its interface. A module that cannot take part, and
 // Create while it cannot make one, are unavailable and say why on hover,
-// focus and click (UT4). A refusal of the core is said in the dialog, and
-// the dialog stays.
+// focus and click (UT4): the core's refusal of the module, and what Create
+// still needs. A refusal of the core is said in the dialog, and the dialog
+// stays.
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { refusalText } from './addMenu';
 import type { ContractParticipant } from './core/Core';
 import { Button, Checkbox, Dialog, Field } from './design';
+import { DialogForm } from './DialogForm';
 import type { MessageKey } from './i18n/messages';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
@@ -19,12 +21,13 @@ export interface ContractModuleAsk {
 }
 
 /**
- * Why Create cannot be chosen: AF-EDIT-058 for a blank name, AF-EDIT-084
- * for fewer than two modules chosen; null when it can (W71).
+ * What Create still needs, the first in the dialog's order, as a message
+ * key: a name, or two modules (W71; the core refuses them as AF-EDIT-058 and
+ * AF-EDIT-084); null when it can be chosen.
  */
-export function createRefusal(name: string, chosen: readonly string[]): string | null {
-  if (name.trim() === '') return 'AF-EDIT-058';
-  if (new Set(chosen).size < 2) return 'AF-EDIT-084';
+export function contractMissing(name: string, chosen: readonly string[]): MessageKey | null {
+  if (name.trim() === '') return 'nameMissing';
+  if (new Set(chosen).size < 2) return 'contractModulesMissing';
   return null;
 }
 
@@ -41,8 +44,6 @@ export function ContractModuleDialog(props: {
   onCancel: () => void;
   /** Makes it; answers why it was not, in words, or null. */
   onDone: (name: string, chosen: string[]) => Promise<string | null>;
-  /** Where the focus goes once it closes: the row whose menu it was chosen from (#1242). */
-  returnFocus?: () => HTMLElement | null;
 }) {
   // A fresh body for each ask, so the name is there when the field takes the
   // focus and selects it.
@@ -55,28 +56,21 @@ function ContractModuleDialogBody({
   t,
   onCancel,
   onDone,
-  returnFocus,
 }: {
   ask: ContractModuleAsk | null;
   t: T;
   onCancel: () => void;
   onDone: (name: string, chosen: string[]) => Promise<string | null>;
-  returnFocus?: () => HTMLElement | null;
 }) {
   const [name, setName] = useState(ask?.name ?? '');
   const [chosen, setChosen] = useState<string[]>([]);
-  // A refusal of the core, or why Enter made nothing: cleared by the next
-  // change.
+  // A refusal of the core: cleared by the next change.
   const [said, setSaid] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const refused = createRefusal(name, chosen);
-  const reason = (code: string) => refusalText(code, null, t);
+  const missing = contractMissing(name, chosen);
+  const action = useRef<HTMLButtonElement>(null);
   const done = () => {
-    if (!ask || busy) return;
-    if (refused) {
-      setSaid(reason(refused));
-      return;
-    }
+    if (!ask || missing !== null || busy) return;
     setBusy(true);
     void onDone(name, chosen).then((why) => {
       setBusy(false);
@@ -91,7 +85,6 @@ function ContractModuleDialogBody({
     <Dialog
       title={t('contractModuleAddTitle')}
       open={ask !== null}
-      returnFocus={returnFocus}
       onOpenChange={(next) => {
         if (!next) onCancel();
       }}
@@ -99,9 +92,10 @@ function ContractModuleDialogBody({
         <>
           <Button onClick={close}>{t('cancel')}</Button>
           <Button
+            ref={action}
             variant="primary"
-            unavailable={refused !== null}
-            reason={refused ? reason(refused) : undefined}
+            unavailable={missing !== null}
+            reason={missing !== null ? t(missing) : undefined}
             loading={busy}
             onClick={done}
             data-testid="contract-module-confirm"
@@ -111,12 +105,7 @@ function ContractModuleDialogBody({
         </>
       )}
     >
-      <form
-        onSubmit={(event) => {
-          event.preventDefault();
-          done();
-        }}
-      >
+      <DialogForm action={action} missing={missing !== null} onDone={done}>
         <Field
           label={t('moduleName')}
           value={name}
@@ -133,7 +122,7 @@ function ContractModuleDialogBody({
         <fieldset className="af-contract-participants" data-testid="contract-module-participants">
           <legend>{t('contractModuleParticipants')}</legend>
           {ask?.modules.map((module) => {
-            const why = module.refusal ? reason(module.refusal) : null;
+            const why = module.refusal ? refusalText(module.refusal, null, t) : null;
             return (
               <Checkbox
                 key={module.id}
@@ -152,9 +141,7 @@ function ContractModuleDialogBody({
             {said}
           </p>
         )}
-        {/* Enter in the field confirms. */}
-        <button type="submit" hidden />
-      </form>
+      </DialogForm>
     </Dialog>
   );
 }

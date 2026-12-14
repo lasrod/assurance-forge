@@ -8,6 +8,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import type { Freshness } from './checking';
 import type { Problem, Problems } from './core/Core';
 import { translate, type MessageKey } from './i18n/messages';
 import { ProblemsPanel } from './ProblemsPanel';
@@ -34,12 +35,17 @@ const OTHER: Problem = { ...UNDECLARED, code: 'AF-GSN-031', arguments: [{ name: 
 let host: HTMLElement;
 let root: Root;
 let answer: unknown;
+/** The repairs asked for, and, while one is held, what lets it be answered. */
+let asked: number;
+let held: Promise<void> | null;
 
 beforeEach(() => {
   host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
   answer = 'applied';
+  asked = 0;
+  held = null;
 });
 
 afterEach(() => {
@@ -47,7 +53,7 @@ afterEach(() => {
   host.remove();
 });
 
-function show(revision: number, problems: Problem[]) {
+function show(revision: number, problems: Problem[], freshness: Freshness = 'current') {
   const list: Problems = { revision, problems } as Problems;
   act(() =>
     root.render(
@@ -56,7 +62,12 @@ function show(revision: number, problems: Problem[]) {
         language="en"
         t={t}
         onShow={() => {}}
-        onRepair={async () => answer}
+        onRepair={async () => {
+          asked += 1;
+          await held;
+          return answer;
+        }}
+        freshness={freshness}
         onOpenTerm={() => {}}
         filters={{ severities: [], sources: [] }}
         onFilters={() => {}}
@@ -99,5 +110,50 @@ describe('the focus after a repair (#860)', () => {
     await repairFirst();
     show(2, [OTHER]);
     expect(document.activeElement).toBe(document.body);
+  });
+});
+
+// #1241: the button of a repair, or its menu's, is never `disabled`, which
+// would drop the focus it has.
+describe('Repair', () => {
+  const button = () => testid('problem-repair')!.querySelector<HTMLButtonElement>('button')!;
+  const MENU: Problem = { ...UNDECLARED, repairs: [...UNDECLARED.repairs, { kind: 'declareParameter', token: '{other}', refusal: null }] };
+  const described = (element: Element) =>
+    (element.getAttribute('aria-describedby') ?? '')
+      .split(' ')
+      .map((id) => document.getElementById(id)?.textContent ?? '')
+      .join(' ')
+      .trim();
+
+  it('is busy while it works, keeps the focus, asks once, and can be pressed again once refused', async () => {
+    answer = { outcome: 'refused' };
+    let letGo = () => {};
+    held = new Promise((resolve) => (letGo = resolve));
+    show(1, [UNDECLARED]);
+    await act(async () => host.querySelector<HTMLElement>('[role="option"]')!.click());
+    button().focus();
+    await act(async () => button().click());
+    expect(button().getAttribute('aria-busy')).toBe('true');
+    expect(button().disabled).toBe(false);
+    expect(document.activeElement).toBe(button());
+    await act(async () => button().click());
+    expect(asked).toBe(1);
+    await act(async () => letGo());
+    expect(button().getAttribute('aria-busy')).toBeNull();
+    expect(document.activeElement).toBe(button());
+    await act(async () => button().click());
+    expect(asked).toBe(2);
+  });
+
+  it.each([
+    ['the button', UNDECLARED],
+    ['the menu', MENU],
+  ])('says it waits for the check, as %s', async (_, problem) => {
+    show(1, [problem]);
+    await act(async () => host.querySelector<HTMLElement>('[role="option"]')!.click());
+    expect(button().getAttribute('aria-disabled')).toBeNull();
+    show(1, [problem], 'checking');
+    expect(button().getAttribute('aria-disabled')).toBe('true');
+    expect(described(button())).toBe('Checking…');
   });
 });

@@ -31,7 +31,7 @@ const t = (key: MessageKey, values?: Record<string, string | number>) => transla
 function shown(ask: ImportAsk, handlers: { onImport?: () => void; onShow?: (id: string) => void } = {}) {
   act(() =>
     root.render(
-      <ImportDialog ask={ask} t={t} downloads={false} onImport={handlers.onImport ?? (() => undefined)} onShow={handlers.onShow ?? (() => undefined)} onCancel={() => undefined} returnFocus={() => null} />,
+      <ImportDialog ask={ask} t={t} downloads={false} onImport={handlers.onImport ?? (() => undefined)} onShow={handlers.onShow ?? (() => undefined)} onCancel={() => undefined} />,
     ),
   );
   return document.querySelector('[role="dialog"]')!;
