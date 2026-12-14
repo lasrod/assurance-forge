@@ -115,8 +115,8 @@ function defeatedMark(words: string, testId: string) {
 }
 
 /** The labels of its relationship's ACPs; empty when it has none. */
-export function acps(pairing: CsePairing): string {
-  return pairing.acps.map((acp) => acp.label).join(', ');
+export function acps(pairing: CsePairing, t: T): string {
+  return pairing.acps.map((acp) => acp.label).join(t('listSeparator'));
 }
 
 /**
@@ -128,7 +128,7 @@ export function acps(pairing: CsePairing): string {
 export function shares(pairing: CsePairing, all: readonly CsePairing[], t: T): string {
   return sharing(pairing, all, t)
     .map((other) => other.text)
-    .join(', ');
+    .join(t('listSeparator'));
 }
 
 /** The others `shares` names, each once: its words, and the pairing it names. */
@@ -155,7 +155,7 @@ export function sharesShown(pairing: CsePairing, all: readonly CsePairing[], t: 
       quoted.push(...claim.quoted);
       return t('cseSharedFor', { evidence: evidenceLabel(other, t), claim: claim.text });
     })
-    .join(', ');
+    .join(t('listSeparator'));
   return quoting(sentence, quoted);
 }
 
@@ -168,7 +168,7 @@ export function cseSortKeys(all: readonly CsePairing[], t: T): Record<string, So
     evidence: (row) => [evidenceSideText(row.evidence), awayText(row, t)].filter(Boolean).join(' '),
     // A defeated relationship sorts after the live ones of its stance.
     stance: (row) => [stanceText(row, t), row.defeated ? t('cseRelationshipDefeated') : ''].filter(Boolean).join(' '),
-    acps,
+    acps: (row) => acps(row, t),
     shares: (row) => shares(row, all, t),
   };
 }
@@ -273,7 +273,7 @@ export function CsePanel({
       {
         id: 'acps',
         header: t('cseAcps'),
-        cell: (row) => (row.acps.length > 0 ? <span className="datum-mono">{acps(row)}</span> : <span className="datum-meta">{t('cseNothing')}</span>),
+        cell: (row) => (row.acps.length > 0 ? <span className="datum-mono">{acps(row, t)}</span> : <span className="datum-meta">{t('cseNothing')}</span>),
         width: '5rem',
         sortable: true,
       },

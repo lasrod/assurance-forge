@@ -141,12 +141,12 @@ export function PatternsPanel({ groups, reading, adds, t, language, whyNotUse, o
               one.summary.version || marked(one) ? (
                 <span className="af-patterns-meta">
                   {one.summary.version}
-                  {marked(one) && <Mark entry={one} t={t} language={language} />}
+                  {marked(one) && <Mark entry={one} t={t} />}
                 </span>
               ) : undefined,
           })),
         })),
-    [groups, t, language],
+    [groups, t],
   );
   const expanded = useMemo(() => new Set(nodes.map((node) => node.value).filter((value) => !closed.has(value))), [nodes, closed]);
 
@@ -199,13 +199,13 @@ export function PatternsPanel({ groups, reading, adds, t, language, whyNotUse, o
         {refused.refused.length > 0 && (
           <p className="af-glossary-refusal">
             <CircleX aria-hidden="true" />
-            {t('patternsNotPatterns', { names: refused.refused.join(', '), count: refused.refused.length })}
+            {t('patternsNotPatterns', { names: refused.refused.join(t('listSeparator')), count: refused.refused.length })}
           </p>
         )}
         {refused.unkept.length > 0 && (
           <p className="af-glossary-refusal">
             <CircleX aria-hidden="true" />
-            {t('patternsNotKept', { names: refused.unkept.join(', '), count: refused.unkept.length })}
+            {t('patternsNotKept', { names: refused.unkept.join(t('listSeparator')), count: refused.unkept.length })}
           </p>
         )}
       </div>
@@ -251,18 +251,18 @@ export function PatternsPanel({ groups, reading, adds, t, language, whyNotUse, o
 }
 
 /** What a pattern's mark says: each of its errors, warnings and clash that applies. */
-export function markLabel(entry: LibraryEntry, t: T, language: Language): string {
+export function markLabel(entry: LibraryEntry, t: T): string {
   const reasons: MessageKey[] = [];
   if (entry.summary.counts.errors > 0) reasons.push('patternsHasErrors');
   if (entry.summary.counts.warnings > 0) reasons.push('patternsHasWarnings');
   if (entry.clashes.length > 0) reasons.push('patternsClashMark');
-  return reasons.map((key) => t(key)).join(language === 'ja' ? '、' : ', ');
+  return reasons.map((key) => t(key)).join(t('listSeparator'));
 }
 
 /** A pattern's mark in the list: an error, or a warning or a clash; its words are its name for a screen reader. */
-function Mark({ entry, t, language }: { entry: LibraryEntry; t: T; language: Language }) {
+function Mark({ entry, t }: { entry: LibraryEntry; t: T }) {
   const error = entry.summary.counts.errors > 0;
-  const label = markLabel(entry, t, language);
+  const label = markLabel(entry, t);
   return (
     <span className={error ? 'af-patterns-mark af-patterns-error' : 'af-patterns-mark'} role="img" aria-label={label} title={label}>
       {error ? <CircleX aria-hidden="true" /> : <TriangleAlert aria-hidden="true" />}

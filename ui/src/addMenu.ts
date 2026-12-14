@@ -144,7 +144,7 @@ export function citerNames(citedBy: readonly RemovalCiter[], t: T): string {
         ? t('citedByAwayCiterApart', { identifier: citer.identifier, module: citer.module, id: citer.id })
         : plain(citer),
     )
-    .join(', ');
+    .join(t('listSeparator'));
 }
 
 /** A node menu's public item (W67, MX16): to make the node public, or private, and why it cannot be. */

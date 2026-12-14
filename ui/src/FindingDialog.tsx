@@ -63,7 +63,7 @@ export function reviewRefusal(code: string, args: readonly string[], t: T): stri
     case 'AF-REVIEW-003':
       return t('reviewRefusedUnknown', { id: args[0] ?? '' });
     case 'AF-REVIEW-004':
-      return t('reviewRefusedRetired', { id: args[0] ?? '', replacements: args.slice(1).join(', ') });
+      return t('reviewRefusedRetired', { id: args[0] ?? '', replacements: args.slice(1).join(t('listSeparator')) });
     case 'AF-REVIEW-005':
       return t('reviewRefusedNotInProfile', { id: args[0] ?? '' });
     case 'AF-REVIEW-006':

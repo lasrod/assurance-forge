@@ -208,5 +208,5 @@ test('a contract module is made in Japanese', async ({ page }) => {
   await dialog(page).getByTestId('contract-module-confirm').click();
   await expect(dialog(page)).toBeHidden();
   await expect.poll(() => revision(page)).toBe(2);
-  await expect(status(page)).toContainText('Vehicle, Braking');
+  await expect(status(page)).toContainText('Vehicle、Braking');
 });

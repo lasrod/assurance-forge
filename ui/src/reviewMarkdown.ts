@@ -5,6 +5,7 @@
 // read back.
 
 import type { ProblemElement, Review, ReviewFinding, ReviewProposal } from './core/Core';
+import { codeList } from './codeList';
 import type { MessageKey } from './i18n/messages';
 import { proposalWords, type TermName } from './proposalWords';
 import { noLongerAppliesShown, stillAppliesShown } from './reviewQueue';
@@ -87,9 +88,9 @@ export function reviewMarkdown(input: MarkdownInput): string {
   }
   lines.push(`# ${t('mdTitle', { name: plain(input.caseName) })}`, '');
   lines.push(`${t('mdSccg', { version: review.sccgVersion })}  `);
-  const people = reviewers.size > 0 ? t('mdReviewers', { names: [...reviewers].sort().map(plain).join(', ') }) : t('mdNoReviewers');
+  const people = reviewers.size > 0 ? t('mdReviewers', { names: [...reviewers].sort().map(plain).join(t('listSeparator')) }) : t('mdNoReviewers');
   if (agents.size > 0) {
-    lines.push(`${people}  `, t('mdAgents', { names: [...agents].map((name) => clientName(name, t)).sort().map(plain).join(', ') }), '');
+    lines.push(`${people}  `, t('mdAgents', { names: [...agents].map((name) => clientName(name, t)).sort().map(plain).join(t('listSeparator')) }), '');
   } else {
     lines.push(people, '');
   }
@@ -132,15 +133,15 @@ export function reviewMarkdown(input: MarkdownInput): string {
               ? t(ended === 'fixed' ? 'challengeFixedTag' : ended === 'refuted' ? 'challengeRefutedTag' : 'challengeRecordedTag')
               : t('mdResolved'),
       ...(each.doubt ? [t(DOUBT_TAGS[each.doubt])] : []),
-    ].join(', ');
+    ].join(t('listSeparator'));
     const state = each.state.state === 'stale' ? ` ${t('mdStale')}` : '';
     // Tagged as the Review tab's list tags it.
-    const again = (said ? `, ${t('mdCitedAgain')}` : '') + (notNow ? `, ${t('mdSaidNoLonger')}` : '');
+    const again = (said ? t('listSeparator') + t('mdCitedAgain') : '') + (notNow ? t('listSeparator') + t('mdSaidNoLonger') : '');
     const cited = each.guidelines.map((id) => {
       const title = input.guidelineTitle(id);
       return title ? `${plain(id)} ${plain(title)}` : plain(id);
     });
-    const out = [`- **${plain(each.id)}** (${status}${state}${again}, ${plain(input.passName(each.profile, each.pass))}): ${cited.join('; ')}`];
+    const out = [`- **${plain(each.id)}** (${status}${state}${again}${t('listSeparator')}${plain(input.passName(each.profile, each.pass))}): ${cited.join('; ')}`];
     out.push(`  - ${t('mdProblem')}: ${plain(each.problem)}`);
     if (each.client) out.push(`  - ${byAgent('mdFiledByAgent', 'mdFiledByAgentFor', each.reviewer, each.client)}`);
     if (said) out.push(`  - ${stillApplies(said)}`);
@@ -151,13 +152,13 @@ export function reviewMarkdown(input: MarkdownInput): string {
     for (const was of each.amended) {
       out.push(`  - ${t('mdEarlier', { client: plain(agentName(was.client ?? '', t)), time: plain(input.time(was.at)) })}: ${plain(was.problem)}`);
       if (was.repair) out.push(`    - ${t('mdRepair')}: ${plain(was.repair)}`);
-      if (was.guidelines.join(',') !== each.guidelines.join(',')) out.push(`    - ${was.guidelines.map(plain).join(', ')}`);
+      if (was.guidelines.join(',') !== each.guidelines.join(',')) out.push(`    - ${codeList(was.guidelines.map(plain))}`);
     }
     return out;
   };
   const proposalLines = (proposal: ReviewProposal) => {
     const status = t(proposal.status.status === 'open' ? 'mdOpen' : proposal.status.status === 'accepted' ? 'mdAccepted' : 'mdRejected');
-    const out = [`- **${plain(proposal.id)}** (${status})${proposal.answers ? `, ${t('mdAnswers', { finding: plain(proposal.answers) })}` : ''}`];
+    const out = [`- **${plain(proposal.id)}** (${status})${proposal.answers ? `${t('listSeparator')}${t('mdAnswers', { finding: plain(proposal.answers) })}` : ''}`];
     // A new pattern (T8): what its file says of itself, as the Review tab names it.
     if (proposal.pattern) {
       const { name, identifier, version } = proposal.pattern;
@@ -236,7 +237,7 @@ export function reviewMarkdown(input: MarkdownInput): string {
         t(request.scope === 'element' ? 'mdRequestElement' : request.scope === 'branch' ? 'mdRequestBranch' : 'mdRequestCase'),
         ...(request.by ? [t('mdAskedBy', { name: plain(request.by) })] : []),
       ];
-      lines.push(`- **${plain(request.id)}** (${about.join(', ')}): ${request.nodes.map((id) => plain(identifier(id))).join(', ')}`);
+      lines.push(`- **${plain(request.id)}** (${about.join(t('listSeparator'))}): ${request.nodes.map((id) => plain(identifier(id))).join(t('listSeparator'))}`);
     }
     lines.push('');
   }

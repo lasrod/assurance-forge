@@ -4251,6 +4251,7 @@ export function nameList(language: Language, names: readonly string[]): string {
   if (names.length <= 1) return names[0] ?? '';
   if (language === 'ja') return names.join(names.length === 2 && !names.some((name) => name.includes('と')) ? 'と' : '・');
   const last = names[names.length - 1];
+  // eslint-disable-next-line no-restricted-syntax -- English alone: Japanese returned above
   const rest = names.slice(0, -1).join(', ');
   return names.some((name) => / and /i.test(name)) ? `${rest}, and ${last}` : `${rest} and ${last}`;
 }

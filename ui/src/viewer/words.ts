@@ -36,6 +36,7 @@ const en = {
   declaration: 'Declaration',
   sacmId: 'SACM ID',
   marks: 'Marks',
+  listSeparator: ', ',
   undeveloped: 'Undeveloped',
   uninstantiated: 'Uninstantiated',
   public: 'Public',
@@ -101,6 +102,7 @@ const ja: Words = {
   declaration: '宣言',
   sacmId: 'SACM ID',
   marks: '印',
+  listSeparator: '、',
   undeveloped: '未展開',
   uninstantiated: '未具体化',
   public: '公開',
@@ -174,7 +176,7 @@ export function kindAndMarks(
     worst === 'error' ? words.error : worst === 'warning' ? words.warning : null,
   ].filter(Boolean);
   const kind = kindWords(words, node);
-  return marks.length > 0 ? `${kind} (${marks.join(', ')})` : kind;
+  return marks.length > 0 ? `${kind} (${marks.join(words.listSeparator)})` : kind;
 }
 
 /**

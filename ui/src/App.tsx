@@ -432,7 +432,7 @@ function message(state: DocumentState, t: T, language: Language): StatusWords {
           : t('added', { kind: kindName(state.added, t), identifier: state.identifier }),
       ];
       // The line it joins as a premise keeps its description (#944).
-      if (state.described && state.described.length > 0) said.push(t('premisesKeptDescription', { identifiers: state.described.join(', ') }));
+      if (state.described && state.described.length > 0) said.push(t('premisesKeptDescription', { identifiers: state.described.join(t('listSeparator')) }));
       return { text: said.join(t('sentenceJoin')) };
     }
     case 'acpAdded':
@@ -444,7 +444,7 @@ function message(state: DocumentState, t: T, language: Language): StatusWords {
     case 'lineRemoved': {
       const said = [
         state.acps.length > 0
-          ? t('lineRemovedWithAcps', { from: state.from, to: state.to, acps: state.acps.join(', ') })
+          ? t('lineRemovedWithAcps', { from: state.from, to: state.to, acps: state.acps.join(t('listSeparator')) })
           : t('lineRemoved', { from: state.from, to: state.to }),
       ];
       // The ball on it went with it, and its label (W37, W55).
@@ -470,11 +470,11 @@ function message(state: DocumentState, t: T, language: Language): StatusWords {
       // What went with it besides the elements under it (R4): ACPs, its
       // citations in interfaces, and an interface left with nothing, whose
       // module shares everything again (MX16).
-      if (state.acps.length > 0) said.push(t('removedWithAcps', { acps: state.acps.join(', ') }));
-      if (state.publications.length > 0) said.push(t('removedFromInterface', { identifiers: state.publications.join(', ') }));
+      if (state.acps.length > 0) said.push(t('removedWithAcps', { acps: state.acps.join(t('listSeparator')) }));
+      if (state.publications.length > 0) said.push(t('removedFromInterface', { identifiers: state.publications.join(t('listSeparator')) }));
       for (const module of state.sharedAgain) said.push(t('moduleSharedAgain', { module }));
       // A line that lost it as a premise keeps its description (#929).
-      if (state.described.length > 0) said.push(t('removedKeptDescription', { identifiers: state.described.join(', ') }));
+      if (state.described.length > 0) said.push(t('removedKeptDescription', { identifiers: state.described.join(t('listSeparator')) }));
       return { text: said.join(t('sentenceJoin')) };
     }
     case 'moved': {
@@ -486,12 +486,12 @@ function message(state: DocumentState, t: T, language: Language): StatusWords {
       // To the top level, its line went, and the ball on it (W21, W55).
       if (state.ball) said.push(...ballGone(state.ball, state.identifier, t));
       // A line that gained or lost it as a premise keeps its description (#937).
-      if (state.described.length > 0) said.push(t('premisesKeptDescription', { identifiers: state.described.join(', ') }));
+      if (state.described.length > 0) said.push(t('premisesKeptDescription', { identifiers: state.described.join(t('listSeparator')) }));
       return { text: said.join(t('sentenceJoin')) };
     }
     case 'connected': {
       const said = [t('connected', { kind: kindName(state.connected, t), identifier: state.identifier, to: state.to })];
-      if (state.described.length > 0) said.push(t('premisesKeptDescription', { identifiers: state.described.join(', ') }));
+      if (state.described.length > 0) said.push(t('premisesKeptDescription', { identifiers: state.described.join(t('listSeparator')) }));
       return { text: said.join(t('sentenceJoin')) };
     }
     case 'challengeMoved':
@@ -571,7 +571,7 @@ function message(state: DocumentState, t: T, language: Language): StatusWords {
     case 'moduleAddedInside':
       return { text: t('moduleAddedInside', { name: state.name, inside: state.inside }) };
     case 'contractModuleAdded':
-      return { text: t('contractModuleAdded', { name: state.name, modules: state.modules }) };
+      return { text: t('contractModuleAdded', { name: state.name, modules: state.modules.join(t('listSeparator')) }) };
     case 'moduleRenamed':
       return { text: t(state.contract ? 'contractModuleRenamed' : 'moduleRenamed', { name: state.name }) };
     case 'moduleRemoved':
@@ -583,7 +583,7 @@ function message(state: DocumentState, t: T, language: Language): StatusWords {
     case 'repaired': {
       const said = [t('repaired', { kind: state.repaired ? kindName(state.repaired, t) : '', identifier: state.identifier }).trim()];
       // The line it leaves keeps its description (#944).
-      if (state.described.length > 0) said.push(t('premisesKeptDescription', { identifiers: state.described.join(', ') }));
+      if (state.described.length > 0) said.push(t('premisesKeptDescription', { identifiers: state.described.join(t('listSeparator')) }));
       return { text: said.join(t('sentenceJoin')) };
     }
     case 'undone':
@@ -658,13 +658,13 @@ function message(state: DocumentState, t: T, language: Language): StatusWords {
     case 'proposalAccepted': {
       // What the public marks it set changed in modules' sharing, as a mark
       // made from the menu says it (MX16, #753).
-      const accepted = [t('proposalAcceptedStatus', { id: state.id }), ...(state.modules ?? []).map((each) => sharingText(each, t))].join(t('sentenceJoin'));
+      const accepted = [t('proposalAcceptedStatus', { id: state.ids.join(t('listSeparator')) }), ...(state.modules ?? []).map((each) => sharingText(each, t))].join(t('sentenceJoin'));
       // Saved on accept (SG9 of the agent save plan): the accept was made
       // whatever the save says, and a save refused says why, as an error.
       return state.saved ? acceptedSavedWords(accepted, state.saved, t, (code) => reportReason(code, [], t)) : { text: accepted };
     }
     case 'proposalRejected':
-      return { text: t('proposalRejectedStatus', { id: state.id }) };
+      return { text: t('proposalRejectedStatus', { id: state.ids.join(t('listSeparator')) }) };
     case 'proposalRemoved':
       return { text: t('proposalRemovedStatus', { id: state.id }) };
     case 'proposalRemade':
@@ -1651,7 +1651,7 @@ export function App({
       });
       return;
     }
-    const said: Extract<DocumentState, { kind: 'proposalAccepted' }> = { kind: 'proposalAccepted', id };
+    const said: Extract<DocumentState, { kind: 'proposalAccepted' }> = { kind: 'proposalAccepted', ids: [id] };
     const saving = saveOnAccept && savesOnAccept;
     void acceptSaying([id], said, (on) =>
       saving && on.acceptProposalSaving
@@ -1665,7 +1665,7 @@ export function App({
     const chain = review?.proposals.find((each) => each.id === id)?.chain ?? [];
     if (chain.length === 0) return;
     const notes = chain.map((each) => (resolve && answeredOpen(each) !== null ? t('proposalResolvedNote', { id: each }) : null));
-    const said: Extract<DocumentState, { kind: 'proposalAccepted' }> = { kind: 'proposalAccepted', id: chain.join(', ') };
+    const said: Extract<DocumentState, { kind: 'proposalAccepted' }> = { kind: 'proposalAccepted', ids: chain };
     const saving = saveOnAccept && savesOnAccept;
     void acceptSaying(chain, said, (on) =>
       saving && on.acceptChainSaving
@@ -1695,7 +1695,7 @@ export function App({
       const also = await doc.changeReview((on) => on.rejectProposal(each, named, why, Date.now()));
       if (also.result === 'done') rejected.push(each);
     }
-    doc.say({ kind: 'proposalRejected', id: rejected.join(', ') });
+    doc.say({ kind: 'proposalRejected', ids: rejected });
   };
   /** The open finding a proposal answers, which accepting it may resolve. */
   const answeredOpen = (id: string): string | null => {
@@ -4134,7 +4134,7 @@ export function App({
     nodes: (ids) =>
       ids
         .map((id) => outline.find((row) => row.id === id)?.identifier ?? diagram?.diagram.edges.flatMap((edge) => edge.acps).find((acp) => acp.claim === id)?.label.text ?? id)
-        .join(language === 'ja' ? '、' : ', '),
+        .join(t('listSeparator')),
   };
 
   const statusUndo = undoable(state, history);
@@ -4741,7 +4741,6 @@ export function App({
                   content: (
                     <GlossaryPanel
                       glossary={glossary}
-                      language={language}
                       t={t}
                       mode={glossaryMode}
                       onMode={setGlossaryMode}

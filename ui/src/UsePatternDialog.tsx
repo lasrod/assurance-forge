@@ -710,7 +710,7 @@ function Ball({
           toggletip={columns.length > 1 ? <HelpTip label={t('usePatternInstancesAbout')} text={t('usePatternInstancesTip')} data-testid="use-pattern-instances-tip" /> : undefined}
         >
           {columns.length > 0
-            ? t('usePatternInstances', { identifier: name, columns: columns.join(', ') })
+            ? t('usePatternInstances', { identifier: name, columns: columns.join(t('listSeparator')) })
             : t('usePatternInstancesNoColumns', { identifier: name })}
         </FieldLabel>
         <textarea

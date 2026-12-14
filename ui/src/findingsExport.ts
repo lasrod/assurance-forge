@@ -8,6 +8,7 @@
 // would run as a formula is written as text (OWASP, CSV injection).
 
 import type { ReviewFinding } from './core/Core';
+import { codeList } from './codeList';
 import type { MessageKey } from './i18n/messages';
 import { agentName } from './agentNames';
 import { findingSummary } from './findingSummary';
@@ -88,7 +89,7 @@ function row(finding: ReviewFinding, input: FindingsInput): Row {
     stillAppliesShown(finding) ? t('reviewStillAppliesTag') : null,
     noLongerAppliesShown(finding) ? t('reviewNoLongerAppliesTag') : null,
   ].filter((tag): tag is string => tag !== null);
-  outcome = [outcome, ...tags].join(', ');
+  outcome = [outcome, ...tags].join(t('listSeparator'));
   const client = finding.client === null ? null : agentName(finding.client, t);
   const filedBy = client === null ? (finding.reviewer ?? '') : finding.reviewer ? t('findingsByAgentFor', { reviewer: finding.reviewer, client }) : t('findingsByAgent', { client });
   return {
@@ -161,7 +162,7 @@ export function findingsMarkdown(input: FindingsInput): string {
   const heads = columns(t, 'md');
   lines.push(`| ${heads.join(' | ')} |`, `|${heads.map(() => ' --- |').join('')}`);
   for (const each of rows) {
-    const cells = [each.id, each.element, each.statement, each.doubt, each.guidelines.join(', '), each.summary, each.repair, each.outcome, each.note, each.filedBy, input.time(each.filedAt)];
+    const cells = [each.id, each.element, each.statement, each.doubt, codeList(each.guidelines), each.summary, each.repair, each.outcome, each.note, each.filedBy, input.time(each.filedAt)];
     lines.push(`| ${cells.map(markdownText).join(' | ')} |`);
   }
   lines.push('');
@@ -189,7 +190,7 @@ export function findingsMarkdown(input: FindingsInput): string {
     for (const was of each.earlier) {
       lines.push(`- **${markdownText(was.when)}**: ${markdownText(was.problem)}`);
       if (was.repair) lines.push(`  - ${t('findingsColRepair')}: ${markdownText(was.repair)}`);
-      if (was.guidelines) lines.push(`  - ${t('findingsColGuidelines')}: ${markdownText(was.guidelines.join(', '))}`);
+      if (was.guidelines) lines.push(`  - ${t('findingsColGuidelines')}: ${markdownText(codeList(was.guidelines))}`);
     }
     lines.push('');
   }
@@ -211,7 +212,7 @@ export function findingsCsv(input: FindingsInput): string {
         [
           `${was.when}: ${was.problem}`,
           ...(was.repair ? [`${t('findingsColRepair')}: ${was.repair}`] : []),
-          ...(was.guidelines ? [`${t('findingsColGuidelines')}: ${was.guidelines.join(', ')}`] : []),
+          ...(was.guidelines ? [`${t('findingsColGuidelines')}: ${codeList(was.guidelines)}`] : []),
         ].join('\n'),
       )
       .join('\n');
@@ -221,7 +222,7 @@ export function findingsCsv(input: FindingsInput): string {
       each.element,
       each.statement,
       each.doubt,
-      each.guidelines.join(', '),
+      codeList(each.guidelines),
       each.summary,
       each.problem,
       each.repair,

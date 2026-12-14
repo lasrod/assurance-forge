@@ -3,8 +3,9 @@ import type { ProblemElement, ProposalChange, Review, ReviewFinding, ReviewPropo
 import { translate } from './i18n/messages';
 import { reviewMarkdown } from './reviewMarkdown';
 
+// The separator as it is in English, so the lists read as lists.
 const t = (key: string, values: Record<string, string | number> = {}) =>
-  `${key}${Object.keys(values).length ? `(${Object.entries(values).map(([k, v]) => `${k}=${v}`).join(',')})` : ''}`;
+  key === 'listSeparator' ? ', ' : `${key}${Object.keys(values).length ? `(${Object.entries(values).map(([k, v]) => `${k}=${v}`).join(',')})` : ''}`;
 
 const finding = (id: string, node: string, more: Partial<ReviewFinding> = {}): ReviewFinding => ({
   id,
@@ -370,7 +371,7 @@ describe('reviewMarkdown', () => {
     expect(en).toContain('  - Still applies, said by Dee through the agent codex, 7 Dec 2026\n');
     expect(en).toContain('Agents: claude-code, codex, cursor, gemini');
     const ja = input({ t: ((key: never, values?: Record<string, string | number>) => translate('ja', key, values)) as never, time: () => '2026/12/7' });
-    expect(ja).toContain('- **F1** (未解決, 再び指摘, wording)');
+    expect(ja).toContain('- **F1** (未解決、再び指摘、wording)');
     expect(ja).toContain('  - エージェント claude-code が 2026/12/7 に、まだ該当すると確認\n');
     expect(ja).toContain('  - Dee がエージェント codex を通じて 2026/12/7 に、まだ該当すると確認\n');
   });

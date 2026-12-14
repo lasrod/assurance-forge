@@ -389,7 +389,7 @@ describe('DATUM stays out (DX20)', () => {
     }
   });
 
-  it('the app’s words for problems, which the viewer shares (X7), import nothing at run time but a finding’s summary and the slots of quoted texts, which import nothing', () => {
+  it('the app’s words for problems, which the viewer shares (X7), import nothing at run time but a finding’s summary, the slots of quoted texts and how codes are joined, which import nothing', () => {
     const text = readFileSync(resolve(folder, `${SHARED}.ts`), 'utf-8');
     const statements = [...text.matchAll(/^\s*(?:import|export)\b[^;]*\bfrom\b[^;]*;/gm)].map((match) => match[0].trim());
     expect(statements.length).toBeGreaterThan(0);
@@ -397,9 +397,11 @@ describe('DATUM stays out (DX20)', () => {
     const SUMMARY = "import { findingSummary } from '../findingSummary';";
     // The places of the case's texts in a sentence (#1190).
     const SLOTS = "import { slot, unslotted } from '../slots';";
-    for (const statement of statements) if (statement !== SUMMARY && statement !== SLOTS) expect(statement).toMatch(/^import type\b/);
+    // How the codes a problem names are joined (#1239).
+    const CODES = "import { codeList } from '../codeList';";
+    for (const statement of statements) if (statement !== SUMMARY && statement !== SLOTS && statement !== CODES) expect(statement).toMatch(/^import type\b/);
     expect(text).not.toMatch(/\bimport\s*\(|\brequire\s*\(|@assurance-forge|datum-|--datum|\/design\b|react/i);
-    for (const file of ['../findingSummary.ts', '../slots.ts']) {
+    for (const file of ['../findingSummary.ts', '../slots.ts', '../codeList.ts']) {
       // Its code: a comment may say why it is apart.
       const code = readFileSync(resolve(folder, file), 'utf-8').replace(/^\s*\/\/.*$/gm, '');
       expect(code, file).not.toMatch(/^\s*(?:import|export)\b[^;]*\bfrom\b|\bimport\s*\(|\brequire\s*\(|@assurance-forge|datum-|--datum|react/im);

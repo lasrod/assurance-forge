@@ -29,9 +29,9 @@ const folder = (location: string): LibraryGroup => ({ key: `folder:${location}`,
 
 describe('markLabel', () => {
   it('names every reason a pattern is marked', () => {
-    expect(markLabel(entry(1, 0, []), en, 'en')).toBe('Has errors');
-    expect(markLabel(entry(0, 2, ['other']), en, 'en')).toBe('Has warnings, Same identifier and version as another pattern');
-    expect(markLabel(entry(1, 1, ['other']), ja, 'ja')).toBe('エラーがあります、警告があります、ほかのパターンと識別子とバージョンが同じです');
+    expect(markLabel(entry(1, 0, []), en)).toBe('Has errors');
+    expect(markLabel(entry(0, 2, ['other']), en)).toBe('Has warnings, Same identifier and version as another pattern');
+    expect(markLabel(entry(1, 1, ['other']), ja)).toBe('エラーがあります、警告があります、ほかのパターンと識別子とバージョンが同じです');
   });
 });
 

@@ -9,6 +9,7 @@
 // nothing but types, a finding's summary and the slots of quoted texts, which
 // import nothing: the viewer holds nothing of the app's design system (DX20).
 
+import { codeList } from '../codeList';
 import { findingSummary } from '../findingSummary';
 import { slot, unslotted } from '../slots';
 import type { NodeKind, Problem, ProblemElement } from '../core/Core';
@@ -482,7 +483,7 @@ function withArguments(sentence: string, problem: WordedProblem): string {
     .filter((argument) => !PROSE.has(argument.name))
     .filter((argument) => argument.value.type === 'count' || argument.value.value.length <= 80)
     .map((argument) => `${argument.name}: ${String(argument.value.value)}`);
-  return named.length > 0 ? `${sentence} (${named.join(', ')})` : sentence;
+  return named.length > 0 ? `${sentence} (${codeList(named)})` : sentence;
 }
 
 /** The code, its requirement and, for what was read, where in the file: the row's meta. */

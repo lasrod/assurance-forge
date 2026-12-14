@@ -63,7 +63,7 @@ function targetsText(own: readonly EvidenceTarget[], away: readonly EvidenceAway
     ...own.map((target) => targetText(target, t)),
     ...new Set(away.map((through) => t('evidenceAway', { target: targetText(through.target, t), module: through.module }))),
   ];
-  return texts.join(', ');
+  return texts.join(t('listSeparator'));
 }
 
 /** What a row supports, then what it challenges (V2), each also through away solutions (V32); empty when it is linked to nothing. */

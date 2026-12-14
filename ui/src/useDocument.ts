@@ -241,7 +241,7 @@ type Said =
   | { kind: 'moduleAdded'; name: string }
   | { kind: 'moduleAddedInside'; name: string; inside: string }
   /** A contract module made (W71), between the modules `modules` names. */
-  | { kind: 'contractModuleAdded'; name: string; modules: string }
+  | { kind: 'contractModuleAdded'; name: string; modules: readonly string[] }
   | { kind: 'moduleRenamed'; name: string; contract?: boolean }
   | { kind: 'moduleRemoved'; name: string; contract?: boolean }
   /** A pattern's copy removed from the case (W82): the pattern's name. */
@@ -287,8 +287,8 @@ type Said =
    * what modules share (MX16, #753); `saved`, how the save that followed
    * went, with Save when I accept a proposal on (SG9 of the agent save plan).
    */
-  | { kind: 'proposalAccepted'; id: string; modules?: ModuleSharing[]; saved?: SaveResult }
-  | { kind: 'proposalRejected'; id: string }
+  | { kind: 'proposalAccepted'; ids: readonly string[]; modules?: ModuleSharing[]; saved?: SaveResult }
+  | { kind: 'proposalRejected'; ids: readonly string[] }
   | { kind: 'proposalRemoved'; id: string }
   | { kind: 'proposalRemade'; id: string }
   | { kind: 'markSet'; node: string; pass: string }
@@ -2345,7 +2345,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
    * made, which the caller shows.
    */
   const addContractModule = useCallback(
-    (name: string, participants: string[], modules: string, onShown: EditShown) =>
+    (name: string, participants: string[], modules: readonly string[], onShown: EditShown) =>
       moduleEdit((on) => on.addContractModule(name, participants), onShown, { kind: 'contractModuleAdded', name: name.trim(), modules }),
     [moduleEdit],
   );
