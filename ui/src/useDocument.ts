@@ -3319,31 +3319,31 @@ export const UNTAGGED_UNCHANGED = 'unchanged';
 
 /**
  * How many of the open case's texts have no language (#1195), with the
- * languages its file holds: read again with each diagram, as the two
- * languages are, for Edit ▸ Set language of untagged texts…. Null while
- * nothing is open or the core has not answered for the diagram shown.
+ * languages its file holds, for Edit ▸ Set language of untagged texts…:
+ * counted only when `ask` is called, as the menu bar is used, and once for
+ * each revision, never after every edit on its own. Null while nothing is
+ * open, or the count for the diagram shown has not been asked or answered.
  */
-export function useUntaggedTexts(core: Core | null, diagram: DiagramAt | null): UntaggedTexts | null {
+export function useUntaggedTexts(core: Core | null, diagram: DiagramAt | null): [UntaggedTexts | null, () => void] {
   const [untagged, setUntagged] = useState<UntaggedTexts | null>(null);
-  useEffect(() => {
-    if (!core || !diagram) {
-      setUntagged(null);
-      return;
-    }
-    let current = true;
+  // The revision last asked about, so that one is asked once.
+  const asked = useRef<{ core: Core; revision: number } | null>(null);
+  const revision = diagram?.revision ?? null;
+  const ask = useCallback(() => {
+    if (!core || revision === null) return;
+    if (asked.current?.core === core && asked.current.revision === revision) return;
+    asked.current = { core, revision };
     core.untaggedTexts(null).then(
       (next) => {
-        if (current) setUntagged(next);
+        if (next) setUntagged(next);
       },
       () => {
-        if (current) setUntagged(null);
+        // Asked again the next time the menu bar is used.
+        if (asked.current?.core === core && asked.current.revision === revision) asked.current = null;
       },
     );
-    return () => {
-      current = false;
-    };
-  }, [core, diagram]);
-  return untagged && diagram && untagged.revision === diagram.revision ? untagged : null;
+  }, [core, revision]);
+  return [untagged && revision !== null && untagged.revision === revision ? untagged : null, ask];
 }
 
 function sameLanguages(a: EditLanguages | null, b: EditLanguages | null): boolean {

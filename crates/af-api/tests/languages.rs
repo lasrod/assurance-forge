@@ -609,6 +609,34 @@ fn issue_1195_an_agent_proposes_the_language_of_the_untagged_texts() {
     }
 }
 
+/// #1219: in a case that holds a second language, an agent's proposal of a
+/// third is refused, as the dialog does not offer one (AF-EDIT-129).
+#[test]
+fn issue_1195_a_third_language_is_refused() {
+    let german = UNTAGGED_CASE.replace(
+        r#"<name lang="en" content="Tested"/>"#,
+        r#"<name lang="de" content="Geprüft"/>"#,
+    );
+    assert_ne!(german, UNTAGGED_CASE, "setup");
+    let mut core = opened(german.as_bytes(), "en");
+    let counted = core.untagged_texts(Some("fr")).expect("open");
+    assert_eq!(counted.refusal.as_deref(), Some("AF-EDIT-129"));
+    refused(core.tag_untagged("fr", counted.revision), "AF-EDIT-129");
+    let tag =
+        |language: &str| serde_json::json!([{ "command": "tagUntagged", "language": language }]);
+    match propose(&mut core, tag("fr")) {
+        Err(refusal) => {
+            assert_eq!(refusal.code, "AF-REVIEW-028");
+            assert_eq!(refusal.arguments, ["1", "AF-EDIT-129"]);
+        }
+        other => panic!("not refused: {other:?}"),
+    }
+    assert!(matches!(
+        propose(&mut core, tag("de")),
+        Ok(Answer::Proposed(_))
+    ));
+}
+
 /// #1195: a GSN Metamodel file, open read-only, is not tagged (AF-EDIT-126).
 #[test]
 fn issue_1195_a_file_open_read_only_is_not_tagged() {

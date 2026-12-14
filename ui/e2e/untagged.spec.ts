@@ -41,6 +41,9 @@ async function editItem(page: Page, edit: string, item: string) {
   return page.getByRole('menu', { name: edit }).getByRole('menuitem', { name: item });
 }
 
+/** How many times the texts with no language were counted, by any language or none. */
+const counts = (page: Page) => page.evaluate(() => (window.__assuranceForgeSent ?? []).filter((call) => call.method === 'untaggedTexts').length);
+
 async function choose(page: Page, name: RegExp | string) {
   await languageField(page).click();
   await listbox(page).getByRole('option', { name }).click();
@@ -127,4 +130,27 @@ test('in the Japanese interface the languages are named in Japanese, Japanese th
   await page.keyboard.press('Escape');
   await expect(dialog(page)).toBeHidden();
   await expect.poll(() => revision(page)).toBe(1);
+});
+
+test('the texts with no language are counted when the menu bar is used, not after every edit', async ({ page }) => {
+  await opened(page);
+  // Opened and drawn: nothing counted, as no one has asked.
+  await expect(page.getByTestId('status')).not.toBeEmpty();
+  expect(await counts(page)).toBe(0);
+  const item = await editItem(page, 'Edit', 'Set language of untagged texts…');
+  await expect(item).not.toHaveAttribute('aria-disabled', 'true');
+  expect(await counts(page)).toBe(1);
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  // An edit: the count is not made again for it.
+  await select(page, 'G1');
+  await page.getByTestId('element-statement').fill('Braking is safe.');
+  await page.getByTestId('element-statement').press('Tab');
+  await expect.poll(() => revision(page)).toBe(2);
+  await expect(page.getByTestId('status')).not.toBeEmpty();
+  expect(await counts(page)).toBe(1);
+  // The menu used again: counted again, for the case as it is now.
+  const again = await editItem(page, 'Edit', 'Set language of untagged texts…');
+  await expect(again).not.toHaveAttribute('aria-disabled', 'true');
+  expect(await counts(page)).toBe(2);
 });

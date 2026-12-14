@@ -29,7 +29,7 @@
 use sacm::edit::{self, BatchError, Operation, SetContent, SetLocation, SetName};
 use sacm::model::{Document, LangString, MultiLangString, SacmElement};
 
-use af_terms::text::{is_same_language, is_well_formed_tag, value_text};
+use af_terms::text::{is_same_language, is_well_formed_tag, languages, value_text};
 
 use super::{AddError, Refusal, TextSet};
 use crate::pattern::{PATTERN_PARTICIPANT_KEY, PatternTopic};
@@ -46,6 +46,10 @@ pub struct Untagged {
     /// Of those, the ones it would leave with no language, as their text
     /// holds a value in it already or several with none.
     pub left: usize,
+    /// Whether the language asked would be the case's third: the case
+    /// holds a second language already, and it is neither English nor
+    /// that one ([`Refusal::LanguageThird`]).
+    pub third: bool,
 }
 
 /// What [`plan`] found: the counts, and the operations that tag.
@@ -58,7 +62,27 @@ struct Plan {
 /// how many tagging them with it would tag and leave. `language` is not
 /// checked here: [`tag_untagged`] refuses one that is no language tag.
 pub fn untagged(document: &Document, language: Option<&str>) -> Untagged {
-    plan(document, language).counts
+    Untagged {
+        third: language.is_some_and(|language| third(document, language)),
+        ..plan(document, language).counts
+    }
+}
+
+/// Whether tagging with `language` would give `document` a third language
+/// (decided on 14 December 2026, #1219): it holds a language other than
+/// English already, as its second (LG4), and `language` is neither English
+/// nor one it holds, by primary subtag. The dialog offers no such language;
+/// its texts would be read only (LG2).
+fn third(document: &Document, language: &str) -> bool {
+    if is_same_language(language, "en") {
+        return false;
+    }
+    let held = languages(document);
+    let foreign: Vec<&String> = held
+        .iter()
+        .filter(|lang| !is_same_language(lang, "en"))
+        .collect();
+    !foreign.is_empty() && !foreign.iter().any(|lang| is_same_language(lang, language))
 }
 
 /// Tags each text of `document` that has no language with `language`
@@ -68,10 +92,15 @@ pub fn untagged(document: &Document, language: Option<&str>) -> Untagged {
 /// # Errors
 ///
 /// [`Refusal::LanguageTagMalformed`] (AF-EDIT-128) when `language` is not
-/// shaped as a BCP 47 language tag; an edit libSACM refuses.
+/// a well-formed BCP 47 language tag; [`Refusal::LanguageThird`]
+/// (AF-EDIT-129) when it would be the case's third language; an edit
+/// libSACM refuses.
 pub fn tag_untagged(document: &mut Document, language: &str) -> Result<TextSet, AddError> {
     if !is_well_formed_tag(language) {
         return Err(AddError::Refused(Refusal::LanguageTagMalformed));
+    }
+    if third(document, language) {
+        return Err(AddError::Refused(Refusal::LanguageThird));
     }
     let operations = plan(document, Some(language)).operations;
     if operations.is_empty() {

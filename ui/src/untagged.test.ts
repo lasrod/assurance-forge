@@ -63,6 +63,7 @@ describe('why the dialog does not tag yet', () => {
     expect(untaggedTagReason('de', 'de', null)).toBe('patternChecking');
     expect(untaggedTagReason(OTHER_LANGUAGE, 'd', answer(0, 'AF-EDIT-128'))).toBe('untaggedTagReason');
     expect(untaggedTagReason('en', 'en', answer(0))).toBe('untaggedNothingIn');
+    expect(untaggedTagReason('fr', 'fr', answer(0, 'AF-EDIT-129'))).toBe('AF-EDIT-129');
     expect(untaggedTagReason('de', 'de', answer(11))).toBeNull();
   });
 });

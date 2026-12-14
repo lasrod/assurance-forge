@@ -68,7 +68,7 @@ export function checkTypedAtOnce(typed: string): boolean {
 }
 
 /** Why the dialog's Tag button cannot be pressed, as a message key; null when it can. */
-export type UntaggedTagReason = 'untaggedChoose' | 'untaggedTagReason' | 'patternChecking' | 'untaggedNothingIn' | 'AF-EDIT-126' | null;
+export type UntaggedTagReason = 'untaggedChoose' | 'untaggedTagReason' | 'patternChecking' | 'untaggedNothingIn' | 'AF-EDIT-126' | 'AF-EDIT-129' | null;
 
 /**
  * Why the dialog's Tag button cannot be pressed: no language chosen, no
@@ -80,6 +80,8 @@ export function untaggedTagReason(choice: string | null, asked: string | null, a
   if (asked === null) return 'untaggedTagReason';
   if (answer === null) return 'patternChecking';
   if (answer.refusal === 'AF-EDIT-128') return 'untaggedTagReason';
+  // A third language (AF-EDIT-129) is never offered; said if it comes.
+  if (answer.refusal === 'AF-EDIT-129') return 'AF-EDIT-129';
   if (answer.refusal !== null) return 'AF-EDIT-126';
   return answer.tagged === 0 ? 'untaggedNothingIn' : null;
 }

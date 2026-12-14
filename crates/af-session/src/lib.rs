@@ -502,9 +502,10 @@ pub enum Command {
     /// it, one undo step. A text already tagged is never changed (LG1), nor
     /// an identifier, a version, a term's text or a text inside a
     /// pattern's copy; a text that holds a value in `language` already, or
-    /// several with none, is left as it is. Not limited to the case's two
-    /// languages: the second is then read from the file (LG4). A tag not
-    /// shaped as one is refused (AF-EDIT-128). Only with the person's
+    /// several with none, is left as it is. English, the case's second
+    /// language, or, while its texts hold none, any language, which then
+    /// becomes its second (LG4); a third is refused (AF-EDIT-129). A tag
+    /// that is not well-formed is refused (AF-EDIT-128). Only with the person's
     /// choice of language: the file cannot say what its texts are in (LG8).
     TagUntagged { language: String },
     /// Add an assurance claim point of `kind` to the line from `from` to

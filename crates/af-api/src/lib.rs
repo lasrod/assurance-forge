@@ -1957,9 +1957,15 @@ impl Core {
         let refusal = if open.read_only {
             Some(gsn_metamodel::EDIT_READ_ONLY.to_owned())
         } else {
-            language
-                .filter(|language| !af_terms::text::is_well_formed_tag(language))
-                .map(|_| commands::Refusal::LanguageTagMalformed.code().to_owned())
+            language.and_then(|language| {
+                if !af_terms::text::is_well_formed_tag(language) {
+                    Some(commands::Refusal::LanguageTagMalformed.code().to_owned())
+                } else if counts.third {
+                    Some(commands::Refusal::LanguageThird.code().to_owned())
+                } else {
+                    None
+                }
+            })
         };
         Some(contract::UntaggedTexts {
             revision: self.revision,

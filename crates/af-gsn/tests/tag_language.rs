@@ -102,6 +102,7 @@ fn counts_the_texts_with_no_language() {
             texts,
             tagged: 0,
             left: 0,
+            third: false,
         }
     );
     // d3's two values cannot both be German, and d2 holds English already
@@ -112,6 +113,7 @@ fn counts_the_texts_with_no_language() {
             texts,
             tagged: texts - 2,
             left: 2,
+            third: false,
         }
     );
     assert_eq!(
@@ -120,6 +122,7 @@ fn counts_the_texts_with_no_language() {
             texts,
             tagged: texts - 3,
             left: 3,
+            third: false,
         }
     );
 }
@@ -198,9 +201,9 @@ fn tagged_again_changes_nothing() {
         Ok(TextSet::Unchanged)
     ));
     assert_eq!(document, again);
-    // Nor does another language: what is left holds two with none.
+    // Nor does the other language: what is left holds two with none.
     assert!(matches!(
-        tag_untagged(&mut document, "fr"),
+        tag_untagged(&mut document, "en"),
         Ok(TextSet::Unchanged)
     ));
 }
@@ -234,9 +237,53 @@ fn a_language_that_is_no_tag_is_refused() {
         "zh-yue-HK",
         "de-CH-1901",
     ] {
-        let mut document = case();
+        // A case in no language but English: any language may be its second.
+        let mut document = english_case();
         assert!(tag_untagged(&mut document, asked).is_ok(), "{asked:?}");
     }
+}
+
+/// A case whose texts hold English alone, and one text with no language.
+fn english_case() -> Document {
+    read(br#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
+  <name lang="en" content="Case"/>
+  <argumentPackage xmi:id="p"><name lang="en" content="Main"/>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="g1"><name content="Untagged"/></argumentElement>
+  </argumentPackage>
+</sacm:AssuranceCasePackage>
+"#)
+}
+
+/// A language that would be the case's third is refused (decided by the
+/// maintainer on 14 December 2026, #1219): the case holds German as its
+/// second language, so its texts with none are English or German, by any
+/// tag of either; French would add a third, read only (LG2).
+#[test]
+fn a_third_language_is_refused() {
+    for asked in ["fr", "ja-JP", "x-klingon"] {
+        let mut document = case();
+        let before = document.clone();
+        assert!(
+            matches!(
+                tag_untagged(&mut document, asked),
+                Err(AddError::Refused(Refusal::LanguageThird))
+            ),
+            "{asked:?}"
+        );
+        assert_eq!(document, before);
+        let counted = untagged(&case(), Some(asked));
+        assert!(counted.third, "{asked:?}");
+    }
+    assert_eq!(Refusal::LanguageThird.code(), "AF-EDIT-129");
+    for asked in ["en", "en-GB", "de", "de-CH"] {
+        let mut document = case();
+        assert!(tag_untagged(&mut document, asked).is_ok(), "{asked:?}");
+        assert!(!untagged(&case(), Some(asked)).third, "{asked:?}");
+    }
+    // With no second language held, any language may become it.
+    assert!(tag_untagged(&mut english_case(), "fr").is_ok());
+    assert!(!untagged(&english_case(), Some("fr")).third);
 }
 
 /// In a pattern file the whole file is the pattern: its texts are tagged.
@@ -278,6 +325,7 @@ fn the_untagged_sample_counts_as_its_comment_says() {
             texts: 11,
             tagged: 11,
             left: 0,
+            third: false,
         }
     );
     assert_eq!(
@@ -286,6 +334,7 @@ fn the_untagged_sample_counts_as_its_comment_says() {
             texts: 11,
             tagged: 10,
             left: 1,
+            third: false,
         }
     );
 }

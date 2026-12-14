@@ -883,6 +883,10 @@ pub const MEANINGS: &[(&str, &str)] = &[
         "tagUntagged was given a language that is not a well-formed BCP 47 language tag (a language of two to eight letters, then a script, region or variant if needed, such as en, de, ja-JP or zh-Hant), so no text was tagged. Give the language tag the user said the case's texts with no language are written in; never guess it from the text.",
     ),
     (
+        "AF-EDIT-129",
+        "tagUntagged was given a language that would be the case's third: its texts already hold a second language besides English, and the language given is neither English nor that one, so no text was tagged. A third language's texts are read only in the editor. Give English or the case's second language (case_overview names the languages its texts are in), whichever the user says the texts with no language are in.",
+    ),
+    (
         "AF-EDIT-020",
         "The place is in another argument package, and no line is made between packages by a move, a connection or a challenge: to use an element of another module, add an away element citing it (addAway).",
     ),

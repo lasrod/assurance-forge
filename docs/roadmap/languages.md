@@ -200,9 +200,17 @@ accepted design did not settle are the maintainer's, in its pull request.
   status says "Tagged 11 texts as German." with Undo; with nothing left,
   the item is unavailable, "Every text has a language". No confirmation:
   it is one undo step.
-- **The language chosen may be any well-formed BCP 47 tag**, not only the two: tagging
-  a German case `de` makes German its second language (LG4), so Element
-  Properties then shows German's field.
+- **The language chosen is English, the second, or, while the case has
+  none, any well-formed BCP 47 tag**: tagging a German case `de` makes
+  German its second language (LG4), so Element Properties then shows
+  German's field. A language that would be a third, whose texts are read
+  only (LG2), is refused, AF-EDIT-129: the dialog does not offer one, and
+  an agent's proposal cannot make one (decided by the maintainer on 14
+  December 2026, #1219).
+- **Counted when asked for**: how many texts have no language is counted
+  as the menu bar is used (the pointer over it or the focus in it), once
+  for each revision, and for a language as the dialog asks; never after
+  every edit on its own.
 - **An agent** proposes it as `tagUntagged` with the tag the user named,
   never one guessed; the person accepts or rejects it.
 

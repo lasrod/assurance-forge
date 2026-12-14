@@ -804,8 +804,9 @@ export function App({
   const details = useDetails(core, selected, diagram);
   // The case's two languages, which every text edited is written in (LG2, LG4).
   const editLanguages = useEditLanguages(core, diagram);
-  // How many of its texts have no language, for Edit ▸ Set language of untagged texts… (#1195).
-  const untagged = useUntaggedTexts(core, diagram);
+  // How many of its texts have no language, for Edit ▸ Set language of
+  // untagged texts… (#1195): counted as the menu bar is used, not per edit.
+  const [untagged, askUntagged] = useUntaggedTexts(core, diagram);
   // The Glossary tab: the case's terms, and which is chosen there.
   const { value: glossary, checking: glossaryChecking } = useGlossary(core, diagram);
   // The Guidelines tab: the SCCG catalogue, its order, and the guideline
@@ -4230,6 +4231,7 @@ export function App({
       <MenuBar
         t={t}
         canOpen={core !== null}
+        onUse={askUntagged}
         starting={state.kind === 'starting'}
         onOpen={chooseFile}
         onNewCase={newCase}
