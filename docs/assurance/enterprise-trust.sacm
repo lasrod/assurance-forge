@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="assurance_case_package_1">
-  <name content="New assurance case" />
+  <name content="Assurance Forge: trust case for organizations" />
   <argumentPackage xmi:id="argument_package_1">
     <name content="Main argument" />
     <argumentElement xmi:type="sacm:Claim" xmi:id="claim_1">
