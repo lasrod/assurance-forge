@@ -194,7 +194,13 @@ export function TextProperty({
       const now = standing(pending.current, applied.current, latest.current);
       setDraft((current) => afterAnswer(current, text, outcome, now, multiline));
       // What was typed since is not what was refused: it is sent as it is left.
-      if (multiline && newest.current.text === text) setRefused(outcome === 'refused');
+      const still = newest.current.text === text;
+      if (multiline && still) setRefused(outcome === 'refused');
+      // Known at once: the field may go before it is drawn so, and sends nothing refused again.
+      newest.current = {
+        text: afterAnswer(newest.current.text, text, outcome, now, multiline),
+        refused: multiline && still ? outcome === 'refused' : newest.current.refused,
+      };
     });
   };
 
@@ -211,8 +217,10 @@ export function TextProperty({
     },
     apply: (left) => {
       if (left.refused) return { now: left };
-      commit(left.text);
-      const sent = sending.current;
+      // Sent already: its answer may have come since the field went.
+      const alone = left.sent !== null && left.sent.text === left.text;
+      if (!alone) commit(left.text);
+      const sent = alone ? left.sent : sending.current;
       if (!sent) return undefined;
       const { text } = sent;
       const now = { text, refused: false, sent, applied: applied.current, at: of };

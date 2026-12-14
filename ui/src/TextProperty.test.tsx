@@ -6,6 +6,7 @@
 // is in e2e/editing.spec.ts.
 
 import { act, StrictMode } from 'react';
+import { flushSync } from 'react-dom';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { isMac } from './shortcuts';
@@ -318,6 +319,33 @@ describe('a text field that goes with a draft in it', () => {
       if (reopened === 'before') await answer('refused');
       expect([now().value, invalid()]).toEqual(['Refused', 'true']);
       expect(commits).toEqual(['Refused']);
+    });
+  }
+
+  for (const multiline of [true, false]) {
+    it(`sends refused ${multiline ? 'prose' : 'single line'} once where the field goes as the answer comes, before it is drawn`, async () => {
+      for (const beforeGoing of [true, false]) {
+        commits = [];
+        const field = show(multiline);
+        const answer = answering();
+        await type(field, 'Refused');
+        await press(field, 'Enter');
+        await act(async () => {
+          // In one go: the answer, and the field gone, in either order.
+          if (beforeGoing) {
+            const answered = answer('refused');
+            await Promise.resolve();
+            await Promise.resolve();
+            flushSync(() => root.render(null));
+            await answered;
+          } else {
+            void answer('refused');
+            flushSync(() => root.render(null));
+          }
+        });
+        expect(commits).toEqual(['Refused']);
+        fileShown();
+      }
     });
   }
 
