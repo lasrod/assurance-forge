@@ -168,7 +168,8 @@ nothing the page sends is refused with AF-EDIT-127. The code is
   read only, and a proposal's words in the Review tab (the texts it writes,
   a term or category it names, and a pattern's name, each in the language
   its command writes it: a term's or category's name first written in
-  English, W16; a module's name untagged) do too (#1190).
+  English, W16; a module's name added untagged; a name renamed in the
+  language the rename leaves it in, LG6) do too (#1190).
   Status messages and problem sentences that quote a name, the website
   viewer, and a name inside an accessible name (the canvas's, a dialog's
   title) do not yet: #1190.

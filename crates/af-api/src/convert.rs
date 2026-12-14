@@ -1067,6 +1067,8 @@ pub(crate) fn proposal(
                 } => Some(multiplicity_kind(*kind)),
                 _ => None,
             };
+            // The pattern file's name's language, read with its names.
+            let mut pattern_language = None;
             let texts = match &step.command {
                 Command::SetText { text, .. }
                 | Command::SetPatternText { text, .. }
@@ -1088,7 +1090,11 @@ pub(crate) fn proposal(
                 } => copy_names(documents, copy, Some(language)),
                 Command::UsePattern {
                     pattern, language, ..
-                } => pattern_names(pattern, language),
+                } => {
+                    let (names, name_language) = pattern_names(pattern, language);
+                    pattern_language = name_language;
+                    names
+                }
                 // The copy by its pattern's name and version, from the
                 // first of the documents that holds it (W82).
                 Command::RemovePattern { element } => copy_names(documents, element, None),
@@ -1108,15 +1114,30 @@ pub(crate) fn proposal(
                 _ => Vec::new(),
             };
             // The language each of `texts` is written in (#1190), as the
-            // command writes it: the one it names, English for a term's or a
-            // category's name first written (W16), none for a module's name,
-            // which is written untagged, nor for an identifier, a version, a
-            // date or a term's text (LG7).
+            // command writes it: the one it names; English for a term's or a
+            // category's name first written (W16); for a name renamed, the
+            // language the rename leaves it in (LG6); none for a module's name
+            // added, which is written untagged, nor for an identifier, a
+            // version, a date or a term's text (LG7).
             let en = || Some(af_terms::text::DEFAULT_LANGUAGE.to_owned());
             let named = |language: &str| Some(language.to_owned()).filter(|tag| !tag.is_empty());
             let held_name =
                 |id: &str| name_language(documents.iter().find_map(|document| document.get(id)));
-            let text_languages = match &step.command {
+            // As `af_terms::text::renamed` writes it, over the name the case
+            // holds, none for an element an earlier change of the proposal adds.
+            let renamed_language = |id: &str, text: &str, language: Option<&str>| {
+                let name = documents
+                    .iter()
+                    .find_map(|document| document.get(id))
+                    .and_then(|element| element.name().cloned())
+                    .unwrap_or_default();
+                let written = af_terms::text::renamed(&name, text, language).unwrap_or(name);
+                written
+                    .lang()
+                    .filter(|tag| !tag.is_empty())
+                    .map(str::to_owned)
+            };
+            let mut text_languages = match &step.command {
                 Command::SetText {
                     field, language, ..
                 } => vec![
@@ -1152,20 +1173,21 @@ pub(crate) fn proposal(
                 Command::UsePattern {
                     copy: Some(copy), ..
                 } => vec![held_name(copy), None, None],
-                Command::UsePattern {
-                    pattern, language, ..
-                } => vec![pattern_name_language(pattern, language), None, None],
+                Command::UsePattern { .. } => vec![pattern_language, None, None],
                 Command::RemovePattern { element } => vec![held_name(element), None],
                 Command::AddCategory { .. } => vec![en()],
                 Command::SetCategoryName {
-                    element, language, ..
-                } => vec![match language {
-                    Some(language) => named(language),
-                    None => held_name(element),
-                }],
-                Command::RenameModule { element, .. } => vec![held_name(element)],
-                _ => vec![None; texts.len()],
+                    element,
+                    name,
+                    language,
+                } => vec![renamed_language(element, name, language.as_deref())],
+                Command::RenameModule { element, name } => {
+                    vec![renamed_language(element, name, None)]
+                }
+                _ => Vec::new(),
             };
+            // One for each text: a copy no document holds has none.
+            text_languages.resize(texts.len(), None);
             let artifact_field = match &step.command {
                 Command::SetEvidenceArtifact { field, .. } => Some(match field {
                     af_session::ArtifactField::Version => crate::contract::ArtifactField::Version,
@@ -1533,23 +1555,10 @@ fn value_given(value: &af_session::PatternValue) -> crate::contract::PatternValu
 /// The `lang` of the name of the pattern whose file text is `text`, read in
 /// `language` as [`pattern_names`] reads it (#1190); `None` for one in no
 /// language, or a file that does not read.
-fn pattern_name_language(text: &str, language: &str) -> Option<String> {
-    use sacm::xmi::{self, Mode, ReadOptions};
-    let read = xmi::read(
-        text.as_bytes(),
-        &ReadOptions::default().with_mode(Mode::Strict),
-    )
-    .ok()?;
-    af_gsn::pattern::topic_language(
-        read.document(),
-        af_gsn::pattern::PatternTopic::Name,
-        language,
-    )
-}
-
 /// The name, identifier and version of the pattern whose file text is
-/// `text`, each empty where it has none or does not read.
-fn pattern_names(text: &str, language: &str) -> Vec<String> {
+/// `text`, each empty where it has none or does not read; and the name's
+/// language, the value shown (#1190).
+fn pattern_names(text: &str, language: &str) -> (Vec<String>, Option<String>) {
     use af_gsn::pattern::{PatternTopic, pattern_text};
     use sacm::xmi::{self, Mode, ReadOptions};
     let read = xmi::read(
@@ -1557,7 +1566,7 @@ fn pattern_names(text: &str, language: &str) -> Vec<String> {
         &ReadOptions::default().with_mode(Mode::Strict),
     )
     .ok();
-    [
+    let names = [
         PatternTopic::Name,
         PatternTopic::Identifier,
         PatternTopic::Version,
@@ -1568,7 +1577,11 @@ fn pattern_names(text: &str, language: &str) -> Vec<String> {
             .and_then(|read| pattern_text(read.document(), topic, language))
             .unwrap_or_default()
     })
-    .collect()
+    .collect();
+    let name_language = read.as_ref().and_then(|read| {
+        af_gsn::pattern::topic_language(read.document(), PatternTopic::Name, language)
+    });
+    (names, name_language)
 }
 
 /// What a new pattern proposed says of itself (TP18 b; T8), its texts read

@@ -4041,9 +4041,10 @@ pub struct ProposalChange {
     pub texts: Vec<String>,
     /// The `lang` of each of `texts`, in the same order, which the words
     /// that quote it give it (WCAG 3.1.2, #1190): the language the command
-    /// writes it in. Null for a text in no language: an identifier, a
-    /// version, a date, a term's text, or a module's name, which is
-    /// written untagged.
+    /// writes it in, a name renamed in the language the rename leaves it
+    /// in. Null for a text in no language: an identifier, a version, a
+    /// date, a term's text, or a module's name added, which is written
+    /// untagged.
     pub text_languages: Vec<Option<String>>,
     /// The nodes, lines, terms and other elements it names, in the order of
     /// its fields: with an identifier and kind where the case, or the

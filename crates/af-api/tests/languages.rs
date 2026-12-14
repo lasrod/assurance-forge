@@ -500,6 +500,79 @@ fn issue_1190_every_view_gives_the_language_of_each_text_it_shows() {
     assert!(xmi.contains(r#"<name content="Braking""#), "{xmi}");
 }
 
+/// A name a proposal renames is quoted in the language the rename leaves it
+/// in, as `af_terms::text::renamed` writes it (W16, LG6; #1190): a category
+/// an earlier change adds, first named in English, renamed with no language
+/// stays English; a module named with no `lang` keeps none.
+#[test]
+fn issue_1190_a_proposal_quotes_a_name_renamed_in_the_language_it_is_written() {
+    let some = |tag: &str| Some(tag.to_owned());
+    let mut core = opened(ENGLISH_CASE.as_bytes(), "en");
+    let started = core.start_proposal(None, Some("Ana"), 1.0);
+    assert!(matches!(started, EditResult::Shown { .. }), "{started:?}");
+    let EditResult::Applied {
+        element: Some(category),
+        ..
+    } = core.add_category(None, "Glossary", "Hazards")
+    else {
+        panic!("no category added");
+    };
+    applied(core.set_category_name(&category, "Hazard kinds"));
+    let EditResult::Applied {
+        element: Some(module),
+        ..
+    } = core.add_module(None, "Braking")
+    else {
+        panic!("no module added");
+    };
+    applied(core.rename_module(&module, "Brakes"));
+    let review = core.review().expect("review");
+    let languages: Vec<_> = review.proposals[0]
+        .changes
+        .iter()
+        .map(|change| change.text_languages.clone())
+        .collect();
+    assert_eq!(
+        languages,
+        [vec![some("en")], vec![some("en")], vec![None], vec![None]]
+    );
+    let proposal = review.proposals[0].id.clone();
+    applied(core.accept_proposal(&proposal, None, None, 2.0));
+    let xmi = written(&mut core);
+    assert!(
+        xmi.contains(r#"<name lang="en" content="Hazard kinds""#),
+        "{xmi}"
+    );
+    assert!(xmi.contains(r#"<name content="Brakes""#), "{xmi}");
+
+    // A category the case holds with no name is first named in English; one
+    // named with no `lang` keeps none.
+    let path = format!(
+        "{}/../../testdata/sacm/terms.sacm.xmi",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let text = std::fs::read_to_string(&path).expect("setup");
+    let unnamed = r#"<name content="Risk" />"#;
+    assert!(text.contains(unnamed), "setup");
+    let mut core = opened(text.replacen(unnamed, "", 1).as_bytes(), "en");
+    let started = core.start_proposal(None, Some("Ana"), 1.0);
+    assert!(matches!(started, EditResult::Shown { .. }), "{started:?}");
+    applied(core.set_category_name("cat_risk", "Risks"));
+    applied(core.set_category_name("cat_scope", "Scopes"));
+    let review = core.review().expect("review");
+    let languages: Vec<_> = review.proposals[0]
+        .changes
+        .iter()
+        .map(|change| change.text_languages.clone())
+        .collect();
+    assert_eq!(languages, [vec![some("en")], vec![None]]);
+    let proposal = review.proposals[0].id.clone();
+    applied(core.accept_proposal(&proposal, None, None, 2.0));
+    let xmi = written(&mut core);
+    assert!(xmi.contains(r#"<name lang="en" content="Risks""#), "{xmi}");
+    assert!(xmi.contains(r#"<name content="Scopes""#), "{xmi}");
+}
+
 /// The page's write without a language keeps a name's language: a typo
 /// fixed in an English name in the Japanese interface leaves it English
 /// (LG1), and a name with none keeps none: a node's name and a term's

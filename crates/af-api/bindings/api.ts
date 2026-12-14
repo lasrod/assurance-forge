@@ -3005,9 +3005,10 @@ texts: Array<string>,
 /**
  * The `lang` of each of `texts`, in the same order, which the words
  * that quote it give it (WCAG 3.1.2, #1190): the language the command
- * writes it in. Null for a text in no language: an identifier, a
- * version, a date, a term's text, or a module's name, which is
- * written untagged.
+ * writes it in, a name renamed in the language the rename leaves it
+ * in. Null for a text in no language: an identifier, a version, a
+ * date, a term's text, or a module's name added, which is written
+ * untagged.
  */
 textLanguages: Array<string | null>, 
 /**
