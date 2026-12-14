@@ -124,6 +124,12 @@ export function reviewRefusal(code: string, args: readonly string[], t: T): stri
   }
 }
 
+/** What a finding still needs to be filed, the first in the form's order, as a message key; null when it can be. */
+export function findingMissing(chosen: readonly string[], problem: string): MessageKey | null {
+  if (chosen.length === 0) return 'reviewRefusedNoGuideline';
+  return problem.trim() === '' ? 'reviewRefusedNoProblem' : null;
+}
+
 /** The group of guidelines cited outside the profile, in an edit. */
 const OUTSIDE = '\u0000outside';
 
@@ -172,6 +178,8 @@ export function FindingDialog({
   const [refusal, setRefusal] = useState<FindingRefusal | null>(null);
   const problemField = useRef<HTMLTextAreaElement>(null);
   const [busy, setBusy] = useState(false);
+  // Which answer the refusal is of: the same one again is a new alert, so it is said again.
+  const [answers, setAnswers] = useState(0);
   const problemId = useId();
   // The refusal about the problem is said where it is put right: the field
   // takes the focus once it has the refusal as its description (#991).
@@ -193,12 +201,13 @@ export function FindingDialog({
   // The pass the profile's guidelines chosen are in: those outside it do not count.
   const inside = chosen.filter((id) => !outside.includes(id));
   const chosenPass = inside.length > 0 ? passOf(inside[0] ?? '') : null;
-  const ready = chosen.length > 0 && problem.trim() !== '' && !busy;
+  const missing = findingMissing(chosen, problem);
   const file = () => {
-    if (!ready) return;
+    if (missing !== null || busy) return;
     setBusy(true);
     void onFile(chosen, problem, repair, filing.edit ? null : doubt).then((why) => {
       setBusy(false);
+      setAnswers((n) => n + 1);
       setRefusal(why);
     });
   };
@@ -225,7 +234,14 @@ export function FindingDialog({
       actions={(close) => (
         <>
           <Button onClick={close}>{t('cancel')}</Button>
-          <Button variant="primary" disabled={!ready} onClick={file} data-testid="finding-file">
+          <Button
+            variant="primary"
+            unavailable={missing !== null}
+            reason={missing !== null ? t(missing) : undefined}
+            loading={busy}
+            onClick={file}
+            data-testid="finding-file"
+          >
             {t(filing.edit ? 'reviewSave' : 'reviewFile')}
           </Button>
         </>
@@ -368,7 +384,7 @@ export function FindingDialog({
           </div>
         )}
         {otherRefusal && (
-          <p className="af-finding-refusal" role="alert" data-testid="finding-refusal">
+          <p key={answers} className="af-finding-refusal" role="alert" data-testid="finding-refusal">
             {otherRefusal}
           </p>
         )}

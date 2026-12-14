@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { reviewRefusal } from './FindingDialog';
+import { findingMissing, reviewRefusal } from './FindingDialog';
 import { translate, type MessageKey } from './i18n/messages';
 
 const en = (key: MessageKey, values?: Record<string, string | number>) => translate('en', key, values);
@@ -28,5 +28,15 @@ describe('review refusals (FI3)', () => {
       expect(reviewRefusal(id, ['X.1', 'Y.2'], en)).not.toContain('{');
       expect(reviewRefusal(id, ['X.1', 'Y.2'], (key, values) => translate('ja', key, values))).not.toContain('{');
     }
+  });
+});
+
+// #1217: why File finding is unavailable, the first thing missing in the form's order.
+describe('what a finding still needs', () => {
+  it('is a guideline, then the problem, then nothing', () => {
+    expect(findingMissing([], '')).toBe('reviewRefusedNoGuideline');
+    expect(findingMissing([], 'Vague.')).toBe('reviewRefusedNoGuideline');
+    expect(findingMissing(['CL.1'], ' ')).toBe('reviewRefusedNoProblem');
+    expect(findingMissing(['CL.1'], 'Vague.')).toBeNull();
   });
 });

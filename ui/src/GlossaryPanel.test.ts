@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { GlossaryPackage, GlossaryTerm } from './core/Core';
-import { categoryChoices, freshName } from './GlossaryPanel';
+import { addTermMissing, categoryChoices, freshName } from './GlossaryPanel';
 
 describe('a new category is named apart from those of its package (W42)', () => {
   it('takes the word, or the first number after it that is free', () => {
@@ -30,5 +30,16 @@ describe('the categories a term offers', () => {
       // Not in the glossary shown: a name in a language not known.
       { id: 'c9', name: 'Elsewhere', language: null },
     ]);
+  });
+});
+
+// #1217: why Add term is unavailable. What the person can put right comes
+// before the glossary being checked, which passes by itself.
+describe('what a new term still needs', () => {
+  it('is its text, then a package where one is asked for, then the check to end', () => {
+    expect(addTermMissing(' ', true, true)).toBe('glossaryTextMissing');
+    expect(addTermMissing('fault', true, true)).toBe('glossaryPackageMissing');
+    expect(addTermMissing('fault', false, true)).toBe('checking');
+    expect(addTermMissing('fault', false, false)).toBeNull();
   });
 });
