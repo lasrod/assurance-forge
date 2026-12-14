@@ -6,8 +6,8 @@
 //
 // The interactive export's viewer words the problems it carries with these
 // same words (X7 of docs/roadmap/diagram-export.md), so this module imports
-// nothing but types and a finding's summary, which imports nothing: the
-// viewer holds nothing of the app's design system (DX20).
+// nothing but types, a finding's summary and the slots of quoted texts, which
+// import nothing: the viewer holds nothing of the app's design system (DX20).
 
 import { findingSummary } from '../findingSummary';
 import { slot, unslotted } from '../slots';

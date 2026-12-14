@@ -490,7 +490,11 @@ fn glossary(finding: af_terms::problems::Finding) -> Problem {
         relationship: None,
         line: None,
         column: None,
-        languages: vec![("text".to_owned(), finding.language)],
+        languages: finding
+            .language
+            .map(|language| ("text".to_owned(), language))
+            .into_iter()
+            .collect(),
     }
 }
 

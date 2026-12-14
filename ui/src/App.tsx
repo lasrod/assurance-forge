@@ -3341,7 +3341,8 @@ export function App({
         name: menuModule.name ?? '',
         contract: menuContract,
         // A name keeps its language; a first one is written in English (W16).
-        language: menuModule.name?.trim() ? menuModule.nameLanguage : (menuModule.nameLanguage ?? 'en'),
+        // A blank name's the core does not say: none is claimed.
+        language: menuModule.name === null ? 'en' : menuModule.name.trim() ? menuModule.nameLanguage : undefined,
       });
     else if (id === REMOVE_MODULE && menuModule && menuModule.removalRefusal === null) {
       const named = packageNamed(menuModule);
@@ -5561,8 +5562,8 @@ export function App({
         <span className="af-visually-hidden" aria-live="polite" data-testid="open-announced">
           {openAnnounced}
         </span>
-        {/* The pattern's copy opened (TP14): said, as the canvas's name and the chip are not. */}
-        <span className="af-visually-hidden" aria-live="polite" data-testid="pattern-copy-announced">
+        {/* The pattern's copy opened (TP14): said, as the canvas's name and the chip are not; whole, though only its name changed. */}
+        <span className="af-visually-hidden" aria-live="polite" aria-atomic="true" data-testid="pattern-copy-announced">
           {shownCopySaid}
         </span>
         <span className="af-visually-hidden" aria-live="polite" data-testid="review-announced">

@@ -319,3 +319,32 @@ fn issue_1190_a_quoted_text_carries_its_language() {
         ]
     );
 }
+
+/// A term with no name and no text is quoted by its SACM id, which is no
+/// case text and is given no language (#1190).
+#[test]
+fn issue_1190_a_term_quoted_by_its_id_carries_no_language() {
+    let path = format!(
+        "{}/../../testdata/sacm/problems-registers.sacm.xmi",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let text = std::fs::read_to_string(&path).expect("setup");
+    let value = r#"value="FMEA""#;
+    assert!(text.contains(value), "setup");
+    let document = xmi::read(
+        text.replacen(value, r#"value="""#, 1).as_bytes(),
+        &ReadOptions::default().with_mode(Mode::Strict),
+    )
+    .expect("setup")
+    .into_document();
+    let found = listed(&document, "en", false);
+    let problem = found
+        .iter()
+        .find(|problem| problem.code == "AF-GLOS-002" && problem.elements == ["term_fmea"])
+        .expect("the term has no definition");
+    assert_eq!(
+        problem.arguments,
+        [("text".to_owned(), Value::Text("term_fmea".to_owned()))]
+    );
+    assert_eq!(problem.languages, []);
+}

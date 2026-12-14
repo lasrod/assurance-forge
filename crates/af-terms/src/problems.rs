@@ -47,8 +47,9 @@ pub struct Finding {
     pub text: String,
     /// The `lang` of `text`, which the words that quote it give it (WCAG
     /// 3.1.2, #1190): the term's name's, the statement's value an acronym
-    /// is in; none for a term's text (LG7) or a value with none.
-    pub language: Option<String>,
+    /// is in; `Some(None)` for a term's text (LG7) or a value with none, and
+    /// `None` for a term's id, which is no case text.
+    pub language: Option<Option<String>>,
 }
 
 /// A node whose statement is read for acronyms: its SACM id, its GSN
@@ -122,14 +123,15 @@ fn scoped(
                     .filter(|label| !label.trim().is_empty())
                     .unwrap_or(&term.id)
                     .to_owned(),
-                // Its name's, where its label is its name.
-                language: term
-                    .name
-                    .as_deref()
-                    .filter(|name| !name.trim().is_empty())
-                    .and_then(|_| document.get(&term.id)?.name()?.lang())
-                    .filter(|tag| !tag.is_empty())
-                    .map(str::to_owned),
+                // Its name's, where its label is its name; none for its id.
+                language: (!term.label().trim().is_empty()).then(|| {
+                    term.name
+                        .as_deref()
+                        .filter(|name| !name.trim().is_empty())
+                        .and_then(|_| document.get(&term.id)?.name()?.lang())
+                        .filter(|tag| !tag.is_empty())
+                        .map(str::to_owned)
+                }),
             }),
     );
     if let Some(nodes) = nodes {
@@ -158,7 +160,7 @@ fn same_text(terms: &[&crate::Term]) -> Vec<Finding> {
                 rule: Rule::SameText,
                 elements: ids,
                 text: value.to_owned(),
-                language: None,
+                language: Some(None),
             })
         })
         .collect()
@@ -219,10 +221,12 @@ fn acronyms(
                         rule: Rule::UndefinedAcronym,
                         elements: vec![node.id.to_owned()],
                         text: word.to_owned(),
-                        language: value
-                            .lang()
-                            .filter(|tag| !tag.is_empty())
-                            .map(str::to_owned),
+                        language: Some(
+                            value
+                                .lang()
+                                .filter(|tag| !tag.is_empty())
+                                .map(str::to_owned),
+                        ),
                     });
                 }
             }
