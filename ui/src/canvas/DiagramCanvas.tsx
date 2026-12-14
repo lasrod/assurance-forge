@@ -174,6 +174,7 @@ type Gesture = {
 export function DiagramCanvas({
   diagram,
   label,
+  describedBy,
   size,
   viewport,
   onViewport,
@@ -205,6 +206,8 @@ export function DiagramCanvas({
 }: {
   diagram: DiagramAt | null;
   label: string;
+  /** The id of what describes it: the name of the pattern shown, say, which its name leaves out (#1190). */
+  describedBy?: string;
   size: { width: number; height: number };
   viewport: Viewport | null;
   onViewport: (next: Viewport) => void;
@@ -866,6 +869,7 @@ export function DiagramCanvas({
         className="af-canvas"
         role="img"
         aria-label={label}
+        aria-describedby={describedBy}
         aria-keyshortcuts="+ - Shift+1 Shift+2 Shift+0 Escape Shift+F10 ContextMenu Delete"
         tabIndex={0}
         style={{

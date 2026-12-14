@@ -16,6 +16,7 @@
 
 import { useEffect, useId, useRef, useState } from 'react';
 import { reasonPhrase } from './addMenu';
+import { langOf } from './caseText';
 import type { EditLanguages, PatternFile, PatternParameter, PatternTopic } from './core/Core';
 import { Button, FieldLabelRow, HelpTip, Section, Status } from './design';
 import type { MessageKey } from './i18n/messages';
@@ -206,6 +207,8 @@ function Parameters({ rows, revision, t, actions, languages }: { rows: PatternPa
         // What the row says of itself, read with its field (1.3.1).
         const stateId = `${ids}-state-${at}`;
         const usesId = `${ids}-uses-${at}`;
+        // The token describes its row's button, whose name leaves it out (#1190).
+        const tokenId = `${ids}-token-${at}`;
         const described = [lacks || blank ? stateId : null, used ? usesId : null].filter(Boolean).join(' ') || undefined;
         return (
           <div className="af-pattern-parameter" key={row.token} data-testid={`pattern-parameter-row-${at}`}>
@@ -226,6 +229,9 @@ function Parameters({ rows, revision, t, actions, languages }: { rows: PatternPa
             ) : (
               <span className="af-text-label">{row.token}</span>
             )}
+            <span id={tokenId} hidden lang={langOf(null)}>
+              {row.token}
+            </span>
             {(lacks || blank) && (
               <div className="af-pattern-parameter-state" id={stateId}>
                 {lacks ? (
@@ -244,8 +250,7 @@ function Parameters({ rows, revision, t, actions, languages }: { rows: PatternPa
                     variant="secondary"
                     unavailable={reason !== undefined}
                     reason={reason}
-                    aria-label={t(term === null ? 'parameterDeclareNamed' : 'parameterRemoveNamed', { token: row.token })}
-                    aria-describedby={used ? usesId : undefined}
+                    aria-describedby={used ? `${tokenId} ${usesId}` : tokenId}
                     onClick={() => {
                       if (term === null) {
                         const from = revision;

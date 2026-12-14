@@ -13,7 +13,8 @@ import { heldLineName, kindName } from './addMenu';
 import { languageName } from './design';
 import { PATTERN_TOPICS } from './patternEditor';
 import type { MessageKey } from './i18n/messages';
-import type { Quoted } from './caseText';
+import type { ReactNode } from 'react';
+import { quoting, slot, type Quoted } from './caseText';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 
@@ -392,13 +393,28 @@ export function proposalWords(proposal: ReviewProposal, t: T, termName: TermName
   });
 }
 
-/** A proposal's first change in words and how many more: its row in the Review tab and Element Properties. */
-export function proposalSummary(proposal: ReviewProposal, t: T, termName: TermName): string {
-  // A new pattern an agent proposed (TP18 b), by its name as its file says it.
-  if (proposal.pattern) return t('proposalSummaryPattern', { name: proposal.pattern.name ?? proposal.pattern.identifier ?? proposal.id });
+/**
+ * A proposal's first change in words and how many more: its row in the Review tab and Element Properties, each
+ * text of the case it quotes in its own language (#1190).
+ */
+export function proposalSummary(proposal: ReviewProposal, t: T, termName: TermName): ReactNode {
+  const quoted: Quoted[] = [];
+  const quote: QuoteWords = (text, language) => {
+    quoted.push({ text, language });
+    return slot(quoted.length - 1);
+  };
+  return quoting(summaryWith(proposal, t, termName, quote), quoted);
+}
+
+function summaryWith(proposal: ReviewProposal, t: T, termName: TermName, quote: QuoteWords): string {
+  // A new pattern an agent proposed (TP18 b), by its name as its file says it, else by its identifier, which is no case text.
+  if (proposal.pattern) {
+    const { name, nameLanguage, identifier } = proposal.pattern;
+    return t('proposalSummaryPattern', { name: name !== null ? quote(name, nameLanguage) : (identifier ?? proposal.id) });
+  }
   const [first] = proposal.changes;
   if (!first) return t('proposalSummaryEmpty');
-  const words = changeWords(first, t, termName);
+  const words = wordsWith(first, t, termName, plainNode(t, new Set()), quote);
   const more = proposal.changes.length - 1;
   return more === 0 ? t('proposalSummary', { first: words }) : t('proposalSummaryMore', { first: words, more });
 }

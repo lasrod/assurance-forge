@@ -3,7 +3,7 @@ import type { LibraryFile, LibrarySource, PatternSummary, PatternSummaryResult }
 import { agentPatterns, entryKey, libraryGroups, marked, unread, type Read } from './patternLibrary';
 
 function summary(identifier: string | null, version: string | null, content: string, counts = { errors: 0, warnings: 0, infos: 0 }): PatternSummary {
-  return { name: identifier, identifier, version, intent: null, problems: [], counts, unusable: null, content };
+  return { name: identifier, identifier, version, intent: null, nameLanguage: null, intentLanguage: null, problems: [], counts, unusable: null, content };
 }
 
 const file = (id: string): LibraryFile => ({ id, name: id, stamp: id });

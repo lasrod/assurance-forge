@@ -3235,12 +3235,15 @@ impl Core {
         let intent = file
             .text(af_gsn::pattern::PatternTopic::Intent)
             .map(str::to_owned);
+        let language_of = |topic| af_gsn::pattern::topic_language(&document, topic, &self.language);
         contract::PatternSummaryResult::Summary {
             summary: Box::new(contract::PatternSummary {
                 name: file.name,
                 identifier: file.identifier,
                 version: file.version,
                 intent,
+                name_language: language_of(af_gsn::pattern::PatternTopic::Name),
+                intent_language: language_of(af_gsn::pattern::PatternTopic::Intent),
                 problems: list.problems,
                 counts: list.counts,
                 unusable: commands::pattern_form(&document, &self.language)

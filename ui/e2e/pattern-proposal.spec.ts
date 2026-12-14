@@ -64,6 +64,8 @@ async function opened(page: Page, query = '&lang=en') {
 test('accepted in the Review tab, a new pattern opens as a new pattern, not saved', async ({ page }) => {
   await opened(page);
   await expect(row(page)).toContainText('New pattern: Argument over each command');
+  // Its name in its language, here none (#1190).
+  await expect(row(page).locator('span[lang=""]')).toHaveText('Argument over each command');
   await row(page).click();
   // Named by what its file says of itself, in place of changes.
   const detail = page.getByTestId('review-proposal-pattern');

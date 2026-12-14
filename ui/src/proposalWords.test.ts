@@ -1,3 +1,5 @@
+import { createElement, type ReactNode } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { ProblemElement, ProposalChange, ReviewFinding, ReviewProposal } from './core/Core';
 import { translate } from './i18n/messages';
@@ -182,6 +184,17 @@ describe('a proposal’s summary', () => {
     expect(proposalSummary(proposal('P1', []), en, noTerms)).toBe('No changes yet');
     expect(proposalSummary(proposal('P1', [set]), en, noTerms)).toBe('Sets the statement of G3');
     expect(proposalSummary(proposal('P1', [set, set, set]), en, noTerms)).toBe('Sets the statement of G3, and 2 more');
+  });
+
+  it('says each text of the case it quotes in its own language (#1190)', () => {
+    const html = (shown: ReactNode) => renderToStaticMarkup(createElement('p', null, shown));
+    const pattern = (name: string | null, nameLanguage: string | null) =>
+      proposal('P1', [], { pattern: { name, nameLanguage, identifier: 'befehle', version: '1', intent: null, intentLanguage: null } });
+    expect(html(proposalSummary(pattern('Argument über Befehle', 'de'), en, noTerms))).toBe('<p><span>New pattern: <span lang="de">Argument über Befehle</span></span></p>');
+    expect(html(proposalSummary(pattern(null, null), en, noTerms))).toBe('<p>New pattern: befehle</p>');
+    const term = change('removeTerm', [node('t1', null)]);
+    const terms = () => ({ name: 'Einsatzbereich', language: 'de' });
+    expect(html(proposalSummary(proposal('P1', [term, term]), en, terms))).toBe('<p><span>Removes the term <span lang="de">Einsatzbereich</span>, and 1 more</span></p>');
   });
 });
 

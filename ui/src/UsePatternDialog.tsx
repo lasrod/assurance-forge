@@ -30,7 +30,7 @@ import { PreviewPicture } from './canvas/PreviewPicture';
 import type { FormBall, FormChoice, PatternForm, PatternFormResult, PatternPreview, PatternUseAsk } from './core/Core';
 import { Button, Checkbox, Dialog, Field, FieldLabel, HelpTip, ListBox, PropertyGrid, PropertyRow, SegmentedControl, Status } from './design';
 import type { MessageKey } from './i18n/messages';
-import { caseText, langOf } from './caseText';
+import { caseText, langOf, quoting, slot } from './caseText';
 import {
   allMissing,
   answerKey,
@@ -357,7 +357,8 @@ function Answering({
 
   return (
     <Dialog
-      title={t(instantiate ? 'instantiateTitle' : 'usePatternTitle', { name })}
+      // Its name in its language (#1190); an identifier in its place keeps the interface's.
+      title={quoting(t(instantiate ? 'instantiateTitle' : 'usePatternTitle', { name: slot(0) }), [{ text: name, language: form.name !== null ? form.nameLanguage : undefined }])}
       open
       onOpenChange={onOpenChange}
       returnFocus={returnFocus}

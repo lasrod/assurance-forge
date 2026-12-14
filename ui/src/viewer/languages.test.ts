@@ -87,6 +87,11 @@ describe('each text in its own language (#1190)', () => {
       ['Brakes', ''],
       [' architecture', null],
     ]);
+    // The title describes the drawing's region, whose name is the page's word alone.
+    const stage = shown(titled).querySelector('.afv-stage')!;
+    expect(stage.getAttribute('aria-label')).toBe('Diagram');
+    const described = stage.getAttribute('aria-describedby')!.split(' ');
+    expect(described.map((id) => document.getElementById(id)?.textContent)).toEqual([titled.title, 'Arrow keys pan the diagram; + and − zoom.']);
     // The title as it is, where the data does not cut it, or not as it reads.
     expect(title(undefined)).toEqual([[titled.title, null]]);
     expect(title([{ text: 'Fahrzeug', language: 'de' }])).toEqual([[titled.title, null]]);

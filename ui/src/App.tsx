@@ -403,6 +403,9 @@ function nameWords(t: T, key: MessageKey, name: string, language: string | null 
   return { text: t(key, { name: slot(0) }), quoted: [{ text: name, language }] };
 }
 
+/** The id of the name, in the status bar's chip, of the pattern's copy shown. */
+const COPY_NAME_ID = 'af-pattern-copy-name';
+
 /** A package as the status names it: its name in its language, else its id, which is no case text (#1190). */
 function packageNamed(item: Package): { name: string; language: string | null | undefined } {
   const name = item.name?.trim();
@@ -2448,6 +2451,8 @@ export function App({
   /** What the status bar says of it, its name in its language (#1190). */
   const shownCopyNamed = shownCopy ? packageNamed(shownCopy) : null;
   const shownCopySaid = shownCopyNamed ? statusShown(nameWords(t, 'canvasPattern', shownCopyNamed.name, shownCopyNamed.language)) : null;
+  // The same in the chip, whose name describes the canvas: an accessible name would hold it in no language of its own.
+  const shownCopyChip = shownCopyNamed ? quoting(t('canvasPattern', { name: slot(0) }), [{ text: shownCopyNamed.name, language: shownCopyNamed.language, id: COPY_NAME_ID }]) : null;
   // A GSN Metamodel file is opened read only (GF-1): the core refuses every
   // edit of it, and nothing is offered. Its code says why.
   const fileReadOnly = (history?.readOnly ?? null) as MessageKey | null;
@@ -4904,7 +4909,8 @@ export function App({
           >
             <DiagramCanvas
               diagram={diagram}
-              label={shownCopy ? t('canvasPattern', { name: shownCopy.name?.trim() || shownCopy.id }) : t(shownArchitecture ? 'canvasArchitecture' : 'canvas')}
+              label={t(shownCopy ? 'canvasCopy' : shownArchitecture ? 'canvasArchitecture' : 'canvas')}
+              describedBy={shownCopy ? COPY_NAME_ID : undefined}
               size={centreSize}
               viewport={viewport}
               onViewport={moveView}
@@ -5609,7 +5615,7 @@ export function App({
         )}
         {hasFile && shownCopy && (
           // A pattern's copy shown (TP14): its diagram is read only.
-          <Status data-testid="pattern-copy-shown">{shownCopySaid}</Status>
+          <Status data-testid="pattern-copy-shown">{shownCopyChip}</Status>
         )}
         {hasFile && pattern && (
           // A pattern file (W64): the pattern editor's commands are offered.

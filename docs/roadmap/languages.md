@@ -187,8 +187,16 @@ nothing the page sends is refused with AF-EDIT-127. The code is
   (#1190). What their drawing holds is one picture to a screen reader, so
   nothing in it does, and a choice of their Diagram list that is more than
   one name of the case cannot: an option holds text alone.
-  A name inside an accessible name (the canvas's, a dialog's title) does not
-  yet: #1190.
+  An accessible name holds no language of its own, so it leaves the case's
+  text out where that text can describe the control instead, decided by the
+  maintainer on 14 December 2026 (#1190, #1215): a term's controls and a
+  parameter's buttons in their panels, a library pattern's actions, the
+  canvas of a pattern's copy and the website viewer's drawing are named by
+  the interface's words and described by the text shown beside them. A
+  dialog's title that quotes a pattern's name is built of parts, the name in
+  its language. Two names still hold one, as DATUM takes them as plain text:
+  the Case Explorer's menu (the row's name) and the (?) of a parameter in
+  Use pattern… (its token, which is in no language).
 
 ### Tagging the texts with no language (#1195, built)
 

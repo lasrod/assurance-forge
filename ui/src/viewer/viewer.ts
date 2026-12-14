@@ -382,6 +382,7 @@ function mountView(
   const bar = make(document, 'header', 'afv-bar');
   bar.setAttribute('part', 'toolbar');
   const title = heading(1, 'afv-title', '');
+  title.id = `${prefix}title`;
   // The case's names in it, each in its own language (WCAG 3.1.2, #1190).
   title.append(...titleParts(shown).map((part) => (part.language === undefined ? part.text : speak(make(document, 'span', '', part.text), part.language))));
   const tools = make(document, 'div', 'afv-tools');
@@ -442,7 +443,8 @@ function mountView(
   stage.setAttribute('part', 'diagram');
   stage.tabIndex = 0;
   stage.setAttribute('role', 'region');
-  stage.setAttribute('aria-label', fill(words.drawing, { title: shown.title }));
+  // The title describes it and is not in its name, which could not say the case's names in their language (#1190).
+  stage.setAttribute('aria-label', words.drawing);
   const details = make(document, 'aside', 'afv-details');
   details.id = `${prefix}details`;
   details.setAttribute('part', 'details');
@@ -456,7 +458,7 @@ function mountView(
   tree.setAttribute('aria-describedby', hint.id);
   const panHint = make(document, 'p', 'afv-hidden-text', words.panHint);
   panHint.id = `${prefix}pan-hint`;
-  stage.setAttribute('aria-describedby', panHint.id);
+  stage.setAttribute('aria-describedby', `${title.id} ${panHint.id}`);
   // The glossary's terms the diagrams use (X4, L5), under the Argument Navigator.
   const glossaryPane = glossary.length > 0 ? make(document, 'section', 'afv-glossary') : null;
   glossaryPane?.setAttribute('part', 'glossary');
