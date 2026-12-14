@@ -78,6 +78,24 @@ function putBack(field: HTMLInputElement | HTMLTextAreaElement, text: string) {
   }
 }
 
+/** A text sent to the core, and its answer. */
+interface Sent {
+  text: string;
+  answer: Promise<TextOutcome>;
+}
+
+/** What a field that goes hands to the one drawn in its place (keptDraft.ts). */
+interface Kept {
+  /** What it showed. */
+  text: string;
+  refused: boolean;
+  /** Sent and not yet answered (#1262). */
+  sent: Sent | null;
+  /** Applied, with no answer yet that shows it; of the answer `at` (`of`), as a later one may have taken it back. */
+  applied: string | null;
+  at: unknown;
+}
+
 /** How a field's language is said, in the interface's language (DATUM's LanguageProps). */
 export interface LanguageCopy {
   /** The interface's language, which names the language. */
@@ -112,6 +130,7 @@ export function TextProperty({
   // The element's text the draft started from, and a text sent and not yet answered.
   const base = useRef(value);
   const pending = useRef<string | null>(null);
+  const sending = useRef<Sent | null>(null);
   // The text last applied, until an answer after it comes: the element's
   // text, whether or not an answer that holds it is ever shown.
   const applied = useRef<string | null>(null);
@@ -121,7 +140,13 @@ export function TextProperty({
   // The element's text changed (an applied edit, an undo, another language):
   // the field follows, unless that would lose what the user is typing.
   // A newer answer with the same text (`of`) is followed too, by its own rule.
+  const drawn = useRef(false);
   useEffect(() => {
+    // Just drawn, it shows its text or what it took over: nothing to follow.
+    if (!drawn.current) {
+      drawn.current = true;
+      return;
+    }
     // Read now: React may run the update later, when `base` is already the
     // new text and the draft would look typed over.
     const from = base.current;
@@ -144,15 +169,24 @@ export function TextProperty({
     // A single line shows what is sent, without the space around it.
     if (!multiline) setDraft(text);
     pending.current = text;
-    const answered = (outcome: TextOutcome) => {
-      if (pending.current === text) pending.current = null;
+    follow({ text, answer: onCommit(text).then((outcome) => outcome, () => 'refused' as const) });
+  };
+  // Waits for the answer to a text sent, by this field or the one it was drawn in the place of.
+  const follow = (sent: Sent) => {
+    const { text } = sent;
+    pending.current = text;
+    sending.current = sent;
+    void sent.answer.then((outcome) => {
+      if (sending.current === sent) {
+        sending.current = null;
+        pending.current = null;
+      }
       if (outcome === 'applied') applied.current = text;
       // Refused, a single line shows the text as it stands, not an older answer's.
       const now = standing(pending.current, applied.current, latest.current);
       setDraft((current) => afterAnswer(current, text, outcome, now, multiline));
       if (multiline) setRefused(outcome === 'refused');
-    };
-    onCommit(text).then(answered, () => answered('refused'));
+    });
   };
 
   // Refused prose was said so as it was sent: it is not sent again.
@@ -162,16 +196,32 @@ export function TextProperty({
   useLayoutEffect(() => {
     undrawn.current = null;
   });
-  const typed = useKeptDraft<{ text: string; refused: boolean }>({
+  const typed = useKeptDraft<Kept>({
     field: () => field.current,
     of: value,
     draft: () => {
       const text = undrawn.current ?? draft;
       const unsent = toSend(text, standing(pending.current, applied.current, value), multiline) !== null;
-      return unsent && !readOnly ? { text, refused: refused && text === draft } : undefined;
+      const ahead = sending.current !== null || (applied.current !== null && applied.current !== value);
+      if (readOnly || !(unsent || ahead)) return undefined;
+      return { text, refused: refused && text === draft, sent: sending.current, applied: applied.current, at: of };
     },
-    apply: (left) => !left.refused && commit(left.text),
+    apply: (left) => {
+      if (left.refused) return { now: left };
+      commit(left.text);
+      const sent = sending.current;
+      if (!sent) return undefined;
+      const { text } = sent;
+      const now = { text, refused: false, sent, applied: applied.current, at: of };
+      // Prose refused with no field to be marked in is marked in the next; a single line shows the element's text again.
+      return { now, then: sent.answer.then((outcome) => (outcome === 'refused' && multiline ? { ...now, refused: true, sent: null } : undefined)) };
+    },
     take: (left) => {
+      const done = of !== undefined && left.at === of ? left.applied : null;
+      // Applied, and since then answered for: the field's own text says what became of it.
+      if (!left.refused && !left.sent && done === null && left.text === left.applied) return;
+      applied.current = done;
+      if (left.sent) follow(left.sent);
       setDraft(left.text);
       setRefused(left.refused);
       showAtOnce(field.current, left.text);

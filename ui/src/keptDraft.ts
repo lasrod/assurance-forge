@@ -5,7 +5,9 @@
 // widths, the same field is drawn again at once and DATUM gives it the focus
 // back: it takes the draft over, so the person types on, and Escape still
 // cancels. Where no field takes it, the panel has gone, and what was typed is
-// applied, as when the field is left.
+// applied, as when the field is left. A text on its way then, or one the core
+// refuses, has no field to be shown in: it is held for the one drawn later in
+// the same place over the same text, as when the panel is opened again (#1262).
 
 import { useLayoutEffect, useRef } from 'react';
 
@@ -22,6 +24,7 @@ let files = 0;
 /** Another file is shown from now on. */
 export function fileShown() {
   files += 1;
+  held.clear();
 }
 
 /** Which field `field` is, the same wherever its panel is drawn: whose, its test id, and which of those that share it. */
@@ -33,7 +36,27 @@ function placeOf(field: HTMLElement | null | undefined): string | null {
 }
 
 /** The drafts of the fields that went in the commit being made, each until a field takes it or the commit is over. */
-const left = new Set<{ place: string | null; id: string | undefined; of: string; file: number; draft: unknown; apply: () => void }>();
+const left = new Set<{ place: string | null; id: string | undefined; of: string; file: number; draft: unknown; apply: () => Remains<unknown> | void }>();
+
+/** What a draft no field took leaves for the field drawn later in its place: `now`, and once the core has answered for it, `then`; undefined for nothing. */
+export interface Remains<D> {
+  now: D;
+  then?: Promise<D | undefined>;
+}
+
+/** What is held for a field not on the page, by its place: the last of each. */
+const held = new Map<string, { of: string; draft: unknown }>();
+
+/** Holds what a draft of `place`, typed over the text `of`, leaves. */
+function hold(place: string, of: string, remains: Remains<unknown>) {
+  const entry = { of, draft: remains.now };
+  held.set(place, entry);
+  void remains.then?.then((draft) => {
+    if (held.get(place) !== entry) return;
+    if (draft === undefined) held.delete(place);
+    else entry.draft = draft;
+  });
+}
 
 export interface KeptDraft<D> {
   /** The field on the page. */
@@ -42,9 +65,9 @@ export interface KeptDraft<D> {
   of: string;
   /** What was typed and not sent; undefined for nothing. Asked as the field goes. */
   draft: () => D | undefined;
-  /** Applies it, no field having taken it. */
-  apply: (draft: D) => void;
-  /** Takes over the draft of the field this one was drawn in the place of. */
+  /** Applies it, no field having taken it. Answers what is left of it to show, for a field drawn later. */
+  apply: (draft: D) => Remains<D> | void;
+  /** Takes over the draft of the field this one was drawn in the place of, at once or later. */
   take: (draft: D) => void;
 }
 
@@ -57,12 +80,21 @@ export function useKeptDraft<D>(kept: KeptDraft<D>): () => void {
   // new field's effect, then the Workspace's, which moves the focus.
   useLayoutEffect(() => {
     const { field, of, take } = latest.current;
-    const place = left.size > 0 ? placeOf(field()) : null;
+    const place = left.size > 0 || held.size > 0 ? placeOf(field()) : null;
     for (const each of left) {
       if (place === null || each.place !== place || each.of !== of || each.file !== files) continue;
       left.delete(each);
       typedFor.current = files;
       take(each.draft as D);
+    }
+    const kept = place === null ? undefined : held.get(place);
+    if (place !== null && kept) {
+      // Over another text, the element has changed since: let go.
+      held.delete(place);
+      if (kept.of === of) {
+        typedFor.current = files;
+        take(kept.draft as D);
+      }
     }
     return () => {
       const { field, of, draft: asked, apply } = latest.current;
@@ -71,7 +103,9 @@ export function useKeptDraft<D>(kept: KeptDraft<D>): () => void {
       const each = { place: placeOf(field()), id: field()?.dataset.testid, of, file: files, draft, apply: () => apply(draft) };
       left.add(each);
       queueMicrotask(() => {
-        if (left.delete(each) && each.file === files) each.apply();
+        if (!left.delete(each) || each.file !== files) return;
+        const remains = each.apply();
+        if (remains && each.place !== null) hold(each.place, of, remains);
       });
     };
   }, []);

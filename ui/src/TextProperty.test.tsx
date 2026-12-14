@@ -30,6 +30,8 @@ beforeEach(() => {
   panel.append(host);
   document.body.append(panel);
   root = createRoot(host);
+  // Nothing is held from the test before (keptDraft.ts).
+  fileShown();
   panelKeys = [];
   commits = [];
 });
@@ -269,6 +271,110 @@ describe('a text field that goes with a draft in it', () => {
     await escape(field);
     await gone();
     expect(commits).toEqual([]);
+  });
+
+  // Where the panel closes, no field takes it: the next one drawn there does (#1262).
+  const answering = () => {
+    let answer!: (outcome: TextOutcome) => void;
+    onCommit.mockImplementationOnce((text) => {
+      commits.push(text);
+      return new Promise((resolve) => (answer = resolve));
+    });
+    return (outcome: TextOutcome) => act(async () => answer(outcome));
+  };
+  const invalid = () => now().getAttribute('aria-invalid');
+
+  it('shows refused prose again, still marked, when the panel is opened again, and sends it once', async () => {
+    await anew('wide');
+    const answer = answering();
+    await act(async () => now().focus());
+    await type(now(), 'Refused');
+    await leave(now());
+    await answer('refused');
+    await gone();
+    await anew('wide');
+    expect([now().value, invalid()]).toEqual(['Refused', 'true']);
+    // Closed and opened once more, it is there still; put back, it is not.
+    await gone();
+    await anew('wide');
+    expect([now().value, invalid()]).toEqual(['Refused', 'true']);
+    await escape(now());
+    await gone();
+    await anew('wide');
+    expect([now().value, invalid()]).toEqual(['Braking is safe', null]);
+    expect(commits).toEqual(['Refused']);
+  });
+
+  for (const reopened of ['before', 'after']) {
+    it(`shows prose sent as the panel closed, and refused, when it is opened again ${reopened} the answer`, async () => {
+      await anew('wide');
+      const answer = answering();
+      await type(now(), 'Refused');
+      await gone();
+      expect(commits).toEqual(['Refused']);
+      if (reopened === 'after') await answer('refused');
+      await anew('wide');
+      expect(now().value).toBe('Refused');
+      if (reopened === 'before') await answer('refused');
+      expect([now().value, invalid()]).toEqual(['Refused', 'true']);
+      expect(commits).toEqual(['Refused']);
+    });
+  }
+
+  it('drops what was refused over a text the element no longer has, and in another file', async () => {
+    for (const since of [() => {}, fileShown]) {
+      await anew('wide');
+      const answer = answering();
+      await type(now(), 'Refused');
+      await gone();
+      await answer('refused');
+      since();
+      const text = since === fileShown ? 'Braking is safe' : 'Changed since';
+      await anew('wide', text);
+      expect([now().value, invalid()]).toEqual([text, null]);
+      await gone();
+    }
+  });
+
+  it('shows what is sent and not yet answered in the field drawn in its place, and typing goes on from it', async () => {
+    await anew('wide');
+    const answer = answering();
+    await act(async () => now().focus());
+    await type(now(), 'Braking is always safe');
+    await leave(now());
+    await anew('medium');
+    expect(now().value).toBe('Braking is always safe');
+    await act(async () => now().focus());
+    await type(now(), 'Braking is always safe, in rain too');
+    await answer('applied');
+    await act(async () => root.render(<div key="medium" {...{ [FIELDS_OF]: 'G1' }}><TextProperty label="Name" value="Braking is always safe" onCommit={onCommit} hint="" multiline data-testid="field" /></div>));
+    expect(now().value).toBe('Braking is always safe, in rain too');
+    await leave(now());
+    expect(commits).toEqual(['Braking is always safe', 'Braking is always safe, in rain too']);
+  });
+
+  it('a text sent and refused after the field was drawn anew is marked in the new one', async () => {
+    await anew('wide');
+    const answer = answering();
+    await act(async () => now().focus());
+    await type(now(), 'Refused');
+    await leave(now());
+    await anew('medium');
+    await answer('refused');
+    expect([now().value, invalid()]).toEqual(['Refused', 'true']);
+    expect(commits).toEqual(['Refused']);
+  });
+
+  it('shows the element’s text once what was sent as the panel closed is applied', async () => {
+    await anew('wide');
+    const answer = answering();
+    await type(now(), 'Braking is always safe');
+    await gone();
+    await answer('applied');
+    // The element's text since: another edit, by Undo or another field.
+    await anew('wide', 'Braking is safe');
+    expect([now().value, invalid()]).toEqual(['Braking is safe', null]);
+    expect(commits).toEqual(['Braking is always safe']);
   });
 
   it('gives nothing to a field of another text, and applies it', async () => {

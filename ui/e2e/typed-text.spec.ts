@@ -158,3 +158,64 @@ test('text typed is not applied to a file still being opened, which the core hol
   await expect(page.getByText('next.sacm.xmi').first()).toBeAttached({ timeout: wait(20_000) });
   expect(await sent(page)).not.toContain('setText');
 });
+
+// Prose the core refuses stays in its field for the user to change, also
+// where the panel closes and is opened again (#1262).
+for (const [when, through] of [
+  ['refused, and then the panel closes', async (page: Page) => page.keyboard.press('Tab')],
+  ['refused as the panel closes', async () => undefined],
+] as const) {
+  test(`prose ${when}: it is in its field again, still marked, and not sent again`, async ({ page }) => {
+    // Each text goes to the core as of a kind it has not, which it refuses.
+    await page.addInitScript(() => {
+      const send = Worker.prototype.postMessage;
+      Worker.prototype.postMessage = function (this: Worker, ...args: unknown[]) {
+        const message = args[0] as { method?: string; args?: unknown[] } | null;
+        if (message?.method !== 'setText') return Reflect.apply(send, this, args);
+        return Reflect.apply(send, this, [{ ...message, args: ['no-such-element', ...message.args!.slice(1)] }, ...args.slice(1)]);
+      } as typeof send;
+    });
+    await selected(page, 'prechecks.sacm.xmi', 'G3');
+    const statement = page.getByTestId('element-statement');
+    const text = await typeAtEnd(page, 'element-statement');
+    await through(page);
+    await resize(page, 640);
+    await expect(statement).toHaveCount(0);
+    await expect.poll(async () => (await sent(page)).filter((method) => method === 'setText')).toHaveLength(1);
+    await resize(page, 1280);
+    await expect(statement).toHaveValue(text);
+    await expect(statement).toHaveAttribute('aria-invalid', 'true');
+    expect(await revision(page)).toBe(1);
+    // Put back, it is the element's text, also after another round.
+    await statement.press('Escape');
+    await expect(statement).not.toHaveValue(/DRAFT/);
+    await resize(page, 640);
+    await expect(statement).toHaveCount(0);
+    await resize(page, 1280);
+    await expect(statement).not.toHaveValue(/DRAFT/);
+    expect((await sent(page)).filter((method) => method === 'setText')).toHaveLength(1);
+  });
+}
+
+// Sent, and the panel drawn anew before the answer: typing goes on from
+// what was sent, and does not take it back (#1262).
+test('a text sent and not yet answered is in the field drawn anew, and what is typed next adds to it', async ({ page }) => {
+  test.slow();
+  await selected(page, 'prechecks.sacm.xmi', 'G3', 'en', '&slowTexts=2500');
+  const name = page.getByTestId('element-name');
+  const text = await typeAtEnd(page, 'element-name');
+  await name.evaluate((element) => element.setAttribute('data-before', ''));
+  await name.press('Enter');
+  await resize(page, 1000);
+  await expect(page.locator('[data-before]')).toHaveCount(0);
+  await expect(name).toHaveValue(text);
+  await name.click();
+  await name.press('End');
+  await page.keyboard.type(' MORE');
+  expect(await revision(page)).toBe(1);
+  await expect.poll(() => revision(page), { timeout: wait(10_000) }).toBe(2);
+  await expect(name).toHaveValue(`${text} MORE`);
+  await name.press('Enter');
+  await expect.poll(() => revision(page), { timeout: wait(10_000) }).toBe(3);
+  await expect(name).toHaveValue(`${text} MORE`);
+});
