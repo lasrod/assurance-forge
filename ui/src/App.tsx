@@ -396,7 +396,7 @@ function statusShown(words: Pick<StatusWords, 'text' | 'quoted'>): ReactNode {
 }
 
 /** The sentence `key` says, its `name` the case text `name` in `language`. */
-function naming(t: T, key: MessageKey, name: string, language: string | null | undefined, values: Record<string, string | number> = {}): StatusWords {
+function nameWords(t: T, key: MessageKey, name: string, language: string | null | undefined, values: Record<string, string | number> = {}): StatusWords {
   return { text: t(key, { ...values, name: slot(0) }), quoted: [{ text: name, language }] };
 }
 
@@ -549,19 +549,19 @@ function message(state: DocumentState, t: T, language: Language): StatusWords {
       return { text: t('strategyFolded', { strategy: state.strategy, goal: state.goal }) };
     // A name quoted from the case, in its language (#1190).
     case 'termAdded':
-      return naming(t, state.newGlossary ? 'termAddedNewGlossary' : 'termAdded', state.name, state.language);
+      return nameWords(t, state.newGlossary ? 'termAddedNewGlossary' : 'termAdded', state.name, state.language);
     case 'termRemoved':
-      return naming(t, 'termRemoved', state.name, state.language);
+      return nameWords(t, 'termRemoved', state.name, state.language);
     case 'parameterDeclared':
       return { text: t('parameterDeclared', { token: state.token }) };
     case 'parameterRemoved':
       return { text: t('parameterRemoved', { token: state.token }) };
     case 'patternUsed':
-      return { text: t('usePatternUsed', { name: state.name }) };
+      return nameWords(t, 'usePatternUsed', state.name, state.language);
     case 'categoryAdded':
-      return naming(t, 'categoryAdded', state.name, state.language);
+      return nameWords(t, 'categoryAdded', state.name, state.language);
     case 'categoryRemoved':
-      return naming(t, 'categoryRemoved', state.name, state.language);
+      return nameWords(t, 'categoryRemoved', state.name, state.language);
     case 'glossaryChanged':
       return { text: t('glossaryChanged') };
     // Shared with other evidence (EV8): the change is theirs too, and said so.
@@ -571,9 +571,9 @@ function message(state: DocumentState, t: T, language: Language): StatusWords {
       if (state.shared) return { text: t(state.field === 'version' ? 'versionChangedFor' : 'dateChangedFor', { identifiers: nameList(language, state.shared) }) };
       return { text: t(state.field === 'version' ? 'versionChanged' : 'dateChanged') };
     case 'resourceRemoved':
-      return state.name === null ? { text: t('resourceRemovedUnnamed') } : naming(t, 'resourceRemoved', state.name, state.language);
+      return state.name === null ? { text: t('resourceRemovedUnnamed') } : nameWords(t, 'resourceRemoved', state.name, state.language);
     case 'moduleAdded':
-      return naming(t, 'moduleAdded', state.name, state.language);
+      return nameWords(t, 'moduleAdded', state.name, state.language);
     case 'moduleAddedInside':
       return {
         text: t('moduleAddedInside', { name: slot(0), inside: slot(1) }),
@@ -583,13 +583,13 @@ function message(state: DocumentState, t: T, language: Language): StatusWords {
         ],
       };
     case 'contractModuleAdded':
-      return naming(t, 'contractModuleAdded', state.name, state.language, { modules: state.modules });
+      return nameWords(t, 'contractModuleAdded', state.name, state.language, { modules: state.modules });
     case 'moduleRenamed':
-      return naming(t, state.contract ? 'contractModuleRenamed' : 'moduleRenamed', state.name, state.language);
+      return nameWords(t, state.contract ? 'contractModuleRenamed' : 'moduleRenamed', state.name, state.language);
     case 'moduleRemoved':
-      return naming(t, state.contract ? 'contractModuleRemoved' : 'moduleRemoved', state.name, state.language);
+      return nameWords(t, state.contract ? 'contractModuleRemoved' : 'moduleRemoved', state.name, state.language);
     case 'patternRemoved':
-      return naming(t, 'patternRemoved', state.name, state.language);
+      return nameWords(t, 'patternRemoved', state.name, state.language);
     case 'renumbered':
       return { text: t('renumbered', { identifiers: state.identifiers.join(', ') }) };
     case 'repaired': {
@@ -2443,6 +2443,9 @@ export function App({
   // A pattern package of the case shown: the pattern's diagram, read only
   // as the architecture view is (TP14).
   const shownCopy = packages.find((item) => item.id === shownPackage && item.pattern) ?? null;
+  /** What the status bar says of it, its name in its language (#1190). */
+  const shownCopyNamed = shownCopy ? packageNamed(shownCopy) : null;
+  const shownCopySaid = shownCopyNamed ? statusShown(nameWords(t, 'canvasPattern', shownCopyNamed.name, shownCopyNamed.language)) : null;
   // A GSN Metamodel file is opened read only (GF-1): the core refuses every
   // edit of it, and nothing is offered. Its code says why.
   const fileReadOnly = (history?.readOnly ?? null) as MessageKey | null;
@@ -5187,9 +5190,12 @@ export function App({
             preview={previewPattern}
             onApply={async (text, asked) => {
               if (!useAsk) return '';
-              const name = useAsk.result.kind === 'form' ? (useAsk.result.form.name ?? useAsk.result.form.identifier) : useAsk.file;
+              const form = useAsk.result.kind === 'form' ? useAsk.result.form : null;
+              const name = form ? (form.name ?? form.identifier) : useAsk.file;
+              // Its name's language; an identifier or a file's name is no case text (#1190).
+              const language = form && form.name !== null ? form.nameLanguage : undefined;
               // The case as it is now: the preview was made of it, as the answers last changed.
-              const code = await applyPattern(text, asked, diagram?.revision ?? useAsk.revision, name, followEdit);
+              const code = await applyPattern(text, asked, diagram?.revision ?? useAsk.revision, name, followEdit, language);
               if (code === null) setUseAsk(null);
               return code;
             }}
@@ -5557,7 +5563,7 @@ export function App({
         </span>
         {/* The pattern's copy opened (TP14): said, as the canvas's name and the chip are not. */}
         <span className="af-visually-hidden" aria-live="polite" data-testid="pattern-copy-announced">
-          {shownCopy ? t('canvasPattern', { name: shownCopy.name?.trim() || shownCopy.id }) : ''}
+          {shownCopySaid}
         </span>
         <span className="af-visually-hidden" aria-live="polite" data-testid="review-announced">
           {reviewAnnounced}
@@ -5570,7 +5576,7 @@ export function App({
         )}
         {hasFile && shownCopy && (
           // A pattern's copy shown (TP14): its diagram is read only.
-          <Status data-testid="pattern-copy-shown">{t('canvasPattern', { name: shownCopy.name?.trim() || shownCopy.id })}</Status>
+          <Status data-testid="pattern-copy-shown">{shownCopySaid}</Status>
         )}
         {hasFile && pattern && (
           // A pattern file (W64): the pattern editor's commands are offered.

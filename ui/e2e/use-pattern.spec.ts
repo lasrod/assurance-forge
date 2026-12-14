@@ -121,6 +121,8 @@ test('Use pattern… on a Goal asks every answer, previews the branch, and appli
   await expect(dialog(page)).toBeHidden();
   await expect.poll(() => counts(page)).toEqual({ nodes: 14, edges: 13 });
   await expect(status(page)).toContainText('Pattern Argument over each command used.');
+  // Its name has no language, and is quoted as in none (#1190).
+  await expect(status(page).locator('span[lang=""]')).toHaveText('Argument over each command');
   // G1 stays where it was, selected, and took the pattern's statement.
   expect((await hook(page)).selected).toBe(goal);
   // One undo step takes all of it back.
@@ -301,6 +303,7 @@ test('The copy is listed under Patterns and opens as the pattern’s diagram, re
   await expect.poll(() => counts(page)).toEqual({ nodes: 9, edges: 8 });
   await expect(canvas(page)).toHaveAccessibleName('Pattern Argument over each command, read only');
   await expect(page.getByTestId('pattern-copy-shown')).toHaveText('Pattern Argument over each command, read only');
+  await expect(page.getByTestId('pattern-copy-shown').locator('span[lang=""]')).toHaveText('Argument over each command');
   // Nothing is added there: no menu opens.
   const { diagram } = await hook(page);
   const point = await nodeCentre(page, diagram!.diagram.nodes[0]!.id);

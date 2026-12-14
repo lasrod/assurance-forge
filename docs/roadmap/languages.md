@@ -170,9 +170,14 @@ nothing the page sends is refused with AF-EDIT-127. The code is
   its command writes it: a term's or category's name first written in
   English, W16; a module's name added untagged; a name renamed in the
   language the rename leaves it in, LG6) do too (#1190).
-  Status messages and problem sentences that quote a name, the website
-  viewer, and a name inside an accessible name (the canvas's, a dialog's
-  title) do not yet: #1190.
+  Status messages that name a term, a category, a resource, a module or a
+  pattern, and problem sentences that quote a resource's name, a term or an
+  acronym, do too: each text in its own span within the interface's
+  sentence (#1190). An acronym takes the language of the statement value it
+  was found in.
+  The website viewer, and a name inside an accessible name (the canvas's, a
+  dialog's title), do not yet; nor does the module named beside the
+  identifier of an away element that stops an edit: #1190.
 
 ### Not in 1.0
 

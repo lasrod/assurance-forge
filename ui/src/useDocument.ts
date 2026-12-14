@@ -221,7 +221,7 @@ type Said =
   /** A parameter no text uses removed (W43). */
   | { kind: 'parameterRemoved'; token: string }
   /** A pattern used in the case (W80, W81): its name. */
-  | { kind: 'patternUsed'; name: string }
+  | { kind: 'patternUsed'; name: string; language?: string | null }
   | { kind: 'categoryAdded'; name: string; language?: string | null }
   | { kind: 'categoryRemoved'; name: string; language?: string | null }
   /** A term's text or categories, or a category's name, changed. */
@@ -2212,12 +2212,13 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
   /**
    * Uses the pattern whose file text is `text` as `ask` says, as asked at
    * `revision` (W80, W81): one undo step, the Goal that stands for the
-   * pattern's top selected. Null when it is made, else the code it was
+   * pattern's top selected. `name` is the pattern's, in `language`, for the
+   * status. Null when it is made, else the code it was
    * refused with, which the status line says too: empty when the core gave
    * none (it failed, and the status line says so).
    */
   const applyPattern = useCallback(
-    async (text: string, ask: PatternUseAsk, revision: number, name: string, onShown: EditShown): Promise<string | null> => {
+    async (text: string, ask: PatternUseAsk, revision: number, name: string, onShown: EditShown, language?: string | null): Promise<string | null> => {
       let code: string | null = null;
       const outcome = await edit(
         async (on) => {
@@ -2229,7 +2230,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
         ask.goal,
         'goal',
         onShown,
-        { kind: 'patternUsed', name },
+        { kind: 'patternUsed', name, language },
       );
       return outcome === 'applied' ? null : (code ?? '');
     },
