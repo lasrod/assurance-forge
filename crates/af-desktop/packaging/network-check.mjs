@@ -12,7 +12,8 @@
 //   node crates/af-desktop/packaging/network-check.mjs target/release/af-desktop.exe
 //
 // It starts the application with no file, with its WebView2 profile in a
-// scratch folder, and stops what it started, by its process id. The log is
+// scratch folder (WebView2 takes the one named in the environment before the
+// application's), and stops what it started, by its process id. The log is
 // of the webview alone: that the project's own crates open no connection is
 // held by `crates/xtask/tests/network.rs` and deny.toml's `[bans]`.
 

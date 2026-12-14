@@ -4383,11 +4383,8 @@ fn main_window(app: &tauri::App) -> tauri::Result<()> {
     // A build that loads the development server needs its host.
     if cfg!(windows) && !tauri::is_dev() {
         window = window.additional_browser_args(network::WEBVIEW_ARGUMENTS);
-        // A profile named in the environment, as a check names one, stands.
-        if std::env::var_os("WEBVIEW2_USER_DATA_FOLDER").is_none() {
-            let local_data = app.path().app_local_data_dir()?;
-            window = window.data_directory(network::profile(&local_data));
-        }
+        let local_data = app.path().app_local_data_dir()?;
+        window = window.data_directory(network::profile(&local_data));
     }
     window
         .on_navigation(move |url| {
