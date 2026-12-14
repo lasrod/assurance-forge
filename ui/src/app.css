@@ -133,6 +133,12 @@
     text-align: end;
   }
 
+  /* A version or a commit is broken only where it is wider than the window. */
+  .af-build-part {
+    display: inline-block;
+    max-inline-size: 100%;
+  }
+
   /* The region between the bars is the Workspace's size container, and it
      scrolls: in a short window (under 40rem) at the narrow tier DATUM gives
      the bottom dock its content's height and lets its container scroll

@@ -31,12 +31,13 @@ export function buildLine(t: T, build: BuildInfo = BUILD): string {
  * The build in the window's corner, short enough to be always there (#1266):
  * a release is its version ("0.4.0"), the daily build its commit ("Daily
  * build · ec8f18f"), and any other build says that it is neither
- * ("Development build · 0.4.0-dev · ec8f18f").
+ * ("Development build · 0.4.0-dev · ec8f18f"). In its parts, each of which
+ * stays whole where the line breaks.
  */
-export function buildLabel(t: T, build: BuildInfo = BUILD): string {
+export function buildLabel(t: T, build: BuildInfo = BUILD): string[] {
   const commit = build.commit.slice(0, 7);
-  if (build.channel === 'release') return build.version;
+  if (build.channel === 'release') return [build.version];
   // A daily build made without git has no commit to name: its version instead.
   const parts = build.channel === 'daily' ? [t('buildDaily'), commit || build.version] : [t('buildDevelopment'), build.version, commit];
-  return parts.filter((part) => part !== '').join(' · ');
+  return parts.filter((part) => part !== '');
 }
