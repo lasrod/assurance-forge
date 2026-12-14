@@ -39,6 +39,8 @@ export interface TextInLanguagesProps {
   t: T;
   /** The answer the texts are of, as `TextProperty`'s. */
   of?: unknown;
+  /** Which text it is, as `TextProperty`'s; each field adds its language. */
+  holds?: string;
   onCommit: OnTextIn;
   hint: string;
   multiline?: boolean;
@@ -67,6 +69,7 @@ export function TextInLanguages({
   languages,
   t,
   of,
+  holds = '',
   onCommit,
   hint,
   multiline = false,
@@ -152,6 +155,7 @@ export function TextInLanguages({
           label={label}
           value={english.text}
           of={of}
+          holds={`${holds} ${english.writes}`}
           waiting={waiting}
           onCommit={(text) => onCommit(text, english.writes)}
           hint={hint}
@@ -174,6 +178,7 @@ export function TextInLanguages({
         label={label}
         value={english.text}
         of={of}
+        holds={`${holds} ${english.writes}`}
         waiting={waiting}
         onCommit={(text) => onCommit(text, english.writes)}
         hint={hint}
@@ -190,9 +195,12 @@ export function TextInLanguages({
       />
       {second && (
         <TextProperty
+          // Keyed by its language: the second one can become another, and a draft never moves to it.
+          key={second.writes}
           label={label}
           value={second.text}
           of={of}
+          holds={`${holds} ${second.writes}`}
           waiting={waiting}
           onCommit={(text) => onCommit(text, second.writes)}
           hint={hint}
@@ -260,6 +268,29 @@ export function nameOptions(tags: readonly string[], ui: string, t: T): ChoiceFi
   }));
 }
 
+/** A name sent and not yet answered: the field's draft it was, what is sent of it, and the answer. */
+interface SentName {
+  next: ChoiceFieldValue<string>;
+  value: ChoiceFieldValue<string>;
+  /** The revision shown as it was sent, and the one it made, once it has. */
+  of: number | null;
+  made: number | null;
+  answer: Promise<TextOutcome>;
+}
+
+/** A name applied, shown while the name of revision `of`, older than it, is the one read. */
+interface HeldName {
+  of: number | null;
+  value: ChoiceFieldValue<string>;
+}
+
+/** What a name's field that goes hands to the one drawn in its place (keptDraft.ts): what is typed, and what is on its way (#1262). */
+interface KeptName {
+  draft: ChoiceFieldValue<string> | undefined;
+  sent: SentName | null;
+  held: HeldName | null;
+}
+
 /** Applies a name and its language as one edit; `onMade` hears the revision it made, for Undo. */
 export type OnNameIn = (text: string, language: string, onMade: (revision: number) => void) => Promise<TextOutcome>;
 
@@ -307,10 +338,15 @@ export function NameInLanguages({
   const id = useId();
   const choice = nameChoice(name, nameLanguage, languages);
   const stored: ChoiceFieldValue<string> = { text: name ?? '', choice: choice.choice };
-  // A commit applied, shown until the name of the revision it made comes,
-  // so the field does not show the name before it in between.
-  const [held, setHeld] = useState<{ of: number | null; value: ChoiceFieldValue<string> } | null>(null);
-  const value = held && held.of === revision ? held.value : stored;
+  // A name on its way, shown whatever comes before its answer, so that what
+  // is typed next goes on from it; then, applied, until the name of the
+  // revision it made comes. The name before it is never shown in between.
+  const [onWay, setOnWay] = useState<SentName | null>(null);
+  const [held, setHeld] = useState<HeldName | null>(null);
+  const applied = held && held.of === revision ? held.value : stored;
+  const value = onWay ? onWay.value : applied;
+  const shownAt = useRef(revision);
+  shownAt.current = revision;
   // The name a commit replaced in another language, said under the field
   // with Undo once the revision it made is shown, until the next change.
   const [said, setSaid] = useState<{ made: number; before: { text: string; lang: string | null } } | null>(null);
@@ -342,31 +378,56 @@ export function NameInLanguages({
     newest.current = next;
     drawDraft(next);
   };
-  const sent = useRef<ChoiceFieldValue<string> | null>(null);
+  const sent = useRef<SentName | null>(null);
   const commit = async (next: ChoiceFieldValue<string>) => {
     const text = next.text.trim();
-    if (text === stored.text.trim() && next.choice === stored.choice) return;
+    // Against the name as it will stand: the one before, typed back while another is on its way, is sent too.
+    const standing = sent.current?.value ?? applied;
+    if (text === standing.text.trim() && next.choice === standing.choice) return;
     const before = { text: name ?? '', lang: nameLanguage ?? null };
-    const of = revision;
-    let made: number | null = null;
-    sent.current = next;
-    const outcome = await onCommit(text, next.choice, (revision) => {
-      made = revision;
-    }).finally(() => {
-      if (sent.current === next) sent.current = null;
+    const on: SentName = { next, value: { text, choice: next.choice }, of: revision, made: null, answer: Promise.resolve('refused') };
+    const answer = onCommit(text, next.choice, (revision) => {
+      on.made = revision;
     });
-    if (outcome !== 'applied') return;
-    setHeld({ of, value: { text, choice: next.choice } });
-    if (made !== null && nameReplaced(before, next.choice)) setSaid({ made, before });
+    on.answer = answer.catch(() => 'refused' as const);
+    follow(on);
+    if ((await answer) === 'applied' && on.made !== null && nameReplaced(before, next.choice)) setSaid({ made: on.made, before });
   };
-  const typed = useKeptDraft<ChoiceFieldValue<string>>({
-    field: () => fieldRef.current?.querySelector<HTMLInputElement>('input[type="text"]'),
+  // Shows a name on its way, sent by this field or the one it was drawn in the place of, until its answer.
+  const follow = (on: SentName) => {
+    sent.current = on;
+    setOnWay(on);
+    void on.answer.then((outcome) => {
+      if (sent.current === on) sent.current = null;
+      setOnWay((now) => (now === on ? null : now));
+      const at = shownAt.current;
+      const shown = on.made === null ? at !== on.of : at !== null && at >= on.made;
+      if (outcome === 'applied' && !shown) setHeld({ of: at, value: on.value });
+    });
+  };
+  const input = () => fieldRef.current?.querySelector<HTMLInputElement>('input[type="text"]');
+  const typed = useKeptDraft<KeptName>({
+    field: input,
     of: `${stored.choice} ${stored.text}`,
-    draft: () => (!readOnly && choice.offered && newest.current !== sent.current ? newest.current : undefined),
-    apply: (left) => void commit(left),
+    draft: () => {
+      if (readOnly || !choice.offered) return undefined;
+      const on = sent.current;
+      const draft = newest.current !== on?.next ? newest.current : undefined;
+      const shown = held && held.of === revision ? held : null;
+      return draft || on || shown ? { draft, sent: on, held: shown } : undefined;
+    },
+    apply: (left) => {
+      if (left.draft) void commit(left.draft);
+      const on = sent.current;
+      return on ? { now: { draft: undefined, sent: on, held: left.held }, then: on.answer.then(() => undefined) } : undefined;
+    },
     take: (left) => {
-      setDraft(left);
-      showAtOnce(fieldRef.current?.querySelector<HTMLInputElement>('input[type="text"]'), left.text);
+      const shown = left.sent ?? (left.held?.of === revision ? left.held : null);
+      if (left.held) setHeld(left.held);
+      if (left.sent) follow(left.sent);
+      if (left.draft) setDraft(left.draft);
+      const text = left.draft?.text ?? shown?.value.text;
+      if (text !== undefined) showAtOnce(input(), text);
     },
   });
   // DATUM's field can commit once more, on a timer, after it has gone.

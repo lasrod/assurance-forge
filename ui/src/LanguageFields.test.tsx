@@ -11,6 +11,7 @@ import type { EditLanguages, LangText } from './core/Core';
 import { translate, type MessageKey } from './i18n/messages';
 import { NameInLanguages, TextInLanguages, type OnNameIn } from './LanguageFields';
 import { ENGLISH_ONLY, LANGUAGES_UNKNOWN } from './languages';
+import { FIELDS_OF, fileShown } from './keptDraft';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -23,6 +24,8 @@ let host: HTMLElement;
 let root: Root;
 
 beforeEach(() => {
+  // Nothing is held from the test before (keptDraft.ts).
+  fileShown();
   host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
@@ -70,6 +73,29 @@ describe('a text held in languages (LG1, LG2)', () => {
     await leave(field);
     expect(commit).toHaveBeenCalledWith('Stops in time.', 'en');
   });
+
+  for (const drawnAnew of [false, true]) {
+    it(`a text refused in the second language is not in the field of another, the panel ${drawnAnew ? 'opened again' : 'still shown'}`, async () => {
+      const commit = vi.fn(async () => 'refused' as const);
+      const second = (language: string) =>
+        act(async () =>
+          root.render(
+            <div {...{ [FIELDS_OF]: 'G1' }}>
+              <TextInLanguages label="Description" texts={{ values: [{ lang: 'en', text: 'Stops.' }, { lang: 'fr', text: '' }], shown: 0 }} languages={{ ...JA_SECOND_EN, second: language }} t={en} onCommit={commit} hint="" multiline data-testid="statement" />
+            </div>,
+          ),
+        );
+      await second('ja');
+      await type(testid('statement-second')!, '安全');
+      await leave(testid('statement-second')!);
+      if (drawnAnew) await act(async () => root.render(null));
+      await second('de');
+      const field = testid('statement-second') as HTMLTextAreaElement;
+      expect([field.value, field.getAttribute('aria-invalid')]).toEqual(['', null]);
+      await leave(field);
+      expect(commit.mock.calls).toEqual([['安全', 'ja']]);
+    });
+  }
 
   it('the Japanese field writes Japanese, and the English is not sent', async () => {
     const commit = description({ values: [{ lang: 'en', text: 'Stops.' }], shown: 0 }, JA_SECOND);
@@ -308,6 +334,140 @@ describe('a name and its language (LG6)', () => {
     expect(onCommit).not.toHaveBeenCalled();
     await act(async () => root.render(null));
     expect(vi.mocked(onCommit).mock.calls.map((call) => call.slice(0, 2))).toEqual([['Braking is safe', 'en']]);
+  });
+
+  // Sent, and drawn anew before the answer: what is typed next goes on from what was sent (#1262).
+  describe('a name sent and not yet answered, as the panel is drawn anew', () => {
+    const drawn = (key: string, stored: { name: string; lang: string }, onCommit: OnNameIn, revision = 1) =>
+      act(async () =>
+        root.render(
+          <div key={key} {...{ [FIELDS_OF]: 'G1' }}>
+            <NameInLanguages label="Name" name={stored.name} nameLanguage={stored.lang} languages={JA_SECOND_EN} t={en} revision={revision} onCommit={onCommit} onUndo={() => 1} hint="" data-testid="name" />
+          </div>,
+        ),
+      );
+    const stored = { name: 'Braking', lang: 'en' };
+    const input = () => testid('name') as HTMLInputElement;
+    const enter = () =>
+      act(async () => {
+        input().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      });
+
+    async function sentAndDrawnAnew() {
+      let answer!: (outcome: 'applied' | 'refused') => void;
+      const onCommit = vi.fn<OnNameIn>(() => new Promise((resolve) => (answer = resolve)));
+      await drawn('wide', stored, onCommit);
+      await act(async () => radio('ja').click());
+      await type(input(), '制動');
+      await enter();
+      await drawn('medium', stored, onCommit);
+      return { onCommit, answer: (outcome: 'applied' | 'refused') => act(async () => answer(outcome)) };
+    }
+    const sent = (onCommit: OnNameIn) => vi.mocked(onCommit).mock.calls.map((call) => call.slice(0, 2));
+
+    it('is shown with its language, and typing goes on from it', async () => {
+      const { onCommit, answer } = await sentAndDrawnAnew();
+      expect([input().value, radio('ja').checked]).toEqual(['制動', true]);
+      await type(input(), '制動は安全');
+      await answer('applied');
+      await drawn('medium', { name: '制動', lang: 'ja' }, onCommit, 2);
+      expect(input().value).toBe('制動は安全');
+      await enter();
+      expect(sent(onCommit)).toEqual([['制動', 'ja'], ['制動は安全', 'ja']]);
+    });
+
+    it('the name before, typed back while another is on its way, is sent too', async () => {
+      const answers: ((outcome: 'applied') => void)[] = [];
+      const onCommit = vi.fn<OnNameIn>(() => new Promise((resolve) => answers.push(resolve)));
+      await drawn('wide', stored, onCommit);
+      for (const text of ['Brakes', 'Braking']) {
+        await type(input(), text);
+        await enter();
+      }
+      expect(sent(onCommit)).toEqual([['Brakes', 'en'], ['Braking', 'en']]);
+      await act(async () => answers.forEach((answer) => answer('applied')));
+      expect(input().value).toBe('Braking');
+    });
+
+    describe('and what comes meanwhile', () => {
+      /** The field as it is, with each name sent held until `answer` is given for it. */
+      async function inFlight() {
+        const asked: { made: (revision: number) => void; answer: (outcome: 'applied' | 'refused') => void }[] = [];
+        const onCommit = vi.fn<OnNameIn>((_text, _language, made) => new Promise((answer) => asked.push({ made, answer })));
+        const shown = (name: string, revision: number) => drawn('wide', { name, lang: 'en' }, onCommit, revision);
+        await shown('Braking', 1);
+        const send = async (text: string) => {
+          await type(input(), text);
+          await enter();
+        };
+        const answer = (at: number, made: number | null) =>
+          act(async () => {
+            if (made !== null) asked[at].made(made);
+            asked[at].answer(made === null ? 'refused' : 'applied');
+          });
+        return { onCommit, shown, send, answer };
+      }
+
+      it('another edit’s revision does not put the name before in the field', async () => {
+        const { onCommit, shown, send, answer } = await inFlight();
+        await send('Brakes');
+        await shown('Braking', 2);
+        expect(input().value).toBe('Brakes');
+        await answer(0, 3);
+        expect(input().value).toBe('Brakes');
+        await shown('Brakes', 3);
+        await send('Brakes work');
+        expect(sent(onCommit).map(([text]) => text)).toEqual(['Brakes', 'Brakes work']);
+      });
+
+      it('of two on their way, the last is shown, also at the first’s revision', async () => {
+        const { shown, send, answer } = await inFlight();
+        await send('Brakes');
+        await send('Brakes work');
+        await answer(0, 2);
+        await shown('Brakes', 2);
+        expect(input().value).toBe('Brakes work');
+        await answer(1, 3);
+        expect(input().value).toBe('Brakes work');
+        // Undone before it was shown.
+        await shown('Brakes', 4);
+        expect(input().value).toBe('Brakes');
+      });
+
+      it('the first applied and the second refused, it is the first', async () => {
+        const { shown, send, answer } = await inFlight();
+        await send('Brakes');
+        await send('Refused');
+        await answer(0, 2);
+        await answer(1, null);
+        expect(input().value).toBe('Brakes');
+        await shown('Brakes', 2);
+        expect(input().value).toBe('Brakes');
+      });
+
+      it('answered after its revision is shown, nothing is held over a later one', async () => {
+        const { shown, send, answer } = await inFlight();
+        await send('Brakes');
+        await shown('Changed since', 3);
+        await answer(0, 2);
+        expect(input().value).toBe('Changed since');
+      });
+    });
+
+    it('refused, is the name the element has', async () => {
+      const { onCommit, answer } = await sentAndDrawnAnew();
+      await answer('refused');
+      expect([input().value, radio('en').checked]).toEqual(['Braking', true]);
+      expect(sent(onCommit)).toHaveLength(1);
+    });
+
+    it('is shown by the panel opened again before the answer, and sent once', async () => {
+      const { onCommit } = await sentAndDrawnAnew();
+      await act(async () => root.render(null));
+      await drawn('wide', stored, onCommit);
+      expect([input().value, radio('ja').checked]).toEqual(['制動', true]);
+      expect(sent(onCommit)).toHaveLength(1);
+    });
   });
 
   it('a name in another language keeps it offered; with no second language there is no choice', () => {

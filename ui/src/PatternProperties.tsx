@@ -212,7 +212,7 @@ function Parameters({ rows, revision, t, actions, languages }: { rows: PatternPa
         const tokenId = `${ids}-token-${at}`;
         const described = [lacks || blank ? stateId : null, used ? usesId : null].filter(Boolean).join(' ') || undefined;
         return (
-          <div className="af-pattern-parameter" key={row.token} data-testid={`pattern-parameter-row-${at}`}>
+          <div className="af-pattern-parameter" key={row.token} {...{ [FIELDS_OF]: term ?? row.token }} data-testid={`pattern-parameter-row-${at}`}>
             {term !== null ? (
               <TextInLanguages
                 label={row.token}

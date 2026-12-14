@@ -200,6 +200,30 @@ describe('a pattern’s parameters (T3)', () => {
     expect(actions.removed).toEqual([]);
   });
 
+  it('a definition refused is not in the field of the parameter that takes its row (#1262)', async () => {
+    const define = vi.spyOn(actions, 'define').mockImplementation(async () => 'refused');
+    const blank = (token: string, term: string): PatternParameter => ({ ...DECLARED, token, term, definition: '', definitionTexts: { values: [], shown: null } });
+    const [first, second] = [blank('{System}', 't1'), blank('{Hazard}', 't2')];
+    const field = (at: number) => testid(`pattern-parameter-${at}`) as HTMLTextAreaElement;
+    show([first]);
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set?.call(field(0), 'Refused');
+      field(0).dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => void field(0).dispatchEvent(new FocusEvent('focusout', { bubbles: true })));
+    expect(field(0).getAttribute('aria-invalid')).toBe('true');
+    // The panel closed: opened again it is there, until another parameter has the row.
+    const closed = () => act(async () => root.render(null));
+    await closed();
+    show([first, second]);
+    expect([field(0).value, field(1).value]).toEqual(['Refused', '']);
+    await closed();
+    show([second]);
+    expect([field(0).value, field(0).getAttribute('aria-invalid')]).toEqual(['', null]);
+    expect(define.mock.calls.map((call) => call[0])).toEqual(['t1']);
+    define.mockRestore();
+  });
+
   it('sets a definition through the glossary’s command', async () => {
     show([DECLARED]);
     const field = testid('pattern-parameter-0') as HTMLTextAreaElement;

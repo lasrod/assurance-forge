@@ -598,6 +598,7 @@ function EvidenceSection({
               languages={languages}
               t={t}
               of={revision}
+              holds={field.resource ?? ''}
               waiting={waiting}
               onCommit={commit(field)}
               hint={`${t('fieldHint')} ${t('locationHint')}`}
@@ -628,6 +629,7 @@ function EvidenceSection({
               label={dated.length > 1 ? t('versionNumbered', { n: index + 1 }) : t('propertyVersion')}
               value={pair.version}
               of={revision}
+              holds={pair.artifact ?? ''}
               waiting={waiting}
               onCommit={setArtifact(pair, 'version')}
               hint={`${t('fieldHint')} ${t('versionHint')}`}
@@ -638,6 +640,7 @@ function EvidenceSection({
               label={dated.length > 1 ? t('dateNumbered', { n: index + 1 }) : t('propertyDate')}
               value={pair.date}
               of={revision}
+              holds={pair.artifact ?? ''}
               waiting={waiting}
               onCommit={setArtifact(pair, 'date')}
               hint={`${t('fieldHint')} ${t('dateHint')}`}
