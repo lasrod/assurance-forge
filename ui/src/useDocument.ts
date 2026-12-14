@@ -287,8 +287,8 @@ type Said =
    * what modules share (MX16, #753); `saved`, how the save that followed
    * went, with Save when I accept a proposal on (SG9 of the agent save plan).
    */
-  | { kind: 'proposalAccepted'; id: string; modules?: ModuleSharing[]; saved?: SaveResult }
-  | { kind: 'proposalRejected'; id: string }
+  | { kind: 'proposalAccepted'; ids: readonly string[]; modules?: ModuleSharing[]; saved?: SaveResult }
+  | { kind: 'proposalRejected'; ids: readonly string[] }
   | { kind: 'proposalRemoved'; id: string }
   | { kind: 'proposalRemade'; id: string }
   | { kind: 'markSet'; node: string; pass: string }

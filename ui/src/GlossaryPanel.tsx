@@ -26,7 +26,7 @@ import {
   Tree,
   type TreeNode,
 } from './design';
-import type { Language, MessageKey } from './i18n/messages';
+import type { MessageKey } from './i18n/messages';
 import { caseText } from './caseText';
 import { refusalText } from './addMenu';
 import { applyShortcut } from './shortcuts';
@@ -122,7 +122,6 @@ export interface GlossaryReveal {
 
 export function GlossaryPanel({
   glossary,
-  language,
   t,
   mode,
   onMode,
@@ -136,7 +135,6 @@ export function GlossaryPanel({
   onUndo = () => {},
 }: {
   glossary: Glossary | null;
-  language: Language;
   t: T;
   mode: GlossaryMode;
   onMode: (mode: GlossaryMode) => void;
@@ -173,7 +171,7 @@ export function GlossaryPanel({
   const term = terms.find((entry) => entry.term.id === selected) ?? null;
   const category = categories.find((entry) => entry.category.id === selected) ?? null;
   const pkg = packages.find((entry) => entry.id === selected) ?? null;
-  const separator = language === 'ja' ? '、' : ', ';
+  const separator = t('listSeparator');
 
   // The list's rows: packages are branches, open unless closed.
   const [closed, setClosed] = useState<ReadonlySet<string>>(new Set());

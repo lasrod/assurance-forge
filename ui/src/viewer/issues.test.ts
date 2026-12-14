@@ -133,7 +133,7 @@ describe('a node’s problems, findings and locations (X7)', () => {
     expect(host.querySelectorAll('.afv-problem-mark.afv-warning')).toHaveLength(1);
     expect(host.querySelector('.afv-problem-marks')?.getAttribute('aria-hidden')).toBe('true');
     expect(host.querySelector('[role=treeitem][data-node="0"] .afv-hidden-text')?.textContent).toBe('Goal (Error) ');
-    expect(kindAndMarks(wordsFor('ja'), { kind: 'goal', undeveloped: true, uninstantiated: false }, 'warning')).toBe('ゴール (未展開, 警告)');
+    expect(kindAndMarks(wordsFor('ja'), { kind: 'goal', undeveloped: true, uninstantiated: false }, 'warning')).toBe('ゴール (未展開、警告)');
   });
 
   it('show each problem in the app’s words, with its code and requirement', () => {

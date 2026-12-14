@@ -3,6 +3,7 @@
 // lists about 200 templates) is a later step; until then a refusal is worded
 // by its code, with the arguments that name what is wrong.
 
+import { codeList } from '../codeList';
 import type { Refusal } from '../core/Core';
 import type { Language } from './messages';
 
@@ -74,7 +75,7 @@ export function wordRefusal(refusal: Refusal, language: Language): string {
     .filter((argument) => argument.value.type === 'count' || argument.value.value.length <= 80)
     .map((argument) => `${argument.name}: ${String(argument.value.value)}`);
   const parts = [reason];
-  if (named.length > 0) parts.push(`(${named.join(', ')})`);
+  if (named.length > 0) parts.push(`(${codeList(named)})`);
   const where = refusal.line !== null && refusal.column !== null ? ` ${place[language](refusal.line, refusal.column)}` : '';
   return `${parts.join(' ')} [${refusal.code}${where}]`;
 }

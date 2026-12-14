@@ -20,6 +20,7 @@ import { Button, Checkbox, ChevronDown, ChevronLeft, ChoiceGroup, Field, HelpTip
 import { findingOpen, isChallenge } from './challenges';
 import { DOUBT_LABELS } from './FindingDialog';
 import { alsoNames, findingSummary, problemParts } from './findingSummary';
+import { codeList } from './codeList';
 import type { Language, MessageKey } from './i18n/messages';
 import { elementName } from './i18n/problems';
 import { proposalHeldWords, proposalLines, proposalRenamedWords, proposalSummary, staleTag, type TermName } from './proposalWords';
@@ -221,7 +222,7 @@ function changeText(change: FindingChange, t: T): string {
     case 'statement':
       return t('reviewChangedStatement');
     case 'guideline':
-      return change.replacedBy.length > 0 ? t('reviewChangedRetired', { id: change.id, replacements: change.replacedBy.join(', ') }) : t('reviewChangedUnpublished', { id: change.id });
+      return change.replacedBy.length > 0 ? t('reviewChangedRetired', { id: change.id, replacements: change.replacedBy.join(t('listSeparator')) }) : t('reviewChangedUnpublished', { id: change.id });
     case 'profile':
       return t('reviewChangedProfile', { id: change.id });
     case 'pass':
@@ -295,7 +296,7 @@ export function findingMarks(finding: ReviewFinding, t: T, unseen: boolean, elem
 
 /** Marks joined as the row and Element Properties show them: the guidelines by ', ', the marks by ' · '. */
 function joinMarks(parts: ReadonlyArray<string | { guidelines: readonly string[] }>): string {
-  return parts.map((part) => (typeof part === 'string' ? part : part.guidelines.join(', '))).join(' · ');
+  return parts.map((part) => (typeof part === 'string' ? part : codeList(part.guidelines))).join(' · ');
 }
 
 /**
@@ -860,7 +861,7 @@ export function ReviewPanel({
           const passes = [...new Set(filings.map((filing) => words.passName(filing.profile, filing.pass)))];
           return {
             value: `node:${each.node}`,
-            label: rowLabel(`node:${each.node}`, `${elementName(filings[0].node, language)} — ${passes.join(', ')}`),
+            label: rowLabel(`node:${each.node}`, `${elementName(filings[0].node, language)} — ${passes.join(t('listSeparator'))}`),
             meta: listed([
               // Filed in some passes, not all: not yet checked (RP2). Not
               // said while its passes are not known.
@@ -1818,7 +1819,7 @@ function FindingDetail({
                   {t('reviewRepairHeading')}: {was.repair}
                 </blockquote>
               )}
-              {was.guidelines.join(',') !== finding.guidelines.join(',') && <p className="datum-meta datum-mono">{was.guidelines.join(', ')}</p>}
+              {was.guidelines.join(',') !== finding.guidelines.join(',') && <p className="datum-meta datum-mono">{codeList(was.guidelines)}</p>}
             </div>
           ))}
         </Section>
@@ -2008,7 +2009,7 @@ function ProposalDetail({
       {/* A relationship it gives other premises keeps its description: said, and why it matters behind a (?) (#945). */}
       {described.length > 0 && (
         <p className="datum-meta" data-testid="review-proposal-described">
-          {t(described.length > 1 ? 'proposalDescribedMany' : 'proposalDescribed', { identifiers: described.join(', ') })}{' '}
+          {t(described.length > 1 ? 'proposalDescribedMany' : 'proposalDescribed', { identifiers: described.join(t('listSeparator')) })}{' '}
           <HelpTip label={t('proposalDescribedAbout')} text={t('proposalDescribedText')} data-testid="review-proposal-described-tip" />
         </p>
       )}

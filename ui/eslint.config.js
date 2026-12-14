@@ -48,6 +48,20 @@ export default tseslint.config(
     files: ['src/**/*.{ts,tsx}'],
     rules: noHtmlOrEval,
   },
+  // Japanese joins a list with 「、」 (#1239).
+  {
+    files: ['src/**/*.{ts,tsx}'],
+    ignores: ['src/**/*.test.{ts,tsx}'],
+    rules: {
+      'no-restricted-syntax': [
+        ...noHtmlOrEval['no-restricted-syntax'],
+        {
+          selector: "CallExpression[callee.property.name='join'][arguments.0.value=', ']",
+          message: "A list a person reads is joined with t('listSeparator'), 「、」 in Japanese; codes in a field of their own with codeList (codeList.ts) (#1239).",
+        },
+      ],
+    },
+  },
   // A wait a browser test sets itself is lengthened as the run's own waits
   // are, by the nightly run's AF_E2E_EXPECT_TIMEOUT and AF_E2E_TEST_TIMEOUT
   // (e2e/waits.ts, #1207): written wait(…) or testTime(…), or exactly(…)

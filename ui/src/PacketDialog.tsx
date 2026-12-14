@@ -59,12 +59,12 @@ function reasonText(packageShown: PacketPackageShown, t: T, identifierOf: Identi
   const reason = packageShown.reason;
   if (!reason) return '';
   if (reason.code === 'AF-REVIEW-019') {
-    const named = (ids: string[]) => ids.map(identifierOf).join(', ');
+    const named = (ids: string[]) => ids.map(identifierOf).join(t('listSeparator'));
     return packageShown.id === 'INHERITED_CONTEXT'
       ? t('packetSeveralAncestors', { node: identifierOf(reason.arguments[1] ?? ''), ids: named(reason.arguments.slice(2)) })
       : t('packetSeveral', { ids: named(reason.arguments.slice(1)) });
   }
-  return reason.arguments.length > 1 ? t('packetMissingFields', { fields: reason.arguments.slice(1).join(', ') }) : t('packetNoCarrier');
+  return reason.arguments.length > 1 ? t('packetMissingFields', { fields: reason.arguments.slice(1).join(t('listSeparator')) }) : t('packetNoCarrier');
 }
 
 function stateText(state: string, t: T): string {
@@ -415,7 +415,7 @@ export function PacketDialog({
                         {resultText(precheck.result, t)}
                       </span>
                       {precheck.missingFields.length > 0 && (
-                        <span className="datum-meta"> {t('packetMissing', { fields: precheck.missingFields.join(', ') })}</span>
+                        <span className="datum-meta"> {t('packetMissing', { fields: precheck.missingFields.join(t('listSeparator')) })}</span>
                       )}
                     </li>
                   ))}

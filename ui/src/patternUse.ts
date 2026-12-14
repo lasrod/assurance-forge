@@ -104,7 +104,9 @@ export function readList(text: string, columns: readonly string[]): ListRead {
     const times = (seen.get(written) ?? 0) + 1;
     seen.set(written, times);
     keys.push(`${times}:${written}`);
-    labels.push(times === 1 ? trimmed.join(', ') : `${trimmed.join(', ')} (${times})`);
+    // eslint-disable-next-line no-restricted-syntax -- the values as the user typed them, beside each other in both languages
+    const label = trimmed.join(', ');
+    labels.push(times === 1 ? label : `${label} (${times})`);
   }
   return { kind: 'rows', rows, keys, labels };
 }

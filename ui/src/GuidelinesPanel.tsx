@@ -8,6 +8,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Guideline, Guidelines } from './core/Core';
 import { Button, ChevronLeft, ExternalLink, ReferenceLink, SegmentedControl, Tree, type TreeNode } from './design';
+import { codeList } from './codeList';
 import type { Language, MessageKey } from './i18n/messages';
 import type { AddressOpener } from './openAddress';
 
@@ -405,7 +406,7 @@ function GuidelineDetail({
             {profiles.map((profile, index) => (
               <span key={profile.id}>
                 {index > 0 && '; '}
-                {profile.roles.map((role) => roleText(role, t)).join(', ')} (<span lang="en">{profile.displayName}</span>)
+                {profile.roles.map((role) => roleText(role, t)).join(t('listSeparator'))} (<span lang="en">{profile.displayName}</span>)
               </span>
             ))}
           </p>
@@ -417,7 +418,7 @@ function GuidelineDetail({
             {guideline.references.map((reference) => (
               <li key={`${reference.source} ${reference.clauses.join(',')}`}>
                 {reference.name}
-                {reference.clauses.length > 0 && ` ${reference.clauses.join(', ')}`}
+                {reference.clauses.length > 0 && ` ${codeList(reference.clauses)}`}
               </li>
             ))}
           </ul>

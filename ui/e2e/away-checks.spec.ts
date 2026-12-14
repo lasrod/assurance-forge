@@ -213,5 +213,5 @@ test('the Evidence tab lists what the cited evidence supports through away solut
   await opened(page, MODULAR, '&lang=ja');
   // Kept open for the user: its tab.
   await page.getByRole('tab', { name: '証拠' }).click();
-  await expect(page.getByRole('grid', { name: '証拠' }).locator('tbody tr[data-id="BSn1"]')).toContainText('BG1, G1（外部、Vehicle 内）');
+  await expect(page.getByRole('grid', { name: '証拠' }).locator('tbody tr[data-id="BSn1"]')).toContainText('BG1、G1（外部、Vehicle 内）');
 });

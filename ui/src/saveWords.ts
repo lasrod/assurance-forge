@@ -23,7 +23,7 @@ export interface Saved {
  */
 export function savedWords(saved: Saved, t: T, reason: (code: string) => string): { text: string; tone?: 'error' } {
   const relinked = saved.relinked ?? [];
-  const list = relinked.map((each) => t('relinkedPair', { from: each.from, to: each.to })).join(', ');
+  const list = relinked.map((each) => t('relinkedPair', { from: each.from, to: each.to })).join(t('listSeparator'));
   const text =
     relinked.length > 0 ? t('savedRelinked', { name: saved.name, list }) : t(saved.downloaded ? 'downloaded' : 'saved', { name: saved.name });
   const review = saved.review;

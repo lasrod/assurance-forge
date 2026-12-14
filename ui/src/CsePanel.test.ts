@@ -77,8 +77,8 @@ describe('what a pairing says (CS5)', () => {
   });
 
   it('lists the ACPs of its relationship, and the pairings that share it (CS4)', () => {
-    expect(acps(sn1)).toBe('ACP1');
-    expect(acps(sn4)).toBe('');
+    expect(acps(sn1, t)).toBe('ACP1');
+    expect(acps(sn4, t)).toBe('');
     expect(shares(sn1, all, t)).toBe('Sn2');
     expect(shares(sn2, all, t)).toBe('Sn1');
     expect(shares(sn4, all, t)).toBe('');

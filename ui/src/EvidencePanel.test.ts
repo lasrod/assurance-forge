@@ -64,7 +64,7 @@ describe('what it supports and challenges through away solutions (V32)', () => {
       awaySupports: [away('G1', 'away_solution', 'Vehicle'), away('G1', 'away_solution_interface', 'Vehicle')],
     });
     expect(arguesText(cited, t)).toBe('BG1, G1 (away, in Vehicle)');
-    expect(arguesText(cited, words('ja'))).toBe('BG1, G1（外部、Vehicle 内）');
+    expect(arguesText(cited, words('ja'))).toBe('BG1、G1（外部、Vehicle 内）');
     // Supporting nothing in its own module, it is not linked to nothing.
     expect(arguesText(row('BSn1', { awaySupports: [away('G1', 'a', 'Vehicle')] }), t)).toBe('G1 (away, in Vehicle)');
     expect(arguesText(row('BSn1', { counter: true, awayChallenges: [away('G2', 'a', 'Vehicle')] }), t)).toBe('Challenges G2 (away, in Vehicle)');

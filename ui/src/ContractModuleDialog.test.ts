@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { chosenNames, createRefusal } from './ContractModuleDialog';
 import type { ContractParticipant } from './core/Core';
+import { translate, type Language, type MessageKey } from './i18n/messages';
+
+const words = (language: Language) => (key: MessageKey) => translate(language, key);
 
 const modules: ContractParticipant[] = [
   { id: 'braking', identifier: 'Braking', refusal: null },
@@ -18,7 +21,8 @@ describe('a new contract module (W71)', () => {
   });
 
   it('names the modules chosen in the order the dialog lists them', () => {
-    expect(chosenNames(modules, ['vehicle', 'braking'])).toBe('Braking, Vehicle');
-    expect(chosenNames(modules, [])).toBe('');
+    expect(chosenNames(modules, ['vehicle', 'braking'], words('en'))).toBe('Braking, Vehicle');
+    expect(chosenNames(modules, ['vehicle', 'braking'], words('ja'))).toBe('Braking、Vehicle');
+    expect(chosenNames(modules, [], words('en'))).toBe('');
   });
 });

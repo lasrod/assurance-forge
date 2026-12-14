@@ -726,7 +726,7 @@ function mountView(
     ].filter(
       (each): each is string => typeof each === 'string',
     );
-    if (marked.length > 0) term(list, words.marks, marked.join(', '));
+    if (marked.length > 0) term(list, words.marks, marked.join(words.listSeparator));
     // Its evidence locations (X7, DX15): a web address a link, anything else text.
     const languages = Array.isArray(node.locationLanguages) ? node.locationLanguages : [];
     const locations = (Array.isArray(node.locations) ? node.locations : []).map((text, at) => ({ text, language: languages[at] })).filter(({ text }) => typeof text === 'string');
