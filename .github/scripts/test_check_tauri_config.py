@@ -160,11 +160,12 @@ class Devtools(unittest.TestCase):
 
     def problems(self, manifest: str) -> list[str]:
         problems: list[str] = []
-        gate.check_cargo(tomllib.loads(manifest), problems)
+        gate.check_cargo("Cargo.toml", tomllib.loads(manifest), problems)
         return problems
 
-    def test_the_repository_manifest_passes(self) -> None:
-        self.assertEqual(self.problems((gate.DESKTOP / "Cargo.toml").read_text(encoding="utf-8")), [])
+    def test_the_repository_manifests_pass(self) -> None:
+        for path in (gate.ROOT / "Cargo.toml", gate.DESKTOP / "Cargo.toml"):
+            self.assertEqual(self.problems(path.read_text(encoding="utf-8")), [], path)
 
     def test_a_manifest_that_turns_devtools_on_is_refused(self) -> None:
         for manifest in (
@@ -172,10 +173,19 @@ class Devtools(unittest.TestCase):
             '[dependencies.tauri]\nversion = "2"\nfeatures = ["test", "devtools"]',
             '[dev-dependencies]\ntauri = { version = "2", features = ["devtools"] }',
             "[target.'cfg(windows)'.dependencies]\ntauri = { version = \"2\", features = [\"devtools\"] }",
+            '[workspace.dependencies]\ntauri = { version = "2", features = ["devtools"] }',
             '[features]\ndebugging = ["tauri/devtools"]',
             '[features]\ndebugging = ["tauri?/devtools"]',
         ):
             self.assertEqual(len(self.problems(manifest)), 1, manifest)
+
+    def test_a_release_profile_with_debug_assertions_is_refused(self) -> None:
+        for manifest in (
+            "[profile.release]\ndebug-assertions = true",
+            "[profile.release.package.tauri]\ndebug-assertions = true",
+        ):
+            self.assertEqual(len(self.problems(manifest)), 1, manifest)
+        self.assertEqual(self.problems("[profile.dev]\ndebug-assertions = true"), [])
 
     def test_a_window_that_turns_devtools_on_is_refused(self) -> None:
         problems: list[str] = []

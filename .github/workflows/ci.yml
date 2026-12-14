@@ -331,6 +331,8 @@ jobs:
       # case, so that the dependencies checked above are not built again.
       - name: A release build without custom-protocol is refused
         shell: bash
+        env:
+          CARGO_TERM_COLOR: never # its message is read below
         run: |
           code=0
           cargo check -p af-desktop --config 'profile.dev.package.af-desktop.debug-assertions=false' 2> refused.log || code=$?

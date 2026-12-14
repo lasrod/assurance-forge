@@ -11,9 +11,10 @@ crates/af-desktop/capabilities, and fails, naming each problem, when:
   leaves out `object-src 'none'`, `base-uri 'none'`, `form-action 'none'` or
   `frame-ancestors 'none'`, which the web build has too (ASVS V3.4.3, V3.4.6,
   SD15);
-- a release build could open the devtools: crates/af-desktop/Cargo.toml turns
-  on Tauri's `devtools` feature, for a dependency or in a feature of its own,
-  or a window asks for them (ASVS V13.4.2, SD15);
+- a release build could open the devtools: a crate of the workspace turns on
+  Tauri's `devtools` feature, for a dependency or in a feature of its own, the
+  release profile has debug assertions, or a window asks for devtools (ASVS
+  V13.4.2, SD15);
 - a capability reaches another window or a remote URL, or grants a
   permission beyond `core:default`;
 - the page is given the global Tauri object, the asset protocol, or a
@@ -203,12 +204,13 @@ def check_config(config: dict, problems: list[str]) -> None:
         problems.append("plugins has configuration; a plugin's scope is a capability's to give, checked here first")
 
 
-def check_cargo(manifest: dict, problems: list[str]) -> None:
+def check_cargo(where: str, manifest: dict, problems: list[str]) -> None:
     """No build of the shell turns on Tauri's `devtools` feature: a debug
-    build has devtools without it, and a release build only with it."""
-    where = "Cargo.toml"
-    tables = [manifest, *(table(target) for target in table(manifest.get("target")).values())]
-    for held in tables:
+    build has devtools without it, and a release build only with it, or with
+    debug assertions, which would also let a release build without
+    `custom-protocol` through (crates/af-desktop/src/main.rs)."""
+    workspace = table(manifest.get("workspace"))
+    for held in (manifest, workspace, *(table(target) for target in table(manifest.get("target")).values())):
         for kind in ("dependencies", "dev-dependencies", "build-dependencies"):
             for name, dependency in table(held.get(kind)).items():
                 if "devtools" in (table(dependency).get("features") or []):
@@ -217,6 +219,10 @@ def check_cargo(manifest: dict, problems: list[str]) -> None:
         for feature in enabled:
             if feature.rpartition("/")[2] == "devtools":
                 problems.append(f"{where}'s feature {name} turns on {feature}; a release build has no devtools")
+    release = table(table(manifest.get("profile")).get("release"))
+    for profile in (release, *(table(each) for each in table(release.get("package")).values())):
+        if profile.get("debug-assertions"):
+            problems.append(f"{where} turns debug assertions on in the release profile; Tauri's devtools come with them")
 
 
 def check_packages(packages: dict, problems: list[str]) -> None:
@@ -396,7 +402,10 @@ def main() -> int:
             problems.append(f"{path.name}: Tauri would read it beside {CONFIG}, unchecked; put the setting in {CONFIG}")
     config = json.loads((DESKTOP / CONFIG).read_text(encoding="utf-8"))
     check_config(table(config), problems)
-    check_cargo(tomllib.loads((DESKTOP / "Cargo.toml").read_text(encoding="utf-8")), problems)
+    # Cargo joins the features every crate of the workspace asks for, and
+    # reads the profiles from its root.
+    for path in (ROOT / "Cargo.toml", *sorted(DESKTOP.parent.glob("*/Cargo.toml"))):
+        check_cargo(path.relative_to(ROOT).as_posix(), tomllib.loads(path.read_text(encoding="utf-8")), problems)
     packages_path = DESKTOP / PACKAGES
     if packages_path.is_file():
         check_packages(table(json.loads(packages_path.read_text(encoding="utf-8"))), problems)
