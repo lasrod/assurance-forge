@@ -203,4 +203,12 @@ test('a case shows no Pattern Properties, lists none in View ▸ Panels, and has
   await expect(shown).toContainText('The claim made once for each command C1 lists.');
   await shown.getByRole('button', { name: 'About Participant description' }).click();
   await expect(await toggletipSaid(page.getByTestId('element-participant-tip'))).toHaveText('What this element is in the pattern (GSN §1:3.4.6).');
+  await page.keyboard.press('Escape');
+
+  // A case in English alone shows its participant text as one value, which keeps its language (#1190).
+  const english = fixture.replace(root, 'xmi:id="pattern_commands"').replace(/<value lang="ja" content="[^"]*" \/>/g, '');
+  expect(english).not.toContain('lang="ja"');
+  await openText(page, 'english.sacm.xmi', english);
+  await select(page, 'G2');
+  await expect(page.getByTestId('element-participant-case').locator('p[lang="en"]')).toHaveText('The claim made once for each command C1 lists.');
 });

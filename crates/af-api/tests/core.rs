@@ -2483,6 +2483,7 @@ fn a_term_is_added_as_context_as_one_undo_step_and_drawn_with_the_term() {
         Some(ElementTerm {
             id: "term_hazard".to_owned(),
             name: "Hazard".to_owned(),
+            name_language: None,
             definition: Some("A potential source of harm.".to_owned()),
             definition_texts: af_api::contract::LangText {
                 values: vec![

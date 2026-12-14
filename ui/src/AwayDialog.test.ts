@@ -1,6 +1,8 @@
+import { createElement, Fragment, type ReactNode } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { AwayChoice, AwayChoices } from './core/Core';
-import { ALL_MODULES, awayCountText, awayModuleName, awayFilter, awayFirstModule, awayJoin, awayModuleOptions, awayModuleRows, awayModules, interfaceHint } from './AwayDialog';
+import { ALL_MODULES, awayNameCell, awayStatementCell, awayCountText, awayModuleName, awayFilter, awayFirstModule, awayJoin, awayModuleOptions, awayModuleRows, awayModules, interfaceHint } from './AwayDialog';
 import { awayItems } from './addMenu';
 import { translate } from './i18n/messages';
 
@@ -17,16 +19,16 @@ const choices: AwayChoices = {
       id: 'b',
       identifier: 'Braking',
       elements: [
-        { id: 'bg', kind: 'goal', identifier: 'BG1', name: 'BrakingSafe', statement: 'Braking is safe' },
-        { id: 'ba', kind: 'assumption', identifier: 'BA1', name: null, statement: null },
-        { id: 'bg2', kind: 'goal', identifier: 'BG2', name: 'EmergencyStop', statement: 'Emergency braking stops the vehicle' },
+        { id: 'bg', kind: 'goal', identifier: 'BG1', name: 'BrakingSafe', statement: 'Braking is safe', nameLanguage: null, statementLanguage: null },
+        { id: 'ba', kind: 'assumption', identifier: 'BA1', name: null, statement: null, nameLanguage: null, statementLanguage: null },
+        { id: 'bg2', kind: 'goal', identifier: 'BG2', name: 'EmergencyStop', statement: 'Emergency braking stops the vehicle', nameLanguage: null, statementLanguage: null },
       ],
       interface: false,
       referable: true,
       holdsModules: false,
       file: null,
     },
-    { id: 'c', identifier: 'Steering', elements: [{ id: 'cg', kind: 'goal', identifier: 'CG1', name: null, statement: 'The watchdog stops a runaway' }], interface: false, referable: true, holdsModules: false, file: null },
+    { id: 'c', identifier: 'Steering', elements: [{ id: 'cg', kind: 'goal', identifier: 'CG1', name: null, statement: 'The watchdog stops a runaway', nameLanguage: null, statementLanguage: null }], interface: false, referable: true, holdsModules: false, file: null },
   ],
   reference: { refusal: null, contextRefusal: null },
 };
@@ -188,7 +190,7 @@ describe('a module of a linked file (module files plan SF4)', () => {
   const steering = {
     id: 'linked-steering.sacm.xmi#pkg_steering',
     identifier: 'Steering',
-    elements: [{ id: 'linked-steering.sacm.xmi#SG2', kind: 'goal' as const, identifier: 'SG2', name: 'LaneKeeping', statement: 'Lane keeping holds the vehicle' }],
+    elements: [{ id: 'linked-steering.sacm.xmi#SG2', kind: 'goal' as const, identifier: 'SG2', name: 'LaneKeeping', statement: 'Lane keeping holds the vehicle', nameLanguage: null, statementLanguage: null }],
     interface: true,
     referable: false,
     holdsModules: false,
@@ -206,5 +208,17 @@ describe('a module of a linked file (module files plan SF4)', () => {
     expect(rows.map((row) => awayModuleName(row.module, en))).toEqual(['Braking', 'Braking', 'Steering', 'Steering, in linked-steering.sacm.xmi']);
     // The element is cited by its qualified id, which the core takes as an href.
     expect(awayModuleRows(modules, steering.id).map((row) => row.element.id)).toEqual(['linked-steering.sacm.xmi#SG2']);
+  });
+});
+
+// #1190 (WCAG 3.1.2): a row's name and statement, each in its own language.
+describe('the language of a row', () => {
+  const html = (node: ReactNode) => renderToStaticMarkup(createElement(Fragment, null, node));
+  const row = { id: 'bg', kind: 'goal' as const, identifier: 'BG1', name: ' Bremsen ', nameLanguage: 'de', statement: 'Braking is safe', statementLanguage: null };
+  it("gives the name and the statement each its language, and the dialog's words none", () => {
+    expect(html(awayNameCell(row))).toBe('<span lang="de">Bremsen</span>');
+    expect(html(awayStatementCell(row, en))).toBe('<span lang="">Braking is safe</span>');
+    expect(html(awayNameCell({ ...row, name: null }))).toBe('');
+    expect(html(awayStatementCell({ ...row, statement: null }, en))).toBe('<span class="af-away-none">No statement</span>');
   });
 });

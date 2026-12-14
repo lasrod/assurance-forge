@@ -9,15 +9,17 @@
 // module, on the away solution's line, and says where the evidence is from
 // (modular plan MX20). A defeated claim, and a defeated relationship, are
 // marked with GSN's cross, each with its words as its name (challenges plan
-// DF10).
+// DF10). What a node says is in a span of its own with its language (WCAG
+// 3.1.2, #1190): the identifier and the tab's words keep the interface's.
 
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { edgeKey } from './canvas/draw';
 import type { CsePairing, CseRegister, CseSide, EvidenceTarget } from './core/Core';
+import { caseText, quoting, slot, type Quoted } from './caseText';
 import { CircleMinus, Table, X, type TableColumn, type TableSort } from './design';
 import { sortedRows, targetText } from './EvidencePanel';
 import type { Language, MessageKey } from './i18n/messages';
-import { saidBeside } from './outline';
+import { saidBeside, saidBesideLanguage } from './outline';
 import type { Freshness } from './checking';
 import { CheckingNote, checkingClass } from './CheckingNote';
 
@@ -55,6 +57,27 @@ export function chosenPairing(rows: readonly CsePairing[], selected: string | nu
 export function claimText(pairing: CsePairing, t: T): string {
   if (pairing.claim.type !== 'node') return targetText(pairing.claim, t);
   return [pairing.claim.identifier, saidBeside(pairing.claim.identifier, pairing.claimName, pairing.claimStatement)].filter(Boolean).join(' ');
+}
+
+/** The language of what a claim that is a node says beside its identifier (#1190). */
+function claimLanguage(pairing: CsePairing): string | null | undefined {
+  return saidBesideLanguage(pairing.claim.type === 'node' ? pairing.claim.identifier : '', {
+    name: pairing.claimName,
+    nameLanguage: pairing.claimNameLanguage,
+    statementLanguage: pairing.claimStatementLanguage,
+  });
+}
+
+/**
+ * The claim as `claimText` says it, what its node says held by the slot
+ * `at`, for `quoting` (#1190); `quoted` empty when it says nothing of its
+ * own.
+ */
+function claimSlotted(pairing: CsePairing, t: T, at: number): { text: string; quoted: Quoted[] } {
+  if (pairing.claim.type !== 'node') return { text: targetText(pairing.claim, t), quoted: [] };
+  const said = saidBeside(pairing.claim.identifier, pairing.claimName, pairing.claimStatement);
+  if (!said) return { text: pairing.claim.identifier, quoted: [] };
+  return { text: `${pairing.claim.identifier} ${slot(at)}`, quoted: [{ text: said, language: claimLanguage(pairing) }] };
 }
 
 /** The evidence: its identifier and what it says. */
@@ -103,15 +126,37 @@ export function acps(pairing: CsePairing): string {
  * targets), by its evidence and its claim. Empty when there are none.
  */
 export function shares(pairing: CsePairing, all: readonly CsePairing[], t: T): string {
+  return sharing(pairing, all, t)
+    .map((other) => other.text)
+    .join(', ');
+}
+
+/** The others `shares` names, each once: its words, and the pairing it names. */
+function sharing(pairing: CsePairing, all: readonly CsePairing[], t: T): Array<{ text: string; other: CsePairing; claimed: boolean }> {
   const own = pairingId(pairing);
-  const named = all
+  const seen = new Set<string>();
+  return all
     .filter((other) => other.line.relationship === pairing.line.relationship && pairingId(other) !== own)
-    .map((other) =>
-      other.evidence.id === pairing.evidence.id && targetId(other.claim) !== targetId(pairing.claim)
-        ? t('cseSharedFor', { evidence: evidenceLabel(other, t), claim: claimText(other, t) })
-        : evidenceLabel(other, t),
-    );
-  return [...new Set(named)].join(', ');
+    .map((other) => {
+      const claimed = other.evidence.id === pairing.evidence.id && targetId(other.claim) !== targetId(pairing.claim);
+      const text = claimed ? t('cseSharedFor', { evidence: evidenceLabel(other, t), claim: claimText(other, t) }) : evidenceLabel(other, t);
+      return { text, other, claimed };
+    })
+    .filter(({ text }) => !seen.has(text) && Boolean(seen.add(text)));
+}
+
+/** `shares` as the cell shows it: a claim's text in its own language (#1190). */
+export function sharesShown(pairing: CsePairing, all: readonly CsePairing[], t: T): ReactNode {
+  const quoted: Quoted[] = [];
+  const sentence = sharing(pairing, all, t)
+    .map(({ text, other, claimed }) => {
+      if (!claimed) return text;
+      const claim = claimSlotted(other, t, quoted.length);
+      quoted.push(...claim.quoted);
+      return t('cseSharedFor', { evidence: evidenceLabel(other, t), claim: claim.text });
+    })
+    .join(', ');
+  return quoting(sentence, quoted);
 }
 
 /** The text a column sorts a row by: empty when the row has nothing there. */
@@ -133,14 +178,26 @@ export function sortedPairings(rows: readonly CsePairing[], sort: TableSort | nu
   return sortedRows(rows, sort, cseSortKeys(rows, t), language);
 }
 
-/** An identifier, then what its node says, as a cell shows it. */
-function named(identifier: string, text: string) {
+/** An identifier, then what its node says in its language (#1190), as a cell shows it. */
+function named(identifier: string, text: string, language: string | null | undefined) {
   return (
     <>
       <span className="datum-mono">{identifier}</span>
-      {text && ` ${text}`}
+      {text && <> {caseText(text, language)}</>}
     </>
   );
+}
+
+/** The claim as its cell shows it: what a node says in its language (#1190), or the line it is. */
+export function claimShown(row: CsePairing, t: T): ReactNode {
+  return row.claim.type === 'node'
+    ? named(row.claim.identifier, saidBeside(row.claim.identifier, row.claimName, row.claimStatement), claimLanguage(row))
+    : claimText(row, t);
+}
+
+/** The evidence as its cell shows it, what it says in its language (#1190). */
+export function evidenceShown(side: CseSide): ReactNode {
+  return named(side.identifier, saidBeside(side.identifier, side.name, side.statement), saidBesideLanguage(side.identifier, side));
 }
 
 export function CsePanel({
@@ -171,7 +228,7 @@ export function CsePanel({
       {
         id: 'claim',
         header: t('cseClaim'),
-        cell: (row) => (row.claim.type === 'node' ? named(row.claim.identifier, saidBeside(row.claim.identifier, row.claimName, row.claimStatement)) : claimText(row, t)),
+        cell: (row) => claimShown(row, t),
         share: 2.5,
         minWidth: '11rem',
         icon: (row) => (row.claimDefeated ? defeatedMark(t('cseClaimDefeated'), 'cse-claim-defeated') : null),
@@ -183,7 +240,7 @@ export function CsePanel({
         header: t('cseEvidence'),
         cell: (row) => (
           <>
-            {named(row.evidence.identifier, saidBeside(row.evidence.identifier, row.evidence.name, row.evidence.statement))}
+            {evidenceShown(row.evidence)}
             {row.away && (
               <>
                 {' '}
@@ -223,7 +280,7 @@ export function CsePanel({
       {
         id: 'shares',
         header: t('cseShares'),
-        cell: (row) => shares(row, all, t) || <span className="datum-meta">{t('cseNothing')}</span>,
+        cell: (row) => sharesShown(row, all, t) || <span className="datum-meta">{t('cseNothing')}</span>,
         share: 1.25,
         minWidth: '10rem',
         sortable: true,

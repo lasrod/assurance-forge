@@ -4,17 +4,24 @@
 // made here. A node is named by its identifier as the view draws it; one the
 // view does not draw is one an earlier change of the proposal added, when it
 // is not open, or one the case has lost since. A term or category is named
-// from the glossary shown.
+// from the glossary shown. In a proposal's detail, a text it writes, and a
+// pattern's name its words quote, is in its own language (WCAG 3.1.2, #1190):
+// the one its command writes it in.
 
 import type { ProblemElement, ProposalChange, ReviewFinding, ReviewProposal, TextField } from './core/Core';
 import { heldLineName, kindName } from './addMenu';
 import { PATTERN_TOPICS } from './patternEditor';
 import type { MessageKey } from './i18n/messages';
+import type { Quoted } from './caseText';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 
-/** The name the glossary shown gives a term or category, or null. */
-export type TermName = (id: string) => string | null;
+/**
+ * The name the glossary shown gives a term or category, or null; with the
+ * name's language, where it is known, which a proposal's detail gives it
+ * (#1190): null for a term shown by its text, in no language (LG7).
+ */
+export type TermName = (id: string) => string | { name: string; language: string | null } | null;
 
 /** What a `setText` sets, in words. */
 const SET_TEXT: Record<TextField, MessageKey> = {
@@ -27,6 +34,16 @@ const SET_TEXT: Record<TextField, MessageKey> = {
 
 /** How a change names a node, in words. */
 type NodeWords = (element: ProblemElement | undefined) => string;
+
+/** How a change sets a text it quotes among its words, in its language: as it is, unless the words are cut into parts. */
+type QuoteWords = (text: string, language: string | null | undefined) => string;
+
+const asItIs: QuoteWords = (text) => text;
+
+/** The language a change writes its `index`th text in: undefined when the core has not said. */
+function textLanguage(change: ProposalChange, index: number): string | null | undefined {
+  return change.textLanguages?.[index];
+}
 
 /**
  * Text a proposal brings from outside, as a file or an agent wrote it, made
@@ -64,12 +81,13 @@ export function changeWords(change: ProposalChange, t: T, termName: TermName, ad
   return wordsWith(change, t, termName, plainNode(t, added));
 }
 
-function wordsWith(change: ProposalChange, t: T, termName: TermName, node: NodeWords): string {
+function wordsWith(change: ProposalChange, t: T, termName: TermName, node: NodeWords, quote: QuoteWords = asItIs): string {
   const [a, b, c, d] = change.elements;
   const kind = change.kind ? kindName(change.kind, t) : '';
   const term = (element: ProblemElement | undefined) => {
-    const name = element ? termName(element.id) : null;
-    return name === null ? null : clean(name);
+    const named = element ? termName(element.id) : null;
+    if (named === null) return null;
+    return typeof named === 'string' ? clean(named) : quote(clean(named.name), named.language);
   };
   // A module by its identifier, else its id; what a file says, made safe.
   const module = (element: ProblemElement | undefined) => clean(element?.identifier ?? element?.id ?? '');
@@ -184,7 +202,8 @@ function wordsWith(change: ProposalChange, t: T, termName: TermName, node: NodeW
       const [name = '', identifier = '', version = ''] = change.texts;
       const called = capped(name, PATTERN_NAME_MOST) || capped(identifier, PATTERN_NAME_MOST);
       if (!called) return a ? t('proposalChangeUsePatternUnnamed', { node: node(a) }) : t('proposalChangeUsePatternUnnamedTop');
-      const pattern = patternNamed(called, capped(version, PATTERN_VERSION_MOST), t);
+      // The identifier, where the file has no name, is in no text's language: the interface's.
+      const pattern = patternNamed(quote(called, capped(name, PATTERN_NAME_MOST) ? textLanguage(change, 0) : undefined), capped(version, PATTERN_VERSION_MOST), t);
       return a ? t('proposalChangeUsePattern', { pattern, node: node(a) }) : t('proposalChangeUsePatternTop', { pattern });
     }
     case 'instantiate':
@@ -195,7 +214,8 @@ function wordsWith(change: ProposalChange, t: T, termName: TermName, node: NodeW
       // The copy by its pattern's name and version, as the core reads them
       // from the case (W82), quoted as a use's are.
       const [name = '', version = ''] = change.texts;
-      const pattern = patternNamed(capped(name, PATTERN_NAME_MOST) || clean(a?.id ?? ''), capped(version, PATTERN_VERSION_MOST), t);
+      const called = capped(name, PATTERN_NAME_MOST);
+      const pattern = patternNamed(called ? quote(called, textLanguage(change, 0)) : clean(a?.id ?? ''), capped(version, PATTERN_VERSION_MOST), t);
       return t('proposalChangeRemovePattern', { pattern });
     }
     case 'setEvidenceLocation':
@@ -228,27 +248,32 @@ function patternNamed(name: string, version: string, t: T): string {
  * instance's values, which are quoted. A removal writes nothing. Every
  * other change quotes the words it writes.
  */
-function quotesOf(change: ProposalChange, t: T): string[] {
+function quotesOf(change: ProposalChange, t: T): Quoted[] {
   if (change.command === 'usePattern' || change.command === 'instantiate') {
-    return [...change.patternValues, ...change.patternInstances.flat()].map(({ token, value }) =>
-      t('proposalPatternAnswer', { token: clean(token), value: clean(value) }),
-    );
+    // An answer is the interface's words around a token and a value: its language is not one text's.
+    return [...change.patternValues, ...change.patternInstances.flat()].map(({ token, value }) => ({
+      text: t('proposalPatternAnswer', { token: clean(token), value: clean(value) }),
+      language: undefined,
+    }));
   }
   if (change.command === 'removePattern') return [];
-  return change.texts.map(clean).filter((text) => text !== '');
+  return change.texts.map((text, index) => ({ text: clean(text), language: textLanguage(change, index) })).filter(({ text }) => text !== '');
 }
 
-/** A piece of a change in words: text, or a node the case draws, which the detail makes a link. */
-export type WordPart = string | { node: string; label: string };
+/** A piece of a change in words: text, a node the case draws, which the detail makes a link, or a text it quotes, in its language. */
+export type WordPart = string | { node: string; label: string } | Quoted;
 
-/** A line of a proposal's detail: the change in words, and the words it writes, quoted. */
+/** A line of a proposal's detail: the change in words, and the words it writes, quoted, each in its language. */
 export interface ProposalLine {
   parts: WordPart[];
-  quotes: string[];
+  quotes: Quoted[];
 }
 
 /** Stands for a node in a sentence until it is cut into parts: no translation holds it. */
 const MARK = String.fromCharCode(1);
+
+/** Stands for a quoted text in a sentence until it is cut into parts, as `MARK` for a node. */
+const QUOTE = String.fromCharCode(2);
 
 /**
  * The texts an add's line quotes, and so takes into it: a node's other
@@ -275,15 +300,18 @@ function addedTexts(proposal: ReviewProposal) {
     if ((change.command === 'add' || change.command === 'challenge') && made !== undefined) madeBy.set(made, change);
   }
   const setOn = new Map<string, Partial<Record<'identifier' | 'name' | 'statement', string>>>();
+  // The language each of those texts is written in.
+  const setIn = new Map<string, Partial<Record<'identifier' | 'name' | 'statement', string | null | undefined>>>();
   for (const change of proposal.changes) {
     const [target] = change.elements;
     const [text] = change.texts;
     if (change.command === 'setText' && isFolded(change.field) && target && madeBy.has(target.id) && text !== undefined) {
       setOn.set(target.id, { ...setOn.get(target.id), [change.field]: text });
+      setIn.set(target.id, { ...setIn.get(target.id), [change.field]: textLanguage(change, 0) });
     }
   }
   const named = new Map([...setOn].flatMap(([id, texts]) => (texts.identifier ? [[id, texts.identifier] as const] : [])));
-  return { madeBy, setOn, named };
+  return { madeBy, setOn, setIn, named };
 }
 
 /**
@@ -293,7 +321,7 @@ function addedTexts(proposal: ReviewProposal) {
  * quoting the words it writes; each node the case draws is a link.
  */
 export function proposalLines(proposal: ReviewProposal, t: T, termName: TermName): ProposalLine[] {
-  const { madeBy, setOn, named } = addedTexts(proposal);
+  const { madeBy, setOn, setIn, named } = addedTexts(proposal);
   const added = new Set<string>();
   // A text set on what else a change created, as what an ACP or a term made, is a line of its own.
   const lines: ProposalLine[] = [];
@@ -309,26 +337,38 @@ export function proposalLines(proposal: ReviewProposal, t: T, termName: TermName
         }
         return plainNode(t, added, named)(element);
       };
-      let words = wordsWith(change, t, termName, node);
+      const quoted: Quoted[] = [];
+      const quote: QuoteWords = (text, language) => {
+        quoted.push({ text, language });
+        return `${QUOTE}${quoted.length - 1}${QUOTE}`;
+      };
+      let words = wordsWith(change, t, termName, node, quote);
       let quotes = quotesOf(change, t);
       const made = change.created[0];
       const texts = made !== undefined && madeBy.get(made) === change ? setOn.get(made) : undefined;
-      if (texts) {
+      if (texts && made !== undefined) {
         if (texts.identifier) words = `${words} (${clean(texts.identifier)})`;
-        quotes = [texts.name, texts.statement].filter((text): text is string => typeof text === 'string' && text !== '').map(clean);
+        const languages = setIn.get(made) ?? {};
+        quotes = (['name', 'statement'] as const)
+          .filter((field) => typeof texts[field] === 'string' && texts[field] !== '')
+          .map((field) => ({ text: clean(texts[field]!), language: languages[field] }));
       }
-      lines.push({ parts: cut(words, links), quotes });
+      lines.push({ parts: cut(words, links, quoted), quotes });
     }
     change.created.forEach((id) => added.add(id));
   }
   return lines;
 }
 
-/** `words` cut at its marks into text and the links they stand for. */
-function cut(words: string, links: ReadonlyArray<{ node: string; label: string }>): WordPart[] {
+/** `words` cut at its marks into text, the links they stand for, and the texts they quote. */
+function cut(words: string, links: ReadonlyArray<{ node: string; label: string }>, quoted: readonly Quoted[] = []): WordPart[] {
   return words
     .split(MARK)
-    .map((piece, index) => (index % 2 === 1 ? (links[Number(piece)] ?? piece) : piece))
+    .flatMap((piece, index): WordPart[] =>
+      index % 2 === 1
+        ? [links[Number(piece)] ?? piece]
+        : piece.split(QUOTE).map((part, at) => (at % 2 === 1 ? (quoted[Number(part)] ?? part) : part)),
+    )
     .filter((piece) => piece !== '');
 }
 
@@ -408,7 +448,10 @@ export function afterGoneWords(id: string, after: string, proposals: readonly Re
 export function proposalHeldWords(proposal: ReviewProposal, t: T, termName: TermName): string | null {
   const held = proposal.held;
   if (!held) return null;
-  const said = (id: string, identifier: string | undefined) => identifier ?? termName(id) ?? t('proposalHeldElement');
+  const said = (id: string, identifier: string | undefined) => {
+    const named = termName(id);
+    return identifier ?? (typeof named === 'object' && named !== null ? named.name : named) ?? t('proposalHeldElement');
+  };
   // The proposal's id comes first.
   const [, first, second, third] = held.arguments;
   switch (held.code) {

@@ -112,6 +112,12 @@ export type PatternTopic = "name" | "identifier" | "version" | "alias" | "intent
 
 export type PatternForm = { name: string | null, identifier: string, version: string, intent: string | null, applicability: string | null, consequences: string | null, 
 /**
+ * The `lang` of the name, the intent, the applicability and the
+ * consequences, which the dialog's text takes (WCAG 3.1.2, #1190).
+ * Null for one in no language.
+ */
+nameLanguage: string | null, intentLanguage: string | null, applicabilityLanguage: string | null, consequencesLanguage: string | null, 
+/**
  * The SACM id, in the pattern, of its top Goal.
  */
 top: string, 
@@ -119,6 +125,10 @@ top: string,
  * The top Goal's statement, its tokens as written.
  */
 topStatement: string | null, 
+/**
+ * The `lang` of its statement (#1190).
+ */
+topStatementLanguage: string | null, 
 /**
  * The parameters asked once: those no solid ball holds every use of.
  */
@@ -132,7 +142,11 @@ balls: Array<FormBall>,
  */
 choices: Array<FormChoice>, };
 
-export type FormParameter = { token: string, definition: string | null, };
+export type FormParameter = { token: string, definition: string | null, 
+/**
+ * The `lang` of its definition (#1190). Null for one in no language.
+ */
+definitionLanguage: string | null, };
 
 export type FormBall = { 
 /**
@@ -148,10 +162,18 @@ identifier: string, kind: MultiplicityKind,
  */
 statement: string | null, 
 /**
+ * The `lang` of its statement (#1190). Null for one in no language.
+ */
+statementLanguage: string | null, 
+/**
  * A solid ball's label: what the count of its instances is to
  * satisfy, which the user reads and the tool does not check.
  */
 label: string | null, 
+/**
+ * The `lang` of its label (#1190). Null for one in no language.
+ */
+labelLanguage: string | null, 
 /**
  * For a solid ball, the parameters that vary per instance, its list's
  * columns; empty for a hollow ball.
@@ -193,6 +215,10 @@ goal: string,
  */
 label: string | null, 
 /**
+ * The `lang` of its label (#1190). Null for one in no language.
+ */
+labelLanguage: string | null, 
+/**
  * How many alternatives to choose: `m` of a label "m of n"; null for
  * any other label or none, one at least.
  */
@@ -218,7 +244,11 @@ identifier: string,
 /**
  * Its statement, its tokens as written.
  */
-statement: string | null, };
+statement: string | null, 
+/**
+ * The `lang` of its statement (#1190). Null for one in no language.
+ */
+statementLanguage: string | null, };
 
 export type PatternFormResult = { "kind": "form", form: PatternForm, } | { "kind": "refused", code: string, };
 
@@ -688,6 +718,12 @@ id: string,
  * name, or its value when it has none.
  */
 name: string, 
+/**
+ * The `lang` of its name (LG6), which Element Properties' text takes
+ * (#1190). Null when it has none, or `name` is its value, which is in
+ * no language (LG7).
+ */
+nameLanguage: string | null, 
 /**
  * What it is drawn with while it has no statement of its own: the
  * term's definition in the interface language, or null.
@@ -1371,7 +1407,12 @@ kind: NodeKind, identifier: string, name: string | null,
 /**
  * In the interface language.
  */
-statement: string | null, };
+statement: string | null, 
+/**
+ * The `lang` of each, which the dialog's text takes (WCAG 3.1.2,
+ * #1190). Null for one in no language.
+ */
+nameLanguage: string | null, statementLanguage: string | null, };
 
 export type AwayModule = { 
 /**
@@ -1534,6 +1575,11 @@ held: string | null,
  * The SACM id of the element it repeats (R20).
  */
 element: string, kind: NodeKind, identifier: string, name: string | null, statement: string | null, 
+/**
+ * The `lang` of each, which the table's text takes (#1190). Null for
+ * one in no language.
+ */
+nameLanguage: string | null, statementLanguage: string | null, 
 /**
  * The module that declares it.
  */
@@ -2092,6 +2138,11 @@ claim: EvidenceTarget,
  */
 claimName: string | null, claimStatement: string | null, 
 /**
+ * The `lang` of each, which the tab's text takes (WCAG 3.1.2,
+ * #1190). Null for one in no language.
+ */
+claimNameLanguage: string | null, claimStatementLanguage: string | null, 
+/**
  * It challenges its claim (CS2).
  */
 counter: boolean, 
@@ -2140,7 +2191,11 @@ id: string,
  */
 module: string, };
 
-export type CseSide = { id: string, identifier: string, name: string | null, statement: string | null, };
+export type CseSide = { id: string, identifier: string, name: string | null, statement: string | null, 
+/**
+ * The `lang` of each (#1190). Null for one in no language.
+ */
+nameLanguage: string | null, statementLanguage: string | null, };
 
 export type CseAcp = { claim: string, label: string, };
 
@@ -2846,7 +2901,12 @@ export type ProposedPattern = { name: string | null, identifier: string | null, 
 /**
  * In the interface language, as a statement is.
  */
-intent: string | null, };
+intent: string | null, 
+/**
+ * The `lang` of the name and of the intent, which the Review tab's
+ * text takes (WCAG 3.1.2, #1190). Null for one in no language.
+ */
+nameLanguage: string | null, intentLanguage: string | null, };
 
 export type EditLanguages = { 
 /**
@@ -2942,6 +3002,14 @@ asContext: boolean,
  * the words and are not quoted.
  */
 texts: Array<string>, 
+/**
+ * The `lang` of each of `texts`, in the same order, which the words
+ * that quote it give it (WCAG 3.1.2, #1190): the language the command
+ * writes it in. Null for a text in no language: an identifier, a
+ * version, a date, a term's text, or a module's name, which is
+ * written untagged.
+ */
+textLanguages: Array<string | null>, 
 /**
  * The nodes, lines, terms and other elements it names, in the order of
  * its fields: with an identifier and kind where the case, or the

@@ -196,3 +196,15 @@ test('A ball before a choice is asked first, then the choice once per line, and 
   await page.keyboard.press('ControlOrMeta+z');
   await expect.poll(() => counts(page)).toEqual({ nodes: 1, edges: 0 });
 });
+
+// #1190 (WCAG 3.1.2): the pattern file's texts in its own language, the dialog's words in the interface's.
+test('Use pattern… gives the pattern’s texts their language: its intent, each alternative and the choice’s label', async ({ page }) => {
+  const goal = await newCase(page);
+  await usePattern(page, goal, CHOICE);
+  const choice = dialog(page).getByRole('group', { name: 'G1’s alternatives', exact: true });
+  await expect(choice.getByTestId('use-pattern-alternative-G2').locator('xpath=..').locator('[lang="en"]')).toHaveText('Testing shows the system is acceptably safe.');
+  await expect(page.getByTestId('use-pattern-chosen-G1').locator('[lang="en"]')).toHaveText('1 of 3');
+  await expect(dialog(page).locator('.af-use-pattern-about [lang="en"]').first()).toHaveText('Argue that a system is safe by one line of argument of several.');
+  // The identifier keeps the interface's language.
+  await expect(choice.locator('.datum-mono[lang]')).toHaveCount(0);
+});
