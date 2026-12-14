@@ -279,6 +279,25 @@ fn a_third_language_is_refused() {
     assert!(tag_untagged(&mut english_case(), "fr").is_ok());
 }
 
+/// A language that only a pattern's copy holds is not the case's (#1222,
+/// TP14): the copy in Japanese does not make German a third.
+#[test]
+fn issue_1222_a_patterns_copy_holds_no_language_of_the_cases() {
+    let copy = r#"<assuranceCasePackage xmi:id="copy" isAbstract="true"><name lang="ja" content="型"/></assuranceCasePackage>"#;
+    let text = format!(
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
+  <name lang="en" content="Case"/>
+  <argumentPackage xmi:id="p"><name content="Haupt"/></argumentPackage>
+  {copy}
+</sacm:AssuranceCasePackage>"#
+    );
+    let mut document = read(text.as_bytes());
+    assert!(tag_untagged(&mut document, "de").is_ok());
+    assert_eq!(element_name(&document, "p").lang(), Some("de"));
+    assert_eq!(element_name(&document, "copy").lang(), Some("ja"));
+}
+
 /// In a pattern file the whole file is the pattern: its texts are tagged.
 #[test]
 fn in_a_pattern_file_every_text_is_tagged() {

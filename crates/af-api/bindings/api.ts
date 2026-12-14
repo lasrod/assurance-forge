@@ -2973,9 +2973,10 @@ tagged: number,
  */
 left: number, 
 /**
- * The languages the case's texts are held in, in the order the file
- * first uses them (the case's own first): which of the two languages
- * the file holds, and which the interface supplies (LG4).
+ * The languages the case's own texts are held in, in the order the
+ * file first uses them, those inside a pattern's copy left out: which
+ * of the two languages the case holds, and which the interface
+ * supplies (LG4).
  */
 held: Array<string>, 
 /**
