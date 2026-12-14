@@ -35,10 +35,12 @@ A run goes like this:
    `node deploy/web/site.mjs release`: a 0.3.2 fix published after 0.4.1
    is built and not deployed, and app. keeps 0.4.1; a pre-release counts,
    since before 1.0 every release is one), and its commit's latest **CI**
-   and **Security** runs on the push to `main` passed (if they have not
-   finished, the run fails: re-run it once they have). `main` is deployed when its commit is not the one the last
-   successful daily deploy recorded and its latest **CI** and **Security**
-   runs on the push to `main` passed; otherwise the run builds and stops.
+   and **Security** runs on the push to `main` passed (otherwise the run
+   fails: re-run it once they have). `main` is deployed when its commit is
+   not the one the last successful daily deploy recorded and its latest
+   **CI** and **Security** runs on the push to `main` passed; otherwise the
+   run builds and stops, and its summary says that daily was not deployed.
+   Either way, checks still running are waited for, up to an hour.
 2. **Build the site** (`build`; `contents: read`, no secret, no cache). The
    core as WebAssembly, the interface's production build, checked for
    test-only switches and named by its channel, and the site staged:
