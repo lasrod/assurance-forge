@@ -3,11 +3,12 @@
 // and says so (UT4). A refusal is shown on the field, which takes the focus,
 // and the dialog stays.
 
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { quoting, slot } from './caseText';
 import type { Package } from './core/Core';
 import { Button, Dialog, Field } from './design';
 import type { MessageKey } from './i18n/messages';
+import { useRefusalFocus } from './refusalFocus';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 
@@ -77,11 +78,7 @@ function ModuleDialogBody({
   const [name, setName] = useState(ask?.name ?? '');
   const [refusal, setRefusal] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const field = useRef<HTMLInputElement>(null);
-  // A refusal is the field's error: said as the field takes the focus, as a finding's is (#991).
-  useEffect(() => {
-    if (!busy && refusal !== null) field.current?.focus();
-  }, [busy, refusal]);
+  const { field, action } = useRefusalFocus(busy, refusal);
   const named = name.trim() !== '';
   const done = () => {
     if (!ask || !named || busy) return;
@@ -102,7 +99,7 @@ function ModuleDialogBody({
       actions={(close) => (
         <>
           <Button onClick={close}>{t('cancel')}</Button>
-          <Button variant="primary" unavailable={!named} reason={t('nameMissing')} loading={busy} onClick={done} data-testid="module-confirm">
+          <Button ref={action} variant="primary" unavailable={!named} reason={t('nameMissing')} loading={busy} onClick={done} data-testid="module-confirm">
             {t(adding ? 'moduleAdd' : 'moduleRename')}
           </Button>
         </>

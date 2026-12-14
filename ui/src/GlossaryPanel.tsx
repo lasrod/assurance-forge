@@ -37,6 +37,7 @@ import type { TextOutcome } from './textDraft';
 import type { GlossaryAnswer } from './useDocument';
 import { actionable, type Freshness } from './checking';
 import { CheckingNote, checkingClass } from './CheckingNote';
+import { useRefusalFocus } from './refusalFocus';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 
@@ -631,7 +632,7 @@ export function addTermMissing(text: string, unchosen: boolean, checking: boolea
  * which takes the focus, and the dialog stays. A file with no glossary gets one, said once the
  * term is added.
  */
-function AddTermDialog({
+export function AddTermDialog({
   open,
   t,
   place,
@@ -656,24 +657,26 @@ function AddTermDialog({
   const [picked, setPicked] = useState<string | null>(null);
   const [refusal, setRefusal] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // Each opening is a new form: an answer to one closed before it came is not this one's.
+  const opening = useRef(0);
   useEffect(() => {
     if (!open) return;
+    opening.current += 1;
     setText('');
     setName('');
     setPicked(null);
     setRefusal(null);
+    setBusy(false);
   }, [open]);
   const packageId = ask ? picked : (place?.id ?? null);
   const missing = addTermMissing(text, ask !== null && picked === null, checking);
-  const field = useRef<HTMLInputElement>(null);
-  // A refusal is the field's error: said as the field takes the focus, as a finding's is (#991).
-  useEffect(() => {
-    if (!busy && refusal !== null) field.current?.focus();
-  }, [busy, refusal]);
+  const { field, action } = useRefusalFocus(busy, refusal);
   const add = () => {
     if (missing !== null || busy) return;
     setBusy(true);
+    const asked = opening.current;
     void onAdd(packageId, name, text).then((why) => {
+      if (asked !== opening.current) return;
       setBusy(false);
       setRefusal(why);
     });
@@ -689,6 +692,7 @@ function AddTermDialog({
         <>
           <Button onClick={close}>{t('cancel')}</Button>
           <Button
+            ref={action}
             variant="primary"
             unavailable={missing !== null}
             reason={missing !== null ? t(missing) : undefined}
@@ -713,6 +717,7 @@ function AddTermDialog({
           label={t('glossaryText')}
           toggletip={<HelpTip label={t('glossaryTextAbout')} text={t('glossaryTextHint')} data-testid="add-term-text-tip" />}
           error={refusal ?? undefined}
+          errorLabel={t('severityError')}
           value={text}
           required
           autoFocus

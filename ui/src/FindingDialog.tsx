@@ -178,6 +178,8 @@ export function FindingDialog({
   const [refusal, setRefusal] = useState<FindingRefusal | null>(null);
   const problemField = useRef<HTMLTextAreaElement>(null);
   const [busy, setBusy] = useState(false);
+  // Which answer the refusal is of: the same one again is a new alert, so it is said again.
+  const [answers, setAnswers] = useState(0);
   const problemId = useId();
   // The refusal about the problem is said where it is put right: the field
   // takes the focus once it has the refusal as its description (#991).
@@ -205,6 +207,7 @@ export function FindingDialog({
     setBusy(true);
     void onFile(chosen, problem, repair, filing.edit ? null : doubt).then((why) => {
       setBusy(false);
+      setAnswers((n) => n + 1);
       setRefusal(why);
     });
   };
@@ -381,7 +384,7 @@ export function FindingDialog({
           </div>
         )}
         {otherRefusal && (
-          <p className="af-finding-refusal" role="alert" data-testid="finding-refusal">
+          <p key={answers} className="af-finding-refusal" role="alert" data-testid="finding-refusal">
             {otherRefusal}
           </p>
         )}
