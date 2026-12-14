@@ -1000,12 +1000,14 @@ pub(crate) fn topic_of(topic: af_gsn::pattern::PatternTopic) -> crate::contract:
 /// A proposal of the review, with its state, in the contract's form. Each
 /// element its commands name is drawn from the first of `views` that has
 /// it as a node, or as an ACP's description (R17): the case shown, then the
-/// case itself.
+/// case itself. `made_on` is the case its first command runs on: the case,
+/// or what the proposal it is built on leaves (AU4).
 pub(crate) fn proposal(
     proposal: &af_review::Proposal,
     state: af_review::ProposalState,
     views: &[&af_gsn::view::View],
     documents: &[&sacm::model::Document],
+    made_on: &sacm::model::Document,
 ) -> crate::contract::ReviewProposal {
     use crate::contract::{
         ProblemElement, ProposalChange, ProposalState, ProposalStatus, ReviewProposal, TextField,
@@ -1041,6 +1043,10 @@ pub(crate) fn proposal(
             id,
         }
     };
+    // The names its changes so far write, which the next one renames (#1190):
+    // `made_on` has them as they were, and no preview has them in between.
+    let mut written_names: std::collections::HashMap<String, sacm::model::LangString> =
+        std::collections::HashMap::new();
     let changes = proposal
         .steps
         .iter()
@@ -1132,28 +1138,46 @@ pub(crate) fn proposal(
             let named = |language: &str| Some(language.to_owned()).filter(|tag| !tag.is_empty());
             let held_name =
                 |id: &str| name_language(documents.iter().find_map(|document| document.get(id)));
-            // As `af_terms::text::renamed` writes it, over the name the case
-            // holds, none for an element an earlier change of the proposal adds.
-            let renamed_language = |id: &str, text: &str, language: Option<&str>| {
-                let name = documents
-                    .iter()
-                    .find_map(|document| document.get(id))
-                    .and_then(|element| element.name().cloned())
-                    .unwrap_or_default();
+            // As `af_terms::text::renamed` writes it, over the name as the
+            // changes before this one leave it.
+            let mut renamed_language = |id: &str, text: &str, language: Option<&str>| {
+                let name = written_names.get(id).cloned().unwrap_or_else(|| {
+                    std::iter::once(&made_on)
+                        .chain(documents)
+                        .find_map(|document| document.get(id))
+                        .and_then(|element| element.name().cloned())
+                        .unwrap_or_default()
+                });
                 let written = af_terms::text::renamed(&name, text, language).unwrap_or(name);
-                written
+                let tag = written
                     .lang()
                     .filter(|tag| !tag.is_empty())
-                    .map(str::to_owned)
+                    .map(str::to_owned);
+                written_names.insert(id.to_owned(), written);
+                tag
+            };
+            // A description is written into its value in `language`, which
+            // keeps its own tag, `en-GB` for `en` (LG1).
+            let described_language = |id: &str, language: &str| {
+                let values = description_values(made_on.get(id));
+                af_terms::text::written_index(made_on, &values, language)
+                    .and_then(|index| values[index].lang().map(str::to_owned))
+                    .or_else(|| named(language))
             };
             let mut text_languages = match &step.command {
                 Command::SetText {
-                    field, language, ..
-                } => vec![
-                    (*field != af_gsn::commands::TextField::Identifier)
-                        .then(|| named(language))
-                        .flatten(),
-                ],
+                    element,
+                    field,
+                    text,
+                    language,
+                } => vec![match field {
+                    af_gsn::commands::TextField::Identifier => None,
+                    af_gsn::commands::TextField::Name => {
+                        renamed_language(element, text, Some(language))
+                    }
+                    af_gsn::commands::TextField::Statement => described_language(element, language),
+                    _ => named(language),
+                }],
                 Command::SetPatternText {
                     topic, language, ..
                 } => vec![
@@ -1166,19 +1190,22 @@ pub(crate) fn proposal(
                     .flatten(),
                 ],
                 Command::SetTermText {
-                    field, language, ..
-                } => vec![
-                    matches!(
-                        field,
-                        af_terms::edit::TermField::Name | af_terms::edit::TermField::Definition
-                    )
-                    .then(|| named(language))
-                    .flatten(),
-                ],
+                    element,
+                    field,
+                    text,
+                    language,
+                } => vec![match field {
+                    af_terms::edit::TermField::Name => {
+                        renamed_language(element, text, Some(language))
+                    }
+                    af_terms::edit::TermField::Definition => described_language(element, language),
+                    _ => None,
+                }],
                 Command::SetEvidenceLocation { language, .. } => vec![named(language)],
                 Command::SetEvidenceArtifact { .. } => vec![None],
                 Command::AddTerm { .. } => vec![en(), None],
-                Command::DeclareParameter { .. } => vec![en(), en()],
+                // Its token is a term's text, in no language (LG7).
+                Command::DeclareParameter { .. } => vec![None, en()],
                 Command::UsePattern {
                     copy: Some(copy), ..
                 } => vec![held_name(copy), None, None],
@@ -1197,6 +1224,26 @@ pub(crate) fn proposal(
             };
             // One for each text: a copy no document holds has none.
             text_languages.resize(texts.len(), None);
+            // What it names an element it adds, for a change after it.
+            let added = match &step.command {
+                Command::AddTerm { name, .. } | Command::AddCategory { name, .. } => Some(
+                    sacm::model::LangString::new(name).with_lang(af_terms::text::DEFAULT_LANGUAGE),
+                ),
+                Command::AddModule { name, .. }
+                | Command::AddModuleInside { name, .. }
+                | Command::AddContractModule { name, .. }
+                | Command::AddAcp {
+                    kind: af_gsn::commands::AcpKind::Argument,
+                    package_name: name,
+                    ..
+                } => Some(sacm::model::LangString::new(name)),
+                _ => None,
+            };
+            if let Some(name) = added {
+                for id in &step.created {
+                    written_names.insert(id.clone(), name.clone());
+                }
+            }
             let artifact_field = match &step.command {
                 Command::SetEvidenceArtifact { field, .. } => Some(match field {
                     af_session::ArtifactField::Version => crate::contract::ArtifactField::Version,
@@ -1561,9 +1608,6 @@ fn value_given(value: &af_session::PatternValue) -> crate::contract::PatternValu
     }
 }
 
-/// The `lang` of the name of the pattern whose file text is `text`, read in
-/// `language` as [`pattern_names`] reads it (#1190); `None` for one in no
-/// language, or a file that does not read.
 /// The name, identifier and version of the pattern whose file text is
 /// `text`, each empty where it has none or does not read; and the name's
 /// language, the value shown (#1190).

@@ -6,7 +6,7 @@
 
 import { createElement, type ReactNode } from 'react';
 import type { LangText } from './core/Core';
-import { SLOTS } from './slots';
+import { slot, slotted } from './slots';
 
 /**
  * The `lang` a case's text takes, as DATUM's language fields and Element
@@ -38,7 +38,7 @@ export interface Quoted {
   language: string | null | undefined;
 }
 
-export { slot } from './slots';
+export { slot };
 
 /**
  * A sentence of the interface's, made with each case text's place held by
@@ -47,14 +47,15 @@ export { slot } from './slots';
  * status) takes it as one sentence. A sentence with no slot is itself.
  */
 export function quoting(sentence: string, quoted: readonly Quoted[]): ReactNode {
-  if (!SLOTS.test(sentence)) return sentence;
+  const parts = slotted(sentence);
+  if (parts.length === 1) return sentence;
   return createElement(
     'span',
     null,
-    ...sentence.split(SLOTS).map((part, index) => {
-      const at = part.length === 1 ? part.charCodeAt(0) - 0xe000 : -1;
-      const text = at >= 0 && at < 256 ? quoted[at] : undefined;
-      return text ? createElement('span', { key: index, lang: langOf(text.language) }, text.text) : part;
+    ...parts.map((part, index) => {
+      if (typeof part === 'string') return part;
+      const text = quoted[part];
+      return text ? createElement('span', { key: index, lang: langOf(text.language) }, text.text) : slot(part);
     }),
   );
 }
