@@ -14,7 +14,8 @@ hosts of its own, so that each keeps its browser storage apart (BS1):
 
 Each build names itself: the version, the date of its commit (UTC), the
 commit, and whether it is the daily build, on the welcome page and in
-`/version.json`.
+`/version.json`. The menu bar shows it always: the commit on `daily`, the
+version on `production` (#1266).
 
 ## What does it
 

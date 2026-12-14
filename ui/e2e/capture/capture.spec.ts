@@ -78,10 +78,10 @@ async function workAt(page: Page, id: string) {
 async function shot(page: Page, name: string, what: string, target: 'page' | 'canvas' = 'page') {
   const { viewport, diagram, selected } = await hook(page).catch(() => ({ viewport: null, diagram: null, selected: null }));
   const file = `${name}.png`;
-  // The welcome page's build line names the commit and its date, which
-  // change on every commit: hidden, in its place, so two runs compare
+  // The menu bar and the welcome page's build line name the commit, which
+  // changes on every commit: hidden, in its place, so two runs compare
   // image to image (the report names the commit).
-  const style = '[data-testid="welcome-build"] { visibility: hidden; }';
+  const style = '[data-testid="welcome-build"], [data-testid="build"] { visibility: hidden; }';
   if (target === 'canvas') await canvas(page).screenshot({ path: resolve(OUT, file), style });
   else await page.screenshot({ path: resolve(OUT, file), style });
   notes[name] = {

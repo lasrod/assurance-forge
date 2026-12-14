@@ -115,6 +115,22 @@
     height: 100%;
   }
 
+  /* The menus, and at the bar's end which build this is (#1266), as far from
+     the window's edge as the first menu's text is from the other. Where both
+     do not fit, the build goes under the menus, whole, rather than be cut. */
+  .af-menubar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+
+  .af-build {
+    margin: 0;
+    margin-inline-start: auto;
+    padding: var(--datum-space-4) var(--datum-space-12);
+    white-space: nowrap;
+  }
+
   /* The region between the bars is the Workspace's size container, and it
      scrolls: in a short window (under 40rem) at the narrow tier DATUM gives
      the bottom dock its content's height and lets its container scroll

@@ -1245,7 +1245,11 @@ HSTS and the rest), which `vite preview` also sends with
 The domains are the maintainer's, set once in Cloudflare: the configuration
 has no routes, so the token needs no right on the zone. Each build names
 its version, the date of its commit, the commit and, for `main`, that it is
-the daily build, on the welcome page and in `/version.json`.
+the daily build, on the welcome page and in `/version.json`. The menu bar's
+end shows which build runs whatever is open, in both shells (#1266): a
+release its version, the daily build its commit, any other build, a release
+dry run's packages among them, that it is a development build, with both. The
+Release workflow sets `AF_BUILD_CHANNEL=release` for a tag alone.
 
 RA17 decides what is distributed; how was left open, and is this step's:
 DI1 to DI8 below, decided by the user on 7 December 2026 (accepted as
