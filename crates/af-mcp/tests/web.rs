@@ -692,15 +692,18 @@ fn a_wrong_code_is_refused_and_after_five_wrong_proofs_dropped() {
     // The pairing and each refusal are logged (SD13, changed on 14 December
     // 2026; V16.3.1), never the code, as given or as read, nor a proof.
     let log = client.log();
-    for secret in [
+    let forms = [
         CODE,
         READ,
         &READ.to_lowercase(),
         &BEFORE.replace('-', ""),
         &"00".repeat(32),
-    ] {
-        assert!(!log.contains(secret), "{secret} in the log:\n{log}");
-    }
+    ];
+    // Which form was found is named by its place, not written out.
+    let found: Vec<usize> = (0..forms.len())
+        .filter(|&at| log.contains(forms[at]))
+        .collect();
+    assert!(found.is_empty(), "forms {found:?} of the code in the log");
     let lines = lines(&log);
     let refusals: Vec<&Value> = coded(&lines, "AF-SEC-022")
         .into_iter()
