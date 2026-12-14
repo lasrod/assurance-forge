@@ -330,8 +330,8 @@ fn a_pattern_package_is_checked_on_its_own() {
             choices: &[],
             take_statement: true,
             language: "en",
-            interface: "en",
         },
+        "en",
     )
     .expect("used");
     // The copy keeps the pattern's ids where they are free: its G1 is
@@ -429,8 +429,8 @@ fn the_terms_of_two_pattern_packages_are_each_their_own() {
                 choices: &[],
                 take_statement: false,
                 language: "en",
-                interface: "en",
             },
+            "en",
         )
         .expect("used");
     }
@@ -481,8 +481,8 @@ fn a_pattern_packages_own_defect_is_found_in_it() {
             choices: &[],
             take_statement: false,
             language: "en",
-            interface: "en",
         },
+        "en",
     )
     .expect("used");
     let copy = af_gsn::view::pattern_view(&document, &used.copy, "en").expect("the copy");

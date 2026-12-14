@@ -109,7 +109,6 @@ fn request<'a>(
         choices: &[],
         take_statement: true,
         language: "en",
-        interface: "en",
     }
 }
 
@@ -118,7 +117,7 @@ fn used(
     request: &PatternUse<'_>,
 ) -> Result<af_gsn::commands::Used, AddError> {
     let shown = view(document, "en");
-    use_pattern(document, &shown, request)
+    use_pattern(document, &shown, request, "en")
 }
 
 fn refusal(result: Result<af_gsn::commands::Used, AddError>) -> Refusal {
@@ -1881,11 +1880,10 @@ fn used_in(
     let request = PatternUse {
         take_statement,
         language: interface,
-        interface,
         ..request(pattern, Some(goal), &values, &balls)
     };
     let shown = view(document, interface);
-    let made = use_pattern(document, &shown, &request).expect("built");
+    let made = use_pattern(document, &shown, &request, interface).expect("built");
     (round_trip(document), made)
 }
 

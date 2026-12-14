@@ -426,7 +426,6 @@ pub fn instantiate(
                 choices: request.choices,
                 take_statement: false,
                 language: request.language,
-                interface: request.language,
             },
             // Every language: the branch's texts are the case's own, and
             // those beyond its two are kept (LG2), so a use of them brings

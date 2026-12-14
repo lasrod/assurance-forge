@@ -290,6 +290,11 @@ from it what the case is written in by then.
   or a text that holds neither language, can therefore still make its
   language the case's second: it is then a text of the case's argument in
   that language, and there is no other to build.
+- **The statement the Goal takes** replaces the Goal's own in every language
+  (TP10), as before: what the Goal said in a language the new one is not
+  built in would be another claim beside it.
+- **A use asks what it asked before:** a parameter that only a language left
+  out names is still asked, as the form is the pattern's, whatever the case.
 - **Instantiate… keeps every language** of the branch it moves: its texts
   are the case's own already, and a language beyond the two is never removed
   (LG2).

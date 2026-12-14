@@ -191,8 +191,8 @@ fn apply_pattern(
             choices: &chosen,
             take_statement,
             language,
-            interface,
         },
+        interface,
     )
 }
 

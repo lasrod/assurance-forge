@@ -326,8 +326,8 @@ fn a_problem_inside_the_copy_offers_no_repair() {
             choices: &[],
             take_statement: false,
             language: "en",
-            interface: "en",
         },
+        "en",
     )
     .expect("used");
     let copy = af_gsn::view::pattern_view(&document, &used.copy, "en").expect("the copy");

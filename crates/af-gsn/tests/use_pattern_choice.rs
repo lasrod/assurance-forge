@@ -96,8 +96,8 @@ fn used(
             choices,
             take_statement: true,
             language: "en",
-            interface: "en",
         },
+        "en",
     )
 }
 

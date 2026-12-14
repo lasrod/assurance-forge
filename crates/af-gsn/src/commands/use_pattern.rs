@@ -281,9 +281,6 @@ pub struct PatternUse<'a> {
     pub take_statement: bool,
     /// The language the pattern's texts are read in.
     pub language: &'a str,
-    /// The interface language, with which the case's two languages are read
-    /// (LG4): the nodes are built in those two alone (#1222).
-    pub interface: &'a str,
 }
 
 /// What a use made.
@@ -1262,7 +1259,9 @@ fn answers_refusal(shape: &Shape, request: &PatternUse<'_>) -> Option<Refusal> {
 
 /// Builds the use `request` of a pattern in the case `document`, whose view
 /// is `view` (TP10 to TP14; W80, W81): the copy of the pattern, and its
-/// instances under the Goal the use is made on, as one batch.
+/// instances under the Goal the use is made on, as one batch. The instances
+/// are built in the case's own two languages alone (#1222), read before the
+/// use with the interface language `interface` (LG4).
 ///
 /// # Errors
 ///
@@ -1280,10 +1279,11 @@ pub fn use_pattern(
     document: &mut Document,
     view: &View,
     request: &PatternUse<'_>,
+    interface: &str,
 ) -> Result<Used, AddError> {
     // The case's two languages before the use, so nothing of the pattern's
     // counts among them (#1222).
-    let languages = EditLanguages::of(document, request.interface);
+    let languages = EditLanguages::of(document, interface);
     let mut built = None;
     let mutation = edit::batch(document, |tx| -> Result<(), AddError> {
         built = Some(use_in(tx, view, request, Some(&languages))?);
