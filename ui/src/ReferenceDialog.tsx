@@ -4,9 +4,10 @@
 // module that may not be named, the node's own or one that holds it, is
 // listed and says why. A refusal is shown and the dialog stays.
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { AwayChoices, NodeKind } from './core/Core';
 import { Button, Dialog, HelpTip, SegmentedControl, Select, type SelectItem } from './design';
+import { DialogForm } from './DialogForm';
 import type { MessageKey } from './i18n/messages';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
@@ -79,6 +80,7 @@ function ReferenceDialogBody({
   const [join, setJoin] = useState<ReferenceJoin>(offered.join);
   const [refusal, setRefusal] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const action = useRef<HTMLButtonElement>(null);
   const chosen = ask?.choices.modules.find((module) => module.id === moduleId && module.referable) ?? null;
   const add = () => {
     if (!ask || !chosen || busy) return;
@@ -100,20 +102,13 @@ function ReferenceDialogBody({
       actions={(close) => (
         <>
           <Button onClick={close}>{t('cancel')}</Button>
-          <Button variant="primary" unavailable={chosen === null} reason={t('referenceModuleMissing')} loading={busy} onClick={add} data-testid="reference-confirm">
+          <Button ref={action} variant="primary" unavailable={chosen === null} reason={t('referenceModuleMissing')} loading={busy} onClick={add} data-testid="reference-confirm">
             {t('referenceAdd')}
           </Button>
         </>
       )}
     >
-      <form
-        className="af-reference-add"
-        onSubmit={(event) => {
-          event.preventDefault();
-          add();
-        }}
-        data-testid="reference-dialog"
-      >
+      <DialogForm action={action} missing={chosen === null} className="af-reference-add" onDone={add} data-testid="reference-dialog">
         <div data-testid="reference-module">
           <Select
             label={t('referenceModule')}
@@ -154,8 +149,7 @@ function ReferenceDialogBody({
             {refusal}
           </p>
         )}
-        <button type="submit" hidden />
-      </form>
+      </DialogForm>
     </Dialog>
   );
 }

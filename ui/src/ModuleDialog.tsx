@@ -7,6 +7,7 @@ import { useState, type ReactNode } from 'react';
 import { quoting, slot } from './caseText';
 import type { Package } from './core/Core';
 import { Button, Dialog, Field } from './design';
+import { DialogForm } from './DialogForm';
 import type { MessageKey } from './i18n/messages';
 import { useRefusalFocus } from './refusalFocus';
 
@@ -105,12 +106,7 @@ function ModuleDialogBody({
         </>
       )}
     >
-      <form
-        onSubmit={(event) => {
-          event.preventDefault();
-          done();
-        }}
-      >
+      <DialogForm action={action} missing={!named} onDone={done}>
         <Field
           ref={field}
           label={t('moduleName')}
@@ -127,9 +123,7 @@ function ModuleDialogBody({
           onFocus={(event) => event.target.select()}
           data-testid="module-name"
         />
-        {/* Enter in the field confirms. */}
-        <button type="submit" hidden />
-      </form>
+      </DialogForm>
     </Dialog>
   );
 }

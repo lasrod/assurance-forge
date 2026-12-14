@@ -55,7 +55,7 @@ const findings = [
   }),
 ];
 
-const proposal = { id: 'P1', answers: 'F3', status: { status: 'open' }, state: 'current', changes: [], chain: ['P1'], after: null, client: null, by: null, pattern: null, checking: false, why: null } as unknown as ReviewProposal;
+const proposal = { id: 'P1', answers: 'F3', status: { status: 'open' }, state: 'current', changes: [], renamed: [], added: [], chain: ['P1'], after: null, client: null, by: null, pattern: null, checking: false, why: null } as unknown as ReviewProposal;
 
 const review = { revision: 1, sccgVersion: '0.11.0', findings, proposals: [proposal], open: null, marks: [], requests: [], requestNodes: [], nextRequest: 'R1' } as unknown as Review;
 
@@ -184,6 +184,23 @@ describe('a finding’s row’s name (#1104)', () => {
     expect(description(findingRow('F1'))).toBe('F1 · EV.4, CL.3 · undermining');
     expect(heard(findingRow('F1'))).toBe('EV.4, CL.3 · undermining');
     expect(heard(findingRow('F3'))).toBe('CL.1 · amended · element changed since · said no longer to apply');
+  });
+});
+
+// #1241: what cannot be done until the checks end is unavailable, and says so.
+describe('the actions of a row while the review is checked', () => {
+  it.each(['F1', 'F3', 'P1'])('of %s each say why', (id) => {
+    // P1 as a pattern to open, not empty: an empty one says that first, and what its actions change is not drawn here.
+    const p1 = { ...proposal, pattern: { name: 'Hazards', nameLanguage: null }, chain: ['P0', 'P1'] } as unknown as ReviewProposal;
+    show({ freshness: 'checking' }, { ...review, proposals: [p1] } as unknown as Review);
+    const row = id === 'P1' ? options().find((option) => label(option).startsWith('P1 '))! : findingRow(id);
+    act(() => row.click());
+    const actions = [...host.querySelectorAll('[data-testid="review-panel"] button[aria-disabled="true"]')];
+    expect(actions.length).toBeGreaterThan(1);
+    for (const action of actions) {
+      const why = (action.getAttribute('aria-describedby') ?? '').split(' ').map((each) => document.getElementById(each)?.textContent ?? '');
+      expect(why.join(' ').trim(), action.textContent ?? '').toBe('Checking…');
+    }
   });
 });
 

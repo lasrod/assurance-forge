@@ -14,9 +14,15 @@
 // paragraphs' words without their controls since 0.4.0-rc.12
 // (lasrod/datum-ui#175), with or without a title tip: the APG's alertdialog
 // pattern, its message its sentences, not a checkbox under them.
+//
+// Every dialog of the interface is this one, so it is also where each gives
+// the focus back as it closes (#1242, returnFocus.ts): to what opened it, or
+// to what is left round that. A dialog that puts it elsewhere names where,
+// with its own `returnFocus`.
 
 import { Dialog as DatumDialog } from '@assurance-forge/datum-react';
 import { useId, type ComponentProps, type ReactNode } from 'react';
+import { useReturnFocus } from './returnFocus';
 
 type DatumProps = ComponentProps<typeof DatumDialog>;
 
@@ -80,9 +86,10 @@ function describedBySentences(said: HTMLElement | null) {
 
 export function Dialog({ titleTip, className, children, ...props }: DialogProps) {
   const saidId = useId();
+  const returnFocus = useReturnFocus(props.open);
   if (!titleTip) {
     return (
-      <DatumDialog {...props} className={className}>
+      <DatumDialog returnFocus={returnFocus} {...props} className={className}>
         {children}
       </DatumDialog>
     );
@@ -91,7 +98,7 @@ export function Dialog({ titleTip, className, children, ...props }: DialogProps)
   // An alert dialog DATUM describes itself (lasrod/datum-ui#175).
   const said = props.role !== 'alertdialog' && <span hidden id={saidId} ref={describedBySentences} />;
   return (
-    <DatumDialog {...props} className={['af-dialog-titled', className].filter(Boolean).join(' ')}>
+    <DatumDialog returnFocus={returnFocus} {...props} className={['af-dialog-titled', className].filter(Boolean).join(' ')}>
       <span className="af-dialog-title-tip">{titleTip}</span>
       {children}
       {said}

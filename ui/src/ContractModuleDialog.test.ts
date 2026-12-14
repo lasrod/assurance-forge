@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chosenNames, createRefusal } from './ContractModuleDialog';
+import { chosenNames, contractMissing } from './ContractModuleDialog';
 import type { ContractParticipant } from './core/Core';
 
 const modules: ContractParticipant[] = [
@@ -10,11 +10,11 @@ const modules: ContractParticipant[] = [
 
 describe('a new contract module (W71)', () => {
   it('cannot be made without a name, nor with fewer than two modules', () => {
-    expect(createRefusal('  ', ['braking', 'vehicle'])).toBe('AF-EDIT-058');
-    expect(createRefusal('Contract', [])).toBe('AF-EDIT-084');
-    expect(createRefusal('Contract', ['braking'])).toBe('AF-EDIT-084');
-    expect(createRefusal('Contract', ['braking', 'braking'])).toBe('AF-EDIT-084');
-    expect(createRefusal('Contract', ['braking', 'vehicle'])).toBeNull();
+    expect(contractMissing('  ', ['braking', 'vehicle'])).toBe('nameMissing');
+    expect(contractMissing('Contract', [])).toBe('contractModulesMissing');
+    expect(contractMissing('Contract', ['braking'])).toBe('contractModulesMissing');
+    expect(contractMissing('Contract', ['braking', 'braking'])).toBe('contractModulesMissing');
+    expect(contractMissing('Contract', ['braking', 'vehicle'])).toBeNull();
   });
 
   it('names the modules chosen in the order the dialog lists them', () => {

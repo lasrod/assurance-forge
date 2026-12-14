@@ -11,6 +11,7 @@ import type { AwayCandidate, AwayChoice, AwayChoices, ElementKind, NodeKind } fr
 import { reasonPhrase } from './addMenu';
 import { caseText } from './caseText';
 import { Button, Dialog, Field, HelpTip, SegmentedControl, Select, Table, type SelectItem, type TableColumn } from './design';
+import { DialogForm } from './DialogForm';
 import type { MessageKey } from './i18n/messages';
 import type { ReferenceJoin } from './ReferenceDialog';
 
@@ -267,6 +268,7 @@ function AwayDialogBody({
   const chosen = rows.find((row) => row.element.id === elementId) ?? null;
   const [asContext, setAsContext] = useState(join.asContext);
   const moduleSelect = useRef<HTMLDivElement>(null);
+  const action = useRef<HTMLButtonElement>(null);
   const published = interfaceHint(modules, moduleId, t);
   const [refusal, setRefusal] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -304,6 +306,7 @@ function AwayDialogBody({
         <>
           <Button onClick={close}>{t('cancel')}</Button>
           <Button
+            ref={action}
             variant="primary"
             unavailable={chosen === null}
             reason={awayNothingToAdd(kind, text, t)}
@@ -316,14 +319,8 @@ function AwayDialogBody({
         </>
       )}
     >
-      <form
-        className="af-away-add"
-        onSubmit={(event) => {
-          event.preventDefault();
-          add(chosen?.element.id ?? null);
-        }}
-        data-testid="away-dialog"
-      >
+      {/* Enter in the filter adds the element chosen. */}
+      <DialogForm action={action} missing={chosen === null} className="af-away-add" onDone={() => add(chosen?.element.id ?? null)} data-testid="away-dialog">
         <div className="af-away-bar">
           <div>
             {/* MX6: with an interface, only what it publishes is cited;
@@ -422,9 +419,7 @@ function AwayDialogBody({
             {refusal}
           </p>
         )}
-        {/* Enter in the filter adds the element chosen. */}
-        <button type="submit" hidden />
-      </form>
+      </DialogForm>
     </Dialog>
   );
 }

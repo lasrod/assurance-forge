@@ -1762,7 +1762,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
    */
   const removeLine = useCallback(
     (relationship: string, line: LineEnds, shownRemoval: LineRemoval, named: LineEnds, onShown: EditShown, onMade?: (revision: number) => void) =>
-      void edit(
+      edit(
         async (on) => {
           const result = await on.removeLine(relationship, line, shownRemoval.revision);
           if (result.result === 'applied') onMade?.(result.revision);

@@ -11,10 +11,6 @@ import {
   Button,
   ChevronLeft,
   CircleX,
-  Dialog,
-  Field,
-  HelpTip,
-  ListBox,
   Menu,
   MenuItem,
   MenuSection,
@@ -28,7 +24,6 @@ import {
 } from './design';
 import type { Language, MessageKey } from './i18n/messages';
 import { caseText } from './caseText';
-import { refusalText } from './addMenu';
 import { applyShortcut } from './shortcuts';
 import { TextProperty } from './TextProperty';
 import { NameInLanguages, TextInLanguages } from './LanguageFields';
@@ -37,7 +32,6 @@ import type { TextOutcome } from './textDraft';
 import type { GlossaryAnswer } from './useDocument';
 import { actionable, type Freshness } from './checking';
 import { CheckingNote, checkingClass } from './CheckingNote';
-import { useRefusalFocus } from './refusalFocus';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 
@@ -114,6 +108,18 @@ export function termLabelLanguage(term: GlossaryTerm): string | null | undefined
   return term.name !== null ? term.nameLanguage : null;
 }
 
+/**
+ * Where an add goes (L1): the package selected, the selected element's, or
+ * the file's one; null when the file has none, or several and none chosen,
+ * which `ask` then lists to choose from.
+ */
+export function termPlace(glossary: Glossary | null, selected: string | null): { place: GlossaryPackage | null; ask: GlossaryPackage[] | null } {
+  const addable = (glossary?.packages ?? []).filter((pkg) => pkg.addable);
+  const holds = (pkg: GlossaryPackage) => [pkg, ...pkg.terms, ...pkg.categories].some((each) => each.id === selected);
+  const place = (selected === null ? undefined : addable.find(holds)) ?? (addable.length === 1 ? addable[0]! : null);
+  return { place, ask: place === null && addable.length > 1 ? addable : null };
+}
+
 /** A term to show in the Glossary tab, once. */
 export interface GlossaryReveal {
   term: string;
@@ -131,6 +137,9 @@ export function GlossaryPanel({
   actions,
   reveal = null,
   onRevealed,
+  onAddTerm,
+  made = null,
+  onMade,
   freshness = 'current',
   languages,
   onUndo = () => {},
@@ -151,6 +160,12 @@ export function GlossaryPanel({
   reveal?: GlossaryReveal | null;
   /** The term to reveal has been shown: it is not shown again. */
   onRevealed?: () => void;
+  /** Asks for a new term, in a dialog drawn outside the panel (#1243). */
+  onAddTerm: () => void;
+  /** The term just added, selected already: its definition is shown, ready to type in. */
+  made?: string | null;
+  /** The term just added has been taken up: it is not shown again. */
+  onMade?: () => void;
   /**
    * Whether the glossary is of the revision on screen: while it is made
    * again, nothing is added or removed from it, nor a term's categories
@@ -167,7 +182,6 @@ export function GlossaryPanel({
   const acting = actionable(freshness);
   const checking = freshness === 'checking';
   const packages = glossary?.packages ?? [];
-  const addable = packages.filter((pkg) => pkg.addable);
   const terms = packages.flatMap((pkg) => pkg.terms.map((term) => ({ term, pkg })));
   const categories = packages.flatMap((pkg) => pkg.categories.map((category) => ({ category, pkg })));
   const term = terms.find((entry) => entry.term.id === selected) ?? null;
@@ -268,20 +282,14 @@ export function GlossaryPanel({
     setFocus(null);
   }, [focus, selected, glossary]);
 
-  // Where an add goes (L1): the package chosen, the selected element's, or
-  // the file's one; null when the file has none, or several and none chosen.
-  const chosen = (pkg?.addable ? pkg : null) ?? (term?.pkg.addable ? term.pkg : null) ?? (category?.pkg.addable ? category.pkg : null);
-  const place = chosen ?? (addable.length === 1 ? addable[0] : null);
-  const mustAsk = place === null && addable.length > 1;
+  useEffect(() => {
+    if (made === null) return;
+    setPane('detail');
+    setFocus({ id: made, field: 'glossary-definition' });
+    onMade?.();
+  }, [made, onMade]);
 
-  const [adding, setAdding] = useState(false);
-  // How many times Add a term was opened: an add of an earlier one leaves this one, and what is typed in it, open.
-  const openings = useRef(0);
-  const openAdd = () => {
-    if (!acting) return;
-    openings.current += 1;
-    setAdding(true);
-  };
+  const { place, ask: places } = termPlace(glossary, selected);
   const addCategory = (packageId: string | null) => {
     if (!acting) return;
     const taken = packages.find((entry) => entry.id === packageId)?.categories.map((each) => each.name) ?? [];
@@ -355,27 +363,27 @@ export function GlossaryPanel({
         />
         <span className="af-glossary-actions">
           {mode === 'terms' ? (
-            <Button icon={<Plus />} onClick={openAdd} unavailable={checking} data-testid="glossary-add">
+            <Button icon={<Plus />} onClick={onAddTerm} unavailable={checking} reason={t('checking')} data-testid="glossary-add">
               {t('glossaryAddTerm')}
             </Button>
-          ) : mustAsk ? (
+          ) : places ? (
             <Menu label={t('glossaryChoosePackage')} trigger={
-                <Button icon={<Plus />} unavailable={checking} data-testid="glossary-add">
+                <Button icon={<Plus />} unavailable={checking} reason={t('checking')} data-testid="glossary-add">
                   {t('glossaryAddCategory')}
                 </Button>
               } onAction={addCategory}>
-              {addable.map((entry) => (
-                <MenuItem key={entry.id} id={entry.id} textValue={entry.name ?? t('glossaryPackageUnnamed')}>
+              {places.map((entry) => (
+                <MenuItem key={entry.id} id={entry.id} textValue={entry.name ?? t('glossaryPackageUnnamed')} unavailable={checking} reason={t('checking')}>
                   {entry.name !== null ? caseText(entry.name, entry.nameLanguage) : t('glossaryPackageUnnamed')}
                 </MenuItem>
               ))}
             </Menu>
           ) : (
-            <Button icon={<Plus />} onClick={() => addCategory(place?.id ?? null)} unavailable={checking} data-testid="glossary-add">
+            <Button icon={<Plus />} onClick={() => addCategory(place?.id ?? null)} unavailable={checking} reason={t('checking')} data-testid="glossary-add">
               {t('glossaryAddCategory')}
             </Button>
           )}
-          <Button icon={<Trash2 />} onClick={remove} unavailable={!removable || checking} data-testid="glossary-remove">
+          <Button icon={<Trash2 />} onClick={remove} unavailable={!removable || checking} reason={checking ? t('checking') : undefined} data-testid="glossary-remove">
             {t('remove')}
           </Button>
         </span>
@@ -447,29 +455,6 @@ export function GlossaryPanel({
           )}
         </div>
       </div>
-      <AddTermDialog
-        open={adding}
-        t={t}
-        place={place}
-        ask={mustAsk ? addable : null}
-        checking={checking}
-        onCancel={() => setAdding(false)}
-        onAdd={async (packageId, name, text) => {
-          // With no glossary in the file, one is made: said after (DG3).
-          const opening = openings.current;
-          const answer = await actions.addTerm(packageId, name, text, addable.length === 0);
-          if (answer.element) {
-            if (opening !== openings.current) return null;
-            setAdding(false);
-            onSelect(answer.element);
-            setPane('detail');
-            setFocus({ id: answer.element, field: 'glossary-definition' });
-            return null;
-          }
-          if (answer.outcome !== 'refused') return null;
-          return answer.code ? refusalText(answer.code, null, t) : t('glossaryNotAdded');
-        }}
-      />
     </div>
   );
 }
@@ -621,140 +606,5 @@ function TermDetail({
         </p>
       </div>
     </div>
-  );
-}
-
-/**
- * Why a term cannot be added yet, as a message key; null when it can: its
- * text not given, then the package not chosen where one is asked for, then
- * the glossary being checked (RS10).
- */
-export function addTermMissing(text: string, unchosen: boolean, checking: boolean): MessageKey | null {
-  if (text.trim() === '') return 'glossaryTextMissing';
-  if (unchosen) return 'glossaryPackageMissing';
-  return checking ? 'checking' : null;
-}
-
-/**
- * Asks for a new term's text and name, and the package it goes in when the
- * file has several and none is chosen (L1). A refusal is shown on the field,
- * which takes the focus, and the dialog stays. A file with no glossary gets one, said once the
- * term is added.
- */
-export function AddTermDialog({
-  open,
-  t,
-  place,
-  ask,
-  checking,
-  onCancel,
-  onAdd,
-}: {
-  open: boolean;
-  t: T;
-  place: GlossaryPackage | null;
-  /** The packages to choose from, or null when there is no question. */
-  ask: GlossaryPackage[] | null;
-  /** The glossary is being checked: the packages offered may be an older revision's, so nothing is added from them (RS10). */
-  checking: boolean;
-  onCancel: () => void;
-  /** Adds it; answers why it was not added, in words, or null. */
-  onAdd: (packageId: string | null, name: string, text: string) => Promise<string | null>;
-}) {
-  const [text, setText] = useState('');
-  const [name, setName] = useState('');
-  const [picked, setPicked] = useState<string | null>(null);
-  const [refusal, setRefusal] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  // Each opening is a new form: an answer to one closed before it came is not this one's.
-  const opening = useRef(0);
-  useEffect(() => {
-    if (!open) return;
-    opening.current += 1;
-    setText('');
-    setName('');
-    setPicked(null);
-    setRefusal(null);
-    setBusy(false);
-  }, [open]);
-  const packageId = ask ? picked : (place?.id ?? null);
-  const missing = addTermMissing(text, ask !== null && picked === null, checking);
-  const { field, action } = useRefusalFocus(busy, refusal);
-  const add = () => {
-    if (missing !== null || busy) return;
-    setBusy(true);
-    const asked = opening.current;
-    void onAdd(packageId, name, text).then((why) => {
-      if (asked !== opening.current) return;
-      setBusy(false);
-      setRefusal(why);
-    });
-  };
-  return (
-    <Dialog
-      title={t('glossaryAddTermTitle')}
-      open={open}
-      onOpenChange={(next) => {
-        if (!next) onCancel();
-      }}
-      actions={(close) => (
-        <>
-          <Button onClick={close}>{t('cancel')}</Button>
-          <Button
-            ref={action}
-            variant="primary"
-            unavailable={missing !== null}
-            reason={missing !== null ? t(missing) : undefined}
-            loading={busy}
-            onClick={add}
-            data-testid="add-term-confirm"
-          >
-            {t('glossaryAddTerm')}
-          </Button>
-        </>
-      )}
-    >
-      <form
-        className="af-glossary-add"
-        onSubmit={(event) => {
-          event.preventDefault();
-          add();
-        }}
-      >
-        <Field
-          ref={field}
-          label={t('glossaryText')}
-          toggletip={<HelpTip label={t('glossaryTextAbout')} text={t('glossaryTextHint')} data-testid="add-term-text-tip" />}
-          error={refusal ?? undefined}
-          errorLabel={t('severityError')}
-          value={text}
-          required
-          autoFocus
-          autoComplete="off"
-          onChange={(event) => {
-            setText(event.target.value);
-            setRefusal(null);
-          }}
-          data-testid="add-term-text"
-        />
-        <Field label={t('glossaryName')} value={name} autoComplete="off" onChange={(event) => setName(event.target.value)} data-testid="add-term-name" />
-        {ask && (
-          <div className="af-glossary-add-package">
-            {/* The list's label, seen: its name is the ListBox's own (DG2). */}
-            <span className="datum-field-label" aria-hidden>
-              {t('glossaryPackage')}
-            </span>
-            <ListBox
-              label={t('glossaryPackage')}
-              items={ask.map((entry) => ({ value: entry.id, label: entry.name !== null ? caseText(entry.name, entry.nameLanguage) : t('glossaryPackageUnnamed') }))}
-              value={picked}
-              onChange={setPicked}
-            />
-          </div>
-        )}
-        {/* Enter in a field adds. */}
-        <button type="submit" hidden />
-      </form>
-    </Dialog>
   );
 }

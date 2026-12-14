@@ -107,8 +107,6 @@ export interface UsePatternAsk {
 
 export function UsePatternDialog(props: {
   ask: UsePatternAsk | null;
-  /** Where the focus goes back to when the dialog closes, if it is left with nothing: where the command was chosen (the canvas when null or gone). */
-  returnTo: HTMLElement | null;
   t: T;
   /** The words for a refusal's code. */
   refusal: (code: string) => string;
@@ -118,18 +116,9 @@ export function UsePatternDialog(props: {
   onChooseAnother: () => void;
   onCancel: () => void;
 }) {
-  const { returnTo } = props;
-  // Each file mounts a fresh dialog (the key below). After Choose another
-  // file…, the next file's dialog can open while the focus is nowhere, and so
-  // can one opened before a menu gave the focus back (#1157, WCAG 2.4.3): as
-  // it goes, DATUM's Dialog gives the focus to where it was when the command
-  // was chosen, or to the canvas when that has left the page (returnFocus,
-  // lasrod/datum-ui#174). Where what had the focus as it opened is still
-  // there, the focus goes back to it, as to any dialog's opener.
-  const returnFocus = () => (returnTo?.isConnected ? returnTo : document.querySelector<HTMLElement>('canvas.af-canvas'));
   // A fresh body for each file and Goal, so no answer of another stays.
   const key = props.ask ? `${props.ask.file}|${props.ask.goal?.id ?? ''}|${props.ask.text.length}` : 'closed';
-  return <UsePatternBody key={key} {...props} returnFocus={returnFocus} />;
+  return <UsePatternBody key={key} {...props} />;
 }
 
 function UsePatternBody({
@@ -140,7 +129,6 @@ function UsePatternBody({
   onApply,
   onChooseAnother,
   onCancel,
-  returnFocus,
 }: {
   ask: UsePatternAsk | null;
   t: T;
@@ -149,7 +137,6 @@ function UsePatternBody({
   onApply: (text: string, ask: PatternUseAsk) => Promise<string | null>;
   onChooseAnother: () => void;
   onCancel: () => void;
-  returnFocus: () => HTMLElement | null;
 }) {
   const result = ask?.result ?? null;
   const form = result?.kind === 'form' ? result.form : null;
@@ -173,7 +160,6 @@ function UsePatternBody({
         }
         open={open}
         onOpenChange={onOpenChange}
-        returnFocus={returnFocus}
         actions={(close) => (
           <>
             <Button onClick={close}>{t('cancel')}</Button>
@@ -187,7 +173,7 @@ function UsePatternBody({
       />
     );
   }
-  return <Answering ask={ask as UsePatternAsk} form={form} t={t} refusal={refusal} preview={preview} onApply={onApply} onOpenChange={onOpenChange} returnFocus={returnFocus} />;
+  return <Answering ask={ask as UsePatternAsk} form={form} t={t} refusal={refusal} preview={preview} onApply={onApply} onOpenChange={onOpenChange} />;
 }
 
 /** The outer instances a ball is asked for, outermost first, as a phrase. */
@@ -242,7 +228,6 @@ function Answering({
   preview,
   onApply,
   onOpenChange,
-  returnFocus,
 }: {
   ask: UsePatternAsk;
   form: PatternForm;
@@ -251,7 +236,6 @@ function Answering({
   preview: (text: string, ask: PatternUseAsk) => Promise<PatternPreview>;
   onApply: (text: string, ask: PatternUseAsk) => Promise<string | null>;
   onOpenChange: (open: boolean) => void;
-  returnFocus: () => HTMLElement | null;
 }) {
   const [answers, setAnswers] = useState<PatternAnswers>(() => emptyAnswers(form));
   const [refused, setRefused] = useState<string | null>(null);
@@ -361,7 +345,6 @@ function Answering({
       title={quoting(t(instantiate ? 'instantiateTitle' : 'usePatternTitle', { name: slot(0) }), [{ text: name, language: form.name !== null && !instantiate ? form.nameLanguage : undefined }])}
       open
       onOpenChange={onOpenChange}
-      returnFocus={returnFocus}
       className="af-use-pattern-dialog"
       actions={(close) => (
         <>

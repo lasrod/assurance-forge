@@ -95,8 +95,9 @@ test('a problem list being made again is kept, dimmed and headed Checking…, an
   await expect(note(page)).toHaveText('Checking…');
   await expect(page.getByRole('listbox', { name: 'Problems' })).toHaveClass(/af-checking/);
   await expect(rows(page).filter({ hasText: 'AF-GSN-010' })).toHaveAttribute('aria-selected', 'true');
-  // Its repair is of revision 1: unavailable, and a click does nothing.
+  // Its repair is of revision 1: unavailable, saying why, and a click does nothing.
   await expect(repair).toHaveAttribute('aria-disabled', 'true');
+  await expect(repair).toHaveAccessibleDescription('Checking…');
   await repair.click({ force: true });
   await page.waitForTimeout(200);
   expect(await revision(page)).toBe(2);

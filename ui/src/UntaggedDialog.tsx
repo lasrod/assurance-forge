@@ -3,9 +3,10 @@
 // tags, and how many it must leave, before tagging them in one undo step.
 // Nothing is chosen at first (LG8); the choices are those of `untagged.ts`.
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { EditLanguages, UntaggedTexts } from './core/Core';
 import { Button, Dialog, Field, HelpTip, PropertyGrid, PropertyRow, Select, languageCode, languageName, type SelectItem } from './design';
+import { DialogForm } from './DialogForm';
 import type { MessageKey } from './i18n/messages';
 import { OTHER_LANGUAGE, askedLanguage, checkTypedAtOnce, untaggedOffer, untaggedTagReason } from './untagged';
 
@@ -34,8 +35,6 @@ export function UntaggedDialog(props: {
   onCancel: () => void;
   /** Tags them; answers why not, in words, or null when they were tagged. */
   onDone: (language: string, revision: number, count: number) => Promise<string | null>;
-  /** Where the focus goes once it closes: where the command was chosen from (#1157). */
-  returnFocus: () => HTMLElement | null;
 }) {
   // A fresh body for each ask: nothing chosen when it opens (LG8).
   const key = props.ask ? `open|${props.ask.untagged.revision}` : 'closed';
@@ -49,7 +48,6 @@ function UntaggedDialogBody({
   count,
   onCancel,
   onDone,
-  returnFocus,
 }: {
   ask: UntaggedAsk | null;
   t: T;
@@ -57,7 +55,6 @@ function UntaggedDialogBody({
   count: (language: string) => Promise<UntaggedTexts | null>;
   onCancel: () => void;
   onDone: (language: string, revision: number, count: number) => Promise<string | null>;
-  returnFocus: () => HTMLElement | null;
 }) {
   const [choice, setChoice] = useState<string | null>(null);
   // The tag as typed, and as last checked: typing is checked once it rests.
@@ -69,6 +66,7 @@ function UntaggedDialogBody({
   const [focusTag, setFocusTag] = useState(false);
   // Counted again after a refusal: the case may have moved on since the count.
   const [recount, setRecount] = useState(0);
+  const action = useRef<HTMLButtonElement>(null);
   const other = choice === OTHER_LANGUAGE;
   const asked = askedLanguage(choice, other ? checked : '');
   const resting = !other || checked === typed;
@@ -136,28 +134,25 @@ function UntaggedDialogBody({
       open={ask !== null}
       // The language is the first thing asked: it starts there.
       initialFocus={LANGUAGE_ID}
-      returnFocus={returnFocus}
       onOpenChange={(next) => {
         if (!next) onCancel();
       }}
       actions={(close) => (
         <>
           <Button onClick={close}>{t('cancel')}</Button>
-          <Button variant="primary" unavailable={why !== null} reason={reason ?? undefined} loading={busy} onClick={done} data-testid="untagged-confirm">
+          <Button ref={action} variant="primary" unavailable={why !== null} reason={reason ?? undefined} loading={busy} onClick={done} data-testid="untagged-confirm">
             {counts && counts.tagged > 0 ? t('untaggedTag', { count: counts.tagged }) : t('untaggedTagNone')}
           </Button>
         </>
       )}
     >
-      <form
+      <DialogForm
+        action={action}
+        missing={resting && why !== null}
         className="af-untagged"
         data-testid="untagged-dialog"
-        onSubmit={(event) => {
-          event.preventDefault();
-          // Enter in the tag's field checks a tag still being typed first.
-          if (!resting) setChecked(typed);
-          else done();
-        }}
+        // Enter in the tag's field checks a tag still being typed first.
+        onDone={() => (resting ? done() : setChecked(typed))}
       >
         <div data-testid="untagged-language">
           <Select
@@ -214,9 +209,7 @@ function UntaggedDialogBody({
         <p role="status" className="af-visually-hidden" data-testid="untagged-said">
           {said}
         </p>
-        {/* Enter in the field tags. */}
-        <button type="submit" hidden />
-      </form>
+      </DialogForm>
     </Dialog>
   );
 }

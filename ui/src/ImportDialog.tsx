@@ -160,7 +160,6 @@ export function ImportDialog({
   onImport,
   onShow,
   onCancel,
-  returnFocus,
 }: {
   ask: ImportAsk | null;
   t: T;
@@ -170,8 +169,6 @@ export function ImportDialog({
   /** Closes the dialog and shows the element in the diagram. */
   onShow: (id: string) => void;
   onCancel: () => void;
-  /** Where the focus goes as the dialog closes: its opener while it is there, else the diagram. */
-  returnFocus: () => HTMLElement | null;
 }) {
   const importButton = useRef<HTMLButtonElement>(null);
   const open = ask !== null;
@@ -188,7 +185,6 @@ export function ImportDialog({
     return (
       <Dialog
         className="af-import-dialog"
-        returnFocus={returnFocus}
         title={t('importRefusedTitle', { name: shown.source })}
         description={t('importRefusedCount', { count: shown.refused.length })}
         open={open}
@@ -208,7 +204,6 @@ export function ImportDialog({
   return (
     <Dialog
       className="af-import-dialog"
-      returnFocus={returnFocus}
       title={t('importTitle', { name: shown?.source ?? '' })}
       description={downloads ? t('importIntroDownload', { name: importName(shown?.source ?? '') }) : t('importIntro')}
       open={open}

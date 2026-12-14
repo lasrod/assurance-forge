@@ -1,0 +1,199 @@
+// @vitest-environment happy-dom
+//
+// Where the focus goes as a dialog closes (#1157, #1242, WCAG 2.4.3), in the
+// order returnFocus.ts says: to what opened it, else to what is left of its
+// panel, else to the diagram, else to the page's first button; also when
+// what opened it goes after it got the focus. In a browser, from a real menu:
+// e2e/dialog-focus.spec.ts.
+
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, expect, it } from 'vitest';
+import { Button } from '@assurance-forge/datum-react';
+import { Dialog } from './Dialog';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+let host: HTMLElement;
+let root: Root;
+
+/** An element with its attributes, and what it holds. */
+function made(tag: string, attributes: Record<string, string>, ...held: (Element | string)[]): HTMLElement {
+  const element = document.createElement(tag);
+  for (const [name, value] of Object.entries(attributes)) element.setAttribute(name, value);
+  element.append(...held);
+  return element;
+}
+const button = (id: string, words: string) => made('button', { id }, words);
+
+/** The page: the diagram, a panel with a bar of two buttons and a list, and where the dialogs are drawn. */
+beforeEach(() => {
+  document.body.replaceChildren(
+    made(
+      'main',
+      {},
+      made(
+        'div',
+        { class: 'datum-workspace' },
+        made('section', {}, button('first', 'Zoom in'), made('canvas', { class: 'af-canvas', tabindex: '0' })),
+        made(
+          'section',
+          { id: 'panel' },
+          made('div', { id: 'bar' }, button('opener', 'Accept'), button('beside', 'More')),
+          made('ul', { role: 'tree' }, made('li', { id: 'above', tabindex: '-1' }, 'Above'), made('li', { id: 'chosen', tabindex: '0' }, 'Chosen')),
+        ),
+      ),
+      made('div', { id: 'host' }),
+    ),
+  );
+  host = at('host');
+  root = createRoot(host);
+  // What an earlier test left as the last place with the focus.
+  at('first').focus();
+});
+
+afterEach(() => {
+  act(() => root.unmount());
+  document.body.replaceChildren();
+});
+
+const at = (id: string) => document.getElementById(id)!;
+const canvas = () => document.querySelector<HTMLElement>('canvas.af-canvas')!;
+const focused = () => document.activeElement;
+
+/** Draws the dialogs named, each with a button of its name; none is every one closed. Each is made anew, as the application's are. */
+function shown(...names: string[]) {
+  act(() =>
+    root.render(
+      names.map((name) => (
+        <Dialog key={name} title={name} open onOpenChange={() => undefined} actions={() => <Button id={name}>{name}</Button>} />
+      )),
+    ),
+  );
+}
+
+/** The frames after which a dialog that went has given the focus back, and one more for a place that then went. */
+async function framesLater() {
+  for (let frame = 0; frame < 5; frame += 1) await act(() => new Promise<void>((done) => requestAnimationFrame(() => done())));
+}
+
+/** The focus on nothing, as a menu or a file picker that went leaves it. */
+function lost() {
+  (document.activeElement as HTMLElement | null)?.blur();
+  expect(focused()).toBe(document.body);
+}
+
+it('gives the focus back to what opened it', async () => {
+  at('opener').focus();
+  shown('Accept P1');
+  expect(focused()).not.toBe(at('opener'));
+  shown();
+  await framesLater();
+  expect(focused()).toBe(at('opener'));
+});
+
+it('gives it to what had it before a menu, whose item opened it and has gone', async () => {
+  at('chosen').focus();
+  const menu = made('div', { class: 'datum-popover' }, button('item', 'Rename'));
+  document.body.append(menu);
+  at('item').focus();
+  shown('Rename');
+  menu.remove();
+  shown();
+  await framesLater();
+  expect(focused()).toBe(at('chosen'));
+});
+
+it('gives it to what was pressed, where the press gave the focus to what holds it, as in Safari', async () => {
+  at('panel').tabIndex = 0;
+  at('opener').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+  at('panel').focus();
+  shown('Accept P1');
+  shown();
+  await framesLater();
+  expect(focused()).toBe(at('opener'));
+});
+
+it('what opened it gone, stays in what is left round it: its bar, else its panel’s Tab stop', async () => {
+  at('opener').focus();
+  shown('Accept P1');
+  at('opener').remove();
+  shown();
+  await framesLater();
+  expect(focused()).toBe(at('beside'));
+
+  shown('Accept P2');
+  at('bar').remove();
+  shown();
+  await framesLater();
+  expect(focused()).toBe(at('chosen'));
+});
+
+it('its panel gone too, gives it to the diagram, and with no diagram to the page’s first button', async () => {
+  at('opener').focus();
+  shown('Accept P1');
+  at('panel').remove();
+  shown();
+  await framesLater();
+  expect(focused()).toBe(canvas());
+
+  shown('Accept P2');
+  document.querySelector('.datum-workspace')!.remove();
+  // The case closed: the welcome page is drawn in its place.
+  host.before(made('div', {}, button('welcome', 'Open a file…')));
+  shown();
+  await framesLater();
+  expect(focused()).toBe(at('welcome'));
+});
+
+it('what opened it going once it has the focus again, moves it on', async () => {
+  at('opener').focus();
+  shown('Accept P1');
+  shown();
+  await framesLater();
+  expect(focused()).toBe(at('opener'));
+  // The review read again, its proposal accepted.
+  at('opener').remove();
+  lost();
+  await framesLater();
+  expect(focused()).toBe(at('beside'));
+});
+
+it('leaves the focus where the person, or the page, has put it since', async () => {
+  at('opener').focus();
+  shown('Accept P1');
+  shown();
+  await framesLater();
+  at('chosen').focus();
+  at('opener').remove();
+  at('chosen').remove();
+  lost();
+  await framesLater();
+  expect(focused()).toBe(document.body);
+});
+
+it('one after another, as Choose another file… asks: the second goes back to what opened the first', async () => {
+  at('opener').focus();
+  shown('One file');
+  shown();
+  // The file picker, and no focus as the second opens.
+  lost();
+  shown('Another file');
+  shown();
+  await framesLater();
+  expect(focused()).toBe(at('opener'));
+});
+
+it('one over another: the second gives it back to the first, and the first to what opened it', async () => {
+  at('opener').focus();
+  shown('Accept P1');
+  at('Accept P1').focus();
+  shown('Accept P1', 'Your name');
+  at('Your name').focus();
+  shown('Accept P1');
+  await framesLater();
+  expect(focused()).toBe(at('Accept P1'));
+  shown();
+  await framesLater();
+  expect(focused()).toBe(at('opener'));
+});

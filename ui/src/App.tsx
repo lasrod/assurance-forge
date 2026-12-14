@@ -140,7 +140,8 @@ import { RecordedAs, ReviewerNameDialog } from './ReviewerDialog';
 import { afterGoneWords, proposalWords, touching, type TermName } from './proposalWords';
 import { elementName } from './i18n/problems';
 import { GuidelinesPanel, type GuidelineReveal, type GuidelinesOrder } from './GuidelinesPanel';
-import { GlossaryPanel, type GlossaryActions, type GlossaryMode, type GlossaryReveal } from './GlossaryPanel';
+import { AddTermDialog } from './AddTermDialog';
+import { GlossaryPanel, termPlace, type GlossaryActions, type GlossaryMode, type GlossaryReveal } from './GlossaryPanel';
 import { definitionOf, hasTerms, statementTerms } from './terms';
 import { Welcome } from './Welcome';
 import { ContractTableView } from './ContractTableView';
@@ -327,21 +328,6 @@ function typeIntoSoon(field: TypedField, frames = 10) {
 /** Focuses the diagram's canvas. */
 function focusCanvas() {
   document.querySelector<HTMLCanvasElement>('canvas.af-canvas')?.focus({ preventScroll: true });
-}
-
-/**
- * Where the focus goes back to once a dialog a command opened is closed (#1157): what has it as the command
- * is chosen, or, chosen from a menu, the menu's trigger, which the menu gives it back to; the canvas when
- * neither can be named.
- */
-function focusOrigin(): HTMLElement | null {
-  const canvas = document.querySelector<HTMLCanvasElement>('canvas.af-canvas');
-  const now = document.activeElement;
-  if (!(now instanceof HTMLElement) || now === document.body) return canvas;
-  const menu = now.closest('[role="menu"]');
-  if (!menu) return now;
-  const trigger = document.getElementById(menu.getAttribute('aria-labelledby') ?? '');
-  return trigger && !menu.contains(trigger) ? trigger : canvas;
 }
 
 /** Why a review report was not saved or opened, in words: its code's, with its arguments. */
@@ -1911,6 +1897,16 @@ export function App({
   const [glossarySelected, setGlossarySelected] = useState<string | null>(null);
   const [glossaryReveal, setGlossaryReveal] = useState<GlossaryReveal | null>(null);
   const forgetReveal = useCallback(() => setGlossaryReveal(null), []);
+  // Add term's dialog, drawn here and not in the Glossary tab, which is made
+  // anew where a narrower or wider window puts it in another dock, and would
+  // take the dialog and what is typed in it along (#1243); and the term it
+  // added, whose definition the tab leaves ready to type in.
+  const [addingTerm, setAddingTerm] = useState(false);
+  const [termMade, setTermMade] = useState<string | null>(null);
+  const forgetTermMade = useCallback(() => setTermMade(null), []);
+  // How many times it was opened: an add of an earlier one leaves this one, and what is typed in it, open.
+  const termOpenings = useRef(0);
+  useEffect(() => setAddingTerm(false), [opened]);
   // What the Workspace shows now, as it last measured: its docks, and which
   // views show (RS11 reads the Evidence register only while it is used).
   const [measure, setMeasure] = useState<WorkspaceMeasure | null>(null);
@@ -2710,15 +2706,16 @@ export function App({
    * at, or at the line (UT3). Why it cannot be removed, the status says.
    */
   const askRemoveLine = useCallback(
-    (line: { relationship: string } & LineEnds, at: AnchorRect | null = null): Promise<void> => {
+    (line: { relationship: string } & LineEnds, at: AnchorRect | null = null): Promise<TextOutcome | undefined> => {
       const identifier = (id: string) => outline.find((row) => row.id === id)?.identifier ?? id;
       const named = { from: identifier(line.from), to: identifier(line.to) };
       const { relationship, ...ends } = line;
       return lineRemoval(relationship, ends).then((answer) => {
-        if (!answer) return;
+        if (!answer) return undefined;
         const where = at ?? drawnAt(edgeKey(line));
         const shownIn = diagram?.package ?? null;
-        removeLineWith(
+        // Answered once it is made: the problem's Repair is at work until then.
+        return removeLineWith(
           relationship,
           ends,
           answer,
@@ -2743,7 +2740,7 @@ export function App({
       if (lines.length > 1) moveRefused('AF-EDIT-032', null);
       // The ACP alone, as the first of its line's menu items (R6).
       else if (line) askRemoveAcp(line.relationship, id, line.from, false);
-      else if (selectedLine) askRemoveLine(selectedLine);
+      else if (selectedLine) void askRemoveLine(selectedLine);
       // A choice is removed as Remove choice removes it (W85), its
       // alternatives kept: the generic removal refuses it (AF-EDIT-114).
       else if (choice && diagram) void removeChoiceWith(id, diagram.revision, followEdit);
@@ -2794,9 +2791,6 @@ export function App({
   // dialog or the browser's file input, read by the core, and its dialog
   // opened for the Goal `goal`, or for a new top-level Goal.
   const [useAsk, setUseAsk] = useState<UsePatternAsk | null>(null);
-  // Where the focus goes back to when the dialog closes, named as Use pattern… or Instantiate… is chosen:
-  // kept through Choose another file…, whose fresh dialog cannot tell (#1157).
-  const [useReturn, setUseReturn] = useState<HTMLElement | null>(null);
   const patternInput = useRef<HTMLInputElement>(null);
   const patternGoal = useRef<string | null>(null);
   useEffect(() => setUseAsk(null), [opened]);
@@ -2961,7 +2955,6 @@ export function App({
   };
   const useFromLibrary = (entry: LibraryEntry) => {
     if (whyNotUse(entry) !== null) return;
-    setUseReturn(focusOrigin());
     patternGoal.current = editPatternGoal;
     // The file as it is now: a file of a folder may have changed since it was listed.
     void library.text(entry).then((text) => {
@@ -3012,19 +3005,12 @@ export function App({
       if (menu.parent) startAskReview(menu.parent, 'challenge');
       return;
     }
-    // The canvas's menu: the focus goes back to the canvas (#1157).
     if (id === USE_PATTERN) {
-      if (patternRefusal(menu.parent) === null) {
-        setUseReturn(document.querySelector<HTMLCanvasElement>('canvas.af-canvas'));
-        startUsePattern(menu.parent);
-      }
+      if (patternRefusal(menu.parent) === null) startUsePattern(menu.parent);
       return;
     }
     if (id === INSTANTIATE) {
-      if (menu.parent) {
-        setUseReturn(document.querySelector<HTMLCanvasElement>('canvas.af-canvas'));
-        void startInstantiate(menu.parent);
-      }
+      if (menu.parent) void startInstantiate(menu.parent);
       return;
     }
     if (id === MOVE_HERE) {
@@ -3316,11 +3302,9 @@ export function App({
   const [moduleAsk, setModuleAsk] = useState<ModuleAsk | null>(null);
   // Edit ▸ Set language of untagged texts… (#1195, W92): open on the count it was chosen at.
   const [untaggedAsk, setUntaggedAsk] = useState<UntaggedAsk | null>(null);
-  const untaggedReturn = useRef<HTMLElement | null>(null);
   const untaggedReason = untaggedMenuReason(untagged, proposalOpen !== null, fileReadOnly !== null);
   const startUntagged = () => {
     if (untaggedReason !== null || !untagged || !editLanguages) return;
-    untaggedReturn.current = focusOrigin();
     setUntaggedAsk({ languages: editLanguages, untagged });
   };
   const untaggedCount = useCallback(async (asked: string) => (core ? core.untaggedTexts(asked) : null), [core]);
@@ -3806,21 +3790,12 @@ export function App({
   // file cites are named before the download, as before a first save (SF8).
   const [importAsk, setImportAsk] = useState<ImportAsk | null>(null);
   const importing = useRef(false);
-  // Where the focus goes as the dialog closes (WCAG 2.4.3): to what had it
-  // when the command was chosen, while that is there; to the diagram, where
-  // the case imported or the element shown now is, after either.
-  const importReturn = useRef<HTMLElement | null>(null);
-  const importToDiagram = useRef(false);
-  const importReturnFocus = useCallback(() => {
-    const canvas = document.querySelector<HTMLElement>('canvas.af-canvas');
-    return !importToDiagram.current && importReturn.current?.isConnected ? importReturn.current : canvas;
-  }, []);
+  // The focus goes to the diagram, where the case imported or the element
+  // shown now is (WCAG 2.4.3); closed otherwise, the dialog gives it back as
+  // every one does (design/returnFocus.ts).
   const importFocusDiagram = useCallback(() => {
-    importToDiagram.current = true;
-    // DATUM's Dialog gives the focus back to its opener while that is there
-    // (returnFocus is for when it is gone), and with no dialog (none was
-    // needed) nothing gives it: moved here once the dialog has closed and the
-    // case is drawn, unless another dialog has it by then.
+    // Moved here once the dialog, if one was needed, has closed and the case
+    // is drawn, unless another dialog has it by then.
     requestAnimationFrame(() =>
       setTimeout(() => {
         if (!document.activeElement?.closest('[role="dialog"], [role="alertdialog"]')) document.querySelector<HTMLElement>('canvas.af-canvas')?.focus();
@@ -3861,8 +3836,6 @@ export function App({
   const startImport = useCallback(() => {
     if (!core || fileName === null) return;
     const source = fileName;
-    importReturn.current = focusOrigin();
-    importToDiagram.current = false;
     guard(() => {
       core.importQuestions().then(
         (asked) => {
@@ -4127,6 +4100,22 @@ export function App({
     showNode,
   };
 
+  /** Add term's answer: the term made is shown in the Glossary tab, its definition ready to type in; why it was not, in words, or null. */
+  const addTerm = async (packageId: string | null, name: string, text: string): Promise<string | null> => {
+    const opening = termOpenings.current;
+    // With no glossary in the file, one is made: said after (DG3).
+    const answer = await glossaryActions.addTerm(packageId, name, text, !(glossary?.packages ?? []).some((held) => held.addable));
+    if (answer.element) {
+      if (opening !== termOpenings.current) return null;
+      setAddingTerm(false);
+      setGlossarySelected(answer.element);
+      setTermMade(answer.element);
+      showPanelRef.current('glossary');
+      return null;
+    }
+    if (answer.outcome !== 'refused') return null;
+    return answer.code ? refusalText(answer.code, null, t) : t('glossaryNotAdded');
+  };
   // A pattern's parameters (T3), edits of its glossary as the Glossary's are.
   const parameterActions: ParameterActions = {
     declare: (token) => doc.declareParameter(token, '', t('glossary'), followEdit),
@@ -4308,7 +4297,6 @@ export function App({
                 reason: readOnlyView ? (editReadOnly ?? t('patternReadOnly')) : editPatternReason() === undefined ? t('patternChecking') : (editPatternReason() ?? null),
                 onAction: () => {
                   if (!readOnlyView && editPatternReason() === null) {
-                    setUseReturn(focusOrigin());
                     startUsePattern(editPatternGoal);
                   }
                 },
@@ -4753,6 +4741,12 @@ export function App({
                       actions={glossaryActions}
                       reveal={glossaryReveal}
                       onRevealed={forgetReveal}
+                      onAddTerm={() => {
+                        termOpenings.current += 1;
+                        setAddingTerm(true);
+                      }}
+                      made={termMade}
+                      onMade={forgetTermMade}
                       freshness={glossaryFreshness}
                       languages={editLanguages}
                       onUndo={undoOf}
@@ -5210,7 +5204,6 @@ export function App({
         {hasFile && (
           <UsePatternDialog
             ask={useAsk}
-            returnTo={useReturn}
             t={t}
             refusal={(code) =>
               code === PATTERN_UNREADABLE ? t('unreadable') : code === INSTANTIATE_UNREAD ? t('instantiateUnread') : refusalText(code, 'goal', t)
@@ -5380,7 +5373,6 @@ export function App({
               showNode(id);
             }}
             onCancel={() => setImportAsk(null)}
-            returnFocus={importReturnFocus}
           />
         )}
         {hasFile && (
@@ -5426,7 +5418,16 @@ export function App({
             count={untaggedCount}
             onCancel={() => setUntaggedAsk(null)}
             onDone={untaggedDone}
-            returnFocus={() => (untaggedReturn.current?.isConnected ? untaggedReturn.current : document.querySelector<HTMLCanvasElement>('canvas.af-canvas'))}
+          />
+        )}
+        {hasFile && (
+          <AddTermDialog
+            open={addingTerm}
+            t={t}
+            {...termPlace(glossary, glossarySelected)}
+            checking={glossaryFreshness === 'checking'}
+            onCancel={() => setAddingTerm(false)}
+            onAdd={addTerm}
           />
         )}
         {hasFile && <ContractModuleDialog ask={contractAsk} t={t} onCancel={() => setContractAsk(null)} onDone={contractDone} />}

@@ -925,9 +925,10 @@ export function ReviewPanel({
   // finding's actions are there, unavailable, and say why when tried (RV1,
   // RV10 of docs/roadmap/ui-text.md).
   const paused = actions.propose === null;
-  const pausedReason = paused ? t('previewingReason') : undefined;
+  // Of the two, what the person can change comes first: the check ends by itself (RS10).
+  const heldReason = paused ? t('previewingReason') : checking ? t('checking') : undefined;
   const more = (testId: string, held = false) => (
-    <Button variant="ghost" icon={<ChevronDown />} unavailable={checking || held} reason={held ? pausedReason : undefined} data-testid={testId}>
+    <Button variant="ghost" icon={<ChevronDown />} unavailable={checking || held} reason={held ? heldReason : t('checking')} data-testid={testId}>
       {t('reviewMore')}
     </Button>
   );
@@ -944,26 +945,26 @@ export function ReviewPanel({
               variant="primary"
               data-testid="review-resolve-start"
               unavailable={held}
-              reason={pausedReason}
+              reason={heldReason}
               onClick={() => !paused && ask(isChallenge(chosenFinding) ? 'challenge' : 'resolve')}
             >
               {t('reviewResolveStart')}
             </Button>
             {!gone && (
-              <Button data-testid="review-propose" unavailable={held} reason={pausedReason} onClick={() => acting && actions.propose?.(chosenFinding)}>
+              <Button data-testid="review-propose" unavailable={held} reason={heldReason} onClick={() => acting && actions.propose?.(chosenFinding)}>
                 {t('reviewProposeFix')}
               </Button>
             )}
           </>
         ) : chosenFinding.status.status === 'withdrawn' ? null : (
-          <Button data-testid="review-reopen" unavailable={held} reason={pausedReason} onClick={() => !paused && run(() => actions.reopen(chosenFinding.id))}>
+          <Button data-testid="review-reopen" unavailable={held} reason={heldReason} onClick={() => !paused && run(() => actions.reopen(chosenFinding.id))}>
             {t('reviewReopen')}
           </Button>
         )}
         {stillAppliesOffered(chosenFinding) && (
           // What it does is said once it is done (RV5). Also where an agent
           // said it no longer applies, for the person who disagrees (#832).
-          <Button data-testid="review-confirm" unavailable={held} reason={pausedReason} onClick={() => !paused && run(() => actions.confirm(chosenFinding.id))}>
+          <Button data-testid="review-confirm" unavailable={held} reason={heldReason} onClick={() => !paused && run(() => actions.confirm(chosenFinding.id))}>
             {t('reviewStillApplies')}
           </Button>
         )}
@@ -980,8 +981,8 @@ export function ReviewPanel({
               if (id === 'remove') ask('remove', anchor as Element | null);
             }}
           >
-            <MenuItem id="edit">{t('reviewEdit')}</MenuItem>
-            <MenuItem id="remove" danger>
+            <MenuItem id="edit" unavailable={checking} reason={t('checking')}>{t('reviewEdit')}</MenuItem>
+            <MenuItem id="remove" danger unavailable={checking} reason={t('checking')}>
               {t('reviewRemoveMenu')}
             </MenuItem>
           </Menu>
@@ -1006,29 +1007,29 @@ export function ReviewPanel({
             variant="primary"
             data-testid="review-proposal-accept"
             unavailable={waits || after !== null || nothing}
-            reason={after !== null ? t('proposalAcceptAfterFirst', { id: after }) : nothing ? t('proposalAcceptNothing') : undefined}
+            reason={after !== null ? t('proposalAcceptAfterFirst', { id: after }) : nothing ? t('proposalAcceptNothing') : t('checking')}
             onClick={() => !waits && after === null && !nothing && actions.proposals.accept(id)}
           >
             {t('proposalAccept')}
           </Button>
         )}
         {offers.includes('openPattern') && (
-          <Button variant="primary" data-testid="review-proposal-open-pattern" unavailable={checking} onClick={() => !checking && actions.proposals.openPattern(id)}>
+          <Button variant="primary" data-testid="review-proposal-open-pattern" unavailable={checking} reason={t('checking')} onClick={() => !checking && actions.proposals.openPattern(id)}>
             {t('proposalOpenPattern')}
           </Button>
         )}
         {offers.includes('acceptChain') && (
-          <Button data-testid="review-proposal-accept-chain" unavailable={waits} onClick={() => !waits && actions.proposals.acceptChain(id)}>
+          <Button data-testid="review-proposal-accept-chain" unavailable={waits} reason={t('checking')} onClick={() => !waits && actions.proposals.acceptChain(id)}>
             {t('proposalAcceptChain', { id, count: chosenProposal.chain.length - 1 })}
           </Button>
         )}
         {offers.includes('remake') && (
-          <Button variant="primary" data-testid="review-proposal-remake" unavailable={waits} onClick={() => !waits && check(id)}>
+          <Button variant="primary" data-testid="review-proposal-remake" unavailable={waits} reason={t('checking')} onClick={() => !waits && check(id)}>
             {t('proposalRemake')}
           </Button>
         )}
         {offers.includes('reject') && (
-          <Button data-testid="review-proposal-reject" unavailable={checking} onClick={() => acting && actions.proposals.reject(id)}>
+          <Button data-testid="review-proposal-reject" unavailable={checking} reason={t('checking')} onClick={() => acting && actions.proposals.reject(id)}>
             {t('proposalReject')}
           </Button>
         )}
@@ -1042,11 +1043,11 @@ export function ReviewPanel({
             }}
           >
             {offers.includes('why') ? (
-              <MenuItem id="why" data-testid="review-proposal-why-edit">
+              <MenuItem id="why" unavailable={checking} reason={t('checking')} data-testid="review-proposal-why-edit">
                 {t('proposalWhyEdit')}
               </MenuItem>
             ) : null}
-            <MenuItem id="remove" danger>
+            <MenuItem id="remove" danger unavailable={checking} reason={t('checking')}>
               {t('proposalRemoveMenu')}
             </MenuItem>
           </Menu>
@@ -1211,7 +1212,7 @@ export function ReviewPanel({
               ))}
             </Menu>
           )}
-          <Button data-testid="review-propose-new" unavailable={paused} reason={pausedReason} onClick={() => actions.propose?.(null)}>
+          <Button data-testid="review-propose-new" unavailable={paused} reason={heldReason} onClick={() => actions.propose?.(null)}>
             {t('proposalNew')}
           </Button>
           {barFor && barId && (
@@ -1451,7 +1452,7 @@ export function ItemAsks({
         >
           <Field ref={noteField} label={t('reviewResolveNote')} value={note} autoComplete="off" onChange={(event) => onNote(event.target.value)} data-testid="review-resolve-note" />
           <Button onClick={onCancel}>{t('cancel')}</Button>
-          <Button type="submit" variant="primary" unavailable={checking} data-testid="review-resolve">
+          <Button type="submit" variant="primary" unavailable={checking} reason={t('checking')} data-testid="review-resolve">
             {t('reviewResolve')}
           </Button>
           <RecordedAs name={reviewer} t={t} onChange={onName} />
@@ -1504,7 +1505,7 @@ export function ItemAsks({
             type="submit"
             variant="primary"
             unavailable={checking || (ending === 'refuted' && note.trim() === '')}
-            reason={ending === 'refuted' && note.trim() === '' ? t('challengeRefutedNoteNeeded') : undefined}
+            reason={t(ending === 'refuted' && note.trim() === '' ? 'challengeRefutedNoteNeeded' : 'checking')}
             data-testid="review-challenge-end"
           >
             {t(endLabel(ending, alsoRecord))}
@@ -1522,7 +1523,7 @@ export function ItemAsks({
         >
           <Field ref={noteField} label={t('proposalWhyField')} value={note} autoComplete="off" onChange={(event) => onNote(event.target.value)} data-testid="review-proposal-why-field" />
           <Button onClick={onCancel}>{t('cancel')}</Button>
-          <Button type="submit" variant="primary" unavailable={checking} data-testid="review-proposal-why-save">
+          <Button type="submit" variant="primary" unavailable={checking} reason={t('checking')} data-testid="review-proposal-why-save">
             {t('proposalWhySave')}
           </Button>
         </form>
@@ -1531,7 +1532,7 @@ export function ItemAsks({
         <div className="af-finding-actions">
           <span>{t(kind === 'finding' ? 'reviewRemoveAsk' : 'proposalRemoveAsk', { id })}</span>
           <Button onClick={onCancel}>{t('cancel')}</Button>
-          <Button variant="danger" unavailable={checking} data-testid={kind === 'finding' ? 'review-remove-confirm' : 'review-proposal-remove-confirm'} onClick={onRemove}>
+          <Button variant="danger" unavailable={checking} reason={t('checking')} data-testid={kind === 'finding' ? 'review-remove-confirm' : 'review-proposal-remove-confirm'} onClick={onRemove}>
             {t(kind === 'finding' ? 'reviewRemove' : 'proposalRemove')}
           </Button>
         </div>

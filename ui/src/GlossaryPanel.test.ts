@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { GlossaryPackage, GlossaryTerm } from './core/Core';
-import { addTermMissing, categoryChoices, freshName } from './GlossaryPanel';
+import type { Glossary, GlossaryPackage, GlossaryTerm } from './core/Core';
+import { addTermMissing } from './AddTermDialog';
+import { categoryChoices, freshName, termPlace } from './GlossaryPanel';
 
 describe('a new category is named apart from those of its package (W42)', () => {
   it('takes the word, or the first number after it that is free', () => {
@@ -30,6 +31,27 @@ describe('the categories a term offers', () => {
       // Not in the glossary shown: a name in a language not known.
       { id: 'c9', name: 'Elsewhere', language: null },
     ]);
+  });
+});
+
+describe('where a new term or category goes (L1)', () => {
+  const pkg = (id: string, terms: string[] = [], addable = true) => ({ id, name: id, nameLanguage: null, addable, terms: terms.map((id) => ({ id })), categories: [] }) as unknown as GlossaryPackage;
+  const glossary = (...packages: GlossaryPackage[]) => ({ packages }) as unknown as Glossary;
+  const a = pkg('a', ['t1']);
+  const b = pkg('b', ['t2']);
+  it('is the package selected, or the selected term’s', () => {
+    expect(termPlace(glossary(a, b), 'b')).toEqual({ place: b, ask: null });
+    expect(termPlace(glossary(a, b), 't1')).toEqual({ place: a, ask: null });
+  });
+  it('is asked where several can take it and none is chosen, a package that cannot take one being none', () => {
+    const used = pkg('used', ['t9'], false);
+    expect(termPlace(glossary(a, b, used), null)).toEqual({ place: null, ask: [a, b] });
+    expect(termPlace(glossary(a, b, used), 't9')).toEqual({ place: null, ask: [a, b] });
+  });
+  it('is the file’s one, and nowhere in a file with none, where one is made', () => {
+    expect(termPlace(glossary(a), null)).toEqual({ place: a, ask: null });
+    expect(termPlace(glossary(), null)).toEqual({ place: null, ask: null });
+    expect(termPlace(null, 't1')).toEqual({ place: null, ask: null });
   });
 });
 

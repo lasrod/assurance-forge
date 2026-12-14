@@ -41,7 +41,7 @@ it('counts again after a refusal, and asks from the case as it is now', async ()
   };
   const ask = { languages: { interface: 'en', english: 'en', second: null, others: [] }, untagged: await count() };
   await act(async () =>
-    root.render(<UntaggedDialog ask={ask} t={t} locale="en" count={count} onCancel={() => undefined} onDone={done} returnFocus={() => null} />),
+    root.render(<UntaggedDialog ask={ask} t={t} locale="en" count={count} onCancel={() => undefined} onDone={done} />),
   );
   await act(async () => document.querySelector<HTMLElement>('[data-testid="untagged-language"] button')!.click());
   await act(async () => document.querySelector<HTMLElement>('[role="option"]')!.click());
