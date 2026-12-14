@@ -56,3 +56,30 @@ export function untaggedMenuReason(untagged: UntaggedTexts | null, proposalOpen:
   if (untagged === null) return undefined;
   return untagged.texts === 0 ? 'untaggedNone' : null;
 }
+
+/**
+ * Whether a tag typed is to be checked at once: when it holds a character
+ * no tag has, which more typing cannot mend. Otherwise it is checked once
+ * the person stops typing, leaves the field or presses Enter, so that
+ * "de-" on the way to "de-DE" is not called wrong (#1195).
+ */
+export function checkTypedAtOnce(typed: string): boolean {
+  return /[^A-Za-z0-9-]/.test(typed.trim());
+}
+
+/** Why the dialog's Tag button cannot be pressed, as a message key; null when it can. */
+export type UntaggedTagReason = 'untaggedChoose' | 'untaggedTagReason' | 'patternChecking' | 'untaggedNothingIn' | 'AF-EDIT-126' | null;
+
+/**
+ * Why the dialog's Tag button cannot be pressed: no language chosen, no
+ * tag typed or one that is none, the count not in yet for the language
+ * asked, or nothing to tag in it.
+ */
+export function untaggedTagReason(choice: string | null, asked: string | null, answer: UntaggedTexts | null): UntaggedTagReason {
+  if (choice === null) return 'untaggedChoose';
+  if (asked === null) return 'untaggedTagReason';
+  if (answer === null) return 'patternChecking';
+  if (answer.refusal === 'AF-EDIT-128') return 'untaggedTagReason';
+  if (answer.refusal !== null) return 'AF-EDIT-126';
+  return answer.tagged === 0 ? 'untaggedNothingIn' : null;
+}

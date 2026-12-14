@@ -29,7 +29,7 @@
 use sacm::edit::{self, BatchError, Operation, SetContent, SetLocation, SetName};
 use sacm::model::{Document, LangString, MultiLangString, SacmElement};
 
-use af_terms::text::{is_same_language, is_tag, value_text};
+use af_terms::text::{is_same_language, is_well_formed_tag, value_text};
 
 use super::{AddError, Refusal, TextSet};
 use crate::pattern::{PATTERN_PARTICIPANT_KEY, PatternTopic};
@@ -70,7 +70,7 @@ pub fn untagged(document: &Document, language: Option<&str>) -> Untagged {
 /// [`Refusal::LanguageTagMalformed`] (AF-EDIT-128) when `language` is not
 /// shaped as a BCP 47 language tag; an edit libSACM refuses.
 pub fn tag_untagged(document: &mut Document, language: &str) -> Result<TextSet, AddError> {
-    if !is_tag(language) {
+    if !is_well_formed_tag(language) {
         return Err(AddError::Refused(Refusal::LanguageTagMalformed));
     }
     let operations = plan(document, Some(language)).operations;

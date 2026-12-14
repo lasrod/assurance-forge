@@ -207,7 +207,9 @@ fn tagged_again_changes_nothing() {
 
 #[test]
 fn a_language_that_is_no_tag_is_refused() {
-    for asked in ["", "Deutsch!", "de_DE", "-de", "de-"] {
+    for asked in [
+        "", "Deutsch!", "de_DE", "-de", "de-", "d", "de-D", "x", "en-a", "q-1",
+    ] {
         let mut document = case();
         let before = document.clone();
         assert!(
@@ -220,6 +222,21 @@ fn a_language_that_is_no_tag_is_refused() {
         assert_eq!(document, before);
     }
     assert_eq!(Refusal::LanguageTagMalformed.code(), "AF-EDIT-128");
+    // Well-formed tags of every part are taken.
+    for asked in [
+        "de",
+        "de-DE",
+        "zh-Hant-TW",
+        "es-419",
+        "sl-rozaj-biske",
+        "en-a-bbb-x-a-ccc",
+        "x-klingon",
+        "zh-yue-HK",
+        "de-CH-1901",
+    ] {
+        let mut document = case();
+        assert!(tag_untagged(&mut document, asked).is_ok(), "{asked:?}");
+    }
 }
 
 /// In a pattern file the whole file is the pattern: its texts are tagged.

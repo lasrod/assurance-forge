@@ -1958,7 +1958,7 @@ impl Core {
             Some(gsn_metamodel::EDIT_READ_ONLY.to_owned())
         } else {
             language
-                .filter(|language| !af_terms::text::is_tag(language))
+                .filter(|language| !af_terms::text::is_well_formed_tag(language))
                 .map(|_| commands::Refusal::LanguageTagMalformed.code().to_owned())
         };
         Some(contract::UntaggedTexts {

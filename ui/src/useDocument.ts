@@ -1534,6 +1534,8 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
         onShown,
         { kind: 'untaggedTagged', count, language },
       );
+      // Nothing left to tag by the time it was made: said, as a refusal is.
+      if (outcome === 'unchanged') return UNTAGGED_UNCHANGED;
       return outcome === 'refused' ? (code ?? '') : null;
     },
     [edit, followingEdits],
@@ -3311,6 +3313,9 @@ export function useEditLanguages(core: Core | null, diagram: DiagramAt | null): 
   }, [core, diagram]);
   return languages;
 }
+
+/** What `tagUntagged` answers when there was nothing left to tag: not a code, which starts with AF-. */
+export const UNTAGGED_UNCHANGED = 'unchanged';
 
 /**
  * How many of the open case's texts have no language (#1195), with the

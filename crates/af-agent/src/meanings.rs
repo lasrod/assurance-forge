@@ -880,7 +880,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     // The case's texts with no language tagged (W92, #1195).
     (
         "AF-EDIT-128",
-        "tagUntagged was given a language that is not shaped as a BCP 47 language tag (letters and digits in subtags joined by -, such as en, de or ja-JP), so no text was tagged. Give the language tag the user said the case's texts with no language are written in; never guess it from the text.",
+        "tagUntagged was given a language that is not a well-formed BCP 47 language tag (a language of two to eight letters, then a script, region or variant if needed, such as en, de, ja-JP or zh-Hant), so no text was tagged. Give the language tag the user said the case's texts with no language are written in; never guess it from the text.",
     ),
     (
         "AF-EDIT-020",

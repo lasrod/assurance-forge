@@ -125,7 +125,7 @@ import { packageKind } from './i18n/packages';
 import { report, reportReads } from './testHook';
 import { useFreshness } from './checking';
 import { ballsOffered, choiceOffered, choiceRemovalOffered, markOffered, PATTERN_TOPICS } from './patternEditor';
-import { useCse, useDetails, useDocument, useEditLanguages, useUntaggedTexts, useEvidence, useGlossary, useGuidelines, useProposing, useReview, useTermUses, type DocumentState, type EditShown } from './useDocument';
+import { UNTAGGED_UNCHANGED, useCse, useDetails, useDocument, useEditLanguages, useUntaggedTexts, useEvidence, useGlossary, useGuidelines, useProposing, useReview, useTermUses, type DocumentState, type EditShown } from './useDocument';
 import { addressOpener } from './openAddress';
 import { openItems } from './openItems';
 import { hrefOf } from './addresses';
@@ -492,7 +492,7 @@ function message(state: DocumentState, t: T, language: Language): { text: string
         ),
       };
     case 'untaggedTagged':
-      return { text: t('untaggedTagged', { count: state.count, language: languageName(state.language, t('interfaceLanguageTag')) }) };
+      return { text: t('untaggedTagged', { count: state.count, language: languageName(state.language, language) }) };
     case 'declarationCleared':
       return { text: t('declarationCleared', { line: heldLineName(state, t), declaration: declarationWords(state.declaration, t) }) };
     case 'defeatSet':
@@ -3290,6 +3290,7 @@ export function App({
       setUntaggedAsk(null);
       return null;
     }
+    if (code === UNTAGGED_UNCHANGED) return t('untaggedUnchanged');
     return code ? refusalText(code, null, t) : t('editRefused', { reason: '' });
   };
   const chooseExplorerMenu = (id: string) => {

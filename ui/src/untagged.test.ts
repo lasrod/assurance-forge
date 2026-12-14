@@ -3,7 +3,8 @@
 
 import { describe, expect, it } from 'vitest';
 import type { EditLanguages, UntaggedTexts } from './core/Core';
-import { OTHER_LANGUAGE, askedLanguage, untaggedMenuReason, untaggedOffer } from './untagged';
+import { MESSAGES } from './i18n/messages';
+import { OTHER_LANGUAGE, askedLanguage, checkTypedAtOnce, untaggedMenuReason, untaggedOffer, untaggedTagReason } from './untagged';
 
 const languages = (second: string | null, ui = 'en'): EditLanguages => ({ interface: ui, english: 'en', second, others: [] });
 
@@ -42,5 +43,35 @@ describe('why the command cannot be chosen', () => {
     expect(untaggedMenuReason(counted(0), false, false)).toBe('untaggedNone');
     expect(untaggedMenuReason(null, false, false)).toBeUndefined();
     expect(untaggedMenuReason(counted(4), false, false)).toBeNull();
+  });
+});
+
+describe('a tag being typed', () => {
+  it('is checked at once only when more typing cannot mend it', () => {
+    expect(checkTypedAtOnce('de_DE')).toBe(true);
+    expect(checkTypedAtOnce('de DE')).toBe(true);
+    expect(checkTypedAtOnce('de-')).toBe(false);
+    expect(checkTypedAtOnce(' ja-JP ')).toBe(false);
+  });
+});
+
+describe('why the dialog does not tag yet', () => {
+  const answer = (tagged: number, refusal: string | null = null): UntaggedTexts => ({ ...counted(11), tagged, refusal });
+  it('says what is missing: a language, a tag, the count, or a text to tag', () => {
+    expect(untaggedTagReason(null, null, null)).toBe('untaggedChoose');
+    expect(untaggedTagReason(OTHER_LANGUAGE, null, null)).toBe('untaggedTagReason');
+    expect(untaggedTagReason('de', 'de', null)).toBe('patternChecking');
+    expect(untaggedTagReason(OTHER_LANGUAGE, 'd', answer(0, 'AF-EDIT-128'))).toBe('untaggedTagReason');
+    expect(untaggedTagReason('en', 'en', answer(0))).toBe('untaggedNothingIn');
+    expect(untaggedTagReason('de', 'de', answer(11))).toBeNull();
+  });
+});
+
+describe('the interface language a language is named in', () => {
+  // proposalWords names a tag in the interface's language by this key: a
+  // translation that changed it would name languages wrongly.
+  it('is each language’s own tag', () => {
+    expect(MESSAGES.en.interfaceLanguageTag).toBe('en');
+    expect(MESSAGES.ja.interfaceLanguageTag).toBe('ja');
   });
 });

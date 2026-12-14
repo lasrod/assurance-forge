@@ -185,15 +185,22 @@ accepted design did not settle are the maintainer's, in its pull request.
   language", and the button that tags names the count, "Tag 11 texts"
   (「11 件にタグ付け」). Offered: English; the second language (the
   file's, else the interface's when it is not English); and, while the
-  file holds no second language of its own, "Other language…", a tag typed
-  (a tag not shaped as one refused, AF-EDIT-128). A language the file holds
-  beyond the two is not offered: its texts would be read only (LG2).
-- **Before it is made** the dialog shows the language by its name and tag,
-  how many texts it tags, and how many it leaves with no language, with a
-  (?) saying why. After, the status says "Tagged 11 texts as German." with
-  Undo; with nothing left, the item is unavailable, "Every text has a
-  language". No confirmation: it is one undo step.
-- **The language chosen may be any BCP 47 tag**, not only the two: tagging
+  file holds no second language of its own, "Other language", a tag typed
+  in a field that then takes the focus. A tag is checked once typing
+  rests, the field is left or Enter is pressed, so "de-" on the way to
+  "de-DE" is not called wrong; a character no tag has is said at once. A
+  tag that is not well-formed (RFC 5646 §2.1) is refused, AF-EDIT-128. A
+  language the file holds beyond the two is not offered: its texts would
+  be read only (LG2).
+- **Before it is made** the dialog shows how many texts have no language
+  from the moment it opens, and once a language is chosen how many it tags
+  and how many it leaves, with a (?) saying why; a screen reader hears one
+  sentence when the count is in. The button stays in the tab order while it
+  cannot tag, and says why ("Choose a language", "Checking…"). After, the
+  status says "Tagged 11 texts as German." with Undo; with nothing left,
+  the item is unavailable, "Every text has a language". No confirmation:
+  it is one undo step.
+- **The language chosen may be any well-formed BCP 47 tag**, not only the two: tagging
   a German case `de` makes German its second language (LG4), so Element
   Properties then shows German's field.
 - **An agent** proposes it as `tagUntagged` with the tag the user named,

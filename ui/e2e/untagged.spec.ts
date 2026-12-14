@@ -59,27 +59,39 @@ test('the texts with no language are tagged with the language chosen, in one und
   // The language is asked first, and nothing is chosen (LG8): nothing can be tagged yet.
   await expect(languageField(page)).toBeFocused();
   await expect(languageField(page)).toContainText('Choose a language');
-  await expect(confirm(page)).toBeDisabled();
-  await expect(page.getByTestId('untagged-counts')).toBeEmpty();
+  await expect(confirm(page)).toHaveAttribute('aria-disabled', 'true');
+  await expect(confirm(page)).toHaveAccessibleDescription('Choose a language');
+  // How many texts have no language is there from the start; what it tags, once chosen.
+  await expect(page.getByTestId('untagged-without')).toContainText('11');
+  await expect(page.getByTestId('untagged-to-tag')).not.toContainText(/\d/);
   // English: G2's German is left, as G2 holds English already.
   await choose(page, /^English/);
   await expect(page.getByTestId('untagged-to-tag')).toContainText('10');
   await expect(page.getByTestId('untagged-left')).toContainText('1');
   await expect(confirm(page)).toHaveText('Tag 10 texts');
-  // Another language, typed as a tag: one that is no tag is said on its field.
-  await choose(page, 'Other language…');
-  // The tag's field comes next, after the language's.
+  await expect(page.getByTestId('untagged-said')).toHaveText('10 texts to tag as English; 1 left without a language.');
+  // Another language, typed as a tag: the field comes with the focus.
+  await choose(page, 'Other language');
   const tag = dialog(page).getByTestId('untagged-tag');
-  await expect(languageField(page)).toBeFocused();
-  await page.keyboard.press('Tab');
   await expect(tag).toBeFocused();
+  // A tag on its way ("de-" of "de-DE") is not called wrong while it is typed; once left, it is.
+  const error = 'Enter a language tag, such as en, de or ja-JP.';
+  await tag.pressSequentially('de-');
+  await expect(page.getByTestId('untagged-said')).toHaveText('');
+  await expect(dialog(page)).not.toContainText(error);
+  await page.keyboard.press('Tab');
+  await expect(dialog(page)).toContainText(error);
+  await expect(page.getByTestId('untagged-said')).toHaveText(error);
+  await expect(confirm(page)).toHaveAccessibleDescription('Enter a language tag');
+  // A character no tag has is said at once.
   await tag.fill('de_DE');
-  await expect(dialog(page)).toContainText('This is not a language tag, such as en, de or ja-JP. Nothing was tagged.');
-  await expect(confirm(page)).toBeDisabled();
+  await expect(dialog(page)).toContainText(error);
   await tag.fill('de');
-  await expect(page.getByTestId('untagged-counts')).toContainText('German · de');
+  await expect(dialog(page)).not.toContainText(error);
   await expect(page.getByTestId('untagged-to-tag')).toContainText('11');
   await expect(page.getByTestId('untagged-left')).toContainText('0');
+  await expect(tag.locator('xpath=ancestor::*[contains(@class,"datum-field")][1]')).toContainText('German');
+  await expect(page.getByTestId('untagged-said')).toHaveText('11 texts to tag as German; 0 left without a language.');
   await confirm(page).click();
   await expect(dialog(page)).toBeHidden();
   await expect.poll(() => revision(page)).toBe(2);
@@ -110,7 +122,7 @@ test('in the Japanese interface the languages are named in Japanese, Japanese th
   await (await editItem(page, '編集', '言語のないテキストに言語を設定…')).click();
   await expect(dialog(page)).toHaveAccessibleName('言語のないテキストの言語');
   await languageField(page).click();
-  await expect(listbox(page).getByRole('option')).toHaveText([/^英語\s*en$/, /^日本語\s*ja$/, 'その他の言語…']);
+  await expect(listbox(page).getByRole('option')).toHaveText([/^英語\s*EN$/, /^日本語\s*JA$/, 'その他の言語']);
   await page.keyboard.press('Escape');
   await page.keyboard.press('Escape');
   await expect(dialog(page)).toBeHidden();
