@@ -14,8 +14,8 @@
 //    the same control drawn anew there, else the panel's Tab stop as in 2;
 //    and where the panel is not shown any more, its tab, or the button that
 //    shows it, or, where the application has shown another in its place, as
-//    Review once an agent is asked, that one's tab; else the diagram. DATUM's docks keep their elements for
-//    another panel, so an element is asked which panel it shows
+//    Review once an agent is asked, that one's tab; else the diagram,
+//    or the contract table that covers it. DATUM's docks keep their elements for another panel, so an element is asked which panel it shows
 //    (`PANEL_OF`, which the application's panels are drawn with);
 // 4. with no case open, the page's first button, the welcome page's.
 //
@@ -190,7 +190,10 @@ function placeFor({ from, place }: Origin): HTMLElement | null {
     if (again) return again;
   }
   const diagram = document.querySelector('canvas.af-canvas');
-  return takesFocus(diagram) ? diagram : ([...document.querySelectorAll('main')].map(tabStop).find((each) => each !== null) ?? null);
+  if (takesFocus(diagram)) return diagram;
+  // The contract table covers it (#1256).
+  const table = document.querySelector('.af-contract-table');
+  return (table && tabStop(table)) ?? ([...document.querySelectorAll('main')].map(tabStop).find((each) => each !== null) ?? null);
 }
 
 /** Whether nothing has the focus. */

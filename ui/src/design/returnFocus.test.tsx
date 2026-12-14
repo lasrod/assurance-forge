@@ -156,6 +156,16 @@ it('of what is left round it, the row chosen comes before the first Tab stop', a
   expect(focused()).toBe(at('chosen'));
 });
 
+it('its panel gone, goes to the contract table that covers the diagram, not to the diagram under it (#1256)', async () => {
+  at('opener').focus();
+  shown('Accept P1');
+  canvas().parentElement!.append(made('div', { inert: '' }, canvas()), made('div', { class: 'af-contract-table' }, button('row', 'G2')));
+  at('panel').remove();
+  shown();
+  await framesLater();
+  expect(focused()).toBe(at('row'));
+});
+
 /** A panel's content, named as the application draws it. */
 const panelOf = (panel: string, ...held: Element[]) => made('div', { [PANEL_OF]: panel }, ...held);
 

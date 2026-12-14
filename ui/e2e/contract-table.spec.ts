@@ -84,6 +84,8 @@ test('a row of the table shows its element in the diagram, and another package g
   await expect.poll(async () => (await hook(page)).selected).toBe('away_s_G1');
   expect(await shown(page)).toBe('contract_vehicle');
   await expect(form(page).getByRole('radio', { name: 'Diagram' })).toBeChecked();
+  // The row went with the focus: the diagram has it (WCAG 2.4.3).
+  await expect(page.locator('canvas.af-canvas')).toBeFocused();
   // Enter on a reference: the away element in the module referring, which opens.
   await form(page).getByRole('radio', { name: 'Table' }).check();
   const reference = grid(page, 'References between participant modules').locator('tbody tr').nth(1);
@@ -92,6 +94,7 @@ test('a row of the table shows its element in the diagram, and another package g
   await expect.poll(() => shown(page)).toBe('pkg_sensing');
   await expect.poll(async () => (await hook(page)).selected).toBe('s_away_market');
   await expect(form(page)).toHaveCount(0);
+  await expect(page.locator('canvas.af-canvas')).toBeFocused();
   // Back to the contract module: its diagram first.
   await explorer(page).getByRole('treeitem', { name: /^VehicleContract/ }).click();
   await expect.poll(() => shown(page)).toBe('contract_vehicle');
@@ -151,3 +154,24 @@ for (const [theme, lang, sample, contract, id] of [
     await page.screenshot({ path: info.outputPath(`contract-table-${sample.replace('.sacm.xmi', '')}-${theme}-${lang}.png`) });
   });
 }
+
+test('the diagram under the table takes no focus, and takes it again once shown (#1256)', async ({ page }) => {
+  await opened(page, SAMPLE);
+  await tableOf(page, /^VehicleContract/, 'contract_vehicle');
+  const onCanvas = () => page.evaluate(() => document.activeElement?.matches('canvas.af-canvas') ?? false);
+  // Tab through the whole page, once round: never on the diagram.
+  await form(page).getByRole('radio', { name: 'Table' }).focus();
+  let inTable = false;
+  for (let step = 0; step < 60; step += 1) {
+    await page.keyboard.press('Tab');
+    expect(await onCanvas()).toBe(false);
+    inTable ||= await table(page).evaluate((element) => element.contains(document.activeElement));
+  }
+  expect(inTable).toBe(true);
+  await page.evaluate(() => document.querySelector<HTMLElement>('canvas.af-canvas')!.focus());
+  expect(await onCanvas()).toBe(false);
+  // The diagram again takes it.
+  await form(page).getByRole('radio', { name: 'Diagram' }).check();
+  await page.evaluate(() => document.querySelector<HTMLElement>('canvas.af-canvas')!.focus());
+  expect(await onCanvas()).toBe(true);
+});

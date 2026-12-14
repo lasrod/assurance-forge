@@ -3432,6 +3432,13 @@ export function App({
     });
   };
   showInRef.current = showIn;
+  // A row of the contract table that shows its element in this package's
+  // diagram goes with the table: the canvas takes the focus once uncovered.
+  const rowLeft = useRef(false);
+  useEffect(() => {
+    if (!tableShown && rowLeft.current) focusCanvas();
+    rowLeft.current = false;
+  }, [tableShown]);
   // A link of Element Properties that shows a package goes with the panel's
   // re-render, which left the focus on the page (#877, WCAG 2.4.3): the
   // canvas takes it, where the element shown is selected. Once the package's
@@ -4947,6 +4954,8 @@ export function App({
           >
             <DiagramCanvas
               diagram={diagram}
+              // Under the contract table it takes no focus, unseen (#1256).
+              covered={tableShown}
               label={t(shownCopy ? 'canvasCopy' : shownArchitecture ? 'canvasArchitecture' : 'canvas')}
               describedBy={shownCopy ? COPY_NAME_ID : undefined}
               size={centreSize}
@@ -4990,7 +4999,8 @@ export function App({
                 t={t}
                 onShow={(id, held) => {
                   setContractForm('diagram');
-                  void showIn(id, held);
+                  rowLeft.current = held === shownPackage;
+                  focusWhenShown(held, showIn(id, held));
                 }}
               />
             )}

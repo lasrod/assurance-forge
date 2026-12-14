@@ -49,6 +49,9 @@ test('a case that cites other files says so, and reads one only once the user pi
   await (await chooser).setFiles(LINKED);
   await expect(row(page, 'linked-steering.sacm.xmi').getByTestId('linked-state')).toHaveText('Read');
   await expect(row(page, 'linked-steering.sacm.xmi').getByTestId('linked-choose')).toHaveCount(0);
+  // Its button went, and the focus on to the one file still to be read (#1257).
+  await expect(dialog.getByTestId('linked-choose')).toHaveCount(1);
+  await expect(dialog.getByTestId('linked-choose')).toBeFocused();
   await expect(page.getByTestId('status')).toHaveText('Read linked-steering.sacm.xmi, read-only.');
   await page.screenshot({ path: `${SHOTS}/web-linked-files-read.png` });
 

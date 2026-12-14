@@ -9,7 +9,7 @@ import type { Language, MessageKey } from './i18n/messages';
 import { problemMeta, problemTip } from './i18n/problems';
 import { problemWords } from './problemWords';
 import { actionable, type Freshness } from './checking';
-import { CheckingNote, checkingClass } from './CheckingNote';
+import { CheckingNote, CheckingSlot, checkingClass } from './CheckingNote';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 
@@ -305,7 +305,6 @@ export function ProblemsPanel({
   return (
     // A box of no layout of its own, so the list can be found to give it the focus.
     <div className="af-problems-panel" ref={panel}>
-      <CheckingNote freshness={freshness} t={t} />
       <Toolbar label={t('problemFilters')} className="af-problem-filters">
         <ToolbarGroup>
           {SEVERITY_FILTERS.map((severity) => {
@@ -331,6 +330,7 @@ export function ProblemsPanel({
             </Button>
           ))}
         </ToolbarGroup>
+        <CheckingSlot freshness={freshness} t={t} />
       </Toolbar>
       {filtered && (
         <div className="af-problem-repair" data-testid="problems-filtered">

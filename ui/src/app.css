@@ -227,7 +227,8 @@
     top: 0;
     z-index: 1;
     flex-wrap: wrap;
-    padding: var(--datum-space-4) var(--datum-space-8);
+    /* Its end is the rows' end, where "Checking…" stands. */
+    padding: var(--datum-space-4) var(--datum-space-12) var(--datum-space-4) var(--datum-space-8);
     border-bottom: 1px solid var(--datum-line-divider);
     background: var(--datum-surface-panel);
   }
@@ -351,8 +352,16 @@
     padding: var(--datum-space-4) var(--datum-space-12);
   }
 
-  .af-glossary-bar > .af-checking-note {
+  /* Room for the note in a bar, there whether the note is or not, so it
+     moves nothing (#1258). */
+  .af-checking-slot {
+    flex: 1 0 auto;
     padding: 0;
+    text-align: end;
+  }
+
+  .af-checking-slot[data-idle] {
+    visibility: hidden;
   }
 
   /* The Glossary tab: a bar, then the list and the selected one's detail
