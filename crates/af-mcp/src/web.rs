@@ -27,20 +27,42 @@ use tungstenite::handshake::server::{ErrorResponse, Request, Response};
 use tungstenite::protocol::WebSocketConfig;
 use tungstenite::{Message, WebSocket};
 
+use crate::log::{Line, codes as log_codes};
+
 /// The port af-mcp listens on for the page, unless `--web-port` says
 /// another: fixed, as the page must know it, below the range Windows hands
 /// out to outgoing connections (WL4, proposed).
 pub const DEFAULT_PORT: u16 = 47613;
 
-/// The pages allowed to dial (WL3, proposed): the deployed sites (#562)
-/// and the development server. `--web-origin` adds one, as the browser
-/// tests do for their preview server.
+/// The pages allowed to dial (WL3, decided on 14 December 2026): the
+/// deployed sites (#562). `--web-origin` adds one, as the browser tests do
+/// for their preview server.
 pub const ORIGINS: &[&str] = &[
     "https://app.assurance-forge.com",
     "https://daily.assurance-forge.com",
-    "http://localhost:5183",
-    "http://127.0.0.1:5183",
 ];
+
+/// The development server's pages (`pnpm --dir ui dev`), allowed to dial
+/// only a debug build of af-mcp, as `cargo run -p af-mcp` makes (WL3): a
+/// released af-mcp lets in no page served on that local port.
+pub const DEVELOPMENT_ORIGINS: &[&str] = &["http://localhost:5183", "http://127.0.0.1:5183"];
+
+/// The origins af-mcp lets in without `--web-origin`: [`ORIGINS`], and,
+/// in a `development` build, [`DEVELOPMENT_ORIGINS`] (WL3). af-mcp asks
+/// for its own build's (`cfg!(debug_assertions)`).
+#[must_use]
+pub fn built_in_origins(development: bool) -> Vec<String> {
+    let development = if development {
+        DEVELOPMENT_ORIGINS
+    } else {
+        &[]
+    };
+    ORIGINS
+        .iter()
+        .chain(development)
+        .map(|origin| (*origin).to_owned())
+        .collect()
+}
 
 /// How long a connection has to finish its handshake and pairing.
 const HANDSHAKE_WAIT: Duration = Duration::from_secs(5);
@@ -255,12 +277,17 @@ struct State {
     given: Option<Given>,
     page: Option<Connected>,
     handshakes: usize,
+    /// Connections are being closed unread, [`HANDSHAKES_AT_ONCE`] being
+    /// in their handshake: logged once until one of them ends.
+    refusing: bool,
     pages: u64,
 }
 
 struct Shared {
     state: Mutex<State>,
     changed: Condvar,
+    /// af-mcp's session, as its log lines name it.
+    session: String,
 }
 
 impl Shared {
@@ -282,11 +309,11 @@ pub struct Web {
 }
 
 impl Web {
-    /// The web link on `port`, letting in `origins` beside [`ORIGINS`];
-    /// nothing listens until [`Web::pair`].
+    /// The web link on `port`, letting in `origins` beside this build's
+    /// [`built_in_origins`]; nothing listens until [`Web::pair`].
     pub fn new(port: u16, origins: &[String], session: &str) -> Self {
         let lifetime = shortened(test_seconds(LIFETIME_VARIABLE), CODE_LIFETIME);
-        let mut allowed: Vec<String> = ORIGINS.iter().map(|origin| (*origin).to_owned()).collect();
+        let mut allowed = built_in_origins(cfg!(debug_assertions));
         allowed.extend(
             origins
                 .iter()
@@ -301,6 +328,7 @@ impl Web {
             shared: Arc::new(Shared {
                 state: Mutex::new(State::default()),
                 changed: Condvar::new(),
+                session: session.to_owned(),
             }),
         }
     }
@@ -327,7 +355,11 @@ impl Web {
                 .spawn(move || listen(&listener, &shared, &origins, port, &session))
                 .map_err(|_| Refusal::new(codes::WEB_PORT_TAKEN, vec![self.port.to_string()]))?;
             self.listening = true;
-            eprintln!("af-mcp: web link listening on 127.0.0.1:{}", self.port);
+            Line {
+                port: Some(self.port),
+                ..Line::new(log_codes::WEB_LISTENING).in_session(&self.session)
+            }
+            .write();
         }
         let mut state = self.shared.lock();
         let same = state
@@ -337,8 +369,12 @@ impl Web {
         if !same {
             // A page paired with the code replaced is not the one the user
             // means now: it is let go, and is sent no call again.
-            if state.page.take().is_some() {
-                eprintln!("af-mcp: web page let go: its code was replaced");
+            if let Some(page) = state.page.take() {
+                Line {
+                    page: Some(page.id),
+                    ..Line::new(log_codes::WEB_PAGE_LET_GO).in_session(&self.session)
+                }
+                .write();
             }
             state.given = Some(Given {
                 code,
@@ -466,6 +502,16 @@ fn listen(
         {
             let mut state = shared.lock();
             if state.handshakes >= HANDSHAKES_AT_ONCE {
+                // Logged once while it stays full: any user of the computer
+                // can open connections as fast as they are closed, and
+                // must not flood the log with them.
+                let first = !std::mem::replace(&mut state.refusing, true);
+                drop(state);
+                if first {
+                    Line::new(log_codes::WEB_TOO_MANY)
+                        .in_session(&shared.session)
+                        .write();
+                }
                 continue;
             }
             state.handshakes += 1;
@@ -475,16 +521,23 @@ fn listen(
             .name("af-mcp web connection".to_owned())
             .spawn(move || {
                 let paired = handshake(stream, &held, &origins, port, &session);
-                held.lock().handshakes -= 1;
+                ended(&held);
                 if let Some((socket, id, jobs)) = paired {
                     serve(socket, &jobs, &|| gone(&held, id));
                     gone(&held, id);
                 }
             });
         if spawned.is_err() {
-            shared.lock().handshakes -= 1;
+            ended(shared);
         }
     }
+}
+
+/// A handshake ended, a page paired or not: another may begin.
+fn ended(shared: &Shared) {
+    let mut state = shared.lock();
+    state.handshakes -= 1;
+    state.refusing = false;
 }
 
 /// The page `id` gone: no call is sent to it again, and a call waiting
@@ -493,7 +546,11 @@ fn gone(shared: &Shared, id: u64) {
     let mut state = shared.lock();
     if state.page.as_ref().is_some_and(|page| page.id == id) {
         state.page = None;
-        eprintln!("af-mcp: web page {id} gone");
+        Line {
+            page: Some(id),
+            ..Line::new(log_codes::WEB_PAGE_GONE).in_session(&shared.session)
+        }
+        .write();
     }
     drop(state);
     shared.changed.notify_all();
@@ -546,23 +603,42 @@ fn handshake(
     let config = WebSocketConfig::default()
         .max_message_size(Some(MESSAGE_MAX))
         .max_frame_size(Some(MESSAGE_MAX));
+    // The `Origin` of a request refused, for the log line.
+    let forbidden: std::cell::RefCell<Option<Option<String>>> = std::cell::RefCell::new(None);
     // The error is tungstenite's own response type, as its callback must return.
     #[allow(clippy::result_large_err)]
     let check = |request: &Request, response: Response| -> Result<Response, ErrorResponse> {
         if let_in(request, origins, port) {
             Ok(response)
         } else {
+            let origin = request
+                .headers()
+                .get("origin")
+                .map(|value| String::from_utf8_lossy(value.as_bytes()).into_owned());
+            *forbidden.borrow_mut() = Some(origin);
             let mut refused = ErrorResponse::new(None);
             *refused.status_mut() = tungstenite::http::StatusCode::FORBIDDEN;
             Err(refused)
         }
     };
     let Ok(mut socket) = tungstenite::accept_hdr_with_config(stream, check, Some(config)) else {
-        eprintln!("af-mcp: web connection refused (origin, host or path)");
+        let line = match forbidden.into_inner() {
+            Some(origin) => Line {
+                origin,
+                ..Line::new(log_codes::WEB_FORBIDDEN)
+            },
+            None => Line::new(log_codes::WEB_NO_GREETING),
+        };
+        line.in_session(session).write();
         return None;
     };
     let started = Instant::now();
-    let hello: Hello = read_message(&mut socket, started + HANDSHAKE_WAIT)?;
+    let Some(hello) = read_message::<Hello>(&mut socket, started + HANDSHAKE_WAIT) else {
+        Line::new(log_codes::WEB_NO_GREETING)
+            .in_session(session)
+            .write();
+        return None;
+    };
     // What is held now: the code, and whether a page is connected.
     let code = {
         let mut state = shared.lock();
@@ -583,7 +659,7 @@ fn handshake(
     };
     let code = match code {
         Ok(code) => code,
-        Err(refused) => return refuse(socket, refused),
+        Err(refused) => return refuse(socket, refused, session),
     };
     let mcp = nonce().ok()?;
     let challenge = Challenge {
@@ -597,26 +673,28 @@ fn handshake(
     // counts as a wrong proof: proofs are not handed out without limit.
     let Some(given) = read_message::<PageProof>(&mut socket, started + HANDSHAKE_WAIT) else {
         wrong_proof(shared, &code);
+        refused(codes::CODE_MISMATCH, session);
         return None;
     };
     if !page_proved(&code, &hello.pair.page, &mcp, &given.proof) {
+        // Counted before the page hears it, so that a page dialling again
+        // at once finds the code dropped after its last try.
         wrong_proof(shared, &code);
-        eprintln!("af-mcp: web page refused: {}", codes::CODE_MISMATCH);
-        return refuse(socket, codes::CODE_MISMATCH);
+        return refuse(socket, codes::CODE_MISMATCH, session);
     }
     let (jobs, calls) = mpsc::channel();
     let id = {
         let mut state = shared.lock();
         if state.page.is_some() {
             drop(state);
-            return refuse(socket, codes::ANOTHER_PAGE);
+            return refuse(socket, codes::ANOTHER_PAGE, session);
         }
         // The code another `pair` replaced since is not this page's.
         match state.given.as_mut() {
             Some(held) if held.code == code && !held.dropped => held.used = true,
             _ => {
                 drop(state);
-                return refuse(socket, codes::NOT_PAIRED);
+                return refuse(socket, codes::NOT_PAIRED, session);
             }
         }
         state.pages += 1;
@@ -625,6 +703,12 @@ fn handshake(
         id
     };
     shared.changed.notify_all();
+    // Logged before the page hears it, so the log never lags the pairing.
+    Line {
+        page: Some(id),
+        ..Line::new(log_codes::WEB_PAIRED).in_session(session)
+    }
+    .write();
     let welcome = Welcome {
         welcome: Session {
             session: session.to_owned(),
@@ -634,7 +718,6 @@ fn handshake(
         gone(shared, id);
         return None;
     }
-    eprintln!("af-mcp: web page {id} paired");
     Some((socket, id, calls))
 }
 
@@ -646,12 +729,25 @@ fn wrong_proof(shared: &Shared, code: &str) {
         held.wrong += 1;
         if held.wrong >= PROOF_TRIES && !held.dropped {
             held.dropped = true;
-            eprintln!("af-mcp: pairing code dropped after {PROOF_TRIES} wrong proofs");
+            Line::new(log_codes::WEB_CODE_DROPPED)
+                .in_session(&shared.session)
+                .write();
         }
     }
 }
 
-fn refuse<T>(mut socket: WebSocket<TcpStream>, code: &str) -> Option<T> {
+/// Logs that a page was refused at its pairing with `code` (AF-SEC-022).
+fn refused(code: &str, session: &str) {
+    Line {
+        refusal: Some(code.to_owned()),
+        ..Line::new(log_codes::WEB_PAGE_REFUSED).in_session(session)
+    }
+    .write();
+}
+
+/// Refuses the page on `socket` with `code`, logged, and closes it.
+fn refuse<T>(mut socket: WebSocket<TcpStream>, code: &str, session: &str) -> Option<T> {
+    refused(code, session);
     let _ = send(
         &mut socket,
         &Refused {
@@ -799,6 +895,32 @@ mod tests {
         assert_eq!(PING_EVERY, Duration::from_secs(15));
         assert_eq!(SILENT_MAX, Duration::from_secs(45));
         assert_eq!(CODE_LIFETIME, Duration::from_secs(600));
+    }
+
+    #[test]
+    fn a_released_af_mcp_lets_in_only_the_deployed_sites() {
+        // WL3, decided by the maintainer on 14 December 2026: the
+        // development server's pages only in a debug build.
+        assert_eq!(
+            built_in_origins(false),
+            [
+                "https://app.assurance-forge.com",
+                "https://daily.assurance-forge.com"
+            ]
+        );
+        let development = built_in_origins(true);
+        for origin in ORIGINS.iter().chain(DEVELOPMENT_ORIGINS) {
+            assert!(development.iter().any(|each| each == origin), "{origin}");
+        }
+        assert_eq!(
+            DEVELOPMENT_ORIGINS,
+            ["http://localhost:5183", "http://127.0.0.1:5183"]
+        );
+        // This build lets in its own, and `--web-origin` adds one.
+        let web = Web::new(DEFAULT_PORT, &["http://localhost:4199/".to_owned()], "test");
+        let mut expected = built_in_origins(cfg!(debug_assertions));
+        expected.push("http://localhost:4199".to_owned());
+        assert_eq!(web.origins, expected);
     }
 
     #[test]

@@ -264,6 +264,40 @@ impl Client {
     }
 }
 
+/// af-mcp's log `log`, each line read as the security event log's form
+/// (SD13, changed on 14 December 2026): JSON, beginning with its UTC time
+/// and a code, then the client and af-mcp's session.
+fn lines(log: &str) -> Vec<Value> {
+    log.lines()
+        .map(|line| {
+            let value: Value = serde_json::from_str(line)
+                .unwrap_or_else(|error| panic!("not a line of JSON: {line:?}: {error}"));
+            let time = value["time"].as_str().unwrap_or_default();
+            let utc = time.len() == 20
+                && time.bytes().enumerate().all(|(at, byte)| match at {
+                    4 | 7 => byte == b'-',
+                    10 => byte == b'T',
+                    13 | 16 => byte == b':',
+                    19 => byte == b'Z',
+                    _ => byte.is_ascii_digit(),
+                });
+            assert!(utc, "{line}");
+            assert!(
+                line.starts_with(&format!(r#"{{"time":"{time}","code":"AF-SEC-"#)),
+                "{line}"
+            );
+            assert!(value.get("client").is_some(), "{line}");
+            assert!(value["session"].is_string(), "{line}");
+            value
+        })
+        .collect()
+}
+
+/// The lines of `lines` with the code `code`.
+fn coded<'a>(lines: &'a [Value], code: &str) -> Vec<&'a Value> {
+    lines.iter().filter(|line| line["code"] == code).collect()
+}
+
 /// The texts of a case in `value`, an answer af-mcp passed on: each string
 /// with a space in it (a name, a statement), as ids, codes and states have
 /// none.
@@ -579,8 +613,31 @@ fn only_an_allowed_origin_to_the_loopback_host_at_the_root_is_let_in() {
         let answer = upgrade(port, origin, host, path);
         assert!(answer.contains(" 403 "), "{what}: {answer}");
     }
-    // The built-in origins are let in without `--web-origin`.
+    // The built-in origins are let in without `--web-origin`; the
+    // development server's only by a debug build, as these tests run
+    // (WL3, decided on 14 December 2026).
     assert!(upgrade(port, Some("https://app.assurance-forge.com"), &host, "/").contains(" 101 "));
+    assert_eq!(
+        upgrade(port, Some("http://localhost:5183"), &host, "/").contains(" 101 "),
+        cfg!(debug_assertions)
+    );
+    // Each refusal is logged, with the origin it sent (SD13, V16.3.1).
+    let lines = lines(&client.log());
+    let forbidden: Vec<Value> = coded(&lines, "AF-SEC-021")
+        .into_iter()
+        .map(|line| line["origin"].clone())
+        .collect();
+    assert_eq!(
+        forbidden,
+        [
+            json!("https://evil.example"),
+            json!("http://localhost:4198"),
+            json!("null"),
+            Value::Null,
+            json!(ORIGIN),
+            json!(ORIGIN)
+        ]
+    );
 }
 
 #[test]
@@ -631,6 +688,42 @@ fn a_wrong_code_is_refused_and_after_five_wrong_proofs_dropped() {
     client.answered("pair", json!({ "code": CODE }));
     let mut right = dial(port);
     assert_eq!(pair(&mut right, READ, None), Paired::Welcome);
+    drop(right);
+    // The pairing and each refusal are logged (SD13, changed on 14 December
+    // 2026; V16.3.1), never the code, as given or as read, nor a proof.
+    let log = client.log();
+    let forms = [
+        CODE,
+        READ,
+        &READ.to_lowercase(),
+        &BEFORE.replace('-', ""),
+        &"00".repeat(32),
+    ];
+    // Which form was found is named by its place, not written out.
+    let found: Vec<usize> = (0..forms.len())
+        .filter(|&at| log.contains(forms[at]))
+        .collect();
+    assert!(found.is_empty(), "forms {found:?} of the code in the log");
+    let lines = lines(&log);
+    let refusals: Vec<&Value> = coded(&lines, "AF-SEC-022")
+        .into_iter()
+        .map(|line| &line["refusal"])
+        .collect();
+    assert_eq!(
+        refusals,
+        [
+            "AF-MCP-021",
+            "AF-MCP-021",
+            "AF-MCP-021",
+            "AF-MCP-021",
+            "AF-MCP-021",
+            "AF-MCP-020"
+        ],
+        "{log}"
+    );
+    assert_eq!(coded(&lines, "AF-SEC-024").len(), 1, "{log}");
+    assert_eq!(coded(&lines, "AF-SEC-019")[0]["port"], port, "{log}");
+    assert_eq!(coded(&lines, "AF-SEC-020").len(), 1, "{log}");
 }
 
 #[test]
@@ -677,6 +770,24 @@ fn one_page_at_a_time_and_the_page_dials_again_with_its_code() {
     std::thread::sleep(Duration::from_millis(1500));
     let mut again = dial(port);
     assert_eq!(pair(&mut again, READ, None), Paired::Welcome);
+    // Each pairing, the second page's refusal and the first page gone are
+    // logged (SD13, changed on 14 December 2026).
+    let lines = lines(&client.log());
+    let said: Vec<(&Value, &Value)> = lines
+        .iter()
+        .filter(|line| line["code"] != "AF-SEC-017")
+        .map(|line| (&line["code"], line.get("refusal").unwrap_or(&line["page"])))
+        .collect();
+    assert_eq!(
+        said,
+        [
+            (&json!("AF-SEC-019"), &Value::Null),
+            (&json!("AF-SEC-020"), &json!(1)),
+            (&json!("AF-SEC-022"), &json!("AF-MCP-022")),
+            (&json!("AF-SEC-025"), &json!(1)),
+            (&json!("AF-SEC-020"), &json!(2)),
+        ]
+    );
 }
 
 #[test]
@@ -836,8 +947,20 @@ fn the_page_answers_once_the_user_lets_the_agent_read_and_file_and_applies_nothi
     assert!(in_file.len() > 10, "{in_file:?}");
     case_text.extend(in_file);
     let log = client.log();
+    let read = lines(&log);
+    assert_eq!(coded(&read, "AF-SEC-020").len(), 1, "{log}");
+    // A call the page refused, a read before the user's grant among them,
+    // is logged by af-mcp with its code: the browser keeps no log (V16.3.2).
     assert!(
-        log.contains("paired") && log.contains("element: ok"),
+        coded(&read, "AF-SEC-018")
+            .iter()
+            .any(|line| line["tool"] == "case_overview" && line["refusal"] == "AF-MCP-004"),
+        "{log}"
+    );
+    assert!(
+        coded(&read, "AF-SEC-017")
+            .iter()
+            .any(|line| line["tool"] == "element" && line["client"] == "scripted"),
         "{log}"
     );
     assert!(
@@ -1088,6 +1211,12 @@ fn four_handshakes_are_held_at_once_and_a_fifth_closed_unread() {
         closed_within(&mut fifth, Duration::from_secs(2)),
         "the fifth was let in"
     );
+    // More closed unread while the four are held: logged once, not once
+    // each, so that a flood of connections does not flood the log.
+    for _ in 0..20 {
+        let mut more = connect();
+        assert!(closed_within(&mut more, Duration::from_secs(2)));
+    }
     for (index, stream) in held.iter_mut().enumerate() {
         assert!(
             !closed_within(stream, Duration::from_millis(200)),
@@ -1108,6 +1237,11 @@ fn four_handshakes_are_held_at_once_and_a_fifth_closed_unread() {
         }
     };
     assert_eq!(pair(&mut page, READ, None), Paired::Welcome);
+    drop(page);
+    let lines = lines(&client.log());
+    assert_eq!(coded(&lines, "AF-SEC-027").len(), 1);
+    // The four held said nothing in time.
+    assert_eq!(coded(&lines, "AF-SEC-023").len(), 4);
 }
 
 /// The page's first message, `{"pair":{"page":...}}`, padded with spaces to

@@ -1,10 +1,12 @@
 //! af-mcp: launched by the user's agent, with the folders the user allows
 //! it (`--allow <folder>`, once or more). It speaks MCP on stdin and
-//! stdout; its log is on stderr.
+//! stdout; its log is on stderr, a line of JSON for each event
+//! (`af_mcp::log`).
 
 use std::path::PathBuf;
 use std::process::ExitCode;
 
+use af_mcp::log::{self, Line, codes};
 use af_mcp::{Mcp, Server};
 use rmcp::ServiceExt as _;
 
@@ -63,27 +65,30 @@ fn main() -> ExitCode {
             _ => return usage(),
         }
     }
-    // A panic outside a tool call's catch, written as a line of the log
-    // with no case's text in it (V16.3.4, #920).
-    af_link::panics::set_uncaught(|caught| {
-        eprintln!("{}", af_mcp::panic_line(caught));
-        true
-    });
-    // This process, told apart from another and from a restart (MF13).
+    // This process, told apart from another and from a restart (MF13):
+    // the session its log lines name.
     let started = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |since| since.as_millis());
     let instance = format!("{started:x}{:x}", std::process::id());
+    // A panic outside a tool call's catch, written as a line of the log
+    // with no case's text in it (V16.3.4, #920).
+    let session = instance.clone();
+    af_link::panics::set_uncaught(move |caught| {
+        af_mcp::panic_line(caught).in_session(&session).write();
+        true
+    });
     let server = Server::new(&folders, &instance)
         .with_instances(af_link::instances())
         .with_web(web_port, &web_origins)
         .with_challenges(challenges);
     if server.allowed_folders() < folders.len() {
-        eprintln!(
-            "af-mcp: {} of {} allowed folders are not folders",
-            folders.len() - server.allowed_folders(),
-            folders.len()
-        );
+        Line {
+            allowed: Some(folders.len()),
+            left_out: Some(folders.len() - server.allowed_folders()),
+            ..Line::new(codes::FOLDERS_LEFT_OUT).in_session(&instance)
+        }
+        .write();
     }
     let runtime = match tokio::runtime::Builder::new_current_thread()
         .enable_all()
@@ -91,7 +96,7 @@ fn main() -> ExitCode {
     {
         Ok(runtime) => runtime,
         Err(error) => {
-            eprintln!("af-mcp: {error}");
+            ended(&error.to_string(), &instance);
             return ExitCode::FAILURE;
         }
     };
@@ -105,13 +110,19 @@ fn main() -> ExitCode {
         // The protocol's error can quote what the client sent: escaped, and
         // cut so that it cannot fill the log.
         Err(error) => {
-            eprintln!(
-                "af-mcp: {}",
-                af_mcp::logged_within(&error.to_string(), af_mcp::LOGGED_ERROR_CHARACTERS)
-            );
+            ended(&error.to_string(), &instance);
             ExitCode::FAILURE
         }
     }
+}
+
+/// Logs that af-mcp ended on `error`, cut so that it cannot fill the log.
+fn ended(error: &str, session: &str) {
+    Line {
+        error: Some(log::cut(error, log::ERROR_CHARACTERS)),
+        ..Line::new(codes::ENDED).in_session(session)
+    }
+    .write();
 }
 
 fn usage() -> ExitCode {
