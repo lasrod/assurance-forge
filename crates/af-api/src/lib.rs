@@ -1595,14 +1595,24 @@ impl Core {
         &self.language
     }
 
-    /// The languages the open case's texts are held in, the case's own
-    /// first (#806; `af_terms::text::languages`), those it can be read in: a
-    /// pattern's copy's count too. None with nothing open.
+    /// The languages the open case's texts are held in (#806;
+    /// `af_terms::text::languages`), those it can be read in: a pattern's
+    /// copy's count too. None with nothing open.
     pub fn case_languages(&self) -> Vec<String> {
         self.open
             .as_ref()
             .map(|open| af_terms::text::languages(open.session.document()))
             .unwrap_or_default()
+    }
+
+    /// The language the open case is read in when none is asked (MF22): the
+    /// first its own texts are held in, never one only a pattern's copy
+    /// holds (TP14, #1222). `None` when they name none, or with nothing open.
+    pub fn own_language(&self) -> Option<String> {
+        let open = self.open.as_ref()?;
+        af_terms::text::own_languages(open.session.document())
+            .into_iter()
+            .next()
     }
 
     /// The two languages the open case's texts are written in, and the

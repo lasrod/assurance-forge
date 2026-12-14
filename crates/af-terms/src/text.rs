@@ -397,8 +397,7 @@ impl EditLanguages {
 /// The languages `document`'s texts are held in (#806): the `lang` of each
 /// name, and of each value of a text, that reads as something
 /// ([`value_text`]), in the order the document first uses them, each once
-/// (tags compared ignoring case). The first is the case's own: what a reader
-/// that asks for none is given. A `lang` that is not shaped as a language
+/// (tags compared ignoring case). A `lang` that is not shaped as a language
 /// tag ([`is_tag`]) is left out: what is listed is a code, never text of
 /// the case's (MF10).
 ///
@@ -413,7 +412,8 @@ pub fn languages(document: &Document) -> Vec<String> {
 /// the languages the case's own texts are held in, which its two languages
 /// ([`EditLanguages`], LG4) are read from (#1222). The copy is the
 /// pattern's, and nothing in it is edited or tagged, so a Japanese text in
-/// it does not make Japanese the case's second language. In a pattern file
+/// it does not make Japanese the case's second language. The first is the
+/// one a reader that asks for none is given (MF22). In a pattern file
 /// every text counts: the whole file is the pattern.
 pub fn own_languages(document: &Document) -> Vec<String> {
     distinct(own_elements(document).flat_map(|each| tags(document, each)))
@@ -583,11 +583,16 @@ pub fn held_language<'a>(languages: &'a [String], asked: &str) -> Option<&'a str
 }
 
 /// The language a reader asking for `asked` reads the case in: the one of
-/// `languages` it asks for ([`held_language`]), else the case's own, the
-/// first, in which T3 reads a text that has none in `asked`. `None` when
-/// the case's texts name no language.
-pub fn read_language<'a>(languages: &'a [String], asked: &str) -> Option<&'a str> {
-    held_language(languages, asked).or_else(|| languages.first().map(String::as_str))
+/// `languages`, those the file can be read in ([`languages`]), it asks for
+/// ([`held_language`]), else the case's own, the first of `own`
+/// ([`own_languages`]), never one only a pattern's copy holds (#1222).
+/// `None` when the case's own texts name no language.
+pub fn read_language<'a>(
+    languages: &'a [String],
+    own: &'a [String],
+    asked: &str,
+) -> Option<&'a str> {
+    held_language(languages, asked).or_else(|| own.first().map(String::as_str))
 }
 
 #[cfg(test)]
@@ -601,8 +606,12 @@ mod tests {
         assert_eq!(held_language(&languages, "ja"), Some("ja-JP"));
         assert_eq!(held_language(&languages, "en-GB"), Some("en"));
         assert_eq!(held_language(&languages, "sv"), None);
-        assert_eq!(read_language(&languages, "sv"), Some("en"));
-        assert_eq!(read_language(&[], "sv"), None);
+        assert_eq!(read_language(&languages, &languages, "sv"), Some("en"));
+        assert_eq!(read_language(&[], &[], "sv"), None);
+        // What only a pattern's copy holds is read when asked, never as
+        // the case's own.
+        assert_eq!(read_language(&languages, &[], "ja"), Some("ja-JP"));
+        assert_eq!(read_language(&languages, &[], "sv"), None);
         // A script asked for is the script read, not the first of the
         // language.
         let chinese = ["zh-Hans".to_owned(), "zh-Hant".to_owned()];

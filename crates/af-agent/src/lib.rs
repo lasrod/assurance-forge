@@ -474,7 +474,8 @@ pub struct OpenCase {
     /// The language to read the case's texts in, a BCP 47 tag of one of
     /// the languages it holds (`languages` of the answer): `ja` reads a
     /// case written in English and Japanese in Japanese. Absent, the
-    /// case's own, the first it holds. One it holds no text in is refused
+    /// case's own, the first its texts hold, not counting those inside a
+    /// pattern's copy. One it holds no text in is refused
     /// (AF-MCP-031); one not shaped as a language tag too (AF-MCP-011).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub language: Option<String>,
@@ -1130,8 +1131,9 @@ pub struct Opened {
     /// texts name no language.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub language: Option<String>,
-    /// The languages the case's texts are held in, its own first: one is
-    /// read by opening the case again with it as `language`.
+    /// The languages the case's texts are held in, those of the patterns'
+    /// copies in it included: one is read by opening the case again with it
+    /// as `language`.
     pub languages: Vec<String>,
 }
 
@@ -1216,8 +1218,8 @@ pub struct Overview {
     /// has. Absent when the case's texts name no language.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub language: Option<String>,
-    /// The languages the case's texts are held in, its own first, those of
-    /// the patterns' copies in it included: the ones it can be read in.
+    /// The languages the case's texts are held in, those of the patterns'
+    /// copies in it included: the ones it can be read in.
     pub languages: Vec<String>,
     /// The languages `propose` writes a text in (LG4, LG7): English, then
     /// the case's second language when it has one: the language other than

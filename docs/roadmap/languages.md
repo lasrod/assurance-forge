@@ -235,8 +235,8 @@ from a case, for two questions:
 
 | The list | Reads | Answers |
 |---|---|---|
-| `af_terms::text::own_languages`, and `EditLanguages` made from it | The case's own texts, a pattern's copy left out | What the case is **written** in: the fields of Element Properties, the Glossary and the name's choice; which languages an edit, a proposal and Set language of untagged texts… take (AF-EDIT-127, AF-EDIT-129); `case_overview`'s `edit_languages` |
-| `af_terms::text::languages` | Every text of the file, a pattern's copy included | What the file can be **read** in: the languages `open_case` takes and `case_overview` names as `languages` (MF22), since a copy's diagram is shown too |
+| `af_terms::text::own_languages`, and `EditLanguages` made from it | The case's own texts, a pattern's copy left out | What the case is **written** in: the fields of Element Properties, the Glossary and the name's choice; which languages an edit, a proposal and Set language of untagged texts… take (AF-EDIT-127, AF-EDIT-129); `case_overview`'s `edit_languages`; and the language `open_case` reads a case in when none is asked (MF22), which would otherwise become the second |
+| `af_terms::text::languages` | Every text of the file, a pattern's copy included | What the file can be **read** in: the languages `open_case` takes as `language` and `case_overview` names as `languages` (MF22), since a copy's diagram is shown too |
 
 In a pattern file the two are the same: the whole file is the pattern.
 

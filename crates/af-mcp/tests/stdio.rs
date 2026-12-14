@@ -6282,6 +6282,36 @@ fn a_case_whose_texts_name_no_language_says_none() {
     let _ = std::fs::remove_dir_all(&folder);
 }
 
+/// #1222: a case whose own texts name no language, with a pattern's copy
+/// in Japanese (TP14). The copy's language can be asked for, but the case
+/// is not read in it by itself, which would make Japanese its second
+/// language.
+#[test]
+fn a_patterns_copy_does_not_choose_the_language_a_case_is_read_in() {
+    let folder = scratch("copy-language", &[]);
+    let case = r#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case"><name content="Fall"/>
+  <argumentPackage xmi:id="p"><name content="P"/><argumentElement xmi:type="sacm:Claim" xmi:id="G1"><name content="Bremsen"/></argumentElement></argumentPackage>
+  <assuranceCasePackage xmi:id="copy" isAbstract="true"><name lang="ja" content="型"/></assuranceCasePackage>
+</sacm:AssuranceCasePackage>"#;
+    assert!(std::fs::write(folder.join("copy.sacm.xmi"), case).is_ok());
+    let mut client = Client::start(&[&folder], STATELESS);
+    let opened = client.answered("open_case", json!({ "path": "copy.sacm.xmi" }));
+    assert_eq!(opened.get("language"), None, "{opened}");
+    assert_eq!(opened["languages"], json!(["ja"]), "{opened}");
+    let overview = client.answered("case_overview", json!({}));
+    assert_eq!(overview.get("language"), None, "{overview}");
+    assert_eq!(overview["languages"], json!(["ja"]), "{overview}");
+    assert_eq!(overview["edit_languages"], json!(["en"]), "{overview}");
+    // Asked for, it is read.
+    let opened = client.answered(
+        "open_case",
+        json!({ "path": "copy.sacm.xmi", "language": "ja" }),
+    );
+    assert_eq!(opened["language"], "ja", "{opened}");
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
 /// A GSN Metamodel file (GF-1) opens read-only: every answer says so with
 /// AF-OPEN-005, the argument reads as its classes declare, and nothing
 /// proposed on it is taken.

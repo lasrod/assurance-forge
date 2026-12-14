@@ -927,7 +927,7 @@ impl Server {
                     })?
                     .to_owned(),
             ),
-            None => languages.first().cloned(),
+            None => core.own_language(),
         };
         core.set_language(
             language

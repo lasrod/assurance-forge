@@ -250,7 +250,7 @@ Changes something. Grant over a link: none. Case needed: no. Modes: on a file: y
 **Arguments**
 
 - `discard_review` (boolean, optional): Open it even though the review open has changes not saved, which are then lost; refused otherwise (AF-MCP-016).
-- `language` (string, optional): The language to read the case's texts in, a BCP 47 tag of one of the languages it holds (`languages` of the answer): `ja` reads a case written in English and Japanese in Japanese. Absent, the case's own, the first it holds. One it holds no text in is refused (AF-MCP-031); one not shaped as a language tag too (AF-MCP-011).
+- `language` (string, optional): The language to read the case's texts in, a BCP 47 tag of one of the languages it holds (`languages` of the answer): `ja` reads a case written in English and Japanese in Japanese. Absent, the case's own, the first its texts hold, not counting those inside a pattern's copy. One it holds no text in is refused (AF-MCP-031); one not shaped as a language tag too (AF-MCP-011).
 - `path` (string, required): The case file, by its path: opened only when, resolved, it is inside a folder af-mcp was allowed (MF3); `cases` lists those there.
 
 **Answer**
@@ -258,7 +258,7 @@ Changes something. Grant over a link: none. Case needed: no. Modes: on a file: y
 `open_case`: the case opened, and the review beside it if one was read.
 
 - `language` (string, may be absent): The language the case's texts are read in (#806). Absent when its texts name no language.
-- `languages` (array of string, always): The languages the case's texts are held in, its own first: one is read by opening the case again with it as `language`.
+- `languages` (array of string, always): The languages the case's texts are held in, those of the patterns' copies in it included: one is read by opening the case again with it as `language`.
 - `nodes` (integer, not negative, always): How many nodes the diagram draws.
 - `of` ([`Of`](#of-type), always)
 - `review` (string, may be absent): The report beside the case, opened as the review so far (RR6).
@@ -296,7 +296,7 @@ None.
 - `findings_open` (integer, not negative, always): How many findings of the review are open, a challenge recorded whose counter goal is no longer in the case among them.
 - `findings_resolved` (integer, not negative, always): How many findings of the review are not open: resolved, or withdrawn by their reviewer.
 - `language` (string, may be absent): The language the case's texts are read in (#806): the one `open_case` was given on a file; over a link, the one Assurance Forge shows the user, or the case's own when it holds no text in that one. A text not held in it is read in the first language it has. Absent when the case's texts name no language.
-- `languages` (array of string, always): The languages the case's texts are held in, its own first, those of the patterns' copies in it included: the ones it can be read in.
+- `languages` (array of string, always): The languages the case's texts are held in, those of the patterns' copies in it included: the ones it can be read in.
 - `marks` (integer, not negative, always): How many marks the review holds: passes marked as having found nothing (PK7) and nodes challenged with nothing found (CR6).
 - `nodes` (array of [`Count`](#count-type), always): The nodes the diagram draws, by GSN kind.
 - `of` ([`Of`](#of-type), always)
