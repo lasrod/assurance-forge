@@ -172,5 +172,5 @@ test('a text being typed when New Case is chosen is applied, and asked about bef
   await expect(dialog).toHaveAccessibleName(`Save the changes to ${SAMPLE}?`);
   await dialog.getByRole('button', { name: 'Cancel' }).click();
   await expect(page).toHaveTitle(`● ${SAMPLE} – Assurance Forge`);
-  expect((await hook(page)).revision).toBe(2);
+  expect((await hook(page))?.revision).toBe(2);
 });

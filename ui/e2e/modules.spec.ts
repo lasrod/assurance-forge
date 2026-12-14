@@ -45,7 +45,7 @@ test('a new module is added beside the one shown, shown empty, and taken back by
   await page.keyboard.press('Enter');
   await expect(dialog(page)).toBeHidden();
   await expect(status(page)).toHaveText('Module Steering added.');
-  await expect.poll(async () => (await hook(page)).revision).toBe(2);
+  await expect.poll(async () => (await hook(page))?.revision).toBe(2);
   // Shown, and selected in the Case Explorer: it draws nothing.
   await expect(row(page, /^Steering/)).toHaveAttribute('aria-selected', 'true');
   await expect.poll(() => shown(page)).not.toBe('pkg_vehicle');
@@ -86,7 +86,7 @@ test('a module is renamed, the away elements follow, and a name another module h
     await expect(dialog(page)).toContainText('Another module of this case has that name, or that identifier.');
     await expect(dialog(page)).toBeVisible();
   }
-  expect((await hook(page)).revision).toBe(1);
+  expect((await hook(page))?.revision).toBe(1);
   await name.fill('Brakes');
   await name.press('Enter');
   await expect(dialog(page)).toBeHidden();
@@ -113,7 +113,7 @@ test('only an empty module is removed; the menu says why another is not', async 
   await expect((await menuReason(remove)).shown).toHaveText('Not empty');
   await page.keyboard.press('Escape');
   await page.keyboard.press('Escape');
-  expect((await hook(page)).revision).toBe(1);
+  expect((await hook(page))?.revision).toBe(1);
 
   // A new module from the file's row, opened from the keyboard.
   await row(page, /modular/).click();
@@ -122,8 +122,7 @@ test('only an empty module is removed; the menu says why another is not', async 
   await dialog(page).getByTestId('module-name').fill('Spare');
   await dialog(page).getByTestId('module-confirm').click();
   await expect(status(page)).toHaveText('Module Spare added.');
-  const spare = await shown(page);
-  expect(spare).not.toBeNull();
+  await expect.poll(() => shown(page)).not.toBeNull();
 
   // Removed while shown: the whole case is shown.
   await row(page, /^Spare/).click({ button: 'right' });
@@ -131,7 +130,7 @@ test('only an empty module is removed; the menu says why another is not', async 
   await expect(status(page)).toHaveText('Module Spare removed.');
   await expect(row(page, /^Spare/)).toHaveCount(0);
   await expect.poll(() => shown(page)).toBeNull();
-  expect((await hook(page)).revision).toBe(3);
+  expect((await hook(page))?.revision).toBe(3);
 
   // One undo brings it back.
   await page.keyboard.press('ControlOrMeta+z');

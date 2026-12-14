@@ -41,7 +41,7 @@ test('a cycle offers each of its lines, and one removed breaks it', async ({ pag
   await expect(cycles.first()).toBeInViewport();
   await menu.getByRole('menuitem', { name: 'Remove the line from Cb to Cc' }).click();
 
-  await expect.poll(async () => (await hook(page)).revision).toBe(2);
+  await expect.poll(async () => (await hook(page))?.revision).toBe(2);
   await expect(status(page)).toHaveText('Line from Cb to Cc removed.');
   await expect(cycles).toHaveCount(1);
 
@@ -54,7 +54,7 @@ test('a stale undeveloped mark is cleared from its problem', async ({ page }) =>
   await rows(page).filter({ hasText: 'AF-GSN-010' }).click();
   await expect(offered(page).getByRole('button')).toHaveText('Clear the undeveloped mark of cl_sub_2');
   await offered(page).getByRole('button').click();
-  await expect.poll(async () => (await hook(page)).revision).toBe(2);
+  await expect.poll(async () => (await hook(page))?.revision).toBe(2);
   await expect(rows(page).filter({ hasText: 'AF-GSN-010' })).toHaveCount(0);
 });
 
@@ -96,7 +96,7 @@ test('a problem whose repair cannot be made here says why', async ({ page }) => 
   await expect(repair).toHaveAccessibleDescription(why);
   await repair.click({ force: true });
   await expect(page.locator('.datum-tooltip').filter({ hasText: why })).toBeVisible();
-  expect((await hook(page)).revision).toBe(1);
+  expect((await hook(page))?.revision).toBe(1);
 });
 
 test('the repairs are worded in Japanese', async ({ page }) => {
@@ -220,9 +220,9 @@ test('a repair that takes an ACP with its line is made at once, said, and Undo o
   // The ACP goes with the line: nothing asked (R4), and said with Undo.
   await expect(status(page)).toHaveText('Line from a to b removed, with ACP1.');
   await expect(page.getByRole('alertdialog')).toHaveCount(0);
-  await expect.poll(async () => (await hook(page)).revision).toBe(2);
+  await expect.poll(async () => (await hook(page))?.revision).toBe(2);
   await page.getByTestId('status-undo').click();
-  await expect.poll(async () => (await hook(page)).revision).toBe(3);
+  await expect.poll(async () => (await hook(page))?.revision).toBe(3);
   await rows(page).filter({ hasText: 'AF-GSN-001' }).click();
   await expect(trigger).toBeEnabled();
   await trigger.click();
@@ -236,7 +236,7 @@ test('a resource nothing cites is removed from its problem, and undo brings it b
   await expect(offered(page).getByRole('button')).toHaveText('Remove the resource');
   await offered(page).getByRole('button').click();
 
-  await expect.poll(async () => (await hook(page)).revision).toBe(2);
+  await expect.poll(async () => (await hook(page))?.revision).toBe(2);
   await expect(status(page)).toHaveText('Resource “Old report” removed.');
   await expect(old).toHaveCount(0);
   // The other one nothing cites stays, and still offers its removal.
@@ -253,7 +253,7 @@ test('a resource nothing cites is removed in Japanese too', async ({ page }) => 
   await unnamed.click();
   await expect(offered(page).getByRole('button')).toHaveText('リソースを削除');
   await offered(page).getByRole('button').click();
-  await expect.poll(async () => (await hook(page)).revision).toBe(2);
+  await expect.poll(async () => (await hook(page))?.revision).toBe(2);
   await expect(status(page)).toHaveText('リソースを削除しました。');
   await expect(unnamed).toHaveCount(0);
 });

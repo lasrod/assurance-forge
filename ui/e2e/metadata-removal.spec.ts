@@ -54,11 +54,11 @@ const refused = 'Nothing changed. XMI metadata in the file names what this would
 
 test('a node XMI metadata names is not removed, and the status line says why', async ({ page }) => {
   await opened(page, 'en');
-  const revision = (await hook(page)).revision;
+  const revision = (await hook(page))?.revision;
   const before = await nodes(page);
   await (await menuOf(page, 'ev_1')).getByRole('menuitem', { name: 'Remove' }).click();
   await expect(status(page)).toHaveText(refused);
-  expect((await hook(page)).revision).toBe(revision);
+  expect((await hook(page))?.revision).toBe(revision);
   expect(await nodes(page)).toBe(before);
   // A node it does not name goes as before.
   await (await menuOf(page, 'cl_assumption_1')).getByRole('menuitem', { name: 'Remove' }).click();
@@ -67,7 +67,7 @@ test('a node XMI metadata names is not removed, and the status line says why', a
 
 test('Delete on a node XMI metadata names says the same, and nothing changes', async ({ page }) => {
   await opened(page, 'en');
-  const revision = (await hook(page)).revision;
+  const revision = (await hook(page))?.revision;
   const before = await nodes(page);
   await expect(status(page)).not.toHaveText(refused);
   const point = await nodeCentre(page, 'ev_1');
@@ -76,7 +76,7 @@ test('Delete on a node XMI metadata names says the same, and nothing changes', a
   await page.keyboard.press('Delete');
   await expect(status(page)).toHaveText(refused);
   await expect(page.getByRole('alertdialog')).toHaveCount(0);
-  expect((await hook(page)).revision).toBe(revision);
+  expect((await hook(page))?.revision).toBe(revision);
   expect(await nodes(page)).toBe(before);
 });
 

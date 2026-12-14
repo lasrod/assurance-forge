@@ -204,7 +204,7 @@ test('an agent pairs with the page, reads once the user lets it, and what it fil
   await expect(listed).toHaveAttribute('data-client', 'e2e-agent');
   await expect(listed).toContainText('may read the case · may file');
   await shot(page, 'connected-list-light-en');
-  expect((await hook(page)).revision).toBe(1);
+  expect((await hook(page))?.revision).toBe(1);
 });
 
 /** Paired, with Agents (MCP) on, and the dialog closed: the agent asks next. */
@@ -291,7 +291,7 @@ test('with the library included, an agent reads it by key without the tab shown,
   expect(await agent.refused('pattern', { library: key })).toMatchObject({ code: 'AF-MCP-026', arguments: [key] });
   await agent.answered('case_overview');
   // Nothing an agent reads changes the case.
-  expect((await hook(page)).revision).toBe(1);
+  expect((await hook(page))?.revision).toBe(1);
 });
 
 test('the library choice in Japanese', async ({ page, baseURL }) => {

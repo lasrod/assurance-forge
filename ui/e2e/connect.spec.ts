@@ -66,14 +66,14 @@ test('Connect… then a click on a goal puts the node under it too, and Undo tak
   await expect(banner(page).getByRole('button')).toHaveText(['Cancel connecting']);
 
   await click(page, 'cl_sub_1');
-  await expect.poll(async () => (await hook(page)).revision).toBe(2);
+  await expect.poll(async () => (await hook(page))?.revision).toBe(2);
   expect(await parents(page, 'ev_2')).toEqual(['cl_sub_1', 'cl_sub_2']);
   await expect(status(page)).toHaveText('Solution ev_2 is now also under cl_sub_1.');
   await expect(banner(page)).toBeHidden();
   expect((await hook(page)).selected).toBe('ev_2');
 
   await page.keyboard.press('ControlOrMeta+z');
-  await expect.poll(async () => (await hook(page)).revision).toBe(3);
+  await expect.poll(async () => (await hook(page))?.revision).toBe(3);
   expect(await parents(page, 'ev_2')).toEqual(['cl_sub_2']);
 });
 
@@ -81,7 +81,7 @@ test('a context is connected to a second goal by a context line', async ({ page 
   await opened(page);
   await startConnect(page, 'ctx_1');
   await click(page, 'cl_sub_1');
-  await expect.poll(async () => (await hook(page)).revision).toBe(2);
+  await expect.poll(async () => (await hook(page))?.revision).toBe(2);
   const { diagram } = await hook(page);
   const lines = diagram!.diagram.edges.filter((edge) => edge.to === 'ctx_1').map((edge) => `${edge.from}:${edge.kind}`);
   expect(lines.sort()).toEqual(['cl_sub_1:inContextOf', 'cl_top:inContextOf']);
@@ -95,7 +95,7 @@ test('a click on a place the node cannot go says why and keeps the choice', asyn
   await expect(banner(page)).toBeVisible();
   await click(page, 'cl_sub_2');
   await expect(status(page)).toHaveText('Nothing changed. It is there already.');
-  expect((await hook(page)).revision).toBe(1);
+  expect((await hook(page))?.revision).toBe(1);
   expect(await parents(page, 'ev_2')).toEqual(['cl_sub_2']);
 });
 
@@ -118,7 +118,7 @@ test('the menu of a place connects the node there; Cancel and Escape give it up'
   menu = await menuOf(page, 'cl_top');
   await expect(menu.getByRole('menuitem')).toHaveText([/^Connect ev_2 here/, /^Cancel connecting/]);
   await menu.getByRole('menuitem', { name: 'Connect ev_2 here' }).click();
-  await expect.poll(async () => (await hook(page)).revision).toBe(2);
+  await expect.poll(async () => (await hook(page))?.revision).toBe(2);
   expect(await parents(page, 'ev_2')).toEqual(['cl_sub_2', 'cl_top']);
 });
 
@@ -134,7 +134,7 @@ test('a Strategy, and a Goal under nothing, are not offered it; a node joined as
   await startConnectRefused(page, 'cl_assumption_1');
   await expect(status(page)).toHaveText(/^Nothing changed\. It challenges several things, shares a challenge, challenges while supported/);
   await expect(banner(page)).toBeHidden();
-  expect((await hook(page)).revision).toBe(1);
+  expect((await hook(page))?.revision).toBe(1);
 });
 
 async function startConnectRefused(page: Page, id: string) {
@@ -163,7 +163,7 @@ test('the Argument Navigator lists a node under each parent; its other rows sele
   // A connection to a leaf adds a row under it, and opens it to show it.
   await startConnect(page, 'C2');
   await click(page, 'G8');
-  await expect.poll(async () => (await hook(page)).revision).toBe(2);
+  await expect.poll(async () => (await hook(page))?.revision).toBe(2);
   await expect(rows).toHaveCount(3);
   await expect(rows.nth(2)).toBeVisible();
 });

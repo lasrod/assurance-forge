@@ -18,7 +18,7 @@ const row = (page: Page, name: string | RegExp) => explorer(page).getByRole('tre
 const status = (page: Page) => page.getByTestId('status');
 const shown = async (page: Page) => (await hook(page)).diagram?.package ?? null;
 const architecture = async (page: Page) => (await hook(page)).diagram?.architecture ?? null;
-const revision = async (page: Page) => (await hook(page)).revision;
+const revision = async (page: Page) => (await hook(page))?.revision;
 const dialog = (page: Page) => page.getByRole('dialog');
 
 async function opened(page: Page, sample: string, query = '&lang=en') {

@@ -12,7 +12,7 @@ const SAMPLE = 'sacm_example_core_argument.sacm.xmi';
 const hook = (page: Page) => page.evaluate(() => window.__assuranceForge!);
 const canvas = (page: Page) => page.locator('canvas.af-canvas');
 const status = (page: Page) => page.getByTestId('status');
-const revision = async (page: Page) => (await hook(page)).revision;
+const revision = async (page: Page) => (await hook(page))?.revision;
 
 async function opened(page: Page, query = '') {
   await openAsPattern(page, SAMPLE, query);

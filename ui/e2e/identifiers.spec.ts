@@ -71,12 +71,12 @@ test('Element Properties refuses an identifier of the same module and takes one 
   await id.press('Enter');
   await expect(status(page)).toHaveText('Nothing changed. Another element of this module has that ID.');
   await expect(id).toHaveValue('Sn1');
-  expect((await hook(page)).revision).toBe(1);
+  expect((await hook(page))?.revision).toBe(1);
   // The braking module's Sn2, which the vehicle module does not have: taken.
   await id.fill('Sn2');
   await id.press('Enter');
   await expect(status(page)).toHaveText('ID changed.');
-  await expect.poll(async () => (await hook(page)).revision).toBe(2);
+  await expect.poll(async () => (await hook(page))?.revision).toBe(2);
   // Now both modules have an Sn2, each told apart; Sn1 is the braking module's alone.
   await expect.poll(() => drawn(page, 'v_Sn1')).toBe('[Vehicle]Sn2');
   expect(await drawn(page, 'b_Sn2')).toBe('[Braking]Sn2');

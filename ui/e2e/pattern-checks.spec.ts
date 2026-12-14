@@ -21,7 +21,7 @@ const canvas = (page: Page) => page.locator('canvas.af-canvas');
 const status = (page: Page) => page.getByTestId('status');
 const rows = (page: Page) => page.getByRole('listbox', { name: 'Problems' }).getByRole('option');
 const offered = (page: Page) => page.getByTestId('problem-repair');
-const revision = async (page: Page) => (await hook(page)).revision;
+const revision = async (page: Page) => (await hook(page))?.revision;
 
 async function opened(page: Page, sample: string, query = '') {
   await page.goto(`/?sample=${sample}${query}`);

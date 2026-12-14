@@ -112,7 +112,7 @@ test('the table follows an edit and its undo', async ({ page }) => {
   await expect(name).toHaveValue('Vehicle');
   await name.fill('Car');
   await page.keyboard.press('Enter');
-  await expect.poll(async () => (await hook(page)).revision).toBe(2);
+  await expect.poll(async () => (await hook(page))?.revision).toBe(2);
   expect(await shown(page)).toBe('contract_braking');
   await expect.poll(() => rows(page, 'Goals matched')).toEqual([
     ['G2 Braking is acceptably safe.', 'Car', 'Braking', 'BG1 The braking system stops the vehicle within the required distance.'],
@@ -120,7 +120,7 @@ test('the table follows an edit and its undo', async ({ page }) => {
   // And its undo.
   await table(page).click({ position: { x: 4, y: 4 } });
   await page.keyboard.press('ControlOrMeta+z');
-  await expect.poll(async () => (await hook(page)).revision).toBe(3);
+  await expect.poll(async () => (await hook(page))?.revision).toBe(3);
   await expect.poll(() => rows(page, 'Goals matched')).toEqual([
     ['G2 Braking is acceptably safe.', 'Vehicle', 'Braking', 'BG1 The braking system stops the vehicle within the required distance.'],
   ]);

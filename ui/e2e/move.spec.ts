@@ -62,7 +62,7 @@ test('Move… then a click on a goal moves the node under it, and Undo takes it 
   await expect(banner(page).getByRole('button')).toHaveText(['Cancel move']);
 
   await click(page, 'cl_sub_1');
-  await expect.poll(async () => (await hook(page)).revision).toBe(2);
+  await expect.poll(async () => (await hook(page))?.revision).toBe(2);
   expect(await parents(page, 'ev_2')).toEqual(['cl_sub_1']);
   await expect(status(page)).toHaveText('Solution ev_2 moved under cl_sub_1.');
   await expect(banner(page)).toBeHidden();
@@ -70,7 +70,7 @@ test('Move… then a click on a goal moves the node under it, and Undo takes it 
   expect((await hook(page)).selected).toBe('ev_2');
 
   await page.keyboard.press('ControlOrMeta+z');
-  await expect.poll(async () => (await hook(page)).revision).toBe(3);
+  await expect.poll(async () => (await hook(page))?.revision).toBe(3);
   expect(await parents(page, 'ev_2')).toEqual(['cl_sub_2']);
 });
 
@@ -87,7 +87,7 @@ test('a click on a place the node cannot go says why and keeps the move', async 
   // Where it is already.
   await click(page, 'cl_sub_2');
   await expect(status(page)).toHaveText('Nothing changed. It is there already.');
-  expect((await hook(page)).revision).toBe(1);
+  expect((await hook(page))?.revision).toBe(1);
   expect(await parents(page, 'ev_2')).toEqual(['cl_sub_2']);
 });
 
@@ -105,7 +105,7 @@ test('Escape and Cancel give the move up, and a click selects again', async ({ p
   await expect(banner(page)).toBeHidden();
   await click(page, 'cl_sub_1');
   expect((await hook(page)).selected).toBe('cl_sub_1');
-  expect((await hook(page)).revision).toBe(1);
+  expect((await hook(page))?.revision).toBe(1);
 });
 
 test('the menu of a place moves the node there; another place offers only to cancel', async ({ page }) => {
@@ -119,7 +119,7 @@ test('the menu of a place moves the node there; another place offers only to can
   menu = await menuOf(page, 'cl_top');
   await expect(menu.getByRole('menuitem')).toHaveText([/^Move ev_2 here/, /^Cancel move/]);
   await menu.getByRole('menuitem', { name: 'Move ev_2 here' }).click();
-  await expect.poll(async () => (await hook(page)).revision).toBe(2);
+  await expect.poll(async () => (await hook(page))?.revision).toBe(2);
   expect(await parents(page, 'ev_2')).toEqual(['cl_top']);
 });
 
@@ -127,7 +127,7 @@ test('a goal moves to the top level from the banner, with what is under it', asy
   await opened(page);
   await startMove(page, 'cl_sub_2');
   await banner(page).getByRole('button', { name: 'Move cl_sub_2 to the top level' }).click();
-  await expect.poll(async () => (await hook(page)).revision).toBe(2);
+  await expect.poll(async () => (await hook(page))?.revision).toBe(2);
   expect(await parents(page, 'cl_sub_2')).toEqual([]);
   expect(await parents(page, 'ev_2')).toEqual(['cl_sub_2']);
   await expect(status(page)).toHaveText('Goal cl_sub_2 moved to the top level.');

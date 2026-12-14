@@ -257,7 +257,7 @@ test('the Challenges filter, the three endings, a counter goal that Undo takes b
   // Recorded in the case: a counter goal on Sn2, one edit, selected.
   const before = (await hook(page)).revision!;
   await end(page, wet, /^Recorded in the case$/);
-  await expect.poll(async () => (await hook(page)).revision).toBe(before + 1);
+  await expect.poll(async () => (await hook(page))?.revision).toBe(before + 1);
   const recorded = (await findings(page)).find((finding) => finding.id === wet)!;
   expect([recorded.status, recorded.outcome]).toEqual(['resolved', 'recorded']);
   const counter = recorded.counter_goal!;

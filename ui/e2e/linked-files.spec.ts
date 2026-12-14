@@ -76,12 +76,12 @@ test('a file dropped on its row is read, and File ▸ Linked Files… opens the 
   await row(page, 'linked-steering.sacm.xmi').dispatchEvent('drop', { dataTransfer: transfer });
   await expect(row(page, 'linked-steering.sacm.xmi').getByTestId('linked-state')).toHaveText('Read');
   // The case open is still the case: the drop opened nothing.
-  expect((await hook(page)).revision).toBe(1);
+  expect((await hook(page))?.revision).toBe(1);
   // Nor does a drop on a row already read, which takes none, or between rows.
   await row(page, 'linked-steering.sacm.xmi').dispatchEvent('drop', { dataTransfer: transfer });
   await page.getByTestId('linked-files').dispatchEvent('drop', { dataTransfer: transfer });
   await page.waitForTimeout(300);
-  expect((await hook(page)).revision).toBe(1);
+  expect((await hook(page))?.revision).toBe(1);
   await expect(page.getByRole('dialog', { name: 'Linked files' })).toBeVisible();
 });
 
@@ -137,7 +137,7 @@ test('once the linked file is read, the away elements citing it are drawn from i
   await expect(problems.filter({ hasText: /cites_no_element cites an element the linked file does not hold/ })).toHaveCount(1);
   await expect(problems.filter({ hasText: /cites_no_file cites an element of another file, which is not read/ })).toHaveCount(1);
   // Nothing in the case changed: reading through is a view.
-  expect((await hook(page)).revision).toBe(1);
+  expect((await hook(page))?.revision).toBe(1);
 
   // Its properties name the module and the file it is in; no link opens it, for it is not in this file.
   const goal = (await hook(page)).diagram!.diagram.nodes.find((node) => node.id === 'away_SG1')!;
@@ -218,7 +218,7 @@ async function citeLinked(page: Page, language: 'en' | 'ja') {
     await expect(options).toBeHidden();
     await page.getByTestId('away-confirm').click();
     await expect(dialog).toBeHidden();
-    await expect.poll(async () => (await hook(page)).revision).toBe(2);
+    await expect.poll(async () => (await hook(page))?.revision).toBe(2);
 
     // Drawn from the linked file at once, as an away goal of its module.
     const added = (await hook(page)).selected!;
@@ -226,7 +226,7 @@ async function citeLinked(page: Page, language: 'en' | 'ja') {
     await expect(page.getByTestId('element-away-file')).toHaveText(words.module);
     // One undo step takes it back.
     await page.keyboard.press('Control+z');
-    await expect.poll(async () => (await hook(page)).revision).toBe(3);
+    await expect.poll(async () => (await hook(page))?.revision).toBe(3);
     expect((await hook(page)).diagram!.diagram.nodes.some((node) => node.id === added)).toBe(false);
   }
 }

@@ -49,7 +49,7 @@ async function beside(item: Locator, reason: Locator) {
 test.describe('an unavailable menu item (UT5)', () => {
   test('in the menu bar: no line under it; chosen, it says why beside the menu, which stays open, and is announced', async ({ page }) => {
     const item = await exportWhilePreviewing(page);
-    const previewed = (await hook(page)).revision;
+    const previewed = (await hook(page))?.revision;
     const why = 'Not while previewing a proposal';
     await expect(item).toHaveAttribute('aria-disabled', 'true');
     await expect(item.locator('[slot="label"]')).toHaveText('Diagram as SVG…');
@@ -89,7 +89,7 @@ test.describe('an unavailable menu item (UT5)', () => {
     await expect(page.locator('.datum-tooltip')).toHaveCount(1);
     // Focused, not chosen: nothing is announced.
     await expect(nextReason.said).toHaveText('');
-    expect((await hook(page)).revision).toBe(previewed);
+    expect((await hook(page))?.revision).toBe(previewed);
   });
 
   test('in the Case Explorer’s menu: Remove Module and New Module Inside… say why, in English and Japanese', async ({ page }) => {
@@ -113,7 +113,7 @@ test.describe('an unavailable menu item (UT5)', () => {
     await page.keyboard.press('Escape');
     await page.keyboard.press('Escape');
     await expect(menu).toBeHidden();
-    expect((await hook(page)).revision).toBe(1);
+    expect((await hook(page))?.revision).toBe(1);
 
     await opened(page, MODULAR, 'ja');
     await row(page, 'Vehicle 論証').click({ button: 'right' });
@@ -148,7 +148,7 @@ test.describe('the status line’s Undo (UT3)', () => {
     const before = await name.inputValue();
     await name.fill('Renamed');
     await name.press('Enter');
-    await expect.poll(async () => (await hook(page)).revision).toBe(2);
+    await expect.poll(async () => (await hook(page))?.revision).toBe(2);
     await expect(status(page)).toHaveText('Name changed.');
     const undo = page.getByTestId('status-undo');
     await expect(undo).toHaveText('Undo');
@@ -169,7 +169,7 @@ test.describe('the status line’s Undo (UT3)', () => {
     const name = page.getByTestId('element-name');
     await name.fill('改名');
     await name.press('Enter');
-    await expect.poll(async () => (await hook(page)).revision).toBe(2);
+    await expect.poll(async () => (await hook(page))?.revision).toBe(2);
     await expect(page.getByTestId('status-undo')).toHaveText('元に戻す');
   });
 });

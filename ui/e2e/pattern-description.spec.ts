@@ -51,7 +51,7 @@ async function apply(page: Page, field: ReturnType<Page['getByTestId']>, text: s
   const before = (await hook(page)).revision!;
   await field.fill(text);
   await field.press(multiline ? 'ControlOrMeta+Enter' : 'Enter');
-  await expect.poll(async () => (await hook(page)).revision).toBe(before + 1);
+  await expect.poll(async () => (await hook(page))?.revision).toBe(before + 1);
 }
 
 /** What File ▸ Save downloads, its menu worded as `words` says. */

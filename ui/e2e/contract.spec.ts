@@ -13,7 +13,7 @@ const CHECKS = 'modular-contract-checks.sacm.xmi';
 const hook = (page: Page) => page.evaluate(() => window.__assuranceForge!);
 const canvas = (page: Page) => page.locator('canvas.af-canvas');
 const status = (page: Page) => page.getByTestId('status');
-const revision = async (page: Page) => (await hook(page)).revision;
+const revision = async (page: Page) => (await hook(page))?.revision;
 const problems = (page: Page, name = 'Problems') => page.getByRole('listbox', { name }).getByRole('option');
 
 async function opened(page: Page, sample: string, language = 'en') {

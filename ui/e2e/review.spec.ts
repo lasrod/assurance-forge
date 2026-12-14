@@ -187,7 +187,7 @@ test('a finding whose node changed is stale until it still applies; one filed by
   const statement = page.getByTestId('element-statement');
   await statement.fill('Unintended braking is detected within 50 ms.');
   await page.locator('canvas.af-canvas').focus();
-  await expect.poll(async () => (await hook(page)).revision).toBe(2);
+  await expect.poll(async () => (await hook(page))?.revision).toBe(2);
   await expect(page.getByTestId('element-finding-status')).toBeVisible();
   await reviewTab(page);
   await rows(page).first().click();
@@ -517,7 +517,7 @@ test('a finding whose node is gone counts apart, and says why it cannot be edite
   await file(page, 'CL.1', 'Vague.');
   await page.locator('canvas.af-canvas').focus();
   await page.keyboard.press('Delete');
-  await expect.poll(async () => (await hook(page)).revision).toBe(2);
+  await expect.poll(async () => (await hook(page))?.revision).toBe(2);
   await reviewTab(page);
   // Not counted in the tab, not listed until asked for.
   await expect(page.getByRole('tab', { name: 'Review', exact: true })).toBeVisible();

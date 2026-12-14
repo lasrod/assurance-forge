@@ -61,7 +61,7 @@ test('a node is challenged by a Goal from its menu, and Undo takes it back', asy
   await expect(menu.getByRole('menuitem', { name: 'Add Counter Evidence' })).toBeVisible();
   await menu.getByRole('menuitem', { name: 'Add Counter Goal' }).click();
 
-  await expect.poll(async () => (await hook(page)).revision).toBe(2);
+  await expect.poll(async () => (await hook(page))?.revision).toBe(2);
   const challenger = (await hook(page)).selected!;
   expect(await challenges(page)).toEqual([{ from: challenger, to: 'cl_sub_1' }]);
   const node = (await hook(page)).diagram!.diagram.nodes.find((candidate) => candidate.id === challenger)!;
@@ -71,7 +71,7 @@ test('a node is challenged by a Goal from its menu, and Undo takes it back', asy
 
   await canvas(page).focus();
   await page.keyboard.press('ControlOrMeta+z');
-  await expect.poll(async () => (await hook(page)).revision).toBe(3);
+  await expect.poll(async () => (await hook(page))?.revision).toBe(3);
   expect(await challenges(page)).toEqual([]);
 });
 
@@ -97,7 +97,7 @@ test('a line is challenged by a Solution from its menu, by a right-click or the 
   expect((await hook(page)).selected).toBe(`${edge.relationship} ${edge.from} ${edge.to}`);
   await menu.getByRole('menuitem', { name: 'Add Counter Evidence' }).click();
 
-  await expect.poll(async () => (await hook(page)).revision).toBe(2);
+  await expect.poll(async () => (await hook(page))?.revision).toBe(2);
   const challenger = (await hook(page)).selected!;
   const drawn = (await hook(page)).diagram!.diagram;
   expect(drawn.nodes.find((candidate) => candidate.id === challenger)!.kind).toBe('solution');
@@ -146,7 +146,7 @@ async function counterGoal(page: Page, at: string) {
   const centre = await nodeCentre(page, at);
   await page.mouse.click(centre.x, centre.y, { button: 'right' });
   await page.getByRole('menu').getByRole('menuitem', { name: 'Add Counter Goal' }).click();
-  await expect.poll(async () => (await hook(page)).revision).toBe(2);
+  await expect.poll(async () => (await hook(page))?.revision).toBe(2);
   return (await hook(page)).selected!;
 }
 
@@ -167,7 +167,7 @@ test('a new counter goal has its name ready to type', async ({ page }) => {
   await expect(name).toBeFocused();
   await page.keyboard.type('Sensor fails silently');
   await page.keyboard.press('Enter');
-  await expect.poll(async () => (await hook(page)).revision).toBe(3);
+  await expect.poll(async () => (await hook(page))?.revision).toBe(3);
   expect((await hook(page)).selected).toBe(challenger);
 });
 
@@ -183,7 +183,7 @@ test.describe('moving a challenge by dragging its challenger', () => {
     await expect.poll(async () => (await hook(page)).hovered).toBe('ev_1');
     await page.mouse.up();
 
-    await expect.poll(async () => (await hook(page)).revision).toBe(3);
+    await expect.poll(async () => (await hook(page))?.revision).toBe(3);
     expect(await challenges(page)).toEqual([{ from: challenger, to: 'ev_1' }]);
     await expect(status(page)).toHaveText(/^CG1 now challenges \S+\.$/);
     // Still a counter goal: nothing else about it changed.
@@ -192,7 +192,7 @@ test.describe('moving a challenge by dragging its challenger', () => {
 
     await canvas(page).focus();
     await page.keyboard.press('ControlOrMeta+z');
-    await expect.poll(async () => (await hook(page)).revision).toBe(4);
+    await expect.poll(async () => (await hook(page))?.revision).toBe(4);
     expect(await challenges(page)).toEqual([{ from: challenger, to: 'cl_sub_1' }]);
   });
 
@@ -204,7 +204,7 @@ test.describe('moving a challenge by dragging its challenger', () => {
     await expect.poll(async () => (await hook(page)).hovered).toBe(`${edge.relationship} ${edge.from} ${edge.to}`);
     await page.mouse.up();
 
-    await expect.poll(async () => (await hook(page)).revision).toBe(3);
+    await expect.poll(async () => (await hook(page))?.revision).toBe(3);
     const drawn = (await hook(page)).diagram!.diagram;
     expect(drawn.edges.filter((candidate) => candidate.kind === 'challenge')).toEqual([
       expect.objectContaining({ from: challenger, to: edge.relationship, toRelationship: true }),
@@ -223,7 +223,7 @@ test.describe('moving a challenge by dragging its challenger', () => {
     const { edge, at } = await onLineTo(page, 'ev_1');
     await page.mouse.click(at.x, at.y);
 
-    await expect.poll(async () => (await hook(page)).revision).toBe(3);
+    await expect.poll(async () => (await hook(page))?.revision).toBe(3);
     const drawn = (await hook(page)).diagram!.diagram;
     expect(drawn.edges.filter((candidate) => candidate.kind === 'challenge')).toEqual([
       expect.objectContaining({ from: challenger, to: edge.relationship, toRelationship: true }),
@@ -248,7 +248,7 @@ test.describe('moving a challenge by dragging its challenger', () => {
     await expect(menu.getByRole('menuitem')).toHaveText(['Move CG1 here', 'Cancel move']);
     await menu.getByRole('menuitem', { name: 'Move CG1 here' }).click();
 
-    await expect.poll(async () => (await hook(page)).revision).toBe(3);
+    await expect.poll(async () => (await hook(page))?.revision).toBe(3);
     const drawn = (await hook(page)).diagram!.diagram;
     expect(drawn.edges.filter((candidate) => candidate.kind === 'challenge')).toEqual([
       expect.objectContaining({ from: challenger, to: edge.relationship, toRelationship: true }),
@@ -275,7 +275,7 @@ test.describe('moving a challenge by dragging its challenger', () => {
     await dragTo(page, challenger, at);
     await page.mouse.up();
     await expect(status(page)).toHaveText(/^Nothing changed\./);
-    expect((await hook(page)).revision).toBe(2);
+    expect((await hook(page))?.revision).toBe(2);
     expect(await challenges(page)).toEqual([{ from: challenger, to: 'cl_sub_1' }]);
   });
 });

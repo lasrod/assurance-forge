@@ -120,7 +120,7 @@ test('a leaf offers nothing to add, only its counters, an ACP, Move and Remove',
   ]);
   await page.keyboard.press('Escape');
   await expect(menu).toBeHidden();
-  expect((await hook(page)).revision).toBe(1);
+  expect((await hook(page))?.revision).toBe(1);
 });
 
 test('a Strategy is added alone, takes only Goals under it, and develops an undeveloped goal', async ({ page }) => {
@@ -204,7 +204,7 @@ test('removing a node with elements under it removes them at once, says so where
   await opened(page);
   // A Context under the top claim, for Ctrl+Z to have something to take back.
   await (await menuOf(page, 'cl_top')).getByRole('menuitem', { name: 'Add Context' }).click();
-  await expect.poll(async () => (await hook(page)).revision).toBe(2);
+  await expect.poll(async () => (await hook(page))?.revision).toBe(2);
   await (await menuOf(page, 'cl_sub_1')).getByRole('menuitem', { name: 'Remove' }).click();
   // No question: the edit is made, one undo step.
   await expect.poll(() => counts(page)).toEqual({ nodes: 6, edges: 5 });
@@ -308,7 +308,7 @@ test('Ctrl+Z held down undoes every add and ends on Undone, not on a refusal', a
   for (let added = 1; added <= 3; added += 1) {
     const menu = await menuOf(page, 'cl_top');
     await menu.getByRole('menuitem', { name: 'Add Goal' }).click();
-    await expect.poll(async () => (await hook(page)).revision).toBe(1 + added);
+    await expect.poll(async () => (await hook(page))?.revision).toBe(1 + added);
   }
   await canvas(page).focus();
   // Repeats of a key held down: more than there are adds to undo.
@@ -401,7 +401,7 @@ test('Element Properties changes an element’s ID, name and description; each i
   await name.fill('Braking is safe');
   await name.press('Enter');
   await expect(status(page)).toHaveText('Name changed.');
-  expect((await hook(page)).revision).toBe(2);
+  expect((await hook(page))?.revision).toBe(2);
   expect(await text()).toContain('Braking is safe');
   await expect(page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem', { name: /Braking is safe/ })).toBeVisible();
 
@@ -412,7 +412,7 @@ test('Element Properties changes an element’s ID, name and description; each i
   await id.focus();
   await expect(status(page)).toHaveText('Description changed.');
   await expect(statement).toHaveValue('The braking function\nis acceptably safe.');
-  expect((await hook(page)).revision).toBe(3);
+  expect((await hook(page))?.revision).toBe(3);
 
   await id.fill('G1');
   await id.press('Enter');
@@ -461,7 +461,7 @@ test('Element Properties changes an element’s ID, name and description; each i
   // key goes on to the panel is checked in TextProperty.test.tsx.
   await name.press('Escape');
   await expect(name).toBeFocused();
-  expect((await hook(page)).revision).toBe(4);
+  expect((await hook(page))?.revision).toBe(4);
 
   // Each change is one undo step.
   await (await editMenu(page, 'Undo')).click();
@@ -469,7 +469,7 @@ test('Element Properties changes an element’s ID, name and description; each i
   await (await editMenu(page, 'Undo')).click();
   await (await editMenu(page, 'Undo')).click();
   await expect(name).toHaveValue(nameBefore);
-  await expect.poll(async () => (await hook(page)).revision).toBe(7);
+  await expect.poll(async () => (await hook(page))?.revision).toBe(7);
   await page.getByRole('menuitem', { name: 'Edit', exact: true }).click();
   await expect(page.getByRole('menu', { name: 'Edit' }).getByRole('menuitem', { name: 'Undo' })).toHaveAttribute('aria-disabled', 'true');
 });
@@ -502,16 +502,16 @@ test('a field left without typing changes nothing, even when the text has space 
   await page.keyboard.press('Tab');
   await name.focus();
   await name.press('Enter');
-  expect((await hook(page)).revision).toBe(1);
+  expect((await hook(page))?.revision).toBe(1);
   await expect(name).toHaveValue('Safe ');
 
   // Enter applies, and what is typed straight after it stays in the field.
   await name.fill('Braking');
   await name.press('Enter');
   await name.pressSequentially(' is safe');
-  await expect.poll(async () => (await hook(page)).revision).toBe(2);
+  await expect.poll(async () => (await hook(page))?.revision).toBe(2);
   await expect(name).toHaveValue('Braking is safe');
   await name.press('Enter');
-  await expect.poll(async () => (await hook(page)).revision).toBe(3);
+  await expect.poll(async () => (await hook(page))?.revision).toBe(3);
   await expect(name).toHaveValue('Braking is safe');
 });

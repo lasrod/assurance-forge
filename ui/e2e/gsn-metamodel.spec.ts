@@ -175,7 +175,7 @@ test('a node of a read-only file asks an agent to review it, and nothing else', 
   // A neutral node, a Context of the file, opens none.
   await rightClick('C1');
   await expect(page.getByRole('menu')).toHaveCount(0);
-  expect((await hook(page)).revision).toBe(1);
+  expect((await hook(page))?.revision).toBe(1);
 });
 
 /** The fixture `sample`, changed by `change`, opened from its bytes as a file is chosen. */
@@ -233,7 +233,7 @@ test('a read-only file that cites other files is refused at once on Save', async
   await expect(page.getByRole('dialog', { name: 'Files this file cites' })).toHaveCount(0);
   mkdirSync(SHOTS_1027, { recursive: true });
   await page.screenshot({ path: `${SHOTS_1027}/read-only-save-linked.png` });
-  expect((await hook(page)).revision).toBe(1);
+  expect((await hook(page))?.revision).toBe(1);
 });
 
 // #1027 (2): the copy a read-only file's review left holds that review

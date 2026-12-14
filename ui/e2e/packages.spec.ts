@@ -89,7 +89,7 @@ test("an element added under another package's node is shown in that package", a
   const inside = await toPage(page, { x: g4.bounds.x + g4.bounds.width / 2, y: g4.bounds.y + g4.bounds.height / 4 });
   await page.mouse.click(inside.x, inside.y, { button: 'right' });
   await page.getByRole('menu').getByRole('menuitem', { name: 'Add Solution' }).click();
-  await expect.poll(async () => (await hook(page)).revision).toBe(2);
+  await expect.poll(async () => (await hook(page))?.revision).toBe(2);
   await expect.poll(() => shown(page)).toBe('ARG_Main');
   const selected = (await hook(page)).selected;
   expect((await hook(page)).diagram!.diagram.nodes.some((node) => node.id === selected)).toBe(true);

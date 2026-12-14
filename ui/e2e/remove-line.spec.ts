@@ -62,7 +62,7 @@ test('a line is removed from its menu, its ends stay, and Undo brings it back', 
   await expect(menu(page).getByRole('menuitem', { name: 'Remove Line' })).toHaveAccessibleDescription('Delete');
   await menu(page).getByRole('menuitem', { name: 'Remove Line' }).click();
 
-  await expect.poll(async () => (await hook(page)).revision).toBe(2);
+  await expect.poll(async () => (await hook(page))?.revision).toBe(2);
   await expect(status(page)).toHaveText('Line from cl_sub_1 to cl_assumption_1 removed.');
   await expect.poll(() => drawn(page, 'inf_2', 'cl_assumption_1')).toBe(false);
   expect(await nodes(page)).toEqual(before);
@@ -94,7 +94,7 @@ test('a line that cannot be removed says why, and nothing changes', async ({ pag
   await lineMenu(page, 'inf_1', 'ar_1');
   await menu(page).getByRole('menuitem', { name: 'Remove Line' }).click();
   await expect(status(page)).toHaveText('Nothing changed. The line from a Goal to its Strategy goes only with the Strategy. Remove the Strategy instead.');
-  expect((await hook(page)).revision).toBe(1);
+  expect((await hook(page))?.revision).toBe(1);
 });
 
 test('the ACPs that go with a line are said at once, where it was, and Undo brings them back', async ({ page }) => {

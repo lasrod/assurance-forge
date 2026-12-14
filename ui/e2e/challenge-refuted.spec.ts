@@ -117,7 +117,7 @@ test('refuting offers Also record in the case: one edit, the line crossed, Undo 
   await expect(page.getByTestId('review-finding').locator('h3')).toBeFocused();
 
   // One edit: two counter goals, the first one's line crossed.
-  await expect.poll(async () => (await hook(page)).revision).toBe(before + 1);
+  await expect.poll(async () => (await hook(page))?.revision).toBe(before + 1);
   await expect.poll(async () => (await nodes(page)).length).toBe(shown + 2);
   const read = (await findings(page)).find((finding) => finding.id === 'F1')!;
   expect([read.status, read.outcome]).toEqual(['resolved', 'refuted']);
@@ -164,7 +164,7 @@ test('refuted without recording, the case is as it was', async ({ page }) => {
   await expect(form).toHaveCount(0);
   const read = (await findings(page)).find((finding) => finding.id === 'F1')!;
   expect([read.outcome, read.counter_goal]).toEqual(['refuted', undefined]);
-  expect((await hook(page)).revision).toBe(before);
+  expect((await hook(page))?.revision).toBe(before);
   await expect(page.getByTestId('review-finding-refutation')).toHaveCount(0);
 });
 

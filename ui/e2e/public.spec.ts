@@ -25,7 +25,7 @@ const status = (page: Page) => page.getByTestId('status');
 const dialog = (page: Page) => page.getByRole('dialog');
 const explorer = (page: Page) => page.getByRole('tree', { name: /^(Case Explorer|ケースエクスプローラー)$/ });
 const shown = async (page: Page) => (await hook(page)).diagram?.package ?? null;
-const revision = async (page: Page) => (await hook(page)).revision;
+const revision = async (page: Page) => (await hook(page))?.revision;
 const moduleField = (page: Page) => dialog(page).getByTestId('away-module').getByRole('button');
 const rows = (page: Page) => dialog(page).getByTestId('away-elements').getByRole('grid').locator('tbody [role="row"]');
 const listbox = (page: Page) => page.getByRole('listbox');
