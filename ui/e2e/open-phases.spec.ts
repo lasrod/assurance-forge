@@ -248,15 +248,17 @@ test('in Japanese: the phases, the step, Cancel and what it says', async ({ page
   await open(page, SAMPLE);
   const card = page.getByTestId('opening-card');
   await expect(card).toContainText(`${SAMPLE} を開いています…`);
+  // Both before Cancel is clicked: it is offered 2 s after the open starts,
+  // which a worker late with the first phase can be still in.
+  await expectSaid(page, 'AF-OPEN-001', 'ファイルを読み込んでいます', 'ステップ 1/3', 'ファイルを読み込んでいます（ステップ 1/3）');
+  await expectSaid(page, 'AF-OPEN-002', 'ケースを確認しています', 'ステップ 2/3', 'ケースを確認しています（ステップ 2/3）');
   const cancel = card.getByRole('button', { name: 'キャンセル' });
   await expect(cancel).toBeVisible({ timeout: wait(3 * PHASE) });
   await cancel.click();
   await expect(page.getByTestId('welcome')).toBeVisible();
   await expect(page.getByTestId('status')).toHaveText(`${SAMPLE} を開くのを取り消しました`);
-  // Cancel comes after the first phase, so both were shown before it.
-  await expectSaid(page, 'AF-OPEN-001', 'ファイルを読み込んでいます', 'ステップ 1/3', 'ファイルを読み込んでいます（ステップ 1/3）');
-  await expectSaid(page, 'AF-OPEN-002', 'ケースを確認しています', 'ステップ 2/3', 'ケースを確認しています（ステップ 2/3）');
-  // The layout's phase, in another open.
+  // The layout's phase, in another open, recorded anew.
+  await page.evaluate(() => void (window.__openSaid!.length = 0));
   await open(page, SAMPLE);
   await expectSaid(page, 'AF-OPEN-003', '図をレイアウトしています', 'ステップ 3/3', '図をレイアウトしています（ステップ 3/3）');
   await expect.poll(async () => (await hook(page))?.drawn, { timeout: wait(3 * PHASE) }).toEqual({ nodes: 8, edges: 7 });

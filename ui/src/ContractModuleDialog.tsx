@@ -29,11 +29,10 @@ export function createRefusal(name: string, chosen: readonly string[]): string |
 }
 
 /** The chosen modules' identifiers, in the order the dialog lists them, for the status line. */
-export function chosenNames(modules: readonly ContractParticipant[], chosen: readonly string[], t: T): string {
+export function chosenNames(modules: readonly ContractParticipant[], chosen: readonly string[]): string[] {
   return modules
     .filter((module) => chosen.includes(module.id))
-    .map((module) => module.identifier)
-    .join(t('listSeparator'));
+    .map((module) => module.identifier);
 }
 
 export function ContractModuleDialog(props: {

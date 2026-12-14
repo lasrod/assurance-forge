@@ -731,6 +731,7 @@ export function ElementFinding({ finding, t, onOpen }: { finding: ReviewFinding;
             {typeof part !== 'string'
               ? part.guidelines.map((id, at) => (
                   <Fragment key={id}>
+                    {/* eslint-disable-next-line no-restricted-syntax -- guideline ids: codes keep the comma (codeList.ts) */}
                     {at > 0 && ', '}
                     <span className="af-element-finding-mark">
                       <ReferenceLink mono onClick={() => onOpen(id)}>

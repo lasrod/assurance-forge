@@ -1772,7 +1772,7 @@ function FindingDetail({
             {t('reviewAlsoNames')}{' '}
             {named.map((node, index) => (
               <span key={node.id}>
-                {index > 0 && ', '}
+                {index > 0 && t('listSeparator')}
                 <ReferenceLink mono onClick={() => onShow(node.id)}>
                   {node.identifier}
                 </ReferenceLink>

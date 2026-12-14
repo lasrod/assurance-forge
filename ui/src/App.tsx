@@ -585,7 +585,7 @@ function message(state: DocumentState, t: T, language: Language): StatusWords {
     case 'moduleAddedInside':
       return { text: t('moduleAddedInside', { name: state.name, inside: state.inside }) };
     case 'contractModuleAdded':
-      return { text: t('contractModuleAdded', { name: state.name, modules: state.modules }) };
+      return { text: t('contractModuleAdded', { name: state.name, modules: state.modules.join(t('listSeparator')) }) };
     case 'moduleRenamed':
       return { text: t(state.contract ? 'contractModuleRenamed' : 'moduleRenamed', { name: state.name }) };
     case 'moduleRemoved':
@@ -3378,7 +3378,7 @@ export function App({
   }, [opened]);
   /** The contract module dialog's answer: the contract module made is shown; a refusal is said in the dialog. */
   const contractDone = async (name: string, chosen: string[]): Promise<string | null> => {
-    const modules = chosenNames(contractAsk?.modules ?? [], chosen, t);
+    const modules = chosenNames(contractAsk?.modules ?? [], chosen);
     const answer = await addContractModuleWith(name, chosen, modules, (before, next) => followEdit(before, next, null, null));
     if (answer.outcome === 'refused' && answer.code) return refusalText(answer.code, null, t);
     setContractAsk(null);

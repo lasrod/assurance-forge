@@ -320,6 +320,16 @@ describe('a finding’s detail (#1031)', () => {
     // G1 is its own element: nothing else named.
     expect(host.querySelector('[data-testid="review-finding-also-names"]')).toBeNull();
   });
+
+  it('separates the identifiers the text also names as each language does (#1239)', () => {
+    const two = { ...review, findings: [finding('F1', 'G2', { problem: 'Neither Sn4 nor G1 shows it.' })] } as Review;
+    const said = () => host.querySelector('[data-testid="review-finding-also-names"]')?.textContent;
+    show({}, two);
+    choose('F1');
+    expect(said()).toMatch(/Sn4, G1$/);
+    show({ language: 'ja', t: (key, values) => translate('ja', key, values) }, two);
+    expect(said()).toMatch(/Sn4、G1$/);
+  });
 });
 
 describe('Export Findings, by element (#1031)', () => {

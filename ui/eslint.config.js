@@ -59,6 +59,10 @@ export default tseslint.config(
           selector: "CallExpression[callee.property.name='join'][arguments.0.value=', ']",
           message: "A list a person reads is joined with t('listSeparator'), 「、」 in Japanese; codes in a field of their own with codeList (codeList.ts) (#1239).",
         },
+        {
+          selector: "JSXExpressionContainer > LogicalExpression > Literal[value=', '], JSXExpressionContainer > Literal[value=', ']",
+          message: "Items a person reads are separated by t('listSeparator'), 「、」 in Japanese; codes keep the comma (codeList.ts) (#1239).",
+        },
       ],
     },
   },
