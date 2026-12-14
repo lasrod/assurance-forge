@@ -3683,8 +3683,14 @@ fn ball_places(
             let width = shaper.width(&text, size, font);
             let sides = ball_label_sides(&line, width, (ascent + descent) * size);
             // And where it starts with a choice's label (#1193).
-            let aligned = choice_label_start(nodes, link.to)
-                .and_then(|start| aligned_with_choice(&line, &sides[0], start));
+            let aligned: Vec<Rect> = choice_label_start(nodes, link.to)
+                .map(|start| {
+                    sides
+                        .iter()
+                        .filter_map(|side| aligned_with_choice(&line, side, start))
+                        .collect()
+                })
+                .unwrap_or_default();
             // Each with the box the check measures, from its baseline.
             places
                 .labels
@@ -3975,9 +3981,22 @@ fn place_balls(
                     bounds.overlaps(&rough) && crate::check::crosses(line, &rough)
                 })
             };
+            // #1193: on the line into a choice, a side beside the choice's
+            // label is tried first started where that label starts, so the
+            // two read as one block.
+            let start = choice_label_start(nodes, link.to);
+            let tried: Vec<Rect> = sides
+                .iter()
+                .flat_map(|side| {
+                    start
+                        .and_then(|start| aligned_with_choice(&line, side, start))
+                        .into_iter()
+                        .chain([*side])
+                })
+                .collect();
             // The first side clear and under no line; failing that, the
             // first clear, crossed or not; failing that, the first.
-            let rect = match sides.iter().find(|rect| clear(rect) && uncrossed(rect)) {
+            let rect = match tried.iter().find(|rect| clear(rect) && uncrossed(rect)) {
                 Some(rect) => *rect,
                 None => {
                     // A line across it, or a node or point under it, asks
@@ -3986,13 +4005,6 @@ fn place_balls(
                     *sides.iter().find(|rect| clear(rect)).unwrap_or(&sides[0])
                 }
             };
-            // #1193: on the line into a choice, started where the choice's
-            // label starts, so the two read as one block, where that is
-            // clear and under no line.
-            let rect = choice_label_start(nodes, link.to)
-                .and_then(|start| aligned_with_choice(&line, &rect, start))
-                .filter(|aligned| clear(aligned) && uncrossed(aligned))
-                .unwrap_or(rect);
             edge.bounds = edge.bounds.union(&rect);
             label_at(&rect)
         });
