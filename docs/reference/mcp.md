@@ -1613,7 +1613,7 @@ Something done as asked that may be a slip: its code and arguments.
 
 ## 4. The commands `propose` takes
 
-`propose` takes 47 commands: the editor's own (`af_session::Command`), described from their Rust types (DL9), less Undo, Redo, Restore and Accept, which a proposal does not hold (PP1). Each is an object with `command`, its name, and exactly the fields listed; a field may be null only where it says so. A requested change. It serializes with its kind as `command`, so a review proposal can be kept in a recovery copy (PP11).
+`propose` takes 48 commands: the editor's own (`af_session::Command`), described from their Rust types (DL9), less Undo, Redo, Restore and Accept, which a proposal does not hold (PP1). Each is an object with `command`, its name, and exactly the fields listed; a field may be null only where it says so. A requested change. It serializes with its kind as `command`, so a review proposal can be kept in a recovery copy (PP11).
 
 Every command also takes `created` (array of string, optional): The ids this command creates, in order, copied from a preview's `created` for this command. A later command may name a new element only by an id given here, or by a local name (`as`); an add gives the node it adds first; a usePattern gives its pattern package last, the copy it made or took.
 
@@ -1920,7 +1920,7 @@ Rename the category `element` (W42).
 
 - `as` (string, optional): A local name for the first element this command creates (the node an add adds), within this proposal: a later command of it names that element by the name after a `$` (`$g1` for an `as` of `g1`), wherever it takes an element's id, with no preview needed. A name is given once, before it is used, and only on a command that creates something. The answer's `named` gives the id each stands for.
 - `element` (string, required): named in the description above.
-- `language` (string, required, may be null): The language the name is written in (LG6): English, the case's second language, or the one the name has (empty for a name with none); any other is refused (AF-EDIT-127). The name takes it. Absent, the name keeps the language it has (W16).
+- `language` (string, optional): The language the name is written in (LG6): English, the case's second language, or the one the name has (empty for a name with none); any other is refused (AF-EDIT-127). The name takes it. Absent, the name keeps the language it has (W16).
 - `name` (string, required): The new name, held without the space around it. Among the refusals: an empty name (AF-TERM-011), one another category of its package has (AF-TERM-003), and a name held as an `ExpressionLangString` (AF-TERM-010).
 
 ### `removeCategory`
@@ -1982,6 +1982,15 @@ Rename the argument package or contract module `element` (W58, W73).
 - `as` (string, optional): A local name for the first element this command creates (the node an add adds), within this proposal: a later command of it names that element by the name after a `$` (`$g1` for an `as` of `g1`), wherever it takes an element's id, with no preview needed. A name is given once, before it is used, and only on a command that creates something. The answer's `named` gives the id each stands for.
 - `element` (string, required): named in the description above.
 - `name` (string, required): The new name, held without the space around it. Among the refusals: an empty name (AF-EDIT-058), one another module (an argument package or an interface) or contract module of the case has as its name or id (AF-EDIT-059), and a name held as an `ExpressionLangString` (AF-EDIT-014).
+
+### `setCaseName`
+
+Set the name of the case itself, the `AssuranceCasePackage` `element` at the top of the file, which its exports are titled by, the first one's where the file holds several (W93). `case_overview` gives its id among the packages. A pattern's name is `setPatternText`'s, and a module's `renameModule`'s (AF-EDIT-130).
+
+- `as` (string, optional): A local name for the first element this command creates (the node an add adds), within this proposal: a later command of it names that element by the name after a `$` (`$g1` for an `as` of `g1`), wherever it takes an element's id, with no preview needed. A name is given once, before it is used, and only on a command that creates something. The answer's `named` gives the id each stands for.
+- `element` (string, required): named in the description above.
+- `language` (string, optional): The language the name is written in (LG6): English, the case's second language, or the one the name has (empty for a name with none); any other is refused (AF-EDIT-127). The name takes it. Absent, the name keeps the language it has (W16).
+- `name` (string, required): The new name, held without the space around it. Among the refusals: an empty name (AF-EDIT-131), and a name held as an `ExpressionLangString` (AF-EDIT-014).
 
 ### `removeModule`
 
@@ -2208,7 +2217,7 @@ Resource templates, read by id:
 
 ## 6. Every code an agent can meet
 
-The 357 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside it (MF15): af-mcp's own, the review's, the problems' and the editor's that `propose` can meet, by family. The core sends codes only; af-mcp adds the meaning, and a libSACM problem's meaning goes on with its template's words. AF-MCP-020, AF-MCP-021, AF-MCP-022 are said between af-mcp and the web page as it connects, and refuse no tool (WL5, WL6). AF-MCP-015 is no longer sent, kept with its meaning for an answer of an earlier build.
+The 359 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside it (MF15): af-mcp's own, the review's, the problems' and the editor's that `propose` can meet, by family. The core sends codes only; af-mcp adds the meaning, and a libSACM problem's meaning goes on with its template's words. AF-MCP-020, AF-MCP-021, AF-MCP-022 are said between af-mcp and the web page as it connects, and refuse no tool (WL5, WL6). AF-MCP-015 is no longer sent, kept with its meaning for an answer of an earlier build.
 
 ### AF-MCP (49)
 
@@ -2370,7 +2379,7 @@ The 357 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside
 | AF-OPEN-005 | The case is a GSN Metamodel file (its elements typed with the GSN Metamodel's classes, such as gsn\_:Goal): it is open read-only, drawn, checked and reviewed, and never changed or saved over. |
 | AF-OPEN-006 | The file is a GSN Metamodel file, and one of its SupportedBy or InContextOf lines, whose ends all name elements, cannot be turned round to SACM's direction (as when it has two conclusions, where SACM's target is one): drawn as read it would say the premise supports the conclusion, so the file is not opened. In AF-MCP-003 the line's id and the reader's code of why follow this code. |
 
-### AF-EDIT (97)
+### AF-EDIT (99)
 
 | Code | Meaning |
 |---|---|
@@ -2415,6 +2424,8 @@ The 357 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside
 | AF-EDIT-058 | A module's name cannot be empty: it is the module identifier GSN draws. |
 | AF-EDIT-059 | Another argument package or interface of the file has that name, or that id, so the name would not identify the module. |
 | AF-EDIT-060 | The element is not an argument package of the file, or is one in a pattern's copy, which is no module of the case, so it is not added beside or inside, renamed or removed as a module, related by a contract module or named by a module reference. |
+| AF-EDIT-130 | setCaseName names the case's own package, an AssuranceCasePackage at the top of the file, which case\_overview gives with its id, and the element named is not one. A module's name is set with renameModule. An abstract package is a pattern's, and its name the pattern's: in a pattern file, one whose top packages are all abstract (case\_overview says pattern), set it with setPatternText (topic Name); beside a case it is not changed. |
+| AF-EDIT-131 | The case's name cannot be empty: it is what its exports are titled by. |
 | AF-EDIT-061 | The module holds elements, a link to an element of another file, or content Assurance Forge does not read, so it is not removed: only an empty module is. |
 | AF-EDIT-062 | Something outside the module, or outside the pattern package (removePattern), refers to it or into it, so it is not removed. |
 | AF-EDIT-063 | The module is the only element at the top of the file, and a file cannot be written with none, so it is not removed. |

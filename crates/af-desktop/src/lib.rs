@@ -4026,6 +4026,21 @@ fn rename_module(
     Ok(lock(&state)?.core.rename_module(&id, &name))
 }
 
+/// Sets the case's own name (W93), in `language` when given (LG6); without
+/// it, its language kept.
+#[tauri::command]
+fn set_case_name(
+    id: String,
+    name: String,
+    language: Option<String>,
+    revision: u32,
+    state: Shared<'_>,
+) -> Result<af_api::contract::EditResult, String> {
+    Ok(lock(&state)?
+        .core
+        .set_case_name(&id, &name, language.as_deref(), revision))
+}
+
 #[tauri::command]
 fn remove_module(
     id: String,
@@ -4564,6 +4579,7 @@ pub fn run(args: Args) -> i32 {
             contract_table,
             add_contract_module,
             rename_module,
+            set_case_name,
             remove_module,
             remove_pattern,
             term_uses,

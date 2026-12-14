@@ -41,6 +41,8 @@ export function ContractModuleDialog(props: {
   onCancel: () => void;
   /** Makes it; answers why it was not, in words, or null. */
   onDone: (name: string, chosen: string[]) => Promise<string | null>;
+  /** Where the focus goes once it closes: the row whose menu it was chosen from (#1242). */
+  returnFocus?: () => HTMLElement | null;
 }) {
   // A fresh body for each ask, so the name is there when the field takes the
   // focus and selects it.
@@ -53,11 +55,13 @@ function ContractModuleDialogBody({
   t,
   onCancel,
   onDone,
+  returnFocus,
 }: {
   ask: ContractModuleAsk | null;
   t: T;
   onCancel: () => void;
   onDone: (name: string, chosen: string[]) => Promise<string | null>;
+  returnFocus?: () => HTMLElement | null;
 }) {
   const [name, setName] = useState(ask?.name ?? '');
   const [chosen, setChosen] = useState<string[]>([]);
@@ -87,6 +91,7 @@ function ContractModuleDialogBody({
     <Dialog
       title={t('contractModuleAddTitle')}
       open={ask !== null}
+      returnFocus={returnFocus}
       onOpenChange={(next) => {
         if (!next) onCancel();
       }}

@@ -165,8 +165,8 @@ describe('packageTree', () => {
   it('calls a package by its name, else its id, with its kind in words', () => {
     const { nodes } = packageTree(
       [
-        { id: 'case', level: 1, kind: 'AssuranceCasePackage', name: 'Braking', elements: 1, removalRefusal: null, opens: false, architecture: true, holdsModules: false, insideRefusal: null, confidence: false, pattern: false, patternVersion: null, nameLanguage: null },
-        { id: 'arg', level: 2, kind: 'ArgumentPackage', name: null, elements: 23, removalRefusal: 'AF-EDIT-061', opens: true, architecture: false, holdsModules: false, insideRefusal: null, confidence: false, pattern: false, patternVersion: null, nameLanguage: null },
+        { id: 'case', level: 1, kind: 'AssuranceCasePackage', name: 'Braking', elements: 1, removalRefusal: null, opens: false, architecture: true, holdsModules: false, insideRefusal: null, confidence: false, pattern: false, patternVersion: null, theCase: false, nameLanguage: null },
+        { id: 'arg', level: 2, kind: 'ArgumentPackage', name: null, elements: 23, removalRefusal: 'AF-EDIT-061', opens: true, architecture: false, holdsModules: false, insideRefusal: null, confidence: false, pattern: false, patternVersion: null, theCase: false, nameLanguage: null },
       ],
       (item) => `<${item.kind}>`,
     );
@@ -205,7 +205,7 @@ describe('the language of a row text', () => {
     expect(html(choice?.label)).toContain('lang="de">1 von 3</span>');
   });
   it("gives a package's name its language, and its id none", () => {
-    const base = { level: 1, kind: 'ArgumentPackage', elements: 0, removalRefusal: null, opens: true, architecture: false, holdsModules: false, insideRefusal: null, confidence: false, pattern: false, patternVersion: null };
+    const base = { level: 1, kind: 'ArgumentPackage', elements: 0, removalRefusal: null, opens: true, architecture: false, holdsModules: false, insideRefusal: null, confidence: false, pattern: false, patternVersion: null, theCase: false };
     const { nodes } = packageTree(
       [
         { ...base, id: 'p1', name: 'Bremsen', nameLanguage: 'de' },
