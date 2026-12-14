@@ -170,16 +170,17 @@ nothing the page sends is refused with AF-EDIT-127. The code is
   its command writes it: a term's or category's name first written in
   English, W16; a module's name added untagged; a name renamed in the
   language the rename leaves it in, LG6) do too (#1190).
-  Status messages that add, rename or remove a term, a category, a resource,
-  a module or a pattern, or use a pattern, and problem sentences that quote a resource's name, a term or an
-  acronym, do too: each text in its own span within the interface's
-  sentence (#1190). An acronym takes the language of the statement value it
-  was found in.
+  Status messages that add or remove a term or a category, remove a
+  resource, or use, open or remove a pattern, and problem sentences that
+  quote a resource's name, a term or an acronym, do too: each text in its
+  own span within the interface's sentence (#1190). An acronym takes the
+  language of the statement value it was found in.
+  A module named as an identifier (MX5) takes no language, decided by the
+  maintainer on 14 December 2026 (#1190): in a status, in a proposal's
+  words, beside an away element, and in AF-GSN-016 and AF-GSN-026. Shown as
+  the case's text, as in the Case Explorer, its name has its own.
   The website viewer, and a name inside an accessible name (the canvas's, a
-  dialog's title), do not yet; nor does a module's name where the interface
-  shows it as the module's identifier (MX5): beside an away element, in the
-  modules a contract module relates or an edit shared, and in AF-GSN-016
-  and AF-GSN-026: #1190.
+  dialog's title), do not yet: #1190.
 
 ### Not in 1.0
 

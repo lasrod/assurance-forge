@@ -396,8 +396,8 @@ function statusShown(words: Pick<StatusWords, 'text' | 'quoted'>): ReactNode {
 }
 
 /** The sentence `key` says, its `name` the case text `name` in `language`. */
-function nameWords(t: T, key: MessageKey, name: string, language: string | null | undefined, values: Record<string, string | number> = {}): StatusWords {
-  return { text: t(key, { ...values, name: slot(0) }), quoted: [{ text: name, language }] };
+function nameWords(t: T, key: MessageKey, name: string, language: string | null | undefined): StatusWords {
+  return { text: t(key, { name: slot(0) }), quoted: [{ text: name, language }] };
 }
 
 /** A package as the status names it: its name in its language, else its id, which is no case text (#1190). */
@@ -573,21 +573,15 @@ function message(state: DocumentState, t: T, language: Language): StatusWords {
     case 'resourceRemoved':
       return state.name === null ? { text: t('resourceRemovedUnnamed') } : nameWords(t, 'resourceRemoved', state.name, state.language);
     case 'moduleAdded':
-      return nameWords(t, 'moduleAdded', state.name, state.language);
+      return { text: t('moduleAdded', { name: state.name }) };
     case 'moduleAddedInside':
-      return {
-        text: t('moduleAddedInside', { name: slot(0), inside: slot(1) }),
-        quoted: [
-          { text: state.name, language: state.language },
-          { text: state.inside, language: state.insideLanguage },
-        ],
-      };
+      return { text: t('moduleAddedInside', { name: state.name, inside: state.inside }) };
     case 'contractModuleAdded':
-      return nameWords(t, 'contractModuleAdded', state.name, state.language, { modules: state.modules });
+      return { text: t('contractModuleAdded', { name: state.name, modules: state.modules }) };
     case 'moduleRenamed':
-      return nameWords(t, state.contract ? 'contractModuleRenamed' : 'moduleRenamed', state.name, state.language);
+      return { text: t(state.contract ? 'contractModuleRenamed' : 'moduleRenamed', { name: state.name }) };
     case 'moduleRemoved':
-      return nameWords(t, state.contract ? 'contractModuleRemoved' : 'moduleRemoved', state.name, state.language);
+      return { text: t(state.contract ? 'contractModuleRemoved' : 'moduleRemoved', { name: state.name }) };
     case 'patternRemoved':
       return nameWords(t, 'patternRemoved', state.name, state.language);
     case 'renumbered':
@@ -3320,7 +3314,7 @@ export function App({
     const fresh = freshModuleName(t('newModuleName'), packages);
     // MX21 (a): New Module… on a module of modules' row adds one inside it;
     // New Module Inside… does so on an argument package that holds none.
-    const inside = (into: Package) => setModuleAsk({ mode: 'add', beside: null, inside: { id: into.id, ...packageNamed(into) }, name: fresh });
+    const inside = (into: Package) => setModuleAsk({ mode: 'add', beside: null, inside: { id: into.id, name: into.name?.trim() || into.id }, name: fresh });
     // A file open read-only (GF-1): no module is added, renamed or removed.
     if (fileReadOnly !== null) return;
     if (id === NEW_MODULE && menuModule && menuInside) inside(menuModule);
@@ -3335,19 +3329,10 @@ export function App({
       });
     }
     else if (id === RENAME_MODULE && menuModule)
-      setModuleAsk({
-        mode: 'rename',
-        id: menuModule.id,
-        name: menuModule.name ?? '',
-        contract: menuContract,
-        // A name keeps its language; a first one is written in English (W16).
-        // A blank name's the core does not say: none is claimed.
-        language: menuModule.name === null ? 'en' : menuModule.name.trim() ? menuModule.nameLanguage : undefined,
-      });
-    else if (id === REMOVE_MODULE && menuModule && menuModule.removalRefusal === null) {
-      const named = packageNamed(menuModule);
-      void removeModuleWith(menuModule.id, named.name, (before, next) => followEdit(before, next, null, null), menuContract, named.language);
-    } else if (id === REMOVE_PATTERN && menuCopy && menuCopy.removalRefusal === null) {
+      setModuleAsk({ mode: 'rename', id: menuModule.id, name: menuModule.name ?? '', contract: menuContract });
+    else if (id === REMOVE_MODULE && menuModule && menuModule.removalRefusal === null)
+      void removeModuleWith(menuModule.id, menuModule.name?.trim() || menuModule.id, (before, next) => followEdit(before, next, null, null), menuContract);
+    else if (id === REMOVE_PATTERN && menuCopy && menuCopy.removalRefusal === null) {
       const named = packageNamed(menuCopy);
       void removePatternWith(menuCopy.id, named.name, (before, next) => followEdit(before, next, null, null), named.language);
     }
@@ -3373,9 +3358,9 @@ export function App({
     const shownAfter: EditShown = (before, next) => followEdit(before, next, null, null);
     const answer =
       ask.mode === 'rename'
-        ? await renameModuleWith(ask.id, name, shownAfter, ask.contract ?? false, ask.language)
+        ? await renameModuleWith(ask.id, name, shownAfter, ask.contract ?? false)
         : ask.inside
-          ? await addModuleInsideWith(ask.inside.id, ask.inside.name, name, shownAfter, ask.inside.language)
+          ? await addModuleInsideWith(ask.inside.id, ask.inside.name, name, shownAfter)
           : await addModuleWith(ask.beside, name, shownAfter);
     if (answer.outcome === 'refused' && answer.code) return refusalText(answer.code, null, t);
     setModuleAsk(null);
