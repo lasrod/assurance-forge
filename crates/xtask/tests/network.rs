@@ -8,7 +8,7 @@
 use std::path::{Path, PathBuf};
 
 /// What opens a connection, sends a datagram or looks a host up.
-const DIALS: [&str; 7] = [
+const DIALS: [&str; 9] = [
     "TcpStream::connect",
     "UdpSocket",
     "ToSocketAddrs",
@@ -16,6 +16,8 @@ const DIALS: [&str; 7] = [
     "tokio::net",
     "reqwest",
     "tungstenite::connect",
+    "tungstenite::client",
+    "socket2",
 ];
 
 fn sources(folder: &Path, into: &mut Vec<PathBuf>) {
@@ -52,8 +54,10 @@ fn no_crate_of_the_project_opens_a_connection() {
     for folder in std::fs::read_dir(&crates).into_iter().flatten().flatten() {
         let mut files = Vec::new();
         sources(&folder.path().join("src"), &mut files);
+        files.extend(Some(folder.path().join("build.rs")).filter(|file| file.exists()));
         for file in files {
-            let text = std::fs::read_to_string(&file).unwrap_or_default();
+            let text = std::fs::read_to_string(&file)
+                .unwrap_or_else(|error| panic!("{} is not read: {error}", file.display()));
             // A checkout on Windows may hold the sources with CRLF.
             let text = text.replace("\r\n", "\n");
             read += 1;

@@ -1,7 +1,8 @@
 // The desktop's webview makes no connection beyond the computer (#1225): a
 // release build is started and left alone, with Chromium's own network log
 // written by its WebView2, and the check fails on a TCP connection tried, or
-// a UDP datagram sent, to an address that is not the loopback's. WebView2
+// a UDP datagram sent, to an address that is not the loopback's, and on a
+// host looked up, which asks a name server even where nothing then connects. WebView2
 // looks for its components' updates about a minute after it starts, so the
 // application is left for 90 seconds (`--seconds`).
 //
@@ -30,6 +31,9 @@ if (process.platform !== 'win32') {
   console.error('network-check: Windows only; WKWebView and WebKitGTK write no such log');
   process.exit(2);
 }
+
+/** What Chromium logs when it asks the system's resolver, or a name server, for a host. */
+const LOOKUPS = ['HOST_RESOLVER_SYSTEM_TASK', 'HOST_RESOLVER_DNS_TASK'];
 
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 const scratch = mkdtempSync(join(tmpdir(), 'af-network-check-'));
@@ -71,24 +75,30 @@ else if (!existsSync(logFile)) failures.push('the webview wrote no network log, 
 else {
   const log = parse(readFileSync(logFile, 'utf8'));
   const names = new Map(Object.entries(log.constants.logEventTypes).map(([name, id]) => [id, name]));
-  for (const needed of ['TCP_CONNECT_ATTEMPT', 'UDP_CONNECT', 'UDP_BYTES_SENT']) {
+  for (const needed of ['TCP_CONNECT_ATTEMPT', 'UDP_CONNECT', 'UDP_BYTES_SENT', ...LOOKUPS]) {
     if (!(needed in log.constants.logEventTypes)) failures.push(`the log knows no event ${needed}: this WebView2 names it otherwise, and the check must be brought up to date`);
   }
   const udp = new Map();
+  let lookups = 0;
   for (const event of log.events) {
     const name = names.get(event.type);
     const address = event.params?.address;
     if (name === 'UDP_CONNECT' && address) udp.set(event.source.id, address);
     // A UDP socket connected sends nothing: Chromium asks the system for a route so.
     if (name === 'TCP_CONNECT_ATTEMPT' && address) count(`tcp ${address}`, address);
+    if (LOOKUPS.includes(name)) lookups += 1;
     if (name === 'UDP_BYTES_SENT') {
       const to = address ?? udp.get(event.source.id) ?? 'an address the log does not give';
       count(`udp ${to}`, to);
     }
   }
-  if (!log.events.length) failures.push('the network log is empty, so nothing was checked');
+  // The webview writes to the log as it closes, so one that ended early leaves it short.
+  const times = log.events.map((event) => Number(event.time));
+  const logged = times.length ? (times.reduce((a, b) => Math.max(a, b)) - times.reduce((a, b) => Math.min(a, b))) / 1000 : 0;
+  if (logged < seconds * 0.9) failures.push(`the network log covers ${Math.round(logged)} s of ${seconds}: the rest was not checked`);
+  if (lookups) failures.push(`the webview looked a host up, ${lookups} event(s)`);
   for (const [what, times] of outside) failures.push(`the webview connected outside the computer: ${what}, ${times} time(s)`);
-  if (outside.size) failures.push(`what it asked for: ${[...new Set(log.events.flatMap((event) => hostAsked(event, names)))].join(', ')}`);
+  if (outside.size || lookups) failures.push(`what it asked for: ${[...new Set(log.events.flatMap((event) => hostAsked(event, names)))].join(', ')}`);
   console.log(`network-check: ${log.events.length} events in ${seconds} s, ${loopback} connection(s) to the computer itself`);
 }
 

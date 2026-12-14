@@ -23,7 +23,7 @@ A change to the dependencies is checked as the Security workflow checks it
 finding, why, and an issue:
 
 ```bash
-cargo deny check   # advisories, licences, sources (deny.toml)
+cargo deny check   # advisories, licences, sources, no HTTP client (deny.toml)
 ```
 
 `cargo update` resolves for the workspace's Rust 1.85 and takes back fixed
