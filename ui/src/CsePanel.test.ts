@@ -196,8 +196,7 @@ describe('the language of what a pairing says', () => {
     const rows = Array.from({ length: 300 }, (_, index) =>
       pairing('Sn4', `G${index}`, 'I1', { claimStatement: `Claim ${index} holds`, claimStatementLanguage: 'en' }),
     );
-    const said = html(sharesShown(rows[0], rows, t)).replace(/<[^>]+>/g, '');
-    expect(said).toBe(shares(rows[0], rows, t));
-    expect(said).toContain('G299 Claim 299 holds');
+    const others = rows.slice(1).map((_, at) => `Sn4 for G${at + 1} <span lang="en">Claim ${at + 1} holds</span>`);
+    expect(html(sharesShown(rows[0], rows, t))).toBe(`<span>${others.join(', ')}</span>`);
   });
 });
