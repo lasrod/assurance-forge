@@ -1092,7 +1092,7 @@ inline in the status bar, and its `Button` with `loading` are the pieces.
 |---|---|
 | An edit within its budget | Nothing new: the diagram changes and the status bar says what was done ("Goal G12 added"), as now |
 | An edit still running after 300 ms | The status bar: "Applying…", with an indeterminate bar. The canvas still pans and zooms; commands given meanwhile wait their turn, in order |
-| Checks after an edit (background) | After 300 ms only, so a fast check never flickers: the status bar's problem counts read "Checking…". The Problems panel keeps the last list, dimmed, headed "Checking…", its repairs unavailable until the list is current. The Evidence, Claims and evidence and Glossary tabs do the same. The diagram's problem marks stay until the new list replaces them |
+| Checks after an edit (background) | After 300 ms only, so a fast check never flickers: the status bar's problem counts read "Checking…". The Problems panel keeps the last list, in the secondary text colour, says "Checking…" where it moves nothing, its repairs unavailable until the list is current. The Evidence, Claims and evidence and Glossary tabs do the same. The diagram's problem marks stay until the new list replaces them |
 | Proposals being made again (background) | Each open proposal in the Review tab reads "Checking against the case…"; its Accept is unavailable until it is current or stale |
 | Opening a file | After 300 ms: "Opening safety-case.sacm…" in the status bar, and in the middle of the canvas while nothing is shown, with the phase: "Reading the file", "Checking the case", "Laying out the diagram" ("Step 2 of 3"). From 2 s, Cancel. A cancelled open leaves nothing open, and the status bar says "Opening safety-case.sacm was cancelled" |
 | Saving | After 300 ms: "Saving safety-case.sacm…", indeterminate; Save unavailable meanwhile; no Cancel, as a save is whole or nothing |
@@ -1287,8 +1287,9 @@ In order; each is small and checked on its own.
       Save stay in the first lane: they are writes, not answers; the copy
       of a recent file the browser keeps is in neither, as no one waits
       for it. While a derived answer is asked and not yet answered, or is
-      of an older revision, it is kept; once that has lasted 300 ms it is
-      dimmed and headed "Checking…" in its panel, its actions unavailable
+      of an older revision, it is kept; once that has lasted 300 ms its
+      panel says "Checking…" and its text takes the secondary colour (first
+      faded, below the contrast text needs: #1264), its actions unavailable
       and looking so (Problems: the repairs; Glossary: add, remove and a
       term's categories, its texts still typed; Evidence: a row's
       location opened from the register, the fields in Element

@@ -360,10 +360,14 @@
     padding: var(--datum-space-12);
   }
 
-  /* An answer being made again for a newer revision (RS10): kept, dimmed,
-     and headed "Checking…" once it has taken 300 ms. */
+  /* An answer being made again for a newer revision (RS10): kept, quieter,
+     and said to be "Checking…" once it has taken 300 ms. Its text takes the
+     secondary colour rather than fade: it can still be read and chosen, so
+     it keeps its contrast (#1264, WCAG 1.4.3). */
   .af-checking {
-    opacity: 0.55;
+    --datum-text-primary: var(--datum-text-secondary);
+
+    color: var(--datum-text-secondary);
   }
 
   /* Names a panel where it is drawn (PANEL_OF), and lays nothing out. */
@@ -382,6 +386,15 @@
     flex: 1 0 auto;
     padding: 0;
     text-align: end;
+  }
+
+  /* Under a table or a line with no bar: at the end of what is shown while
+     the panel scrolls, over the rows, so on the panel's own ground. */
+  .af-checking-under {
+    position: sticky;
+    inset-block-end: 0;
+    padding: var(--datum-space-4) var(--datum-space-12);
+    background: var(--datum-surface-panel);
   }
 
   .af-checking-slot[data-idle] {

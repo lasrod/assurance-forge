@@ -3,8 +3,8 @@
 // list, a register, the glossary, the review) is being made again for a
 // newer revision, the last one stays, marked as being checked, and nothing
 // in it can be acted on. It is said only once it has taken 300 ms, so a
-// fast check never flickers: from then on it is dimmed, headed "Checking…",
-// and its actions are unavailable, looking so. Before, an action taken from
+// fast check never flickers: from then on it is quieter, its panel says
+// "Checking…", and its actions are unavailable, looking so. Before, an action taken from
 // it reaches the core, which refuses one of an older revision as it always
 // has: a repair carries the revision it was offered at (AF-EDIT-009), and
 // Accept refuses a stale proposal (AF-REVIEW-013); the rest name what they
@@ -18,7 +18,7 @@ export const CHECKING_DELAY = 300;
 /**
  * How an answer is shown: `current`, of the revision on screen; `stale`,
  * being made again, nothing said yet; `checking`, being made again for
- * 300 ms or more, said so ("Checking…", dimmed, its actions unavailable).
+ * 300 ms or more, said so ("Checking…", quieter, its actions unavailable).
  */
 export type Freshness = 'current' | 'stale' | 'checking';
 

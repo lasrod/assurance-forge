@@ -217,10 +217,10 @@ export function ProblemsPanel({
     return (
       // The panel's box even so: a repair that leaves no problem gives the focus here (#860).
       <div className="af-problems-panel" ref={panel}>
-        <CheckingNote freshness={freshness} t={t} />
         <p className={checkingClass(freshness, 'datum-meta af-dock-empty')} tabIndex={-1} data-testid="problems-none">
           {t('problemsNone')}
         </p>
+        <CheckingSlot freshness={freshness} t={t} under />
       </div>
     );
   }
