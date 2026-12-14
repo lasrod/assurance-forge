@@ -229,9 +229,6 @@ function Parameters({ rows, revision, t, actions, languages }: { rows: PatternPa
             ) : (
               <span className="af-text-label">{row.token}</span>
             )}
-            <span id={tokenId} hidden lang={langOf(null)}>
-              {row.token}
-            </span>
             {(lacks || blank) && (
               <div className="af-pattern-parameter-state" id={stateId}>
                 {lacks ? (
@@ -276,6 +273,12 @@ function Parameters({ rows, revision, t, actions, languages }: { rows: PatternPa
               <p className="datum-meta af-pattern-parameter-uses" id={usesId}>
                 {used}
               </p>
+            )}
+            {/* Last, so that the rules for what follows the row's fields still meet what is shown. */}
+            {lacks && (
+              <span id={tokenId} hidden lang={langOf(null)}>
+                {row.token}
+              </span>
             )}
           </div>
         );

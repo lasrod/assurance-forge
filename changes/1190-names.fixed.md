@@ -4,6 +4,6 @@
   show, with the term or the token as their description, so a speech user
   can say what they read (#1215). The canvas of a pattern's copy, a library
   pattern's actions and an exported diagram's drawing are described by the
-  pattern's or the case's name in the same way, and Use pattern…'s title,
-  the Patterns tab and a proposal's row in the Review tab mark the names
+  pattern's or the case's name in the same way, and the titles of Use
+  pattern… and New Module Inside…, the Patterns tab and a proposal's row in the Review tab mark the names
   they quote with their language (#1190). Nothing changes on screen.

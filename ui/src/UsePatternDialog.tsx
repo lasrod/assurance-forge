@@ -357,8 +357,8 @@ function Answering({
 
   return (
     <Dialog
-      // Its name in its language (#1190); an identifier in its place keeps the interface's.
-      title={quoting(t(instantiate ? 'instantiateTitle' : 'usePatternTitle', { name: slot(0) }), [{ text: name, language: form.name !== null ? form.nameLanguage : undefined }])}
+      // Its name in its language (#1190); an identifier in its place, as Instantiate pattern… names its, keeps the interface's.
+      title={quoting(t(instantiate ? 'instantiateTitle' : 'usePatternTitle', { name: slot(0) }), [{ text: name, language: form.name !== null && !instantiate ? form.nameLanguage : undefined }])}
       open
       onOpenChange={onOpenChange}
       returnFocus={returnFocus}

@@ -50,11 +50,12 @@ function textLanguage(change: ProposalChange, index: number): string | null | un
 /**
  * Text a proposal brings from outside, as a file or an agent wrote it, made
  * safe to set among the words: without control characters, among them the
- * mark that stands for a link (`MARK`), and without the characters that
- * reorder text around them (#884 review).
+ * mark that stands for a link (`MARK`), without those that hold a quoted
+ * text's place (`slot`), and without the characters that reorder text
+ * around them (#884 review).
  */
 export function clean(text: string): string {
-  return text.replace(/[\p{Cc}؜‎‏‪-‮⁦-⁩]/gu, '');
+  return text.replace(/[\p{Cc}\u{E000}-\u{E00B}؜‎‏‪-‮⁦-⁩]/gu, '');
 }
 
 /** `clean`, and at most `most` characters, an ellipsis for the rest. */

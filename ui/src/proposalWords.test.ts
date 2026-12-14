@@ -196,6 +196,12 @@ describe('a proposal’s summary', () => {
     const terms = () => ({ name: 'Einsatzbereich', language: 'de' });
     expect(html(proposalSummary(proposal('P1', [term, term]), en, terms))).toBe('<p><span>Removes the term <span lang="de">Einsatzbereich</span>, and 1 more</span></p>');
   });
+
+  it('shows a text that holds the character of a quoted text’s place without it (#1190)', () => {
+    const place = String.fromCharCode(0xe000, 0xe001, 0xe00b);
+    const removal = change('removePattern', [node('p1', null)], { texts: ['Braking', `2${place}`] });
+    expect(renderToStaticMarkup(createElement('p', null, proposalSummary(proposal('P1', [removal]), en, noTerms)))).toBe('<p><span>Removes the pattern “<span>Braking</span>” (version 2) from the case</span></p>');
+  });
 });
 
 describe('the open proposals that touch a node (PP9)', () => {

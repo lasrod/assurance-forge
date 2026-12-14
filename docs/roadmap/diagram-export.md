@@ -701,8 +701,8 @@ As decided:
       it. Choices of this part, **proposed**: a row's kind and marks are
       said to a screen reader before its text, which the app's rows do not
       show; a reference row chosen selects its node and keeps the keys
-      where they are; the drawing's region is named "Diagram" and the view's
-      title; the data's `outline` keeps its name and meaning.
+      where they are; the drawing's region is named "Diagram" and described
+      by the view's title (#1190); the data's `outline` keeps its name and meaning.
 - [x] **X5. The website kit** (DX12): the element and its attributes for
       #564, the `.zip`, the snippets and the Hugo shortcode, the user guide
       page. This repository's own documentation site (MkDocs) shows a sample

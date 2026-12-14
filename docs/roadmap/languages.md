@@ -193,10 +193,12 @@ nothing the page sends is refused with AF-EDIT-127. The code is
   parameter's buttons in their panels, a library pattern's actions, the
   canvas of a pattern's copy and the website viewer's drawing are named by
   the interface's words and described by the text shown beside them. A
-  dialog's title that quotes a pattern's name is built of parts, the name in
-  its language. Two names still hold one, as DATUM takes them as plain text:
-  the Case Explorer's menu (the row's name) and the (?) of a parameter in
-  Use pattern… (its token, which is in no language).
+  dialog's title that quotes the name of a pattern or a module is built of
+  parts, the name in its language. Where DATUM takes a name as plain text,
+  one still holds the case's text: the Case Explorer's menu, named for its
+  row, and the (?) of a parameter in Use pattern…, which holds its token. A
+  token, an identifier and a module named as one (MX5) are in no language
+  and stay in the names that need them, such as a parameter's field.
 
 ### Tagging the texts with no language (#1195, built)
 

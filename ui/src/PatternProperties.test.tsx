@@ -108,6 +108,9 @@ describe('a pattern’s parameters (T3)', () => {
     expect(testid('pattern-parameter-state-0')?.textContent).toBe('Not declared');
     const declare = testid('pattern-parameter-action-0') as HTMLButtonElement;
     expect(declare.textContent).toBe('Declare');
+    // The token that describes it comes last, so that nothing shown moves for it.
+    expect(testid('pattern-parameter-row-0')?.lastElementChild?.hasAttribute('hidden')).toBe(true);
+    expect(testid('pattern-parameter-row-1')?.lastElementChild?.textContent).toBe('Used by G2, C2');
     // The token describes it and is not in its name (#1190).
     expect(declare.getAttribute('aria-label')).toBeNull();
     expect(described(declare)).toContain('{item}');

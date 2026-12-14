@@ -3346,7 +3346,7 @@ export function App({
     const fresh = freshModuleName(t('newModuleName'), packages);
     // MX21 (a): New Module… on a module of modules' row adds one inside it;
     // New Module Inside… does so on an argument package that holds none.
-    const inside = (into: Package) => setModuleAsk({ mode: 'add', beside: null, inside: { id: into.id, name: into.name?.trim() || into.id }, name: fresh });
+    const inside = (into: Package) => setModuleAsk({ mode: 'add', beside: null, inside: { id: into.id, name: into.name?.trim() || null, language: into.nameLanguage }, name: fresh });
     // A file open read-only (GF-1): no module is added, renamed or removed.
     if (fileReadOnly !== null) return;
     if (id === NEW_MODULE && menuModule && menuInside) inside(menuModule);
@@ -3392,7 +3392,7 @@ export function App({
       ask.mode === 'rename'
         ? await renameModuleWith(ask.id, name, shownAfter, ask.contract ?? false)
         : ask.inside
-          ? await addModuleInsideWith(ask.inside.id, ask.inside.name, name, shownAfter)
+          ? await addModuleInsideWith(ask.inside.id, ask.inside.name ?? ask.inside.id, name, shownAfter)
           : await addModuleWith(ask.beside, name, shownAfter);
     if (answer.outcome === 'refused' && answer.code) return refusalText(answer.code, null, t);
     setModuleAsk(null);
@@ -5220,8 +5220,8 @@ export function App({
               if (!useAsk) return '';
               const form = useAsk.result.kind === 'form' ? useAsk.result.form : null;
               const name = form ? (form.name ?? form.identifier) : useAsk.file;
-              // Its name's language; an identifier or a file's name is no case text (#1190).
-              const language = form && form.name !== null ? form.nameLanguage : undefined;
+              // Its name's language; an identifier, as Instantiate pattern… names its, or a file's name is no case text (#1190).
+              const language = form && form.name !== null && !useAsk.instantiate ? form.nameLanguage : undefined;
               // The case as it is now: the preview was made of it, as the answers last changed.
               const code = await applyPattern(text, asked, diagram?.revision ?? useAsk.revision, name, followEdit, language);
               if (code === null) setUseAsk(null);
