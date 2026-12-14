@@ -10,7 +10,7 @@
 // the page. The kit's own index.html, opened from disk, says how to see the
 // diagram, and served shows the diagram and nothing of that (#1226).
 
-import { expect, test, type Page, type TestInfo } from '@playwright/test';
+import { expect, test, type Locator, type Page, type TestInfo } from '@playwright/test';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -488,6 +488,10 @@ test('the kit’s page served shows the diagram, and what it says from disk is n
   }
 });
 
+/** How far the choices start under the dialog's title. */
+const underTitle = (dialog: Locator) =>
+  dialog.evaluate((host) => host.querySelector('legend')!.getBoundingClientRect().top - host.querySelector('h2')!.getBoundingClientRect().bottom);
+
 test('the kit’s dialog says behind a (?) that its page needs a web server, and which export does not (#1226)', async ({ page }, info) => {
   await opened(page, 'sacm_example_core_argument.sacm.xmi');
   const dialog = await kitDialog(page);
@@ -497,6 +501,8 @@ test('the kit’s dialog says behind a (?) that its page needs a web server, and
   await about.getByRole('button', { name: 'About the website kit' }).click();
   await expect(await toggletipSaid(about)).toHaveText('Its page needs a web server. Interactive Diagram… makes a file that opens with a double-click.');
   await page.screenshot({ path: info.outputPath('kit-dialog.png') });
+  // The (?) takes nothing of the room between the title and what is under it.
+  expect(await underTitle(dialog)).toBeGreaterThanOrEqual(12);
   // Escape closes the (?)'s text first, then the dialog.
   await page.keyboard.press('Escape');
   await expect(dialog).toBeVisible();

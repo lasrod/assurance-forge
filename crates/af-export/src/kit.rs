@@ -151,8 +151,9 @@ pub fn style(viewer: &str) -> String {
 /// own content is shown: `unopened`, plain HTML, since the policy allows no
 /// style. Where the viewer loads, its shadow root has no slot, so nothing of
 /// that content is drawn or read; `blocking="render"` keeps the page from
-/// being drawn before then (Firefox, without it, may draw the text for a
-/// moment over a slow connection).
+/// being drawn before then. Firefox does not know it, and draws the text
+/// until the viewer runs: for a frame or two from this computer, longer over
+/// a slow connection.
 pub fn index(title: &str, language: &str, stem: &str, unopened: &Unopened<'_>) -> String {
     format!(
         "<!DOCTYPE html>\n<html lang=\"{lang}\">\n<head>\n<meta charset=\"utf-8\">\n\
