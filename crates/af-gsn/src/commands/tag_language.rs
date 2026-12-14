@@ -29,7 +29,7 @@
 use sacm::edit::{self, BatchError, Operation, SetContent, SetLocation, SetName};
 use sacm::model::{Document, LangString, MultiLangString, SacmElement};
 
-use af_terms::text::{is_same_language, is_well_formed_tag, languages, value_text};
+use af_terms::text::{is_same_language, is_well_formed_tag, own_languages, value_text};
 
 use super::{AddError, Refusal, TextSet};
 use crate::pattern::{PATTERN_PARTICIPANT_KEY, PatternTopic};
@@ -62,7 +62,8 @@ pub fn untagged(document: &Document, language: Option<&str>) -> Untagged {
 }
 
 /// Whether tagging with `language` would give `document` a third language
-/// (decided on 14 December 2026, #1219): it holds a language other than
+/// (decided on 14 December 2026, #1219): its own texts, those inside a
+/// pattern's copy left out (TP14, #1222), hold a language other than
 /// English already, and `language` is neither English nor one it holds, by
 /// primary subtag. Its texts would be read only (LG2). In a document that
 /// holds several, which one is the second depends on the interface language
@@ -72,7 +73,7 @@ fn third(document: &Document, language: &str) -> bool {
     if is_same_language(language, "en") {
         return false;
     }
-    let held = languages(document);
+    let held = own_languages(document);
     let foreign: Vec<&String> = held
         .iter()
         .filter(|lang| !is_same_language(lang, "en"))

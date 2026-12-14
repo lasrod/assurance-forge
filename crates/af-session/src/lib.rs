@@ -319,7 +319,7 @@ pub enum Command {
         text: String,
         /// The language the text is written in, a language tag: English
         /// or the case's second language, as `case_overview`'s
-        /// `editLanguages` names them; any other is refused (AF-EDIT-127).
+        /// `edit_languages` names them; any other is refused (AF-EDIT-127).
         /// A statement, a participant text or a ball's label is written
         /// into its value tagged with it (or with its primary language),
         /// or, when it has none, into a new value tagged with it, added

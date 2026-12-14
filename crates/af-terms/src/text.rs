@@ -7,7 +7,9 @@
 //! the commands set texts with in the language chosen (W16, W17; LG1, LG6),
 //! and [`EditLanguages`] the two languages a text is written in (LG4).
 
-use sacm::model::{Document, LangString};
+use sacm::model::{Document, LangString, SacmElement};
+
+use crate::scope;
 
 /// The language a text is taken to be in when the file does not say: a name
 /// or a statement written where there was none, with no language chosen
@@ -276,7 +278,8 @@ pub const LANGUAGE_NOT_EDITED: &str = "AF-EDIT-127";
 /// The two languages a case's texts are written in (LG2, LG4 of
 /// `docs/roadmap/languages.md`): English, and a second language read from
 /// the file, with nothing stored. Every other language the file holds is
-/// kept, and read, but not written.
+/// kept, and read, but not written. Only the case's own texts count, not
+/// those inside a pattern's copy in it ([`own_languages`]).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct EditLanguages {
     /// English: the first English tag the case's texts are held in
@@ -299,7 +302,7 @@ impl EditLanguages {
     /// The two languages of `document`, shown in the interface language
     /// `interface` (LG4).
     pub fn of(document: &Document, interface: &str) -> Self {
-        let held = languages(document);
+        let held = own_languages(document);
         let english = held
             .iter()
             .find(|lang| is_english(lang))
@@ -321,7 +324,7 @@ impl EditLanguages {
             [] => (is_tag(interface) && !is_english(interface)).then(|| interface.to_owned()),
             [only] => Some(only.clone()),
             several => {
-                let counts = counts(document);
+                let counts = own_counts(document);
                 let held_interface = if is_english(interface) {
                     None
                 } else {
@@ -369,11 +372,13 @@ impl EditLanguages {
     }
 
     /// Whether texts tagged `asked` would be read only beside the two
-    /// (LG2): `document` holds a language other than English already, and
-    /// `asked` is neither English nor its second, by primary subtag. While
-    /// it holds none, any language may become its second (LG4).
+    /// (LG2): `document`'s own texts hold a language other than English
+    /// already ([`own_languages`]), and `asked` is neither English nor its
+    /// second, by primary subtag. While they hold none, any language may
+    /// become its second (LG4).
     pub fn is_third(&self, document: &Document, asked: &str) -> bool {
-        self.written_in(asked).is_none() && languages(document).iter().any(|lang| !is_english(lang))
+        self.written_in(asked).is_none()
+            && own_languages(document).iter().any(|lang| !is_english(lang))
     }
 
     /// [`Self::written_in`] for a name, which may also be written in the
@@ -392,58 +397,73 @@ impl EditLanguages {
 /// The languages `document`'s texts are held in (#806): the `lang` of each
 /// name, and of each value of a text, that reads as something
 /// ([`value_text`]), in the order the document first uses them, each once
-/// (tags compared ignoring case). The first is the case's own: what a reader
-/// that asks for none is given. A `lang` that is not shaped as a language
+/// (tags compared ignoring case). A `lang` that is not shaped as a language
 /// tag ([`is_tag`]) is left out: what is listed is a code, never text of
 /// the case's (MF10).
+///
+/// These are the languages the file can be **read** in, so the texts inside
+/// a pattern's copy count (TP14): its diagram is shown too. The languages
+/// the case is **written** in leave them out: [`own_languages`].
 pub fn languages(document: &Document) -> Vec<String> {
+    distinct(document.elements().flat_map(|each| tags(document, each)))
+}
+
+/// [`languages`] without the texts inside a pattern's copy in a case (TP14):
+/// the languages the case's own texts are held in, which its two languages
+/// ([`EditLanguages`], LG4) are read from (#1222). The copy is the
+/// pattern's, and nothing in it is edited or tagged, so a Japanese text in
+/// it does not make Japanese the case's second language. The first is the
+/// one a reader that asks for none is given (MF22). In a pattern file
+/// every text counts: the whole file is the pattern.
+pub fn own_languages(document: &Document) -> Vec<String> {
+    distinct(own_elements(document).flat_map(|each| tags(document, each)))
+}
+
+/// The elements of `document` that no pattern's copy in it holds
+/// ([`scope::pattern_package_of`]); all of them in a pattern file.
+fn own_elements(document: &Document) -> impl Iterator<Item = SacmElement<'_>> {
+    // Looked for once: most cases hold no copy, and need no walk up from
+    // each element.
+    let copies = !scope::pattern_packages(document).is_empty();
+    document
+        .elements()
+        .filter(move |each| !copies || scope::pattern_package_of(document, *each).is_none())
+}
+
+/// The language tag of `element`'s name, and of each value of its text,
+/// that has one ([`is_tag`]) and reads as something.
+fn tags<'d>(document: &'d Document, element: SacmElement<'d>) -> impl Iterator<Item = &'d str> {
+    let content = element
+        .content()
+        .map(|content| content.values())
+        .unwrap_or_default();
+    element
+        .name()
+        .into_iter()
+        .chain(content)
+        .filter(|value| value_text(document, value).is_some())
+        .filter_map(LangString::lang)
+        .filter(|lang| is_tag(lang))
+}
+
+/// Each of `tags` once, ignoring case, as it is first written.
+fn distinct<'d>(tags: impl Iterator<Item = &'d str>) -> Vec<String> {
     let mut found: Vec<String> = Vec::new();
-    let mut add = |value: &LangString| {
-        if let Some(lang) = value.lang().filter(|lang| is_tag(lang))
-            && value_text(document, value).is_some()
-            && !found.iter().any(|known| known.eq_ignore_ascii_case(lang))
-        {
-            found.push(lang.to_owned());
-        }
-    };
-    for element in document.elements() {
-        if let Some(name) = element.name() {
-            add(name);
-        }
-        for value in element
-            .content()
-            .map(|content| content.values())
-            .unwrap_or_default()
-        {
-            add(value);
+    for tag in tags {
+        if !found.iter().any(|known| known.eq_ignore_ascii_case(tag)) {
+            found.push(tag.to_owned());
         }
     }
     found
 }
 
-/// How many texts `document` holds in each language, by its primary
-/// subtag (`ja` for `ja` and `ja-JP`): each name, and each value of a text, that reads as something, as
-/// [`languages`] finds them.
-fn counts(document: &Document) -> std::collections::HashMap<String, usize> {
+/// How many texts of its own `document` holds in each language, by its
+/// primary subtag (`ja` for `ja` and `ja-JP`): each name, and each value of
+/// a text, that reads as something, as [`own_languages`] finds them.
+fn own_counts(document: &Document) -> std::collections::HashMap<String, usize> {
     let mut counts = std::collections::HashMap::new();
-    let mut add = |value: &LangString| {
-        if let Some(lang) = value.lang().filter(|lang| is_tag(lang))
-            && value_text(document, value).is_some()
-        {
-            *counts.entry(primary(lang)).or_insert(0) += 1;
-        }
-    };
-    for element in document.elements() {
-        if let Some(name) = element.name() {
-            add(name);
-        }
-        for value in element
-            .content()
-            .map(|content| content.values())
-            .unwrap_or_default()
-        {
-            add(value);
-        }
+    for tag in own_elements(document).flat_map(|each| tags(document, each)) {
+        *counts.entry(primary(tag)).or_insert(0) += 1;
     }
     counts
 }
@@ -563,11 +583,16 @@ pub fn held_language<'a>(languages: &'a [String], asked: &str) -> Option<&'a str
 }
 
 /// The language a reader asking for `asked` reads the case in: the one of
-/// `languages` it asks for ([`held_language`]), else the case's own, the
-/// first, in which T3 reads a text that has none in `asked`. `None` when
-/// the case's texts name no language.
-pub fn read_language<'a>(languages: &'a [String], asked: &str) -> Option<&'a str> {
-    held_language(languages, asked).or_else(|| languages.first().map(String::as_str))
+/// `languages`, those the file can be read in ([`languages`]), it asks for
+/// ([`held_language`]), else the case's own, the first of `own`
+/// ([`own_languages`]), never one only a pattern's copy holds (#1222).
+/// `None` when the case's own texts name no language.
+pub fn read_language<'a>(
+    languages: &'a [String],
+    own: &'a [String],
+    asked: &str,
+) -> Option<&'a str> {
+    held_language(languages, asked).or_else(|| own.first().map(String::as_str))
 }
 
 #[cfg(test)]
@@ -581,8 +606,12 @@ mod tests {
         assert_eq!(held_language(&languages, "ja"), Some("ja-JP"));
         assert_eq!(held_language(&languages, "en-GB"), Some("en"));
         assert_eq!(held_language(&languages, "sv"), None);
-        assert_eq!(read_language(&languages, "sv"), Some("en"));
-        assert_eq!(read_language(&[], "sv"), None);
+        assert_eq!(read_language(&languages, &languages, "sv"), Some("en"));
+        assert_eq!(read_language(&[], &[], "sv"), None);
+        // What only a pattern's copy holds is read when asked, never as
+        // the case's own.
+        assert_eq!(read_language(&languages, &[], "ja"), Some("ja-JP"));
+        assert_eq!(read_language(&languages, &[], "sv"), None);
         // A script asked for is the script read, not the first of the
         // language.
         let chinese = ["zh-Hans".to_owned(), "zh-Hant".to_owned()];
@@ -821,5 +850,54 @@ mod tests {
         assert_eq!(languages.name_written_in(Some("de"), "de"), s("de"));
         assert_eq!(languages.name_written_in(None, ""), s(""));
         assert_eq!(languages.name_written_in(Some("en"), ""), None);
+    }
+
+    /// #1222: the two languages are the case's own. A pattern's copy in it
+    /// (TP14) holds Japanese, and more texts than the case: it neither makes
+    /// a second language nor outweighs the case's; its texts are read still.
+    /// In a pattern file the whole file is the pattern, so each text counts.
+    #[test]
+    fn issue_1222_a_patterns_copy_is_not_written_in() {
+        let claim = |id: &str, lang: &str| {
+            format!(
+                r#"<argumentElement xmi:type="sacm:Claim" xmi:id="{id}"><name content="{id}"/><description xmi:id="d_{id}"><content><value lang="{lang}" content="{id}"/></content></description></argumentElement>"#
+            )
+        };
+        let document = |root: &str, own: &str| {
+            let text = format!(
+                r#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case"{root}><name content="Case"/><argumentPackage xmi:id="p"><name content="P"/>{own}</argumentPackage><assuranceCasePackage xmi:id="copy" isAbstract="true"><name lang="ja" content="型"/><argumentPackage xmi:id="q"><name content="Q"/>{}{}</argumentPackage></assuranceCasePackage></sacm:AssuranceCasePackage>"#,
+                claim("C1", "ja"),
+                claim("C2", "ja")
+            );
+            sacm::xmi::read(text.as_bytes(), &sacm::xmi::ReadOptions::default())
+                .map(|read| read.document().clone())
+                .unwrap_or_else(|error| panic!("setup: {error:?}"))
+        };
+        let english = document("", &claim("G1", "en"));
+        assert_eq!(languages(&english), ["en", "ja"]);
+        assert_eq!(own_languages(&english), ["en"]);
+        let two = EditLanguages::of(&english, "en");
+        assert_eq!((two.second.as_deref(), two.others.len()), (None, 0));
+        assert!(!two.is_third(&english, "de"));
+        // The interface's, as in any case in English alone (LG4).
+        let two = EditLanguages::of(&english, "de");
+        assert_eq!(two.second.as_deref(), Some("de"));
+
+        let german = document("", &claim("G1", "de"));
+        let two = EditLanguages::of(&german, "ja");
+        assert_eq!((two.second.as_deref(), two.others.len()), (Some("de"), 0));
+        assert!(two.is_third(&german, "ja"));
+        // Two languages of its own, as many texts in each: the first used,
+        // whatever the copy holds more of.
+        let both = document("", &(claim("G1", "de") + &claim("G2", "ja")));
+        let two = EditLanguages::of(&both, "en");
+        assert_eq!(two.second.as_deref(), Some("de"));
+        assert_eq!(two.others, ["ja"]);
+
+        let pattern = document(r#" isAbstract="true""#, &claim("G1", "en"));
+        assert_eq!(own_languages(&pattern), ["en", "ja"]);
+        let two = EditLanguages::of(&pattern, "en");
+        assert_eq!(two.second.as_deref(), Some("ja"));
     }
 }
