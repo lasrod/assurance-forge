@@ -904,6 +904,15 @@ pub const MEANINGS: &[(&str, &str)] = &[
         "AF-EDIT-060",
         "The element is not an argument package of the file, or is one in a pattern's copy, which is no module of the case, so it is not added beside or inside, renamed or removed as a module, related by a contract module or named by a module reference.",
     ),
+    // The case's own name (W93, #1235).
+    (
+        "AF-EDIT-130",
+        "setCaseName names the case's own package, an AssuranceCasePackage at the top of the file, which case_overview gives with its id, and the element named is not one. A module's name is set with renameModule. In a pattern file, one whose top packages are all abstract (case_overview says pattern), the top package's name is the pattern's: set it with setPatternText (topic Name).",
+    ),
+    (
+        "AF-EDIT-131",
+        "The case's name cannot be empty: it is what its exports are titled by.",
+    ),
     (
         "AF-EDIT-061",
         "The module holds elements, a link to an element of another file, or content Assurance Forge does not read, so it is not removed: only an empty module is.",

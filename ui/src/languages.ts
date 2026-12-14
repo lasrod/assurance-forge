@@ -131,6 +131,15 @@ export function nameChoice(name: string | null | undefined, nameLanguage: string
   return { options: [...two, kept], choice: kept, offered: languages.second !== null };
 }
 
+/**
+ * The language a name held in `own` has once it is written in `chosen`, as
+ * the core writes it (W16): a tag of the same language is kept (`en-GB` in
+ * `en`); null for none.
+ */
+export function nameWrittenIn(own: string | null | undefined, chosen: string): string | null {
+  return own && primary(own) === primary(chosen) ? own : chosen || null;
+}
+
 /** Whether a name committed in `to` replaced one in another language (LG6): said with Undo. */
 export function nameReplaced(before: { text: string; lang: string | null }, to: string): boolean {
   if (before.text === '') return false;

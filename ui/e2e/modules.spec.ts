@@ -92,6 +92,8 @@ test('a module is renamed, the away elements follow, and a name another module h
   await expect(dialog(page)).toBeHidden();
   await expect(status(page)).toHaveText('Module renamed to Brakes.');
   await expect(row(page, /^Brakes/)).toHaveCount(1);
+  // The row it was chosen from has the focus again (#1242).
+  await expect(row(page, /^Brakes/)).toBeFocused();
   // The module identifier is read at every revision (MX5): the away elements say it.
   await expect.poll(async () => new Set(await awayModules(page))).toEqual(new Set(['Brakes', 'BrakingInterface']));
 

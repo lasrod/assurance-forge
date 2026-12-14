@@ -619,6 +619,7 @@ pub enum Command {
         /// none); any other is refused (AF-EDIT-127). The name takes it.
         /// Absent, the name keeps the language it has (W16).
         #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[schemars(with = "String")]
         language: Option<String>,
     },
     /// Remove the category `element` (W43).
@@ -676,6 +677,25 @@ pub enum Command {
         /// has as its name or id (AF-EDIT-059), and a name held as an
         /// `ExpressionLangString` (AF-EDIT-014).
         name: String,
+    },
+    /// Set the name of the case itself, the `AssuranceCasePackage`
+    /// `element` at the top of the file, which its exports are titled by
+    /// (W93). `case_overview` gives its id among the packages. A pattern's
+    /// name is `setPatternText`'s, and a module's `renameModule`'s
+    /// (AF-EDIT-130).
+    SetCaseName {
+        element: String,
+        /// The new name, held without the space around it. Among the
+        /// refusals: an empty name (AF-EDIT-131), and a name held as an
+        /// `ExpressionLangString` (AF-EDIT-014).
+        name: String,
+        /// The language the name is written in (LG6): English, the case's
+        /// second language, or the one the name has (empty for a name with
+        /// none); any other is refused (AF-EDIT-127). The name takes it.
+        /// Absent, the name keeps the language it has (W16).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[schemars(with = "String")]
+        language: Option<String>,
     },
     /// Remove the argument package or contract module `element`, which
     /// holds nothing and which nothing refers to or into (W59, W73).
@@ -767,7 +787,7 @@ impl Command {
     /// `docs/roadmap/languages.md`): `setText`'s but for an identifier,
     /// `setPatternText`'s but for the identifier and the version,
     /// `setTermText`'s for a name or a definition, `setEvidenceLocation`'s,
-    /// and `setCategoryName`'s when it names one. `None` for a command that
+    /// and `setCategoryName`'s and `setCaseName`'s when they name one. `None` for a command that
     /// writes in no language, or reads in one (`usePattern`,
     /// `instantiate`).
     pub fn written_language_mut(&mut self) -> Option<&mut String> {
@@ -787,6 +807,10 @@ impl Command {
             } => Some(language),
             Command::SetEvidenceLocation { language, .. } => Some(language),
             Command::SetCategoryName {
+                language: Some(language),
+                ..
+            }
+            | Command::SetCaseName {
                 language: Some(language),
                 ..
             } => Some(language),
@@ -809,7 +833,8 @@ impl Command {
                 field: TermField::Name,
                 ..
             }
-            | Command::SetCategoryName { element, .. } => document.get(element),
+            | Command::SetCategoryName { element, .. }
+            | Command::SetCaseName { element, .. } => document.get(element),
             // The pattern's name is its first root's (W77).
             Command::SetPatternText {
                 topic: PatternTopic::Name,
@@ -866,6 +891,7 @@ impl Command {
             | Command::RemoveCategory { element }
             | Command::RemoveResource { resource: element }
             | Command::RenameModule { element, .. }
+            | Command::SetCaseName { element, .. }
             | Command::RemoveModule { element }
             | Command::RemovePattern { element } => vec![element],
             // Its answers name the case's own elements, the branch's
@@ -1490,6 +1516,11 @@ impl Session {
                 Some(gsn(self.add_module_inside(inside, name))?.1)
             }
             Command::RenameModule { element, name } => gsn(self.rename_module(element, name))?,
+            Command::SetCaseName {
+                element,
+                name,
+                language,
+            } => gsn(self.set_case_name(element, name, language.as_deref()))?,
             Command::RemoveModule { element } => Some(gsn(self.remove_module(element))?),
             Command::RemovePattern { element } => Some(gsn(self.remove_pattern(element))?),
             Command::AddContractModule { name, participants } => {
@@ -2980,6 +3011,33 @@ impl Session {
         let command = Command::RenameModule {
             element: element.to_owned(),
             name: name.trim().to_owned(),
+        };
+        Ok(Some(self.made(before, command, &mutation)?))
+    }
+
+    /// Sets the name of the case's package `element` (W93), in `language`
+    /// when one is given (LG6), its own kept when none is. `None` when it
+    /// was named that already.
+    ///
+    /// # Errors
+    ///
+    /// What [`commands::set_case_name`] refuses; the document and the
+    /// revision are then unchanged.
+    pub fn set_case_name(
+        &mut self,
+        element: &str,
+        name: &str,
+        language: Option<&str>,
+    ) -> Result<Option<ChangeRecord>, AddError> {
+        let before = self.document.clone();
+        let set = commands::set_case_name(&mut self.document, element, name, language)?;
+        let TextSet::Changed(mutation) = set else {
+            return Ok(None);
+        };
+        let command = Command::SetCaseName {
+            element: element.to_owned(),
+            name: name.trim().to_owned(),
+            language: language.map(str::to_owned),
         };
         Ok(Some(self.made(before, command, &mutation)?))
     }

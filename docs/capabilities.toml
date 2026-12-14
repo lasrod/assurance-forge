@@ -563,13 +563,14 @@ docs = ["docs/roadmap/milestone-2-recovery.md"]
 [[capability]]
 id = "AF-PLAT-108"
 title = "New case"
-description = "File ▸ New Case starts a case of one top-level goal, G1, to build under, saved to a file of the user's choosing."
+description = "File ▸ New Case starts a case of one top-level goal, G1, to build under, saved to a file of the user's choosing. The case's name is changed from its row in the Case Explorer, or by a proposal of an agent's, and its exports are titled by it."
 status = "available"
 milestone = 2
 tests = [
   "crates/af-api/tests/new_case.rs::a_new_case_opens_as_one_goal_g1_saved_until_it_changes",
   "crates/af-gsn/tests/new_case.rs::a_new_case_reads_back_strictly_is_valid_and_writes_the_same_again",
   "ui/e2e/new-case.spec.ts::New case on the welcome page opens a case of one goal, G1, which the user builds under and saves",
+  "ui/e2e/case-name.spec.ts::a case made with New Case is named from the Case Explorer, and its export is titled so",
 ]
 
 [[capability]]

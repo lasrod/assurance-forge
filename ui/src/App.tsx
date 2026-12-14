@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react';
-import { createPortal } from 'react-dom';
+import { createPortal, flushSync } from 'react-dom';
 import { AgentAskDialog } from './AgentAskDialog';
 import { ArgumentNavigator } from './ArgumentNavigator';
 import { StartupSplash } from './StartupSplash';
@@ -29,6 +29,7 @@ import { boundsOf, copyToShow, edgeKey, findEdge, type ProblemMarkSeverity, type
 import { behindSelection, declarationWords, ElementProperties, type EvidenceShown, type MarkOutcome, type MarksShown } from './ElementProperties';
 import { PatternProperties, type ParameterActions } from './PatternProperties';
 import { ContractModuleDialog, chosenNames, type ContractModuleAsk } from './ContractModuleDialog';
+import { nameWrittenIn } from './languages';
 import { ModuleDialog, freshModuleName, type ModuleAsk } from './ModuleDialog';
 import { UntaggedDialog, type UntaggedAsk } from './UntaggedDialog';
 import { untaggedMenuReason } from './untagged';
@@ -206,6 +207,7 @@ const NEW_MODULE = 'new-module';
 const NEW_MODULE_INSIDE = 'new-module-inside';
 const ARCHITECTURE_VIEW = 'architecture-view';
 const RENAME_MODULE = 'rename-module';
+const RENAME_CASE = 'rename-case';
 const REMOVE_MODULE = 'remove-module';
 /** The Case Explorer's item that removes a pattern's copy from the case (W82). */
 const REMOVE_PATTERN = 'remove-pattern';
@@ -590,6 +592,8 @@ function message(state: DocumentState, t: T, language: Language): StatusWords {
       return { text: t(state.contract ? 'contractModuleRenamed' : 'moduleRenamed', { name: state.name }) };
     case 'moduleRemoved':
       return { text: t(state.contract ? 'contractModuleRemoved' : 'moduleRemoved', { name: state.name }) };
+    case 'caseRenamed':
+      return nameWords(t, 'caseRenamed', state.name, state.language);
     case 'patternRemoved':
       return nameWords(t, 'patternRemoved', state.name, state.language);
     case 'renumbered':
@@ -2034,7 +2038,7 @@ export function App({
   const { acpChoices, addAcp: addAcpWith, acpRemoval, removeAcp: removeAcpWith, linkAcp: linkAcpWith } = doc;
   const { lineRemoval, removeLine: removeLineWith } = doc;
   const { multiplicityChoices, setMultiplicity: setMultiplicityWith } = doc;
-  const { addModule: addModuleWith, addModuleInside: addModuleInsideWith, renameModule: renameModuleWith, removeModule: removeModuleWith, removePattern: removePatternWith } = doc;
+  const { addModule: addModuleWith, addModuleInside: addModuleInsideWith, renameModule: renameModuleWith, setCaseName: setCaseNameWith, removeModule: removeModuleWith, removePattern: removePatternWith } = doc;
   const { addContractModule: addContractModuleWith, contractParticipants, contractTable: contractTableOf } = doc;
   const { challengeChoices, challenge: challengeWith, moveChallenge: moveChallengeWith } = doc;
   const { defeatChoice, setDefeated: setDefeatedWith, clearDeclaration: clearDeclarationWith } = doc;
@@ -3289,9 +3293,9 @@ export function App({
       void showArchitecture(item.id);
     }
   };
-  // The Case Explorer's menu (W57 to W59): a new module beside the row's
+  // The Case Explorer's menu (W57 to W59, W93): a new module beside the row's
   // argument package, or the one shown; an argument package's row renamed
-  // or removed. The row it opened on is not chosen: the diagram stays.
+  // or removed, and the case's renamed. The row it opened on is not chosen: the diagram stays.
   const [explorerMenuRow, setExplorerMenuRow] = useState<string>(FILE_ROW);
   const explorerMenu = useContextMenu({
     onOpen: (request) => {
@@ -3308,11 +3312,17 @@ export function App({
       (item) => item.id === explorerMenuRow && !item.pattern && (item.kind === 'ArgumentPackage' || (item.kind === 'ArgumentPackageBinding' && item.opens)),
     ) ?? null;
   const menuContract = menuModule?.kind === 'ArgumentPackageBinding';
+  /** The case's own row, whose name is the case's (W93). A pattern's is set in Pattern Properties (W77). */
+  const menuCase =
+    (!isPattern && packages.find((item) => item.id === explorerMenuRow && item.level === 1 && !item.pattern && item.kind === 'AssuranceCasePackage')) || null;
   /** A pattern's copy itself (TP14), removed whole while no instance names it (W82). */
   const menuCopy = packages.find((item) => item.id === explorerMenuRow && item.pattern && item.kind === 'AssuranceCasePackage' && item.opens) ?? null;
   /** New Module… on the row adds inside it: a module of modules that takes one (MX21 a). */
   const menuInside = !menuContract && menuModule?.holdsModules === true && menuModule.insideRefusal === null;
   const menuRow = packages.find((item) => item.id === explorerMenuRow) ?? null;
+  /** The row the menu opened on, which a dialog chosen from it gives the focus back to; the canvas once the row is gone (#1242). */
+  const menuRowFocus = () =>
+    document.querySelector<HTMLElement>(`.af-explorer [role="treeitem"][data-value="${CSS.escape(explorerMenuRow)}"]`) ?? document.querySelector<HTMLElement>('canvas.af-canvas');
   const [moduleAsk, setModuleAsk] = useState<ModuleAsk | null>(null);
   // Edit ▸ Set language of untagged texts… (#1195, W92): open on the count it was chosen at.
   const [untaggedAsk, setUntaggedAsk] = useState<UntaggedAsk | null>(null);
@@ -3362,6 +3372,7 @@ export function App({
     }
     else if (id === RENAME_MODULE && menuModule)
       setModuleAsk({ mode: 'rename', id: menuModule.id, name: menuModule.name ?? '', contract: menuContract });
+    else if (id === RENAME_CASE && menuCase) setModuleAsk({ mode: 'case', id: menuCase.id, name: menuCase.name ?? '', language: menuCase.nameLanguage });
     else if (id === REMOVE_MODULE && menuModule && menuModule.removalRefusal === null)
       void removeModuleWith(menuModule.id, menuModule.name?.trim() || menuModule.id, (before, next) => followEdit(before, next, null, null), menuContract);
     else if (id === REMOVE_PATTERN && menuCopy && menuCopy.removalRefusal === null) {
@@ -3386,16 +3397,21 @@ export function App({
     return null;
   };
   /** The module dialog's answer: a new module is shown; a refusal is said on the field. */
-  const moduleDone = async (ask: ModuleAsk, name: string): Promise<string | null> => {
+  const moduleDone = async (ask: ModuleAsk, name: string, language: string): Promise<string | null> => {
     const shownAfter: EditShown = (before, next) => followEdit(before, next, null, null);
     const answer =
       ask.mode === 'rename'
         ? await renameModuleWith(ask.id, name, shownAfter, ask.contract ?? false)
-        : ask.inside
-          ? await addModuleInsideWith(ask.inside.id, ask.inside.name ?? ask.inside.id, name, shownAfter)
-          : await addModuleWith(ask.beside, name, shownAfter);
+        : ask.mode === 'case'
+          ? await setCaseNameWith(ask.id, name, language, nameWrittenIn(ask.language, language), shownAfter)
+          : ask.inside
+            ? await addModuleInsideWith(ask.inside.id, ask.inside.name ?? ask.inside.id, name, shownAfter)
+            : await addModuleWith(ask.beside, name, shownAfter);
     if (answer.outcome === 'refused' && answer.code) return refusalText(answer.code, null, t);
-    setModuleAsk(null);
+    // At once, as a press closes it: closed in an update of its own after the
+    // answer, the dialog can give the focus back while the page is still
+    // inert behind it, which Firefox and WebKit then drop (#1242).
+    flushSync(() => setModuleAsk(null));
     if (ask.mode === 'add' && answer.element) void showPackage(answer.element);
     return null;
   };
@@ -4535,6 +4551,11 @@ export function App({
                               {t(menuContract ? 'renameContractModule' : 'renameModule')}
                             </MenuItem>
                           )}
+                          {menuCase && (
+                            <MenuItem id={RENAME_CASE} unavailable={fileReadOnly !== null} reason={editReadOnly}>
+                              {t('renameCase')}
+                            </MenuItem>
+                          )}
                           {menuModule && <MenuSeparator />}
                           {menuModule && (
                             <MenuItem
@@ -5417,7 +5438,7 @@ export function App({
           />
         )}
         <PatternDialog ask={patternAsk} t={t} onCancel={() => setPatternAsk(null)} onDone={patternDone} />
-        {hasFile && <ModuleDialog ask={moduleAsk} t={t} onCancel={() => setModuleAsk(null)} onDone={moduleDone} />}
+        {hasFile && <ModuleDialog ask={moduleAsk} t={t} languages={editLanguages} onCancel={() => setModuleAsk(null)} onDone={moduleDone} returnFocus={menuRowFocus} />}
         {hasFile && (
           <UntaggedDialog
             ask={untaggedAsk}

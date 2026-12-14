@@ -55,14 +55,20 @@ describe('the messages of a pattern file (#838)', () => {
   // pattern's copy is only ever in a case, so its removal is too (W82:
   // AF-EDIT-106, 107, and a proposal that removes it). A use that names
   // no pattern (AF-EDIT-109) is refused after a use in a pattern file is.
+  // The case's own name (W93, #1235) is set in a case alone: a pattern's is
+  // set with its description (W77).
   const NOT_THE_FILE = [
     'caseExplorerInText',
     'caseExplorer',
+    'caseRenamed',
+    'renameCase',
+    'caseRenameTitle',
     'explorerMenu',
     'agentsSetupOtherTip',
     // The cap's (?) speaks of cases in general: how an agent's findings
     // are counted on any file open (#1151).
     'agentsFindingsCapTip',
+    'proposalChangeRenameCase',
     'proposalChangeRemovePattern',
     'AF-OPEN-002',
     'newCase',
@@ -89,6 +95,8 @@ describe('the messages of a pattern file (#838)', () => {
     'AF-EDIT-106',
     'AF-EDIT-107',
     'AF-EDIT-109',
+    'AF-EDIT-130',
+    'AF-EDIT-131',
     'mdSccg',
   ];
   it('has a pattern form for every message that says "case", but those that do not name the file and the open phase', () => {

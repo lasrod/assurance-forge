@@ -612,6 +612,12 @@ export interface Core {
   /** Renames the argument package or contract module `id` (W58, W73). */
   renameModule(id: string, name: string): Promise<EditResult>;
   /**
+   * Sets the case's own name, that of its package `id` at the top of the
+   * file (W93), as the Case Explorer of `revision` offered it, in `language`
+   * as `setCategoryName` (LG6).
+   */
+  setCaseName(id: string, name: string, language: string | undefined, revision: number): Promise<EditResult>;
+  /**
    * Removes the argument package `id`, which holds nothing and which nothing
    * refers to or into (W59), as the Case Explorer of `revision` offered it.
    */

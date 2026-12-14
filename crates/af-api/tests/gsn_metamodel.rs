@@ -133,6 +133,8 @@ fn a_gsn_metamodel_file_is_never_changed_or_saved() {
     )));
     assert!(refused(core.remove("G3", revision)));
     assert!(refused(core.set_undeveloped("G3", true, revision)));
+    let case = core.packages()[0].id.clone();
+    assert!(refused(core.set_case_name(&case, "Named", None, revision)));
     assert!(refused(core.start_proposal(None, None, 1.0)));
     assert!(refused(core.undo()));
     // The details panel offers no edit: each refusal names the same code.

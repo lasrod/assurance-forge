@@ -1336,6 +1336,25 @@ impl WasmCore {
         json(&self.core.rename_module(id, name))
     }
 
+    /// Sets the name of the case's package `id` (W93), as asked at
+    /// `revision`, in `language` when given (LG6): English, the second
+    /// language, or the one the name has (empty for none); without it, its
+    /// language kept. `EditResult` as JSON.
+    #[wasm_bindgen(js_name = setCaseName)]
+    pub fn set_case_name(
+        &mut self,
+        id: &str,
+        name: &str,
+        language: Option<String>,
+        revision: u32,
+    ) -> Result<String, JsError> {
+        json(
+            &self
+                .core
+                .set_case_name(id, name, language.as_deref(), revision),
+        )
+    }
+
     /// Removes the argument package or contract module `id` (W59, W73), as
     /// asked at `revision`.
     /// `EditResult` as JSON.
