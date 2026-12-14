@@ -16,6 +16,8 @@
 
 use sacm::model::{Document, PreservedAttribute, PreservedChild, PreservedElement, SacmElement};
 
+pub mod import;
+
 /// The three GSN namespaces (mapping record, "Namespaces").
 pub const NAMESPACES: [&str; 3] = [
     "http://scsc.acwg.gsn/2.0",
@@ -95,6 +97,9 @@ pub struct Kept<'d> {
     /// v2.2 gives a Context `isPublic` and `uninstantiated` (Figure 2).
     pub public: bool,
     pub uninstantiated: bool,
+    /// What an AwayContext cites: its `citedElement`, trimmed; `None` for
+    /// any other class, or one that names none.
+    pub cites: Option<String>,
 }
 
 /// Every element of `document` kept as preserved content whose class is a
@@ -127,6 +132,15 @@ pub fn kept<'d>(document: &'d Document, language: &str) -> Vec<Kept<'d>> {
                 statement_language: statement_language.flatten(),
                 public: context && flag(&attributes, "isPublic") == Some(true),
                 uninstantiated: context && flag(&attributes, "uninstantiated") == Some(true),
+                cites: (class == Foreign::AwayContext)
+                    .then(|| {
+                        attributes
+                            .iter()
+                            .find(|attribute| attribute.name() == "citedElement")
+                            .map(|attribute| attribute.value().trim().to_owned())
+                    })
+                    .flatten()
+                    .filter(|cited| !cited.is_empty()),
             })
         })
         .collect()

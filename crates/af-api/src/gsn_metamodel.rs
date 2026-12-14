@@ -27,6 +27,8 @@ use sacm::edit::{self, Operation, SetReferences};
 use sacm::model::{Document, ElementKind, Href, ReferenceEnd};
 use sacm::xmi::{self, Mode, ReadOptions};
 
+use crate::contract;
+
 /// AF-OPEN-005: the file is a GSN Metamodel file, opened read-only (GM1 b,
 /// GM4): drawn, checked and reviewed, never saved over.
 pub const READ_ONLY: &str = "AF-OPEN-005";
@@ -190,6 +192,110 @@ fn swap_ends(document: &mut Document) -> Result<(), NotTurned> {
         }
     }
     Ok(())
+}
+
+/// AF-IMPORT-007: nothing to import: no file is open, or the one open is
+/// no GSN Metamodel file (GF-2).
+pub const IMPORT_NOTHING: &str = "AF-IMPORT-007";
+/// AF-IMPORT-008: the imported case did not write, or did not read back
+/// strictly as the document made (GM5); `detail` is the save's code.
+pub const IMPORT_NOT_WRITTEN: &str = "AF-IMPORT-008";
+
+/// AF-IMPORT-009: the file chosen for the imported case is the file it is
+/// imported from, which the import never writes over (GM5); the desktop
+/// application refuses it.
+pub const IMPORT_OVER_SOURCE: &str = "AF-IMPORT-009";
+/// AF-IMPORT-010: the file imported cites other files by `href`, and the
+/// case would be written in another folder, from which those `href`s would
+/// name other files or none; `detail` names the first. The import does not
+/// rewrite them: it is written beside the file it is imported from.
+pub const IMPORT_LINKED_ELSEWHERE: &str = "AF-IMPORT-010";
+
+/// The name the imported case of the file named `source` is offered (GF-2,
+/// decided by the maintainer on 13 December 2026): `<stem>.sacm`, or
+/// `<stem>-imported.sacm` when that is `source` itself, which the import
+/// never writes over.
+#[must_use]
+pub fn import_name(source: &str) -> String {
+    let stem = match source.rfind('.') {
+        Some(dot) if dot > 0 => &source[..dot],
+        _ => source,
+    };
+    let name = format!("{stem}.sacm");
+    if name.eq_ignore_ascii_case(source) {
+        format!("{stem}-imported.sacm")
+    } else {
+        name
+    }
+}
+
+/// What importing `document`, a GSN Metamodel file as read, shows the user
+/// first (GF-2, GM5): what refuses it, and each choice and away context,
+/// with its texts in `language`, carried the one way each is (PT10, MX7).
+/// Contexts are each carried as W5 writes one, and not listed (decided by
+/// the maintainer on 13 December 2026).
+#[must_use]
+pub fn questions(document: &Document, language: &str) -> contract::ImportQuestions {
+    use af_gsn::metamodel::Foreign;
+    let listed = af_gsn::metamodel::kept(document, language)
+        .into_iter()
+        .filter_map(|kept| {
+            let class = match kept.class {
+                Foreign::Context => return None,
+                Foreign::Choice => contract::ImportClass::Choice,
+                Foreign::AwayContext => contract::ImportClass::AwayContext,
+            };
+            Some(contract::ImportItem {
+                id: kept.id.to_owned(),
+                class,
+                name: kept.name,
+                name_language: kept.name_language,
+                statement: kept.statement,
+                statement_language: kept.statement_language,
+                cites: kept.cites,
+            })
+        })
+        .collect();
+    contract::ImportQuestions::Asked {
+        refused: af_gsn::metamodel::import::refusals(document)
+            .into_iter()
+            .map(refusal_out)
+            .collect(),
+        listed,
+    }
+}
+
+/// `document`, a GSN Metamodel file as read, imported (GF-2, GM5) and
+/// written as SACM 2.3 XMI by the strict save, read back strictly as the
+/// document made; `document` is not changed.
+#[must_use]
+pub fn import(document: &Document, language: &str) -> contract::ImportResult {
+    let imported = match af_gsn::metamodel::import::import(document, language) {
+        Ok(imported) => imported,
+        Err(refusals) => {
+            return contract::ImportResult::Refused {
+                refusals: refusals.into_iter().map(refusal_out).collect(),
+            };
+        }
+    };
+    match crate::checked_xmi(&imported) {
+        Ok(xmi) => contract::ImportResult::Written { xmi },
+        Err(code) => contract::ImportResult::Refused {
+            refusals: vec![contract::ImportRefusal {
+                code: IMPORT_NOT_WRITTEN.to_owned(),
+                element: String::new(),
+                detail: Some(code.to_owned()),
+            }],
+        },
+    }
+}
+
+fn refusal_out(refused: af_gsn::metamodel::import::Refused) -> contract::ImportRefusal {
+    contract::ImportRefusal {
+        code: refused.code.to_owned(),
+        element: refused.element,
+        detail: refused.detail,
+    }
 }
 
 /// Whether `bytes` declare a GSN namespace, the only files that can be GSN

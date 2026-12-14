@@ -45,8 +45,9 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use af_api::contract::{
-    DiagnosticCounts, EditResult, FoundRecovery, KeepResult, OpenResult, OpenedFile as Opened,
-    RecoveryCopy, ReviewOpened, ReviewWrite, SaveResult, SvgExport, WriteResult,
+    DiagnosticCounts, EditResult, FoundRecovery, ImportOpened, ImportRefusal, ImportResult,
+    KeepResult, OpenResult, OpenedFile as Opened, RecoveryCopy, ReviewOpened, ReviewWrite,
+    SaveResult, SvgExport, WriteResult,
 };
 use af_api::{Core, OpenWatch, Unwatched};
 use af_files::Capped;
@@ -1002,6 +1003,89 @@ impl Desktop {
         self.unplaced_name = None;
         self.agents_case_changed();
         self.core.close();
+    }
+
+    /// Where File ▸ Import GSN Metamodel File… first offers to write the
+    /// case made of the file open read-only (GF-2): beside it, named as
+    /// [`af_api::gsn_metamodel::import_name`] names it. `None` for a file
+    /// with no path (a drop): the dialog starts with the page's name.
+    pub fn import_start(&self) -> Option<PathBuf> {
+        let file = self.file.as_ref()?;
+        let name = af_api::gsn_metamodel::import_name(&file_name(&file.path));
+        Some(file.path.with_file_name(name))
+    }
+
+    /// Writes `made`, the case the import of the file open read-only gave
+    /// before the save dialog was shown, to `path`, which the user chose in
+    /// it, and opens it in place of that file (GF-2, GM5). Refused, with
+    /// nothing written and the file left open, when:
+    ///
+    /// - the import no longer gives `made` (another file was opened
+    ///   meanwhile, `AF-SAVE-006`), or refuses now;
+    /// - `path` is the file imported, never written over
+    ///   (`AF-IMPORT-009`);
+    /// - the file cites others by a relative `href` and `path` is in
+    ///   another folder, from which they would name other files or none
+    ///   (`AF-IMPORT-010`), or `path` is one of those files (`AF-SAVE-010`,
+    ///   SF5);
+    /// - the system refuses to write it (`AF-SAVE-005`).
+    ///
+    /// # Errors
+    ///
+    /// `file-unreadable` when the file written cannot be read back to open.
+    pub fn import_to(
+        &mut self,
+        path: &Path,
+        made: &str,
+        watch: &mut dyn OpenWatch,
+    ) -> Result<ImportOpened, String> {
+        use af_api::gsn_metamodel::{IMPORT_LINKED_ELSEWHERE, IMPORT_OVER_SOURCE};
+        let refused = |code: &str, detail: Option<String>| ImportOpened::Refused {
+            refusals: vec![ImportRefusal {
+                code: code.to_owned(),
+                element: String::new(),
+                detail,
+            }],
+        };
+        match self.core.import_gsn_metamodel() {
+            ImportResult::Written { xmi } if xmi == made => {}
+            ImportResult::Written { .. } => return Ok(refused(CHANGED_MEANWHILE, None)),
+            ImportResult::Refused { refusals } => return Ok(ImportOpened::Refused { refusals }),
+        }
+        let source = self.file.as_ref().map(|file| file.path.clone());
+        if source
+            .as_deref()
+            .is_some_and(|source| same_file(source, path))
+        {
+            return Ok(refused(IMPORT_OVER_SOURCE, None));
+        }
+        let old = source.as_deref().and_then(Path::parent);
+        let moved = match (old, path.parent()) {
+            (Some(old), Some(new)) => !same_file(old, new),
+            _ => true,
+        };
+        let target = resolved(path);
+        for part in af_api::href_documents(made) {
+            // Absolute, or with a scheme, an `href` names the same file
+            // from any folder.
+            let Some(cited) = old.map_or_else(
+                || af_api::linked_path(Path::new(""), &part),
+                |old| af_api::linked_path(old, &part),
+            ) else {
+                continue;
+            };
+            if moved {
+                return Ok(refused(IMPORT_LINKED_ELSEWHERE, Some(part)));
+            }
+            if target.is_some() && resolved(&cited) == target {
+                return Ok(refused(af_api::SAVE_OVER_LINKED, Some(part)));
+            }
+        }
+        if write_whole(path, made.as_bytes()).is_err() {
+            return Ok(refused(NOT_WRITABLE, None));
+        }
+        let opened = self.open_path_watched(path, watch)?;
+        Ok(ImportOpened::Imported { file: opened })
     }
 
     /// Where Save writes, or `None` when Save is Save As…: a file without a
@@ -2559,6 +2643,43 @@ fn export_with(
         relinked: None,
         review: None,
     })
+}
+
+/// What File ▸ Import GSN Metamodel File… shows first (GF-2): what refuses
+/// the file open read-only, and its choices and away contexts.
+#[tauri::command]
+fn import_questions(state: Shared<'_>) -> Result<af_api::contract::ImportQuestions, String> {
+    Ok(lock(&state)?.core.import_questions())
+}
+
+/// File ▸ Import GSN Metamodel File… (GF-2, GM5): the file open read-only
+/// imported as a SACM 2.3 case, written to a new file the user names in the
+/// save dialog, which starts beside it (`name` when it has no path), and
+/// opened in place of it, as [`Desktop::import_to`] says. A refusal found
+/// making the case is answered before the dialog opens.
+#[tauri::command]
+async fn import_gsn_metamodel(
+    app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
+    name: String,
+    state: Shared<'_>,
+    cancels: State<'_, opening::Cancels>,
+    ticket: Option<String>,
+) -> Result<ImportOpened, String> {
+    let (start, made) = {
+        let desktop = lock(&state)?;
+        match desktop.core.import_gsn_metamodel() {
+            ImportResult::Written { xmi } => (desktop.import_start(), xmi),
+            ImportResult::Refused { refusals } => return Ok(ImportOpened::Refused { refusals }),
+        }
+    };
+    let Some(path) = choose_save_path(&app, &window, start, &name) else {
+        return Ok(ImportOpened::Cancelled);
+    };
+    let mut watch = watching(&app, ticket, Some(file_name(&path)), &cancels);
+    telling_agents(&app, &state, |desktop| {
+        desktop.import_to(&path, &made, &mut watch)
+    })?
 }
 
 /// File ▸ Save As… of the document at `revision`: to a file the user names
@@ -4336,6 +4457,8 @@ pub fn run(args: Args) -> i32 {
             remove_pattern_folder,
             open_library_file,
             pattern_summary,
+            import_questions,
+            import_gsn_metamodel,
             outline,
             problems,
             packages,
@@ -6047,6 +6170,89 @@ mod tests {
         assert!(written.review.is_some(), "{written:?}");
         assert!(directory.join("gsn-metamodel.review.json").is_file());
         assert_eq!(std::fs::read(&file).ok(), Some(original));
+        let _ = std::fs::remove_dir_all(&directory);
+    }
+
+    /// What the import of the GSN Metamodel file open read-only makes, as
+    /// XMI (GF-2).
+    fn made(desktop: &Desktop) -> String {
+        match desktop.core.import_gsn_metamodel() {
+            ImportResult::Written { xmi } => xmi,
+            ImportResult::Refused { refusals } => panic!("{refusals:?}"),
+        }
+    }
+
+    fn import_refusal(opened: &Result<ImportOpened, String>) -> Option<&str> {
+        match opened {
+            Ok(ImportOpened::Refused { refusals }) => Some(refusals[0].code.as_str()),
+            _ => None,
+        }
+    }
+
+    /// GF-2: the save dialog of an import starts beside the file imported,
+    /// with its name as `.sacm`, or `-imported.sacm` when that is its own.
+    #[test]
+    fn an_import_is_offered_beside_the_file_with_another_name() {
+        let (directory, _) = scratch("import-name");
+        let file = directory.join("argument.xmi");
+        assert!(std::fs::copy(testdata("sacm/gsn-metamodel-import.xmi"), &file).is_ok());
+        assert_eq!(
+            opened(&file).import_start(),
+            Some(directory.join("argument.sacm"))
+        );
+        let own = directory.join("argument.sacm");
+        assert!(std::fs::copy(testdata("sacm/gsn-metamodel-import.xmi"), &own).is_ok());
+        assert_eq!(
+            opened(&own).import_start(),
+            Some(directory.join("argument-imported.sacm"))
+        );
+        let _ = std::fs::remove_dir_all(&directory);
+    }
+
+    /// GF-2: the case imported is written to the file chosen and opened in
+    /// place of the file read-only, which is left as it was; Save writes
+    /// the new file from then on.
+    #[test]
+    fn an_import_writes_a_new_file_and_opens_it() {
+        let (directory, _) = scratch("import-writes");
+        let file = directory.join("argument.xmi");
+        assert!(std::fs::copy(testdata("sacm/gsn-metamodel-import.xmi"), &file).is_ok());
+        let original = std::fs::read(&file).unwrap_or_default();
+        let mut desktop = opened(&file);
+        let made = made(&desktop);
+        let path = directory.join("argument.sacm");
+        let imported = desktop.import_to(&path, &made, &mut Unwatched);
+        let Ok(ImportOpened::Imported { file: opened }) = imported else {
+            panic!("{imported:?}");
+        };
+        assert_eq!(opened.name, "argument.sacm");
+        assert!(matches!(opened.result, OpenResult::Opened { .. }));
+        assert_eq!(desktop.core.history().read_only, None);
+        assert_eq!(desktop.save_path(), Some(path.as_path()));
+        assert_eq!(std::fs::read_to_string(&path).ok(), Some(made));
+        assert_eq!(std::fs::read(&file).ok(), Some(original));
+        let _ = std::fs::remove_dir_all(&directory);
+    }
+
+    /// GF-2, GM5: the import never writes over the file it is read from,
+    /// and writes nothing when the file open no longer makes what was
+    /// asked to be written.
+    #[test]
+    fn an_import_over_its_own_file_or_of_another_is_refused() {
+        let (directory, _) = scratch("import-refused");
+        let file = directory.join("argument.xmi");
+        assert!(std::fs::copy(testdata("sacm/gsn-metamodel-import.xmi"), &file).is_ok());
+        let original = std::fs::read(&file).unwrap_or_default();
+        let mut desktop = opened(&file);
+        let made = made(&desktop);
+        let over = desktop.import_to(&file, &made, &mut Unwatched);
+        assert_eq!(import_refusal(&over), Some("AF-IMPORT-009"), "{over:?}");
+        assert_eq!(std::fs::read(&file).ok(), Some(original));
+        let path = directory.join("argument.sacm");
+        let other = desktop.import_to(&path, "<other/>", &mut Unwatched);
+        assert_eq!(import_refusal(&other), Some("AF-SAVE-006"), "{other:?}");
+        assert!(!path.exists());
+        assert!(desktop.core.history().read_only.is_some());
         let _ = std::fs::remove_dir_all(&directory);
     }
 

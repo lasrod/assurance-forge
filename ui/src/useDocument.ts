@@ -34,6 +34,7 @@ import type {
   LineEnds,
   LineRemoval,
   NodeKind,
+  ImportRefusal,
   OpenedFile,
   OpenPhase,
   OpenResult,
@@ -248,6 +249,8 @@ type Said =
    * (SG5 of the agent save plan): `review` is how its report fared.
    */
   | { kind: 'saved'; name: string; downloaded: boolean; relinked?: Relinked[]; review?: SaveResult }
+  /** The GSN Metamodel file `source` imported (GF-2), as the case `name`, opened in its place. */
+  | { kind: 'imported'; source: string; name: string; downloaded: boolean }
   | { kind: 'saveRefused'; code: string; document?: string }
   /** The review saved to a report (RR7), or its Markdown written (RR10). */
   | { kind: 'reviewSaved'; name: string; downloaded: boolean; markdown: boolean }
@@ -1039,6 +1042,37 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       );
     },
     [core, show, unreadable],
+  );
+
+  /**
+   * File ▸ Import GSN Metamodel File… (GF-2): the file open read-only
+   * imported as a SACM 2.3 case, written to a new file (downloaded in the
+   * browser) as `name` or where the user chooses, and shown in its place,
+   * as an open is. Answers the refusals, nothing written and the file still
+   * open; or whether it was imported, or the save dialog cancelled. Thrown,
+   * the shell failed: the file written, if any, did not open. `source` is
+   * the name of the file imported, which the status line says.
+   */
+  const importGsnMetamodel = useCallback(
+    async (source: string, name: string): Promise<ImportRefusal[] | 'imported' | 'cancelled'> => {
+      if (!core) return 'cancelled';
+      // Numbered once the file is written, as the open dialog's open is: a
+      // cancelled dialog leaves the file read-only shown as it is.
+      const asked = latest.current;
+      sentFor.current = asked;
+      const imported = await core.importGsnMetamodel(name);
+      if (imported.result === 'refused') return imported.refusals;
+      if (imported.result === 'cancelled') return 'cancelled';
+      if (latest.current !== asked) return 'imported';
+      const request = begin();
+      await show(core, async () => imported.file, request);
+      // Said as an import, from the file it was made of, once it is shown.
+      if (request === latest.current && imported.file.result.result === 'opened') {
+        setState({ kind: 'imported', source, name: imported.file.name, downloaded: core.saveAs === null });
+      }
+      return 'imported';
+    },
+    [core, show],
   );
 
   /**
@@ -2938,6 +2972,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     clearRecent,
     closeFile,
     chooseFile,
+    importGsnMetamodel,
     setTextStyle,
     addChoices,
     moveChallenge,

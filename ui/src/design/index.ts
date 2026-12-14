@@ -26,6 +26,7 @@ export {
   MenuSection,
   MenuSeparator,
   Notice,
+  Popover,
   ProgressBar,
   PropertyGrid,
   PropertyRow,

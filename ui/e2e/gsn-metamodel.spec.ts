@@ -24,6 +24,7 @@ const WORDS = {
   en: {
     readOnly: 'Read-only',
     readOnlyTip: 'Read-only: a GSN Metamodel file. It is drawn, checked and reviewed, and never changed or saved over.',
+    importMenu: 'Import GSN Metamodel File…',
     file: 'File',
     save: 'Save',
     saveReason: 'This GSN Metamodel file is open read-only and cannot be saved.',
@@ -38,6 +39,7 @@ const WORDS = {
     file: 'ファイル',
     save: '保存',
     saveReason: 'この GSN メタモデルのファイルは読み取り専用で開いているため、保存できません。',
+    importMenu: 'GSN メタモデルのファイルをインポート…',
     explorer: 'ケースエクスプローラー',
     module: 'Braking argument',
     newModule: '新しいモジュール…',
@@ -62,10 +64,13 @@ for (const language of ['en', 'ja'] as const) {
     expect(kinds.C1).toBe('neutral');
     expect(state.diagram!.diagram.edges.find((edge) => edge.relationship === 'r7')).toMatchObject({ from: 'G1', to: 'C1', kind: 'inContextOf' });
     await expect(page.getByTestId('read-only')).toHaveText(words.readOnly);
-    // What it means is behind its (?), not in the status bar.
-    await page.getByTestId('read-only-tip').getByRole('button').click();
-    await expect(page.getByText(words.readOnlyTip)).toBeVisible();
+    // What it means is in its popup, not in the status bar, with the import
+    // that makes an editable case of it (GF-2).
+    await page.getByTestId('read-only').click();
+    await expect(page.getByTestId('read-only-popup').getByText(words.readOnlyTip)).toBeVisible();
+    await expect(page.getByTestId('read-only-import')).toHaveText(words.importMenu);
     await page.keyboard.press('Escape');
+    await expect(page.getByTestId('read-only-popup')).toHaveCount(0);
     mkdirSync(SHOTS, { recursive: true });
     await page.screenshot({ path: `${SHOTS}/gsn-metamodel-${language}.png` });
 
@@ -270,4 +275,111 @@ test('a read-only file’s review is offered to an editable file of its name, sa
   expect(state.revision).toBe(1);
   await expect(again.getByTestId('modified')).toHaveCount(0);
   await expect(again.getByTestId('read-only')).toHaveCount(0);
+});
+
+const SHOTS_GF2 = 'test-results/gf2';
+
+// GF-2: File ▸ Import GSN Metamodel File… lists the file's choice and away
+// context as each is carried, with nothing to decide; Import downloads the
+// SACM 2.3 case and opens it in place of the file, editable.
+test('a GSN Metamodel file is imported as a case, downloaded and opened in its place', async ({ page }) => {
+  await opened(page, 'en', 'gsn-metamodel-import.xmi');
+  await page.getByRole('menuitem', { name: 'File', exact: true }).click();
+  await page.getByRole('menu', { name: 'File' }).getByRole('menuitem', { name: 'Import GSN Metamodel File…', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Import gsn-metamodel-import.xmi' });
+  await expect(dialog).toBeVisible();
+  const items = dialog.getByTestId('import-item');
+  await expect(items).toHaveCount(2);
+  await expect(dialog.locator('[data-testid="import-item"][data-id="Ch1"] [data-testid="import-carried"]')).toHaveText('Becomes the editor’s own choice.');
+  await expect(dialog.locator('[data-testid="import-item"][data-id="AC1"] [data-testid="import-carried"]')).toHaveText('Cites C2, drawn with C2’s identifier and text.');
+  // Import is the action, and has the focus.
+  await expect(dialog.getByTestId('import-confirm')).toBeFocused();
+  mkdirSync(SHOTS_GF2, { recursive: true });
+  await page.screenshot({ path: `${SHOTS_GF2}/import-dialog.png` });
+  const downloading = page.waitForEvent('download');
+  await page.keyboard.press('Enter');
+  const download = await downloading;
+  expect(download.suggestedFilename()).toBe('gsn-metamodel-import.sacm');
+  const text = readFileSync(await download.path(), 'utf8');
+  expect(text).toContain('ArgumentReasoning');
+  expect(text).not.toContain('gsn_:');
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByTestId('status')).toContainText('Imported gsn-metamodel-import.xmi as gsn-metamodel-import.sacm (downloaded)');
+  await expect(page.getByTestId('read-only')).toHaveCount(0);
+  // The focus goes to the diagram, where the case now is (WCAG 2.4.3).
+  await expect(canvas(page)).toBeFocused();
+  const state = await hook(page);
+  const kinds = Object.fromEntries(state.diagram!.diagram.nodes.map((node) => [node.id, node.kind]));
+  // The Context drawn as one (W5), the choice as the editor's (PT10).
+  expect(kinds).toMatchObject({ C1: 'context', Ch1: 'choice', S1: 'strategy' });
+  await page.screenshot({ path: `${SHOTS_GF2}/imported.png` });
+});
+
+// GF-2: offered from the read-only status's popup; with nothing to list,
+// the dialog is skipped and the case is downloaded at once.
+test('a file with nothing to list is imported from the read-only popup without a dialog', async ({ page }) => {
+  await opened(page, 'en');
+  await page.getByTestId('read-only').click();
+  const downloading = page.waitForEvent('download');
+  await page.getByTestId('read-only-import').click();
+  const download = await downloading;
+  expect(download.suggestedFilename()).toBe('gsn-metamodel.sacm');
+  // A Solution's support, as the editor writes it (E3).
+  expect(readFileSync(await download.path(), 'utf8')).toContain('AssertedEvidence');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.getByTestId('status')).toContainText('Imported gsn-metamodel.xmi as gsn-metamodel.sacm (downloaded)');
+  await expect(page.getByTestId('read-only')).toHaveCount(0);
+});
+
+// GF-2, gap row 15: a Strategy marked undeveloped refuses the file, named in
+// a table; nothing is downloaded and the file stays open read-only.
+test('a file the import refuses says why, a row each, and stays open', async ({ page }) => {
+  await opened(page, 'en', 'gsn-metamodel-attributes.xmi');
+  let downloads = 0;
+  page.on('download', () => (downloads += 1));
+  await page.getByRole('menuitem', { name: 'File', exact: true }).click();
+  await page.getByRole('menu', { name: 'File' }).getByRole('menuitem', { name: 'Import GSN Metamodel File…', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Cannot import gsn-metamodel-attributes.xmi' });
+  await expect(dialog).toBeVisible();
+  const table = dialog.getByRole('grid', { name: 'Why the file is not imported' });
+  await expect(table.getByRole('row').filter({ hasText: 'AF-IMPORT-001' })).toContainText('S2');
+  await expect(dialog.getByTestId('import-confirm')).toHaveCount(0);
+  mkdirSync(SHOTS_GF2, { recursive: true });
+  await page.screenshot({ path: `${SHOTS_GF2}/import-refused.png` });
+  // Enter on a row shows its element in the diagram.
+  await table.getByRole('row').filter({ hasText: 'AF-IMPORT-001' }).click();
+  await page.keyboard.press('Enter');
+  await expect(dialog).toHaveCount(0);
+  await expect.poll(async () => (await hook(page)).selected).toBe('S2');
+  await expect(canvas(page)).toBeFocused();
+  await expect(page.getByTestId('read-only')).toBeVisible();
+  expect(downloads).toBe(0);
+});
+
+// GF-2: with no GSN Metamodel file open, the command is unavailable and says why.
+test('the import is unavailable for a SACM case, and says why', async ({ page }) => {
+  await opened(page, 'en', 'sacm_example_core_argument.sacm.xmi');
+  await page.getByRole('menuitem', { name: 'File', exact: true }).click();
+  const item = page.getByRole('menu', { name: 'File' }).getByRole('menuitem', { name: 'Import GSN Metamodel File…', exact: true });
+  await expect(item).toHaveAttribute('aria-disabled', 'true');
+  await expect(item).toHaveAccessibleDescription('Only a GSN Metamodel file, open read-only, is imported.');
+});
+
+// GF-2: what the file itself refuses once the case is being made (here an
+// away context citing nothing it can carry, AF-IMPORT-004) refuses it at
+// every press: the dialog then offers Close alone, and nothing is downloaded.
+test('a refusal found making the case offers Close alone', async ({ page }) => {
+  await openedAs(page, 'gsn-metamodel-import.xmi', (text) => text.replace(' isCitation="true" citedElement="C2"', ''));
+  let downloads = 0;
+  page.on('download', () => (downloads += 1));
+  await page.getByRole('menuitem', { name: 'File', exact: true }).click();
+  await page.getByRole('menu', { name: 'File' }).getByRole('menuitem', { name: 'Import GSN Metamodel File…', exact: true }).click();
+  await page.getByRole('dialog', { name: 'Import gsn-metamodel-import.xmi' }).getByTestId('import-confirm').click();
+  const refused = page.getByRole('dialog', { name: 'Cannot import gsn-metamodel-import.xmi' });
+  await expect(refused).toBeVisible();
+  await expect(refused.getByRole('grid').getByRole('row').filter({ hasText: 'AF-IMPORT-004' })).toContainText('AC1');
+  await expect(refused.getByTestId('import-confirm')).toHaveCount(0);
+  await expect(refused.getByTestId('import-close')).toBeVisible();
+  await expect(page.getByTestId('read-only')).toBeVisible();
+  expect(downloads).toBe(0);
 });

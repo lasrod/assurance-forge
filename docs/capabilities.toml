@@ -1940,8 +1940,8 @@ docs = ["docs/roadmap/milestone-2-acps.md"]
 [[capability]]
 id = "AF-STD-101"
 title = "GSN Metamodel files"
-description = "A SACM file whose elements are typed with the GSN Metamodel's classes opens read-only and is drawn as GSN, and later is imported into a case."
-status = "in-progress"
+description = "A SACM file whose elements are typed with the GSN Metamodel's classes opens read-only and is drawn as GSN. File ▸ Import GSN Metamodel File… makes a SACM 2.3 case of it, checked to draw as the file does, saved as a new file (downloaded in the browser) and opened in its place; a file it cannot carry exactly, such as one with a Strategy marked undeveloped, is refused with each reason and nothing written."
+status = "available"
 milestone = "later"
 tests = [
   "crates/af-api/tests/gsn_metamodel.rs::a_gsn_metamodel_file_is_drawn_as_its_classes_say",
@@ -1949,6 +1949,14 @@ tests = [
   "crates/af-api/tests/gsn_metamodel.rs::the_gsn_attributes_and_the_classes_with_no_sacm_class_are_drawn",
   "crates/af-api/tests/gsn_metamodel.rs::a_line_turned_round_keeps_its_references_to_other_files",
   "crates/af-mcp/tests/stdio.rs::a_gsn_metamodel_file_opens_read_only",
+  "crates/af-api/tests/gsn_metamodel_import.rs::a_file_with_each_decision_made_is_imported_whole",
+  "crates/af-api/tests/gsn_metamodel_import.rs::the_imported_case_reads_back_and_writes_as_it_was_written",
+  "crates/af-api/tests/gsn_metamodel_import.rs::a_file_with_an_undeveloped_strategy_is_refused_naming_it",
+  "crates/af-api/tests/gsn_metamodel_import.rs::a_supported_by_to_a_solution_is_asserted_evidence",
+  "crates/af-desktop/src/lib.rs::an_import_writes_a_new_file_and_opens_it",
+  "crates/af-desktop/src/lib.rs::an_import_over_its_own_file_or_of_another_is_refused",
+  "ui/e2e/gsn-metamodel.spec.ts::a GSN Metamodel file is imported as a case, downloaded and opened in its place",
+  "ui/e2e/gsn-metamodel.spec.ts::a file the import refuses says why, a row each, and stays open",
 ]
 docs = ["docs/roadmap/gsn-metamodel-files.md", "docs/standards/sacm-gsn-mapping.md#gsn-metamodel-files-read-only-first-imported-later-decided-2026-12-05"]
 

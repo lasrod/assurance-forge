@@ -2382,4 +2382,87 @@
   .af-agents-findings-cap .datum-quantity {
     inline-size: 6rem;
   }
+
+  /* File ▸ Import GSN Metamodel File… (GF-2): what refuses the file, a row
+     each, and each choice and away context as it is carried. */
+  .datum-dialog.af-import-dialog {
+    inline-size: min(40rem, calc(100vw - 2 * var(--datum-space-24)));
+  }
+
+  .af-import-refusals {
+    min-inline-size: 0;
+    max-block-size: clamp(8rem, 40dvh, 17rem);
+    overflow: auto;
+    border: var(--datum-stroke-structural) solid var(--datum-line-divider);
+    border-radius: var(--datum-radius-control);
+    background: var(--datum-surface-raised);
+  }
+
+  .af-import-refusals .datum-table-head {
+    background: var(--datum-surface-raised);
+  }
+
+  .af-import-detail {
+    overflow-wrap: anywhere;
+  }
+
+  /* A section's h3, as the Agents dialog's (lasrod/datum-ui#162). */
+  .af-import-heading {
+    font-size: var(--datum-type-control-size);
+    line-height: var(--datum-type-control-line-height);
+    font-weight: var(--datum-font-weight-semibold);
+    color: var(--datum-text-primary);
+    margin: 0 0 var(--datum-space-8);
+  }
+
+  .af-import-items {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: var(--datum-space-16);
+  }
+
+  .af-import-item {
+    display: flex;
+    flex-direction: column;
+    gap: var(--datum-space-4);
+  }
+
+  .af-import-item-head {
+    display: flex;
+    align-items: baseline;
+    gap: var(--datum-space-16);
+  }
+
+  /* The identifier starts where the item's lines do, its padding outside
+     it, as a term's link does (.af-term). */
+  .af-import-item-head > .datum-reference {
+    margin-inline: calc(-1 * var(--datum-control-pad-inline)) 0;
+  }
+
+  .af-import-carried {
+    margin: 0;
+  }
+
+  .af-import-texts {
+    display: flex;
+    flex-direction: column;
+    overflow-wrap: anywhere;
+  }
+
+  /* The read-only status's popup: what it means, and the import. */
+  .af-read-only-popup {
+    display: flex;
+    flex-direction: column;
+    align-items: start;
+    gap: var(--datum-space-8);
+    max-inline-size: 22rem;
+  }
+
+  .af-read-only-popup > p {
+    margin: 0;
+    word-break: auto-phrase;
+  }
 }

@@ -40,6 +40,8 @@ import type {
   EditResult,
   ElementDetails,
   History,
+  ImportQuestions,
+  ImportResult,
   OpenResult,
   Outline,
   Package,
@@ -92,6 +94,7 @@ type OnThePage =
   | 'exportPage'
   | 'save'
   | 'saveReview'
+  | 'importGsnMetamodel'
   | 'onOpenPhase'
   | 'cancelOpen'
   // The Japanese faces' fetch (#1124): facesOnDemand.ts.
@@ -146,6 +149,8 @@ export async function caseDigest(bytes: Uint8Array): Promise<string | null> {
 export interface WasmCalls extends Pick<Core, Forwarded> {
   /** `Core.save`'s first half: the case written and checked, at `revision`; nothing is marked saved. */
   write(name: string, revision: number): Promise<Written>;
+  /** `Core.importGsnMetamodel`'s first half: the case made and checked, for the page to download and open. */
+  importMade(): Promise<ImportResult>;
   /**
    * Its second half, once the page has downloaded what was written at
    * `revision` of `opening`: marked saved, its copy gone (R3).
@@ -455,6 +460,8 @@ export function createWasmCalls(
     patternForm: async (text) => answered<PatternFormResult>(core.patternForm(text)),
     instantiateForm: async (id) => answered<InstantiateFormResult>(core.instantiateForm(id)),
     patternSummary: async (text) => answered<PatternSummaryResult>(core.patternSummary(text)),
+    importQuestions: async () => answered<ImportQuestions>(core.importQuestions()),
+    importMade: async () => answered<ImportResult>(core.importGsnMetamodel()),
     usePattern: async (text, ask, revision) => answered<EditResult>(core.usePattern(text, JSON.stringify(ask), revision)),
     patternPreview: async (text, ask) => answered<PatternPreview>(core.patternPreview(text, JSON.stringify(ask))),
     undo: async () => answered<EditResult>(core.undo()),

@@ -1,0 +1,123 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  A GSN model as the GSN Metamodel Specification v2.2 (SCSC ACWG, July 2021,
+  CC-BY-4.0) defines one, written by hand from it for the GSN Metamodel
+  files plan's GF-2 (GM5): a file the import carries whole, its Contexts,
+  choice and away context each the one way the import carries it, in the current namespace
+  (`http://scsc.acwg.gsn/2.0`), in EMF's XMI dialect. Not copied from any
+  tool's output.
+
+  - G1 is public (`isPublic`), G2 undeveloped, G3 to be supported by
+    contract (`toBeSupportedByContract`); S1 is a Strategy between G1 and
+    G2 to G4, whose context is the Justification J1.
+  - Ch1 is a Choice between G5 and G6 below G4, the line to G5 optional
+    (`isOptional`); G5, below a ball, is uninstantiated.
+  - C1 is a Context of G1, C2 a Context of G7 in the module m2, and AC1 an
+    AwayContext of G4 citing C2 (`isCitation`, `citedElement`): with Ch1,
+    the three classes with no SACM class (v2.2 2.1, Figure 2).
+  - A1 is an Assumption of G1. A Solution's support is imported from
+    `gsn-metamodel.xmi`.
+  - SupportedBy and InContextOf run from the conclusion to the premise, and
+    every Assertion is `asserted` (v2.2 2.1.1).
+-->
+<sacm:AssuranceCasePackage xmi:version="2.0" xmlns:xmi="http://www.omg.org/XMI" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:gsn_="http://scsc.acwg.gsn/2.0" xmi:id="case">
+  <name content="Braking"/>
+  <argumentPackage xsi:type="gsn_:Module" xmi:id="m1">
+    <name content="Braking argument"/>
+    <argumentElement xsi:type="gsn_:Goal" xmi:id="G1" assertionDeclaration="asserted" isPublic="true">
+      <name content="G1"/>
+      <description><content><value lang="en" content="The braking function is acceptably safe."/><value lang="ja" content="ブレーキ機能は許容できるほど安全である。"/></content></description>
+    </argumentElement>
+    <argumentElement xsi:type="gsn_:Strategy" xmi:id="S1">
+      <name content="S1"/>
+      <description><content><value lang="en" content="Argument over each hazard."/></content></description>
+    </argumentElement>
+    <argumentElement xsi:type="gsn_:Goal" xmi:id="G2" assertionDeclaration="asserted" undeveloped="true">
+      <name content="G2"/>
+      <description><content><value lang="en" content="Loss of braking is mitigated."/></content></description>
+    </argumentElement>
+    <argumentElement xsi:type="gsn_:Goal" xmi:id="G3" assertionDeclaration="asserted" toBeSupportedByContract="true">
+      <name content="G3"/>
+      <description><content><value lang="en" content="Unintended braking is mitigated."/></content></description>
+    </argumentElement>
+    <argumentElement xsi:type="gsn_:Goal" xmi:id="G4" assertionDeclaration="asserted">
+      <name content="G4"/>
+      <description><content><value lang="en" content="Each braking mode is safe."/></content></description>
+    </argumentElement>
+    <argumentElement xsi:type="gsn_:Choice" xmi:id="Ch1">
+      <name content="Ch1"/>
+      <description><content><value lang="en" content="1 of 2"/></content></description>
+    </argumentElement>
+    <argumentElement xsi:type="gsn_:Goal" xmi:id="G5" assertionDeclaration="asserted" uninstantiated="true">
+      <name content="G5"/>
+      <description><content><value lang="en" content="Regenerative braking is safe."/></content></description>
+    </argumentElement>
+    <argumentElement xsi:type="gsn_:Goal" xmi:id="G6" assertionDeclaration="asserted" undeveloped="true">
+      <name content="G6"/>
+      <description><content><value lang="en" content="Friction braking is safe."/></content></description>
+    </argumentElement>
+    <argumentElement xsi:type="gsn_:Assumption" xmi:id="A1" assertionDeclaration="asserted">
+      <name content="A1"/>
+      <description><content><value lang="en" content="The driver keeps the brakes maintained."/></content></description>
+    </argumentElement>
+    <argumentElement xsi:type="gsn_:Justification" xmi:id="J1" assertionDeclaration="asserted">
+      <name content="J1"/>
+      <description><content><value lang="en" content="The hazard log lists every braking hazard."/></content></description>
+    </argumentElement>
+    <argumentElement xsi:type="gsn_:Context" xmi:id="C1">
+      <name content="C1"/>
+      <description><content><value lang="en" content="The vehicle's braking system."/></content></description>
+    </argumentElement>
+    <argumentElement xsi:type="gsn_:AwayContext" xmi:id="AC1" isCitation="true" citedElement="C2">
+      <name content="AC1"/>
+      <description><content><value lang="en" content="The road conditions."/></content></description>
+    </argumentElement>
+    <argumentElement xsi:type="gsn_:SupportedBy" xmi:id="r1" assertionDeclaration="asserted" source="G1" target="S1">
+      <name content="r1"/>
+    </argumentElement>
+    <argumentElement xsi:type="gsn_:SupportedBy" xmi:id="r2" assertionDeclaration="asserted" source="S1" target="G2">
+      <name content="r2"/>
+    </argumentElement>
+    <argumentElement xsi:type="gsn_:SupportedBy" xmi:id="r3" assertionDeclaration="asserted" source="S1" target="G3">
+      <name content="r3"/>
+    </argumentElement>
+    <argumentElement xsi:type="gsn_:SupportedBy" xmi:id="r4" assertionDeclaration="asserted" source="S1" target="G4">
+      <name content="r4"/>
+    </argumentElement>
+    <argumentElement xsi:type="gsn_:SupportedBy" xmi:id="r5" assertionDeclaration="asserted" source="G4" target="Ch1">
+      <name content="r5"/>
+    </argumentElement>
+    <argumentElement xsi:type="gsn_:SupportedBy" xmi:id="r6" assertionDeclaration="asserted" source="Ch1" target="G5" isOptional="true">
+      <name content="r6"/>
+    </argumentElement>
+    <argumentElement xsi:type="gsn_:SupportedBy" xmi:id="r7" assertionDeclaration="asserted" source="Ch1" target="G6">
+      <name content="r7"/>
+    </argumentElement>
+    <argumentElement xsi:type="gsn_:InContextOf" xmi:id="r8" assertionDeclaration="asserted" source="G1" target="A1">
+      <name content="r8"/>
+    </argumentElement>
+    <argumentElement xsi:type="gsn_:InContextOf" xmi:id="r9" assertionDeclaration="asserted" source="S1" target="J1">
+      <name content="r9"/>
+    </argumentElement>
+    <argumentElement xsi:type="gsn_:InContextOf" xmi:id="r10" assertionDeclaration="asserted" source="G1" target="C1">
+      <name content="r10"/>
+    </argumentElement>
+    <argumentElement xsi:type="gsn_:InContextOf" xmi:id="r11" assertionDeclaration="asserted" source="G4" target="AC1">
+      <name content="r11"/>
+    </argumentElement>
+  </argumentPackage>
+  <argumentPackage xsi:type="gsn_:Module" xmi:id="m2">
+    <name content="Operating conditions"/>
+    <argumentElement xsi:type="gsn_:Goal" xmi:id="G7" assertionDeclaration="asserted" undeveloped="true">
+      <name content="G7"/>
+      <description><content><value lang="en" content="The operating conditions are understood."/></content></description>
+    </argumentElement>
+    <argumentElement xsi:type="gsn_:Context" xmi:id="C2">
+      <name content="C2"/>
+      <description><content><value lang="en" content="The road conditions of the operating domain."/></content></description>
+    </argumentElement>
+    <argumentElement xsi:type="gsn_:InContextOf" xmi:id="r12" assertionDeclaration="asserted" source="G7" target="C2">
+      <name content="r12"/>
+    </argumentElement>
+  </argumentPackage>
+</sacm:AssuranceCasePackage>

@@ -29,6 +29,8 @@ import type {
   ElementKind,
   FoundRecovery,
   History,
+  ImportOpened,
+  ImportQuestions,
   KeepResult,
   MoveTargets,
   MultiplicityChoices,
@@ -911,6 +913,23 @@ export interface Core {
    * for what is not a pattern file. Nothing open changes.
    */
   patternSummary(text: string): Promise<PatternSummaryResult>;
+  /**
+   * What File ▸ Import GSN Metamodel File… shows first (GF-2): what refuses
+   * the file open read-only, and each choice and away context, listed as
+   * confirmation of how each is carried; refused with AF-IMPORT-007 when no
+   * GSN Metamodel file is open. Nothing changes.
+   */
+  importQuestions(): Promise<ImportQuestions>;
+  /**
+   * File ▸ Import GSN Metamodel File… (GF-2, GM5): the file open read-only
+   * imported as a SACM 2.3 case, read back strictly, written to a new file
+   * and opened in its place. The desktop asks where in its save dialog,
+   * which starts beside the file, or with `name` when it has no path, and
+   * refuses the file itself (AF-IMPORT-009); the browser downloads it as
+   * `name`. Refused, nothing is written and the file stays open; cancelled,
+   * nothing changes.
+   */
+  importGsnMetamodel(name: string): Promise<ImportOpened>;
   /**
    * Uses the pattern whose file text is `text` in the open case as `ask`
    * says, as asked at `revision` (W80, W81): one undo step. Applied names
