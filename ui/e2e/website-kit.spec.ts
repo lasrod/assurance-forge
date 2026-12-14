@@ -7,13 +7,17 @@
 // `<af-diagram>` elements. Each attribute works (DX12), `af-select` tells the
 // page, two elements on one page share no id and each draws with its own
 // faces, the policy holds, and nothing is asked for but the kit's files and
-// the page.
+// the page. The kit's own index.html, opened from disk, says how to see the
+// diagram, and served shows the diagram and nothing of that (#1226).
 
-import { expect, test, type Page, type TestInfo } from '@playwright/test';
+import { expect, test, type Locator, type Page, type TestInfo } from '@playwright/test';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { dirname, extname, join, normalize, sep } from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+import { toggletipSaid } from './patterns';
 
 const hook = (page: Page) => page.evaluate(() => window.__assuranceForge!);
 
@@ -45,13 +49,25 @@ function unzipped(zip: Buffer): Map<string, Buffer> {
   return files;
 }
 
-/** File ▸ Export ▸ Diagram for a Website…, with Modules on when `modules`; the kit's files. */
-async function kitOf(page: Page, info: TestInfo, modules = false) {
-  await page.getByRole('menuitem', { name: 'File', exact: true }).click();
-  await page.getByRole('menu', { name: 'File' }).getByRole('menuitem', { name: 'Export', exact: true }).click();
-  await page.getByRole('menuitem', { name: 'Diagram for a Website…' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Export a diagram for a website' });
+/** The menu's and the dialog's words, in each language of the interface. */
+const WORDS = {
+  en: { file: 'File', exportMenu: 'Export', item: 'Diagram for a Website…', dialog: 'Export a diagram for a website' },
+  ja: { file: 'ファイル', exportMenu: '書き出し', item: 'ウェブサイト用のダイアグラム…', dialog: 'ウェブサイト用のダイアグラムを書き出す' },
+};
+
+/** File ▸ Export ▸ Diagram for a Website…: its dialog. */
+async function kitDialog(page: Page, words = WORDS.en) {
+  await page.getByRole('menuitem', { name: words.file, exact: true }).click();
+  await page.getByRole('menu', { name: words.file }).getByRole('menuitem', { name: words.exportMenu, exact: true }).click();
+  await page.getByRole('menuitem', { name: words.item }).click();
+  const dialog = page.getByRole('dialog', { name: words.dialog, exact: true });
   await expect(dialog).toBeVisible();
+  return dialog;
+}
+
+/** File ▸ Export ▸ Diagram for a Website…, with Modules on when `modules`; the kit's files. */
+async function kitOf(page: Page, info: TestInfo, modules = false, words = WORDS.en) {
+  const dialog = await kitDialog(page, words);
   if (modules) await dialog.getByTestId('export-page-modules').check();
   const download = page.waitForEvent('download');
   await page.getByTestId('export-page-export').click();
@@ -81,9 +97,10 @@ const TYPES: Record<string, string> = {
 
 /**
  * The folder `root` served on a port the system gives, every file with the
- * kit's policy as a header; the paths asked for are recorded.
+ * kit's policy as a header; the paths asked for are recorded. A file `hold`
+ * names is answered once its promise is done.
  */
-async function served(root: string): Promise<{ origin: string; asked: string[]; close: () => Promise<void> }> {
+async function served(root: string, hold: Record<string, Promise<void>> = {}): Promise<{ origin: string; asked: string[]; close: () => Promise<void> }> {
   const asked: string[] = [];
   const server: Server = createServer((request, response) => {
     const path = decodeURIComponent(new URL(request.url ?? '/', 'http://localhost').pathname);
@@ -98,7 +115,9 @@ async function served(root: string): Promise<{ origin: string; asked: string[]; 
       const bytes = readFileSync(file);
       response.setHeader('Content-Type', TYPES[extname(file)] ?? 'application/octet-stream');
       response.setHeader('Content-Security-Policy', POLICY);
-      response.end(bytes);
+      const held = hold[path.slice(path.lastIndexOf('/') + 1)];
+      if (held) void held.then(() => response.end(bytes));
+      else response.end(bytes);
     } catch {
       response.statusCode = 404;
       response.end();
@@ -395,4 +414,105 @@ test('view opens a module, a second copy of the viewer defines nothing again, an
   } finally {
     await server.close();
   }
+});
+
+/** What the kit's page says where it cannot show the diagram, paragraph by paragraph, then the command. */
+const UNOPENED = {
+  en: [
+    'This diagram needs a web server and JavaScript. A page opened from disk cannot show it.',
+    'To see it on this computer, unpack the .zip and run this in its folder. It needs Python; on macOS and Linux, write python3.',
+    'Then open http://127.0.0.1:8000/ in the browser.',
+    'File ▸ Export ▸ Interactive Diagram… in Assurance Forge makes a diagram in one file, which opens with a double-click and can be sent to someone.',
+  ],
+  ja: [
+    'このダイアグラムの表示には、ウェブサーバーと JavaScript が必要です。ディスクから開いたページでは表示できません。',
+    'このコンピューターで見るには、.zip を展開し、そのフォルダーで次のコマンドを実行します。Python が必要です。macOS と Linux では python の代わりに python3 と入力します。',
+    '次に、ブラウザーで http://127.0.0.1:8000/ を開きます。',
+    'Assurance Forge の「ファイル ▸ 書き出し ▸ インタラクティブなダイアグラム…」を使うと、ダブルクリックで開け、人にも送れる、1 ファイルにまとめたダイアグラムを作れます。',
+  ],
+};
+const COMMAND = 'python -m http.server --bind 127.0.0.1';
+
+for (const language of ['en', 'ja'] as const) {
+  test(`the kit’s page opened from disk says how to see the diagram, and which export opens by itself (#1226, ${language})`, async ({ page, playwright, browserName }, info) => {
+    await opened(page, 'sacm_example_core_argument.sacm.xmi', language);
+    const kit = await kitOf(page, info, false, WORDS[language]);
+    const url = pathToFileURL(join(site(info, kit.files, {}), 'prefix', 'af', 'index.html')).href;
+    // Playwright's Firefox lets a page opened from disk read the files beside it, which the reader's does not.
+    const browser = await playwright[browserName].launch(browserName === 'firefox' ? { firefoxUserPrefs: { 'security.fileuri.strict_origin_policy': true } } : {});
+    try {
+      const reader = await browser.newPage();
+      await reader.goto(url);
+      await expect(reader.locator('html')).toHaveAttribute('lang', language);
+      // Plain text in the element's place, for the eye and for a screen reader alike.
+      await expect(reader.locator('af-diagram p')).toHaveText(UNOPENED[language]);
+      for (const said of UNOPENED[language]) await expect(reader.getByText(said, { exact: true })).toBeVisible();
+      await expect(reader.getByRole('code')).toHaveText(COMMAND);
+      await expect(reader.getByRole('code')).toBeVisible();
+      expect(await reader.evaluate(() => customElements.get('af-diagram') === undefined)).toBe(true);
+      // The README gives the same command.
+      expect(kit.files.get('README.txt')!.toString('utf-8')).toContain(COMMAND);
+      await reader.screenshot({ path: info.outputPath('from-disk.png') });
+    } finally {
+      await browser.close();
+    }
+  });
+}
+
+test('the kit’s page served shows the diagram; what it says from disk is not drawn while the viewer loads, and neither drawn nor read after (#1226)', async ({ page, context }, info) => {
+  await opened(page, 'sacm_example_core_argument.sacm.xmi');
+  const kit = await kitOf(page, info);
+  let load = () => {};
+  const server = await served(site(info, kit.files, {}), { 'af-diagram-1.js': new Promise<void>((resolve) => (load = resolve)) });
+  try {
+    const reader = await context.newPage();
+    const going = reader.goto(`${server.origin}/prefix/af/`);
+    await expect.poll(() => server.asked.some((path) => path.endsWith('/af-diagram-1.js'))).toBe(true);
+    await reader.waitForSelector('af-diagram pre', { state: 'attached' });
+    // Long enough for a page whose drawing nothing holds to have drawn its text.
+    await reader.waitForTimeout(500);
+    const before = await reader.evaluate(() => ({ holds: 'blocking' in HTMLScriptElement.prototype, painted: performance.getEntriesByType('paint').length }));
+    // Firefox has no `blocking="render"`: over a connection this slow, it draws the text until the viewer loads.
+    if (before.holds) expect(before.painted).toBe(0);
+    load();
+    await going;
+    await expect(reader.locator('af-diagram [role=tree]')).toBeAttached();
+    // The text is still in the element, drawn nowhere and named to no one.
+    await expect(reader.locator('af-diagram > p')).toHaveCount(4);
+    for (const said of await reader.locator('af-diagram > p, af-diagram > pre').all()) await expect(said).toBeHidden();
+    const read = await reader.locator('body').ariaSnapshot();
+    expect(read).toContain('tree');
+    for (const words of [...UNOPENED.en, COMMAND]) expect(read).not.toContain(words);
+    await reader.screenshot({ path: info.outputPath('served.png') });
+  } finally {
+    load();
+    await server.close();
+  }
+});
+
+/** How far the choices start under the dialog's title. */
+const underTitle = (dialog: Locator) =>
+  dialog.evaluate((host) => host.querySelector('legend')!.getBoundingClientRect().top - host.querySelector('h2')!.getBoundingClientRect().bottom);
+
+test('the kit’s dialog says behind a (?) that its page needs a web server, and which export does not (#1226)', async ({ page }, info) => {
+  await opened(page, 'sacm_example_core_argument.sacm.xmi');
+  const dialog = await kitDialog(page);
+  // It opens on itself, as without the (?), named by its title alone.
+  await expect(dialog).toBeFocused();
+  const about = dialog.getByTestId('export-kit-tip');
+  await about.getByRole('button', { name: 'About the website kit' }).click();
+  await expect(await toggletipSaid(about)).toHaveText('The exported page needs a web server. File ▸ Export ▸ Interactive Diagram… makes a file that opens with a double-click.');
+  await page.screenshot({ path: info.outputPath('kit-dialog.png') });
+  // The (?) takes nothing of the room between the title and what is under it.
+  expect(await underTitle(dialog)).toBeGreaterThanOrEqual(12);
+  // Escape closes the (?)'s text first, then the dialog.
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  // Interactive Diagram…, the file itself, has nothing to say of it.
+  await page.getByRole('menuitem', { name: 'File', exact: true }).click();
+  await page.getByRole('menu', { name: 'File' }).getByRole('menuitem', { name: 'Export', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Interactive Diagram…' }).click();
+  await expect(page.getByRole('dialog', { name: 'Export an interactive diagram' }).getByRole('button', { name: /^About/ })).toHaveCount(0);
 });

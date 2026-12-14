@@ -33,13 +33,23 @@ element's text, as the case does: publish it only where the case may go.
 | `<case>.*.woff2` | The fonts: subsets of IBM Plex, holding only the characters the diagram draws |
 | `OFL.txt` | The fonts' licence |
 | `<case>.svg` | The diagram as a picture, for where scripts do not run |
-| `index.html` | A preview |
+| `index.html` | A preview, to open from a web server |
 | `README.txt` | What this page says, in the interface's language, with the case's file names filled in |
 | `layouts/shortcodes/af-diagram.html` | Hugo's shortcode |
 
-To preview the kit, serve its folder, for example with
-`python -m http.server`, and open `index.html` from there. A page opened from
-disk cannot read the data.
+To preview the kit, unpack the whole `.zip`, run this command in its folder
+(it needs Python; on macOS and Linux, write `python3` for `python`), then
+open `http://127.0.0.1:8000/`:
+
+```
+python -m http.server --bind 127.0.0.1
+```
+
+Any web server does; `--bind 127.0.0.1` keeps Python's to your own computer.
+`index.html` opened from disk, by a double-click, shows no diagram, since a
+browser does not load the viewer or the data there; it says so in the
+diagram's place. For a diagram in one file, to open with a double-click or
+send to someone, use **Interactive Diagram…** instead.
 
 ## Putting it on a site
 

@@ -40,7 +40,7 @@ const NO_SINGULAR: Readonly<Record<string, string>> = {
  * Words that follow a placeholder and end in "s" but are no plural noun
  * counted by it: "{a} is", "{a} cites", "{b} as".
  */
-const NOT_NOUNS = new Set(['as', 'is', 'was', 'has', 'does', 'holds', 'sends', 'supports', 'names', 'uses', 'cites', 'gives', 'shares', 'applies', 'keeps']);
+const NOT_NOUNS = new Set(['as', 'is', 'was', 'has', 'does', 'holds', 'sends', 'supports', 'names', 'uses', 'cites', 'gives', 'shares', 'applies', 'keeps', 'makes']);
 
 /** Its placeholders' names, sorted. */
 const placeholders = (text: string) => [...text.matchAll(/\{(\w+)\}/g)].map((match) => match[1]).sort();
