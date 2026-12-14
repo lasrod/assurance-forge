@@ -79,10 +79,13 @@ for (let left = seconds; left > 0 && exited === null; left -= 1) await wait(1000
 const early = exited;
 
 if (exited === null) {
-  // Asked to close first, so that the log is written to its end.
-  spawnSync('taskkill', ['/PID', String(app.pid)], { stdio: 'ignore' });
-  for (let left = 10; left > 0 && exited === null; left -= 1) await wait(1000);
-  if (exited === null) spawnSync('taskkill', ['/PID', String(app.pid), '/T', '/F'], { stdio: 'ignore' });
+  // The application alone is stopped: its window would ask the page before it
+  // closes, and CI's placeholder page does not answer. WebView2 then closes by
+  // itself and writes its log to the end, which it does not when stopped.
+  const webview = webviewOf(app.pid);
+  spawnSync('taskkill', ['/PID', String(app.pid), '/F'], { stdio: 'ignore' });
+  for (let left = 20; left > 0 && running(webview); left -= 1) await wait(500);
+  if (running(webview)) spawnSync('taskkill', ['/PID', String(webview), '/T', '/F'], { stdio: 'ignore' });
 }
 app.stderr.destroy();
 if (policy && reg('delete', '/f').status !== 0) console.warn('network-check: the policy is left behind');
@@ -95,6 +98,25 @@ if (early !== null) failures.push(`af-desktop ended on its own (${early}) before
 else if (!existsSync(logFile)) failures.push('the webview wrote no network log, so nothing was checked');
 else {
   const log = parse(readFileSync(logFile, 'utf8'));
+  if (!log) failures.push('the network log is cut short, so what it leaves out was not checked');
+  else read(log);
+}
+
+try {
+  rmSync(scratch, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 });
+} catch (error) {
+  console.warn(`network-check: the scratch folder ${scratch} is left behind: ${error.message}`);
+}
+if (failures.length) {
+  for (const failure of failures) console.error(`network-check: ${failure}`);
+  console.error(`af-desktop's standard error:\n${stderr || '(nothing)'}`);
+  process.exit(1);
+}
+console.log('network-check: the webview of the release build made no connection beyond the computer');
+process.exit(0);
+
+/** Reads a whole log: what it holds of connections made and hosts looked up. */
+function read(log) {
   const names = new Map(Object.entries(log.constants.logEventTypes).map(([name, id]) => [id, name]));
   for (const needed of ['TCP_CONNECT_ATTEMPT', 'UDP_CONNECT', 'UDP_BYTES_SENT', ...LOOKUPS]) {
     if (!(needed in log.constants.logEventTypes)) failures.push(`the log knows no event ${needed}: this WebView2 names it otherwise, and the check must be brought up to date`);
@@ -123,19 +145,6 @@ else {
   console.log(`network-check: ${log.events.length} events in ${seconds} s, ${loopback} connection(s) to the computer itself`);
 }
 
-try {
-  rmSync(scratch, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 });
-} catch (error) {
-  console.warn(`network-check: the scratch folder ${scratch} is left behind: ${error.message}`);
-}
-if (failures.length) {
-  for (const failure of failures) console.error(`network-check: ${failure}`);
-  console.error(`af-desktop's standard error:\n${stderr || '(nothing)'}`);
-  process.exit(1);
-}
-console.log('network-check: the webview of the release build made no connection beyond the computer');
-process.exit(0);
-
 /** `reg <verb>` on the policy that gives this executable's WebView2 its arguments. */
 function reg(verb, ...rest) {
   const key = 'HKLM\\Software\\Policies\\Microsoft\\Edge\\WebView2\\AdditionalBrowserArguments';
@@ -155,12 +164,28 @@ function hostAsked(event, names) {
   return hostname.endsWith('.localhost') ? [] : [hostname];
 }
 
-/** The log, closed if the process ended before it closed it: one event a line. */
+/** The log, or null where its end is missing. */
 function parse(text) {
   try {
     return JSON.parse(text);
   } catch {
-    const whole = text.slice(0, text.lastIndexOf('\n')).trimEnd().replace(/,$/, '');
-    return JSON.parse(`${whole}]}`);
+    return null;
+  }
+}
+
+/** The process id of the WebView2 browser that `pid` started. */
+function webviewOf(pid) {
+  const query = `(Get-CimInstance Win32_Process -Filter "ParentProcessId=${pid} AND Name='msedgewebview2.exe'").ProcessId`;
+  return Number.parseInt(spawnSync('powershell', ['-NoProfile', '-Command', query], { encoding: 'utf8' }).stdout, 10);
+}
+
+/** Whether the process `pid` runs; false for none. */
+function running(pid) {
+  if (!(pid > 0)) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
   }
 }
