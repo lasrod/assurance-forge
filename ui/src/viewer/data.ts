@@ -83,6 +83,8 @@ export interface DiagramNode {
   opens?: Opens;
   /** With evidence locations chosen (X7, DX15): its locations as the case writes them; a link only for a web address (locations.ts). */
   locations?: string[];
+  /** The language of each of them, at its place. */
+  locationLanguages?: (string | null)[];
   /** With problems chosen (X7, DX16): the index in `problems` of each that names it. */
   problems?: number[];
   /** With review findings chosen (X7, DX16): the index in `findings` of each on it. */
@@ -325,7 +327,7 @@ export function termLabel(term: Term): string {
   return term.name?.trim() || term.value;
 }
 
-/** The language of `termLabel`'s text: its name's, or none for its value (LG7); undefined, not said, in data written before. */
+/** The language of `termLabel`'s text: its name's, undefined in data written before, which does not say it; or none for its value, which is in none whoever wrote the data (LG7). */
 export function termLabelLanguage(term: Term): string | null | undefined {
   return term.name?.trim() ? term.nameLanguage : null;
 }
@@ -344,7 +346,8 @@ export function speak<E extends Element>(element: E, language: unknown): E {
 /** The pieces of `view`'s title, each the case's text in its language or the page's words: the title whole where the data does not cut it, or cuts another. */
 export function titleParts({ title, titleParts: parts }: Pick<DiagramView, 'title' | 'titleParts'>): TitlePart[] {
   const whole = Array.isArray(parts) && parts.every((part) => isObject(part) && typeof part.text === 'string') && parts.map((part) => part.text).join('') === title;
-  return whole ? parts : [{ text: title }];
+  // A title the data does not write is none, as it was.
+  return whole ? parts : [{ text: typeof title === 'string' ? title : '' }];
 }
 
 /** `statement` cut at the terms `uses` marks in it: text, and each use with its text, in order; a use without a place in it, or overlapping one before it, is left out. */

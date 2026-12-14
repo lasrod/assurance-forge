@@ -109,6 +109,14 @@ pub struct Shown<'a> {
     pub architecture: bool,
 }
 
+/// A location of a piece of evidence, as written.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Location {
+    pub text: String,
+    /// The `lang` of the value read (WCAG 3.1.2, #1190): `None` for none.
+    pub language: Option<String>,
+}
+
 /// A piece of a diagram's title.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TitlePart {
@@ -146,7 +154,7 @@ pub struct Reading {
     pub sacm: Option<std::collections::HashMap<String, Sacm>>,
     /// Each piece of evidence's locations (X7, DX15), by its SACM id, as
     /// written: the viewer makes a link only of a web address.
-    pub locations: Option<std::collections::HashMap<String, Vec<String>>>,
+    pub locations: Option<std::collections::HashMap<String, Vec<Location>>>,
     /// The problem list's errors and warnings at the revision exported (X7,
     /// DX16), each a code the viewer words.
     pub problems: Option<Vec<Problem>>,
@@ -528,7 +536,10 @@ fn view_data(
             .and_then(|each| each.get(&node.id))
             .filter(|locations| !locations.is_empty())
         {
-            entry.insert("locations".into(), json!(locations));
+            let texts: Vec<&str> = locations.iter().map(|each| each.text.as_str()).collect();
+            let languages: Vec<_> = locations.iter().map(|each| &each.language).collect();
+            entry.insert("locations".into(), json!(texts));
+            entry.insert("locationLanguages".into(), json!(languages));
         }
         if let Some(found) = on_nodes.problems.get(&node.id) {
             entry.insert("problems".into(), json!(found));

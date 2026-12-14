@@ -8,7 +8,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { DiagramData, DiagramNode, TreeElement } from './data';
-import { mount, type Page } from './viewer';
+import { mount, refuse, type Page } from './viewer';
 
 const node = (id: string, more: Partial<DiagramNode>): DiagramNode => ({
   id,
@@ -92,6 +92,42 @@ describe('each text in its own language (#1190)', () => {
     expect(title([{ text: 'Fahrzeug', language: 'de' }])).toEqual([[titled.title, null]]);
   });
 
+  it('in the Diagram picker, where an option is one name of the case and nothing else', () => {
+    const module = (title: string, titleParts: DiagramData['titleParts']) => ({ ...diagram([node('g9', {})], []), title, titleParts, module: { id: title, identifier: title } });
+    const options = shown({
+      ...data,
+      title: 'Fahrzeug',
+      titleParts: [{ text: 'Fahrzeug', language: 'de' }],
+      modules: [module('Fahrzeug: Brakes', [{ text: 'Fahrzeug', language: 'de' }, { text: ': ' }, { text: 'Brakes', language: 'en' }]), module('Unnamed module', [{ text: 'Unnamed module' }])],
+    }).querySelectorAll('option');
+    expect([...options].map((each) => [each.textContent, each.getAttribute('lang')])).toEqual([
+      ['Fahrzeug', 'de'],
+      ['Fahrzeug: Brakes', null],
+      ['Unnamed module', null],
+    ]);
+  });
+
+  it('in an evidence location, a link or text', () => {
+    const locations = ['https://example.org/a.pdf', 'Prüfbericht, Band 3', 'Untagged'];
+    const host = shown(diagram([node('sn1', { kind: 'solution', locations, locationLanguages: [null, 'de', null] }), node('sn2', { kind: 'solution', locations })], []));
+    const said = (index: number) => [...details(host, index).querySelectorAll('.afv-location')].map((each) => [each.tagName, each.textContent, each.getAttribute('lang')]);
+    expect(said(0)).toEqual([
+      ['A', locations[0], ''],
+      ['SPAN', locations[1], 'de'],
+      ['SPAN', locations[2], ''],
+    ]);
+    expect(said(1).map(([, , lang]) => lang)).toEqual([null, null, null]);
+  });
+
+  it('apart from the words around it, which say the language they are in', () => {
+    document.documentElement.lang = 'ja';
+    expect(shown(data).lang).toBe('en');
+    const host = document.createElement('div');
+    refuse(host, { refused: 'load' }, 'ja-JP');
+    expect(host.lang).toBe('ja');
+    document.documentElement.removeAttribute('lang');
+  });
+
   it('in the details', () => {
     const host = shown(data);
     expect(langs(details(host, 0), 'Sicher')).toEqual(['de-DE']);
@@ -121,6 +157,8 @@ describe('each text in its own language (#1190)', () => {
   it('is not claimed for data written before, which does not say it', () => {
     const host = shown(diagram([node('g1', { name: 'Sicher', statement: 'Safe.', label: 'Sicher' })], [{ id: 't1', kind: 'term', name: 'Odd', value: 'ODD', definition: 'Conditions.' }]));
     details(host, 0);
-    for (const text of ['Sicher', 'Safe.', 'Conditions.']) expect(langs(host, text).every((lang) => lang === null), text).toBe(true);
+    // A term's own text is in no language, whoever wrote the data.
+    expect(langs(host.querySelector('.afv-glossary')!, '(ODD)')).toEqual(['']);
+    for (const text of ['Case', 'Sicher', 'Safe.', 'Conditions.']) expect(langs(host, text).every((lang) => lang === null), text).toBe(true);
   });
 });

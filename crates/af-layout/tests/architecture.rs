@@ -211,6 +211,7 @@ fn a_line_through_several_interfaces_meets_one_connector_naming_them_all() {
         contract: false,
         identifier: id.to_owned(),
         description: None,
+        description_language: None,
         holds_modules: false,
     };
     let connector = |interface: &str| Connector {

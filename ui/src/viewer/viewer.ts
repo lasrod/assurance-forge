@@ -87,6 +87,7 @@ function defined<K extends 'p' | 'dd'>(document: Document, tag: K, term: Term, c
 /** Says in `host`, in the page's language, why the data is not shown (DX22). */
 export function refuse(host: HTMLElement, unread: Unread, language: string): void {
   const words = wordsFor(language);
+  host.lang = languageOf(language);
   const said = unread.refused === 'version' ? fill(words.refusedVersion, { version: unread.version }) : unread.refused === 'load' ? words.refusedLoad : words.refusedFormat;
   host.replaceChildren(make(host.ownerDocument, 'p', 'afv-refused', said));
 }
@@ -363,6 +364,8 @@ function mountView(
   const findings = findingsOf(data);
   const onNodes = nodes.map((node) => onNode(node, problems, findings));
   const language = languageOf(options.language ?? data.language);
+  // The language of the viewer's words, which a site's page need not be in (WCAG 3.1.2, #1190); the case's texts each say their own.
+  host.lang = language;
   // Links name a node of any view (DX21): each once, by SACM id; none where the element has no id (X5).
   const links = elementId === null ? null : linksOf(elementId, views);
   const fragmentOfNode = (index: number) => links?.write(nodes[index].id) ?? null;
@@ -410,6 +413,9 @@ function mountView(
     label.append(make(document, 'span', 'afv-view-label', words.view), picker);
     views.forEach((view, index) => {
       const option = make(document, 'option', '', view.title);
+      // An option holds text alone, so one that is more than a name of the case says no language (#1190).
+      const [name, ...more] = titleParts(view);
+      if (more.length === 0) speak(option, name.language);
       option.value = String(index);
       option.selected = index === viewAt;
       picker!.append(option);
@@ -720,11 +726,12 @@ function mountView(
     );
     if (marked.length > 0) term(list, words.marks, marked.join(', '));
     // Its evidence locations (X7, DX15): a web address a link, anything else text.
-    const locations = (Array.isArray(node.locations) ? node.locations : []).filter((location): location is string => typeof location === 'string');
+    const languages = Array.isArray(node.locationLanguages) ? node.locationLanguages : [];
+    const locations = (Array.isArray(node.locations) ? node.locations : []).map((text, at) => ({ text, language: languages[at] })).filter(({ text }) => typeof text === 'string');
     if (locations.length > 0) list.append(make(document, 'dt', '', words.location));
-    for (const location of locations) {
+    for (const { text, language } of locations) {
       const value = make(document, 'dd', 'afv-location-value');
-      value.append(locationElement(document, location));
+      value.append(speak(locationElement(document, text), language));
       list.append(value);
     }
     const parts: HTMLElement[] = [head, list];

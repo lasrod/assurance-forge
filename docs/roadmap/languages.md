@@ -181,9 +181,12 @@ nothing the page sends is refused with AF-EDIT-127. The code is
   words, beside an away element, and in AF-GSN-016 and AF-GSN-026. Shown as
   the case's text, as in the Case Explorer, its name has its own.
   The interactive diagram and the website kit do too: their data says the
-  language of each name, statement, row label and definition, and of the
-  case's names in a title, and the viewer marks them (#1190). What their
-  drawing holds is one picture to a screen reader, so nothing in it does.
+  language of each name, statement, row label, definition and evidence
+  location, and of the case's names in a title, and the viewer marks them,
+  and its own words with theirs, which a site's page need not be in
+  (#1190). What their drawing holds is one picture to a screen reader, so
+  nothing in it does, and a choice of their Diagram list that is more than
+  one name of the case cannot: an option holds text alone.
   A name inside an accessible name (the canvas's, a dialog's title) does not
   yet: #1190.
 

@@ -3918,7 +3918,16 @@ impl Core {
                         let texts = row
                             .locations
                             .into_iter()
-                            .map(|location| location.text)
+                            .map(|location| {
+                                // Of the value shown, as the evidence register has it (#1190).
+                                let shown = location.texts.shown.map(|shown| shown as usize);
+                                let values = location.texts.values.into_iter();
+                                let shown = shown.and_then(|shown| values.into_iter().nth(shown));
+                                af_export::page::Location {
+                                    text: location.text,
+                                    language: shown.and_then(|value| value.lang),
+                                }
+                            })
                             .collect();
                         (row.id, texts)
                     })
@@ -4041,19 +4050,14 @@ impl Core {
                     .into_iter()
                     .flat_map(|package| package.terms)
                     .map(|term| af_export::page::Term {
-                        // Each text's language, as the Glossary tab has it (#1190).
+                        // Each text's language, as a node's statement has it (#1190).
                         name_language: convert::name_language(document.get(&term.id)),
-                        definition_language: {
-                            let texts = convert::lang_text(
-                                document,
-                                &convert::description_values(document.get(&term.id)),
-                                &language,
-                            );
-                            texts
-                                .shown
-                                .and_then(|shown| texts.values.into_iter().nth(shown as usize))
-                                .and_then(|value| value.lang)
-                        },
+                        definition_language: af_terms::text::in_language_tag(
+                            document,
+                            &convert::description_values(document.get(&term.id)),
+                            &language,
+                        )
+                        .map(str::to_owned),
                         id: term.id,
                         kind: match term.kind {
                             af_terms::TermKind::Term => "term",

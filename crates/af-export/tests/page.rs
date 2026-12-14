@@ -1456,7 +1456,16 @@ fn x7_locations_problems_and_findings_are_in_the_schema_on_their_nodes_and_escap
         locations: Some(
             [(
                 "Sn1".to_owned(),
-                vec!["https://example.org/a.pdf".to_owned(), hostile.to_owned()],
+                vec![
+                    page::Location {
+                        text: "https://example.org/a.pdf".to_owned(),
+                        language: None,
+                    },
+                    page::Location {
+                        text: hostile.to_owned(),
+                        language: Some("de".to_owned()),
+                    },
+                ],
             )]
             .into_iter()
             .collect(),
@@ -1537,6 +1546,10 @@ fn x7_locations_problems_and_findings_are_in_the_schema_on_their_nodes_and_escap
     assert_eq!(
         node("Sn1")["locations"],
         serde_json::json!(["https://example.org/a.pdf", hostile])
+    );
+    assert_eq!(
+        node("Sn1")["locationLanguages"],
+        serde_json::json!([null, "de"])
     );
     let problems = data["problems"].as_array().cloned().unwrap_or_default();
     assert_eq!(problems.len(), 2, "only problems on a node drawn");

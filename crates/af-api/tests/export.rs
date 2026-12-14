@@ -689,9 +689,13 @@ fn issue_1190_each_text_says_its_language() {
   <name content="Case"/>
   <terminologyPackage xmi:id="tp"><name content="Glossary"/>
     <terminologyElement xmi:type="sacm:Term" xmi:id="t1" value="ODD"><name lang="de" content="Einsatzbereich"/><description xmi:id="dt1"><content><value lang="ja" content="条件"/></content></description></terminologyElement>
-    <terminologyElement xmi:type="sacm:Term" xmi:id="t2" value="ASIL"><name content="Integrity level"/></terminologyElement>
+    <terminologyElement xmi:type="sacm:Term" xmi:id="t2" value="ASIL"><name content="Integrity level"/><description xmi:id="dt2"><content><value xmi:type="sacm:ExpressionLangString" lang="ja" expression="t1"/></content></description></terminologyElement>
   </terminologyPackage>
-  <argumentPackage xmi:id="p"><name content="P"/>{}{}{}</argumentPackage>
+  <artifactPackage xmi:id="ap"><name content="Files"/>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="r1"><name content="Report"/><location><value lang="de" content="Prüfbericht, Band 3"/></location></artifactElement>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="r2"><name content="Page"/><location><value content="https://example.org/a.pdf"/></location></artifactElement>
+  </artifactPackage>
+  <argumentPackage xmi:id="p"><name content="P"/>{}{}{}<argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn1" referencedArtifactElement="r1 r2"><name content="Sn1"/></argumentElement><argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="AE1" source="Sn1" target="G1"/></argumentPackage>
 </sacm:AssuranceCasePackage>"#,
         claim(
             "G1",
@@ -716,6 +720,7 @@ fn issue_1190_each_text_says_its_language() {
         PageReading {
             descriptions: true,
             glossary: true,
+            evidence: true,
             ..PageReading::default()
         },
     );
@@ -743,8 +748,17 @@ fn issue_1190_each_text_says_its_language() {
         said(&data["glossary"][0], &term_keys),
         [tag("de"), tag("ja")]
     );
-    // No definition, so no language of one.
-    assert_eq!(said(&data["glossary"][1], &term_keys), [none(), None]);
+    // A definition that reads as another term's text is in no language (L8).
+    assert_eq!(data["glossary"][1]["definition"], "ODD");
+    assert_eq!(said(&data["glossary"][1], &term_keys), [none(), none()]);
+    assert_eq!(
+        named(&data, "Sn1")["locations"],
+        serde_json::json!(["Prüfbericht, Band 3", "https://example.org/a.pdf"])
+    );
+    assert_eq!(
+        named(&data, "Sn1")["locationLanguages"],
+        serde_json::json!(["de", null])
+    );
     // The title says which of its words are the case's (a name untagged).
     let parts = |view: &serde_json::Value| view["titleParts"].clone();
     assert_eq!(
@@ -785,6 +799,40 @@ fn issue_1190_each_text_says_its_language() {
     assert_eq!(module["title"], whole);
     let cases: Vec<bool> = pieces.iter().map(|(_, case)| *case).collect();
     assert_eq!(cases, [false, true, false, true], "{pieces:?}");
+}
+
+/// A module symbol of an architecture view says the language of the
+/// description it reads (#1190, CA9).
+#[test]
+fn issue_1190_a_module_symbol_says_the_language_of_its_description() {
+    let read = |language: &str| {
+        let mut core = Core::new(fonts(), Style::default(), language);
+        core.open(&testdata("sacm/architecture.sacm.xmi"));
+        assert!(core.show_architecture(None));
+        let data = page_data(
+            &mut core,
+            PageReading {
+                descriptions: true,
+                ..PageReading::default()
+            },
+        );
+        assert_eq!(data["architecture"], true);
+        let nodes = data["nodes"].as_array().into_iter().flatten();
+        nodes
+            .filter(|node| node["statement"].is_string())
+            .map(|node| {
+                assert_eq!(node["labelLanguage"], node["statementLanguage"]);
+                node["statementLanguage"].clone()
+            })
+            .collect::<Vec<_>>()
+    };
+    for language in ["en", "ja"] {
+        let said = read(language);
+        assert!(
+            said.contains(&serde_json::json!(language)),
+            "{language}: {said:?}"
+        );
+    }
 }
 
 #[test]
