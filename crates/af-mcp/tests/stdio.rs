@@ -458,11 +458,9 @@ fn a_tool_name_cannot_forge_a_line_of_the_log() {
     // A known tool after them, so the log is written up to here.
     client.answered("status", json!({}));
     let log = client.log();
-    let lines: Vec<&str> = log.lines().collect();
+    let lines = log_lines(&log);
     assert!(
-        !lines
-            .iter()
-            .any(|line| line.starts_with("af-mcp: file_finding")),
+        !lines.iter().any(|line| line["tool"] == "file_finding"),
         "a forged line: {log:?}"
     );
     assert!(
@@ -471,14 +469,131 @@ fn a_tool_name_cannot_forge_a_line_of_the_log() {
                 && (each.is_control() || each == '\u{2028}' || each == '\u{202e}')),
         "a control character in the log: {log:?}"
     );
-    let named: Vec<&&str> = lines.iter().filter(|line| line.contains("nope")).collect();
-    assert_eq!(named.len(), 1, "{log:?}");
-    assert!(named[0].ends_with(": AF-MCP-011"), "{log:?}");
-    let cut = lines
+    let named: Vec<&Value> = lines
         .iter()
+        .filter(|line| {
+            line["tool"]
+                .as_str()
+                .is_some_and(|tool| tool.starts_with("nope\n"))
+        })
+        .collect();
+    assert_eq!(named.len(), 1, "{log:?}");
+    assert_eq!(named[0]["refusal"], "AF-MCP-011", "{log:?}");
+    assert_eq!(named[0]["code"], "AF-SEC-018", "{log:?}");
+    let cut = log
+        .lines()
         .find(|line| line.contains("xxxx"))
         .unwrap_or_else(|| panic!("the long name's line: {log:?}"));
-    assert!(cut.len() < 200, "{cut}");
+    assert!(cut.len() < 300, "{cut}");
+}
+
+/// af-mcp's log `log`, each line read as the security event log's form
+/// (SD13, changed on 14 December 2026): JSON, beginning with its UTC time
+/// and a code, then the client and af-mcp's session.
+fn log_lines(log: &str) -> Vec<Value> {
+    log.lines()
+        .map(|line| {
+            let value: Value = serde_json::from_str(line)
+                .unwrap_or_else(|error| panic!("not a line of JSON: {line:?}: {error}"));
+            let time = value["time"].as_str().unwrap_or_default();
+            let utc = time.len() == 20
+                && time.bytes().enumerate().all(|(at, byte)| match at {
+                    4 | 7 => byte == b'-',
+                    10 => byte == b'T',
+                    13 | 16 => byte == b':',
+                    19 => byte == b'Z',
+                    _ => byte.is_ascii_digit(),
+                });
+            assert!(utc, "{line}");
+            assert!(
+                line.starts_with(&format!(r#"{{"time":"{time}","code":"AF-SEC-"#)),
+                "{line}"
+            );
+            assert!(value.get("client").is_some(), "{line}");
+            assert!(value["session"].is_string(), "{line}");
+            value
+        })
+        .collect()
+}
+
+/// SD13, changed on 14 December 2026 (ASVS V16.2.1, V16.2.4, V16.3.2,
+/// V16.3.3): af-mcp's log is a line of JSON for each call, with its UTC
+/// time, the client and af-mcp's session, and each refusal by its code: a
+/// path outside the allowed folders, an argument refused, a stale state.
+/// Over the link too, and never the link's token.
+#[test]
+fn af_mcps_log_is_json_lines_naming_each_refusal_and_never_the_token() {
+    let allowed = scratch("log-allowed", &["prechecks.sacm.xmi"]);
+    let other = scratch("log-other", &["sample.sacm.xmi"]);
+    let mut client = Client::start(&[&allowed], LEGACY);
+    let outside = other.join("sample.sacm.xmi");
+    assert_eq!(
+        client
+            .refused("open_case", json!({ "path": text(&outside) }))
+            .0,
+        "AF-MCP-002"
+    );
+    assert_eq!(
+        client.refused("status", json!({ "bogus": true })).0,
+        "AF-MCP-011"
+    );
+    client.answered("open_case", json!({ "path": "prechecks.sacm.xmi" }));
+    let packet = client.answered("review_packet", json!({ "node": "G3" }));
+    let pass = &packet["packet"]["passes"][0];
+    let finding = json!({
+        "packet": packet["packet_ref"], "pass": pass["id"],
+        "guidelines": [pass["guideline_ids"][0]], "problem": "Vague."
+    });
+    let log = client.log();
+    let lines = log_lines(&log);
+    let said: Vec<(&Value, &Value, &Value)> = lines
+        .iter()
+        .map(|line| (&line["code"], &line["tool"], &line["refusal"]))
+        .collect();
+    assert_eq!(
+        said,
+        [
+            (
+                &json!("AF-SEC-018"),
+                &json!("open_case"),
+                &json!("AF-MCP-002")
+            ),
+            (&json!("AF-SEC-018"), &json!("status"), &json!("AF-MCP-011")),
+            (&json!("AF-SEC-017"), &json!("open_case"), &Value::Null),
+            (&json!("AF-SEC-017"), &json!("review_packet"), &Value::Null),
+        ],
+        "{log}"
+    );
+    assert!(lines.iter().all(|line| line["client"] == "scripted"
+        && line["session"] == lines[0]["session"]
+        && line["ms"].is_u64()));
+    // A packet read by another af-mcp is of a state this one did not
+    // answer: stale (MF13).
+    let mut again = Client::start(&[&allowed], LEGACY);
+    again.answered("open_case", json!({ "path": "prechecks.sacm.xmi" }));
+    assert_eq!(again.refused("file_finding", finding).0, "AF-MCP-006");
+    let stale = log_lines(&again.log());
+    assert_eq!(stale[1]["tool"], "file_finding");
+    assert_eq!(stale[1]["refusal"], "AF-MCP-006");
+    assert_ne!(stale[1]["session"], lines[0]["session"]);
+    // The path refused is not written: a path is not the log's.
+    assert!(!log.contains("sample.sacm.xmi"), "{log}");
+
+    // Over the link to an application.
+    let dir = instances("log");
+    let app = application(&dir, "prechecks.sacm.xmi", Fail::Never);
+    let mut client = Client::start_in(&[&allowed], STATELESS, Some(&dir));
+    assert_eq!(client.answered("status", json!({}))["mode"], "application");
+    let _ = client.tool("case_overview", json!({}));
+    let log = client.log();
+    let lines = log_lines(&log);
+    assert_eq!(lines.len(), 2, "{log}");
+    let token = &app.server.record().token;
+    assert!(token.len() >= 32 && !log.contains(token.as_str()), "{log}");
+    drop(app);
+    let _ = std::fs::remove_dir_all(&dir);
+    let _ = std::fs::remove_dir_all(&allowed);
+    let _ = std::fs::remove_dir_all(&other);
 }
 
 #[test]
@@ -4362,11 +4477,14 @@ impl Seen {
     /// timings, and none of a case's text (MF12, #903).
     fn check_log(&mut self, log: &str, what: &str) {
         for line in log.lines() {
-            // `af-mcp: <tool>: ok (3 ms)`, or with a refusal's code.
-            let called = line
-                .strip_prefix("af-mcp: ")
-                .and_then(|rest| rest.split_once(": "))
-                .is_some_and(|(tool, _)| af_agent::TOOLS.iter().any(|each| each.name == tool));
+            // A call answered or refused, in the security event log's form
+            // (AF-SEC-017 or 018, SD13 changed).
+            let read: Value = serde_json::from_str(line).unwrap_or_default();
+            let called = ["AF-SEC-017", "AF-SEC-018"]
+                .contains(&read["code"].as_str().unwrap_or(""))
+                && read["tool"]
+                    .as_str()
+                    .is_some_and(|tool| af_agent::TOOLS.iter().any(|each| each.name == tool));
             if called {
                 self.logged += 1;
             }

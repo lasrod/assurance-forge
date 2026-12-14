@@ -1158,15 +1158,21 @@ fn each_connection_to_the_link_is_logged() {
             ..af_link::Limits::default()
         },
     );
-    // Let in again within the minute: not logged again, as af-mcp
-    // connects once per call (`ACCEPTED_EVERY`).
+    // Let in again within the minute: logged again, each connection an
+    // authentication (SD13, changed on 14 December 2026; ASVS V16.3.1).
     let held = af_link::Link::open(full.record());
     assert!(held.is_ok());
     assert!(af_link::Link::open(full.record()).is_err());
-    let lines = logged(&log, 4);
+    let lines = logged(&log, 5);
     assert_eq!(
         codes(&lines),
-        ["AF-SEC-003", "AF-SEC-004", "AF-SEC-006", "AF-SEC-005"],
+        [
+            "AF-SEC-003",
+            "AF-SEC-004",
+            "AF-SEC-006",
+            "AF-SEC-003",
+            "AF-SEC-005"
+        ],
         "{lines:?}"
     );
     for line in &lines {
