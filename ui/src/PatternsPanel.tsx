@@ -84,7 +84,7 @@ export function clashesShown(keys: readonly string[], groups: readonly LibraryGr
     quoted.push({ text: entryName(entry), language: entryLanguage(entry) });
     return slot(quoted.length - 1);
   };
-  return quoting(t('patternsClash', { where: keys.map((key) => clashText(key, groups, t, quote)).join(', ') }), quoted);
+  return quoting(t('patternsClash', { where: keys.map((key) => clashText(key, groups, t, quote)).join(t('listSeparator')) }), quoted);
 }
 
 /**

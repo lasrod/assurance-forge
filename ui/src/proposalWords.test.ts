@@ -367,6 +367,12 @@ describe('why a proposal is stale, and its ids now (AU2, AU3)', () => {
     expect(proposalHeldWords(proposal('P1', []), en, noTerms)).toBeNull();
     expect(proposalHeldWords(held('AF-REVIEW-999', 'x'), en, noTerms)).toBeNull();
   });
+  it('lists the nodes renumbered as the language lists them', () => {
+    const renumber = change('renumber', [node('G3'), node('G4')]);
+    expect(changeWords(renumber, en, noTerms)).toContain('G3, G4');
+    expect(changeWords(renumber, ja, noTerms)).toContain('G3、G4');
+  });
+
   it('says each node renumbered, and not the parts of one', () => {
     const renamed = proposal('P2', [], {
       renamed: [

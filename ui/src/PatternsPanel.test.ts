@@ -92,4 +92,10 @@ describe('the clash in Japanese', () => {
   it('names the other pattern with its group in brackets, with no space', () => {
     expect(translate('ja', 'patternsClashWhere', { name: 'Argument over each item', group: 'このブラウザーで追加' })).toBe('Argument over each item（このブラウザーで追加）');
   });
+
+  it('lists several with 「、」', () => {
+    const group: LibraryGroup = { key: 'g', kind: 'folder', source: 'x', location: '/x', found: true, entries: ['a', 'b'].map((key) => ({ ...entry(0, 0, []), key })) };
+    const shown = renderToStaticMarkup(createElement('p', null, clashesShown(['a', 'b'], [group], (key, values) => translate('ja', key, values))));
+    expect(shown).toContain('（x）、<span lang="">p</span>');
+  });
 });

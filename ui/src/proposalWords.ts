@@ -169,7 +169,7 @@ function wordsWith(change: ProposalChange, t: T, termName: TermName, node: NodeW
     case 'removeLine':
       return t('proposalChangeRemoveLine', { from: node(b), to: node(c) });
     case 'renumber':
-      return t('proposalChangeRenumber', { nodes: change.elements.map(node).join(', ') });
+      return t('proposalChangeRenumber', { nodes: change.elements.map(node).join(t('listSeparator')) });
     case 'foldStrategy':
       return t('proposalChangeFold', { node: node(a) });
     case 'addTerm':
