@@ -19,7 +19,9 @@
 //!   own context stays with it, unless it is pattern notation itself;
 //! - uses the package as Use pattern… uses a copy (T4 to T9; TP10 to TP14):
 //!   the Goal stands for the pattern's top, and the instances are built
-//!   below it, where the branch was.
+//!   below it, where the branch was, in every language the branch's texts
+//!   hold: they are the case's own, where a pattern from a file may bring a
+//!   language the case does not have (#1222).
 //!
 //! [`branch_pattern`] gives the pattern as the package would hold it, made on
 //! a copy of the case: what the dialog asks (`pattern_form`) and what its
@@ -425,6 +427,10 @@ pub fn instantiate(
                 take_statement: false,
                 language: request.language,
             },
+            // Every language: the branch's texts are the case's own, and
+            // those beyond its two are kept (LG2), so a use of them brings
+            // in no language the case does not hold (#1222).
+            None,
         )?;
         built = Some(used);
         Ok(())

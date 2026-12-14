@@ -603,3 +603,39 @@ fn a_ball_before_a_choice_drawn_in_a_case_is_instantiated_per_instance() {
     assert!(after.nodes.iter().all(|node| !node.uninstantiated));
     assert!(after.edges.iter().all(|edge| edge.multiplicity.is_none()));
 }
+
+/// #1222: Instantiate… builds in every language the branch's texts hold:
+/// they are the case's own, and one beyond its two is kept (LG2), where a
+/// pattern from a file would bring one the case does not have.
+#[test]
+fn issue_1222_a_branch_is_instantiated_in_every_language_it_holds() {
+    let mut document = variant(|text| {
+        text.replacen(
+            r#"content="{command} refuses an argument outside what it accepts." />"#,
+            r#"content="{command} refuses an argument outside what it accepts." /><value lang="fr" content="{command} refuse" /><value lang="de" content="{command} verweigert" />"#,
+            1,
+        )
+    });
+    let before = af_terms::text::own_languages(&document);
+    assert!(before.contains(&"fr".to_owned()) && before.contains(&"de".to_owned()));
+    let shown = view(&document, "en");
+    let balls = two_commands(1, 1);
+    instantiate(&mut document, &shown, &asked("G2", &balls)).expect("instantiated");
+    let document = round_trip(&document);
+    assert_eq!(af_terms::text::own_languages(&document).len(), before.len());
+    for text in [
+        "open_case refuse",
+        "open_case verweigert",
+        "save_case refuse",
+    ] {
+        assert!(
+            document.elements().any(|element| {
+                pattern_package_id(&document, element.id().as_str()).is_none()
+                    && element
+                        .content()
+                        .is_some_and(|held| held.values().iter().any(|v| v.content() == Some(text)))
+            }),
+            "{text}"
+        );
+    }
+}

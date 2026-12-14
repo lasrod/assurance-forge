@@ -266,12 +266,38 @@ from a case, for two questions:
 
 In a pattern file the two are the same: the whole file is the pattern.
 
-**The nodes a use builds are the case's own.** They are copied with every
-language the pattern's node holds (W81), so a pattern whose statements are
-in Japanese as well puts Japanese texts in the case's argument, and Japanese
-is then its second language as of any text in it. Whether a use should build
-its nodes in the case's languages only is the maintainer's to decide
-(#1222).
+**The nodes a use builds are the case's own, and are built in the case's own
+two languages alone** (W81, decided by the maintainer on 14 December 2026,
+#1222): English and the second (LG4), as they are before the use. A pattern
+in English and Japanese used in a case in English, or in German with no
+tags, leaves no Japanese in the case's argument, so it makes no second
+language; the pattern's copy keeps every language, and a later use takes
+from it what the case is written in by then.
+
+- **The second language is LG4's whole**, the interface language included
+  where the case's own texts hold none but English: in the Japanese
+  interface such a case is offered Description · JA, and a use fills it. A
+  case that holds a second language of its own gets no other, whatever the
+  interface's. An agent's `usePattern` is read with the interface's language
+  too, not with the `language` it asks the pattern's texts to be read in.
+- **Per text:** each description, and each note's and tag's content of the
+  node, keeps its values in the two languages. One that holds neither is
+  built with every value it has, so no text is emptied.
+- **A value with no language is kept** (LG8), and is a text to read: a text
+  with one untagged value and one in Japanese is built with the untagged
+  one alone.
+- **A name holds one value** and is kept in whatever language it is. A name,
+  or a text that holds neither language, can therefore still make its
+  language the case's second: it is then a text of the case's argument in
+  that language, and there is no other to build.
+- **The statement the Goal takes** replaces the Goal's own in every language
+  (TP10), as before: what the Goal said in a language the new one is not
+  built in would be another claim beside it.
+- **A use asks what it asked before:** a parameter that only a language left
+  out names is still asked, as the form is the pattern's, whatever the case.
+- **Instantiate… keeps every language** of the branch it moves: its texts
+  are the case's own already, and a language beyond the two is never removed
+  (LG2).
 
 ### Not in 1.0
 
