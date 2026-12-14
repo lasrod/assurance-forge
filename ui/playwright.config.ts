@@ -58,9 +58,18 @@ export default defineConfig({
     // on a runner, a page stuck "Laying out the diagram" past 5 s failed a
     // different test each run, Japanese more often (its fonts come on
     // demand), and each failure's new worker opened slower again (#1202).
-    // It waits 10 s, or the nightly run's longer wait. A project's `expect`
-    // replaces the one above whole: what is added there is added here too.
-    { name: 'firefox', use: { ...devices['Desktop Firefox'] }, expect: { timeout: Math.max(10_000, expectTimeout) } },
+    // The first tests of a shard, run while every worker's Firefox starts,
+    // are slower still: 12 to 18 s on most runners, and over the 30 s of a
+    // test, three tries in a row, on a slow one (#1248). It waits 20 s, and
+    // a test has 60 s, or the nightly run's longer times. A project's
+    // `expect` replaces the one above whole: what is added there is added
+    // here too.
+    {
+      name: 'firefox',
+      use: { ...devices['Desktop Firefox'] },
+      expect: { timeout: Math.max(20_000, expectTimeout) },
+      timeout: Math.max(60_000, testTimeout),
+    },
     { name: 'webkit', use: { ...devices['Desktop Safari'] } },
   ],
   webServer: [
