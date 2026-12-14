@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type DragEvent } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { AgentAskDialog } from './AgentAskDialog';
 import { ArgumentNavigator } from './ArgumentNavigator';
@@ -34,8 +34,9 @@ import { UntaggedDialog, type UntaggedAsk } from './UntaggedDialog';
 import { untaggedMenuReason } from './untagged';
 import { PATTERN_UNREADABLE } from './patternUse';
 import { PatternDialog, patternFileName, patternIdentifier, type PatternAsked } from './PatternDialog';
-import { ProblemsPanel, problemElementName, problemName, shown } from './ProblemsPanel';
-import { wordProblem } from './i18n/problems';
+import { ProblemsPanel, problemElementName, problemName, problemNameLanguage, shown } from './ProblemsPanel';
+import { wordProblemQuoting } from './i18n/problems';
+import { problemWords } from './problemWords';
 import { CsePanel } from './CsePanel';
 import { EvidencePanel } from './EvidencePanel';
 import { LinkedFilesDialog, LinkedSaveDialog, linkedFileName, linkedIsOwnFile, linkedReason } from './LinkedFilesDialog';
@@ -88,6 +89,7 @@ import {
   type WorkspaceMeasure,
 } from './design';
 import { initialTheme, isExportRefusal, nameList, translate, type Language, type MessageKey, type ThemeChoice } from './i18n/messages';
+import { quoting, slot, type Quoted } from './caseText';
 import { wordRefusal } from './i18n/refusals';
 import {
   choosePanels,
@@ -380,7 +382,34 @@ function messageKey(state: DocumentState): number {
  */
 const saidAtControl = new WeakSet<DocumentState>();
 
-function message(state: DocumentState, t: T, language: Language): { text: string; tone?: 'error' } {
+/**
+ * What the status line says: the interface's words, with the place of each
+ * case text it quotes held by its `slot`, and those texts with their
+ * languages (WCAG 3.1.2, #1190).
+ */
+interface StatusWords {
+  text: string;
+  tone?: 'error';
+  quoted?: Quoted[];
+}
+
+/** A status's words on the page: each case text it quotes in a span with its `lang`. */
+function statusShown(words: Pick<StatusWords, 'text' | 'quoted'>): ReactNode {
+  return words.quoted ? quoting(words.text, words.quoted) : words.text;
+}
+
+/** The sentence `key` says, its `name` the case text `name` in `language`. */
+function nameWords(t: T, key: MessageKey, name: string, language: string | null | undefined): StatusWords {
+  return { text: t(key, { name: slot(0) }), quoted: [{ text: name, language }] };
+}
+
+/** A package as the status names it: its name in its language, else its id, which is no case text (#1190). */
+function packageNamed(item: Package): { name: string; language: string | null | undefined } {
+  const name = item.name?.trim();
+  return name ? { name, language: item.nameLanguage } : { name: item.id, language: undefined };
+}
+
+function message(state: DocumentState, t: T, language: Language): StatusWords {
   switch (state.kind) {
     case 'starting':
       return { text: t('starting') };
@@ -523,20 +552,21 @@ function message(state: DocumentState, t: T, language: Language): { text: string
       return { text: t('choiceRemoved') };
     case 'strategyFolded':
       return { text: t('strategyFolded', { strategy: state.strategy, goal: state.goal }) };
+    // A name quoted from the case, in its language (#1190).
     case 'termAdded':
-      return { text: t(state.newGlossary ? 'termAddedNewGlossary' : 'termAdded', { name: state.name }) };
+      return nameWords(t, state.newGlossary ? 'termAddedNewGlossary' : 'termAdded', state.name, state.language);
     case 'termRemoved':
-      return { text: t('termRemoved', { name: state.name }) };
+      return nameWords(t, 'termRemoved', state.name, state.language);
     case 'parameterDeclared':
       return { text: t('parameterDeclared', { token: state.token }) };
     case 'parameterRemoved':
       return { text: t('parameterRemoved', { token: state.token }) };
     case 'patternUsed':
-      return { text: t('usePatternUsed', { name: state.name }) };
+      return nameWords(t, 'usePatternUsed', state.name, state.language);
     case 'categoryAdded':
-      return { text: t('categoryAdded', { name: state.name }) };
+      return nameWords(t, 'categoryAdded', state.name, state.language);
     case 'categoryRemoved':
-      return { text: t('categoryRemoved', { name: state.name }) };
+      return nameWords(t, 'categoryRemoved', state.name, state.language);
     case 'glossaryChanged':
       return { text: t('glossaryChanged') };
     // Shared with other evidence (EV8): the change is theirs too, and said so.
@@ -546,7 +576,7 @@ function message(state: DocumentState, t: T, language: Language): { text: string
       if (state.shared) return { text: t(state.field === 'version' ? 'versionChangedFor' : 'dateChangedFor', { identifiers: nameList(language, state.shared) }) };
       return { text: t(state.field === 'version' ? 'versionChanged' : 'dateChanged') };
     case 'resourceRemoved':
-      return { text: state.name === null ? t('resourceRemovedUnnamed') : t('resourceRemoved', { name: state.name }) };
+      return state.name === null ? { text: t('resourceRemovedUnnamed') } : nameWords(t, 'resourceRemoved', state.name, state.language);
     case 'moduleAdded':
       return { text: t('moduleAdded', { name: state.name }) };
     case 'moduleAddedInside':
@@ -558,7 +588,7 @@ function message(state: DocumentState, t: T, language: Language): { text: string
     case 'moduleRemoved':
       return { text: t(state.contract ? 'contractModuleRemoved' : 'moduleRemoved', { name: state.name }) };
     case 'patternRemoved':
-      return { text: t('patternRemoved', { name: state.name }) };
+      return nameWords(t, 'patternRemoved', state.name, state.language);
     case 'renumbered':
       return { text: t('renumbered', { identifiers: state.identifiers.join(', ') }) };
     case 'repaired': {
@@ -2415,6 +2445,9 @@ export function App({
   // A pattern package of the case shown: the pattern's diagram, read only
   // as the architecture view is (TP14).
   const shownCopy = packages.find((item) => item.id === shownPackage && item.pattern) ?? null;
+  /** What the status bar says of it, its name in its language (#1190). */
+  const shownCopyNamed = shownCopy ? packageNamed(shownCopy) : null;
+  const shownCopySaid = shownCopyNamed ? statusShown(nameWords(t, 'canvasPattern', shownCopyNamed.name, shownCopyNamed.language)) : null;
   // A GSN Metamodel file is opened read only (GF-1): the core refuses every
   // edit of it, and nothing is offered. Its code says why.
   const fileReadOnly = (history?.readOnly ?? null) as MessageKey | null;
@@ -3322,11 +3355,14 @@ export function App({
           setContractAsk({ name: freshModuleName(t('newContractModuleName'), packages), modules: answer.modules });
       });
     }
-    else if (id === RENAME_MODULE && menuModule) setModuleAsk({ mode: 'rename', id: menuModule.id, name: menuModule.name ?? '', contract: menuContract });
+    else if (id === RENAME_MODULE && menuModule)
+      setModuleAsk({ mode: 'rename', id: menuModule.id, name: menuModule.name ?? '', contract: menuContract });
     else if (id === REMOVE_MODULE && menuModule && menuModule.removalRefusal === null)
       void removeModuleWith(menuModule.id, menuModule.name?.trim() || menuModule.id, (before, next) => followEdit(before, next, null, null), menuContract);
-    else if (id === REMOVE_PATTERN && menuCopy && menuCopy.removalRefusal === null)
-      void removePatternWith(menuCopy.id, menuCopy.name?.trim() || menuCopy.id, (before, next) => followEdit(before, next, null, null));
+    else if (id === REMOVE_PATTERN && menuCopy && menuCopy.removalRefusal === null) {
+      const named = packageNamed(menuCopy);
+      void removePatternWith(menuCopy.id, named.name, (before, next) => followEdit(before, next, null, null), named.language);
+    }
   };
   // A new contract module being named and given its modules (W71).
   const [contractAsk, setContractAsk] = useState<ContractModuleAsk | null>(null);
@@ -4078,10 +4114,10 @@ export function App({
     addTerm: (packageId, name, text, newGlossary) => doc.addTerm(packageId, t('glossary'), name, text, newGlossary, followEdit),
     setTermText: (id, field, text, language, onMade) => doc.setTermText(id, field, text, followEdit, language, onMade),
     setTermCategories: (id, categories) => doc.setTermCategories(id, categories, followEdit),
-    removeTerm: (id, name) => doc.removeTerm(id, name, followEdit),
+    removeTerm: (id, name, language) => doc.removeTerm(id, name, followEdit, language),
     addCategory: (packageId, name) => doc.addCategory(packageId, t('glossary'), name, followEdit),
     setCategoryName: (id, name, language, onMade) => doc.setCategoryName(id, name, followEdit, language, onMade),
-    removeCategory: (id, name) => doc.removeCategory(id, name, followEdit),
+    removeCategory: (id, name, language) => doc.removeCategory(id, name, followEdit, language),
     uses: doc.glossaryUses,
     showNode,
   };
@@ -4106,7 +4142,7 @@ export function App({
   // are the Undo's description.
   const besideNews =
     state.edit !== undefined && statusUndo !== null && !status.tone
-      ? { news: status.text.replace(/[.。]$/, ''), edit: message(state.edit, t, language).text }
+      ? { news: statusShown({ ...status, text: status.text.replace(/[.。]$/, '') }), edit: statusShown(message(state.edit, t, language)) }
       : null;
   const statusEditId = useId();
   // The canvas's popup, while its edit is the last: at the node while it is
@@ -4653,7 +4689,8 @@ export function App({
                           return foldStrategyWith(repair.strategy, revision, { strategy: name(repair.strategy), goal: repair.goalIdentifier ?? name(repair.goal ?? '') }, followEdit);
                         }
                         if (repair.kind === 'renumber') return renumberWith(repair.nodes, revision, repair.given.map((node) => node.identifier), followEdit);
-                        if (repair.kind === 'removeResource') return removeResourceWith(repair.resource, revision, problemName(problem), followEdit);
+                        if (repair.kind === 'removeResource')
+                          return removeResourceWith(repair.resource, revision, problemName(problem), followEdit, problemNameLanguage(problem));
                         // G5-Q1: a ball on the line into a choice is named by the Goal above it.
                         const choiceAbove = (to: string, from: string) =>
                           outline.some((row) => row.id === to && row.kind === 'choice') ? (outline.find((row) => row.id === from)?.identifier ?? from) : null;
@@ -4945,8 +4982,12 @@ export function App({
           >
             {pointedProblems[0]
               ? pointedProblems.length === 1
-                ? wordProblem(pointedProblems[0].problem, language)
-                : t('problemMarkMany', { count: pointedProblems.length, words: wordProblem(pointedProblems[0].problem, language) })
+                ? problemWords(pointedProblems[0].problem, language)
+                : // The first problem's words, each case's text in its language (#1190).
+                  (() => {
+                    const { text, quoted } = wordProblemQuoting(pointedProblems[0].problem, language);
+                    return quoting(t('problemMarkMany', { count: pointedProblems.length, words: text }), quoted);
+                  })()
               : null}
           </AnchoredTooltip>
         )}
@@ -5171,9 +5212,12 @@ export function App({
             preview={previewPattern}
             onApply={async (text, asked) => {
               if (!useAsk) return '';
-              const name = useAsk.result.kind === 'form' ? (useAsk.result.form.name ?? useAsk.result.form.identifier) : useAsk.file;
+              const form = useAsk.result.kind === 'form' ? useAsk.result.form : null;
+              const name = form ? (form.name ?? form.identifier) : useAsk.file;
+              // Its name's language; an identifier or a file's name is no case text (#1190).
+              const language = form && form.name !== null ? form.nameLanguage : undefined;
               // The case as it is now: the preview was made of it, as the answers last changed.
-              const code = await applyPattern(text, asked, diagram?.revision ?? useAsk.revision, name, followEdit);
+              const code = await applyPattern(text, asked, diagram?.revision ?? useAsk.revision, name, followEdit, language);
               if (code === null) setUseAsk(null);
               return code;
             }}
@@ -5417,7 +5461,7 @@ export function App({
             onDismiss={() => setCanvasSaid(null)}
           >
             {/* The edit's own words, also beside an agent's news after it (#1075). */}
-            {canvasSaidShown ? (state.edit !== undefined ? message(state.edit, t, language).text : status.text) : null}
+            {canvasSaidShown ? statusShown(state.edit !== undefined ? message(state.edit, t, language) : status) : null}
           </Consequence>
         )}
         {hasFile && development && packetFor && (
@@ -5526,7 +5570,7 @@ export function App({
             // An error says so by its sign as well as its words; a message
             // that is only news is plain text, unlike the standing states.
             <Status tone={status.tone} id={statusTextId} aria-hidden={statusQuiet || undefined} data-testid="status">
-              {status.text}
+              {statusShown(status)}
             </Status>
           ) : (
             // Shown, and said by the popup alone where one says it (#990).
@@ -5541,7 +5585,7 @@ export function App({
                   </span>
                 </>
               ) : (
-                status.text
+                statusShown(status)
               )}
             </span>
           )}
@@ -5550,9 +5594,9 @@ export function App({
         <span className="af-visually-hidden" aria-live="polite" data-testid="open-announced">
           {openAnnounced}
         </span>
-        {/* The pattern's copy opened (TP14): said, as the canvas's name and the chip are not. */}
-        <span className="af-visually-hidden" aria-live="polite" data-testid="pattern-copy-announced">
-          {shownCopy ? t('canvasPattern', { name: shownCopy.name?.trim() || shownCopy.id }) : ''}
+        {/* The pattern's copy opened (TP14): said, as the canvas's name and the chip are not; whole, though only its name changed. */}
+        <span className="af-visually-hidden" aria-live="polite" aria-atomic="true" data-testid="pattern-copy-announced">
+          {shownCopySaid}
         </span>
         <span className="af-visually-hidden" aria-live="polite" data-testid="review-announced">
           {reviewAnnounced}
@@ -5565,7 +5609,7 @@ export function App({
         )}
         {hasFile && shownCopy && (
           // A pattern's copy shown (TP14): its diagram is read only.
-          <Status data-testid="pattern-copy-shown">{t('canvasPattern', { name: shownCopy.name?.trim() || shownCopy.id })}</Status>
+          <Status data-testid="pattern-copy-shown">{shownCopySaid}</Status>
         )}
         {hasFile && pattern && (
           // A pattern file (W64): the pattern editor's commands are offered.

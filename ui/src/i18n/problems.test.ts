@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Problem } from '../core/Core';
-import { problemMeta, problemTip, wordProblem } from './problems';
+import { problemMeta, problemTip, wordProblem, wordProblemQuoting } from './problems';
+import { slot } from '../slots';
 
 const element = (id: string, identifier: string | null, kind: Problem['elements'][number]['kind']) => ({ id, identifier, kind });
 
@@ -248,6 +249,37 @@ describe('the problems of the registers and the glossary (step 4)', () => {
     expect(wordProblem(named, 'en')).toBe('The resource “Old report” is cited by nothing.');
     const unnamed = problem({ source: 'evidence', code: 'AF-REG-003', elements: [element('RES_x', null, null)] });
     expect(wordProblem(unnamed, 'en')).toBe('A resource (RES_x) is cited by nothing.');
+  });
+
+  it('holds the place of a case’s text the core gives a language, with that language (#1190)', () => {
+    const acronym = problem({
+      source: 'glossary',
+      code: 'AF-GLOS-003',
+      elements: [element('G2', 'G2', 'goal')],
+      arguments: [{ name: 'text', value: { type: 'text', value: 'SOTIF' }, language: 'ja' }],
+    });
+    expect(wordProblemQuoting(acronym, 'en')).toEqual({
+      text: `Goal G2 uses “${slot(0)}”, which the glossary does not define.`,
+      quoted: [{ text: 'SOTIF', language: 'ja' }],
+    });
+    // In plain words, as before.
+    expect(wordProblem(acronym, 'en')).toBe('Goal G2 uses “SOTIF”, which the glossary does not define.');
+    // A name in no language is quoted as in none.
+    const resource = problem({
+      source: 'evidence',
+      code: 'AF-REG-003',
+      elements: [element('RES_old', null, null)],
+      arguments: [{ name: 'name', value: { type: 'text', value: 'Old report' }, language: null }],
+    });
+    expect(wordProblemQuoting(resource, 'ja').quoted).toEqual([{ text: 'Old report', language: null }]);
+    // An argument with no language is the interface's words, or an identifier: not quoted.
+    const branch = problem({
+      source: 'guidelines',
+      code: 'check-evidence-state-fixed',
+      elements: [element('Sn1', 'Sn1', 'solution')],
+      arguments: [{ name: 'branch', value: { type: 'text', value: 'main' } }],
+    });
+    expect(wordProblemQuoting(branch, 'en').quoted).toEqual([]);
   });
 
   it('words an EV.8 candidate on a branch by the branch, with a tip on how it is read (#998)', () => {

@@ -55,11 +55,12 @@ export interface GlossaryActions {
   /** A definition in `language`, one of the two (LG2); a name taking it (LG6). `onMade` hears the revision it made. */
   setTermText: (id: string, field: TermField, text: string, language: string, onMade?: (revision: number) => void) => Promise<TextOutcome>;
   setTermCategories: (id: string, categories: string[]) => Promise<GlossaryAnswer>;
-  removeTerm: (id: string, name: string) => Promise<GlossaryAnswer>;
+  /** `name` in `language`, for the status (#1190). */
+  removeTerm: (id: string, name: string, language?: string | null) => Promise<GlossaryAnswer>;
   addCategory: (packageId: string | null, name: string) => Promise<GlossaryAnswer>;
   /** The name taking `language` (LG6); `onMade` hears the revision it made. */
   setCategoryName: (id: string, name: string, language: string, onMade?: (revision: number) => void) => Promise<TextOutcome>;
-  removeCategory: (id: string, name: string) => Promise<GlossaryAnswer>;
+  removeCategory: (id: string, name: string, language?: string | null) => Promise<GlossaryAnswer>;
   uses: (id: string) => Promise<GlossaryUses | null>;
   /** Shows the node with this SACM id, as the Problems panel does. */
   showNode: (id: string) => void;
@@ -289,7 +290,9 @@ export function GlossaryPanel({
     const id = mode === 'terms' ? term?.term.id : category?.category.id;
     if (!id) return;
     const name = term && mode === 'terms' ? termLabel(term.term) : (category?.category.name ?? id);
-    const run = mode === 'terms' ? actions.removeTerm(id, name) : actions.removeCategory(id, name);
+    // Its name's language; a category named by its id, none (#1190).
+    const language = term && mode === 'terms' ? termLabelLanguage(term.term) : category?.category.name != null ? category.category.nameLanguage : undefined;
+    const run = mode === 'terms' ? actions.removeTerm(id, name, language) : actions.removeCategory(id, name, language);
     void run.then(async (answer) => {
       if (answer.outcome === 'applied') {
         // The next of its package takes its place, or the one before, or

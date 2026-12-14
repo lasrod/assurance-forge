@@ -527,6 +527,12 @@ pub struct Refusal {
 pub struct MessageArgument {
     pub name: String,
     pub value: ArgumentValue,
+    /// For a text that quotes a case's text, its `lang`, which the words
+    /// give it (WCAG 3.1.2, #1190): null for a text in no language. Absent
+    /// for the interface's words, an identifier or a count.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "typescript", ts(optional))]
+    pub language: Option<Option<String>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -3317,6 +3323,9 @@ pub struct RenumberedNode {
     /// Its name (T2), which tells it from the others that share its
     /// identifier; null when it has none.
     pub name: Option<String>,
+    /// The `lang` of its name, which the repair's words give it (WCAG
+    /// 3.1.2, #1190); null for none.
+    pub name_language: Option<String>,
     pub identifier: String,
 }
 

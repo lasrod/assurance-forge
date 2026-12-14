@@ -97,6 +97,9 @@ pub struct Shown<'a> {
     pub diagram: &'a Diagram,
     /// The diagram's title and description, in the interface's words.
     pub title: &'a str,
+    /// `title` cut where it quotes the case's text, each text with its
+    /// language (WCAG 3.1.2, #1190).
+    pub title_parts: &'a [TitlePart],
     pub description: &'a str,
     /// The argument package it is the diagram of; `None` for the whole
     /// case.
@@ -104,6 +107,23 @@ pub struct Shown<'a> {
     /// Whether it is the architecture view of its module or of the whole
     /// case (contracts plan CA9), not an argument view.
     pub architecture: bool,
+}
+
+/// A location of a piece of evidence, as written.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Location {
+    pub text: String,
+    /// The `lang` of the value read (WCAG 3.1.2, #1190): `None` for none.
+    pub language: Option<String>,
+}
+
+/// A piece of a diagram's title.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TitlePart {
+    pub text: String,
+    /// The `lang` of a text of the case, its `None` for one in no language;
+    /// `None` for the interface's words, which are in the page's.
+    pub language: Option<Option<String>>,
 }
 
 /// An argument package as a view of the page names it.
@@ -134,7 +154,7 @@ pub struct Reading {
     pub sacm: Option<std::collections::HashMap<String, Sacm>>,
     /// Each piece of evidence's locations (X7, DX15), by its SACM id, as
     /// written: the viewer makes a link only of a web address.
-    pub locations: Option<std::collections::HashMap<String, Vec<String>>>,
+    pub locations: Option<std::collections::HashMap<String, Vec<Location>>>,
     /// The problem list's errors and warnings at the revision exported (X7,
     /// DX16), each a code the viewer words.
     pub problems: Option<Vec<Problem>>,
@@ -227,9 +247,14 @@ pub struct Term {
     /// `term` or `expression`: a code (§10.10, §10.11).
     pub kind: &'static str,
     pub name: Option<String>,
-    /// The text matched in statements.
+    /// The `lang` of its name (WCAG 3.1.2, #1190): `None` for none.
+    pub name_language: Option<String>,
+    /// The text matched in statements, in no language (LG7).
     pub value: String,
     pub definition: Option<String>,
+    /// The `lang` of its definition: of the value read, which is another
+    /// language's where the export's has none (LG5).
+    pub definition_language: Option<String>,
 }
 
 /// A node's SACM element: its class as the metamodel spells it (`Claim`,
@@ -414,10 +439,13 @@ fn view_data(
         }
         if let Some(name) = &node.name {
             entry.insert("name".into(), json!(name));
+            // Each case text with its language, null for none (#1190).
+            entry.insert("nameLanguage".into(), json!(node.name_language));
         }
         let statement = node.statement.as_deref().filter(|_| reading.descriptions);
         if let Some(statement) = statement {
             entry.insert("statement".into(), json!(statement));
+            entry.insert("statementLanguage".into(), json!(node.statement_language));
         }
         // The Argument Navigator's row, whatever is chosen: Descriptions is the details' (X4).
         if let Some(label) = row_label(
@@ -426,6 +454,13 @@ fn view_data(
             node.statement.as_deref(),
         ) {
             entry.insert("label".into(), json!(label));
+            // Of the text it is: the name's, or the statement's.
+            let language = if named(&node.identifier, node.name.as_deref()).is_some() {
+                &node.name_language
+            } else {
+                &node.statement_language
+            };
+            entry.insert("labelLanguage".into(), json!(language));
         }
         entry.insert("undeveloped".into(), json!(node.undeveloped));
         entry.insert("uninstantiated".into(), json!(node.uninstantiated));
@@ -501,7 +536,10 @@ fn view_data(
             .and_then(|each| each.get(&node.id))
             .filter(|locations| !locations.is_empty())
         {
-            entry.insert("locations".into(), json!(locations));
+            let texts: Vec<&str> = locations.iter().map(|each| each.text.as_str()).collect();
+            let languages: Vec<_> = locations.iter().map(|each| &each.language).collect();
+            entry.insert("locations".into(), json!(texts));
+            entry.insert("locationLanguages".into(), json!(languages));
         }
         if let Some(found) = on_nodes.problems.get(&node.id) {
             entry.insert("problems".into(), json!(found));
@@ -541,6 +579,13 @@ fn view_data(
         .collect();
     let mut out = Map::new();
     out.insert("title".into(), json!(shown.title));
+    if !shown.title_parts.is_empty() {
+        let parts = shown.title_parts.iter().map(|part| match &part.language {
+            Some(language) => json!({ "text": part.text, "language": language }),
+            None => json!({ "text": part.text }),
+        });
+        out.insert("titleParts".into(), parts.collect());
+    }
     if shown.architecture {
         out.insert("architecture".into(), json!(true));
     }
@@ -785,10 +830,12 @@ pub fn data(
                 entry.insert("kind".into(), json!(term.kind));
                 if let Some(name) = &term.name {
                     entry.insert("name".into(), json!(name));
+                    entry.insert("nameLanguage".into(), json!(term.name_language));
                 }
                 entry.insert("value".into(), json!(term.value));
                 if let Some(definition) = &term.definition {
                     entry.insert("definition".into(), json!(definition));
+                    entry.insert("definitionLanguage".into(), json!(term.definition_language));
                 }
                 Value::Object(entry)
             })
@@ -1128,6 +1175,11 @@ pub fn assemble(page: &Page, faces: &str) -> String {
     out
 }
 
+/// A node's `name` where it says more than its `identifier` does.
+fn named<'a>(identifier: &str, name: Option<&'a str>) -> Option<&'a str> {
+    name.filter(|name| !name.trim().is_empty() && name.trim() != identifier.trim())
+}
+
 /// What the Argument Navigator says beside a node's identifier, as the app's
 /// does: its name, else its statement as the view draws it (T3); none where
 /// that is blank or only the identifier again. A name that is the
@@ -1137,7 +1189,6 @@ pub fn row_label<'a>(
     name: Option<&'a str>,
     statement: Option<&'a str>,
 ) -> Option<&'a str> {
-    let named = name.filter(|name| !name.trim().is_empty() && name.trim() != identifier.trim());
-    let text = named.or(statement.filter(|statement| !statement.is_empty()))?;
+    let text = named(identifier, name).or(statement.filter(|statement| !statement.is_empty()))?;
     (!text.trim().is_empty() && text.trim() != identifier.trim()).then_some(text)
 }

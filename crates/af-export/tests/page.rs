@@ -95,8 +95,10 @@ fn glossary_of(
                     af_terms::TermKind::Expression => "expression",
                 },
                 name: term.name,
+                name_language: None,
                 value: term.value,
                 definition: term.definition,
+                definition_language: None,
             })
             .collect(),
         uses,
@@ -198,6 +200,7 @@ impl Everything {
                 view,
                 diagram,
                 title: "A view",
+                title_parts: &[],
                 description: "Goals: 3.",
                 module: module.clone(),
                 architecture: false,
@@ -235,6 +238,7 @@ fn page_of(
         view,
         diagram,
         title: "Case <one> & \"two\"",
+        title_parts: &[],
         description: "Goals: 3.",
         module: None,
         architecture: false,
@@ -721,6 +725,7 @@ fn a_viewer_that_could_end_its_element_or_open_a_comment_is_refused() {
         view: &view,
         diagram: &diagram,
         title: "t",
+        title_parts: &[],
         description: "d",
         module: None,
         architecture: false,
@@ -752,6 +757,7 @@ fn the_licence_of_the_faces_is_in_a_comment_nothing_ends_early() {
         view: &view,
         diagram: &diagram,
         title: "t",
+        title_parts: &[],
         description: "d",
         module: None,
         architecture: false,
@@ -1229,6 +1235,7 @@ fn k3_an_architecture_view_is_data_of_the_schema_its_symbols_opening_their_views
         view: &whole_view,
         diagram: &whole_laid,
         title: "Architecture",
+        title_parts: &[],
         description: "Modules: 6.",
         module: None,
         architecture: true,
@@ -1237,6 +1244,7 @@ fn k3_an_architecture_view_is_data_of_the_schema_its_symbols_opening_their_views
         view: &platform_view,
         diagram: &platform_laid,
         title: "Platform",
+        title_parts: &[],
         description: "Modules: 2.",
         module: Some(page::Module {
             id: "pkg_platform".to_owned(),
@@ -1290,6 +1298,7 @@ impl Everything {
                 view,
                 diagram,
                 title: "A <view> & \"one\"",
+                title_parts: &[],
                 description: "Goals: 3.",
                 module: module.clone(),
                 architecture: false,
@@ -1447,7 +1456,16 @@ fn x7_locations_problems_and_findings_are_in_the_schema_on_their_nodes_and_escap
         locations: Some(
             [(
                 "Sn1".to_owned(),
-                vec!["https://example.org/a.pdf".to_owned(), hostile.to_owned()],
+                vec![
+                    page::Location {
+                        text: "https://example.org/a.pdf".to_owned(),
+                        language: None,
+                    },
+                    page::Location {
+                        text: hostile.to_owned(),
+                        language: Some("de".to_owned()),
+                    },
+                ],
             )]
             .into_iter()
             .collect(),
@@ -1529,6 +1547,10 @@ fn x7_locations_problems_and_findings_are_in_the_schema_on_their_nodes_and_escap
         node("Sn1")["locations"],
         serde_json::json!(["https://example.org/a.pdf", hostile])
     );
+    assert_eq!(
+        node("Sn1")["locationLanguages"],
+        serde_json::json!([null, "de"])
+    );
     let problems = data["problems"].as_array().cloned().unwrap_or_default();
     assert_eq!(problems.len(), 2, "only problems on a node drawn");
     assert_eq!(problems[0]["arguments"][0]["value"]["value"], hostile);
@@ -1585,6 +1607,7 @@ fn x7_a_public_nodes_mark_keeps_clear_of_its_public_decorator() {
         view: &view,
         diagram: &diagram,
         title: "Public",
+        title_parts: &[],
         description: "Goals: 1.",
         module: None,
         architecture: false,

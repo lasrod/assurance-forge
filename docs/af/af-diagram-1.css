@@ -19,7 +19,7 @@ body {
   height: 100vh;
   background: var(--af-ground);
   color: var(--af-text);
-  font-family: system-ui, -apple-system, 'Segoe UI', 'Hiragino Sans', 'Yu Gothic UI', sans-serif;
+  font-family: system-ui, -apple-system, 'Segoe UI', 'Hiragino Sans', 'Yu Gothic UI', 'Noto Sans CJK JP', 'Noto Sans JP', sans-serif;
   font-size: 15px;
   line-height: 1.4;
 }
@@ -468,8 +468,10 @@ a.afv-location {
 .afv-details-list dd {
   margin: 0;
 }
+/* The Japanese families are named, as a browser chooses the face of `sans-serif` by `lang`: a Japanese name in no
+   language or tagged otherwise would be drawn in Chinese glyph forms (#1190). `stacks` of element.ts names the same. */
 .afv-case-text {
-  font-family: var(--afv-sans, 'AF Export Sans', 'AF Export Sans JP', system-ui, sans-serif);
+  font-family: var(--afv-sans, 'AF Export Sans', 'AF Export Sans JP', system-ui, 'Hiragino Sans', 'Yu Gothic UI', 'Noto Sans CJK JP', 'Noto Sans JP', sans-serif);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }

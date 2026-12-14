@@ -169,10 +169,26 @@ nothing the page sends is refused with AF-EDIT-127. The code is
   a term or category it names, and a pattern's name, each in the language
   its command writes it: a term's or category's name first written in
   English, W16; a module's name added untagged; a name renamed in the
-  language the rename leaves it in, LG6) do too (#1190).
-  Status messages and problem sentences that quote a name, the website
-  viewer, and a name inside an accessible name (the canvas's, a dialog's
-  title) do not yet: #1190.
+  language the rename leaves it in after the changes before it, LG6) do
+  too (#1190).
+  Status messages that add or remove a term or a category, remove a
+  resource, or use, open or remove a pattern, and problem sentences that
+  quote a resource's name, a term or an acronym, do too: each text in its
+  own span within the interface's sentence (#1190). An acronym takes the
+  language of the statement value it was found in.
+  A module named as an identifier (MX5) takes no language, decided by the
+  maintainer on 14 December 2026 (#1190): in a status, in a proposal's
+  words, beside an away element, and in AF-GSN-016 and AF-GSN-026. Shown as
+  the case's text, as in the Case Explorer, its name has its own.
+  The interactive diagram and the website kit do too: their data says the
+  language of each name, statement, row label, definition and evidence
+  location, and of the case's names in a title, and the viewer marks them,
+  and its own words with theirs, which a site's page need not be in
+  (#1190). What their drawing holds is one picture to a screen reader, so
+  nothing in it does, and a choice of their Diagram list that is more than
+  one name of the case cannot: an option holds text alone.
+  A name inside an accessible name (the canvas's, a dialog's title) does not
+  yet: #1190.
 
 ### Tagging the texts with no language (#1195, built)
 

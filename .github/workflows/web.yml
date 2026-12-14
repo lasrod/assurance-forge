@@ -60,11 +60,12 @@ jobs:
   # What this run builds, and whether it deploys: a release when its tag is
   # the workspace's version, on main, no older than the latest published
   # release, and its commit passed its checks; main when it changed since
-  # the last daily deploy and its checks passed. No secret.
+  # the last daily deploy and its checks passed. Checks still running, as
+  # after a merge late in the day, are waited for (#1228). No secret.
   gate:
     name: What to build
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 75 # the checks take up to 46 minutes; they are waited for up to 60
     permissions:
       contents: read
       actions: read # the CI and Security runs of the commit
@@ -93,11 +94,19 @@ jobs:
           echo "the workspace's version: $version"
           # The latest run of each workflow on the commit's push to main (a
           # release's tag is on main, so its commit was pushed there too).
+          # One not finished, or not read, is asked for again until an hour
+          # after the first: only completed/success passes.
           checks_passed() {
-            local passed=true workflow result
+            local passed=true workflow result until=$((SECONDS + 3600))
             for workflow in ci.yml security.yml; do
-              result=$(gh api "repos/$GH_REPO/actions/workflows/$workflow/runs?head_sha=$SHA&event=push&per_page=1" \
-                --jq '.workflow_runs[0] | if . == null then "none" else "\(.status)/\(.conclusion)" end')
+              while true; do
+                result=$(gh api "repos/$GH_REPO/actions/workflows/$workflow/runs?head_sha=$SHA&event=push&per_page=1" \
+                  --jq '.workflow_runs[0] | if . == null then "none" else "\(.status)/\(.conclusion)" end') || result=unread
+                case "$result" in completed/* | none) break ;; esac
+                [ "$SECONDS" -lt "$until" ] || break
+                echo "$workflow on $SHA: $result; asked again in a minute"
+                sleep 60
+              done
               echo "$workflow on $SHA: $result"
               [ "$result" = completed/success ] || passed=false
             done
@@ -135,7 +144,9 @@ jobs:
             if [ "$last" = "$SHA" ]; then
               echo "::notice::main ($SHA) is what daily serves already: nothing to deploy"
             elif ! checks_passed; then
-              echo "::warning::main ($SHA) has not passed its CI and Security runs: daily keeps ${last:-what it has}"
+              said="main ($SHA) has not passed its CI and Security runs: daily keeps ${last:-what it has}"
+              echo "::warning::$said"
+              printf '### Daily was not deployed\n\n%s\n' "$said" >> "$GITHUB_STEP_SUMMARY"
             else
               deploy=true
             fi
@@ -167,7 +178,7 @@ jobs:
           persist-credentials: false
       # af-sccg builds the SCCG catalogue in from this submodule (SG2).
       - run: git submodule update --init --depth 1 external/safety-case-core-guidelines
-      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
           toolchain: stable
           targets: wasm32-unknown-unknown

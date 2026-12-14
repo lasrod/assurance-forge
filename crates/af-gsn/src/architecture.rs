@@ -41,6 +41,9 @@ pub struct Symbol {
     pub identifier: String,
     /// Its description in the language asked, or `None`.
     pub description: Option<String>,
+    /// The `lang` of the description: of the value read, `None` for one in
+    /// no language (WCAG 3.1.2, #1190).
+    pub description_language: Option<String>,
     /// It holds modules (MX21, R32): a click opens its architecture view
     /// rather than its argument view (CA13).
     pub holds_modules: bool,
@@ -140,21 +143,24 @@ pub fn architecture(
                 && holder(*element).as_deref() == of
                 && af_terms::scope::pattern_package_of(document, *element).is_none()
         })
-        .map(|element| Symbol {
-            id: element.id().as_str().to_owned(),
-            contract: element.kind() == SacmKind::ArgumentPackageBinding,
-            identifier: names.identifier(element),
-            description: element
-                .descriptions()
-                .next()
+        .map(|element| {
+            let description = element.descriptions().next();
+            let values = description
                 .and_then(|description| description.content())
-                .and_then(|content| {
-                    af_terms::text::in_language(document, content.values(), language)
-                })
+                .map_or(&[][..], |content| content.values());
+            let description = af_terms::text::in_language(document, values, language)
                 .map(str::trim)
-                .filter(|text| !text.is_empty())
-                .map(str::to_owned),
-            holds_modules: view::holds_modules(element),
+                .filter(|text| !text.is_empty());
+            Symbol {
+                id: element.id().as_str().to_owned(),
+                contract: element.kind() == SacmKind::ArgumentPackageBinding,
+                identifier: names.identifier(element),
+                description: description.map(str::to_owned),
+                description_language: description
+                    .and_then(|_| af_terms::text::in_language_tag(document, values, language))
+                    .map(str::to_owned),
+                holds_modules: view::holds_modules(element),
+            }
         })
         .collect();
     let order: HashMap<&str, usize> = symbols
@@ -453,9 +459,7 @@ impl Architecture {
                     name: None,
                     statement: symbol.description.clone(),
                     name_language: None,
-                    // Not read: what reads this view (an export's node
-                    // details and outline) marks no language.
-                    statement_language: None,
+                    statement_language: symbol.description_language.clone(),
                     term: None,
                     elsewhere: None,
                     away: None,
