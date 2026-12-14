@@ -654,6 +654,12 @@ As decided:
       Chromium, Firefox and WebKit: each option on and off, the toggletip by
       keyboard and pointer, a module opened by its compartment, the picker,
       the button and a link, and no request and no breach of the policy.
+      Since #1190 the data says the language (WCAG 3.1.2) of a node's name,
+      statement, row label and evidence locations, of a term's name and
+      definition, and of the case's and a module's name in a title
+      (`titleParts`, which make the title); the viewer marks each with it,
+      and its own words with theirs. Data written before says none of
+      these, and the viewer claims none.
       Choices of this step that no decision above makes, **proposed**:
       Descriptions is the element's description as the view draws it (T3,
       the app's "Description"), shown in the details, now labelled
@@ -695,8 +701,8 @@ As decided:
       it. Choices of this part, **proposed**: a row's kind and marks are
       said to a screen reader before its text, which the app's rows do not
       show; a reference row chosen selects its node and keeps the keys
-      where they are; the drawing's region is named "Diagram" and the view's
-      title; the data's `outline` keeps its name and meaning.
+      where they are; the drawing's region is named "Diagram" and described
+      by the view's title (#1190); the data's `outline` keeps its name and meaning.
 - [x] **X5. The website kit** (DX12): the element and its attributes for
       #564, the `.zip`, the snippets and the Hugo shortcode, the user guide
       page. This repository's own documentation site (MkDocs) shows a sample

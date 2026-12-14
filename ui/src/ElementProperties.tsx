@@ -355,6 +355,7 @@ function TermsSection({
   t,
 }: TermsShown & { terms: GlossaryTerm[]; details: ElementDetails; behind: boolean; t: T }) {
   const list = useRef<HTMLDListElement>(null);
+  const ids = useId();
   // The term just added, and the node it was added to: its Context's link
   // takes the focus from the button it replaces, so the keyboard is not left
   // on nothing. Another node shown meanwhile is not that node.
@@ -380,17 +381,25 @@ function TermsSection({
   };
   return (
     <Section title={t('sectionTerms')}>
+      <span id={`${ids}-show`} hidden>
+        {t('termShowInGlossary')}
+      </span>
       <dl className="af-terms" data-testid="element-terms" ref={list}>
-        {terms.map((term) => {
+        {terms.map((term, at) => {
+          const termId = `${ids}-term-${at}`;
           const name = term.name && term.name !== term.value ? term.name : null;
           const definition = definitionOf(term);
           const context = contextOf(term.id);
           return (
             <div className="af-term" key={term.id} data-term={term.id}>
               <dt>
-                {/* A term's text is in no language (LG7); its name and definition in theirs (#1190). */}
-                <ReferenceLink aria-label={t('termShowInGlossary', { term: term.value })} onClick={() => onOpen(term.id)}>
-                  {caseText(term.value, null)}
+                {/*
+                 * A term's text is in no language (LG7); its name and definition in theirs (#1190). It is the
+                 * link's name and describes what the row's other control does, whose name leaves it out: an
+                 * accessible name holds no language of its own.
+                 */}
+                <ReferenceLink aria-describedby={`${ids}-show`} onClick={() => onOpen(term.id)}>
+                  <span id={termId}>{caseText(term.value, null)}</span>
                 </ReferenceLink>
                 {name && (
                   <span className="datum-meta" lang={langOf(term.nameLanguage)}>
@@ -405,7 +414,7 @@ function TermsSection({
                 <dd className="af-term-context">
                   <ReferenceLink
                     mono
-                    aria-label={t('termIsContextLabel', { term: term.value, identifier: context.identifier })}
+                    aria-describedby={termId}
                     onClick={() => onShowContext(context.context)}
                     data-testid="term-context"
                   >
@@ -419,7 +428,7 @@ function TermsSection({
                       variant="ghost"
                       unavailable={refusal !== null}
                       reason={refusal !== null ? refusalText(refusal, details.kind, t) : undefined}
-                      aria-label={t('termAddAsContextLabel', { term: term.value, identifier: details.identifier })}
+                      aria-describedby={termId}
                       onClick={() => {
                         if (refusal === null && !behind) add(term);
                       }}

@@ -2,15 +2,16 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/lasrod/assurance-forge/blob/main/docs/reference/af-diagram-1.schema.json",
   "title": "Assurance Forge diagram data, version 1",
-  "description": "The data an interactive diagram carries (DX22 of docs/roadmap/diagram-export.md): the drawing the core made, each node's details and the argument's outline. Codes and the case's text, never sentences (DX23). A viewer reads every minor of its major, ignores fields it does not know, and refuses another major. A minor only adds fields a viewer can do without, so it carries no number: a field a later minor adds is absent from a file of an earlier one, and a viewer takes it as absent. Minors since the first add what readers can see (X4), each only when the export chose it: a node's statement (descriptions), the terms its statement uses and the glossary, its SACM class and declaration, what a click on part of it opens, the module a view is of, and the other modules as views; then each line's ends (X5), which the website kit's show reads; in the website kit only, the faces it is drawn with; and, each only when chosen (X7), evidence locations as written, the problem list's errors and warnings as codes, and the review's open findings without who filed them.",
+  "description": "The data an interactive diagram carries (DX22 of docs/roadmap/diagram-export.md): the drawing the core made, each node's details and the argument's outline. Codes and the case's text, never sentences (DX23). A viewer reads every minor of its major, ignores fields it does not know, and refuses another major. A minor only adds fields a viewer can do without, so it carries no number: a field a later minor adds is absent from a file of an earlier one, and a viewer takes it as absent. Minors since the first add what readers can see (X4), each only when the export chose it: a node's statement (descriptions), the terms its statement uses and the glossary, its SACM class and declaration, what a click on part of it opens, the module a view is of, and the other modules as views; then each line's ends (X5), which the website kit's show reads; in the website kit only, the faces it is drawn with; and, each only when chosen (X7), evidence locations as written, the problem list's errors and warnings as codes, and the review's open findings without who filed them; and the language of each name, statement, label, definition and evidence location, and of the case's names in a title (#1190), null for a text in no language.",
   "type": "object",
   "required": ["format", "version", "generator", "language", "title", "drawing", "nodes", "outline"],
   "properties": {
     "format": { "const": "af-diagram" },
     "version": { "const": 1, "description": "The major version of the format." },
     "generator": { "type": "string", "description": "The application and version that wrote it: \"Assurance Forge 0.4.0\"." },
-    "language": { "type": "string", "description": "The language of the words and of the case's text, a BCP 47 tag." },
+    "language": { "type": "string", "description": "The language of the words, and the one the case's texts are read in, a BCP 47 tag; each text says its own (#1190)." },
     "title": { "type": "string", "description": "The diagram's title, in the interface's words." },
+    "titleParts": { "$ref": "#/$defs/titleParts" },
     "drawing": { "$ref": "#/$defs/element", "description": "The diagram drawn as an SVG tree (DX1, DX11 b): an <svg> holding <title>, <desc>, the ground, the edges (class af-edges) and the nodes (class af-nodes), each node a <g> with an id." },
     "nodes": {
       "type": "array",
@@ -64,6 +65,22 @@
     }
   },
   "$defs": {
+    "titleParts": {
+      "type": "array",
+      "description": "The title cut where it names the case or an argument package (#1190): the texts, in turn, make the title. Absent from data written before.",
+      "items": {
+        "type": "object",
+        "required": ["text"],
+        "properties": {
+          "text": { "type": "string" },
+          "language": { "$ref": "#/$defs/language", "description": "On a text of the case, its language; absent from the interface's words, which are in the page's." }
+        }
+      }
+    },
+    "language": {
+      "type": ["string", "null"],
+      "description": "A case text's language as the case tags it (WCAG 3.1.2, #1190), a BCP 47 tag; null for a text in no language. Absent from data written before."
+    },
     "element": {
       "type": "object",
       "required": ["name", "attributes", "children"],
@@ -86,8 +103,11 @@
         "kind": { "enum": ["goal", "strategy", "solution", "context", "assumption", "justification", "moduleReference", "contractReference", "choice", "neutral", "module", "contract"] },
         "identifier": { "type": "string", "description": "The GSN identifier." },
         "name": { "type": "string" },
+        "nameLanguage": { "$ref": "#/$defs/language", "description": "The language of the name (#1190), with it." },
         "statement": { "type": "string", "description": "The node's description: its statement as T3 reads it in the export's language. Only with descriptions chosen (X4)." },
+        "statementLanguage": { "$ref": "#/$defs/language", "description": "The language of the statement (#1190), with it: the value's read, which is another than the export's where the case has none in that (LG5)." },
         "label": { "type": "string", "description": "What the Argument Navigator says beside the identifier, as the app's: the name, else the statement as drawn; absent where that is blank or only the identifier again. Written whatever is chosen, Descriptions being the details' (X4)." },
+        "labelLanguage": { "$ref": "#/$defs/language", "description": "The language of the label (#1190), with it." },
         "undeveloped": { "type": "boolean" },
         "uninstantiated": { "type": "boolean" },
         "public": { "type": "boolean", "description": "An interface of its module cites it (the public decorator)." },
@@ -127,8 +147,13 @@
         },
         "locations": {
           "type": "array",
-          "description": "With evidence locations chosen (X7, DX15): the locations of the resources a piece of evidence cites, as the case writes them, in the export's language. Text from the case, never a link the data makes: a viewer links only an https:, http: or mailto: address, with rel=\"noopener noreferrer\", and shows any other, a path among them, as text.",
+          "description": "With evidence locations chosen (X7, DX15): the locations of the resources a piece of evidence cites, as the case writes them, as read in the export's language. Text from the case, never a link the data makes: a viewer links only an https:, http: or mailto: address, with rel=\"noopener noreferrer\", and shows any other, a path among them, as text.",
           "items": { "type": "string" }
+        },
+        "locationLanguages": {
+          "type": "array",
+          "description": "The language of each of locations (#1190), at its place: the value's read. With them.",
+          "items": { "$ref": "#/$defs/language" }
         },
         "problems": {
           "type": "array",
@@ -256,8 +281,10 @@
         "id": { "type": "string", "description": "The SACM id." },
         "kind": { "enum": ["term", "expression"] },
         "name": { "type": "string" },
-        "value": { "type": "string", "description": "The text matched in statements." },
-        "definition": { "type": "string", "description": "Its definition, in the export's language." }
+        "nameLanguage": { "$ref": "#/$defs/language", "description": "The language of the name (#1190), with it." },
+        "value": { "type": "string", "description": "The text matched in statements, in no language." },
+        "definition": { "type": "string", "description": "Its definition, as read in the export's language." },
+        "definitionLanguage": { "$ref": "#/$defs/language", "description": "The language of the definition (#1190), with it: the value's read." }
       }
     },
     "module": {
@@ -276,6 +303,7 @@
         "module": { "$ref": "#/$defs/module" },
         "architecture": { "const": true, "description": "The module's architecture view (CA9), beside its argument view when it has one." },
         "title": { "type": "string", "description": "The diagram's title, in the interface's words." },
+        "titleParts": { "$ref": "#/$defs/titleParts" },
         "drawing": { "$ref": "#/$defs/element" },
         "nodes": { "type": "array", "items": { "$ref": "#/$defs/node" } },
         "outline": { "type": "array", "items": { "$ref": "#/$defs/row" } },

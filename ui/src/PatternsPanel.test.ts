@@ -1,8 +1,10 @@
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { PatternSummary } from './core/Core';
 import { translate, type MessageKey } from './i18n/messages';
 import type { LibraryEntry, LibraryGroup } from './patternLibrary';
-import { folderName, groupName, markLabel, removal } from './PatternsPanel';
+import { clashesShown, EntryDetail, folderName, groupName, markLabel, removal } from './PatternsPanel';
 
 const en = (key: MessageKey) => translate('en', key);
 const ja = (key: MessageKey) => translate('ja', key);
@@ -13,6 +15,8 @@ function entry(errors: number, warnings: number, clashes: string[]): LibraryEntr
     identifier: 'p',
     version: '1',
     intent: null,
+    nameLanguage: null,
+    intentLanguage: null,
     problems: [],
     counts: { errors, warnings, infos: 0 },
     unusable: null,
@@ -28,6 +32,33 @@ describe('markLabel', () => {
     expect(markLabel(entry(1, 0, []), en, 'en')).toBe('Has errors');
     expect(markLabel(entry(0, 2, ['other']), en, 'en')).toBe('Has warnings, Same identifier and version as another pattern');
     expect(markLabel(entry(1, 1, ['other']), ja, 'ja')).toBe('エラーがあります、警告があります、ほかのパターンと識別子とバージョンが同じです');
+  });
+});
+
+// #1190 (WCAG 3.1.2): a pattern's name and intent are in their own language, the panel's words in the interface's.
+describe('a pattern of the library', () => {
+  const t = (key: MessageKey, values?: Record<string, string | number>) => translate('en', key, values);
+  const named = (key: string, name: string | null, nameLanguage: string | null): LibraryEntry => {
+    const made = entry(0, 0, []);
+    return { ...made, key, summary: { ...made.summary, name, nameLanguage, intent: 'Für jeden Befehl', intentLanguage: 'de' } };
+  };
+  const detail = (one: LibraryEntry) =>
+    renderToStaticMarkup(createElement(EntryDetail, { entry: one, groups: [], t, language: 'en', whyNot: null, onUse: () => {}, onOpen: () => {} }));
+
+  it('says its name and intent in their language, and its name describes its actions', () => {
+    const shown = detail(named('k', 'Argument über Befehle', 'de_DE'));
+    const [, id] = /<h3[^>]* id="([^"]+)" lang="de-DE">Argument über Befehle<\/h3>/.exec(shown)!;
+    expect(shown).toContain(`role="group" aria-label="Actions" aria-describedby="${id}"`);
+    expect(shown).toContain('<span lang="de">Für jeden Befehl</span>');
+    // Its file's name in its place is no text of the pattern.
+    expect(detail(named('k', null, null))).toMatch(/<h3[^>]* id="[^"]+">f<\/h3>/);
+  });
+
+  it('names the patterns it clashes with, each in its language', () => {
+    const group: LibraryGroup = { key: 'g', kind: 'folder', source: 'x', location: '/x', found: true, entries: [named('a', 'Bremsen', 'de'), named('b', 'Braking', null)] };
+    expect(renderToStaticMarkup(createElement('p', null, clashesShown(['a', 'b'], [group], t)))).toBe(
+      '<p><span>Same identifier and version, other content: <span lang="de">Bremsen</span> in x, <span lang="">Braking</span> in x.</span></p>',
+    );
   });
 });
 
@@ -60,5 +91,11 @@ describe('removal', () => {
 describe('the clash in Japanese', () => {
   it('names the other pattern with its group in brackets, with no space', () => {
     expect(translate('ja', 'patternsClashWhere', { name: 'Argument over each item', group: 'このブラウザーで追加' })).toBe('Argument over each item（このブラウザーで追加）');
+  });
+
+  it('lists several with 「、」', () => {
+    const group: LibraryGroup = { key: 'g', kind: 'folder', source: 'x', location: '/x', found: true, entries: ['a', 'b'].map((key) => ({ ...entry(0, 0, []), key })) };
+    const shown = renderToStaticMarkup(createElement('p', null, clashesShown(['a', 'b'], [group], (key, values) => translate('ja', key, values))));
+    expect(shown).toContain('（x）、<span lang="">p</span>');
   });
 });

@@ -53,6 +53,20 @@ fn value(token: &str, value: &str) -> PatternValue {
     }
 }
 
+/// #1190 (WCAG 3.1.2): the summary says the language of the name and of the
+/// intent read, none for a name in none.
+#[test]
+fn issue_1190_a_summary_says_the_language_of_its_name_and_intent() {
+    let core = Core::without_fonts(Style::default(), "ja");
+    let shipped = summary(&core, SHIPPED);
+    assert_eq!(shipped.name_language, None);
+    assert_eq!(shipped.intent_language.as_deref(), Some("ja"));
+    let name = r#"<name content="Argument over each item" />"#;
+    assert!(SHIPPED.contains(name), "setup: the file's name");
+    let german = SHIPPED.replacen(name, r#"<name lang="de" content="Je Element" />"#, 1);
+    assert_eq!(summary(&core, &german).name_language.as_deref(), Some("de"));
+}
+
 #[test]
 fn the_shipped_pattern_reads_strictly_and_has_nothing_wrong_with_it() {
     let mut core = Core::without_fonts(Style::default(), "en");

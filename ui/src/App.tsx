@@ -403,6 +403,9 @@ function nameWords(t: T, key: MessageKey, name: string, language: string | null 
   return { text: t(key, { name: slot(0) }), quoted: [{ text: name, language }] };
 }
 
+/** The id of the name, in the status bar's chip, of the pattern's copy shown. */
+const COPY_NAME_ID = 'af-pattern-copy-name';
+
 /** A package as the status names it: its name in its language, else its id, which is no case text (#1190). */
 function packageNamed(item: Package): { name: string; language: string | null | undefined } {
   const name = item.name?.trim();
@@ -590,7 +593,7 @@ function message(state: DocumentState, t: T, language: Language): StatusWords {
     case 'patternRemoved':
       return nameWords(t, 'patternRemoved', state.name, state.language);
     case 'renumbered':
-      return { text: t('renumbered', { identifiers: state.identifiers.join(', ') }) };
+      return { text: t('renumbered', { identifiers: state.identifiers.join(t('listSeparator')) }) };
     case 'repaired': {
       const said = [t('repaired', { kind: state.repaired ? kindName(state.repaired, t) : '', identifier: state.identifier }).trim()];
       // The line it leaves keeps its description (#944).
@@ -2448,6 +2451,8 @@ export function App({
   /** What the status bar says of it, its name in its language (#1190). */
   const shownCopyNamed = shownCopy ? packageNamed(shownCopy) : null;
   const shownCopySaid = shownCopyNamed ? statusShown(nameWords(t, 'canvasPattern', shownCopyNamed.name, shownCopyNamed.language)) : null;
+  // The same in the chip, whose name describes the canvas: an accessible name would hold it in no language of its own.
+  const shownCopyChip = shownCopyNamed ? quoting(t('canvasPattern', { name: slot(0) }), [{ text: shownCopyNamed.name, language: shownCopyNamed.language, id: COPY_NAME_ID }]) : null;
   // A GSN Metamodel file is opened read only (GF-1): the core refuses every
   // edit of it, and nothing is offered. Its code says why.
   const fileReadOnly = (history?.readOnly ?? null) as MessageKey | null;
@@ -3341,7 +3346,7 @@ export function App({
     const fresh = freshModuleName(t('newModuleName'), packages);
     // MX21 (a): New Module… on a module of modules' row adds one inside it;
     // New Module Inside… does so on an argument package that holds none.
-    const inside = (into: Package) => setModuleAsk({ mode: 'add', beside: null, inside: { id: into.id, name: into.name?.trim() || into.id }, name: fresh });
+    const inside = (into: Package) => setModuleAsk({ mode: 'add', beside: null, inside: { id: into.id, name: into.name?.trim() || null, language: into.nameLanguage }, name: fresh });
     // A file open read-only (GF-1): no module is added, renamed or removed.
     if (fileReadOnly !== null) return;
     if (id === NEW_MODULE && menuModule && menuInside) inside(menuModule);
@@ -3387,7 +3392,7 @@ export function App({
       ask.mode === 'rename'
         ? await renameModuleWith(ask.id, name, shownAfter, ask.contract ?? false)
         : ask.inside
-          ? await addModuleInsideWith(ask.inside.id, ask.inside.name, name, shownAfter)
+          ? await addModuleInsideWith(ask.inside.id, ask.inside.name ?? ask.inside.id, name, shownAfter)
           : await addModuleWith(ask.beside, name, shownAfter);
     if (answer.outcome === 'refused' && answer.code) return refusalText(answer.code, null, t);
     setModuleAsk(null);
@@ -4904,7 +4909,8 @@ export function App({
           >
             <DiagramCanvas
               diagram={diagram}
-              label={shownCopy ? t('canvasPattern', { name: shownCopy.name?.trim() || shownCopy.id }) : t(shownArchitecture ? 'canvasArchitecture' : 'canvas')}
+              label={t(shownCopy ? 'canvasCopy' : shownArchitecture ? 'canvasArchitecture' : 'canvas')}
+              describedBy={shownCopy ? COPY_NAME_ID : undefined}
               size={centreSize}
               viewport={viewport}
               onViewport={moveView}
@@ -5214,8 +5220,8 @@ export function App({
               if (!useAsk) return '';
               const form = useAsk.result.kind === 'form' ? useAsk.result.form : null;
               const name = form ? (form.name ?? form.identifier) : useAsk.file;
-              // Its name's language; an identifier or a file's name is no case text (#1190).
-              const language = form && form.name !== null ? form.nameLanguage : undefined;
+              // Its name's language; an identifier, as Instantiate pattern… names its, or a file's name is no case text (#1190).
+              const language = form && form.name !== null && !useAsk.instantiate ? form.nameLanguage : undefined;
               // The case as it is now: the preview was made of it, as the answers last changed.
               const code = await applyPattern(text, asked, diagram?.revision ?? useAsk.revision, name, followEdit, language);
               if (code === null) setUseAsk(null);
@@ -5609,7 +5615,7 @@ export function App({
         )}
         {hasFile && shownCopy && (
           // A pattern's copy shown (TP14): its diagram is read only.
-          <Status data-testid="pattern-copy-shown">{shownCopySaid}</Status>
+          <Status data-testid="pattern-copy-shown">{shownCopyChip}</Status>
         )}
         {hasFile && pattern && (
           // A pattern file (W64): the pattern editor's commands are offered.

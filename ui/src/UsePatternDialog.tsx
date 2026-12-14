@@ -30,7 +30,7 @@ import { PreviewPicture } from './canvas/PreviewPicture';
 import type { FormBall, FormChoice, PatternForm, PatternFormResult, PatternPreview, PatternUseAsk } from './core/Core';
 import { Button, Checkbox, Dialog, Field, FieldLabel, HelpTip, ListBox, PropertyGrid, PropertyRow, SegmentedControl, Status } from './design';
 import type { MessageKey } from './i18n/messages';
-import { caseText, langOf } from './caseText';
+import { caseText, langOf, quoting, slot } from './caseText';
 import {
   allMissing,
   answerKey,
@@ -357,7 +357,8 @@ function Answering({
 
   return (
     <Dialog
-      title={t(instantiate ? 'instantiateTitle' : 'usePatternTitle', { name })}
+      // Its name in its language (#1190); an identifier in its place, as Instantiate pattern… names its, keeps the interface's.
+      title={quoting(t(instantiate ? 'instantiateTitle' : 'usePatternTitle', { name: slot(0) }), [{ text: name, language: form.name !== null && !instantiate ? form.nameLanguage : undefined }])}
       open
       onOpenChange={onOpenChange}
       returnFocus={returnFocus}
@@ -671,7 +672,11 @@ function Ball({
   // no statement of its own: the choice's label is shown in each instance's
   // question, beside the count it bounds, not here beside the list's count.
   const legend = <legend className={ball.choice === null ? 'datum-field-label datum-mono' : 'datum-field-label'}>{name}</legend>;
-  const statement = ball.choice === null ? ball.statement : null;
+  // Otherwise its statement, filled in as a choice's alternatives are
+  // (#1213): the parameters asked once and the columns of the lines around
+  // it. Its own columns, which its list gives, stay as their tokens.
+  const values = { ...answers.values, ...scopeValues(form, ball.within, ball.alternative, scope) };
+  const statement = ball.choice === null && ball.statement !== null ? filled(ball.statement, values) : null;
   if (ball.kind === 'optional') {
     const answer = answers.hollow[key] ?? '';
     return (

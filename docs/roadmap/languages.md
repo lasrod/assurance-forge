@@ -39,7 +39,7 @@ file format and nothing stored that SACM 2.3 cannot hold.
 | LG1 | **An edit never replaces or mislabels another language's text.** Editing a description writes the value whose `lang` is the language being edited. When the description holds no value in that language, a new value with that `lang` is added beside the others, which are kept as they are. This replaces W17's "replacing the content of the value T3 reads", and W77 and W78 follow it | The bug of #837; the proposal's §1 ("editing a fallback would not silently replace another language's value or mislabel the new text") |
 | LG2 | **The language edited is chosen, not taken from the interface.** The interface language changes menus and labels only. Element Properties shows the description of **English and one second language** as two fields, each labelled with its language (Description · EN, Description · JA), and the user types in the one they mean. Languages the file holds beyond these two are kept, shown read-only, and never removed | The proposal's §1; Q9 answered as the proposal narrows it |
 | LG3 | **English first.** A case's first language is English: a new case's first text is tagged `en` as today, and English is the language every other one falls back to | The proposal's purpose: English is the primary representation |
-| LG4 | **The second language is read from the file** as #523 decided: the language other than English its texts hold; when they hold none, the interface language if it is not English. Nothing new is stored | #523: "the list of a case's languages is read from the file, with nothing new stored" |
+| LG4 | **The second language is read from the file** as #523 decided: the language other than English its texts hold; when they hold none, the interface language if it is not English. Nothing new is stored. Only the case's own texts count: those inside a pattern's copy in it (TP14) are the pattern's, never edited or tagged, so they set no language the case is written in ([below](#a-patterns-copy-1222)). In a pattern file every text counts | #523: "the list of a case's languages is read from the file, with nothing new stored" |
 | LG5 | **What is shown when the interface language has no text** (T3 changed): the value in the interface language, else the English one, else the first. Element Properties says when a statement is shown in another language (the field's language label); **the canvas draws no mark for it** | Q10 answered by the proposal ("a clearly identified English fallback"). The 9 December rule that SACM-only facts go in Element Properties, never as new marks on the canvas, keeps the label off the diagram |
 | LG6 | **A name takes the language it is typed in** (option (b) below). A name holds one language (SACM 2.3, T2): the name field has a language choice, English or the second language; the new name replaces the old one and takes the chosen `lang`, and Undo brings the old one back | Decided by the maintainer on 13 December 2026 (Q8). Every tag stays truthful (LG1), and a Japanese author can work in Japanese |
 | LG7 | **One rule for every text:** statements, a pattern's topics (W77), a participant's text (W78), a glossary term's definition, and any other description the application edits. An agent over MCP reads both languages with their `lang`, as `element` does today, and a write says the language it writes (`setText` with a language, refused when the language is not one of the two); MF22's reading language is unchanged. An export shows the interface language with LG5's fallback | The proposal's §1 and §6 (writes identify the target language); the "core sends codes" and "desktop and web" rules |
@@ -180,8 +180,25 @@ nothing the page sends is refused with AF-EDIT-127. The code is
   maintainer on 14 December 2026 (#1190): in a status, in a proposal's
   words, beside an away element, and in AF-GSN-016 and AF-GSN-026. Shown as
   the case's text, as in the Case Explorer, its name has its own.
-  The website viewer, and a name inside an accessible name (the canvas's, a
-  dialog's title), do not yet: #1190.
+  The interactive diagram and the website kit do too: their data says the
+  language of each name, statement, row label, definition and evidence
+  location, and of the case's names in a title, and the viewer marks them,
+  and its own words with theirs, which a site's page need not be in
+  (#1190). What their drawing holds is one picture to a screen reader, so
+  nothing in it does, and a choice of their Diagram list that is more than
+  one name of the case cannot: an option holds text alone.
+  An accessible name holds no language of its own, so it leaves the case's
+  text out where that text can describe the control instead, decided by the
+  maintainer on 14 December 2026 (#1190, #1215): a term's controls and a
+  parameter's buttons in their panels, a library pattern's actions, the
+  canvas of a pattern's copy and the website viewer's drawing are named by
+  the interface's words and described by the text shown beside them. A
+  dialog's title that quotes the name of a pattern or a module is built of
+  parts, the name in its language. Where DATUM takes a name as plain text,
+  one still holds the case's text: the Case Explorer's menu, named for its
+  row, and the (?) of a parameter in Use pattern…, which holds its token. A
+  token, an identifier and a module named as one (MX5) are in no language
+  and stay in the names that need them, such as a parameter's field.
 
 ### Tagging the texts with no language (#1195, built)
 
@@ -233,6 +250,28 @@ accepted design did not settle are the maintainer's, in its pull request.
   a language as the dialog asks; never after every edit on its own.
 - **An agent** proposes it as `tagUntagged` with the tag the user named,
   never one guessed; the person accepts or rejects it.
+
+### A pattern's copy (#1222)
+
+Use pattern… puts the pattern in the case as a copy (TP14), whose texts are
+the pattern's: none is edited (AF-EDIT-103) or tagged (W92). A pattern
+written in English and Japanese therefore does not make Japanese the second
+language of a case written in English, or in no language. Two lists are read
+from a case, for two questions:
+
+| The list | Reads | Answers |
+|---|---|---|
+| `af_terms::text::own_languages`, and `EditLanguages` made from it | The case's own texts, a pattern's copy left out | What the case is **written** in: the fields of Element Properties, the Glossary and the name's choice; which languages an edit, a proposal and Set language of untagged texts… take (AF-EDIT-127, AF-EDIT-129); `case_overview`'s `edit_languages`; and the language `open_case` reads a case in when none is asked (MF22), which would otherwise become the second |
+| `af_terms::text::languages` | Every text of the file, a pattern's copy included | What the file can be **read** in: the languages `open_case` takes as `language` and `case_overview` names as `languages` (MF22), since a copy's diagram is shown too |
+
+In a pattern file the two are the same: the whole file is the pattern.
+
+**The nodes a use builds are the case's own.** They are copied with every
+language the pattern's node holds (W81), so a pattern whose statements are
+in Japanese as well puts Japanese texts in the case's argument, and Japanese
+is then its second language as of any text in it. Whether a use should build
+its nodes in the case's languages only is the maintainer's to decide
+(#1222).
 
 ### Not in 1.0
 

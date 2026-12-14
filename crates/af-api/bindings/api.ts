@@ -264,6 +264,11 @@ export type PatternSummary = { name: string | null, identifier: string | null, v
  */
 intent: string | null, 
 /**
+ * The `lang` of the name and of the intent, which the Patterns panel's
+ * text takes (WCAG 3.1.2, #1190). Null for one in no language.
+ */
+nameLanguage: string | null, intentLanguage: string | null, 
+/**
  * Its problem list as it would be opened, with no review.
  */
 problems: Array<Problem>, counts: DiagnosticCounts, 
@@ -2968,9 +2973,10 @@ tagged: number,
  */
 left: number, 
 /**
- * The languages the case's texts are held in, in the order the file
- * first uses them (the case's own first): which of the two languages
- * the file holds, and which the interface supplies (LG4).
+ * The languages the case's own texts are held in, in the order the
+ * file first uses them, those inside a pattern's copy left out: which
+ * of the two languages the case holds, and which the interface
+ * supplies (LG4).
  */
 held: Array<string>, 
 /**

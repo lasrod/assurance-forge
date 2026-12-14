@@ -75,6 +75,13 @@ function show(parameters: PatternParameter[], revision = 1) {
   act(() => root.render(<PatternProperties pattern={{ ...PATTERN, parameters }} revision={revision} t={t} onText={async () => 'applied'} parameters={actions} />));
 }
 
+/** What describes `element`, as aria-describedby points at it. */
+const described = (element: HTMLElement) =>
+  (element.getAttribute('aria-describedby') ?? '')
+    .split(' ')
+    .map((id) => document.getElementById(id)?.textContent ?? '')
+    .join(' ');
+
 const testid = (id: string) => host.querySelector<HTMLElement>(`[data-testid="${id}"]`);
 
 describe('a pattern’s parameters (T3)', () => {
@@ -101,7 +108,12 @@ describe('a pattern’s parameters (T3)', () => {
     expect(testid('pattern-parameter-state-0')?.textContent).toBe('Not declared');
     const declare = testid('pattern-parameter-action-0') as HTMLButtonElement;
     expect(declare.textContent).toBe('Declare');
-    expect(declare.getAttribute('aria-label')).toBe('Declare {item}');
+    // The token that describes it comes last, so that nothing shown moves for it.
+    expect(testid('pattern-parameter-row-0')?.lastElementChild?.hasAttribute('hidden')).toBe(true);
+    expect(testid('pattern-parameter-row-1')?.lastElementChild?.textContent).toBe('Used by G2, C2');
+    // The token describes it and is not in its name (#1190).
+    expect(declare.getAttribute('aria-label')).toBeNull();
+    expect(described(declare)).toContain('{item}');
     await act(async () => declare.click());
     expect(actions.declared).toEqual(['{item}']);
     // The core's answer: the token declared, its definition empty.
@@ -134,7 +146,8 @@ describe('a pattern’s parameters (T3)', () => {
     expect(testid('pattern-parameter-state-1')?.textContent).toBe('Not used');
     expect(testid('pattern-parameter-row-1')?.textContent).not.toContain('Used by');
     const remove = testid('pattern-parameter-action-1') as HTMLButtonElement;
-    expect(remove.getAttribute('aria-label')).toBe('Remove {unused}');
+    expect(remove.textContent).toBe('Remove');
+    expect(described(remove)).toContain('{unused}');
     remove.focus();
     await act(async () => remove.click());
     expect(actions.removed).toEqual([['term_unused', '{unused}']]);
@@ -171,10 +184,12 @@ describe('a pattern’s parameters (T3)', () => {
     expect(described.join(' | ')).toContain('Used by G1');
   });
 
-  it('names its buttons in the order Japanese reads them', () => {
+  it('names its buttons by their words in Japanese too, the token describing them', () => {
     const ja = (key: MessageKey, values?: Record<string, string | number>) => translate('ja', key, values);
     act(() => root.render(<PatternProperties pattern={{ ...PATTERN, parameters: [UNDECLARED] }} revision={1} t={ja} onText={async () => 'applied'} parameters={actions} />));
-    expect(testid('pattern-parameter-action-0')?.getAttribute('aria-label')).toBe('{item} を宣言');
+    const declare = testid('pattern-parameter-action-0')!;
+    expect(declare.textContent).toBe('宣言');
+    expect(described(declare)).toContain('{item}');
   });
 
   it('says why a repair cannot be made, and does not make it', async () => {

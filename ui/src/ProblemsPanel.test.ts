@@ -116,6 +116,10 @@ describe('the repair of a resource nothing cites (W52)', () => {
     expect(repairText(repairs[0], named, ja)).toBe('C1 を文脈としてつなぐ');
     expect(repairText(repairs[7], named, en)).toBe('Keep a on the first, renumber the others: b as G2');
     expect(repairText(repairs[7], named, ja)).toBe('最初の要素は a のまま、ほかを振り直す：b を G2 に');
+    // Several are listed as the language lists them.
+    const several = { kind: 'renumber', nodes: ['a', 'b', 'c'], given: ['b', 'c'].map((id, at) => ({ element: id, name: id, nameLanguage: 'en', identifier: `G${at + 2}` })), refusal: null } as const;
+    expect(repairText({ ...several, nodes: [...several.nodes] }, named, en)).toBe('Keep a on the first, renumber the others: b as G2, c as G3');
+    expect(repairText({ ...several, nodes: [...several.nodes] }, named, ja)).toBe('最初の要素は a のまま、ほかを振り直す：b を G2 に、c を G3 に');
     // Nameless, the other reads as its new identifier: still "the others".
     const nameless = { ...repairs[7], given: [{ element: 'b', name: null, nameLanguage: null, identifier: 'G2' }] };
     expect(repairText(nameless, named, en)).toBe('Keep a on the first, renumber the others: G2');

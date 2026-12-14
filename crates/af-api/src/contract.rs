@@ -343,6 +343,10 @@ pub struct PatternSummary {
     pub version: Option<String>,
     /// In the interface language, as a statement is.
     pub intent: Option<String>,
+    /// The `lang` of the name and of the intent, which the Patterns panel's
+    /// text takes (WCAG 3.1.2, #1190). Null for one in no language.
+    pub name_language: Option<String>,
+    pub intent_language: Option<String>,
     /// Its problem list as it would be opened, with no review.
     pub problems: Vec<Problem>,
     pub counts: DiagnosticCounts,
@@ -3907,7 +3911,8 @@ pub struct ReviewProposal {
 
 /// The languages the open case's texts are written in (LG2, LG4 of
 /// `docs/roadmap/languages.md`; `Core::edit_languages`), read from the file
-/// at the revision shown, with nothing stored. A description, a pattern's
+/// at the revision shown, with nothing stored: from the case's own texts,
+/// not those inside a pattern's copy in it. A description, a pattern's
 /// topic, a participant text, a ball's label, a definition and a location
 /// are written in one of the two, chosen, into the value in it or a new one
 /// beside the others (LG1); a name is replaced and takes the one chosen
@@ -3957,9 +3962,10 @@ pub struct UntaggedTexts {
     /// value in that language already, or several with none, and a text
     /// may not hold two values in one language (SACM 2.3 §8.5).
     pub left: u32,
-    /// The languages the case's texts are held in, in the order the file
-    /// first uses them (the case's own first): which of the two languages
-    /// the file holds, and which the interface supplies (LG4).
+    /// The languages the case's own texts are held in, in the order the
+    /// file first uses them, those inside a pattern's copy left out: which
+    /// of the two languages the case holds, and which the interface
+    /// supplies (LG4).
     pub held: Vec<String>,
     /// Why the texts cannot be tagged with the language asked: `AF-EDIT-128`
     /// when it is no language tag, `AF-EDIT-129` when it is neither English

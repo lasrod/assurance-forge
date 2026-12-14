@@ -419,7 +419,7 @@ function composing(event: ReactKeyboardEvent): boolean {
  * the row's name, unseen: a finding's id, which people refer to it by
  * (#1104), shown under the summary as the first of its marks.
  */
-function rowLabel(key: string, text: string, heard?: string): ReactNode {
+function rowLabel(key: string, text: ReactNode, heard?: string): ReactNode {
   return (
     <span data-row-key={key}>
       {heard !== undefined && <span className="af-visually-hidden">{heard}</span>}
@@ -839,7 +839,12 @@ export function ReviewPanel({
       : {
           value: itemKey('proposal', row.proposal.id),
           level: row.level,
-          label: rowLabel(itemKey('proposal', row.proposal.id), `${row.proposal.id} · ${proposalSummary(row.proposal, t, words.termName)}`),
+          label: rowLabel(
+            itemKey('proposal', row.proposal.id),
+            <>
+              {row.proposal.id} · {proposalSummary(row.proposal, t, words.termName)}
+            </>,
+          ),
           meta: listed([
             fresh(itemKey('proposal', row.proposal.id)),
             proposalTag(row.proposal, open, t, proposalsChecking),

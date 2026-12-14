@@ -314,10 +314,12 @@ test('every module is a view: a compartment opens the module of what it repeats,
   await reader.locator(`#case .afv-hit-open[data-open="${away}"]`).click();
   await expect(picker).toHaveValue(String(braking));
   await expect(reader.locator('#case .afv-title')).toHaveText(modules[braking - 1].title);
-  // The drawing is the module's, not the whole case's, and its region is named for it.
+  // The drawing is the module's, not the whole case's, and its title describes its region.
   const drawn = reader.locator('#case svg.af-diagram');
   await expect(drawn.locator('g.af-node')).toHaveCount(modules[braking - 1].nodes.length);
-  await expect(reader.getByRole('region', { name: `Diagram ${modules[braking - 1].title}` })).toBeVisible();
+  const region = reader.getByRole('region', { name: 'Diagram', exact: true });
+  await expect(region).toBeVisible();
+  await expect(region).toHaveAccessibleDescription(new RegExp(`^${modules[braking - 1].title} `));
   const details = reader.locator('#case .afv-details');
   await expect(details.getByRole('heading')).toContainText('BG1');
   const selected = reader.locator('#case [aria-selected=true]');

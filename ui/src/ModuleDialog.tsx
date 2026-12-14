@@ -2,7 +2,8 @@
 // Explorer, and when one is renamed. A refusal is shown on the field and the
 // dialog stays.
 
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
+import { quoting, slot } from './caseText';
 import type { Package } from './core/Core';
 import { Button, Dialog, Field } from './design';
 import type { MessageKey } from './i18n/messages';
@@ -15,7 +16,7 @@ type T = (key: MessageKey, values?: Record<string, string | number>) => string;
  * contract module (W73), `id`.
  */
 export type ModuleAsk =
-  | { mode: 'add'; beside: string | null; inside?: { id: string; name: string }; name: string }
+  | { mode: 'add'; beside: string | null; inside?: { id: string; name: string | null; language: string | null | undefined }; name: string }
   | { mode: 'rename'; id: string; name: string; contract?: boolean };
 
 /** The packages MX5 counts as modules: argument packages and their interfaces. */
@@ -37,10 +38,13 @@ export function freshModuleName(base: string, packages: readonly Package[]): str
   return `${base} ${n}`;
 }
 
-/** The dialog's title: a new module, one inside a module (MX21 a), or a module or contract module renamed. */
-export function moduleDialogTitle(ask: ModuleAsk | null, t: T): string {
+/** The dialog's title: a new module, one inside a module (MX21 a), or a module or contract module renamed. The name it quotes is in its language (#1190); an id in its place is no case text. */
+export function moduleDialogTitle(ask: ModuleAsk | null, t: T): ReactNode {
   if (ask?.mode === 'rename') return t(ask.contract ? 'contractModuleRenameTitle' : 'moduleRenameTitle');
-  if (ask?.inside) return t('moduleAddInsideTitle', { name: ask.inside.name });
+  if (ask?.inside) {
+    const { id, name, language } = ask.inside;
+    return name === null ? t('moduleAddInsideTitle', { name: id }) : quoting(t('moduleAddInsideTitle', { name: slot(0) }), [{ text: name, language }]);
+  }
   return t('moduleAddTitle');
 }
 

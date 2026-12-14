@@ -57,7 +57,9 @@ test('a term is added as context of its node, which stays selected, the Context 
   const odd = row(page, 'term_odd');
   const add = odd.getByTestId('term-add-context');
   await expect(add).toHaveText('Add as Context');
-  await expect(add).toHaveAccessibleName('Add ODD as context of G1');
+  // Its name is its words (WCAG 2.5.3, #1215), and the term, beside it, describes it.
+  await expect(add).toHaveAccessibleName('Add as Context');
+  await expect(add).toHaveAccessibleDescription('ODD');
   await add.click();
 
   await expect(status(page)).toHaveText('Context C2 added.');
@@ -90,7 +92,8 @@ test('a term context shows the term in its properties, and a text of its own win
   await select(page, 'G2');
   const hazard = row(page, 'term_hazard');
   await expect(hazard.getByTestId('term-add-context')).toHaveCount(0);
-  await expect(hazard.getByTestId('term-context')).toHaveAccessibleName('hazard is context C1: show it');
+  await expect(hazard.getByTestId('term-context')).toHaveAccessibleName('Context C1');
+  await expect(hazard.getByTestId('term-context')).toHaveAccessibleDescription('hazard');
   await hazard.getByTestId('term-context').click();
   await expect.poll(async () => (await hook(page)).selected).toBe('C1');
 
@@ -155,7 +158,8 @@ test('in Japanese, the button, the link and the definition drawn are in Japanese
   await select(page, 'G1');
   const add = row(page, 'term_odd').getByTestId('term-add-context');
   await expect(add).toHaveText('コンテキストとして追加');
-  await expect(add).toHaveAccessibleName('ODD を G1 のコンテキストとして追加');
+  await expect(add).toHaveAccessibleName('コンテキストとして追加');
+  await expect(add).toHaveAccessibleDescription('ODD');
   await add.click();
   await expect(row(page, 'term_odd').getByTestId('term-context')).toHaveText('コンテキスト C2');
   const context = (await hook(page)).diagram!.diagram.nodes.find((node) => node.text.some((line) => line.text === 'C2'))!;

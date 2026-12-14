@@ -25,6 +25,6 @@ export function exportWords(t: T): ExportWords {
     unnamedModule: t('exportSvgUnnamedModule'),
     notice: t('exportSvgNotice'),
     fragmentTitle: t('exportSplitFragmentTitle'),
-    separator: t('exportSplitSeparator'),
+    separator: t('listSeparator'),
   };
 }

@@ -63,7 +63,7 @@ Counted from the rows below.
 | [V1 Encoding and Sanitization](#v1-encoding-and-sanitization) | 27 | 15 | 0 | 0 | 0 | 12 |
 | [V2 Validation and Business Logic](#v2-validation-and-business-logic) | 11 | 10 | 0 | 0 | 0 | 1 |
 | [V3 Web Frontend Security](#v3-web-frontend-security) | 19 | 10 | 0 | 0 | 0 | 9 |
-| [V4 API and Web Service](#v4-api-and-web-service) | 10 | 2 | 1 | 0 | 1 | 6 |
+| [V4 API and Web Service](#v4-api-and-web-service) | 10 | 3 | 0 | 0 | 1 | 6 |
 | [V5 File Handling](#v5-file-handling) | 9 | 3 | 0 | 0 | 1 | 5 |
 | [V6 Authentication](#v6-authentication) | 35 | 0 | 0 | 0 | 0 | 35 |
 | [V7 Session Management](#v7-session-management) | 18 | 0 | 0 | 0 | 0 | 18 |
@@ -77,13 +77,12 @@ Counted from the rows below.
 | [V15 Secure Coding and Architecture](#v15-secure-coding-and-architecture) | 13 | 9 | 1 | 0 | 0 | 3 |
 | [V16 Security Logging and Error Handling](#v16-security-logging-and-error-handling) | 16 | 13 | 1 | 0 | 1 | 1 |
 | [V17 WebRTC](#v17-webrtc) | 7 | 0 | 0 | 0 | 0 | 7 |
-| **All** | **253** | **93** | **4** | **0** | **8** | **148** |
+| **All** | **253** | **94** | **3** | **0** | **8** | **148** |
 
 ## Where the gaps go
 
 | Goes to | Rows |
 |---|---|
-| The next daily deploy, whose `site.mjs live` checks it | V4.1.1 |
 | SR15, the release checkpoint (SD6, SD9) | V15.2.1 |
 | Kept as they are by a decision | V2.4.1 in part (an agent's read calls are not capped, and a client deliberately renamed is counted as another, accepted by the maintainer on 13 December 2026, #1151); V4.1.1 in part (Cloudflare's own `405`, AS6, accepted on 13 December 2026); V8.2.2 (SD10 for filing; reading out of scope under SECURITY.md); V16.3.4 (the browser keeps no log, SD13) |
 | Accepted by the maintainer on 13 December 2026, looked at again at SR15 | V12.1.2 (Cloudflare's default cipher suites) |
@@ -121,6 +120,15 @@ enabled the same day, reached the website at the apex
 (`app.`'s placeholder sent none; `daily.` sends the header file's) nor the
 `405` to `TRACE` (AS6). It now asks them after each deploy, reporting the
 zone's settings as warnings.
+
+**14 December 2026**, serving `main` at `133beb3a` (the workflow's run
+49253137686): `site.mjs live` found every header of the file, the
+`Cross-Origin-Embedder-Policy` added since among them, and a file of each
+type with its `Content-Type`. Asked again by hand: `text/html`,
+`text/javascript`, `text/css`, `image/svg+xml` and `text/plain`, each with
+`charset=utf-8`, and `application/json`; a `404` has no body. `app.` still
+answers with Cloudflare's placeholder, not the application: its first deploy
+waits for a release, and is asked the same.
 
 ## V1 Encoding and Sanitization
 
@@ -206,7 +214,7 @@ link][weblink]).
 
 | Id | L | Requirement | Status | Evidence, or why |
 |---|---|---|---|---|
-| V4.1.1 | 1 | `Content-Type` with charset on every response with a body | partly | The header file gives each file a browser reads as text its type with `charset=utf-8` (HTML, JavaScript, CSS, SVG, the example `.xmi`); the rest are binary or JSON ([web hosting](web-hosting.md#the-headers)). `site.mjs stage` refuses a build with a file the header file does not type, and `site.mjs live` asks for a file of each type after each deploy (`deploy/web/site.test.mjs`: 'each file a browser reads as text is given its type with its charset', 'a build with a file the header file gives no type with its charset is refused'); `wrangler dev` served each so on 13 December 2026. Missing: the live host, deployed before this, sent `text/html`, `text/javascript` and `text/css` without a charset and the `.xmi` with no type ([the live host](#the-live-host-13-december-2026)), until the next deploy. Cloudflare's own `405` to `TRACE` is `text/html` without one, accepted as not the application's response (AS6) |
+| V4.1.1 | 1 | `Content-Type` with charset on every response with a body | met | The header file gives each file a browser reads as text its type with `charset=utf-8` (HTML, JavaScript, CSS, SVG, the example `.xmi`); the rest are binary or JSON ([web hosting](web-hosting.md#the-headers)). `site.mjs stage` refuses a build with a file the header file does not type, and `site.mjs live` asks for a file of each type after each deploy (`deploy/web/site.test.mjs`: 'each file a browser reads as text is given its type with its charset', 'a build with a file the header file gives no type with its charset is refused'); `wrangler dev` served each so on 13 December 2026. The live host has sent them since the deploy of 14 December 2026, whose `site.mjs live` asked it for a file of each type ([the live host](#the-live-host-13-december-2026)); the deploy before it sent no charset, and the `.xmi` no type. Cloudflare's own `405` to `TRACE` is `text/html` without one, accepted as not the application's response (AS6) |
 | V4.1.2 | 2 | Only user-facing endpoints redirect HTTP to HTTPS | not applicable | The one HTTP endpoint besides the user-facing site is the web link on 127.0.0.1, which redirects nothing |
 | V4.1.3 | 2 | Intermediary-set headers cannot be overridden | not applicable | No intermediary, and no decision on a forwarded header. af-mcp reads `Host` and `Origin` as the browser sends them (WL3) |
 | V4.2.1 | 2 | Message boundaries determined against request smuggling | not applicable | No component forwards HTTP to another: the web link's opening is read by `tungstenite` itself, with nothing in front; the static host is its provider's |
