@@ -615,9 +615,20 @@ function TermDetail({
 }
 
 /**
+ * Why a term cannot be added yet, as a message key; null when it can: its
+ * text not given, then the package not chosen where one is asked for, then
+ * the glossary being checked (RS10).
+ */
+export function addTermMissing(text: string, unchosen: boolean, checking: boolean): MessageKey | null {
+  if (text.trim() === '') return 'glossaryTextMissing';
+  if (unchosen) return 'glossaryPackageMissing';
+  return checking ? 'checking' : null;
+}
+
+/**
  * Asks for a new term's text and name, and the package it goes in when the
- * file has several and none is chosen (L1). A refusal is shown on the field
- * and the dialog stays. A file with no glossary gets one, said once the
+ * file has several and none is chosen (L1). A refusal is shown on the field,
+ * which takes the focus, and the dialog stays. A file with no glossary gets one, said once the
  * term is added.
  */
 function AddTermDialog({
@@ -653,9 +664,14 @@ function AddTermDialog({
     setRefusal(null);
   }, [open]);
   const packageId = ask ? picked : (place?.id ?? null);
-  const ready = text.trim() !== '' && (ask === null || picked !== null) && !busy;
+  const missing = addTermMissing(text, ask !== null && picked === null, checking);
+  const field = useRef<HTMLInputElement>(null);
+  // A refusal is the field's error: said as the field takes the focus, as a finding's is (#991).
+  useEffect(() => {
+    if (!busy && refusal !== null) field.current?.focus();
+  }, [busy, refusal]);
   const add = () => {
-    if (!ready || checking) return;
+    if (missing !== null || busy) return;
     setBusy(true);
     void onAdd(packageId, name, text).then((why) => {
       setBusy(false);
@@ -672,7 +688,14 @@ function AddTermDialog({
       actions={(close) => (
         <>
           <Button onClick={close}>{t('cancel')}</Button>
-          <Button variant="primary" disabled={!ready} unavailable={checking} onClick={add} data-testid="add-term-confirm">
+          <Button
+            variant="primary"
+            unavailable={missing !== null}
+            reason={missing !== null ? t(missing) : undefined}
+            loading={busy}
+            onClick={add}
+            data-testid="add-term-confirm"
+          >
             {t('glossaryAddTerm')}
           </Button>
         </>
@@ -686,6 +709,7 @@ function AddTermDialog({
         }}
       >
         <Field
+          ref={field}
           label={t('glossaryText')}
           toggletip={<HelpTip label={t('glossaryTextAbout')} text={t('glossaryTextHint')} data-testid="add-term-text-tip" />}
           error={refusal ?? undefined}

@@ -368,8 +368,9 @@ function Answering({
           <Button onClick={close}>{t('cancel')}</Button>
           <Button
             variant="primary"
-            unavailable={missing !== null || applying}
+            unavailable={missing !== null}
             reason={missing ? missingPhrase(missing, t) : undefined}
+            loading={applying}
             onClick={apply}
             // A press on Apply unavailable shows its reason and, in a master–detail, the line it names.
             onClickCapture={missing !== null ? showMissing : undefined}

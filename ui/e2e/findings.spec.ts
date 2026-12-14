@@ -38,7 +38,8 @@ test('a finding filed from Element Properties is listed on its node and in the P
   await expect(page.getByTestId('finding-picker')).toHaveAccessibleName('Guidelines of Claim review');
   await expect(page.getByTestId('finding-picker-legend')).toBeVisible();
   const file = page.getByTestId('finding-file');
-  await expect(file).toBeDisabled();
+  await expect(file).toHaveAttribute('aria-disabled', 'true');
+  await expect(file).toHaveAccessibleDescription('Choose at least one guideline.');
   // Typing finds a guideline.
   await page.getByTestId('finding-search').fill('CL.1');
   await expect(guideline(page, 'CL.1')).toBeVisible();
@@ -55,8 +56,10 @@ test('a finding filed from Element Properties is listed on its node and in the P
   await expect(await toggletipSaid(why)).toHaveText('One check per finding.');
   await page.keyboard.press('Escape');
   await expect(dialog(page)).toBeVisible();
+  await expect(file).toHaveAccessibleDescription('Say what is wrong.');
   await page.getByTestId('finding-problem').fill('“Mitigated” says nothing of how far.');
-  await expect(file).toBeEnabled();
+  await expect(file).not.toHaveAttribute('aria-disabled', 'true');
+  await expect(file).toHaveAccessibleDescription('');
   await file.click();
   await expect(dialog(page)).toHaveCount(0);
 

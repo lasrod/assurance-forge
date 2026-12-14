@@ -100,7 +100,7 @@ function ReferenceDialogBody({
       actions={(close) => (
         <>
           <Button onClick={close}>{t('cancel')}</Button>
-          <Button variant="primary" disabled={chosen === null || busy} onClick={add} data-testid="reference-confirm">
+          <Button variant="primary" unavailable={chosen === null} reason={t('referenceModuleMissing')} loading={busy} onClick={add} data-testid="reference-confirm">
             {t('referenceAdd')}
           </Button>
         </>

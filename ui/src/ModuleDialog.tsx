@@ -1,8 +1,9 @@
 // The name of a module (W57, W58): asked for when one is added from the Case
-// Explorer, and when one is renamed. A refusal is shown on the field and the
-// dialog stays.
+// Explorer, and when one is renamed. Without a name its button is unavailable
+// and says so (UT4). A refusal is shown on the field, which takes the focus,
+// and the dialog stays.
 
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { quoting, slot } from './caseText';
 import type { Package } from './core/Core';
 import { Button, Dialog, Field } from './design';
@@ -76,9 +77,14 @@ function ModuleDialogBody({
   const [name, setName] = useState(ask?.name ?? '');
   const [refusal, setRefusal] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const ready = name.trim() !== '' && !busy;
+  const field = useRef<HTMLInputElement>(null);
+  // A refusal is the field's error: said as the field takes the focus, as a finding's is (#991).
+  useEffect(() => {
+    if (!busy && refusal !== null) field.current?.focus();
+  }, [busy, refusal]);
+  const named = name.trim() !== '';
   const done = () => {
-    if (!ask || !ready) return;
+    if (!ask || !named || busy) return;
     setBusy(true);
     void onDone(ask, name).then((why) => {
       setBusy(false);
@@ -96,7 +102,7 @@ function ModuleDialogBody({
       actions={(close) => (
         <>
           <Button onClick={close}>{t('cancel')}</Button>
-          <Button variant="primary" disabled={!ready} onClick={done} data-testid="module-confirm">
+          <Button variant="primary" unavailable={!named} reason={t('nameMissing')} loading={busy} onClick={done} data-testid="module-confirm">
             {t(adding ? 'moduleAdd' : 'moduleRename')}
           </Button>
         </>
@@ -109,6 +115,7 @@ function ModuleDialogBody({
         }}
       >
         <Field
+          ref={field}
           label={t('moduleName')}
           error={refusal ?? undefined}
           errorLabel={t('severityError')}

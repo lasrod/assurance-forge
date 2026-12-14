@@ -119,6 +119,14 @@ export function awayModuleName(module: { identifier: string; file: string | null
 }
 
 /**
+ * Why nothing can be added, where no row is shown to choose, in words: the
+ * filter's text matches none, or the module shown has none of the kind.
+ */
+export function awayNothingToAdd(kind: ElementKind, text: string, t: T): string {
+  return text.trim() ? t('awayNoMatch', { text: text.trim() }) : t('awayNone', { kinds: noun(t, kind, 0) });
+}
+
+/**
  * The module select's entries: every module, set apart after it, the
  * modules of this file each with its count, then those of each linked file
  * read under its name (SF4); one with nothing of the kind is there, and
@@ -295,7 +303,14 @@ function AwayDialogBody({
       actions={(close) => (
         <>
           <Button onClick={close}>{t('cancel')}</Button>
-          <Button variant="primary" disabled={chosen === null || busy} onClick={() => add(chosen?.element.id ?? null)} data-testid="away-confirm">
+          <Button
+            variant="primary"
+            unavailable={chosen === null}
+            reason={awayNothingToAdd(kind, text, t)}
+            loading={busy}
+            onClick={() => add(chosen?.element.id ?? null)}
+            data-testid="away-confirm"
+          >
             {t('awayAdd')}
           </Button>
         </>
