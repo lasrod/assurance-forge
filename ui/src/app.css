@@ -351,6 +351,21 @@
     padding: var(--datum-space-4) var(--datum-space-12);
   }
 
+  /* Room for the note in a bar, there whether the note is or not, so it
+     moves nothing: no width asked for, only what is free (#1258). */
+  .af-checking-slot {
+    flex: 1 1 0;
+    min-inline-size: 0;
+  }
+
+  .af-checking-slot > .af-checking-note {
+    padding: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    text-align: end;
+  }
+
   .af-glossary-bar > .af-checking-note {
     padding: 0;
   }

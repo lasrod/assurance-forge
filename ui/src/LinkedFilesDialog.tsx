@@ -1,4 +1,4 @@
-import { useRef, useState, type DragEvent } from 'react';
+import { useLayoutEffect, useRef, useState, type DragEvent } from 'react';
 import { Button, Dialog, HelpTip } from './design';
 import type { LinkedFile } from './core/Core';
 import type { MessageKey } from './i18n/messages';
@@ -82,6 +82,24 @@ export function LinkedFilesDialog({
   const input = useRef<HTMLInputElement>(null);
   const [picking, setPicking] = useState<string | null>(null);
   const [over, setOver] = useState<string | null>(null);
+  // A file's button goes once the file is read, and the focus with it
+  // (WCAG 2.4.3, #1257): it goes on to the next file still to be read, round
+  // to the first, else to Close. Before DATUM's own rescue, which takes the
+  // dialog's first control; not when the focus is on something still there.
+  const list = useRef<HTMLUListElement>(null);
+  const askable = useRef<string[]>([]);
+  useLayoutEffect(() => {
+    const before = askable.current;
+    const now = (files ?? []).filter(linkedAskable).map((file) => file.document);
+    askable.current = now;
+    const gone = before.findIndex((document) => !now.includes(document));
+    const dialog = list.current?.closest('[role="dialog"]');
+    const at = document.activeElement;
+    if (gone < 0 || !files || !dialog || (at !== null && at !== document.body && at !== dialog)) return;
+    const next = [...before.slice(gone + 1), ...before.slice(0, gone)].find((document) => now.includes(document));
+    const row = [...(list.current?.children ?? [])].find((each) => next !== undefined && each.getAttribute('data-document') === next);
+    (row ?? dialog).querySelector<HTMLElement>(row ? 'button' : '[data-testid="linked-close"]')?.focus();
+  }, [files]);
   const drop = (document: string) => (event: DragEvent) => {
     event.preventDefault();
     // A file dropped here is for this row, not an open of a case.
@@ -119,6 +137,7 @@ export function LinkedFilesDialog({
       />
       {/* A drop anywhere here is never an open of a case (the workspace's). */}
       <ul
+        ref={list}
         className="af-linked-files"
         data-testid="linked-files"
         onDragOver={(event) => {

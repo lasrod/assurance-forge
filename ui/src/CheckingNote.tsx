@@ -17,6 +17,19 @@ export function CheckingNote({ freshness, t }: { freshness: Freshness; t: T }) {
   );
 }
 
+/**
+ * The note in a bar, in room of its own that is always there, so that its
+ * coming and going moves no button beside or under it (#1258): the free space
+ * of the bar, and no more, where its end is cut short.
+ */
+export function CheckingSlot(props: { freshness: Freshness; t: T }) {
+  return (
+    <div className="af-checking-slot">
+      <CheckingNote {...props} />
+    </div>
+  );
+}
+
 /** The class that dims an answer being checked, beside `className`. */
 export function checkingClass(freshness: Freshness, className = ''): string {
   return freshness === 'checking' ? `${className} af-checking`.trim() : className;

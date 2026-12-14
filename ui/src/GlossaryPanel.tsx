@@ -31,7 +31,7 @@ import { LANGUAGES_UNKNOWN } from './languages';
 import type { TextOutcome } from './textDraft';
 import type { GlossaryAnswer } from './useDocument';
 import { actionable, type Freshness } from './checking';
-import { CheckingNote, checkingClass } from './CheckingNote';
+import { CheckingSlot, checkingClass } from './CheckingNote';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 
@@ -359,6 +359,7 @@ export function GlossaryPanel({
             setPane('list');
           }}
         />
+        <CheckingSlot freshness={freshness} t={t} />
         <span className="af-glossary-actions">
           {mode === 'terms' ? (
             <Button icon={<Plus />} onClick={onAddTerm} unavailable={checking} reason={t('checking')} data-testid="glossary-add">
@@ -385,7 +386,6 @@ export function GlossaryPanel({
             {t('remove')}
           </Button>
         </span>
-        <CheckingNote freshness={freshness} t={t} />
       </div>
       <div className="af-glossary-body">
         <div

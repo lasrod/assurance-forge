@@ -4945,6 +4945,8 @@ export function App({
           >
             <DiagramCanvas
               diagram={diagram}
+              // Under the contract table it takes no focus, unseen (#1256).
+              covered={tableShown}
               label={t(shownCopy ? 'canvasCopy' : shownArchitecture ? 'canvasArchitecture' : 'canvas')}
               describedBy={shownCopy ? COPY_NAME_ID : undefined}
               size={centreSize}

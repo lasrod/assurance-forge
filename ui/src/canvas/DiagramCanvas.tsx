@@ -175,6 +175,7 @@ export function DiagramCanvas({
   diagram,
   label,
   describedBy,
+  covered = false,
   size,
   viewport,
   onViewport,
@@ -208,6 +209,8 @@ export function DiagramCanvas({
   label: string;
   /** The id of what describes it: the name of the pattern shown, say, which its name leaves out (#1190). */
   describedBy?: string;
+  /** Something covers it, such as the contract table: it takes no focus, and a screen reader does not meet it. */
+  covered?: boolean;
   size: { width: number; height: number };
   viewport: Viewport | null;
   onViewport: (next: Viewport) => void;
@@ -863,7 +866,7 @@ export function DiagramCanvas({
   };
 
   return (
-    <div className="af-canvas-host">
+    <div className="af-canvas-host" inert={covered}>
       <canvas
         ref={canvas}
         className="af-canvas"
