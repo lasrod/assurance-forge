@@ -371,6 +371,11 @@ jobs:
           grep -F 'af-desktop smoke window=true' smoke.log
       - name: CSP of the release build
         run: node crates/af-desktop/packaging/csp-check.mjs target/release/af-desktop.exe
+      # Its webview, left alone for a minute and a half, connects to nothing
+      # outside the computer (#1225). The runner is an administrator, whose
+      # WebView2 takes the log's place from a policy, not the environment.
+      - name: Connections of the release build
+        run: node crates/af-desktop/packaging/network-check.mjs target/release/af-desktop.exe --policy
 
   # The Windows package (#793, DI11), on a pull request that touches what is
   # in it or makes it: the Tauri bundler over a placeholder page, then

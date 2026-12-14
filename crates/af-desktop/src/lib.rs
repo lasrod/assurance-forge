@@ -34,6 +34,7 @@ pub mod address;
 pub mod agent_setup;
 pub mod guard;
 pub mod library;
+pub mod network;
 pub mod opening;
 pub mod recent;
 pub mod recovery;
@@ -4376,7 +4377,8 @@ fn set_style(style: TextStyle, state: Shared<'_>) -> Result<(), String> {
 /// Builds the main window as the configuration describes it (`create` is
 /// off there), its webview kept on the application's own page: a
 /// navigation elsewhere and every new window refused and logged, nothing
-/// opened (`guard`, #1081, CS11).
+/// opened (`guard`, #1081, CS11), and no connection made beyond the
+/// computer (`network`, #1225).
 fn main_window(app: &tauri::App) -> tauri::Result<()> {
     let Some(config) = app
         .config()
@@ -4392,7 +4394,14 @@ fn main_window(app: &tauri::App) -> tauri::Result<()> {
         .then(|| app.config().build.dev_url.clone())
         .flatten();
     let own = guard::own_page(development.as_ref(), config.use_https_scheme);
-    tauri::WebviewWindowBuilder::from_config(app.handle(), &config)?
+    let mut window = tauri::WebviewWindowBuilder::from_config(app.handle(), &config)?;
+    // A build that loads the development server needs its host.
+    if cfg!(windows) && !tauri::is_dev() {
+        window = window.additional_browser_args(network::WEBVIEW_ARGUMENTS);
+        let local_data = app.path().app_local_data_dir()?;
+        window = window.data_directory(network::profile(&local_data));
+    }
+    window
         .on_navigation(move |url| {
             let allowed = own.as_ref().is_some_and(|own| guard::allowed(url, own));
             if !allowed {

@@ -40,6 +40,20 @@ multiple-versions = "allow"
 wildcards = "deny"
 # The workspace's own crates depend on each other by path.
 allow-wildcard-paths = true
+# No HTTP client in the project's own crates (RA1, #1225): the application
+# makes no connection beyond the user's computer. Tauri links reqwest for
+# itself, which no code here reaches; hyper comes with reqwest.
+deny = [
+    { crate = "reqwest", wrappers = ["tauri"] },
+    { crate = "hyper", wrappers = ["reqwest", "hyper-util"] },
+    { crate = "ureq" },
+    { crate = "curl" },
+    { crate = "isahc" },
+    { crate = "attohttpc" },
+    { crate = "minreq" },
+    { crate = "surf" },
+    { crate = "awc" },
+]
 
 [sources]
 # Crates come from crates.io only: no git dependency, no other registry.

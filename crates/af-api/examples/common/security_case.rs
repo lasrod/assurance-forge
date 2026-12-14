@@ -153,7 +153,7 @@ fn architecture() -> Node {
                             "RA1: the application reaches a model only through the user's own agent over MCP. Tauri links an HTTP client of its own into af-desktop.",
                         ),
                         Strategy(
-                            "Argument over the two ways a connection could be made: by the page, through what the desktop shell gives it, and by the project's own crates.",
+                            "Argument over the three ways a connection could be made: by the page, through what the desktop shell gives it, by the project's own crates, and by the system's webview itself.",
                             vec![
                                 Goal(
                                     "G1.1.3.1",
@@ -163,9 +163,31 @@ fn architecture() -> Node {
                                         ".github/scripts/check_tauri_config.py#check_capability",
                                     )],
                                 ),
-                                Undeveloped(
+                                Goal(
                                     "G1.1.3.2",
-                                    "No crate of the project's makes an outbound connection: nothing yet checks that no HTTP client is added to af-desktop, af-mcp or af-link.",
+                                    "No crate of the project's makes an outbound connection.",
+                                    vec![
+                                        Solution(
+                                            "The test that no line of the crates' sources opens a connection, sends a datagram or looks a host up.",
+                                            "crates/xtask/tests/network.rs#no_crate_of_the_project_opens_a_connection",
+                                        ),
+                                        Solution(
+                                            "The Security workflow's refusal of an HTTP client among the dependencies, but for the one Tauri links.",
+                                            "deny.toml#bans",
+                                        ),
+                                    ],
+                                ),
+                                Goal(
+                                    "G1.1.3.3",
+                                    "On Windows, the webview of a release build connects to nothing outside the computer.",
+                                    vec![Solution(
+                                        "The Desktop job's check of the running release build, which reads WebView2's own network log of 90 seconds (#1225).",
+                                        ".github/workflows/ci.yml#desktop",
+                                    )],
+                                ),
+                                Undeveloped(
+                                    "G1.1.3.4",
+                                    "On macOS and Linux, the system's webview connects to nothing outside the computer.",
                                     vec![],
                                 ),
                             ],
