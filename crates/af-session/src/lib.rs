@@ -494,6 +494,19 @@ pub enum Command {
     /// back to `asserted` (W89, #940): not one declared `defeated` (DF8)
     /// or `asCited`.
     ClearDeclaration { relationship: String },
+    /// Tag each text of the case that has no language with `language`, a
+    /// BCP 47 language tag, as the person says the case's texts with none
+    /// are written in it (W92, #1195): each name, statement, description,
+    /// evidence location, ball label, pattern topic and participant text
+    /// that reads as something and has no `lang` (or an empty one) is given
+    /// it, one undo step. A text already tagged is never changed (LG1), nor
+    /// an identifier, a version, a term's text or a text inside a
+    /// pattern's copy; a text that holds a value in `language` already, or
+    /// several with none, is left as it is. Not limited to the case's two
+    /// languages: the second is then read from the file (LG4). A tag not
+    /// shaped as one is refused (AF-EDIT-128). Only with the person's
+    /// choice of language: the file cannot say what its texts are in (LG8).
+    TagUntagged { language: String },
     /// Add an assurance claim point of `kind` to the line from `from` to
     /// `to` of `relationship`; a confidence argument's package is named
     /// `packageName`.
@@ -960,6 +973,7 @@ impl Command {
                 .collect(),
             Command::SetPatternText { .. }
             | Command::DeclareParameter { .. }
+            | Command::TagUntagged { .. }
             | Command::Restore
             | Command::Relink { .. }
             | Command::Accept { .. }
@@ -1384,6 +1398,7 @@ impl Session {
             Command::ClearDeclaration { relationship } => {
                 gsn(self.clear_declaration(&view, relationship))?
             }
+            Command::TagUntagged { language } => gsn(self.tag_untagged(language))?,
             Command::AddTerm {
                 package,
                 new_package_name,
@@ -2274,6 +2289,25 @@ impl Session {
         };
         let command = Command::ClearDeclaration {
             relationship: relationship.to_owned(),
+        };
+        Ok(Some(self.made(before, command, &mutation)?))
+    }
+
+    /// Tags each text of the case that has no language with `language`
+    /// (W92, #1195), one undo step. `None` when no text was tagged.
+    ///
+    /// # Errors
+    ///
+    /// What [`commands::tag_untagged`] refuses; the document and the
+    /// revision are then unchanged.
+    pub fn tag_untagged(&mut self, language: &str) -> Result<Option<ChangeRecord>, AddError> {
+        let before = self.document.clone();
+        let set = commands::tag_untagged(&mut self.document, language)?;
+        let TextSet::Changed(mutation) = set else {
+            return Ok(None);
+        };
+        let command = Command::TagUntagged {
+            language: language.to_owned(),
         };
         Ok(Some(self.made(before, command, &mutation)?))
     }

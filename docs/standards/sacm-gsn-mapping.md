@@ -1675,6 +1675,15 @@ command kept from before LG7 is not made in a language the case does not
 write. The change accepted is the change previewed, since both are made
 by the same rules.
 
+**The texts a file left with no language** ("mark unknown, tag later",
+decided by the maintainer on 13 December 2026 in #1191; #1195): read as in
+no known language (LG8), they are tagged only when the person says what
+language they are in.
+
+| Rule | Changed | SACM operations | Status | Evidence |
+|---|---|---|---|---|
+| W92 | Every text of the case with no language, tagged with the one the person chooses | One `sacm::edit::batch`, one undo step, an operation per text: `SetName` of each element's `name` with its `lang` set, its content, its form and its `xmi:id` kept; `SetContent` of each `description`, of the implementation constraint R18 draws as a solid ball's label, and of each tagged value R33 reads as a pattern's topic held in several languages (`assuranceForge.pattern.<topic>` but the identifier and the version) or a participant text (`assuranceForge.pattern.participant`), and `SetLocation` of each `Resource`'s `location`, with that one value's `lang` set and every value kept in its place, so each keeps its id. A text is a value with no `lang`, or `lang=""`, that reads as something and is not an `ExpressionLangString`, whose text is its term's, in no language (L8); the language is any BCP 47 tag (`af_terms::text::is_tag`), not only English or the second language: the second is then read from the file (LG4). Never a text already tagged, whatever its tag (LG1); never an identifier, a version, a term's text or source, a tagged value's key or any other tagged value, a note, or any other implementation constraint; never an element of a pattern's copy in a case (TP14). A value is left as it is where its text holds a value in the language chosen already, by its primary subtag as LG1 counts it, or more than one value with no language: tagging it would give one text two values in one language. Nothing to tag changes nothing; a tag not shaped as one is refused (AF-EDIT-128); a GSN Metamodel file open read-only (AF-EDIT-126). The person sees how many texts it tags and leaves before it is made (`Core::untagged_texts`); an agent proposes it as `tagUntagged`, which the person accepts or rejects | Decided by the maintainer on 13 December 2026 (#1191, "mark unknown, tag later"); built 14 December 2026 (#1195) | SACM 2.3 §8.3: `lang` is "the language used in the string"; §8.5: the `lang` of a `MultiLangString`'s values "must be unique"; LG1, LG4, LG8 of [the languages plan](../roadmap/languages.md) |
+
 ### W2: a Strategy is added alone
 
 GSN builds a Strategy before the goals it organises. SACM cannot hold that
@@ -2515,6 +2524,7 @@ was refused. Nothing changes.
 | AF-EDIT-124 | Instantiate…: no Goal to hang the pattern notation from, a concrete Goal above every node of it on the way up, or a node below it there with more than one parent (W90) |
 | AF-EDIT-125 | Instantiate…: the rest of the case names the branch, by a second parent, a reference to one of its elements, something on one of its lines, or the Goal's own context reached from below (W90) |
 | AF-EDIT-126 | The file is open read-only, a GSN Metamodel file (GF-1, GM4): every edit of it is refused, by a person or an agent |
+| AF-EDIT-128 | The case's texts with no language are to be tagged with what is not shaped as a BCP 47 language tag (W92, #1195) |
 
 `af-terms` sends its own codes for a change of the glossary that was refused
 (W40 to W43). Nothing changes.

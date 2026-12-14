@@ -396,6 +396,9 @@ fn changed(command: &af_session::Command) -> Vec<Changed<'_>> {
         | C::AddCategory { .. }
         | C::SetPatternText { .. }
         | C::DeclareParameter { .. }
+        // A text's language, of the whole case: no node's support or
+        // context changes (#1195).
+        | C::TagUntagged { .. }
         | C::Restore
         | C::Relink { .. }
         | C::Accept { .. }

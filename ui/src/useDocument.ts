@@ -28,6 +28,7 @@ import type {
   Core,
   DiagramAt,
   EditLanguages,
+  UntaggedTexts,
   EditResult,
   ElementKind,
   History,
@@ -244,6 +245,8 @@ type Said =
   | { kind: 'editRefused'; code: string; about: NodeKind | null; citedBy?: RemovalCiter[]; held?: { line: HeldLine; change: HeldChange } }
   /** A line's declaration cleared (W89, #940): the line by its ends, and what it was declared. */
   | { kind: 'declarationCleared'; from: string; to: string[]; declaration: Declaration }
+  /** The case's texts with no language tagged (#1195, W92): how many, and with what language tag. */
+  | { kind: 'untaggedTagged'; count: number; language: string }
   /**
    * The case saved, and with it the review when it had something to save
    * (SG5 of the agent save plan): `review` is how its report fared.
@@ -1508,6 +1511,31 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
         onShown,
         { kind: 'declarationCleared', ...line },
       ),
+    [edit, followingEdits],
+  );
+  /**
+   * Tags each text of the case that has no language with `language`, the
+   * person's choice, as counted at `revision`, `count` of them (#1195,
+   * W92): one undo step, said in the status with Undo. Answers the code it
+   * was refused with, or null.
+   */
+  const tagUntagged = useCallback(
+    async (language: string, revision: number, count: number, onShown: EditShown): Promise<string | null> => {
+      let code: string | null = null;
+      const outcome = await edit(
+        async (on) => {
+          const result = await on.tagUntagged(language, await followingEdits(revision));
+          if (result.result === 'refused') code = result.code;
+          return result;
+        },
+        'mark',
+        null,
+        null,
+        onShown,
+        { kind: 'untaggedTagged', count, language },
+      );
+      return outcome === 'refused' ? (code ?? '') : null;
+    },
     [edit, followingEdits],
   );
   /**
@@ -2982,6 +3010,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     defeatChoice,
     setDefeated,
     clearDeclaration,
+    tagUntagged,
     acpChoices,
     multiplicityChoices,
     setMultiplicity,
@@ -3281,6 +3310,35 @@ export function useEditLanguages(core: Core | null, diagram: DiagramAt | null): 
     };
   }, [core, diagram]);
   return languages;
+}
+
+/**
+ * How many of the open case's texts have no language (#1195), with the
+ * languages its file holds: read again with each diagram, as the two
+ * languages are, for Edit ▸ Set language of untagged texts…. Null while
+ * nothing is open or the core has not answered for the diagram shown.
+ */
+export function useUntaggedTexts(core: Core | null, diagram: DiagramAt | null): UntaggedTexts | null {
+  const [untagged, setUntagged] = useState<UntaggedTexts | null>(null);
+  useEffect(() => {
+    if (!core || !diagram) {
+      setUntagged(null);
+      return;
+    }
+    let current = true;
+    core.untaggedTexts(null).then(
+      (next) => {
+        if (current) setUntagged(next);
+      },
+      () => {
+        if (current) setUntagged(null);
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [core, diagram]);
+  return untagged && diagram && untagged.revision === diagram.revision ? untagged : null;
 }
 
 function sameLanguages(a: EditLanguages | null, b: EditLanguages | null): boolean {

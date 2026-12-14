@@ -78,6 +78,11 @@ describe('a proposal’s changes in words (PP10)', () => {
     expect(changeWords(change('clearDeclaration', line), ja, noTerms)).toBe('G4 から G5、G6 への線の宣言を解除し、主張に戻す');
   });
 
+  it('names the language the texts with none are given, in the interface language (#1195)', () => {
+    expect(changeWords(change('tagUntagged', [], { texts: ['de'] }), en, noTerms)).toBe('Tags the texts with no language as German (de)');
+    expect(changeWords(change('tagUntagged', [], { texts: ['de'] }), ja, noTerms)).toBe('言語のないテキストをドイツ語（de）としてタグ付けする');
+  });
+
   it('says which ball a line is given, or that it loses it, and a label set (W55, W56)', () => {
     const line = [node('I2', null), node('S1'), node('G2')];
     expect(changeWords(change('setMultiplicity', line, { multiplicity: 'many' }), en, noTerms)).toBe('Puts a solid ball (many) on the line from S1 to G2');

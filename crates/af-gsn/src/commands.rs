@@ -111,6 +111,7 @@ mod remove_pattern;
 mod renumber;
 mod repair;
 mod repairs;
+mod tag_language;
 mod term_context;
 mod uninstantiated;
 mod use_pattern;
@@ -156,6 +157,7 @@ pub use repair::{
     Repaired, repair_described, repair_join, repairable, set_undeveloped, undeveloped_change,
 };
 pub use repairs::{Repair, Repairs, repairs};
+pub use tag_language::{Untagged, tag_untagged, untagged};
 pub use term_context::{add_term_context, term_context_refusal, term_contexts};
 pub use uninstantiated::{set_uninstantiated, uninstantiated_change};
 pub use use_pattern::{
@@ -621,6 +623,9 @@ pub enum Refusal {
     /// an assurance claim point on one of its lines among them), or the
     /// Goal's own context also reached from below.
     InstantiateBranchShared,
+    /// AF-EDIT-128: the language the case's texts with none are to be
+    /// tagged with is not shaped as a BCP 47 language tag (W92, #1195).
+    LanguageTagMalformed,
 }
 
 impl Refusal {
@@ -743,6 +748,7 @@ impl Refusal {
             Refusal::InstantiateNothing => "AF-EDIT-123",
             Refusal::InstantiateNoGoal => "AF-EDIT-124",
             Refusal::InstantiateBranchShared => "AF-EDIT-125",
+            Refusal::LanguageTagMalformed => "AF-EDIT-128",
         }
     }
 }

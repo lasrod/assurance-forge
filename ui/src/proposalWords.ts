@@ -8,6 +8,7 @@
 
 import type { ProblemElement, ProposalChange, ReviewFinding, ReviewProposal, TextField } from './core/Core';
 import { heldLineName, kindName } from './addMenu';
+import { languageName } from './design';
 import { PATTERN_TOPICS } from './patternEditor';
 import type { MessageKey } from './i18n/messages';
 
@@ -118,6 +119,12 @@ function wordsWith(change: ProposalChange, t: T, termName: TermName, node: NodeW
       // The line's relationship, then the node its lines leave and its
       // premises, named as a refusal names it (W89, #940).
       return t('proposalChangeClearDeclaration', { line: heldLineName({ from: node(b), to: change.elements.slice(2).map(node) }, t) });
+    case 'tagUntagged': {
+      // The language tag the texts with none are given (#1195), named in
+      // the interface's language; a tag an agent wrote, made safe.
+      const tag = clean(change.texts[0] ?? '');
+      return t('proposalChangeTagUntagged', { language: languageName(tag, t('interfaceLanguageTag')), tag });
+    }
     case 'setMultiplicity':
       // The line's relationship, and the nodes it runs from and to (W55).
       return t(change.multiplicity === 'many' ? 'proposalChangeMultiplicityMany' : change.multiplicity === 'optional' ? 'proposalChangeMultiplicityOptional' : 'proposalChangeMultiplicityNone', {

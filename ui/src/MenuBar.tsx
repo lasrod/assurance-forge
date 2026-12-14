@@ -70,6 +70,11 @@ interface MenuBarProps {
    */
   usePattern?: { reason: string | null; onAction: () => void } | null;
   /**
+   * Edit ▸ Set language of untagged texts… (#1195): with why not, when it
+   * cannot be chosen. Null while nothing is open.
+   */
+  untagged?: { reason: string | null; onAction: () => void } | null;
+  /**
    * Every panel, and the ones on: in the workspace, in their docks, whether
    * their tab is chosen or their dock closed. Unchecked, a panel is not there
    * at all. Null while there is no workspace.
@@ -131,6 +136,7 @@ function Menus({
   onRedo,
   onReviewerName,
   usePattern = null,
+  untagged = null,
   panels,
   theme,
   onThemeChange,
@@ -289,7 +295,12 @@ function Menus({
             {t('usePattern')}
           </MenuItem>
         )}
-        {usePattern && <MenuSeparator />}
+        {untagged && (
+          <MenuItem id="untagged" unavailable={untagged.reason !== null} reason={untagged.reason ?? undefined} onAction={untagged.onAction}>
+            {t('untaggedMenu')}
+          </MenuItem>
+        )}
+        {(usePattern || untagged) && <MenuSeparator />}
         <MenuItem id="reviewerName" onAction={onReviewerName}>
           {t('reviewerNameMenu')}
         </MenuItem>

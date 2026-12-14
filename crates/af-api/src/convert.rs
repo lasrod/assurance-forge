@@ -1098,6 +1098,9 @@ pub(crate) fn proposal(
                 | Command::AddModuleInside { name, .. }
                 | Command::AddContractModule { name, .. }
                 | Command::RenameModule { name, .. } => vec![name.clone()],
+                // The language tag the texts with none are given (#1195),
+                // which the words name in the interface's language.
+                Command::TagUntagged { language } => vec![language.clone()],
                 // A description's text is set by a later change; an argument
                 // goes into a package of this name.
                 Command::AddAcp {

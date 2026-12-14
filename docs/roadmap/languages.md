@@ -157,11 +157,47 @@ nothing the page sends is refused with AF-EDIT-127. The code is
   a case written with no tags at all (most files today) has every name
   "unknown", where inheriting the interface's language would be right when
   the case is in it and wrong when it is not; only real tags are right for
-  every case, and a command that tags a whole case's untagged texts with a
-  language the person chooses comes after 1.0 (#1195).
+  every case, and the command below tags a whole case's untagged texts
+  with a language the person chooses (#1195).
   Status messages and problem sentences that quote a name, the Claims and
   evidence tab, a few dialogs, the website viewer, and a name inside an
   accessible name (the canvas's, a dialog's title) do not yet: #1190.
+
+### Tagging the texts with no language (#1195, built)
+
+"Tag later": **Edit ▸ Set language of untagged texts…**
+(「言語のないテキストに言語を設定…」) gives every text of the case that
+has no language the one the person chooses, one SACM edit per text and one
+undo step (W92 of the mapping record). Proposed by DATUM's interaction
+designer on 14 December 2026 and built as recommended; the choices the
+accepted design did not settle are the maintainer's, in its pull request.
+
+- **The texts** are those the application shows and writes in a language
+  (LG7): each name, each value of a description (a statement), an evidence
+  location, a ball's label, a pattern's topic and a participant text, with
+  no `lang` (or `lang=""`) and reading as something. Never one already
+  tagged (LG1), an identifier, a version, a term's text, a note, a tagged
+  value of another kind, an `ExpressionLangString` (L8), or a pattern's
+  copy in a case (TP14). A value is left as it is where its text holds a
+  value in the language chosen already, or more than one with none: one
+  text would then hold two values in one language (SACM 2.3 §8.5).
+- **Nothing is chosen at first** (LG8): the dialog opens on "Choose a
+  language", and the button that tags names the count, "Tag 11 texts"
+  (「11 件にタグ付け」). Offered: English; the second language (the
+  file's, else the interface's when it is not English); and, while the
+  file holds no second language of its own, "Other language…", a tag typed
+  (a tag not shaped as one refused, AF-EDIT-128). A language the file holds
+  beyond the two is not offered: its texts would be read only (LG2).
+- **Before it is made** the dialog shows the language by its name and tag,
+  how many texts it tags, and how many it leaves with no language, with a
+  (?) saying why. After, the status says "Tagged 11 texts as German." with
+  Undo; with nothing left, the item is unavailable, "Every text has a
+  language". No confirmation: it is one undo step.
+- **The language chosen may be any BCP 47 tag**, not only the two: tagging
+  a German case `de` makes German its second language (LG4), so Element
+  Properties then shows German's field.
+- **An agent** proposes it as `tagUntagged` with the tag the user named,
+  never one guessed; the person accepts or rejects it.
 
 ### Not in 1.0
 

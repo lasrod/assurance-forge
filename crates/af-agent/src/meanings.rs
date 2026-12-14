@@ -877,6 +877,11 @@ pub const MEANINGS: &[(&str, &str)] = &[
         "AF-EDIT-127",
         "The text is to be written in a language that is neither of the two the case's texts are written in: English, and the case's second language (case_overview's editLanguages; the language other than English its texts hold, else the one the case is read in when that is not English). In a proposal, AF-REVIEW-028 then gives the language asked (empty when it is not shaped as a language tag), English as the case holds it, and the second language when it has one. A name may also be written in the language it has, or with an empty language when it has none. Write the text in one of those: a statement in a language it does not hold is added beside the others, never in place of one.",
     ),
+    // The case's texts with no language tagged (W92, #1195).
+    (
+        "AF-EDIT-128",
+        "tagUntagged was given a language that is not shaped as a BCP 47 language tag (letters and digits in subtags joined by -, such as en, de or ja-JP), so no text was tagged. Give the language tag the user said the case's texts with no language are written in; never guess it from the text.",
+    ),
     (
         "AF-EDIT-020",
         "The place is in another argument package, and no line is made between packages by a move, a connection or a challenge: to use an element of another module, add an away element citing it (addAway).",
