@@ -92,6 +92,7 @@ fn used_of(
         choices: &[],
         take_statement: true,
         language: "en",
+        interface: "en",
     };
     let shown = view(&document, "en");
     let used = use_pattern(&mut document, &shown, &request).expect("built");
@@ -428,6 +429,7 @@ fn the_goals_standing_for_an_uninstantiated_top_are_unlinked_with_the_copy() {
         choices: &[],
         take_statement: true,
         language: "en",
+        interface: "en",
     };
     let added = use_pattern(&mut document, &shown, &request)
         .expect("used again")
@@ -751,6 +753,7 @@ fn a_module_in_the_copy_takes_no_part_in_a_contract_module() {
         choices: &[],
         take_statement: true,
         language: "en",
+        interface: "en",
     };
     let shown = view(&document, "en");
     let copy = use_pattern(&mut document, &shown, &request)

@@ -326,6 +326,7 @@ fn a_problem_inside_the_copy_offers_no_repair() {
             choices: &[],
             take_statement: false,
             language: "en",
+            interface: "en",
         },
     )
     .expect("used");
@@ -487,6 +488,50 @@ fn the_preview_is_the_goals_branch_as_the_use_leaves_it_and_changes_nothing() {
             code: "AF-EDIT-094".to_owned()
         }
     );
+}
+
+/// #1222: the preview is in the languages the use builds. In a case in
+/// English and German shown in Japanese, a pattern in English and Japanese
+/// is built in English, so that is what the preview draws.
+#[test]
+fn issue_1222_the_preview_is_in_the_languages_the_use_builds() {
+    let case = r#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
+  <name lang="en" content="Case"/>
+  <argumentPackage xmi:id="p"><name lang="en" content="P"/>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="top">
+      <name lang="de" content="Sicher"/>
+      <description xmi:id="d_top"><content><value lang="en" content="Safe"/></content></description>
+    </argumentElement>
+  </argumentPackage>
+</sacm:AssuranceCasePackage>"#;
+    let mut core = Core::new(fonts(), Style::default(), "ja");
+    assert!(
+        matches!(core.open(case.as_bytes()), OpenResult::Opened { .. }),
+        "setup"
+    );
+    let drawn = |diagram: &af_api::contract::Diagram| {
+        diagram
+            .nodes
+            .iter()
+            .flat_map(|node| &node.text)
+            .map(|line| line.text.as_str())
+            .collect::<Vec<_>>()
+            .join(" ")
+    };
+    let text = testdata("pattern-use.sacm.xmi");
+    let ask = ask(Some("top"));
+    let PatternPreview::Preview { diagram, .. } = core.pattern_preview(&text, &ask) else {
+        panic!("a preview");
+    };
+    let previewed = drawn(&diagram);
+    assert!(previewed.contains("open_case"), "{previewed}");
+    assert!(!previewed.contains('は'), "{previewed}");
+    assert!(matches!(
+        core.use_pattern(&text, &ask, core.revision()),
+        EditResult::Applied { .. }
+    ));
+    assert_eq!(drawn(&core.diagram().expect("drawn").diagram), previewed);
 }
 
 #[test]

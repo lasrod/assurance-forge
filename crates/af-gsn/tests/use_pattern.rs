@@ -23,9 +23,12 @@ use af_gsn::view::{
 };
 use af_gsn::wellformed::check;
 use af_terms::scope::{pattern_package_id, pattern_packages};
+use af_terms::text::{languages, own_languages};
 use std::collections::HashSet;
 
-use sacm::edit::{self, CreateClaim, DeleteElement, SetContent};
+use sacm::edit::{
+    self, CreateClaim, CreateDescription, CreateTaggedValue, DeleteElement, SetContent, SetName,
+};
 use sacm::model::{Document, ElementKind as SacmKind, LangString, MultiLangString};
 use sacm::xmi::{self, Mode, ReadOptions, WriteOptions};
 
@@ -106,6 +109,7 @@ fn request<'a>(
         choices: &[],
         take_statement: true,
         language: "en",
+        interface: "en",
     }
 }
 
@@ -1839,4 +1843,256 @@ fn a_use_whose_kept_content_names_a_reserved_id_is_refused() {
     );
     assert_eq!(refusal(refused), Refusal::PatternNotBuilt);
     assert_eq!(document, before);
+}
+
+/// A text in each language of `values`, an empty tag for none.
+fn text_in(values: &[(&str, &str)]) -> MultiLangString {
+    values
+        .iter()
+        .map(|(lang, text)| match *lang {
+            "" => LangString::new(*text),
+            lang => LangString::new(*text).with_lang(lang),
+        })
+        .collect()
+}
+
+/// [`case`] with its Goal's statement in each language of `values`.
+fn case_in(values: &[(&str, &str)]) -> (Document, String) {
+    let (mut document, goal) = case();
+    edit::apply(
+        &mut document,
+        CreateDescription::new(goal.as_str(), text_in(values)),
+    )
+    .expect("setup");
+    (document, goal)
+}
+
+/// `pattern` used on the Goal `goal` of `document` for one command, in the
+/// interface language `interface`, and what was written read back.
+fn used_in(
+    document: &mut Document,
+    goal: &str,
+    pattern: &Document,
+    take_statement: bool,
+    interface: &str,
+) -> (Document, af_gsn::commands::Used) {
+    let values = values();
+    let balls = [assumption(true), commands(&["open_case"])];
+    let request = PatternUse {
+        take_statement,
+        language: interface,
+        interface,
+        ..request(pattern, Some(goal), &values, &balls)
+    };
+    let shown = view(document, interface);
+    let made = use_pattern(document, &shown, &request).expect("built");
+    (round_trip(document), made)
+}
+
+/// The values of the statement of the case's own node whose name is
+/// `name`: the tag, empty for none, and the text.
+fn statement(document: &Document, name: &str) -> Vec<(String, String)> {
+    let node = document
+        .elements()
+        .find(|element| {
+            element.name().and_then(LangString::content) == Some(name)
+                && pattern_package_id(document, element.id().as_str()).is_none()
+        })
+        .unwrap_or_else(|| panic!("no node {name}"));
+    let description = node.descriptions().next().expect("a statement");
+    description
+        .content()
+        .expect("a text")
+        .values()
+        .iter()
+        .map(|value| {
+            (
+                value.lang().unwrap_or_default().to_owned(),
+                value.content().unwrap_or_default().to_owned(),
+            )
+        })
+        .collect()
+}
+
+fn pairs(values: &[(&str, &str)]) -> Vec<(String, String)> {
+    values
+        .iter()
+        .map(|(lang, text)| ((*lang).to_owned(), (*text).to_owned()))
+        .collect()
+}
+
+/// #1222, W81: a use writes the nodes it builds, and the statement the
+/// Goal takes, in the case's own two languages alone: English here. The
+/// pattern's copy keeps every language, so a later use in a case that has
+/// gained Japanese finds it there.
+#[test]
+fn issue_1222_a_use_in_an_english_case_builds_english_alone() {
+    let pattern = sample("pattern-use.sacm.xmi");
+    let (mut document, goal) = case_in(&[("en", "The shell is safe")]);
+    let (read, made) = used_in(&mut document, &goal, &pattern, true, "en");
+    assert_eq!(own_languages(&read), ["en"]);
+    assert_eq!(languages(&read), ["en", "ja"]);
+    assert_eq!(
+        statement(&read, "CommandList"),
+        pairs(&[("en", "The commands the shell's command table lists.")])
+    );
+    assert_eq!(
+        statement(&read, "CommandChecked"),
+        pairs(&[(
+            "en",
+            "open_case checks its arguments and acts only on the open case."
+        )])
+    );
+    // The Strategy's, with no token in it, and the Goal's own.
+    assert_eq!(
+        statement(&read, "OverCommands"),
+        pairs(&[("en", "Argument over each command of the desktop shell.")])
+    );
+    let taken = read.get(&goal).and_then(|goal| goal.descriptions().next());
+    let tags: Vec<Option<&str>> = taken
+        .and_then(|taken| taken.content())
+        .expect("a statement")
+        .values()
+        .iter()
+        .map(LangString::lang)
+        .collect();
+    assert_eq!(tags, [Some("en")]);
+    // The copy is the pattern's, whole: the same use takes it again, and
+    // builds Japanese once the case is written in it.
+    let copy = af_gsn::pattern::copy_as_pattern(&read, &made.copy).expect("the copy");
+    assert_eq!(
+        af_gsn::commands::content_key(&copy),
+        af_gsn::commands::content_key(&pattern)
+    );
+    let mut later = read.clone();
+    let second = edit::apply(
+        &mut later,
+        CreateClaim::new(
+            read.get(&goal)
+                .and_then(|goal| goal.parent())
+                .expect("a package")
+                .id()
+                .as_str(),
+            LangString::new("安全").with_lang("ja"),
+        ),
+    )
+    .expect("setup")
+    .created_ids()[0]
+        .as_str()
+        .to_owned();
+    let before = own_languages(&later);
+    assert_eq!(before, ["en", "ja"], "setup");
+    let (_, again) = used_in(&mut later, &second, &copy, true, "en");
+    assert!(!again.copied);
+    let japanese = later.elements().filter(|element| {
+        element.abstract_form().is_some()
+            && element
+                .descriptions()
+                .filter_map(sacm::model::SacmElement::content)
+                .any(|text| text.values().iter().any(|value| value.lang() == Some("ja")))
+    });
+    // A1, C1, G2, C2, G3, G4 and Sn1 of the second use.
+    assert_eq!(japanese.count(), 7);
+}
+
+/// #1222: a case in English and Japanese gets both, its tokens filled in
+/// each; so does an English case in the Japanese interface, whose second
+/// language is then Japanese (LG4).
+#[test]
+fn issue_1222_a_use_builds_the_cases_second_language_too() {
+    let pattern = sample("pattern-use.sacm.xmi");
+    let both = pairs(&[
+        ("en", "The threat model's entry for open_case."),
+        ("ja", "open_case の脅威モデルの項目。"),
+    ]);
+    let (mut document, goal) = case_in(&[("en", "The shell is safe"), ("ja", "シェルは安全")]);
+    let (read, _) = used_in(&mut document, &goal, &pattern, false, "en");
+    assert_eq!(statement(&read, "ThreatEntry"), both);
+    let (mut document, goal) = case_in(&[("en", "The shell is safe")]);
+    let (read, _) = used_in(&mut document, &goal, &pattern, false, "ja");
+    assert_eq!(statement(&read, "ThreatEntry"), both);
+    // A case that has a second language of its own gets no other, whatever
+    // the interface's.
+    let (mut document, goal) = case_in(&[("en", "The shell is safe"), ("de", "Sicher")]);
+    let (read, _) = used_in(&mut document, &goal, &pattern, false, "ja");
+    assert_eq!(statement(&read, "ThreatEntry"), both[..1]);
+    assert_eq!(own_languages(&read), ["en", "de"]);
+}
+
+/// #1222: a case whose one Japanese text is the statement the Goal takes
+/// the pattern's in place of was in Japanese before the use, and its nodes
+/// are built in English and Japanese.
+#[test]
+fn issue_1222_the_languages_are_those_before_the_use() {
+    let pattern = sample("pattern-use.sacm.xmi");
+    let (mut document, goal) = case_in(&[("ja", "シェルは安全")]);
+    let (read, _) = used_in(&mut document, &goal, &pattern, true, "en");
+    assert_eq!(own_languages(&read), ["en", "ja"]);
+    let tags: Vec<String> = statement(&read, "ThreatEntry")
+        .into_iter()
+        .map(|(tag, _)| tag)
+        .collect();
+    assert_eq!(tags, ["en", "ja"]);
+}
+
+/// #1222: a text of the pattern that holds neither language is built as it
+/// is, its tokens replaced, so no text is lost; a value with no language is
+/// kept; a name holds one value (SACM 2.3 §8.6) and is kept in whatever
+/// language it is. A tag of another tool's on a node is a text as any other.
+#[test]
+fn issue_1222_no_text_is_emptied_and_no_untagged_value_is_lost() {
+    let built = |change: &dyn Fn(&mut Document)| {
+        let mut pattern = sample("pattern-use.sacm.xmi");
+        change(&mut pattern);
+        let (mut document, goal) = case_in(&[("en", "The shell is safe")]);
+        used_in(&mut document, &goal, &round_trip(&pattern), false, "en").0
+    };
+    let content = |pattern: &mut Document, id: &str, values: &[(&str, &str)]| {
+        edit::apply(pattern, SetContent::new(id, text_in(values))).expect("setup");
+    };
+    let read = built(&|pattern| {
+        content(pattern, "d_C2", &[("ja", "{command} の項目")]);
+        content(
+            pattern,
+            "d_G3",
+            &[("ja", "{command} 拒否"), ("", "{command} refuses")],
+        );
+        let more = text_in(&[("ja", "出典"), ("en", "Source")]);
+        edit::apply(
+            pattern,
+            CreateTaggedValue::new("G4", text_in(&[("", "other.tool")]), more),
+        )
+        .expect("setup");
+    });
+    assert_eq!(
+        statement(&read, "ThreatEntry"),
+        pairs(&[("ja", "open_case の項目")])
+    );
+    assert_eq!(
+        statement(&read, "ArgumentsChecked"),
+        pairs(&[("", "open_case refuses")])
+    );
+    // Japanese is the case's second language by C2's text alone.
+    let in_japanese: Vec<&str> = read
+        .elements()
+        .filter(|element| {
+            pattern_package_id(&read, element.id().as_str()).is_none()
+                && element
+                    .content()
+                    .is_some_and(|text| text.values().iter().any(|v| v.lang() == Some("ja")))
+        })
+        .filter_map(|element| element.parent()?.name()?.content())
+        .collect();
+    assert_eq!(in_japanese, ["ThreatEntry"]);
+
+    // A name alone, kept, makes its language the case's second.
+    let read = built(&|pattern| {
+        let name = LangString::new("脅威").with_lang("ja");
+        edit::apply(pattern, SetName::new("C2", name)).expect("setup");
+    });
+    assert_eq!(
+        statement(&read, "脅威"),
+        pairs(&[("en", "The threat model's entry for open_case.")])
+    );
+    assert_eq!(own_languages(&read), ["en", "ja"]);
 }

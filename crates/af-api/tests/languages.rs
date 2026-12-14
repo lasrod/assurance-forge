@@ -1328,14 +1328,83 @@ fn issue_1222_a_patterns_copy_does_not_set_the_second_language() {
     );
 }
 
-/// The nodes a use builds are the case's own (W81): built from a pattern in
-/// English and Japanese, they hold Japanese, which is then the case's second
-/// language, as of any text written in it (LG4).
+/// #1222: the nodes a use builds are the case's own, so they are built in
+/// the case's own two languages (W81): a German case with no tags, in the
+/// English interface, gets the English of a pattern in English and
+/// Japanese, has no second language still, and can be tagged German, which
+/// is then its second.
 #[test]
-fn the_texts_a_use_builds_count_among_the_cases_own() {
-    let core = with_a_pattern_used(true);
-    assert_eq!(
-        core.edit_languages().and_then(|two| two.second).as_deref(),
-        Some("ja")
-    );
+fn the_texts_a_use_builds_are_in_the_cases_own_languages() {
+    let mut core = with_a_pattern_used(true);
+    let two = core.edit_languages().expect("open");
+    assert_eq!((two.second, two.others), (None, vec![]));
+    // The copy keeps the pattern's Japanese.
+    assert_eq!(core.case_languages(), ["en", "ja"]);
+    let counted = core.untagged_texts(Some("de")).expect("open");
+    assert_eq!(counted.refusal, None);
+    applied(core.tag_untagged("de", counted.revision));
+    let two = core.edit_languages().expect("open");
+    assert_eq!((two.second.as_deref(), two.others), (Some("de"), vec![]));
+}
+
+/// #1222: an agent's `usePattern` builds in the case's two languages as the
+/// page's use does, read with the interface's language, whatever language
+/// it asks the pattern's texts to be read in.
+#[test]
+fn issue_1222_an_agents_use_builds_in_the_cases_own_languages() {
+    let pattern = std::fs::read_to_string(format!(
+        "{}/../../testdata/sacm/pattern-use.sacm.xmi",
+        env!("CARGO_MANIFEST_DIR")
+    ))
+    .expect("setup");
+    let second = |interface: &str, asked: &str| {
+        let mut core = opened(ENGLISH_CASE.as_bytes(), interface);
+        let use_it = serde_json::json!([{
+            "command": "usePattern",
+            "pattern": pattern,
+            "goal": "G1",
+            "package": null,
+            "values": [{ "token": "{list}", "value": "the table" }],
+            "balls": [
+                { "ball": "optional", "element": "A1", "included": true },
+                { "ball": "many", "element": "G2",
+                  "instances": [[{ "token": "{command}", "value": "open_case" }]] }
+            ],
+            "takeStatement": false,
+            "language": asked,
+        }]);
+        let state = state(&mut core);
+        let commands = use_it
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|command| command.as_object().cloned())
+            .map(af_agent::ProposedCommand)
+            .collect();
+        let answer = core.answer(
+            Request::Propose(af_agent::ProposeRequest {
+                commands,
+                answers: None,
+                state,
+                preview: Some(false),
+                reviewer: None,
+                after: None,
+                new_pattern: None,
+                why: None,
+            }),
+            context(),
+        );
+        let Ok(Answer::Proposed(filed)) = answer else {
+            panic!("{answer:?}");
+        };
+        let id = filed.proposal.expect("filed");
+        applied(core.accept_proposal(&id, None, None, 1_764_000_000_001.0));
+        // The texts the case holds, as the English interface reads them.
+        let xmi = written(&mut core);
+        let again = opened(xmi.as_bytes(), "en");
+        again.edit_languages().and_then(|two| two.second)
+    };
+    assert_eq!(second("en", "ja"), None);
+    assert_eq!(second("en", "en"), None);
+    assert_eq!(second("ja", "en").as_deref(), Some("ja"));
 }

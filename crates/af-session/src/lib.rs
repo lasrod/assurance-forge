@@ -175,6 +175,7 @@ fn apply_pattern(
     choices: &[PatternChoice],
     take_statement: bool,
     language: &str,
+    interface: &str,
 ) -> Result<commands::Used, AddError> {
     let read = pattern_of(document, pattern, copy)?;
     let (given, answers, chosen) = answers_of(values, balls, choices);
@@ -190,6 +191,7 @@ fn apply_pattern(
             choices: &chosen,
             take_statement,
             language,
+            interface,
         },
     )
 }
@@ -374,7 +376,11 @@ pub enum Command {
     /// alternatives the instance keeps, by the same ids and `within`, left
     /// out when the pattern has none (T9). The Goal takes the pattern's top
     /// statement when `takeStatement`. `language`
-    /// is the one the pattern's texts are read in. One undo step.
+    /// is the one the pattern's texts are read in. Each text built is in
+    /// the case's own two languages alone, whatever `language` is: English
+    /// and its second, as `case_overview` gives them (`edit_languages`); a
+    /// text that holds neither is built as the pattern has it, and the copy
+    /// keeps every language (#1222). One undo step.
     ///
     /// For a pattern the case holds a copy of already, `copy` names that
     /// copy, the pattern package, in place of `pattern`, which is then left
@@ -404,7 +410,8 @@ pub enum Command {
     /// then the package is used on the Goal as `usePattern` uses a copy, the
     /// Goal keeping its statement: `values`, `balls` and `choices` as
     /// `usePattern`'s, each ball and choice by the id of the moved element
-    /// it is on. `language` is the one the texts are read in. One undo
+    /// it is on. `language` is the one the texts are read in; they are
+    /// built in every language they hold, being the case's own. One undo
     /// step: the move and the use.
     Instantiate {
         element: String,
@@ -1267,6 +1274,7 @@ impl Session {
                     choices,
                     *take_statement,
                     read_in,
+                    language,
                 ))?
                 .1,
             ),
@@ -1884,7 +1892,9 @@ impl Session {
     /// pattern package of that id the case holds (T8), on the Goal `goal`,
     /// or on a new top-level Goal in `package` (W80, W81; TP10 to TP14), as
     /// [`commands::use_pattern`] builds it: one undo step. `view` is the
-    /// view of the document as it is now.
+    /// view of the document as it is now; the pattern's texts are read in
+    /// `language`, and the nodes built in the case's two languages, read
+    /// with the interface language `interface` (LG4, #1222).
     ///
     /// # Errors
     ///
@@ -1906,6 +1916,7 @@ impl Session {
         choices: &[PatternChoice],
         take_statement: bool,
         language: &str,
+        interface: &str,
     ) -> Result<(commands::Used, ChangeRecord), AddError> {
         let before = self.document.clone();
         let used = apply_pattern(
@@ -1920,6 +1931,7 @@ impl Session {
             choices,
             take_statement,
             language,
+            interface,
         )?;
         let command = Command::UsePattern {
             pattern: pattern.to_owned(),
@@ -1956,6 +1968,7 @@ impl Session {
         choices: &[PatternChoice],
         take_statement: bool,
         language: &str,
+        interface: &str,
     ) -> Result<(Document, commands::Used), AddError> {
         let mut document = self.document.clone();
         let used = apply_pattern(
@@ -1970,6 +1983,7 @@ impl Session {
             choices,
             take_statement,
             language,
+            interface,
         )?;
         Ok((document, used))
     }

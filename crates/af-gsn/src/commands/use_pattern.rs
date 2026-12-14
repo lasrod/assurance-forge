@@ -24,7 +24,10 @@
 //!   pattern's is uninstantiated, each token in its name and statement
 //!   replaced by its value, numbered by W10 (TP13), with no implementation
 //!   constraint, ball, label, participant text, or `gid` on it or on
-//!   anything it holds. The pattern's
+//!   anything it holds. Each of its texts is built in the case's own two
+//!   languages alone, English and its second (LG4), as they were before
+//!   the use; a text that holds neither is built as it is, and the copy
+//!   keeps every language (#1222). The pattern's
 //!   lines are made between the instances, as an add makes a line (W1 to
 //!   W7): an inference whose premise is below a solid ball takes every
 //!   instance as a premise.
@@ -86,6 +89,7 @@ use crate::view::{
     NodeKind, View, choice_label_bound, choice_label_values,
 };
 use af_terms::scope::pattern_packages;
+use af_terms::text::EditLanguages;
 use af_terms::tokens::tokens;
 
 /// A parameter a use asks a value for (TP11): its token and what it means.
@@ -277,6 +281,9 @@ pub struct PatternUse<'a> {
     pub take_statement: bool,
     /// The language the pattern's texts are read in.
     pub language: &'a str,
+    /// The interface language, with which the case's two languages are read
+    /// (LG4): the nodes are built in those two alone (#1222).
+    pub interface: &'a str,
 }
 
 /// What a use made.
@@ -1274,9 +1281,12 @@ pub fn use_pattern(
     view: &View,
     request: &PatternUse<'_>,
 ) -> Result<Used, AddError> {
+    // The case's two languages before the use, so nothing of the pattern's
+    // counts among them (#1222).
+    let languages = EditLanguages::of(document, request.interface);
     let mut built = None;
     let mutation = edit::batch(document, |tx| -> Result<(), AddError> {
-        built = Some(use_in(tx, view, request)?);
+        built = Some(use_in(tx, view, request, Some(&languages))?);
         Ok(())
     })?;
     let (top, copy, copied) = built.unwrap_or_default();
@@ -1292,11 +1302,15 @@ pub fn use_pattern(
 /// of: the Goal that stands for the pattern's top, the pattern package, and
 /// whether the use copied it. A refusal leaves the batch to be dropped, so
 /// the document is as it was (T10 makes a move and a use one batch).
+///
+/// The texts built are in `languages` alone (#1222); with `None`, in every
+/// language the pattern's hold.
 #[allow(clippy::too_many_lines)]
 pub(super) fn use_in(
     tx: &mut edit::Batch<'_>,
     view: &View,
     request: &PatternUse<'_>,
+    languages: Option<&EditLanguages>,
 ) -> Result<(String, String, bool), AddError> {
     let refused = |refusal: Refusal| Err(AddError::Refused(refusal));
     let document = tx.document();
@@ -1605,7 +1619,7 @@ pub(super) fn use_in(
                         ))?;
                     }
                     if request.take_statement {
-                        take_statement(tx, &goal, source, &once)?;
+                        take_statement(tx, &goal, source, &once, languages)?;
                     }
                     instances.insert(node.clone(), vec![(Path::new(), goal)]);
                     continue;
@@ -1618,7 +1632,15 @@ pub(super) fn use_in(
                 }
                 let values = values_at(node, path);
                 let identifier = numbers.next(kind);
-                let id = instance(tx, copy.clone(), source, &map, &values, identifier)?;
+                let id = instance(
+                    tx,
+                    copy.clone(),
+                    source,
+                    &map,
+                    &values,
+                    languages,
+                    identifier,
+                )?;
                 made.push((path.clone(), id));
             }
             instances.insert(node.clone(), made);
@@ -1737,13 +1759,31 @@ pub(super) fn use_in(
     Ok((top_made, copy_made, copied))
 }
 
+/// The text `text` of the pattern as a use builds it in the case
+/// `document`: in `languages` alone ([`EditLanguages::built`], #1222), with
+/// the tokens of each value kept replaced by `values`; `None` when it is
+/// built as it is. No text of a node a use builds names an expression
+/// (AF-EDIT-100), so each reads the same in the case as in the pattern.
+fn built_text(
+    document: &Document,
+    text: &MultiLangString,
+    languages: Option<&EditLanguages>,
+    values: &HashMap<&str, &str>,
+) -> Option<MultiLangString> {
+    let kept = languages
+        .and_then(|languages| languages.built(document, text.values()))
+        .map(|kept| kept.into_iter().collect::<MultiLangString>());
+    replaced_all(kept.as_ref().unwrap_or(text), values).or(kept)
+}
+
 /// The Goal `goal` takes the statement of the pattern's top `source`, its
-/// tokens replaced by `values`, in every language it holds (TP10).
+/// tokens replaced by `values` (TP10), in `languages` alone (#1222).
 fn take_statement(
     tx: &mut edit::Batch<'_>,
     goal: &ElementId,
     source: SacmElement<'_>,
     values: &HashMap<&str, &str>,
+    languages: Option<&EditLanguages>,
 ) -> Result<(), BatchError> {
     let Some(content) = source
         .descriptions()
@@ -1752,7 +1792,8 @@ fn take_statement(
     else {
         return Ok(());
     };
-    let content = replaced_all(content, values).unwrap_or_else(|| content.clone());
+    let content =
+        built_text(tx.document(), content, languages, values).unwrap_or_else(|| content.clone());
     let description = tx
         .document()
         .get(goal.as_str())
@@ -1786,13 +1827,16 @@ pub(super) fn copy_in(
 /// its copy into the package of the use: concrete, its `abstractForm` the pattern copy's element when it
 /// is uninstantiated, its tokens replaced by `values`, numbered
 /// `identifier` (W10), with no implementation constraint, ball, label,
-/// participant text or `gid`.
+/// participant text or `gid`, and every text it holds, a note's or
+/// another tag's too, in `languages` alone (#1222). Its name holds one value
+/// (SACM 2.3 §8.6) and is kept, in whatever language it is.
 fn instance(
     tx: &mut edit::Batch<'_>,
     copy: CopyElements,
     source: SacmElement<'_>,
     map: &HashMap<String, String>,
     values: &HashMap<&str, &str>,
+    languages: Option<&EditLanguages>,
     identifier: String,
 ) -> Result<ElementId, AddError> {
     let made = copy_in(tx, copy)?;
@@ -1834,18 +1878,23 @@ fn instance(
             name
         })
     });
-    let texts: Vec<(ElementId, MultiLangString)> = element
-        .descriptions()
-        .filter_map(|description| {
-            Some((
-                description.id().clone(),
-                replaced_all(description.content()?, values)?,
-            ))
-        })
-        .collect();
     for part in deleted {
         tx.apply(DeleteElement::new(part))?;
     }
+    // The texts of what is still there. A token is replaced in a name and a
+    // statement alone (TP12).
+    let none = HashMap::new();
+    let texts: Vec<(ElementId, MultiLangString)> = created
+        .iter()
+        .filter_map(|part| {
+            let held = tx.document().get(part.as_str())?;
+            let statement = held.kind() == SacmKind::Description
+                && held.parent().is_some_and(|node| *node.id() == id);
+            let values = if statement { values } else { &none };
+            let text = built_text(tx.document(), held.content()?, languages, values)?;
+            Some((part.clone(), text))
+        })
+        .collect();
     // No gid of the pattern's is repeated: the node's, and those of what it
     // holds that is still there (descriptions, notes, tags).
     let gidded: Vec<ElementId> = created
@@ -1873,8 +1922,8 @@ fn instance(
     if let Some(name) = name {
         tx.apply(SetName::new(id.clone(), name))?;
     }
-    for (description, content) in texts {
-        tx.apply(SetContent::new(description, content))?;
+    for (part, content) in texts {
+        tx.apply(SetContent::new(part, content))?;
     }
     match identifier_tag {
         Some(tag) => tx.apply(SetContent::new(tag, LangString::new(identifier)))?,
