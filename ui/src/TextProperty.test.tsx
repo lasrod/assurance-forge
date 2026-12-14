@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { isMac } from './shortcuts';
 import type { TextOutcome } from './textDraft';
 import { TextProperty } from './TextProperty';
-import { fileShown } from './fieldGone';
+import { fileShown } from './keptDraft';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -199,6 +199,40 @@ describe('a text field that goes with a draft in it', () => {
     fileShown();
     await gone();
     expect(commits).toEqual([]);
+  });
+
+  const anew = (key: string, value = 'Braking is safe') =>
+    act(async () => root.render(<div key={key}><TextProperty label="Name" value={value} onCommit={onCommit} hint="" multiline data-testid="field" /></div>));
+  const now = () => host.querySelector('[data-testid="field"]') as HTMLTextAreaElement;
+
+  it('gives its draft to the same field drawn in its place, and applies nothing', async () => {
+    await anew('wide');
+    await type(now(), 'Braking is always safe');
+    await anew('medium');
+    expect(now().value).toBe('Braking is always safe');
+    expect(commits).toEqual([]);
+    await act(async () => now().focus());
+    await leave(now());
+    expect(commits).toEqual(['Braking is always safe']);
+  });
+
+  it('gives refused prose on too, still marked', async () => {
+    await anew('wide');
+    onCommit.mockImplementationOnce(async () => 'refused');
+    await act(async () => now().focus());
+    await type(now(), 'Refused');
+    await leave(now());
+    await anew('medium');
+    expect(now().value).toBe('Refused');
+    expect(now().getAttribute('aria-invalid')).toBe('true');
+  });
+
+  it('gives nothing to a field of another text, and applies it', async () => {
+    await anew('wide');
+    await type(now(), 'Braking is always safe');
+    await anew('medium', 'Another element');
+    expect(now().value).toBe('Another element');
+    expect(commits).toEqual(['Braking is always safe']);
   });
 
   it('sends refused prose once', async () => {

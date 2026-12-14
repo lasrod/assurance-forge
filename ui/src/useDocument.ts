@@ -72,7 +72,7 @@ import { DROPPED, withLanes, type Derived as DerivedName, type DerivedAnswer, ty
 import { reportSent } from './testHook';
 import type { Details } from './ElementProperties';
 import type { HeldChange } from './addMenu';
-import { fileShown } from './fieldGone';
+import { fileShown } from './keptDraft';
 import type { OfferedRecovery } from './RecoveryDialog';
 import { keepSaid, nextOffer, offeredOf } from './recoveryOffers';
 import { newerDiagram } from './freshness';
@@ -438,9 +438,9 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
   // dialog included): a phase the core tells is of that open, and shown
   // only while that request is the page's latest (RS9).
   const sentFor = useRef<number | null>(null);
-  // From an open sent to the core until it is shown: the core holds the next
+  // From an open reaching the core until it is shown: the core holds the next
   // document while the page still shows the one before, so an edit of the
-  // one shown is refused, not made in the other (#1251).
+  // one shown is not made: it goes with its file, not into the other (#1251).
   const coreAhead = useRef(false);
   // What Edit ▸ Undo and Redo can do; null while nothing is open.
   const [history, setHistory] = useState<History | null>(null);
@@ -860,6 +860,8 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     () =>
       core?.onOpenPhase(({ phase, name }) => {
         if (sentFor.current !== latest.current) return;
+        // A recent file, or one the desktop's dialog chose, is in the core before the shell answers.
+        coreAhead.current = true;
         setOpening((now) => {
           if (now) return { ...now, phase, name: now.name ?? name };
           openings.current += 1;
@@ -980,6 +982,14 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
           return;
         }
         if (request !== latest.current) return;
+        // An open given up for this one had reached the core: what was open is gone there.
+        if (coreAhead.current) {
+          clear();
+          void core.close();
+          setState({ kind: gone });
+          refreshRecent(core);
+          return;
+        }
         // No longer there: off the list, and said so. The core was not
         // touched, so what was open stays open, and its problem list, which
         // this request dropped if it was on its way, is read again, and its
@@ -1121,7 +1131,9 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       described: string[] = [],
     ): Promise<TextOutcome> => {
       const on = coreRef.current;
-      if (!on || shown.current === null || coreAhead.current) return 'refused';
+      if (!on || shown.current === null) return 'refused';
+      // Not refused, which would mark the field: its file is on its way out.
+      if (coreAhead.current) return 'unchanged';
       const request = latest.current;
       const from = shown.current;
       // Undo, redo and a proposal change the argument other than the click

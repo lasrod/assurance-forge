@@ -1,13 +1,13 @@
 // One editable text of the selected element: a single line (the identifier,
 // the name) or prose (the description). What is typed is a draft until it is
 // applied: on leaving the field, on Enter in a single line, on Ctrl+Enter
-// (⌘Enter) in prose, and when the field goes with its panel (fieldGone.ts). Escape puts back the element's text and keeps the focus
+// (⌘Enter) in prose, and when the field goes with its panel (keptDraft.ts). Escape puts back the element's text and keeps the focus
 // in the field; a second Escape, with nothing to put back, is the panel's
 // (DATUM's draft and commit). What the draft does is decided in textDraft.ts.
 
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { FieldLabel } from './design';
-import { useFieldGone } from './fieldGone';
+import { showAtOnce, useKeptDraft } from './keptDraft';
 import { afterAnswer, followAnswer, followValue, standing, toSend, type TextOutcome } from './textDraft';
 import { langOf } from './caseText';
 
@@ -134,7 +134,7 @@ export function TextProperty({
   const latest = useRef(value);
   latest.current = value;
 
-  const commit = () => {
+  const commit = (draft: string) => {
     if (readOnly) return;
     // Against the text as it will stand, not the one the answers still show:
     // a text on its way or applied is not sent again, and the text before
@@ -156,7 +156,23 @@ export function TextProperty({
   };
 
   // Refused prose was said so as it was sent: it is not sent again.
-  const typed = useFieldGone(() => !refused && commit());
+  const field = useRef<HTMLInputElement & HTMLTextAreaElement>(null);
+  const typed = useKeptDraft<{ text: string; refused: boolean }>({
+    field: testId ?? '',
+    of: value,
+    draft: () => {
+      // Read from the field: a key pressed as it went is in no render of it.
+      const text = field.current?.value ?? draft;
+      const unsent = toSend(text, standing(pending.current, applied.current, value), multiline) !== null;
+      return unsent && !readOnly ? { text, refused: refused && text === draft } : undefined;
+    },
+    apply: (left) => !left.refused && commit(left.text),
+    take: (left) => {
+      setDraft(left.text);
+      setRefused(left.refused);
+      showAtOnce(field.current, left.text);
+    },
+  });
 
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     // While an input method is composing, Enter and Escape are its own.
@@ -175,7 +191,7 @@ export function TextProperty({
       setRefused(false);
     } else if (event.key === 'Enter' && (!multiline || event.ctrlKey || event.metaKey)) {
       event.preventDefault();
-      commit();
+      commit(draft);
     }
   };
 
@@ -189,6 +205,7 @@ export function TextProperty({
   const described = [`${id}-hint`, status ? statusId : null, describedBy].filter(Boolean).join(' ');
   const shared = {
     id,
+    ref: field,
     lang: langOf(language),
     className: 'datum-input af-text-input',
     value: draft,
@@ -199,7 +216,7 @@ export function TextProperty({
     'aria-invalid': refused || undefined,
     'data-mono': mono ? '' : undefined,
     'data-testid': testId,
-    onBlur: commit,
+    onBlur: () => commit(draft),
     onKeyDown,
   };
   return (

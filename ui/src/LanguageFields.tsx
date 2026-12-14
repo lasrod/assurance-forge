@@ -15,7 +15,7 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { EditLanguages, LangText } from './core/Core';
 import { ChoiceField, Consequence, FieldLabel, HelpTip, ReadOnlyField, Status, languageName, type ChoiceFieldOption, type ChoiceFieldValue } from './design';
-import { useFieldGone } from './fieldGone';
+import { letGo, showAtOnce, useKeptDraft } from './keptDraft';
 import type { MessageKey } from './i18n/messages';
 import { NO_LANGUAGE, languagesUnknown, nameChoice, nameReplaced, primary, textFields, type LanguageRow } from './languages';
 import { TextProperty, type LanguageCopy } from './TextProperty';
@@ -333,9 +333,15 @@ export function NameInLanguages({
   const wrapRef = useRef<HTMLDivElement>(null);
   const wasOffered = useRef(choice.offered);
   const carried = useRef<{ text: string; focused: boolean } | null>(null);
-  // The draft of the choice's field, held here so it can be applied when the
-  // field goes with its panel (#1251), and the one sent and not yet answered.
-  const [draft, setDraft] = useState<ChoiceFieldValue<string>>();
+  // The draft of the choice's field, held here so that it outlives a field
+  // drawn anew with its panel (#1251), and the one sent and not yet answered.
+  const [draft, drawDraft] = useState<ChoiceFieldValue<string>>();
+  // The same, as last changed: a key pressed as the field goes is in no render of it.
+  const newest = useRef(draft);
+  const setDraft = (next: ChoiceFieldValue<string> | undefined) => {
+    newest.current = next;
+    drawDraft(next);
+  };
   const sent = useRef<ChoiceFieldValue<string> | null>(null);
   const commit = async (next: ChoiceFieldValue<string>) => {
     const text = next.text.trim();
@@ -353,9 +359,24 @@ export function NameInLanguages({
     setHeld({ of, value: { text, choice: next.choice } });
     if (made !== null && nameReplaced(before, next.choice)) setSaid({ made, before });
   };
-  const typed = useFieldGone(() => {
-    if (!readOnly && choice.offered && draft && draft !== sent.current) void commit(draft);
+  const typed = useKeptDraft<ChoiceFieldValue<string>>({
+    field: testId,
+    of: `${stored.choice} ${stored.text}`,
+    draft: () => (!readOnly && choice.offered && newest.current !== sent.current ? newest.current : undefined),
+    apply: (left) => void commit(left),
+    take: (left) => {
+      setDraft(left);
+      showAtOnce(fieldRef.current?.querySelector<HTMLInputElement>('input[type="text"]'), left.text);
+    },
   });
+  // DATUM's field can commit once more, on a timer, after it has gone.
+  const there = useRef(true);
+  useLayoutEffect(() => {
+    there.current = true;
+    return () => {
+      there.current = false;
+    };
+  }, []);
   if (choice.offered && !wasOffered.current) {
     const input = wrapRef.current?.querySelector('input');
     const focused = input !== null && input !== undefined && document.activeElement === input;
@@ -370,9 +391,10 @@ export function NameInLanguages({
   wasOffered.current = choice.offered;
   useLayoutEffect(() => {
     if (!choice.offered || !carried.current) return;
+    letGo(testId);
     if (carried.current.focused) fieldRef.current?.querySelector<HTMLInputElement>('input[type="text"]')?.focus();
     carried.current = null;
-  }, [choice.offered]);
+  }, [choice.offered, testId]);
   if (!choice.offered) {
     return (
       <div className="af-contents" ref={wrapRef}>
@@ -382,8 +404,7 @@ export function NameInLanguages({
           of={revision}
           waiting={waiting}
           readOnly={readOnly}
-          // Gone because the choice's field takes its draft: nothing to apply yet.
-          onCommit={(text) => (carried.current ? Promise.resolve('unchanged') : onCommit(text, choice.choice, () => {}))}
+          onCommit={(text) => onCommit(text, choice.choice, () => {})}
           hint={hint}
           placeholder={placeholder}
           data-testid={testId}
@@ -409,7 +430,7 @@ export function NameInLanguages({
               typed();
               setDraft(next);
             }}
-            onCommit={commit}
+            onCommit={(next) => (there.current ? commit(next) : undefined)}
             readOnly={readOnly || waiting}
             aria-describedby={`${id}-hint`}
             pendingLabel={t('notApplied')}

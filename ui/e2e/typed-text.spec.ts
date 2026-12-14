@@ -1,8 +1,9 @@
 // Text typed in Element Properties and not yet applied is kept when the
 // window narrows (#1251): DATUM's Workspace draws its panels anew when the
-// width changes its tier, as 200% zoom does too, and the field goes with the
-// focus in it. What was typed is applied once, as when the field is left,
-// and never to another file.
+// width changes its tier, as zooming does too, and the field goes with the
+// focus in it. Where the panel goes, what was typed is applied once, as when
+// the field is left; where it is drawn anew, the typing goes on in the new
+// field. Never in another file.
 
 import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
@@ -61,6 +62,45 @@ for (const field of ['element-statement', 'element-name']) {
     expect(await revision(page)).toBe(2);
   });
 }
+
+for (const field of ['element-statement', 'element-name']) {
+  test(`${field}: typing goes on across a width that draws the panel anew, and is one text, applied on leaving or put back by Escape`, async ({ page }) => {
+    await selected(page, 'prechecks.sacm.xmi', 'G3');
+    const stored = await page.getByTestId(field).inputValue();
+    const text = await typeAtEnd(page, field);
+    // The caret before what was typed: it stays there too.
+    for (let step = 0; step < ' DRAFT'.length; step += 1) await page.keyboard.press('ArrowLeft');
+    await page.getByTestId(field).evaluate((element) => element.setAttribute('data-before', ''));
+    await page.setViewportSize({ width: 1000, height: 900 });
+    await page.keyboard.type(' one two three');
+    await expect(page.locator('[data-before]')).toHaveCount(0);
+    await expect(page.getByTestId(field)).toBeFocused();
+    const whole = text.replace(/ DRAFT$/, ' one two three DRAFT');
+    await expect(page.getByTestId(field)).toHaveValue(whole);
+    expect(await revision(page)).toBe(1);
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId(field)).toHaveValue(stored);
+    await page.getByTestId(field).fill(whole);
+    await page.getByTestId(field).press('Tab');
+    await expect.poll(() => revision(page)).toBe(2);
+    await expect(page.getByTestId(field)).toHaveValue(whole);
+  });
+}
+
+test('a name drawn anew with its language keeps both, not applied', async ({ page }) => {
+  await selected(page, ENGLISH_ONLY, 'G1', 'ja');
+  await page.getByRole('radiogroup', { name: '名前の言語' }).getByRole('radio', { name: '日本語' }).check();
+  const name = page.getByTestId('element-name');
+  await name.fill('制動');
+  await page.setViewportSize({ width: 1000, height: 900 });
+  await page.keyboard.type('は安全');
+  await expect(name).toHaveValue('制動は安全');
+  await expect(name).toHaveAttribute('lang', 'ja');
+  expect(await revision(page)).toBe(1);
+  await name.press('Enter');
+  await expect.poll(() => revision(page)).toBe(2);
+  await expect(name).toHaveValue('制動は安全');
+});
 
 test('a name with its language is applied with it, once', async ({ page }) => {
   await selected(page, ENGLISH_ONLY, 'G1', 'ja');
