@@ -154,3 +154,13 @@ test('the texts with no language are counted when the menu bar is used, not afte
   await expect(again).not.toHaveAttribute('aria-disabled', 'true');
   expect(await counts(page)).toBe(2);
 });
+
+test('the Edit menu opened straight from a text being written counts the case as that leaves it', async ({ page }) => {
+  await opened(page);
+  await select(page, 'G1');
+  await page.getByTestId('element-statement').fill('Braking is safe.');
+  // The press takes the focus from the field, which makes the edit with the menu open; the pointer then rests.
+  const item = await editItem(page, 'Edit', 'Set language of untagged texts…');
+  await expect.poll(() => revision(page)).toBe(2);
+  await expect(item).not.toHaveAttribute('aria-disabled', 'true');
+});

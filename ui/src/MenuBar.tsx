@@ -5,6 +5,7 @@
 // (Claims and evidence off at first, CS11), Development mode (DL18), and Appearance ▸ Theme and
 // Language, as in the C++ application.
 
+import { useEffect, useRef } from 'react';
 import type { RecentFile } from './core/Core';
 import type { ThemeChoice, Language, MessageKey } from './i18n/messages';
 import { MenuBar as DatumMenuBar, MenuBarMenu, MenuItem, MenuSection, MenuSeparator, Submenu } from './design';
@@ -77,7 +78,9 @@ interface MenuBarProps {
   /**
    * The menus may be about to open: the pointer over the bar or pressed on
    * it, or the focus in it. For what a menu asks of the core only then, not
-   * after every edit (#1195). DATUM's menus do not say when they open.
+   * after every edit (#1195). DATUM's menus do not say when they open
+   * (lasrod/datum-ui#215). A new function is called at once when a menu is
+   * open, as one that asks of a new revision is.
    */
   onUse?: () => void;
   /**
@@ -105,8 +108,14 @@ interface MenuBarProps {
  * landmark reaches the menus as it does the page and the status bar (#1068).
  */
 export function MenuBar({ onUse, ...props }: MenuBarProps) {
+  const bar = useRef<HTMLElement>(null);
+  // An edit made with a menu open, as by the press that opened it taking the
+  // focus from a text being written: what the menu asks is asked again.
+  useEffect(() => {
+    if (bar.current?.querySelector('[aria-expanded="true"]')) onUse?.();
+  }, [onUse]);
   return (
-    <header onPointerOver={onUse} onPointerDownCapture={onUse} onFocusCapture={onUse}>
+    <header ref={bar} onPointerOver={onUse} onPointerDownCapture={onUse} onFocusCapture={onUse}>
       <Menus {...props} />
     </header>
   );

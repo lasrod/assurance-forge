@@ -1581,6 +1581,20 @@ impl Session {
                     error: Some(RunError::Refused(af_terms::text::LANGUAGE_NOT_EDITED)),
                 });
             }
+            // W92, checked again in the same way: the texts with no
+            // language are given English or the second language, which a
+            // file that holds several takes from the interface's (LG4), so
+            // none becomes read only (#1219).
+            if let Command::TagUntagged { language: asked } = &command
+                && af_terms::text::is_well_formed_tag(asked)
+                && af_terms::text::EditLanguages::of(session.document(), language)
+                    .is_third(session.document(), asked)
+            {
+                return Err(Replayed {
+                    index,
+                    error: Some(RunError::Refused(commands::Refusal::LanguageThird.code())),
+                });
+            }
             let record = session.run(&command, language).map_err(|error| Replayed {
                 index,
                 error: Some(error),

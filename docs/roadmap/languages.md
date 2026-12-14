@@ -216,12 +216,12 @@ accepted design did not settle are the maintainer's, in its pull request.
   German its second language (LG4), so Element Properties then shows
   German's field. A language that would be a third, whose texts are read
   only (LG2), is refused, AF-EDIT-129: the dialog does not offer one, and
-  an agent's proposal cannot make one (decided by the maintainer on 14
-  December 2026, #1219).
+  an agent's proposal cannot make one, checked again as it is accepted
+  (decided by the maintainer on 14 December 2026, #1219).
 - **Counted when asked for**: how many texts have no language is counted
   as the menu bar is used (the pointer over it or the focus in it), once
-  for each revision, and for a language as the dialog asks; never after
-  every edit on its own.
+  for each revision, again when an edit is made with a menu open, and for
+  a language as the dialog asks; never after every edit on its own.
 - **An agent** proposes it as `tagUntagged` with the tag the user named,
   never one guessed; the person accepts or rejects it.
 

@@ -32,8 +32,9 @@ const t = (key: MessageKey, values?: Record<string, string | number>) => transla
 
 it('counts again after a refusal, and asks from the case as it is now', async () => {
   let revision = 5;
+  const texts = () => document.querySelector('[data-testid="untagged-without"]')!.textContent;
   const made: number[] = [];
-  const count = async (): Promise<UntaggedTexts> => ({ revision, texts: 4, tagged: 4, left: 0, held: ['en'], refusal: null });
+  const count = async (): Promise<UntaggedTexts> => ({ revision, texts: revision, tagged: revision, left: 0, held: ['en'], refusal: null });
   const done = async (_: string, at: number) => {
     made.push(at);
     return at === revision ? null : 'The case changed.';
@@ -45,10 +46,13 @@ it('counts again after a refusal, and asks from the case as it is now', async ()
   await act(async () => document.querySelector<HTMLElement>('[data-testid="untagged-language"] button')!.click());
   await act(async () => document.querySelector<HTMLElement>('[role="option"]')!.click());
   const tag = () => act(async () => document.querySelector<HTMLElement>('[data-testid="untagged-confirm"]')!.click());
+  expect(texts()).toContain('5');
   // The case moves on after the count.
   revision = 6;
   await tag();
   expect(document.body.textContent).toContain('The case changed.');
+  // The numbers are all of the case as it is now.
+  expect(texts()).toContain('6');
   await tag();
   expect(made).toEqual([5, 6]);
 });

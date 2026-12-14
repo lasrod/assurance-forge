@@ -2964,7 +2964,9 @@ left: number,
 held: Array<string>, 
 /**
  * Why the texts cannot be tagged with the language asked: `AF-EDIT-128`
- * when it is no language tag, `AF-EDIT-126` for a file open read-only.
+ * when it is no language tag, `AF-EDIT-129` when it is neither English
+ * nor the second language of a case that holds one, `AF-EDIT-126` for
+ * a file open read-only.
  * Null when they can, or when none is asked and the file can be
  * edited.
  */

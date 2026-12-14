@@ -969,6 +969,25 @@ fn issue_1195_of_two_other_languages_held_only_the_second_is_taken() {
     }
 }
 
+/// #1219: a proposal that gives an untagged case its second language may
+/// write in it from there on.
+#[test]
+fn issue_1195_a_proposal_tags_the_texts_and_then_writes_in_that_language() {
+    let mut core = opened(UNTAGGED_CASE.as_bytes(), "en");
+    let write = |language: &str| {
+        serde_json::json!([
+            { "command": "tagUntagged", "language": "de" },
+            { "command": "setText", "element": "G2", "field": "Name", "text": "Geprüft", "language": language },
+        ])
+    };
+    let answer = propose(&mut core, write("de"));
+    assert!(matches!(answer, Ok(Answer::Proposed(_))), "{answer:?}");
+    match propose(&mut core, write("fr")) {
+        Err(refusal) => assert_eq!(refusal.arguments, ["2", "AF-EDIT-127", "fr", "en", "de"]),
+        other => panic!("not refused: {other:?}"),
+    }
+}
+
 /// #1195: a GSN Metamodel file, open read-only, is not tagged (AF-EDIT-126).
 #[test]
 fn issue_1195_a_file_open_read_only_is_not_tagged() {

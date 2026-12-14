@@ -1434,21 +1434,17 @@ impl Core {
             // case holds it (`ja` for `ja-JP` in a case that holds `ja`);
             // any other is refused before anything is made. After the local
             // names, so a name's own language is read from the element named.
-            let two = af_terms::text::EditLanguages::of(case, &language);
+            let mut two = af_terms::text::EditLanguages::of(case, &language);
             for (index, step) in steps.iter_mut().enumerate() {
-                // Texts with no language are given one of the two as well,
-                // as the dialog offers (W92, #1219).
-                if let af_session::Command::TagUntagged { language } = &step.command
-                    && af_terms::text::is_well_formed_tag(language)
-                    && two.is_third(case, language)
+                // The language a case that holds none but English has its
+                // texts tagged with is its second from there on (W92); one
+                // it may not be is refused as the step is made (AF-EDIT-129).
+                if let af_session::Command::TagUntagged { language: tagged } = &step.command
+                    && af_terms::text::is_well_formed_tag(tagged)
+                    && two.written_in(tagged).is_none()
+                    && !two.is_third(case, tagged)
                 {
-                    return Err(Refusal::new(
-                        af_review::COMMAND_REFUSED,
-                        vec![
-                            (index + 1).to_string(),
-                            af_gsn::commands::Refusal::LanguageThird.code().to_owned(),
-                        ],
-                    ));
+                    two.second = Some(tagged.clone());
                 }
                 // A name may keep the language it has (LG6).
                 match step.command.edit_language(case, &two) {

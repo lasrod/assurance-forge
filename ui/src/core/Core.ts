@@ -890,7 +890,8 @@ export interface Core {
    * Tags each text of the case that has no language with `language`, a
    * BCP 47 tag the person chose (#1195, W92), from the count of
    * `revision`: refused (AF-EDIT-009) when the document has changed since,
-   * AF-EDIT-128 for a tag not shaped as one. One undo step; `unchanged`
+   * AF-EDIT-128 for a tag that is not well-formed, AF-EDIT-129 for one that
+   * is neither English nor the second language of a case that holds one. One undo step; `unchanged`
    * when nothing was tagged.
    */
   tagUntagged(language: string, revision: number): Promise<EditResult>;

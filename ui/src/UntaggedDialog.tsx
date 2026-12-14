@@ -197,7 +197,7 @@ function UntaggedDialogBody({
         )}
         {/* Always there, so nothing moves as the count comes; a dash until it does. */}
         <PropertyGrid data-testid="untagged-counts">
-          <PropertyRow label={t('untaggedWithout')} value={ask ? String(ask.untagged.texts) : null} data-testid="untagged-without" />
+          <PropertyRow label={t('untaggedWithout')} value={ask ? String((counts ?? ask.untagged).texts) : null} data-testid="untagged-without" />
           <PropertyRow label={t('untaggedToTag')} value={counts ? String(counts.tagged) : null} missingLabel={notCounted} data-testid="untagged-to-tag" />
           <PropertyRow
             label={
