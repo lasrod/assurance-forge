@@ -11,13 +11,15 @@
 // docs/roadmap/ui-text.md). File ▸ Export ▸ Diagram for a Website… (X5)
 // is the same dialog under its own title, beside it in the menu as the
 // picture is: the website kit holds the same data, and its README says how
-// it goes on a site, which the status line points to once it is written.
+// it goes on a site, which the status line points to once it is written. The
+// kit's page shows nothing when opened from disk, so a (?) by its title says
+// that a web server must show it, and which export to open instead (#1226).
 // Nothing is sent anywhere.
 
 import { useState } from 'react';
 
 import type { PageReading } from './core/Core';
-import { Button, Checkbox, Dialog } from './design';
+import { Button, Checkbox, Dialog, HelpTip } from './design';
 import type { MessageKey } from './i18n/messages';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
@@ -57,6 +59,7 @@ export function ExportPageDialog({
   return (
     <Dialog
       title={t(kit ? 'exportKitTitle' : 'exportPageTitle')}
+      titleTip={kit ? <HelpTip label={t('exportKitAbout')} text={t('exportKitTip')} data-testid="export-kit-tip" /> : undefined}
       open
       onOpenChange={(open) => {
         if (!open) onClose();

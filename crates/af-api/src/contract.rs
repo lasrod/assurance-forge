@@ -4684,12 +4684,30 @@ pub struct PageExport {
 /// What the website kit (X5 of `docs/roadmap/diagram-export.md`) holds
 /// beside the viewer: the README, in the interface's words, which the core
 /// fills with `{title}`, `{stem}`, `{data}` (the data's file as a URL),
-/// `{script}` and `{version}`.
+/// `{script}` and `{version}`; and what its preview says where it cannot
+/// show the diagram.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(TS))]
 #[serde(rename_all = "camelCase")]
 pub struct ExportKit {
     pub readme: String,
+    pub unopened: KitUnopened,
+}
+
+/// What the kit's preview, `index.html`, says in the diagram's place where
+/// the viewer cannot run, as on a page opened from disk (#1226): the
+/// interface's words, shown as given.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct KitUnopened {
+    /// Why no diagram is shown.
+    pub why: String,
+    /// How to see it on this computer: `command`, shown after it.
+    pub serve: String,
+    pub command: String,
+    /// The export to open from disk or send instead.
+    pub instead: String,
 }
 
 /// What readers of the interactive page can see (X4 of
@@ -5064,6 +5082,7 @@ pub fn typescript() -> String {
         PageExport::decl(&cfg),
         ExportViewer::decl(&cfg),
         ExportKit::decl(&cfg),
+        KitUnopened::decl(&cfg),
         PageReading::decl(&cfg),
     ];
     let mut out = String::from(

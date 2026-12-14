@@ -1317,6 +1317,12 @@ impl Everything {
             &self.reading,
             stem,
             "{title} {data}",
+            &af_export::kit::Unopened {
+                why: "Not from <disk>.",
+                serve: "Serve & open:",
+                command: "serve <here>",
+                instead: "Or \"another\" export.",
+            },
         )
         .unwrap_or_else(|refusal| panic!("refused: {refusal:?}"))
     }
@@ -1424,8 +1430,18 @@ fn x5_the_kits_preview_and_style_need_nothing_inline_and_nothing_outside_it() {
     }
     assert!(directive(index, "style-src").is_empty());
     assert_eq!(index.matches("<script").count(), 1);
-    assert!(index.contains("<script type=\"module\" src=\"af-diagram-1.js\"></script>"));
-    assert!(index.contains("<af-diagram id=\"case\" src=\"brake.diagram.json\"></af-diagram>"));
+    // Nothing is drawn before the viewer has run, so its place is not seen empty or with the text.
+    assert!(
+        index.contains(
+            "<script type=\"module\" blocking=\"render\" src=\"af-diagram-1.js\"></script>"
+        )
+    );
+    // What it says where the viewer cannot run, as from disk: in the element, escaped (#1226).
+    assert!(index.contains(
+        "<af-diagram id=\"case\" src=\"brake.diagram.json\">\n<p>Not from &lt;disk&gt;.</p>\n\
+         <p>Serve &amp; open:</p>\n<pre><code>serve &lt;here&gt;</code></pre>\n\
+         <p>Or &quot;another&quot; export.</p>\n</af-diagram>"
+    ));
     assert!(!index.contains("<style") && !index.contains(" style="));
     assert!(index.contains("<title>A &lt;view&gt; &amp; &quot;one&quot;</title>"));
     // The style: the colours on the element, light and dark, its theme, forced colours.

@@ -24,7 +24,9 @@ use std::path::Path;
 use std::process::ExitCode;
 
 use af_api::Core;
-use af_api::contract::{ExportKit, ExportViewer, ExportWords, OpenResult, PageExport, PageReading};
+use af_api::contract::{
+    ExportKit, ExportViewer, ExportWords, KitUnopened, OpenResult, PageExport, PageReading,
+};
 use af_export::kit;
 use af_layout::{FaceName, Fonts, Style};
 use serde::Deserialize;
@@ -93,6 +95,7 @@ fn kit_of(fonts: &Fonts, request: &Request, path: &Path) -> Result<Vec<(String, 
         },
         kit: Some(ExportKit {
             readme: String::new(),
+            unopened: KitUnopened::default(),
         }),
     };
     let export = core

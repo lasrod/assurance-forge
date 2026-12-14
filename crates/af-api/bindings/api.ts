@@ -3459,7 +3459,21 @@ kit: ExportKit | null, };
 
 export type ExportViewer = { script: string, style: string, };
 
-export type ExportKit = { readme: string, };
+export type ExportKit = { readme: string, unopened: KitUnopened, };
+
+export type KitUnopened = { 
+/**
+ * Why no diagram is shown.
+ */
+why: string, 
+/**
+ * How to see it on this computer: `command`, shown after it.
+ */
+serve: string, command: string, 
+/**
+ * The export to open from disk or send instead.
+ */
+instead: string, };
 
 export type PageReading = { 
 /**

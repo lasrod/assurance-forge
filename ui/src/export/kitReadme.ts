@@ -7,7 +7,29 @@
 // site served under a prefix would miss. The user guide says the same
 // (docs/user-guide/website-kit.md).
 
-import type { Language } from '../i18n/messages';
+import type { KitUnopened } from '../core/Core';
+import type { Language, MessageKey } from '../i18n/messages';
+
+/**
+ * The command that serves the folder it is run in, for a look at the kit: to this computer alone, since
+ * the kit holds the case's text and Python's server otherwise answers the whole network.
+ */
+export const SERVE = 'python -m http.server --bind 127.0.0.1';
+/** Where that command serves the folder: its `index.html`. */
+const SERVED = 'http://127.0.0.1:8000/';
+
+/**
+ * What the kit's `index.html` says in the diagram's place where the viewer cannot run, as on a page opened
+ * from disk (#1226): why, the README's command, and the export that opens by itself, under its name in the menu.
+ */
+export function kitUnopened(t: (key: MessageKey, values?: Record<string, string>) => string): KitUnopened {
+  return {
+    why: t('exportKitUnopenedWhy'),
+    serve: t('exportKitUnopenedServe', { address: SERVED }),
+    command: SERVE,
+    instead: t('exportKitUnopenedInstead', { menu: `${t('file')} ▸ ${t('exportMenu')} ▸ ${t('exportPageMenu')}` }),
+  };
+}
 
 /** The element alone, as the README's list of attributes shows it. */
 const ELEMENT = '<af-diagram src="../af/{data}"></af-diagram>';
@@ -109,7 +131,7 @@ const en: Words = {
   where:
     "Put every file in one folder of the site; below it is af/, and the page is one folder below the site's root. A path starts at the page, never at the site's root, so a site served under a prefix works. Several diagrams share one af-diagram-1.js.",
   policy: "A Content-Security-Policy needs to allow only script-src 'self', connect-src 'self' and font-src 'self'. Nothing else is loaded, and no style is inline.",
-  preview: 'To preview, serve this folder, for example with python -m http.server, and open index.html from there. A page opened from disk cannot read the data.',
+  preview: `To preview, run ${SERVE} in this folder and open ${SERVED}. Any web server does. A page opened from disk cannot show the diagram.`,
   attributes: 'The element',
   src: 'the data, relative to the page',
   view: "a module to show first, by its identifier or SACM id",
@@ -157,7 +179,7 @@ const ja: Words = {
   where:
     'すべてのファイルをサイトの一つのフォルダーに置きます。以下では af/ に置き、ページはサイトのルートから一つ下のフォルダーにあるものとします。パスはページから始め、サイトのルートからは始めないので、プレフィックスの下で公開されるサイトでも動きます。複数のダイアグラムで af-diagram-1.js を共有できます。',
   policy: "Content-Security-Policy で許可が必要なのは script-src 'self'、connect-src 'self'、font-src 'self' だけです。ほかには何も読み込まず、インラインのスタイルもありません。",
-  preview: 'プレビューするには、このフォルダーを python -m http.server などで公開し、そこから index.html を開きます。ディスクから開いたページはデータを読めません。',
+  preview: `プレビューするには、このフォルダーで ${SERVE} を実行し、${SERVED} を開きます。ほかのウェブサーバーでもかまいません。ディスクから開いたページはダイアグラムを表示できません。`,
   attributes: '要素',
   src: 'データ。ページからの相対パス',
   view: '最初に表示するモジュール。識別子または SACM ID',
