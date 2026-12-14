@@ -23,7 +23,7 @@ describe('caseText', () => {
       { text: 'Bremsen', language: 'de' },
       { text: 'Safe', language: null },
     ])}</>);
-    expect(html).toBe('Pattern <span lang="de">Bremsen</span> used with <span lang="">Safe</span>.');
+    expect(html).toBe('<span>Pattern <span lang="de">Bremsen</span> used with <span lang="">Safe</span>.</span>');
     expect(quoting('No slot here.', [])).toBe('No slot here.');
     expect(renderToStaticMarkup(<>{caseText('Prüfung', 'de', 'Prüfung')}</>)).toBe('<span lang="de" title="Prüfung">Prüfung</span>');
   });

@@ -381,7 +381,7 @@ export function ProblemsPanel({
             }}
           >
             {offered.map(({ repair }, index) => (
-              <MenuItem key={index} id={String(index)}>
+              <MenuItem key={index} id={String(index)} textValue={repairText(repair, named, t)}>
                 {repairShown(repair, named, t)}
               </MenuItem>
             ))}

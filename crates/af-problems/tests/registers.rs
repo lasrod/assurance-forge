@@ -247,6 +247,9 @@ fn a_term_context_drawn_with_its_terms_definition_is_read_for_acronyms() {
     );
 }
 
+/// A problem's arguments that quote a case's text, each with its `lang`.
+type Languages = Vec<(String, Option<String>)>;
+
 /// The `lang` of each argument that quotes a case's text (WCAG 3.1.2,
 /// #1190): a resource's name and a term's name with theirs, an acronym with
 /// the statement value's it is in, a term's text with none (LG7).
@@ -272,7 +275,7 @@ fn issue_1190_a_quoted_text_carries_its_language() {
     .expect("setup")
     .into_document();
     let found = listed(&document, "en", false);
-    let languages: Vec<(String, Vec<String>, Vec<(String, Option<String>)>)> = found
+    let languages: Vec<(String, Vec<String>, Languages)> = found
         .iter()
         .filter(|problem| matches!(problem.source, Source::Evidence | Source::Glossary))
         .map(|problem| {
@@ -285,7 +288,7 @@ fn issue_1190_a_quoted_text_carries_its_language() {
         .collect();
     let quoted =
         |name: &str, language: Option<&str>| vec![(name.to_owned(), language.map(str::to_owned))];
-    let row = |code: &str, elements: &[&str], languages: Vec<(String, Option<String>)>| {
+    let row = |code: &str, elements: &[&str], languages: Languages| {
         (
             code.to_owned(),
             elements

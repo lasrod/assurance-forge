@@ -11,13 +11,9 @@ type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 
 /**
  * What the dialog asks for: a new module's name, beside `beside` or inside
- * the argument package `inside` (MX21 a), or another for the module, or the
- * contract module (W73), `id`.
- */
-/**
- * What the dialog is asked: to add a module, beside one or inside one (its
- * name in its `language` for the status, #1190), or to rename one, whose name
- * keeps `language` (W16).
+ * the argument package `inside` (MX21 a), whose name the status quotes in its
+ * `language` (#1190), or another for the module, or the contract module
+ * (W73), `id`, whose name keeps `language` (W16).
  */
 export type ModuleAsk =
   | { mode: 'add'; beside: string | null; inside?: { id: string; name: string; language?: string | null }; name: string }
