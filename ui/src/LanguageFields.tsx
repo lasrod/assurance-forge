@@ -272,10 +272,13 @@ export function nameOptions(tags: readonly string[], ui: string, t: T): ChoiceFi
 interface SentName {
   next: ChoiceFieldValue<string>;
   value: ChoiceFieldValue<string>;
+  /** The revision shown as it was sent, and the one it made, once it has. */
+  of: number | null;
+  made: number | null;
   answer: Promise<TextOutcome>;
 }
 
-/** A name applied, or sent, shown while the name of revision `of` is the one read. */
+/** A name applied, shown while the name of revision `of`, older than it, is the one read. */
 interface HeldName {
   of: number | null;
   value: ChoiceFieldValue<string>;
@@ -335,10 +338,15 @@ export function NameInLanguages({
   const id = useId();
   const choice = nameChoice(name, nameLanguage, languages);
   const stored: ChoiceFieldValue<string> = { text: name ?? '', choice: choice.choice };
-  // A commit applied, shown until the name of the revision it made comes,
-  // so the field does not show the name before it in between.
+  // A name on its way, shown whatever comes before its answer, so that what
+  // is typed next goes on from it; then, applied, until the name of the
+  // revision it made comes. The name before it is never shown in between.
+  const [onWay, setOnWay] = useState<SentName | null>(null);
   const [held, setHeld] = useState<HeldName | null>(null);
-  const value = held && held.of === revision ? held.value : stored;
+  const applied = held && held.of === revision ? held.value : stored;
+  const value = onWay ? onWay.value : applied;
+  const shownAt = useRef(revision);
+  shownAt.current = revision;
   // The name a commit replaced in another language, said under the field
   // with Undo once the revision it made is shown, until the next change.
   const [said, setSaid] = useState<{ made: number; before: { text: string; lang: string | null } } | null>(null);
@@ -374,31 +382,28 @@ export function NameInLanguages({
   const commit = async (next: ChoiceFieldValue<string>) => {
     const text = next.text.trim();
     // Against the name as it will stand: the one before, typed back while another is on its way, is sent too.
-    const standing = sent.current?.value ?? value;
+    const standing = sent.current?.value ?? applied;
     if (text === standing.text.trim() && next.choice === standing.choice) return;
     const before = { text: name ?? '', lang: nameLanguage ?? null };
-    const of = revision;
-    let made: number | null = null;
+    const on: SentName = { next, value: { text, choice: next.choice }, of: revision, made: null, answer: Promise.resolve('refused') };
     const answer = onCommit(text, next.choice, (revision) => {
-      made = revision;
+      on.made = revision;
     });
-    const on: SentName = { next, value: { text, choice: next.choice }, answer: answer.catch(() => 'refused' as const) };
+    on.answer = answer.catch(() => 'refused' as const);
+    follow(on);
+    if ((await answer) === 'applied' && on.made !== null && nameReplaced(before, next.choice)) setSaid({ made: on.made, before });
+  };
+  // Shows a name on its way, sent by this field or the one it was drawn in the place of, until its answer.
+  const follow = (on: SentName) => {
     sent.current = on;
-    // Shown as if applied meanwhile, so that a change from it is one, and
-    // put back unless it is.
-    const shown: HeldName = { of, value: on.value };
-    setHeld(shown);
-    const settle = (applied: boolean) => {
+    setOnWay(on);
+    void on.answer.then((outcome) => {
       if (sent.current === on) sent.current = null;
-      if (!applied) setHeld((now) => (now === shown ? null : now));
-    };
-    const outcome = await answer.catch((error: unknown) => {
-      settle(false);
-      throw error;
+      setOnWay((now) => (now === on ? null : now));
+      const at = shownAt.current;
+      const shown = on.made === null ? at !== on.of : at !== null && at >= on.made;
+      if (outcome === 'applied' && !shown) setHeld({ of: at, value: on.value });
     });
-    settle(outcome === 'applied');
-    if (outcome !== 'applied') return;
-    if (made !== null && nameReplaced(before, next.choice)) setSaid({ made, before });
   };
   const input = () => fieldRef.current?.querySelector<HTMLInputElement>('input[type="text"]');
   const typed = useKeptDraft<KeptName>({
@@ -414,20 +419,12 @@ export function NameInLanguages({
     apply: (left) => {
       if (left.draft) void commit(left.draft);
       const on = sent.current;
-      return on ? { now: { draft: undefined, sent: on, held: null }, then: on.answer.then(() => undefined) } : undefined;
+      return on ? { now: { draft: undefined, sent: on, held: left.held }, then: on.answer.then(() => undefined) } : undefined;
     },
     take: (left) => {
-      // What is sent is shown as if applied until its answer comes, so that typing goes on from it.
-      const on = left.sent;
-      const shown = on ? { of: revision, value: on.value } : left.held?.of === revision ? left.held : null;
-      if (shown) setHeld(shown);
-      if (on) {
-        sent.current = on;
-        void on.answer.then((outcome) => {
-          if (sent.current === on) sent.current = null;
-          if (outcome !== 'applied') setHeld((now) => (now === shown ? null : now));
-        });
-      }
+      const shown = left.sent ?? (left.held?.of === revision ? left.held : null);
+      if (left.held) setHeld(left.held);
+      if (left.sent) follow(left.sent);
       if (left.draft) setDraft(left.draft);
       const text = left.draft?.text ?? shown?.value.text;
       if (text !== undefined) showAtOnce(input(), text);

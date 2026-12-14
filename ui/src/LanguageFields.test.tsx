@@ -389,6 +389,71 @@ describe('a name and its language (LG6)', () => {
       expect(input().value).toBe('Braking');
     });
 
+    describe('and what comes meanwhile', () => {
+      /** The field as it is, with each name sent held until `answer` is given for it. */
+      async function inFlight() {
+        const asked: { made: (revision: number) => void; answer: (outcome: 'applied' | 'refused') => void }[] = [];
+        const onCommit = vi.fn<OnNameIn>((_text, _language, made) => new Promise((answer) => asked.push({ made, answer })));
+        const shown = (name: string, revision: number) => drawn('wide', { name, lang: 'en' }, onCommit, revision);
+        await shown('Braking', 1);
+        const send = async (text: string) => {
+          await type(input(), text);
+          await enter();
+        };
+        const answer = (at: number, made: number | null) =>
+          act(async () => {
+            if (made !== null) asked[at].made(made);
+            asked[at].answer(made === null ? 'refused' : 'applied');
+          });
+        return { onCommit, shown, send, answer };
+      }
+
+      it('another edit’s revision does not put the name before in the field', async () => {
+        const { onCommit, shown, send, answer } = await inFlight();
+        await send('Brakes');
+        await shown('Braking', 2);
+        expect(input().value).toBe('Brakes');
+        await answer(0, 3);
+        expect(input().value).toBe('Brakes');
+        await shown('Brakes', 3);
+        await send('Brakes work');
+        expect(sent(onCommit).map(([text]) => text)).toEqual(['Brakes', 'Brakes work']);
+      });
+
+      it('of two on their way, the last is shown, also at the first’s revision', async () => {
+        const { shown, send, answer } = await inFlight();
+        await send('Brakes');
+        await send('Brakes work');
+        await answer(0, 2);
+        await shown('Brakes', 2);
+        expect(input().value).toBe('Brakes work');
+        await answer(1, 3);
+        expect(input().value).toBe('Brakes work');
+        // Undone before it was shown.
+        await shown('Brakes', 4);
+        expect(input().value).toBe('Brakes');
+      });
+
+      it('the first applied and the second refused, it is the first', async () => {
+        const { shown, send, answer } = await inFlight();
+        await send('Brakes');
+        await send('Refused');
+        await answer(0, 2);
+        await answer(1, null);
+        expect(input().value).toBe('Brakes');
+        await shown('Brakes', 2);
+        expect(input().value).toBe('Brakes');
+      });
+
+      it('answered after its revision is shown, nothing is held over a later one', async () => {
+        const { shown, send, answer } = await inFlight();
+        await send('Brakes');
+        await shown('Changed since', 3);
+        await answer(0, 2);
+        expect(input().value).toBe('Changed since');
+      });
+    });
+
     it('refused, is the name the element has', async () => {
       const { onCommit, answer } = await sentAndDrawnAnew();
       await answer('refused');
