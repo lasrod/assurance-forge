@@ -19,16 +19,17 @@ import type {
 import { Section, Table, TriangleAlert, type TableColumn } from './design';
 import type { MessageKey } from './i18n/messages';
 import { kindName } from './addMenu';
+import { caseText } from './caseText';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 
-/** An element as a cell: its identifier, then what it says. */
-function ElementCell({ element }: { element: ContractTableElement }) {
-  const says = element.statement ?? element.name;
+/** An element as a cell: its identifier, then what it says, in its language (WCAG 3.1.2, #1190). */
+export function ElementCell({ element }: { element: ContractTableElement }) {
+  const [says, language] = element.statement !== null ? [element.statement, element.statementLanguage] : [element.name, element.nameLanguage];
   return (
     <span className="af-contract-element">
       <span className="datum-mono">{element.identifier}</span>
-      {says ? <span> {says}</span> : null}
+      {says ? <> {caseText(says, language)}</> : null}
     </span>
   );
 }

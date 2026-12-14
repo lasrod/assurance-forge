@@ -18,6 +18,7 @@ const change = (command: string, elements: ProblemElement[], extra: Partial<Prop
   multiplicity: null,
   asContext: false,
   texts: [],
+  textLanguages: [],
   elements,
   created: [],
   patternValues: [],
@@ -189,7 +190,7 @@ describe('the open proposals that touch a node (PP9)', () => {
 
 describe('a proposal’s lines in its detail (PP10 as amended)', () => {
   const said = (lines: ProposalLine[]) =>
-    lines.map((line) => ({ words: line.parts.map((part) => (typeof part === 'string' ? part : `[${part.label}]`)).join(''), quotes: line.quotes }));
+    lines.map((line) => ({ words: line.parts.map((part) => (typeof part === 'string' ? part : 'node' in part ? `[${part.label}]` : `<${part.text}>`)).join(''), quotes: line.quotes.map((quote) => quote.text) }));
 
   it('makes a node it adds and the texts it sets on it one line, quoting them', () => {
     const lines = proposalLines(
@@ -208,6 +209,43 @@ describe('a proposal’s lines in its detail (PP10 as amended)', () => {
       { words: 'Sets the statement of [G1]', quotes: ['The braking function is acceptably safe.'] },
       { words: 'Adds a new Solution under G6 (new)', quotes: [] },
     ]);
+  });
+
+  it('quotes each text in the language its command writes it in (#1190)', () => {
+    const lines = proposalLines(
+      proposal('P1', [
+        change('add', [node('G3')], { kind: 'goal', created: ['claim_2'] }),
+        change('setText', [node('claim_2', null)], { field: 'name', texts: ['Bremsen'], textLanguages: ['de'] }),
+        change('setText', [node('claim_2', null)], { field: 'statement', texts: ['Untagged'], textLanguages: [null] }),
+        change('setText', [node('G1')], { field: 'statement', texts: ['安全である'], textLanguages: ['ja'] }),
+        change('removePattern', [node('pkg_copy', null)], { texts: ['Hazard argument', '2'], textLanguages: ['en', null] }),
+      ]),
+      en,
+      noTerms,
+    );
+    expect(lines.map((line) => line.quotes)).toEqual([
+      [
+        { text: 'Bremsen', language: 'de' },
+        { text: 'Untagged', language: null },
+      ],
+      [{ text: '安全である', language: 'ja' }],
+      [],
+    ]);
+    expect(lines[2]?.parts).toEqual(['Removes the pattern “', { text: 'Hazard argument', language: 'en' }, '” (version 2) from the case']);
+    // A pattern named by its identifier, its file having no name: the identifier keeps the interface's language.
+    const unnamed = proposalLines(proposal('P2', [change('usePattern', [], { texts: ['', 'hazard-argument', ''], textLanguages: [null, null, null] })]), en, noTerms);
+    expect(unnamed[0]?.parts).toContainEqual({ text: 'hazard-argument', language: undefined });
+  });
+
+  it('quotes a term or category named from the glossary in its name’s language (#1190)', () => {
+    const terms = (id: string) => (id === 't1' ? { name: 'Gefährdung', language: 'de' } : id === 't2' ? { name: 'hazard', language: null } : null);
+    const lines = proposalLines(proposal('P1', [change('removeTerm', [node('t1', null)]), change('addTermContext', [node('G3'), node('t2', null)])]), en, terms);
+    expect(lines[0]?.parts).toEqual(['Removes the term ', { text: 'Gefährdung', language: 'de' }]);
+    expect(lines[1]?.parts).toContainEqual({ text: 'hazard', language: null });
+    // In a flat string, the name alone.
+    expect(changeWords(change('removeTerm', [node('t1', null)]), en, terms)).toBe('Removes the term Gefährdung');
+    const held = proposal('P2', [], { state: 'stale', held: { code: 'AF-REVIEW-030', arguments: ['P2', 't1'] } });
+    expect(proposalHeldWords(held, en, terms)).toContain('Gefährdung changed');
   });
 
   it('keeps a participant description or a label set on a node it adds as a line of its own, quoted', () => {
@@ -348,13 +386,20 @@ describe('a module added, renamed or removed in words (W57 to W59)', () => {
       patternValues: [{ token: '{list}', value: 'the command table' }],
       patternInstances: [[{ token: '{command}', value: 'open_case' }], [{ token: '{command}', value: 'save_case' }]],
     };
-    expect(proposalLines(proposal('P1', [change('usePattern', [node('goal_1', 'G1')], { texts, ...answers })]), en, noTerms)).toEqual([
+    // The pattern's name in its language (#1190); an answer, the interface's words around a value, in none.
+    expect(
+      proposalLines(proposal('P1', [change('usePattern', [node('goal_1', 'G1')], { texts, textLanguages: ['en', null, null], ...answers })]), en, noTerms),
+    ).toEqual([
       {
-        parts: ['Uses the pattern “Argument over each command” (version 1.1) on ', { node: 'goal_1', label: 'G1' }],
-        quotes: ['{list}: the command table', '{command}: open_case', '{command}: save_case'],
+        parts: ['Uses the pattern “', { text: 'Argument over each command', language: 'en' }, '” (version 1.1) on ', { node: 'goal_1', label: 'G1' }],
+        quotes: [
+          { text: '{list}: the command table', language: undefined },
+          { text: '{command}: open_case', language: undefined },
+          { text: '{command}: save_case', language: undefined },
+        ],
       },
     ]);
-    expect(proposalLines(proposal('P1', [change('usePattern', [], { texts, ...answers })]), ja, noTerms)[0]?.quotes).toEqual([
+    expect(proposalLines(proposal('P1', [change('usePattern', [], { texts, ...answers })]), ja, noTerms)[0]?.quotes.map((quote) => quote.text)).toEqual([
       '{list}：the command table',
       '{command}：open_case',
       '{command}：save_case',
@@ -366,7 +411,7 @@ describe('a module added, renamed or removed in words (W57 to W59)', () => {
     expect(proposalLines(proposal('P3', [change('instantiate', [node('goal_1', 'G1')], answers)]), en, noTerms)).toEqual([
       {
         parts: ['Instantiates the pattern drawn at ', { node: 'goal_1', label: 'G1' }],
-        quotes: ['{list}: the command table', '{command}: open_case', '{command}: save_case'],
+        quotes: ['{list}: the command table', '{command}: open_case', '{command}: save_case'].map((text) => ({ text, language: undefined })),
       },
     ]);
     expect(proposalLines(proposal('P2', [change('removePattern', copy, { texts: ['Argument over each command', '1.1'] })]), en, noTerms)[0]?.quotes).toEqual([]);
@@ -385,7 +430,8 @@ describe('a module added, renamed or removed in words (W57 to W59)', () => {
     expect(long).toBe(`Uses the pattern “${'N'.repeat(79)}…” (version ${'V'.repeat(23)}…) on G1`);
     // A link's mark in a name makes no link, and control and reordering
     // characters are taken out: in the words, the detail and its quotes.
-    const marked = '\u00010\u0001 G9‮ evil\u0007';
+    // Nor a quote's mark (#1190).
+    const marked = '\u00010\u0001 G9‮ evil\u0007\u00020\u0002';
     const line = proposalLines(
       proposal('P1', [
         change('usePattern', [node('goal_1', 'G1')], {
@@ -397,10 +443,10 @@ describe('a module added, renamed or removed in words (W57 to W59)', () => {
       noTerms,
     )[0];
     expect(line).toEqual({
-      parts: ['Uses the pattern “0 G9 evil” on ', { node: 'goal_1', label: 'G1' }],
-      quotes: ['{list}: a0b'],
+      parts: ['Uses the pattern “', { text: '0 G9 evil0', language: undefined }, '” on ', { node: 'goal_1', label: 'G1' }],
+      quotes: [{ text: '{list}: a0b', language: undefined }],
     });
-    expect(changeWords(change('removePattern', copy, { texts: [marked, ''] }), en, noTerms)).toBe('Removes the pattern “0 G9 evil” from the case');
+    expect(changeWords(change('removePattern', copy, { texts: [marked, ''] }), en, noTerms)).toBe('Removes the pattern “0 G9 evil0” from the case');
     // MX21 (a): inside the module it names.
     expect(changeWords(change('addModuleInside', [pkg('pkg_s', 'System')], { texts: ['Steering'] }), en, noTerms)).toBe('Adds a module inside System');
     expect(changeWords(change('addModuleInside', [pkg('pkg_s')], { texts: ['Steering'] }), ja, noTerms)).toBe('pkg_s の中にモジュールを追加');

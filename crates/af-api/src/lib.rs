@@ -1261,6 +1261,7 @@ impl Core {
                         &self.language,
                     ),
                     name: term.label().to_owned(),
+                    name_language: convert::name_language(document.get(&term.id)),
                     id: term.id,
                     definition: term.definition,
                 })
@@ -2394,6 +2395,8 @@ impl Core {
                             identifier: node.identifier.clone(),
                             name: node.name.clone(),
                             statement: node.statement.clone(),
+                            name_language: node.name_language.clone(),
+                            statement_language: node.statement_language.clone(),
                         })
                         .collect(),
                     id: module.package,
@@ -4968,6 +4971,8 @@ impl Core {
             identifier: side.identifier,
             name: side.name,
             statement: side.statement,
+            name_language: side.name_language,
+            statement_language: side.statement_language,
         };
         let rows = af_registers::cse::pairings(open.session.document(), &open.view)
             .into_iter()
@@ -4981,6 +4986,8 @@ impl Core {
                 claim: evidence_target(pairing.claim),
                 claim_name: pairing.claim_name,
                 claim_statement: pairing.claim_statement,
+                claim_name_language: pairing.claim_name_language,
+                claim_statement_language: pairing.claim_statement_language,
                 counter: pairing.counter,
                 via: pairing.via.map(|via| contract::EvidenceNode {
                     id: via.id,

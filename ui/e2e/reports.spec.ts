@@ -9,7 +9,7 @@ import { expect, test, type Download, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { copies, copiesVersion, reports } from './recovery-copies';
 import { listenToStatus, statusHeard } from './status-said';
-import { wait } from './waits';
+import { testTime, wait } from './waits';
 
 const SAMPLE = 'prechecks.sacm.xmi';
 
@@ -304,6 +304,8 @@ async function openCase(page: Page, text: string, name = SAMPLE) {
 }
 
 test('a report kept from File ▸ Save is offered for its case alone, and Open it brings the review back unsaved', async ({ page }) => {
+  // Two saves, a crash and a reopened page: about 31 s in WebKit on CI's runners (14 December 2026).
+  test.setTimeout(testTime(60_000));
   await opened(page);
   await select(page, /\bG3$/, 'G3');
   await file(page, 'CL.1', 'Vague.');

@@ -218,3 +218,48 @@ test('each list gives a name or statement its own language: the Navigator, the C
   await page.getByTestId('review-panel').getByRole('listbox', { name: 'Review' }).getByRole('option').first().click();
   await expect(page.getByTestId('review-finding-statement').locator('[lang="de"]')).toHaveText('Auf nasser Straße wird der Anhalteweg eingehalten.');
 });
+
+// #1190 (WCAG 3.1.2): the other places a case's text is shown give it its
+// language too: the Claims and evidence tab, a proposal's words in the
+// Review tab, Element Properties' term and terms, and Use pattern…'s texts.
+test('the Claims and evidence tab and a proposal in the Review tab give each text its own language', async ({ page }) => {
+  await opened(page, SEVERAL);
+  await page.getByRole('menuitem', { name: 'View', exact: true }).click();
+  await page.getByRole('menuitemcheckbox', { name: 'Claims and evidence', exact: true }).click();
+  await page.keyboard.press('Escape');
+  const pairing = page.getByRole('grid', { name: 'Claims and evidence' }).locator('tbody tr').filter({ hasText: 'Bremsprüfung' });
+  await expect(pairing.locator('[lang="de"]')).toHaveText(['Bremsprüfung auf nasser Straße']);
+  await expect(pairing.locator('[lang="en"]')).toHaveText(['Wet road']);
+  // The identifiers keep the interface's language.
+  await expect(pairing.locator('.datum-mono')).toHaveText(['G3', 'Sn1']);
+  await expect(pairing.locator('.datum-mono[lang]')).toHaveCount(0);
+
+  // A proposal writing G3's German statement: quoted in German.
+  const navigator = page.getByRole('tree', { name: 'Argument Navigator' });
+  await navigator.getByRole('treeitem', { name: /Wet road/ }).first().click();
+  await expect.poll(async () => (await hook(page)).selected).toBe('G3');
+  await page.getByTestId('element-review-propose').click();
+  await expect(page.getByTestId('proposal-banner')).toContainText('Previewing P1');
+  await typeIn(page, 'element-statement-second', 'Auf nasser Straße hält das Fahrzeug an.');
+  await expect(page.getByTestId('proposal-commands')).toHaveText('Changes: 1');
+  await page.getByTestId('proposal-close').click();
+  const review = /^Review( ?\(\d+\))?$/;
+  await page.getByRole('tab', { name: review }).or(page.locator('.datum-rail').getByRole('button', { name: review })).filter({ visible: true }).first().click();
+  const panel = page.getByTestId('review-panel');
+  await panel.getByRole('radio', { name: /^Proposals / }).click();
+  await panel.getByTestId('review-list').getByRole('option', { name: /^P1 / }).click();
+  await expect(page.getByTestId('review-proposal-quote')).toHaveText(['Auf nasser Straße hält das Fahrzeug an.']);
+  await expect(page.getByTestId('review-proposal-quote')).toHaveAttribute('lang', 'de');
+});
+
+test("Element Properties gives a term context's term, and a node's terms, their own language", async ({ page }) => {
+  await opened(page, 'terms.sacm.xmi');
+  await select(page, 'C1');
+  // The term's name has no `lang` in the file: "" (unknown), never the interface's.
+  await expect(page.getByTestId('element-term').locator('[lang=""]')).toHaveText('Hazard');
+  await select(page, 'G2');
+  const hazard = page.getByTestId('element-terms').locator('[data-term="term_hazard"]');
+  // A term's text is in no language (LG7); its definition is in English.
+  await expect(hazard.locator('dt [lang=""]')).toHaveText(['hazard', 'Hazard']);
+  await expect(hazard.locator('.af-term-definition')).toHaveAttribute('lang', 'en');
+});

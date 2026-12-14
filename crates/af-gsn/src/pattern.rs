@@ -240,6 +240,23 @@ pub fn pattern_text(document: &Document, topic: PatternTopic, language: &str) ->
     }
 }
 
+/// The `lang` of the text [`pattern_text`] reads for `topic` in `language`,
+/// which what shows the text gives it (WCAG 3.1.2, #1190): the name's, or
+/// the value's read (LG5); `None` for a text in no language (the
+/// identifier, the version and a topic held as a plain tagged value), one
+/// with no `lang`, or none.
+pub fn topic_language(document: &Document, topic: PatternTopic, language: &str) -> Option<String> {
+    pattern_text(document, topic, language)?;
+    match topic.carrier() {
+        Carrier::Name => document.roots().next()?.name()?.lang().map(str::to_owned),
+        Carrier::Text(_) => None,
+        Carrier::Description | Carrier::Translated(_) => {
+            let values = topic_values(document, topic, language);
+            af_terms::text::in_language_tag(document, &values, language).map(str::to_owned)
+        }
+    }
+}
+
 /// The text the root package `root` holds for `topic` in `language`, read
 /// as [`pattern_text`] reads it, when it reads as something. The name is
 /// the first root's alone, and is read there.

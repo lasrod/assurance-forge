@@ -1,6 +1,8 @@
+import { createElement, Fragment, type ReactNode } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { Package } from './core/Core';
-import { exportLabel, moduleFiles } from './ExportSvgDialog';
+import { candidateLabel, exportLabel, fragmentFrom, moduleFiles, shownLabel, shownModuleLanguage } from './ExportSvgDialog';
 import { translate } from './i18n/messages';
 
 const en = (key: Parameters<typeof translate>[1], values?: Record<string, string | number>) => translate('en', key, values);
@@ -56,5 +58,26 @@ describe('the Export button says what it makes (R12)', () => {
     expect(exportLabel('modules', false, 0, en)).toBe('Export every module (.zip)');
     expect(exportLabel('shown', true, 1, ja)).toBe('2 ファイルを書き出す（.zip）');
     expect(exportLabel('modules', false, 0, ja)).toBe('すべてのモジュールを書き出す（.zip）');
+  });
+});
+
+// #1190 (WCAG 3.1.2): a case's text in the dialog, in its own language; the identifier and the dialog's words keep the interface's.
+describe('the language of the texts the dialog shows', () => {
+  const html = (node: ReactNode) => renderToStaticMarkup(createElement(Fragment, null, node));
+  const g2 = { id: 'g2', identifier: 'G2', name: 'Bremsen', language: 'de' };
+  it('gives a node to cut at its language, in its checkbox and in the hint of the fragment it starts', () => {
+    expect(html(candidateLabel(g2))).toBe('G2 <span lang="de">Bremsen</span>');
+    expect(html(candidateLabel({ ...g2, name: '' }))).toBe('G2');
+    expect(html(fragmentFrom(g2, 'g2', en))).toBe('From G2 <span lang="de">Bremsen</span> down');
+    expect(html(fragmentFrom(g2, 'g2', ja))).toBe('G2 <span lang="de">Bremsen</span> から下');
+    expect(html(fragmentFrom(undefined, 'g2', en))).toBe('From g2 down');
+  });
+  it("gives the module shown its name's language, and an unnamed one the interface's words", () => {
+    // One box, which DATUM's segment does not part from its words.
+    expect(html(shownLabel('Bremsen', 'de', en))).toBe('<span>The diagram shown: <span lang="de">Bremsen</span></span>');
+    expect(html(shownLabel('Braking', null, en))).toBe('<span>The diagram shown: <span lang="">Braking</span></span>');
+    expect(html(shownLabel('Unnamed module', undefined, en))).toBe('The diagram shown: Unnamed module');
+    expect(shownModuleLanguage({ ...pkg('p', 'argument', true), name: 'Bremsen', nameLanguage: 'de' })).toBe('de');
+    expect(shownModuleLanguage({ ...pkg('p', 'argument', true), name: ' ', nameLanguage: 'de' })).toBeUndefined();
   });
 });

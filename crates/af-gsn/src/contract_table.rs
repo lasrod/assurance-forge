@@ -88,6 +88,10 @@ pub struct Cited {
     pub identifier: String,
     pub name: Option<String>,
     pub statement: Option<String>,
+    /// The `lang` of each, as the away element draws them (#1190): `None`
+    /// for one in no language.
+    pub name_language: Option<String>,
+    pub statement_language: Option<String>,
     /// The module that declares it: the participant module holding it, or,
     /// when no participant holds it, the argument package holding it.
     pub module: ModuleAt,
@@ -201,6 +205,8 @@ pub fn contract_table(document: &Document, view: &View, contract: &str) -> Optio
             identifier: node.identifier.clone(),
             name: node.name.clone(),
             statement: node.statement.clone(),
+            name_language: node.name_language.clone(),
+            statement_language: node.statement_language.clone(),
             module,
         })
     };

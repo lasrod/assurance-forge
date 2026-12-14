@@ -71,6 +71,9 @@ test('accepted in the Review tab, a new pattern opens as a new pattern, not save
   await expect(detail).toContainText('Argument over each command');
   await expect(detail).toContainText('argument-over-each-command, version 1.1');
   await expect(detail).toContainText('Argue that each command of a shell is safe by one branch per command.');
+  // Its intent in its language; its name, untagged in the file, in none ("unknown") (#1190).
+  await expect(detail.locator('blockquote')).toHaveAttribute('lang', 'en');
+  await expect(detail.locator('p[lang=""]')).toHaveText('Argument over each command');
   // Nothing to preview: it changes nothing in the case.
   await expect(page.getByTestId('review-proposal-preview')).toHaveCount(0);
   await page.getByTestId('review-proposal-accept').click();

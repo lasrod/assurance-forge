@@ -388,12 +388,17 @@ function TermsSection({
           return (
             <div className="af-term" key={term.id} data-term={term.id}>
               <dt>
+                {/* A term's text is in no language (LG7); its name and definition in theirs (#1190). */}
                 <ReferenceLink aria-label={t('termShowInGlossary', { term: term.value })} onClick={() => onOpen(term.id)}>
-                  {term.value}
+                  {caseText(term.value, null)}
                 </ReferenceLink>
-                {name && <span className="datum-meta">{name}</span>}
+                {name && (
+                  <span className="datum-meta" lang={langOf(term.nameLanguage)}>
+                    {name}
+                  </span>
+                )}
               </dt>
-              <dd className="af-term-definition" data-none={definition ? undefined : ''}>
+              <dd className="af-term-definition" data-none={definition ? undefined : ''} lang={definition ? langOf(shownLanguage(term.definitionTexts)) : undefined}>
                 {definition ?? t('termNoDefinition')}
               </dd>
               {context ? (
@@ -1478,7 +1483,9 @@ function ElementSection({
               {readOnly && term && (
                 <div className="af-text-property" data-testid="element-term">
                   <span className="af-text-label">{t('propertyTerm')}</span>
-                  <p className="af-text-value">{term.name}</p>
+                  <p className="af-text-value" lang={langOf(term.nameLanguage)}>
+                    {term.name}
+                  </p>
                 </div>
               )}
               {details.name && (
@@ -1539,7 +1546,7 @@ function ElementSection({
                 <div className="af-text-property" data-testid="element-term">
                   <span className="af-text-label">{t('propertyTerm')}</span>
                   <p className="af-text-value">
-                    <ReferenceLink onClick={() => terms.onOpen(term.id)}>{term.name}</ReferenceLink>
+                    <ReferenceLink onClick={() => terms.onOpen(term.id)}>{caseText(term.name, term.nameLanguage)}</ReferenceLink>
                   </p>
                 </div>
               )}
@@ -1633,7 +1640,8 @@ function ElementSection({
             <div className="af-text-property" data-testid="element-multiplicity-label-case">
               <span className="af-text-label">{t('propertyMultiplicityLabel')}</span>
               <p className="af-text-value">
-                {details.multiplicityLabel}<HelpTip label={t('multiplicityLabelAbout')} text={t('multiplicityLabelCaseHint')} data-testid="element-multiplicity-label-tip" />
+                {caseText(details.multiplicityLabel ?? '', shownLanguage(details.multiplicityLabelTexts))}
+                <HelpTip label={t('multiplicityLabelAbout')} text={t('multiplicityLabelCaseHint')} data-testid="element-multiplicity-label-tip" />
               </p>
               <Button onClick={() => !behind && onText(details.id, 'multiplicityLabel', '', details.kind, undefined, languages.english)} data-testid="element-multiplicity-label-remove">
                 {t('removeLabel')}
@@ -1676,7 +1684,7 @@ function ElementSection({
                   <span className="af-text-label">{t('propertyParticipant')}</span>
                   <HelpTip label={t('participantAbout')} text={t('participantTip')} data-testid="element-participant-tip" />
                 </FieldLabelRow>
-                <p className="af-text-value" data-prose="">
+                <p className="af-text-value" data-prose="" lang={langOf(shownLanguage(details.participantTexts))}>
                   {details.participant}
                 </p>
               </div>
