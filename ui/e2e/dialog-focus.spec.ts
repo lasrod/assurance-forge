@@ -240,6 +240,22 @@ test('its panel moved by the window’s width while a dialog is open, the focus 
   await expect(dialog(page)).toBeHidden();
   // The button, drawn in a dock of its own now; DATUM draws Problems in the place it had.
   await expect(file).toBeFocused();
+  // Another panel chosen meanwhile at 640 px: this one is not shown there, and its tab is.
+  await page.setViewportSize({ width: 640, height: 900 });
+  await tier('narrow');
+  await shows('Glossary').click();
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await tier('wide');
+  await file.click();
+  await expect(dialog(page)).toBeVisible();
+  await page.setViewportSize({ width: 640, height: 900 });
+  await tier('narrow');
+  await page.keyboard.press('Escape');
+  await expect(dialog(page)).toBeHidden();
+  await expect(file).toBeHidden();
+  await expect(shows('Element')).toBeFocused();
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await tier('wide');
 
   await page.setViewportSize({ width: 640, height: 900 });
   await tier('narrow');

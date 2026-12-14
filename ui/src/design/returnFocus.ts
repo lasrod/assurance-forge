@@ -9,11 +9,13 @@
 //    last one with the focus, or pressed, outside every menu and dialog: the
 //    Case Explorer's row, the diagram, the menu bar's title, a button;
 // 2. where that has gone and its panel is still there, what is left round
-//    it: the row selected there, else the first Tab stop;
-// 3. where its panel has gone, as where the window's width moves it to
-//    another dock (#1243): the same control drawn anew, else the panel's tab
-//    or button, else the diagram. DATUM's docks keep their elements for
-//    another panel, so what is left of a panel is asked which it shows;
+//    it: the row chosen there, else the first Tab stop;
+// 3. where the window's width has moved its panel to another dock (#1243),
+//    the same control drawn anew there, else the panel's Tab stop as in 2;
+//    and where the panel is not shown any more, its tab, or the button that
+//    shows it; else the diagram. DATUM's docks keep their elements for
+//    another panel, so an element is asked which panel it shows
+//    (`PANEL_OF`, which the application's panels are drawn with);
 // 4. with no case open, the page's first button, the welcome page's.
 //
 // What opened it can go after it got the focus, as an accepted proposal's
@@ -26,9 +28,10 @@ const OVERLAY = '.datum-popover, .datum-dialog';
 const FOCUSABLE = 'a[href], button, input, select, textarea, [tabindex]';
 /** What holds more than one panel: from these on, an ancestor says nothing of where the person was. */
 const WHOLE = '.datum-workspace-tabs, .datum-workspace-stack, .datum-workspace-dock, .datum-workspace, main, .datum-app, body';
-/** A panel among others of its dock, as DATUM's Workspace draws it: under its tab, or in its stack. */
-const TABBED = '.datum-workspace-tabs [role="tabpanel"]';
-const STACKED = '.datum-workspace-stack-view[data-view]';
+/** The attribute that names a panel, on what is round its content. */
+export const PANEL_OF = 'data-af-panel';
+/** DATUM's element for whichever of a dock's panels is shown, which can have the focus itself. */
+const TAB_PANEL = '[role="tabpanel"]';
 /** The row chosen in a list, a tree or a table: where a person was in it. */
 const CHOSEN = ':is([role="option"], [role="treeitem"], [role="row"])[aria-selected="true"]';
 
@@ -43,12 +46,12 @@ interface Origin {
 /** An element outside every menu and dialog, and where it was then. */
 interface Place {
   element: HTMLElement;
-  /** What it is called: the same control drawn anew has the same name. */
+  /** What it is called, where that names it alone in its panel: the same control drawn anew has that name. */
   name: string | null;
   /** The parts of the page round it, up to its panel, the nearest first. */
   round: Element[];
-  /** Its panel, where it is one among others of its dock. */
-  view: string | null;
+  /** The panel it is in; null in none, as on the diagram. */
+  panel: string | null;
 }
 
 /** The last element with the focus, or pressed, outside every menu and dialog. */
@@ -57,7 +60,7 @@ let outside: Place | null = null;
 let pressed: HTMLElement | null = null;
 
 function remember(element: HTMLElement) {
-  outside = { element, name: nameOf(element), round: partsRound(element), view: viewOf(element) };
+  outside = { element, name: null, round: partsRound(element), panel: panelOf(element) };
 }
 
 if (typeof document !== 'undefined') {
@@ -103,11 +106,16 @@ function partsRound(element: Element): Element[] {
   return parts;
 }
 
-/** The panel `element` is in, where it is one among others of its dock; null elsewhere. */
-function viewOf(element: Element): string | null {
-  const tab = element.closest(TABBED)?.getAttribute('aria-labelledby');
-  return tab ? tab.slice(tab.lastIndexOf('-tab-') + '-tab-'.length) : (element.closest(STACKED)?.getAttribute('data-view') ?? null);
+/** The panel `element` is in, is the tab of, or, a dock's element, shows now; null for none. */
+function panelOf(element: Element): string | null {
+  const round = element.closest(`[${PANEL_OF}]`) ?? (element.matches(TAB_PANEL) ? element.querySelector(`[${PANEL_OF}]`) : null);
+  if (round) return round.getAttribute(PANEL_OF);
+  const tab = element.matches('.datum-workspace [role="tab"]') ? element.id : '';
+  return tab.includes('-tab-') ? tab.slice(tab.lastIndexOf('-tab-') + '-tab-'.length) : null;
 }
+
+/** What is round the content of `panel`, where it is drawn. */
+const drawn = (panel: string) => document.querySelector(`[${PANEL_OF}="${panel}"]`);
 
 /** What `element` is, and is called; null for one its words do not name. */
 function nameOf(element: Element): string | null {
@@ -115,10 +123,13 @@ function nameOf(element: Element): string | null {
   return words ? `${element.getAttribute('role') ?? element.tagName} ${words}` : null;
 }
 
-/** The tab of the panel `view`, or the button that shows it, where it is not shown. */
-function showsView(view: string): HTMLElement | null {
+/** The controls of `part` called `name`. */
+const called = (part: Element, name: string) => [...part.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((each) => nameOf(each) === name);
+
+/** The tab of `panel`, or the button that shows it, where it is not shown. */
+function showsPanel(panel: string): HTMLElement | null {
   const ways = [...document.querySelectorAll('.datum-workspace [role="tab"], .datum-workspace [data-workspace-rail-view], .datum-workspace [data-workspace-show-view]')];
-  const its = (way: Element) => way.id.endsWith(`-tab-${view}`) || [way.getAttribute('data-workspace-rail-view'), way.getAttribute('data-workspace-show-view')].includes(view);
+  const its = (way: Element) => panelOf(way) === panel || [way.getAttribute('data-workspace-rail-view'), way.getAttribute('data-workspace-show-view')].includes(panel);
   return ways.filter(its).find(takesFocus) ?? null;
 }
 
@@ -144,27 +155,27 @@ function tabStop(part: Element): HTMLElement | null {
 function originNow(): Origin {
   const at = document.activeElement;
   const over = at instanceof HTMLElement && at.closest(OVERLAY) ? [pressed && at.contains(pressed) ? pressed : at] : [];
-  return { from: [...over, ...(outside ? [outside.element] : [])], place: outside };
+  if (outside?.panel != null) {
+    const [name, panel] = [nameOf(outside.element), drawn(outside.panel)];
+    outside.name = name !== null && panel !== null && called(panel, name).length === 1 ? name : null;
+  }
+  return { from: [...over, ...(outside ? [outside.element] : [])], place: outside && { ...outside } };
 }
 
 /** Where the focus goes back to, by the order above; null where nothing on the page takes it. */
 function placeFor({ from, place }: Origin): HTMLElement | null {
-  const there = from.find(takesFocus);
+  const there = from.find((each) => takesFocus(each) && (each !== place?.element || panelOf(each) === place.panel));
   if (there) return there;
-  if (place) {
-    // Its panel is the last part round it: there, and still the same one.
-    const panel = place.round[place.round.length - 1];
-    if (panel?.isConnected && viewOf(panel) === place.view) {
-      for (const part of place.round) {
-        const stop = part.isConnected ? tabStop(part) : null;
-        if (stop) return stop;
-      }
-    } else {
-      // One control of its name is the same one, drawn anew; of two, neither is known to be.
-      const anew = [...document.querySelectorAll(`.datum-workspace :is(${FOCUSABLE})`)].filter((each) => place.name !== null && nameOf(each) === place.name).filter(takesFocus);
-      const again = anew.length === 1 ? anew[0] : place.view === null ? null : showsView(place.view);
-      if (again) return again;
+  const panel = place?.panel != null ? drawn(place.panel) : null;
+  if (place && (place.panel === null || (panel !== null && place.round.includes(panel)))) {
+    for (const part of place.round) {
+      const stop = part.isConnected ? tabStop(part) : null;
+      if (stop) return stop;
     }
+  } else if (place?.panel != null) {
+    const anew = panel && place.name !== null ? called(panel, place.name).filter(takesFocus) : [];
+    const again = anew.length === 1 ? anew[0] : panel ? tabStop(panel) : showsPanel(place.panel);
+    if (again) return again;
   }
   const diagram = document.querySelector('canvas.af-canvas');
   return takesFocus(diagram) ? diagram : ([...document.querySelectorAll('main')].map(tabStop).find((each) => each !== null) ?? null);
@@ -204,8 +215,11 @@ function keepFocus(origin: Origin) {
   const give = () => {
     const place = placeFor(origin);
     held = document.activeElement;
-    // Nothing has it, or what holds the button that was pressed, as Safari leaves it, a dialog too.
-    if (lost() || (held !== place && held?.contains(place))) {
+    // Nothing has it; or what holds the button that was pressed, as Safari
+    // leaves it, a dialog too; or a dock's element that had it, and shows
+    // another panel now.
+    const another = held?.matches(TAB_PANEL) && origin.place?.panel != null && panelOf(held) !== origin.place.panel;
+    if (lost() || (held !== place && (held?.contains(place) || another))) {
       held = place;
       place?.focus();
     }

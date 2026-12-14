@@ -70,6 +70,7 @@ import {
   PanelRightClose,
   PanelRightOpen,
   SegmentedControl,
+  PANEL_OF,
   Status,
   StatusBar,
   StatusBarButton,
@@ -3577,7 +3578,16 @@ export function App({
     // A view that is not a panel, if a dock ever holds one, by its own words.
     const words = (at: 0 | 1) =>
       views.map((view) => (isPanel(view.id) ? t(PANEL_WORDS[view.id][at]) : ((at === 1 ? view.nameInText : undefined) ?? (typeof view.label === 'string' ? view.label : ''))));
-    return { ...dock, views, name: nameList(language, words(0)), nameInText: nameList(language, words(1)) };
+    // Each named where it is drawn, for the focus a dialog gives back (design/returnFocus.ts).
+    const named = views.map((view) => ({
+      ...view,
+      content: (
+        <div key={view.id} className="af-panel" {...{ [PANEL_OF]: view.id }}>
+          {view.content}
+        </div>
+      ),
+    }));
+    return { ...dock, views: named, name: nameList(language, words(0)), nameInText: nameList(language, words(1)) };
   };
   // The dock's tab and rail carry the count (P7).
   const problemCount = doc.problems?.problems.length ?? 0;

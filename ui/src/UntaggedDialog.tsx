@@ -148,8 +148,8 @@ function UntaggedDialogBody({
     >
       <DialogForm
         action={action}
-        // A tag that is wrong is said on its field: the focus stays there.
-        missing={resting && why !== null && typedError === null}
+        // A tag that is wrong, or not yet known not to be, is the field's: the focus stays there.
+        missing={resting && why !== null && typedError === null && !(other && asked !== null && answer === null)}
         className="af-untagged"
         data-testid="untagged-dialog"
         // Enter in the tag's field checks a tag still being typed first.

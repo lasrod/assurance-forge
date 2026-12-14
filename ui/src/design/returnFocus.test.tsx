@@ -11,6 +11,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { Button } from '@assurance-forge/datum-react';
 import { Dialog } from './Dialog';
+import { PANEL_OF } from './returnFocus';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -155,35 +156,70 @@ it('of what is left round it, the row chosen comes before the first Tab stop', a
   expect(focused()).toBe(at('chosen'));
 });
 
-/** A dock's tabs, as DATUM draws them: the same panel element whichever is shown. */
-function tabs(view: string, ...held: HTMLElement[]) {
-  const tab = (id: string) => made('button', { id: `d-tab-${id}`, role: 'tab', tabindex: id === view ? '0' : '-1' }, id);
-  return made('div', { class: 'datum-workspace-dock' }, made('div', { class: 'datum-workspace-tabs' }, tab('problems'), tab('glossary'), made('div', { role: 'tabpanel', 'aria-labelledby': `d-tab-${view}`, tabindex: '0' }, ...held)));
+/** A panel's content, named as the application draws it. */
+const panelOf = (panel: string, ...held: Element[]) => made('div', { [PANEL_OF]: panel }, ...held);
+
+/** A dock of two tabs, the Glossary shown, its Add term the opener. */
+function glossaryInTabs() {
+  const tab = (id: string, at: string) => made('button', { id: `d-tab-${id}`, role: 'tab', tabindex: at }, id);
+  const bar = made('div', {}, tab('problems', '-1'), tab('glossary', '0'));
+  const holder = made('div', { role: 'tabpanel', id: 'holder', tabindex: '0' }, panelOf('glossary', button('filter', 'Terms'), button('add', 'Add term')));
+  at('panel').replaceWith(made('div', { class: 'datum-workspace-dock' }, made('div', { class: 'datum-workspace-tabs' }, bar, holder)));
+}
+
+/** The window made wider: the dock's element shows another panel, and the Glossary is drawn where `elsewhere` is, if it is. */
+function widened(...elsewhere: Element[]) {
+  at('holder').replaceChildren(panelOf('problems', button('errors', 'Errors 0')));
+  document.querySelector('.datum-workspace')!.append(...elsewhere);
 }
 
 it('its panel moved to another dock, gives it to the same control there, and never to the panel drawn in its place', async () => {
-  at('panel').replaceWith(tabs('glossary', button('add', 'Add term')));
+  glossaryInTabs();
   at('add').focus();
   shown('Add a term');
-  const panel = document.querySelector('[role="tabpanel"]')!;
-  panel.setAttribute('aria-labelledby', 'd-tab-problems');
-  panel.replaceChildren(button('errors', 'Errors 0'));
-  document.querySelector('.datum-workspace')!.append(made('section', {}, button('add-anew', 'Add term')));
+  widened(panelOf('glossary', button('filter-anew', 'Terms'), button('add-anew', 'Add term')));
   shown();
   await framesLater();
   expect(focused()).toBe(at('add-anew'));
 });
 
+it('its panel moved, gives it to the panel’s Tab stop where the control is called otherwise now, or was one of two', async () => {
+  for (const names of [['Add term', 'Add a term'], ['Terms', 'Terms']]) {
+    glossaryInTabs();
+    at('add').textContent = names[0]!;
+    at('add').focus();
+    shown('Add a term');
+    widened(panelOf('glossary', button('first-anew', 'View'), button('add-anew', names[1]!)));
+    shown();
+    await framesLater();
+    expect(focused(), names.join()).toBe(at('first-anew'));
+    document.querySelector('.datum-workspace-dock')!.replaceWith(made('section', { id: 'panel' }));
+    document.querySelector(`[${PANEL_OF}]`)!.remove();
+  }
+});
+
 it('its panel not shown any more, gives it to the panel’s tab', async () => {
-  at('panel').replaceWith(tabs('glossary', button('add', 'Add term')));
+  glossaryInTabs();
   at('add').focus();
   shown('Add a term');
-  const panel = document.querySelector('[role="tabpanel"]')!;
-  panel.setAttribute('aria-labelledby', 'd-tab-problems');
-  panel.replaceChildren(button('errors', 'Errors 0'));
+  widened();
   shown();
   await framesLater();
   expect(focused()).toBe(at('d-tab-glossary'));
+});
+
+it.each([
+  ['pressed, the dock’s element given the focus, as in Safari', true, 'add-anew'],
+  ['the dock’s element with the focus itself', false, 'filter-anew'],
+])('its panel moved, %s: not left on what shows another panel', async (_, press, place) => {
+  glossaryInTabs();
+  if (press) at('add').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+  at('holder').focus();
+  shown('Add a term');
+  widened(panelOf('glossary', button('filter-anew', 'Terms'), button('add-anew', 'Add term')));
+  shown();
+  await framesLater();
+  expect(focused()).toBe(at(place));
 });
 
 it('pressed in a dialog, where the press gave the focus to the dialog, as in Safari, gives it to what was pressed', async () => {
