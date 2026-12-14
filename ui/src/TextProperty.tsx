@@ -1,12 +1,13 @@
 // One editable text of the selected element: a single line (the identifier,
 // the name) or prose (the description). What is typed is a draft until it is
 // applied: on leaving the field, on Enter in a single line, on Ctrl+Enter
-// (⌘Enter) in prose. Escape puts back the element's text and keeps the focus
+// (⌘Enter) in prose, and when the field goes with its panel (fieldGone.ts). Escape puts back the element's text and keeps the focus
 // in the field; a second Escape, with nothing to put back, is the panel's
 // (DATUM's draft and commit). What the draft does is decided in textDraft.ts.
 
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { FieldLabel } from './design';
+import { useFieldGone } from './fieldGone';
 import { afterAnswer, followAnswer, followValue, standing, toSend, type TextOutcome } from './textDraft';
 import { langOf } from './caseText';
 
@@ -154,6 +155,9 @@ export function TextProperty({
     onCommit(text).then(answered, () => answered('refused'));
   };
 
+  // Refused prose was said so as it was sent: it is not sent again.
+  const typed = useFieldGone(() => !refused && commit());
+
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     // While an input method is composing, Enter and Escape are its own.
     if (event.nativeEvent.isComposing) return;
@@ -176,6 +180,7 @@ export function TextProperty({
   };
 
   const onChange = (text: string) => {
+    typed();
     setDraft(text);
     setRefused(false);
   };

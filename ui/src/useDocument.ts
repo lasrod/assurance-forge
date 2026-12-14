@@ -72,6 +72,7 @@ import { DROPPED, withLanes, type Derived as DerivedName, type DerivedAnswer, ty
 import { reportSent } from './testHook';
 import type { Details } from './ElementProperties';
 import type { HeldChange } from './addMenu';
+import { fileShown } from './fieldGone';
 import type { OfferedRecovery } from './RecoveryDialog';
 import { keepSaid, nextOffer, offeredOf } from './recoveryOffers';
 import { newerDiagram } from './freshness';
@@ -635,7 +636,10 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
         if (request !== latest.current) return;
         clear();
         shown.current = isOpen ? result.revision : null;
-        if (isOpen) setOpened((count) => count + 1);
+        if (isOpen) {
+          fileShown();
+          setOpened((count) => count + 1);
+        }
         setState(result.result === 'refused' && result.code === OPEN_CANCELLED ? { kind: 'openCancelled', name } : { kind: 'result', result });
         setDiagram(next);
         setOutline(rows?.rows ?? []);

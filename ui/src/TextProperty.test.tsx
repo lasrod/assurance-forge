@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { isMac } from './shortcuts';
 import type { TextOutcome } from './textDraft';
 import { TextProperty } from './TextProperty';
+import { fileShown } from './fieldGone';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -162,5 +163,53 @@ describe('Escape in a text field', () => {
     await type(field, 'Braking is always safe');
     await leave(field);
     expect(commits).toEqual(['Braking is always safe']);
+  });
+});
+
+// A panel drawn anew takes its fields off the page with the focus in them,
+// which sends no blur (#1251).
+describe('a text field that goes with a draft in it', () => {
+  const gone = () => act(async () => root.render(null));
+
+  for (const multiline of [false, true]) {
+    it(`applies what is typed once, in ${multiline ? 'prose' : 'a single line'}`, async () => {
+      await type(show(multiline), 'Braking is always safe');
+      await gone();
+      expect(commits).toEqual(['Braking is always safe']);
+    });
+  }
+
+  it('applies nothing that was not typed, was put back, or was applied before', async () => {
+    show();
+    await gone();
+    const put = show();
+    await type(put, 'Not kept');
+    await escape(put);
+    await gone();
+    expect(commits).toEqual([]);
+    const left = show();
+    await type(left, 'Braking is always safe');
+    await leave(left);
+    await gone();
+    expect(commits).toEqual(['Braking is always safe']);
+  });
+
+  it('applies nothing to a file opened since', async () => {
+    await type(show(), 'For the file before');
+    fileShown();
+    await gone();
+    expect(commits).toEqual([]);
+  });
+
+  it('sends refused prose once', async () => {
+    const field = show(true);
+    onCommit.mockImplementationOnce(async (text) => {
+      commits.push(text);
+      return 'refused';
+    });
+    await type(field, 'Refused');
+    await leave(field);
+    await gone();
+    expect(commits).toEqual(['Refused']);
   });
 });

@@ -15,6 +15,7 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { EditLanguages, LangText } from './core/Core';
 import { ChoiceField, Consequence, FieldLabel, HelpTip, ReadOnlyField, Status, languageName, type ChoiceFieldOption, type ChoiceFieldValue } from './design';
+import { useFieldGone } from './fieldGone';
 import type { MessageKey } from './i18n/messages';
 import { NO_LANGUAGE, languagesUnknown, nameChoice, nameReplaced, primary, textFields, type LanguageRow } from './languages';
 import { TextProperty, type LanguageCopy } from './TextProperty';
@@ -332,11 +333,40 @@ export function NameInLanguages({
   const wrapRef = useRef<HTMLDivElement>(null);
   const wasOffered = useRef(choice.offered);
   const carried = useRef<{ text: string; focused: boolean } | null>(null);
+  // The draft of the choice's field, held here so it can be applied when the
+  // field goes with its panel (#1251), and the one sent and not yet answered.
+  const [draft, setDraft] = useState<ChoiceFieldValue<string>>();
+  const sent = useRef<ChoiceFieldValue<string> | null>(null);
+  const commit = async (next: ChoiceFieldValue<string>) => {
+    const text = next.text.trim();
+    if (text === stored.text.trim() && next.choice === stored.choice) return;
+    const before = { text: name ?? '', lang: nameLanguage ?? null };
+    const of = revision;
+    let made: number | null = null;
+    sent.current = next;
+    const outcome = await onCommit(text, next.choice, (revision) => {
+      made = revision;
+    }).finally(() => {
+      if (sent.current === next) sent.current = null;
+    });
+    if (outcome !== 'applied') return;
+    setHeld({ of, value: { text, choice: next.choice } });
+    if (made !== null && nameReplaced(before, next.choice)) setSaid({ made, before });
+  };
+  const typed = useFieldGone(() => {
+    if (!readOnly && choice.offered && draft && draft !== sent.current) void commit(draft);
+  });
   if (choice.offered && !wasOffered.current) {
     const input = wrapRef.current?.querySelector('input');
     const focused = input !== null && input !== undefined && document.activeElement === input;
     carried.current = input && (focused || input.value !== (name ?? '')) ? { text: input.value, focused } : null;
+    if (carried.current && carried.current.text !== stored.text) {
+      typed();
+      setDraft({ text: carried.current.text, choice: stored.choice });
+    }
   }
+  // The choice's field is gone: its draft with it.
+  if (!choice.offered && draft) setDraft(undefined);
   wasOffered.current = choice.offered;
   useLayoutEffect(() => {
     if (!choice.offered || !carried.current) return;
@@ -352,7 +382,8 @@ export function NameInLanguages({
           of={revision}
           waiting={waiting}
           readOnly={readOnly}
-          onCommit={(text) => onCommit(text, choice.choice, () => {})}
+          // Gone because the choice's field takes its draft: nothing to apply yet.
+          onCommit={(text) => (carried.current ? Promise.resolve('unchanged') : onCommit(text, choice.choice, () => {}))}
           hint={hint}
           placeholder={placeholder}
           data-testid={testId}
@@ -360,20 +391,6 @@ export function NameInLanguages({
       </div>
     );
   }
-  const draft = carried.current && carried.current.text !== stored.text ? { text: carried.current.text, choice: stored.choice } : undefined;
-  const commit = async (next: ChoiceFieldValue<string>) => {
-    const text = next.text.trim();
-    if (text === stored.text.trim() && next.choice === stored.choice) return;
-    const before = { text: name ?? '', lang: nameLanguage ?? null };
-    const of = revision;
-    let made: number | null = null;
-    const outcome = await onCommit(text, next.choice, (revision) => {
-      made = revision;
-    });
-    if (outcome !== 'applied') return;
-    setHeld({ of, value: { text, choice: next.choice } });
-    if (made !== null && nameReplaced(before, next.choice)) setSaid({ made, before });
-  };
   const replaced = said?.before;
   return (
     <div className="af-contents" ref={wrapRef}>
@@ -388,6 +405,10 @@ export function NameInLanguages({
             options={options}
             value={value}
             draft={draft}
+            onDraftChange={(next) => {
+              typed();
+              setDraft(next);
+            }}
             onCommit={commit}
             readOnly={readOnly || waiting}
             aria-describedby={`${id}-hint`}
