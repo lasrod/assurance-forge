@@ -76,8 +76,8 @@ test('the shipped pattern is listed and used on the Goal selected, as one undo s
   const goal = await newCase(page);
   await openPatterns(page);
   await expect(list(page).getByRole('treeitem')).toHaveText(['Shipped with Assurance Forge', /^Argument over each item\s*1\.0$/]);
-  // The row's name is in the pattern's language (#1190).
-  await expect(row(page, SHIPPED).getByText(SHIPPED, { exact: true })).toHaveAttribute('lang', 'en');
+  // The row's name says its language: none, as the file gives it none (#1190).
+  await expect(row(page, SHIPPED).getByText(SHIPPED, { exact: true })).toHaveAttribute('lang', '');
   await row(page, SHIPPED).click();
   const properties = page.getByTestId('patterns-properties');
   await expect(properties).toContainText('argument-over-each-item');
