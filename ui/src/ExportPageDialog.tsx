@@ -20,6 +20,7 @@ import { useState } from 'react';
 
 import type { PageReading } from './core/Core';
 import { Button, Checkbox, Dialog, HelpTip } from './design';
+import { interactiveMenu } from './export/kitReadme';
 import type { MessageKey } from './i18n/messages';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
@@ -59,7 +60,7 @@ export function ExportPageDialog({
   return (
     <Dialog
       title={t(kit ? 'exportKitTitle' : 'exportPageTitle')}
-      titleTip={kit ? <HelpTip label={t('exportKitAbout')} text={t('exportKitTip')} data-testid="export-kit-tip" /> : undefined}
+      titleTip={kit ? <HelpTip label={t('exportKitAbout')} text={t('exportKitTip', { menu: interactiveMenu(t) })} data-testid="export-kit-tip" /> : undefined}
       open
       onOpenChange={(open) => {
         if (!open) onClose();

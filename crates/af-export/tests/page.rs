@@ -1321,6 +1321,7 @@ impl Everything {
                 why: "Not from <disk>.",
                 serve: "Serve & open:",
                 command: "serve <here>",
+                open: "Then > that.",
                 instead: "Or \"another\" export.",
             },
         )
@@ -1440,7 +1441,7 @@ fn x5_the_kits_preview_and_style_need_nothing_inline_and_nothing_outside_it() {
     assert!(index.contains(
         "<af-diagram id=\"case\" src=\"brake.diagram.json\">\n<p>Not from &lt;disk&gt;.</p>\n\
          <p>Serve &amp; open:</p>\n<pre><code>serve &lt;here&gt;</code></pre>\n\
-         <p>Or &quot;another&quot; export.</p>\n</af-diagram>"
+         <p>Then &gt; that.</p>\n<p>Or &quot;another&quot; export.</p>\n</af-diagram>"
     ));
     assert!(!index.contains("<style") && !index.contains(" style="));
     assert!(index.contains("<title>A &lt;view&gt; &amp; &quot;one&quot;</title>"));

@@ -53,7 +53,8 @@ const FAMILIES: Families<'static> = Families {
 };
 
 /// What the preview says in the diagram's place until the viewer runs: a
-/// page opened from disk cannot load it (#1226). The interface's words.
+/// page opened from disk cannot load it (#1226), nor one whose reader has
+/// turned scripts off. The interface's words.
 #[derive(Clone, Copy, Debug)]
 pub struct Unopened<'a> {
     /// Why no diagram is shown.
@@ -61,6 +62,8 @@ pub struct Unopened<'a> {
     /// How to see it on this computer, with the command after it.
     pub serve: &'a str,
     pub command: &'a str,
+    /// What to open once the command runs.
+    pub open: &'a str,
     /// The export to open from disk or send instead.
     pub instead: &'a str,
 }
@@ -163,7 +166,7 @@ pub fn index(title: &str, language: &str, stem: &str, unopened: &Unopened<'_>) -
          <title>{title}</title>\n\
          <script type=\"module\" blocking=\"render\" src=\"{SCRIPT}\"></script>\n</head>\n<body>\n\
          <af-diagram id=\"case\" src=\"{src}\">\n\
-         <p>{why}</p>\n<p>{serve}</p>\n<pre><code>{command}</code></pre>\n<p>{instead}</p>\n\
+         <p>{why}</p>\n<p>{serve}</p>\n<pre><code>{command}</code></pre>\n<p>{open}</p>\n<p>{instead}</p>\n\
          </af-diagram>\n</body>\n</html>\n",
         lang = page::escape(language),
         version = env!("CARGO_PKG_VERSION"),
@@ -172,6 +175,7 @@ pub fn index(title: &str, language: &str, stem: &str, unopened: &Unopened<'_>) -
         why = page::escape(unopened.why),
         serve = page::escape(unopened.serve),
         command = page::escape(unopened.command),
+        open = page::escape(unopened.open),
         instead = page::escape(unopened.instead),
     )
 }

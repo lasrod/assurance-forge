@@ -1270,6 +1270,7 @@ fn kit_request(file: &str) -> PageExport {
             why: "Not from disk.".to_owned(),
             serve: "Serve it:".to_owned(),
             command: "serve .".to_owned(),
+            open: "Open it.".to_owned(),
             instead: "Or the page.".to_owned(),
         },
     });
@@ -1384,7 +1385,7 @@ fn x5_the_kit_is_a_zip_of_the_viewer_its_style_data_faces_picture_and_readme() {
     // Opened from disk, where the viewer cannot load, it says so in the interface's words (#1226).
     assert!(index.contains(
         "<af-diagram id=\"case\" src=\"Brake%20%232.diagram.json\">\n<p>Not from disk.</p>\n\
-         <p>Serve it:</p>\n<pre><code>serve .</code></pre>\n<p>Or the page.</p>\n</af-diagram>"
+         <p>Serve it:</p>\n<pre><code>serve .</code></pre>\n<p>Open it.</p>\n<p>Or the page.</p>\n</af-diagram>"
     ));
     assert!(
         !index.contains("<style")

@@ -3471,6 +3471,10 @@ why: string,
  */
 serve: string, command: string, 
 /**
+ * What to open once the command runs.
+ */
+open: string, 
+/**
  * The export to open from disk or send instead.
  */
 instead: string, };

@@ -25,7 +25,10 @@ describe("the website kit's README (X5, DX18 a)", () => {
     expect(kitReadme(language)).toContain(SERVE);
     expect(guide).toContain(SERVE);
     expect(SERVE).toContain('--bind 127.0.0.1');
+    // On its own line in the README, where its end shows.
+    expect(kitReadme(language)).toMatch(new RegExp(`^  ${SERVE.replaceAll('.', '\\.')}$`, 'm'));
     // The export to open instead is named as the menu names it.
+    expect(kitReadme(language)).toContain(translate(language, 'exportPageMenu'));
     expect(said.instead).toContain(translate(language, 'exportPageMenu'));
     // Every name in the words is filled: the core shows them as given.
     for (const text of Object.values(said)) expect(text).not.toMatch(/[{}]/);

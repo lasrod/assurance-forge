@@ -419,14 +419,16 @@ test('view opens a module, a second copy of the viewer defines nothing again, an
 /** What the kit's page says where it cannot show the diagram, paragraph by paragraph, then the command. */
 const UNOPENED = {
   en: [
-    'This diagram is shown only when the page comes from a web server. A page opened from disk cannot show it.',
-    'To see it on this computer, run this command, which needs Python, in the folder of this page, then open http://127.0.0.1:8000/ in the browser.',
+    'This diagram needs a web server and JavaScript. A page opened from disk cannot show it.',
+    'To see it on this computer, unpack the .zip and run this in its folder. It needs Python; on macOS and Linux, write python3.',
+    'Then open http://127.0.0.1:8000/ in the browser.',
     'File ▸ Export ▸ Interactive Diagram… in Assurance Forge makes a diagram in one file, which opens with a double-click and can be sent to someone.',
   ],
   ja: [
-    'このダイアグラムは、ページをウェブサーバーから開いたときにだけ表示されます。ディスクから開いたページでは表示できません。',
-    'このコンピューターで見るには、このページのあるフォルダーで次のコマンドを実行し（Python が必要です）、ブラウザーで http://127.0.0.1:8000/ を開きます。',
-    'Assurance Forge の「ファイル ▸ 書き出し ▸ インタラクティブなダイアグラム…」を使うと、ダブルクリックで開けて人に送れる、1 つのファイルのダイアグラムを作れます。',
+    'このダイアグラムの表示には、ウェブサーバーと JavaScript が必要です。ディスクから開いたページでは表示できません。',
+    'このコンピューターで見るには、.zip を展開し、そのフォルダーで次のコマンドを実行します。Python が必要です。macOS と Linux では python の代わりに python3 と入力します。',
+    '次に、ブラウザーで http://127.0.0.1:8000/ を開きます。',
+    'Assurance Forge の「ファイル ▸ 書き出し ▸ インタラクティブなダイアグラム…」を使うと、ダブルクリックで開け、人にも送れる、1 ファイルにまとめたダイアグラムを作れます。',
   ],
 };
 const COMMAND = 'python -m http.server --bind 127.0.0.1';
@@ -457,7 +459,7 @@ for (const language of ['en', 'ja'] as const) {
   });
 }
 
-test('the kit’s page served shows the diagram, and what it says from disk is neither drawn nor read, even before the viewer has loaded (#1226)', async ({ page, context }, info) => {
+test('the kit’s page served shows the diagram; what it says from disk is not drawn while the viewer loads, and neither drawn nor read after (#1226)', async ({ page, context }, info) => {
   await opened(page, 'sacm_example_core_argument.sacm.xmi');
   const kit = await kitOf(page, info);
   let load = () => {};
@@ -476,7 +478,7 @@ test('the kit’s page served shows the diagram, and what it says from disk is n
     await going;
     await expect(reader.locator('af-diagram [role=tree]')).toBeAttached();
     // The text is still in the element, drawn nowhere and named to no one.
-    await expect(reader.locator('af-diagram > p')).toHaveCount(3);
+    await expect(reader.locator('af-diagram > p')).toHaveCount(4);
     for (const said of await reader.locator('af-diagram > p, af-diagram > pre').all()) await expect(said).toBeHidden();
     const read = await reader.locator('body').ariaSnapshot();
     expect(read).toContain('tree');
@@ -499,7 +501,7 @@ test('the kit’s dialog says behind a (?) that its page needs a web server, and
   await expect(dialog).toBeFocused();
   const about = dialog.getByTestId('export-kit-tip');
   await about.getByRole('button', { name: 'About the website kit' }).click();
-  await expect(await toggletipSaid(about)).toHaveText('Its page needs a web server. Interactive Diagram… makes a file that opens with a double-click.');
+  await expect(await toggletipSaid(about)).toHaveText('The exported page needs a web server. File ▸ Export ▸ Interactive Diagram… makes a file that opens with a double-click.');
   await page.screenshot({ path: info.outputPath('kit-dialog.png') });
   // The (?) takes nothing of the room between the title and what is under it.
   expect(await underTitle(dialog)).toBeGreaterThanOrEqual(12);

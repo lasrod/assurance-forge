@@ -4706,6 +4706,8 @@ pub struct KitUnopened {
     /// How to see it on this computer: `command`, shown after it.
     pub serve: String,
     pub command: String,
+    /// What to open once the command runs.
+    pub open: String,
     /// The export to open from disk or send instead.
     pub instead: String,
 }

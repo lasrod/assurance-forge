@@ -780,9 +780,9 @@ As decided:
       **The preview opened from disk** (issue #1226), 14 December 2026: a
       browser loads neither the module nor the data there, and
       `index.html` was an empty page. Its `<af-diagram>` now holds, as plain
-      HTML in the interface's language, that the diagram needs a web server,
-      the command the README gives, and **Interactive Diagram…** as the
-      export to open from disk or send. Once the viewer runs, the element's
+      HTML in the interface's language, that the diagram needs a web server
+      and JavaScript, the command the README gives, and **Interactive
+      Diagram…** as the export to open from disk or send. Once the viewer runs, the element's
       shadow root, which has no slot, keeps that text from being drawn or
       read, and `blocking="render"` on the script keeps the page from being
       drawn before then, where the browser knows it (Chromium and WebKit;

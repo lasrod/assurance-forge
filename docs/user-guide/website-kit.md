@@ -37,8 +37,9 @@ element's text, as the case does: publish it only where the case may go.
 | `README.txt` | What this page says, in the interface's language, with the case's file names filled in |
 | `layouts/shortcodes/af-diagram.html` | Hugo's shortcode |
 
-To preview the kit, run this command in its folder, then open
-`http://127.0.0.1:8000/`:
+To preview the kit, unpack the whole `.zip`, run this command in its folder
+(it needs Python; on macOS and Linux, write `python3` for `python`), then
+open `http://127.0.0.1:8000/`:
 
 ```
 python -m http.server --bind 127.0.0.1

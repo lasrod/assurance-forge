@@ -4203,6 +4203,7 @@ impl Core {
                     why: &kit.unopened.why,
                     serve: &kit.unopened.serve,
                     command: &kit.unopened.command,
+                    open: &kit.unopened.open,
                     instead: &kit.unopened.instead,
                 },
             )

@@ -18,16 +18,22 @@ export const SERVE = 'python -m http.server --bind 127.0.0.1';
 /** Where that command serves the folder: its `index.html`. */
 const SERVED = 'http://127.0.0.1:8000/';
 
+type T = (key: MessageKey, values?: Record<string, string>) => string;
+
+/** The export that opens from disk by itself, by its path in the menu. */
+export const interactiveMenu = (t: T) => `${t('file')} ▸ ${t('exportMenu')} ▸ ${t('exportPageMenu')}`;
+
 /**
  * What the kit's `index.html` says in the diagram's place where the viewer cannot run, as on a page opened
- * from disk (#1226): why, the README's command, and the export that opens by itself, under its name in the menu.
+ * from disk (#1226): what it needs, the README's command, and the export that opens by itself.
  */
-export function kitUnopened(t: (key: MessageKey, values?: Record<string, string>) => string): KitUnopened {
+export function kitUnopened(t: T): KitUnopened {
   return {
     why: t('exportKitUnopenedWhy'),
-    serve: t('exportKitUnopenedServe', { address: SERVED }),
+    serve: t('exportKitUnopenedServe'),
     command: SERVE,
-    instead: t('exportKitUnopenedInstead', { menu: `${t('file')} ▸ ${t('exportMenu')} ▸ ${t('exportPageMenu')}` }),
+    open: t('exportKitUnopenedOpen', { address: SERVED }),
+    instead: t('exportKitUnopenedInstead', { menu: interactiveMenu(t) }),
   };
 }
 
@@ -96,6 +102,7 @@ interface Words {
   where: string;
   policy: string;
   preview: string;
+  fromDisk: string;
   attributes: string;
   src: string;
   view: string;
@@ -126,12 +133,13 @@ const en: Words = {
   fileFonts: 'the fonts, subsets of IBM Plex, which the viewer loads',
   fileLicence: "the fonts' licence",
   filePicture: 'the diagram as a picture, for where scripts do not run',
-  fileIndex: 'a preview',
+  fileIndex: 'a preview, to open from a web server',
   fileShortcode: "Hugo's shortcode",
   where:
     "Put every file in one folder of the site; below it is af/, and the page is one folder below the site's root. A path starts at the page, never at the site's root, so a site served under a prefix works. Several diagrams share one af-diagram-1.js.",
   policy: "A Content-Security-Policy needs to allow only script-src 'self', connect-src 'self' and font-src 'self'. Nothing else is loaded, and no style is inline.",
-  preview: `To preview, run ${SERVE} in this folder and open ${SERVED}. Any web server does. A page opened from disk cannot show the diagram.`,
+  preview: `To preview, run this command in this folder, then open ${SERVED} in the browser. It needs Python; on macOS and Linux, write python3 for python. Any other web server does too.`,
+  fromDisk: 'A page opened from disk cannot show the diagram. For a diagram in one file, to open with a double-click or send to someone, use Interactive Diagram… in Assurance Forge.',
   attributes: 'The element',
   src: 'the data, relative to the page',
   view: "a module to show first, by its identifier or SACM id",
@@ -174,12 +182,13 @@ const ja: Words = {
   fileFonts: 'フォント（IBM Plex のサブセット）。ビューアーが読み込みます',
   fileLicence: 'フォントのライセンス',
   filePicture: 'スクリプトが動かない場所のための、ダイアグラムの画像',
-  fileIndex: 'プレビュー',
+  fileIndex: 'プレビュー。ウェブサーバーから開きます',
   fileShortcode: 'Hugo のショートコード',
   where:
     'すべてのファイルをサイトの一つのフォルダーに置きます。以下では af/ に置き、ページはサイトのルートから一つ下のフォルダーにあるものとします。パスはページから始め、サイトのルートからは始めないので、プレフィックスの下で公開されるサイトでも動きます。複数のダイアグラムで af-diagram-1.js を共有できます。',
   policy: "Content-Security-Policy で許可が必要なのは script-src 'self'、connect-src 'self'、font-src 'self' だけです。ほかには何も読み込まず、インラインのスタイルもありません。",
-  preview: `プレビューするには、このフォルダーで ${SERVE} を実行し、${SERVED} を開きます。ほかのウェブサーバーでもかまいません。ディスクから開いたページはダイアグラムを表示できません。`,
+  preview: `プレビューするには、このフォルダーで次のコマンドを実行し、ブラウザーで ${SERVED} を開きます。Python が必要です。macOS と Linux では python の代わりに python3 と入力します。ほかのウェブサーバーでもかまいません。`,
+  fromDisk: 'ディスクから開いたページはダイアグラムを表示できません。ダブルクリックで開けて人に送れる 1 つのファイルには、Assurance Forge の「インタラクティブなダイアグラム…」を使います。',
   attributes: '要素',
   src: 'データ。ページからの相対パス',
   view: '最初に表示するモジュール。識別子または SACM ID',
@@ -242,6 +251,10 @@ export function kitReadme(language: Language): string {
     w.policy,
     '',
     w.preview,
+    '',
+    `  ${SERVE}`,
+    '',
+    w.fromDisk,
     '',
     w.attributes,
     '-'.repeat([...w.attributes].length),
