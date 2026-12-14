@@ -360,9 +360,19 @@
     padding: var(--datum-space-12);
   }
 
-  /* An answer being made again for a newer revision (RS10): kept, dimmed,
-     and headed "Checking…" once it has taken 300 ms. */
+  /* An answer being made again for a newer revision (RS10): kept, quieter,
+     and said to be "Checking…" once it has taken 300 ms. Its text takes the
+     secondary colour rather than fade: it can still be read and chosen, so
+     it keeps its contrast (#1264, WCAG 1.4.3). */
   .af-checking {
+    --datum-text-primary: var(--datum-text-secondary);
+
+    color: var(--datum-text-secondary);
+  }
+
+  /* The details of the element shown before, while another's are read
+     (#737): inert, which nothing else says, so they fade. */
+  .af-behind {
     opacity: 0.55;
   }
 
@@ -382,6 +392,23 @@
     flex: 1 0 auto;
     padding: 0;
     text-align: end;
+  }
+
+  /* Under a table or a line with no bar: a line at the end of what is shown
+     while the panel scrolls, over the rows, so on the panel's own ground. A
+     row it lies over is clicked through it. Its word keeps to the end in
+     sight of a table scrolled sideways. */
+  .af-checking-under {
+    position: sticky;
+    inset-block-end: 0;
+    padding: var(--datum-space-4) var(--datum-space-12);
+    background: var(--datum-surface-panel);
+    pointer-events: none;
+  }
+
+  .af-checking-under > span {
+    position: sticky;
+    inset-inline-end: var(--datum-space-12);
   }
 
   .af-checking-slot[data-idle] {
@@ -2300,7 +2327,13 @@
      the view's body, which scrolls. Counter evidence is marked before its
      identifier, in the colour of the text, as the canvas draws a challenge. */
   .af-evidence {
-    min-inline-size: 0;
+    /* As wide as the table where that is scrolled sideways, so the note is too. */
+    min-inline-size: min-content;
+  }
+
+  /* A row a key moves to stops above the note's line (.af-checking-under). */
+  .af-evidence .datum-table-row {
+    scroll-margin-block-end: calc(var(--datum-type-metadata-line-height) + 2 * var(--datum-space-4));
   }
 
   .af-evidence-counter,

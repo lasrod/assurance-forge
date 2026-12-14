@@ -21,7 +21,7 @@ import { sortedRows, targetText } from './EvidencePanel';
 import type { Language, MessageKey } from './i18n/messages';
 import { saidBeside, saidBesideLanguage } from './outline';
 import type { Freshness } from './checking';
-import { CheckingNote, checkingClass } from './CheckingNote';
+import { CheckingSlot, checkingClass } from './CheckingNote';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 
@@ -302,7 +302,6 @@ export function CsePanel({
   if (!register) return <div className="af-evidence" data-testid="cse-panel" />;
   return (
     <div className="af-evidence" data-testid="cse-panel">
-      <CheckingNote freshness={freshness} t={t} />
       <Table
         className={checkingClass(freshness)}
         label={t('cse')}
@@ -316,6 +315,7 @@ export function CsePanel({
         emptyLabel={t('cseNone')}
         sortedLabel={(column, direction) => t('evidenceSorted', { column, direction: t(direction === 'ascending' ? 'sortAscending' : 'sortDescending') })}
       />
+      <CheckingSlot freshness={freshness} t={t} under />
     </div>
   );
 }

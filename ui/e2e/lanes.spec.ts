@@ -3,7 +3,7 @@
 // for a while in every derived read (`slowChecks`), as a long check holds
 // the core: the user's next edit waits for the one read already sent, not
 // for all of them; reads of an older revision are dropped unsent; and while
-// the problem list is made again it is kept, dimmed and headed "Checking…",
+// the problem list is made again it is kept, quieter and said to be "Checking…",
 // its repairs unavailable, as the status bar's counts say "Checking…".
 
 import { expect, test, type Page } from '@playwright/test';
@@ -82,7 +82,7 @@ test('an edit waits only for the check already sent, and the checks of the revis
   expect([...after].sort()).toEqual(['second:glossary', 'second:problems', 'second:proposing', 'second:review', 'second:termUses']);
 });
 
-test('a problem list being made again is kept, dimmed and headed Checking…, and its repair waits for the list of the revision on screen', async ({ page }) => {
+test('a problem list being made again is kept, quieter and said to be Checking…, and its repair waits for the list of the revision on screen', async ({ page }) => {
   await opened(page);
   const repair = page.getByTestId('problem-repair').getByRole('button');
   await expect(repair).toBeEnabled();
@@ -114,7 +114,7 @@ test('a problem list being made again is kept, dimmed and headed Checking…, an
   await expect(rows(page).filter({ hasText: 'AF-GSN-010' })).toHaveCount(0, { timeout: wait(20 * SLOW) });
 });
 
-test('a check that is quick says nothing: no Checking…, no dimming', async ({ page }) => {
+test('a check that is quick says nothing: no Checking…, nothing quieter', async ({ page }) => {
   await page.goto(`/?sample=${SAMPLE}`);
   await expect.poll(() => revision(page)).toBe(1);
   await counts(page).click();

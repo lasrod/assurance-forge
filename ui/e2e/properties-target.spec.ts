@@ -176,9 +176,12 @@ test('until the details of the node picked are shown, the panel showing the node
   // cl_sub_2's details, still shown: nothing in them can be changed. Its
   // stale undeveloped mark, which None would clear: the click does nothing.
   expect(await meanwhile).toEqual({ identifier: 'cl_sub_2', busy: 'true', editable: [], undeveloped: true, undevelopedAfterNone: true, sentForNone: [] });
+  // Nothing but its fading says so, once it has taken 300 ms (#1264).
+  await expect(properties).toHaveCSS('opacity', '0.55');
   // Once cl_sub_1's details come, they are shown and can be changed.
   await expect(page.getByTestId('element-identifier')).toHaveValue('cl_sub_1', { timeout: wait(20 * SLOW) });
   await expect(properties).not.toHaveAttribute('aria-busy');
+  await expect(properties).toHaveCSS('opacity', '1');
   await expect(page.getByTestId('element-name')).toBeEditable();
   await settled(page, 2);
   expect(await revision(page)).toBe(2);
