@@ -67,6 +67,8 @@ function UntaggedDialogBody({
   const [refusal, setRefusal] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [focusTag, setFocusTag] = useState(false);
+  // Counted again after a refusal: the case may have moved on since the count.
+  const [recount, setRecount] = useState(0);
   const other = choice === OTHER_LANGUAGE;
   const asked = askedLanguage(choice, other ? checked : '');
   const resting = !other || checked === typed;
@@ -91,7 +93,7 @@ function UntaggedDialogBody({
     return () => {
       live = false;
     };
-  }, [asked, count]);
+  }, [asked, count, recount]);
   // The Select gives the focus back to itself as it closes: the tag's field
   // takes it after that, so the field that came is where the person types.
   useEffect(() => {
@@ -123,6 +125,7 @@ function UntaggedDialogBody({
     void onDone(asked, counts.revision, counts.tagged).then((refused) => {
       setBusy(false);
       setRefusal(refused);
+      if (refused !== null) setRecount((n) => n + 1);
     });
   };
   const notCounted = t('untaggedNotCounted');
