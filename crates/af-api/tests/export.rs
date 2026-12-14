@@ -567,6 +567,16 @@ fn page_data(core: &mut Core, reading: PageReading) -> serde_json::Value {
     serde_json::from_str(&html[start..end]).unwrap_or_else(|error| panic!("{error}"))
 }
 
+/// The node of `data` whose SACM id is `id`.
+fn named<'a>(data: &'a serde_json::Value, id: &str) -> &'a serde_json::Value {
+    data["nodes"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|node| node["id"] == id)
+        .unwrap_or_else(|| panic!("{id}"))
+}
+
 fn node<'a>(data: &'a serde_json::Value, identifier: &str) -> &'a serde_json::Value {
     data["nodes"]
         .as_array()
@@ -661,6 +671,168 @@ fn x4_what_the_dialog_chooses_is_what_the_data_carries() {
         .find(|term| term["value"] == "ODD")
         .unwrap_or_else(|| panic!("ODD"));
     assert_eq!(odd["definition"], "システムが動作するよう設計された条件。");
+}
+
+/// Each case text the data carries says its own language (WCAG 3.1.2,
+/// #1190): null for none, the value's read where the export's language has
+/// none (LG5), and a row's label that of the name or statement it is.
+#[test]
+fn issue_1190_each_text_says_its_language() {
+    let claim = |id: &str, name: &str, statement: &str| {
+        format!(
+            r#"<argumentElement xmi:type="sacm:Claim" xmi:id="{id}">{name}<description xmi:id="d_{id}"><content>{statement}</content></description></argumentElement>"#
+        )
+    };
+    let xml = format!(
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
+  <name content="Case"/>
+  <terminologyPackage xmi:id="tp"><name content="Glossary"/>
+    <terminologyElement xmi:type="sacm:Term" xmi:id="t1" value="ODD"><name lang="de" content="Einsatzbereich"/><description xmi:id="dt1"><content><value lang="ja" content="条件"/></content></description></terminologyElement>
+    <terminologyElement xmi:type="sacm:Term" xmi:id="t2" value="ASIL"><name content="Integrity level"/><description xmi:id="dt2"><content><value xmi:type="sacm:ExpressionLangString" lang="ja" expression="t1"/></content></description></terminologyElement>
+  </terminologyPackage>
+  <artifactPackage xmi:id="ap"><name content="Files"/>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="r1"><name content="Report"/><location><value lang="de" content="Prüfbericht, Band 3"/></location></artifactElement>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="r2"><name content="Page"/><location><value content="https://example.org/a.pdf"/></location></artifactElement>
+  </artifactPackage>
+  <argumentPackage xmi:id="p"><name content="P"/>{}{}{}<argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn1" referencedArtifactElement="r1 r2"><name content="Sn1"/></argumentElement><argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="AE1" source="Sn1" target="G1"/></argumentPackage>
+</sacm:AssuranceCasePackage>"#,
+        claim(
+            "G1",
+            r#"<name lang="de" content="Sicher"/>"#,
+            r#"<value lang="en" content="Safe in its ODD at its ASIL."/>"#
+        ),
+        claim(
+            "G2",
+            r#"<name content="G2"/>"#,
+            r#"<value lang="ja" content="安全である"/>"#
+        ),
+        claim(
+            "G3",
+            r#"<name content="Untagged"/>"#,
+            r#"<value content="No language"/>"#
+        ),
+    );
+    let mut core = Core::new(fonts(), Style::default(), "en");
+    core.open(xml.as_bytes());
+    let data = page_data(
+        &mut core,
+        PageReading {
+            descriptions: true,
+            glossary: true,
+            evidence: true,
+            ..PageReading::default()
+        },
+    );
+    let said = |entry: &serde_json::Value, keys: &[&str]| -> Vec<Option<serde_json::Value>> {
+        keys.iter().map(|key| entry.get(*key).cloned()).collect()
+    };
+    let node_keys = ["nameLanguage", "statementLanguage", "labelLanguage"];
+    let tag = |tag: &str| Some(serde_json::json!(tag));
+    let none = || Some(serde_json::Value::Null);
+    assert_eq!(
+        said(named(&data, "G1"), &node_keys),
+        [tag("de"), tag("en"), tag("de")]
+    );
+    // Its name is its identifier again, so its row says its statement.
+    assert_eq!(
+        said(named(&data, "G2"), &node_keys),
+        [none(), tag("ja"), tag("ja")]
+    );
+    assert_eq!(
+        said(named(&data, "G3"), &node_keys),
+        [none(), none(), none()]
+    );
+    let term_keys = ["nameLanguage", "definitionLanguage"];
+    assert_eq!(
+        said(&data["glossary"][0], &term_keys),
+        [tag("de"), tag("ja")]
+    );
+    // A definition that reads as another term's text is in no language (L8).
+    assert_eq!(data["glossary"][1]["definition"], "ODD");
+    assert_eq!(said(&data["glossary"][1], &term_keys), [none(), none()]);
+    assert_eq!(
+        named(&data, "Sn1")["locations"],
+        serde_json::json!(["Prüfbericht, Band 3", "https://example.org/a.pdf"])
+    );
+    assert_eq!(
+        named(&data, "Sn1")["locationLanguages"],
+        serde_json::json!(["de", null])
+    );
+    // The title says which of its words are the case's (a name untagged).
+    let parts = |view: &serde_json::Value| view["titleParts"].clone();
+    assert_eq!(
+        parts(&data),
+        serde_json::json!([{ "text": "Case " }, { "text": "Case", "language": null }])
+    );
+    // Without the descriptions, the row alone says its language.
+    let data = page_data(&mut core, PageReading::default());
+    assert_eq!(
+        said(named(&data, "G2"), &node_keys),
+        [none(), None, tag("ja")]
+    );
+    // A module's title: the interface's words about the two names.
+    let mut core = opened("modular.sacm.xmi");
+    let data = page_data(
+        &mut core,
+        PageReading {
+            modules: true,
+            ..PageReading::default()
+        },
+    );
+    let modules = data["modules"].as_array().cloned().unwrap_or_default();
+    let module = modules.iter().find(|view| view["architecture"] != true);
+    let module = module.unwrap_or_else(|| panic!("a module"));
+    let cut = parts(module);
+    let pieces: Vec<(&str, bool)> = cut
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|part| {
+            (
+                part["text"].as_str().unwrap_or_default(),
+                part.get("language").is_some(),
+            )
+        })
+        .collect();
+    let whole: String = pieces.iter().map(|(text, _)| *text).collect();
+    assert_eq!(module["title"], whole);
+    let cases: Vec<bool> = pieces.iter().map(|(_, case)| *case).collect();
+    assert_eq!(cases, [false, true, false, true], "{pieces:?}");
+}
+
+/// A module symbol of an architecture view says the language of the
+/// description it reads (#1190, CA9).
+#[test]
+fn issue_1190_a_module_symbol_says_the_language_of_its_description() {
+    let read = |language: &str| {
+        let mut core = Core::new(fonts(), Style::default(), language);
+        core.open(&testdata("sacm/architecture.sacm.xmi"));
+        assert!(core.show_architecture(None));
+        let data = page_data(
+            &mut core,
+            PageReading {
+                descriptions: true,
+                ..PageReading::default()
+            },
+        );
+        assert_eq!(data["architecture"], true);
+        let nodes = data["nodes"].as_array().into_iter().flatten();
+        nodes
+            .filter(|node| node["statement"].is_string())
+            .map(|node| {
+                assert_eq!(node["labelLanguage"], node["statementLanguage"]);
+                node["statementLanguage"].clone()
+            })
+            .collect::<Vec<_>>()
+    };
+    for language in ["en", "ja"] {
+        let said = read(language);
+        assert!(
+            said.contains(&serde_json::json!(language)),
+            "{language}: {said:?}"
+        );
+    }
 }
 
 #[test]

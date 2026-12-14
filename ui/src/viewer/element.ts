@@ -40,11 +40,14 @@ export function fontsOf(data: Pick<DiagramData, 'fonts'>, base: string): (Font &
     .map((font) => ({ ...font, url: new URL(encodeURIComponent(font.file), base).href }));
 }
 
+/** The Japanese families a reader has, named as `.afv-case-text` names them, so that a text's `lang` does not choose its face. */
+const JAPANESE = ["'Hiragino Sans'", "'Yu Gothic UI'", "'Noto Sans CJK JP'", "'Noto Sans JP'"];
+
 /** The stacks of families the drawing's text and the panes' case text are set in, from the names given each family. */
 export function stacks(names: { sans: string; sansJp: string; mono: string }): { sans: string; mono: string } {
   const quote = (name: string) => `'${name}'`;
   return {
-    sans: [quote(names.sans), quote(names.sansJp), 'system-ui', 'sans-serif'].join(','),
+    sans: [quote(names.sans), quote(names.sansJp), 'system-ui', ...JAPANESE, 'sans-serif'].join(','),
     mono: [quote(names.mono), quote(names.sans), quote(names.sansJp), 'ui-monospace', 'monospace'].join(','),
   };
 }

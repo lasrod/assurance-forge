@@ -29,8 +29,11 @@ import {
   onNode,
   problemsOf,
   shownIdentifier,
+  speak,
   statementParts,
   termLabel,
+  termLabelLanguage,
+  titleParts,
   viewsOf,
   type Area,
   type DiagramData,
@@ -74,9 +77,17 @@ function button(document: Document, label: string, shown: string, className: str
   return made;
 }
 
+/** A term's definition in its language (#1190), or the page's words that it has none. */
+function defined<K extends 'p' | 'dd'>(document: Document, tag: K, term: Term, className: string, words: Words): HTMLElementTagNameMap[K] {
+  return term.definition
+    ? speak(make(document, tag, `${className}afv-reader-text`, term.definition), term.definitionLanguage)
+    : make(document, tag, `${className}afv-tip-none`, words.noDefinition);
+}
+
 /** Says in `host`, in the page's language, why the data is not shown (DX22). */
 export function refuse(host: HTMLElement, unread: Unread, language: string): void {
   const words = wordsFor(language);
+  host.lang = languageOf(language);
   const said = unread.refused === 'version' ? fill(words.refusedVersion, { version: unread.version }) : unread.refused === 'load' ? words.refusedLoad : words.refusedFormat;
   host.replaceChildren(make(host.ownerDocument, 'p', 'afv-refused', said));
 }
@@ -353,6 +364,8 @@ function mountView(
   const findings = findingsOf(data);
   const onNodes = nodes.map((node) => onNode(node, problems, findings));
   const language = languageOf(options.language ?? data.language);
+  // The language of the viewer's words, which a site's page need not be in (WCAG 3.1.2, #1190); the case's texts each say their own.
+  host.lang = language;
   // Links name a node of any view (DX21): each once, by SACM id; none where the element has no id (X5).
   const links = elementId === null ? null : linksOf(elementId, views);
   const fragmentOfNode = (index: number) => links?.write(nodes[index].id) ?? null;
@@ -368,7 +381,9 @@ function mountView(
   // The frame: the bar of buttons, the drawing, the details and the Argument Navigator.
   const bar = make(document, 'header', 'afv-bar');
   bar.setAttribute('part', 'toolbar');
-  const title = heading(1, 'afv-title', shown.title);
+  const title = heading(1, 'afv-title', '');
+  // The case's names in it, each in its own language (WCAG 3.1.2, #1190).
+  title.append(...titleParts(shown).map((part) => (part.language === undefined ? part.text : speak(make(document, 'span', '', part.text), part.language))));
   const tools = make(document, 'div', 'afv-tools');
   tools.setAttribute('role', 'group');
   tools.setAttribute('aria-label', words.toolbar);
@@ -398,6 +413,9 @@ function mountView(
     label.append(make(document, 'span', 'afv-view-label', words.view), picker);
     views.forEach((view, index) => {
       const option = make(document, 'option', '', view.title);
+      // An option holds text alone, so one that is more than a name of the case says no language (#1190).
+      const [name, ...more] = titleParts(view);
+      if (more.length === 0) speak(option, name.language);
       option.value = String(index);
       option.selected = index === viewAt;
       picker!.append(option);
@@ -579,14 +597,16 @@ function mountView(
     const chevron = make(document, 'span', 'afv-row-toggle');
     chevron.setAttribute('aria-hidden', 'true');
     const said = rowLabel(node);
+    // In its own language, the words beside it in the page's (WCAG 3.1.2, #1190).
+    const spoken = speak(make(document, 'span', '', said), node.labelLanguage);
     const label = make(document, 'span', 'afv-row-label afv-case-text');
     if (said) label.title = said;
     label.append(make(document, 'span', 'afv-hidden-text', `${kindAndMarks(words, node, onNodes[row.node].worst)} `));
     if (row.reference) {
       const arrow = make(document, 'span', '', '↪ ');
       arrow.setAttribute('aria-hidden', 'true');
-      label.append(arrow, said, make(document, 'span', 'afv-hidden-text', ` (${words.reference})`));
-    } else label.append(said);
+      label.append(arrow, spoken, make(document, 'span', 'afv-hidden-text', ` (${words.reference})`));
+    } else label.append(spoken);
     item.append(chevron, label, make(document, 'span', 'afv-row-meta af-mono', shownIdentifier(node)));
     return item;
   });
@@ -650,8 +670,8 @@ function mountView(
     else if (box.bottom > pane.bottom) navigator.scrollTop += box.bottom - pane.bottom + 4;
   };
 
-  const term = (list: HTMLDListElement, label: string, value: string, className = '') => {
-    list.append(make(document, 'dt', '', label), make(document, 'dd', className, value));
+  const term = (list: HTMLDListElement, label: string, value: string, className = '', language?: string | null) => {
+    list.append(make(document, 'dt', '', label), speak(make(document, 'dd', className, value), language));
   };
   const showDetails = (index: number) => {
     const node = nodes[index];
@@ -664,10 +684,10 @@ function mountView(
     const list = make(document, 'dl', 'afv-details-list');
     term(list, words.kind, kindWords(words, node));
     if (node.identifier) term(list, words.identifier, node.identifier, 'afv-case-text af-mono');
-    if (node.name) term(list, words.name, node.name, 'afv-case-text');
+    if (node.name) term(list, words.name, node.name, 'afv-case-text', node.nameLanguage);
     if (node.statement) {
       // The terms it uses, each a toggletip of its definition (L5, WCAG 1.4.13).
-      const description = make(document, 'dd', 'afv-case-text afv-description');
+      const description = speak(make(document, 'dd', 'afv-case-text afv-description'), node.statementLanguage);
       for (const part of statementParts(node.statement, node.terms)) {
         const known = typeof part === 'string' ? undefined : glossary[part.use.term];
         if (typeof part === 'string' || !known) {
@@ -706,11 +726,12 @@ function mountView(
     );
     if (marked.length > 0) term(list, words.marks, marked.join(', '));
     // Its evidence locations (X7, DX15): a web address a link, anything else text.
-    const locations = (Array.isArray(node.locations) ? node.locations : []).filter((location): location is string => typeof location === 'string');
+    const languages = Array.isArray(node.locationLanguages) ? node.locationLanguages : [];
+    const locations = (Array.isArray(node.locations) ? node.locations : []).map((text, at) => ({ text, language: languages[at] })).filter(({ text }) => typeof text === 'string');
     if (locations.length > 0) list.append(make(document, 'dt', '', words.location));
-    for (const location of locations) {
+    for (const { text, language } of locations) {
       const value = make(document, 'dd', 'afv-location-value');
-      value.append(locationElement(document, location));
+      value.append(speak(locationElement(document, text), language));
       list.append(value);
     }
     const parts: HTMLElement[] = [head, list];
@@ -757,10 +778,10 @@ function mountView(
     tipHovered = hovered;
     const label = termLabel(shownTerm);
     // The glossary's text is not drawn, so the page's faces do not carry it: in the reader's own.
-    const head = make(document, 'p', 'afv-tip-term afv-reader-text', label);
+    const head = speak(make(document, 'p', 'afv-tip-term afv-reader-text', label), termLabelLanguage(shownTerm));
     const said: HTMLElement[] = [head];
-    if (label !== shownTerm.value) said.push(make(document, 'p', 'afv-tip-value afv-reader-text', shownTerm.value));
-    said.push(make(document, 'p', shownTerm.definition ? 'afv-tip-definition afv-reader-text' : 'afv-tip-definition afv-tip-none', shownTerm.definition ?? words.noDefinition));
+    if (label !== shownTerm.value) said.push(speak(make(document, 'p', 'afv-tip-value afv-reader-text', shownTerm.value), null));
+    said.push(defined(document, 'p', shownTerm, 'afv-tip-definition ', words));
     tip.replaceChildren(...said);
     tip.hidden = false;
     if (owner instanceof HTMLElement) owner.setAttribute('aria-expanded', 'true');
@@ -1074,9 +1095,11 @@ function mountView(
     const list = make(document, 'dl', 'afv-glossary-list');
     for (const each of glossary) {
       const label = termLabel(each);
-      const name = make(document, 'dt', 'afv-glossary-term afv-reader-text', label);
-      if (label !== each.value) name.append(' ', make(document, 'span', 'afv-glossary-value', `(${each.value})`));
-      list.append(name, make(document, 'dd', each.definition ? 'afv-reader-text' : 'afv-tip-none', each.definition ?? words.noDefinition));
+      const name = make(document, 'dt', 'afv-glossary-term afv-reader-text');
+      name.append(speak(make(document, 'span', '', label), termLabelLanguage(each)));
+      // Its text is in no language (LG7).
+      if (label !== each.value) name.append(' ', speak(make(document, 'span', 'afv-glossary-value', `(${each.value})`), null));
+      list.append(name, defined(document, 'dd', each, '', words));
     }
     glossaryPane.append(title, list);
   }
