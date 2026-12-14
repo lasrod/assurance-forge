@@ -12,7 +12,8 @@
 // still to give, and the section of the line selected beside them; the first
 // answer missing selects its line when Apply is pressed. A ball inside a
 // hollow ball follows it while it is included. A choice (T9) lists its
-// alternatives by identifier and statement, a checkbox each, and holds no
+// alternatives by identifier and statement, a checkbox each (filled in with
+// the instance's values when the choice is asked per instance: #1192), and holds no
 // more than its label's m; what an alternative holds is asked, in a section
 // headed by it, while it is chosen.
 // The preview on the right is the core's, made on a copy of the case and
@@ -43,6 +44,7 @@ import {
   missingPerLine,
   pathTo,
   readList,
+  scopeValues,
   selectionCarriedOver,
   type HollowAnswer,
   type Missing,
@@ -542,7 +544,8 @@ function holdsQuestions(form: PatternForm, outer: string, alternative: string | 
 
 /**
  * One choice's question (T9), for the outer instances `scope` names: its
- * alternatives, a checkbox each, by identifier and statement; once its
+ * alternatives, a checkbox each, by identifier and statement, the
+ * statement filled in as the instance would build it; once its
  * label's m are chosen, the others wait until one is cleared. Then, for each
  * alternative chosen that holds questions, a section headed by it.
  */
@@ -565,6 +568,10 @@ function Choice({
   const key = answerKey(choice.element, scope);
   const chosen = answers.chosen[key] ?? [];
   const full = choice.bound !== null && chosen.length >= choice.bound;
+  // Each alternative's statement as this instance would build it (#1192): the
+  // parameters asked once and the columns of the lines around it filled in.
+  const values = { ...answers.values, ...scopeValues(form, choice.within, choice.alternative, scope) };
+  const statementOf = (each: FormChoice['alternatives'][number]) => (each.statement === null ? null : filled(each.statement, values));
   const toggle = (element: string, on: boolean) =>
     change((now) => {
       const before = now.chosen[key] ?? [];
@@ -582,7 +589,7 @@ function Choice({
               key={each.element}
               label={
                 <>
-                  <span className="datum-mono">{each.identifier}</span> {each.statement}
+                  <span className="datum-mono">{each.identifier}</span> {statementOf(each)}
                 </>
               }
               checked={checked}
@@ -612,7 +619,7 @@ function Choice({
         .map((each) => (
           <fieldset key={each.element} className="af-use-pattern-group af-use-pattern-instance" data-testid="use-pattern-alternative-section">
             <legend className="datum-field-label">
-              <span className="datum-mono">{each.identifier}</span> {each.statement}
+              <span className="datum-mono">{each.identifier}</span> {statementOf(each)}
             </legend>
             <Inside form={form} outer={choice.element} alternative={each.element} scope={scope} answers={answers} t={t} change={change} />
           </fieldset>

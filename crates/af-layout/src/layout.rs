@@ -394,7 +394,7 @@ fn draw(
     // The balls, placed after the assurance claim points: an ACP keeps
     // clear of a ball, and one moved for a clear place of where its label
     // may go, on either side.
-    let balls = ball_places(view, links, &diagram_edges, shaper, style);
+    let balls = ball_places(view, links, &nodes, &diagram_edges, shaper, style);
     let mut unplaced = place_acps(
         view,
         &nodes,
@@ -3662,6 +3662,7 @@ struct BallPlaces {
 fn ball_places(
     view: &View,
     links: &[Link],
+    nodes: &[DiagramNode],
     edges: &[DiagramEdge],
     shaper: &Shaper<'_>,
     style: Style,
@@ -3681,16 +3682,21 @@ fn ball_places(
         if let Some(text) = ball_label(view, link.edge) {
             let width = shaper.width(&text, size, font);
             let sides = ball_label_sides(&line, width, (ascent + descent) * size);
+            // And where it starts with a choice's label (#1193).
+            let aligned = choice_label_start(nodes, link.to)
+                .and_then(|start| aligned_with_choice(&line, &sides[0], start));
             // Each with the box the check measures, from its baseline.
-            places.labels.extend(sides.map(|side| {
-                let baseline = side.y + ascent * size;
-                side.union(&Rect {
-                    x: side.x,
-                    y: baseline - size,
-                    width: side.width,
-                    height: size * 1.25,
-                })
-            }));
+            places
+                .labels
+                .extend(sides.into_iter().chain(aligned).map(|side| {
+                    let baseline = side.y + ascent * size;
+                    side.union(&Rect {
+                        x: side.x,
+                        y: baseline - size,
+                        width: side.width,
+                        height: size * 1.25,
+                    })
+                }));
         }
     }
     places
@@ -3859,8 +3865,38 @@ fn ball_room(
         room.lane[to] = room.lane[to]
             .max(ARROW_LENGTH + BALL_GAP + 2.0 * BALL_RADIUS + width + BALL_LABEL_MARGIN);
         room.row[to] = room.row[to].max(BALL_RADIUS + BALL_LABEL_GAP + width);
+        // Into a choice, it starts where the choice's label does (#1193).
+        if view.nodes[to].kind == NodeKind::Choice {
+            room.row[to] = room.row[to].max(CHOICE_WIDTH / 2.0 + CHOICE_LABEL_GAP + width);
+        }
     }
     room
+}
+
+/// Where the label of the choice a line points at starts, for a line into
+/// a choice that has one.
+fn choice_label_start(nodes: &[DiagramNode], to: Target) -> Option<f32> {
+    let Target::Node(to) = to else {
+        return None;
+    };
+    let node = nodes.get(to).filter(|node| node.kind == NodeKind::Choice)?;
+    node.decorators
+        .iter()
+        .find_map(|decorator| match decorator {
+            Decorator::ChoiceLabel { label } => Some(label.x),
+            _ => None,
+        })
+}
+
+/// #1193: a ball's label `rect`, beside the line through `points` into a
+/// choice, moved to start at `start`, where the choice's label starts:
+/// only to the right of a ball whose line runs down or up, which the
+/// choice's label is beside, and only further from the ball, so it stays
+/// clear of it.
+fn aligned_with_choice(points: &[Point], rect: &Rect, start: f32) -> Option<Rect> {
+    let (centre, (dx, dy)) = back_from_end(points, BALL_GAP + BALL_RADIUS);
+    (dy.abs() >= dx.abs() && rect.x > centre.x && start > rect.x)
+        .then_some(Rect { x: start, ..*rect })
 }
 
 /// E13: each ball on its line, just before the arrowhead, and a solid
@@ -3942,16 +3978,23 @@ fn place_balls(
             // The first side clear and under no line; failing that, the
             // first clear, crossed or not; failing that, the first.
             let rect = match sides.iter().find(|rect| clear(rect) && uncrossed(rect)) {
-                Some(rect) => rect,
+                Some(rect) => *rect,
                 None => {
                     // A line across it, or a node or point under it, asks
                     // for room above its row (#818).
                     unplaced.push(index);
-                    sides.iter().find(|rect| clear(rect)).unwrap_or(&sides[0])
+                    *sides.iter().find(|rect| clear(rect)).unwrap_or(&sides[0])
                 }
             };
-            edge.bounds = edge.bounds.union(rect);
-            label_at(rect)
+            // #1193: on the line into a choice, started where the choice's
+            // label starts, so the two read as one block, where that is
+            // clear and under no line.
+            let rect = choice_label_start(nodes, link.to)
+                .and_then(|start| aligned_with_choice(&line, &rect, start))
+                .filter(|aligned| clear(aligned) && uncrossed(aligned))
+                .unwrap_or(rect);
+            edge.bounds = edge.bounds.union(&rect);
+            label_at(&rect)
         });
         edge.multiplicity = Some(MultiplicityMark {
             kind: ball.kind,
@@ -4400,5 +4443,38 @@ mod tests {
             straight_path(&plain, Point { x: 50.0, y: 400.0 })[0],
             Point { x: 50.0, y: 50.0 }
         );
+    }
+}
+
+#[cfg(test)]
+mod aligned_with_choice_tests {
+    //! #1193: where a ball's label beside the line into a choice may move to
+    //! start with the choice's label, and where it stays.
+
+    use super::{BALL_LABEL_GAP, BALL_RADIUS, aligned_with_choice, ball_label_sides};
+    use crate::model::Point;
+
+    const DOWN: [Point; 2] = [Point { x: 280.0, y: 100.0 }, Point { x: 280.0, y: 170.0 }];
+
+    #[test]
+    fn a_label_right_of_a_ball_on_a_line_running_down_moves_to_the_choice_labels_start() {
+        let [right, left] = ball_label_sides(&DOWN, 80.0, 15.0);
+        assert!((right.x - (280.0 + BALL_RADIUS + BALL_LABEL_GAP)).abs() < 0.01);
+        let moved = aligned_with_choice(&DOWN, &right, 304.0).expect("moved");
+        assert_eq!(
+            (moved.x, moved.y, moved.width),
+            (304.0, right.y, right.width)
+        );
+        // Left of the ball, the choice's label is on the other side: it stays.
+        assert!(aligned_with_choice(&DOWN, &left, 304.0).is_none());
+        // Never nearer the ball than beside it.
+        assert!(aligned_with_choice(&DOWN, &right, right.x - 1.0).is_none());
+    }
+
+    #[test]
+    fn a_label_on_a_line_running_across_stays() {
+        let across = [Point { x: 100.0, y: 200.0 }, Point { x: 280.0, y: 200.0 }];
+        let [above, _] = ball_label_sides(&across, 80.0, 15.0);
+        assert!(aligned_with_choice(&across, &above, 400.0).is_none());
     }
 }
