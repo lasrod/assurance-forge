@@ -1,13 +1,15 @@
-"""The rules of check_tauri_config.py fire: the Linux package rules (#793)
-and the Content Security Policy's required directives (ASVS V3.4.3, #920).
+"""The rules of check_tauri_config.py fire: the Linux package rules (#793),
+the Content Security Policy's required directives (ASVS V3.4.3 and V3.4.6,
+#920, #1180) and devtools off in a release build (ASVS V13.4.2, #1180).
 
     python -m unittest discover -s .github/scripts
 
 Each Linux test hands the checker a Linux bundle that claims more than the
 application's own `.sacm` files, in a scratch folder, and expects it
-refused. Each CSP test hands it a policy without `object-src 'none'` or
-`base-uri 'none'`, or with either loosened, and expects it refused. The
-repository's own configuration is expected to pass both.
+refused. Each CSP test hands it a policy without one of the directives at
+`'none'`, or with it loosened, and expects it refused; each devtools test a
+manifest or a window that turns them on. The repository's own configuration
+is expected to pass them all.
 """
 
 from __future__ import annotations
@@ -15,6 +17,7 @@ from __future__ import annotations
 import json
 import sys
 import tempfile
+import tomllib
 import unittest
 from pathlib import Path
 
@@ -131,7 +134,7 @@ class LinuxPackages(unittest.TestCase):
 
 
 class ContentSecurityPolicy(unittest.TestCase):
-    """The desktop's CSP holds object-src and base-uri at 'none', as the web build's does (ASVS V3.4.3, SD15)."""
+    """The desktop's CSP holds its four directives at 'none', as the web build's does (ASVS V3.4.3, V3.4.6, SD15)."""
 
     def problems(self, csp: str) -> list[str]:
         problems: list[str] = []
@@ -142,14 +145,42 @@ class ContentSecurityPolicy(unittest.TestCase):
         config = json.loads((gate.DESKTOP / gate.CONFIG).read_text(encoding="utf-8"))
         self.assertEqual(self.problems(config["app"]["security"]["csp"]), [])
 
-    def test_a_policy_without_object_src_or_base_uri_none_is_refused(self) -> None:
-        held = "default-src 'self'; object-src 'none'; base-uri 'none'"
+    def test_a_policy_without_each_directive_at_none_is_refused(self) -> None:
+        held = "default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
         self.assertEqual(self.problems(held), [])
-        for name in ("object-src", "base-uri"):
+        for name in ("object-src", "base-uri", "form-action", "frame-ancestors"):
             without = "; ".join(part for part in held.split("; ") if not part.startswith(name))
             self.assertTrue(any(name in p for p in self.problems(without)), f"{name} left out: {self.problems(without)}")
             loosened = held.replace(f"{name} 'none'", f"{name} 'self'")
             self.assertTrue(any(name in p for p in self.problems(loosened)), f"{name} 'self': {self.problems(loosened)}")
+
+
+class Devtools(unittest.TestCase):
+    """No release build has devtools: Tauri's feature stays off (ASVS V13.4.2, SD15)."""
+
+    def problems(self, manifest: str) -> list[str]:
+        problems: list[str] = []
+        gate.check_cargo(tomllib.loads(manifest), problems)
+        return problems
+
+    def test_the_repository_manifest_passes(self) -> None:
+        self.assertEqual(self.problems((gate.DESKTOP / "Cargo.toml").read_text(encoding="utf-8")), [])
+
+    def test_a_manifest_that_turns_devtools_on_is_refused(self) -> None:
+        for manifest in (
+            '[dependencies]\ntauri = { version = "2", features = ["devtools"] }',
+            '[dependencies.tauri]\nversion = "2"\nfeatures = ["test", "devtools"]',
+            '[dev-dependencies]\ntauri = { version = "2", features = ["devtools"] }',
+            "[target.'cfg(windows)'.dependencies]\ntauri = { version = \"2\", features = [\"devtools\"] }",
+            '[features]\ndebugging = ["tauri/devtools"]',
+            '[features]\ndebugging = ["tauri?/devtools"]',
+        ):
+            self.assertEqual(len(self.problems(manifest)), 1, manifest)
+
+    def test_a_window_that_turns_devtools_on_is_refused(self) -> None:
+        problems: list[str] = []
+        gate.check_config({"app": {"windows": [{"label": "main", "create": False, "devtools": True}]}}, problems)
+        self.assertTrue(any("devtools" in p for p in problems), problems)
 
 
 if __name__ == "__main__":
