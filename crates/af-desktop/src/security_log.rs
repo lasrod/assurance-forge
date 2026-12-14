@@ -413,7 +413,8 @@ impl SecurityLog {
 
     /// What hears the link's connections (af-link's [`af_link::Events`]):
     /// each one, let in or refused (SD13, changed on 14 December 2026: af-mcp
-    /// connects once per call, and each is an authentication, ASVS V16.3.1).
+    /// connects once per call, a wait for the user's decision included, and
+    /// each is an authentication, ASVS V16.3.1).
     #[must_use]
     pub fn link_events(&self) -> af_link::Events {
         let log = self.clone();

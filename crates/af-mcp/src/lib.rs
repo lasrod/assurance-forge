@@ -115,6 +115,9 @@ pub struct Server {
     open: Option<OnFile>,
     /// The web page's link (step 3): it listens once paired.
     web: web::Web,
+    /// The connection to the application that the call under way was given
+    /// or made ([`Server::call_over`]); none between calls.
+    link: Option<af_link::Link>,
 }
 
 impl Server {
@@ -135,6 +138,7 @@ impl Server {
             core: Core::without_fonts(Style::default(), "en"),
             open: None,
             web: web::Web::new(web::DEFAULT_PORT, &[], instance),
+            link: None,
         }
     }
 
@@ -170,6 +174,26 @@ impl Server {
         self.allowed.len()
     }
 
+    /// [`Server::call`] over `link`, the connection to the application an
+    /// earlier ask of the same wait left there, which is left there again:
+    /// `review_changes` asks each `POLL` as it waits, and the desktop logs
+    /// every connection (SD13), so one for each ask would push the grants
+    /// out of that log. With none there, or one that closed, the application
+    /// is found as at any call (DL3).
+    fn call_over(
+        &mut self,
+        link: &mut Option<af_link::Link>,
+        name: &str,
+        arguments: Option<&Value>,
+        client: Option<&Client>,
+        at: f64,
+    ) -> Result<Value, Refusal> {
+        self.link = link.take();
+        let answer = self.call_once(name, arguments, client, at);
+        *link = self.link.take();
+        answer
+    }
+
     /// Answers the tool `name` with `arguments`, for `client` at `at`
     /// (milliseconds since the epoch): the answer's JSON, or a refusal.
     ///
@@ -177,6 +201,17 @@ impl Server {
     ///
     /// A [`Refusal`]: a code and its arguments.
     pub fn call(
+        &mut self,
+        name: &str,
+        arguments: Option<&Value>,
+        client: Option<&Client>,
+        at: f64,
+    ) -> Result<Value, Refusal> {
+        self.call_over(&mut None, name, arguments, client, at)
+    }
+
+    /// What [`Server::call_over`] answers, over [`Server::link`].
+    fn call_once(
         &mut self,
         name: &str,
         arguments: Option<&Value>,
@@ -283,10 +318,13 @@ impl Server {
         if !holding && self.web.connected() {
             return self.over_web(name, arguments, call, client, at);
         }
-        let found = self
-            .instances
-            .as_deref()
-            .map_or(af_link::Found::None, af_link::find);
+        let found = match self.link.take() {
+            Some(link) => af_link::Found::One(link),
+            None => self
+                .instances
+                .as_deref()
+                .map_or(af_link::Found::None, af_link::find),
+        };
         let applications = match &found {
             af_link::Found::None => 0,
             af_link::Found::One(_) => 1,
@@ -347,13 +385,19 @@ impl Server {
         let message = self.message(name, arguments, client, at);
         let reads = af_agent::tool(name).is_some_and(|tool| tool.read_only);
         let answer = match link.call(&message) {
-            Ok(reply) => replied(reply),
+            Ok(reply) => {
+                self.link = Some(link);
+                replied(reply)
+            }
             Err(_) if !reads => Err(Refusal::new(codes::LINK_CLOSED, Vec::new())),
             Err(_) => match self.instances.as_deref().map(af_link::find) {
-                Some(af_link::Found::One(mut again)) => again
-                    .call(&message)
-                    .map_err(|_| Refusal::new(codes::LINK_CLOSED, Vec::new()))
-                    .and_then(replied),
+                Some(af_link::Found::One(mut again)) => match again.call(&message) {
+                    Ok(reply) => {
+                        self.link = Some(again);
+                        replied(reply)
+                    }
+                    Err(_) => Err(Refusal::new(codes::LINK_CLOSED, Vec::new())),
+                },
                 Some(af_link::Found::Several(count)) => {
                     Err(Refusal::new(codes::SEVERAL, vec![count.to_string()]))
                 }
@@ -1426,9 +1470,11 @@ impl ServerHandler for Mcp {
                 .and_then(told_save_state)
                 .map(Some);
             let mut panicked = None;
+            // The connection to the application, one for the whole wait.
+            let mut link = None;
             let answer = loop {
                 let (answer, caught) = ask_once(&self.server, |server| {
-                    server.call(&name, arguments.as_ref(), client.as_ref(), now())
+                    server.call_over(&mut link, &name, arguments.as_ref(), client.as_ref(), now())
                 });
                 if caught.is_some() {
                     panicked = caught;

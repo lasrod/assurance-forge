@@ -3000,6 +3000,9 @@ struct Application {
     calls: std::sync::Arc<std::sync::Mutex<Vec<String>>>,
     /// Each call's client and title, as af-mcp sent them.
     clients: std::sync::Arc<std::sync::Mutex<Vec<Named>>>,
+    /// The connections let in: what the desktop's security log has a line
+    /// for (AF-SEC-003).
+    connections: std::sync::Arc<std::sync::atomic::AtomicUsize>,
     /// Its core, which the user edits.
     core: std::sync::Arc<std::sync::Mutex<af_api::Core>>,
 }
@@ -3019,6 +3022,8 @@ enum Fail {
     /// The first `review`, after writing this record of another
     /// application in that folder: the retry finds two.
     FirstReviewWithAnother(PathBuf, af_link::Record),
+    /// The second `review_changes`, so one while af-mcp waits.
+    SecondReviewChanges,
 }
 
 fn application(instances: &Path, sample: &str, fail: Fail) -> Application {
@@ -3075,8 +3080,10 @@ fn application_with(instances: &Path, held: Held, fail: Fail) -> Application {
     let (counted, case) = (Arc::clone(&calls), sample.to_owned());
     let named = Arc::clone(&clients);
     let handler: af_link::Handler = Arc::new(move |instance: &str, call: af_link::Call| {
+        let mut nth = 0;
         if let Ok(mut calls) = counted.lock() {
             calls.push(call.tool.clone());
+            nth = calls.iter().filter(|each| **each == call.tool).count();
         }
         if let Ok(mut clients) = named.lock() {
             clients.push((call.client.clone(), call.title.clone()));
@@ -3084,6 +3091,7 @@ fn application_with(instances: &Path, held: Held, fail: Fail) -> Application {
         let fails = match &fail {
             Fail::Never => false,
             Fail::Filing => call.tool == "file_finding",
+            Fail::SecondReviewChanges => call.tool == "review_changes" && nth == 2,
             Fail::FirstReview => {
                 call.tool == "review"
                     && !failed_review.swap(true, std::sync::atomic::Ordering::SeqCst)
@@ -3229,12 +3237,26 @@ fn application_with(instances: &Path, held: Held, fail: Fail) -> Application {
             Err(refusal) => refused(refusal),
         }
     });
-    let server = af_link::Server::start(instances, "0.0.0-test", handler)
-        .unwrap_or_else(|error| panic!("application: {error}"));
+    let connections = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let counted = Arc::clone(&connections);
+    let events: af_link::Events = Arc::new(move |event| {
+        if event == af_link::Event::Accepted {
+            counted.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        }
+    });
+    let server = af_link::Server::start_with(
+        instances,
+        "0.0.0-test",
+        handler,
+        af_link::Limits::default(),
+        Some(events),
+    )
+    .unwrap_or_else(|error| panic!("application: {error}"));
     Application {
         server,
         calls,
         clients,
+        connections,
         core: edited,
     }
 }
@@ -3245,6 +3267,10 @@ impl Application {
             .lock()
             .map(|calls| calls.iter().filter(|each| *each == tool).count())
             .unwrap_or_default()
+    }
+
+    fn connections(&self) -> usize {
+        self.connections.load(std::sync::atomic::Ordering::SeqCst)
     }
 }
 
@@ -3426,6 +3452,44 @@ fn au7_review_changes_waits_in_af_mcp_until_the_user_decides() {
             .0,
         "AF-MCP-012"
     );
+    drop(app);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_wait_holds_one_connection_to_the_application() {
+    // The desktop logs every connection (SD13): a wait that connected for
+    // each of its asks would fill that log and push the grants out of it.
+    let dir = instances("wait-connection");
+    let app = application(&dir, "prechecks.sacm.xmi", Fail::Never);
+    let mut client = Client::start_in(&[], STATELESS, Some(&dir));
+    let since = client.answered("review", json!({}))["since"].clone();
+    let connected = app.connections();
+    let none = client.answered("review_changes", json!({ "since": since, "wait": 3 }));
+    assert_eq!(none["changed"], false, "{none}");
+    assert!(app.calls("review_changes") >= 3, "asked again as it waited");
+    assert_eq!(app.connections() - connected, 1, "one for the whole wait");
+    // The next call finds the application anew (DL3).
+    client.answered("review", json!({}));
+    assert_eq!(app.connections() - connected, 2);
+    drop(app);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_wait_goes_on_when_its_connection_closes() {
+    // The connection it holds closes as it waits: it finds the application
+    // again and waits on, as a read is tried again (DL3).
+    let dir = instances("wait-closed");
+    let app = application(&dir, "prechecks.sacm.xmi", Fail::SecondReviewChanges);
+    let mut client = Client::start_in(&[], STATELESS, Some(&dir));
+    let since = client.answered("review", json!({}))["since"].clone();
+    let connected = app.connections();
+    let none = client.answered("review_changes", json!({ "since": since, "wait": 4 }));
+    assert_eq!(none["changed"], false, "{none}");
+    assert_eq!(none["of"]["mode"], "application", "{none}");
+    assert!(app.calls("review_changes") >= 4, "it waited on");
+    assert_eq!(app.connections() - connected, 2, "one more, then held");
     drop(app);
     let _ = std::fs::remove_dir_all(&dir);
 }
