@@ -276,8 +276,8 @@ describe('unavailable with a reason (UT4), DATUM’s Button and Checkbox', () =>
 
 describe('a toggletip beside a dialog’s title or a checkbox’s label (UT2)', () => {
   const TITLE = 'Add a module reference under G2';
-  const dialog = (titleTip?: ReactNode) => (
-    <Dialog title={TITLE} titleTip={titleTip} open onOpenChange={() => undefined} actions={() => null}>
+  const dialog = (toggletip?: ReactNode) => (
+    <Dialog title={TITLE} toggletip={toggletip} open onOpenChange={() => undefined} actions={() => null}>
       <p>Its body.</p>
     </Dialog>
   );
@@ -286,13 +286,13 @@ describe('a toggletip beside a dialog’s title or a checkbox’s label (UT2)', 
     return document.getElementById(shown.getAttribute('aria-labelledby')!)!;
   };
 
-  it('is drawn first in the dialog’s body, not in its title, so the dialog’s name is the title’s alone', () => {
+  it('is beside the dialog’s title, not in it, so the dialog’s name is the title’s alone (DATUM, lasrod/datum-ui#95)', () => {
     render(dialog(<HelpTip label="About module references" text="It stands for another module’s whole argument." />));
     const tip = byName('About module references');
     expect(named().textContent).toBe(TITLE);
     expect(named().contains(tip)).toBe(false);
-    expect(document.querySelector('.datum-dialog-body')!.firstElementChild!.contains(tip)).toBe(true);
-    expect(document.querySelector('.af-dialog-titled')).not.toBeNull();
+    expect(named().parentElement!.contains(tip)).toBe(true);
+    expect(document.querySelector('.datum-dialog-body')!.contains(tip)).toBe(false);
   });
 
   /** What the dialog is described by: the text of each element its `aria-describedby` names. */
@@ -305,7 +305,7 @@ describe('a toggletip beside a dialog’s title or a checkbox’s label (UT2)', 
   it('leaves the tip out of the dialog’s description, which is the body’s sentences alone (#1113)', async () => {
     const tip = <HelpTip tone="warning" warningLead="Warning:" label="Warning about the name Claude Code" text="The agent names itself." />;
     const question = (caution: boolean) => (
-      <Dialog title={TITLE} titleTip={tip} role="alertdialog" open onOpenChange={() => undefined} actions={() => null}>
+      <Dialog title={TITLE} toggletip={tip} role="alertdialog" open onOpenChange={() => undefined} actions={() => null}>
         <p>It reads them only in the folders it was allowed.</p>
         {caution && <p>A case from someone else may mislead an agent.</p>}
         <Checkbox label="Include my pattern library" toggletip={<HelpTip label="About the library" text="Its patterns go too." />} />
@@ -361,7 +361,7 @@ describe('a toggletip beside a dialog’s title or a checkbox’s label (UT2)', 
 
   it('describes a dialog with no sentences by nothing, not by its controls (#1113)', () => {
     render(
-      <Dialog title={TITLE} titleTip={<HelpTip label="About module references" text="It stands for another module’s whole argument." />} open onOpenChange={() => undefined} actions={() => null}>
+      <Dialog title={TITLE} toggletip={<HelpTip label="About module references" text="It stands for another module’s whole argument." />} open onOpenChange={() => undefined} actions={() => null}>
         <Checkbox label="Public" />
       </Dialog>,
     );
@@ -381,8 +381,6 @@ describe('a toggletip beside a dialog’s title or a checkbox’s label (UT2)', 
     render(settings(true));
     await act(async () => undefined);
     expect(described()).toEqual([]);
-    expect(document.querySelector('.af-dialog-titled')).toBeNull();
-    expect(document.querySelector('.af-dialog-title-tip')).toBeNull();
   });
 
   it('describes a dialog by its description, the sentence DATUM draws first in its body, and by it alone (#1148)', async () => {
@@ -405,14 +403,14 @@ describe('a toggletip beside a dialog’s title or a checkbox’s label (UT2)', 
     expect(described()).toEqual(['Keep them in the same place.']);
   });
 
-  it('takes no description beside a title tip, which must stay first in the body to be drawn on the title’s line', () => {
-    const tipped = (
-      // @ts-expect-error A dialog with a title tip is described by its sentences, never by DATUM's description.
-      <Dialog title={TITLE} titleTip={<HelpTip label="About it" text="It is." />} description="A sentence." open onOpenChange={() => undefined} actions={() => null}>
+  it('takes a description beside a title tip, and is described by it alone (#1246; DATUM, lasrod/datum-ui#95)', () => {
+    render(
+      <Dialog title={TITLE} toggletip={<HelpTip label="About it" text="It is." />} description="Replaces R1." open onOpenChange={() => undefined} actions={() => null}>
         <p>Its body.</p>
-      </Dialog>
+      </Dialog>,
     );
-    expect(tipped).toBeTruthy();
+    expect(described()).toEqual(['Replaces R1.']);
+    expect(named().textContent).toBe(TITLE);
   });
 
   it('describes a dialog whose description is its whole message by it, with no body besides', () => {

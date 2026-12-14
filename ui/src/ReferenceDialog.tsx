@@ -94,7 +94,7 @@ function ReferenceDialogBody({
     <Dialog
       className="af-reference-dialog"
       title={ask ? t('referenceAddTitle', { identifier: ask.parentIdentifier }) : ''}
-      titleTip={<HelpTip label={t('referenceAbout')} text={t('referenceTip')} data-testid="reference-tip" />}
+      toggletip={<HelpTip label={t('referenceAbout')} text={t('referenceTip')} data-testid="reference-tip" />}
       open={ask !== null}
       onOpenChange={(next) => {
         if (!next) onCancel();

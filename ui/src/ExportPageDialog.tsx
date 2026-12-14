@@ -60,7 +60,7 @@ export function ExportPageDialog({
   return (
     <Dialog
       title={t(kit ? 'exportKitTitle' : 'exportPageTitle')}
-      titleTip={kit ? <HelpTip label={t('exportKitAbout')} text={t('exportKitTip', { menu: interactiveMenu(t) })} data-testid="export-kit-tip" /> : undefined}
+      toggletip={kit ? <HelpTip label={t('exportKitAbout')} text={t('exportKitTip', { menu: interactiveMenu(t) })} data-testid="export-kit-tip" /> : undefined}
       open
       onOpenChange={(open) => {
         if (!open) onClose();

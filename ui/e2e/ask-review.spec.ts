@@ -443,7 +443,7 @@ test('in Japanese', async ({ page }) => {
 /**
  * How far a dialog's body is from its title and from its first button, as
  * drawn. The title is measured by its text, whether it is a block or flows
- * inline with a (?) (Dialog.tsx), so that the two are measured alike.
+ * inline with a (?), so that the two are measured alike.
  */
 function spacing(dialog: Locator) {
   return dialog.evaluate((element) => {
@@ -451,7 +451,7 @@ function spacing(dialog: Locator) {
     words.selectNodeContents(element.querySelector('.datum-dialog-title')!);
     const title = words.getBoundingClientRect();
     const blocks = [...element.querySelector('.datum-dialog-body')!.children].filter(
-      (child) => !child.classList.contains('af-dialog-title-tip') && child.getClientRects().length > 0,
+      (child) => child.getClientRects().length > 0,
     );
     const first = blocks[0]!.getBoundingClientRect();
     const last = blocks[blocks.length - 1]!.getBoundingClientRect();
@@ -479,8 +479,8 @@ for (const language of ['en', 'ja']) {
     const finding = await spacingOf(page, () => page.getByTestId('element-review-file').click());
     // DATUM's 12px gap above the actions and their 4px padding.
     for (const dialog of [ask, packet, finding]) expect(dialog.below).toBeCloseTo(16, 0);
-    expect(ask.above).toBeCloseTo(packet.above, 0);
-    expect(ask.above).toBeCloseTo(finding.above, 0);
+    // The scopes sit on a line of text, 1 px down in it (1.5 in Firefox): what is looked for is the 8 px of an empty part above them.
+    for (const dialog of [packet, finding]) expect(Math.abs(ask.above - dialog.above)).toBeLessThanOrEqual(2);
   });
 }
 

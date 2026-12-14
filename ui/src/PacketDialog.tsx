@@ -273,7 +273,7 @@ export function PacketDialog({
   return (
     <Dialog
       title={t('packetTitle', { node: packetFor.name })}
-      titleTip={<HelpTip label={t('packetAbout')} text={t('packetExplain')} data-testid="packet-tip" />}
+      toggletip={<HelpTip label={t('packetAbout')} text={t('packetExplain')} data-testid="packet-tip" />}
       open
       onOpenChange={(next) => {
         if (!next) onClose();

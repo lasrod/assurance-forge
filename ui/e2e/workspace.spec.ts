@@ -173,3 +173,33 @@ test('the bottom dock opens tall enough for the Review tab, and a reset is that 
   await expect.poll(async () => (await dock.boundingBox())?.height).toBeCloseTo(18 * rem, 0);
   expect(await kept()).toBeNull();
 });
+
+// #1198: 1280×900 at 200% zoom is 640×450, and back. The bottom dock is
+// closed, as it starts, so at 640×450 the panel with the focus is behind the
+// dock's button; widened again, the focus is in that panel, not on the
+// canvas's zoom field, where the next arrow key zoomed (WCAG 2.4.3; DATUM's
+// Workspace, lasrod/datum-ui#200).
+for (const place of ['a row of the Argument Navigator', 'a field of Element Properties'] as const) {
+  test(`zooming to 200% and back gives the focus back to ${place}, with the bottom dock closed (#1198)`, async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await opened(page);
+    const row = page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem', { name: /\bcl_sub_2\b/ });
+    await row.click();
+    await expect(page.getByTestId('element-identifier')).toHaveValue('cl_sub_2');
+    const field = page.getByTestId('element-statement');
+    const had = place === 'a row of the Argument Navigator' ? row : field;
+    await had.focus();
+    await expect(had).toBeFocused();
+    await page.setViewportSize({ width: 640, height: 450 });
+    await expect(page.locator('.datum-workspace')).toHaveAttribute('data-tier', 'narrow');
+    await expect(had).toBeHidden();
+    // Not lost meanwhile: on a control, not on the page.
+    await expect.poll(() => page.evaluate(() => document.activeElement?.tagName)).toBe('BUTTON');
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await expect(page.locator('.datum-workspace')).toHaveAttribute('data-tier', 'wide');
+    await expect(had).toBeFocused();
+    const zoom = await page.getByTestId('zoom').textContent();
+    await page.keyboard.press('ArrowDown');
+    await expect(page.getByTestId('zoom')).toHaveText(zoom!);
+  });
+}

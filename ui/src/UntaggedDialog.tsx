@@ -130,7 +130,7 @@ function UntaggedDialogBody({
   return (
     <Dialog
       title={t('untaggedTitle')}
-      titleTip={<HelpTip label={t('untaggedAbout')} text={t('untaggedTip')} data-testid="untagged-tip" />}
+      toggletip={<HelpTip label={t('untaggedAbout')} text={t('untaggedTip')} data-testid="untagged-tip" />}
       open={ask !== null}
       // The language is the first thing asked: it starts there.
       initialFocus={LANGUAGE_ID}
