@@ -740,15 +740,31 @@ fn development() -> Node {
                             ),
                         ],
                     ),
-                    Undeveloped(
+                    Goal(
                         "G1.5.5",
-                        "A release build cannot load the development server, devtools are off, and the desktop's CSP sets form-action, base-uri and frame-ancestors (GP7, SR6, SD15).",
-                        vec![],
+                        "A release build of the desktop application cannot load the development server, has no devtools, and holds its page to a CSP with form-action, base-uri and frame-ancestors at 'none' (PG4, SD15).",
+                        vec![
+                            Context(
+                                "The running release build is checked on Windows alone; macOS and Linux are sent the same policy and built with the same features.",
+                            ),
+                            Solution(
+                                "The Desktop job, which checks that a release build without custom-protocol does not compile, and starts a release build whose page tries a form, a base address, a frame of itself and the devtools.",
+                                ".github/workflows/ci.yml#desktop",
+                            ),
+                            Solution(
+                                "The configuration check's test that a policy without each directive at 'none' is refused.",
+                                ".github/scripts/test_check_tauri_config.py#test_a_policy_without_each_directive_at_none_is_refused",
+                            ),
+                            Solution(
+                                "The configuration check's test that turning on Tauri's devtools feature is refused.",
+                                ".github/scripts/test_check_tauri_config.py#test_a_manifest_that_turns_devtools_on_is_refused",
+                            ),
+                        ],
                     ),
                 ],
             ),
             Challenge(
-                "ASVS 5.0 Level 2 is not met in full: 0 requirements are not yet met and 7 partly, 8 are accepted in writing, and the gaps no step closes are #920.",
+                "ASVS 5.0 Level 2 is not met in full: 0 requirements are not yet met and 4 partly, 8 are accepted in writing, and the gaps no step closes are #920.",
                 vec![Solution(
                     "Where the ASVS assessment's gaps go.",
                     "docs/security/asvs-5-l2.md#where-the-gaps-go",
