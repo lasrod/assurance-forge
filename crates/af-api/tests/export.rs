@@ -567,6 +567,16 @@ fn page_data(core: &mut Core, reading: PageReading) -> serde_json::Value {
     serde_json::from_str(&html[start..end]).unwrap_or_else(|error| panic!("{error}"))
 }
 
+/// The node of `data` whose SACM id is `id`.
+fn named<'a>(data: &'a serde_json::Value, id: &str) -> &'a serde_json::Value {
+    data["nodes"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|node| node["id"] == id)
+        .unwrap_or_else(|| panic!("{id}"))
+}
+
 fn node<'a>(data: &'a serde_json::Value, identifier: &str) -> &'a serde_json::Value {
     data["nodes"]
         .as_array()
@@ -661,6 +671,86 @@ fn x4_what_the_dialog_chooses_is_what_the_data_carries() {
         .find(|term| term["value"] == "ODD")
         .unwrap_or_else(|| panic!("ODD"));
     assert_eq!(odd["definition"], "システムが動作するよう設計された条件。");
+}
+
+/// Each case text the data carries says its own language (WCAG 3.1.2,
+/// #1190): null for none, the value's read where the export's language has
+/// none (LG5), and a row's label that of the name or statement it is.
+#[test]
+fn issue_1190_each_text_says_its_language() {
+    let claim = |id: &str, name: &str, statement: &str| {
+        format!(
+            r#"<argumentElement xmi:type="sacm:Claim" xmi:id="{id}">{name}<description xmi:id="d_{id}"><content>{statement}</content></description></argumentElement>"#
+        )
+    };
+    let xml = format!(
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
+  <name content="Case"/>
+  <terminologyPackage xmi:id="tp"><name content="Glossary"/>
+    <terminologyElement xmi:type="sacm:Term" xmi:id="t1" value="ODD"><name lang="de" content="Einsatzbereich"/><description xmi:id="dt1"><content><value lang="ja" content="条件"/></content></description></terminologyElement>
+    <terminologyElement xmi:type="sacm:Term" xmi:id="t2" value="ASIL"><name content="Integrity level"/></terminologyElement>
+  </terminologyPackage>
+  <argumentPackage xmi:id="p"><name content="P"/>{}{}{}</argumentPackage>
+</sacm:AssuranceCasePackage>"#,
+        claim(
+            "G1",
+            r#"<name lang="de" content="Sicher"/>"#,
+            r#"<value lang="en" content="Safe in its ODD at its ASIL."/>"#
+        ),
+        claim(
+            "G2",
+            r#"<name content="G2"/>"#,
+            r#"<value lang="ja" content="安全である"/>"#
+        ),
+        claim(
+            "G3",
+            r#"<name content="Untagged"/>"#,
+            r#"<value content="No language"/>"#
+        ),
+    );
+    let mut core = Core::new(fonts(), Style::default(), "en");
+    core.open(xml.as_bytes());
+    let data = page_data(
+        &mut core,
+        PageReading {
+            descriptions: true,
+            glossary: true,
+            ..PageReading::default()
+        },
+    );
+    let said = |entry: &serde_json::Value, keys: &[&str]| -> Vec<Option<serde_json::Value>> {
+        keys.iter().map(|key| entry.get(*key).cloned()).collect()
+    };
+    let node_keys = ["nameLanguage", "statementLanguage", "labelLanguage"];
+    let tag = |tag: &str| Some(serde_json::json!(tag));
+    let none = || Some(serde_json::Value::Null);
+    assert_eq!(
+        said(named(&data, "G1"), &node_keys),
+        [tag("de"), tag("en"), tag("de")]
+    );
+    // Its name is its identifier again, so its row says its statement.
+    assert_eq!(
+        said(named(&data, "G2"), &node_keys),
+        [none(), tag("ja"), tag("ja")]
+    );
+    assert_eq!(
+        said(named(&data, "G3"), &node_keys),
+        [none(), none(), none()]
+    );
+    let term_keys = ["nameLanguage", "definitionLanguage"];
+    assert_eq!(
+        said(&data["glossary"][0], &term_keys),
+        [tag("de"), tag("ja")]
+    );
+    // No definition, so no language of one.
+    assert_eq!(said(&data["glossary"][1], &term_keys), [none(), None]);
+    // Without the descriptions, the row alone says its language.
+    let data = page_data(&mut core, PageReading::default());
+    assert_eq!(
+        said(named(&data, "G2"), &node_keys),
+        [none(), None, tag("ja")]
+    );
 }
 
 #[test]

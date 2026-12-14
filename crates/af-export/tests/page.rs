@@ -95,8 +95,10 @@ fn glossary_of(
                     af_terms::TermKind::Expression => "expression",
                 },
                 name: term.name,
+                name_language: None,
                 value: term.value,
                 definition: term.definition,
+                definition_language: None,
             })
             .collect(),
         uses,

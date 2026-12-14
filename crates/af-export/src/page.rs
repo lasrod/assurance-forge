@@ -227,9 +227,14 @@ pub struct Term {
     /// `term` or `expression`: a code (§10.10, §10.11).
     pub kind: &'static str,
     pub name: Option<String>,
-    /// The text matched in statements.
+    /// The `lang` of its name (WCAG 3.1.2, #1190): `None` for none.
+    pub name_language: Option<String>,
+    /// The text matched in statements, in no language (LG7).
     pub value: String,
     pub definition: Option<String>,
+    /// The `lang` of its definition: of the value read, which is another
+    /// language's where the export's has none (LG5).
+    pub definition_language: Option<String>,
 }
 
 /// A node's SACM element: its class as the metamodel spells it (`Claim`,
@@ -414,10 +419,13 @@ fn view_data(
         }
         if let Some(name) = &node.name {
             entry.insert("name".into(), json!(name));
+            // Each case text with its language, null for none (#1190).
+            entry.insert("nameLanguage".into(), json!(node.name_language));
         }
         let statement = node.statement.as_deref().filter(|_| reading.descriptions);
         if let Some(statement) = statement {
             entry.insert("statement".into(), json!(statement));
+            entry.insert("statementLanguage".into(), json!(node.statement_language));
         }
         // The Argument Navigator's row, whatever is chosen: Descriptions is the details' (X4).
         if let Some(label) = row_label(
@@ -426,6 +434,13 @@ fn view_data(
             node.statement.as_deref(),
         ) {
             entry.insert("label".into(), json!(label));
+            // Of the text it is: the name's, or the statement's.
+            let language = if named(&node.identifier, node.name.as_deref()).is_some() {
+                &node.name_language
+            } else {
+                &node.statement_language
+            };
+            entry.insert("labelLanguage".into(), json!(language));
         }
         entry.insert("undeveloped".into(), json!(node.undeveloped));
         entry.insert("uninstantiated".into(), json!(node.uninstantiated));
@@ -785,10 +800,12 @@ pub fn data(
                 entry.insert("kind".into(), json!(term.kind));
                 if let Some(name) = &term.name {
                     entry.insert("name".into(), json!(name));
+                    entry.insert("nameLanguage".into(), json!(term.name_language));
                 }
                 entry.insert("value".into(), json!(term.value));
                 if let Some(definition) = &term.definition {
                     entry.insert("definition".into(), json!(definition));
+                    entry.insert("definitionLanguage".into(), json!(term.definition_language));
                 }
                 Value::Object(entry)
             })
@@ -1128,6 +1145,11 @@ pub fn assemble(page: &Page, faces: &str) -> String {
     out
 }
 
+/// A node's `name` where it says more than its `identifier` does.
+fn named<'a>(identifier: &str, name: Option<&'a str>) -> Option<&'a str> {
+    name.filter(|name| !name.trim().is_empty() && name.trim() != identifier.trim())
+}
+
 /// What the Argument Navigator says beside a node's identifier, as the app's
 /// does: its name, else its statement as the view draws it (T3); none where
 /// that is blank or only the identifier again. A name that is the
@@ -1137,7 +1159,6 @@ pub fn row_label<'a>(
     name: Option<&'a str>,
     statement: Option<&'a str>,
 ) -> Option<&'a str> {
-    let named = name.filter(|name| !name.trim().is_empty() && name.trim() != identifier.trim());
-    let text = named.or(statement.filter(|statement| !statement.is_empty()))?;
+    let text = named(identifier, name).or(statement.filter(|statement| !statement.is_empty()))?;
     (!text.trim().is_empty() && text.trim() != identifier.trim()).then_some(text)
 }

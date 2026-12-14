@@ -57,7 +57,10 @@ export interface DiagramNode {
   /** The module identifier it is shown with, as `[Module]G1`, where the whole case shows a node of another module with the same identifier (MX22). */
   module?: string;
   name?: string;
+  /** The language of the name (WCAG 3.1.2, #1190): null for none; absent from a page written before. So for each text below. */
+  nameLanguage?: string | null;
   statement?: string;
+  statementLanguage?: string | null;
   undeveloped: boolean;
   uninstantiated: boolean;
   public: boolean;
@@ -67,6 +70,7 @@ export interface DiagramNode {
   defeated?: boolean;
   /** What the Argument Navigator says beside the identifier (X4); a page written before has none, and the name or statement says it. */
   label?: string;
+  labelLanguage?: string | null;
   /** An away element: the module identifier it names. */
   away?: { module: string };
   /** x, y, width, height: everything drawn for the node. */
@@ -133,8 +137,10 @@ export interface Term {
   id: string;
   kind: string;
   name?: string;
+  nameLanguage?: string | null;
   value: string;
   definition?: string;
+  definitionLanguage?: string | null;
 }
 
 /** The identifier as it is shown: `[Module]G1` where MX22 tells it apart, else the identifier. */
@@ -309,6 +315,22 @@ export function onNode(
 /** The text of `term` as a title shows it: its name, or its value when it has none (T4). */
 export function termLabel(term: Term): string {
   return term.name?.trim() || term.value;
+}
+
+/** The language of `termLabel`'s text: its name's, or none for its value (LG7); undefined, not said, in data written before. */
+export function termLabelLanguage(term: Term): string | null | undefined {
+  return term.name?.trim() ? term.nameLanguage : null;
+}
+
+/**
+ * Says the language of the case's text `element` holds (WCAG 3.1.2, #1190),
+ * as the app's `langOf` gives it: the tag, an underscore read as BCP 47's
+ * hyphen; "" for a text in no language; no attribute where the data does not
+ * say. The data is read as it comes, so what is no tag is not said.
+ */
+export function speak<E extends Element>(element: E, language: unknown): E {
+  if (language === null || typeof language === 'string') element.setAttribute('lang', (language ?? '').replace(/_/g, '-'));
+  return element;
 }
 
 /** `statement` cut at the terms `uses` marks in it: text, and each use with its text, in order; a use without a place in it, or overlapping one before it, is left out. */
