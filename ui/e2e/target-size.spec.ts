@@ -46,10 +46,12 @@ function undersized(page: Page) {
   return page.evaluate(() => {
     const selector =
       'button, a[href], input, select, textarea, [role=button], [role=menuitem], [role=menuitemradio], [role=menuitemcheckbox], [role=treeitem], [role=option], [role=tab], [role=row][tabindex], [role=separator][tabindex], [role=checkbox], [role=radio], [role=switch], summary';
+    // Visibility is inherited, and a child can take it back: the element's own. Clipped away: by any ancestor.
     const hidden = (element: Element) => {
+      if (getComputedStyle(element).visibility !== 'visible') return true;
       for (let at: Element | null = element; at; at = at.parentElement) {
         const style = getComputedStyle(at);
-        if (style.visibility === 'hidden' || style.clipPath === 'inset(50%)' || style.clip === 'rect(0px, 0px, 0px, 0px)') return true;
+        if (style.clipPath === 'inset(50%)' || style.clip === 'rect(0px, 0px, 0px, 0px)') return true;
       }
       return element.closest('[inert]') !== null;
     };
@@ -135,6 +137,7 @@ test('menu items, tree rows, list options and table rows are at least 24px high 
   expect(heights.menuitem.count).toBeGreaterThan(10);
   expect(heights.menuitem.lowest).toBeGreaterThanOrEqual(24);
   await page.keyboard.press('Escape');
+  await expect(page.getByRole('menu', { name: 'File' })).toBeHidden();
 
   // The canvas's menu, for the node chosen.
   await page.locator('canvas.af-canvas').focus();
