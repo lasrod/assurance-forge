@@ -13,11 +13,13 @@ for `crypto_keylength` (#920). Read again on 15 December 2026 for
 `installation_standard_variables` and `signed_releases`, which the
 [installation guide](guide.md) answers (SR13, #1278), and for `governance`,
 `roles_responsibilities`, `documentation_current`, `coding_standards`,
-`test_policy_mandated` and `hardening` (#1019).
+`test_policy_mandated` and `hardening` (#1019), and for
+`accessibility_best_practices`, which the
+[WCAG 2.2 AA assessment](../accessibility/wcag-2-2-aa.md) answers (#1019).
 
 Passing: 62 Met, 5 N/A, 0 Unmet, 0 Maintainer.
 
-Silver: 37 Met, 6 N/A, 7 Before 1.0, 5 Open.
+Silver: 38 Met, 6 N/A, 6 Before 1.0, 5 Open.
 
 Assurance Forge has no entry on bestpractices.dev yet. No answer is Unmet:
 the badge is passing once the entry is made and the answers pasted ([By hand](#by-hand)). Silver is not within reach for 1.0: two of its MUSTs stay open,
@@ -199,7 +201,7 @@ and `build_repeatable` needs two builds compared.
 | `documentation_quick_start` | MUST | Met | The quick start, from download and checking the package to a first case and an agent's review, linked from the README's Download row: https://github.com/lasrod/assurance-forge/blob/main/docs/user-guide/quick-start.md |
 | `documentation_current` | MUST | Met | Pages are updated in the change that alters what they describe, and CI checks the generated ones (the capabilities, the MCP reference, the website's files) and the links of this page. SUPPORT.md links no page of the C++ application (#1030, closed); read again on 15 December 2026, the site's home page said saving was still to come, the pull request template asked for a line in CHANGELOG.md, not a fragment, and ARCHITECTURE.md called the web application not yet live: all three corrected (#1019): https://github.com/lasrod/assurance-forge/blob/main/docs/index.md |
 | `documentation_achievements` | MUST | Before 1.0 | The badge in the README within 48 hours of being granted ([By hand](#by-hand)) |
-| `accessibility_best_practices` | SHOULD | Before 1.0 | The browser tests drive the interface by role and keyboard, but no assessment against WCAG 2.2 AA is written. One is needed before 1.0: https://github.com/lasrod/assurance-forge/tree/main/ui/e2e |
+| `accessibility_best_practices` | SHOULD | Met | The interface was assessed against WCAG 2.2 Level AA on 15 December 2026, criterion by criterion: 35 supported, 6 in part, 2 not, 12 not applicable, with no screen-reader run yet. Gaps remain, each filed: for 1.0, a line selected only with a pointer (#1291), targets under 24px (#1292), the canvas exposed as an image (#1293) and Navigator rows without kind or problems (#1294); after 1.0, #1295 to #1300; in DATUM, lasrod/datum-ui#241 and lasrod/datum-ui#242. The browser tests drive the interface by role and keyboard: https://github.com/lasrod/assurance-forge/blob/main/docs/accessibility/wcag-2-2-aa.md |
 | `internationalization` | SHOULD | Met | The core returns codes, and the interface makes the words from them in one place, ready for translation: https://github.com/lasrod/assurance-forge/tree/main/ui/src/i18n |
 | `sites_password_security` | MUST | N/A | The project's sites are GitHub's; the project stores no passwords |
 | `maintenance_or_update` | MUST | Met | Only the latest release is supported (SECURITY.md), and the upgrade is the path: each release's section of CHANGELOG.md says under Upgrading what it does to the files of the one before, and what is not carried over: https://github.com/lasrod/assurance-forge/blob/main/CHANGELOG.md |

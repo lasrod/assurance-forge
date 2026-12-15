@@ -96,6 +96,8 @@ nav:
   - Testing:
     - The nightly run: testing/nightly.md
     - Code coverage: testing/coverage.md
+  - Accessibility:
+    - "WCAG 2.2 Level AA: the assessment": accessibility/wcag-2-2-aa.md
   - Security:
     - "Installing, configuring and securing Assurance Forge": security/guide.md
     - "OWASP: the plan and the self-assessment": security/owasp.md
