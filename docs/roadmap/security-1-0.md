@@ -13,9 +13,10 @@ so SD18 and SD19 take their "once DATUM is public" answers. The user also decide
 scope, hosted well before the release
 ([decided by the user](#decided-by-the-user)). Every decision is now made:
 each below is marked **settled** (by a standard, an earlier decision or the
-code) or **decided** (by the user, on the date given). SR2, SR7 and SR8
-and SR1 are built. SR3's page is written and was read by a fresh reviewer; its box is
-ticked once its proposed decisions are confirmed.
+code) or **decided** (by the user, on the date given). SR1, SR2, SR7 and SR8
+are built. SR3's page is written, was read by a fresh reviewer, and its proposed
+decisions are confirmed (TM1 and TM2 on 15 December 2026, TM3 on 14
+December).
 
 Tracked in issue #712. Written on 5 December 2026 against `main` at
 `2bdab3d8`. It builds on [OWASP: the plan and the self-assessment](../security/owasp.md)
@@ -218,7 +219,7 @@ step ends with `owasp.md` brought up to date.
       8 December 2026 (`927efc60`): `cargo test -p af-mcp` passed on
       Windows, those four among them, none skipped for want of the right
       to make a link.
-- [ ] **SR3. The security architecture and the threat model** (item 1,
+- [x] **SR3. The security architecture and the threat model** (item 1,
       SD5). Written before the remaining code steps, so that anything it
       finds joins them. *Checked:* `mkdocs build --strict`; every
       mitigation row names a decision id and a test or check that exists,
@@ -232,6 +233,8 @@ step ends with `owasp.md` brought up to date.
       repository already has that no decision recorded. Read once, against
       the code, by a reviewer that had not seen the work (a fresh agent);
       what it found was corrected in the same pull request.
+      **Done** on 15 December 2026: TM1 and TM2 decided by the maintainer
+      that day, TM3 on 14 December 2026 (#1180).
 - [x] **SR4. Files** (item 5, SD14): a file read whole, wherever `af-desktop`,
       `af-mcp` or af-link reads one, read at most to its cap plus one byte
       and refused beyond it, with a length check first (SD14); caps on the review report
