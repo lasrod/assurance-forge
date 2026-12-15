@@ -955,12 +955,18 @@ export function ElementPass({
   // The standing a command left: the focus moves once the row shows another.
   const handing = useRef<string | null>(null);
   const shown = standing.kind === 'nothingFound' ? `${standing.kind}|${standing.mark.state.state}|${standing.mark.at}` : standing.kind;
+  // A refusal said of how the pass stood goes once it stands otherwise.
+  const [refusedAt, setRefusedAt] = useState<string | null>(null);
+  if (why !== null && refusedAt !== shown) {
+    setWhy(null);
+    setRefusedAt(null);
+  }
   useLayoutEffect(() => {
     if (handing.current === null || handing.current === shown) return;
     handing.current = null;
     const now = document.activeElement;
-    // Focus somewhere else is the user's: left there.
-    if (now !== null && now !== document.body && now.isConnected && !row.current?.contains(now)) return;
+    // Only the focus the pressed button lost: focus the user has put anywhere, the row's (?) too, is left there.
+    if (now !== null && now !== document.body && now.isConnected) return;
     const next = row.current?.querySelector<HTMLElement>('[data-pass-command]');
     (next ?? heading.current)?.focus();
   });
@@ -974,7 +980,18 @@ export function ElementPass({
     if (refused !== null) {
       handing.current = null;
       setWhy(refused);
+      setRefusedAt(shown);
+      return;
     }
+    // Done: the review shows it within a few frames; a change after those is not this press's.
+    let frames = 0;
+    const expire = () => {
+      frames += 1;
+      if (handing.current === null) return;
+      if (frames < 60) requestAnimationFrame(expire);
+      else handing.current = null;
+    };
+    requestAnimationFrame(expire);
   };
   const command = (on: boolean, words: MessageKey, named: MessageKey, testid: string) => (
     <Button
@@ -1077,7 +1094,8 @@ function ReviewSection({
               : [{ id: null, name: null, question: profile.description }]
             ).map((pass) => (
               <ElementPass
-                key={pass.id ?? 'one'}
+                // By node too: a refusal or a press waiting on one node's pass is not another's.
+                key={`${details.id}|${pass.id ?? ''}`}
                 pass={pass}
                 standing={passStanding(pass.id, guidelines.findings, guidelines.marks)}
                 t={t}

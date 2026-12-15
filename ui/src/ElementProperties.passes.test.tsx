@@ -157,6 +157,25 @@ describe('a pass in Element Properties (#1305)', () => {
     expect(document.activeElement?.getAttribute('aria-label')).toBe('Remove mark: Wording');
   });
 
+  it('says a refusal only while the pass stands as it was refused', async () => {
+    answer = 'This check has an open finding on the element: F1.';
+    show({ kind: 'notReviewed' });
+    await press(commands()[0]!);
+    expect(host.querySelector('[role="alert"]')).not.toBeNull();
+    show({ kind: 'findings', count: 1 });
+    show({ kind: 'notReviewed' });
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+  });
+
+  it('leaves the focus where the user put it while the review was answering, its (?) too', async () => {
+    show({ kind: 'notReviewed' });
+    await press(commands()[0]!);
+    const about = host.querySelector<HTMLElement>('button[aria-label="About Wording"]')!;
+    about.focus();
+    show({ kind: 'nothingFound', mark: mark() });
+    expect(document.activeElement).toBe(about);
+  });
+
   it('is said in Japanese, the pass’s name in the catalogue’s English', () => {
     show({ kind: 'notReviewed' }, { language: 'ja' });
     expect(commands()[0]!.textContent).toBe('指摘なしとする');
