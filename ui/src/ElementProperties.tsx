@@ -1708,13 +1708,14 @@ function ElementSection({
               of its own, or with a mark out of date, which is cleared here. */}
           {supportRow && (
             <div className="af-text-property" data-testid="element-support" {...markFocus}>
-              <span className="af-mark-legend">
+              {/* Drawn as a label over its control, so the (?) keeps clear of the choice (#1292). */}
+              <FieldLabelRow>
                 {/* The group's name is its legend; this is what is seen. */}
                 <span className="af-text-label" aria-hidden>
                   {t('support')}
                 </span>
                 <HelpTip label={t(tip.label)} text={t(tip.text)} tone={tip.tone} warningLead={t('warningLead')} data-testid="element-support-tip" />
-              </span>
+              </FieldLabelRow>
               <div ref={supportGroup} className="af-support" {...supportKeys}>
                 <SegmentedControl<Support>
                   legend={t('support')}

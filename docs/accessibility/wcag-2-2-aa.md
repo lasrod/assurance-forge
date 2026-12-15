@@ -9,14 +9,14 @@ OpenSSF silver's `accessibility_best_practices`
 part of #1019.
 
 This is a self-assessment, not a conformance claim. The interface does not
-conform to Level AA yet: two criteria are not supported and six are
+conform to Level AA yet: one criterion is not supported and seven are
 supported in part, and each gap has an issue.
 
 | Verdict | Criteria |
 |---|---|
 | Supports | 35 |
-| Partially supports | 6 |
-| Does not support | 2 |
+| Partially supports | 7 |
+| Does not support | 1 |
 | Not applicable | 12 |
 
 The 55 criteria are WCAG 2.2's Level A and AA ones. 4.1.1 Parsing was
@@ -127,11 +127,11 @@ Remove in the canvas's menu. Each item's accessible name is its label, and its s
 is visible beside it, outside the name. This is judged not a 2.5.3 failure
 (below), and is filed with DATUM as lasrod/datum-ui#241.
 
-axe left four rules for review:
+axe left four rules for review; `target-size` has left none since #1292:
 
 | Rule | Where | Reviewed under |
 |---|---|---|
-| `target-size` | 4 to 29 nodes in every state with a case open | 2.5.8, #1292 |
+| `target-size` | 4 to 29 nodes in every state with a case open; none since #1292 | 2.5.8 |
 | `aria-prohibited-attr` | 1 node, the SCCG role in Element Properties | 1.3.1, #1298 |
 | `aria-valid-attr-value` | `aria-level` above 6, on the large case's deep rows | A valid ARIA value; no gap |
 | `form-field-multiple-labels` | 1 node, in the Agents dialog | lasrod/datum-ui#242 |
@@ -215,7 +215,7 @@ no node takes focus, so only the canvas as a whole could be covered.
 | 2.5.3 Label in Name | A | Supports | Every `aria-label` on a control with visible text contains that text. axe's `label-content-name-mismatch` flags seven menu items whose visible shortcut is outside their name. That is judged not a failure here: the label is the visible name, and the shortcut is a hint beside it. It is filed with DATUM (lasrod/datum-ui#241), which also proposes `aria-keyshortcuts`. The comment in `ui/e2e/menu.spec.ts` that says the name includes the shortcut is out of date. |
 | 2.5.4 Motion Actuation | A | Not applicable | Nothing responds to motion. |
 | 2.5.7 Dragging Movements | AA | Partially supports | Every dragging movement on the canvas has a way that needs no drag: <ul><li>Panning: the wheel, Fit, the zoom, and choosing a node in the Navigator, which brings it into view.</li><li>Moving a node: Move…, then a click.</li><li>Connecting: Connect…, then a click.</li><li>Moving a challenge: Move…, then a click on a line.</li></ul> In the tests: `move.spec.ts`, "Move… then a click on a goal moves the node under it" and "the menu of a place moves the node there"; `connect.spec.ts`, "Connect… then a click on a goal puts the node under it too"; `challenge.spec.ts`, "Move… then a click on a line moves the challenge there, without a drag". **Gap:** with a pointer, a panel is sized only by dragging its splitter. Its keys do not count here, and Hide and Show do not set a size (#1295). Minor. |
-| 2.5.8 Target Size (Minimum) | AA | Does not support | `ui/src/app.css` sets controls to 24px and list rows to 20px, below DATUM's compact 32px. Menu items, tree rows, list rows and table rows are 20px high and touch, so they also fail the spacing exception. Measured: with a case open, 12 of 18 undersized targets fail; with the File menu open, 10 of 14. The 8px splitters fail where two meet. The 24×24 icon buttons pass, and the 36×20 menu titles pass by spacing (#1292). A real barrier. On the canvas a node's target grows and shrinks with the zoom, and can be under 24px zoomed out; its equivalent, the Navigator row, is one of the 20px rows. |
+| 2.5.8 Target Size (Minimum) | AA | Partially supports | Menu items, tree rows, list options and table rows are 24px high, as the controls are, and touch (#1292, decided on 15 December 2026: 24px rows, the text unchanged). A (?) is a 24×24 target, placed clear of the control under its label. Measured over every interactive element's box after #1292, in the light and dark themes and in Japanese: with a case open, the Problems, Review, Evidence, Glossary, Guidelines and Patterns tabs, the File menu and its Export submenu, the canvas's menu, Element Properties for each kind of node, and the Agents, Export SVG and add-away dialogs. Every target is 24×24 or passes the spacing exception, except in the two gaps below. Before #1292, 14 of 19 undersized targets failed with a case open and 9 of 12 with the File menu open. axe's `target-size` leaves nothing for review, but it misses the first gap. The test below checks the light theme in English, without the add-away dialog; the dark theme, Japanese and the add-away dialog were measured by script. In the tests: `target-size.spec.ts`, "menu items, tree rows, list options and table rows are at least 24px high (WCAG 2.5.8, #1292)" and "every target in the panels, menus and dialogs is 24px or clear of its neighbours, the splitters aside (#1295)". **Gaps:** <ul><li>A segment of a segmented choice is 23px, 1px less than its box. That passes on one row, but where a choice wraps onto two rows the segments touch and fail the spacing exception: Export SVG's What to draw in Japanese, or in English with a package chosen (lasrod/datum-ui#246).</li><li>The 8px splitters fail the spacing exception where two meet, and no other control sets a panel's size with a pointer (#1295).</li></ul> On the canvas a node's target grows and shrinks with the zoom, and can be under 24px zoomed out; its equivalent, the Navigator row, is 24px. |
 | 3.1.1 Language of Page | A | Supports | `<html lang="en">`, and `lang="ja"` in Japanese. |
 | 3.1.2 Language of Parts | AA | Supports | A case's text carries its own language: in the Navigator, Element Properties and the lists. Text in no stated language has `lang=""`. In the tests: `languages.spec.ts`, "each list gives a name or statement its own language: the Navigator, the Case Explorer, the Evidence tab and the Review tab", and "the Claims and evidence tab and a proposal in the Review tab give each text its own language". Canvas text has no language: it is drawn. Not checked: case text quoted in the Problems list. |
 | 3.2.1 On Focus | A | Supports | Focus alone opens and changes nothing. A (?) toggletip opens on a press. |
@@ -251,10 +251,9 @@ no node takes focus, so only the canvas as a whole could be covered.
 | Issue | Criterion | Milestone | Where |
 |---|---|---|---|
 | #1291 A line can be selected only with a pointer | 2.1.1 | 1.0 | Assurance Forge |
-| #1292 Menu items, tree rows and list rows are 20px and touch | 2.5.8 | 1.0 | Assurance Forge (`app.css`) |
 | #1293 The canvas is `role="img"`, with no node navigation | 4.1.2, 1.3.1 | 1.0 | Assurance Forge |
 | #1294 Navigator rows omit kind, marks and problems | 1.1.1, 1.3.1 | 1.0 | Assurance Forge |
-| #1295 Panels are sized with a pointer only by dragging | 2.5.7 | After 1.0 | Assurance Forge |
+| #1295 Panels are sized with a pointer only by dragging, on splitters that meet | 2.5.7, 2.5.8 | After 1.0 | Assurance Forge |
 | #1296 Canvas selection differs only by colour | 1.4.1 | After 1.0 | Assurance Forge |
 | #1297 The reviewer name turns autocomplete off | 1.3.5 | After 1.0 | Assurance Forge |
 | #1298 Type is not tied to its label; an `aria-label` on a span | 1.3.1, 4.1.2 | After 1.0 | Assurance Forge |
@@ -262,11 +261,16 @@ no node takes focus, so only the canvas as a whole could be covered.
 | #1300 A refused ID or name is said away from its field | 3.3.1 | After 1.0 | Assurance Forge |
 | lasrod/datum-ui#241 A menu item's shortcut is outside its name, not in `aria-keyshortcuts` | 2.5.3 (axe) | — | DATUM |
 | lasrod/datum-ui#242 `QuantityField` takes no toggletip, so a second label is added | 1.3.1 (axe) | — | DATUM |
+| lasrod/datum-ui#246 A segment is 1px short of its box, so a wrapped choice fails | 2.5.8 | — | DATUM |
+| lasrod/datum-ui#247 `SegmentedControl` takes no toggletip; the (?)'s hang over a control assumes a 16px line | 2.5.8 (stand-ins) | — | DATUM |
 
-#1291 to #1298 are the gaps of the eight criteria not fully supported.
-#1299 and #1300 improve criteria that are supported, 3.3.2 and 3.3.1;
-#1299 also makes 2.1.1's keyboard routes easier to find. The two DATUM
-issues are axe findings judged not to be failures.
+#1291 and #1293 to #1298 are the gaps of the eight criteria not fully
+supported, with lasrod/datum-ui#246 for 2.5.8. #1299 and #1300 improve
+criteria that are supported, 3.3.2 and 3.3.1; #1299 also makes 2.1.1's
+keyboard routes easier to find. lasrod/datum-ui#241 and lasrod/datum-ui#242
+are axe findings judged not to be failures; lasrod/datum-ui#247 would let
+Assurance Forge drop the stand-ins that place a (?) over a segmented
+choice.
 
 ## Next time
 

@@ -36,4 +36,12 @@
     block-size: 6px;
     clip-path: circle(50%);
   }
+
+  /* A choice's (?) is centred on its row, not on its text's middle, which
+     sits lower: its target, a list row tall (24px, WCAG 2.5.8, #1292), is
+     the row's height and ends where the next choice starts. */
+  .af-choice > .af-help-tip {
+    display: flex;
+    align-items: center;
+  }
 }
