@@ -445,6 +445,58 @@ describe('a name and its language (LG6)', () => {
         expect(input().value).toBe('Brakes');
       });
 
+      // #1271: the second refused before the first is answered.
+      for (const drawnAnew of [false, true]) {
+        it(`of two on their way, the second refused first, the first is shown, not the name before${drawnAnew ? ', the panel drawn anew with both on their way' : ''}`, async () => {
+          const { onCommit, shown, send, answer } = await inFlight();
+          await send('Brakes');
+          await send('Refused');
+          if (drawnAnew) {
+            await drawn('medium', { name: 'Braking', lang: 'en' }, onCommit, 1);
+            expect(input().value).toBe('Refused');
+          }
+          await answer(1, null);
+          expect(input().value).toBe('Brakes');
+          await answer(0, 2);
+          expect(input().value).toBe('Brakes');
+          await shown('Brakes', 2);
+          expect(input().value).toBe('Brakes');
+          expect(sent(onCommit).map(([text]) => text)).toEqual(['Brakes', 'Refused']);
+        });
+      }
+
+      it('the panel opened again after the second is refused shows the first, still on its way', async () => {
+        const { onCommit, send, answer } = await inFlight();
+        await send('Brakes');
+        await send('Refused');
+        await act(async () => root.render(null));
+        await answer(1, null);
+        // Every text the field is given as it is drawn: the refused name is never one, not even for a moment.
+        const given: string[] = [];
+        const value = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!;
+        const spy = vi.spyOn(HTMLInputElement.prototype, 'value', 'set').mockImplementation(function (this: HTMLInputElement, text: string) {
+          given.push(text);
+          value.set!.call(this, text);
+        });
+        await drawn('wide', { name: 'Braking', lang: 'en' }, onCommit, 1);
+        spy.mockRestore();
+        expect(given).not.toContain('Refused');
+        expect(input().value).toBe('Brakes');
+        await answer(0, 2);
+        expect(input().value).toBe('Brakes');
+        expect(sent(onCommit).map(([text]) => text)).toEqual(['Brakes', 'Refused']);
+      });
+
+      it('the name before, typed back while the first is on its way and the second refused, is sent', async () => {
+        const { onCommit, send, answer } = await inFlight();
+        await send('Brakes');
+        await send('Refused');
+        await answer(1, null);
+        await send('Braking');
+        expect(sent(onCommit).map(([text]) => text)).toEqual(['Brakes', 'Refused', 'Braking']);
+        expect(input().value).toBe('Braking');
+      });
+
       it('answered after its revision is shown, nothing is held over a later one', async () => {
         const { shown, send, answer } = await inFlight();
         await send('Brakes');
