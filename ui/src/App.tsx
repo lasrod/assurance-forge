@@ -28,7 +28,7 @@ import { ReferenceDialog, referenceOffered, type ReferenceAsk } from './Referenc
 import { boundsOf, copyToShow, edgeKey, findEdge, type ProblemMarkSeverity, type ProposedMarks, type RequestedMarks } from './canvas/draw';
 import { behindSelection, declarationWords, ElementProperties, type EvidenceShown, type MarkOutcome, type MarksShown } from './ElementProperties';
 import { PatternProperties, type ParameterActions } from './PatternProperties';
-import { ContractModuleDialog, chosenNames, type ContractModuleAsk } from './ContractModuleDialog';
+import { ContractModuleDialog, chosenNames, contractMenuReason, type ContractModuleAsk } from './ContractModuleDialog';
 import { nameWrittenIn } from './languages';
 import { ModuleDialog, freshModuleName, type ModuleAsk } from './ModuleDialog';
 import { UntaggedDialog, type UntaggedAsk } from './UntaggedDialog';
@@ -2155,6 +2155,9 @@ export function App({
   // mark (UT7, UT8), and where it offers them: as the node's menu does.
   // A pattern's copy is no module of the case (TP14).
   const argumentPackages = packages.filter((item) => item.kind === 'ArgumentPackage' && !item.pattern).length;
+  // A contract relates two or more of the case's own modules (W71): with
+  // fewer, New Contract Module… is unavailable and says why (#1308).
+  const contractReason = contractMenuReason(argumentPackages);
   const selectedMarks: MarksShown = {
     onUndeveloped: setUndeveloped,
     onContract: setSupportedByContract,
@@ -3442,7 +3445,7 @@ export function App({
     if (id === NEW_MODULE && menuModule && menuInside) inside(menuModule);
     else if (id === NEW_MODULE) setModuleAsk({ mode: 'add', beside: beside ?? shownModule, name: fresh });
     else if (id === NEW_MODULE_INSIDE && menuModule && !menuContract && menuModule.insideRefusal === null) inside(menuModule);
-    else if (id === NEW_CONTRACT_MODULE) {
+    else if (id === NEW_CONTRACT_MODULE && contractReason === null) {
       // An answer that comes after another file was opened is of that one.
       const request = contractRequest.current;
       void contractParticipants().then((answer) => {
@@ -4654,7 +4657,7 @@ export function App({
                               {t('newModuleInside')}
                             </MenuItem>
                           )}
-                          <MenuItem id={NEW_CONTRACT_MODULE} unavailable={fileReadOnly !== null} reason={editReadOnly}>
+                          <MenuItem id={NEW_CONTRACT_MODULE} unavailable={fileReadOnly !== null || contractReason !== null} reason={editReadOnly ?? (contractReason ? t(contractReason) : undefined)}>
                             {t('newContractModule')}
                           </MenuItem>
                           {menuModule && (

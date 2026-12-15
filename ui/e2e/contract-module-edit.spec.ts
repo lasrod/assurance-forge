@@ -72,18 +72,33 @@ test('a contract module is made between two modules, given away elements, emptie
   const vehicle = dialog(page).getByTestId('contract-module-participant-pkg_vehicle');
   const braking = dialog(page).getByTestId('contract-module-participant-pkg_braking');
   await expect(dialog(page).getByTestId('contract-module-participants').getByRole('checkbox')).toHaveCount(2);
-  // Create is unavailable until two modules are chosen, and says why.
+  // Create is unavailable until two modules are chosen, and says what to do,
+  // on the button and beside the list (#1308).
+  const why = 'Choose at least two modules for the contract to relate';
   const create = dialog(page).getByTestId('contract-module-confirm');
+  const missing = dialog(page).getByTestId('contract-module-missing');
   await expect(create).toHaveAttribute('aria-disabled', 'true');
+  await expect(missing).toHaveText(why);
   // Unavailable, not disabled: a click is taken, and says why.
   await create.click({ force: true });
-  await expect(page.locator('.datum-tooltip').filter({ hasText: 'Choose two or more modules' })).toBeVisible();
-  await expect(create).toHaveAccessibleDescription('Choose two or more modules');
+  await expect(page.locator('.datum-tooltip').filter({ hasText: why })).toBeVisible();
+  await expect(create).toHaveAccessibleDescription(why);
   await expect.poll(() => revision(page)).toBe(1);
   await name.fill('Braking supply');
+  // The list is described by it.
+  await expect(dialog(page).getByRole('group', { name: 'Modules', exact: true })).toHaveAccessibleDescription(why);
   await vehicle.check();
+  await expect(missing).toHaveText(why);
+  // Two chosen: its words go, its line stays, so nothing moves.
+  const before = (await create.boundingBox())!.y;
   await braking.check();
+  await expect(missing).toHaveText(/^\s*$/);
+  expect((await create.boundingBox())!.y).toBe(before);
   await expect(create).not.toHaveAttribute('aria-disabled', 'true');
+  // One unchosen: said again, in the same place.
+  await braking.uncheck();
+  await expect(missing).toHaveText(why);
+  await braking.check();
   await create.click();
   await expect(dialog(page)).toBeHidden();
   await expect(status(page)).toHaveText('Contract module Braking supply made between Vehicle, Braking.');
@@ -211,4 +226,27 @@ test('a contract module is made in Japanese', async ({ page }) => {
   await expect(dialog(page)).toBeHidden();
   await expect.poll(() => revision(page)).toBe(2);
   await expect(status(page)).toContainText('Vehicle、Braking');
+});
+
+test('the dialog says what a contract module is behind the (?) by its title (#1308)', async ({ page }) => {
+  await opened(page);
+  await row(page, /^ContractModule/).click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'New Contract Module…' }).click();
+  const tip = dialog(page).getByTestId('contract-module-tip').getByRole('button', { name: 'About contract modules' });
+  await tip.click();
+  await expect(page.getByText('A contract module records how a goal of one module is supported by goals of others, through their interfaces (GSN §2:9.4).')).toBeVisible();
+});
+
+test('in a case of fewer than two modules, New Contract Module… is unavailable and says why (#1308)', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto('/?sample=sacm_example_core_argument.sacm.xmi&lang=en');
+  await expect.poll(async () => (await hook(page))?.revision).toBe(1);
+  await explorer(page).getByRole('treeitem').first().click({ button: 'right' });
+  const item = page.getByRole('menuitem', { name: 'New Contract Module…' });
+  await expect(item).toHaveAttribute('aria-disabled', 'true');
+  await expect(item).toHaveAccessibleDescription('A contract needs two modules to relate');
+  // Chosen, it says why beside the menu, and no dialog opens.
+  await item.click({ force: true });
+  await expect(page.locator('.datum-tooltip').filter({ hasText: 'A contract needs two modules to relate' })).toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'New contract module' })).toHaveCount(0);
 });

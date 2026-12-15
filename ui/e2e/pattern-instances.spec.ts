@@ -176,17 +176,16 @@ test('New Module… on the copy’s row adds a module of the case, as on the cas
   expect(Number(await level(/^New module/))).toBeLessThan(Number(await level(/^ShellArgument/)));
 });
 
-test('New Contract Module… lists the case’s modules, not the copy’s (#882)', async ({ page }) => {
+test('New Contract Module… counts the case’s modules, not the copy’s (#882, #1308)', async ({ page }) => {
   await used(page, 'open_case', false, 8);
+  // The case has one module and the pattern's copy has its own: were the copy's counted, a
+  // contract module could be made. It cannot, for want of a second module, from either row.
   for (const row of [copyRow(page), explorer(page).getByRole('treeitem', { name: /^Main argument/ })]) {
     await row.click({ button: 'right' });
-    await page.getByRole('menu').getByRole('menuitem', { name: 'New Contract Module…' }).click();
-    await expect(dialog(page)).toHaveAccessibleName('New contract module');
-    const participants = dialog(page).getByTestId('contract-module-participants');
-    await expect(participants.getByRole('checkbox')).toHaveCount(1);
-    await expect(participants).toContainText('Main argument');
-    await expect(participants).not.toContainText('ShellArgument');
+    const item = page.getByRole('menu').getByRole('menuitem', { name: 'New Contract Module…' });
+    await expect(item).toHaveAttribute('aria-disabled', 'true');
+    await expect(item).toContainText('A contract needs two modules to relate');
     await page.keyboard.press('Escape');
-    await expect(dialog(page)).toBeHidden();
+    await expect(page.getByRole('menu')).toHaveCount(0);
   }
 });
