@@ -22,6 +22,7 @@ describe('the wheel’s device', () => {
     expect(wheelDevice(sample({ deltaY: 100 }), null, 0)).toBe('mouse');
     expect(wheelDevice(sample({ deltaY: -WHEEL_STEP }), null, 0)).toBe('mouse');
     expect(wheelDevice(sample({ deltaY: 53 }), null, 0)).toBe('mouse');
+    expect(wheelDevice(sample({ deltaY: 40 }), null, 0)).toBe('mouse');
   });
 
   it('is a touchpad when a step in pixels is small, or on both axes', () => {

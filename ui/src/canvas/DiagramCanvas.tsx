@@ -472,6 +472,8 @@ export function DiagramCanvas({
   // `wheel.ts` says how the device is judged). Not passive, so the page
   // neither scrolls nor zooms.
   const lastWheel = useRef<WheelSeen | null>(null);
+  const pointers = useRef(new Map<number, { x: number; y: number }>());
+  const gesture = useRef<Gesture | null>(null);
   useEffect(() => {
     const element = canvas.current;
     if (!element) return;
@@ -482,21 +484,30 @@ export function DiagramCanvas({
       const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? element.clientHeight : 1;
       const rect = element.getBoundingClientRect();
       const device = wheelDevice(event, lastWheel.current, event.timeStamp);
-      // A pinch says nothing of the device that scrolls next.
-      if (!event.ctrlKey && !event.metaKey) lastWheel.current = { device, at: event.timeStamp };
+      // A pinch, Shift and a step on the horizontal axis alone say nothing
+      // of whether the vertical steps that follow are a wheel's.
+      if (!event.ctrlKey && !event.metaKey && !event.shiftKey && event.deltaY !== 0) {
+        lastWheel.current = { device, at: event.timeStamp };
+      }
       const action = wheelAction(event, device, unit);
-      change(
+      const next =
         action.kind === 'zoom'
           ? zoomAbout(view, action.factor, event.clientX - rect.left, event.clientY - rect.top)
-          : pan(view, action.dx, action.dy),
-      );
+          : pan(view, action.dx, action.dy);
+      change(next);
+      // A press under way goes on from the view the wheel made, so its next
+      // move does not undo it.
+      const held = gesture.current;
+      const point = [...pointers.current.values()][0];
+      if (held && !held.pinch && point) {
+        held.view = next;
+        held.start = point;
+      }
     };
     element.addEventListener('wheel', onWheel, { passive: false });
     return () => element.removeEventListener('wheel', onWheel);
   }, []);
 
-  const pointers = useRef(new Map<number, { x: number; y: number }>());
-  const gesture = useRef<Gesture | null>(null);
   // When the menu key (or Shift+F10) last asked for a menu: Windows sends
   // the key's own contextmenu event after it, on its release. The core
   // answers in its worker (P5), so that event can come before the key's menu

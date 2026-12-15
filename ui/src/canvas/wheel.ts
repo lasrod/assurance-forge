@@ -10,8 +10,9 @@
 // - Lines or pages (`deltaMode` 1 or 2) are a mouse wheel: Firefox sends a
 //   wheel's notches so, and a touchpad's scroll in pixels.
 // - In pixels, a step of at least WHEEL_STEP on the vertical axis alone is a
-//   wheel's notch (Chromium and WebKit send 100 px a notch on Windows, about
-//   50 on Linux); a touchpad's steps are smaller, and rarely on one axis.
+//   wheel's notch (Chromium sends 100 px a notch on Windows and about 53 on
+//   Linux, WebKitGTK, the Linux desktop's webview, 40); a touchpad's steps
+//   are smaller, and rarely on one axis.
 // - Within STREAM_MS of the last event, the judgement of the last one holds,
 //   so a touchpad's fast flick, and the momentum after it, keep panning once
 //   its first small steps have said it is a touchpad.
@@ -19,8 +20,11 @@
 // It can misjudge: a mouse whose notches are smaller than WHEEL_STEP (on
 // macOS, where the system accelerates the wheel and sends a few pixels a
 // notch; a high-resolution or free-spinning wheel; Windows set to scroll one
-// line a notch; a browser zoomed in far) pans as a touchpad does, and a
-// touchpad's flick that starts with one large, purely vertical step zooms.
+// line a notch; a browser zoomed in far) pans as a touchpad does; a
+// touchpad's flick that starts with one large, purely vertical step zooms;
+// and a touchpad whose driver sends a wheel's notches (an older Windows
+// driver that is not a precision touchpad's; Firefox on X11 without smooth
+// scrolling) zooms where it panned, and pans only sideways or by a drag.
 // Ctrl or ⌘ with the wheel zooms whatever the device.
 
 /** The fields of a wheel event the judgement reads. */
@@ -32,7 +36,7 @@ export type WheelDevice = 'mouse' | 'touchpad';
 export type WheelSeen = { device: WheelDevice; at: number };
 
 /** The smallest step, in CSS px, taken for a wheel's notch. */
-export const WHEEL_STEP = 50;
+export const WHEEL_STEP = 40;
 
 /** Events closer than this, in ms, are one gesture, from one device. */
 export const STREAM_MS = 200;

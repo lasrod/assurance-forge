@@ -194,6 +194,20 @@ test('Wheel: a mouse wheel zooms about the pointer, in pixels and in lines, and 
   await page.keyboard.up('Shift');
   await expect.poll(async () => (await viewport(page)).offsetX).toBeCloseTo(sideways.offsetX - 100, 3);
   expect((await viewport(page)).scale).toBe(sideways.scale);
+
+  // A wheel turned while a press pans: the press goes on from the zoomed view.
+  await page.waitForTimeout(300);
+  await page.mouse.move(box.x + pointer.x, box.y + pointer.y);
+  await page.mouse.down({ button: 'middle' });
+  await page.mouse.move(box.x + pointer.x + 10, box.y + pointer.y);
+  const pressed = await viewport(page);
+  await page.mouse.wheel(0, 100);
+  await expect.poll(async () => (await viewport(page)).scale).toBeCloseTo(pressed.scale * Math.exp(-0.5), 5);
+  const wheeled = await viewport(page);
+  await page.mouse.move(box.x + pointer.x + 13, box.y + pointer.y);
+  await page.mouse.up({ button: 'middle' });
+  expect((await viewport(page)).scale).toBeCloseTo(wheeled.scale, 5);
+  expect((await viewport(page)).offsetX).toBeCloseTo(wheeled.offsetX + 3, 3);
 });
 
 test('Pinch: two fingers on a touchscreen zoom about the pinch, and the zoom stays once a finger lifts (#1303)', async ({ page, browserName }) => {

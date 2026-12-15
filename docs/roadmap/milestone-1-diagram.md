@@ -135,8 +135,8 @@ The bindings are DATUM's rule for a diagram canvas. Ctrl or ⌘ with `+`, `-`
 and `0` stays the browser's. Selection, pan and zoom stay in the frontend. Hit
 testing uses the render model's geometry, the same geometry that is drawn. The
 canvas draws only what is in view and is sharp at any device pixel ratio.
-Scrolling pans on both axes because the C++ application could not scroll
-horizontally on a laptop (#145).
+A touchpad's scroll pans on both axes because the C++ application could not
+scroll horizontally on a laptop (#145); a mouse's wheel zooms (#1303).
 
 Arrow keys that move through the argument as a tree, and the accessible item per
 node that goes with them, come with the argument tree in the next step: the
