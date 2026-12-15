@@ -134,13 +134,13 @@ test('a file that holds German refuses French, saying how many texts hold German
   await expect(languageField(page)).toContainText('German');
   await choose(page, /^French/);
   await confirm(page).click();
-  await expect(dialog(page)).toContainText('6 texts are written in German, the one second language besides English. Choose it, or None.');
+  await expect(dialog(page)).toContainText('6 texts are written in German. Choose German.');
   await expect(confirm(page)).toHaveAttribute('aria-disabled', 'true');
   // None is refused alike; German is not.
   await choose(page, 'None (English only)');
-  await expect(dialog(page)).not.toContainText('6 texts are written in German,');
+  await expect(dialog(page)).not.toContainText('6 texts are written in German.');
   await confirm(page).click();
-  await expect(dialog(page)).toContainText('6 texts are written in German,');
+  await expect(dialog(page)).toContainText('6 texts are written in German.');
   // German is the file's already: choosing it would change nothing.
   await choose(page, /^German/);
   await expect(confirm(page)).toHaveAttribute('aria-disabled', 'true');

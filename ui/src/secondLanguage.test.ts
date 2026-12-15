@@ -46,6 +46,9 @@ describe('the second language chosen (#1322)', () => {
     expect(unchanged(languages('de', 'chosen'), 'de')).toBe(true);
     expect(unchanged(languages('de', 'chosen'), null)).toBe(false);
     expect(unchanged(languages('de', 'file'), 'fr')).toBe(false);
+    // The offered option stands for the region the case has.
+    expect(unchanged(languages('ja-JP', 'file'), 'ja')).toBe(true);
+    expect(unchanged(languages('pt-BR', 'chosen'), 'pt')).toBe(true);
     // The interface's language taken in its place is pinned by choosing it.
     expect(unchanged(languages('ja', 'interface'), 'ja')).toBe(false);
     expect(unchanged(null, null)).toBe(false);
@@ -56,11 +59,11 @@ describe('the second language chosen (#1322)', () => {
     const named = (tag: string) => ({ de: 'German' })[tag] ?? tag;
     expect(secondRefusal({ result: 'chosen', languages: languages('de', 'chosen') })).toBeNull();
     const held = secondRefusal({ result: 'refused', code: 'AF-EDIT-132', arguments: ['de', '6'] });
-    expect(held && refusalWords(held, t, named)).toBe('6 texts are written in German, the one second language besides English. Choose it, or None.');
-    expect(refusalWords({ code: 'AF-EDIT-132', arguments: ['de', '1'] }, t, named)).toBe('1 text is written in German, the one second language besides English. Choose it, or None.');
+    expect(held && refusalWords(held, t, named)).toBe('6 texts are written in German. Choose German.');
+    expect(refusalWords({ code: 'AF-EDIT-132', arguments: ['de', '1'] }, t, named)).toBe('1 text is written in German. Choose German.');
     expect(refusalWords({ code: 'AF-EDIT-133', arguments: ['en-GB'] }, t, named)).toBe('English is the first language. Choose another.');
     expect(refusalWords({ code: 'AF-EDIT-128', arguments: ['x y'] }, t, named)).toBe(translate('en', 'untaggedTagBad'));
     const ja = (key: Parameters<typeof translate>[1], values?: Record<string, string | number>) => translate('ja', key, values);
-    expect(refusalWords({ code: 'AF-EDIT-132', arguments: ['de', '6'] }, ja, () => 'ドイツ語')).toBe('6 件のテキストがドイツ語で書かれています。英語のほかの第 2 言語は 1 つです。ドイツ語か「なし」を選んでください。');
+    expect(refusalWords({ code: 'AF-EDIT-132', arguments: ['de', '6'] }, ja, () => 'ドイツ語')).toBe('6 件のテキストがドイツ語で書かれています。ドイツ語を選んでください。');
   });
 });

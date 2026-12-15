@@ -44,7 +44,7 @@ export function unchanged(languages: EditLanguages | null, asked: string | null)
   if (languages === null) return false;
   const second = languages.second;
   if (second === null) return asked === null;
-  return asked === second && languages.secondFrom !== 'interface';
+  return asked !== null && primary(asked) === primary(second) && languages.secondFrom !== 'interface';
 }
 
 /** The language a choice asks for: a tag, null for English alone, undefined while no tag is typed. */

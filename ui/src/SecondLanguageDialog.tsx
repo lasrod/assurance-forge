@@ -116,11 +116,15 @@ function SecondLanguageBody({ ask, t, locale, onCancel, onDone, focusAfter }: Se
   const done = () => {
     if (ask === null || reason !== null || busy || asked === undefined) return;
     setBusy(true);
-    void onDone(asked).then((refused) => {
-      setBusy(false);
-      chosen.current = refused === null;
-      setRefusal(refused);
-    });
+    void onDone(asked).then(
+      (refused) => {
+        setBusy(false);
+        chosen.current = refused === null;
+        setRefusal(refused);
+      },
+      // The core could not be asked: nothing was chosen, and it may be tried again.
+      () => setBusy(false),
+    );
   };
   return (
     <Dialog

@@ -3434,7 +3434,8 @@ export function App({
     if (editLanguages) setSecondAsk(editLanguages);
   };
   const secondDone = async (asked: string | null): Promise<SecondRefusal | null> => {
-    if (!core || !secondAsk) return null;
+    // Not asked, nothing is chosen: the dialog stays, and may try again.
+    if (!core || !secondAsk) throw new Error('second language: no case open');
     const before = secondAsk;
     const answer = await core.chooseSecondLanguage(asked);
     const refused = secondRefusal(answer);
@@ -4455,7 +4456,7 @@ export function App({
         onUndo={undo}
         onRedo={redo}
         onReviewerName={() => setNaming(true)}
-        secondLanguage={hasFile ? { reason: editReadOnly ?? null, onAction: startSecond } : null}
+        secondLanguage={hasFile && editLanguages ? { reason: editReadOnly ?? null, onAction: startSecond } : null}
         usePattern={
           hasFile && !isPattern && proposalOpen === null
             ? {

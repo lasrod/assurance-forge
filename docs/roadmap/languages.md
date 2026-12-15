@@ -359,7 +359,10 @@ designer's three, yes to both questions), and built in 1.0:
   AF-EDIT-128.
 - **Taking the choice back is never refused,** and once a text is written
   in the language it has no effect: the file holds it, and LG4 reads it from
-  there.
+  there. In a file that already held several second languages, LG4 then
+  reads the interface's if held, else the one most texts hold, which may be
+  another; the texts in the one chosen are kept, and edited by choosing it
+  again.
 - **The write check (LG7, AF-EDIT-127) accepts the language chosen,** for
   the page and for an agent alike: `case_overview`'s `edit_languages` names
   it, and an agent's `setText` in it is not refused, as proposed or as the
