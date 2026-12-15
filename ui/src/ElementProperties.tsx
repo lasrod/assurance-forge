@@ -13,11 +13,11 @@
 
 import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type FocusEvent, type KeyboardEvent, type RefObject } from 'react';
 import type { ArtifactField, Declaration, DiagramEdge, EdgeKind, EditLanguages, ElementDetails, ElementInstance, EvidenceRow, GlossaryTerm, Guidelines, LangText, NodeKind, Problem, RelationshipDetails, RelationshipEnd, ReviewFinding, ReviewMark, ReviewProposal, TextField } from './core/Core';
-import { passStanding, standingText } from './PacketDialog';
+import { passStanding, standingText, type PassStanding } from './PacketDialog';
 import { citesCell } from './EvidencePanel';
 import { caseText, langOf, shownLanguage } from './caseText';
 import { distinctAddresses } from './AddressText';
-import { Button, Checkbox, Consequence, ExternalLink, FieldLabelRow, HelpTip, PropertyGrid, PropertyRow, ReferenceLink, Section, SegmentedControl } from './design';
+import { AgentIcon, Button, Checkbox, Consequence, ExternalLink, FieldLabelRow, HelpTip, PropertyGrid, PropertyRow, ReferenceLink, Section, SegmentedControl } from './design';
 import type { AddressOpener } from './openAddress';
 import { citerNames, heldLineName, publicOffered, reasonPhrase, refusalText } from './addMenu';
 import { definitionOf } from './terms';
@@ -698,6 +698,12 @@ export interface GuidelinesShown {
   termName: TermName;
   /** The node's passes marked as having found nothing (milestone 4, step 3, PK7). */
   marks: readonly ReviewMark[];
+  /**
+   * Marks a pass of the node as having found nothing (`on`), or removes its
+   * mark (PK7, #1305), as the review packet does; answers why not, in
+   * words, or null.
+   */
+  onMark: (pass: string | null, on: boolean) => Promise<string | null>;
   /** Open the node's review packet (PK6); null unless View ▸ Development mode is on (DL18). */
   onPacket: (() => void) | null;
   /** Ask the user's own agent to review the node (DL16); null where no agent can be reached: Agents (MCP) off, or the browser. */
@@ -768,7 +774,7 @@ export function ElementFinding({ finding, t, onOpen }: { finding: ReviewFinding;
  * The open findings that already answer a pre-check's candidate (#1150): on
  * its node, citing its guideline, open as the user sees it, and no challenge.
  * A finding keeps no record of the candidate it was filed from, so one filed
- * from File finding… with that guideline answers it too. One resolved or
+ * from New finding… with that guideline answers it too. One resolved or
  * withdrawn does not: the pre-check still finds it, and it is a candidate
  * again. Nor does a challenge, a doubt about the argument (CR4), which is not
  * the problem the pre-check found.
@@ -788,15 +794,16 @@ function candidateKey(candidate: Problem): string {
 /**
  * One of the pre-checks' candidates about the selected node (SG5, SG6), as
  * a finding above it reads (#1103): its words, then its marks under them,
- * the guideline a link to the Guidelines tab, and File as finding set apart
- * on that line, a control, not run on after the sentence. Its words name
+ * the guideline a link to the Guidelines tab, and New finding… set apart
+ * on that line, a control, not run on after the sentence, which opens the
+ * filing prefilled from the candidate (#1305). Its words name
  * neither the node, the panel's subject, nor the guideline under them, as a
  * finding's do (#1119), and the finding filed starts from them. `onFile`
  * is null where it cannot be filed (its guideline is not the node's
  * profile's); `unavailable` says why
- * it cannot be now, as File finding… beside it does (a proposal previewed).
- * Once an open finding answers it, it says which in place of File as
- * finding (`filed`, #1150), and the focus its button had goes there.
+ * it cannot be now, as the section's New finding… does (a proposal
+ * previewed). Once an open finding answers it, it says which in place of
+ * New finding… (`filed`, #1150), and the focus its button had goes there.
  */
 export function ElementCandidate({
   candidate,
@@ -825,7 +832,7 @@ export function ElementCandidate({
   const filedLine = useRef<HTMLSpanElement>(null);
   const answeredNow = useRef(answered);
   answeredNow.current = answered;
-  // The filing File as finding started: while it is open, and once it has
+  // The filing its New finding… started: while it is open, and once it has
   // filed, the focus its button had goes to what replaces it, whether the
   // finding comes before the dialog closes or after. Given up, nothing moves.
   const handing = useRef<'asked' | 'filed' | null>(null);
@@ -887,6 +894,8 @@ export function ElementCandidate({
             onFile && (
               <Button
                 data-testid="element-candidate-file"
+                // Named by its guideline, so it is told from the section's New finding… (#1305).
+                aria-label={guideline ? t('reviewNewFindingFrom', { guideline }) : undefined}
                 aria-describedby={guideline ? `${summary} ${marks}` : summary}
                 unavailable={unavailable !== undefined}
                 reason={unavailable}
@@ -896,7 +905,7 @@ export function ElementCandidate({
                   onFile(ended);
                 }}
               >
-                {t('reviewFileAsFinding')}
+                {t('reviewNewFinding')}
               </Button>
             )
           )}
@@ -906,12 +915,136 @@ export function ElementCandidate({
   );
 }
 
+/** A pass of the node's profile as its row shows it; `id` and `name` null for a profile without passes. */
+export interface PassShown {
+  id: string | null;
+  name: string | null;
+  /** What the pass covers, in the catalogue's English; empty where it says nothing. */
+  question: string;
+}
+
+/**
+ * One pass of the selected node's profile in its Review section (#1305): its
+ * name, with what it covers behind a (?), and where it stands under it; and
+ * the control that marks it as having found nothing, or removes that mark,
+ * as the review packet's does (PK7). A pass with an open finding has no
+ * control: the finding says it, and the core refuses a mark while it is
+ * open. A mark taken against the node as it was is marked again or removed.
+ * `unavailable` says why nothing is marked now (a proposal previewed). Once
+ * a command has done its work, the focus its button had goes to the one in
+ * its place, or the row's name.
+ */
+export function ElementPass({
+  pass,
+  standing,
+  t,
+  unavailable,
+  onMark,
+}: {
+  pass: PassShown;
+  standing: PassStanding;
+  t: T;
+  unavailable?: string;
+  onMark: (on: boolean) => Promise<string | null>;
+}) {
+  const name = pass.name ?? t('packetOnePass');
+  const [busy, setBusy] = useState(false);
+  const [why, setWhy] = useState<string | null>(null);
+  const row = useRef<HTMLLIElement>(null);
+  const heading = useRef<HTMLSpanElement>(null);
+  // The standing a command left: the focus moves once the row shows another.
+  const handing = useRef<string | null>(null);
+  const shown = standing.kind === 'nothingFound' ? `${standing.kind}|${standing.mark.state.state}|${standing.mark.at}` : standing.kind;
+  // A refusal said of how the pass stood goes once it stands otherwise.
+  const [refusedAt, setRefusedAt] = useState<string | null>(null);
+  if (why !== null && refusedAt !== shown) {
+    setWhy(null);
+    setRefusedAt(null);
+  }
+  useLayoutEffect(() => {
+    if (handing.current === null || handing.current === shown) return;
+    handing.current = null;
+    const now = document.activeElement;
+    // Only the focus the pressed button lost: focus the user has put anywhere, the row's (?) too, is left there.
+    if (now !== null && now !== document.body && now.isConnected) return;
+    const next = row.current?.querySelector<HTMLElement>('[data-pass-command]');
+    (next ?? heading.current)?.focus();
+  });
+  const act = async (on: boolean) => {
+    if (unavailable !== undefined || busy) return;
+    setBusy(true);
+    setWhy(null);
+    handing.current = shown;
+    const refused = await onMark(on);
+    setBusy(false);
+    if (refused !== null) {
+      handing.current = null;
+      setWhy(refused);
+      setRefusedAt(shown);
+      return;
+    }
+    // Done: the review shows it within a few frames; a change after those is not this press's.
+    let frames = 0;
+    const expire = () => {
+      frames += 1;
+      if (handing.current === null) return;
+      if (frames < 60) requestAnimationFrame(expire);
+      else handing.current = null;
+    };
+    requestAnimationFrame(expire);
+  };
+  const command = (on: boolean, words: MessageKey, named: MessageKey, testid: string) => (
+    <Button
+      data-testid={testid}
+      data-pass-command=""
+      aria-label={t(named, { pass: name })}
+      unavailable={unavailable !== undefined}
+      reason={unavailable}
+      loading={busy}
+      onClick={() => void act(on)}
+    >
+      {t(words)}
+    </Button>
+  );
+  return (
+    <li className="af-element-pass-row" ref={row} data-testid="element-review-pass" data-pass={pass.id ?? ''} data-standing={standing.kind}>
+      <span className="af-element-pass-name">
+        {/* The (?) straight after the name's last word, which DATUM joins it to. */}
+        <span>
+          <span lang={pass.name ? 'en' : undefined} ref={heading} tabIndex={-1} data-testid="element-review-pass-name">
+            {name}
+          </span>
+          {pass.question && <HelpTip label={t('passAbout', { pass: name })} text={pass.question} lang="en" data-testid="element-review-pass-about" />}
+        </span>
+        <span className="datum-meta" data-testid="element-review-pass-standing">
+          {standingText(standing, t)}
+        </span>
+      </span>
+      {standing.kind !== 'findings' && (
+        <span className="af-element-pass-commands">
+          {standing.kind === 'notReviewed' && command(true, 'packetMark', 'passMarkNamed', 'element-review-pass-mark')}
+          {standing.kind === 'nothingFound' && standing.mark.state.state !== 'current' && command(true, 'packetRemark', 'passRemarkNamed', 'element-review-pass-remark')}
+          {standing.kind === 'nothingFound' && command(false, 'packetUnmark', 'passUnmarkNamed', 'element-review-pass-unmark')}
+        </span>
+      )}
+      {why && (
+        <p className="af-finding-refusal" role="alert" data-testid="element-review-pass-refused">
+          {why}
+        </p>
+      )}
+    </li>
+  );
+}
+
 /**
  * The selected node's review (FI7): its role and profile on one line, the
- * profile's guidelines a link away in the Guidelines tab; its open findings;
+ * profile's guidelines a link away in the Guidelines tab; its passes, each
+ * marked as having found nothing from its row (#1305); its open findings;
  * its pre-check candidates, each of which can be filed as a finding; and
- * File finding…, with Ask an agent to review… beside it while an agent can
- * be reached (DL16). The catalogue's names are English, as published (SG8). A
+ * its commands in two groups (#1305): what the user does by hand (New
+ * finding…, Propose…, and the review packet in Development mode), and,
+ * while an agent can be reached (DL16), what is handed to it, each with the
+ * agent's mark. The catalogue's names are English, as published (SG8). A
  * node SCCG has no profile for has no section, unless proposals touch it.
  */
 function ReviewSection({
@@ -956,14 +1089,20 @@ function ReviewSection({
             </ReferenceLink>
           </p>
           <ul className="af-element-passes" data-testid="element-review-passes" aria-label={t('packetPasses')}>
-            {(profile.passes.length > 0 ? profile.passes.map((pass) => ({ id: pass.id as string | null, name: pass.displayName as string | null })) : [{ id: null, name: null }]).map((pass) => {
-              const standing = passStanding(pass.id, guidelines.findings, guidelines.marks);
-              return (
-                <li key={pass.id ?? 'one'} data-testid="element-review-pass" data-pass={pass.id ?? ''} data-standing={standing.kind}>
-                  <span lang={pass.name ? 'en' : undefined}>{pass.name ?? t('packetOnePass')}</span>: {standingText(standing, t)}
-                </li>
-              );
-            })}
+            {(profile.passes.length > 0
+              ? profile.passes.map((pass): PassShown => ({ id: pass.id, name: pass.displayName, question: pass.question }))
+              : [{ id: null, name: null, question: profile.description }]
+            ).map((pass) => (
+              <ElementPass
+                // By node too: a refusal or a press waiting on one node's pass is not another's.
+                key={`${details.id}|${pass.id ?? ''}`}
+                pass={pass}
+                standing={passStanding(pass.id, guidelines.findings, guidelines.marks)}
+                t={t}
+                unavailable={previewing ? t('previewingReason') : undefined}
+                onMark={(on) => guidelines.onMark(pass.id, on)}
+              />
+            ))}
           </ul>
           {guidelines.findings.length > 0 && (
             <div className="af-element-pass" data-testid="element-review-findings">
@@ -1004,43 +1143,50 @@ function ReviewSection({
               </ul>
             </div>
           )}
-          {/* Previewing a proposal, filing and proposing wait, and say why when tried (UT4). */}
+          {/* Previewing a proposal, filing and proposing wait, and say why when tried (UT4).
+              By hand first, so it keeps its place as an agent comes and goes (#1305). */}
           <div className="af-element-actions">
-            <Button
-              data-testid="element-review-file"
-              unavailable={previewing}
-              reason={previewing ? t('previewingReason') : undefined}
-              onClick={() => {
-                if (!previewing) guidelines.onFile([], '');
-              }}
-            >
-              {t('reviewFileFinding')}
-            </Button>
-            {guidelines.onAskReview && (
-              <Button data-testid="element-review-ask" onClick={guidelines.onAskReview}>
-                {t('askReview')}
+            <div className="af-element-action-group" role="group" aria-label={t('reviewByHand')} data-testid="element-review-by-hand">
+              <Button
+                data-testid="element-review-file"
+                unavailable={previewing}
+                reason={previewing ? t('previewingReason') : undefined}
+                onClick={() => {
+                  if (!previewing) guidelines.onFile([], '');
+                }}
+              >
+                {t('reviewNewFinding')}
               </Button>
-            )}
+              <Button
+                data-testid="element-review-propose"
+                unavailable={previewing || proposeReason !== undefined}
+                reason={proposeReason ?? (previewing ? t('previewingReason') : undefined)}
+                onClick={() => {
+                  if (proposeReason === undefined) guidelines.onPropose?.();
+                }}
+              >
+                {t('proposalPropose')}
+              </Button>
+              {guidelines.onPacket && (
+                <Button data-testid="element-review-packet" onClick={guidelines.onPacket}>
+                  {t('packetOpen')}
+                </Button>
+              )}
+            </div>
             {/* Only a node whose profile has SU.1 is challenged (CR6). */}
-            {guidelines.onAskChallenge && profile?.guidelineIds.includes('SU.1') && (
-              <Button data-testid="element-challenge-ask" onClick={guidelines.onAskChallenge}>
-                {t('askChallenge')}
-              </Button>
-            )}
-            <Button
-              data-testid="element-review-propose"
-              unavailable={previewing || proposeReason !== undefined}
-              reason={proposeReason ?? (previewing ? t('previewingReason') : undefined)}
-              onClick={() => {
-                if (proposeReason === undefined) guidelines.onPropose?.();
-              }}
-            >
-              {t('proposalPropose')}
-            </Button>
-            {guidelines.onPacket && (
-              <Button data-testid="element-review-packet" onClick={guidelines.onPacket}>
-                {t('packetOpen')}
-              </Button>
+            {(guidelines.onAskReview || (guidelines.onAskChallenge && profile.guidelineIds.includes('SU.1'))) && (
+              <div className="af-element-action-group" role="group" aria-label={t('reviewByAgent')} data-testid="element-review-by-agent">
+                {guidelines.onAskReview && (
+                  <Button data-testid="element-review-ask" icon={<AgentIcon aria-hidden="true" data-testid="agent-icon" />} onClick={guidelines.onAskReview}>
+                    {t('askReview')}
+                  </Button>
+                )}
+                {guidelines.onAskChallenge && profile.guidelineIds.includes('SU.1') && (
+                  <Button data-testid="element-challenge-ask" icon={<AgentIcon aria-hidden="true" data-testid="agent-icon" />} onClick={guidelines.onAskChallenge}>
+                    {t('askChallenge')}
+                  </Button>
+                )}
+              </div>
             )}
           </div>
         </>

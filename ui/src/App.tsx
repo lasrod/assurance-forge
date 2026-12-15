@@ -53,6 +53,7 @@ import { sharingChanged, sharingText } from './moduleSharing';
 import {
   AnchoredTooltip,
   type AnchorRect,
+  AgentIcon,
   Button,
   Consequence,
   ChevronDown,
@@ -1260,18 +1261,18 @@ export function App({
   };
   const openPacket = () => {
     if (!selectedElement || detailsBehind) return;
-    setPacketFor({
-      node: selectedElement.id,
-      name: elementName({ id: selectedElement.id, identifier: selectedElement.identifier, kind: selectedElement.kind }, language),
-    });
+    setPacketFor({ node: selectedElement.id, name: selectedName() });
   };
   const fetchPacket = useCallback(
     (node: string, intent: string | null) =>
       core ? core.packet(node, intent) : Promise.resolve<PacketResult>({ result: 'refused', code: 'AF-REVIEW-010', arguments: [] }),
     [core],
   );
+  // The selected node's name, as the review packet and a mark's status line say it.
+  const selectedName = () =>
+    selectedElement ? elementName({ id: selectedElement.id, identifier: selectedElement.identifier, kind: selectedElement.kind }, language) : '';
   const marking = async (node: string, name: string, pass: string | null, on: boolean): Promise<string | null> => {
-    // The dialog is modal: the node is the one selected.
+    // The node is the one selected: the packet's dialog is modal, and Element Properties shows the selected one's passes (#1305).
     const profile = selectedElement?.sccg?.profile;
     const result = await doc.changeReview((runs) => (on ? runs.markNothingFound(node, pass, named, Date.now()) : runs.removeMark(node, pass)));
     if (result.result === 'refused') return reviewRefusal(result.code, result.arguments, t);
@@ -4717,6 +4718,7 @@ export function App({
                         onShowProposal: openProposalDetail,
                         termName,
                         marks: selectedElement ? (review?.marks ?? []).filter((mark) => mark.node.id === selectedElement.id) : [],
+                        onMark: (pass, on) => (selectedElement ? marking(selectedElement.id, selectedName(), pass, on) : Promise.resolve(null)),
                         onPacket: development ? openPacket : null,
                         // Not while a proposal is open: the element and what is under it are the proposal's, which an agent does not read (DL11).
                         onAskReview: agentsReach && !proposalOpen && selectedElement ? () => startAskReview(selectedElement.id) : null,
@@ -5289,13 +5291,17 @@ export function App({
             {addMenu?.parent && !moving && !addMenu.reviewOnly && addMenu.about !== 'choice' && connectable(addMenu.parent) && <MenuItem id={CONNECT}>{t('connect')}</MenuItem>}
             {/* Offered while an agent can be reached (DL16), as the MCP menu is. */}
             {addMenu?.parent && !moving && (!addMenu.reviewOnly || addMenu.askable) && agentsReach && !proposalOpen && menuNode?.kind !== 'neutral' && menuNode?.kind !== 'choice' && (
-              <MenuItem id={ASK_REVIEW}>{t('askReview')}</MenuItem>
+              <MenuItem id={ASK_REVIEW} icon={<AgentIcon aria-hidden="true" />} textValue={t('askReview')}>
+                {t('askReview')}
+              </MenuItem>
             )}
             {/* Ask an agent to challenge…, where Ask an agent to review… is (CR3), on a
                 node whose profile has SU.1: a claim, strategy, evidence, assumption,
                 justification or context of this case, never a counter goal (CR6, #1024). */}
             {addMenu?.parent && !moving && (!addMenu.reviewOnly || addMenu.askable) && agentsReach && !proposalOpen && menuNode && challengeable(menuNode, diagram?.diagram.edges ?? [], guidelines && guidelines !== 'unavailable' ? guidelines.profiles : null) && (
-              <MenuItem id={ASK_CHALLENGE}>{t('askChallenge')}</MenuItem>
+              <MenuItem id={ASK_CHALLENGE} icon={<AgentIcon aria-hidden="true" />} textValue={t('askChallenge')}>
+                {t('askChallenge')}
+              </MenuItem>
             )}
             {addMenu?.parent && !moving && addMenu.about === 'choice' && addMenu.choiceRemoval && (
               <MenuItem

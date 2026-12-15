@@ -132,6 +132,26 @@ test('Ask an agent to review… is not offered while Agents (MCP) is off', async
   expect(await told(page)).toEqual({ asked: null, selected: null });
 });
 
+test('what is handed to an agent is grouped apart and carries the agent’s mark, here and in the node’s menu (#1305)', async ({ page }) => {
+  await withAgents(page);
+  await select(page, /\bG3$/, 'G3');
+  const review = page.getByTestId('element-review');
+  const byHand = review.getByRole('group', { name: 'By hand' });
+  const toAgent = review.getByRole('group', { name: 'By an agent' });
+  await expect(byHand.getByRole('button')).toHaveText(['New finding…', 'Propose a change…']);
+  await expect(toAgent.getByRole('button')).toHaveText(['Ask an agent to review…', 'Ask an agent to challenge…']);
+  // One mark, on each command that asks an agent, and on none done by hand; not part of the name.
+  await expect(toAgent.locator('button svg.lucide-bot')).toHaveCount(2);
+  await expect(review.locator('svg.lucide-bot')).toHaveCount(2);
+  await expect(toAgent.getByRole('button', { name: 'Ask an agent to review…', exact: true })).toBeVisible();
+  await rightClickNode(page, 'G3');
+  const menu = page.getByRole('menu');
+  await expect(menu.getByRole('menuitem', { name: 'Ask an agent to review…', exact: true }).locator('svg.lucide-bot')).toHaveCount(1);
+  await expect(menu.getByRole('menuitem', { name: 'Ask an agent to challenge…', exact: true }).locator('svg.lucide-bot')).toHaveCount(1);
+  await expect(menu.locator('svg.lucide-bot')).toHaveCount(2);
+  await page.keyboard.press('Escape');
+});
+
 test('asking records the request, shows it in the Review tab and on the diagram, and copies nothing', async ({ page }) => {
   await withAgents(page);
   await select(page, /\bG2$/, 'G2');

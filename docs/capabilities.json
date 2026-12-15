@@ -1011,13 +1011,14 @@
     {
       "id": "AF-METH-105",
       "title": "Review packets",
-      "description": "In Development mode, an element's review packet shows what SCCG says its reviewer is given, pass by pass, and a pass is marked as having found nothing.",
+      "description": "In Development mode, an element's review packet shows what SCCG says its reviewer is given, pass by pass. Each pass of an element is marked as having found nothing, and the mark removed, from its own row in Element Properties.",
       "status": "available",
       "milestone": 4,
       "tests": [
         "crates/af-review/tests/packets.rs::pk1_the_packet_holds_the_profile_passes_and_guidelines_as_published",
         "ui/e2e/packets.spec.ts::the top claim’s packet: its profile, passes, packages and pre-checks",
-        "ui/e2e/packets.spec.ts::a pass marked as having found nothing; a finding filed in it takes the mark away"
+        "ui/e2e/packets.spec.ts::a pass marked as having found nothing; a finding filed in it takes the mark away",
+        "ui/e2e/packets.spec.ts::a pass is marked from its row in Element Properties, with no packet, and its mark removed there (#1305)"
       ],
       "docs": []
     },

@@ -114,6 +114,10 @@ export {
   TriangleAlert,
   X,
 } from 'lucide-react';
+// The one mark on every command that hands work to the user's own agent
+// (#1305): Ask an agent to review…, Ask an agent to challenge…, wherever
+// they are offered, setting them apart from what the user does by hand.
+export { Bot as AgentIcon } from 'lucide-react';
 
 import sansRegular from '@assurance-forge/datum-fonts/measured/IBMPlexSans-Regular.ttf?url';
 import sansSemiBold from '@assurance-forge/datum-fonts/measured/IBMPlexSans-SemiBold.ttf?url';

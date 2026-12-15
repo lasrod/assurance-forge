@@ -15,6 +15,8 @@ const hook = (page: Page) => page.evaluate(() => window.__assuranceForge!);
 const dialog = (page: Page) => page.getByTestId('packet-dialog');
 const pkg = (page: Page, id: string) => dialog(page).locator(`[data-package="${id}"]`);
 const pass = (page: Page, id: string) => page.locator(`[data-testid="element-review-pass"][data-pass="${id}"]`);
+/** Where a pass stands, as its row in Element Properties says under its name (#1305). */
+const standing = (page: Page, id: string) => pass(page, id).getByTestId('element-review-pass-standing');
 const packetPass = (page: Page, id: string) => dialog(page).locator(`[data-testid="packet-pass"][data-pass="${id}"]`);
 
 async function opened(page: Page, query = '&lang=en') {
@@ -118,21 +120,21 @@ test('Copy as JSON copies the packet as built, with what to look at', async ({ p
 test('a pass marked as having found nothing; a finding filed in it takes the mark away', async ({ page }) => {
   await opened(page);
   await select(page, /\bG2$/, 'G2');
-  await expect(pass(page, 'wording')).toHaveText('Wording: Not reviewed');
+  await expect(standing(page, 'wording')).toHaveText('Not reviewed');
   await page.getByTestId('element-review-packet').click();
   await packetPass(page, 'wording').getByTestId('packet-mark').click();
   await expect(packetPass(page, 'wording').getByTestId('packet-pass-standing')).toHaveText('Nothing found');
   await expect(page.getByTestId('status')).toHaveText('Wording of Goal G2: nothing found.');
   await close(page);
-  await expect(pass(page, 'wording')).toHaveText('Wording: Nothing found');
-  await expect(pass(page, 'structure')).toHaveText('Structure: Not reviewed');
+  await expect(standing(page, 'wording')).toHaveText('Nothing found');
+  await expect(standing(page, 'structure')).toHaveText('Not reviewed');
   // A finding in the wording pass: the mark goes, and the status says so.
   await page.getByTestId('element-review-file').click();
   await page.getByRole('dialog').getByRole('checkbox', { name: /^CL\.1 / }).check();
   await page.getByTestId('finding-problem').fill('Mitigated how far?');
   await page.getByTestId('finding-file').click();
   await expect(page.getByTestId('status')).toHaveText('Wording of Goal G2: mark removed, a finding is open.');
-  await expect(pass(page, 'wording')).toHaveText('Wording: 1 open finding');
+  await expect(standing(page, 'wording')).toHaveText('1 open finding');
   // While it is open, the pass cannot be marked.
   await page.getByTestId('element-review-packet').click();
   await expect(packetPass(page, 'wording').getByTestId('packet-mark')).toHaveCount(0);
@@ -142,6 +144,41 @@ test('a pass marked as having found nothing; a finding filed in it takes the mar
   await packetPass(page, 'structure').getByTestId('packet-unmark').click();
   await expect(packetPass(page, 'structure').getByTestId('packet-pass-standing')).toHaveText('Not reviewed');
   await expect(page.getByTestId('status')).toHaveText('Structure of Goal G2 is no longer marked.');
+});
+
+test('a pass is marked from its row in Element Properties, with no packet, and its mark removed there (#1305)', async ({ page }) => {
+  // Development mode off: the packet is not offered, the passes' controls are.
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto(`/?sample=${SAMPLE}&lang=en`);
+  await expect.poll(async () => (await hook(page))?.revision).toBe(1);
+  await select(page, /\bG2$/, 'G2');
+  await expect(page.getByTestId('element-review-packet')).toHaveCount(0);
+  await expect(page.getByTestId('element-review-pass-mark')).toHaveCount(4);
+  // What the pass covers, behind its (?), in the catalogue's English.
+  const about = pass(page, 'wording').getByTestId('element-review-pass-about');
+  await about.getByRole('button', { name: 'About Wording' }).click();
+  await expect(await toggletipSaid(about)).toContainText('Is the claim stated well');
+  await page.keyboard.press('Escape');
+  await pass(page, 'wording').getByRole('button', { name: 'Mark nothing found: Wording' }).click();
+  await expect(standing(page, 'wording')).toHaveText('Nothing found');
+  await expect(page.getByTestId('status')).toHaveText('Wording of Goal G2: nothing found.');
+  // The focus goes to the command in its place.
+  await expect(pass(page, 'wording').getByRole('button', { name: 'Remove mark: Wording' })).toBeFocused();
+  await expect(standing(page, 'structure')).toHaveText('Not reviewed');
+  // A finding in the pass takes the mark away, and the pass offers no mark while it is open.
+  await page.getByTestId('element-review-file').click();
+  await page.getByRole('dialog').getByRole('checkbox', { name: /^CL\.1 / }).check();
+  await page.getByTestId('finding-problem').fill('Mitigated how far?');
+  await page.getByTestId('finding-file').click();
+  await expect(standing(page, 'wording')).toHaveText('1 open finding');
+  await expect(pass(page, 'wording').getByRole('button')).toHaveCount(1); // its (?) alone
+  // Another pass marked, then its mark removed, by the keyboard.
+  await pass(page, 'structure').getByRole('button', { name: 'Mark nothing found: Structure' }).click();
+  await expect(standing(page, 'structure')).toHaveText('Nothing found');
+  await page.keyboard.press('Enter');
+  await expect(standing(page, 'structure')).toHaveText('Not reviewed');
+  await expect(page.getByTestId('status')).toHaveText('Structure of Goal G2 is no longer marked.');
+  await expect(pass(page, 'structure').getByRole('button', { name: 'Mark nothing found: Structure' })).toBeFocused();
 });
 
 test('what the packet is, behind a (?) by its title; its marks wait, saying why, while a proposal is previewed (DPk1, DPk2)', async ({ page }) => {
@@ -172,10 +209,10 @@ test('a mark is stale when its node changes; a profile without passes is marked 
   await expect(dialog(page).getByTestId('packet-pass')).toContainText('The whole profile');
   await dialog(page).getByTestId('packet-mark').click();
   await close(page);
-  await expect(page.getByTestId('element-review-pass')).toHaveText('The whole profile: Nothing found');
+  await expect(page.getByTestId('element-review-pass-standing')).toHaveText('Nothing found');
   await page.getByTestId('element-statement').fill('Validation report VR-04, section 6.4.');
   await page.locator('canvas.af-canvas').focus();
-  await expect(page.getByTestId('element-review-pass')).toHaveText('The whole profile: Nothing found (node changed since)');
+  await expect(page.getByTestId('element-review-pass-standing')).toHaveText('Nothing found (node changed since)');
   // Marked again, against the node as it is now.
   await page.getByTestId('element-review-packet').click();
   await dialog(page).getByTestId('packet-remark').click();
@@ -202,7 +239,7 @@ test('the closing question and the recovery copy count marks', async ({ page, co
   await expect(again.getByTestId('recovery-also')).toHaveText('Also 1 check.');
   await again.getByTestId('recovery-restore').click();
   await select(again, /\bG1$/, 'G1');
-  await expect(pass(again, 'wording')).toHaveText('Wording: Nothing found');
+  await expect(standing(again, 'wording')).toHaveText('Nothing found');
 });
 
 test('in Japanese', async ({ page }) => {
@@ -215,7 +252,7 @@ test('in Japanese', async ({ page }) => {
   await packetPass(page, 'wording').getByTestId('packet-mark').click();
   await expect(packetPass(page, 'wording').getByTestId('packet-pass-standing')).toHaveText('指摘なし');
   await close(page);
-  await expect(pass(page, 'wording')).toHaveText('Wording: 指摘なし');
+  await expect(standing(page, 'wording')).toHaveText('指摘なし');
 });
 
 test('the history shows a proposal’s commands whole, and nodes by identifier', async ({ page }) => {

@@ -69,7 +69,7 @@ test('a proposal answering a finding shows the case as it leaves it, marked, and
   await file(page);
   await proposeOnF1(page);
   await expect(page.getByTestId('status')).toHaveText('Previewing proposal P1: your edits go into it, not the case.');
-  // Findings wait while it is open: File finding… and Propose a change… are
+  // Findings wait while it is open: New finding… and Propose a change… are
   // there, unavailable, and say why when tried (EP18, UT4).
   for (const id of ['element-review-file', 'element-review-propose']) {
     await expect(page.getByTestId(id)).toHaveAttribute('aria-disabled', 'true');

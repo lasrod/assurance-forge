@@ -2,7 +2,7 @@
 //
 // Element Properties' pre-check candidates read as the findings above them
 // do (#1103): the candidate's words, then its marks under them, the
-// guideline a link to the Guidelines tab, and File as finding set apart as
+// guideline a link to the Guidelines tab, and New finding… set apart as
 // a control, not run on after the sentence.
 
 import { act } from 'react';
@@ -77,10 +77,12 @@ describe('a pre-check candidate in Element Properties (#1103)', () => {
     expect(opened).toEqual(['EV.1']);
   });
 
-  it('sets File as finding apart, a control, described by the candidate it files', () => {
+  it('sets New finding… apart, a control, described by the candidate it files', () => {
     show(candidate());
     const file = host.querySelector<HTMLButtonElement>('[data-testid="element-candidate-file"]')!;
-    expect(file.textContent).toBe('File as finding…');
+    expect(file.textContent).toBe('New finding…');
+    // Named by its guideline, its words first, so it is told from the section's New finding… (#1305).
+    expect(file.getAttribute('aria-label')).toBe('New finding… from EV.1');
     expect(file.closest('[data-testid="element-candidate-marks"]')).toBeNull();
     // Not a ghost: it reads as a control, not as words.
     expect(file.className).not.toContain('ghost');
@@ -92,7 +94,7 @@ describe('a pre-check candidate in Element Properties (#1103)', () => {
     expect(filed).toBe(1);
   });
 
-  it('while it cannot be filed now, keeps File as finding, saying why, and files nothing', () => {
+  it('while it cannot be filed now, keeps New finding…, saying why, and files nothing', () => {
     act(() =>
       root.render(
         <ul>
@@ -108,7 +110,7 @@ describe('a pre-check candidate in Element Properties (#1103)', () => {
     expect(filed).toBe(0);
   });
 
-  it('offers no File as finding where it cannot be filed, and no marks without a guideline', () => {
+  it('offers no New finding… where it cannot be filed, and no marks without a guideline', () => {
     show(candidate({ requirement: null }), false);
     expect(host.querySelector('[data-testid="element-candidate-file"]')).toBeNull();
     expect(host.querySelector('[data-testid="element-candidate-marks"]')).toBeNull();
@@ -155,7 +157,7 @@ describe('a pre-check candidate already filed (#1150)', () => {
     expect(filedAs(candidate({ requirement: null }), [finding('F1', 'EV.1')])).toEqual([]);
   });
 
-  it('says which finding answers it in place of File as finding', () => {
+  it('says which finding answers it in place of New finding…', () => {
     act(() =>
       root.render(
         <ul>
@@ -173,7 +175,7 @@ describe('a pre-check candidate already filed (#1150)', () => {
     expect(filedAs(candidate(), [finding('F1', 'EV.1', { doubt: 'undermining' })])).toEqual([]);
   });
 
-  /** A candidate whose File as finding hands the filing's end to `ended`, as Element Properties does. */
+  /** A candidate whose New finding… hands the filing's end to `ended`, as Element Properties does. */
   const filing = (answered: boolean, ended: { then: ((filed: boolean) => void) | null }) => (
     <ul>
       <ElementCandidate
@@ -234,7 +236,7 @@ describe('a pre-check candidate already filed (#1150)', () => {
     expect(document.activeElement).not.toBe(host.querySelector('[data-testid="element-candidate-filed"]'));
   });
 
-  it('gives the focus its File as finding had, lost as it goes, to what says it is filed, when the finding comes after its dialog closed', () => {
+  it('gives the focus its New finding… had, lost as it goes, to what says it is filed, when the finding comes after its dialog closed', () => {
     const ended: { then: ((filed: boolean) => void) | null } = { then: null };
     act(() => root.render(filing(false, ended)));
     const file = host.querySelector<HTMLButtonElement>('[data-testid="element-candidate-file"]')!;
