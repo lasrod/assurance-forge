@@ -436,7 +436,7 @@ export function NameInLanguages({
       if (on.length === 0) return undefined;
       // Once all are answered, the last applied is held until its revision is shown, as a field on the page holds it.
       const then = Promise.all(on.map((each) => each.answer)).then((): KeptName | undefined => {
-        const last = on.findLast((each) => each.outcome === 'applied');
+        const last = [...on].reverse().find((each) => each.outcome === 'applied');
         return last ? { draft: undefined, sent: [], held: { of: shownAt.current, value: last.value } } : undefined;
       });
       return { now: { draft: undefined, sent: on, held: left.held }, then };
