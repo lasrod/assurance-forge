@@ -87,6 +87,7 @@ nav:
     - "The challenge round: finding the gaps in a case (plan)": roadmap/challenge-round.md
     - "Clickable solutions: opening a web address from the case (plan)": roadmap/clickable-solutions.md
     - "Languages: a case in English and one more language (plan)": roadmap/languages.md
+    - "Agent clients: plugins for each AI tool (plan)": roadmap/agent-clients.md
     - "GSN v3 coverage": roadmap/gsn-coverage.md
     - Canvas spike findings: spikes/canvas.md
     - Desktop shell spike findings: spikes/desktop-shell.md

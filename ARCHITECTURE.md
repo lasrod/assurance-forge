@@ -1183,6 +1183,9 @@ plugin** carries af-mcp with a review skill and a pass reviewer, and a
 af-mcp built before, and checked as they are made. Neither is published on
 its own: no marketplace; they reach users inside the desktop packages,
 which the release build puts on a draft release (below).
+Publishing them, as plugins for Claude Code, Cowork, Codex, VS Code and
+the other clients, with af-mcp kept local, is planned in
+[Agent clients](docs/roadmap/agent-clients.md) (#1321, AC1 to AC5).
 
 The desktop packages (#793) carry all three: `pnpm --dir ui package` has the
 Tauri bundler put af-mcp beside the application and the bundle and the
