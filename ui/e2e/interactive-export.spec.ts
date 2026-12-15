@@ -402,7 +402,7 @@ test('the Legend lists the symbols the page draws, each drawn as the diagram dra
   await expect(goal).toContainText('Goal');
   await expect(goal).toContainText('A claim the argument shows to be true.');
   // Each symbol is the drawing's own, not read out: its words say it.
-  await expect(goal.locator('svg.af-diagram .af-shape')).toHaveCount(1);
+  await expect(goal.locator('svg.af-legend-drawing .af-shape')).toHaveCount(1);
   await expect(goal.locator('svg')).toHaveAttribute('aria-hidden', 'true');
   // No id in the page is held twice.
   const ids = await reader.evaluate(() => [...document.querySelectorAll('[id]')].map((each) => each.id));

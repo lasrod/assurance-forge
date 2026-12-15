@@ -1146,8 +1146,11 @@ pub(crate) fn legend_data(pieces: &[af_layout::legend::Piece], language: &str) -
                     .retain(|(name, _)| name != "role" && name != "aria-labelledby");
                 drawing.set("aria-hidden", "true");
                 drawing.set("focusable", "false");
-                drawing.set("class", "af-diagram af-legend-drawing");
+                // Not the page's drawing: no id, and none of the classes that name it or its groups of nodes and
+                // lines, so what finds the drawing, by the viewer or by a page, never finds a symbol of the legend.
+                drawing.set("class", "af-legend-drawing");
                 without_ids(&mut drawing);
+                renamed_groups(&mut drawing);
                 json!({
                     "symbol": piece.symbol.code(),
                     "group": piece.symbol.group().code(),
@@ -1162,6 +1165,19 @@ fn without_ids(element: &mut Element) {
     element.attributes.retain(|(name, _)| name != "id");
     for child in element.elements_mut() {
         without_ids(child);
+    }
+}
+
+/// `element` with its groups of nodes and of lines classed as the legend's
+/// (`af-legend-nodes`, `af-legend-edges`), not as a diagram's.
+fn renamed_groups(element: &mut Element) {
+    for (name, value) in &mut element.attributes {
+        if name == "class" && (value == "af-nodes" || value == "af-edges") {
+            *value = value.replacen("af-", "af-legend-", 1);
+        }
+    }
+    for child in element.elements_mut() {
+        renamed_groups(child);
     }
 }
 

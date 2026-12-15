@@ -166,6 +166,8 @@ body {
 .afv-legend-picture svg {
   max-width: 96px;
   height: auto;
+  /* As the drawing's lines are joined (af-diagram), which a symbol's drawing is not classed as. */
+  stroke-linejoin: round;
 }
 .afv-legend-words {
   display: flex;

@@ -1772,5 +1772,26 @@ fn the_page_carries_the_legend_of_the_symbols_its_diagram_draws() {
         assert_eq!(drawing["attributes"]["aria-hidden"], "true");
         assert_eq!(with_attribute(drawing, "id"), 0, "{entry}");
         assert_eq!(with_attribute(drawing, "aria-labelledby"), 0, "{entry}");
+        // Nothing that finds the page's drawing, its nodes or its lines finds a symbol of the legend.
+        let mut classes = Vec::new();
+        classes_in(drawing, &mut classes);
+        for taken in ["af-diagram", "af-nodes", "af-edges"] {
+            assert!(
+                !classes
+                    .iter()
+                    .any(|each| each.split(' ').any(|class| class == taken)),
+                "{taken} in {entry}"
+            );
+        }
+    }
+}
+
+/// Every class attribute of `element` and the elements in it.
+fn classes_in(element: &serde_json::Value, out: &mut Vec<String>) {
+    if let Some(class) = element["attributes"]["class"].as_str() {
+        out.push(class.to_owned());
+    }
+    for child in element["children"].as_array().into_iter().flatten() {
+        classes_in(child, out);
     }
 }
