@@ -186,16 +186,30 @@ test("a node's menu opened on the canvas stays open, and its row is brought in o
 test('a row chosen in the Navigator is left where it was chosen, one another module draws too', async ({ page }) => {
   await opened(page);
   await showModule(page, /^Sensing Argument/, 'pkg_sensing');
-  // The last row in view, partly cut by the box's lower edge.
-  const at = await placement(page, 's_G115', 0);
+  // The last row in view, partly cut by the box's lower edge: a channel's
+  // leaf, which one depends on the rows' height (#1292).
+  await placement(page, 's_G115', 0);
+  const last = await page.evaluate(() => {
+    const tree = document.querySelector('[role="tree"][aria-label="Argument Navigator"]')!;
+    let box = tree.parentElement!;
+    while (!['auto', 'scroll'].includes(getComputedStyle(box).overflowY)) box = box.parentElement!;
+    const bottom = box.getBoundingClientRect().top + box.clientTop + box.clientHeight;
+    const leaves = [...tree.querySelectorAll('[role="treeitem"]:not([aria-expanded])')];
+    return leaves.find((leaf) => leaf.getBoundingClientRect().top < bottom && leaf.getBoundingClientRect().bottom > bottom)?.getAttribute('data-value') ?? null;
+  });
+  expect(last).toMatch(/^s_G1\d\d$/);
+  // Scrolled so that half of it shows: a press on a sliver of a row lands on its border in Firefox.
+  const first = await placement(page, last!, 0);
+  const half = Math.max(0, Math.round(first.rowTop + (first.rowBottom - first.rowTop) / 2 - first.boxBottom));
+  const at = await placement(page, last!, half);
   expect(at.rowTop).toBeLessThan(at.boxBottom);
   expect(at.rowBottom).toBeGreaterThan(at.boxBottom);
-  const row = page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem', { name: /Channel15Adequate/ });
+  const row = page.getByRole('tree', { name: 'Argument Navigator' }).locator(`[role="treeitem"][data-value="${last}"]`);
   const shown = (await row.boundingBox())!;
-  await page.mouse.click(shown.x + 40, at.boxBottom - 4);
-  await expect.poll(async () => (await hook(page)).selected).toBe('s_G115');
+  await page.mouse.click(shown.x + 40, (at.rowTop + at.boxBottom) / 2);
+  await expect.poll(async () => (await hook(page)).selected).toBe(last);
   await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
-  expect((await placement(page, 's_G115')).scrollTop).toBe(0);
+  expect((await placement(page, last!)).scrollTop).toBe(at.scrollTop);
   // A node another module draws: the whole case is shown for it, which
   // clears the selection before selecting it.
   const before = await placement(page, 'b_Sn1');

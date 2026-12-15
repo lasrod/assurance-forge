@@ -33,7 +33,9 @@ const call = (page: Page, session: string, tool: string, args: Record<string, un
 /** Agents (MCP) kept on, the case open with the fake link in. */
 async function opened(page: Page, language = 'en') {
   await page.addInitScript(() => localStorage.setItem('assurance-forge.agents.v1', JSON.stringify({ on: true, always: [] })));
-  await page.setViewportSize({ width: 1280, height: 900 });
+  // The canvas 688px high, as the marks' pixels below were read at; the menu
+  // bar took 4px more with 24px rows (#1292).
+  await page.setViewportSize({ width: 1280, height: 904 });
   await page.goto(`/?sample=${SAMPLE}&lang=${language}&theme=light&agents=fake`);
   await expect.poll(async () => (await hook(page))?.revision).toBe(1);
   await expect.poll(async () => (await hook(page)).viewport?.scale ?? null).not.toBeNull();
