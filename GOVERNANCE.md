@@ -1,9 +1,10 @@
 # Governance
 
-Assurance Forge has one maintainer for now, who decides; the intent is to
-have more than one. AI agents do much of the
-engineering, in sessions the maintainer runs and under the maintainer's
-account. This page says how decisions are made and recorded, how a
+Assurance Forge has one maintainer for now, a person, who decides and is
+responsible for what reaches `main` and what is released; the intent is to
+have more than one. AI agents do much of the engineering, in sessions the
+maintainer runs and under the maintainer's account, and the maintainer is
+responsible for their work as for their own. This page says how decisions are made and recorded, how a
 disagreement is settled, and who holds which role.
 
 ## Decisions
@@ -43,14 +44,15 @@ disagreement is settled, and who holds which role.
 
 | Role | Who holds it | What it does |
 |---|---|---|
-| Maintainer | One person: the repository's owner, [lasrod](https://github.com/lasrod) | Decides, as above. Holds the repository, its settings, rulesets and secrets, and the web application's hosting. Merges pull requests, or has an agent merge them. Releases: creates the version tag, publishes the release and approves the deployment of `app.` ([Releasing](CONTRIBUTING.md#releasing)). Receives private vulnerability reports and conduct reports, and triages issues and code scanning alerts |
+| Maintainer | One person: the repository's owner, [lasrod](https://github.com/lasrod) | Decides, as above. Holds the repository, its settings, rulesets and secrets, and the web application's hosting. Merges pull requests, in person or through an agent, and is responsible for each merge either way. Releases: creates the version tag, publishes the release and approves the deployment of `app.` ([Releasing](CONTRIBUTING.md#releasing)). Receives private vulnerability reports and conduct reports, and triages issues and code scanning alerts |
 | Contributor | Anyone who opens an issue, a discussion or a pull request | Follows [CONTRIBUTING.md](CONTRIBUTING.md): its checks, code style, tests and sign-off. A pull request is merged when its required checks pass, its review threads are resolved and the maintainer accepts it, in person or through an agent the maintainer has told to merge |
 | Security reporter | Anyone who reports a vulnerability | Reports it privately, as [SECURITY.md](SECURITY.md) says, not in a public issue; is answered within its times, and credited unless they ask not to be |
 | Agent | AI coding agents the maintainer runs | Write code, tests and documentation, run the checks, review pull requests, open them and file issues, in sessions the maintainer runs, under the maintainer's GitHub account. Their commits carry the maintainer's sign-off, so they are the maintainer's certification ([Signing off](CONTRIBUTING.md#signing-off)), and the maintainer answers for them |
 
 An agent merges a pull request only as the maintainer has told it to: its
 required checks green, its review's findings fixed and its threads
-resolved. An agent does not decide policy, scope or how a standard is
+resolved. Such a merge is the maintainer's: the maintainer is responsible
+for it as for one made in person. An agent does not decide policy, scope or how a standard is
 read; publish a release or approve a deployment; change the repository's
 settings, rulesets or secrets; or make a vulnerability public before its
 fix is released.
@@ -65,10 +67,13 @@ product, not of the project; this page is about the project.
   it.
 - **With its checks.** A pull request merges only when the checks the
   ruleset requires have passed and its review threads are resolved.
-- **No human approval is required while there is only one maintainer.**
-  There is no second person to give one yet. What a change must have
-  instead, its tests and
-  checks, is in [CONTRIBUTING.md](CONTRIBUTING.md#before-opening-a-pull-request).
+- **A person is responsible for every merge.** The maintainer approves
+  each change that reaches `main` and answers for it, also when an agent
+  carries out the merge on the maintainer's instruction. While there is
+  only one maintainer, the ruleset asks for no second person's approving
+  review. What a change must have besides the maintainer's approval, its
+  tests and checks, is in
+  [CONTRIBUTING.md](CONTRIBUTING.md#before-opening-a-pull-request).
 
 ## Releases
 
