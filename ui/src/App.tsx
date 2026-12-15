@@ -3471,7 +3471,8 @@ export function App({
     if (!core || !editLanguages) return;
     const languages = editLanguages;
     const untagged = await core.untaggedTexts(null);
-    if (untagged && untagged.texts > 0) setUntaggedAsk({ languages, untagged });
+    // Opened even on none left (a list older than the case): the dialog then says there is nothing to tag, never a button that does nothing.
+    if (untagged) setUntaggedAsk({ languages, untagged });
   };
   const untaggedCount = useCallback(async (asked: string) => (core ? core.untaggedTexts(asked) : null), [core]);
   const untaggedDone = async (asked: string, revision: number, count: number): Promise<string | null> => {

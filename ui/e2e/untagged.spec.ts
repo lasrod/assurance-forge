@@ -14,7 +14,7 @@ const list = (page: Page) => page.getByRole('listbox', { name: 'Problems' });
 const row = (page: Page, text: string | RegExp) => list(page).getByRole('option').filter({ hasText: text });
 const dialog = (page: Page) => page.getByRole('dialog');
 const navigator = (page: Page) => page.getByRole('tree', { name: 'Argument Navigator' });
-const UNTAGGED = 'The case has texts with no language, so they are read as English.';
+const UNTAGGED = 'The case has texts with no language, so they are treated as English.';
 
 async function opened(page: Page, language: 'en' | 'ja' = 'en') {
   await page.setViewportSize({ width: 1280, height: 900 });
@@ -72,7 +72,7 @@ test('Problems offers the dialog that tags the texts with no language, and the p
 test('the problem is worded in Japanese too', async ({ page }) => {
   await opened(page, 'ja');
   await page.getByTestId('problem-counts').click();
-  const untagged = page.getByRole('listbox', { name: '問題' }).getByRole('option').filter({ hasText: 'ケースに言語のないテキストがあるため、英語として読んでいます。' });
+  const untagged = page.getByRole('listbox', { name: '問題' }).getByRole('option').filter({ hasText: 'ケースに言語のないテキストがあるため、英語として扱っています。' });
   await expect(untagged).toHaveCount(1);
   await untagged.click();
   await expect(page.getByTestId('problem-repair').getByRole('button', { name: '言語のないテキストに言語を設定…' })).toBeVisible();

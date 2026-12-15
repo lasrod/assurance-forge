@@ -232,8 +232,8 @@ nothing the page sends is refused with AF-EDIT-127. The code is
 needed for a case's own texts. The dialog, the core command and an agent's
 `tagUntagged` are kept, offered as a fix for imported files: a problem,
 **AF-LANG-001**, says the file has texts with no language ("The case has
-texts with no language, so they are read as English."; 「ケースに言語の
-ないテキストがあるため、英語として読んでいます。」), and its repair, "Set
+texts with no language, so they are treated as English."; 「ケースに言語の
+ないテキストがあるため、英語として扱っています。」), and its repair, "Set
 language of untagged texts…", opens the dialog, which counts them. The
 texts are those the dialog tags, but the names of packages alone do not
 make the problem: the editor itself names a new case, its argument package

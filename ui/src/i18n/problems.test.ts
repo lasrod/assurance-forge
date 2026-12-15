@@ -383,8 +383,8 @@ describe('the problems of the registers and the glossary (step 4)', () => {
 describe('the texts with no language (AF-LANG-001, #1307)', () => {
   const untagged = problem({ source: 'read', severity: 'info', code: 'AF-LANG-001', requirement: null, repairs: [{ kind: 'tagUntagged' }] });
   it('says the case has texts with no language, read as English, in either language', () => {
-    expect(wordProblem(untagged, 'en')).toBe('The case has texts with no language, so they are read as English.');
-    expect(wordProblem(untagged, 'ja')).toBe('ケースに言語のないテキストがあるため、英語として読んでいます。');
+    expect(wordProblem(untagged, 'en')).toBe('The case has texts with no language, so they are treated as English.');
+    expect(wordProblem(untagged, 'ja')).toBe('ケースに言語のないテキストがあるため、英語として扱っています。');
     expect(problemMeta(untagged, 'en')).toBe('AF-LANG-001');
     expect(problemTip(untagged, 'en')).toContain('not changed');
   });
