@@ -4017,16 +4017,78 @@ pub struct EditLanguages {
     pub english: String,
     /// The second language: the one language other than English the texts
     /// are held in, a language being its primary subtag (`ja` and `ja-JP`
-    /// one, by the tag used first); of several, the interface language when
-    /// the texts hold it, else the one most texts are held in, the first
-    /// used on a tie; when they hold none, the interface language when it
-    /// is not English. Null for a
-    /// case held in English alone shown in English: then only English is
-    /// written.
+    /// one, by the tag used first); of several, the one chosen for the
+    /// session or else the interface language when the texts hold it, else
+    /// the one most texts are held in, the first used on a tie; when they
+    /// hold none, the one chosen for the session (#1322), else the
+    /// interface language when it is not English. Null for a case held in
+    /// English alone shown in English, or chosen to be English alone: then
+    /// only English is written.
     pub second: Option<String>,
     /// The other languages the texts are held in, in the order the file
     /// first uses them: kept, and shown read-only, never written (LG2).
     pub others: Vec<String>,
+    /// Where `second` comes from (#1322): the case's own texts, the
+    /// person's choice for the session (English alone when `second` is
+    /// null), or the interface language. Null when there is no second
+    /// language and none was chosen. Optional in TypeScript, as an older
+    /// core and the interface's stand-ins say nothing of it.
+    #[cfg_attr(feature = "typescript", ts(optional = nullable))]
+    pub second_from: Option<SecondFrom>,
+}
+
+/// Where a case's second language comes from (#1322; `EditLanguages`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub enum SecondFrom {
+    /// The case's own texts hold it (LG4): it stays whatever is chosen.
+    File,
+    /// The person chose it, or English alone, for the session: nothing is
+    /// stored until a text is written in it.
+    Chosen,
+    /// The interface language, with nothing chosen and the texts holding
+    /// none but English (LG4).
+    Interface,
+}
+
+impl From<af_terms::text::SecondFrom> for SecondFrom {
+    fn from(from: af_terms::text::SecondFrom) -> Self {
+        match from {
+            af_terms::text::SecondFrom::File => Self::File,
+            af_terms::text::SecondFrom::Chosen => Self::Chosen,
+            af_terms::text::SecondFrom::Interface => Self::Interface,
+        }
+    }
+}
+
+/// What choosing, or taking back, the open case's second language gave
+/// (#1322; `Core::choose_second_language`, `Core::clear_second_language`).
+/// The file, its revision and its history are unchanged either way.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(tag = "result", rename_all = "camelCase")]
+pub enum SecondLanguage {
+    /// Made: the case's languages now.
+    Chosen { languages: EditLanguages },
+    /// Nothing changed: nothing is open (`AF-EDIT-007`), the language is
+    /// no well-formed tag (`AF-EDIT-128`, with the tag) or is English
+    /// (`AF-EDIT-133`, with the tag), or the case's own texts hold another
+    /// second language (`AF-EDIT-132`, with that language and how many of
+    /// its texts hold it).
+    Refused {
+        code: String,
+        arguments: Vec<String>,
+    },
+}
+
+impl SecondLanguage {
+    pub(crate) fn refused(code: &str, arguments: Vec<String>) -> Self {
+        Self::Refused {
+            code: code.to_owned(),
+            arguments,
+        }
+    }
 }
 
 /// The texts of the open case that have no language (#1195, W92;
@@ -5151,6 +5213,8 @@ pub fn typescript() -> String {
         ReviewProposal::decl(&cfg),
         ProposedPattern::decl(&cfg),
         EditLanguages::decl(&cfg),
+        SecondFrom::decl(&cfg),
+        SecondLanguage::decl(&cfg),
         UntaggedTexts::decl(&cfg),
         LangText::decl(&cfg),
         LangValue::decl(&cfg),

@@ -1642,6 +1642,22 @@ impl WasmCore {
         json(&self.core.edit_languages())
     }
 
+    /// Chooses the open case's second language for the session (#1322):
+    /// `language`, or with none English alone. Nothing is written to the
+    /// file; its revision stays. `SecondLanguage` as JSON.
+    #[wasm_bindgen(js_name = chooseSecondLanguage)]
+    pub fn choose_second_language(&mut self, language: Option<String>) -> Result<String, JsError> {
+        json(&self.core.choose_second_language(language.as_deref()))
+    }
+
+    /// Takes back the choice of the open case's second language (#1322):
+    /// LG4 then reads it from the file, else from the interface language.
+    /// `SecondLanguage` as JSON.
+    #[wasm_bindgen(js_name = clearSecondLanguage)]
+    pub fn clear_second_language(&mut self) -> Result<String, JsError> {
+        json(&self.core.clear_second_language())
+    }
+
     /// Sets the topic `topic` (a `PatternTopic`, such as `intent`) of the
     /// open pattern's description to `text` (W77), in `language`, one of
     /// `editLanguages`; without it, in the interface language (LG2).

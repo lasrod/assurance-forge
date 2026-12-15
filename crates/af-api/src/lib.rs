@@ -141,6 +141,10 @@ pub struct Core {
 struct Open {
     session: Session,
     view: View,
+    /// The second language the person chose for this case, for the session
+    /// (#1322): never stored in the file. LG4 falls back to it in place of
+    /// the interface language.
+    second: af_terms::text::SecondChoice,
     /// A GSN Metamodel file, opened read-only (GSN Metamodel files plan,
     /// GF-1, GM4): every edit and Save is refused.
     read_only: bool,
@@ -392,7 +396,8 @@ impl Core {
     /// Makes the next open proposal that waits again on the case as it is
     /// (RS6): one proposal a call. `None` when nothing is open.
     pub fn rebase_next(&mut self) -> Option<contract::Rebasing> {
-        let language = self.language.clone();
+        // Made with the languages its texts are written in (LG7, #1322).
+        let language = self.fallback();
         let open = self.open.as_mut()?;
         let before = open.review.revision();
         let waiting = if open.review.waiting() == 0 {
@@ -429,7 +434,8 @@ impl Core {
     /// The problem list, which carries the review's revision, is made
     /// again if that moved.
     pub(crate) fn settle(&mut self, id: Option<&str>, in_view: bool) {
-        let language = self.language.clone();
+        // Made with the languages its texts are written in (LG7, #1322).
+        let language = self.fallback();
         let Some(open) = self.open.as_mut() else {
             return;
         };
@@ -640,6 +646,7 @@ impl Core {
         self.open = Some(Open {
             session: Session::new(document, self.revision),
             view,
+            second: af_terms::text::SecondChoice::Unchosen,
             read_only,
             copy_held: false,
             diagram: None,
@@ -1693,13 +1700,85 @@ impl Core {
     /// interface language, with nothing stored. `None` with nothing open.
     pub fn edit_languages(&self) -> Option<contract::EditLanguages> {
         let open = self.open.as_ref()?;
-        let two = af_terms::text::EditLanguages::of(open.session.document(), &self.language);
+        let document = open.session.document();
+        let two = af_terms::text::EditLanguages::chosen(document, &self.language, &open.second);
         Some(contract::EditLanguages {
             interface: self.language.clone(),
             english: two.english,
             second: two.second,
             others: two.others,
+            second_from: af_terms::text::second_from(document, &self.language, &open.second)
+                .map(contract::SecondFrom::from),
         })
+    }
+
+    /// The language LG4 falls back to while the open case's own texts hold
+    /// none but English: the second language the person chose for the
+    /// session, `en` for English alone, else the interface language
+    /// (#1322). What its texts are written in is read with it, in the
+    /// interface's checks and in an agent's alike, and proposals are made
+    /// with it (LG7); what they are read in stays the interface language
+    /// (LG5).
+    pub(crate) fn fallback(&self) -> String {
+        match self.open.as_ref() {
+            Some(open) => open.second.fallback(&self.language).to_owned(),
+            None => self.language.clone(),
+        }
+    }
+
+    /// Chooses the open case's second language for the session (#1322):
+    /// `language`, or with `None` English alone. Nothing is written to the
+    /// file, its revision stays and nothing is undone: the file holds the
+    /// language once a text is written in it (LG4). Refused, with nothing
+    /// chosen, when nothing is open (`AF-EDIT-007`), when `language` is not
+    /// a well-formed tag (`AF-EDIT-128`) or is English (`AF-EDIT-133`), and
+    /// when the case's own texts hold another language besides English
+    /// (`AF-EDIT-132`, with that language and how many texts hold it).
+    pub fn choose_second_language(&mut self, language: Option<&str>) -> contract::SecondLanguage {
+        let choice = match language {
+            None => af_terms::text::SecondChoice::EnglishOnly,
+            Some(tag) if !af_terms::text::is_well_formed_tag(tag) => {
+                return contract::SecondLanguage::refused(
+                    commands::Refusal::LanguageTagMalformed.code(),
+                    vec![tag.to_owned()],
+                );
+            }
+            Some(tag) => af_terms::text::SecondChoice::Language(tag.to_owned()),
+        };
+        self.set_second(choice)
+    }
+
+    /// Takes back the choice of the open case's second language
+    /// (#1322): LG4 then reads it from the file, else from the interface
+    /// language. Never refused while a case is open: once a text is
+    /// written in the language chosen, the file holds it, and it stays the
+    /// second.
+    pub fn clear_second_language(&mut self) -> contract::SecondLanguage {
+        self.set_second(af_terms::text::SecondChoice::Unchosen)
+    }
+
+    fn set_second(&mut self, choice: af_terms::text::SecondChoice) -> contract::SecondLanguage {
+        let Some(open) = self.open.as_mut() else {
+            return contract::SecondLanguage::refused(NOTHING_OPEN, Vec::new());
+        };
+        // Nothing is written in a file open read only (GF-1).
+        if open.read_only {
+            return contract::SecondLanguage::refused(gsn_metamodel::EDIT_READ_ONLY, Vec::new());
+        }
+        // What the case holds, not a proposal shown over it (PP3).
+        if let Some((code, arguments)) = af_terms::text::choice_refused(
+            open.case().document(),
+            &self.language,
+            &open.second,
+            &choice,
+        ) {
+            return contract::SecondLanguage::refused(code, arguments);
+        }
+        open.second = choice;
+        match self.edit_languages() {
+            Some(languages) => contract::SecondLanguage::Chosen { languages },
+            None => contract::SecondLanguage::refused(NOTHING_OPEN, Vec::new()),
+        }
     }
 
     /// LG7: the one of the open case's two languages a text asked to be
@@ -1711,7 +1790,7 @@ impl Core {
         let Some(open) = self.open.as_ref() else {
             return Ok(asked.to_owned());
         };
-        af_terms::text::EditLanguages::of(open.session.document(), &self.language)
+        af_terms::text::EditLanguages::of(open.session.document(), &self.fallback())
             .written_in(asked)
             .map(str::to_owned)
             .ok_or_else(|| refused(af_terms::text::LANGUAGE_NOT_EDITED))
@@ -1723,7 +1802,7 @@ impl Core {
         let Some(open) = self.open.as_ref() else {
             return Ok(asked.to_owned());
         };
-        af_terms::text::EditLanguages::of(open.session.document(), &self.language)
+        af_terms::text::EditLanguages::of(open.session.document(), &self.fallback())
             .name_written_in(held.as_deref(), asked)
             .ok_or_else(|| refused(af_terms::text::LANGUAGE_NOT_EDITED))
     }
@@ -2045,7 +2124,7 @@ impl Core {
             language.and_then(|language| {
                 if !af_terms::text::is_well_formed_tag(language) {
                     Some(commands::Refusal::LanguageTagMalformed.code().to_owned())
-                } else if af_terms::text::EditLanguages::of(document, &self.language)
+                } else if af_terms::text::EditLanguages::of(document, &self.fallback())
                     .is_third(document, language)
                 {
                     Some(commands::Refusal::LanguageThird.code().to_owned())
@@ -2080,7 +2159,8 @@ impl Core {
         if revision != self.revision {
             return refused(OUT_OF_DATE);
         }
-        let two = af_terms::text::EditLanguages::of(open.session.document(), &self.language);
+        let fallback = open.second.fallback(&self.language);
+        let two = af_terms::text::EditLanguages::of(open.session.document(), fallback);
         if af_terms::text::is_well_formed_tag(language)
             && two.is_third(open.session.document(), language)
         {
@@ -3349,6 +3429,7 @@ impl Core {
         let refused = |code: &str| contract::PatternPreview::Refused {
             code: code.to_owned(),
         };
+        let fallback = self.fallback();
         let (Some(open), Some(engine)) = (self.open.as_ref(), self.engine.as_mut()) else {
             return refused(NOTHING_OPEN);
         };
@@ -3382,7 +3463,8 @@ impl Core {
                 &choices,
                 ask.take_statement,
                 &self.language,
-                &self.language,
+                // The case's two, with the second chosen (#1322).
+                &fallback,
             )
         };
         let (document, used) = match previewed {
@@ -3456,6 +3538,7 @@ impl Core {
         if let Some(refused) = self.read_only_refusal() {
             return refused;
         }
+        let fallback = self.fallback();
         let Some(open) = self.open.as_mut() else {
             return refused(NOTHING_OPEN);
         };
@@ -3493,7 +3576,8 @@ impl Core {
                 &choices,
                 ask.take_statement,
                 &self.language,
-                &self.language,
+                // The case's two, with the second chosen (#1322).
+                &fallback,
             )
         };
         match made {
@@ -5231,7 +5315,7 @@ impl Core {
             .filter_map(|after| {
                 let mut left = open
                     .review
-                    .leaves_shown(after, against, &self.language)
+                    .leaves_shown(after, against, &self.fallback())
                     .ok()?;
                 let (_, document) = left.pop()?;
                 Some((
@@ -5969,17 +6053,18 @@ impl Core {
     pub fn open_proposal(&mut self, id: &str) -> EditResult {
         // Made again on the case first, if it waits to be (RS6).
         self.settle_proposal(id);
+        // Made with the languages its texts are written in (LG7, #1322).
+        let language = self.fallback();
         let Some(open) = self.open.as_mut() else {
             return refused(NOTHING_OPEN);
         };
-        let draft =
-            match open
-                .review
-                .open(id, open.session.document(), self.revision, &self.language)
-            {
-                Ok(draft) => draft,
-                Err(refusal) => return refused(refusal.code),
-            };
+        let draft = match open
+            .review
+            .open(id, open.session.document(), self.revision, &language)
+        {
+            Ok(draft) => draft,
+            Err(refusal) => return refused(refusal.code),
+        };
         let case = std::mem::replace(&mut open.session, draft);
         open.proposed = Some(Proposed {
             id: id.to_owned(),
@@ -6032,12 +6117,14 @@ impl Core {
                 self.show(None);
             }
         }
+        // Made with the languages its texts are written in (LG7, #1322).
+        let language = self.fallback();
         let Some(open) = self.open.as_mut() else {
             return refused(NOTHING_OPEN);
         };
         match open
             .review
-            .accept(id, &mut open.session, &self.language, resolve, by, at)
+            .accept(id, &mut open.session, &language, resolve, by, at)
         {
             Ok(record) => {
                 // The finding it answers, resolved by a person (MF17).
@@ -6082,12 +6169,14 @@ impl Core {
         if open_one && self.closed(at) {
             self.show(None);
         }
+        // Made with the languages its texts are written in (LG7, #1322).
+        let language = self.fallback();
         let Some(open) = self.open.as_mut() else {
             return refused(NOTHING_OPEN);
         };
         match open
             .review
-            .accept_chain(ids, &mut open.session, &self.language, resolve, by, at)
+            .accept_chain(ids, &mut open.session, &language, resolve, by, at)
         {
             Ok(record) => {
                 // The findings they answer, resolved by a person (MF17).
@@ -6124,7 +6213,7 @@ impl Core {
         // the problem list follows the review's revision even when Make
         // again then refuses.
         self.settle_proposal(id);
-        let language = self.language.clone();
+        let language = self.fallback();
         self.reviewed(|review, case| {
             review
                 .remake(id, case.document, &language, at)
@@ -6168,7 +6257,7 @@ impl Core {
         // and its own are against what they leave.
         let built_on = proposal
             .and_then(|proposal| proposal.after.as_deref())
-            .and_then(|after| open.review.leaves(after, case, &self.language).ok());
+            .and_then(|after| open.review.leaves(after, case, &self.fallback()).ok());
         let case_view = open.linked.view(case, &self.language);
         // #945: what the agent's answer lists (#936), for the review in the
         // application: each relationship it gives other premises that keeps
@@ -6909,6 +6998,8 @@ impl Core {
     fn changed(&mut self, record: &ChangeRecord, element: Option<String>) -> EditResult {
         self.revision = record.revision;
         self.layout += 1;
+        // Made with the languages its texts are written in (LG7, #1322).
+        let language = self.fallback();
         if let Some(open) = self.open.as_mut() {
             // Before the open proposals are made again on the case: a review
             // a recovery copy restored names ids the case may not reserve
@@ -6925,7 +7016,7 @@ impl Core {
             } else {
                 // The case changed: every open proposal is made again on it,
                 // current with its ids now or stale with why (AU2, AU3).
-                let _ = open.review.rebase(open.session.document(), &self.language);
+                let _ = open.review.rebase(open.session.document(), &language);
             }
         }
         self.derive();

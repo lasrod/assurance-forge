@@ -39,7 +39,7 @@ file format and nothing stored that SACM 2.3 cannot hold.
 | LG1 | **An edit never replaces or mislabels another language's text.** Editing a description writes the value whose `lang` is the language being edited. When the description holds no value in that language, a new value with that `lang` is added beside the others, which are kept as they are. This replaces W17's "replacing the content of the value T3 reads", and W77 and W78 follow it | The bug of #837; the proposal's §1 ("editing a fallback would not silently replace another language's value or mislabel the new text") |
 | LG2 | **The language edited is chosen, not taken from the interface.** The interface language changes menus and labels only. Element Properties shows the description of **English and one second language** as two fields, each labelled with its language (Description · EN, Description · JA), and the user types in the one they mean. Languages the file holds beyond these two are kept, shown read-only, and never removed | The proposal's §1; Q9 answered as the proposal narrows it |
 | LG3 | **English first.** A case's first language is English: a new case's first text is tagged `en` as today, and English is the language every other one falls back to | The proposal's purpose: English is the primary representation |
-| LG4 | **The second language is read from the file** as #523 decided: the language other than English its texts hold; when they hold none, the interface language if it is not English. Nothing new is stored. Only the case's own texts count: those inside a pattern's copy in it (TP14) are the pattern's, never edited or tagged, so they set no language the case is written in ([below](#a-patterns-copy-1222)). In a pattern file every text counts | #523: "the list of a case's languages is read from the file, with nothing new stored" |
+| LG4 | **The second language is read from the file** as #523 decided: the language other than English its texts hold; when they hold none, the one the user chose for the session ([below](#choosing-the-second-language-1322)), else the interface language if it is not English. Nothing new is stored. Only the case's own texts count: those inside a pattern's copy in it (TP14) are the pattern's, never edited or tagged, so they set no language the case is written in ([below](#a-patterns-copy-1222)). In a pattern file every text counts | #523: "the list of a case's languages is read from the file, with nothing new stored" |
 | LG5 | **What is shown when the interface language has no text** (T3 changed): the value in the interface language, else the English one, else the first. Element Properties says when a statement is shown in another language (the field's language label); **the canvas draws no mark for it** | Q10 answered by the proposal ("a clearly identified English fallback"). The 9 December rule that SACM-only facts go in Element Properties, never as new marks on the canvas, keeps the label off the diagram |
 | LG6 | **A name takes the language it is typed in** (option (b) below). A name holds one language (SACM 2.3, T2): the name field has a language choice, English or the second language; the new name replaces the old one and takes the chosen `lang`, and Undo brings the old one back | Decided by the maintainer on 13 December 2026 (Q8). Every tag stays truthful (LG1), and a Japanese author can work in Japanese |
 | LG7 | **One rule for every text:** statements, a pattern's topics (W77), a participant's text (W78), a glossary term's definition, and any other description the application edits. An agent over MCP reads both languages with their `lang`, as `element` does today, and a write says the language it writes (`setText` with a language, refused when the language is not one of the two); MF22's reading language is unchanged. An export shows the interface language with LG5's fallback | The proposal's §1 and §6 (writes identify the target language); the "core sends codes" and "desktop and web" rules |
@@ -90,9 +90,11 @@ nothing the page sends is refused with AF-EDIT-127. The code is
   capitals; its name says the language in the interface's language
   ("Description, English", 「説明（英語）」), the full tag (`en-GB`) in its
   description; the control has `lang`. A case in English alone shown in
-  English has one field, untagged, as before. There is no "Add language"
-  control: the second language comes from the file or from a Japanese
-  interface (LG4).
+  English has one field, untagged, as before. While it has no second
+  language, Add a language… under its first text opens Edit ▸ Second
+  language… ([below](#choosing-the-second-language-1322)); otherwise the
+  second language comes from the file, a choice, or a Japanese interface
+  (LG4).
 - **Other languages** are rows read only under the two, always shown, each
   labelled with its language; one (?) on the first says they are kept as in
   the file and not edited here. They are not Tab stops.
@@ -319,6 +321,56 @@ from it what the case is written in by then.
   are the case's own already, and a language beyond the two is never removed
   (LG2).
 
+### Choosing the second language (#1322)
+
+Decided by the maintainer on 15 December 2026 (option B of the interaction
+designer's three, yes to both questions), and built in 1.0:
+
+- **Edit ▸ Second language…** opens a dialog with a (?): English as the
+  first language, read only, and a choice of the second: None (English
+  only), ten common languages (German, French, Spanish, Italian,
+  Portuguese, Dutch, Swedish, Japanese, Chinese, Korean), and Other
+  language, a tag typed and checked as Set language of untagged texts…
+  checks one. The primary action is named for the choice ("Use German").
+  There is no Case Explorer item.
+- **Add a language…** sits under the first text in Element Properties
+  while the case has no second language, and opens the same dialog. It is
+  a secondary button, its edge on the field's: DATUM has no action slot in
+  a field's row yet (lasrod/datum-ui#250).
+- **Chosen,** the fields of LG2 and LG6 follow (Name EN | DE, Description ·
+  EN, Description · DE); the focus goes to the new language's field, and a
+  popup there says the language can now be written, with Undo.
+- **The choice is the session's, in the core** (`Core::choose_second_language`,
+  `Core::clear_second_language`, in af-wasm and af-desktop), never stored in
+  the file: the file holds the language once a text is written in it, and
+  LG4 reads it from there on the next opening. A choice with nothing written
+  in it is taken back with None (English only) or Undo. `EditLanguages`
+  says where `second` comes from: `file`, `chosen` (English alone too) or
+  `interface`.
+- **An explicit choice wins over the interface language** for the session,
+  including after the interface language changes; what the file holds wins
+  over both. Opening another case starts with nothing chosen.
+- **Refused:** while the case's own texts hold a second language, any other,
+  English alone included, is refused (AF-EDIT-132, with that language and
+  how many texts hold it; untagged text counts as English, #1307). In a
+  file that holds several, that is the one shown, so a choice never makes
+  another of them the second and the texts in the one written read only.
+  English is no second language (AF-EDIT-133); a tag that is none,
+  AF-EDIT-128.
+- **Taking the choice back is never refused,** and once a text is written
+  in the language it has no effect: the file holds it, and LG4 reads it from
+  there. In a file that already held several second languages, LG4 then
+  reads the interface's if held, else the one most texts hold, which may be
+  another; the texts in the one chosen are kept, and edited by choosing it
+  again.
+- **The write check (LG7, AF-EDIT-127) accepts the language chosen,** for
+  the page and for an agent alike: `case_overview`'s `edit_languages` names
+  it, and an agent's `setText` in it is not refused, as proposed or as the
+  user accepts it (its proposals are made with it). An agent does not set
+  the choice; the user does. A proposal filed in the language chosen and
+  accepted after the choice is taken back is refused, as any write outside
+  the two is.
+
 ### Not in 1.0
 
 Everything below needs a place to keep information the SACM file cannot
@@ -332,7 +384,7 @@ Tracked in #1172.
 
 | # | Part of the proposal | Waits on |
 |---|---|---|
-| LA1 | **Where language records live** (the proposal's §7, open question 2): the configured second language, which text was translated from which version, context links, and review history. Candidates: the review report (RR1, a new version), or a SACM extension under an Assurance Forge convention (which revisits the no-vendor-encoding rule). What travels with a SACM file alone, reported as unknown when absent | A decision; every row below needs it |
+| LA1 | **Where language records live** (the proposal's §7, open question 2): which text was translated from which version, context links, and review history. Candidates: the review report (RR1, a new version), or a SACM extension under an Assurance Forge convention (which revisits the no-vendor-encoding rule). What travels with a SACM file alone, reported as unknown when absent | A decision; every row below needs it |
 | LA2 | **Origin of each text version**: human, agent draft, translation, revision, or unknown; a human submission not taken as proof of how it was written (§2) | LA1 |
 | LA3 | **Translation through the user's agent** with the surrounding argument as context (§3): actions to translate an element, a branch, the English a review needs, or update the second language; stored as a stable version, never retranslated on read, an original never overwritten by a round trip | LA1, LA2; the agent's prompts and tools (MCP reference) |
 | LA4 | **Review records per language** (§2): content review, translation equivalence, readability feedback and accepting an edit kept apart; nothing inferred about a person's approval from an agent's request | LA1 |
@@ -355,7 +407,10 @@ Decided by the maintainer on 13 December 2026, each as recommended:
 3. **The fallback is not drawn on the canvas (LG5)**, by the 9 December rule;
    Element Properties says which language a statement is shown in.
 4. **The second language is read from the file (LG4)**, with nothing stored,
-   as #523 decided; a setting that chooses it would need LA1 first.
+   as #523 decided; a setting that chooses it would need LA1 first. On 15
+   December 2026 (#1322) the maintainer brought the choice into 1.0 as the
+   session's, with nothing stored, so it needs no LA1
+   ([above](#choosing-the-second-language-1322)).
 
 Decided by the maintainer on 15 December 2026 (#1307):
 
@@ -364,3 +419,11 @@ Decided by the maintainer on 15 December 2026 (#1307):
    Properties. Adding a text in another language waits for #1172. Set
    language of untagged texts… leaves the Edit menu, and stays only as a fix
    offered for imported files.
+
+Decided by the maintainer on 15 December 2026 (#1322):
+
+6. **The second language is chosen with Edit ▸ Second language…** and Add
+   a language… (option B), for the session, nothing stored until a text is
+   written in it; an explicit choice wins over the interface language, and
+   one with nothing written in it can be taken back
+   ([above](#choosing-the-second-language-1322)).

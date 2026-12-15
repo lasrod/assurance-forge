@@ -160,6 +160,8 @@ const FORWARDED: Record<Forwarded, true> = {
   repairJoin: true,
   setText: true,
   editLanguages: true,
+  chooseSecondLanguage: true,
+  clearSecondLanguage: true,
   untaggedTexts: true,
   tagUntagged: true,
   setPatternText: true,

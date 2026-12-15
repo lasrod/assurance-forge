@@ -1406,6 +1406,10 @@ impl Core {
             ));
         }
         let language = self.language.clone();
+        // What its texts are written in, and so what it is made with: the
+        // interface language, or the second language the person chose for
+        // the session (LG4, LG7, #1322). What is shown stays `language`.
+        let writing = self.fallback();
         let (made, added, changed, removed, created, unpublished, reached, described) = {
             let open = self
                 .open
@@ -1427,7 +1431,7 @@ impl Core {
                     asked.after.as_deref(),
                     then.as_ref(),
                     case,
-                    &language,
+                    &writing,
                 )
                 .map_err(|refusal| Refusal::new(refusal.code, refusal.arguments))?;
             // LG7: a text is written in English or the case's second
@@ -1435,7 +1439,7 @@ impl Core {
             // case holds it (`ja` for `ja-JP` in a case that holds `ja`);
             // any other is refused before anything is made. After the local
             // names, so a name's own language is read from the element named.
-            let mut two = af_terms::text::EditLanguages::of(case, &language);
+            let mut two = af_terms::text::EditLanguages::of(case, &writing);
             for (index, step) in steps.iter_mut().enumerate() {
                 // The language a case that holds none but English has its
                 // texts tagged with is its second from there on (W92); one
@@ -1498,7 +1502,7 @@ impl Core {
                 Some(then) => {
                     let since = open
                         .review
-                        .made_since(&steps, asked.after.as_deref(), &then, case, &language)
+                        .made_since(&steps, asked.after.as_deref(), &then, case, &writing)
                         .map_err(|not| match not {
                             af_review::NotSince::Refused(refusal) => review_refusal(refusal),
                             af_review::NotSince::Held(held) => {
@@ -1517,14 +1521,14 @@ impl Core {
                     let base = match asked.after.as_deref() {
                         Some(after) => open
                             .review
-                            .leaves(after, case, &language)
+                            .leaves(after, case, &writing)
                             .map_err(review_refusal)?
                             .pop()
                             .map(|(_, document)| document),
                         None => None,
                     };
                     let (made, created) =
-                        af_review::Review::made(base.as_ref().unwrap_or(case), &steps, &language)
+                        af_review::Review::made(base.as_ref().unwrap_or(case), &steps, &writing)
                             .map_err(review_refusal)?;
                     (made, base, created)
                 }
@@ -2076,8 +2080,10 @@ impl Core {
                 .map(str::to_owned),
             languages,
             edit_languages: {
+                // With the second language the person chose for the session
+                // (#1322), which the agent's writes may then be in.
                 let two =
-                    af_terms::text::EditLanguages::of(open.session.document(), &self.language);
+                    af_terms::text::EditLanguages::of(open.session.document(), &self.fallback());
                 std::iter::once(two.english).chain(two.second).collect()
             },
             pattern: summary_of(open.session.document(), &open.view, &self.language),

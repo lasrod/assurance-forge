@@ -24,6 +24,7 @@ import type {
   ContractTable,
   DiagramAt,
   EditLanguages,
+  SecondLanguage,
   UntaggedTexts,
   EditResult,
   ElementDetails,
@@ -891,6 +892,18 @@ export interface Core {
    * open. Every page edit of a text passes one of the two.
    */
   editLanguages(): Promise<EditLanguages | null>;
+  /**
+   * Chooses the open case's second language for the session (#1322):
+   * `language`, a BCP 47 tag, or with null English alone. Nothing is
+   * written to the file, and its revision stays: the file holds the
+   * language once a text is written in it (LG4). Refused while the case's
+   * texts hold another second language (AF-EDIT-132, with that language
+   * and how many texts hold it), for no tag (AF-EDIT-128) or English
+   * (AF-EDIT-133).
+   */
+  chooseSecondLanguage(language: string | null): Promise<SecondLanguage>;
+  /** Takes back the choice of the second language (#1322): LG4 reads it from the file, else the interface language, again. */
+  clearSecondLanguage(): Promise<SecondLanguage>;
   /**
    * How many texts of the open case have no language, and, with
    * `language`, how many tagging them with it would tag and leave (#1195,

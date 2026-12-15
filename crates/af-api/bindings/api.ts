@@ -2986,19 +2986,32 @@ english: string,
 /**
  * The second language: the one language other than English the texts
  * are held in, a language being its primary subtag (`ja` and `ja-JP`
- * one, by the tag used first); of several, the interface language when
- * the texts hold it, else the one most texts are held in, the first
- * used on a tie; when they hold none, the interface language when it
- * is not English. Null for a
- * case held in English alone shown in English: then only English is
- * written.
+ * one, by the tag used first); of several, the one chosen for the
+ * session or else the interface language when the texts hold it, else
+ * the one most texts are held in, the first used on a tie; when they
+ * hold none, the one chosen for the session (#1322), else the
+ * interface language when it is not English. Null for a case held in
+ * English alone shown in English, or chosen to be English alone: then
+ * only English is written.
  */
 second: string | null, 
 /**
  * The other languages the texts are held in, in the order the file
  * first uses them: kept, and shown read-only, never written (LG2).
  */
-others: Array<string>, };
+others: Array<string>, 
+/**
+ * Where `second` comes from (#1322): the case's own texts, the
+ * person's choice for the session (English alone when `second` is
+ * null), or the interface language. Null when there is no second
+ * language and none was chosen. Optional in TypeScript, as an older
+ * core and the interface's stand-ins say nothing of it.
+ */
+secondFrom?: SecondFrom | null, };
+
+export type SecondFrom = "file" | "chosen" | "interface";
+
+export type SecondLanguage = { "result": "chosen", languages: EditLanguages, } | { "result": "refused", code: string, arguments: Array<string>, };
 
 export type UntaggedTexts = { 
 /**

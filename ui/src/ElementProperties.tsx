@@ -17,7 +17,7 @@ import { passStanding, standingText, type PassStanding } from './PacketDialog';
 import { citesCell } from './EvidencePanel';
 import { caseText, langOf, shownLanguage } from './caseText';
 import { distinctAddresses } from './AddressText';
-import { AgentIcon, Button, Checkbox, Consequence, ExternalLink, FieldLabelRow, HelpTip, PropertyGrid, PropertyRow, ReferenceLink, Section, SegmentedControl } from './design';
+import { AgentIcon, Button, Checkbox, Consequence, ExternalLink, FieldLabelRow, HelpTip, PropertyGrid, PropertyRow, ReferenceLink, Section, SegmentedControl, languageName } from './design';
 import type { AddressOpener } from './openAddress';
 import { citerNames, heldLineName, publicOffered, reasonPhrase, refusalText } from './addMenu';
 import { definitionOf } from './terms';
@@ -227,6 +227,23 @@ export function behindSelection(details: Details, selected: string | null): bool
 export type OnOpenAway = (cites: string, pkg: string) => void;
 /** Shows the diagram of the argument package `pkg`: a module reference's "Open module". */
 export type OnOpenModule = (pkg: string) => void;
+
+/**
+ * The case's second language in Element Properties (#1322): Add a language…
+ * while it has none, and what a choice made said at the new field, with
+ * Undo. Absent where nothing is edited.
+ */
+export interface SecondShown {
+  /** Opens Edit ▸ Second language…'s dialog. */
+  onAdd: () => void;
+  /** The language just chosen, said at its field until dismissed; `at` tells one choice from the next. */
+  chosen: { language: string; at: number } | null;
+  onUndo: () => void;
+  onDismiss: () => void;
+}
+
+/** The test id of the statement's field in the second language, where the focus goes once one is chosen (#1322). */
+export const SECOND_FIELD = 'element-statement-second';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 
@@ -1245,6 +1262,7 @@ function ElementSection({
   language,
   languages,
   behind,
+  second,
 }: {
   details: ElementDetails;
   /** The revision the details are of. */
@@ -1263,7 +1281,14 @@ function ElementSection({
   languages: EditLanguages;
   /** Another node or line is selected, whose details are still being read ({@link behindSelection}). */
   behind: boolean;
+  second?: SecondShown;
 }) {
+  // The statement's field in the second language, where a choice of it is
+  // said (#1322): found as each render leaves the panel.
+  const secondField = useRef<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    secondField.current = panel.current?.querySelector<HTMLElement>(`[data-testid="${SECOND_FIELD}"]`) ?? null;
+  });
   // Until the details of the node selected come, the details shown stay,
   // inert: nothing in them can be focused, typed in or clicked, and their
   // texts are read-only. Dimmed once it has taken 300 ms, as an answer being
@@ -1739,6 +1764,27 @@ function ElementSection({
                 multiline
                 data-testid="element-statement"
               />
+              {/* While the case has no second language, under its first
+                  text: the dialog of Edit ▸ Second language… (#1322). DATUM
+                  has no action in a field's row; a secondary button's
+                  edge lines up with the field's. */}
+              {second && !readOnly && !languagesUnknown(languages) && languages.second === null && (
+                <div className="af-add-language">
+                  <Button onClick={second.onAdd} data-testid="element-add-language">
+                    {t('secondLanguageAdd')}
+                  </Button>
+                </div>
+              )}
+              {second && (
+                <Consequence
+                  open={second.chosen !== null && languages.second !== null}
+                  anchor={secondField}
+                  action={{ label: t('undo'), onClick: second.onUndo }}
+                  onDismiss={second.onDismiss}
+                >
+                  {second.chosen !== null && t('secondLanguageChosen', { language: languageName(second.chosen.language, language) })}
+                </Consequence>
+              )}
             </>
           )}
           {/* The web addresses drawn in its name and description, which open
@@ -2056,6 +2102,7 @@ export function ElementProperties({
   language,
   languages,
   onClearDeclaration,
+  second,
 }: {
   details: Details | null;
   /** What is selected: details of another element are shown, inert, until its own come. */
@@ -2080,6 +2127,8 @@ export function ElementProperties({
   languages?: EditLanguages | null;
   /** Clears a selected line's declaration (W89, #940); absent where nothing is edited. */
   onClearDeclaration?: OnClearDeclaration;
+  /** The case's second language: Add a language…, and a choice said (#1322). */
+  second?: SecondShown;
 }) {
   // A cleared declaration's section stays open: the details come again
   // after the edit, and the section with them (#940).
@@ -2101,6 +2150,7 @@ export function ElementProperties({
       language={language}
       languages={languages ?? LANGUAGES_UNKNOWN}
       behind={behindSelection(details, selected)}
+      second={second}
     />
   ) : (
     <RelationshipSection selected={details} t={t} onClearDeclaration={onClearDeclaration} openLine={openLine} onOpenLine={setOpenLine} />
