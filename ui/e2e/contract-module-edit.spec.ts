@@ -85,11 +85,20 @@ test('a contract module is made between two modules, given away elements, emptie
   await expect(create).toHaveAccessibleDescription(why);
   await expect.poll(() => revision(page)).toBe(1);
   await name.fill('Braking supply');
+  // The list is described by it.
+  await expect(dialog(page).getByRole('group', { name: 'Modules', exact: true })).toHaveAccessibleDescription(why);
   await vehicle.check();
   await expect(missing).toHaveText(why);
+  // Two chosen: its words go, its line stays, so nothing moves.
+  const before = (await braking.boundingBox())!.y;
   await braking.check();
-  await expect(missing).toBeHidden();
+  await expect(missing).toHaveText(/^\s*$/);
+  expect((await braking.boundingBox())!.y).toBe(before);
   await expect(create).not.toHaveAttribute('aria-disabled', 'true');
+  // One unchosen: said again, in the same place.
+  await braking.uncheck();
+  await expect(missing).toHaveText(why);
+  await braking.check();
   await create.click();
   await expect(dialog(page)).toBeHidden();
   await expect(status(page)).toHaveText('Contract module Braking supply made between Vehicle, Braking.');
@@ -219,15 +228,13 @@ test('a contract module is made in Japanese', async ({ page }) => {
   await expect(status(page)).toContainText('Vehicle、Braking');
 });
 
-test('the list says what a contract module is behind its (?) (#1308)', async ({ page }) => {
+test('the dialog says what a contract module is behind the (?) by its title (#1308)', async ({ page }) => {
   await opened(page);
   await row(page, /^ContractModule/).click({ button: 'right' });
   await page.getByRole('menuitem', { name: 'New Contract Module…' }).click();
   const tip = dialog(page).getByTestId('contract-module-tip').getByRole('button', { name: 'About contract modules' });
   await tip.click();
-  await expect(page.getByText('It records how a goal of one module is supported by goals of others, through their interfaces (GSN 2:9.4).')).toBeVisible();
-  // The list is named by its word alone, the (?) a control of its own.
-  await expect(dialog(page).getByRole('group', { name: 'Modules', exact: true })).toBeVisible();
+  await expect(page.getByText('A contract module records how a goal of one module is supported by goals of others, through their interfaces (GSN 2:9.4).')).toBeVisible();
 });
 
 test('in a case of fewer than two modules, New Contract Module… is unavailable and says why (#1308)', async ({ page }) => {

@@ -3,7 +3,7 @@
 // Create while it cannot make one, are unavailable and say why on hover,
 // focus and click (UT4): the core's refusal of the module, and what Create
 // still needs, which, while fewer than two modules are chosen, is also said
-// beside the list (#1308). A (?) on the list says what a contract module is
+// beside the list (#1308). A (?) by the title says what a contract module is
 // (GSN v3 §2:9.4). A refusal of the core is said in the dialog, and the
 // dialog stays.
 
@@ -15,6 +15,9 @@ import { DialogForm } from './DialogForm';
 import type { MessageKey } from './i18n/messages';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
+
+/** The status line's place kept, its words gone: one line's height, nothing said. */
+const NO_BREAK_SPACE = String.fromCharCode(0xa0);
 
 /** What the dialog asks: a new contract module's name, offered, and the modules it may relate. */
 export interface ContractModuleAsk {
@@ -85,7 +88,7 @@ function ContractModuleDialogBody({
   const missing = contractMissing(name, chosen);
   const modulesMissing = tooFewModules(chosen);
   const action = useRef<HTMLButtonElement>(null);
-  const legendId = useId();
+  const missingId = useId();
   const done = () => {
     if (!ask || missing !== null || busy) return;
     setBusy(true);
@@ -101,6 +104,8 @@ function ContractModuleDialogBody({
   return (
     <Dialog
       title={t('contractModuleAddTitle')}
+      // What a contract module is, beside the title: what the dialog makes (GSN v3 §2:9.4).
+      toggletip={<HelpTip label={t('contractModuleAbout')} text={t('contractModuleTip')} data-testid="contract-module-tip" />}
       open={ask !== null}
       onOpenChange={(next) => {
         if (!next) onCancel();
@@ -136,12 +141,8 @@ function ContractModuleDialogBody({
           onFocus={(event) => event.target.select()}
           data-testid="contract-module-name"
         />
-        {/* Named by its word alone: the (?) beside it is a control of its own. */}
-        <fieldset className="af-contract-participants" aria-labelledby={legendId} data-testid="contract-module-participants">
-          <legend>
-            <span id={legendId}>{t('contractModuleParticipants')}</span>
-            <HelpTip label={t('contractModuleAbout')} text={t('contractModuleTip')} data-testid="contract-module-tip" />
-          </legend>
+        <fieldset className="af-contract-participants" aria-describedby={missingId} data-testid="contract-module-participants">
+          <legend>{t('contractModuleParticipants')}</legend>
           {ask?.modules.map((module) => {
             const why = module.refusal ? refusalText(module.refusal, null, t) : null;
             return (
@@ -157,12 +158,12 @@ function ContractModuleDialogBody({
             );
           })}
         </fieldset>
-        {/* What Create still needs of the list, beside it as on the button (#1308): gone once two are chosen. */}
-        {modulesMissing && (
-          <p className="datum-meta" role="status" data-testid="contract-module-missing">
-            {t('contractModulesMissing')}
-          </p>
-        )}
+        {/* What Create still needs of the list, beside it as on the button (#1308). In the page from the
+            start and only its words changed, so it is announced when they come back and its line is kept:
+            nothing moves when two are chosen. */}
+        <p id={missingId} className="datum-meta" role="status" data-testid="contract-module-missing">
+          {modulesMissing ? t('contractModulesMissing') : NO_BREAK_SPACE}
+        </p>
         {said && (
           <p className="af-away-refusal" role="alert" data-testid="contract-module-refusal">
             {said}
