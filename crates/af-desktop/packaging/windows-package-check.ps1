@@ -33,10 +33,10 @@ $answer = $init | & (Join-Path $dir 'af-mcp.exe') --allow (Join-Path $env:GITHUB
 $answer | Select-Object -First 1
 if (-not ($answer -match '"serverInfo":\{"name":"af-mcp"')) { throw 'af-mcp did not answer initialize' }
 # As a user would: once the system has let go of the file it was given (#1230).
-Wait-Released (Join-Path $dir 'af-desktop.exe') $dir
+Wait-Released $dir
 # In place (`_?=`): the wait covers the uninstall, not a copy of it.
 $p = Start-Process -FilePath (Join-Path $dir 'uninstall.exe') -ArgumentList '/S', "_?=$dir" -Wait -PassThru
-if ($p.ExitCode -ne 0) { throw "uninstaller exited with $($p.ExitCode)" }
+if ($p.ExitCode -ne 0) { Show-Holders $dir; throw "uninstaller exited with $($p.ExitCode)" }
 if (Test-Path (Join-Path $dir 'af-desktop.exe')) { throw 'the uninstaller left af-desktop.exe' }
 Remove-Item -Recurse -Force $dir
 'installed, checked and uninstalled'

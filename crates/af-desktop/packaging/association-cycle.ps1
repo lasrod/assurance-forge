@@ -39,42 +39,25 @@ function Show-Key([string] $when) {
 }
 
 . (Join-Path $PSScriptRoot 'holders.ps1')
-$exe = Join-Path $dir 'af-desktop.exe'
-
-# Why an install or an uninstall may have failed (#1230). Tauri's template
-# exits with 2 where it aborts: in a silent run, when a process holds the
-# application's file and it cannot close it, before it changes anything. The
-# holder may be gone by now, so it is asked at once.
-function Show-Holders {
-    if (-not (Test-Path $dir)) { Write-Host '(no install folder)'; return }
-    $files = @(Get-ChildItem -Recurse -File $dir)
-    foreach ($file in $files | Where-Object Extension -eq '.exe') {
-        $holders = @(Get-Holders $file.FullName)
-        Write-Host "-- $($file.Name) is held by: $(if ($holders) { $holders -join '; ' } else { 'nothing now' })"
-    }
-    Write-Host '-- left in the install folder:'
-    $files | ForEach-Object { Write-Host "$($_.Length) $($_.FullName)" }
-    Write-Host '-- processes that run from it:'
-    Get-Process | Where-Object { $_.Path -like "$dir\*" } | ForEach-Object { Write-Host "$($_.Id) $($_.Path)" }
-}
 
 function Invoke-Checked([string] $file, [string[]] $arguments) {
     $p = Start-Process -FilePath $file -ArgumentList $arguments -Wait -PassThru
     if ($p.ExitCode -ne 0) {
-        Show-Holders
+        Show-Holders $dir
         throw "$file exited with $($p.ExitCode)"
     }
 }
 
 # Over an installed copy, the installer asks who holds the application's file
-# as the uninstaller does: both wait until the system has let go of it.
+# as the uninstaller does: both wait until the system has let go of it
+# (#1230); a failure says who held it.
 function Install-Package {
-    Wait-Released $exe $dir
+    Wait-Released $dir
     Invoke-Checked $Installer @('/S', "/D=$dir")
 }
 
 function Uninstall-Package {
-    Wait-Released $exe $dir
+    Wait-Released $dir
     # `_?=` runs the uninstaller in place, so the wait covers the uninstall
     # itself rather than a copy started in the temporary folder.
     Invoke-Checked (Join-Path $dir 'uninstall.exe') @('/S', "_?=$dir")
