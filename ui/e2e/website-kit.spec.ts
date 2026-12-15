@@ -228,7 +228,7 @@ test('Diagram for a Website… downloads a kit whose elements, served under a pr
 
     // show: the nodes named, at their places, and the line between them; highlight marks one (DX12).
     expect(await drawnNodes(reader, '#one')).toEqual(data.nodes.map((node) => node === root || node === child));
-    await expect(reader.locator('#one .af-edges > g:not(.afv-hide)')).toHaveCount(1);
+    await expect(reader.locator('#one .afv-stage .af-edges > g:not(.afv-hide)')).toHaveCount(1);
     await expect(reader.locator('#one [role=treeitem]')).toHaveCount(2);
     await expect(reader.locator('#one .afv-highlight')).toHaveCount(1);
     expect((await drawnNodes(reader, '#two')).every(Boolean)).toBe(true);

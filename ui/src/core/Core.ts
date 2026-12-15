@@ -39,6 +39,7 @@ import type {
   OpenedFile,
   OpenPhase,
   OpenResult,
+  Legend,
   Outline,
   Package,
   Problems,
@@ -412,6 +413,8 @@ export interface Core {
   relationship(id: string): Promise<RelationshipDetails | null>;
   /** The argument as a tree, the one the diagram is laid out from; null when nothing is open. */
   outline(): Promise<Outline | null>;
+  /** The legend of GSN's symbols, each a small diagram, and those the diagram shown draws (#1320); null before the fonts are handed in. */
+  legend(): Promise<Legend | null>;
   /** The open file's packages, depth first; empty when nothing is open. */
   packages(): Promise<Package[]>;
   /** What the export dialog offers to split the diagram shown at, for the case's file `file` (X2); null when nothing is open. */

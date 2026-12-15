@@ -206,12 +206,23 @@ pub fn kit(
     unopened: &Unopened<'_>,
 ) -> Result<Kit, Refusal> {
     let shown: Vec<&Shown<'_>> = std::iter::once(main).chain(modules).collect();
+    let pieces = page::legend(engine, &shown);
     let faces = crate::faces_of(
         engine,
-        &shown.iter().map(|each| each.diagram).collect::<Vec<_>>(),
+        &shown
+            .iter()
+            .map(|each| each.diagram)
+            .chain(pieces.iter().map(|piece| &piece.diagram))
+            .collect::<Vec<_>>(),
     )?;
     let drawings = page::drawings(&shown, language);
     let mut data = page::data(main, modules, &drawings, language, reading);
+    // The legend (#1320): the symbols the views draw.
+    if let Value::Object(data) = &mut data {
+        if !pieces.is_empty() {
+            data.insert("legend".into(), page::legend_data(&pieces, language));
+        }
+    }
     // The faces it is drawn with, each a file beside the viewer (DX12).
     let fonts: Vec<Value> = FaceName::ALL
         .into_iter()

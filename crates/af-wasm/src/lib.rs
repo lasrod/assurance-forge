@@ -1890,6 +1890,12 @@ impl WasmCore {
             .transpose()
     }
 
+    /// `Legend` as JSON (#1320): every symbol's diagram and the symbols the
+    /// diagram shown draws; `None` before the fonts are handed in.
+    pub fn legend(&mut self) -> Result<Option<String>, JsError> {
+        self.core.legend().map(|legend| json(&legend)).transpose()
+    }
+
     /// `Outline` as JSON, or `None` when nothing is open.
     pub fn outline(&self) -> Result<Option<String>, JsError> {
         self.core

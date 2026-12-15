@@ -1521,6 +1521,76 @@ pub struct Diagram {
     pub bounds: Rect,
 }
 
+/// The legend of GSN's symbols (#1320): a small diagram for each symbol,
+/// drawn as the diagram is, which the frontend words by its code; and the
+/// symbols the diagram shown draws, the legend's "In this case".
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct Legend {
+    /// Every symbol, in the legend's order: by group, as GSN v3 lists them.
+    pub entries: Vec<LegendEntry>,
+    /// The symbols the diagram shown draws, in the legend's order: none
+    /// while nothing is open, and in the architecture view, whose symbols
+    /// the legend does not list.
+    pub used: Vec<LegendSymbol>,
+}
+
+/// A symbol of the legend and the diagram that draws it.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct LegendEntry {
+    pub symbol: LegendSymbol,
+    /// The heading it is listed under.
+    pub group: LegendGroup,
+    pub diagram: Diagram,
+}
+
+/// A symbol of the legend: `af_layout::legend::Symbol`, as its code.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub enum LegendSymbol {
+    Goal,
+    Strategy,
+    Solution,
+    Context,
+    Assumption,
+    Justification,
+    SupportedBy,
+    InContextOf,
+    Undeveloped,
+    Uninstantiated,
+    Multiplicity,
+    Optionality,
+    Choice,
+    AwayGoal,
+    AwaySolution,
+    AwayContext,
+    AwayAssumption,
+    AwayJustification,
+    ModuleReference,
+    ContractReference,
+    Public,
+    SupportedByContract,
+    AssuranceClaimPoint,
+    Challenge,
+    Defeated,
+}
+
+/// A heading of the legend: `af_layout::legend::Group`, as its code.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub enum LegendGroup {
+    Elements,
+    Relationships,
+    Decorators,
+    Modules,
+    Confidence,
+}
+
 /// A GSN element kind that can be added: the six of the core notation.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(TS))]
@@ -4969,6 +5039,10 @@ pub fn typescript() -> String {
         Head::decl(&cfg),
         DiagramEdge::decl(&cfg),
         Diagram::decl(&cfg),
+        Legend::decl(&cfg),
+        LegendEntry::decl(&cfg),
+        LegendSymbol::decl(&cfg),
+        LegendGroup::decl(&cfg),
         ElementKind::decl(&cfg),
         TextField::decl(&cfg),
         AddChoice::decl(&cfg),

@@ -113,7 +113,7 @@ export function saveLayout(layout: WorkspaceLayout) {
  * a file. Off, a panel is not in the workspace at all, tab and rail; on, it is
  * in its dock. The diagram is the centre, not a panel, and is always there.
  */
-export const PANELS = ['caseExplorer', 'argumentNavigator', 'elementProperties', 'patternProperties', 'problems', 'glossary', 'evidence', 'guidelines', 'review', 'patterns', 'cse'] as const;
+export const PANELS = ['caseExplorer', 'argumentNavigator', 'elementProperties', 'patternProperties', 'problems', 'glossary', 'evidence', 'guidelines', 'review', 'patterns', 'cse', 'legend'] as const;
 export type PanelId = (typeof PANELS)[number];
 
 /**
@@ -131,9 +131,10 @@ export function listedPanels(pattern: boolean): PanelId[] {
 /**
  * The panels off until the user turns them on. The CSE register (the Claims
  * and evidence tab) is (CS11): it comes from a standard few cases follow, and
- * a case that does not follow it never sees it.
+ * a case that does not follow it never sees it. The Legend is (#1320): it is
+ * for a reader who does not know GSN's symbols yet.
  */
-export const OFF_AT_FIRST: readonly PanelId[] = ['cse'];
+export const OFF_AT_FIRST: readonly PanelId[] = ['cse', 'legend'];
 
 /**
  * The user's own choices, by panel: only the panels they turned on or off, so

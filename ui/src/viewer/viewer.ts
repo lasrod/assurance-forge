@@ -26,6 +26,7 @@ import { build } from './build';
 import {
   findingsOf,
   glossaryOf,
+  legendOf,
   onNode,
   problemsOf,
   shownIdentifier,
@@ -50,7 +51,7 @@ import { locationElement } from './locations';
 import { copiesOf, nameOf, nodeNamed, shownCopy, shownEdges, shownNodes, shownRows } from './subset';
 import { hasChildren, isTreeKey, placeOf, reachable, rowOfNode, step, toggle } from './tree';
 import { fit, panBy, PAN_STEP, reveal, viewBox, zoomAt, ZOOM_STEP, type Box, type Size, type View } from './view';
-import { fill, kindAndMarks, kindWords, languageOf, rowLabel, wordsFor, type Words } from './words';
+import { fill, kindAndMarks, kindWords, languageOf, legendWords, rowLabel, wordsFor, type Words } from './words';
 
 const SVG = 'http://www.w3.org/2000/svg';
 
@@ -238,6 +239,8 @@ interface Kept {
   /** Null until the Navigator's button is pressed: then the place chosen (`outline`) says. */
   navigatorHidden: boolean | null;
   glossaryHidden: boolean;
+  /** The legend (#1320) is hidden until its button is pressed, as the app's Legend panel is off at first. */
+  legendHidden: boolean;
   /** Where the view was, and whether it was fitted, kept when the same view is drawn again. */
   view: View | null;
   fitted: boolean;
@@ -277,7 +280,7 @@ export function mount(host: HTMLElement, data: DiagramData, page: Page = pageOf(
     onSelect: null,
     ...chosen,
   };
-  const kept: Kept = { navigatorHidden: null, glossaryHidden: false, view: null, fitted: true, selected: null };
+  const kept: Kept = { navigatorHidden: null, glossaryHidden: false, legendHidden: true, view: null, fitted: true, selected: null };
   let current: Mounted = { teardown: () => {}, select: () => {}, clear: () => {} };
   let shownAt = 0;
   // A view that opens another as it mounts (a link to a node only another view holds) has the other
@@ -359,6 +362,11 @@ function mountView(
   const visible = shownNodes(nodes, options.show);
   const rows = shownRows(shown.outline, visible, nodes);
   const glossary: Term[] = glossaryOf(data);
+  // The legend's symbols the views draw (#1320), each with the viewer's words for it.
+  const legend = legendOf(data).flatMap((entry) => {
+    const said = legendWords(words, entry.symbol, entry.group);
+    return said ? [{ ...entry, said }] : [];
+  });
   // The problems and findings on each node (X7), when the export chose them.
   const problems = problemsOf(data);
   const findings = findingsOf(data);
@@ -403,7 +411,8 @@ function mountView(
   ).map(([label, shown, className, dx, dy]) => ({ made: button(document, label, shown, className), dx, dy }));
   const darkButton = button(document, words.dark, words.dark, 'afv-dark');
   const glossaryButton = glossary.length > 0 ? button(document, words.glossary, words.glossary, 'afv-glossary-toggle') : null;
-  tools.append(navigatorButton, ...(glossaryButton ? [glossaryButton] : []), zoomOutButton, zoomInButton, fitButton, zoomLevel, ...pans.map((pan) => pan.made), darkButton);
+  const legendButton = legend.length > 0 ? button(document, words.legend, words.legend, 'afv-legend-toggle') : null;
+  tools.append(navigatorButton, ...(glossaryButton ? [glossaryButton] : []), ...(legendButton ? [legendButton] : []), zoomOutButton, zoomInButton, fitButton, zoomLevel, ...pans.map((pan) => pan.made), darkButton);
   // The views of the modules (X4): a picker, when there is more than one.
   let picker: HTMLSelectElement | null = null;
   if (views.length > 1) {
@@ -462,6 +471,9 @@ function mountView(
   // The glossary's terms the diagrams use (X4, L5), under the Argument Navigator.
   const glossaryPane = glossary.length > 0 ? make(document, 'section', 'afv-glossary') : null;
   glossaryPane?.setAttribute('part', 'glossary');
+  // The legend of the symbols the diagrams draw (#1320), a column of its own beside the Navigator.
+  const legendPane = legend.length > 0 ? make(document, 'section', 'afv-legend') : null;
+  legendPane?.setAttribute('part', 'legend');
   // One toggletip for every term: its definition, said as it opens (WCAG 1.4.13).
   const tip = make(document, 'div', 'afv-tip');
   tip.id = `${prefix}tip`;
@@ -469,8 +481,9 @@ function mountView(
   tip.setAttribute('aria-live', 'polite');
   tip.hidden = true;
   // The drawing first, then the details and the Navigator, as they are seen.
-  body.append(stage, details, navigator, ...(glossaryPane ? [glossaryPane] : []));
+  body.append(stage, details, navigator, ...(glossaryPane ? [glossaryPane] : []), ...(legendPane ? [legendPane] : []));
   body.classList.toggle('afv-has-glossary', glossaryPane !== null);
+  body.classList.toggle('afv-has-legend', legendPane !== null);
   host.replaceChildren(bar, body, status, hint, panHint, tip);
 
   // The drawing, as the core made it.
@@ -1071,6 +1084,18 @@ function mountView(
       page.window.requestAnimationFrame(() => measure());
     });
   }
+  if (legendButton && legendPane) {
+    legendPane.id = `${prefix}legend`;
+    legendButton.setAttribute('aria-controls', legendPane.id);
+    legendPane.hidden = kept.legendHidden;
+    legendButton.setAttribute('aria-pressed', String(!legendPane.hidden));
+    on(legendButton, 'click', () => {
+      legendPane.hidden = !legendPane.hidden;
+      kept.legendHidden = legendPane.hidden;
+      legendButton.setAttribute('aria-pressed', String(!legendPane.hidden));
+      page.window.requestAnimationFrame(() => measure());
+    });
+  }
   if (picker) {
     const chosen = picker;
     on(chosen, 'change', () => {
@@ -1104,6 +1129,32 @@ function mountView(
       list.append(name, defined(document, 'dd', each, '', words));
     }
     glossaryPane.append(title, list);
+  }
+
+  // The legend (#1320): each symbol as the drawing draws it, its name and its meaning, under its group.
+  if (legendPane) {
+    const title = make(document, 'h2', 'afv-legend-title', words.legend);
+    title.id = `${prefix}legend-title`;
+    legendPane.setAttribute('aria-labelledby', title.id);
+    legendPane.append(title);
+    let list: HTMLUListElement | null = null;
+    let group = '';
+    for (const entry of legend) {
+      if (!list || entry.group !== group) {
+        group = entry.group;
+        list = make(document, 'ul', 'afv-legend-list');
+        legendPane.append(make(document, 'h3', 'afv-legend-group', entry.said.group), list);
+      }
+      const item = make(document, 'li', 'afv-legend-entry');
+      item.dataset.symbol = entry.symbol;
+      const picture = make(document, 'div', 'afv-legend-picture');
+      const drawn = build(document, entry.drawing, `${prefix}legend-`);
+      if (drawn) picture.append(drawn);
+      const said = make(document, 'div', 'afv-legend-words');
+      said.append(make(document, 'span', 'afv-legend-name', entry.said.name), make(document, 'span', 'afv-legend-meaning', entry.said.meaning));
+      item.append(picture, said);
+      list.append(item);
+    }
   }
 
   // Links to a node (DX21): opening one selects it and shows it, in the view that holds it (X4).

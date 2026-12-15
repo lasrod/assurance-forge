@@ -83,6 +83,14 @@ body {
   grid-template-areas: 'stage details navigator' 'stage details glossary';
   grid-template-rows: minmax(0, 3fr) minmax(0, 2fr);
 }
+/* The legend (#1320) a column of its own, the whole height, beside the Navigator and the glossary; hidden, it takes no room. */
+.afv-body.afv-has-legend {
+  grid-template-areas: 'stage details navigator legend';
+  grid-template-columns: minmax(0, 1fr) auto auto auto;
+}
+.afv-body.afv-has-glossary.afv-has-legend {
+  grid-template-areas: 'stage details navigator legend' 'stage details glossary legend';
+}
 /* Beside the drawing, one pane hidden leaves the other the whole height; stacked under it, each keeps its row. */
 @media (min-width: 761px) {
   .afv-has-glossary .afv-navigator[hidden] + .afv-glossary {
@@ -119,6 +127,55 @@ body {
 .afv-glossary-value {
   color: var(--af-secondary);
   font-weight: 400;
+}
+.afv-legend {
+  grid-area: legend;
+  width: 288px;
+  overflow: auto;
+  padding: 8px 12px;
+  border-left: 1px solid var(--af-secondary);
+  background: var(--af-fill);
+}
+.afv-legend-title {
+  margin: 0 0 8px;
+  font-size: 15.2px;
+  font-weight: 600;
+}
+.afv-legend-group {
+  margin: 12px 0 4px;
+  color: var(--af-secondary);
+  font-size: 12.8px;
+  font-weight: 600;
+}
+.afv-legend-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.afv-legend-entry {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr);
+  gap: 8px;
+  align-items: center;
+  padding: 4px 0;
+}
+.afv-legend-picture {
+  display: flex;
+  justify-content: center;
+}
+.afv-legend-picture svg {
+  max-width: 96px;
+  height: auto;
+}
+.afv-legend-words {
+  display: flex;
+  flex-direction: column;
+}
+.afv-legend-name {
+  font-weight: 600;
+}
+.afv-legend-meaning {
+  color: var(--af-secondary);
 }
 .afv-tip-none {
   color: var(--af-secondary);
@@ -510,14 +567,17 @@ a.afv-location {
 }
 @media (max-width: 760px) {
   .afv-body,
-  .afv-body.afv-has-glossary {
-    grid-template-areas: 'stage' 'details' 'navigator' 'glossary';
+  .afv-body.afv-has-glossary,
+  .afv-body.afv-has-legend,
+  .afv-body.afv-has-glossary.afv-has-legend {
+    grid-template-areas: 'stage' 'details' 'navigator' 'glossary' 'legend';
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: minmax(55vh, 1fr) auto auto auto;
+    grid-template-rows: minmax(55vh, 1fr) auto auto auto auto;
     overflow: auto;
   }
   .afv-navigator,
   .afv-glossary,
+  .afv-legend,
   .afv-details {
     width: auto;
     border: 0;
@@ -526,13 +586,14 @@ a.afv-location {
 }
 /* The panes below the drawing where the kit's page places them, or its element is narrow (X5): as a narrow screen has them. */
 .af-viewer.afv-below .afv-body {
-  grid-template-areas: 'stage' 'details' 'navigator' 'glossary';
+  grid-template-areas: 'stage' 'details' 'navigator' 'glossary' 'legend';
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: minmax(60%, 1fr) auto auto auto;
+  grid-template-rows: minmax(60%, 1fr) auto auto auto auto;
   overflow: auto;
 }
 .af-viewer.afv-below .afv-navigator,
 .af-viewer.afv-below .afv-glossary,
+.af-viewer.afv-below .afv-legend,
 .af-viewer.afv-below .afv-details {
   width: auto;
   border: 0;
@@ -610,7 +671,8 @@ a.afv-location {
   .afv-navigator,
   .afv-navigator[hidden],
   .afv-glossary,
-  .afv-glossary[hidden] {
+  .afv-glossary[hidden],
+  .afv-legend:not([hidden]) {
     display: block;
     width: auto;
     border: 0;

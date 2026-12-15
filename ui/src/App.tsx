@@ -37,6 +37,7 @@ import { ProblemsPanel, problemElementName, problemName, problemNameLanguage, sh
 import { wordProblemQuoting } from './i18n/problems';
 import { problemWords } from './problemWords';
 import { CsePanel } from './CsePanel';
+import { LegendPanel, useLegend } from './LegendPanel';
 import { EvidencePanel } from './EvidencePanel';
 import { LinkedFilesDialog, LinkedSaveDialog, linkedFileName, linkedIsOwnFile, linkedReason } from './LinkedFilesDialog';
 import { ImportDialog, importName, type ImportAsk } from './ImportDialog';
@@ -200,6 +201,7 @@ const PANEL_WORDS: Record<PanelId, [MessageKey, MessageKey]> = {
   review: ['review', 'reviewInText'],
   patterns: ['patternsPanel', 'patternsPanelInText'],
   cse: ['cse', 'cseInText'],
+  legend: ['legend', 'legendInText'],
 };
 /** The menu item that marks a Goal undeveloped, or clears the mark. */
 const UNDEVELOPED = 'undeveloped';
@@ -2009,6 +2011,9 @@ export function App({
   const cseOn = panelOn(panelChoices, 'cse');
   const { value: cse, checking: cseChecking } = useCse(core, diagram, cseOn);
   const [cseSort, setCseSort] = useState<TableSort | null>(null);
+  // The Legend (#1320): read from the core only while its tab is shown.
+  const legendShown = viewShown(measure, 'legend');
+  const legend = useLegend(core, diagram, legendShown);
   // The Problems panel's filters: the user's own, kept as the layout is (PL8).
   const [problemFilters, setProblemFilters] = useState<ProblemFilters>(loadProblemFilters);
   const filterProblems = (filters: ProblemFilters) => {
@@ -4517,7 +4522,18 @@ export function App({
               // Beside the zoom controls, not over the diagram: a prompt on
               // the canvas would cover the places to choose from.
               <div className="af-centre-header">
-                {!tableShown && <ZoomBar t={t} scale={viewport?.scale ?? null} onZoomBy={zoomBy} onFit={fitAll} step={ZOOM_STEP} />}
+                {!tableShown && <ZoomBar
+                    t={t}
+                    scale={viewport?.scale ?? null}
+                    onZoomBy={zoomBy}
+                    onFit={fitAll}
+                    step={ZOOM_STEP}
+                    legend={{
+                      shown: legendShown,
+                      // Shown: removed, as View ▸ Panels removes it; else added and shown.
+                      onToggle: () => (legendShown ? changePanels({ ...panelChoicesNow.current, legend: false }, []) : showPanel('legend')),
+                    }}
+                  />}
                 {shownContract && !shownArchitecture && (
                   <span className="af-contract-form" data-testid="contract-form">
                     <SegmentedControl<'diagram' | 'table'>
@@ -4753,6 +4769,8 @@ export function App({
                       },
                     ]
                   : []),
+                // GSN's symbols (#1320): off until turned on, a tab beside Element.
+                { id: 'legend', label: t('legendTab'), title: t('legend'), nameInText: t('legendInText'), content: <LegendPanel legend={legend} t={t} /> },
               ],
             })}
             bottom={dockOf({

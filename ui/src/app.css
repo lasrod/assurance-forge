@@ -276,6 +276,62 @@
     display: contents;
   }
 
+  /* The Legend panel (#1320): the choice of symbols stays at the top while
+     the list scrolls under it; each entry its symbol, drawn at 100% by the
+     canvas's painter, then its name over its one line of meaning. */
+  .af-legend-bar {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    padding: var(--datum-space-4) var(--datum-space-8);
+    border-bottom: 1px solid var(--datum-line-divider);
+    background: var(--datum-surface-panel);
+  }
+
+  .af-legend-heading {
+    margin: 0;
+    padding: var(--datum-space-8) var(--datum-space-8) var(--datum-space-4);
+  }
+
+  .af-legend-list {
+    margin: 0;
+    padding: 0 var(--datum-space-8);
+    list-style: none;
+  }
+
+  .af-legend-entry {
+    display: flex;
+    gap: var(--datum-space-8);
+    align-items: center;
+    padding-block: var(--datum-space-4);
+  }
+
+  /* As wide as the widest symbol, so the words line up. */
+  .af-legend-picture {
+    display: flex;
+    flex: none;
+    justify-content: center;
+    inline-size: 80px;
+  }
+
+  .af-legend-symbol {
+    display: block;
+  }
+
+  .af-legend-words {
+    display: flex;
+    flex-direction: column;
+    min-inline-size: 0;
+  }
+
+  .af-legend-name {
+    font-weight: 600;
+  }
+
+  .af-legend-meaning {
+    color: var(--datum-text-secondary);
+  }
+
   /* The Problems panel's filters (PL8): severities, then sources, each a
      toggle with its count; they wrap in a narrow dock. */
   .af-problem-filters {

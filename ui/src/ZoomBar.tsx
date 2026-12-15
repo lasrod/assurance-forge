@@ -2,7 +2,7 @@
 // composition has them: the route that needs no drag or wheel (WCAG 2.5.7).
 
 import { MAX_SCALE, MIN_SCALE } from './canvas/draw';
-import { Button, Maximize, Minus, Plus, QuantityField, Tooltip, type QuantityDef } from './design';
+import { Button, Maximize, Minus, Plus, QuantityField, Shapes, Tooltip, type QuantityDef } from './design';
 import type { MessageKey } from './i18n/messages';
 
 const ZOOM: QuantityDef = { unit: '%', displayDecimals: 0, min: MIN_SCALE * 100, max: MAX_SCALE * 100, step: 10 };
@@ -14,9 +14,11 @@ interface ZoomBarProps {
   onZoomBy: (factor: number) => void;
   onFit: () => void;
   step: number;
+  /** The Legend panel's toggle after Fit (#1320): pressed while the panel is shown; pressing it adds or removes the panel. */
+  legend?: { shown: boolean; onToggle: () => void };
 }
 
-export function ZoomBar({ t, scale, onZoomBy, onFit, step }: ZoomBarProps) {
+export function ZoomBar({ t, scale, onZoomBy, onFit, step, legend }: ZoomBarProps) {
   const none = scale === null;
   return (
     <div className="af-zoom-bar">
@@ -38,6 +40,13 @@ export function ZoomBar({ t, scale, onZoomBy, onFit, step }: ZoomBarProps) {
       <Tooltip text={t('fitTip')}>
         <Button variant="ghost" iconOnly icon={<Maximize />} aria-label={t('fit')} onClick={onFit} unavailable={none} />
       </Tooltip>
+      {legend && (
+        <Tooltip text={t('legendToggleTip')}>
+          <Button variant="ghost" icon={<Shapes />} pressed={legend.shown} onClick={legend.onToggle} data-testid="legend-toggle">
+            {t('legendToggle')}
+          </Button>
+        </Tooltip>
+      )}
     </div>
   );
 }

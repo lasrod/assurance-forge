@@ -110,6 +110,7 @@ export {
   PanelRightClose,
   PanelRightOpen,
   Plus,
+  Shapes,
   Trash2,
   TriangleAlert,
   X,

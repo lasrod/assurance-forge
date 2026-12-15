@@ -2209,6 +2209,12 @@ fn problems(state: Shared<'_>) -> Result<Option<af_api::contract::Problems>, Str
     Ok(lock(&state)?.core.problems())
 }
 
+/// The legend of GSN's symbols and those the diagram shown draws (#1320).
+#[tauri::command]
+fn legend(state: Shared<'_>) -> Result<Option<af_api::contract::Legend>, String> {
+    Ok(lock(&state)?.core.legend())
+}
+
 #[tauri::command]
 fn outline(state: Shared<'_>) -> Result<Option<af_api::contract::Outline>, String> {
     Ok(lock(&state)?.core.outline())
@@ -4524,6 +4530,7 @@ pub fn run(args: Args) -> i32 {
             import_questions,
             import_gsn_metamodel,
             outline,
+            legend,
             problems,
             packages,
             export_split_offer,

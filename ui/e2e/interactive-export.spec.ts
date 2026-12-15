@@ -356,8 +356,8 @@ test('light and dark both draw, by the reader’s choice and by the page’s but
   const file = await exported(page, info);
   const reader = await context.newPage();
   await openedFromDisk(reader, file.path);
-  const ground = () => reader.locator('#case .af-ground').evaluate((rect) => getComputedStyle(rect).fill);
-  const text = () => reader.locator('#case .af-node .af-text').first().evaluate((line) => getComputedStyle(line).fill);
+  const ground = () => reader.locator('#case .afv-stage .af-ground').evaluate((rect) => getComputedStyle(rect).fill);
+  const text = () => reader.locator('#case .afv-stage .af-node .af-text').first().evaluate((line) => getComputedStyle(line).fill);
   await reader.emulateMedia({ colorScheme: 'light' });
   expect(await ground()).toBe('rgb(228, 233, 239)');
   expect(await text()).toBe('rgb(22, 28, 35)');
@@ -379,6 +379,38 @@ test('light and dark both draw, by the reader’s choice and by the page’s but
   await reader.emulateMedia({ media: 'print' });
   await expect(reader.getByRole('group', { name: 'Diagram controls' })).toBeHidden();
   await expect(reader.locator('#case .afv-navigator')).toBeVisible();
+});
+
+test('the Legend lists the symbols the page draws, each drawn as the diagram draws it, hidden until its button is pressed (#1320)', async ({ page, context }, info) => {
+  await opened(page, 'sacm_example_core_argument.sacm.xmi');
+  const file = await exported(page, info);
+  const reader = await context.newPage();
+  const { violations } = await openedFromDisk(reader, file.path);
+  const legend = reader.getByRole('region', { name: 'Legend' });
+  const toggle = reader.getByRole('button', { name: 'Legend' });
+  // Off at first, as the app's Legend panel is.
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+  await expect(legend).toBeHidden();
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  await expect(legend).toBeVisible();
+  // The symbols this case draws, in the legend's order, under their groups.
+  const symbols = await legend.locator('.afv-legend-entry').evaluateAll((all) => all.map((each) => (each as HTMLElement).dataset.symbol));
+  expect(symbols).toEqual(['goal', 'strategy', 'solution', 'context', 'assumption', 'supportedBy', 'inContextOf', 'undeveloped']);
+  await expect(legend.getByRole('heading')).toHaveText(['Legend', 'Elements', 'Relationships', 'Decorators']);
+  const goal = legend.locator('.afv-legend-entry[data-symbol="goal"]');
+  await expect(goal).toContainText('Goal');
+  await expect(goal).toContainText('A claim the argument shows to be true.');
+  // Each symbol is the drawing's own, not read out: its words say it.
+  await expect(goal.locator('svg.af-diagram .af-shape')).toHaveCount(1);
+  await expect(goal.locator('svg')).toHaveAttribute('aria-hidden', 'true');
+  // No id in the page is held twice.
+  const ids = await reader.evaluate(() => [...document.querySelectorAll('[id]')].map((each) => each.id));
+  expect(new Set(ids).size).toBe(ids.length);
+  expect(await violations()).toEqual([]);
+  await reader.screenshot({ path: info.outputPath('legend.png') });
+  await toggle.click();
+  await expect(legend).toBeHidden();
 });
 
 test('a link to a node selects it and shows it; choosing another writes its link', async ({ page, context }, info) => {

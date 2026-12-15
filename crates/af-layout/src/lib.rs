@@ -26,6 +26,7 @@ mod architecture;
 pub mod check;
 mod copies;
 mod layout;
+pub mod legend;
 mod model;
 mod route;
 pub mod svg;
@@ -250,6 +251,18 @@ impl Engine {
         );
         self.layouts += 1;
         laid
+    }
+
+    /// The legend of GSN's symbols (#1320): a small diagram for each
+    /// [`legend::Symbol`], in [`legend::Symbol::ALL`]'s order, placed with
+    /// the layout's own sizes and decorators at the engine's text sizes.
+    /// Its labels are identifiers in the Latin faces, which are always
+    /// handed in; they are wrapped apart from the diagram's texts, whose
+    /// kept lines they do not join.
+    pub fn legend(&self) -> Vec<legend::Piece> {
+        let wanting = Cell::new(false);
+        let shaper = text::Shaper::new(&self.fonts, &wanting);
+        legend::pieces(&shaper, self.style, &mut HashMap::new())
     }
 
     /// Drops every kept measurement: the wrapped texts and the term marks'
