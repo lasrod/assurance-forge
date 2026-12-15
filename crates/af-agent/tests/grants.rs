@@ -113,6 +113,58 @@ fn filing_is_asked_apart_and_always_is_kept_for_the_client() {
 }
 
 #[test]
+fn always_withdrawn_asks_every_session_again_at_its_next_filing() {
+    let mut grants = Grants::new([]);
+    // Reading while the case is open, filing once for s2, then always from s1.
+    assert_eq!(
+        code(grants.check("Claude Code", "s1", Need::Read)).1,
+        vec!["A1"]
+    );
+    assert!(grants.answer("A1", Answer::WhileOpen).is_ok());
+    assert_eq!(
+        code(grants.check("Claude Code", "s2", Need::File)).1,
+        vec!["A2"]
+    );
+    assert!(grants.answer("A2", Answer::Once).is_ok());
+    assert_eq!(
+        code(grants.check("Claude Code", "s1", Need::File)).1,
+        vec!["A3"]
+    );
+    assert!(grants.answer("A3", Answer::Always).is_ok());
+    assert!(grants.check("Claude Code", "s3", Need::File).is_ok());
+
+    assert!(grants.withdraw_always("Claude Code"));
+    assert!(!grants.withdraw_always("Claude Code"));
+    assert_eq!(grants.always().count(), 0);
+    // Reading stays; filing goes in every session, the one given once too.
+    assert_eq!(grants.granted("Claude Code"), (true, false));
+    assert_eq!(
+        code(grants.check("Claude Code", "s1", Need::File)),
+        ("AF-MCP-009".to_owned(), vec!["A4".to_owned()])
+    );
+    assert_eq!(
+        code(grants.check("Claude Code", "s2", Need::File)).1,
+        vec!["A4"]
+    );
+    assert_eq!(
+        code(grants.check("Claude Code", "s3", Need::File)).1,
+        vec!["A4"]
+    );
+
+    // A name kept from an earlier run, never seen in this one.
+    let mut kept = Grants::new(["Codex".to_owned()]);
+    assert!(kept.withdraw_always("Codex"));
+    assert_eq!(code(kept.check("Codex", "s1", Need::File)).0, "AF-MCP-009");
+
+    // A client allowed for its session only keeps it: there is no always to withdraw.
+    let mut once = Grants::new([]);
+    assert_eq!(code(once.check("Codex", "s1", Need::File)).1, vec!["A1"]);
+    assert!(once.answer("A1", Answer::Once).is_ok());
+    assert!(!once.withdraw_always("Codex"));
+    assert!(once.check("Codex", "s1", Need::File).is_ok());
+}
+
+#[test]
 fn each_clients_latest_requests_are_kept() {
     let mut grants = Grants::new([]);
     for at in 0..30 {

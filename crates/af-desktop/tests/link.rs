@@ -1381,6 +1381,66 @@ fn a_library_shared_and_stopped_is_logged() {
 }
 
 #[test]
+fn always_withdrawn_asks_at_the_next_filing_and_is_logged() {
+    // #1280, SD13: the user withdraws Always for this client in the
+    // Agents dialog; its next filing is asked again, and the withdrawal is
+    // its own line.
+    let open = open("log-always");
+    let log = open.dir.join("log");
+    open.desktop
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .keep_security_log_in(log.clone());
+    let mut link = open.link();
+    let (_, asked) = refused(call(&mut link, "s1", "case_overview", json!({})));
+    open.answer(&asked[0], Answer::WhileOpen);
+    let packet = answer(call(
+        &mut link,
+        "s1",
+        "review_packet",
+        json!({ "node": "G3" }),
+    ));
+    let pass = &packet["packet"]["passes"][0];
+    let finding = json!({
+        "packet": packet["packet_ref"],
+        "pass": pass["id"],
+        "guidelines": [pass["guideline_ids"][0]],
+        "problem": "Vague."
+    });
+    let (code, asked) = refused(call(&mut link, "s1", "file_finding", finding.clone()));
+    assert_eq!(code, "AF-MCP-009");
+    open.answer(&asked[0], Answer::Always);
+    assert_eq!(
+        answer(call(&mut link, "s1", "file_finding", finding.clone()))["finding"],
+        "F1"
+    );
+    let withdraw = |client: &str| {
+        let mut desktop = open.desktop.lock().unwrap_or_else(PoisonError::into_inner);
+        desktop.withdraw_agent_always(client);
+        desktop.agents()
+    };
+    assert!(withdraw("scripted").always.is_empty());
+    // Not always allowed is nothing withdrawn: no line.
+    withdraw("scripted");
+    let (code, _) = refused(call(&mut link, "s2", "file_finding", finding.clone()));
+    assert_eq!(code, "AF-MCP-009");
+    let (code, _) = refused(call(&mut link, "s1", "file_finding", finding));
+    assert_eq!(code, "AF-MCP-009");
+    let lines = logged(&log, 6);
+    let withdrawn: Vec<&Value> = lines
+        .iter()
+        .filter(|line| line["code"] == "AF-SEC-030")
+        .collect();
+    assert_eq!(
+        withdrawn,
+        [
+            &json!({ "time": withdrawn[0]["time"], "code": "AF-SEC-030", "client": "scripted",
+                  "session": null })
+        ]
+    );
+}
+
+#[test]
 fn the_log_is_capped_and_its_oldest_lines_dropped() {
     // SD13: capped by size, the oldest dropped.
     use af_desktop::security_log::{BYTES_MAX, Entry, FILE, OLDER, SecurityLog};

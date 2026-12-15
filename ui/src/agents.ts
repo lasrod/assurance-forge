@@ -41,6 +41,14 @@ export function saveAgents(setting: AgentsSetting): void {
   }
 }
 
+/**
+ * Whether a `storage` event of another tab of this origin may have changed the setting kept (#1280): its key, or the
+ * whole storage cleared.
+ */
+export function agentsKeptChanged(event: StorageEvent): boolean {
+  return event.key === null || event.key === AGENTS_KEY;
+}
+
 const CHALLENGES: readonly AgentChallenges[] = ['whenAsked', 'whileBuilding', 'never'];
 
 /**

@@ -326,6 +326,8 @@ type Said =
   | { kind: 'agentChallengesNotSet' }
   /** The cap on an agent's findings not taken by the shell's link (#1151). */
   | { kind: 'agentFindingsCapNotSet' }
+  /** Always for this client withdrawn from a client in the Agents dialog, or not (#1280): by the name it is shown by. */
+  | { kind: 'agentAlwaysStopped'; client: string; stopped: boolean }
   /** A stale finding said to still apply (RV5). */
   | { kind: 'findingConfirmed'; id: string }
   /** A finding removed in the Review tab: said, as focus goes on to another row (#1054). */

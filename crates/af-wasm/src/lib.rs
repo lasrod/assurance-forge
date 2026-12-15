@@ -278,6 +278,14 @@ impl WasmCore {
         self.agents.withdraw_library(client);
     }
 
+    /// The user withdrew **Always for this client** from `client` (#1280):
+    /// it is asked at its next filing; the page reads the agents again
+    /// (`agentsState`) and keeps their `always`.
+    #[wasm_bindgen(js_name = withdrawAgentAlways)]
+    pub fn withdraw_agent_always(&mut self, client: &str) {
+        self.agents.withdraw_always(client);
+    }
+
     /// The user's active review request (`ReviewAsk` as JSON, or none), the
     /// node selected and the case's name as the page shows it (DL16): what
     /// an agent's `review_request` reads, and its answers name.

@@ -540,6 +540,24 @@ impl Grants {
             .is_some_and(|grants| !grants.is_empty())
     }
 
+    /// The user withdrew **Always** from `client` (#1280): it is no longer
+    /// kept, and its grants to file on the case open go with it, those for
+    /// one session too, so every session of it is asked at its next filing.
+    /// A **Not now** stays. Whether it was always allowed: a client that
+    /// was not keeps what it holds.
+    pub fn withdraw_always(&mut self, client: &str) -> bool {
+        if !self.always.remove(client) {
+            return false;
+        }
+        if let Some(grants) = self.file.get_mut(client) {
+            grants.retain(|grant| *grant == Grant::Refused);
+            if grants.is_empty() {
+                self.file.remove(client);
+            }
+        }
+        true
+    }
+
     /// What `client` holds, in some session: reading, filing.
     pub fn granted(&self, client: &str) -> (bool, bool) {
         let holds = |grants: Option<&Vec<Grant>>| {

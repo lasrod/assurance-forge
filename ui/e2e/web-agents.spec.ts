@@ -220,6 +220,40 @@ async function paired(page: Page, port: number, settings?: string, names?: [stri
   await dialog.getByTestId('agents-close').click();
 }
 
+test('Always for this client withdrawn in Agents (MCP) asks the agent again at its next filing (#1280)', async ({ page, baseURL }) => {
+  const port = await freePort();
+  agent = await Agent.start(port, [new URL(baseURL!).origin]);
+  await paired(page, port);
+  const read = await agent.refused('case_overview');
+  const question = page.getByRole('alertdialog');
+  await question.getByRole('button', { name: 'While this case is open' }).click();
+  expect(await agent.answered('outcome', { request: read.arguments[0] })).toMatchObject({ outcome: 'allowed' });
+  const packet = await agent.answered('review_packet', { node: 'G3' });
+  const pass = (packet.packet as { passes: { id: string; guideline_ids: string[] }[] }).passes[0];
+  const finding = { packet: packet.packet_ref, pass: pass.id, guidelines: [pass.guideline_ids[0]], problem: 'Vague.' };
+  expect((await agent.refused('file_finding', finding)).code).toBe('AF-MCP-009');
+  await question.getByRole('button', { name: 'Always for this client' }).click();
+  expect(await agent.answered('file_finding', finding)).toMatchObject({ finding: 'F1' });
+  // Withdrawn where the client is listed; reading stays.
+  const dialog = await agentsDialog(page);
+  const client = dialog.getByTestId('agents-client');
+  await expect(client).toContainText('may read the case · may always file');
+  await shot(page, 'always-light-en');
+  await dialog.getByRole('button', { name: 'Ask before filing: Scripted agent' }).click();
+  await expect(dialog.getByTestId('agents-always')).toHaveCount(0);
+  await expect(client).toContainText('may read the case · may not file');
+  await shot(page, 'always-withdrawn-light-en');
+  await dialog.getByTestId('agents-close').click();
+  // Its next filing is asked again, and nothing is filed until the user answers.
+  const again = await agent.refused('file_finding', finding);
+  expect(again.code).toBe('AF-MCP-009');
+  await expect(question).toContainText('Allow Scripted agent to file findings and proposals in this review?');
+  await question.getByRole('button', { name: 'Not now' }).click();
+  expect((await agent.refused('file_finding', finding)).code).toBe('AF-MCP-005');
+  await agent.answered('case_overview');
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('assurance-forge.agents.v1') ?? 'null'))).toEqual({ on: true, always: [] });
+});
+
 test('reading the case alone never shows the library: its patterns are not listed and a key is refused (TP15, #900)', async ({ page, baseURL }) => {
   const port = await freePort();
   agent = await Agent.start(port, [new URL(baseURL!).origin]);

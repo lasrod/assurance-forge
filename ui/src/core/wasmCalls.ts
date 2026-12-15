@@ -194,6 +194,8 @@ export interface WasmCalls extends Pick<Core, Forwarded> {
   answerAgent(id: string, answer: AgentAnswer, library: boolean): Promise<void>;
   /** The user stops sharing their pattern library with a client (TP15, #900). */
   withdrawAgentLibrary(client: string): Promise<void>;
+  /** The user withdraws Always for this client from a client (#1280). */
+  withdrawAgentAlways(client: string): Promise<void>;
   /** When an agent may challenge (CR11 of the challenge round). */
   setAgentChallenges(setting: AgentChallenges): Promise<void>;
   /** How many findings an agent files before the user is asked (#1151). */
@@ -586,6 +588,7 @@ export function createWasmCalls(
     setAgents: async (on, always) => core.setAgents(on, JSON.stringify(always)),
     answerAgent: async (id, answer, library) => core.answerAgent(id, answer, library),
     withdrawAgentLibrary: async (client) => core.withdrawAgentLibrary(client),
+    withdrawAgentAlways: async (client) => core.withdrawAgentAlways(client),
     setAgentChallenges: async (setting) => core.setAgentChallenges(setting),
     setAgentFindingsCap: async (cap) => core.setAgentFindingsCap(cap),
     tellAgents: async (asked, selected, caseName) =>
