@@ -2035,8 +2035,9 @@ fn issue_1222_the_languages_are_those_before_the_use() {
 
 /// #1222: a text of the pattern that holds neither language is built as it
 /// is, its tokens replaced, so no text is lost; a value with no language is
-/// kept, tagged English as it is read (#1307); a name holds one value (SACM 2.3 §8.6) and is kept in whatever
-/// language it is. A tag of another tool's on a node is a text as any other.
+/// kept, tagged English as it is read (#1307); a name holds one value (SACM
+/// 2.3 §8.6) and is kept in whatever language it is. A tag of another
+/// tool's on a node is a text as any other.
 #[test]
 fn issue_1222_no_text_is_emptied_and_no_untagged_value_is_lost() {
     let built = |change: &dyn Fn(&mut Document)| {
@@ -2122,4 +2123,42 @@ fn issue_1307_a_use_builds_its_texts_with_no_language_in_english() {
         .name()
         .is_some_and(|name| name.lang().is_none_or(str::is_empty));
     assert!(untagged_in_copy, "the copy's name is kept with no language");
+
+    // A tag of another tool's, a value and no text in a language, is built
+    // as it is: only what Set language of untagged texts… would tag is.
+    let mut pattern = sample("pattern-use.sacm.xmi");
+    edit::apply(
+        &mut pattern,
+        CreateTaggedValue::new(
+            "G4",
+            MultiLangString::from(LangString::new("vendor.id")),
+            MultiLangString::from(LangString::new("X-12")),
+        ),
+    )
+    .expect("setup");
+    let (mut document, goal) = case();
+    used(
+        &mut document,
+        &request(&round_trip(&pattern), Some(&goal), &values, &balls),
+    )
+    .expect("built");
+    let vendor: Vec<Option<String>> = document
+        .elements()
+        .filter(|element| pattern_package_id(&document, element.id().as_str()).is_none())
+        .filter(|element| {
+            element
+                .key()
+                .and_then(|key| key.values().first())
+                .and_then(LangString::content)
+                == Some("vendor.id")
+        })
+        .filter_map(|tag| {
+            tag.content()?
+                .values()
+                .first()
+                .map(|value| value.lang().map(str::to_owned))
+        })
+        .collect();
+    assert!(!vendor.is_empty(), "setup: the tag is built");
+    assert!(vendor.iter().all(Option::is_none), "{vendor:?}");
 }

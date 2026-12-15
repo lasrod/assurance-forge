@@ -3467,11 +3467,16 @@ export function App({
   // Edit ▸ Set language of untagged texts… had. Opened on the count asked as
   // it opens, which it shows; nothing is tagged until a language is chosen.
   const [untaggedAsk, setUntaggedAsk] = useState<UntaggedAsk | null>(null);
+  // Whether a proposal is shown now, read after the count is awaited.
+  const proposalShown = useRef(false);
+  proposalShown.current = proposalOpen !== null;
   const startUntagged = async (): Promise<void> => {
     // Not while a proposal is shown, whose repair says so (#1195).
-    if (!core || !editLanguages || proposalOpen !== null) return;
+    if (!core || !editLanguages || proposalShown.current) return;
     const languages = editLanguages;
     const untagged = await core.untaggedTexts(null);
+    // Nor when one was opened while the texts were counted.
+    if (proposalShown.current) return;
     // Opened even on none left (a list older than the case): the dialog then says there is nothing to tag, never a button that does nothing.
     if (untagged) setUntaggedAsk({ languages, untagged });
   };

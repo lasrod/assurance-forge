@@ -175,7 +175,7 @@ fn tagged_values(
 
 /// The utility elements of `element` whose content is a text in a
 /// language: its descriptions, its ball's label and its translated tags.
-fn holders<'d>(element: SacmElement<'d>) -> Vec<SacmElement<'d>> {
+pub(super) fn holders<'d>(element: SacmElement<'d>) -> Vec<SacmElement<'d>> {
     let mut holders: Vec<SacmElement<'d>> = element.descriptions().collect();
     holders.extend(super::multiplicity::current_label(element));
     holders.extend(element.tagged_values().filter(|tag| {

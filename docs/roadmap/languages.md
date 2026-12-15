@@ -333,7 +333,9 @@ from it what the case is written in by then.
   one alone. Since #1307 it is built tagged English, the language it is
   read in, as is a name with none: the nodes a use builds are the case's
   own new text, so a case made in the editor holds no text with no
-  language after a use (AF-LANG-001). The pattern's copy keeps its texts
+  language after a use (AF-LANG-001). Only a text Set language of
+  untagged texts… would tag is (a note and another tool's tag are values),
+  and only the value read as English. The pattern's copy keeps its texts
   as the pattern has them (TP14).
 - **A name holds one value** and is kept in whatever language it is. A name,
   or a text that holds neither language, can therefore still make its

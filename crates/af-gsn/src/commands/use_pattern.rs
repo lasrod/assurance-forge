@@ -1765,11 +1765,14 @@ pub(super) fn use_in(
 /// built as it is. No text of a node a use builds names an expression
 /// (AF-EDIT-100), so each reads the same in the case as in the pattern.
 ///
-/// The value with no language read as English
-/// ([`af_terms::text::read_as_english`], #1307) is built tagged as the
-/// case's English: the text is the case's own and new (W81), so it is
-/// written in the language it is read in, and a case made in the editor
-/// holds no text with no language after a use (AF-LANG-001). With no
+/// With `in_language`, for a text in a language as Set language of
+/// untagged texts… reads one (a description, a ball's label, a translated
+/// tag; not a note or another tag, which are values), the value with no
+/// language read as English ([`af_terms::text::read_as_english`], #1307) is
+/// built tagged as the case's English: the text is the case's own and new
+/// (W81), so it is written in the language it is read in, and a case made
+/// in the editor holds no text with no language after a use (AF-LANG-001).
+/// Another value with none is left so, as that command leaves it. With no
 /// `languages`, as Instantiate builds the case's own texts again, every
 /// value is kept as it is.
 fn built_text(
@@ -1777,12 +1780,13 @@ fn built_text(
     text: &MultiLangString,
     languages: Option<&EditLanguages>,
     values: &HashMap<&str, &str>,
+    in_language: bool,
 ) -> Option<MultiLangString> {
     let kept = languages
         .and_then(|languages| languages.built(document, text.values()))
         .map(|kept| kept.into_iter().collect::<MultiLangString>());
     let built = replaced_all(kept.as_ref().unwrap_or(text), values).or(kept);
-    let Some(languages) = languages else {
+    let Some(languages) = languages.filter(|_| in_language) else {
         return built;
     };
     let read = built.as_ref().unwrap_or(text);
@@ -1827,8 +1831,8 @@ fn take_statement(
     else {
         return Ok(());
     };
-    let content =
-        built_text(tx.document(), content, languages, values).unwrap_or_else(|| content.clone());
+    let content = built_text(tx.document(), content, languages, values, true)
+        .unwrap_or_else(|| content.clone());
     let description = tx
         .document()
         .get(goal.as_str())
@@ -1902,6 +1906,12 @@ fn instance(
                 .map(|tag| tag.id().clone()),
         )
         .collect();
+    // Its texts in a language, which a use tags English where they are read
+    // so (#1307); its notes and other tags are values, kept as they are.
+    let in_language: HashSet<ElementId> = super::tag_language::holders(element)
+        .into_iter()
+        .map(|holder| holder.id().clone())
+        .collect();
     let identifier_tag = element
         .tagged_values()
         .find(|tag| key(*tag).as_deref() == Some(GSN_IDENTIFIER_KEY))
@@ -1931,7 +1941,13 @@ fn instance(
             let statement = held.kind() == SacmKind::Description
                 && held.parent().is_some_and(|node| *node.id() == id);
             let values = if statement { values } else { &none };
-            let text = built_text(tx.document(), held.content()?, languages, values)?;
+            let text = built_text(
+                tx.document(),
+                held.content()?,
+                languages,
+                values,
+                in_language.contains(part),
+            )?;
             Some((part.clone(), text))
         })
         .collect();

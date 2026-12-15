@@ -444,7 +444,6 @@ function applied(answer: unknown): boolean {
   return typeof answer === 'object' && answer !== null && (answer as { outcome?: unknown }).outcome === 'applied';
 }
 
-/** Why a repair cannot be made here, or null when it can. */
 /** What `repairRefusal` gives the repair of AF-LANG-001 while a proposal is shown: a message key, not a core code. */
 export const UNTAGGED_IN_PROPOSAL = 'exportSvgProposalOpen';
 
