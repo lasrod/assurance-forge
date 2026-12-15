@@ -3302,8 +3302,8 @@ export function App({
   // opened, which shows it too (#1304).
   const chosenCase = useRef<string | null>(null);
   // The argument interface whose row is chosen (#1309): its module is
-  // shown, its public elements drawn as selected, while that module is shown
-  // and nothing on the canvas is selected.
+  // shown, its public elements in full and the rest faint, while that module
+  // is shown and nothing on the canvas is selected.
   const [chosenInterface, setChosenInterface] = useState<string | null>(null);
   useEffect(() => {
     chosenCase.current = null;
@@ -3323,19 +3323,26 @@ export function App({
       return row && row.implements === shownPackage && !shownArchitecture ? chosen : null;
     });
   }, [packages, shownPackage, shownArchitecture]);
-  const interfaceMarks = useMemo(
-    () => (interfaceShown && interfaceRow && selected === null ? new Set(interfaceRow.publishes) : null),
-    [interfaceShown, interfaceRow, selected],
-  );
+  // Only what the module's view draws: an element a module of modules
+  // promotes from one it holds is not drawn there, and with none drawn
+  // nothing is drawn faint.
+  const interfaceMarks = useMemo(() => {
+    if (!interfaceShown || !interfaceRow || selected !== null || !diagram) return null;
+    const drawn = new Set(diagram.diagram.nodes.map((node) => node.id));
+    const marked = interfaceRow.publishes.filter((id) => drawn.has(id));
+    return marked.length > 0 ? new Set(marked) : null;
+  }, [interfaceShown, interfaceRow, selected, diagram]);
   // The diagram is of the whole case, or of one argument package (A5 of the
   // ACP plan): the Case Explorer's row for it is the selected one, whatever
   // showed it; an interface's row while its module is shown with it marked.
   // The whole case's architecture view is the file's row's, or the case's
   // row's when that was chosen; of several, the one chosen keeps it.
   const caseRow = packages.find((item) => item.id === chosenCase.current && item.kind === 'AssuranceCasePackage')?.id ?? null;
+  // An interface's row chosen keeps the selection while its module is on
+  // its way, as when it is shown.
   useEffect(
-    () => setExplorerSelected(interfaceShown ? chosenInterface : (shownPackage ?? (shownArchitecture ? (caseRow ?? FILE_ROW) : FILE_ROW))),
-    [shownPackage, shownArchitecture, caseRow, interfaceShown, chosenInterface],
+    () => setExplorerSelected(chosenInterface ?? shownPackage ?? (shownArchitecture ? (caseRow ?? FILE_ROW) : FILE_ROW)),
+    [shownPackage, shownArchitecture, caseRow, chosenInterface],
   );
   /**
    * The file's row shows the modules, the whole case's architecture view, in
@@ -3349,6 +3356,8 @@ export function App({
   const chooseExplorerRow = (row: string | null) => {
     setExplorerSelected(row);
     const item = packages.find((each) => each.id === row);
+    // Another row than an interface's ends that one's marks, even where it shows the module shown.
+    if (!item?.implements) setChosenInterface(null);
     if (row === FILE_ROW) {
       chosenCase.current = null;
       void (opensOnModules(packages) ? showArchitecture(null) : showPackage(null));

@@ -636,7 +636,8 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
         // A case of more than one module opens on its modules, the whole
         // case's architecture view (#1304), before its diagram is drawn.
         const listed = isOpen ? await on.packages() : [];
-        if (opensOnModules(listed)) await on.showArchitecture(null);
+        // Not once a later open has started: the view asked for would be that file's.
+        if (request === latest.current && opensOnModules(listed)) await on.showArchitecture(null);
         // The diagram first; the problem list after, as a background
         // answer, the status bar's counts with it (RS7 (b)).
         const [next, rows, held, past, found, waiting] = isOpen

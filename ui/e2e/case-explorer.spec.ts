@@ -113,6 +113,11 @@ test('an argument interface’s row shows its module with what it publishes mark
   await expect.poll(async () => (await shown(page))?.package).toBe('pkg_vehicle');
   await expect.poll(async () => ((await hook(page)).chosen ?? []).length).toBeGreaterThan(0);
   await expect(row(page, /^VehicleInterface /)).toHaveAttribute('aria-selected', 'true');
+  // The module's own row ends it, though the module is shown already.
+  await row(page, /^Vehicle Argument/).click();
+  await expect.poll(async () => (await hook(page)).chosen ?? []).toEqual([]);
+  await row(page, /^VehicleInterface /).click();
+  await expect.poll(async () => ((await hook(page)).chosen ?? []).length).toBeGreaterThan(0);
   // Escape on the canvas ends it too.
   await canvas(page).focus();
   await page.keyboard.press('Escape');

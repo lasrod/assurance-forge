@@ -261,7 +261,7 @@ export function DiagramCanvas({
   proposed?: ProposedMarks | null;
   /** The nodes of the user's review request, and those checked: marked (DL16). */
   requested?: RequestedMarks | null;
-  /** The nodes the Case Explorer's selected row names, drawn as selected (#1309): an interface's public elements. */
+  /** The nodes the Case Explorer's selected row names, drawn in full and the rest faint (#1309): an interface's public elements. */
   chosen?: ReadonlySet<string> | null;
   /** The pointer came onto a node's problem mark, or left the one it was on. */
   onProblemHover?: (pointed: ProblemPointed | null) => void;

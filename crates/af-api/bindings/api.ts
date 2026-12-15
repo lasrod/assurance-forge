@@ -1032,7 +1032,8 @@ caseModule: boolean,
  * For an argument interface (`ArgumentPackageInterface`), the argument
  * package it implements, the module it belongs to (SACM 2.3 §11.6),
  * whose diagram its row shows (#1309); null for every other package,
- * and for an interface that names none.
+ * for an interface that names none or a module with no argument view,
+ * and for one in a pattern's copy (TP14).
  */
 implements: string | null, 
 /**

@@ -1590,14 +1590,24 @@ impl Core {
                 the_case: commands::is_the_case(element),
                 case_module: case_modules.contains(element.id().as_str()),
                 // #1309: an interface's row shows its module, its public
-                // elements marked.
-                implements: (element.kind() == sacm::model::ElementKind::ArgumentPackageInterface)
-                    .then(|| element.implements().map(|id| id.as_str().to_owned()))
-                    .flatten(),
-                publishes: af_gsn::interfaces::publishes(
-                    open.session.document(),
-                    element.id().as_str(),
-                ),
+                // elements marked: a module with an argument view of the
+                // case's own, no pattern's (TP14).
+                implements: (!pattern
+                    && element.kind() == sacm::model::ElementKind::ArgumentPackageInterface)
+                    .then(|| element.implements())
+                    .flatten()
+                    .filter(|id| {
+                        open.session
+                            .document()
+                            .get(id.as_str())
+                            .is_some_and(view::has_argument_view)
+                    })
+                    .map(|id| id.as_str().to_owned()),
+                publishes: if pattern {
+                    Vec::new()
+                } else {
+                    af_gsn::interfaces::publishes(open.session.document(), element.id().as_str())
+                },
             });
             let inner: Vec<_> = element
                 .children()

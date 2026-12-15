@@ -4694,6 +4694,12 @@ fn an_interface_names_its_module_and_what_it_publishes_and_the_case_its_modules(
     // A module held in a module of modules is drawn in that one's view.
     core.open(&testdata("sacm/nested-modules.sacm.xmi"));
     let nested = core.packages();
+    // An interface of a module of modules with no argument opens nothing.
+    assert!(
+        nested
+            .iter()
+            .any(|package| package.id == "api_system" && package.implements.is_none())
+    );
     assert!(
         nested
             .iter()

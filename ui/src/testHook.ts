@@ -22,7 +22,7 @@ export interface TestState {
   proposed?: { added: string[]; changed: string[]; theirs?: string[] } | null;
   /** The nodes of the user's review request, those checked and those being checked, as marked (DL16, step 2); null when none is. */
   requested?: { nodes: string[]; checked: string[]; being: string[] } | null;
-  /** The nodes the Case Explorer's selected row names, drawn as selected (#1309). */
+  /** The nodes the Case Explorer's selected row names, drawn in full and the rest faint (#1309). */
   chosen?: string[];
   /** How many times the canvas was painted. */
   paints: number;
