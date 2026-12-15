@@ -217,7 +217,7 @@ describe('the language of a row', () => {
   const row = { id: 'bg', kind: 'goal' as const, identifier: 'BG1', name: ' Bremsen ', nameLanguage: 'de', statement: 'Braking is safe', statementLanguage: null };
   it("gives the name and the statement each its language, and the dialog's words none", () => {
     expect(html(awayNameCell(row))).toBe('<span lang="de">Bremsen</span>');
-    expect(html(awayStatementCell(row, en))).toBe('<span lang="">Braking is safe</span>');
+    expect(html(awayStatementCell(row, en))).toBe('<span lang="en">Braking is safe</span>');
     expect(html(awayNameCell({ ...row, name: null }))).toBe('');
     expect(html(awayStatementCell({ ...row, statement: null }, en))).toBe('<span class="af-away-none">No statement</span>');
   });

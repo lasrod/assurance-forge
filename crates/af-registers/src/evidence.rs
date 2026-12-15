@@ -375,20 +375,26 @@ fn cited(document: &Document, id: &str) -> Cited {
         id: id.to_owned(),
         class: element.map(|element| element.kind().name()),
         name: element.and_then(|element| name(document, element)),
-        name_language: element.and_then(name_language),
+        name_language: element.and_then(|element| name_language(document, element)),
     }
 }
 
-/// The `lang` of the name [`name`] reads: the name's own when it has
-/// content; `None` for a term's value, read through an
-/// `ExpressionLangString` (L8) or where the element has no name, which is
-/// in no language (SACM 2.3 §10.9: a `String`).
-fn name_language(element: SacmElement<'_>) -> Option<String> {
-    let name = element.name()?;
-    name.content()
-        .filter(|text| !text.trim().is_empty())
-        .and(name.lang())
-        .map(str::to_owned)
+/// The `lang` of the name [`name`] reads (#1190): the name's own when it
+/// has content, `None` where it has none, which is read as English (#1307);
+/// `""` for a term's text, read through an `ExpressionLangString` (L8) or a
+/// term's value where the element has no name, which is in no language
+/// (SACM 2.3 §10.9: a `String`).
+fn name_language(document: &Document, element: SacmElement<'_>) -> Option<String> {
+    let reads = |text: &str| !text.trim().is_empty();
+    if let Some(name) = element.name()
+        && af_terms::text::value_text(document, name).is_some_and(reads)
+    {
+        return af_terms::text::marked_language(name).map(str::to_owned);
+    }
+    element
+        .value()
+        .filter(|text| reads(text))
+        .map(|_| af_terms::text::NO_LANGUAGE.to_owned())
 }
 
 /// An element's name as T2 reads it, a term's for an `ExpressionLangString`

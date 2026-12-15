@@ -514,7 +514,7 @@ test('each text of the case says its own language on the page exported (#1190)',
 
 test('a Japanese name is drawn in one face whatever its language, not one the browser picks by lang (#1190)', async ({ page, context, browserName }, info) => {
   test.skip(browserName !== 'chromium', 'only Chromium says which faces drew a text');
-  // Names tagged English (W16), in no language and tagged Japanese; the page's faces hold the characters drawn in each weight, so the names, drawn semibold, are not in its regular one.
+  // Names tagged English (W16), untagged (marked English, as read: #1307) and tagged Japanese; the page's faces hold the characters drawn in each weight, so the names, drawn semibold, are not in its regular one.
   const claim = (id: string, lang: string, name: string) =>
     `<argumentElement xmi:type="sacm:Claim" xmi:id="${id}"><name${lang} content="${name}" /><description xmi:id="d_${id}"><content><value lang="ja" content="車両は安全である。" /></content></description></argumentElement>`;
   const names = ['直進時の骨格強度', '誤認識の低減', '運行設計領域'];
@@ -534,7 +534,7 @@ test('a Japanese name is drawn in one face whatever its language, not one the br
   const reader = await context.newPage();
   await openedFromDisk(reader, file.path);
   const tree = reader.locator('#case [role=tree]');
-  expect(await Promise.all(names.map((name) => tree.getByText(name, { exact: true }).getAttribute('lang')))).toEqual(['en', '', 'ja']);
+  expect(await Promise.all(names.map((name) => tree.getByText(name, { exact: true }).getAttribute('lang')))).toEqual(['en', 'en', 'ja']);
   // A Japanese family of the reader's, by a face the test brings: which are installed differs from machine to machine.
   const face = readFileSync(new URL('../node_modules/@assurance-forge/datum-fonts/dist/measured/IBMPlexSansJP-Regular.ttf', import.meta.url)).toString('base64');
   await reader.evaluate(async (base64) => {

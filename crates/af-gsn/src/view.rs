@@ -320,11 +320,13 @@ pub struct Node {
     /// it has none of its own (T4).
     pub statement: Option<String>,
     /// The `lang` of the name drawn, which what shows it as text gives it
-    /// (WCAG 3.1.2); `None` when it has none (LG8), or there is no name.
+    /// (WCAG 3.1.2), as `af_terms::text::marked_language` says: `None` when
+    /// it has none, which is read as English (#1307), or there is no name;
+    /// `""` for a term's text, which is in no language (L8, LG7).
     pub name_language: Option<String>,
     /// The `lang` of the statement drawn: of the value read in the
-    /// interface language (T3, LG5); `None` when it has none, or there is
-    /// no statement.
+    /// interface language (T3, LG5); `None` when it has none, read as
+    /// English (#1307), or there is no statement; `""` for a term's text.
     pub statement_language: Option<String>,
     /// A term context (T4): the term it names, and which of the texts drawn
     /// are the term's; `None` for any other node.
@@ -2554,8 +2556,11 @@ fn drawn_languages(
     let of = |element: SacmElement<'_>| {
         let name = element
             .name()
-            .filter(|name| name.content().is_some_and(|text| !text.trim().is_empty()))
-            .and_then(|name| name.lang())
+            .filter(|name| {
+                name.is_expression_lang_string()
+                    || name.content().is_some_and(|text| !text.trim().is_empty())
+            })
+            .and_then(af_terms::text::marked_language)
             .map(str::to_owned);
         let statement = element
             .descriptions()
@@ -2571,7 +2576,19 @@ fn drawn_languages(
     let Some(term) = term else {
         return (name, statement);
     };
-    let (term_name, term_statement) = document.get(term.term.as_str()).map(of).unwrap_or_default();
+    let term_element = document.get(term.term.as_str());
+    let (term_name, term_statement) = term_element.map(of).unwrap_or_default();
+    // A term with no name is labelled by its text, which is in no language
+    // (L8, LG7): not read as English, as a name with no `lang` is (#1307).
+    let term_named = term_element
+        .and_then(|element| element.name())
+        .and_then(|name| name.content())
+        .is_some_and(|text| !text.trim().is_empty());
+    let term_name = if term_named {
+        term_name
+    } else {
+        Some(af_terms::text::NO_LANGUAGE.to_owned())
+    };
     (
         if term.name { term_name } else { name },
         if term.statement {

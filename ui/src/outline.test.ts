@@ -220,7 +220,7 @@ describe('the language of a row text', () => {
     expect(german).toBe('<span title="Bremsen ist hinreichend sicher" lang="de">Bremsen ist hinreichend sicher</span>');
     expect(stated).toContain('lang="de">Auf nasser Straße</span>');
     // In no language: "" (unknown), as DATUM's read-only rows say it, not the interface's.
-    expect(untagged).toContain('lang="">Safe</span>');
+    expect(untagged).toContain('lang="en">Safe</span>');
     // Nothing said: no language claimed.
     expect(empty).not.toContain('lang');
     // The identifier, the interface's words, has none.

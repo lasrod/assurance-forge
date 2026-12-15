@@ -139,7 +139,7 @@ test('the panels carry the C++ application\'s names, in Japanese too', async ({ 
   }
   // Problems carries its count: the sample breaks two GSN rules, and its two
   // pieces of evidence have no location.
-  await expect(page.getByRole('tab', { name: '問題 (4)', exact: true })).toBeVisible();
+  await expect(page.getByRole('tab', { name: '問題 (5)', exact: true })).toBeVisible();
   await expect(page.getByRole('tab', { name: '用語集', exact: true })).toBeVisible();
   await expect(page.getByRole('menuitem', { name: 'ファイル', exact: true })).toBeVisible();
   await expect(page.getByTestId('status')).toContainText('ノード 8 個、エッジ 7 本');
@@ -151,7 +151,7 @@ test('the panels carry the C++ application\'s names, in Japanese too', async ({ 
   for (const title of ['Case Explorer', 'Argument Navigator', 'Element Properties']) {
     await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible();
   }
-  await expect(page.getByRole('tab', { name: 'Problems (4)', exact: true })).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'Problems (5)', exact: true })).toBeVisible();
   await expect(page.getByTestId('status')).toContainText('8 nodes, 7 edges');
   await expect.poll(() => page.evaluate(() => document.documentElement.lang)).toBe('en');
 });

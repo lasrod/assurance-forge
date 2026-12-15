@@ -15,7 +15,7 @@ import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState,
 import type { ArtifactField, Declaration, DiagramEdge, EdgeKind, EditLanguages, ElementDetails, ElementInstance, EvidenceRow, GlossaryTerm, Guidelines, LangText, NodeKind, Problem, RelationshipDetails, RelationshipEnd, ReviewFinding, ReviewMark, ReviewProposal, TextField } from './core/Core';
 import { passStanding, standingText, type PassStanding } from './PacketDialog';
 import { citesCell } from './EvidencePanel';
-import { caseText, langOf, shownLanguage } from './caseText';
+import { IN_NO_LANGUAGE, caseText, langOf, shownLanguage } from './caseText';
 import { distinctAddresses } from './AddressText';
 import { AgentIcon, Button, Checkbox, Consequence, ExternalLink, FieldLabelRow, HelpTip, PropertyGrid, PropertyRow, ReferenceLink, Section, SegmentedControl, languageName } from './design';
 import type { AddressOpener } from './openAddress';
@@ -417,7 +417,7 @@ function TermsSection({
                  * accessible name holds no language of its own.
                  */}
                 <ReferenceLink aria-describedby={`${ids}-show`} onClick={() => onOpen(term.id)}>
-                  <span id={termId}>{caseText(term.value, null)}</span>
+                  <span id={termId}>{caseText(term.value, IN_NO_LANGUAGE)}</span>
                 </ReferenceLink>
                 {name && (
                   <span className="datum-meta" lang={langOf(term.nameLanguage)}>

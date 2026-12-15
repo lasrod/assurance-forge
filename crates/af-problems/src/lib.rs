@@ -4,7 +4,8 @@
 //! `docs/roadmap/milestone-1-problems.md`, and PL1 of
 //! `docs/roadmap/milestone-3-problems.md`):
 //!
-//! - **Read**: what libSACM's strict read reported, about the file as read;
+//! - **Read**: what libSACM's strict read reported, about the file as read,
+//!   and its texts with no language ([`UNTAGGED`], #1307);
 //! - **SACM**: what libSACM's validation finds in the document;
 //! - **GSN**: where the argument breaks GSN's rules (`af_gsn::wellformed`),
 //!   and where a pattern file breaks a pattern's (`af_gsn::parameters`);
@@ -97,9 +98,11 @@ pub struct Problem {
     pub line: Option<u32>,
     pub column: Option<u32>,
     /// The `lang` of each argument that quotes a case's text, by the
-    /// argument's name, none for a text in no language (WCAG 3.1.2, #1190):
-    /// a resource's name (AF-REG-003), a glossary finding's text. An
-    /// argument not listed is in the interface's words, or an identifier.
+    /// argument's name (WCAG 3.1.2, #1190): a resource's name (AF-REG-003),
+    /// a glossary finding's text. None for a text with no language, which
+    /// is read as English (#1307); `""` for a term's text, which is in no
+    /// language (LG7). An argument not listed is in the interface's words,
+    /// or an identifier.
     pub languages: Vec<(String, Option<String>)>,
 }
 
@@ -163,6 +166,7 @@ pub fn problems(
         )
         .chain(validation.iter().map(|d| diagnostic(Source::Sacm, d)))
         .chain(read.iter().map(|d| diagnostic(Source::Read, d)))
+        .chain(untagged(document))
         .chain(diagram(view))
         .chain(
             af_registers::problems::evidence(document, view)
@@ -318,6 +322,35 @@ fn diagnostic(source: Source, diagnostic: &Diagnostic) -> Problem {
     }
 }
 
+/// The case's texts with no language (#1307): read as English, nothing
+/// wrong, so information. Its repair, in the editor, is the dialog that
+/// tags them with the language the person chooses (#1195).
+pub const UNTAGGED: &str = "AF-LANG-001";
+
+/// [`UNTAGGED`], when `document` has texts with no language that read as
+/// something: about the file as read, as what libSACM reports reading it
+/// is, and about no element of it. The texts are those tagging would tag
+/// (`af_gsn::commands::untagged`): never a term's text, nor one inside a
+/// pattern's copy (TP14). The names of packages alone do not make it: the
+/// editor names a new case, its argument package and a module it adds with
+/// no language (W34, W51), and a case made in it is not one to tag.
+fn untagged(document: &Document) -> Option<Problem> {
+    let counted = af_gsn::commands::untagged(document, None);
+    (counted.texts > counted.package_names).then(|| Problem {
+        source: Source::Read,
+        severity: Severity::Info,
+        code: UNTAGGED.to_owned(),
+        requirement: None,
+        template: None,
+        arguments: Vec::new(),
+        elements: Vec::new(),
+        relationship: None,
+        line: None,
+        column: None,
+        languages: Vec::new(),
+    })
+}
+
 /// An open finding on a node (FI10).
 pub const REVIEW_OPEN: &str = "AF-REVIEW-101";
 /// An open finding whose node, or catalogue, has changed since it was filed.
@@ -440,14 +473,13 @@ fn register(
         .and_then(|name| af_terms::text::value_text(document, name))
         .filter(|name| !name.trim().is_empty())
         .map(|name| ("name".to_owned(), Value::Text(name.to_owned())));
-    // Its own name's language; a term's text, which it reads as, has none (LG7).
+    // Its own name's language, none read as English (#1307); a term's
+    // text, which it reads as, is in no language (LG7).
     let languages = name
         .as_ref()
         .map(|_| {
             let language = named
-                .filter(|name| !name.is_expression_lang_string())
-                .and_then(|name| name.lang())
-                .filter(|tag| !tag.is_empty())
+                .and_then(af_terms::text::marked_language)
                 .map(str::to_owned);
             ("name".to_owned(), language)
         })

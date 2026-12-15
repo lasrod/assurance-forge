@@ -46,19 +46,19 @@ test('the evidence register and the glossary list their problems, a warning befo
   await expect(row(page, 'AF-REG-004')).toHaveCount(0);
 });
 
-test('a problem quotes a case’s text in its language: an acronym in the statement’s, a term’s text and an untagged name in none (#1190)', async ({ page }) => {
+test('a problem quotes a case’s text in its language: an acronym in the statement’s, a term’s text in none, an untagged name as English (#1190, #1307)', async ({ page }) => {
   await opened(page);
   await expect(row(page, 'Goal G2 uses “SOTIF”').locator('span[lang="ja"]')).toHaveText('SOTIF');
   await expect(row(page, 'Goal G2 uses “ECU”').locator('span[lang="en"]')).toHaveText('ECU');
   await expect(row(page, '2 terms have the text “ODD”').locator('span[lang=""]')).toHaveText('ODD');
   const resource = row(page, 'The resource “Old report” is cited by nothing.');
-  await expect(resource.locator('span[lang=""]')).toHaveText('Old report');
+  await expect(resource.locator('span[lang="en"]')).toHaveText('Old report');
   // Its repair's status quotes it so too.
   await resource.click();
   await page.getByTestId('problem-repair').getByRole('button', { name: 'Remove the resource' }).click();
   await expect.poll(() => revision(page)).toBe(2);
   await expect(page.getByTestId('status')).toHaveText('Resource “Old report” removed.');
-  await expect(page.getByTestId('status').locator('span[lang=""]')).toHaveText('Old report');
+  await expect(page.getByTestId('status').locator('span[lang="en"]')).toHaveText('Old report');
 });
 
 test('turning the Claims and evidence tab on lists its problems at once, and off takes them away, with no edit', async ({ page }) => {

@@ -263,6 +263,18 @@ fn issue_1171_the_lists_give_the_language_of_each_text_they_show() {
         "en",
     );
     assert_eq!(row(&untagged, "G1"), (None, None));
+    // `lang=""` names no language either: none, read as English (#1307),
+    // not "", which is a term's text.
+    let empty = opened(
+        ENGLISH_CASE
+            .replace(
+                r#"<name lang="en" content="Safe"/>"#,
+                r#"<name lang="" content="Safe"/>"#,
+            )
+            .as_bytes(),
+        "en",
+    );
+    assert_eq!(row(&empty, "G1").0, None);
     // An empty name has no language, whatever its `lang`.
     let unnamed = opened(
         ENGLISH_CASE
@@ -280,9 +292,11 @@ fn issue_1171_the_lists_give_the_language_of_each_text_they_show() {
         .expect("p");
     assert_eq!(package.name_language, None);
     // A statement read as a term's value (an `ExpressionLangString`, L8)
-    // is in no language: a term's value is a `String` (SACM 2.3 §10.9).
+    // is in no language: a term's value is a `String` (SACM 2.3 §10.9). It
+    // says "", not none, which a text with no language is, marked English
+    // (#1307).
     let terms = sample("terms.sacm.xmi", "en");
-    assert_eq!(row(&terms, "G3"), (None, None));
+    assert_eq!(row(&terms, "G3"), (None, Some(String::new())));
 }
 
 /// #1190: the other views that show a case's text give its language too,
@@ -388,7 +402,11 @@ fn issue_1190_every_view_gives_the_language_of_each_text_it_shows() {
         .element("C1")
         .and_then(|c1| c1.term)
         .expect("C1's term");
-    assert_eq!((term.name.as_str(), term.name_language), ("hazard", None));
+    // Labelled by its text, in no language (LG7, #1307).
+    assert_eq!(
+        (term.name.as_str(), term.name_language.as_deref()),
+        ("hazard", Some(""))
+    );
 
     // Use pattern…: each text in the language it is read in (LG5).
     let pattern = std::fs::read_to_string(format!(
@@ -1025,7 +1043,9 @@ fn issue_1190_a_problem_gives_the_language_of_the_text_it_quotes() {
     };
     assert_eq!(quoted("AF-GLOS-003", "SOTIF"), Some(Some("ja".to_owned())));
     assert_eq!(quoted("AF-GLOS-003", "ECU"), Some(Some("en".to_owned())));
-    assert_eq!(quoted("AF-GLOS-001", "ODD"), Some(None));
+    // A term's text is in no language (LG7): ""; a name with none is read
+    // as English (#1307): none, which the frontend marks English.
+    assert_eq!(quoted("AF-GLOS-001", "ODD"), Some(Some(String::new())));
     assert_eq!(quoted("AF-REG-003", "Old report"), Some(None));
     // The texts an away element differs in (AF-GSN-015) are no case text.
     let mut core = sample("modular-checks.sacm.xmi", "en");
@@ -1442,4 +1462,78 @@ fn issue_1222_an_agents_use_builds_in_the_cases_own_languages() {
     assert_eq!(second("en", "ja"), None);
     assert_eq!(second("en", "en"), None);
     assert_eq!(second("ja", "en").as_deref(), Some("ja"));
+}
+
+/// #1307: a term context labelled by its term's text, when the term has no
+/// name, is in no language (L8, LG7): "", which the frontend marks
+/// `lang=""`; labelled by the term's name with no language, none, which it
+/// marks English.
+#[test]
+fn issue_1307_a_term_context_labelled_by_its_terms_text_is_in_no_language() {
+    let row = |core: &Core, id: &str| {
+        core.outline()
+            .expect("outline")
+            .rows
+            .into_iter()
+            .find(|row| row.id == id && !row.reference)
+            .expect("row")
+            .name_language
+    };
+    let named = sample("terms.sacm.xmi", "en");
+    assert_eq!(row(&named, "C1"), None);
+    let path = format!(
+        "{}/../../testdata/sacm/terms.sacm.xmi",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let text = std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("setup: {error}"));
+    let nameless = text.replacen(r#"<name content="Hazard" />"#, "", 1);
+    assert_ne!(nameless, text, "setup: the term's name");
+    let unnamed = opened(nameless.as_bytes(), "en");
+    assert_eq!(row(&unnamed, "C1").as_deref(), Some(""));
+    // Element Properties' term row too: the term named, its name's language
+    // (none, read as English); unnamed, its text, in no language.
+    let term_language = |core: &Core| {
+        core.element("C1")
+            .and_then(|c1| c1.term)
+            .expect("C1's term")
+            .name_language
+    };
+    assert_eq!(term_language(&named), None);
+    assert_eq!(term_language(&unnamed).as_deref(), Some(""));
+}
+
+/// #1307: a file with texts with no language lists AF-LANG-001, whose one
+/// repair is the dialog that tags them; nothing is changed by listing it,
+/// and a file open read only is offered no repair.
+#[test]
+fn issue_1307_texts_with_no_language_offer_the_dialog_that_tags_them() {
+    let mut core = sample("untagged.sacm.xmi", "en");
+    let before = written(&mut core);
+    let problems = core.problems().expect("problems");
+    let said: Vec<_> = problems
+        .problems
+        .iter()
+        .filter(|problem| problem.code == "AF-LANG-001")
+        .collect();
+    assert_eq!(said.len(), 1);
+    assert_eq!(said[0].severity, af_api::contract::ProblemSeverity::Info);
+    assert_eq!(said[0].source, af_api::contract::ProblemSource::Read);
+    assert_eq!(
+        said[0].repairs,
+        [af_api::contract::ProblemRepair::TagUntagged {}]
+    );
+    // Listing it writes nothing: the file is as it was read.
+    assert_eq!(written(&mut core), before);
+    // Tagged German, as the sample's texts are, it goes.
+    let revision = problems.revision;
+    applied(core.tag_untagged("de", revision));
+    let after = core.problems().expect("problems");
+    assert!(
+        !after
+            .problems
+            .iter()
+            .any(|problem| problem.code == "AF-LANG-001"),
+        "{:?}",
+        after.problems
+    );
 }

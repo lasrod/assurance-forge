@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Problem, ProblemRepair } from './core/Core';
-import { translate } from './i18n/messages';
+import { translate, type MessageKey } from './i18n/messages';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { problemElementName, problemName, repairShown, repairText, revealWhenShown, shown, sourceFilter, toggled, type Frames } from './ProblemsPanel';
+import { problemElementName, problemName, repairRefusal, repairShown, repairText, revealWhenShown, shown, sourceFilter, toggled, type Frames } from './ProblemsPanel';
 
 const problem = (fields: Partial<Problem>): Problem => ({
   source: 'gsn',
@@ -138,7 +138,7 @@ describe('the repair of a resource nothing cites (W52)', () => {
       refusal: null,
     };
     expect(renderToStaticMarkup(repairShown(renumber, named, en))).toBe(
-      '<span>Keep a on the first, renumber the others: <span lang="de">Sicher</span> as G2, <span lang="">Untagged</span> as G3, G4</span>',
+      '<span>Keep a on the first, renumber the others: <span lang="de">Sicher</span> as G2, <span lang="en">Untagged</span> as G3, G4</span>',
     );
     expect(repairText(renumber, named, en)).toBe('Keep a on the first, renumber the others: Sicher as G2, Untagged as G3, G4');
   });
@@ -223,5 +223,26 @@ describe('a choice in a problem is named by the Goal above it (G5-Q1, W91)', () 
     expect(repairText(mark, (id) => problemElementName(elements, id, ja), ja)).toBe('G1 の選択を未具体化にする');
     // A choice alone in its problem, with no Goal beside it, keeps what the view names it.
     expect(problemElementName([elements[1]], 'Ch1', en)).toBe('Ch1');
+  });
+});
+
+describe('the repair of texts with no language (AF-LANG-001, #1307)', () => {
+  it('is named as the dialog it opens is, in either language', () => {
+    const repair: ProblemRepair = { kind: 'tagUntagged' };
+    const named = (id: string) => id;
+    expect(renderToStaticMarkup(repairShown(repair, named, (key, values) => translate('en', key, values)))).toBe('Set language of untagged texts…');
+    expect(renderToStaticMarkup(repairShown(repair, named, (key, values) => translate('ja', key, values)))).toBe('言語のないテキストに言語を設定…');
+  });
+
+  it('is offered unless a proposal is shown, which it says', () => {
+    const repair: ProblemRepair = { kind: 'tagUntagged' };
+    expect(repairRefusal(repair, false)).toBeNull();
+    const why = repairRefusal(repair, true);
+    expect(why).not.toBeNull();
+    expect(translate('en', why as MessageKey)).toBe('Not while previewing a proposal');
+    // Another repair keeps the core's refusal, a proposal shown or not.
+    const removal: ProblemRepair = { kind: 'removeResource', resource: 'r1', refusal: 'AF-EVID-001' };
+    expect(repairRefusal(removal, true)).toBe('AF-EVID-001');
+    expect(repairRefusal(removal, false)).toBe('AF-EVID-001');
   });
 });

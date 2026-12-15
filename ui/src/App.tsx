@@ -31,6 +31,7 @@ import { PatternProperties, type ParameterActions } from './PatternProperties';
 import { ContractModuleDialog, chosenNames, contractMenuReason, type ContractModuleAsk } from './ContractModuleDialog';
 import { nameWrittenIn } from './languages';
 import { ModuleDialog, freshModuleName, type ModuleAsk } from './ModuleDialog';
+import { UntaggedDialog, type UntaggedAsk } from './UntaggedDialog';
 import { SecondLanguageDialog } from './SecondLanguageDialog';
 import { secondRefusal, undoOf as secondUndoOf, type SecondRefusal } from './secondLanguage';
 import { PATTERN_UNREADABLE } from './patternUse';
@@ -93,7 +94,7 @@ import {
   type WorkspaceMeasure,
 } from './design';
 import { initialTheme, isExportRefusal, nameList, translate, type Language, type MessageKey, type ThemeChoice } from './i18n/messages';
-import { quoting, slot, type Quoted } from './caseText';
+import { IN_NO_LANGUAGE, quoting, slot, type Quoted } from './caseText';
 import { wordRefusal } from './i18n/refusals';
 import {
   choosePanels,
@@ -131,7 +132,7 @@ import { packageKind } from './i18n/packages';
 import { report, reportReads } from './testHook';
 import { useFreshness } from './checking';
 import { ballsOffered, choiceOffered, choiceRemovalOffered, markOffered, PATTERN_TOPICS } from './patternEditor';
-import { useCse, useDetails, useDocument, useEditLanguages, useEvidence, useGlossary, useGuidelines, useProposing, useReview, useTermUses, type DocumentState, type EditShown } from './useDocument';
+import { UNTAGGED_UNCHANGED, useCse, useDetails, useDocument, useEditLanguages, useEvidence, useGlossary, useGuidelines, useProposing, useReview, useTermUses, type DocumentState, type EditShown } from './useDocument';
 import { addressOpener } from './openAddress';
 import { openItems } from './openItems';
 import { hrefOf } from './addresses';
@@ -1754,7 +1755,7 @@ export function App({
     for (const held of glossary?.packages ?? []) {
       const term = held.terms.find((each) => each.id === id);
       // With its language (#1190): a term shown by its text is in none (LG7).
-      if (term) return term.name !== null ? { name: term.name, language: term.nameLanguage } : { name: term.value, language: null };
+      if (term) return term.name !== null ? { name: term.name, language: term.nameLanguage } : { name: term.value, language: IN_NO_LANGUAGE };
       const category = held.categories.find((each) => each.id === id);
       if (category) return category.name === null ? null : { name: category.name, language: category.nameLanguage };
     }
@@ -3461,6 +3462,40 @@ export function App({
     // it goes to the button that adds one again, or the field there is now.
     requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-testid="${SECOND_FIELD}"], [data-testid="element-add-language"]`)?.focus());
   };
+  // The repair of AF-LANG-001 (#1307): the case's texts with no language
+  // tagged with the language the person chooses (#1195, W92), in the dialog
+  // Edit ▸ Set language of untagged texts… had. Opened on the count asked as
+  // it opens, which it shows; nothing is tagged until a language is chosen.
+  const [untaggedAsk, setUntaggedAsk] = useState<UntaggedAsk | null>(null);
+  // Whether a proposal is shown now, read after the count is awaited.
+  const proposalShown = useRef(false);
+  proposalShown.current = proposalOpen !== null;
+  const startUntagged = async (): Promise<void> => {
+    // Not while a proposal is shown, whose repair says so (#1195).
+    if (!core || !editLanguages || proposalShown.current) return;
+    const languages = editLanguages;
+    const untagged = await core.untaggedTexts(null);
+    // Nor when one was opened while the texts were counted.
+    if (proposalShown.current) return;
+    // Opened even on none left (a list older than the case): the dialog then says there is nothing to tag, never a button that does nothing.
+    if (untagged) setUntaggedAsk({ languages, untagged });
+  };
+  const untaggedCount = useCallback(async (asked: string) => (core ? core.untaggedTexts(asked) : null), [core]);
+  const untaggedDone = async (asked: string, revision: number, count: number): Promise<string | null> => {
+    const code = await doc.tagUntagged(asked, revision, count, (before, next) => followEdit(before, next, null, null));
+    if (code === null) {
+      setUntaggedAsk(null);
+      return null;
+    }
+    if (code === UNTAGGED_UNCHANGED) return t('untaggedUnchanged');
+    return code ? refusalText(code, null, t) : t('editRefused', { reason: '' });
+  };
+  // Asked of the file that was open: another's texts are counted again.
+  useEffect(() => setUntaggedAsk(null), [opened]);
+  // Nor while a proposal is shown: one opened closes the dialog.
+  useEffect(() => {
+    if (proposalOpen !== null) setUntaggedAsk(null);
+  }, [proposalOpen]);
   const chooseExplorerMenu = (id: string) => {
     if (id === ARCHITECTURE_VIEW) {
       if (menuRow?.architecture) void showArchitecture(menuRow.id);
@@ -4876,10 +4911,13 @@ export function App({
                       }
                       onOpenFinding={openFinding}
                       freshness={problemsFreshness}
+                      proposalOpen={proposalOpen !== null}
                       onRepair={(repair, revision, problem) => {
                         // Each repair is an edit made elsewhere too: the same command, and the same questions.
                         // It may end with no edit, refused or with its question
                         // cancelled: the panel hears when it has answered.
+                        // AF-LANG-001 (#1307): the dialog that tags the texts with no language, in the language chosen there.
+                        if (repair.kind === 'tagUntagged') return startUntagged();
                         if (repair.kind === 'removeLine') return askRemoveLine({ relationship: repair.relationship, from: repair.from, to: repair.to });
                         if (repair.kind === 'foldStrategy') {
                           const name = (id: string) => outline.find((row) => row.id === id)?.identifier ?? id;
@@ -5635,6 +5673,7 @@ export function App({
           />
         )}
         {hasFile && <ModuleDialog ask={moduleAsk} t={t} languages={editLanguages} onCancel={() => setModuleAsk(null)} onDone={moduleDone} />}
+        {hasFile && <UntaggedDialog ask={untaggedAsk} t={t} locale={language} count={untaggedCount} onCancel={() => setUntaggedAsk(null)} onDone={untaggedDone} />}
         {hasFile && (
           <AddTermDialog
             open={addingTerm}

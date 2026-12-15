@@ -1764,16 +1764,55 @@ pub(super) fn use_in(
 /// the tokens of each value kept replaced by `values`; `None` when it is
 /// built as it is. No text of a node a use builds names an expression
 /// (AF-EDIT-100), so each reads the same in the case as in the pattern.
+///
+/// With `in_language`, for a text in a language as Set language of
+/// untagged texts… reads one (a description, a ball's label, a translated
+/// tag; not a note or another tag, which are values), the value with no
+/// language read as English ([`af_terms::text::read_as_english`], #1307) is
+/// built tagged as the case's English: the text is the case's own and new
+/// (W81), so it is written in the language it is read in, and a case made
+/// in the editor holds no text with no language after a use (AF-LANG-001).
+/// Another value with none is left so, as that command leaves it. With no
+/// `languages`, as Instantiate builds the case's own texts again, every
+/// value is kept as it is.
 fn built_text(
     document: &Document,
     text: &MultiLangString,
     languages: Option<&EditLanguages>,
     values: &HashMap<&str, &str>,
+    in_language: bool,
 ) -> Option<MultiLangString> {
     let kept = languages
         .and_then(|languages| languages.built(document, text.values()))
         .map(|kept| kept.into_iter().collect::<MultiLangString>());
-    replaced_all(kept.as_ref().unwrap_or(text), values).or(kept)
+    let built = replaced_all(kept.as_ref().unwrap_or(text), values).or(kept);
+    let Some(languages) = languages.filter(|_| in_language) else {
+        return built;
+    };
+    let read = built.as_ref().unwrap_or(text);
+    match af_terms::text::read_as_english(document, read.values()) {
+        Some(index) => {
+            let mut values: Vec<LangString> = read.values().to_vec();
+            values[index].set_lang(Some(languages.english.clone()));
+            Some(values.into_iter().collect())
+        }
+        None => built,
+    }
+}
+
+/// A node's name `name` as a use builds it (#1307): tagged as the case's
+/// English when it has no language and reads as something, as
+/// [`built_text`] builds a text; `None` when it is built as it is.
+fn built_name(
+    document: &Document,
+    name: &LangString,
+    languages: Option<&EditLanguages>,
+) -> Option<LangString> {
+    let languages = languages?;
+    af_terms::text::read_as_english(document, std::slice::from_ref(name))?;
+    let mut name = name.clone();
+    name.set_lang(Some(languages.english.clone()));
+    Some(name)
 }
 
 /// The Goal `goal` takes the statement of the pattern's top `source`, its
@@ -1792,8 +1831,8 @@ fn take_statement(
     else {
         return Ok(());
     };
-    let content =
-        built_text(tx.document(), content, languages, values).unwrap_or_else(|| content.clone());
+    let content = built_text(tx.document(), content, languages, values, true)
+        .unwrap_or_else(|| content.clone());
     let description = tx
         .document()
         .get(goal.as_str())
@@ -1829,7 +1868,8 @@ pub(super) fn copy_in(
 /// `identifier` (W10), with no implementation constraint, ball, label,
 /// participant text or `gid`, and every text it holds, a note's or
 /// another tag's too, in `languages` alone (#1222). Its name holds one value
-/// (SACM 2.3 §8.6) and is kept, in whatever language it is.
+/// (SACM 2.3 §8.6) and is kept, in whatever language it is; with no
+/// language, it is tagged as the case's English, as it is read (#1307).
 fn instance(
     tx: &mut edit::Batch<'_>,
     copy: CopyElements,
@@ -1866,17 +1906,27 @@ fn instance(
                 .map(|tag| tag.id().clone()),
         )
         .collect();
+    // Its texts in a language, which a use tags English where they are read
+    // so (#1307); its notes and other tags are values, kept as they are.
+    let in_language: HashSet<ElementId> = super::tag_language::holders(element)
+        .into_iter()
+        .map(|holder| holder.id().clone())
+        .collect();
     let identifier_tag = element
         .tagged_values()
         .find(|tag| key(*tag).as_deref() == Some(GSN_IDENTIFIER_KEY))
         .map(|tag| tag.id().clone());
     let name = element.name().and_then(|name| {
-        let new = replaced(name.content()?, values);
-        (Some(new.as_str()) != name.content()).then(|| {
-            let mut name = name.clone();
-            name.set_content(Some(new));
-            name
-        })
+        let replaced_name = name.content().and_then(|content| {
+            let new = replaced(content, values);
+            (Some(new.as_str()) != name.content()).then(|| {
+                let mut name = name.clone();
+                name.set_content(Some(new));
+                name
+            })
+        });
+        let held = replaced_name.as_ref().unwrap_or(name);
+        built_name(tx.document(), held, languages).or(replaced_name)
     });
     for part in deleted {
         tx.apply(DeleteElement::new(part))?;
@@ -1891,7 +1941,13 @@ fn instance(
             let statement = held.kind() == SacmKind::Description
                 && held.parent().is_some_and(|node| *node.id() == id);
             let values = if statement { values } else { &none };
-            let text = built_text(tx.document(), held.content()?, languages, values)?;
+            let text = built_text(
+                tx.document(),
+                held.content()?,
+                languages,
+                values,
+                in_language.contains(part),
+            )?;
             Some((part.clone(), text))
         })
         .collect();

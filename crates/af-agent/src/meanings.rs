@@ -1212,6 +1212,11 @@ pub const MEANINGS: &[(&str, &str)] = &[
         "AF-GLOS-003",
         "The element uses a word the glossary does not define; the word is the argument.",
     ),
+    // The file's texts with no language (#1307).
+    (
+        "AF-LANG-001",
+        "The case has texts with no language. They are read as English and nothing is wrong, but a case written in another language is read wrongly until they are tagged. The user tags them in Assurance Forge; or propose tagUntagged with the language the user says they are written in, never one guessed from the text.",
+    ),
     // What the diagram does not draw (the mapping record's AF-VIEW codes).
     (
         "AF-VIEW-001",

@@ -57,7 +57,7 @@ describe('a pattern of the library', () => {
   it('names the patterns it clashes with, each in its language', () => {
     const group: LibraryGroup = { key: 'g', kind: 'folder', source: 'x', location: '/x', found: true, entries: [named('a', 'Bremsen', 'de'), named('b', 'Braking', null)] };
     expect(renderToStaticMarkup(createElement('p', null, clashesShown(['a', 'b'], [group], t)))).toBe(
-      '<p><span>Same identifier and version, other content: <span lang="de">Bremsen</span> in x, <span lang="">Braking</span> in x.</span></p>',
+      '<p><span>Same identifier and version, other content: <span lang="de">Bremsen</span> in x, <span lang="en">Braking</span> in x.</span></p>',
     );
   });
 });
@@ -96,6 +96,6 @@ describe('the clash in Japanese', () => {
   it('lists several with 「、」', () => {
     const group: LibraryGroup = { key: 'g', kind: 'folder', source: 'x', location: '/x', found: true, entries: ['a', 'b'].map((key) => ({ ...entry(0, 0, []), key })) };
     const shown = renderToStaticMarkup(createElement('p', null, clashesShown(['a', 'b'], [group], (key, values) => translate('ja', key, values))));
-    expect(shown).toContain('（x）、<span lang="">p</span>');
+    expect(shown).toContain('（x）、<span lang="en">p</span>');
   });
 });

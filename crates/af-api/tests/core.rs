@@ -106,14 +106,15 @@ fn opening_the_core_sample_gives_its_counts_and_diagram() {
     // The problem list's counts (P8), read after the open (RS7): an
     // Assumption as an inference's premise (AF-GSN-004) and an undeveloped
     // Goal that is supported (AF-GSN-010); and, as information, its two
-    // pieces of evidence with no location (AF-REG-002).
+    // pieces of evidence with no location (AF-REG-002) and its texts with
+    // no language (AF-LANG-001, #1307).
     let diagnostics = core
         .problems()
         .map(|problems| problems.counts)
         .unwrap_or_default();
     assert_eq!(
         (diagnostics.errors, diagnostics.warnings, diagnostics.infos),
-        (1, 1, 2)
+        (1, 1, 3)
     );
     assert_eq!((nodes, edges, view_codes), (8, 7, 0));
 
@@ -1313,7 +1314,10 @@ fn the_undeveloped_mark_is_set_where_it_can_be_and_a_wrong_join_is_repaired() {
         problems
             .problems
             .iter()
-            .all(|problem| problem.code == "AF-GSN-004" || problem.repairs.is_empty())
+            // AF-LANG-001's repair opens the dialog that tags the texts with no language (#1307).
+            .all(|problem| problem.code == "AF-GSN-004"
+                || problem.code == "AF-LANG-001"
+                || problem.repairs.is_empty())
     );
     assert!(matches!(
         core.repair_join(&element, &relationship, 1),

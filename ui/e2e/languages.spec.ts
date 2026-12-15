@@ -302,11 +302,12 @@ test('the Claims and evidence tab and a proposal in the Review tab give each tex
 test("Element Properties gives a term context's term, and a node's terms, their own language", async ({ page }) => {
   await opened(page, 'terms.sacm.xmi');
   await select(page, 'C1');
-  // The term's name has no `lang` in the file: "" (unknown), never the interface's.
-  await expect(page.getByTestId('element-term').locator('[lang=""]')).toHaveText('Hazard');
+  // The term's name has no `lang` in the file: read as English (#1307), whatever the interface's.
+  await expect(page.getByTestId('element-term').locator('[lang="en"]')).toHaveText('Hazard');
   await select(page, 'G2');
   const hazard = page.getByTestId('element-terms').locator('[data-term="term_hazard"]');
-  // A term's text is in no language (LG7); its definition is in English.
-  await expect(hazard.locator('dt [lang=""]')).toHaveText(['hazard', 'Hazard']);
+  // A term's text is in no language (LG7); its name, with none, is read as English (#1307), as its definition is.
+  await expect(hazard.locator('dt [lang=""]')).toHaveText(['hazard']);
+  await expect(hazard.locator('dt [lang="en"]')).toHaveText(['Hazard']);
   await expect(hazard.locator('.af-term-definition')).toHaveAttribute('lang', 'en');
 });

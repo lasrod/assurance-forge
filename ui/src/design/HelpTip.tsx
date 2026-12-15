@@ -10,7 +10,7 @@ interface Common {
   label: string;
   /** Plain text, a short sentence. Nothing interactive: a link or a button belongs beside it. */
   text: string;
-  /** The text's language, where it is not the interface's: a catalogue's English, say; "" for a case's text in no language ("unknown"). */
+  /** The text's language, where it is not the interface's: a catalogue's English, say; "" for a text in no language at all ("unknown"), such as a term's text. */
   lang?: string;
   /**
    * Whether Tab reaches it (true by default). In a list's row, only the

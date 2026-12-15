@@ -21,7 +21,7 @@ type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 /**
  * The name the glossary shown gives a term or category, or null; with the
  * name's language, where it is known, which a proposal's detail gives it
- * (#1190): null for a term shown by its text, in no language (LG7).
+ * (#1190): null for a name with none, read as English (#1307); `IN_NO_LANGUAGE` for a term shown by its text, in no language (LG7).
  */
 export type TermName = (id: string) => string | { name: string; language: string | null } | null;
 

@@ -140,9 +140,10 @@ fn a_read_diagnostic_is_listed_with_where_it_is_in_the_file() {
         &view(&document, "en"),
         Options::default(),
     );
+    // Its texts with no language are about the file as read too (#1307).
     let read: Vec<&Problem> = found
         .iter()
-        .filter(|problem| problem.source == Source::Read)
+        .filter(|problem| problem.source == Source::Read && problem.code != af_problems::UNTAGGED)
         .collect();
     assert_eq!(read.len(), 1, "{found:#?}");
     let problem = read[0];
@@ -622,4 +623,79 @@ fn an_ev8_candidate_for_a_location_on_a_branch_names_the_branch_and_the_location
     );
     assert_eq!(ev8[1].elements, ["Sn2"]);
     assert_eq!(ev8[1].arguments, []);
+}
+
+/// The problems of a document read from `text`.
+fn listed_text(text: &str) -> Vec<Problem> {
+    let document = xmi::read(
+        text.as_bytes(),
+        &ReadOptions::default().with_mode(Mode::Strict),
+    )
+    .unwrap_or_else(|error| panic!("setup: {error:?}"))
+    .into_document();
+    problems(&[], &document, &view(&document, "en"), Options::default())
+}
+
+/// A case whose Goal's name and statement are `name` and `statement`, its
+/// packages named with no language, as the editor names them (W34, W51).
+fn case_with(name: &str, statement: &str) -> String {
+    format!(
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
+  <name content="Case"/>
+  <argumentPackage xmi:id="p"><name content="Main"/>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="g1">{name}<description xmi:id="d1"><content>{statement}</content></description></argumentElement>
+  </argumentPackage>
+</sacm:AssuranceCasePackage>"#
+    )
+}
+
+/// #1307: a file with texts with no language says so, as information about
+/// the file as read, offered the dialog that tags them; one whose texts all
+/// have a language, or whose only texts with none are the packages' names,
+/// which the editor itself writes so, does not.
+#[test]
+fn issue_1307_texts_with_no_language_are_information_about_the_file() {
+    let untagged = listed_text(&case_with(
+        r#"<name content="Bremsen"/>"#,
+        r#"<value lang="de" content="Das Bremsen ist sicher"/>"#,
+    ));
+    let said: Vec<&Problem> = untagged
+        .iter()
+        .filter(|problem| problem.code == af_problems::UNTAGGED)
+        .collect();
+    assert_eq!(said.len(), 1, "{untagged:#?}");
+    let problem = said[0];
+    assert_eq!(problem.code, "AF-LANG-001");
+    assert_eq!(problem.severity, Severity::Info);
+    assert_eq!(problem.source, Source::Read);
+    assert!(problem.elements.is_empty() && problem.arguments.is_empty());
+    // A statement with no language says it too.
+    let statement = listed_text(&case_with(
+        r#"<name lang="de" content="Bremsen"/>"#,
+        r#"<value content="Das Bremsen ist sicher"/>"#,
+    ));
+    assert!(
+        statement
+            .iter()
+            .any(|problem| problem.code == af_problems::UNTAGGED)
+    );
+    // Every text tagged but the packages' names: nothing.
+    let tagged = listed_text(&case_with(
+        r#"<name lang="de" content="Bremsen"/>"#,
+        r#"<value lang="de" content="Das Bremsen ist sicher"/>"#,
+    ));
+    assert!(
+        !tagged
+            .iter()
+            .any(|problem| problem.code == af_problems::UNTAGGED),
+        "{tagged:#?}"
+    );
+    // A Goal not yet written, as a new case's: nothing either.
+    let new = listed_text(&case_with(r#"<name content=""/>"#, ""));
+    assert!(
+        !new.iter()
+            .any(|problem| problem.code == af_problems::UNTAGGED),
+        "{new:#?}"
+    );
 }

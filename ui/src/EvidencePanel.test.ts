@@ -185,7 +185,7 @@ describe('the language of the evidence texts', () => {
     expect(html(evidenceCell(row('Sn1', { name: 'Bremsprüfung', nameLanguage: 'de', statement: 'Test', statementLanguage: 'en' })))).toBe('<span lang="de">Bremsprüfung</span>');
     expect(html(evidenceCell(row('Sn1', { statement: 'Prüfbericht', statementLanguage: 'de' })))).toBe('<span lang="de">Prüfbericht</span>');
     // In no language: "" (unknown), never the interface's.
-    expect(html(evidenceCell(row('Sn1', { name: 'Tests' })))).toBe('<span lang="">Tests</span>');
+    expect(html(evidenceCell(row('Sn1', { name: 'Tests' })))).toBe('<span lang="en">Tests</span>');
   });
   it("gives each cited name its language, inside the interface's words", () => {
     const cites = [

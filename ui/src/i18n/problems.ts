@@ -65,6 +65,7 @@ const en: Words = {
   'AF-REG-001': '{a} is evidence for nothing: it supports and challenges nothing.',
   'AF-REG-002': '{a} has no location: it cites no resource with a location, and no other document.',
   'AF-REG-003': 'The resource “{name}” is cited by nothing.',
+  'AF-LANG-001': 'The case has texts with no language, so they are treated as English.',
   'AF-REG-003-id': 'A resource ({a}) is cited by nothing.',
   'AF-REG-004': '{a} has no evidence and no argument under it, and is not marked undeveloped or to be supported by contract.',
   'AF-GLOS-001': '{count} terms have the text “{text}”, so where it is used it could mean any of them.',
@@ -172,6 +173,7 @@ const ja: Words = {
   'AF-REG-001': '{a} は何も支持せず、何にも異議を唱えていない証拠です。',
   'AF-REG-002': '{a} には場所がありません。場所のあるリソースも、他の文書も引用していません。',
   'AF-REG-003': 'リソース「{name}」はどこからも引用されていません。',
+  'AF-LANG-001': 'ケースに言語のないテキストがあるため、英語として扱っています。',
   'AF-REG-003-id': 'リソース（{a}）はどこからも引用されていません。',
   'AF-REG-004': '{a} には証拠もその下の論証もなく、未展開の印も契約による支持予定の印もありません。',
   'AF-GLOS-001': '{count} 個の用語が「{text}」という語を持つため、使われた箇所でどれを指すか決まりません。',
@@ -255,6 +257,7 @@ const enTips: Words = {
   'AF-GSN-024': 'GSN 1:4.7.3',
   'AF-GSN-034': 'GSN 1:6.3.7, 1:6.3.11: defeat is the outcome of a valid challenge. Challenge it, or clear the defeat where its menu offers it.',
   'AF-GSN-035': 'GSN 1:5.1.1: a confidence argument argues about the line its ACP is on. Remove the ACP, or a line that closes the circle.',
+  'AF-LANG-001': 'The file names no language for them, so they are shown and edited as English. The file is not changed until you set their language.',
   'AF-VIEW-019': 'It cites nothing, an undrawn element, another module’s away element, a kind no away element repeats, or interface citations not ending in the publishing module.',
   'AF-VIEW-023': 'The tag is kept as the file has it.',
   'AF-VIEW-024': 'The tag is kept as the file has it.',
@@ -281,6 +284,7 @@ const jaTips: Words = {
   'AF-GSN-024': 'GSN 1:4.7.3',
   'AF-GSN-034': 'GSN 1:6.3.7、1:6.3.11：反駁は妥当な異議の結果です。異議を唱えるか、メニューで外せる場合は反駁済みの印を外します。',
   'AF-GSN-035': 'GSN 1:5.1.1：確信論証は、その ACP が付いた線について論じます。ACP か、循環を閉じる線を削除します。',
+  'AF-LANG-001': 'ファイルにはその言語が書かれていないため、英語として表示・編集します。言語を設定するまで、ファイルは変更しません。',
   'AF-VIEW-019': '何も引用していないか、描かない要素、別のモジュールの外部要素、外部要素が繰り返せない種類の要素、または公開するモジュールで終わらないインターフェースの引用を引用しています。',
   'AF-VIEW-023': 'タグはファイルのとおりに残しています。',
   'AF-VIEW-024': 'タグはファイルのとおりに残しています。',
@@ -379,7 +383,7 @@ export function wordProblem(problem: WordedProblem, language: Language): string 
   return unslotted(text, quoted);
 }
 
-/** A case's text a problem's words quote, with its language: null for none. */
+/** A case's text a problem's words quote, with its language: null for none, marked English (#1307); "" for a term's text, in no language (LG7). */
 export interface ProblemQuote {
   text: string;
   language: string | null;

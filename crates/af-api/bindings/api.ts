@@ -454,8 +454,10 @@ line: number | null, column: number | null, };
 export type MessageArgument = { name: string, value: ArgumentValue, 
 /**
  * For a text that quotes a case's text, its `lang`, which the words
- * give it (WCAG 3.1.2, #1190): null for a text in no language. Absent
- * for the interface's words, an identifier or a count.
+ * give it (WCAG 3.1.2, #1190): null for a text with no language, which
+ * is read and marked as English (#1307); `""` for a term's text, which
+ * is in no language (LG7). Absent for the interface's words, an
+ * identifier or a count.
  */
 language?: string | null, };
 
@@ -731,8 +733,9 @@ id: string,
 name: string, 
 /**
  * The `lang` of its name (LG6), which Element Properties' text takes
- * (#1190). Null when it has none, or `name` is its value, which is in
- * no language (LG7).
+ * (#1190): null when the name has none, which is read as English
+ * (#1307); empty when `name` is its value, which is in no language
+ * (LG7).
  */
 nameLanguage: string | null, 
 /**
@@ -2404,7 +2407,7 @@ held: HeldLine | null, } | { "kind": "clearUndeveloped", element: string, refusa
  * The Goal's identifier (T1), for the words: the problem names only
  * the Strategy.
  */
-goalIdentifier: string | null, refusal: string | null, } | { "kind": "removeResource", resource: string, refusal: string | null, } | { "kind": "declareParameter", token: string, refusal: string | null, } | { "kind": "removeParameter", term: string, token: string, refusal: string | null, };
+goalIdentifier: string | null, refusal: string | null, } | { "kind": "removeResource", resource: string, refusal: string | null, } | { "kind": "declareParameter", token: string, refusal: string | null, } | { "kind": "removeParameter", term: string, token: string, refusal: string | null, } | { "kind": "tagUntagged", };
 
 export type EditResult = { "result": "applied", revision: number, 
 /**

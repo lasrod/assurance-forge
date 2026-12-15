@@ -122,6 +122,7 @@ export function ProblemsPanel({
   onOpenFinding,
   freshness = 'current',
   unread = false,
+  proposalOpen = false,
 }: {
   problems: Problems | null;
   language: Language;
@@ -156,6 +157,8 @@ export function ProblemsPanel({
   freshness?: Freshness;
   /** The list could not be read: with none held, the panel says so. */
   unread?: boolean;
+  /** A proposal is shown: the texts with no language are not tagged from here then (#1307). */
+  proposalOpen?: boolean;
 }) {
   // The row chosen, by its place in the list of the revision it was chosen in.
   const [chosen, setChosen] = useState<{ revision: number; row: string } | null>(null);
@@ -254,6 +257,7 @@ export function ProblemsPanel({
   });
   const picked = value === null ? undefined : problems.problems[Number(value)];
   const repairs = picked?.repairs ?? [];
+  const refusalOf = (repair: ProblemRepair) => repairRefusal(repair, proposalOpen);
   const offered = repairs.map((repair, index) => ({ repair, index })).filter(({ repair }) => refusalOf(repair) === null);
   // None can be made here: why, from the first refused; a line removal
   // refused for what the line holds names it (#940).
@@ -261,7 +265,11 @@ export function ProblemsPanel({
   const refused = first ? refusalOf(first) : undefined;
   const heldBy = first?.kind === 'removeLine' ? first.held : null;
   const refusedText = (code: string) =>
-    heldBy && code === 'AF-EDIT-015' ? heldText(heldBy, { kind: 'removeLine' }, t) : refusalText(code, null, t);
+    code === UNTAGGED_IN_PROPOSAL
+      ? t(UNTAGGED_IN_PROPOSAL)
+      : heldBy && code === 'AF-EDIT-015'
+        ? heldText(heldBy, { kind: 'removeLine' }, t)
+        : refusalText(code, null, t);
   const named = (id: string) => problemElementName(picked?.elements ?? [], id, t);
   // Off once asked, until the list of the repaired revision comes.
   const busy = repairing?.revision === problems.revision && repairing.row === value;
@@ -436,8 +444,16 @@ function applied(answer: unknown): boolean {
   return typeof answer === 'object' && answer !== null && (answer as { outcome?: unknown }).outcome === 'applied';
 }
 
-/** Why a repair cannot be made here, or null when it can. */
-function refusalOf(repair: ProblemRepair): string | null {
+/** What `repairRefusal` gives the repair of AF-LANG-001 while a proposal is shown: a message key, not a core code. */
+export const UNTAGGED_IN_PROPOSAL = 'exportSvgProposalOpen';
+
+/**
+ * Why a repair cannot be made, null when it can: the core's refusal, or,
+ * for the dialog that tags the texts with no language (#1307), a proposal
+ * shown, as Edit ▸ Set language of untagged texts… was off then (#1195).
+ */
+export function repairRefusal(repair: ProblemRepair, proposalOpen: boolean): string | null {
+  if (repair.kind === 'tagUntagged') return proposalOpen ? UNTAGGED_IN_PROPOSAL : null;
   return repair.kind === 'makeContext' ? null : repair.refusal;
 }
 
@@ -521,5 +537,8 @@ function repairPlain(repair: Exclude<ProblemRepair, { kind: 'renumber' }>, named
       return t('repairDeclareParameter', { token: repair.token });
     case 'removeParameter':
       return t('repairRemoveParameter', { token: repair.token });
+    case 'tagUntagged':
+      // AF-LANG-001 (#1307): the dialog that asks the language, named as it is.
+      return t('untaggedMenu');
   }
 }

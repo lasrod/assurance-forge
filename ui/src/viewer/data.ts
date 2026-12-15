@@ -57,7 +57,7 @@ export interface DiagramNode {
   /** The module identifier it is shown with, as `[Module]G1`, where the whole case shows a node of another module with the same identifier (MX22). */
   module?: string;
   name?: string;
-  /** The language of the name (WCAG 3.1.2, #1190): null for none; absent from a page written before. So for each text below. */
+  /** The language of the name (WCAG 3.1.2, #1190): null for none, read as English (#1307); "" for a term's text, in no language (LG7); absent from a page written before. So for each text below. */
   nameLanguage?: string | null;
   statement?: string;
   statementLanguage?: string | null;
@@ -345,19 +345,28 @@ export function termLabel(term: Term): string {
 
 /** The language of `termLabel`'s text: its name's, undefined in data written before, which does not say it; or none for its value, which is in none whoever wrote the data (LG7). */
 export function termLabelLanguage(term: Term): string | null | undefined {
-  return term.name?.trim() ? term.nameLanguage : null;
+  return term.name?.trim() ? term.nameLanguage : IN_NO_LANGUAGE;
 }
+
+/** The language of a text in no language at all, a term's text (LG7): marked `lang=""`, "unknown". */
+export const IN_NO_LANGUAGE = '';
 
 /**
  * Says the language of the case's text `element` holds (WCAG 3.1.2, #1190),
  * as the app's `langOf` gives it: the tag, an underscore read as BCP 47's
- * hyphen; "" for a text in no language; no attribute where the data does not
- * say. The data is read as it comes, so what is no tag is not said.
+ * hyphen; English for a text with no language (null), which is read as
+ * English (#1307); "" for a text in no language at all (`IN_NO_LANGUAGE`,
+ * a term's text); no attribute where the data does not say. The data is
+ * read as it comes, so what is no tag is not said.
  */
 export function speak<E extends Element>(element: E, language: unknown): E {
-  if (language === null || typeof language === 'string') element.setAttribute('lang', (language ?? '').replace(/_/g, '-'));
+  if (language === null) element.setAttribute('lang', READ_AS);
+  else if (typeof language === 'string') element.setAttribute('lang', language.replace(/_/g, '-'));
   return element;
 }
+
+/** The language a case's text with no language is read and marked in (#1307), as the app's `READ_AS`. */
+export const READ_AS = 'en';
 
 /** The pieces of `view`'s title, each the case's text in its language or the page's words: the title whole where the data does not cut it, or cuts another. */
 export function titleParts({ title, titleParts: parts }: Pick<DiagramView, 'title' | 'titleParts'>): TitlePart[] {

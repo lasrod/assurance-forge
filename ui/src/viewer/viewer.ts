@@ -24,6 +24,7 @@
 import { wordProblem } from '../i18n/problems';
 import { build } from './build';
 import {
+  IN_NO_LANGUAGE,
   findingsOf,
   glossaryOf,
   legendOf,
@@ -795,7 +796,7 @@ function mountView(
     // The glossary's text is not drawn, so the page's faces do not carry it: in the reader's own.
     const head = speak(make(document, 'p', 'afv-tip-term afv-reader-text', label), termLabelLanguage(shownTerm));
     const said: HTMLElement[] = [head];
-    if (label !== shownTerm.value) said.push(speak(make(document, 'p', 'afv-tip-value afv-reader-text', shownTerm.value), null));
+    if (label !== shownTerm.value) said.push(speak(make(document, 'p', 'afv-tip-value afv-reader-text', shownTerm.value), IN_NO_LANGUAGE));
     said.push(defined(document, 'p', shownTerm, 'afv-tip-definition ', words));
     tip.replaceChildren(...said);
     tip.hidden = false;
@@ -1125,7 +1126,7 @@ function mountView(
       const name = make(document, 'dt', 'afv-glossary-term afv-reader-text');
       name.append(speak(make(document, 'span', '', label), termLabelLanguage(each)));
       // Its text is in no language (LG7).
-      if (label !== each.value) name.append(' ', speak(make(document, 'span', 'afv-glossary-value', `(${each.value})`), null));
+      if (label !== each.value) name.append(' ', speak(make(document, 'span', 'afv-glossary-value', `(${each.value})`), IN_NO_LANGUAGE));
       list.append(name, defined(document, 'dd', each, '', words));
     }
     glossaryPane.append(title, list);

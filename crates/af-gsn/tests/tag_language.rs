@@ -96,12 +96,15 @@ fn counts_the_texts_with_no_language() {
     // Names: Case, Main, Bremsen, Leer (lang=""), Begriffe, Bremse, Bericht.
     // Values: d1, d2's second, d3's two, ic3, the participant, the location.
     let texts = 7 + 7;
+    // Of the names, those of packages: Case, Main and Begriffe (#1307).
+    let package_names = 3;
     assert_eq!(
         untagged(&document, None),
         Untagged {
             texts,
             tagged: 0,
             left: 0,
+            package_names,
         }
     );
     // d3's two values cannot both be German, and d2 holds English already
@@ -112,6 +115,7 @@ fn counts_the_texts_with_no_language() {
             texts,
             tagged: texts - 2,
             left: 2,
+            package_names,
         }
     );
     assert_eq!(
@@ -120,6 +124,7 @@ fn counts_the_texts_with_no_language() {
             texts,
             tagged: texts - 3,
             left: 3,
+            package_names,
         }
     );
 }
@@ -337,6 +342,8 @@ fn the_untagged_sample_counts_as_its_comment_says() {
             texts: 11,
             tagged: 11,
             left: 0,
+            // Bremsfall, Bremsargument and Nachweise (#1307).
+            package_names: 3,
         }
     );
     assert_eq!(
@@ -345,6 +352,8 @@ fn the_untagged_sample_counts_as_its_comment_says() {
             texts: 11,
             tagged: 10,
             left: 1,
+            // Bremsfall, Bremsargument and Nachweise (#1307).
+            package_names: 3,
         }
     );
 }

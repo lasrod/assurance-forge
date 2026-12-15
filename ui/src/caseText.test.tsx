@@ -1,22 +1,26 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { AddressText } from './AddressText';
-import { caseText, langOf, quoting, shownLanguage, slot } from './caseText';
+import { IN_NO_LANGUAGE, caseText, langOf, quoting, shownLanguage, slot } from './caseText';
 import { unslotted } from './slots';
 import type { AddressOpener } from './openAddress';
 
 // #1171 (WCAG 3.1.2): a case's text in its own span with its own language.
 describe('caseText', () => {
-  it('gives a tag as BCP 47 writes it, "" for none, and nothing when not known', () => {
+  it('gives a tag as BCP 47 writes it, English for none (#1307), "" for a text in no language at all, and nothing when not known', () => {
     expect(langOf('de')).toBe('de');
     // A Java locale, as some tools write one, read as DATUM's langOf reads it.
     expect(langOf('de_DE')).toBe('de-DE');
-    expect(langOf(null)).toBe('');
+    // A text with no language is read as English, and marked so (#1307); a term's text is in none (LG7).
+    expect(langOf(null)).toBe('en');
+    expect(langOf(IN_NO_LANGUAGE)).toBe('');
     expect(langOf(undefined)).toBeUndefined();
   });
   it('takes the language of the value shown', () => {
     expect(shownLanguage({ values: [{ lang: 'en', text: 'a' }, { lang: 'de', text: 'b' }], shown: 1 })).toBe('de');
     expect(shownLanguage({ values: [{ lang: null, text: 'a' }], shown: 0 })).toBeNull();
+    // `lang=""` names none either (#1195), read as English (#1307).
+    expect(shownLanguage({ values: [{ lang: '', text: 'a' }], shown: 0 })).toBeNull();
     expect(shownLanguage({ values: [], shown: null })).toBeUndefined();
   });
   it('splices each quoted text into the sentence in its own span', () => {
@@ -24,7 +28,7 @@ describe('caseText', () => {
       { text: 'Bremsen', language: 'de' },
       { text: 'Safe', language: null },
     ])}</>);
-    expect(html).toBe('<span>Pattern <span lang="de">Bremsen</span> used with <span lang="">Safe</span>.</span>');
+    expect(html).toBe('<span>Pattern <span lang="de">Bremsen</span> used with <span lang="en">Safe</span>.</span>');
     expect(quoting('No slot here.', [])).toBe('No slot here.');
     // However many: none is dropped.
     const many = Array.from({ length: 1200 }, (_, index) => ({ text: `claim ${index}`, language: 'en' }));

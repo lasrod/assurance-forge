@@ -357,7 +357,10 @@ pub(crate) fn finding(
                 .statement
                 .iter()
                 .map(|text| FiledText {
-                    lang: text.lang.clone(),
+                    // An empty `lang` is read as English, as none is
+                    // (#1307). The review keeps the tag as the file had
+                    // it, which tells whether the statement has changed.
+                    lang: text.lang.clone().filter(|lang| !lang.is_empty()),
                     text: text.text.clone(),
                 })
                 .collect(),
@@ -871,13 +874,18 @@ pub(crate) fn description_values(
 }
 
 /// The `lang` of the name of `element`, if it has one (LG6) and the name
-/// reads as something: `None` for an empty or absent name, as the view's
-/// `name_language` (#1171).
+/// reads as something: `None` for an empty or absent name, or one with no
+/// language, read as English (#1307), as the view's `name_language`
+/// (#1171); `""` for a term's text read through an `ExpressionLangString`
+/// (L8).
 pub(crate) fn name_language(element: Option<sacm::model::SacmElement<'_>>) -> Option<String> {
     let name = element?.name()?;
+    if name.is_expression_lang_string() {
+        return Some(af_terms::text::NO_LANGUAGE.to_owned());
+    }
     name.content()
         .filter(|text| !text.trim().is_empty())
-        .and(name.lang())
+        .and(af_terms::text::marked_language(name))
         .map(str::to_owned)
 }
 

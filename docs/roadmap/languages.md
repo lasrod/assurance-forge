@@ -164,17 +164,26 @@ nothing the page sends is refused with AF-EDIT-127. The code is
   keep the interface's; a web address in a location is in no language, and
   its link keeps the interface's words. The core gives the language with
   each text in its derived views (`nameLanguage`, `statementLanguage`: the
-  value shown, LG5). A text in no language (LG8) takes `lang=""`,
-  "unknown", as DATUM's read-only rows and Element Properties' do, never the
-  interface's; a term's text is in no language, including a value read as
-  its term's (an `ExpressionLangString`, L8), whatever `lang` it carries: a
-  term's `value` is a `String` (SACM 2.3 §10.9). That is a trade-off,
-  decided by the maintainer on 13 December 2026 ("mark unknown, tag later"):
-  a case written with no tags at all (most files today) has every name
-  "unknown", where inheriting the interface's language would be right when
-  the case is in it and wrong when it is not; only real tags are right for
-  every case, and the command below tags a whole case's untagged texts
-  with a language the person chooses (#1195).
+  value shown, LG5). **A text with no language (no `lang`, or `lang=""`)
+  is marked English, `lang="en"`, everywhere it is shown** (#1307, decided
+  by the maintainer on 15 December 2026, replacing the 13 December "mark
+  unknown, tag later"): it is read as English, as Element Properties edits
+  it, so a list, the diagram's words and the website kit say so too.
+  Nothing is written for it: this is how a text is marked when shown, not
+  a tag, and the file changes only when the user edits the text or tags
+  it. The core gives such a text's language as null, and the frontend and
+  the website viewer mark null English (`langOf`, `speak`). A case written
+  in another language with no tags is then marked wrongly until it is
+  tagged, which Problems offers (AF-LANG-001, [below](#tagging-the-texts-with-no-language-1195-built)).
+  A term's text is in no language, including a value read as its term's
+  (an `ExpressionLangString`, L8), whatever `lang` it carries: a term's
+  `value` is a `String` (SACM 2.3 §10.9). It takes `lang=""`, "unknown",
+  never English: the core gives its language as `""`
+  (`af_terms::text::NO_LANGUAGE`, `marked_language`), as it does for a
+  term context labelled by its term's text, and the frontend passes
+  `IN_NO_LANGUAGE`, as it does for a parameter's token. A value read only
+  beside a value tagged English in Element Properties is still a row in no
+  language there (above).
   The Claims and evidence tab, the away dialog, the contract table, Export
   SVG's split list and the module it names, Element Properties' term and a
   node's terms, Use pattern…'s texts (the intent, applicability and
@@ -218,11 +227,25 @@ nothing the page sends is refused with AF-EDIT-127. The code is
 
 ### Tagging the texts with no language (#1195, built)
 
-**Left the Edit menu (#1307, decided on 15 December 2026):** with an
-untagged text read as English, a separate command is not needed for a
-case's own texts. The dialog, the core command and an agent's `tagUntagged`
-are kept, to be offered only as a fix for imported files; where it is
-offered is not yet decided. As built in #1195:
+**Left the Edit menu, offered in Problems (#1307, decided on 15 December
+2026):** with an untagged text read as English, a separate command is not
+needed for a case's own texts. The dialog, the core command and an agent's
+`tagUntagged` are kept, offered as a fix for imported files: a problem,
+**AF-LANG-001**, says the file has texts with no language ("The case has
+texts with no language, so they are treated as English."; 「ケースに言語の
+ないテキストがあるため、英語として扱っています。」), and its repair, "Set
+language of untagged texts…", opens the dialog, which counts them. The
+texts are those the dialog tags, but the names of packages alone do not
+make the problem: the editor itself names a new case, its argument package
+and a module it adds with no language (W34, W51), and a case made in it is
+not one to tag. The problem gives no count, so it never disagrees with the
+dialog's, which tags those names too. It is
+**information**, not a warning: with the texts read as English nothing is
+wrong, and most files carry no tags, so a warning would mark nearly every
+case opened. It is in the File filter, about the file as read (source
+`read`), about no element, and offers no repair on a file open read only.
+An agent meets the code in `problems`, with its meaning. As built in
+#1195:
 
 "Tag later": **Edit ▸ Set language of untagged texts…**
 (「言語のないテキストに言語を設定…」) gives every text of the case that
@@ -307,7 +330,13 @@ from it what the case is written in by then.
   built with every value it has, so no text is emptied.
 - **A value with no language is kept** (LG8), and is a text to read: a text
   with one untagged value and one in Japanese is built with the untagged
-  one alone.
+  one alone. Since #1307 it is built tagged English, the language it is
+  read in, as is a name with none: the nodes a use builds are the case's
+  own new text, so a case made in the editor holds no text with no
+  language after a use (AF-LANG-001). Only a text Set language of
+  untagged texts… would tag is (a note and another tool's tag are values),
+  and only the value read as English. The pattern's copy keeps its texts
+  as the pattern has them (TP14).
 - **A name holds one value** and is kept in whatever language it is. A name,
   or a text that holds neither language, can therefore still make its
   language the case's second: it is then a text of the case's argument in

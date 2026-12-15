@@ -782,9 +782,10 @@ fn issue_1190_each_text_says_its_language() {
         said(&data["glossary"][0], &term_keys),
         [tag("de"), tag("ja")]
     );
-    // A definition that reads as another term's text is in no language (L8).
+    // A definition that reads as another term's text is in no language (L8),
+    // "", not a name with none, which the viewer marks English (#1307).
     assert_eq!(data["glossary"][1]["definition"], "ODD");
-    assert_eq!(said(&data["glossary"][1], &term_keys), [none(), none()]);
+    assert_eq!(said(&data["glossary"][1], &term_keys), [none(), tag("")]);
     assert_eq!(
         named(&data, "Sn1")["locations"],
         serde_json::json!(["Prüfbericht, Band 3", "https://example.org/a.pdf"])
