@@ -1012,7 +1012,7 @@
       </taggedValue>
       <description xmi:id="description_56">
         <content>
-          <value lang="en" content="TM2 is proposed by the threat model and waits on the user." />
+          <value lang="en" content="TM2 was proposed by the threat model and decided by the maintainer on 15 December 2026." />
         </content>
       </description>
     </argumentElement>
@@ -2517,7 +2517,7 @@
       </taggedValue>
       <description xmi:id="description_138">
         <content>
-          <value lang="en" content="TM1 (how a change reaches main and what CI may hold) is proposed by the threat model and waits on the user." />
+          <value lang="en" content="TM1 (how a change reaches main and what CI may hold) was proposed by the threat model and decided by the maintainer on 15 December 2026." />
         </content>
       </description>
     </argumentElement>

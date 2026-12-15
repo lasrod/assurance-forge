@@ -316,7 +316,9 @@ fn data() -> Node {
                     "G1.2.5",
                     "The page cannot have the desktop read or write a path of its choosing: no command takes a path from the page (FL7, TM2).",
                     vec![
-                        Context("TM2 is proposed by the threat model and waits on the user."),
+                        Context(
+                            "TM2 was proposed by the threat model and decided by the maintainer on 15 December 2026.",
+                        ),
                         Solution(
                             "The test that reads every Tauri command and the types of its parameters, and refuses a path among them.",
                             "crates/af-desktop/tests/commands.rs#no_command_takes_a_path_from_the_page",
@@ -685,7 +687,7 @@ fn development() -> Node {
                 "Argument over the security requirements assessed, and over the checks every change to main must pass, as the OWASP self-assessment lists them.",
                 vec![
                     Context(
-                        "TM1 (how a change reaches main and what CI may hold) is proposed by the threat model and waits on the user.",
+                        "TM1 (how a change reaches main and what CI may hold) was proposed by the threat model and decided by the maintainer on 15 December 2026.",
                     ),
                     Goal(
                         "G1.5.1",
