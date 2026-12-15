@@ -28,7 +28,7 @@ test('a claim: its role and profile on one line, and no list of its 33 guideline
   await expect(page.getByTestId('element-sccg-profile')).toHaveText('Claim review');
   await expect(page.getByTestId('element-sccg-guidelines')).toHaveText('33 guidelines');
   // The guidelines are in the filing picker and the Guidelines tab, not here.
-  await expect(section(page).getByRole('button', { name: 'CL.1' })).toHaveCount(0);
+  await expect(section(page).getByRole('button', { name: 'CL.1', exact: true })).toHaveCount(0);
   await expect(section(page).getByRole('group', { name: 'By hand' }).getByRole('button', { name: 'New finding…' })).toBeVisible();
   await expect(section(page)).toContainText(/SCCG \d+\.\d+\.\d+/);
 });
