@@ -1,30 +1,7 @@
-/* The stand-in's look (Dialog.tsx), on DATUM's tokens and in DATUM's
-   layer: it goes with the stand-in when DATUM has it. HelpTip and
-   Consequence are DATUM's Toggletip and ConsequencePopover, and Button,
-   Checkbox, MenuItem and the status bar's buttons are DATUM's, which bring
-   their own. */
+/* What the interface adds to DATUM's parts, on DATUM's tokens and in its
+   layer, until DATUM has it: a dialog's empty body, and the radio group of
+   ChoiceGroup.tsx. */
 @layer datum.components {
-  /* --- A toggletip by a dialog's title (Dialog.tsx) ---
-     It is the body's first child, not the title's, so it does not join the
-     dialog's name; the title and the body flow inline, so it follows the
-     title's last word, and the body's blocks start on lines of their own. */
-  .af-dialog-titled .datum-dialog-content {
-    display: block;
-  }
-
-  .af-dialog-titled .datum-dialog-title,
-  .af-dialog-titled .datum-dialog-body {
-    display: inline;
-  }
-
-  .af-dialog-titled .datum-dialog-body > .af-dialog-title-tip + * {
-    margin-block-start: var(--datum-space-12);
-  }
-
-  .af-dialog-titled .datum-dialog-actions {
-    margin-block-start: var(--datum-space-12);
-  }
-
   /* A body left with nothing to say takes no room. */
   .datum-dialog-body:empty {
     display: none;

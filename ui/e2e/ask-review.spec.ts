@@ -146,6 +146,7 @@ test('asking records the request, shows it in the Review tab and on the diagram,
   await expect(dialog.locator('p')).toHaveCount(0);
   // None is active yet: nothing is replaced.
   await expect(dialog.getByTestId('ask-review-replaces')).toHaveCount(0);
+  await expect(dialog).toHaveAccessibleDescription('');
   // G2 has G4 under it, and G4 its six Solutions.
   await dialog.getByRole('radio', { name: 'It and everything under it (7 more)' }).check();
   await dialog.getByTestId('ask-review-ask').click();
@@ -182,6 +183,14 @@ test('asking records the request, shows it in the Review tab and on the diagram,
   await page.getByRole('menu').getByRole('menuitem', { name: 'Ask an agent to review…' }).click();
   const second = page.getByRole('dialog', { name: 'Ask an agent to review Goal G3' });
   await expect(second.getByTestId('ask-review-replaces')).toHaveText('Replaces R1.');
+  await expect(second).toHaveAccessibleDescription('Replaces R1.');
+  // Escape on the (?) opened by pointing at it closes only its text (lasrod/datum-ui#222).
+  await second.getByTestId('ask-review-tip').hover();
+  const tip = page.getByText(/^A review takes about 2–3 minutes a claim/).filter({ visible: true });
+  await expect(tip).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(tip).toHaveCount(0);
+  await expect(second).toBeVisible();
   // Nothing is under G3: that choice says why it cannot be made.
   await expect(second.getByRole('radio', { name: /It and everything under it/ })).toBeDisabled();
   await second.getByRole('radio', { name: /^The whole case/ }).check();
@@ -443,7 +452,7 @@ test('in Japanese', async ({ page }) => {
 /**
  * How far a dialog's body is from its title and from its first button, as
  * drawn. The title is measured by its text, whether it is a block or flows
- * inline with a (?) (Dialog.tsx), so that the two are measured alike.
+ * inline with a (?), so that the two are measured alike.
  */
 function spacing(dialog: Locator) {
   return dialog.evaluate((element) => {
@@ -451,7 +460,7 @@ function spacing(dialog: Locator) {
     words.selectNodeContents(element.querySelector('.datum-dialog-title')!);
     const title = words.getBoundingClientRect();
     const blocks = [...element.querySelector('.datum-dialog-body')!.children].filter(
-      (child) => !child.classList.contains('af-dialog-title-tip') && child.getClientRects().length > 0,
+      (child) => child.getClientRects().length > 0,
     );
     const first = blocks[0]!.getBoundingClientRect();
     const last = blocks[blocks.length - 1]!.getBoundingClientRect();
@@ -479,8 +488,8 @@ for (const language of ['en', 'ja']) {
     const finding = await spacingOf(page, () => page.getByTestId('element-review-file').click());
     // DATUM's 12px gap above the actions and their 4px padding.
     for (const dialog of [ask, packet, finding]) expect(dialog.below).toBeCloseTo(16, 0);
-    expect(ask.above).toBeCloseTo(packet.above, 0);
-    expect(ask.above).toBeCloseTo(finding.above, 0);
+    // The scopes sit on a line of text, 1 px down in it (1.5 in Firefox): what is looked for is the 8 px of an empty part above them.
+    for (const dialog of [packet, finding]) expect(Math.abs(ask.above - dialog.above)).toBeLessThanOrEqual(2);
   });
 }
 

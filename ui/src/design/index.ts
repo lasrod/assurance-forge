@@ -84,9 +84,7 @@ export { AnchoredTooltip, type AnchorRect } from './AnchoredTooltip';
 // the names the interface has used since they were stand-ins here.
 export { HelpTip, type HelpTipProps } from './HelpTip';
 export { Consequence, type ConsequenceAction, type ConsequenceConfirm, type ConsequenceProps } from './Consequence';
-// Until DATUM's Dialog has a toggletip by its title (UT2): DATUM's Dialog,
-// with the toggletip drawn there but outside the title, so it is not part of
-// the dialog's name.
+// DATUM's Dialog, giving the focus back as the interface does (returnFocus.ts).
 export { Dialog, type DialogProps } from './Dialog';
 // A label row with no <label> in it, such as a count and its (?): DATUM's
 // label row (FieldLabel draws it round a <label>), for a line that names no control.

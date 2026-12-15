@@ -131,15 +131,19 @@ and a toggletip beside a `Field`'s or a `Checkbox`'s label (their
 (`StatusBarMessage`) and status-bar buttons (`StatusBarButton`), a reason on
 an unavailable `Button`, `Checkbox` and `MenuItem`, and a multi-line `Field`
 with its label row (`FieldLabel`), and DATUM 0.4.0-rc.10 a `Dialog` described
-by nothing without its `description` (lasrod/datum-ui#159), which were on
-this list:
+by nothing without its `description` (lasrod/datum-ui#159), and DATUM 0.4.0 a
+toggletip beside a `Dialog`'s title, outside its name and its description
+(lasrod/datum-ui#95), which were on this list:
 
 | Component | What it is | Today |
 |---|---|---|
-| A toggletip by a `Dialog`'s title | UT2 by a dialog's title (DA1, DR1, DPk1, DAA3) | `Dialog`'s title is a heading the dialog is named by: a toggletip in it joins the name. A stand-in in `ui/src/design/Dialog.tsx` since U5 puts it first in the body and draws it on the title's line. Since DATUM 0.4.0-rc.10 a dialog without `description` has none (lasrod/datum-ui#159): since #1113 the stand-in describes a dialog with a tip, which can have no `description`, by the sentences of the body's paragraphs alone, without a control in them, such as a (?) after a sentence. An alert dialog DATUM describes so itself since 0.4.0-rc.12 (lasrod/datum-ui#175). A slot by the title, outside both, would need neither (lasrod/datum-ui#95) |
-| A code block | The setup of each client in Agents (MCP) (#1140) | DATUM has no read-only code block. The dialog draws a `<pre>` that scrolls sideways; since #1140 it is a Tab stop named for its setup (`role="group"`, not a landmark), with DATUM's focus ring, so the keyboard can scroll it (lasrod/datum-ui#160) |
-| A toggletip by a `Select`'s label | UT2 by Module (DA2) | `Select` has no `toggletip`, as `Field` and `Checkbox` have. Since U5 the away dialog hides the select's label and draws one of its own with the tip, which focuses the select when pressed |
-| A toggletip in a `ListBox` row | UT2 on a problem row (U8) | A row is an option, whose children a screen reader does not read as controls, and each (?) in it would be a Tab stop. Since U8 the Problems panel puts DATUM's `Toggletip` in the row's meta and `HelpTip` takes every one but that of the list's stop row (the chosen one, else the first) out of the Tab order; a slot in the row, reached from it as a grid's cell is, would be DATUM's |
+| A toggletip in a `ListBox` row | UT2 on a problem row (U8) | A row is an option, whose children a screen reader does not read as controls, and each (?) in it would be a Tab stop. Since U8 the Problems panel puts DATUM's `Toggletip` in the row's meta and `HelpTip` takes every one but that of the list's stop row (the chosen one, else the first) out of the Tab order; DATUM's answer (lasrod/datum-ui#97, closed) is a `Table` with a `Toggletip` on every row, which the panel does not use |
+
+DATUM 0.4.0 also has two parts the interface does not use yet: `CodeBlock`
+(lasrod/datum-ui#160), for the setup of each client in Agents (MCP), which the
+dialog draws as a `<pre>` that is a Tab stop named for its setup (#1140); and
+a `toggletip` on `Select` (lasrod/datum-ui#96), for Module in the away dialog
+(DA2), which hides the select's label and draws one of its own with the tip.
 
 `ui/src/design/index.ts` does not export DATUM's `Popover` today; nothing
 here needs it.
@@ -579,8 +583,8 @@ operation changes.
       sharing as the menu does (#753) (part of #761).
 - [x] **U5. The other dialogs** (R5; DA, DR, DM, DP, DU, DRc, DAg, DAA,
       DAR, DRv, DF, DPk, DPr, DG). DAA2 as UT10 decides. A toggletip by a
-      dialog's title is a stand-in `Dialog` in `ui/src/design/`, so it is
-      not part of the dialog's name. DAg1 and DAg3 are made on the dialog
+      dialog's title is not part of the dialog's name: a stand-in `Dialog`
+      in `ui/src/design/`, and DATUM's own slot since 0.4.0 (#1246). DAg1 and DAg3 are made on the dialog
       the web link (#773) left: its pairing states stay in the line under
       the checkbox (part of #761).
 - [x] **U6. The export dialogs** (UT9; R7, R12; X1 to X11). Interactive

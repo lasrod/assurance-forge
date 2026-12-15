@@ -76,7 +76,7 @@ export function AgentAskDialog({
       }
       // A client that gives no name has none to doubt; one that does is
       // warned of by its name, in the title (DL7).
-      titleTip={
+      toggletip={
         ask && given.trim() !== '' ? (
           <HelpTip
             tone="warning"
