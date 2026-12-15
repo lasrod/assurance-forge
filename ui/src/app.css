@@ -2559,6 +2559,15 @@
   .af-problems .datum-list-item-meta {
     white-space: nowrap;
     font-family: var(--datum-font-family-mono);
+    /* Its (?), 24px high, centred in the row rather than on the text's
+       baseline, where it stood a pixel into the row below (#1307). */
+    display: inline-flex;
+    align-items: center;
+  }
+
+  .af-problems .datum-list-item-meta > .af-help-tip {
+    display: inline-flex;
+    align-items: center;
   }
 
   /* A contract module's form, beside the zoom controls: its diagram or its
