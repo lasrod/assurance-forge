@@ -8,7 +8,7 @@
 
 import { expect, test, type Page } from '@playwright/test';
 import { toggletipSaid } from './patterns';
-import { listenToStatus, statusHeard } from './status-said';
+import { listenToStatus, statusHeard, statusSaid } from './status-said';
 import { reviewRow } from './reviewRow';
 
 const SAMPLE = 'prechecks.sacm.xmi';
@@ -133,6 +133,71 @@ test('filing is asked apart, and Always for this client is kept per user', async
   await page.reload();
   await expect.poll(async () => (await hook(page))?.revision).toBe(1);
   await expect.poll(() => setting(page)).toEqual({ on: false, always: ['Claude Code'] });
+});
+
+// #1280: Always for this client is withdrawn where the clients are listed,
+// with no confirmation, and the withdrawal kept per user as Always was.
+test('Always for this client is withdrawn in Agents (MCP), said, and kept per user', async ({ page }) => {
+  await opened(page);
+  await listenToStatus(page);
+  await page.evaluate(() => window.__assuranceForgeAgents!.request('Codex', 'review', null));
+  await ask(page, 'Claude Code', 'file');
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Always for this client' }).click();
+  await expect.poll(() => setting(page)).toEqual({ on: false, always: ['Claude Code'] });
+  await viewMenu(page, 'Agents (MCP)…');
+  const dialog = page.getByRole('dialog', { name: 'Agents (MCP)' });
+  const row = dialog.locator('[data-testid="agents-client"][data-client="Claude Code"]');
+  await expect(row.getByTestId('agents-client-always')).toHaveText('may always file');
+  // Listed among the standing grants, Codex not: it may not file.
+  const kept = dialog.getByTestId('agents-always-client');
+  await expect(kept).toHaveText([/^Claude Code\s*Ask before filing\s*$/]);
+  await expect(row.getByRole('button', { name: /Ask before/ })).toHaveCount(0);
+  const stop = dialog.getByRole('button', { name: 'Ask before filing: Claude Code' });
+  await expect(stop).toHaveText('Ask before filing');
+  await stop.click();
+  await expect(dialog.getByTestId('agents-always')).toHaveCount(0);
+  await expect(row).toContainText('may not file');
+  // Focus on the clients' heading, not lost with the button and its list.
+  await expect(dialog.getByRole('heading', { name: 'Agents that have called' })).toBeFocused();
+  await expect(dialog.getByTestId('agents-said')).toHaveText('Claude Code will be asked before it files.');
+  // Said once: the status line behind the dialog holds it quiet, as for a Copy (#1133).
+  const withdrawn = 'Claude Code will be asked before it files.';
+  await expect.poll(async () => (await statusSaid(page)).filter((each) => each.text.includes(withdrawn)).length).toBeGreaterThanOrEqual(2);
+  expect((await statusHeard(page)).filter((text) => text.includes(withdrawn))).toEqual([withdrawn]);
+  expect(await setting(page)).toEqual({ on: false, always: [] });
+  // Kept: the next session hands the shell nobody always allowed.
+  await page.reload();
+  await expect.poll(async () => (await hook(page))?.revision).toBe(1);
+  await expect.poll(() => setting(page)).toEqual({ on: false, always: [] });
+});
+
+test('a client always allowed in an earlier session is listed and withdrawn with agents off', async ({ page }) => {
+  await page.addInitScript(() => {
+    if (!sessionStorage.getItem('af-e2e-seeded')) {
+      localStorage.setItem('assurance-forge.agents.v1', JSON.stringify({ on: false, always: ['Claude Code', 'Codex'] }));
+      sessionStorage.setItem('af-e2e-seeded', '1');
+    }
+  });
+  await opened(page);
+  await expect.poll(() => setting(page)).toEqual({ on: false, always: ['Claude Code', 'Codex'] });
+  await viewMenu(page, 'Agents (MCP)…');
+  const dialog = page.getByRole('dialog', { name: 'Agents (MCP)' });
+  await expect(dialog.getByRole('checkbox', { name: 'Let my agents reach this case' })).not.toBeChecked();
+  await expect(dialog.getByRole('heading', { name: 'Always allowed to file' })).toBeVisible();
+  const kept = dialog.getByTestId('agents-always-client');
+  await expect(kept).toHaveText([/^Claude Code\s*Ask before filing\s*$/, /^Codex\s*Ask before filing\s*$/]);
+  await dialog.getByRole('button', { name: 'Ask before filing: Claude Code' }).click();
+  await expect(kept).toHaveCount(1);
+  // Focus on the entry now in its place, then on the heading once none is left.
+  await expect(dialog.getByRole('button', { name: 'Ask before filing: Codex' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(dialog.getByTestId('agents-always')).toHaveCount(0);
+  await expect(dialog.getByRole('heading', { name: 'Agents that have called' })).toBeFocused();
+  await expect(dialog.getByTestId('agents-said')).toHaveText('Codex will be asked before it files.');
+  expect(await setting(page)).toEqual({ on: false, always: [] });
+  await page.reload();
+  await expect.poll(async () => (await hook(page))?.revision).toBe(1);
+  await expect.poll(() => setting(page)).toEqual({ on: false, always: [] });
 });
 
 // SG7 of the agent save plan (#1045, option 2): saving is asked apart, for

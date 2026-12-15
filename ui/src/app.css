@@ -849,6 +849,33 @@
     overflow-y: auto;
   }
 
+  /* The clients always allowed to file (#1280): names in one column, their
+     Ask before filing in the next, and what a refusal says after it. The
+     list scrolls, so it keeps room for a focus ring inside its edges. */
+  .af-agents-always {
+    --af-ring-room: calc(var(--datum-focus-width) + var(--datum-optical-offset-2));
+    grid-template-columns: max-content max-content 1fr;
+    column-gap: var(--datum-space-8);
+    align-items: center;
+    padding: var(--af-ring-room);
+    margin: calc(-1 * var(--af-ring-room));
+  }
+
+  .af-agents-always > li {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+    align-items: center;
+  }
+
+  /* What takes focus once a button goes with what it withdrew (#1280): the
+     clients' heading, a client's name, with DATUM's ring, not the browser's. */
+  .af-agents-dialog h3[tabindex='-1']:focus-visible,
+  .af-agents-clients strong[tabindex='-1']:focus-visible {
+    outline: var(--datum-focus-width) solid var(--datum-focus-ring);
+    outline-offset: var(--datum-optical-offset-2);
+  }
+
   .af-agents-requests {
     margin: var(--datum-space-4) 0 0;
     padding-inline-start: var(--datum-space-16);

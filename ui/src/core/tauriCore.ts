@@ -322,6 +322,7 @@ export async function createTauriCore(fonts: FontBytes, language: string): Promi
       set: (on, always) => invoke<Agents>('set_agents', { on, always }),
       answer: (id, answer, library) => invoke<Agents>('answer_agent', { id, answer, library }),
       withdrawLibrary: (client) => invoke<Agents>('withdraw_agent_library', { client }),
+      withdrawAlways: (client) => invoke<Agents>('withdraw_agent_always', { client }),
       setChallenges: (setting) => invoke('set_agent_challenges', { setting }),
       setFindingsCap: (cap) => invoke('set_agent_findings_cap', { cap }),
       tell: (asked, selected) => invoke('tell_agents', { asked, selected }),

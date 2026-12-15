@@ -58,6 +58,7 @@ function shown(clients: Agents['clients'], language: Language = 'en', challenges
         onCopy={copyPairing}
         onCopySetup={copySetup}
         onWithdrawLibrary={(name) => stopped.push(name)}
+        onWithdrawAlways={async () => false}
         challenges={challenges}
         onChallenges={(setting) => chosen.push(setting)}
         onClose={() => undefined}
@@ -154,6 +155,7 @@ describe('a Copy’s result, beside its button in the dialog (#1133)', () => {
           }
           onCopySetup={async () => true}
           onWithdrawLibrary={() => undefined}
+          onWithdrawAlways={async () => false}
           onClose={() => undefined}
         />,
       ),
@@ -194,6 +196,137 @@ describe('the pattern library shared with a client (#900)', () => {
     shown([client('claude-code', true)], 'ja');
     expect(of('claude-code').textContent).toContain('パターンライブラリを読み取り可');
     expect(of('claude-code').textContent).toContain('パターンライブラリの共有を停止');
+  });
+});
+
+describe('Always for this client, withdrawn in the dialog (#1280)', () => {
+  /**
+   * The dialog over agents that change as the shell answers: a withdrawal takes the name from `always`, and filing
+   * from the client, as the core does; `refuse` has the shell refuse it.
+   */
+  function withdrawing(start: Agents, language: Language = 'en', refuse = false) {
+    const t = (key: MessageKey, values?: Record<string, string | number>) => translate(language, key, values);
+    let agents = start;
+    const asked: string[] = [];
+    const render = () =>
+      act(() =>
+        root.render(
+          <AgentsDialog
+            agents={agents}
+            server={null}
+            web
+            t={t}
+            time={() => '12:00'}
+            onSet={() => undefined}
+            onCopy={copyPairing}
+            onCopySetup={copySetup}
+            onWithdrawLibrary={() => undefined}
+            onWithdrawAlways={async (name) => {
+              asked.push(name);
+              if (refuse) return false;
+              agents = {
+                ...agents,
+                always: agents.always.filter((each) => each !== name),
+                clients: agents.clients.map((each) => (each.name === name ? { ...each, files: false } : each)),
+              };
+              render();
+              return true;
+            }}
+            onClose={() => undefined}
+          />,
+        ),
+      );
+    render();
+    return asked;
+  }
+  const agentsWith = (clients: Agents['clients'], always: string[], on = true): Agents => ({
+    on,
+    listening: on,
+    failed: null,
+    asks: [],
+    clients,
+    always,
+    activity: null,
+    pairing: null,
+  });
+  const filing = (name: string, files: boolean, title: string | null = null) => ({ ...client(name, false), files, title });
+  const said = () => document.querySelector('[data-testid="agents-said"]')!;
+  const listed = () => [...document.querySelectorAll('[data-testid="agents-always-client"]')].map((each) => each.getAttribute('data-client'));
+  const buttons = () => [...document.querySelectorAll<HTMLButtonElement>('[data-testid="agents-always"] [data-testid="agents-client-always-stop"]')];
+  const heading = () => document.querySelector('[data-testid="agents-always"]')?.previousElementSibling;
+
+  it('lists every client always allowed, called or not, each with Ask before filing; a called one says may always file', () => {
+    withdrawing(agentsWith([filing('claude-code', true, 'Claude Code'), filing('codex', true), filing('gemini', false)], ['claude-code', 'kept']));
+    expect(of('claude-code').querySelector('[data-testid="agents-client-always"]')?.textContent).toBe('may always file');
+    expect(of('codex').querySelector('[data-testid="agents-client-always"]')).toBeNull();
+    expect(of('codex').textContent).toContain('may file');
+    // The control is in the one list of standing grants, never in a called client's row.
+    expect(document.querySelectorAll('[data-testid="agents-client"] [data-testid="agents-client-always-stop"]')).toHaveLength(0);
+    expect(heading()?.tagName).toBe('H3');
+    expect(heading()?.textContent).toBe('Always allowed to file');
+    expect(listed()).toEqual(['claude-code', 'kept']);
+    // By its title once it has called; by its MCP name otherwise.
+    expect(buttons().map((button) => [button.textContent, button.getAttribute('aria-label')])).toEqual([
+      ['Ask before filing', 'Ask before filing: Claude Code'],
+      ['Ask before filing', 'Ask before filing: kept'],
+    ]);
+  });
+
+  it('is not shown while no client is always allowed', () => {
+    withdrawing(agentsWith([filing('claude-code', true)], []));
+    expect(document.querySelector('[data-testid="agents-always"]')).toBeNull();
+  });
+
+  it('withdraws one with no confirmation, says so in the dialog, and puts focus on the entry now in its place', async () => {
+    const asked = withdrawing(agentsWith([filing('claude-code', true)], ['claude-code', 'codex', 'gemini']));
+    const region = said();
+    expect(region.getAttribute('role')).toBe('status');
+    expect(region.textContent).toBe('');
+    buttons()[0].focus();
+    await act(async () => buttons()[0].click());
+    expect(asked).toEqual(['claude-code']);
+    expect(listed()).toEqual(['codex', 'gemini']);
+    expect(of('claude-code').textContent).toContain('may not file');
+    expect(of('claude-code').querySelector('[data-testid="agents-client-always"]')).toBeNull();
+    expect(region.textContent).toBe('claude-code will be asked before it files.');
+    expect(document.activeElement).toBe(buttons()[0]);
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Ask before filing: codex');
+  });
+
+  it('puts focus on the one before once the last goes, and on the clients’ heading once none is left', async () => {
+    withdrawing(agentsWith([], ['claude-code', 'codex'], false));
+    await act(async () => buttons()[1].click());
+    expect(listed()).toEqual(['claude-code']);
+    expect(document.activeElement).toBe(buttons()[0]);
+    await act(async () => buttons()[0].click());
+    expect(document.querySelector('[data-testid="agents-always"]')).toBeNull();
+    expect(document.activeElement?.textContent).toBe('Agents that have called');
+    expect(said().textContent).toBe('claude-code will be asked before it files.');
+  });
+
+  it('says a withdrawal the shell refused beside its button, which stays, with focus on it', async () => {
+    withdrawing(agentsWith([filing('claude-code', true)], ['claude-code']), 'en', true);
+    const button = buttons()[0];
+    button.focus();
+    await act(async () => button.click());
+    const refused = document.querySelector('[data-client="claude-code"] [data-testid="agents-always-refused"]')!;
+    expect(refused.getAttribute('role')).toBe('status');
+    expect(refused.textContent).toBe('claude-code is still always allowed to file: it could not be withdrawn.');
+    expect(said().textContent).toBe('');
+    expect(buttons()).toHaveLength(1);
+    expect(document.activeElement).toBe(buttons()[0]);
+    expect(buttons()[0].getAttribute('aria-describedby')).toBe(refused.id);
+  });
+
+  it('says it in Japanese', async () => {
+    withdrawing(agentsWith([filing('claude-code', true)], ['claude-code', 'codex']), 'ja');
+    expect(of('claude-code').textContent).toContain('常に記録可');
+    expect(heading()?.textContent).toBe('常に記録を許可');
+    expect(buttons()[0].textContent).toBe('記録の前に確認');
+    // The name begins with the words shown (WCAG 2.5.3).
+    expect(buttons()[0].getAttribute('aria-label')).toBe('記録の前に確認：claude-code');
+    await act(async () => buttons()[0].click());
+    expect(said().textContent).toBe('claude-code が記録する前に確認します。');
   });
 });
 
@@ -271,6 +404,7 @@ describe('how many findings an agent files before you are asked (#1151)', () => 
           onCopy={async () => true}
           onCopySetup={async () => true}
           onWithdrawLibrary={() => undefined}
+          onWithdrawAlways={async () => false}
           onChallenges={() => undefined}
           findingsCap={cap}
           onFindingsCap={(value) => caps.push(value)}
@@ -342,6 +476,7 @@ describe('Save when I accept a proposal (SG9 of the agent save plan)', () => {
           onCopy={async () => true}
           onCopySetup={async () => true}
           onWithdrawLibrary={() => undefined}
+          onWithdrawAlways={async () => false}
           onChallenges={() => undefined}
           saveOnAccept={saveOnAccept}
           onSaveOnAccept={desktop ? (on) => set.push(on) : undefined}

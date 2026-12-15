@@ -221,6 +221,14 @@ impl Desktop {
         }
     }
 
+    /// The user withdrew **Always for this client** from `client` (#1280),
+    /// on or off: it is asked at its next filing.
+    pub fn withdraw_agent_always(&mut self, client: &str) {
+        if self.agents.side.withdraw_always(client) {
+            self.security.record(Entry::always_withdrawn(client));
+        }
+    }
+
     /// Agents (MCP) set on or off (DL5), with `always` the clients the
     /// user always allows to file, as the page keeps them. On, the link is
     /// started with `start` if it is not listening; off, it stops, its

@@ -163,6 +163,15 @@ impl Entry {
         }
     }
 
+    /// The user withdrew **Always for this client** from `client` (#1280).
+    #[must_use]
+    pub fn always_withdrawn(client: &str) -> Self {
+        Self {
+            client: Some(client.to_owned()),
+            ..Self::new(codes::ALWAYS_WITHDRAWN)
+        }
+    }
+
     /// What became of `call`, a save: what the desktop `wrote`, once the
     /// user allowed it, with the refusal that stopped the rest; or, refused
     /// before anything was written, `reply`'s refusal. `None` for a save

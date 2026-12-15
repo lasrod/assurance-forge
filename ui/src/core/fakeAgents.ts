@@ -222,6 +222,16 @@ export function fakeAgents(core?: WorkerAgents): AgentsLink {
       await core?.withdrawLibrary(name);
       return copy();
     },
+    // As the desktop's grants take it (#1280): no longer kept, and filing
+    // goes with it, on or off; a client that has not called stays unlisted.
+    withdrawAlways: async (name) => {
+      if (!state.always.includes(name)) return copy();
+      state.always = state.always.filter((each) => each !== name);
+      const found = state.clients.find((each) => each.name === name);
+      if (found) found.files = false;
+      await core?.withdrawAlways(name);
+      return copy();
+    },
     tellPatterns: async (patterns) => {
       await core?.tellPatterns(patterns);
     },

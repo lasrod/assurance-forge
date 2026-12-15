@@ -5,7 +5,7 @@
 // only a page can do: downloads, the recent files, the agents' stand-in.
 
 import { fakeAgents } from './fakeAgents';
-import { createWebAgents, type AgentReplied, type WebAgents } from './webAgents';
+import { createWebAgents, settingWithout, type AgentReplied, type WebAgents } from './webAgents';
 import { findingsName, reviewName } from '../reviewFile';
 import { OPEN_CANCELLED, type AgentsLink, type Core, type ImportOpened, type OpenPhase, type OpenPhaseHeard, type OpenResult, type Recent, type SaveResult } from './Core';
 import { createWebRecent } from './webRecent';
@@ -327,6 +327,14 @@ export async function createWasmCore(
     set: setting('setAgents') as WasmCalls['setAgents'],
     answer: worker('answerAgent'),
     withdrawLibrary: worker('withdrawAgentLibrary'),
+    // Gone from the setting given again to a core started in place of one
+    // stopped first, so that core never has it back, even should this one
+    // stop before it answers (#1280).
+    withdrawAlways: async (client: string) => {
+      const given = settingWithout(settings.get('setAgents'), client);
+      if (given) settings.set('setAgents', given);
+      await worker('withdrawAgentAlways')(client);
+    },
     // Given again to a core started in place of one stopped, as a setting is.
     setChallenges: setting('setAgentChallenges') as WasmCalls['setAgentChallenges'],
     // Given again to a core started in place of one stopped, as a setting is.

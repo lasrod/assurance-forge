@@ -296,7 +296,7 @@ Each question names the agent as it names itself, which nothing proves.
 | The agent asks to | Your answers | Notes |
 |---|---|---|
 | Read the case | **For this session**, **While this case is open**, **Not now** | With **Include my pattern library** ticked, it also reads every pattern in your library, related or not. You can stop that in the Agents dialog with **Stop sharing the pattern library** |
-| File findings and proposals in the review | **For this session**, **Always for this client**, **Not now** | Filing changes the review, never the case. A proposal changes the case only when you choose **Accept** in the Review tab |
+| File findings and proposals in the review | **For this session**, **Always for this client**, **Not now** | Filing changes the review, never the case. A proposal changes the case only when you choose **Accept** in the Review tab. You can withdraw **Always for this client** in the Agents dialog with **Ask before filing** |
 | Save the case and its review (desktop) | **For this session**, **While this case is open**, **Not now** | Writes only what you have accepted, to the files the case and its review already have; never over a file another program changed. Never offered in the browser |
 | Read the files the case cites (desktop) | **For this session**, **While this case is open**, **Not now** | Only inside the folders af-mcp was allowed: with none, it reads none. Never offered in the browser |
 | File more findings, after 50 on this case | **Allow 50 more**, **Not now** | Set the number in the Agents dialog, under **Findings before I am asked**, from 1 to 500 |
@@ -306,10 +306,14 @@ Each question names the agent as it names itself, which nothing proves.
 or turn agents off; **For this session** ends sooner, with that agent's
 session.
 
-**Always for this client** cannot be withdrawn in the application today
-(#1280). It is kept with your settings: clearing them withdraws it, and
-every other setting with it ([desktop](#from-your-account), [browser](#in-the-browser)).
-Prefer **For this session**.
+**Always for this client** is kept with your settings until you withdraw
+it. In **View ▸ Agents (MCP)…**, every agent you always allow is listed
+under **Always allowed to file**, whether it has called since you started
+the application or not, with agents on or off. **Ask before filing**
+beside it withdraws it at once, and drops that agent's other grants to
+file on the case open: the next time it files, you are asked again. It is
+kept for the name the agent gives itself, which another program of yours
+could also give: prefer **For this session**.
 
 ### The web application and your agent
 
@@ -335,7 +339,8 @@ questions above are then asked in the page, as on the desktop.
 In **View ▸ Agents (MCP)…**, clear **Let my agents reach this case**. On the
 desktop nothing listens any more and the instance record and its token are
 removed; in the browser the pairing ends and the code is dropped. Every
-grant goes, but **Always for this client**.
+grant goes, but **Always for this client**, which you withdraw apart
+([above](#the-grants)).
 
 This does not stop af-mcp working on the folders you allowed it: with
 agents off, it works on them as when the application is closed. Only
@@ -354,7 +359,8 @@ The desktop keeps a log you can read in any text editor:
 One line of JSON for each event, with the time in UTC and a code: agents
 turned on or off, each connection from af-mcp let in or refused, each grant
 given or refused, each filing allowed or refused, your stopping a client's
-share of the pattern library, each save by an agent, each cited file's
+share of the pattern library, your withdrawing **Always for this client**,
+each save by an agent, each cited file's
 location given to af-mcp or refused, and an internal error. It names the agent and its
 session, never a case's text or a path. The full list is
 [the threat model's](threat-model.md#logs-v1611). The web application keeps
@@ -405,6 +411,8 @@ The full statement is [the OWASP assessment's](owasp.md#ai-risks-and-known-limit
 - **A recovery copy**: save, or choose **Discard** when it is offered.
 - **Sharing your pattern library with an agent**: **Stop sharing the
   pattern library** in **View ▸ Agents (MCP)…**.
+- **Always for this client**: **Ask before filing** beside the agent,
+  under **Always allowed to file** in **View ▸ Agents (MCP)…**.
 
 ### From your account
 

@@ -321,6 +321,8 @@ export interface AgentsLink {
   answer(id: string, answer: AgentAnswer, library: boolean): Promise<Agents>;
   /** The user stops sharing their pattern library with `client`, by its MCP name; reading the case stays (TP15, #900). */
   withdrawLibrary(client: string): Promise<Agents>;
+  /** The user withdraws Always for this client from `client`, by its MCP name, on or off: it is asked at its next filing (#1280). */
+  withdrawAlways(client: string): Promise<Agents>;
   /** When an agent may challenge, as the page keeps it per user beside the setting (CR11 of the challenge round): held by the core, which refuses an agent's challenge it does not take. */
   setChallenges(setting: AgentChallenges): Promise<void>;
   /** How many findings an agent files on the case before the user is asked whether it may file more (ASVS V2.4.1, #1151), as the page keeps it per user beside the setting: held by the shell's link, within 1 to 500. A question waiting below a raised cap is answered by it: the agents as they are then. */

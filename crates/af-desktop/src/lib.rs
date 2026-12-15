@@ -3413,6 +3413,23 @@ fn withdraw_agent_library(
     Ok(agents)
 }
 
+/// The user withdrew **Always for this client** from `client` (#1280): it
+/// is asked at its next filing, whether Agents (MCP) is on or off.
+#[tauri::command]
+fn withdraw_agent_always(
+    app: tauri::AppHandle,
+    state: Shared<'_>,
+    client: String,
+) -> Result<af_api::contract::Agents, String> {
+    let (agents, events) = {
+        let mut desktop = lock(&state)?;
+        desktop.withdraw_agent_always(&client);
+        (desktop.agents(), desktop.take_agent_events())
+    };
+    link::emit(&app, events);
+    Ok(agents)
+}
+
 /// The open case's review: its findings with their states.
 #[tauri::command]
 fn review(state: Shared<'_>) -> Result<Option<af_api::contract::Review>, String> {
@@ -4453,6 +4470,7 @@ pub fn run(args: Args) -> i32 {
             tell_agents_patterns,
             answer_agent,
             withdraw_agent_library,
+            withdraw_agent_always,
             set_agent_challenges,
             set_agent_findings_cap,
             review,

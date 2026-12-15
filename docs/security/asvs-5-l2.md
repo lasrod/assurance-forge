@@ -302,7 +302,7 @@ No user sessions. What an agent may do lasts for the open case, in memory
 | V7.2.4 | 1 | A new token on authentication | not applicable | No user authentication |
 | V7.3.1 | 2 | Inactivity timeout | not applicable | No user sessions |
 | V7.3.2 | 2 | Absolute session lifetime | not applicable | No user sessions |
-| V7.4.1 | 1 | Terminated sessions cannot be used | not applicable | No user sessions. Turning Agents (MCP) off ends every grant to read (`turned_off_the_link_stops_and_what_was_granted_goes`); the clients always allowed to file are kept (DL7, DL14) |
+| V7.4.1 | 1 | Terminated sessions cannot be used | not applicable | No user sessions. Turning Agents (MCP) off ends every grant to read (`turned_off_the_link_stops_and_what_was_granted_goes`); the clients always allowed to file are kept (DL7, DL14) until the user withdraws one in the Agents dialog (#1280) |
 | V7.4.2 | 1 | Sessions end when an account is disabled | not applicable | No accounts |
 | V7.4.3 | 2 | Other sessions can be ended after a factor changes | not applicable | No authentication factors |
 | V7.4.4 | 2 | Logout visible on authenticated pages | not applicable | No login |

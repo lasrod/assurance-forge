@@ -16,9 +16,9 @@ use serde::Serialize;
 /// a command's, an origin's; and a panic's place and message.
 pub const NAME_MAX: usize = 256;
 
-/// What each line says happened. AF-SEC-001 to 016 are the desktop's log
-/// file's; 016 is af-mcp's too, and 017 to 029 af-mcp's own, on its
-/// standard error.
+/// What each line says happened. AF-SEC-001 to 016 and 030 are the
+/// desktop's log file's; 016 is af-mcp's too, and 017 to 029 af-mcp's own,
+/// on its standard error.
 pub mod codes {
     /// Agents (MCP) turned on: the link listens.
     pub const AGENTS_ON: &str = "AF-SEC-001";
@@ -102,6 +102,9 @@ pub mod codes {
     pub const FOLDERS_LEFT_OUT: &str = "AF-SEC-028";
     /// af-mcp ended on an error: the protocol's, or its runtime's.
     pub const ENDED: &str = "AF-SEC-029";
+    /// The user withdrew **Always for this client** from a client (#1280):
+    /// it is asked again at its next filing.
+    pub const ALWAYS_WITHDRAWN: &str = "AF-SEC-030";
 }
 
 /// `name` cut to [`NAME_MAX`] bytes, at a character's end: a client

@@ -5,14 +5,18 @@
 // called with what it may do and its latest requests. Never the case's
 // text: the requests are tools, times and codes. A client the user shared
 // their pattern library with says so, and the user can stop it there
-// (TP15, #900); reading the case stays. When an agent may challenge (CR11
+// (TP15, #900); reading the case stays. A client always allowed to file
+// says so, and every client always allowed, whether it has called in this
+// run or not, is listed under Always allowed to file, on or off, where the
+// user withdraws it: it is asked at its next filing (#1280). When an agent
+// may challenge (CR11
 // of the challenge round): three choices, each with its (?). How many
 // findings an agent files before the user is asked whether it may file
 // more (ASVS V2.4.1, #1151): a number, with its (?). On the
 // desktop, Save when I accept a proposal (SG9 of the agent save plan),
 // beside it, with its (?).
 
-import { Fragment, useId, useRef, useState, type MouseEvent } from 'react';
+import { Fragment, useEffect, useId, useRef, useState, type MouseEvent } from 'react';
 import { Button, Checkbox, ChoiceGroup, Dialog, FieldLabel, HelpTip, QuantityField, SegmentedControl, Status, type QuantityDef } from './design';
 import { FINDINGS_CAP_MAX, FINDINGS_CAP_MIN } from './agents';
 import { SETUP_CLIENTS, setupForms, type SetupClient, type WindowsShell } from './agentSetup';
@@ -125,6 +129,7 @@ export function AgentsDialog({
   onCopySetup,
   onOpenFile,
   onWithdrawLibrary,
+  onWithdrawAlways,
   challenges = 'whenAsked',
   onChallenges,
   findingsCap,
@@ -150,6 +155,8 @@ export function AgentsDialog({
   onOpenFile?: (which: AgentFile) => void;
   /** The user stops sharing their pattern library with a client, by its MCP name. */
   onWithdrawLibrary: (client: string) => void;
+  /** The user withdraws Always for this client from a client, by its MCP name (#1280): whether it was withdrawn. */
+  onWithdrawAlways: (client: string) => Promise<boolean>;
   /** When an agent may challenge, as the core holds it (CR11). */
   challenges?: AgentChallenges;
   /** Sets it; none where it cannot be set. */
@@ -167,6 +174,7 @@ export function AgentsDialog({
   const [client, setClient] = useState<SetupClient>('claudeCode');
   const capId = useId();
   const capLabelId = useId();
+  const refusedId = useId();
   // The last Copy's result, said beside its button as well as in the status
   // line behind the scrim (#1133): of the text it copied, so it goes when
   // that text does (a new code), cleared when another client is chosen, so
@@ -194,6 +202,43 @@ export function AgentsDialog({
       )}
     </span>
   );
+  // What a withdrawal came to, said in a hidden polite region of the dialog's
+  // own, as the status bar behind the scrim may not be heard (#1133); keyed,
+  // so the same words twice are said twice. One refused is said beside its
+  // button instead, which stays.
+  const [said, setSaid] = useState<{ text: string; key: number } | null>(null);
+  const [notWithdrawn, setNotWithdrawn] = useState<{ client: string; key: number } | null>(null);
+  // Where focus goes once a pressed button is gone with what it withdrew:
+  // Stop sharing the pattern library, to the client's name; Ask before
+  // filing, to the entry now in its place in Always allowed to file, the one
+  // before, or the clients' heading once none is left (#1280).
+  const names = useRef(new Map<string, HTMLElement>());
+  const alwaysButtons = useRef<(HTMLButtonElement | null)[]>([]);
+  const clientsHeading = useRef<HTMLHeadingElement>(null);
+  const [focusNext, setFocusNext] = useState<{ client: string } | { always: number } | null>(null);
+  const alwaysCount = agents.always.length;
+  useEffect(() => {
+    if (!focusNext) return;
+    if ('client' in focusNext) {
+      names.current.get(focusNext.client)?.focus();
+    } else {
+      const buttons = alwaysButtons.current.slice(0, alwaysCount);
+      (buttons[focusNext.always] ?? buttons[focusNext.always - 1] ?? clientsHeading.current)?.focus();
+    }
+    setFocusNext(null);
+  }, [agents, focusNext, alwaysCount]);
+  /** A client by the name the dialog shows it by: its title once it has called in this run. */
+  const shownName = (name: string) => clientName(agents.clients.find((each) => each.name === name)?.title ?? name, t);
+  const withdrawAlways = (name: string, index: number) => {
+    const shown = shownName(name);
+    const refused = () => setNotWithdrawn((last) => ({ client: name, key: (last?.key ?? 0) + 1 }));
+    setNotWithdrawn(null);
+    void onWithdrawAlways(name).then((withdrawn) => {
+      if (!withdrawn) return refused();
+      setSaid((last) => ({ text: t('agentsAlwaysStopped', { client: shown }), key: (last?.key ?? 0) + 1 }));
+      setFocusNext({ always: index });
+    }, refused);
+  };
   const forms = setupForms(client, server);
   const clientShown = setupClientName(client, t);
   // A place that does not last gives no path to copy (DI10); the bundle is
@@ -433,45 +478,107 @@ export function AgentsDialog({
           {t('agentsSetupMissing')}
         </p>
       )}
-      <h3>{t('agentsClients')}</h3>
+      <h3 ref={clientsHeading} tabIndex={-1}>
+        {t('agentsClients')}
+      </h3>
       {agents.clients.length === 0 ? (
         <p className="datum-meta" data-testid="agents-none">
           {t('agentsNone')}
         </p>
       ) : (
         <ul className="af-agents-clients" data-testid="agents-clients">
-          {agents.clients.map((client) => (
-            <li key={client.name} data-testid="agents-client" data-client={client.name}>
-              <strong>{clientName(client.title ?? client.name, t)}</strong>{' '}
-              <span className="datum-meta">
-                {t(client.reads ? 'agentsReads' : 'agentsReadsNot')} · {t(client.files ? 'agentsFiles' : 'agentsFilesNot')}
-                {client.library && <span data-testid="agents-client-library"> · {t('agentsLibrary')}</span>}
-              </span>
-              {client.library && (
-                <>
-                  {' '}
-                  <Button
-                    data-testid="agents-client-library-stop"
-                    aria-label={t('agentsLibraryStopLabel', { client: clientName(client.title ?? client.name, t) })}
-                    onClick={() => onWithdrawLibrary(client.name)}
-                  >
-                    {t('agentsLibraryStop')}
-                  </Button>
-                </>
-              )}
-              {client.requests.length > 0 && (
-                <ol className="af-agents-requests" reversed>
-                  {[...client.requests].reverse().map((request, index) => (
-                    <li key={`${request.at}-${index}`} className="datum-meta">
-                      {requestText(request, time, t)}
-                    </li>
-                  ))}
-                </ol>
-              )}
-            </li>
-          ))}
+          {agents.clients.map((client) => {
+            const shown = clientName(client.title ?? client.name, t);
+            const always = agents.always.includes(client.name);
+            return (
+              <li key={client.name} data-testid="agents-client" data-client={client.name}>
+                {/* Takes focus when Stop sharing the pattern library goes with what it withdrew. */}
+                <strong
+                  tabIndex={-1}
+                  ref={(name) => {
+                    if (name) names.current.set(client.name, name);
+                    else names.current.delete(client.name);
+                  }}
+                >
+                  {shown}
+                </strong>{' '}
+                <span className="datum-meta">
+                  {t(client.reads ? 'agentsReads' : 'agentsReadsNot')} ·{' '}
+                  {client.files && always ? (
+                    <span data-testid="agents-client-always">{t('agentsFilesAlways')}</span>
+                  ) : (
+                    t(client.files ? 'agentsFiles' : 'agentsFilesNot')
+                  )}
+                  {client.library && <span data-testid="agents-client-library"> · {t('agentsLibrary')}</span>}
+                </span>
+                {client.library && (
+                  <>
+                    {' '}
+                    <Button
+                      data-testid="agents-client-library-stop"
+                      aria-label={t('agentsLibraryStopLabel', { client: shown })}
+                      onClick={() => {
+                        onWithdrawLibrary(client.name);
+                        setFocusNext({ client: client.name });
+                      }}
+                    >
+                      {t('agentsLibraryStop')}
+                    </Button>
+                  </>
+                )}
+                {client.requests.length > 0 && (
+                  <ol className="af-agents-requests" reversed>
+                    {[...client.requests].reverse().map((request, index) => (
+                      <li key={`${request.at}-${index}`} className="datum-meta">
+                        {requestText(request, time, t)}
+                      </li>
+                    ))}
+                  </ol>
+                )}
+              </li>
+            );
+          })}
         </ul>
       )}
+      {/* Every client always allowed to file, whether it has called in this run or not, on or off: withdrawn here, with
+          no confirmation, as it is only asked again (#1280). */}
+      {agents.always.length > 0 && (
+        <>
+          <h3>{t('agentsAlwaysClients')}</h3>
+          <ul className="af-agents-clients af-agents-always" data-testid="agents-always">
+            {agents.always.map((name, index) => {
+              const shown = shownName(name);
+              const refused = notWithdrawn?.client === name;
+              return (
+                <li key={name} data-testid="agents-always-client" data-client={name}>
+                  <strong>{shown}</strong>
+                  <Button
+                    data-testid="agents-client-always-stop"
+                    aria-label={t('agentsAlwaysStopLabel', { client: shown })}
+                    aria-describedby={refused ? `${refusedId}-${index}` : undefined}
+                    ref={(button) => {
+                      alwaysButtons.current[index] = button;
+                    }}
+                    onClick={() => withdrawAlways(name, index)}
+                  >
+                    {t('agentsAlwaysStop')}
+                  </Button>
+                  <span id={`${refusedId}-${index}`} role="status" data-testid="agents-always-refused">
+                    {refused && notWithdrawn && (
+                      <Status key={notWithdrawn.key} tone="error">
+                        {t('agentsAlwaysNotStopped', { client: shown })}
+                      </Status>
+                    )}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        </>
+      )}
+      <span className="datum-visually-hidden" role="status" data-testid="agents-said">
+        {said && <span key={said.key}>{said.text}</span>}
+      </span>
     </Dialog>
   );
 }

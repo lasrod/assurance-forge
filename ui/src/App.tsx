@@ -739,6 +739,10 @@ function message(state: DocumentState, t: T, language: Language): StatusWords {
       return { text: t('agentsChallengesNotSet'), tone: 'error' };
     case 'agentFindingsCapNotSet':
       return { text: t('agentsFindingsCapNotSet'), tone: 'error' };
+    case 'agentAlwaysStopped':
+      return state.stopped
+        ? { text: t('agentsAlwaysStopped', { client: state.client }) }
+        : { text: t('agentsAlwaysNotStopped', { client: state.client }), tone: 'error' };
     case 'findingConfirmed':
       return { text: t('findingStillApplies', { id: state.id }) };
     case 'findingRemoved':
@@ -4197,9 +4201,10 @@ export function App({
   // News beside an edit is the agent's, said by no popup.
   if ((canvasSaidShown || propertiesSays) && state.edit === undefined) saidAtControl.add(state);
   // A Copy's result in Agents (MCP) is said beside the Copy, in the dialog
-  // (#1133): the status line is quiet about it while the dialog is open, and
+  // (#1133), as a withdrawal of Always is (#1280): the status line is quiet
+  // about it while the dialog is open, and
   // holds it for assistive technology again once it is closed.
-  const agentsSays = agentsShown && (state.kind === 'pairingCopied' || state.kind === 'setupCopied');
+  const agentsSays = agentsShown && (state.kind === 'pairingCopied' || state.kind === 'setupCopied' || state.kind === 'agentAlwaysStopped');
   const statusQuiet = saidAtControl.has(state) || agentsSays;
   // Its text, hidden from assistive technology while quiet, still describes its Undo.
   const statusTextId = useId();
@@ -5822,6 +5827,31 @@ export function App({
             link.withdrawLibrary(client).then(setAgents, () => {
               link.state().then(setAgents, () => undefined);
             });
+          }}
+          onWithdrawAlways={(client) => {
+            const link = core?.agents;
+            if (!link) return Promise.resolve(false);
+            const shown = clientName(agents.clients.find((each) => each.name === client)?.title ?? client, t);
+            // Kept per user as the shell has it once withdrawn, as Always was kept (DL7, #1280): the page's storage
+            // follows the shell, so a withdrawal is never undone by the setting handed over again.
+            const kept = (state: Agents) => {
+              setAgents(state);
+              const withdrawn = !state.always.includes(client);
+              if (withdrawn) saveAgents({ on: state.on, always: state.always });
+              doc.say({ kind: 'agentAlwaysStopped', client: shown, stopped: withdrawn });
+              return withdrawn;
+            };
+            // After the setting kept is handed over, which would give it back.
+            return agentsHandedOver.current
+              .then(() => link.withdrawAlways(client))
+              .then(kept, () =>
+                // Not answered: the shell is read again; a core started in place of one that stopped has it as the
+                // page last gave it, without the client (#1280).
+                link.state().then(kept, () => {
+                  doc.say({ kind: 'agentAlwaysStopped', client: shown, stopped: false });
+                  return false;
+                }),
+              );
           }}
           onClose={() => setAgentsShown(false)}
         />

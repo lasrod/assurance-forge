@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { AgentFiled } from '../../../crates/af-api/bindings/api';
-import { AGENTS_PORT, CODE_LENGTH, codeGroups, createWebAgents, newCode, proof, shownCode, type Socket, type WorkerAgents } from './webAgents';
+import { AGENTS_PORT, CODE_LENGTH, codeGroups, createWebAgents, newCode, proof, settingWithout, shownCode, type Socket, type WorkerAgents } from './webAgents';
 import type { ShellAgents } from './Core';
 import { POISONED, WORKER_DISPOSED } from './workerLink';
 
@@ -50,6 +50,7 @@ function fakeWorker() {
     set: async (on, always) => void asked.push({ method: 'set', args: [on, always] }),
     answer: async (id, answer, library) => void asked.push({ method: 'answer', args: [id, answer, library] }),
     withdrawLibrary: async (client) => void asked.push({ method: 'withdrawLibrary', args: [client] }),
+    withdrawAlways: async (client) => void asked.push({ method: 'withdrawAlways', args: [client] }),
     setChallenges: async (setting) => void asked.push({ method: 'setChallenges', args: [setting] }),
     setFindingsCap: async (cap) => void asked.push({ method: 'setFindingsCap', args: [cap] }),
     tell: async (requested, selected, caseName) => void asked.push({ method: 'tell', args: [requested, selected, caseName] }),
@@ -274,6 +275,25 @@ describe('the web link', () => {
     expect(asked.at(-1)).toEqual({ method: 'answer', args: ['A2', 'whileOpen', false] });
     await link.withdrawLibrary('claude-code');
     expect(asked.at(-1)).toEqual({ method: 'withdrawLibrary', args: ['claude-code'] });
+  });
+
+  it('takes a client withdrawn from the setting a new worker is given (#1280)', () => {
+    expect(settingWithout([true, ['claude-code', 'codex']], 'claude-code')).toEqual([true, ['codex']]);
+    expect(settingWithout([false, ['codex']], 'claude-code')).toEqual([false, ['codex']]);
+    expect(settingWithout(undefined, 'claude-code')).toBeUndefined();
+  });
+
+  it('gives the worker Always withdrawn from a client and reads the agents again, on or off (#1280)', async () => {
+    const { link, asked, worker } = setUp();
+    let always = ['claude-code'];
+    worker.withdrawAlways = async (client) => {
+      asked.push({ method: 'withdrawAlways', args: [client] });
+      always = always.filter((name) => name !== client);
+    };
+    worker.state = async (on, listening, failed) => ({ ...NONE, on, listening, failed, always });
+    const state = await link.withdrawAlways('claude-code');
+    expect(asked.at(-1)).toEqual({ method: 'withdrawAlways', args: ['claude-code'] });
+    expect(state.always).toEqual([]);
   });
 
   it('gives the worker the cap on findings and reads the agents again, a question it answered gone at once (#1151)', async () => {

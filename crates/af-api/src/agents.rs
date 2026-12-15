@@ -787,6 +787,18 @@ impl AgentSide {
         withdrawn
     }
 
+    /// The user withdrew **Always** from `client` (#1280): it is no longer
+    /// kept, and its grants to file on the case open go, so it is asked at
+    /// its next filing; it may be given while Agents (MCP) is off. Whether
+    /// it was always allowed; the page keeps `Agents.always` again.
+    pub fn withdraw_always(&mut self, client: &str) -> bool {
+        let withdrawn = self.grants.withdraw_always(client);
+        if withdrawn {
+            self.events.push(AgentEvent::Changed);
+        }
+        withdrawn
+    }
+
     /// How many findings an agent files on the case before the
     /// user is asked whether it may file more (ASVS V2.4.1, #1151), as the
     /// page keeps it with the Agents (MCP) dialog's setting: kept within

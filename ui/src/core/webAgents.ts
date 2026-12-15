@@ -59,6 +59,16 @@ function hex(bytes: ArrayBuffer | Uint8Array): string {
   return Array.from(new Uint8Array(bytes), (byte) => byte.toString(16).padStart(2, '0')).join('');
 }
 
+/**
+ * The setting `setAgents` was last given, `[on, always]`, without `client` among those always allowed to file: what a
+ * core started in place of one stopped is given once the user withdrew it (#1280), so that core never has it back.
+ */
+export function settingWithout(given: unknown[] | undefined, client: string): unknown[] | undefined {
+  if (!given) return given;
+  const [on, always] = given as [boolean, string[]];
+  return [on, always.filter((name) => name !== client)];
+}
+
 /** 32 random bytes as hex: a nonce, new for each connection. */
 export function nonce(): string {
   return hex(crypto.getRandomValues(new Uint8Array(32)));
@@ -94,6 +104,8 @@ export interface WorkerAgents {
   answer(id: string, answer: AgentAnswer, library: boolean): Promise<void>;
   /** The user stops sharing their pattern library with a client (#900). */
   withdrawLibrary(client: string): Promise<void>;
+  /** The user withdraws Always for this client from a client (#1280). */
+  withdrawAlways(client: string): Promise<void>;
   /** When an agent may challenge (CR11 of the challenge round). */
   setChallenges(setting: AgentChallenges): Promise<void>;
   /** How many findings an agent files before the user is asked (#1151). */
@@ -354,6 +366,10 @@ export function createWebAgents(options: WebAgentsOptions): WebAgents {
     },
     withdrawLibrary: async (client) => {
       await worker.withdrawLibrary(client);
+      return state();
+    },
+    withdrawAlways: async (client) => {
+      await worker.withdrawAlways(client);
       return state();
     },
     setChallenges: (setting) => worker.setChallenges(setting),
