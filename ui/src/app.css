@@ -180,6 +180,11 @@
     gap: var(--datum-space-4);
   }
 
+  /* The Legend's toggle shows a panel, not the view: a group of its own after Fit (#1320). */
+  .af-zoom-bar-panels {
+    margin-inline-start: var(--datum-space-8);
+  }
+
   /* A mark set in Element Properties, with its (?) beside it (UT2, UT8). */
   .af-mark-row,
   .af-mark-legend {
@@ -288,9 +293,16 @@
     background: var(--datum-surface-panel);
   }
 
+  /* Each group's heading a section heading, over its entries' names. */
   .af-legend-heading {
     margin: 0;
     padding: var(--datum-space-8) var(--datum-space-8) var(--datum-space-4);
+    font-size: var(--datum-type-control-size);
+    font-weight: var(--datum-font-weight-semibold);
+  }
+
+  .af-legend-group:last-child {
+    padding-block-end: var(--datum-space-8);
   }
 
   .af-legend-list {
@@ -306,12 +318,11 @@
     padding-block: var(--datum-space-4);
   }
 
-  /* As wide as the widest symbol, so the words line up. */
+  /* As wide as the widest symbol (96px, which af-layout's test holds each to), so the tiles are one column and the words line up. */
   .af-legend-picture {
     display: flex;
     flex: none;
-    justify-content: center;
-    inline-size: 80px;
+    inline-size: 96px;
   }
 
   .af-legend-symbol {
@@ -325,7 +336,7 @@
   }
 
   .af-legend-name {
-    font-weight: 600;
+    font-weight: var(--datum-font-weight-medium);
   }
 
   .af-legend-meaning {

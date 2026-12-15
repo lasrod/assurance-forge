@@ -121,7 +121,7 @@ const en = {
   legendPublicMeaning: 'Other modules can cite it.',
   legendSupportedByContract: 'To be supported by contract',
   legendSupportedByContractMeaning: 'Support is to come from another module by a contract.',
-  legendAssuranceClaimPoint: 'Assurance claim point',
+  legendAssuranceClaimPoint: 'Assurance claim point (ACP)',
   legendAssuranceClaimPointMeaning: 'Where a confidence argument is attached.',
   legendChallenge: 'Challenge',
   legendChallengeMeaning: 'Counter-evidence or a counter goal against what it points at.',

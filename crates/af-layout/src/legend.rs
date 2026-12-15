@@ -13,9 +13,9 @@
 use af_gsn::view::{Away, EdgeKind, Multiplicity, MultiplicityKind, Node, NodeKind};
 
 use crate::layout::{
-    ACP_GAP, ACP_HALF, ARCH_RATIO, BALL_GAP, BALL_RADIUS, CHOICE_HEIGHT, CHOICE_WIDTH,
-    CONTEXT_RADIUS, PADDING, SEMICIRCLE_RATIO, SKEW, Sized, away_compartment, back_from_end,
-    ball_circle, baseline_in, decorate, edge_geometry, public_inside, role_style, translate,
+    ACP_GAP, ACP_HALF, BALL_GAP, BALL_RADIUS, CHOICE_HEIGHT, CHOICE_WIDTH, CONTEXT_RADIUS, PADDING,
+    SEMICIRCLE_RATIO, SKEW, Sized, away_compartment, back_from_end, ball_circle, baseline_in,
+    decorate, dome_arch, edge_geometry, public_inside, role_style, translate,
 };
 use crate::model::{
     AcpMark, Decorator, Diagram, DiagramEdge, DiagramNode, MultiplicityMark, Placement, Point,
@@ -188,6 +188,8 @@ const LINE: f32 = 64.0;
 const TAB_HEIGHT: f32 = 8.0;
 /// An away solution's width: room for its compartment's identifier on one line.
 const AWAY_SOLUTION: f32 = WIDTH;
+/// An away assumption's or justification's width: wider than an element's, so its arch, raised for its letter as the layout raises it, stays shallow.
+const AWAY_DOME: f32 = 88.0;
 /// A choice's diamond below the top of the line into it; its two lines
 /// out, as long, each end this far to a side.
 const CHOICE_TOP: f32 = 16.0;
@@ -360,13 +362,14 @@ fn piece(symbol: Symbol, shaper: &Shaper<'_>, style: Style, cache: &mut Cache) -
             } else {
                 NodeKind::Justification
             };
-            let arch = WIDTH * ARCH_RATIO;
+            // The layout's arch, raised as on any narrow dome until its letter fits under the top.
+            let arch = dome_arch(kind, AWAY_DOME, shaper, style);
             nodes.push(
                 element(
                     kind,
                     ShapeKind::Dome { height: arch },
-                    WIDTH,
-                    arch + SHORT / 2.0,
+                    AWAY_DOME,
+                    arch + PADDING / 2.0,
                 )
                 .away(id),
             );

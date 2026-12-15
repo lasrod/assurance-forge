@@ -41,11 +41,22 @@ export function ZoomBar({ t, scale, onZoomBy, onFit, step, legend }: ZoomBarProp
         <Button variant="ghost" iconOnly icon={<Maximize />} aria-label={t('fit')} onClick={onFit} unavailable={none} />
       </Tooltip>
       {legend && (
-        <Tooltip text={t('legendToggleTip')}>
-          <Button variant="ghost" icon={<Shapes />} pressed={legend.shown} onClick={legend.onToggle} data-testid="legend-toggle">
+        // A panel's toggle, apart from the zoom's buttons. Focused as it is pressed, so focus never falls to the page
+        // when it removes the panel holding it (Safari and WKWebView do not focus a button clicked).
+        <span className="af-zoom-bar-panels">
+          <Button
+            variant="ghost"
+            icon={<Shapes />}
+            pressed={legend.shown}
+            onClick={(event) => {
+              event.currentTarget.focus();
+              legend.onToggle();
+            }}
+            data-testid="legend-toggle"
+          >
             {t('legendToggle')}
           </Button>
-        </Tooltip>
+        </span>
       )}
     </div>
   );

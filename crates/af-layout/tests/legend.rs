@@ -234,3 +234,24 @@ fn used_reads_what_a_case_draws() {
     let choice = legend::used(&laid_out("pattern-choice.sacm.xmi"));
     assert!(choice.contains(&Symbol::Choice), "{choice:?}");
 }
+
+#[test]
+fn a_domes_letter_stands_under_its_top() {
+    // As the layout raises a narrow dome's arch until its letter fits (#1320, code review).
+    let engine = engine();
+    for piece in engine.legend() {
+        for node in &piece.diagram.nodes {
+            for decorator in &node.decorators {
+                if let Decorator::Letter { baseline, size, .. } = *decorator {
+                    assert!(
+                        baseline - size * 0.7 >= node.shape.rect.y - 0.5,
+                        "{}: the letter's top {} above the node's {}",
+                        piece.symbol.code(),
+                        baseline - size * 0.7,
+                        node.shape.rect.y
+                    );
+                }
+            }
+        }
+    }
+}

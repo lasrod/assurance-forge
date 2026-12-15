@@ -40,11 +40,14 @@ test('the Legend is off at first, and its toggle after Fit adds it as a tab besi
   await expect(toggle(page)).toHaveAttribute('aria-pressed', 'false');
   await toggle(page).click();
   await expect(tab(page, 'Legend')).toHaveAttribute('aria-selected', 'true');
-  // Shown, the toggle removes it, as View ▸ Panels does.
-  await toggle(page).click();
+  // Shown, the toggle removes it, as View ▸ Panels does; pressed by a click that does not focus it, as in Safari,
+  // with the focus in the panel, the focus goes to the toggle, never to the page.
+  await panel(page).getByRole('radio', { name: /^All/ }).focus();
+  await toggle(page).evaluate((button) => (button as HTMLButtonElement).click());
   await expect(tab(page, 'Legend')).toHaveCount(0);
   await expect(panel(page)).toHaveCount(0);
   await expect(toggle(page)).toHaveAttribute('aria-pressed', 'false');
+  await expect(toggle(page)).toBeFocused();
 });
 
 test('View ▸ Panels turns the Legend on and off, and its toggle says so', async ({ page }) => {

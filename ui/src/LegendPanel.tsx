@@ -68,26 +68,30 @@ export function legendGroups(legend: Legend, shown: LegendShown): { group: Legen
 
 /** The legend from the core, read again with each diagram while the panel is on. */
 export function useLegend(core: Pick<Core, 'legend'> | null, diagram: DiagramAt | null, on: boolean): Legend | null {
-  const [legend, setLegend] = useState<Legend | null>(null);
+  // Kept with the diagram it was read for, so a legend read for another is never shown while this one's is asked.
+  const [read, setRead] = useState<{ diagram: DiagramAt | null; legend: Legend | null } | null>(null);
   useEffect(() => {
     if (!core || !on) return;
     let current = true;
     core.legend().then(
-      (next) => {
-        if (current) setLegend(next);
+      (legend) => {
+        if (current) setRead({ diagram, legend });
       },
       () => {
-        if (current) setLegend(null);
+        if (current) setRead({ diagram, legend: null });
       },
     );
     return () => {
       current = false;
     };
   }, [core, diagram, on]);
-  return on ? legend : null;
+  return on && read?.diagram === diagram ? read.legend : null;
 }
 
-/** A symbol's diagram, painted at 100% as the canvas paints a diagram, on the diagram's ground and without its grid. */
+/** How wide every symbol's picture is: the widest a piece is (af-layout's test holds them to it), so the pictures are one column of tiles. */
+const PICTURE_WIDTH = 96;
+
+/** A symbol's diagram, painted at 100% as the canvas paints a diagram, centred on a tile of the diagram's ground as wide as every other, without its grid. */
 function SymbolPicture({ entry, style, colours }: { entry: LegendEntry; style: CanvasStyle; colours: Palette }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const { bounds } = entry.diagram;
@@ -95,12 +99,13 @@ function SymbolPicture({ entry, style, colours }: { entry: LegendEntry; style: C
     const context = canvas.current?.getContext('2d');
     if (!canvas.current || !context) return;
     const dpr = style.dpr;
-    canvas.current.width = Math.round(bounds.width * dpr);
+    const width = Math.max(PICTURE_WIDTH, bounds.width);
+    canvas.current.width = Math.round(width * dpr);
     canvas.current.height = Math.round(bounds.height * dpr);
-    const viewport = { scale: 1, offsetX: -bounds.x, offsetY: -bounds.y };
-    draw(context, entry.diagram, viewport, { ...colours, grid: 'transparent' }, measuredFamilies, { width: bounds.width, height: bounds.height, dpr });
+    const viewport = { scale: 1, offsetX: (width - bounds.width) / 2 - bounds.x, offsetY: -bounds.y };
+    draw(context, entry.diagram, viewport, { ...colours, grid: 'transparent' }, measuredFamilies, { width, height: bounds.height, dpr });
   }, [entry, style, colours, bounds]);
-  return <canvas ref={canvas} className="af-legend-symbol" style={{ width: bounds.width, height: bounds.height }} aria-hidden="true" />;
+  return <canvas ref={canvas} className="af-legend-symbol" style={{ width: Math.max(PICTURE_WIDTH, bounds.width), height: bounds.height }} aria-hidden="true" />;
 }
 
 export function LegendPanel({ legend, t }: { legend: Legend | null; t: (key: MessageKey, values?: Record<string, string | number>) => string }) {
@@ -123,8 +128,9 @@ export function LegendPanel({ legend, t }: { legend: Legend | null; t: (key: Mes
           legend={t('legendShow')}
           name="legend-shown"
           options={[
-            { value: 'case', label: t('legendInCase', { count: legend?.used.length ?? 0 }) },
-            { value: 'all', label: t('legendAll', { count: legend?.entries.length ?? 0 }) },
+            // No count until the core has answered: a missing count is not a zero.
+            { value: 'case', label: t('legendInCase', { count: legend?.used.length ?? '…' }) },
+            { value: 'all', label: t('legendAll', { count: legend?.entries.length ?? '…' }) },
           ]}
           value={shown}
           onChange={setShown}
@@ -132,8 +138,8 @@ export function LegendPanel({ legend, t }: { legend: Legend | null; t: (key: Mes
       </div>
       {legend && groups.length === 0 && <p className="datum-meta af-dock-empty">{t('legendNoneInCase')}</p>}
       {groups.map(({ group, entries }) => (
-        <section key={group} className="af-legend-group" aria-labelledby={`af-legend-${group}`} data-group={group}>
-          <h3 id={`af-legend-${group}`} className="af-legend-heading datum-meta">
+        <div key={group} className="af-legend-group" data-group={group}>
+          <h3 className="af-legend-heading">
             {t(GROUP_WORDS[group])}
           </h3>
           <ul className="af-legend-list">
@@ -142,12 +148,14 @@ export function LegendPanel({ legend, t }: { legend: Legend | null; t: (key: Mes
                 <span className="af-legend-picture">{style && colours && <SymbolPicture entry={entry} style={style} colours={colours} />}</span>
                 <span className="af-legend-words">
                   <span className="af-legend-name">{t(SYMBOL_WORDS[entry.symbol][0])}</span>
+                  {/* Said between the name and its meaning, which are seen apart. */}
+                  <span className="af-visually-hidden">: </span>
                   <span className="af-legend-meaning">{t(SYMBOL_WORDS[entry.symbol][1])}</span>
                 </span>
               </li>
             ))}
           </ul>
-        </section>
+        </div>
       ))}
     </div>
   );

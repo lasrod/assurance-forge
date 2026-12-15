@@ -752,6 +752,22 @@ pub(crate) fn content(
     (lines, widest, height)
 }
 
+/// The arch of a dome `width` wide: its share of the width, or, on a
+/// narrow dome, raised until the letter at the top right (`A` for an
+/// Assumption, else `J`) fits its ascent between the node's top and the
+/// curve.
+pub(crate) fn dome_arch(kind: NodeKind, width: f32, shaper: &Shaper<'_>, style: Style) -> f32 {
+    let (ascent, _) = shaper.ascent_descent();
+    let size = style.identifier_size;
+    let letter = if kind == NodeKind::Assumption {
+        "A"
+    } else {
+        "J"
+    };
+    let left = letter_left(width, shaper.width(letter, size, Font::SemiBold));
+    (width * ARCH_RATIO).max((ascent * size + LETTER_GAP) / arch_depth(width, left).max(0.1))
+}
+
 /// Where a dome's letter starts: its right edge `LETTER_GAP` inside the
 /// shape's.
 fn letter_left(width: f32, letter_width: f32) -> f32 {
@@ -931,19 +947,7 @@ fn size(node: &Node, shaper: &Shaper<'_>, style: Style, cache: &mut Cache) -> Si
             let width = (widest + 2.0 * PADDING)
                 .max(MIN_ELLIPSE_WIDTH)
                 .max((label + COMPARTMENT_INSET).min(NODE_WIDTH));
-            // The letter at the top right sits above the arch: on a
-            // narrow dome the arch is raised until the letter's ascent
-            // fits between the node's top and the curve.
-            let (ascent, _) = shaper.ascent_descent();
-            let size = style.identifier_size;
-            let letter = if node.kind == NodeKind::Assumption {
-                "A"
-            } else {
-                "J"
-            };
-            let left = letter_left(width, shaper.width(letter, size, Font::SemiBold));
-            let arch = (width * ARCH_RATIO)
-                .max((ascent * size + LETTER_GAP) / arch_depth(width, left).max(0.1));
+            let arch = dome_arch(node.kind, width, shaper, style);
             let raised = into_arch(&lines, width / 2.0, arch, style).min(text_height);
             // Above the compartment: the arch, then the text's body.
             let upper = arch + text_height - raised + PADDING;

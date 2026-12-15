@@ -1136,6 +1136,8 @@ function mountView(
     const title = make(document, 'h2', 'afv-legend-title', words.legend);
     title.id = `${prefix}legend-title`;
     legendPane.setAttribute('aria-labelledby', title.id);
+    // A tab stop, so its list scrolls by keys where a browser does not make a scrolling pane one (WCAG 2.1.1).
+    legendPane.tabIndex = 0;
     legendPane.append(title);
     let list: HTMLUListElement | null = null;
     let group = '';
@@ -1151,7 +1153,8 @@ function mountView(
       const drawn = build(document, entry.drawing, `${prefix}legend-`);
       if (drawn) picture.append(drawn);
       const said = make(document, 'div', 'afv-legend-words');
-      said.append(make(document, 'span', 'afv-legend-name', entry.said.name), make(document, 'span', 'afv-legend-meaning', entry.said.meaning));
+      // The name and its meaning, said apart as they are seen apart.
+      said.append(make(document, 'span', 'afv-legend-name', entry.said.name), make(document, 'span', 'afv-hidden-text', ': '), make(document, 'span', 'afv-legend-meaning', entry.said.meaning));
       item.append(picture, said);
       list.append(item);
     }
