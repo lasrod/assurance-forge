@@ -1,0 +1,267 @@
+# WCAG 2.2 Level AA: the assessment
+
+This page assesses Assurance Forge's interface against
+[WCAG 2.2](https://www.w3.org/TR/WCAG22/) at Level AA. It goes success
+criterion by success criterion and gives each a verdict, its evidence and,
+for each gap, an issue. It is the first written assessment. It answers
+OpenSSF silver's `accessibility_best_practices`
+([the badge answers](../security/openssf-best-practices.md#silver)) and is
+part of #1019.
+
+This is a self-assessment, not a conformance claim. The interface does not
+conform to Level AA yet: two criteria are not supported and six are
+supported in part, and each gap has an issue.
+
+| Verdict | Criteria |
+|---|---|
+| Supports | 35 |
+| Partially supports | 6 |
+| Does not support | 2 |
+| Not applicable | 12 |
+
+The 55 criteria are WCAG 2.2's Level A and AA ones. 4.1.1 Parsing was
+removed in WCAG 2.2 and is listed without a verdict.
+
+## What was checked, and how
+
+The assessment was made on **15 December 2026, on commit `7639723e`**,
+with DATUM 0.4.0. An agent, DATUM's accessibility auditor, drove the
+web application with Playwright 1.61 in headless Chromium, against the
+development server (`pnpm --dir ui dev`). It read the source where the
+behaviour was not visible. The maintainer's agent wrote the verdicts from
+its report.
+
+**Cases.** Four were used:
+- `sacm_example_core_argument.sacm.xmi`,
+- `open-autonomy-safety-case.updated.v2.sacm.xmi` (88 nodes),
+- `oasc-ja.sacm.xmi`, a case in Japanese,
+- the interface in Japanese (`&lang=ja`).
+
+**Workflows.** The checks covered:
+- opening a case from the welcome page,
+- the menu bar and the canvas's context menu,
+- the Argument Navigator and the canvas by keyboard,
+- selecting and editing an element in Element Properties, including a refused ID,
+- the Problems list and the Review tab,
+- the Glossary, Evidence, Guidelines and Patterns tabs,
+- the Agents dialog and the Export SVG dialog,
+- moving a node by keyboard alone.
+
+**axe-core 4.14.1.** It ran with the tags `wcag2a`, `wcag2aa`, `wcag21a`,
+`wcag21aa` and `wcag22aa`:
+- on the welcome page, a case open, an element selected and a refused ID,
+- on the Problems list and the Review tab,
+- on the other tabs,
+- on each menu open, the Agents dialog, the Export SVG dialog and the reviewer-name dialog,
+- on the large case and the Japanese case,
+- in the light and the dark theme where this table says so.
+
+**Emulated.** These were emulated, not set in a real browser or system:
+- the light and the dark theme,
+- forced colours (`forcedColors: 'active'`),
+- reduced motion,
+- viewports of 640×512 and 320×256, which is 1280×1024 at 200% and at 400%,
+- root text at 200%,
+- the WCAG text-spacing overrides.
+
+**Measured.** Contrast was measured from the computed tokens and from the
+canvas's pixels. Target sizes were measured from every interactive
+element's box.
+
+**Tests as evidence.** The browser tests in `ui/e2e/` that run in CI are
+cited by file and title. They run in Chromium on every pull request, and
+in Chromium, Firefox and WebKit on `main`.
+
+**What was not checked:**
+
+- **No screen reader.** Nothing was run with NVDA, JAWS or VoiceOver. What
+  this page says is "read" or "announced" is inferred from the accessibility
+  tree and from the status region's changes, not heard. An automated or
+  code-read check is not a screen-reader test.
+- Only Chromium was used for the assessment, except where an e2e test runs
+  in all three browsers.
+- The desktop application was not assessed, and neither was the production
+  build. Both run the same interface; WebView2 and WebKitGTK were not
+  tried.
+- No touch device was used.
+- The browser's own zoom and text-size settings were not tried; zoom was
+  emulated with the viewport. Windows High Contrast was not tried; forced
+  colours were emulated.
+- Headless Chromium hides scrollbars, so whether they can be seen was not
+  judged.
+- These were not exercised:
+    - the pattern editor,
+    - proposals and findings with content,
+    - DATUM's Notice and the consequence popovers,
+    - the Import, Linked Files and website-export dialogs,
+    - Connect… by keyboard, and the splitter's keys,
+    - every hover and pressed state's contrast.
+- axe did not run on the Edit and File menus in the dark theme, on the
+  unsaved-changes dialog, or on the proposal and finding dialogs.
+
+## axe-core
+
+No violations were found in these states, in both themes where shown:
+
+| State | Themes |
+|---|---|
+| Welcome page | light, dark |
+| Case open | light, dark |
+| Element selected, ID refused | light |
+| Problems list | light, dark |
+| Review tab | light, dark |
+| Glossary, Evidence, Guidelines and Patterns tabs | light |
+| View menu | light, dark |
+| Agents dialog | light, dark |
+| Export SVG dialog | light, dark |
+| Reviewer-name dialog | light |
+| Large case open | light |
+| Japanese case, element selected; Japanese interface | light |
+
+`color-contrast` passed in every one of them.
+
+One rule failed, in menus: `label-content-name-mismatch`, rated serious.
+It flags seven items: Undo and Redo, Open… and Save, and Remove in the
+canvas's menu. Each item's accessible name is its label, and its shortcut
+is visible beside it, outside the name. This is judged not a 2.5.3 failure
+(below), and is filed with DATUM as lasrod/datum-ui#241.
+
+axe left four rules for review:
+
+| Rule | Where | Reviewed under |
+|---|---|---|
+| `target-size` | 4 to 29 nodes in every state with a case open | 2.5.8, #1292 |
+| `aria-prohibited-attr` | 1 node, the SCCG role in Element Properties | 1.3.1, #1298 |
+| `aria-valid-attr-value` | `aria-level` above 6, on the large case's deep rows | A valid ARIA value; no gap |
+| `form-field-multiple-labels` | 1 node, in the Agents dialog | lasrod/datum-ui#242 |
+
+## The canvas
+
+The canvas draws the argument as a GSN diagram. It is a graphical
+argument, and its content is also available as text and controls in four
+places:
+
+- the **Argument Navigator**, a tree of the nodes with their names and
+  identifiers;
+- **Element Properties**, which gives the selected node's type, marks and
+  text;
+- the **Problems** list;
+- the **Claims and evidence** grid, which is off by default.
+
+The status line says what each edit did.
+
+What the canvas offers by keyboard:
+- Tab gives it focus, with a ring.
+- + and − zoom.
+- Delete removes the selected element.
+- Shift+F10 or the context-menu key opens the selected element's menu.
+- A node chosen in the Navigator is selected on the canvas, and Move… and
+  Connect… can be finished from the target's menu.
+
+The canvas falls short in two ways:
+- **Lines.** A line can be selected only with a pointer, except a claim and
+  evidence pair through the grid (#1291).
+- **The canvas as a control.** It is exposed as one image, with no
+  navigation between nodes and its selection not exposed (#1293).
+
+The Navigator does not yet carry everything the canvas draws (#1294). The
+criteria below that this touches are 1.1.1, 1.3.1, 2.1.1, 2.4.3, 2.4.7,
+2.4.11, 2.5.7 and 2.5.8.
+
+## Criterion by criterion
+
+| Criterion | Level | Verdict | Evidence and gaps |
+|---|---|---|---|
+| 1.1.1 Non-text Content | A | Partially supports | The canvas is `role="img"` named "GSN diagram". Its content is available as text in the Argument Navigator, Element Properties, the Problems list and the Claims and evidence grid. Icon-only buttons are named, for example "Zoom out" and "Hide case explorer". Problem icons are named "Error", "Warning" and "Information". A problem mark's tooltip says what its Problems row says. **Gap:** a Navigator row gives a node's name and identifier, but not its kind, its marks (undeveloped, away) or its problems, and a line's kind is known only once the line is selected (#1294, #1291). Not checked: architecture and module views, pattern notation. |
+| 1.2.1 Audio-only and Video-only (Prerecorded) | A | Not applicable | No audio or video: none in `ui/src`, none seen. |
+| 1.2.2 Captions (Prerecorded) | A | Not applicable | No audio or video. |
+| 1.2.3 Audio Description or Media Alternative (Prerecorded) | A | Not applicable | No audio or video. |
+| 1.2.4 Captions (Live) | AA | Not applicable | No audio or video. |
+| 1.2.5 Audio Description (Prerecorded) | AA | Not applicable | No audio or video. |
+| 1.3.1 Info and Relationships | A | Partially supports | Landmarks: a banner holds the menu bar, then main, a named region for each panel, and contentinfo. Panel titles are h2 headings and their sections h3. Trees, the grid, tab lists, list boxes and radio groups are named. In the tests: `landmarks.spec.ts`, "on the welcome page the menu bar is in the banner and nothing is outside a landmark (#1068)" and its case-open test; `dialog-outline.spec.ts`, "a dialog’s sections are headings one level under its title (#1146)"; `defeat-outline.spec.ts`, "the Argument Navigator marks a defeated node and names it defeated". **Gaps:** <ul><li>Navigator rows omit kind, marks, problems and whether a child supports or is context (#1294).</li><li>The canvas exposes no structure (#1293).</li><li>The Type value in Element Properties is not tied to its label, and the SCCG role's `aria-label` sits on a span that has no role (#1298).</li></ul> |
+| 1.3.2 Meaningful Sequence | A | Supports | The reading order and the Tab order follow the visual order: menu bar, Case Explorer, Navigator, canvas toolbar, canvas, Element Properties, the lower dock, status bar. |
+| 1.3.3 Sensory Characteristics | A | Supports | No instruction relies on shape, position or sound. |
+| 1.3.4 Orientation | AA | Supports | No orientation is locked (CSS and code read). It works at 320×256. Portrait was not emulated. |
+| 1.3.5 Identify Input Purpose | AA | Does not support | The one field that asks for the user's own information, Edit ▸ Your name for reviews…, sets `autocomplete="off"` (`ui/src/ReviewerDialog.tsx`) (#1297). Minor. |
+| 1.4.1 Use of Color | A | Partially supports | Error and warning marks differ by shape as well as colour. The status bar has a glyph and words ("1 error, 1 warning"). Problems rows begin with "Error" or "Warning". Links are underlined. A selected Navigator row has an edge bar. **Gap:** a selected node or line on the canvas differs from an unselected one by colour only. Its fill is 1.24:1 against the unselected fill, and its outline 1.69:1 (light) or 1.19:1 (dark) against a normal line. The Navigator and Element Properties also show the selection (#1296). Not checked: proposed and requested marks. |
+| 1.4.2 Audio Control | A | Not applicable | No audio. |
+| 1.4.3 Contrast (Minimum) | AA | Supports | axe's `color-contrast` passed in every state above, in both themes. Canvas text, from its palette: <ul><li>node text 17.2:1 light and 14.1:1 dark;</li><li>identifiers 7.0:1 and 7.5:1;</li><li>secondary text 5.8:1 and 9.2:1;</li><li>text on the selected fill 13.8:1 and 11.4:1.</li></ul> In the tests: `checking-note.spec.ts`, what is being checked can be read in each theme (WCAG 1.4.3). Not checked: every hover and pressed state, Japanese text on the canvas in the dark theme. |
+| 1.4.4 Resize Text | AA | Supports | At 640×512, which is 200% of 1280×1024, the side panels become tabs below the canvas and nothing is lost. With the root text at 200% at 1440×900 the panels reflow and nothing is clipped. The canvas zooms from 10% to 400%. The browser's own text-only zoom was not tried. |
+| 1.4.5 Images of Text | AA | Supports | Node text is drawn on a canvas but follows the theme, forced colours and the canvas's zoom. The same text is real text in the Navigator and Element Properties. This is a judgement: an auditor could treat the canvas text as an image of text, and the text alternatives are then what meets it. The brand mark is a logo. |
+| 1.4.10 Reflow | AA | Supports | At 320×256 nothing scrolls sideways (the page's width is 320), and every view stacks in the lower dock. The workspace scrolls vertically, and with the wheel the File menu's list and the Agents dialog scroll until their last items and Close are reached. The canvas is two-dimensional content, which the criterion exempts. In the tests: `build-label.spec.ts`, "in a window too narrow for both, the build goes under the menus, whole"; `workspace.spec.ts`, the side panels as tabs at the medium width. Not checked: every dialog at 320px, the Review tab with content. |
+| 1.4.11 Non-text Contrast | AA | Supports | Measured: <ul><li>the focus ring 6.1–7.3:1 light and 8.9–14.1:1 dark, on every surface;</li><li>control boundaries (`line.control`) 3.75:1 and 4.30:1;</li><li>canvas outlines and connectors 8.4:1 and 7.6:1;</li><li>the selected outline against the ground 4.9:1 and 9.0:1;</li><li>error and warning marks 5.2–12.1:1.</li></ul> Not checked: problem-filter toggles, checkboxes and radios in every state. |
+| 1.4.12 Text Spacing | AA | Supports | With line height 1.5, letter spacing 0.12em, word spacing 0.16em and paragraph spacing 2em, no text in the interface was clipped: the workspace, a menu, the Agents dialog. Canvas text is not markup and is outside this criterion; under these overrides it runs past its node's outline. |
+| 1.4.13 Content on Hover or Focus | AA | Supports | Icon-button tooltips appear on hover and on focus. They stay while the pointer is on them, and Escape dismisses them. A problem mark's tooltip can be hovered too, and Escape dismisses it. The browser's own `title` tooltips on truncated tree labels are mouse-only; the full name is in each row's accessible name and in Element Properties. |
+| 2.1.1 Keyboard | A | Partially supports | **What works.** <ul><li>The menu bar: arrows, Home, End, letters, submenus, Escape.</li><li>The tree: arrows, Home, End; → opens or goes to the first child, ← closes or goes to the parent.</li><li>The canvas: + and −, Delete, Shift+F10 and the context-menu key.</li><li>Dialogs, tabs and the grid.</li><li>A move by keyboard alone: Move…, choose the target in the Navigator, then Shift+F10 on the canvas, then "Move here".</li></ul> **In the tests:** <ul><li>`menu.spec.ts`, "the menu bar is a menu bar: File, Edit and View, moved between by the arrow keys";</li><li>`editing.spec.ts`, "Shift+F10 opens the selected node’s menu from the keyboard, and Enter adds the first kind", and its tests of the context-menu key and of a line's menu;</li><li>`away-add.spec.ts`, "with the keyboard alone, every module is chosen, then a row, and Enter adds it";</li><li>`welcome.spec.ts`, "the arrows, Home and End move through the recent files and open none (#1066)";</li><li>`evidence.spec.ts`, "Enter on a row puts the focus in its location, ready to type".</li></ul> **Gaps:** <ul><li>A line can be selected only with a pointer, except a claim and evidence pair through the Claims and evidence grid. For most lines, Remove Line, adding an ACP, challenging the line and Mark Defeated are therefore pointer-only (#1291). A real barrier.</li><li>There is no navigation between nodes on the canvas itself (#1293).</li><li>The keyboard routes are hard to find, and a Navigator row opens no menu (#1299).</li></ul> **Not checked:** Connect… by keyboard, the splitter's keys, editing ACPs and balls, the pattern editor. |
+| 2.1.2 No Keyboard Trap | A | Supports | Tab leaves the canvas, the tree, the toolbar and the grid. A modal dialog keeps focus inside it on purpose (14 stops in the Agents dialog), and Escape closes it. |
+| 2.1.4 Character Key Shortcuts | A | Supports | Every global shortcut uses Ctrl or ⌘ (`ui/src/shortcuts.ts`, `App.tsx`). Single keys act only while the canvas or the tree has focus: + and −, Escape, Delete and Backspace, and typeahead. The criterion exempts that. The canvas declares `aria-keyshortcuts`. |
+| 2.2.1 Timing Adjustable | A | Supports | No time limit was found in the code or seen. DATUM's messages do not time out. The lifetime of a web pairing code was not checked. |
+| 2.2.2 Pause, Stop, Hide | A | Supports | Nothing moves on its own. The spinner and the progress bar run only while work runs. The splash's fade is skipped under reduced motion (`StartupSplash.tsx`), and DATUM sets its motion to none under `prefers-reduced-motion`. The spinner still turns under reduced motion, slowed; that is allowed. |
+| 2.3.1 Three Flashes or Below Threshold | A | Supports | Nothing flashes. The only animations are the spinner and the progress bar. The splash was not analysed frame by frame. |
+| 2.4.1 Bypass Blocks | A | Supports | Landmarks and named regions with headings (`landmarks.spec.ts`). There is no skip link; about two Tab stops come before the panels. |
+| 2.4.2 Page Titled | A | Supports | The title is "Assurance Forge" on the welcome page, and "*file* – Assurance Forge" with a case open, in both languages. |
+| 2.4.3 Focus Order | A | Supports | The order is logical (1.3.2). Escape from a dialog gives focus back to what opened it, as from the Agents and Export dialogs. The context menu gives focus back to the canvas. After Delete, focus stays on the canvas. In the tests: <ul><li>`dialog-focus.spec.ts`, its eleven tests, for example "opened from a row’s menu, a dialog gives the focus back to the row: by keyboard and mouse, on Escape, Cancel and success";</li><li>`workspace.spec.ts`, "a resize that makes the side panels tabs keeps the focus on the navigator row, its tab chosen";</li><li>`challenge-round.spec.ts`, a challenge ended by keyboard leaves focus on what is still there (#1043);</li><li>the unit tests `ProblemsPanel.focus.test.tsx`, `ReviewPanel.focus.test.tsx`, `LinkedFilesDialog.focus.test.tsx` and `design/returnFocus.test.tsx`.</li></ul> Not checked: focus after accepting or rejecting a proposal. |
+| 2.4.4 Link Purpose (In Context) | A | Supports | Links say where they lead, for example "33 guidelines", and an address. The Guidelines panel's external links were not read one by one. |
+| 2.4.5 Multiple Ways | AA | Not applicable | The interface is one application, not a set of pages. |
+| 2.4.6 Headings and Labels | AA | Supports | Panel titles, section headings and field labels say what they hold ("ID", "Name", "Description", "Your name"). |
+| 2.4.7 Focus Visible | AA | Supports | A 2px focus ring shows on every control. That includes the menu bar, buttons, tree rows (a ring with the selection's tint), splitters, dock tabs, status-bar buttons and dialog controls. It shows in the light and dark themes and in forced colours. The canvas shows a ring around itself. In the tests: `interaction.spec.ts`, "Keys: a click gives the canvas focus without a ring, so its keys work; Tab shows the ring". There is no focus on a node of the canvas, because there is no navigation between nodes (#1293). |
+| 2.4.11 Focus Not Obscured (Minimum) | AA | Supports | A 24-stop Tab walk and 60 arrow steps in the 88-node Navigator were checked. The focused element was always inside its scroller and uncovered. In the tests: `agents.spec.ts`, "the notice takes no focus, F6 goes to its actions and back, and Escape there dismisses it". Not checked: a Notice or popover raised over focus, Element Properties with long content. |
+| 2.5.1 Pointer Gestures | A | Supports | Pinch zoom also has the + and − buttons, the zoom field and keys. No gesture follows a path. No touch device was used. |
+| 2.5.2 Pointer Cancellation | A | Supports | The canvas selects on release. A drag is given up with Escape or by dropping it back on the node. In the tests: `drag.spec.ts`, "Escape gives the drag up, and the rest of the press does nothing", "a drop on nothing, or back on the node, changes nothing". |
+| 2.5.3 Label in Name | A | Supports | Every `aria-label` on a control with visible text contains that text. axe's `label-content-name-mismatch` flags seven menu items whose visible shortcut is outside their name. That is judged not a failure here: the label is the visible name, and the shortcut is a hint beside it. It is filed with DATUM (lasrod/datum-ui#241), which also proposes `aria-keyshortcuts`. The comment in `ui/e2e/menu.spec.ts` that says the name includes the shortcut is out of date. |
+| 2.5.4 Motion Actuation | A | Not applicable | Nothing responds to motion. |
+| 2.5.7 Dragging Movements | AA | Partially supports | Every dragging movement on the canvas has a way that needs no drag: <ul><li>Panning: the wheel, Fit, the zoom, and choosing a node in the Navigator, which brings it into view.</li><li>Moving a node: Move…, then a click.</li><li>Connecting: Connect…, then a click.</li><li>Moving a challenge: Move…, then a click on a line.</li></ul> In the tests: `move.spec.ts`, "Move… then a click on a goal moves the node under it" and "the menu of a place moves the node there"; `connect.spec.ts`, "Connect… then a click on a goal puts the node under it too"; `challenge.spec.ts`, "Move… then a click on a line moves the challenge there, without a drag". **Gap:** with a pointer, a panel is sized only by dragging its splitter. Its keys do not count here, and Hide and Show do not set a size (#1295). Minor. |
+| 2.5.8 Target Size (Minimum) | AA | Does not support | `ui/src/app.css` sets controls to 24px and list rows to 20px, below DATUM's compact 32px. Menu items, tree rows, list rows and table rows are 20px high and touch, so they also fail the spacing exception. Measured: with a case open, 12 of 18 undersized targets fail; with the File menu open, 10 of 14. The 8px splitters fail where two meet. The 24×24 icon buttons pass, and the 36×20 menu titles pass by spacing (#1292). A real barrier. |
+| 3.1.1 Language of Page | A | Supports | `<html lang="en">`, and `lang="ja"` in Japanese. |
+| 3.1.2 Language of Parts | AA | Supports | A case's text carries its own language: in the Navigator, Element Properties and the lists. Text in no stated language has `lang=""`. In the tests: `languages.spec.ts`, "each list gives a name or statement its own language: the Navigator, the Case Explorer, the Evidence tab and the Review tab", and "the Claims and evidence tab and a proposal in the Review tab give each text its own language". Canvas text has no language: it is drawn. Not checked: case text quoted in the Problems list. |
+| 3.2.1 On Focus | A | Supports | Focus alone opens and changes nothing. A (?) toggletip opens on a press. |
+| 3.2.2 On Input | A | Supports | Choosing in the tree updates Element Properties, which is not a change of context. The theme and the language change only on a menu choice. A recent file opens on Enter, not on an arrow (`welcome.spec.ts`, #1066). |
+| 3.2.3 Consistent Navigation | AA | Not applicable | One application, not a set of pages. Within it, one menu bar and the same order of docks are seen in every state. |
+| 3.2.4 Consistent Identification | AA | Not applicable | One application, not a set of pages. Within it, the same function has the same name: Undo in the Edit menu and in the status bar, and "Hide *panel*" on every panel. |
+| 3.2.6 Consistent Help | A | Not applicable | One application, not a set of pages. Help is given in place, behind (?). |
+| 3.3.1 Error Identification | A | Supports | A refused edit is said in text, in the status region, with an error glyph. Examples: "Another element of this module has that ID." and "An ID cannot be empty.". In the tests: `dialog-actions.spec.ts`, "a refusal at a field gives the field the focus"; `finding-refusal.spec.ts`. In Element Properties the refusal is said away from the field, the field reverts, and it is not marked invalid (#1300). Minor. |
+| 3.3.2 Labels or Instructions | A | Supports | Every field has a label and, where needed, a description, for example "Enter applies, Escape cancels.". The move and connect banner says "click where it goes" and does not name the keyboard route (#1299). Minor. |
+| 3.3.3 Error Suggestion | AA | Supports | A refusal says why, and so what would be accepted. |
+| 3.3.4 Error Prevention (Legal, Financial, Data) | AA | Supports | Every edit can be undone, with Ctrl+Z or the status bar's Undo. Closing unsaved work asks first. Not checked: Save over a file in the desktop application. |
+| 3.3.7 Redundant Entry | A | Supports | Nothing is asked twice in a process. The reviewer's name is asked once. |
+| 3.3.8 Accessible Authentication (Minimum) | AA | Not applicable | There is no login. The web pairing code is shown with a Copy button (`agent-setup.spec.ts`, "the pairing code’s Copy is named for what it copies, and a copy that fails is said (#1121)"). Pairing was not exercised live. |
+| 4.1.1 Parsing | A | — | Obsolete: removed in WCAG 2.2, and always satisfied for HTML. |
+| 4.1.2 Name, Role, Value | A | Partially supports | DATUM's controls expose their roles and states: <ul><li>menu bar, menu, and menu items with `aria-checked`;</li><li>tree and tree items with level, position, expanded and selected;</li><li>tab lists, the grid, list boxes, named separators;</li><li>filters with `aria-pressed`, Hide and Show with `aria-expanded`;</li><li>modal dialogs named by their headings.</li></ul> **Gaps:** <ul><li>The canvas is focusable and operable but exposed as `role="img"`. Its selected node is not exposed, and arrows do nothing (#1293).</li><li>An `aria-label` sits on a span that has no role (#1298).</li></ul> |
+| 4.1.3 Status Messages | AA | Supports | One status region, in the status bar from the start, says what happened. Examples: "Name changed.", "Undone.", "Solution ev_1 removed.", and refusals. In the tests: <ul><li>`one-voice.spec.ts`, "a removal said at the node and in the status line is announced once" and "an edit no popup says is announced by the status line";</li><li>`agent-setup.spec.ts`, "a Copy’s result is shown beside it in the dialog and said once, copied or not (#1133)";</li><li>`welcome.spec.ts`, "Clear recent files by the keyboard leaves focus on Open, and says the list is cleared (#1065)".</li></ul> This is inferred from the region's changes; it was not heard. |
+
+## Themes, forced colours and motion
+
+- **Both themes.** axe found no contrast failure in either theme in the
+  states above. The measured ratios are in 1.4.3 and 1.4.11.
+- **Forced colours.** These stay visible in forced colours:
+    - a selected tree row keeps its bar, in `Highlight`;
+    - the selected node on the canvas takes a 2px `Highlight` outline;
+    - focus rings and control boundaries;
+    - unavailable menu items, in `GrayText`;
+    - problem marks, which keep their shapes.
+- **Reduced motion.** DATUM's transitions and the splash's fade are
+  removed. The spinner still turns, slowed.
+
+## The gaps
+
+| Issue | Criterion | Milestone | Where |
+|---|---|---|---|
+| #1291 A line can be selected only with a pointer | 2.1.1 | 1.0 | Assurance Forge |
+| #1292 Menu items, tree rows and list rows are 20px and touch | 2.5.8 | 1.0 | Assurance Forge (`app.css`) |
+| #1293 The canvas is `role="img"`, with no node navigation | 4.1.2, 1.3.1 | 1.0 | Assurance Forge |
+| #1294 Navigator rows omit kind, marks and problems | 1.1.1, 1.3.1 | 1.0 | Assurance Forge |
+| #1295 Panels are sized with a pointer only by dragging | 2.5.7 | After 1.0 | Assurance Forge |
+| #1296 Canvas selection differs only by colour | 1.4.1 | After 1.0 | Assurance Forge |
+| #1297 The reviewer name turns autocomplete off | 1.3.5 | After 1.0 | Assurance Forge |
+| #1298 Type is not tied to its label; an `aria-label` on a span | 1.3.1, 4.1.2 | After 1.0 | Assurance Forge |
+| #1299 The keyboard routes are hard to find | 3.3.2, 2.1.1 | After 1.0 | Assurance Forge |
+| #1300 A refused ID or name is said away from its field | 3.3.1 | After 1.0 | Assurance Forge |
+| lasrod/datum-ui#241 A menu item's shortcut is outside its name, not in `aria-keyshortcuts` | 2.5.3 (axe) | — | DATUM |
+| lasrod/datum-ui#242 `QuantityField` takes no toggletip, so a second label is added | 1.3.1 (axe) | — | DATUM |
+
+## Next time
+
+Repeat this assessment before each release that changes the interface, and
+before 1.0 once the 1.0 issues above are closed. Add a run with a screen
+reader: NVDA with Firefox or Chrome on Windows, and VoiceOver with Safari
+on macOS. Also check the desktop application in WebView2.
