@@ -2,13 +2,15 @@
 // more, each through its interface. A module that cannot take part, and
 // Create while it cannot make one, are unavailable and say why on hover,
 // focus and click (UT4): the core's refusal of the module, and what Create
-// still needs. A refusal of the core is said in the dialog, and the dialog
-// stays.
+// still needs, which, while fewer than two modules are chosen, is also said
+// beside the list (#1308). A (?) on the list says what a contract module is
+// (GSN v3 §2:9.4). A refusal of the core is said in the dialog, and the
+// dialog stays.
 
-import { useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { refusalText } from './addMenu';
 import type { ContractParticipant } from './core/Core';
-import { Button, Checkbox, Dialog, Field } from './design';
+import { Button, Checkbox, Dialog, Field, HelpTip } from './design';
 import { DialogForm } from './DialogForm';
 import type { MessageKey } from './i18n/messages';
 
@@ -27,8 +29,21 @@ export interface ContractModuleAsk {
  */
 export function contractMissing(name: string, chosen: readonly string[]): MessageKey | null {
   if (name.trim() === '') return 'nameMissing';
-  if (new Set(chosen).size < 2) return 'contractModulesMissing';
+  if (tooFewModules(chosen)) return 'contractModulesMissing';
   return null;
+}
+
+/** Whether fewer than two modules are chosen: a contract relates two or more (W71, AF-EDIT-084). */
+export function tooFewModules(chosen: readonly string[]): boolean {
+  return new Set(chosen).size < 2;
+}
+
+/**
+ * Why New Contract Module… is unavailable, as a message key: the case has
+ * fewer than two modules to relate (#1308); null when it has two.
+ */
+export function contractMenuReason(modules: number): MessageKey | null {
+  return modules < 2 ? 'contractModuleTwoModules' : null;
 }
 
 /** The chosen modules' identifiers, in the order the dialog lists them, for the status line. */
@@ -68,7 +83,9 @@ function ContractModuleDialogBody({
   const [said, setSaid] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const missing = contractMissing(name, chosen);
+  const modulesMissing = tooFewModules(chosen);
   const action = useRef<HTMLButtonElement>(null);
+  const legendId = useId();
   const done = () => {
     if (!ask || missing !== null || busy) return;
     setBusy(true);
@@ -119,8 +136,12 @@ function ContractModuleDialogBody({
           onFocus={(event) => event.target.select()}
           data-testid="contract-module-name"
         />
-        <fieldset className="af-contract-participants" data-testid="contract-module-participants">
-          <legend>{t('contractModuleParticipants')}</legend>
+        {/* Named by its word alone: the (?) beside it is a control of its own. */}
+        <fieldset className="af-contract-participants" aria-labelledby={legendId} data-testid="contract-module-participants">
+          <legend>
+            <span id={legendId}>{t('contractModuleParticipants')}</span>
+            <HelpTip label={t('contractModuleAbout')} text={t('contractModuleTip')} data-testid="contract-module-tip" />
+          </legend>
           {ask?.modules.map((module) => {
             const why = module.refusal ? refusalText(module.refusal, null, t) : null;
             return (
@@ -136,6 +157,12 @@ function ContractModuleDialogBody({
             );
           })}
         </fieldset>
+        {/* What Create still needs of the list, beside it as on the button (#1308): gone once two are chosen. */}
+        {modulesMissing && (
+          <p className="datum-meta" role="status" data-testid="contract-module-missing">
+            {t('contractModulesMissing')}
+          </p>
+        )}
         {said && (
           <p className="af-away-refusal" role="alert" data-testid="contract-module-refusal">
             {said}

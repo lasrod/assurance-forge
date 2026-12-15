@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chosenNames, contractMissing } from './ContractModuleDialog';
+import { chosenNames, contractMenuReason, contractMissing, tooFewModules } from './ContractModuleDialog';
 import type { ContractParticipant } from './core/Core';
 
 const modules: ContractParticipant[] = [
@@ -15,6 +15,18 @@ describe('a new contract module (W71)', () => {
     expect(contractMissing('Contract', ['braking'])).toBe('contractModulesMissing');
     expect(contractMissing('Contract', ['braking', 'braking'])).toBe('contractModulesMissing');
     expect(contractMissing('Contract', ['braking', 'vehicle'])).toBeNull();
+  });
+
+  it('says beside the list that two modules are needed, until two are chosen (#1308)', () => {
+    expect(tooFewModules([])).toBe(true);
+    expect(tooFewModules(['braking', 'braking'])).toBe(true);
+    expect(tooFewModules(['braking', 'vehicle'])).toBe(false);
+  });
+
+  it('is unavailable from the menu in a case of fewer than two modules (#1308)', () => {
+    expect(contractMenuReason(0)).toBe('contractModuleTwoModules');
+    expect(contractMenuReason(1)).toBe('contractModuleTwoModules');
+    expect(contractMenuReason(2)).toBeNull();
   });
 
   it('names the modules chosen in the order the dialog lists them', () => {
