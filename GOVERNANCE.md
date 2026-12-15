@@ -1,6 +1,7 @@
 # Governance
 
-Assurance Forge has one maintainer, who decides. AI agents do much of the
+Assurance Forge has one maintainer for now, who decides; the intent is to
+have more than one. AI agents do much of the
 engineering, in sessions the maintainer runs and under the maintainer's
 account. This page says how decisions are made and recorded, how a
 disagreement is settled, and who holds which role.
@@ -64,8 +65,9 @@ product, not of the project; this page is about the project.
   it.
 - **With its checks.** A pull request merges only when the checks the
   ruleset requires have passed and its review threads are resolved.
-- **No human approval is required.** With one maintainer there is no second
-  person to give one. What a change must have instead, its tests and
+- **No human approval is required while there is only one maintainer.**
+  There is no second person to give one yet. What a change must have
+  instead, its tests and
   checks, is in [CONTRIBUTING.md](CONTRIBUTING.md#before-opening-a-pull-request).
 
 ## Releases
@@ -79,8 +81,9 @@ release deployment waits for the maintainer's approval
 
 ## Continuity
 
-- **One maintainer.** No one else can merge, release or change the
-  repository's settings. If the maintainer is unavailable, merges,
+- **One maintainer, for now.** The intent is to have more than one. While
+  there is only one, no one else can merge, release or change the
+  repository's settings, and if the maintainer is unavailable, merges,
   releases and security fixes stop.
 - **What you can rely on meanwhile.** The licence is [MIT](LICENSE.md), and
   the code, tests, plans and decisions are public, so anyone can fork.
