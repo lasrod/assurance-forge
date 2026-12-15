@@ -145,6 +145,19 @@ dialog draws as a `<pre>` that is a Tab stop named for its setup (#1140); and
 a `toggletip` on `Select` (lasrod/datum-ui#96), for Module in the away dialog
 (DA2), which hides the select's label and draws one of its own with the tip.
 
+DATUM 0.4.2, which the interface takes now (#1310), keeps an external link's
+arrow with the address's last character (lasrod/datum-ui#238) and breaks a
+monospace read-only value as an address (lasrod/datum-ui#239), both found in
+Element Properties (#1272). From 0.4.1 it opens no menu from an unavailable or
+loading trigger (lasrod/datum-ui#225) and gives the focus back after a dialog
+closed after awaited work (lasrod/datum-ui#226), so the module dialogs no
+longer close at once for the focus, and the repair menu's items no longer say
+Repairing…; they still say Checking… where a check starts while the menu is
+open, which DATUM leaves open (lasrod/datum-ui#245). Its
+palettes (lasrod/datum-ui#82) are not chosen here: without one DATUM keeps
+its `moss` colours, and `blue`, made for Assurance Forge, waits on the
+maintainer.
+
 `ui/src/design/index.ts` does not export DATUM's `Popover` today; nothing
 here needs it.
 

@@ -381,8 +381,9 @@ export function ProblemsPanel({
             }}
           >
             {offered.map(({ repair }, index) => (
-              // DATUM opens the menu of a trigger at work or unavailable too (lasrod/datum-ui#225): its items say why then.
-              <MenuItem key={index} id={String(index)} textValue={repairText(repair, named, t)} unavailable={busy || checking} reason={t(busy ? 'repairing' : 'checking')}>
+              // DATUM opens no menu from a trigger at work or unavailable (lasrod/datum-ui#225), but one
+              // open as a check starts stays open (lasrod/datum-ui#245): its items say why they do nothing then.
+              <MenuItem key={index} id={String(index)} textValue={repairText(repair, named, t)} unavailable={checking} reason={t('checking')}>
                 {repairShown(repair, named, t)}
               </MenuItem>
             ))}

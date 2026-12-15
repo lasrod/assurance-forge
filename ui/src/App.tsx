@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react';
-import { createPortal, flushSync } from 'react-dom';
+import { createPortal } from 'react-dom';
 import { AgentAskDialog } from './AgentAskDialog';
 import { ArgumentNavigator } from './ArgumentNavigator';
 import { StartupSplash } from './StartupSplash';
@@ -3422,8 +3422,7 @@ export function App({
     const modules = chosenNames(contractAsk?.modules ?? [], chosen);
     const answer = await addContractModuleWith(name, chosen, modules, (before, next) => followEdit(before, next, null, null));
     if (answer.outcome === 'refused' && answer.code) return refusalText(answer.code, null, t);
-    // At once, for the focus: see `moduleDone`.
-    flushSync(() => setContractAsk(null));
+    setContractAsk(null);
     if (answer.element) void showPackage(answer.element);
     return null;
   };
@@ -3439,10 +3438,7 @@ export function App({
             ? await addModuleInsideWith(ask.inside.id, ask.inside.name ?? ask.inside.id, name, shownAfter)
             : await addModuleWith(ask.beside, name, shownAfter);
     if (answer.outcome === 'refused' && answer.code) return refusalText(answer.code, null, t);
-    // At once, as a press closes it: closed in an update of its own after the
-    // answer, the dialog can give the focus back while the page is still
-    // inert behind it, which Firefox and WebKit then drop (#1242).
-    flushSync(() => setModuleAsk(null));
+    setModuleAsk(null);
     if (ask.mode === 'add' && answer.element) void showPackage(answer.element);
     return null;
   };
