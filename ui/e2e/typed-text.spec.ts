@@ -219,3 +219,60 @@ test('a text sent and not yet answered is in the field drawn anew, and what is t
   await expect.poll(() => revision(page), { timeout: wait(10_000) }).toBe(3);
   await expect(name).toHaveValue(`${text} MORE`);
 });
+
+// Two names sent, the second refused before the first is answered: the
+// field shows the first, still on its way, never the name before both
+// (#1271). The core answers in the order sent; the page here hears the
+// first answer only when the test lets it, and the second name goes to the
+// core as of an element it has not, which it refuses.
+test('a name refused while the one before it is on its way: the field shows that one, not the name before both', async ({ page }) => {
+  await page.addInitScript(() => {
+    const names: number[] = [];
+    let release: (() => void) | null = null;
+    const w = window as unknown as { __released?: () => void; __heard?: number[] };
+    w.__heard = [];
+    const send = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function (this: Worker, ...args: unknown[]) {
+      const message = args[0] as { id?: number; method?: string; args?: unknown[] } | null;
+      if (message?.method !== 'setText' || message.args?.[1] !== 'name') return Reflect.apply(send, this, args);
+      names.push(message.id!);
+      if (names.length !== 2) return Reflect.apply(send, this, args);
+      return Reflect.apply(send, this, [{ ...message, args: ['no-such-element', ...message.args.slice(1)] }, ...args.slice(1)]);
+    } as typeof send;
+    const handler = Object.getOwnPropertyDescriptor(Worker.prototype, 'onmessage')!;
+    Object.defineProperty(Worker.prototype, 'onmessage', {
+      ...handler,
+      set(this: Worker, listen: ((event: MessageEvent) => void) | null) {
+        handler.set!.call(
+          this,
+          listen &&
+            ((event: MessageEvent) => {
+              const id = (event.data as { id?: number } | null)?.id;
+              if (id !== undefined && id === names[0]) {
+                release = () => listen.call(this, event);
+                w.__released = () => release?.();
+                return;
+              }
+              if (id !== undefined && names.includes(id)) w.__heard!.push(id);
+              listen.call(this, event);
+            }),
+        );
+      },
+    });
+  });
+  await selected(page, 'prechecks.sacm.xmi', 'G3', 'ja');
+  const name = page.getByTestId('element-name');
+  await expect(name).toHaveValue('G3');
+  for (const text of ['G3 first', 'G3 second']) {
+    await name.fill(text);
+    await name.press('Enter');
+  }
+  // The second is refused; the first is still on its way.
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __heard: number[] }).__heard.length), { timeout: wait(10_000) }).toBe(1);
+  await expect(name).toHaveValue('G3 first');
+  expect(await revision(page)).toBe(1);
+  // The first applied: it stays, and is the name of the revision it made.
+  await page.evaluate(() => (window as unknown as { __released: () => void }).__released());
+  await expect.poll(() => revision(page), { timeout: wait(10_000) }).toBe(2);
+  await expect(name).toHaveValue('G3 first');
+});

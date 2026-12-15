@@ -282,6 +282,8 @@ interface SentName {
   of: number | null;
   made: number | null;
   answer: Promise<TextOutcome>;
+  /** The answer, once it has come. */
+  outcome?: TextOutcome;
 }
 
 /** A name applied, shown while the name of revision `of`, older than it, is the one read. */
@@ -290,10 +292,10 @@ interface HeldName {
   value: ChoiceFieldValue<string>;
 }
 
-/** What a name's field that goes hands to the one drawn in its place (keptDraft.ts): what is typed, and what is on its way (#1262). */
+/** What a name's field that goes hands to the one drawn in its place (keptDraft.ts): what is typed, and each name on its way, in the order sent (#1262, #1271). */
 interface KeptName {
   draft: ChoiceFieldValue<string> | undefined;
-  sent: SentName | null;
+  sent: readonly SentName[];
   held: HeldName | null;
 }
 
@@ -344,13 +346,15 @@ export function NameInLanguages({
   const id = useId();
   const choice = nameChoice(name, nameLanguage, languages);
   const stored: ChoiceFieldValue<string> = { text: name ?? '', choice: choice.choice };
-  // A name on its way, shown whatever comes before its answer, so that what
-  // is typed next goes on from it; then, applied, until the name of the
-  // revision it made comes. The name before it is never shown in between.
-  const [onWay, setOnWay] = useState<SentName | null>(null);
+  // The names on their way, in the order sent. The last is shown whatever
+  // comes before its answer, so that what is typed next goes on from it;
+  // refused, the one sent before it, while that is on its way (#1271); then,
+  // applied, until the name of the revision it made comes. The name before
+  // them is never shown in between.
+  const [onWay, setOnWay] = useState<readonly SentName[]>([]);
   const [held, setHeld] = useState<HeldName | null>(null);
   const applied = held && held.of === revision ? held.value : stored;
-  const value = onWay ? onWay.value : applied;
+  const value = onWay.at(-1)?.value ?? applied;
   const shownAt = useRef(revision);
   shownAt.current = revision;
   // The name a commit replaced in another language, said under the field
@@ -384,28 +388,38 @@ export function NameInLanguages({
     newest.current = next;
     drawDraft(next);
   };
-  const sent = useRef<SentName | null>(null);
+  const sent = useRef<readonly SentName[]>([]);
   const commit = async (next: ChoiceFieldValue<string>) => {
     const text = next.text.trim();
     // Against the name as it will stand: the one before, typed back while another is on its way, is sent too.
-    const standing = sent.current?.value ?? applied;
+    const standing = sent.current.at(-1)?.value ?? applied;
     if (text === standing.text.trim() && next.choice === standing.choice) return;
     const before = { text: name ?? '', lang: nameLanguage ?? null };
     const on: SentName = { next, value: { text, choice: next.choice }, of: revision, made: null, answer: Promise.resolve('refused') };
     const answer = onCommit(text, next.choice, (revision) => {
       on.made = revision;
     });
-    on.answer = answer.catch(() => 'refused' as const);
+    on.answer = answer
+      .catch(() => 'refused' as const)
+      .then((outcome) => {
+        on.outcome = outcome;
+        return outcome;
+      });
     follow(on);
     if ((await answer) === 'applied' && on.made !== null && nameReplaced(before, next.choice)) setSaid({ made: on.made, before });
   };
   // Shows a name on its way, sent by this field or the one it was drawn in the place of, until its answer.
   const follow = (on: SentName) => {
-    sent.current = on;
-    setOnWay(on);
+    sent.current = [...sent.current, on];
+    setOnWay(sent.current);
     void on.answer.then((outcome) => {
-      if (sent.current === on) sent.current = null;
-      setOnWay((now) => (now === on ? null : now));
+      const place = sent.current.indexOf(on);
+      // A name sent after it was applied first: that one stands, not this.
+      if (place < 0) return;
+      // Applied, the names sent before it are behind it too, whatever their answers.
+      const left = outcome === 'applied' ? sent.current.slice(place + 1) : sent.current.filter((each) => each !== on);
+      sent.current = left;
+      setOnWay((now) => now.filter((each) => left.includes(each)));
       const at = shownAt.current;
       const shown = on.made === null ? at !== on.of : at !== null && at >= on.made;
       if (outcome === 'applied' && !shown) setHeld({ of: at, value: on.value });
@@ -418,19 +432,27 @@ export function NameInLanguages({
     draft: () => {
       if (readOnly || !choice.offered) return undefined;
       const on = sent.current;
-      const draft = newest.current !== on?.next ? newest.current : undefined;
+      const draft = on.some((each) => each.next === newest.current) ? undefined : newest.current;
       const shown = held && held.of === revision ? held : null;
-      return draft || on || shown ? { draft, sent: on, held: shown } : undefined;
+      return draft || on.length > 0 || shown ? { draft, sent: on, held: shown } : undefined;
     },
     apply: (left) => {
       if (left.draft) void commit(left.draft);
       const on = sent.current;
-      return on ? { now: { draft: undefined, sent: on, held: left.held }, then: on.answer.then(() => undefined) } : undefined;
+      if (on.length === 0) return undefined;
+      // Once all are answered, the last applied is held until its revision is shown, as a field on the page holds it.
+      const then = Promise.all(on.map((each) => each.answer)).then((): KeptName | undefined => {
+        const last = [...on].reverse().find((each) => each.outcome === 'applied');
+        return last ? { draft: undefined, sent: [], held: { of: shownAt.current, value: last.value } } : undefined;
+      });
+      return { now: { draft: undefined, sent: on, held: left.held }, then };
     },
     take: (left) => {
-      const shown = left.sent ?? (left.held?.of === revision ? left.held : null);
+      // A name refused meanwhile is not shown, not even for a moment.
+      const on = left.sent.filter((each) => each.outcome !== 'refused');
+      const shown = on.at(-1) ?? (left.held?.of === revision ? left.held : null);
       if (left.held) setHeld(left.held);
-      if (left.sent) follow(left.sent);
+      for (const each of on) follow(each);
       if (left.draft) setDraft(left.draft);
       const text = left.draft?.text ?? shown?.value.text;
       if (text !== undefined) showAtOnce(input(), text);
