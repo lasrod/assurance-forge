@@ -1184,11 +1184,13 @@ pub(crate) fn proposal(
                 tag
             };
             // A description is written into its value in `language`, which
-            // keeps its own tag, `en-GB` for `en` (LG1).
+            // keeps its own tag, `en-GB` for `en` (LG1); one with none, or
+            // `lang=""` read as English (#1307), takes `language`.
             let described_language = |id: &str, language: &str| {
                 let values = description_values(made_on.get(id));
                 af_terms::text::written_index(made_on, &values, language)
-                    .and_then(|index| values[index].lang().map(str::to_owned))
+                    .and_then(|index| values[index].lang().filter(|lang| !lang.is_empty()))
+                    .map(str::to_owned)
                     .or_else(|| named(language))
             };
             let mut text_languages = match &step.command {

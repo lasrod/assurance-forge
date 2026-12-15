@@ -109,8 +109,8 @@ nothing the page sends is refused with AF-EDIT-127. The code is
   row read only in no language.
 - **A name** (LG6) has its language choice before the text, shown only while
   the case has a second language: English, the second language, and the
-  name's own language while it is neither (another language, or none, "—"),
-  so it can be kept. A name not yet written starts on the interface language
+  name's own language while it is another, so it can be kept; a name with
+  none is chosen as English (#1307). A name not yet written starts on the interface language
   when it is English or the second, else English (Q4). Text and choice are
   one draft with DATUM's pending look: Escape puts back both, and Enter or
   the focus leaving both commits them as one edit and one undo step; a

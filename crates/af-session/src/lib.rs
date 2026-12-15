@@ -327,8 +327,12 @@ pub enum Command {
         /// or, when it has none, into a new value tagged with it, added
         /// beside the others; every other value is kept as it is, so a text
         /// in one language never replaces or relabels another's (W17,
-        /// LG1). A name holds one language: it is replaced, and takes this
-        /// one (W16, LG6). An identifier has none, and this is not used.
+        /// LG1). A value with no language is read as English where none is
+        /// tagged English (#1307): English is written into it, and tags it
+        /// English, so write English there only where the text with no
+        /// language is English, as the user says. A name holds one
+        /// language: it is replaced, and takes this one (W16, LG6). An
+        /// identifier has none, and this is not used.
         language: String,
     },
     /// Set the topic `topic` of the open pattern's description to `text`
@@ -587,7 +591,8 @@ pub enum Command {
         text: String,
         /// The language a name or a definition is written in: English or
         /// the case's second language, as `setText`'s (AF-EDIT-127). The
-        /// definition's value in it is set, or a new one added beside the
+        /// definition's value in it is set (in English, a value with no
+        /// language read as English, #1307), or a new one added beside the
         /// others (W17, LG1); the name takes it (LG6). A text and a source
         /// are in no language.
         language: String,
@@ -644,7 +649,8 @@ pub enum Command {
         text: String,
         /// The language the location is written in: English or the case's
         /// second language, as `setText`'s (AF-EDIT-127). Its value in it
-        /// is set, or a new one added beside the others (W17, LG1).
+        /// is set (in English, a value with no language read as English,
+        /// #1307), or a new one added beside the others (W17, LG1).
         language: String,
     },
     /// Remove the `Resource` `resource`, which nothing cites, with what it

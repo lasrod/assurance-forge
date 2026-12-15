@@ -125,9 +125,10 @@ export function newNameLanguage(languages: EditLanguages): string {
 
 /**
  * A name's choice (LG6): English and the second language, and the name's
- * own language when it is neither (another language, or none), so that it
- * can be kept. With no second language nothing is chosen: the name keeps
- * its language, and a new one takes English.
+ * own language when it is another, so that it can be kept; a name with
+ * none is English (#1307). With no second language nothing is chosen: the
+ * name keeps its language, one with none takes English when it is edited,
+ * and a new one takes English.
  */
 export function nameChoice(name: string | null | undefined, nameLanguage: string | null | undefined, languages: EditLanguages): NameChoice {
   const written = (name ?? '') !== '';
