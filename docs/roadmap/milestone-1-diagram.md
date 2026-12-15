@@ -119,8 +119,8 @@ undeveloped Goal that has a Solution. They are drawn as the file says (D3).
 
 | Action | Input | What happens |
 |---|---|---|
-| Pan | Drag on empty canvas; middle-button drag; wheel and two-finger scroll, both axes | The view moves; nothing is selected |
-| Zoom | Ctrl and wheel; pinch; `+` and `-` | Zooms around the pointer (keys: around the centre), 10% to 400%; the zoom shows in the status bar |
+| Pan | Drag on empty canvas; middle-button drag; a touchpad's two-finger scroll, both axes; Shift and a mouse's wheel, sideways | The view moves; nothing is selected |
+| Zoom | A mouse's wheel, told from a touchpad by its steps (#1303, `ui/src/canvas/wheel.ts`); Ctrl and wheel; pinch, on a touchpad and on a touchscreen; `+` and `-` | Zooms around the pointer (keys: around the centre), 10% to 400%; the zoom shows in the status bar |
 | Fit | Toolbar button; `Shift+1`; on open | The whole diagram fits the canvas |
 | Fit selection | `Shift+2` | The selected node fits the canvas; with nothing selected, nothing happens |
 | Actual size | `Shift+0` | The zoom returns to 100% around the centre |
@@ -135,8 +135,8 @@ The bindings are DATUM's rule for a diagram canvas. Ctrl or ⌘ with `+`, `-`
 and `0` stays the browser's. Selection, pan and zoom stay in the frontend. Hit
 testing uses the render model's geometry, the same geometry that is drawn. The
 canvas draws only what is in view and is sharp at any device pixel ratio.
-Scrolling pans on both axes because the C++ application could not scroll
-horizontally on a laptop (#145).
+A touchpad's scroll pans on both axes because the C++ application could not
+scroll horizontally on a laptop (#145); a mouse's wheel zooms (#1303).
 
 Arrow keys that move through the argument as a tree, and the accessible item per
 node that goes with them, come with the argument tree in the next step: the

@@ -68,7 +68,7 @@ element's kind.
 
 | M7 | An element the file joins in a way GSN does not allow (an Assumption by a support line) is moved with its line as it is. The move does not repair it; the repair is offered from the Problems panel, as its own action ([step 5](milestone-2-mark-and-repair.md)) | A drag that also changed the kind of a line would change the argument unasked. The sample `sacm_example_core_argument` has such an Assumption |
 
-| M8 | A drag that begins on a node moves it. It no longer pans: a drag on the empty canvas, the middle button and the wheel do | Tried against the menu's move, it is much the more convenient. A node is where the hand goes to rearrange; the canvas is still mostly ground to pan by |
+| M8 | A drag that begins on a node moves it. It no longer pans: a drag on the empty canvas, the middle button and a touchpad's scroll do (a mouse's wheel zooms since #1303) | Tried against the menu's move, it is much the more convenient. A node is where the hand goes to rearrange; the canvas is still mostly ground to pan by |
 | M9 | A badge follows the pointer, beside it: the node's identifier, and how many elements come with it. The node itself stays where it is until the drop | A faint copy of the node hid the text of the place it was over. The count says a branch is being moved, not one element |
 | M10 | While a node is dragged the places it may go are drawn as for the menu's move, with no prompt. A drop on a place it may not go says why and ends the drag | One picture of where an element may go, however the move is made |
 | M11 | A drop on the empty canvas, a drop back on the node, and Escape give the drag up. A Goal goes to the top level from the menu | A drop that missed must not take a branch out of the argument |
