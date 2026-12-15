@@ -7,7 +7,7 @@ stored as standard SACM 2.3 XMI, so it is never locked into the tool.
 ## Status
 
 **Assurance Forge is being rebuilt in Rust, and `main` is where that happens.**
-Its first release is 0.4.0-alpha.1. It opens a SACM 2.3 file and shows its
+Its latest release is 0.4.0-alpha.2. It opens a SACM 2.3 file and shows its
 argument as a GSN diagram, in a desktop application and in the browser. Elements can be added and removed
 and their text edited, with undo and redo, and the case saved back to SACM 2.3
 XMI, with a recovery copy kept while changes are not saved.
@@ -15,7 +15,7 @@ XMI, with a recovery copy kept while changes are not saved.
 | | |
 |---|---|
 | This branch | The Rust rebuild: an editor, with review against the guidelines and your own agent over MCP. See [`ARCHITECTURE.md`](ARCHITECTURE.md) for what is built and the [plan](docs/roadmap/rust-rebuild-phase-0.md) for what comes. |
-| Download | [Release 0.4.0-alpha.1](https://github.com/lasrod/assurance-forge/releases/tag/0.4.0-alpha.1): the desktop application for Windows x64, macOS on Apple silicon and Linux x64 (`.deb`), unsigned; its notes say how to open it and check it. It is alpha software. |
+| Download | [Release 0.4.0-alpha.2](https://github.com/lasrod/assurance-forge/releases/tag/0.4.0-alpha.2): the desktop application for Windows x64, macOS on Apple silicon and Linux x64 (`.deb`), unsigned; its notes say how to open it and check it. It is alpha software. |
 | The C++ application | Releases up to [0.3.0-alpha.3](https://github.com/lasrod/assurance-forge/releases/tag/0.3.0-alpha.3); its source and documentation are on the [`cpp` branch](https://github.com/lasrod/assurance-forge/tree/cpp). |
 | Licence | [MIT](LICENSE.md); the interface's design system, DATUM, is under [its own licence](https://github.com/lasrod/datum-ui/blob/master/LICENSE) |
 
