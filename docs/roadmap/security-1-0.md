@@ -14,8 +14,7 @@ scope, hosted well before the release
 ([decided by the user](#decided-by-the-user)). Every decision is now made:
 each below is marked **settled** (by a standard, an earlier decision or the
 code) or **decided** (by the user, on the date given). SR2, SR7 and SR8
-are built, and SR1 but for its first full nightly run, which waits on the
-user. SR3's page is written and was read by a fresh reviewer; its box is
+and SR1 are built. SR3's page is written and was read by a fresh reviewer; its box is
 ticked once its proposed decisions are confirmed.
 
 Tracked in issue #712. Written on 5 December 2026 against `main` at
@@ -70,7 +69,7 @@ two rows and makes the others precise.
 | "AI provider connections", "API keys, tokens and credential management", "protect credentials using operating-system security mechanisms"; #562 says "later a provider key may be" kept in IndexedDB | The application calls no provider and stores no key ([RA1](review-and-agents.md)). The one secret is af-link's 256-bit token, in the instance record in a folder of the user's own. Threats 2 and 6 of #712's list are read for that: what the user's agent sends to its model is the user's agent's (RA11), and the credential is the token |
 | The security gates are "required on `main`" | True for the Security workflow's gates. The repository ruleset `main-protection` (active, no bypass actors; read with `gh api repos/lasrod/assurance-forge/rulesets`) requires a pull request with its review threads resolved and 13 checks: Changed areas; Rust (fmt, clippy, test, wasm); Desktop (Windows build and smoke test); Docs (strict build); Capabilities (cited tests, JSON current); Interface (every shard of the browser tests, added on 8 December 2026 with #895); cargo-deny; osv-scanner; gitleaks; CodeQL for JavaScript/TypeScript and for Rust; Desktop configuration; SBOM. Not required: OpenSSF Scorecard, which runs only on `main` and reports, and the Rust tests on Linux and macOS (`rust-platforms`), which do not run on pull requests. No approving review is required (0), and a branch need not be up to date before merging. The branch protection API answers "Branch not protected": the ruleset is what applies. #694's item "make the Security workflow's gates required checks on `main`" is therefore done |
 | "Dependabot updates Cargo, submodules and actions" | So it does (`.github/dependabot.yml`), with version updates only: Dependabot alerts are off, and the interface's npm packages are updated by hand. osv-scanner covers both lockfiles |
-| The real-agent and ZAP steps of the nightly run "are built but have not run yet" | They first ran on 11 December 2026, by hand, on `release/0.4.0-alpha.1` (`d03c1e94`): the agent's review passed and ZAP's baseline warned, with no failure; the night failed on ten browser tests, all passing on `main` (#1183). No night has run on its own yet: the scheduled task was never registered (#1183). [SR1](#steps) records the first full run |
+| The real-agent and ZAP steps of the nightly run "are built but have not run yet" | They first ran on 11 December 2026, by hand, on `release/0.4.0-alpha.1` (`d03c1e94`): the agent's review passed and ZAP's baseline warned, with no failure; the night failed on ten browser tests, all passing on `main` (#1183). The first night on its own, on `main`, was 15 December 2026: the agent passed and ZAP warned (2 informational) ([SR1](#steps)) |
 
 ## The 1.0 list
 
@@ -169,7 +168,7 @@ Playwright spec); the whole workspace, `pnpm --dir ui verify` and the
 nightly run go at the two batch checkpoints, after SR6 and at SR15. Each
 step ends with `owasp.md` brought up to date.
 
-- [ ] **SR1. What is true today.** `owasp.md` and #694 say the gates are
+- [x] **SR1. What is true today.** `owasp.md` and #694 say the gates are
       required (the ruleset); the first CodeQL and Scorecard results are
       triaged: CodeQL alert 9 fixed or dismissed with its reason, each
       Scorecard alert recorded as SR8's, SR9's or Priority 2; the `chrono`
@@ -198,6 +197,13 @@ step ends with `owasp.md` brought up to date.
       but failed on browser tests since passing on `main` (#1183). Left:
       the scheduled task registered (`scripts/nightly/register.ps1`, by
       the maintainer) and a night on `main` recorded.
+      **Done** on 15 December 2026: the task "Assurance Forge nightly" is
+      registered and ran on its own at 02:00 on `main` (`b7b251b1`): the
+      agent passed (sonnet, 9 turns, 0.29 USD, a finding in three of the
+      four passes), ZAP warned with 2 informational alerts and no failure,
+      and the budgets held (54 within, 3 known over). One WebKit browser
+      test failed, reading the diagram before its revision's had come;
+      #1274 fixed it, and #1183 and #1210 are closed.
 - [x] **SR2. #693.** *Checked:* its test in
       `crates/af-mcp/tests/stdio.rs`, seen failing with the fix removed;
       `cargo test -p af-mcp`.
