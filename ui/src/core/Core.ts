@@ -67,6 +67,7 @@ import type {
   PageExport,
   ExportSplitOffer,
   TextField,
+  WhenHeld,
   PatternTopic,
   PatternFormResult,
   InstantiateFormResult,
@@ -886,6 +887,16 @@ export interface Core {
    * it cannot be set.
    */
   setText(id: string, field: TextField, text: string, language?: string): Promise<EditResult>;
+  /**
+   * Says the text of the node `id`'s statement in `from` (a language tag as
+   * the file has it; empty for a text with none) is in `to`, one of
+   * `editLanguages` (#1307): one edit, one undo step. Where `to` holds a
+   * text, `whenHeld` says whether it is refused (AF-EDIT-135), swapped or
+   * replaced. AF-EDIT-134 when the statement holds no text in `from`.
+   */
+  setStatementLanguage(id: string, from: string, to: string, whenHeld: WhenHeld): Promise<EditResult>;
+  /** Removes the text of the node `id`'s statement in `language` (empty for none), the others kept (#1307). */
+  removeStatementText(id: string, language: string): Promise<EditResult>;
   /**
    * The two languages the open case's texts are written in, English and the
    * second (LG4), and the others it holds, read only; null when nothing is

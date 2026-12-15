@@ -3220,6 +3220,63 @@ impl Core {
         }
     }
 
+    /// Says the text of the node `id`'s statement in `from` (a language tag
+    /// as the file has it; empty for a text with none) is in `to` (#1307),
+    /// one of the case's two languages ([`Core::edit_languages`]; else
+    /// `AF-EDIT-127`), its words unchanged: one SACM edit and one undo step.
+    /// Where `to` holds a text, `when_held` says whether it is refused
+    /// (`AF-EDIT-135`), swapped or replaced. `AF-EDIT-134` when the
+    /// statement holds no text in `from`; `Unchanged` when it is in `to`
+    /// already.
+    pub fn set_statement_language(
+        &mut self,
+        id: &str,
+        from: &str,
+        to: &str,
+        when_held: contract::WhenHeld,
+    ) -> EditResult {
+        if let Some(refused) = self.read_only_refusal() {
+            return refused;
+        }
+        let to = match self.written_in(to) {
+            Ok(to) => to,
+            Err(refusal) => return refusal,
+        };
+        let Some(open) = self.open.as_mut() else {
+            return refused(NOTHING_OPEN);
+        };
+        let when_held = convert::when_held(when_held);
+        match open
+            .session
+            .set_statement_language(&open.view, id, from, &to, when_held)
+        {
+            Ok(Some(record)) => self.changed(&record, None),
+            Ok(None) => EditResult::Unchanged,
+            Err(commands::AddError::Refused(refusal)) => refused(refusal.code()),
+            Err(commands::AddError::Edit(error)) => not_made(&error),
+        }
+    }
+
+    /// Removes the text of the node `id`'s statement in `language` (a
+    /// language tag as the file has it; empty for a text with none), the
+    /// others kept (#1307): one SACM edit and one undo step. `AF-EDIT-134`
+    /// when the statement holds no text in it. The last one removed leaves
+    /// the node with no statement.
+    pub fn remove_statement_text(&mut self, id: &str, language: &str) -> EditResult {
+        if let Some(refused) = self.read_only_refusal() {
+            return refused;
+        }
+        let Some(open) = self.open.as_mut() else {
+            return refused(NOTHING_OPEN);
+        };
+        match open.session.remove_statement_text(&open.view, id, language) {
+            Ok(Some(record)) => self.changed(&record, None),
+            Ok(None) => EditResult::Unchanged,
+            Err(commands::AddError::Refused(refusal)) => refused(refusal.code()),
+            Err(commands::AddError::Edit(error)) => not_made(&error),
+        }
+    }
+
     /// The topic written in the interface language, unchecked, as
     /// [`Core::set_text`].
     pub fn set_pattern_text(&mut self, topic: contract::PatternTopic, text: &str) -> EditResult {

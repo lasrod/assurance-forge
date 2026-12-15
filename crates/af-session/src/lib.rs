@@ -335,6 +335,37 @@ pub enum Command {
         /// identifier has none, and this is not used.
         language: String,
     },
+    /// Say which language a text of the node `element`'s statement is in
+    /// (#1307), when it is held under the wrong one: the text in `from` is
+    /// said to be in `to`, its words unchanged, in one undo step. Nothing is
+    /// translated: use it only where the text is in `to` already, as the
+    /// user says, never on a guess from the words. A statement holds one
+    /// text per language (`element` gives the one read; the user sees each
+    /// in Element Properties).
+    SetStatementLanguage {
+        element: String,
+        /// The language the text is held in now, a language tag as the file
+        /// has it (`en`, `de`, `fr`), matched as `setText` matches one: for
+        /// English, a text with no language read as English (#1307). Empty
+        /// for a text with no language. Refused when the statement holds no
+        /// text in it (AF-EDIT-134).
+        from: String,
+        /// The language the text is in: English or the case's second
+        /// language, as `case_overview`'s `edit_languages` names them; any
+        /// other is refused (AF-EDIT-127).
+        to: String,
+        /// What happens when the statement holds a text in `to` already:
+        /// `refuse` (AF-EDIT-135), `swap` (the two change languages, the
+        /// one there taking `from`'s), or `replace` (the one there is
+        /// deleted). Ask the user which; never replace a text unasked.
+        when_held: af_terms::text::WhenHeld,
+    },
+    /// Remove the text of the node `element`'s statement in `language`, the
+    /// texts in its other languages kept (#1307): a language tag as
+    /// `setStatementLanguage`'s `from`, empty for a text with no language.
+    /// Refused when the statement holds no text in it (AF-EDIT-134). The
+    /// last one removed leaves the node with no statement.
+    RemoveStatementText { element: String, language: String },
     /// Set the topic `topic` of the open pattern's description to `text`
     /// (W77; pattern templates plan, TP4): its name, identifier, version,
     /// alias, intent, motivation, participants, collaboration,
@@ -819,6 +850,8 @@ impl Command {
                 ..
             } => Some(language),
             Command::SetEvidenceLocation { language, .. } => Some(language),
+            // The language a text is said to be in (#1307): one of the two.
+            Command::SetStatementLanguage { to, .. } => Some(to),
             Command::SetCategoryName {
                 language: Some(language),
                 ..
@@ -887,6 +920,8 @@ impl Command {
                 parent, package, ..
             } => parent.iter_mut().chain(package).collect(),
             Command::SetText { element, .. }
+            | Command::SetStatementLanguage { element, .. }
+            | Command::RemoveStatementText { element, .. }
             | Command::Remove { element }
             | Command::SetUndeveloped { element, .. }
             | Command::SetUninstantiated { element, .. }
@@ -1274,6 +1309,15 @@ impl Session {
                 text,
                 language,
             } => gsn(self.set_text(&view, element, *field, text, language))?,
+            Command::SetStatementLanguage {
+                element,
+                from,
+                to,
+                when_held,
+            } => gsn(self.set_statement_language(&view, element, from, to, *when_held))?,
+            Command::RemoveStatementText { element, language } => {
+                gsn(self.remove_statement_text(&view, element, language))?
+            }
             Command::SetPatternText {
                 topic,
                 text,
@@ -1865,6 +1909,68 @@ impl Session {
             element: element.to_owned(),
             field,
             text: text.to_owned(),
+            language: language.to_owned(),
+        };
+        Ok(Some(self.made(before, command, &mutation)?))
+    }
+
+    /// Says the text of the node `element`'s statement in `from` is in `to`
+    /// (#1307), one undo step; `view` is the view of the document as it is
+    /// now. `None` when it is in `to` already: nothing is recorded.
+    ///
+    /// # Errors
+    ///
+    /// What [`commands::set_statement_language`] refuses; the document and
+    /// the revision are then unchanged.
+    pub fn set_statement_language(
+        &mut self,
+        view: &View,
+        element: &str,
+        from: &str,
+        to: &str,
+        when_held: af_terms::text::WhenHeld,
+    ) -> Result<Option<ChangeRecord>, AddError> {
+        let before = self.document.clone();
+        let set = commands::set_statement_language(
+            &mut self.document,
+            view,
+            element,
+            from,
+            to,
+            when_held,
+        )?;
+        let TextSet::Changed(mutation) = set else {
+            return Ok(None);
+        };
+        let command = Command::SetStatementLanguage {
+            element: element.to_owned(),
+            from: from.to_owned(),
+            to: to.to_owned(),
+            when_held,
+        };
+        Ok(Some(self.made(before, command, &mutation)?))
+    }
+
+    /// Removes the text of the node `element`'s statement in `language`
+    /// (#1307), one undo step.
+    ///
+    /// # Errors
+    ///
+    /// What [`commands::remove_statement_text`] refuses; the document and
+    /// the revision are then unchanged.
+    pub fn remove_statement_text(
+        &mut self,
+        view: &View,
+        element: &str,
+        language: &str,
+    ) -> Result<Option<ChangeRecord>, AddError> {
+        let before = self.document.clone();
+        let set = commands::remove_statement_text(&mut self.document, view, element, language)?;
+        let TextSet::Changed(mutation) = set else {
+            return Ok(None);
+        };
+        let command = Command::RemoveStatementText {
+            element: element.to_owned(),
             language: language.to_owned(),
         };
         Ok(Some(self.made(before, command, &mutation)?))

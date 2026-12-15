@@ -29,7 +29,7 @@ import { boundsOf, copyToShow, edgeKey, findEdge, type ProblemMarkSeverity, type
 import { behindSelection, declarationWords, ElementProperties, SECOND_FIELD, type EvidenceShown, type MarkOutcome, type MarksShown } from './ElementProperties';
 import { PatternProperties, type ParameterActions } from './PatternProperties';
 import { ContractModuleDialog, chosenNames, contractMenuReason, type ContractModuleAsk } from './ContractModuleDialog';
-import { nameWrittenIn } from './languages';
+import { nameWrittenIn, type LanguageAction, type LanguageSource } from './languages';
 import { ModuleDialog, freshModuleName, type ModuleAsk } from './ModuleDialog';
 import { UntaggedDialog, type UntaggedAsk } from './UntaggedDialog';
 import { SecondLanguageDialog } from './SecondLanguageDialog';
@@ -466,6 +466,26 @@ function message(state: DocumentState, t: T, language: Language): StatusWords {
       return { text: t('textChanged', { field: t(TEXT_FIELDS[state.field]) }) };
     case 'patternTextChanged':
       return { text: t('textChanged', { field: t(PATTERN_TOPICS[state.topic].label) }) };
+    case 'statementLanguage': {
+      // Each language named in the interface's (#1307); a text in none said so.
+      const named = (tag: string | null) => (tag ? languageName(tag, language) : '');
+      const from = named(state.from);
+      const to = named(state.to);
+      const said = [
+        state.action === 'remove'
+          ? state.from
+            ? t('statementRemoved', { language: from })
+            : t('statementRemovedNone')
+          : state.action === 'swap'
+            ? t('statementSwapped', { from, to })
+            : state.action === 'replace'
+              ? t(state.from ? 'statementReplacedStatus' : 'statementReplacedStatusNone', { from, to })
+              : t(state.from ? 'statementMoved' : 'statementMovedNone', { from, to }),
+      ];
+      // What the diagram shows changed with it (LG5).
+      if (state.shownNow !== undefined) said.push(state.shownNow ? t('statementShownNow', { language: named(state.shownNow) }) : t('statementShownNone'));
+      return { text: said.join(t('sentenceJoin')) };
+    }
     case 'labelMarked':
       return {
         text: [t('textChanged', { field: t('propertyMultiplicityLabel') }), t('markedUninstantiated', { identifier: state.identifier })].join(t('sentenceJoin')),
@@ -2173,6 +2193,23 @@ export function App({
     (id: string, field: TextField, text: string, about: NodeKind, marks?: string, language?: string, onMade?: (revision: number) => void) =>
       setTextWith(id, field, text, about, followEdit, marks, language, onMade),
     [setTextWith, followEdit],
+  );
+  // A statement's language menu (#1307): the text moved, swapped, made
+  // another's, replacing it, or removed; one edit, one undo step. Answers
+  // the revision it made, for the popup's Undo, or null.
+  const { setStatementLanguage: setStatementLanguageWith } = doc;
+  const statementLanguage = useCallback(
+    async (id: string, about: NodeKind, source: LanguageSource, action: LanguageAction, shownNow: string | undefined): Promise<number | null> => {
+      let made: number | null = null;
+      const to = action.kind === 'remove' ? null : action.to;
+      const whenHeld = action.kind === 'swap' ? 'swap' : action.kind === 'replace' ? 'replace' : 'refuse';
+      const said = { kind: 'statementLanguage' as const, action: action.kind, from: source.lang, to, shownNow };
+      const outcome = await setStatementLanguageWith(id, source.from, to, whenHeld, about, said, followEdit, (revision) => {
+        made = revision;
+      });
+      return outcome === 'applied' ? made : null;
+    },
+    [setStatementLanguageWith, followEdit],
   );
   const undo = useCallback(() => undoWith(followEdit), [undoWith, followEdit]);
   // Undo of the edit that made `revision`, from the status line or a popup
@@ -4833,6 +4870,7 @@ export function App({
                       }}
                       language={language}
                       languages={editLanguages}
+                      onStatementLanguage={readOnlyView ? undefined : statementLanguage}
                       second={
                         readOnlyView
                           ? undefined

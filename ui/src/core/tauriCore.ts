@@ -270,6 +270,8 @@ export async function createTauriCore(fonts: FontBytes, language: string): Promi
     addTermContext: (node, term, revision) => invoke<EditResult>('add_term_context', { node, term, revision }),
     repairJoin: (id, relationship, revision) => invoke<EditResult>('repair_join', { id, relationship, revision }),
     setText: (id, field, text, language) => invoke<EditResult>('set_text', { id, field, text, language }),
+    setStatementLanguage: (id, from, to, whenHeld) => invoke<EditResult>('set_statement_language', { id, from, to, whenHeld }),
+    removeStatementText: (id, language) => invoke<EditResult>('remove_statement_text', { id, language }),
     editLanguages: () => invoke<EditLanguages | null>('edit_languages'),
     chooseSecondLanguage: (language) => invoke<SecondLanguage>('choose_second_language', { language }),
     clearSecondLanguage: () => invoke<SecondLanguage>('clear_second_language'),

@@ -33,6 +33,8 @@
 //! another, a module of modules (MX21 a), which then holds no node
 //! (AF-EDIT-086), as a package that holds an argument takes no module
 //! (AF-EDIT-087).
+//! [`set_statement_language`] says which language a text of a statement is
+//! in, and [`remove_statement_text`] removes one (#1307).
 //! [`set_case_name`] sets the case's own name, the one an export is titled
 //! by (W93).
 //! [`away_choices`] and [`add_away`] add an away goal, assumption,
@@ -114,6 +116,7 @@ mod remove_pattern;
 mod renumber;
 mod repair;
 mod repairs;
+mod statement_language;
 mod tag_language;
 mod term_context;
 mod uninstantiated;
@@ -161,6 +164,7 @@ pub use repair::{
     Repaired, repair_described, repair_join, repairable, set_undeveloped, undeveloped_change,
 };
 pub use repairs::{Repair, Repairs, repairs};
+pub use statement_language::{remove_statement_text, set_statement_language};
 pub use tag_language::{Untagged, tag_untagged, untagged};
 pub use term_context::{add_term_context, term_context_refusal, term_contexts};
 pub use uninstantiated::{set_uninstantiated, uninstantiated_change};
@@ -641,6 +645,14 @@ pub enum Refusal {
     NotTheCase,
     /// AF-EDIT-131: the case's name cannot be empty (W93, #1235).
     CaseNameEmpty,
+    /// AF-EDIT-134: the node's statement holds no text in the language
+    /// named, so there is none to move to another language or remove
+    /// (#1307).
+    TextNotHeld,
+    /// AF-EDIT-135: the node's statement holds a text in the language the
+    /// text is to be moved to, and the move was not asked to swap the two
+    /// or replace it: nothing is replaced unasked (#1307).
+    LanguageHeld,
 }
 
 impl Refusal {
@@ -767,6 +779,8 @@ impl Refusal {
             Refusal::LanguageThird => "AF-EDIT-129",
             Refusal::NotTheCase => "AF-EDIT-130",
             Refusal::CaseNameEmpty => "AF-EDIT-131",
+            Refusal::TextNotHeld => "AF-EDIT-134",
+            Refusal::LanguageHeld => "AF-EDIT-135",
         }
     }
 }
@@ -1131,13 +1145,24 @@ fn statement_operation(
             return Err(AddError::Refused(Refusal::TextIsExpression));
         }
     };
-    Ok(Some(
-        SetContent::new(
-            description.id().clone(),
-            values.into_iter().collect::<MultiLangString>(),
-        )
-        .into(),
-    ))
+    Ok(Some(description_written(description, values)))
+}
+
+/// The description `description` holding `values`: set to them, or, where
+/// none is left, deleted, as a node with no statement has none (#1307: a
+/// text cleared or removed leaves no empty value, nor an empty description).
+pub(crate) fn description_written(
+    description: SacmElement<'_>,
+    values: Vec<LangString>,
+) -> edit::Operation {
+    if values.is_empty() {
+        return DeleteElement::new(description.id().clone()).into();
+    }
+    SetContent::new(
+        description.id().clone(),
+        values.into_iter().collect::<MultiLangString>(),
+    )
+    .into()
 }
 
 /// The six kinds, in [`ElementKind::ALL`] order, for `target` in `view` of

@@ -466,6 +466,8 @@ export function createWasmCalls(
       if (slowTexts > 0) await new Promise((resolve) => setTimeout(resolve, slowTexts));
       return answer;
     },
+    setStatementLanguage: async (id, from, to, whenHeld) => answered<EditResult>(core.setStatementLanguage(id, from, to, whenHeld)),
+    removeStatementText: async (id, language) => answered<EditResult>(core.removeStatementText(id, language)),
     setPatternText: async (topic, text, language) => answered<EditResult>(core.setPatternText(topic, text, language)),
     declareParameter: async (token, definition, newPackageName) => answered<EditResult>(core.declareParameter(token, definition, newPackageName)),
     patternForm: async (text) => answered<PatternFormResult>(core.patternForm(text)),

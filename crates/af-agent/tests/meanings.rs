@@ -216,6 +216,9 @@ fn every_code_an_agent_can_meet_has_a_meaning() {
         // The case's own name refused (W93, #1235).
         "AF-EDIT-130",
         "AF-EDIT-131",
+        // A statement's text moved to another language, or removed (#1307).
+        "AF-EDIT-134",
+        "AF-EDIT-135",
         // A GSN Metamodel file refused for a line that cannot be turned
         // round, which open_case's AF-MCP-003 names (#1027).
         "AF-OPEN-006",

@@ -549,11 +549,21 @@ fn every_command() -> Vec<Command> {
             name: s("Braking System"),
             language: Some(s("en")),
         },
+        Command::SetStatementLanguage {
+            element: s("G2"),
+            from: s("en"),
+            to: s("de"),
+            when_held: af_terms::text::WhenHeld::Swap,
+        },
+        Command::RemoveStatementText {
+            element: s("G2"),
+            language: s("fr"),
+        },
     ]
 }
 
 /// How many commands a proposal may hold.
-const RUNNABLE: usize = 48;
+const RUNNABLE: usize = 50;
 
 /// The place of `command` among them; Undo, Redo, Restore, Relink and
 /// Accept have none. No `_` arm: a new command must be placed.
@@ -607,6 +617,8 @@ fn listed(command: &Command) -> usize {
         Command::Instantiate { .. } => 45,
         Command::TagUntagged { .. } => 46,
         Command::SetCaseName { .. } => 47,
+        Command::SetStatementLanguage { .. } => 48,
+        Command::RemoveStatementText { .. } => 49,
         Command::Restore
         | Command::Relink { .. }
         | Command::Accept { .. }
