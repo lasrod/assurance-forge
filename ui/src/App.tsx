@@ -3468,7 +3468,8 @@ export function App({
   // it opens, which it shows; nothing is tagged until a language is chosen.
   const [untaggedAsk, setUntaggedAsk] = useState<UntaggedAsk | null>(null);
   const startUntagged = async (): Promise<void> => {
-    if (!core || !editLanguages) return;
+    // Not while a proposal is shown, whose repair says so (#1195).
+    if (!core || !editLanguages || proposalOpen !== null) return;
     const languages = editLanguages;
     const untagged = await core.untaggedTexts(null);
     // Opened even on none left (a list older than the case): the dialog then says there is nothing to tag, never a button that does nothing.
@@ -3486,6 +3487,10 @@ export function App({
   };
   // Asked of the file that was open: another's texts are counted again.
   useEffect(() => setUntaggedAsk(null), [opened]);
+  // Nor while a proposal is shown: one opened closes the dialog.
+  useEffect(() => {
+    if (proposalOpen !== null) setUntaggedAsk(null);
+  }, [proposalOpen]);
   const chooseExplorerMenu = (id: string) => {
     if (id === ARCHITECTURE_VIEW) {
       if (menuRow?.architecture) void showArchitecture(menuRow.id);
@@ -4901,6 +4906,7 @@ export function App({
                       }
                       onOpenFinding={openFinding}
                       freshness={problemsFreshness}
+                      proposalOpen={proposalOpen !== null}
                       onRepair={(repair, revision, problem) => {
                         // Each repair is an edit made elsewhere too: the same command, and the same questions.
                         // It may end with no edit, refused or with its question

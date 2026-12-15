@@ -369,3 +369,25 @@ fn a_finding_carries_its_nodes_profile_now_and_none_once_the_node_is_gone() {
     assert_eq!(state(&core, "F1"), FindingState::Orphaned);
     assert_eq!(profile(&core), None);
 }
+
+/// #1307: the statement a finding was filed against is marked as the case
+/// is read: a value with an empty `lang`, as one with none, is read as
+/// English, so it says no language of its own (null), never "in no
+/// language" (an empty one).
+#[test]
+fn issue_1307_a_statement_filed_against_with_an_empty_lang_is_read_as_english() {
+    let text = String::from_utf8(sample()).unwrap_or_else(|error| panic!("setup: {error}"));
+    let emptied = text.replacen(
+        r#"<value lang="en" content="Unintended braking is mitigated." />"#,
+        r#"<value lang="" content="Unintended braking is mitigated." />"#,
+        1,
+    );
+    assert_ne!(emptied, text, "setup: G3's statement");
+    let mut core = opened(emptied.as_bytes());
+    done(file(&mut core, "G3"));
+    let review = core.review().unwrap_or_else(|| panic!("open"));
+    let said = &review.findings[0].filed_against.statement;
+    assert_eq!(said.len(), 1);
+    assert_eq!(said[0].text, "Unintended braking is mitigated.");
+    assert_eq!(said[0].lang, None);
+}

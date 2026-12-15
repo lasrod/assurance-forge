@@ -1311,7 +1311,17 @@ impl Core {
                         &self.language,
                     ),
                     name: term.label().to_owned(),
-                    name_language: convert::name_language(document.get(&term.id)),
+                    // Its label is its name's, or, with none, its text's,
+                    // which is in no language (L8, #1307).
+                    name_language: if term
+                        .name
+                        .as_deref()
+                        .is_none_or(|name| name.trim().is_empty())
+                    {
+                        Some(af_terms::text::NO_LANGUAGE.to_owned())
+                    } else {
+                        convert::name_language(document.get(&term.id))
+                    },
                     id: term.id,
                     definition: term.definition,
                 })

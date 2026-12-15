@@ -2035,7 +2035,7 @@ fn issue_1222_the_languages_are_those_before_the_use() {
 
 /// #1222: a text of the pattern that holds neither language is built as it
 /// is, its tokens replaced, so no text is lost; a value with no language is
-/// kept; a name holds one value (SACM 2.3 §8.6) and is kept in whatever
+/// kept, tagged English as it is read (#1307); a name holds one value (SACM 2.3 §8.6) and is kept in whatever
 /// language it is. A tag of another tool's on a node is a text as any other.
 #[test]
 fn issue_1222_no_text_is_emptied_and_no_untagged_value_is_lost() {
@@ -2068,7 +2068,7 @@ fn issue_1222_no_text_is_emptied_and_no_untagged_value_is_lost() {
     );
     assert_eq!(
         statement(&read, "ArgumentsChecked"),
-        pairs(&[("", "open_case refuses")])
+        pairs(&[("en", "open_case refuses")])
     );
     // Japanese is the case's second language by C2's text alone.
     let in_japanese: Vec<&str> = read
@@ -2093,4 +2093,33 @@ fn issue_1222_no_text_is_emptied_and_no_untagged_value_is_lost() {
         pairs(&[("en", "The threat model's entry for open_case.")])
     );
     assert_eq!(own_languages(&read), ["en", "ja"]);
+}
+
+/// #1307: a use builds the case's own new text (W81), and a text with no
+/// language is read as English: it is built tagged so, and a case made in
+/// the editor holds no text with no language after it but its packages'
+/// names (AF-LANG-001). The pattern's copy keeps its texts as they are
+/// (TP14).
+#[test]
+fn issue_1307_a_use_builds_its_texts_with_no_language_in_english() {
+    let pattern = sample("pattern-use.sacm.xmi");
+    let (mut document, goal) = case();
+    let before = af_gsn::commands::untagged(&document, None);
+    assert_eq!(before.texts, before.package_names, "setup: a new case");
+    let values = values();
+    let balls = [assumption(true), commands(&["open_case", "save_case"])];
+    let made = used(
+        &mut document,
+        &request(&pattern, Some(&goal), &values, &balls),
+    )
+    .expect("built");
+    let document = round_trip(&document);
+    let after = af_gsn::commands::untagged(&document, None);
+    assert_eq!(after.texts, after.package_names, "{after:?}");
+    // The copy's texts are the pattern's, as it has them.
+    let copy = document.get(made.copy.as_str()).expect("the copy");
+    let untagged_in_copy = copy
+        .name()
+        .is_some_and(|name| name.lang().is_none_or(str::is_empty));
+    assert!(untagged_in_copy, "the copy's name is kept with no language");
 }

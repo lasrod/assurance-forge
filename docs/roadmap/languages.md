@@ -330,7 +330,11 @@ from it what the case is written in by then.
   built with every value it has, so no text is emptied.
 - **A value with no language is kept** (LG8), and is a text to read: a text
   with one untagged value and one in Japanese is built with the untagged
-  one alone.
+  one alone. Since #1307 it is built tagged English, the language it is
+  read in, as is a name with none: the nodes a use builds are the case's
+  own new text, so a case made in the editor holds no text with no
+  language after a use (AF-LANG-001). The pattern's copy keeps its texts
+  as the pattern has them (TP14).
 - **A name holds one value** and is kept in whatever language it is. A name,
   or a text that holds neither language, can therefore still make its
   language the case's second: it is then a text of the case's argument in

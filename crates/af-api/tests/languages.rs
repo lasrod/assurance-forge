@@ -402,7 +402,11 @@ fn issue_1190_every_view_gives_the_language_of_each_text_it_shows() {
         .element("C1")
         .and_then(|c1| c1.term)
         .expect("C1's term");
-    assert_eq!((term.name.as_str(), term.name_language), ("hazard", None));
+    // Labelled by its text, in no language (LG7, #1307).
+    assert_eq!(
+        (term.name.as_str(), term.name_language.as_deref()),
+        ("hazard", Some(""))
+    );
 
     // Use pattern…: each text in the language it is read in (LG5).
     let pattern = std::fs::read_to_string(format!(
@@ -1486,6 +1490,16 @@ fn issue_1307_a_term_context_labelled_by_its_terms_text_is_in_no_language() {
     assert_ne!(nameless, text, "setup: the term's name");
     let unnamed = opened(nameless.as_bytes(), "en");
     assert_eq!(row(&unnamed, "C1").as_deref(), Some(""));
+    // Element Properties' term row too: the term named, its name's language
+    // (none, read as English); unnamed, its text, in no language.
+    let term_language = |core: &Core| {
+        core.element("C1")
+            .and_then(|c1| c1.term)
+            .expect("C1's term")
+            .name_language
+    };
+    assert_eq!(term_language(&named), None);
+    assert_eq!(term_language(&unnamed).as_deref(), Some(""));
 }
 
 /// #1307: a file with texts with no language lists AF-LANG-001, whose one

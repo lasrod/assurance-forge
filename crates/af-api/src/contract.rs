@@ -840,8 +840,9 @@ pub struct ElementTerm {
     /// name, or its value when it has none.
     pub name: String,
     /// The `lang` of its name (LG6), which Element Properties' text takes
-    /// (#1190). Null when it has none, or `name` is its value, which is in
-    /// no language (LG7).
+    /// (#1190): null when the name has none, which is read as English
+    /// (#1307); empty when `name` is its value, which is in no language
+    /// (LG7).
     pub name_language: Option<String>,
     /// What it is drawn with while it has no statement of its own: the
     /// term's definition in the interface language, or null.
@@ -4465,7 +4466,8 @@ pub struct FiledAgainst {
     pub statement: Vec<FiledText>,
 }
 
-/// A text in one language; `lang` is null when the file gave none.
+/// A text in one language; `lang` is null when the file gave none, or an
+/// empty one: it is read as English (#1307).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "typescript", derive(TS))]
 #[serde(rename_all = "camelCase")]

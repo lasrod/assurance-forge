@@ -69,6 +69,23 @@ test('Problems offers the dialog that tags the texts with no language, and the p
   await expect(navigator(page).getByRole('treeitem', { name: /Bremsen/ }).first().locator('[lang="de"]').first()).toHaveText('Bremsen');
 });
 
+test('while a proposal is shown, the texts with no language are not tagged from Problems, which says why', async ({ page }) => {
+  await opened(page);
+  // A proposal started on a node.
+  await navigator(page).getByRole('treeitem').first().click();
+  await expect.poll(async () => (await hook(page)).selected).not.toBeNull();
+  await page.getByTestId('element-review-propose').click();
+  await expect(page.getByTestId('proposal-banner')).toContainText('Previewing P1');
+  await page.getByTestId('problem-counts').click();
+  await row(page, UNTAGGED).click();
+  await expect(page.getByTestId('problem-repair')).toHaveCount(0);
+  const repair = page.getByTestId('problem-repair-refused').getByRole('button', { name: 'Repair' });
+  await expect(repair).toHaveAttribute('aria-disabled', 'true');
+  await expect(repair).toHaveAccessibleDescription('Not while previewing a proposal');
+  await repair.click({ force: true });
+  await expect(dialog(page)).toBeHidden();
+});
+
 test('the problem is worded in Japanese too', async ({ page }) => {
   await opened(page, 'ja');
   await page.getByTestId('problem-counts').click();

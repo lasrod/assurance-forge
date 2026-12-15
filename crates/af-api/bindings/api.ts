@@ -733,8 +733,9 @@ id: string,
 name: string, 
 /**
  * The `lang` of its name (LG6), which Element Properties' text takes
- * (#1190). Null when it has none, or `name` is its value, which is in
- * no language (LG7).
+ * (#1190): null when the name has none, which is read as English
+ * (#1307); empty when `name` is its value, which is in no language
+ * (LG7).
  */
 nameLanguage: string | null, 
 /**

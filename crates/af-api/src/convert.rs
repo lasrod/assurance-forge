@@ -357,7 +357,10 @@ pub(crate) fn finding(
                 .statement
                 .iter()
                 .map(|text| FiledText {
-                    lang: text.lang.clone(),
+                    // An empty `lang` is read as English, as none is
+                    // (#1307). The review keeps the tag as the file had
+                    // it, which tells whether the statement has changed.
+                    lang: text.lang.clone().filter(|lang| !lang.is_empty()),
                     text: text.text.clone(),
                 })
                 .collect(),
