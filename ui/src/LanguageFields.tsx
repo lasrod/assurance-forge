@@ -105,6 +105,7 @@ export function TextInLanguages({
       row={row}
       copy={copy}
       multiline={multiline}
+      mono={mono}
       status={shown(row.shown)}
       help={index !== 0 ? undefined : !readOnly ? <HelpTip label={t('languagesOtherAbout')} text={t('languagesOtherTip')} data-testid={`${testId}-other-tip`} /> : heldNone ? help : undefined}
       data-testid={`${testId}-other`}
@@ -120,7 +121,7 @@ export function TextInLanguages({
       return text === '' ? null : (
         <div className="af-text-property" data-multiline={multiline ? '' : undefined}>
           <span className="af-text-label">{label}</span>
-          <p className="af-text-value" data-prose={multiline ? '' : undefined} data-testid={testId}>
+          <p className="af-text-value" data-prose={multiline ? '' : undefined} data-mono={mono ? '' : undefined} data-testid={testId}>
             {text}
           </p>
         </div>
@@ -136,6 +137,7 @@ export function TextInLanguages({
             row={field}
             copy={copy}
             multiline={multiline}
+            mono={mono}
             status={shown(field.shown)}
             help={index === 0 ? help : undefined}
             data-testid={index === 0 && field === fields.english ? testId : `${testId}-second`}
@@ -226,6 +228,7 @@ function OtherRow({
   row,
   copy,
   multiline,
+  mono,
   status,
   help,
   'data-testid': testId,
@@ -234,6 +237,8 @@ function OtherRow({
   row: Pick<LanguageRow, 'lang' | 'text'>;
   copy: LanguageCopy;
   multiline: boolean;
+  /** As the editable field's: an identifier-like text in the monospace face. */
+  mono?: boolean;
   status?: ReactNode;
   help?: ReactNode;
   'data-testid': string;
@@ -248,6 +253,7 @@ function OtherRow({
         noLanguageLabel={copy.none}
         status={status}
         toggletip={help}
+        mono={mono}
         className="af-language-row"
         data-prose={multiline ? '' : undefined}
         data-testid={testId}

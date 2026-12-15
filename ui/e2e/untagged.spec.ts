@@ -172,3 +172,15 @@ test('the Edit menu opened straight from a text being written counts the case as
   await expect.poll(() => revision(page)).toBe(2);
   await expect(item).not.toHaveAttribute('aria-disabled', 'true');
 });
+
+test('a location of no language, read only, is in the monospace face, as the Location field above it (#1272)', async ({ page }) => {
+  await opened(page);
+  await select(page, 'Sn1');
+  const field = page.getByTestId('element-location');
+  const row = page.getByTestId('element-location-other');
+  await expect(row).toContainText('berichte/bremsen-nass.pdf');
+  const face = (element: HTMLElement) => getComputedStyle(element).fontFamily;
+  const fieldFace = await field.evaluate(face);
+  expect(fieldFace).toContain('Mono');
+  expect(await row.locator('.datum-field-value').evaluate(face)).toBe(fieldFace);
+});

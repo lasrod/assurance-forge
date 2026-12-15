@@ -207,13 +207,15 @@
 
   /* Under a location, each web address it holds, a link out, one a line (#1038, CS7). */
   .af-location-links {
-    /* At the field's text, nearer the field above than the row below. */
+    /* At the field's text, nearer the field above than the row below: inset
+       as a text read only is (.af-text-value), past the field's border and
+       padding (#1272). */
     grid-column: 2 / -1;
     display: flex;
     flex-direction: column;
     gap: var(--datum-space-4);
     margin: 0 0 var(--datum-space-4);
-    padding: 0;
+    padding: 0 calc(var(--datum-space-8) + var(--datum-stroke-structural));
     list-style: none;
     min-inline-size: 0;
   }
@@ -1633,6 +1635,18 @@
   }
 
   .af-away-add p {
+    margin: 0;
+  }
+
+  /* Add a module reference: the module, then how it is joined, spaced as
+     the other dialogs' fields are (#1272). */
+  .af-reference-add {
+    display: grid;
+    gap: var(--datum-space-12);
+    min-inline-size: 0;
+  }
+
+  .af-reference-add p {
     margin: 0;
   }
 

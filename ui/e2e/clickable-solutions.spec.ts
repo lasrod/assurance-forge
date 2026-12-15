@@ -121,6 +121,35 @@ test.describe('Element Properties, the drawn text', () => {
   });
 });
 
+/** Where a field's text starts, past its border and padding, and where a link's first character does, in page px. */
+async function textStart(field: ReturnType<Page['getByTestId']>, link: ReturnType<Page['getByRole']>) {
+  const at = await field.evaluate((element) => {
+    const style = getComputedStyle(element);
+    return element.getBoundingClientRect().left + parseFloat(style.borderInlineStartWidth) + parseFloat(style.paddingInlineStart);
+  });
+  const linkAt = await link.evaluate((element) => {
+    const range = document.createRange();
+    const text = document.createTreeWalker(element, NodeFilter.SHOW_TEXT).nextNode()!;
+    range.setStart(text, 0);
+    range.setEnd(text, 1);
+    return range.getBoundingClientRect().left;
+  });
+  return { field: at, link: linkAt };
+}
+
+test.describe('Element Properties, where the links start (#1272)', () => {
+  test('a link under a location or a description starts at its field’s text', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await opened(page);
+    await select(page, 'Sn1');
+    const under = await textStart(page.getByTestId('element-location'), page.getByTestId('location-links').getByRole('link'));
+    expect(Math.abs(under.link - under.field), `location ${JSON.stringify(under)}`).toBeLessThan(1);
+    await select(page, 'G1');
+    const prose = await textStart(page.getByTestId('element-statement'), page.getByTestId('text-links').getByRole('link'));
+    expect(Math.abs(prose.link - prose.field), `description ${JSON.stringify(prose)}`).toBeLessThan(1);
+  });
+});
+
 test.describe('the node menu', () => {
   test('Open evidence shows its address and opens it, from the keyboard', async ({ page }) => {
     await opened(page);

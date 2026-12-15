@@ -166,6 +166,17 @@ test('under a strategy a module reference is added as context only', async ({ pa
   expect([line?.from, line?.kind]).toEqual(['S1', 'inContextOf']);
 });
 
+test('Joined is spaced from the Module select as fields are in the other dialogs (#1272)', async ({ page }) => {
+  await opened(page, '&theme=light&lang=en');
+  const menu = await menuOf(page, 'G2');
+  await menu.getByRole('menuitem', { name: 'Add Module Reference…' }).click();
+  await expect(dialog(page)).toBeVisible();
+  const select = (await moduleField(page).boundingBox())!;
+  const joined = (await dialog(page).getByTestId('reference-join').getByText('Joined', { exact: true }).boundingBox())!;
+  // 12 px between the fields, as the other dialogs set theirs (.af-away-add, .af-glossary-add).
+  expect(joined.y - (select.y + select.height)).toBeGreaterThanOrEqual(12);
+});
+
 test('the dialog and the menu are in Japanese', async ({ page }) => {
   await opened(page, '&theme=light&lang=ja');
   const menu = await menuOf(page, 'G2');
