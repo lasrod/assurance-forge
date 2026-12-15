@@ -121,8 +121,9 @@ No violations were found in these states, in both themes where shown:
 `color-contrast` passed in every one of them.
 
 One rule failed, in menus: `label-content-name-mismatch`, rated serious.
-It flags seven items: Undo and Redo, Open… and Save, and Remove in the
-canvas's menu. Each item's accessible name is its label, and its shortcut
+It flags five items, seven times: Undo and Redo in the Edit menu, Open… and
+Save in the File menu (flagged again with its Export submenu open), and
+Remove in the canvas's menu. Each item's accessible name is its label, and its shortcut
 is visible beside it, outside the name. This is judged not a 2.5.3 failure
 (below), and is filed with DATUM as lasrod/datum-ui#241.
 
@@ -152,7 +153,8 @@ The status line says what each edit did.
 
 What the canvas offers by keyboard:
 - Tab gives it focus, with a ring.
-- + and − zoom.
+- + and − zoom; Shift+1 fits the case, Shift+2 the selection, and Shift+0
+  shows it at actual size.
 - Delete removes the selected element.
 - Shift+F10 or the context-menu key opens the selected element's menu.
 - A node chosen in the Navigator is selected on the canvas, and Move… and
@@ -165,8 +167,10 @@ The canvas falls short in two ways:
   navigation between nodes and its selection not exposed (#1293).
 
 The Navigator does not yet carry everything the canvas draws (#1294). The
-criteria below that this touches are 1.1.1, 1.3.1, 2.1.1, 2.4.3, 2.4.7,
-2.4.11, 2.5.7 and 2.5.8.
+rows for 1.1.1, 1.3.1, 1.4.1, 2.1.1, 2.4.3, 2.4.7, 2.5.7, 2.5.8 and 4.1.2
+say what was found for the canvas. 2.4.11 was checked by a Tab walk
+through the workbench and the Navigator, not for the canvas in particular;
+no node takes focus, so only the canvas as a whole could be covered.
 
 ## Criterion by criterion
 
@@ -185,7 +189,7 @@ criteria below that this touches are 1.1.1, 1.3.1, 2.1.1, 2.4.3, 2.4.7,
 | 1.3.5 Identify Input Purpose | AA | Does not support | The one field that asks for the user's own information, Edit ▸ Your name for reviews…, sets `autocomplete="off"` (`ui/src/ReviewerDialog.tsx`) (#1297). Minor. |
 | 1.4.1 Use of Color | A | Partially supports | Error and warning marks differ by shape as well as colour. The status bar has a glyph and words ("1 error, 1 warning"). Problems rows begin with "Error" or "Warning". Links are underlined. A selected Navigator row has an edge bar. **Gap:** a selected node or line on the canvas differs from an unselected one by colour only. Its fill is 1.24:1 against the unselected fill, and its outline 1.69:1 (light) or 1.19:1 (dark) against a normal line. The Navigator and Element Properties also show the selection (#1296). Not checked: proposed and requested marks. |
 | 1.4.2 Audio Control | A | Not applicable | No audio. |
-| 1.4.3 Contrast (Minimum) | AA | Supports | axe's `color-contrast` passed in every state above, in both themes. Canvas text, from its palette: <ul><li>node text 17.2:1 light and 14.1:1 dark;</li><li>identifiers 7.0:1 and 7.5:1;</li><li>secondary text 5.8:1 and 9.2:1;</li><li>text on the selected fill 13.8:1 and 11.4:1.</li></ul> In the tests: `checking-note.spec.ts`, what is being checked can be read in each theme (WCAG 1.4.3). Not checked: every hover and pressed state, Japanese text on the canvas in the dark theme. |
+| 1.4.3 Contrast (Minimum) | AA | Supports | axe's `color-contrast` passed in every state of the axe table, in the themes it lists for each. Canvas text, from its palette: <ul><li>node text 17.2:1 light and 14.1:1 dark;</li><li>identifiers 7.0:1 and 7.5:1;</li><li>secondary text 5.8:1 and 9.2:1;</li><li>text on the selected fill 13.8:1 and 11.4:1.</li></ul> In the tests: `checking-note.spec.ts`, what is being checked can be read in each theme (WCAG 1.4.3). Not checked: every hover and pressed state, Japanese text on the canvas in the dark theme. |
 | 1.4.4 Resize Text | AA | Supports | At 640×512, which is 200% of 1280×1024, the side panels become tabs below the canvas and nothing is lost. With the root text at 200% at 1440×900 the panels reflow and nothing is clipped. The canvas zooms from 10% to 400%. The browser's own text-only zoom was not tried. |
 | 1.4.5 Images of Text | AA | Supports | Node text is drawn on a canvas but follows the theme, forced colours and the canvas's zoom. The same text is real text in the Navigator and Element Properties. This is a judgement: an auditor could treat the canvas text as an image of text, and the text alternatives are then what meets it. The brand mark is a logo. |
 | 1.4.10 Reflow | AA | Supports | At 320×256 nothing scrolls sideways (the page's width is 320), and every view stacks in the lower dock. The workspace scrolls vertically, and with the wheel the File menu's list and the Agents dialog scroll until their last items and Close are reached. The canvas is two-dimensional content, which the criterion exempts. In the tests: `build-label.spec.ts`, "in a window too narrow for both, the build goes under the menus, whole"; `workspace.spec.ts`, the side panels as tabs at the medium width. Not checked: every dialog at 320px, the Review tab with content. |
@@ -194,8 +198,8 @@ criteria below that this touches are 1.1.1, 1.3.1, 2.1.1, 2.4.3, 2.4.7,
 | 1.4.13 Content on Hover or Focus | AA | Supports | Icon-button tooltips appear on hover and on focus. They stay while the pointer is on them, and Escape dismisses them. A problem mark's tooltip can be hovered too, and Escape dismisses it. The browser's own `title` tooltips on truncated tree labels are mouse-only; the full name is in each row's accessible name and in Element Properties. |
 | 2.1.1 Keyboard | A | Partially supports | **What works.** <ul><li>The menu bar: arrows, Home, End, letters, submenus, Escape.</li><li>The tree: arrows, Home, End; → opens or goes to the first child, ← closes or goes to the parent.</li><li>The canvas: + and −, Delete, Shift+F10 and the context-menu key.</li><li>Dialogs, tabs and the grid.</li><li>A move by keyboard alone: Move…, choose the target in the Navigator, then Shift+F10 on the canvas, then "Move here".</li></ul> **In the tests:** <ul><li>`menu.spec.ts`, "the menu bar is a menu bar: File, Edit and View, moved between by the arrow keys";</li><li>`editing.spec.ts`, "Shift+F10 opens the selected node’s menu from the keyboard, and Enter adds the first kind", and its tests of the context-menu key and of a line's menu;</li><li>`away-add.spec.ts`, "with the keyboard alone, every module is chosen, then a row, and Enter adds it";</li><li>`welcome.spec.ts`, "the arrows, Home and End move through the recent files and open none (#1066)";</li><li>`evidence.spec.ts`, "Enter on a row puts the focus in its location, ready to type".</li></ul> **Gaps:** <ul><li>A line can be selected only with a pointer, except a claim and evidence pair through the Claims and evidence grid. For most lines, Remove Line, adding an ACP, challenging the line and Mark Defeated are therefore pointer-only (#1291). A real barrier.</li><li>There is no navigation between nodes on the canvas itself (#1293).</li><li>The keyboard routes are hard to find, and a Navigator row opens no menu (#1299).</li></ul> **Not checked:** Connect… by keyboard, the splitter's keys, editing ACPs and balls, the pattern editor. |
 | 2.1.2 No Keyboard Trap | A | Supports | Tab leaves the canvas, the tree, the toolbar and the grid. A modal dialog keeps focus inside it on purpose (14 stops in the Agents dialog), and Escape closes it. |
-| 2.1.4 Character Key Shortcuts | A | Supports | Every global shortcut uses Ctrl or ⌘ (`ui/src/shortcuts.ts`, `App.tsx`). Single keys act only while the canvas or the tree has focus: + and −, Escape, Delete and Backspace, and typeahead. The criterion exempts that. The canvas declares `aria-keyshortcuts`. |
-| 2.2.1 Timing Adjustable | A | Supports | No time limit was found in the code or seen. DATUM's messages do not time out. The lifetime of a web pairing code was not checked. |
+| 2.1.4 Character Key Shortcuts | A | Supports | Every global shortcut uses Ctrl or ⌘ (`ui/src/shortcuts.ts`, `App.tsx`). Single keys and Shift with a digit act only while the canvas or the tree has focus: + and −, Shift+1 (fit), Shift+2 (fit the selection), Shift+0 (actual size), Escape, Delete and Backspace, and typeahead. The criterion exempts that. The canvas declares `aria-keyshortcuts`. |
+| 2.2.1 Timing Adjustable | A | Supports | One time limit was found: af-mcp holds a web pairing code for 10 minutes after the agent is given it (`CODE_LIFETIME`, `crates/af-mcp/src/web.rs`). It does not limit the user: the page keeps its code and dials af-mcp every 2 seconds, so pairing completes within seconds of the code being given, and if the hold has lapsed the page says so and the same code is given again ("give your agent this code again"), which is a simple action without a limit. DATUM's messages do not time out. No other limit was found in the code or seen. Pairing was not exercised live. |
 | 2.2.2 Pause, Stop, Hide | A | Supports | Nothing moves on its own. The spinner and the progress bar run only while work runs. The splash's fade is skipped under reduced motion (`StartupSplash.tsx`), and DATUM sets its motion to none under `prefers-reduced-motion`. The spinner still turns under reduced motion, slowed; that is allowed. |
 | 2.3.1 Three Flashes or Below Threshold | A | Supports | Nothing flashes. The only animations are the spinner and the progress bar. The splash was not analysed frame by frame. |
 | 2.4.1 Bypass Blocks | A | Supports | Landmarks and named regions with headings (`landmarks.spec.ts`). There is no skip link; about two Tab stops come before the panels. |
@@ -211,7 +215,7 @@ criteria below that this touches are 1.1.1, 1.3.1, 2.1.1, 2.4.3, 2.4.7,
 | 2.5.3 Label in Name | A | Supports | Every `aria-label` on a control with visible text contains that text. axe's `label-content-name-mismatch` flags seven menu items whose visible shortcut is outside their name. That is judged not a failure here: the label is the visible name, and the shortcut is a hint beside it. It is filed with DATUM (lasrod/datum-ui#241), which also proposes `aria-keyshortcuts`. The comment in `ui/e2e/menu.spec.ts` that says the name includes the shortcut is out of date. |
 | 2.5.4 Motion Actuation | A | Not applicable | Nothing responds to motion. |
 | 2.5.7 Dragging Movements | AA | Partially supports | Every dragging movement on the canvas has a way that needs no drag: <ul><li>Panning: the wheel, Fit, the zoom, and choosing a node in the Navigator, which brings it into view.</li><li>Moving a node: Move…, then a click.</li><li>Connecting: Connect…, then a click.</li><li>Moving a challenge: Move…, then a click on a line.</li></ul> In the tests: `move.spec.ts`, "Move… then a click on a goal moves the node under it" and "the menu of a place moves the node there"; `connect.spec.ts`, "Connect… then a click on a goal puts the node under it too"; `challenge.spec.ts`, "Move… then a click on a line moves the challenge there, without a drag". **Gap:** with a pointer, a panel is sized only by dragging its splitter. Its keys do not count here, and Hide and Show do not set a size (#1295). Minor. |
-| 2.5.8 Target Size (Minimum) | AA | Does not support | `ui/src/app.css` sets controls to 24px and list rows to 20px, below DATUM's compact 32px. Menu items, tree rows, list rows and table rows are 20px high and touch, so they also fail the spacing exception. Measured: with a case open, 12 of 18 undersized targets fail; with the File menu open, 10 of 14. The 8px splitters fail where two meet. The 24×24 icon buttons pass, and the 36×20 menu titles pass by spacing (#1292). A real barrier. |
+| 2.5.8 Target Size (Minimum) | AA | Does not support | `ui/src/app.css` sets controls to 24px and list rows to 20px, below DATUM's compact 32px. Menu items, tree rows, list rows and table rows are 20px high and touch, so they also fail the spacing exception. Measured: with a case open, 12 of 18 undersized targets fail; with the File menu open, 10 of 14. The 8px splitters fail where two meet. The 24×24 icon buttons pass, and the 36×20 menu titles pass by spacing (#1292). A real barrier. On the canvas a node's target grows and shrinks with the zoom, and can be under 24px zoomed out; its equivalent, the Navigator row, is one of the 20px rows. |
 | 3.1.1 Language of Page | A | Supports | `<html lang="en">`, and `lang="ja"` in Japanese. |
 | 3.1.2 Language of Parts | AA | Supports | A case's text carries its own language: in the Navigator, Element Properties and the lists. Text in no stated language has `lang=""`. In the tests: `languages.spec.ts`, "each list gives a name or statement its own language: the Navigator, the Case Explorer, the Evidence tab and the Review tab", and "the Claims and evidence tab and a proposal in the Review tab give each text its own language". Canvas text has no language: it is drawn. Not checked: case text quoted in the Problems list. |
 | 3.2.1 On Focus | A | Supports | Focus alone opens and changes nothing. A (?) toggletip opens on a press. |
@@ -231,8 +235,8 @@ criteria below that this touches are 1.1.1, 1.3.1, 2.1.1, 2.4.3, 2.4.7,
 
 ## Themes, forced colours and motion
 
-- **Both themes.** axe found no contrast failure in either theme in the
-  states above. The measured ratios are in 1.4.3 and 1.4.11.
+- **Both themes.** axe found no contrast failure in the states and themes
+  of the axe table; some states were run in the light theme only. The measured ratios are in 1.4.3 and 1.4.11.
 - **Forced colours.** These stay visible in forced colours:
     - a selected tree row keeps its bar, in `Highlight`;
     - the selected node on the canvas takes a 2px `Highlight` outline;
@@ -258,6 +262,11 @@ criteria below that this touches are 1.1.1, 1.3.1, 2.1.1, 2.4.3, 2.4.7,
 | #1300 A refused ID or name is said away from its field | 3.3.1 | After 1.0 | Assurance Forge |
 | lasrod/datum-ui#241 A menu item's shortcut is outside its name, not in `aria-keyshortcuts` | 2.5.3 (axe) | — | DATUM |
 | lasrod/datum-ui#242 `QuantityField` takes no toggletip, so a second label is added | 1.3.1 (axe) | — | DATUM |
+
+#1291 to #1298 are the gaps of the eight criteria not fully supported.
+#1299 and #1300 improve criteria that are supported, 3.3.2 and 3.3.1;
+#1299 also makes 2.1.1's keyboard routes easier to find. The two DATUM
+issues are axe findings judged not to be failures.
 
 ## Next time
 
