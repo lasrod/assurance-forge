@@ -30,10 +30,20 @@ export interface ContractModuleAsk {
  * key: a name, or two modules (W71; the core refuses them as AF-EDIT-058 and
  * AF-EDIT-084); null when it can be chosen.
  */
-export function contractMissing(name: string, chosen: readonly string[]): MessageKey | null {
+export function contractMissing(name: string, chosen: readonly string[], modules?: readonly ContractParticipant[]): MessageKey | null {
   if (name.trim() === '') return 'nameMissing';
-  if (tooFewModules(chosen)) return 'contractModulesMissing';
+  if (tooFewModules(chosen)) return missingModules(modules);
   return null;
+}
+
+/**
+ * What the list still needs, while fewer than two modules are chosen: two
+ * chosen, or, where fewer than two can take part (a module with no
+ * interface, W71), that it cannot be done here, each refused module saying
+ * why on its own box (#1308).
+ */
+export function missingModules(modules?: readonly ContractParticipant[]): MessageKey {
+  return modules && modules.filter((module) => module.refusal === null).length < 2 ? 'contractModulesTooFew' : 'contractModulesMissing';
 }
 
 /** Whether fewer than two modules are chosen: a contract relates two or more (W71, AF-EDIT-084). */
@@ -85,7 +95,7 @@ function ContractModuleDialogBody({
   // A refusal of the core: cleared by the next change.
   const [said, setSaid] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const missing = contractMissing(name, chosen);
+  const missing = contractMissing(name, chosen, ask?.modules);
   const modulesMissing = tooFewModules(chosen);
   const action = useRef<HTMLButtonElement>(null);
   const missingId = useId();
@@ -162,7 +172,7 @@ function ContractModuleDialogBody({
             start and only its words changed, so it is announced when they come back and its line is kept:
             nothing moves when two are chosen. */}
         <p id={missingId} className="datum-meta" role="status" data-testid="contract-module-missing">
-          {modulesMissing ? t('contractModulesMissing') : NO_BREAK_SPACE}
+          {modulesMissing ? t(missingModules(ask?.modules)) : NO_BREAK_SPACE}
         </p>
         {said && (
           <p className="af-away-refusal" role="alert" data-testid="contract-module-refusal">

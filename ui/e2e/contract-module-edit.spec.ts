@@ -90,10 +90,10 @@ test('a contract module is made between two modules, given away elements, emptie
   await vehicle.check();
   await expect(missing).toHaveText(why);
   // Two chosen: its words go, its line stays, so nothing moves.
-  const before = (await braking.boundingBox())!.y;
+  const before = (await create.boundingBox())!.y;
   await braking.check();
   await expect(missing).toHaveText(/^\s*$/);
-  expect((await braking.boundingBox())!.y).toBe(before);
+  expect((await create.boundingBox())!.y).toBe(before);
   await expect(create).not.toHaveAttribute('aria-disabled', 'true');
   // One unchosen: said again, in the same place.
   await braking.uncheck();
@@ -234,7 +234,7 @@ test('the dialog says what a contract module is behind the (?) by its title (#13
   await page.getByRole('menuitem', { name: 'New Contract Module…' }).click();
   const tip = dialog(page).getByTestId('contract-module-tip').getByRole('button', { name: 'About contract modules' });
   await tip.click();
-  await expect(page.getByText('A contract module records how a goal of one module is supported by goals of others, through their interfaces (GSN 2:9.4).')).toBeVisible();
+  await expect(page.getByText('A contract module records how a goal of one module is supported by goals of others, through their interfaces (GSN §2:9.4).')).toBeVisible();
 });
 
 test('in a case of fewer than two modules, New Contract Module… is unavailable and says why (#1308)', async ({ page }) => {

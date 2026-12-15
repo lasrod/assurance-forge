@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chosenNames, contractMenuReason, contractMissing, tooFewModules } from './ContractModuleDialog';
+import { chosenNames, contractMenuReason, contractMissing, missingModules, tooFewModules } from './ContractModuleDialog';
 import type { ContractParticipant } from './core/Core';
 
 const modules: ContractParticipant[] = [
@@ -21,6 +21,13 @@ describe('a new contract module (W71)', () => {
     expect(tooFewModules([])).toBe(true);
     expect(tooFewModules(['braking', 'braking'])).toBe(true);
     expect(tooFewModules(['braking', 'vehicle'])).toBe(false);
+  });
+
+  it('says that it cannot be done where fewer than two modules can take part (#1308)', () => {
+    expect(missingModules(modules)).toBe('contractModulesMissing');
+    expect(missingModules(modules.slice(0, 2))).toBe('contractModulesTooFew');
+    expect(contractMissing('Contract', ['braking'], modules.slice(0, 2))).toBe('contractModulesTooFew');
+    expect(contractMissing('Contract', ['braking'], modules)).toBe('contractModulesMissing');
   });
 
   it('is unavailable from the menu in a case of fewer than two modules (#1308)', () => {

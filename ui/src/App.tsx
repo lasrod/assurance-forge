@@ -2155,6 +2155,9 @@ export function App({
   // mark (UT7, UT8), and where it offers them: as the node's menu does.
   // A pattern's copy is no module of the case (TP14).
   const argumentPackages = packages.filter((item) => item.kind === 'ArgumentPackage' && !item.pattern).length;
+  // A contract relates two or more of the case's own modules (W71): with
+  // fewer, New Contract Module… is unavailable and says why (#1308).
+  const contractReason = contractMenuReason(argumentPackages);
   const selectedMarks: MarksShown = {
     onUndeveloped: setUndeveloped,
     onContract: setSupportedByContract,
@@ -3460,9 +3463,6 @@ export function App({
       void removePatternWith(menuCopy.id, named.name, (before, next) => followEdit(before, next, null, null), named.language);
     }
   };
-  // A contract relates two or more of the case's own modules (W71): with
-  // fewer, New Contract Module… is unavailable and says why (#1308).
-  const contractReason = contractMenuReason(packages.filter((item) => item.kind === 'ArgumentPackage' && !item.pattern).length);
   // A new contract module being named and given its modules (W71).
   const [contractAsk, setContractAsk] = useState<ContractModuleAsk | null>(null);
   const contractRequest = useRef(0);
