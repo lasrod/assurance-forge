@@ -4189,6 +4189,25 @@ fn edit_languages(state: Shared<'_>) -> Result<Option<af_api::contract::EditLang
     Ok(lock(&state)?.core.edit_languages())
 }
 
+/// Chooses the open case's second language for the session (#1322):
+/// `language`, or with null English alone. Nothing is written to the file.
+#[tauri::command]
+fn choose_second_language(
+    language: Option<String>,
+    state: Shared<'_>,
+) -> Result<af_api::contract::SecondLanguage, String> {
+    Ok(lock(&state)?
+        .core
+        .choose_second_language(language.as_deref()))
+}
+
+/// Takes back the choice of the open case's second language (#1322): LG4
+/// then reads it from the file, else from the interface language.
+#[tauri::command]
+fn clear_second_language(state: Shared<'_>) -> Result<af_api::contract::SecondLanguage, String> {
+    Ok(lock(&state)?.core.clear_second_language())
+}
+
 /// Sets a topic of the open pattern's description (W77), in `language`,
 /// one of `edit_languages`; without it, in the interface language (LG2).
 #[tauri::command]
@@ -4619,6 +4638,8 @@ pub fn run(args: Args) -> i32 {
             term_uses,
             set_text,
             edit_languages,
+            choose_second_language,
+            clear_second_language,
             set_pattern_text,
             declare_parameter,
             pattern_form,

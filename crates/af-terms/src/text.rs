@@ -456,6 +456,128 @@ impl EditLanguages {
     }
 }
 
+/// AF-EDIT-132: a second language chosen for a case (#1322), or English
+/// alone, while the case's own texts hold another language besides
+/// English, which is then its second (LG4). Its first argument is that
+/// language, the second how many of the case's own texts hold it.
+pub const SECOND_HELD: &str = "AF-EDIT-132";
+
+/// AF-EDIT-133: the language chosen as a case's second (#1322) is English,
+/// its first (LG3).
+pub const SECOND_IS_ENGLISH: &str = "AF-EDIT-133";
+
+/// The second language a person chose for the case open, for the session
+/// (#1322): never stored in the file, which holds a language only once a
+/// text is written in it. A choice wins over the interface language, which
+/// LG4 otherwise takes while the case's own texts hold none but English;
+/// what the texts hold wins over both.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum SecondChoice {
+    /// Nothing chosen: LG4 as it is.
+    #[default]
+    Unchosen,
+    /// English alone, whatever the interface language.
+    EnglishOnly,
+    /// This language, a well-formed tag that is not English.
+    Language(String),
+}
+
+impl SecondChoice {
+    /// The language LG4 falls back to while the texts hold none but
+    /// English: the one chosen, English for English alone (no second), or
+    /// the interface language `interface` with nothing chosen.
+    pub fn fallback<'a>(&'a self, interface: &'a str) -> &'a str {
+        match self {
+            Self::Unchosen => interface,
+            Self::EnglishOnly => DEFAULT_LANGUAGE,
+            Self::Language(tag) => tag,
+        }
+    }
+}
+
+/// Where a case's second language is read from (#1322).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SecondFrom {
+    /// The case's own texts hold it (LG4).
+    File,
+    /// The person chose it, or English alone, for the session.
+    Chosen,
+    /// The interface language, with nothing chosen and the texts holding
+    /// none but English (LG4).
+    Interface,
+}
+
+impl EditLanguages {
+    /// [`Self::of`] with the session's `choice`, which LG4 falls back to in
+    /// place of the interface language (#1322).
+    pub fn chosen(document: &Document, interface: &str, choice: &SecondChoice) -> Self {
+        Self::of(document, choice.fallback(interface))
+    }
+}
+
+/// Where `document`'s second language is read from, shown in `interface`
+/// with `choice` (#1322): `None` when nothing is chosen and it has none.
+pub fn second_from(
+    document: &Document,
+    interface: &str,
+    choice: &SecondChoice,
+) -> Option<SecondFrom> {
+    if held_second(document, choice.fallback(interface)).is_some() {
+        Some(SecondFrom::File)
+    } else if *choice != SecondChoice::Unchosen {
+        Some(SecondFrom::Chosen)
+    } else {
+        EditLanguages::of(document, interface)
+            .second
+            .map(|_| SecondFrom::Interface)
+    }
+}
+
+/// The second language `document`'s own texts hold, as LG4 reads it in
+/// `interface`, and how many of its own texts are held in it (a name, or a
+/// value of a text, that reads as something, by primary subtag). `None`
+/// when they hold none but English.
+pub fn held_second(document: &Document, interface: &str) -> Option<(String, usize)> {
+    if !own_languages(document).iter().any(|lang| !is_english(lang)) {
+        return None;
+    }
+    let second = EditLanguages::of(document, interface).second?;
+    let count = own_counts(document)
+        .get(&primary(&second))
+        .copied()
+        .unwrap_or(0);
+    Some((second, count))
+}
+
+/// Why `choice` cannot be made for `document` shown in `interface` with
+/// `chosen`, the choice made now (#1322): the code, and its arguments. A
+/// language must be a well-formed tag ([`is_well_formed_tag`]; the
+/// caller's AF-EDIT-128) and not English ([`SECOND_IS_ENGLISH`]); English
+/// alone, or a language, cannot be chosen while the case's own texts hold
+/// a second language that is another ([`SECOND_HELD`]): the one shown now,
+/// so a file that holds several keeps the one it is written in, and
+/// another it holds is not made the second by a choice. Choosing the
+/// language they hold, or taking the choice back, is never refused.
+pub fn choice_refused(
+    document: &Document,
+    interface: &str,
+    chosen: &SecondChoice,
+    choice: &SecondChoice,
+) -> Option<(&'static str, Vec<String>)> {
+    if let SecondChoice::Language(tag) = choice
+        && is_english(tag)
+    {
+        return Some((SECOND_IS_ENGLISH, vec![tag.clone()]));
+    }
+    let (held, count) = held_second(document, chosen.fallback(interface))?;
+    let same = match choice {
+        SecondChoice::Unchosen => true,
+        SecondChoice::EnglishOnly => false,
+        SecondChoice::Language(tag) => primary(tag) == primary(&held),
+    };
+    (!same).then(|| (SECOND_HELD, vec![held, count.to_string()]))
+}
+
 /// The languages `document`'s texts are held in (#806): the `lang` of each
 /// name, and of each value of a text, that reads as something
 /// ([`value_text`]), in the order the document first uses them, each once
@@ -1045,5 +1167,104 @@ mod tests {
         assert_eq!(own_languages(&pattern), ["en", "ja"]);
         let two = EditLanguages::of(&pattern, "en");
         assert_eq!(two.second.as_deref(), Some("ja"));
+    }
+
+    /// #1322: a second language chosen for the session wins over the
+    /// interface language, and what the case's own texts hold wins over
+    /// both; a choice against what they hold is refused, with the language
+    /// and how many texts hold it.
+    #[test]
+    fn issue_1322_a_chosen_second_language() {
+        let none = SecondChoice::Unchosen;
+        let german = SecondChoice::Language("de".to_owned());
+        let english = named(&[("en", "A")]);
+        // Nothing chosen: LG4 as it is.
+        let two = EditLanguages::chosen(&english, "ja", &none);
+        assert_eq!(two.second.as_deref(), Some("ja"));
+        assert_eq!(
+            second_from(&english, "ja", &none),
+            Some(SecondFrom::Interface)
+        );
+        assert_eq!(second_from(&english, "en", &none), None);
+        // Chosen: whatever the interface.
+        for interface in ["en", "ja"] {
+            let two = EditLanguages::chosen(&english, interface, &german);
+            assert_eq!(two.second.as_deref(), Some("de"));
+            assert_eq!(two.written_in("de-AT"), Some("de"));
+            assert_eq!(two.written_in(interface).is_some(), interface == "en");
+            assert_eq!(
+                second_from(&english, interface, &german),
+                Some(SecondFrom::Chosen)
+            );
+            let alone = EditLanguages::chosen(&english, interface, &SecondChoice::EnglishOnly);
+            assert_eq!(alone.second, None);
+            assert_eq!(alone.written_in("ja"), None);
+            assert_eq!(
+                second_from(&english, interface, &SecondChoice::EnglishOnly),
+                Some(SecondFrom::Chosen)
+            );
+            // Nothing held: any choice, from any other.
+            for chosen in [&none, &german, &SecondChoice::EnglishOnly] {
+                assert_eq!(choice_refused(&english, interface, chosen, &german), None);
+                let french = SecondChoice::Language("fr".to_owned());
+                assert_eq!(choice_refused(&english, interface, chosen, &french), None);
+            }
+        }
+        assert_eq!(
+            choice_refused(
+                &english,
+                "en",
+                &none,
+                &SecondChoice::Language("en-GB".to_owned())
+            ),
+            Some((SECOND_IS_ENGLISH, vec!["en-GB".to_owned()]))
+        );
+        // The file holds German: it is read from the file, and another
+        // language, or English alone, is refused with how many texts hold it.
+        let held = named(&[("en", "A"), ("de", "B"), ("de-AT", "C")]);
+        assert_eq!(held_second(&held, "en"), Some(("de".to_owned(), 2)));
+        assert_eq!(held_second(&english, "ja"), None);
+        let french = SecondChoice::Language("fr".to_owned());
+        assert_eq!(
+            EditLanguages::chosen(&held, "en", &french).second.as_deref(),
+            Some("de")
+        );
+        assert_eq!(second_from(&held, "en", &french), Some(SecondFrom::File));
+        let refused = Some((SECOND_HELD, vec!["de".to_owned(), "2".to_owned()]));
+        assert_eq!(choice_refused(&held, "en", &none, &french), refused);
+        assert_eq!(
+            choice_refused(&held, "ja", &none, &SecondChoice::EnglishOnly),
+            refused
+        );
+        assert_eq!(choice_refused(&held, "en", &none, &german), None);
+        assert_eq!(
+            choice_refused(&held, "en", &none, &SecondChoice::Language("de-CH".to_owned())),
+            None
+        );
+        // Taken back: never refused; the file's stays.
+        assert_eq!(choice_refused(&held, "en", &german, &none), None);
+        // Of several held, the one shown now is the second: another of them
+        // is not made the second by a choice, and the one shown may be.
+        let several = named(&[("en", "A"), ("fr", "B"), ("fr", "C"), ("de", "D")]);
+        assert_eq!(
+            EditLanguages::chosen(&several, "en", &none).second.as_deref(),
+            Some("fr")
+        );
+        assert_eq!(
+            choice_refused(&several, "en", &none, &german),
+            Some((SECOND_HELD, vec!["fr".to_owned(), "2".to_owned()]))
+        );
+        assert_eq!(choice_refused(&several, "en", &none, &french), None);
+        // A German interface shows German: German may be chosen, and once
+        // chosen stays the second in any interface.
+        assert_eq!(choice_refused(&several, "de", &none, &german), None);
+        assert_eq!(
+            EditLanguages::chosen(&several, "en", &german).second.as_deref(),
+            Some("de")
+        );
+        assert_eq!(
+            choice_refused(&several, "en", &german, &french),
+            Some((SECOND_HELD, vec!["de".to_owned(), "1".to_owned()]))
+        );
     }
 }
