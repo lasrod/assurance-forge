@@ -18,8 +18,8 @@ Passing: 62 Met, 5 N/A, 0 Unmet, 0 Maintainer.
 Silver: 31 Met, 6 N/A, 13 Before 1.0, 5 Open.
 
 Assurance Forge has no entry on bestpractices.dev yet. No answer is Unmet:
-the badge is passing once the entry is made and the answers pasted ([By hand](#by-hand)). Silver is not within reach for 1.0: two of its MUSTs need what
-one maintainer cannot give alone ([Silver](#silver)).
+the badge is passing once the entry is made and the answers pasted ([By hand](#by-hand)). Silver is not within reach for 1.0: two of its MUSTs stay open,
+one needing a second person and one two builds compared ([Silver](#silver)).
 
 A test, `crates/xtask/tests/openssf_best_practices.rs`, keeps this page
 true. It checks that the criteria are those of the recorded `criteria.yml`,

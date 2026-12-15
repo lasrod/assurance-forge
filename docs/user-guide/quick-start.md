@@ -26,7 +26,7 @@ PowerShell, in the download folder (with your file's name):
 
 ```powershell
 $file = 'assurance-forge-0.4.0-alpha.2-windows-x86_64-setup.exe'
-(Get-FileHash $file).Hash -eq ((Select-String -Path SHA256SUMS -SimpleMatch "  $file").Line -split ' ')[0]
+(Get-FileHash $file).Hash -eq ((Select-String -Path SHA256SUMS -Pattern ('  ' + [regex]::Escape($file) + '$')).Line -split ' ')[0]
 ```
 
 It prints `True`. On macOS, `shasum -a 256 --ignore-missing -c SHA256SUMS`;

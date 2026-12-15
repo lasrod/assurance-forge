@@ -56,7 +56,7 @@ On **Windows**, in PowerShell, in the folder you downloaded to:
 
 ```powershell
 $file = 'assurance-forge-0.4.0-alpha.2-windows-x86_64-setup.exe'
-(Get-FileHash $file).Hash -eq ((Select-String -Path SHA256SUMS -SimpleMatch "  $file").Line -split ' ')[0]
+(Get-FileHash $file).Hash -eq ((Select-String -Path SHA256SUMS -Pattern ('  ' + [regex]::Escape($file) + '$')).Line -split ' ')[0]
 ```
 
 `True` means the file matches its line in `SHA256SUMS`.
