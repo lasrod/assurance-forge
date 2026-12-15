@@ -184,6 +184,8 @@ test('a location of no language, read only, is in the monospace face as the Loca
   expect(fieldFace).toContain('Mono');
   expect(await row.locator('.datum-field-value').evaluate(face)).toBe(fieldFace);
   // The value wraps in the narrow dock: its label is on its first line, not between its lines.
+  const lines = await row.locator('.datum-field-value').evaluate((element) => element.getBoundingClientRect().height / parseFloat(getComputedStyle(element).lineHeight));
+  expect(lines, 'the value wraps').toBeGreaterThanOrEqual(2);
   const firstLine = (element: HTMLElement) => {
     const range = document.createRange();
     range.setStart(document.createTreeWalker(element, NodeFilter.SHOW_TEXT).nextNode()!, 0);

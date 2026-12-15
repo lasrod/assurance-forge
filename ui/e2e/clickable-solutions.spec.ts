@@ -160,7 +160,8 @@ test.describe('Element Properties, where the links start (#1272)', () => {
       return { above: box.top - list.previousElementSibling!.getBoundingClientRect().bottom, below: list.nextElementSibling!.getBoundingClientRect().top - box.bottom };
     });
     // 8px under the location's fields, as one text's languages are; 16px to the next text, as after a group.
-    expect(gaps.above, JSON.stringify(gaps)).toBeLessThan(gaps.below);
+    expect(Math.abs(gaps.above - 8), JSON.stringify(gaps)).toBeLessThan(1);
+    expect(Math.abs(gaps.below - 16), JSON.stringify(gaps)).toBeLessThan(1);
   });
 });
 
