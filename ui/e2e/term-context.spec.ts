@@ -119,7 +119,8 @@ test('a term context shows the term in its properties, and a text of its own win
   await name.fill('Hazards of the site');
   await name.press('Enter');
   await expect(status(page)).toHaveText('Name changed.');
-  expect(await drawn(page, 'C1')).toBe('C1 Hazards of the site A potential source of harm.');
+  // The diagram of the new revision may come after the status says so.
+  await expect.poll(() => drawn(page, 'C1')).toBe('C1 Hazards of the site A potential source of harm.');
   // Emptied again: the term's name is back.
   await name.fill('');
   await name.press('Enter');
