@@ -35,6 +35,18 @@ export function initialChoice(languages: EditLanguages | null): string {
   return offeredLanguages(languages).find((tag) => primary(tag) === primary(second)) ?? second;
 }
 
+/**
+ * Whether choosing `asked` would change nothing: it is the second language
+ * the file holds or the person chose, or English alone where there is none
+ * (an interface's language taken in its place is made the choice by it).
+ */
+export function unchanged(languages: EditLanguages | null, asked: string | null): boolean {
+  if (languages === null) return false;
+  const second = languages.second;
+  if (second === null) return asked === null;
+  return asked === second && languages.secondFrom !== 'interface';
+}
+
 /** The language a choice asks for: a tag, null for English alone, undefined while no tag is typed. */
 export function askedSecond(choice: string, typed: string): string | null | undefined {
   if (choice === ENGLISH_ALONE) return null;

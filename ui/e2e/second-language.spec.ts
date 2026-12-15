@@ -73,7 +73,10 @@ test('German chosen on a new case: its field takes the focus, a German descripti
   await expect(languageField(page)).toBeFocused();
   await expect(languageField(page)).toContainText('None (English only)');
   await expect(confirm(page)).toHaveText('Use English only');
+  // English alone is what the case is: choosing it would change nothing.
+  await expect(confirm(page)).toHaveAttribute('aria-disabled', 'true');
   await choose(page, /^German/);
+  await expect(confirm(page)).not.toHaveAttribute('aria-disabled', 'true');
   await expect(confirm(page)).toHaveText('Use German');
   const before = await revision(page);
   await confirm(page).click();
@@ -107,7 +110,8 @@ test('a choice with nothing written is taken back by Undo, and by None (English 
   // Undo in the popup: one field again, and Add a language… back.
   await consequence(page).getByRole('button', { name: 'Undo' }).click();
   await expect(second(page)).toHaveCount(0);
-  await expect(addLanguage(page)).toBeVisible();
+  // The field the focus was on has gone: it goes to Add a language….
+  await expect(addLanguage(page)).toBeFocused();
   // Chosen again, then None (English only) from the menu.
   await addLanguage(page).click();
   await choose(page, /^French/);
@@ -122,7 +126,7 @@ test('a choice with nothing written is taken back by Undo, and by None (English 
   expect(await revision(page)).toBe(1);
 });
 
-test('a file that holds German refuses French, saying how many texts hold German; German may be chosen', async ({ page }) => {
+test('a file that holds German refuses French, saying how many texts hold German; German is the one it has', async ({ page }) => {
   await opened(page, SEVERAL);
   await select(page, 'G1');
   await expect(addLanguage(page)).toHaveCount(0);
@@ -130,15 +134,17 @@ test('a file that holds German refuses French, saying how many texts hold German
   await expect(languageField(page)).toContainText('German');
   await choose(page, /^French/);
   await confirm(page).click();
-  await expect(dialog(page)).toContainText('6 texts are written in German. There is one second language besides English.');
+  await expect(dialog(page)).toContainText('6 texts are written in German, the one second language besides English. Choose it, or None.');
   await expect(confirm(page)).toHaveAttribute('aria-disabled', 'true');
   // None is refused alike; German is not.
   await choose(page, 'None (English only)');
-  await expect(dialog(page)).not.toContainText('6 texts are written in German.');
+  await expect(dialog(page)).not.toContainText('6 texts are written in German,');
   await confirm(page).click();
-  await expect(dialog(page)).toContainText('6 texts are written in German.');
+  await expect(dialog(page)).toContainText('6 texts are written in German,');
+  // German is the file's already: choosing it would change nothing.
   await choose(page, /^German/);
-  await confirm(page).click();
+  await expect(confirm(page)).toHaveAttribute('aria-disabled', 'true');
+  await page.getByRole('button', { name: 'Cancel' }).click();
   await expect(dialog(page)).toBeHidden();
   await expect(second(page)).toHaveAttribute('lang', 'de');
   expect(await revision(page)).toBe(1);

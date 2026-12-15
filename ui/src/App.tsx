@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react';
-import { createPortal } from 'react-dom';
+import { createPortal, flushSync } from 'react-dom';
 import { AgentAskDialog } from './AgentAskDialog';
 import { ArgumentNavigator } from './ArgumentNavigator';
 import { StartupSplash } from './StartupSplash';
@@ -3439,7 +3439,9 @@ export function App({
     const answer = await core.chooseSecondLanguage(asked);
     const refused = secondRefusal(answer);
     if (refused !== null || answer.result !== 'chosen') return refused;
-    takeEditLanguages(answer.languages);
+    // The new language's field is drawn before the dialog closes, so the
+    // focus goes straight to it rather than by what opened the dialog.
+    flushSync(() => takeEditLanguages(answer.languages));
     setSecondAsk(null);
     // A language new to the case is said at its field; English alone, or the one it had, is not.
     const second = answer.languages.second;
@@ -3452,7 +3454,11 @@ export function App({
     if (!core || !chosen) return;
     const undo = secondUndoOf(chosen.before);
     const answer = undo === 'clear' ? await core.clearSecondLanguage() : await core.chooseSecondLanguage(undo.choose);
-    if (answer.result === 'chosen') takeEditLanguages(answer.languages);
+    if (answer.result !== 'chosen') return;
+    flushSync(() => takeEditLanguages(answer.languages));
+    // The field the popup gave the focus back to has gone with the choice:
+    // it goes to the button that adds one again, or the field there is now.
+    requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-testid="${SECOND_FIELD}"], [data-testid="element-add-language"]`)?.focus());
   };
   const chooseExplorerMenu = (id: string) => {
     if (id === ARCHITECTURE_VIEW) {

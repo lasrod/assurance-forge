@@ -10,10 +10,10 @@
 
 import { useEffect, useRef, useState } from 'react';
 import type { EditLanguages } from './core/Core';
-import { Button, Dialog, Field, HelpTip, PropertyGrid, PropertyRow, Select, languageCode, languageName, type SelectItem } from './design';
+import { Button, Dialog, Field, HelpTip, ReadOnlyField, Select, languageCode, languageName, type SelectItem } from './design';
 import { DialogForm } from './DialogForm';
 import type { MessageKey } from './i18n/messages';
-import { ENGLISH_ALONE, OTHER_LANGUAGE, askedSecond, initialChoice, offeredLanguages, type SecondRefusal } from './secondLanguage';
+import { ENGLISH_ALONE, OTHER_LANGUAGE, askedSecond, initialChoice, offeredLanguages, unchanged, type SecondRefusal } from './secondLanguage';
 import { checkTypedAtOnce } from './untagged';
 
 /** The language's control, which has the focus as the dialog opens. */
@@ -97,9 +97,22 @@ function SecondLanguageBody({ ask, t, locale, onCancel, onDone, focusAfter }: Se
   // A refusal is said where the language was given: the tag's field, or the choice.
   const typedError = other ? (shapeBad ? t('untaggedTagBad') : refusedText) : null;
   const choiceError = other ? null : refusedText;
-  // Why the action cannot be pressed: no tag typed yet, one being typed, or the choice refused.
-  const reason = asked === undefined ? t('untaggedTagReason') : !resting ? t('patternChecking') : shapeBad ? t('untaggedTagBad') : refusal !== null ? (refusedText ?? '') : null;
-  const label = asked === undefined ? t('secondLanguageUse', { language: t('untaggedOther') }) : asked === null ? t('secondLanguageUseNone') : t('secondLanguageUse', { language: named(asked) });
+  // Why the action cannot be pressed: no tag typed yet, one being typed, the
+  // choice refused, or it is the one there is, which would change nothing.
+  const reason =
+    asked === undefined
+      ? t('untaggedTagReason')
+      : !resting
+        ? t('patternChecking')
+        : shapeBad
+          ? t('untaggedTagBad')
+          : refusal !== null
+            ? (refusedText ?? '')
+            : unchanged(ask, asked)
+              ? t('secondLanguageSame')
+              : null;
+  // A tag still being typed, or not one, is not named on the action.
+  const label = asked === null ? t('secondLanguageUseNone') : asked === undefined || !resting || shapeBad ? t('secondLanguageUseTyped') : t('secondLanguageUse', { language: named(asked) });
   const done = () => {
     if (ask === null || reason !== null || busy || asked === undefined) return;
     setBusy(true);
@@ -112,6 +125,7 @@ function SecondLanguageBody({ ask, t, locale, onCancel, onDone, focusAfter }: Se
   return (
     <Dialog
       title={t('secondLanguageTitle')}
+      description={t('secondLanguageDescription')}
       toggletip={<HelpTip label={t('secondLanguageAbout')} text={t('secondLanguageTip')} data-testid="second-language-tip" />}
       open={ask !== null}
       // The language is the one thing asked: it starts there.
@@ -138,9 +152,9 @@ function SecondLanguageBody({ ask, t, locale, onCancel, onDone, focusAfter }: Se
         // Enter in the tag's field checks a tag still being typed first.
         onDone={() => (resting ? done() : setChecked(typed))}
       >
-        <PropertyGrid>
-          <PropertyRow label={t('secondLanguageFirst')} value={ask ? named(ask.english) : null} data-testid="second-language-first" />
-        </PropertyGrid>
+        <ReadOnlyField label={t('secondLanguageFirst')} data-testid="second-language-first">
+          {ask ? named(ask.english) : null}
+        </ReadOnlyField>
         <div data-testid="second-language-choice">
           <Select
             id={LANGUAGE_ID}
@@ -172,6 +186,7 @@ function SecondLanguageBody({ ask, t, locale, onCancel, onDone, focusAfter }: Se
               setRefusal(null);
             }}
             onBlur={() => setChecked(typed)}
+            mono
             data-testid="second-language-tag"
           />
         )}

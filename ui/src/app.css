@@ -2182,7 +2182,8 @@
   /* Edit ▸ Set language of untagged texts… (#1195): the language, a tag
      typed, and what it tags, one under the other; a tag is a code, in the
      monospace face. */
-  .af-untagged {
+  .af-untagged,
+  .af-second-language {
     display: grid;
     gap: var(--datum-space-16);
   }
