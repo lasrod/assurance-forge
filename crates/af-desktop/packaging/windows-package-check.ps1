@@ -15,6 +15,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 if (-not $env:GITHUB_ACTIONS) { throw 'this runs on a CI runner only: it installs the application' }
+. (Join-Path $PSScriptRoot 'holders.ps1')
 
 # Not $installer: PowerShell's names ignore case, and the [string]
 # parameter would turn the file back into its path.
@@ -31,9 +32,11 @@ $init = '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersio
 $answer = $init | & (Join-Path $dir 'af-mcp.exe') --allow (Join-Path $env:GITHUB_WORKSPACE 'testdata/sacm')
 $answer | Select-Object -First 1
 if (-not ($answer -match '"serverInfo":\{"name":"af-mcp"')) { throw 'af-mcp did not answer initialize' }
+# As a user would: once the system has let go of the file it was given (#1230).
+Wait-Released $dir
 # In place (`_?=`): the wait covers the uninstall, not a copy of it.
 $p = Start-Process -FilePath (Join-Path $dir 'uninstall.exe') -ArgumentList '/S', "_?=$dir" -Wait -PassThru
-if ($p.ExitCode -ne 0) { throw "uninstaller exited with $($p.ExitCode)" }
+if ($p.ExitCode -ne 0) { Show-Holders $dir; throw "uninstaller exited with $($p.ExitCode)" }
 if (Test-Path (Join-Path $dir 'af-desktop.exe')) { throw 'the uninstaller left af-desktop.exe' }
 Remove-Item -Recurse -Force $dir
 'installed, checked and uninstalled'

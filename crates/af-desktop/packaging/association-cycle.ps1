@@ -38,78 +38,26 @@ function Show-Key([string] $when) {
     }
 }
 
-# Who holds a file, as Tauri's installer and uninstaller ask it (Restart
-# Manager): each process by id, name and kind, with the reasons it may not be
-# closed, 1 among them when that is not allowed (RmRebootReasonPermissionDenied).
-Add-Type -TypeDefinition @'
-using System;
-using System.Runtime.InteropServices;
-public static class AfHolders {
-    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
-    public struct Info {
-        public int Id; public uint StartLow; public uint StartHigh;
-        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 256)] public string App;
-        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 64)] public string Service;
-        public int Kind; public uint Status; public uint Session; public int Restartable;
-    }
-    [DllImport("rstrtmgr.dll", CharSet = CharSet.Unicode)]
-    static extern int RmStartSession(out uint session, int flags, System.Text.StringBuilder key);
-    [DllImport("rstrtmgr.dll", CharSet = CharSet.Unicode)]
-    static extern int RmRegisterResources(uint session, uint files, string[] names, uint apps, IntPtr a, uint services, string[] s);
-    [DllImport("rstrtmgr.dll")]
-    static extern int RmGetList(uint session, out uint needed, ref uint count, [In, Out] Info[] list, ref uint reasons);
-    [DllImport("rstrtmgr.dll")]
-    static extern int RmEndSession(uint session);
-    public static string[] Of(string file) {
-        uint session;
-        int code = RmStartSession(out session, 0, new System.Text.StringBuilder(33));
-        if (code != 0) return new[] { "Restart Manager did not start: " + code };
-        try {
-            code = RmRegisterResources(session, 1, new[] { file }, 0, IntPtr.Zero, 0, null);
-            if (code != 0) return new[] { "Restart Manager did not take the file: " + code };
-            uint needed, count = 32, reasons = 0;
-            var list = new Info[count];
-            code = RmGetList(session, out needed, ref count, list, ref reasons);
-            if (code != 0) return new[] { "Restart Manager gave no list: " + code };
-            var said = new string[count];
-            for (int i = 0; i < count; i++)
-                said[i] = "process " + list[i].Id + ", " + list[i].App + " " + list[i].Service + ", kind " + list[i].Kind + ", reason " + reasons;
-            return said;
-        } finally { RmEndSession(session); }
-    }
-}
-'@
-
-# Why an install or an uninstall may have failed (#1230). Tauri's template
-# exits with 2 where it aborts: in a silent run, when a process holds the
-# application's file and it cannot close it, before it changes anything. The
-# holder may be gone by now, so it is asked at once.
-function Show-Holders {
-    if (-not (Test-Path $dir)) { Write-Host '(no install folder)'; return }
-    $files = @(Get-ChildItem -Recurse -File $dir)
-    foreach ($file in $files | Where-Object Extension -eq '.exe') {
-        $holders = @([AfHolders]::Of($file.FullName))
-        Write-Host "-- $($file.Name) is held by: $(if ($holders) { $holders -join '; ' } else { 'nothing now' })"
-    }
-    Write-Host '-- left in the install folder:'
-    $files | ForEach-Object { Write-Host "$($_.Length) $($_.FullName)" }
-    Write-Host '-- processes that run from it:'
-    Get-Process | Where-Object { $_.Path -like "$dir\*" } | ForEach-Object { Write-Host "$($_.Id) $($_.Path)" }
-}
+. (Join-Path $PSScriptRoot 'holders.ps1')
 
 function Invoke-Checked([string] $file, [string[]] $arguments) {
     $p = Start-Process -FilePath $file -ArgumentList $arguments -Wait -PassThru
     if ($p.ExitCode -ne 0) {
-        Show-Holders
+        Show-Holders $dir
         throw "$file exited with $($p.ExitCode)"
     }
 }
 
+# Over an installed copy, the installer asks who holds the application's file
+# as the uninstaller does: both wait until the system has let go of it
+# (#1230); a failure says who held it.
 function Install-Package {
+    Wait-Released $dir
     Invoke-Checked $Installer @('/S', "/D=$dir")
 }
 
 function Uninstall-Package {
+    Wait-Released $dir
     # `_?=` runs the uninstaller in place, so the wait covers the uninstall
     # itself rather than a copy started in the temporary folder.
     Invoke-Checked (Join-Path $dir 'uninstall.exe') @('/S', "_?=$dir")
