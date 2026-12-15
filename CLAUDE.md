@@ -2,7 +2,10 @@
 
 Assurance Forge is a tool for safety case engineering that runs as a desktop
 application and as a web application: GSN for the user, SACM 2.3 XMI
-underneath. It is being rebuilt in Rust; almost nothing is built yet.
+underneath. It was rebuilt in Rust from 15 November 2026 and released
+from 0.4.0-alpha.1: cases open, are edited and saved, reviewed against the
+guidelines, and worked on by the user's own agent over MCP, with patterns,
+modules and export. What is built is ARCHITECTURE.md's "Built" column.
 
 Read first: [`ARCHITECTURE.md`](ARCHITECTURE.md) (shape and rules) and
 [`docs/roadmap/rust-rebuild-phase-0.md`](docs/roadmap/rust-rebuild-phase-0.md)
@@ -192,6 +195,8 @@ workspace before pushing.
 - Keep crates small and isolated. Add a crate when it can be built and tested
   without the rest.
 - Changes to reading, writing, GSN to SACM mapping or edit commands need tests.
+- Every new capability needs a test that shows it working, and every bug
+  fix a regression test that fails without the fix (CONTRIBUTING.md).
 - Interface changes are checked in the running application, not only by tests.
 - Interface work uses DATUM's experts, from the `datum-ui-experts` plugin
   that comes with DATUM. Install it at user scope from a DATUM checkout on
