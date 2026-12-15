@@ -487,6 +487,36 @@ describe('a name and its language (LG6)', () => {
         expect(sent(onCommit).map(([text]) => text)).toEqual(['Brakes', 'Refused']);
       });
 
+      it('the panel opened again after both are answered, before the first’s revision is shown, shows the first', async () => {
+        const { onCommit, send, answer } = await inFlight();
+        await send('Brakes');
+        await send('Refused');
+        await act(async () => root.render(null));
+        await answer(0, 2);
+        await answer(1, null);
+        await drawn('wide', { name: 'Braking', lang: 'en' }, onCommit, 1);
+        expect(input().value).toBe('Brakes');
+        await drawn('wide', { name: 'Brakes', lang: 'en' }, onCommit, 2);
+        expect(input().value).toBe('Brakes');
+        expect(sent(onCommit).map(([text]) => text)).toEqual(['Brakes', 'Refused']);
+      });
+
+      it('a later name applied before an earlier one is answered stands, whatever the earlier’s answer', async () => {
+        const { onCommit, shown, send, answer } = await inFlight();
+        await send('Brakes');
+        await send('Brakes work');
+        await answer(1, 2);
+        expect(input().value).toBe('Brakes work');
+        // Typed back, the earlier is sent: it is not the name that stands.
+        await send('Brakes');
+        await answer(0, null);
+        expect(input().value).toBe('Brakes');
+        expect(sent(onCommit).map(([text]) => text)).toEqual(['Brakes', 'Brakes work', 'Brakes']);
+        await answer(2, 3);
+        await shown('Brakes', 3);
+        expect(input().value).toBe('Brakes');
+      });
+
       it('the name before, typed back while the first is on its way and the second refused, is sent', async () => {
         const { onCommit, send, answer } = await inFlight();
         await send('Brakes');

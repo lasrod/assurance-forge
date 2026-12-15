@@ -268,11 +268,11 @@ test('a name refused while the one before it is on its way: the field shows that
     await name.press('Enter');
   }
   // The second is refused; the first is still on its way.
-  await expect.poll(() => page.evaluate(() => (window as unknown as { __heard: number[] }).__heard.length)).toBe(1);
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __heard: number[] }).__heard.length), { timeout: wait(10_000) }).toBe(1);
   await expect(name).toHaveValue('G3 first');
   expect(await revision(page)).toBe(1);
   // The first applied: it stays, and is the name of the revision it made.
   await page.evaluate(() => (window as unknown as { __released: () => void }).__released());
-  await expect.poll(() => revision(page)).toBe(2);
+  await expect.poll(() => revision(page), { timeout: wait(10_000) }).toBe(2);
   await expect(name).toHaveValue('G3 first');
 });

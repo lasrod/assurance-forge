@@ -407,8 +407,13 @@ export function NameInLanguages({
     sent.current = [...sent.current, on];
     setOnWay(sent.current);
     void on.answer.then((outcome) => {
-      sent.current = sent.current.filter((each) => each !== on);
-      setOnWay((now) => now.filter((each) => each !== on));
+      const place = sent.current.indexOf(on);
+      // A name sent after it was applied first: that one stands, not this.
+      if (place < 0) return;
+      // Applied, the names sent before it are behind it too, whatever their answers.
+      const left = outcome === 'applied' ? sent.current.slice(place + 1) : sent.current.filter((each) => each !== on);
+      sent.current = left;
+      setOnWay((now) => now.filter((each) => left.includes(each)));
       const at = shownAt.current;
       const shown = on.made === null ? at !== on.of : at !== null && at >= on.made;
       if (outcome === 'applied' && !shown) setHeld({ of: at, value: on.value });
@@ -428,7 +433,13 @@ export function NameInLanguages({
     apply: (left) => {
       if (left.draft) void commit(left.draft);
       const on = sent.current;
-      return on.length > 0 ? { now: { draft: undefined, sent: on, held: left.held }, then: Promise.all(on.map((each) => each.answer)).then(() => undefined) } : undefined;
+      if (on.length === 0) return undefined;
+      // Once all are answered, the last applied is held until its revision is shown, as a field on the page holds it.
+      const then = Promise.all(on.map((each) => each.answer)).then((): KeptName | undefined => {
+        const last = on.findLast((each) => each.outcome === 'applied');
+        return last ? { draft: undefined, sent: [], held: { of: shownAt.current, value: last.value } } : undefined;
+      });
+      return { now: { draft: undefined, sent: on, held: left.held }, then };
     },
     take: (left) => {
       // A name refused meanwhile is not shown, not even for a moment.
