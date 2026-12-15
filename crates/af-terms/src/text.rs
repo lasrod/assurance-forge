@@ -1226,7 +1226,9 @@ mod tests {
         assert_eq!(held_second(&english, "ja"), None);
         let french = SecondChoice::Language("fr".to_owned());
         assert_eq!(
-            EditLanguages::chosen(&held, "en", &french).second.as_deref(),
+            EditLanguages::chosen(&held, "en", &french)
+                .second
+                .as_deref(),
             Some("de")
         );
         assert_eq!(second_from(&held, "en", &french), Some(SecondFrom::File));
@@ -1238,7 +1240,12 @@ mod tests {
         );
         assert_eq!(choice_refused(&held, "en", &none, &german), None);
         assert_eq!(
-            choice_refused(&held, "en", &none, &SecondChoice::Language("de-CH".to_owned())),
+            choice_refused(
+                &held,
+                "en",
+                &none,
+                &SecondChoice::Language("de-CH".to_owned())
+            ),
             None
         );
         // Taken back: never refused; the file's stays.
@@ -1247,7 +1254,9 @@ mod tests {
         // is not made the second by a choice, and the one shown may be.
         let several = named(&[("en", "A"), ("fr", "B"), ("fr", "C"), ("de", "D")]);
         assert_eq!(
-            EditLanguages::chosen(&several, "en", &none).second.as_deref(),
+            EditLanguages::chosen(&several, "en", &none)
+                .second
+                .as_deref(),
             Some("fr")
         );
         assert_eq!(
@@ -1259,7 +1268,9 @@ mod tests {
         // chosen stays the second in any interface.
         assert_eq!(choice_refused(&several, "de", &none, &german), None);
         assert_eq!(
-            EditLanguages::chosen(&several, "en", &german).second.as_deref(),
+            EditLanguages::chosen(&several, "en", &german)
+                .second
+                .as_deref(),
             Some("de")
         );
         assert_eq!(

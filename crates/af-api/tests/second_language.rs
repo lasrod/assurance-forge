@@ -129,8 +129,14 @@ fn issue_1322_the_write_check_accepts_the_language_chosen() {
     applied(core.set_text_in("G2", TextField::Name, "Bremsen", "de-DE"));
     applied(core.set_text_in("G1", TextField::Statement, "Sicher", "de"));
     let xmi = written(&mut core);
-    assert!(xmi.contains(r#"<name lang="de" content="Bremsen""#), "{xmi}");
-    assert!(xmi.contains(r#"<value lang="de" content="Sicher""#), "{xmi}");
+    assert!(
+        xmi.contains(r#"<name lang="de" content="Bremsen""#),
+        "{xmi}"
+    );
+    assert!(
+        xmi.contains(r#"<value lang="de" content="Sicher""#),
+        "{xmi}"
+    );
     // A third is still refused.
     assert!(matches!(
         core.set_text_in("G1", TextField::Statement, "Sûr", "fr"),
@@ -202,7 +208,11 @@ fn issue_1322_a_choice_against_the_files_second_language_is_refused() {
         "AF-EDIT-132",
         &["de", "6"],
     );
-    refused(core.choose_second_language(None), "AF-EDIT-132", &["de", "6"]);
+    refused(
+        core.choose_second_language(None),
+        "AF-EDIT-132",
+        &["de", "6"],
+    );
     refused(
         core.choose_second_language(Some("not a tag")),
         "AF-EDIT-128",
@@ -218,7 +228,11 @@ fn issue_1322_a_choice_against_the_files_second_language_is_refused() {
     assert_eq!(languages.second_from, Some(SecondFrom::File));
     assert_eq!(written(&mut core), before, "the file is unchanged");
     let mut nothing = Core::without_fonts(Style::default(), "en");
-    refused(nothing.choose_second_language(Some("de")), "AF-EDIT-007", &[]);
+    refused(
+        nothing.choose_second_language(Some("de")),
+        "AF-EDIT-007",
+        &[],
+    );
     refused(nothing.clear_second_language(), "AF-EDIT-007", &[]);
 }
 
@@ -236,7 +250,11 @@ fn issue_1322_taking_the_choice_back_after_writing_leaves_the_files() {
         (de(), Some(SecondFrom::File))
     );
     // English alone is now refused: the file holds German.
-    refused(core.choose_second_language(None), "AF-EDIT-132", &["de", "1"]);
+    refused(
+        core.choose_second_language(None),
+        "AF-EDIT-132",
+        &["de", "1"],
+    );
 }
 
 fn context() -> AgentContext<'static> {

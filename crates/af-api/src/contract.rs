@@ -4076,7 +4076,10 @@ pub enum SecondLanguage {
     /// (`AF-EDIT-133`, with the tag), or the case's own texts hold another
     /// second language (`AF-EDIT-132`, with that language and how many of
     /// its texts hold it).
-    Refused { code: String, arguments: Vec<String> },
+    Refused {
+        code: String,
+        arguments: Vec<String>,
+    },
 }
 
 impl SecondLanguage {

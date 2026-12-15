@@ -825,7 +825,7 @@
     {
       "id": "AF-ENG-012",
       "title": "Content in several languages",
-      "description": "A case's texts are held in English and one second language read from the file, and shown in the interface language, else in English. Element Properties, Pattern Properties and the Glossary show a field for each of the two, the other languages read only, and say which one the diagram shows; an edit writes the language of its field, beside the others, never in place of one, and a name takes the language chosen beside it. A text a file left with no language is read as English, and tagged only when it is edited; an agent can propose giving every such text the language the person names.",
+      "description": "A case's texts are held in English and one second language, read from the file or chosen with Edit ▸ Second language… for the session, nothing stored until a text is written in it, and shown in the interface language, else in English. Element Properties, Pattern Properties and the Glossary show a field for each of the two, the other languages read only, and say which one the diagram shows; an edit writes the language of its field, beside the others, never in place of one, and a name takes the language chosen beside it. A text a file left with no language is read as English, and tagged only when it is edited; an agent can propose giving every such text the language the person names.",
       "status": "available",
       "milestone": 2,
       "tests": [
@@ -842,7 +842,11 @@
         "crates/af-api/tests/languages.rs::issue_1195_the_texts_with_no_language_are_tagged_with_the_one_chosen",
         "crates/af-api/tests/languages.rs::issue_1195_an_agent_proposes_the_language_of_the_untagged_texts",
         "ui/e2e/languages.spec.ts::a text with no language is shown as English, and the file changes only when it is edited (#1307)",
-        "crates/af-gsn/tests/set_text.rs::issue_1307_a_value_with_no_language_is_edited_as_english_and_only_then_tagged"
+        "crates/af-gsn/tests/set_text.rs::issue_1307_a_value_with_no_language_is_edited_as_english_and_only_then_tagged",
+        "crates/af-api/tests/second_language.rs::issue_1322_choosing_a_language_changes_nothing_until_a_text_is_written",
+        "crates/af-api/tests/second_language.rs::issue_1322_a_choice_against_the_files_second_language_is_refused",
+        "crates/af-api/tests/second_language.rs::issue_1322_an_agent_sees_the_choice_and_writes_in_it",
+        "ui/e2e/second-language.spec.ts::German chosen on a new case: its field takes the focus, a German description is written, and only that text holds lang=\"de\""
       ],
       "docs": []
     },

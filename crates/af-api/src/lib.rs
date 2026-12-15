@@ -1761,14 +1761,12 @@ impl Core {
         let Some(open) = self.open.as_mut() else {
             return contract::SecondLanguage::refused(NOTHING_OPEN, Vec::new());
         };
-        if let Some((code, arguments)) =
-            af_terms::text::choice_refused(
-                open.session.document(),
-                &self.language,
-                &open.second,
-                &choice,
-            )
-        {
+        if let Some((code, arguments)) = af_terms::text::choice_refused(
+            open.session.document(),
+            &self.language,
+            &open.second,
+            &choice,
+        ) {
             return contract::SecondLanguage::refused(code, arguments);
         }
         open.second = choice;
