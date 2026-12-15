@@ -120,7 +120,7 @@ import { ReviewStatus, reviewStatusText } from './ReviewStatus';
 import { ReviewRequestStrip } from './ReviewRequestStrip';
 import { editShortcut, isNewCaseShortcut, isOpenShortcut, saveShortcutOf } from './shortcuts';
 import { MenuBar } from './MenuBar';
-import { ancestors, explorerTree, outlineTree, saidBeside } from './outline';
+import { ancestors, explorerTree, opensOnModules, outlineTree, saidBeside } from './outline';
 import { UsePatternDialog, type UsePatternAsk } from './UsePatternDialog';
 import { INSTANTIATE_UNREAD, instantiateOffered } from './instantiate';
 import { PatternsPanel } from './PatternsPanel';
@@ -208,6 +208,8 @@ const UNDEVELOPED = 'undeveloped';
 const NEW_MODULE = 'new-module';
 const NEW_MODULE_INSIDE = 'new-module-inside';
 const ARCHITECTURE_VIEW = 'architecture-view';
+const WHOLE_CASE = 'whole-case';
+const CASE_MODULES = 'case-modules';
 const RENAME_MODULE = 'rename-module';
 const RENAME_CASE = 'rename-case';
 const REMOVE_MODULE = 'remove-module';
@@ -3295,31 +3297,75 @@ export function App({
   const [explorerExpanded, setExplorerExpanded] = useState<Set<string>>(new Set());
   useEffect(() => setExplorerExpanded(explorerOpen), [explorerOpen]);
   const [explorerSelected, setExplorerSelected] = useState<string | null>(FILE_ROW);
-  useEffect(() => setExplorerSelected(FILE_ROW), [fileName]);
+  // The case's row chosen last, which keeps the selection while the whole
+  // case's architecture view is shown; none after the file's row, or a file
+  // opened, which shows it too (#1304).
+  const chosenCase = useRef<string | null>(null);
+  // The argument interface whose row is chosen (#1309): its module is
+  // shown, its public elements in full and the rest faint, while that module
+  // is shown and nothing on the canvas is selected.
+  const [chosenInterface, setChosenInterface] = useState<string | null>(null);
+  useEffect(() => {
+    chosenCase.current = null;
+    setChosenInterface(null);
+    setExplorerSelected(FILE_ROW);
+  }, [fileName]);
+  const interfaceRow = packages.find((item) => item.id === chosenInterface && item.implements !== null) ?? null;
+  const interfaceShown = interfaceRow !== null && interfaceRow.implements === shownPackage && !shownArchitecture;
+  // Something selected on the canvas, or another diagram shown, ends it:
+  // the canvas shows what the selection names.
+  useEffect(() => {
+    if (selected !== null) setChosenInterface(null);
+  }, [selected]);
+  useEffect(() => {
+    setChosenInterface((chosen) => {
+      const row = packages.find((item) => item.id === chosen);
+      return row && row.implements === shownPackage && !shownArchitecture ? chosen : null;
+    });
+  }, [packages, shownPackage, shownArchitecture]);
+  // Only what the module's view draws: an element a module of modules
+  // promotes from one it holds is not drawn there, and with none drawn
+  // nothing is drawn faint.
+  const interfaceMarks = useMemo(() => {
+    if (!interfaceShown || !interfaceRow || selected !== null || !diagram) return null;
+    const drawn = new Set(diagram.diagram.nodes.map((node) => node.id));
+    const marked = interfaceRow.publishes.filter((id) => drawn.has(id));
+    return marked.length > 0 ? new Set(marked) : null;
+  }, [interfaceShown, interfaceRow, selected, diagram]);
   // The diagram is of the whole case, or of one argument package (A5 of the
   // ACP plan): the Case Explorer's row for it is the selected one, whatever
-  // showed it; the whole case's architecture view is the case's row's.
-  // Of several case rows, the one chosen keeps the selection.
-  const chosenCase = useRef<string | null>(null);
-  const caseRow =
-    packages.find((item) => item.id === chosenCase.current && item.kind === 'AssuranceCasePackage')?.id ??
-    packages.find((item) => item.kind === 'AssuranceCasePackage' && item.architecture)?.id ??
-    null;
+  // showed it; an interface's row while its module is shown with it marked.
+  // The whole case's architecture view is the file's row's, or the case's
+  // row's when that was chosen; of several, the one chosen keeps it.
+  const caseRow = packages.find((item) => item.id === chosenCase.current && item.kind === 'AssuranceCasePackage')?.id ?? null;
+  // An interface's row chosen keeps the selection while its module is on
+  // its way, as when it is shown.
   useEffect(
-    () => setExplorerSelected(shownPackage ?? (shownArchitecture ? (caseRow ?? FILE_ROW) : FILE_ROW)),
-    [shownPackage, shownArchitecture, caseRow],
+    () => setExplorerSelected(chosenInterface ?? shownPackage ?? (shownArchitecture ? (caseRow ?? FILE_ROW) : FILE_ROW)),
+    [shownPackage, shownArchitecture, caseRow, chosenInterface],
   );
   /**
-   * The file's row shows the whole case, an argument package's or a contract
-   * module's row that diagram (R30); the case's row the whole case's
-   * architecture view, and a module of modules' with no argument its own
-   * (MX21 a, CA9); another row is only selected.
+   * The file's row shows the modules, the whole case's architecture view, in
+   * a case of more than one module, and else the whole case (#1304); an
+   * argument package's or a contract module's row that diagram (R30); the
+   * case's row the whole case's architecture view, and a module of modules'
+   * with no argument its own (MX21 a, CA9); an argument interface's row its
+   * module, its public elements marked (#1309); another row is only
+   * selected.
    */
   const chooseExplorerRow = (row: string | null) => {
     setExplorerSelected(row);
     const item = packages.find((each) => each.id === row);
-    if (row === FILE_ROW) void showPackage(null);
-    else if (item?.opens) void showPackage(item.id);
+    // Another row than an interface's ends that one's marks, even where it shows the module shown.
+    if (!item?.implements) setChosenInterface(null);
+    if (row === FILE_ROW) {
+      chosenCase.current = null;
+      void (opensOnModules(packages) ? showArchitecture(null) : showPackage(null));
+    } else if (item?.implements) {
+      setSelected(null);
+      setChosenInterface(item.id);
+      void showPackage(item.implements);
+    } else if (item?.opens) void showPackage(item.id);
     else if (item?.architecture) {
       if (item.kind === 'AssuranceCasePackage') chosenCase.current = item.id;
       void showArchitecture(item.id);
@@ -3375,10 +3421,14 @@ export function App({
   };
   const chooseExplorerMenu = (id: string) => {
     if (id === ARCHITECTURE_VIEW) {
-      if (menuRow?.architecture) {
-        if (menuRow.kind === 'AssuranceCasePackage') chosenCase.current = menuRow.id;
-        void showArchitecture(menuRow.id);
-      }
+      if (menuRow?.architecture) void showArchitecture(menuRow.id);
+      return;
+    }
+    // The whole case drawn on one canvas, on request (#1304): the file's
+    // row shows the modules.
+    if (id === WHOLE_CASE || id === CASE_MODULES) {
+      chosenCase.current = null;
+      void (id === WHOLE_CASE ? showPackage(null) : showArchitecture(null));
       return;
     }
     const shownModule = packages.find((item) => item.id === shownPackage && item.kind === 'ArgumentPackage' && !item.pattern)?.id ?? null;
@@ -4577,8 +4627,21 @@ export function App({
                           {...explorerMenu.menuProps}
                           onAction={(id) => chooseExplorerMenu(String(id))}
                         >
-                          {menuRow?.architecture && <MenuItem id={ARCHITECTURE_VIEW}>{t('architectureView')}</MenuItem>}
-                          {menuRow?.architecture && <MenuSeparator />}
+                          {/* Where choosing the row shows another view: a module of modules with an argument (#1306). */}
+                          {menuRow?.architecture && menuRow.opens && <MenuItem id={ARCHITECTURE_VIEW}>{t('architectureView')}</MenuItem>}
+                          {menuRow?.architecture && menuRow.opens && <MenuSeparator />}
+                          {/* The file's row of a modular case shows its modules, or on request the whole case (#1304): one of two, the one shown checked. */}
+                          {menuRow === null && explorerMenuRow === FILE_ROW && opensOnModules(packages) && (
+                            <MenuSection
+                              label={t('view')}
+                              selection="single"
+                              selected={shownPackage !== null ? [] : [shownArchitecture ? CASE_MODULES : WHOLE_CASE]}
+                            >
+                              <MenuItem id={CASE_MODULES}>{t('architectureView')}</MenuItem>
+                              <MenuItem id={WHOLE_CASE}>{t('wholeCaseView')}</MenuItem>
+                            </MenuSection>
+                          )}
+                          {menuRow === null && explorerMenuRow === FILE_ROW && opensOnModules(packages) && <MenuSeparator />}
                           <MenuItem id={NEW_MODULE} unavailable={fileReadOnly !== null} reason={editReadOnly}>
                             {t('newModule')}
                           </MenuItem>
@@ -4993,7 +5056,11 @@ export function App({
               viewport={viewport}
               onViewport={moveView}
               selected={selected}
-              onSelect={setSelected}
+              // A selection on the canvas, or Escape's, ends an interface's row's marks (#1309).
+              onSelect={(id) => {
+                setChosenInterface(null);
+                setSelected(id);
+              }}
               onTextStyle={onTextStyle}
               // The architecture view is read-only (CA13): no menu. A
               // read-only file (GF-1) and a pattern's copy (TP14) have the
@@ -5021,6 +5088,7 @@ export function App({
               problems={problemMarks}
               proposed={proposalOpen ? proposedMarks : null}
               requested={proposalOpen ? null : requestedMarks}
+              chosen={interfaceMarks}
               onProblemHover={setProblemPointed}
               onProblemClick={clickProblemMark}
             />

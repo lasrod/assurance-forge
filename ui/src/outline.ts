@@ -221,6 +221,15 @@ export function explorerTree(packages: readonly Package[], kind: (item: Package)
   };
 }
 
+/**
+ * Whether the file's row, and a file opened, show the modules: the whole
+ * case's architecture view, which draws more than one module (#1304). A
+ * case of one module shows its argument.
+ */
+export function opensOnModules(packages: readonly Package[]): boolean {
+  return packages.filter((item) => item.caseModule).length > 1;
+}
+
 /** The ids from `id`'s parent up to its root, nearest first. */
 export function ancestors(parents: ReadonlyMap<string, string | null>, id: string): string[] {
   const found: string[] = [];

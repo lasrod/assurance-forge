@@ -6,6 +6,7 @@
 
 import { expect, test, type Page } from '@playwright/test';
 import { menuReason } from './patterns';
+import { wholeCase } from './wholeCase';
 
 const SAMPLE = 'defeat.sacm.xmi';
 const SHOTS = 'test-results/defeat-g6';
@@ -20,6 +21,8 @@ async function opened(page: Page, language = 'en') {
   await page.goto(`/?sample=${SAMPLE}&theme=light&lang=${language}`);
   await expect.poll(() => revision(page)).toBe(1);
   await expect.poll(async () => (await hook(page)).viewport?.scale ?? null).not.toBeNull();
+  // A case of several modules opens on them (#1304): these tests work in the whole case.
+  await wholeCase(page, { ifModules: true });
 }
 
 /** A diagram point on the page. */

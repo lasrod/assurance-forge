@@ -205,6 +205,7 @@ export function DiagramCanvas({
   problems = null,
   proposed = null,
   requested = null,
+  chosen = null,
   onProblemHover,
   onProblemClick,
 }: {
@@ -263,6 +264,8 @@ export function DiagramCanvas({
   proposed?: ProposedMarks | null;
   /** The nodes of the user's review request, and those checked: marked (DL16). */
   requested?: RequestedMarks | null;
+  /** The nodes the Case Explorer's selected row names, drawn in full and the rest faint (#1309): an interface's public elements. */
+  chosen?: ReadonlySet<string> | null;
   /** The pointer came onto a node's problem mark, or left the one it was on. */
   onProblemHover?: (pointed: ProblemPointed | null) => void;
   /** A click on a node's problem mark (PL5). */
@@ -331,6 +334,7 @@ export function DiagramCanvas({
       problems,
       proposed,
       requested,
+      chosen,
     });
     report({
       revision: diagram.revision,
@@ -343,8 +347,9 @@ export function DiagramCanvas({
       proposed: proposed ? { added: [...proposed.added], changed: [...proposed.changed], theirs: [...(proposed.theirs ?? [])] } : null,
       // As drawn: none while a proposal's marks are.
       requested: requested && !proposed ? { nodes: [...requested.nodes], checked: [...requested.checked], being: [...(requested.being ?? [])] } : null,
+      chosen: chosen ? [...chosen] : [],
     });
-  }, [diagram, size, style, colours, viewport, selected, shownHover, move, drag, dragLabel, termHover, linkHover, openAddresses, problems, proposed, requested]);
+  }, [diagram, size, style, colours, viewport, selected, shownHover, move, drag, dragLabel, termHover, linkHover, openAddresses, problems, proposed, requested, chosen]);
 
   // The problem mark under the pointer, told once each time it changes; the
   // view or the diagram changing takes the pointer off it, as for a term.

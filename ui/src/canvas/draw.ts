@@ -50,6 +50,13 @@ export interface Palette {
 export interface Marks {
   selected: string | null;
   hovered: string | null;
+  /**
+   * The nodes the Case Explorer's selected row names: an argument
+   * interface's public elements in its module's diagram (#1309). They are
+   * drawn in full and the rest faint, as a move's places are: the row is
+   * the selection, so nothing is drawn selected, and no GSN notation added.
+   */
+  chosen?: ReadonlySet<string> | null;
   /** A move being chosen: the node to move, and the nodes it may go under. The rest is drawn faint. */
   move?: MoveMarks | null;
   /** What follows the pointer while a node is dragged: where the pointer is, in CSS px of the canvas, and what it says. */
@@ -744,11 +751,14 @@ export function draw(
   };
   const edges = marks.selected || marks.hovered || places ? [...diagram.edges].sort((a, b) => rank(a) - rank(b)) : diagram.edges;
   const move = marks.move ?? null;
+  // The nodes a Case Explorer row names, and the lines between them, in full (#1309).
+  const chosen = !move && marks.chosen && marks.chosen.size > 0 ? marks.chosen : null;
   if (move) context.globalAlpha = FAINT;
   for (const edge of edges) {
     if (!overlaps(edge.bounds, visible)) continue;
     // A line a moved challenge may go to is drawn in full.
     if (move) context.globalAlpha = move.lines?.has(edgeKey(edge)) ? 1 : FAINT;
+    else if (chosen) context.globalAlpha = chosen.has(edge.from) && chosen.has(edge.to) ? 1 : FAINT;
     drawEdge(context, edge, palette, scale, marks);
     drawAcps(context, edge, palette, families, scale, marks);
     drawBallLabel(context, edge, palette, families, scale);
@@ -761,6 +771,7 @@ export function draw(
     // drawn in full; while a split is, only the nodes it may be cut at.
     if (move) context.globalAlpha = node.id === move.source || move.allowed.has(node.id) ? 1 : FAINT;
     else if (cuts) context.globalAlpha = cuts.candidates.has(node.id) ? 1 : FAINT;
+    else if (chosen) context.globalAlpha = chosen.has(node.id) ? 1 : FAINT;
     drawNode(context, node, palette, families, scale, marks, { scale, offsetY, dpr: size.dpr });
     drawn.nodes += 1;
   }

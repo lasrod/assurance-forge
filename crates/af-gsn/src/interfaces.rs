@@ -91,6 +91,28 @@ pub fn published(document: &Document) -> HashSet<String> {
         .collect()
 }
 
+/// The SACM ids of the elements the interface `interface` publishes, in
+/// the order its citations come: its public elements (R26), each once.
+/// Empty when `interface` is no `ArgumentPackageInterface`.
+pub fn publishes(document: &Document, interface: &str) -> Vec<String> {
+    let Some(interface) = document
+        .get(interface)
+        .filter(|element| element.kind() == SacmKind::ArgumentPackageInterface)
+    else {
+        return Vec::new();
+    };
+    let mut found: Vec<String> = Vec::new();
+    for citation in interface.children().filter(|child| child.is_citation()) {
+        if let Some(element) = published_by(document, citation) {
+            let id = element.id().as_str().to_owned();
+            if !found.contains(&id) {
+                found.push(id);
+            }
+        }
+    }
+    found
+}
+
 /// Whether an interface implements an argument package that holds the
 /// element `id`, at any depth: its module has an interface, so what may be
 /// cited of it is what an interface publishes (MX6 c, GSN v3 §2:9.6.7).

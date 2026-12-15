@@ -1,10 +1,13 @@
 import { expect, test, type Page } from '@playwright/test';
+import { wholeCase } from './wholeCase';
 
 const hook = (page: Page) => page.evaluate(() => window.__assuranceForge!);
 
 async function opened(page: Page, sample = 'sacm_example_core_argument.sacm.xmi', query = '') {
   await page.goto(`/?sample=${sample}${query}`);
   await expect.poll(async () => (await hook(page))?.revision).toBe(1);
+  // A case of several modules opens on them (#1304): these tests work in the whole case.
+  await wholeCase(page, { ifModules: true });
 }
 
 const navigator = (page: Page) => page.getByRole('tree', { name: 'Argument Navigator' });

@@ -9,6 +9,7 @@ import { join } from 'node:path';
 
 import { expect, test, type Page } from '@playwright/test';
 import { problemMarkCentre } from '../src/canvas/draw';
+import { wholeCase } from './wholeCase';
 
 const SAMPLE = 'sacm_example_core_argument.sacm.xmi';
 
@@ -22,6 +23,8 @@ async function opened(page: Page, query = '&lang=en&theme=light', sample = SAMPL
   await page.goto(`/?sample=${sample}${query}`);
   await expect.poll(async () => (await hook(page))?.revision).toBe(1);
   await expect.poll(async () => (await hook(page)).viewport?.scale ?? null).not.toBeNull();
+  // A case of several modules opens on them (#1304): these tests work in the whole case.
+  await wholeCase(page, { ifModules: true });
 }
 
 /** Where a node's mark is on the page: the top right corner of its shape, on the curve of an ellipse. */
@@ -194,6 +197,7 @@ test('a mark whose problem is far down a long list brings it into view', async (
   await page.goto('/?sample=safety-case-sanitized-strict.sacm.xmi&lang=en&theme=light');
   await expect.poll(async () => (await hook(page))?.revision).toBe(1);
   await expect.poll(async () => (await hook(page)).viewport?.scale ?? null).not.toBeNull();
+  await wholeCase(page, { ifModules: true });
   await page.getByTestId('problem-counts').click();
   // The last warning in the list that names a node of the diagram.
   const drawn = new Set((await hook(page)).diagram!.diagram.nodes.map((node) => node.id));

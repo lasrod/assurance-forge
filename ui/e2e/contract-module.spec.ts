@@ -6,6 +6,7 @@
 
 import { expect, test, type Page } from '@playwright/test';
 import { middleOf, toPage } from './canvasPoint';
+import { wholeCase } from './wholeCase';
 
 const SAMPLE = 'contract.sacm.xmi';
 const CHECKS = 'contract-checks.sacm.xmi';
@@ -23,6 +24,8 @@ async function opened(page: Page, sample: string, query = '&lang=en') {
   await page.goto(`/?sample=${sample}${query}`);
   await expect.poll(async () => (await hook(page))?.revision).toBe(1);
   await expect.poll(async () => (await hook(page)).viewport?.scale ?? null).not.toBeNull();
+  // A case of several modules opens on them (#1304): these tests work in the whole case.
+  await wholeCase(page, { ifModules: true });
 }
 
 /** A diagram point of the node `id` on the canvas: `at` picks it from the node as drawn. */
@@ -83,8 +86,9 @@ test('a contract module opens from its Case Explorer row, drawn as away elements
   await row(page, /^BrakingContract/).click();
   await expect.poll(() => shown(page)).toBe('contract_braking');
 
-  // The file's row shows the whole case again; a module's row its module.
+  // The file's row shows the modules (#1304); a module's row its module.
   await row(page, /contract\.sacm\.xmi/).click();
+  await expect.poll(async () => (await hook(page)).diagram?.architecture).toBe(true);
   await expect.poll(() => shown(page)).toBeNull();
   await row(page, 'Vehicle Argument').click();
   await expect.poll(() => shown(page)).toBe('pkg_vehicle');
@@ -107,8 +111,7 @@ test('a contract reference opens its contract module from either tab and from El
   await expect.poll(() => shown(page)).toBe('contract_braking');
 
   // Its top tab, from the whole case.
-  await row(page, /contract\.sacm\.xmi/).click();
-  await expect.poll(() => shown(page)).toBeNull();
+  await wholeCase(page);
   point = await tabOf(page, 'ref_contract');
   await page.mouse.click(point.x, point.y);
   await expect.poll(() => shown(page)).toBe('contract_braking');

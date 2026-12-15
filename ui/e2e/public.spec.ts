@@ -13,6 +13,7 @@ import { fileURLToPath } from 'node:url';
 
 import { expect, test, type Page } from '@playwright/test';
 import { consequence, menuReason, toggletipSaid } from './patterns';
+import { wholeCase } from './wholeCase';
 
 // An agent's proposal, P1, that makes SSn1 public (written by the core's Save Review).
 const REPORT = readFileSync(fileURLToPath(new URL('./fixtures/modular-public.review.json', import.meta.url)), 'utf-8');
@@ -35,6 +36,8 @@ async function opened(page: Page, language = 'en') {
   await page.goto(`/?sample=${SAMPLE}&theme=light&lang=${language}`);
   await expect.poll(async () => (await hook(page))?.revision).toBe(1);
   await expect.poll(async () => (await hook(page)).viewport?.scale ?? null).not.toBeNull();
+  // A case of several modules opens on them (#1304): these tests work in the whole case.
+  await wholeCase(page, { ifModules: true });
 }
 
 /** Shows the module named `name`, chosen in the Case Explorer. */

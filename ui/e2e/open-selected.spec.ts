@@ -6,6 +6,7 @@
 // #810); one the fit shows whole leaves the view the fit.
 
 import { expect, test, type Page } from '@playwright/test';
+import { wholeCase } from './wholeCase';
 
 /** The sensing module is too wide to fit whole at the 10% least zoom (make_large_module.py). */
 const LARGE = 'modular-large.sacm.xmi';
@@ -25,6 +26,8 @@ async function opened(page: Page, sample: string) {
   await page.goto(`/?sample=${sample}&lang=en&theme=light`);
   await expect.poll(async () => (await hook(page))?.revision).toBe(1);
   await expect.poll(async () => (await hook(page)).viewport?.scale ?? null).not.toBeNull();
+  // A case of several modules opens on them (#1304): these tests work in the whole case.
+  await wholeCase(page, { ifModules: true });
 }
 
 /** Shows a module from its Case Explorer row. */

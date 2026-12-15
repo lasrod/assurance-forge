@@ -8,6 +8,7 @@
 
 import { expect, test, type Page } from '@playwright/test';
 import { middleOf, toPage, zoomInOn } from './canvasPoint';
+import { wholeCase } from './wholeCase';
 
 const SAMPLE = 'modular.sacm.xmi';
 
@@ -20,6 +21,8 @@ async function opened(page: Page, query = '') {
   await page.goto(`/?sample=${SAMPLE}${query}`);
   await expect.poll(async () => (await hook(page))?.revision).toBe(1);
   await expect.poll(async () => (await hook(page)).viewport?.scale ?? null).not.toBeNull();
+  // A case of several modules opens on them (#1304): these tests work in the whole case.
+  await wholeCase(page, { ifModules: true });
 }
 
 /** Each away element as the core lays it out: id, kind, identifier and module. */

@@ -3,6 +3,7 @@
 // drag that begins anywhere else pans.
 
 import { expect, test, type Page } from '@playwright/test';
+import { wholeCase } from './wholeCase';
 
 const SAMPLE = 'sacm_example_core_argument.sacm.xmi';
 
@@ -14,6 +15,8 @@ async function opened(page: Page, sample = SAMPLE) {
   await page.goto(`/?sample=${sample}`);
   await expect.poll(async () => (await hook(page))?.revision).toBe(1);
   await expect.poll(async () => (await hook(page)).viewport?.scale ?? null).not.toBeNull();
+  // A case of several modules opens on them (#1304): these tests work in the whole case.
+  await wholeCase(page, { ifModules: true });
 }
 
 /** A node's centre on the page, from the diagram as drawn. */

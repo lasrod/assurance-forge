@@ -10,6 +10,7 @@
 
 import { expect, test, type Page } from '@playwright/test';
 import { reviewRow } from './reviewRow';
+import { wholeCase } from './wholeCase';
 
 const SAMPLE = 'prechecks.sacm.xmi';
 // Screenshots for the pull request, not compared: under test-results, which is not committed.
@@ -41,6 +42,8 @@ async function opened(page: Page, language: 'en' | 'ja' = 'en', theme: 'light' |
   await expect.poll(async () => (await hook(page))?.revision).toBe(1);
   await expect.poll(async () => (await hook(page)).viewport?.scale ?? null).not.toBeNull();
   await expect.poll(() => page.evaluate(() => window.__assuranceForgeAgents!.setting().on)).toBe(true);
+  // A case of several modules opens on them (#1304): these tests work in the whole case.
+  await wholeCase(page, { ifModules: true });
 }
 
 async function select(page: Page, name: RegExp, id: string) {

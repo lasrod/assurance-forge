@@ -11,6 +11,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
 import { consequence, toggletipSaid } from './patterns';
+import { wholeCase } from './wholeCase';
 
 const SAMPLE = 'modular-contract.sacm.xmi';
 const CHECKS = 'modular-contract-checks.sacm.xmi';
@@ -28,6 +29,8 @@ async function opened(page: Page, sample = SAMPLE, language = 'en') {
   await page.goto(`/?sample=${sample}&theme=light&lang=${language}`);
   await expect.poll(async () => (await hook(page))?.revision).toBe(1);
   await expect.poll(async () => (await hook(page)).viewport?.scale ?? null).not.toBeNull();
+  // A case of several modules opens on them (#1304): these tests work in the whole case.
+  await wholeCase(page, { ifModules: true });
 }
 
 async function centre(page: Page, id: string) {

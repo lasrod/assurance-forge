@@ -6,6 +6,7 @@
 // in its module an error under GSN3-MOD-013, with no repair.
 
 import { expect, test, type Page } from '@playwright/test';
+import { wholeCase } from './wholeCase';
 
 const SAMPLE = 'modular-contract.sacm.xmi';
 const CHECKS = 'modular-contract-checks.sacm.xmi';
@@ -21,6 +22,8 @@ async function opened(page: Page, sample: string, language = 'en') {
   await page.goto(`/?sample=${sample}&theme=light&lang=${language}`);
   await expect.poll(async () => (await hook(page))?.revision).toBe(1);
   await expect.poll(async () => (await hook(page)).viewport?.scale ?? null).not.toBeNull();
+  // A case of several modules opens on them (#1304): these tests work in the whole case.
+  await wholeCase(page, { ifModules: true });
 }
 
 /** A click on the node's centre, as drawn: right for its menu, which is answered. */

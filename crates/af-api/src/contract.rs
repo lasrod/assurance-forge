@@ -1137,6 +1137,20 @@ pub struct Package {
     /// is set from its row (`set_case_name`, W93): at the top of the file,
     /// and no pattern's.
     pub the_case: bool,
+    /// Whether the whole case's architecture view draws it (CA9): a module
+    /// or contract module held in no module, no pattern's. With more than
+    /// one such, the file's row and a file opened show that view (#1304).
+    pub case_module: bool,
+    /// For an argument interface (`ArgumentPackageInterface`), the argument
+    /// package it implements, the module it belongs to (SACM 2.3 §11.6),
+    /// whose diagram its row shows (#1309); null for every other package,
+    /// for an interface that names none or a module with no argument view,
+    /// and for one in a pattern's copy (TP14).
+    pub implements: Option<String>,
+    /// For an argument interface, the SACM ids of the elements it publishes
+    /// (R26): its public elements, which its row marks in its module's
+    /// diagram (#1309). Empty for every other package.
+    pub publishes: Vec<String>,
 }
 
 // ===== The render model =====

@@ -7,6 +7,7 @@
 import { readFileSync } from 'node:fs';
 
 import { expect, test, type Page } from '@playwright/test';
+import { wholeCase } from './wholeCase';
 
 const SAMPLE = 'acps.sacm.xmi';
 
@@ -19,6 +20,8 @@ async function opened(page: Page, query = '') {
   await page.goto(`/?sample=${SAMPLE}${query}`);
   await expect.poll(async () => (await hook(page))?.revision).toBe(1);
   await expect.poll(async () => (await hook(page)).viewport?.scale ?? null).not.toBeNull();
+  // A case of several modules opens on them (#1304): these tests work in the whole case.
+  await wholeCase(page, { ifModules: true });
 }
 
 const shown = async (page: Page) => (await hook(page)).diagram?.package ?? null;
@@ -102,7 +105,8 @@ test('a confidence argument is a package of its own, shown with its goal named',
   await expect(page.getByTestId('element-name')).toBeFocused();
 
   // The whole case labels the ACP with the package.
-  await explorer(page).getByRole('treeitem', { name: /acps\.sacm\.xmi/ }).click();
+  // The file's row shows the modules (#1304): the whole case from its menu.
+  await wholeCase(page);
   await expect.poll(() => shown(page)).toBeNull();
   await expect.poll(async () => acpsOn(page, 'E2')).toEqual(['ACP5[Confidence ACP5]']);
 });
@@ -114,7 +118,8 @@ test('a click on an ACP shows its confidence argument, or its description', asyn
   await expect.poll(() => shown(page)).toBe('argpkg_confidence');
   await expect.poll(async () => (await hook(page)).selected).toBe('ACP2');
 
-  await explorer(page).getByRole('treeitem', { name: /acps\.sacm\.xmi/ }).click();
+  // The file's row shows the modules (#1304): the whole case from its menu.
+  await wholeCase(page);
   await expect.poll(() => shown(page)).toBeNull();
   await expect.poll(async () => (await hook(page)).viewport?.scale ?? null).not.toBeNull();
   const described = await onAcp(page, 'ACP1');
@@ -229,6 +234,7 @@ test('an ACP shared with another line, or tied to it, is removed alone', async (
   await page.goto('/');
   await page.getByTestId('open-file').setInputFiles({ name: 'shared.sacm.xmi', mimeType: 'application/xml', buffer: Buffer.from(shared) });
   await expect.poll(async () => (await hook(page))?.viewport?.scale ?? null).not.toBeNull();
+  await wholeCase(page, { ifModules: true });
   await expect.poll(async () => acpsOn(page, 'E2')).toEqual(['ACP1', 'ACP2[Confidence]']);
 
   // Delete does not guess which line's ACP goes.

@@ -4662,3 +4662,52 @@ fn a_refused_change_names_the_declared_line_and_its_properties_clear_it() {
     let undone = core.relationship("I2").unwrap_or_else(|| panic!("I2"));
     assert_eq!(undone.declaration, Some(Declaration::Assumed));
 }
+
+#[test]
+fn an_interface_names_its_module_and_what_it_publishes_and_the_case_its_modules() {
+    // #1309: an argument interface's row shows its module, what it
+    // publishes marked; #1304: the modules the whole case's architecture
+    // view draws.
+    let mut core = core("en");
+    core.open(&testdata("sacm/modular-public.sacm.xmi"));
+    let packages = core.packages();
+    let listed = |id: &str| {
+        packages
+            .iter()
+            .find(|package| package.id == id)
+            .unwrap_or_else(|| panic!("{id} listed"))
+    };
+    let braking = listed("api_braking");
+    assert_eq!(braking.implements.as_deref(), Some("pkg_braking"));
+    assert_eq!(braking.publishes, ["BG1", "BA1"]);
+    // An interface that publishes an away element of its own module.
+    assert_eq!(listed("api_vehicle").publishes, ["away_through"]);
+    // Nothing for any other package.
+    assert_eq!(listed("pkg_braking").implements, None);
+    assert!(listed("pkg_braking").publishes.is_empty());
+    let modules: Vec<&str> = packages
+        .iter()
+        .filter(|package| package.case_module)
+        .map(|package| package.id.as_str())
+        .collect();
+    assert_eq!(modules, ["pkg_vehicle", "pkg_braking", "pkg_steering"]);
+    // A module held in a module of modules is drawn in that one's view.
+    core.open(&testdata("sacm/nested-modules.sacm.xmi"));
+    let nested = core.packages();
+    // An interface of a module of modules with no argument opens nothing.
+    assert!(
+        nested
+            .iter()
+            .any(|package| package.id == "api_system" && package.implements.is_none())
+    );
+    assert!(
+        nested
+            .iter()
+            .any(|package| package.id == "pkg_system" && package.case_module)
+    );
+    assert!(
+        nested
+            .iter()
+            .any(|package| package.id == "pkg_vehicle" && !package.case_module)
+    );
+}

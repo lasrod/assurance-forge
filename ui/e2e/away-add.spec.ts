@@ -8,6 +8,7 @@
 
 import { expect, test, type Page } from '@playwright/test';
 import { toggletipSaid } from './patterns';
+import { wholeCase } from './wholeCase';
 
 const SAMPLE = 'modular.sacm.xmi';
 
@@ -34,6 +35,8 @@ async function opened(page: Page, query = '') {
   await page.goto(`/?sample=${SAMPLE}${query}`);
   await expect.poll(async () => (await hook(page))?.revision).toBe(1);
   await expect.poll(async () => (await hook(page)).viewport?.scale ?? null).not.toBeNull();
+  // A case of several modules opens on them (#1304): these tests work in the whole case.
+  await wholeCase(page, { ifModules: true });
 }
 
 /** Opens a node's menu by a right-click on its centre, as drawn. */
@@ -168,7 +171,8 @@ test('an away goal is added from a module and a row of its table, read-only, ope
   // One undo takes it back.
   await page.keyboard.press('ControlOrMeta+z');
   await expect.poll(() => revision(page)).toBe(3);
-  await explorer(page).getByRole('treeitem', { name: /modular/ }).click();
+  // The file's row shows the modules (#1304): the whole case from its menu.
+  await wholeCase(page);
   await expect.poll(() => shown(page)).toBeNull();
   expect(await nodes(page)).toBe(before);
 });
@@ -435,7 +439,8 @@ test('an away solution and an away context are added, read-only, opened in their
   // Undo takes each back, the last first.
   await page.keyboard.press('ControlOrMeta+z');
   await page.keyboard.press('ControlOrMeta+z');
-  await explorer(page).getByRole('treeitem', { name: /modular/ }).click();
+  // The file's row shows the modules (#1304): the whole case from its menu.
+  await wholeCase(page);
   await expect.poll(() => shown(page)).toBeNull();
   await expect.poll(() => nodes(page)).toBe(before);
 });

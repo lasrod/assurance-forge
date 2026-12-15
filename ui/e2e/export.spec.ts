@@ -9,6 +9,7 @@ import { readFileSync } from 'node:fs';
 
 import { toggletipSaid } from './patterns';
 import { wait } from './waits';
+import { wholeCase } from './wholeCase';
 
 const hook = (page: Page) => page.evaluate(() => window.__assuranceForge!);
 const status = (page: Page) => page.getByTestId('status');
@@ -17,6 +18,8 @@ async function opened(page: Page, sample: string, language = 'en') {
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto(`/?sample=${sample}&lang=${language}`);
   await expect.poll(async () => (await hook(page))?.revision).toBe(1);
+  // A case of several modules opens on them (#1304): these tests work in the whole case.
+  await wholeCase(page, { ifModules: true });
 }
 
 /** File ▸ Export ▸ Diagram as SVG…, in the interface's `words`. */
@@ -352,6 +355,8 @@ test('X2: split at nodes picked in the list and the picture, a file for each par
   // The next export, after a reload, starts from the same cuts and names.
   await page.reload();
   await expect.poll(async () => (await hook(page))?.revision).toBe(1);
+  await expect.poll(async () => (await hook(page)).viewport?.scale ?? null).not.toBeNull();
+  await wholeCase(page, { ifModules: true });
   await exportDialog(page);
   await expect(dialog.getByRole('radio', { name: 'Split at nodes' })).toBeChecked();
   await expect(dialog.getByRole('checkbox', { name: 'G2 LossOfBrakingControlled' })).toBeChecked();

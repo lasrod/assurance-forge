@@ -2,7 +2,7 @@ import { createElement, Fragment, type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { OutlineRow } from './core/Core';
-import { ancestors, bareIdentifier, nest, nodeOf, outlineLabel, outlineTree, packageTree, saidBeside } from './outline';
+import { ancestors, bareIdentifier, nest, nodeOf, opensOnModules, outlineLabel, outlineTree, packageTree, saidBeside } from './outline';
 
 const row = (id: string, level: number, more: Partial<OutlineRow> = {}): OutlineRow => ({
   id,
@@ -165,13 +165,43 @@ describe('packageTree', () => {
   it('calls a package by its name, else its id, with its kind in words', () => {
     const { nodes } = packageTree(
       [
-        { id: 'case', level: 1, kind: 'AssuranceCasePackage', name: 'Braking', elements: 1, removalRefusal: null, opens: false, architecture: true, holdsModules: false, insideRefusal: null, confidence: false, pattern: false, patternVersion: null, theCase: false, nameLanguage: null },
-        { id: 'arg', level: 2, kind: 'ArgumentPackage', name: null, elements: 23, removalRefusal: 'AF-EDIT-061', opens: true, architecture: false, holdsModules: false, insideRefusal: null, confidence: false, pattern: false, patternVersion: null, theCase: false, nameLanguage: null },
+        { id: 'case', level: 1, kind: 'AssuranceCasePackage', name: 'Braking', elements: 1, removalRefusal: null, opens: false, architecture: true, holdsModules: false, insideRefusal: null, confidence: false, pattern: false, patternVersion: null, theCase: false, caseModule: false, implements: null, publishes: [], nameLanguage: null },
+        { id: 'arg', level: 2, kind: 'ArgumentPackage', name: null, elements: 23, removalRefusal: 'AF-EDIT-061', opens: true, architecture: false, holdsModules: false, insideRefusal: null, confidence: false, pattern: false, patternVersion: null, theCase: false, caseModule: false, implements: null, publishes: [], nameLanguage: null },
       ],
       (item) => `<${item.kind}>`,
     );
     expect(nodes[0]).toMatchObject({ label: { props: { title: 'Braking', children: 'Braking' } }, meta: { props: { children: '<AssuranceCasePackage>' } } });
     expect(nodes[0]?.children?.[0]).toMatchObject({ label: { props: { children: 'arg' } }, meta: { props: { children: '<ArgumentPackage>' } } });
+  });
+});
+
+describe('opensOnModules (#1304)', () => {
+  const module = (id: string, caseModule: boolean) => ({
+    id,
+    level: 2,
+    kind: 'ArgumentPackage',
+    name: null,
+    nameLanguage: null,
+    elements: 1,
+    removalRefusal: null,
+    opens: true,
+    architecture: false,
+    holdsModules: false,
+    insideRefusal: null,
+    confidence: false,
+    pattern: false,
+    patternVersion: null,
+    theCase: false,
+    caseModule,
+    implements: null,
+    publishes: [],
+  });
+  it('shows the modules of a case that has more than one, and the argument of a case of one', () => {
+    expect(opensOnModules([])).toBe(false);
+    expect(opensOnModules([module('a', true)])).toBe(false);
+    // A module inside a module of modules is not one the whole case's view draws.
+    expect(opensOnModules([module('a', true), module('b', false)])).toBe(false);
+    expect(opensOnModules([module('a', true), module('b', true)])).toBe(true);
   });
 });
 
@@ -205,7 +235,7 @@ describe('the language of a row text', () => {
     expect(html(choice?.label)).toContain('lang="de">1 von 3</span>');
   });
   it("gives a package's name its language, and its id none", () => {
-    const base = { level: 1, kind: 'ArgumentPackage', elements: 0, removalRefusal: null, opens: true, architecture: false, holdsModules: false, insideRefusal: null, confidence: false, pattern: false, patternVersion: null, theCase: false };
+    const base = { level: 1, kind: 'ArgumentPackage', elements: 0, removalRefusal: null, opens: true, architecture: false, holdsModules: false, insideRefusal: null, confidence: false, pattern: false, patternVersion: null, theCase: false, caseModule: false, implements: null, publishes: [] };
     const { nodes } = packageTree(
       [
         { ...base, id: 'p1', name: 'Bremsen', nameLanguage: 'de' },
