@@ -9,7 +9,7 @@ import { challengeable, findingOpen } from './challenges';
 import { AgentsDialog } from './AgentsDialog';
 import { clientName } from './agentNames';
 import { noticeTarget, noticeText, unsettledNews, waitingNews, withNews, type AgentNews } from './agentNotice';
-import { connectedAgent, loadAgentChallenges, loadAgents, loadFindingsCap, loadSaveOnAccept, saveAgentChallenges, saveAgents, saveFindingsCap, saveSaveOnAccept } from './agents';
+import { agentsKeptChanged, connectedAgent, loadAgentChallenges, loadAgents, loadFindingsCap, loadSaveOnAccept, saveAgentChallenges, saveAgents, saveFindingsCap, saveSaveOnAccept } from './agents';
 import type { AgentAnswer, AgentChallenges, AgentFiled, AgentSaved, Agents, AgentServer, ContractTable, Doubt, RequestKind, DefeatChoice, ExportScope, ExportSplitOffer, ExportTheme, PageReading, PatternUseAsk, ReviewAsk, ReviewScope } from './core/Core';
 import { ExportPageDialog } from './ExportPageDialog';
 import { exportWords as exportWordsOf } from './export/exportWords';
@@ -898,6 +898,16 @@ export function App({
   // The setting kept, handed to the shell as the page starts: what the user
   // changes after waits for it, so the hand-over cannot undo the change.
   const agentsHandedOver = useRef<Promise<unknown>>(Promise.resolve());
+  /**
+   * `step` asked of the agents' link once what was asked of it before has answered, and what is asked after held until
+   * it has: a withdrawal of Always and the setting handed over again are never crossed, so neither undoes the other
+   * (#1280).
+   */
+  const agentsInTurn = <T,>(step: () => Promise<T>): Promise<T> => {
+    const run = agentsHandedOver.current.then(step);
+    agentsHandedOver.current = run.catch(() => undefined);
+    return run;
+  };
   // An agent's save (SG6 of the agent save plan): said in the status
   // line, and the save state read again, as the user's own Save does.
   agentSaved.current = (what) => {
@@ -962,9 +972,28 @@ export function App({
         () => undefined,
       )
       .then(handOver);
+    // Always withdrawn in another tab of this origin is withdrawn here too, at
+    // once, filing on the case open with it; one given there is not taken up
+    // here, which would widen what this tab's user allowed (#1280).
+    const keptElsewhere = (event: StorageEvent) => {
+      if (!agentsKeptChanged(event)) return;
+      const kept = loadAgents().always;
+      agentsInTurn(async () => {
+        const now = await link.state();
+        for (const name of now.always) if (!kept.includes(name)) await link.withdrawAlways(name);
+        return link.state();
+      }).then(
+        (state) => {
+          if (live) setAgents(state);
+        },
+        () => undefined,
+      );
+    };
+    window.addEventListener('storage', keptElsewhere);
     return () => {
       live = false;
       stop?.();
+      window.removeEventListener('storage', keptElsewhere);
     };
   }, [core]);
   // Who called lately is said for two minutes: the clock moves it on.
@@ -979,9 +1008,10 @@ export function App({
   const setAgentsOn = (on: boolean, then?: (state: Agents | null) => void) => {
     const link = core?.agents;
     if (!link) return;
-    // Kept only once the shell has it: the box and what is kept agree.
-    agentsHandedOver.current
-      .then(() => link.set(on, agents?.always ?? loadAgents().always))
+    // Kept only once the shell has it: the box and what is kept agree. With
+    // the clients always allowed as the shell holds them now, not as they
+    // were shown: one withdrawn just before is not given back (#1280).
+    agentsInTurn(() => link.state().then((now) => link.set(on, now.always)))
       .then(
       (state) => {
         setAgents(state);
@@ -5841,9 +5871,8 @@ export function App({
               doc.say({ kind: 'agentAlwaysStopped', client: shown, stopped: withdrawn });
               return withdrawn;
             };
-            // After the setting kept is handed over, which would give it back.
-            return agentsHandedOver.current
-              .then(() => link.withdrawAlways(client))
+            // In turn with the setting handed over, which would give it back.
+            return agentsInTurn(() => link.withdrawAlways(client))
               .then(kept, () =>
                 // Not answered: the shell is read again; a core started in place of one that stopped has it as the
                 // page last gave it, without the client (#1280).

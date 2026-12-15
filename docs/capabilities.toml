@@ -1041,6 +1041,7 @@ tests = [
   "crates/af-api/tests/agent_always.rs::always_withdrawn_is_asked_again_at_the_next_filing_and_the_page_told",
   "ui/e2e/agents.spec.ts::Always for this client is withdrawn in Agents (MCP), said, and kept per user",
   "ui/e2e/web-agents.spec.ts::Always for this client withdrawn in Agents (MCP) asks the agent again at its next filing (#1280)",
+  "ui/e2e/agents.spec.ts::Always withdrawn in another tab is withdrawn here too, and not kept again",
 ]
 
 [[capability]]

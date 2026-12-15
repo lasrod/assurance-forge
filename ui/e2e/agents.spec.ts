@@ -200,6 +200,58 @@ test('a client always allowed in an earlier session is listed and withdrawn with
   await expect.poll(() => setting(page)).toEqual({ on: false, always: [] });
 });
 
+/** The setting the page keeps in its storage. */
+const keptSetting = (page: Page) => page.evaluate(() => JSON.parse(localStorage.getItem('assurance-forge.agents.v1') ?? 'null') as unknown);
+/** Before the page loads: the setting kept, once per tab, Agents (MCP) off with `always` the clients always allowed. */
+const seeded = (page: Page, always: string[]) =>
+  page.addInitScript((names) => {
+    if (!sessionStorage.getItem('af-e2e-seeded')) {
+      localStorage.setItem('assurance-forge.agents.v1', JSON.stringify({ on: false, always: names }));
+      sessionStorage.setItem('af-e2e-seeded', '1');
+    }
+  }, always);
+
+// #1280, from the code review: the setting handed over again while a
+// withdrawal is answered must not give the client back. The shell answers
+// the withdrawal slowly, and the setting more slowly still.
+test('turning agents on while Always is withdrawn does not give it back', async ({ page }) => {
+  await seeded(page, ['Claude Code']);
+  await opened(page);
+  await viewMenu(page, 'Agents (MCP)…');
+  const dialog = page.getByRole('dialog', { name: 'Agents (MCP)' });
+  await page.evaluate(() => {
+    window.__assuranceForgeAgentsDelays = { withdrawAlways: 300, set: 600 };
+  });
+  await dialog.getByRole('button', { name: 'Ask before filing: Claude Code' }).click();
+  await dialog.getByRole('checkbox', { name: 'Let my agents reach this case' }).click();
+  await expect(dialog.getByRole('checkbox', { name: 'Let my agents reach this case' })).toBeChecked();
+  await expect.poll(() => setting(page)).toEqual({ on: true, always: [] });
+  await expect.poll(() => keptSetting(page)).toEqual({ on: true, always: [] });
+  await expect(dialog.getByTestId('agents-always')).toHaveCount(0);
+});
+
+// #1280, from the code review: a withdrawal in one tab of the web
+// application is withdrawn in another at once, and that tab never keeps the
+// client again; one given there is not taken up here.
+test('Always withdrawn in another tab is withdrawn here too, and not kept again', async ({ context }) => {
+  const [first, second] = [await context.newPage(), await context.newPage()];
+  for (const page of [first, second]) {
+    await seeded(page, ['Claude Code', 'Codex']);
+    await opened(page);
+    await expect.poll(() => setting(page)).toEqual({ on: false, always: ['Claude Code', 'Codex'] });
+  }
+  await viewMenu(first, 'Agents (MCP)…');
+  await first.getByRole('dialog', { name: 'Agents (MCP)' }).getByRole('button', { name: 'Ask before filing: Claude Code' }).click();
+  await expect.poll(() => keptSetting(first)).toEqual({ on: false, always: ['Codex'] });
+  await expect.poll(() => setting(second)).toEqual({ on: false, always: ['Codex'] });
+  // What the second tab keeps after is without it.
+  await viewMenu(second, 'Agents (MCP)…');
+  const dialog = second.getByRole('dialog', { name: 'Agents (MCP)' });
+  await expect(dialog.getByTestId('agents-always-client')).toHaveText([/^Codex\s*Ask before filing\s*$/]);
+  await dialog.getByRole('checkbox', { name: 'Let my agents reach this case' }).click();
+  await expect.poll(() => keptSetting(second)).toEqual({ on: true, always: ['Codex'] });
+});
+
 // SG7 of the agent save plan (#1045, option 2): saving is asked apart, for
 // this session or while the case is open, never always; Escape is Not now.
 test('saving is asked apart, never for always, and Escape is Not now', async ({ page }) => {

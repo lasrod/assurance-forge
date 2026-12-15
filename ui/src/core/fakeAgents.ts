@@ -59,6 +59,8 @@ declare global {
     __assuranceForgeAgentsAskOnStart?: { client: string; need: AgentNeed };
     /** Set before the page loads: how long, in ms, the shell takes to listen. */
     __assuranceForgeAgentsListenDelay?: number;
+    /** Set before the page loads: how long, in ms, the shell takes to take a setting or a withdrawal of Always (#1280). */
+    __assuranceForgeAgentsDelays?: { set?: number; withdrawAlways?: number };
     /** Set before the page loads: af-mcp as the desktop has it, or null for none; a Windows install's when unset. */
     __assuranceForgeAgentsServer?: AgentServer | null;
     /** The files the page asked the shell to open (DI11), in order. */
@@ -70,6 +72,11 @@ declare global {
 
 /** The stand-in, answering a scripted agent's calls on `core`, the core's worker, when it is given. */
 export function fakeAgents(core?: WorkerAgents): AgentsLink {
+  /** A round trip of the shell, as long as a test asked it to be. */
+  const slow = async (call: 'set' | 'withdrawAlways') => {
+    const ms = window.__assuranceForgeAgentsDelays?.[call];
+    if (ms) await new Promise((resolve) => setTimeout(resolve, ms));
+  };
   const state: Agents = { on: false, listening: false, failed: null, asks: [], clients: [], always: [], activity: null };
   const answers = new Map<string, AgentAnswer>();
   const libraries = new Map<string, boolean>();
@@ -176,6 +183,7 @@ export function fakeAgents(core?: WorkerAgents): AgentsLink {
       (window.__assuranceForgeAgentsOpened ??= []).push(which);
     },
     set: async (on, always) => {
+      await slow('set');
       state.on = on;
       state.listening = on;
       state.always = [...always];
@@ -225,6 +233,7 @@ export function fakeAgents(core?: WorkerAgents): AgentsLink {
     // As the desktop's grants take it (#1280): no longer kept, and filing
     // goes with it, on or off; a client that has not called stays unlisted.
     withdrawAlways: async (name) => {
+      await slow('withdrawAlways');
       if (!state.always.includes(name)) return copy();
       state.always = state.always.filter((each) => each !== name);
       const found = state.clients.find((each) => each.name === name);

@@ -854,7 +854,7 @@
      list scrolls, so it keeps room for a focus ring inside its edges. */
   .af-agents-always {
     --af-ring-room: calc(var(--datum-focus-width) + var(--datum-optical-offset-2));
-    grid-template-columns: max-content max-content 1fr;
+    grid-template-columns: minmax(0, max-content) max-content minmax(0, 1fr);
     column-gap: var(--datum-space-8);
     align-items: center;
     padding: var(--af-ring-room);
@@ -866,6 +866,12 @@
     grid-column: 1 / -1;
     grid-template-columns: subgrid;
     align-items: center;
+  }
+
+  /* A name an agent gives itself may be long: it wraps, and never pushes its
+     button out of view. */
+  .af-agents-always strong {
+    overflow-wrap: anywhere;
   }
 
   /* What takes focus once a button goes with what it withdrew (#1280): the
