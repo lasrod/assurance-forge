@@ -12,9 +12,16 @@ import { Dialog as DatumDialog } from '@assurance-forge/datum-react';
 import type { ComponentProps } from 'react';
 import { useReturnFocus } from './returnFocus';
 
-export type DialogProps = ComponentProps<typeof DatumDialog>;
+export type DialogProps = ComponentProps<typeof DatumDialog> & {
+  /**
+   * Where the focus goes as it closes, when what opened it has gone: the
+   * control a choice made in it brought (#1322), or null for the place
+   * `useReturnFocus` finds.
+   */
+  focusAfter?: () => HTMLElement | null;
+};
 
-export function Dialog(props: DialogProps) {
+export function Dialog({ focusAfter, ...props }: DialogProps) {
   const returnFocus = useReturnFocus(props.open);
-  return <DatumDialog returnFocus={returnFocus} {...props} />;
+  return <DatumDialog returnFocus={focusAfter ? () => focusAfter() ?? returnFocus() : returnFocus} {...props} />;
 }

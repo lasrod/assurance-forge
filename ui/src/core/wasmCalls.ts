@@ -37,6 +37,7 @@ import type {
   Core,
   DiagramAt,
   EditLanguages,
+  SecondLanguage,
   UntaggedTexts,
   EditResult,
   ElementDetails,
@@ -454,6 +455,8 @@ export function createWasmCalls(
     addTermContext: async (node, term, revision) => answered<EditResult>(core.addTermContext(node, term, revision)),
     repairJoin: async (id, relationship, revision) => answered<EditResult>(core.repairJoin(id, relationship, revision)),
     editLanguages: async () => answered<EditLanguages | null>(core.editLanguages()),
+    chooseSecondLanguage: async (language) => answered<SecondLanguage>(core.chooseSecondLanguage(language ?? undefined)),
+    clearSecondLanguage: async () => answered<SecondLanguage>(core.clearSecondLanguage()),
     untaggedTexts: async (language) => answered<UntaggedTexts | null>(core.untaggedTexts(language ?? undefined)),
     tagUntagged: async (language, revision) => answered<EditResult>(core.tagUntagged(language, revision)),
     setText: async (id, field, text, language) => {

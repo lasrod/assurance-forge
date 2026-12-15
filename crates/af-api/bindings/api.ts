@@ -3004,9 +3004,10 @@ others: Array<string>,
  * Where `second` comes from (#1322): the case's own texts, the
  * person's choice for the session (English alone when `second` is
  * null), or the interface language. Null when there is no second
- * language and none was chosen.
+ * language and none was chosen. Optional in TypeScript, as an older
+ * core and the interface's stand-ins say nothing of it.
  */
-secondFrom: SecondFrom | null, };
+secondFrom?: SecondFrom | null, };
 
 export type SecondFrom = "file" | "chosen" | "interface";
 

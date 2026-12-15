@@ -72,6 +72,12 @@ interface MenuBarProps {
    */
   usePattern?: { reason: string | null; onAction: () => void } | null;
   /**
+   * Edit ▸ Second language… (#1322): the language the case is written in
+   * besides English, for the session; with why not, when it cannot be
+   * chosen. Null while nothing is open.
+   */
+  secondLanguage?: { reason: string | null; onAction: () => void } | null;
+  /**
    * Every panel, and the ones on: in the workspace, in their docks, whether
    * their tab is chosen or their dock closed. Unchecked, a panel is not there
    * at all. Null while there is no workspace.
@@ -150,6 +156,7 @@ function Menus({
   onRedo,
   onReviewerName,
   usePattern = null,
+  secondLanguage = null,
   panels,
   theme,
   onThemeChange,
@@ -309,6 +316,11 @@ function Menus({
           </MenuItem>
         )}
         {usePattern && <MenuSeparator />}
+        {secondLanguage && (
+          <MenuItem id="secondLanguage" unavailable={secondLanguage.reason !== null} reason={secondLanguage.reason ?? undefined} onAction={secondLanguage.onAction}>
+            {t('secondLanguageMenu')}
+          </MenuItem>
+        )}
         <MenuItem id="reviewerName" onAction={onReviewerName}>
           {t('reviewerNameMenu')}
         </MenuItem>

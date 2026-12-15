@@ -2023,6 +2023,14 @@
     margin-block-start: var(--datum-space-12);
   }
 
+  /* Add a language… under a case's first text while it has one language
+     (#1322): with the text it adds a field to, the row gap's 4px under it,
+     its edge on the field's (DATUM has no action in a field's row yet). */
+  .af-add-language {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
+
   /* A location's links and what else cites it belong to its fields: 8px
      under them, as one text's languages are; the next text is 16px under
      them, as it is under a group (#1272). */

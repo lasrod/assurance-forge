@@ -4031,7 +4031,9 @@ pub struct EditLanguages {
     /// Where `second` comes from (#1322): the case's own texts, the
     /// person's choice for the session (English alone when `second` is
     /// null), or the interface language. Null when there is no second
-    /// language and none was chosen.
+    /// language and none was chosen. Optional in TypeScript, as an older
+    /// core and the interface's stand-ins say nothing of it.
+    #[cfg_attr(feature = "typescript", ts(optional = nullable))]
     pub second_from: Option<SecondFrom>,
 }
 

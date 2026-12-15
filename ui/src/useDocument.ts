@@ -3366,8 +3366,11 @@ export function useCse(core: Laned | null, diagram: DiagramAt | null, on: boolea
  * in a language the file did not hold, or the interface language changed,
  * can change them. Null while nothing is open.
  */
-export function useEditLanguages(core: Core | null, diagram: DiagramAt | null): EditLanguages | null {
+export function useEditLanguages(core: Core | null, diagram: DiagramAt | null): [EditLanguages | null, (next: EditLanguages) => void] {
   const [languages, setLanguages] = useState<EditLanguages | null>(null);
+  // What a choice of the second language answered (#1322): the revision,
+  // and so the diagram, stay, and the core's answer is taken as it is.
+  const take = useCallback((next: EditLanguages) => setLanguages((now) => (sameLanguages(now, next) ? now : next)), []);
   useEffect(() => {
     if (!core || !diagram) {
       setLanguages(null);
@@ -3386,7 +3389,7 @@ export function useEditLanguages(core: Core | null, diagram: DiagramAt | null): 
       current = false;
     };
   }, [core, diagram]);
-  return languages;
+  return [languages, take];
 }
 
 /** What `tagUntagged` answers when there was nothing left to tag: not a code, which starts with AF-. */
@@ -3425,7 +3428,7 @@ export function useUntaggedTexts(core: Core | null, diagram: DiagramAt | null): 
 
 function sameLanguages(a: EditLanguages | null, b: EditLanguages | null): boolean {
   if (a === null || b === null) return a === b;
-  return a.interface === b.interface && a.english === b.english && a.second === b.second && a.others.join() === b.others.join();
+  return a.interface === b.interface && a.english === b.english && a.second === b.second && (a.secondFrom ?? null) === (b.secondFrom ?? null) && a.others.join() === b.others.join();
 }
 
 /**

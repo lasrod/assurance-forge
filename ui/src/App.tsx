@@ -21,16 +21,18 @@ import { DiagramCanvas, ZOOM_STEP, type LinkPointed, type ProblemPointed, type T
 import type { DragEnd } from './canvas/drag';
 import { useViewport } from './canvas/useViewport';
 import type { TextOutcome } from './textDraft';
-import type { AcceptedSaved, AcpChoice, AcpGoal, AcpKind, AcpMark, AddChoice, AwayChoices, LinkedFile, LinkResult, BallGone, Core, DiagramEdge, DiagramNode, EditResult, ElementKind, LineEnds, MoveTargets, MultiplicityChoices, MultiplicityKind, NodeKind, Package, PacketResult, Problem, ReviewResult, TextField, TextStyle } from './core/Core';
+import type { AcceptedSaved, AcpChoice, AcpGoal, AcpKind, AcpMark, AddChoice, AwayChoices, LinkedFile, LinkResult, BallGone, Core, DiagramEdge, DiagramNode, EditLanguages, EditResult, ElementKind, LineEnds, MoveTargets, MultiplicityChoices, MultiplicityKind, NodeKind, Package, PacketResult, Problem, ReviewResult, TextField, TextStyle } from './core/Core';
 import { acpGoalItems, acpItems, addItems, awayItems, challengeItems, citerNames, contractOffered, heldAddItems, heldLineName, heldText, kindName, reasonPhrase, publicOffered, refusalText, type ContractOffer, type PublicOffer } from './addMenu';
 import { AwayDialog, type AwayAsk } from './AwayDialog';
 import { ReferenceDialog, referenceOffered, type ReferenceAsk } from './ReferenceDialog';
 import { boundsOf, copyToShow, edgeKey, findEdge, type ProblemMarkSeverity, type ProposedMarks, type RequestedMarks } from './canvas/draw';
-import { behindSelection, declarationWords, ElementProperties, type EvidenceShown, type MarkOutcome, type MarksShown } from './ElementProperties';
+import { behindSelection, declarationWords, ElementProperties, SECOND_FIELD, type EvidenceShown, type MarkOutcome, type MarksShown } from './ElementProperties';
 import { PatternProperties, type ParameterActions } from './PatternProperties';
 import { ContractModuleDialog, chosenNames, contractMenuReason, type ContractModuleAsk } from './ContractModuleDialog';
 import { nameWrittenIn } from './languages';
 import { ModuleDialog, freshModuleName, type ModuleAsk } from './ModuleDialog';
+import { SecondLanguageDialog } from './SecondLanguageDialog';
+import { secondRefusal, undoOf as secondUndoOf, type SecondRefusal } from './secondLanguage';
 import { PATTERN_UNREADABLE } from './patternUse';
 import { PatternDialog, patternFileName, patternIdentifier, type PatternAsked } from './PatternDialog';
 import { ProblemsPanel, problemElementName, problemName, problemNameLanguage, shown } from './ProblemsPanel';
@@ -836,7 +838,7 @@ export function App({
     view;
   const details = useDetails(core, selected, diagram);
   // The case's two languages, which every text edited is written in (LG2, LG4).
-  const editLanguages = useEditLanguages(core, diagram);
+  const [editLanguages, takeEditLanguages] = useEditLanguages(core, diagram);
   // The Glossary tab: the case's terms, and which is chosen there.
   const { value: glossary, checking: glossaryChecking } = useGlossary(core, diagram);
   // The Guidelines tab: the SCCG catalogue, its order, and the guideline
@@ -3406,6 +3408,49 @@ export function App({
   // Asked of the file that was open: another's package may have the same id,
   // and the revision is read as the answer is given.
   useEffect(() => setModuleAsk(null), [opened]);
+  // Edit ▸ Second language… and Element Properties' Add a language… (#1322):
+  // the case's languages it opened on, and the choice last made, said at
+  // its field with Undo until dismissed.
+  const [secondAsk, setSecondAsk] = useState<EditLanguages | null>(null);
+  const [secondChosen, setSecondChosen] = useState<{ language: string; at: number; before: EditLanguages } | null>(null);
+  useEffect(() => {
+    setSecondAsk(null);
+    setSecondChosen(null);
+  }, [opened]);
+  // Chosen, the focus goes to the new language's field (#1322), after the
+  // dialog has given it back to what opened it, which a menu's item has
+  // handed on to the menu bar.
+  useEffect(() => {
+    if (!secondChosen) return;
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-testid="${SECOND_FIELD}"]`)?.focus());
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [secondChosen]);
+  const startSecond = () => {
+    if (editLanguages) setSecondAsk(editLanguages);
+  };
+  const secondDone = async (asked: string | null): Promise<SecondRefusal | null> => {
+    if (!core || !secondAsk) return null;
+    const before = secondAsk;
+    const answer = await core.chooseSecondLanguage(asked);
+    const refused = secondRefusal(answer);
+    if (refused !== null || answer.result !== 'chosen') return refused;
+    takeEditLanguages(answer.languages);
+    setSecondAsk(null);
+    // A language new to the case is said at its field; English alone, or the one it had, is not.
+    const second = answer.languages.second;
+    setSecondChosen(second !== null && second !== before.second ? { language: second, at: Date.now(), before } : null);
+    return null;
+  };
+  const secondUndo = async () => {
+    const chosen = secondChosen;
+    setSecondChosen(null);
+    if (!core || !chosen) return;
+    const undo = secondUndoOf(chosen.before);
+    const answer = undo === 'clear' ? await core.clearSecondLanguage() : await core.chooseSecondLanguage(undo.choose);
+    if (answer.result === 'chosen') takeEditLanguages(answer.languages);
+  };
   const chooseExplorerMenu = (id: string) => {
     if (id === ARCHITECTURE_VIEW) {
       if (menuRow?.architecture) void showArchitecture(menuRow.id);
@@ -4401,6 +4446,7 @@ export function App({
         onUndo={undo}
         onRedo={redo}
         onReviewerName={() => setNaming(true)}
+        secondLanguage={hasFile ? { reason: editReadOnly ?? null, onAction: startSecond } : null}
         usePattern={
           hasFile && !isPattern && proposalOpen === null
             ? {
@@ -4742,6 +4788,16 @@ export function App({
                       }}
                       language={language}
                       languages={editLanguages}
+                      second={
+                        readOnlyView
+                          ? undefined
+                          : {
+                              onAdd: startSecond,
+                              chosen: secondChosen,
+                              onUndo: () => void secondUndo(),
+                              onDismiss: () => setSecondChosen(null),
+                            }
+                      }
                     />
                   ),
                 },
@@ -5558,6 +5614,16 @@ export function App({
           />
         )}
         <PatternDialog ask={patternAsk} t={t} onCancel={() => setPatternAsk(null)} onDone={patternDone} />
+        {hasFile && (
+          <SecondLanguageDialog
+            ask={secondAsk}
+            t={t}
+            locale={language}
+            onCancel={() => setSecondAsk(null)}
+            onDone={secondDone}
+            focusAfter={() => document.querySelector<HTMLElement>(`[data-testid="${SECOND_FIELD}"]`)}
+          />
+        )}
         {hasFile && <ModuleDialog ask={moduleAsk} t={t} languages={editLanguages} onCancel={() => setModuleAsk(null)} onDone={moduleDone} />}
         {hasFile && (
           <AddTermDialog
