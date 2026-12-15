@@ -11,8 +11,8 @@ folded into
 [`ARCHITECTURE.md`](https://github.com/lasrod/assurance-forge/blob/main/ARCHITECTURE.md)
 and the mapping record, and this page is removed.
 
-Written on 15 December 2026 against `main` at `a6f017b8`. Tracked in the
-issue that links this page.
+Written on 15 December 2026 against `main` at `a6f017b8`. Tracked in
+issue #1330.
 
 ## The need
 
