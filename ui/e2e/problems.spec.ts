@@ -33,8 +33,10 @@ test('the status bar counts the problems and opens the panel, which lists them e
   await expect(rows.nth(0).getByRole('img', { name: 'Error' })).toBeVisible();
   await expect(rows.nth(1)).toContainText('Goal cl_sub_2 is marked undeveloped but is supported');
   await expect(rows.nth(1).getByRole('img', { name: 'Warning' })).toBeVisible();
-  await expect(rows.nth(2)).toContainText('has no location');
-  await expect(rows.nth(2).getByRole('img', { name: 'Information' })).toBeVisible();
+  // Information about the file before the evidence's (P6).
+  await expect(rows.nth(2)).toContainText('The case has texts with no language');
+  await expect(rows.nth(3)).toContainText('has no location');
+  await expect(rows.nth(3).getByRole('img', { name: 'Information' })).toBeVisible();
 });
 
 test('choosing a problem selects its element, and the keyboard moves through the list', async ({ page }) => {
