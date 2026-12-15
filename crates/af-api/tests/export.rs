@@ -1735,3 +1735,63 @@ fn x7_a_stale_finding_says_so() {
     let data = page_data(&mut core, x7_all());
     assert_eq!(data["findings"][0]["stale"], true);
 }
+
+/// Every element under `tree` that has the attribute `name`.
+fn with_attribute(tree: &serde_json::Value, name: &str) -> usize {
+    let own = usize::from(tree["attributes"].get(name).is_some());
+    own + tree["children"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|child| child.is_object())
+        .map(|child| with_attribute(child, name))
+        .sum::<usize>()
+}
+
+#[test]
+fn the_page_carries_the_legend_of_the_symbols_its_diagram_draws() {
+    // #1320: the viewer's Legend lists what the diagram draws, each symbol
+    // drawn as the diagram is, by its code, its drawing hidden beside its
+    // name and holding no id the page could hold twice.
+    let mut core = opened("acps.sacm.xmi");
+    let data = page_data(&mut core, PageReading::default());
+    let legend = data["legend"]
+        .as_array()
+        .unwrap_or_else(|| panic!("no legend in {:?}", data.get("legend")));
+    let symbols: Vec<&str> = legend
+        .iter()
+        .filter_map(|entry| entry["symbol"].as_str())
+        .collect();
+    assert!(symbols.contains(&"goal"), "{symbols:?}");
+    assert!(symbols.contains(&"assuranceClaimPoint"), "{symbols:?}");
+    assert!(!symbols.contains(&"awayGoal"), "{symbols:?}");
+    for entry in legend {
+        assert!(entry["group"].is_string());
+        let drawing = &entry["drawing"];
+        assert_eq!(drawing["name"], "svg");
+        assert_eq!(drawing["attributes"]["aria-hidden"], "true");
+        assert_eq!(with_attribute(drawing, "id"), 0, "{entry}");
+        assert_eq!(with_attribute(drawing, "aria-labelledby"), 0, "{entry}");
+        // Nothing that finds the page's drawing, its nodes or its lines finds a symbol of the legend.
+        let mut classes = Vec::new();
+        classes_in(drawing, &mut classes);
+        for taken in ["af-diagram", "af-nodes", "af-edges"] {
+            assert!(
+                !classes
+                    .iter()
+                    .any(|each| each.split(' ').any(|class| class == taken)),
+                "{taken} in {entry}"
+            );
+        }
+    }
+}
+
+/// Every class attribute of `element` and the elements in it.
+fn classes_in(element: &serde_json::Value, out: &mut Vec<String>) {
+    if let Some(class) = element["attributes"]["class"].as_str() {
+        out.push(class.to_owned());
+    }
+    for child in element["children"].as_array().into_iter().flatten() {
+        classes_in(child, out);
+    }
+}

@@ -180,6 +180,11 @@
     gap: var(--datum-space-4);
   }
 
+  /* The Legend's toggle shows a panel, not the view: a group of its own after Fit (#1320). */
+  .af-zoom-bar-panels {
+    margin-inline-start: var(--datum-space-8);
+  }
+
   /* A mark set in Element Properties, with its (?) beside it (UT2, UT8). */
   .af-mark-row,
   .af-mark-legend {
@@ -274,6 +279,68 @@
      the dock's, as they were. */
   .af-problems-panel {
     display: contents;
+  }
+
+  /* The Legend panel (#1320): the choice of symbols stays at the top while
+     the list scrolls under it; each entry its symbol, drawn at 100% by the
+     canvas's painter, then its name over its one line of meaning. */
+  .af-legend-bar {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    padding: var(--datum-space-4) var(--datum-space-8);
+    border-bottom: 1px solid var(--datum-line-divider);
+    background: var(--datum-surface-panel);
+  }
+
+  /* Each group's heading a section heading, over its entries' names. */
+  .af-legend-heading {
+    margin: 0;
+    padding: var(--datum-space-8) var(--datum-space-8) var(--datum-space-4);
+    font-size: var(--datum-type-control-size);
+    font-weight: var(--datum-font-weight-semibold);
+  }
+
+  .af-legend-group:last-child {
+    padding-block-end: var(--datum-space-8);
+  }
+
+  .af-legend-list {
+    margin: 0;
+    padding: 0 var(--datum-space-8);
+    list-style: none;
+  }
+
+  .af-legend-entry {
+    display: flex;
+    gap: var(--datum-space-8);
+    align-items: center;
+    padding-block: var(--datum-space-4);
+  }
+
+  /* As wide as the widest symbol (96px, which af-layout's test holds each to), so the tiles are one column and the words line up. */
+  .af-legend-picture {
+    display: flex;
+    flex: none;
+    inline-size: 96px;
+  }
+
+  .af-legend-symbol {
+    display: block;
+  }
+
+  .af-legend-words {
+    display: flex;
+    flex-direction: column;
+    min-inline-size: 0;
+  }
+
+  .af-legend-name {
+    font-weight: var(--datum-font-weight-medium);
+  }
+
+  .af-legend-meaning {
+    color: var(--datum-text-secondary);
   }
 
   /* The Problems panel's filters (PL8): severities, then sources, each a

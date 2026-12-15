@@ -24,7 +24,9 @@ const check = (page: Page, name: string) => panelsGroup(page).getByRole('menuite
 const tab = (page: Page, name: string | RegExp) => page.getByRole('tab', { name });
 const stored = (page: Page) => page.evaluate(() => localStorage.getItem('assurance-forge.panels.v1'));
 
-const ALL = ['Case Explorer', 'Argument Navigator', 'Element Properties', 'Problems', 'Glossary', 'Evidence', 'Guidelines', 'Review', 'Patterns', 'Claims and evidence'];
+const ALL = ['Case Explorer', 'Argument Navigator', 'Element Properties', 'Problems', 'Glossary', 'Evidence', 'Guidelines', 'Review', 'Patterns', 'Claims and evidence', 'Legend'];
+/** Off until the user turns them on (CS11; #1320). */
+const OFF = ['Claims and evidence', 'Legend'];
 
 /** The panels View ▸ Panels has checked, read from the menu, which is closed again. */
 async function checked(page: Page): Promise<string[]> {
@@ -52,13 +54,13 @@ async function openBottom(page: Page) {
   await expect(tab(page, 'Evidence')).toHaveAttribute('aria-selected', 'true');
 }
 
-test('on a fresh profile every panel is on but Claims and evidence, in one Panels section', async ({ page }) => {
+test('on a fresh profile every panel is on but Claims and evidence and the Legend, in one Panels section', async ({ page }) => {
   await opened(page);
   await viewMenu(page).click();
   await expect(panelsGroup(page).getByRole('menuitemcheckbox')).toHaveText(ALL);
   await expect(page.getByRole('menu', { name: 'View' }).getByRole('group', { name: 'Optional panels' })).toHaveCount(0);
   await page.keyboard.press('Escape');
-  expect(await checked(page)).toEqual(ALL.filter((name) => name !== 'Claims and evidence'));
+  expect(await checked(page)).toEqual(ALL.filter((name) => !OFF.includes(name)));
   await openBottom(page);
   await expect(page.getByRole('tab')).toHaveText([/^Problems/, 'Glossary', 'Evidence', 'Guidelines', 'Review', 'Patterns']);
   // A choice not made is not written.
@@ -67,7 +69,7 @@ test('on a fresh profile every panel is on but Claims and evidence, in one Panel
 
 test('choosing another tab, or closing a dock, leaves the checks alone', async ({ page }) => {
   await opened(page);
-  const on = ALL.filter((name) => name !== 'Claims and evidence');
+  const on = ALL.filter((name) => !OFF.includes(name));
   // The bottom dock starts closed: its panels are on all the same.
   expect(await checked(page)).toEqual(on);
   await openBottom(page);
@@ -124,7 +126,7 @@ test('the panels on and off are kept for the user across a reload', async ({ pag
   expect(JSON.parse((await stored(page)) ?? 'null')).toEqual({ glossary: false, cse: true });
   await page.reload();
   await expect.poll(() => revision(page)).toBe(1);
-  expect(await checked(page)).toEqual(ALL.filter((name) => name !== 'Glossary'));
+  expect(await checked(page)).toEqual(ALL.filter((name) => name !== 'Glossary' && name !== 'Legend'));
   await expect(tab(page, 'Claims and evidence')).toHaveCount(1);
   await expect(tab(page, 'Glossary')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Glossary', exact: true })).toHaveCount(0);

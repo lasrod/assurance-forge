@@ -1353,6 +1353,28 @@ bounds: Rect, };
 
 export type Diagram = { nodes: Array<DiagramNode>, edges: Array<DiagramEdge>, bounds: Rect, };
 
+export type Legend = { 
+/**
+ * Every symbol, in the legend's order: by group, as GSN v3 lists them.
+ */
+entries: Array<LegendEntry>, 
+/**
+ * The symbols the diagram shown draws, in the legend's order: none
+ * while nothing is open, and in the architecture view, whose symbols
+ * the legend does not list.
+ */
+used: Array<LegendSymbol>, };
+
+export type LegendEntry = { symbol: LegendSymbol, 
+/**
+ * The heading it is listed under.
+ */
+group: LegendGroup, diagram: Diagram, };
+
+export type LegendSymbol = "goal" | "strategy" | "solution" | "context" | "assumption" | "justification" | "supportedBy" | "inContextOf" | "undeveloped" | "uninstantiated" | "multiplicity" | "optionality" | "choice" | "awayGoal" | "awaySolution" | "awayContext" | "awayAssumption" | "awayJustification" | "moduleReference" | "contractReference" | "public" | "supportedByContract" | "assuranceClaimPoint" | "challenge" | "defeated";
+
+export type LegendGroup = "elements" | "relationships" | "decorators" | "modules" | "confidence";
+
 export type ElementKind = "goal" | "strategy" | "solution" | "context" | "assumption" | "justification";
 
 export type TextField = "identifier" | "name" | "statement" | "multiplicityLabel" | "participant";

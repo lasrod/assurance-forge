@@ -155,6 +155,10 @@ struct Open {
     /// laid out again until they come or what it lays out changes, as
     /// `diagram` is laid out again.
     faces_wanted: bool,
+    /// The legend's symbols `diagram` draws (#1320), read as it is laid
+    /// out: none in the architecture view, whose symbols the legend does
+    /// not list yet.
+    legend_used: Vec<af_layout::legend::Symbol>,
     /// The argument package the diagram is of, or `None` for the whole case
     /// (A5 of the ACP plan).
     package: Option<String>,
@@ -640,6 +644,7 @@ impl Core {
             copy_held: false,
             diagram: None,
             faces_wanted: false,
+            legend_used: Vec::new(),
             package: None,
             architecture: false,
             base: recovery::digest(bytes),
@@ -950,6 +955,11 @@ impl Core {
                 open.faces_wanted = true;
                 return Err(FacesWanted);
             }
+            open.legend_used = if open.architecture {
+                Vec::new()
+            } else {
+                af_layout::legend::used(&laid)
+            };
             open.diagram = Some(convert::diagram(&laid));
         }
         let Some(diagram) = open.diagram.as_ref() else {
@@ -962,6 +972,39 @@ impl Core {
             architecture: open.architecture,
             diagram,
         }))
+    }
+
+    /// The legend of GSN's symbols (#1320): a small diagram for each, by
+    /// its code, which the frontend words and draws as it draws the
+    /// diagram; and the symbols the diagram shown draws, its "In this
+    /// case", none while nothing is open. `None` before the fonts are
+    /// handed in.
+    pub fn legend(&mut self) -> Option<contract::Legend> {
+        // The diagram shown, laid out if it is not, says what it draws.
+        let _ = self.laid_out();
+        let used = self
+            .open
+            .as_ref()
+            .filter(|open| open.diagram.is_some())
+            .map(|open| {
+                open.legend_used
+                    .iter()
+                    .copied()
+                    .map(convert::legend_symbol)
+                    .collect()
+            })
+            .unwrap_or_default();
+        let engine = self.engine.as_ref()?;
+        let entries = engine
+            .legend()
+            .iter()
+            .map(|piece| contract::LegendEntry {
+                symbol: convert::legend_symbol(piece.symbol),
+                group: convert::legend_group(piece.symbol.group()),
+                diagram: convert::diagram(&piece.diagram),
+            })
+            .collect();
+        Some(contract::Legend { entries, used })
     }
 
     /// Shows the argument package with SACM id `package` as the diagram, or

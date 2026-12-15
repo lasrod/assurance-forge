@@ -1073,12 +1073,22 @@ pub fn page(
         return Err(Refusal::Viewer);
     }
     let shown: Vec<&Shown<'_>> = std::iter::once(main).chain(modules).collect();
+    let pieces = legend(engine, &shown);
     let faces = crate::faces_of(
         engine,
-        &shown.iter().map(|each| each.diagram).collect::<Vec<_>>(),
+        &shown
+            .iter()
+            .map(|each| each.diagram)
+            .chain(pieces.iter().map(|piece| &piece.diagram))
+            .collect::<Vec<_>>(),
     )?;
     let drawings = drawings(&shown, language);
-    let data = data(main, modules, &drawings, language, reading);
+    let mut data = data(main, modules, &drawings, language, reading);
+    if let Value::Object(data) = &mut data {
+        if !pieces.is_empty() {
+            data.insert("legend".into(), legend_data(&pieces, language));
+        }
+    }
     let mut style = colours();
     style.push_str(&svg::style(Theme::Light, FAMILIES));
     style.push_str(&viewer.style);
@@ -1091,6 +1101,84 @@ pub fn page(
         style,
         faces,
     })
+}
+
+/// The legend's pieces (#1320) for the symbols the argument views of
+/// `shown` draw, in the legend's order: what the viewer's Legend lists.
+/// None for the architecture view, whose symbols the legend does not list.
+pub(crate) fn legend(engine: &Engine, shown: &[&Shown<'_>]) -> Vec<af_layout::legend::Piece> {
+    let used: std::collections::BTreeSet<af_layout::legend::Symbol> = shown
+        .iter()
+        .filter(|each| !each.architecture)
+        .flat_map(|each| af_layout::legend::used(each.diagram))
+        .collect();
+    if used.is_empty() {
+        return Vec::new();
+    }
+    engine
+        .legend()
+        .into_iter()
+        .filter(|piece| used.contains(&piece.symbol))
+        .collect()
+}
+
+/// The legend as the data carries it (#1320): each symbol's code, its
+/// group's code, which the viewer words, and its drawing by
+/// [`svg::drawing`], as the diagram's is. A drawing is beside the symbol's
+/// name, so it is hidden from assistive technology, and holds no `id`, so
+/// that none is the page's twice.
+pub(crate) fn legend_data(pieces: &[af_layout::legend::Piece], language: &str) -> Value {
+    let words = Words {
+        title: "",
+        description: "",
+        language,
+    };
+    Value::Array(
+        pieces
+            .iter()
+            .map(|piece| {
+                let mut drawing = svg::drawing(&piece.diagram, &words, |_| None);
+                drawing.children.retain(|child| {
+                    !matches!(child, Content::Element(element) if element.name == "title" || element.name == "desc")
+                });
+                drawing
+                    .attributes
+                    .retain(|(name, _)| name != "role" && name != "aria-labelledby");
+                drawing.set("aria-hidden", "true");
+                drawing.set("focusable", "false");
+                // Not the page's drawing: no id, and none of the classes that name it or its groups of nodes and
+                // lines, so what finds the drawing, by the viewer or by a page, never finds a symbol of the legend.
+                drawing.set("class", "af-legend-drawing");
+                without_ids(&mut drawing);
+                renamed_groups(&mut drawing);
+                json!({
+                    "symbol": piece.symbol.code(),
+                    "group": piece.symbol.group().code(),
+                    "drawing": tree(&drawing),
+                })
+            })
+            .collect(),
+    )
+}
+
+fn without_ids(element: &mut Element) {
+    element.attributes.retain(|(name, _)| name != "id");
+    for child in element.elements_mut() {
+        without_ids(child);
+    }
+}
+
+/// `element` with its groups of nodes and of lines classed as the legend's
+/// (`af-legend-nodes`, `af-legend-edges`), not as a diagram's.
+fn renamed_groups(element: &mut Element) {
+    for (name, value) in &mut element.attributes {
+        if name == "class" && (value == "af-nodes" || value == "af-edges") {
+            *value = value.replacen("af-", "af-legend-", 1);
+        }
+    }
+    for child in element.elements_mut() {
+        renamed_groups(child);
+    }
 }
 
 /// Each of `shown` drawn by [`svg::drawing`] with its title and

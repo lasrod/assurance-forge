@@ -1709,3 +1709,49 @@ pub(crate) fn proposed_pattern(
         version: file.and_then(|file| file.version),
     })
 }
+
+/// A symbol of the legend (#1320), in the contract's form.
+pub(crate) fn legend_symbol(symbol: af_layout::legend::Symbol) -> crate::contract::LegendSymbol {
+    use crate::contract::LegendSymbol as L;
+    use af_layout::legend::Symbol as S;
+    match symbol {
+        S::Goal => L::Goal,
+        S::Strategy => L::Strategy,
+        S::Solution => L::Solution,
+        S::Context => L::Context,
+        S::Assumption => L::Assumption,
+        S::Justification => L::Justification,
+        S::SupportedBy => L::SupportedBy,
+        S::InContextOf => L::InContextOf,
+        S::Undeveloped => L::Undeveloped,
+        S::Uninstantiated => L::Uninstantiated,
+        S::Multiplicity => L::Multiplicity,
+        S::Optionality => L::Optionality,
+        S::Choice => L::Choice,
+        S::AwayGoal => L::AwayGoal,
+        S::AwaySolution => L::AwaySolution,
+        S::AwayContext => L::AwayContext,
+        S::AwayAssumption => L::AwayAssumption,
+        S::AwayJustification => L::AwayJustification,
+        S::ModuleReference => L::ModuleReference,
+        S::ContractReference => L::ContractReference,
+        S::Public => L::Public,
+        S::SupportedByContract => L::SupportedByContract,
+        S::AssuranceClaimPoint => L::AssuranceClaimPoint,
+        S::Challenge => L::Challenge,
+        S::Defeated => L::Defeated,
+    }
+}
+
+/// A heading of the legend (#1320), in the contract's form.
+pub(crate) fn legend_group(group: af_layout::legend::Group) -> crate::contract::LegendGroup {
+    use crate::contract::LegendGroup as L;
+    use af_layout::legend::Group as G;
+    match group {
+        G::Elements => L::Elements,
+        G::Relationships => L::Relationships,
+        G::Decorators => L::Decorators,
+        G::Modules => L::Modules,
+        G::Confidence => L::Confidence,
+    }
+}

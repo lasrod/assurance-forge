@@ -367,6 +367,23 @@ tests = [
 ]
 docs = ["docs/security/web-hosting.md", "ARCHITECTURE.md#distribution"]
 
+[[capability]]
+id = "AF-PLAT-111"
+title = "A legend of GSN's symbols"
+description = "A Legend panel, off at first and turned on from View ▸ Panels or its button beside Fit, lists GSN's symbols and arrows, the ones the diagram shown draws or all of them, each drawn as the diagram draws it with its name and meaning, in English and Japanese; the exported page and the website kit carry a Legend of the symbols their diagrams draw."
+status = "available"
+milestone = 1
+tests = [
+  "crates/af-layout/tests/legend.rs::each_piece_is_well_formed_and_draws_its_own_symbol",
+  "crates/af-api/tests/legend.rs::in_this_case_is_what_the_diagram_shown_draws",
+  "crates/af-api/tests/export.rs::the_page_carries_the_legend_of_the_symbols_its_diagram_draws",
+  "ui/src/LegendPanel.test.ts::names every symbol the core sends, and says its meaning, in English and in Japanese",
+  "ui/e2e/legend.spec.ts::the Legend is off at first, and its toggle after Fit adds it as a tab beside Element and removes it",
+  "ui/e2e/legend.spec.ts::In this case lists what the diagram draws, All every symbol, and the choice stays in sight as the list scrolls",
+  "ui/e2e/interactive-export.spec.ts::the Legend lists the symbols the page draws, each drawn as the diagram draws it, hidden until its button is pressed (#1320)",
+]
+docs = ["ARCHITECTURE.md"]
+
 # Milestone 2: edit
 
 [[capability]]

@@ -33,10 +33,10 @@ pub(crate) const NODE_WIDTH: f32 = 240.0;
 /// Between a shape's edge and its text.
 pub(crate) const PADDING: f32 = 10.0;
 /// How far a Strategy's top and bottom edges are moved sideways.
-const SKEW: f32 = 16.0;
+pub(crate) const SKEW: f32 = 16.0;
 /// A Context's corner radius, at most half its height: a short Context has
 /// GSN's round ends, and a tall one keeps its width for text.
-const CONTEXT_RADIUS: f32 = 24.0;
+pub(crate) const CONTEXT_RADIUS: f32 = 24.0;
 /// The widest an Assumption's or Justification's text is wrapped.
 const ELLIPSE_TEXT_WIDTH: f32 = 180.0;
 /// The text widths tried for a Solution; the one that gives the smallest
@@ -52,11 +52,11 @@ pub(crate) const GROUP_GAP: f32 = 4.0;
 const COMPARTMENT_PAD: f32 = 4.0;
 /// An away assumption's or justification's arch: its height to its width,
 /// as Table 1:4-1 draws it.
-const ARCH_RATIO: f32 = 0.25;
+pub(crate) const ARCH_RATIO: f32 = 0.25;
 /// Between a dome's letter and its arch.
 const LETTER_GAP: f32 = 2.0;
 /// An away solution's arch: a semi-circle (Table 1:4-1).
-const SEMICIRCLE_RATIO: f32 = 0.5;
+pub(crate) const SEMICIRCLE_RATIO: f32 = 0.5;
 /// The miniature module symbol's body (GSN v3 Table 1:4-1), and its tab.
 const SYMBOL_WIDTH: f32 = 14.0;
 const SYMBOL_HEIGHT: f32 = 8.0;
@@ -84,11 +84,11 @@ const CONTRACT_TAB_HEIGHT: f32 = 4.0;
 /// Half the diagonal of the undeveloped diamond. A quarter of the space
 /// between rows on each side of its centre: the mark says the argument stops
 /// here unfinished, so it is read at the zoom a whole branch is seen at.
-const DIAMOND: f32 = 16.0;
+pub(crate) const DIAMOND: f32 = 16.0;
 /// A choice's diamond (E14): wider than tall, as GSN v3 Figure 1:3-1
 /// draws it.
-const CHOICE_WIDTH: f32 = 36.0;
-const CHOICE_HEIGHT: f32 = 20.0;
+pub(crate) const CHOICE_WIDTH: f32 = 36.0;
+pub(crate) const CHOICE_HEIGHT: f32 = 20.0;
 /// Between a choice's diamond and its label.
 const CHOICE_LABEL_GAP: f32 = 6.0;
 /// Between sibling subtrees.
@@ -131,13 +131,13 @@ const LOOP: f32 = 24.0;
 pub(crate) type Lines = Vec<(TextRole, Line)>;
 
 /// A node sized at the origin: its shape's rectangle starts at (0, 0).
-struct Sized {
-    shape: Shape,
-    text: Vec<TextLine>,
-    decorators: Vec<Decorator>,
-    away: Option<AwayMark>,
+pub(crate) struct Sized {
+    pub(crate) shape: Shape,
+    pub(crate) text: Vec<TextLine>,
+    pub(crate) decorators: Vec<Decorator>,
+    pub(crate) away: Option<AwayMark>,
     /// Everything drawn, relative to the shape's origin.
-    footprint: Rect,
+    pub(crate) footprint: Rect,
 }
 
 /// `view` laid out, each shared leaf drawn under each parent when `shared`
@@ -752,6 +752,22 @@ pub(crate) fn content(
     (lines, widest, height)
 }
 
+/// The arch of a dome `width` wide: its share of the width, or, on a
+/// narrow dome, raised until the letter at the top right (`A` for an
+/// Assumption, else `J`) fits its ascent between the node's top and the
+/// curve.
+pub(crate) fn dome_arch(kind: NodeKind, width: f32, shaper: &Shaper<'_>, style: Style) -> f32 {
+    let (ascent, _) = shaper.ascent_descent();
+    let size = style.identifier_size;
+    let letter = if kind == NodeKind::Assumption {
+        "A"
+    } else {
+        "J"
+    };
+    let left = letter_left(width, shaper.width(letter, size, Font::SemiBold));
+    (width * ARCH_RATIO).max((ascent * size + LETTER_GAP) / arch_depth(width, left).max(0.1))
+}
+
 /// Where a dome's letter starts: its right edge `LETTER_GAP` inside the
 /// shape's.
 fn letter_left(width: f32, letter_width: f32) -> f32 {
@@ -931,19 +947,7 @@ fn size(node: &Node, shaper: &Shaper<'_>, style: Style, cache: &mut Cache) -> Si
             let width = (widest + 2.0 * PADDING)
                 .max(MIN_ELLIPSE_WIDTH)
                 .max((label + COMPARTMENT_INSET).min(NODE_WIDTH));
-            // The letter at the top right sits above the arch: on a
-            // narrow dome the arch is raised until the letter's ascent
-            // fits between the node's top and the curve.
-            let (ascent, _) = shaper.ascent_descent();
-            let size = style.identifier_size;
-            let letter = if node.kind == NodeKind::Assumption {
-                "A"
-            } else {
-                "J"
-            };
-            let left = letter_left(width, shaper.width(letter, size, Font::SemiBold));
-            let arch = (width * ARCH_RATIO)
-                .max((ascent * size + LETTER_GAP) / arch_depth(width, left).max(0.1));
+            let arch = dome_arch(node.kind, width, shaper, style);
             let raised = into_arch(&lines, width / 2.0, arch, style).min(text_height);
             // Above the compartment: the arch, then the text's body.
             let upper = arch + text_height - raised + PADDING;
@@ -979,69 +983,17 @@ fn size(node: &Node, shaper: &Shaper<'_>, style: Style, cache: &mut Cache) -> Si
         }
     };
 
-    let (ascent, descent) = shaper.ascent_descent();
-    let baseline_in = |top: f32, role: TextRole| {
-        let (size, line_height, _) = role_style(role, style);
-        top + (line_height - (ascent + descent) * size) / 2.0 + ascent * size
-    };
+    let baseline_in = |top: f32, role: TextRole| baseline_in(shaper, style, top, role);
 
     // An away element's compartment: below the line at `height`, the
     // module symbol and the module identifier, the two centred together.
-    let mut away_mark = None;
-    let mut compartment = 0.0;
-    if let Some(away) = away {
-        let (size, line_height, font) = role_style(TextRole::Module, style);
-        let wrapped = wrapped(
-            cache,
-            shaper,
-            (
-                away.module_name.clone(),
-                TextRole::Module,
-                (width - COMPARTMENT_INSET).to_bits(),
-            ),
-            || shaper.wrap(&away.module_name, size, font, width - COMPARTMENT_INSET),
-        );
-        let symbol_height = SYMBOL_HEIGHT + TAB_HEIGHT;
-        let content_height = (line_height * wrapped.len() as f32).max(symbol_height);
-        compartment = content_height + 2.0 * COMPARTMENT_PAD;
-        let top = height + COMPARTMENT_PAD;
-        let widest = wrapped.iter().map(|line| line.width).fold(0.0, f32::max);
-        let left = (width - (SYMBOL_WIDTH + SYMBOL_GAP + widest)) / 2.0;
-        let symbol_top = top + ((line_height - symbol_height) / 2.0).max(0.0);
-        let label_x = left + SYMBOL_WIDTH + SYMBOL_GAP;
-        let label = wrapped
-            .into_iter()
-            .enumerate()
-            .map(|(index, line)| TextLine {
-                x: label_x,
-                baseline: baseline_in(top + line_height * index as f32, TextRole::Module),
-                width: line.width,
-                text: line.text,
-                role: TextRole::Module,
-                size,
-                weight: font.weight(),
-            })
-            .collect();
-        away_mark = Some(AwayMark {
-            divider: height,
-            tab: Rect {
-                x: left,
-                y: symbol_top,
-                width: TAB_WIDTH,
-                height: TAB_HEIGHT,
-            },
-            symbol: Rect {
-                x: left,
-                y: symbol_top + TAB_HEIGHT,
-                width: SYMBOL_WIDTH,
-                height: SYMBOL_HEIGHT,
-            },
-            label,
-            cites: away.cites.clone(),
-            package: away.package.clone(),
-            file: away.file.clone(),
-        });
-    }
+    let (away_mark, compartment) = match away {
+        Some(away) => {
+            let (mark, compartment) = away_compartment(away, width, height, shaper, style, cache);
+            (Some(mark), compartment)
+        }
+        None => (None, 0.0),
+    };
     let upper = height;
     let height = height + compartment;
 
@@ -1081,6 +1033,36 @@ fn size(node: &Node, shaper: &Shaper<'_>, style: Style, cache: &mut Cache) -> Si
         top += line_height;
     }
 
+    let (decorators, footprint) = decorate(node, &shape, inside, shaper, style);
+
+    Sized {
+        shape,
+        text,
+        decorators,
+        away: away_mark,
+        footprint,
+    }
+}
+
+/// What is drawn on and around `node`'s `shape`, placed at the origin
+/// (GSN v3 Tables 1:2-1, 1:3-1, 1:4-1 and 1:6-1): its decorators, the
+/// letter of an Assumption or Justification and a choice's label; and
+/// everything drawn for it, the shape included. `inside` is how far inside
+/// its top right the public decorator sits, if it is drawn inside
+/// ([`public_inside`]).
+pub(crate) fn decorate(
+    node: &Node,
+    shape: &Shape,
+    inside: Option<f32>,
+    shaper: &Shaper<'_>,
+    style: Style,
+) -> (Vec<Decorator>, Rect) {
+    let rect = shape.rect;
+    let kind = shape.kind;
+    let (width, height) = (rect.width, rect.height);
+    let centre = rect.centre();
+    let (ascent, descent) = shaper.ascent_descent();
+    let baseline_in = |top: f32, role: TextRole| baseline_in(shaper, style, top, role);
     let mut decorators = Vec::new();
     let mut footprint = rect;
     // A reference's tabs are drawn outside its rectangle (Table 1:4-1).
@@ -1201,7 +1183,7 @@ fn size(node: &Node, shaper: &Shaper<'_>, style: Style, cache: &mut Cache) -> Si
 
     // The public decorator (R26), at the top right.
     if node.public {
-        let (mut symbol, mut tab) = public_mark(&shape, inside);
+        let (mut symbol, mut tab) = public_mark(shape, inside);
         // An away assumption's or justification's letter is at its dome's
         // top right, where the decorator would go: it goes beyond the
         // letter, outside the shape, its foot on the letter's baseline.
@@ -1251,13 +1233,81 @@ fn size(node: &Node, shaper: &Shaper<'_>, style: Style, cache: &mut Cache) -> Si
         });
     }
 
-    Sized {
-        shape,
-        text,
-        decorators,
-        away: away_mark,
-        footprint,
-    }
+    (decorators, footprint)
+}
+
+/// An away element's compartment (GSN v3 Table 1:4-1, R19): below the line
+/// at `height`, across a shape `width` wide, the module symbol and the
+/// module identifier, the two centred together; and how high it is.
+pub(crate) fn away_compartment(
+    away: &af_gsn::view::Away,
+    width: f32,
+    height: f32,
+    shaper: &Shaper<'_>,
+    style: Style,
+    cache: &mut Cache,
+) -> (AwayMark, f32) {
+    let baseline_in = |top: f32, role: TextRole| baseline_in(shaper, style, top, role);
+    let (size, line_height, font) = role_style(TextRole::Module, style);
+    let wrapped = wrapped(
+        cache,
+        shaper,
+        (
+            away.module_name.clone(),
+            TextRole::Module,
+            (width - COMPARTMENT_INSET).to_bits(),
+        ),
+        || shaper.wrap(&away.module_name, size, font, width - COMPARTMENT_INSET),
+    );
+    let symbol_height = SYMBOL_HEIGHT + TAB_HEIGHT;
+    let content_height = (line_height * wrapped.len() as f32).max(symbol_height);
+    let compartment = content_height + 2.0 * COMPARTMENT_PAD;
+    let top = height + COMPARTMENT_PAD;
+    let widest = wrapped.iter().map(|line| line.width).fold(0.0, f32::max);
+    let left = (width - (SYMBOL_WIDTH + SYMBOL_GAP + widest)) / 2.0;
+    let symbol_top = top + ((line_height - symbol_height) / 2.0).max(0.0);
+    let label_x = left + SYMBOL_WIDTH + SYMBOL_GAP;
+    let label = wrapped
+        .into_iter()
+        .enumerate()
+        .map(|(index, line)| TextLine {
+            x: label_x,
+            baseline: baseline_in(top + line_height * index as f32, TextRole::Module),
+            width: line.width,
+            text: line.text,
+            role: TextRole::Module,
+            size,
+            weight: font.weight(),
+        })
+        .collect();
+    let mark = AwayMark {
+        divider: height,
+        tab: Rect {
+            x: left,
+            y: symbol_top,
+            width: TAB_WIDTH,
+            height: TAB_HEIGHT,
+        },
+        symbol: Rect {
+            x: left,
+            y: symbol_top + TAB_HEIGHT,
+            width: SYMBOL_WIDTH,
+            height: SYMBOL_HEIGHT,
+        },
+        label,
+        cites: away.cites.clone(),
+        package: away.package.clone(),
+        file: away.file.clone(),
+    };
+    (mark, compartment)
+}
+
+/// Where the baseline of a line of `role` is, in a line box whose top is at
+/// `top`: the text centred in its line height.
+pub(crate) fn baseline_in(shaper: &Shaper<'_>, style: Style, top: f32, role: TextRole) -> f32 {
+    let (ascent, descent) = shaper.ascent_descent();
+    let (size, line_height, _) = role_style(role, style);
+    top + (line_height - (ascent + descent) * size) / 2.0 + ascent * size
 }
 
 /// The to-be-supported-by-contract symbol's body and its two tabs (Table
@@ -1295,7 +1345,7 @@ fn contract_mark(mark: Point) -> (Rect, [Rect; 2]) {
 /// location … is within the element shape"); far enough from a rounded
 /// corner to be inside it. `None` for a node not public, and for the
 /// shapes it goes outside of.
-fn public_inside(node: &Node) -> Option<f32> {
+pub(crate) fn public_inside(node: &Node) -> Option<f32> {
     if !node.public {
         return None;
     }
@@ -1440,7 +1490,7 @@ fn off_diagram_mark(sized: &mut Sized, mark: &OffDiagram, shaper: &Shaper<'_>, s
     });
 }
 
-fn translate(node: &Node, sized: &Sized, origin: Point) -> DiagramNode {
+pub(crate) fn translate(node: &Node, sized: &Sized, origin: Point) -> DiagramNode {
     let move_rect = |rect: Rect| Rect {
         x: rect.x + origin.x,
         y: rect.y + origin.y,
@@ -3115,7 +3165,7 @@ pub(crate) fn bounds_of(points: &[Point], head: &[Point; 3]) -> Rect {
 }
 
 /// The edge drawn along `path`, which runs from the `from` node to the tip.
-fn edge_geometry(
+pub(crate) fn edge_geometry(
     edge: &af_gsn::view::Edge,
     mut path: Vec<Point>,
     placement: Placement,
@@ -3182,9 +3232,9 @@ fn edge_geometry(
 }
 
 /// Half the side of an ACP's square.
-const ACP_HALF: f32 = 5.0;
+pub(crate) const ACP_HALF: f32 = 5.0;
 /// Between an ACP's square and its label.
-const ACP_GAP: f32 = 4.0;
+pub(crate) const ACP_GAP: f32 = 4.0;
 
 /// Around an ACP's label, kept clear of every line and node.
 const ACP_CLEAR: f32 = 2.0;
@@ -3809,9 +3859,9 @@ impl Taken<'_> {
 }
 
 /// The radius of a ball of multiplicity or optionality.
-const BALL_RADIUS: f32 = 4.0;
+pub(crate) const BALL_RADIUS: f32 = 4.0;
 /// Between a ball and the base of the arrowhead after it.
-const BALL_GAP: f32 = 3.0;
+pub(crate) const BALL_GAP: f32 = 3.0;
 /// The straight run at the end of a line that carries a ball: the
 /// arrowhead's, then the ball with a gap on each side, so the ball is never
 /// on a bend.
@@ -4041,7 +4091,7 @@ fn ball_line(edge: &DiagramEdge) -> std::borrow::Cow<'_, [Point]> {
 
 /// The circle of a ball on the line through `points`: just before its
 /// arrowhead.
-fn ball_circle(points: &[Point]) -> Rect {
+pub(crate) fn ball_circle(points: &[Point]) -> Rect {
     let (centre, _) = back_from_end(points, BALL_GAP + BALL_RADIUS);
     Rect {
         x: centre.x - BALL_RADIUS,
@@ -4104,7 +4154,7 @@ fn ball_label_sides(points: &[Point], width: f32, height: f32) -> [Rect; 2] {
 
 /// The point `distance` back along a line from its end, kept on the line,
 /// and the line's direction there, towards its end, as a unit vector.
-fn back_from_end(points: &[Point], distance: f32) -> (Point, (f32, f32)) {
+pub(crate) fn back_from_end(points: &[Point], distance: f32) -> (Point, (f32, f32)) {
     let mut left = distance;
     let mut direction = (0.0, 1.0);
     for pair in points.windows(2).rev() {

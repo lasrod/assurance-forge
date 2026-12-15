@@ -223,6 +223,15 @@ export interface DiagramData {
   problems?: Problem[];
   /** With review findings chosen (X7): the open findings on the nodes drawn. */
   findings?: Finding[];
+  /** The legend (#1320): the GSN symbols the views draw, in the legend's order. Absent from a page written before it was, and when they draw none. */
+  legend?: LegendEntry[];
+}
+
+/** A symbol of the legend (#1320): its code and its group's, which the viewer words, and its drawing, made as the diagram's is. */
+export interface LegendEntry {
+  symbol: string;
+  group: string;
+  drawing: TreeElement;
 }
 
 /** Why data is not read: not this format, or another major of it; or, in the kit (X5), not loaded. */
@@ -258,6 +267,13 @@ function isView(value: unknown): value is DiagramView {
 export function viewsOf(data: DiagramData): DiagramView[] {
   const modules = Array.isArray(data.modules) ? data.modules.filter(isView) : [];
   return [{ title: data.title, titleParts: data.titleParts, module: data.module, architecture: data.architecture, drawing: data.drawing, nodes: data.nodes, outline: data.outline, edges: data.edges }, ...modules];
+}
+
+/** The legend `data` carries (#1320): each entry with a drawing; empty for a page written before it was. */
+export function legendOf(data: DiagramData): LegendEntry[] {
+  return Array.isArray(data.legend)
+    ? data.legend.filter((entry) => isObject(entry) && typeof entry.symbol === 'string' && typeof entry.group === 'string' && isObject(entry.drawing))
+    : [];
 }
 
 /** The glossary `data` carries, empty when the glossary was not chosen. */
