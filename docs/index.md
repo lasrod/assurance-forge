@@ -7,9 +7,11 @@ stored as standard SACM 2.3 XMI.
 ## Where things stand
 
 Assurance Forge is being rebuilt in Rust. This site describes that work. The
-rebuild opens a SACM 2.3 file and draws its argument as a GSN diagram, in a
-desktop application and in the browser. Editing has begun: elements can be
-added, with undo and redo; saving comes next.
+rebuild is an editor, in a desktop application and in the browser: it opens
+a SACM 2.3 file, draws its argument as a GSN diagram, edits it with undo and
+redo, saves it back to SACM 2.3 XMI, and reviews it against the Safety Case
+Core Guidelines, with your own agent over MCP. Releases from 0.4.0-alpha.1
+are of the Rust application; those up to 0.3.0-alpha.3 were of the C++ one.
 
 | You want | Go to |
 |---|---|
@@ -29,6 +31,7 @@ added, with undo and redo; saving comes next.
 | Defect repair | [Milestone 2, step 8: defect repair](roadmap/milestone-2-repair.md) |
 | Registers and guidance | [Milestone 3: registers and guidance](roadmap/milestone-3.md) |
 | Terminology | [Milestone 3, step 1: terminology](roadmap/milestone-3-terminology.md) |
+| What the rebuild can do today | [The capability file](reference/capabilities.md) |
 | The shape of the new code | [`ARCHITECTURE.md`](https://github.com/lasrod/assurance-forge/blob/main/ARCHITECTURE.md) |
 | How GSN is expressed in SACM | [SACM to GSN mapping](standards/sacm-gsn-mapping.md) |
 | What an agent may do over MCP | [What af-mcp lets an agent do](reference/mcp.md) |

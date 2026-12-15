@@ -2,7 +2,8 @@
 
 Assurance Forge is being rebuilt in Rust. Read the [README](README.md) for where
 things stand and [`ARCHITECTURE.md`](ARCHITECTURE.md) for the shape of the code
-before changing it.
+before changing it. How decisions are made, and who holds which role, is in
+[`GOVERNANCE.md`](GOVERNANCE.md).
 
 ## Principles
 
@@ -24,14 +25,27 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 ```
 
+For the interface, after `pnpm --dir ui install` and `pnpm --dir ui wasm`:
+
+```bash
+pnpm --dir ui check   # types, lint, unit tests
+```
+
 Changes to how a case is read, written, mapped between GSN and SACM, or edited
-need tests. Changes to the interface should be checked in the running
-application.
+need tests. So does every new capability, with a test that shows it working,
+and every bug fix, with a regression test that fails without the fix.
+Changes to the interface should be checked in the running application.
 
 ## Code style
 
-- Rust 2024 edition, formatted with `rustfmt` and clean under `clippy`.
+- Rust 2024 edition, formatted with `rustfmt` (`rustfmt.toml`) and clean
+  under `clippy` with every warning an error.
 - No `unsafe`.
+- The interface is TypeScript under `strict`, with unused locals and
+  parameters refused (`ui/tsconfig.app.json`), and clean under ESLint's
+  configuration in `ui/eslint.config.js`: the recommended rules for
+  JavaScript and TypeScript, React's rules of hooks, and no HTML or `eval`
+  made from text. `pnpm --dir ui check` runs both; an error fails it.
 - Full words for names; abbreviations only for established domain terms (SACM,
   GSN, SCCG, ACP).
 - Each crate's top-level documentation says what the crate owns and what it must
