@@ -153,6 +153,26 @@ describe('a text held in languages (LG1, LG2)', () => {
     expect(row.parentElement!.hasAttribute('data-multiline')).toBe(false);
   });
 
+  it('a location’s rows read only are in the monospace face, as its fields are (#1272)', () => {
+    const location = (texts: LangText, languages: EditLanguages, readOnly: boolean) =>
+      act(() =>
+        root.render(
+          <TextInLanguages label="Location" texts={texts} languages={languages} t={en} onCommit={vi.fn(async () => 'applied' as const)} hint="" readOnly={readOnly} mono data-testid="location" />,
+        ),
+      );
+    const face = (id: string) => testid(id)!.querySelector('.datum-field-value')!.classList.contains('datum-mono');
+    // Editable: the English field, and a value of no language read only under it.
+    location({ values: [{ lang: 'en', text: '' }, { lang: null, text: 'reports/brakes.pdf' }], shown: 1 }, GERMAN, false);
+    expect(testid('location')!.hasAttribute('data-mono')).toBe(true);
+    expect(face('location-other')).toBe(true);
+    // Read only: each language's row, and the other's.
+    location({ values: [{ lang: 'en', text: 'reports/brakes.pdf' }, { lang: 'de', text: 'berichte/bremsen.pdf' }, { lang: 'fr', text: 'rapports/freins.pdf' }], shown: 0 }, GERMAN, true);
+    expect([face('location'), face('location-second'), face('location-other')]).toEqual([true, true, true]);
+    // Read only, in a case of one language: the text as the diagram shows it.
+    location({ values: [{ lang: 'en', text: 'reports/brakes.pdf' }], shown: 0 }, ENGLISH_ONLY, true);
+    expect(testid('location')!.hasAttribute('data-mono')).toBe(true);
+  });
+
   it('read only, a text with no value in any language shows nothing', () => {
     description({ values: [{ lang: 'de', text: '' }], shown: null }, GERMAN, undefined, true);
     expect(host.childElementCount).toBe(0);

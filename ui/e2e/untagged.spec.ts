@@ -172,3 +172,27 @@ test('the Edit menu opened straight from a text being written counts the case as
   await expect.poll(() => revision(page)).toBe(2);
   await expect(item).not.toHaveAttribute('aria-disabled', 'true');
 });
+
+test('a location of no language, read only, is in the monospace face as the Location field above it, its label on its first line (#1272)', async ({ page }) => {
+  await opened(page);
+  await select(page, 'Sn1');
+  const field = page.getByTestId('element-location');
+  const row = page.getByTestId('element-location-other');
+  await expect(row).toContainText('berichte/bremsen-nass.pdf');
+  const face = (element: HTMLElement) => getComputedStyle(element).fontFamily;
+  const fieldFace = await field.evaluate(face);
+  expect(fieldFace).toContain('Mono');
+  expect(await row.locator('.datum-field-value').evaluate(face)).toBe(fieldFace);
+  // The value wraps in the narrow dock: its label is on its first line, not between its lines.
+  const lines = await row.locator('.datum-field-value').evaluate((element) => element.getBoundingClientRect().height / parseFloat(getComputedStyle(element).lineHeight));
+  expect(lines, 'the value wraps').toBeGreaterThanOrEqual(2);
+  const firstLine = (element: HTMLElement) => {
+    const range = document.createRange();
+    range.setStart(document.createTreeWalker(element, NodeFilter.SHOW_TEXT).nextNode()!, 0);
+    range.setEnd(range.startContainer, 1);
+    return range.getBoundingClientRect().bottom;
+  };
+  const label = await row.locator('.datum-field-label').evaluate(firstLine);
+  const value = await row.locator('.datum-field-value').evaluate(firstLine);
+  expect(Math.abs(label - value), `label ${label}, value ${value}`).toBeLessThanOrEqual(1);
+});

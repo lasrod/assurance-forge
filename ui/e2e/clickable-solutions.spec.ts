@@ -24,9 +24,9 @@ async function offline(context: BrowserContext) {
   await context.route(/^https?:\/\/(?!(?:localhost|127\.0\.0\.1)[:/])/, (route) => route.fulfill({ status: 200, contentType: 'text/html', body: '<title>evidence</title>' }));
 }
 
-async function opened(page: Page) {
+async function opened(page: Page, query = '') {
   await offline(page.context());
-  await page.goto(`/?sample=${SAMPLE}`);
+  await page.goto(`/?sample=${SAMPLE}${query}`);
   // The hook is set once the page has started: undefined before.
   await expect.poll(async () => (await hook(page))?.revision ?? null).toBe(1);
   await expect.poll(async () => (await hook(page))?.viewport?.scale ?? null).not.toBeNull();
@@ -118,6 +118,50 @@ test.describe('Element Properties, the drawn text', () => {
     // A node with none in its text has no list.
     await select(page, 'Sn1');
     await expect(page.getByTestId('text-links')).toHaveCount(0);
+  });
+});
+
+/** Where a field's text starts, past its border and padding, and where a link's first character does, in page px. */
+async function textStart(field: ReturnType<Page['getByTestId']>, link: ReturnType<Page['getByRole']>) {
+  const at = await field.evaluate((element) => {
+    const style = getComputedStyle(element);
+    return element.getBoundingClientRect().left + parseFloat(style.borderInlineStartWidth) + parseFloat(style.paddingInlineStart);
+  });
+  const linkAt = await link.evaluate((element) => {
+    const range = document.createRange();
+    const text = document.createTreeWalker(element, NodeFilter.SHOW_TEXT).nextNode()!;
+    range.setStart(text, 0);
+    range.setEnd(text, 1);
+    return range.getBoundingClientRect().left;
+  });
+  return { field: at, link: linkAt };
+}
+
+test.describe('Element Properties, where the links start (#1272)', () => {
+  test('a link under a location or a description starts at its field’s text', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await opened(page);
+    await select(page, 'Sn1');
+    const under = await textStart(page.getByTestId('element-location'), page.getByTestId('location-links').getByRole('link'));
+    expect(Math.abs(under.link - under.field), `location ${JSON.stringify(under)}`).toBeLessThan(1);
+    await select(page, 'G1');
+    const prose = await textStart(page.getByTestId('element-statement'), page.getByTestId('text-links').getByRole('link'));
+    expect(Math.abs(prose.link - prose.field), `description ${JSON.stringify(prose)}`).toBeLessThan(1);
+  });
+
+  test('in a case of two languages a location’s links are nearer its fields than the row below', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    // The Japanese interface gives the case a second language: each location is a group of two fields.
+    await opened(page, '&lang=ja');
+    await select(page, 'Sn1');
+    const links = page.getByTestId('location-links');
+    const gaps = await links.evaluate((list) => {
+      const box = list.getBoundingClientRect();
+      return { above: box.top - list.previousElementSibling!.getBoundingClientRect().bottom, below: list.nextElementSibling!.getBoundingClientRect().top - box.bottom };
+    });
+    // 8px under the location's fields, as one text's languages are; 16px to the next text, as after a group.
+    expect(Math.abs(gaps.above - 8), JSON.stringify(gaps)).toBeLessThan(1);
+    expect(Math.abs(gaps.below - 16), JSON.stringify(gaps)).toBeLessThan(1);
   });
 });
 
