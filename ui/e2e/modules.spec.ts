@@ -4,6 +4,7 @@
 
 import { expect, test, type Page } from '@playwright/test';
 import { menuReason } from './patterns';
+import { wholeCase } from './wholeCase';
 
 const SAMPLE = 'modular.sacm.xmi';
 
@@ -19,6 +20,8 @@ async function opened(page: Page, query = '') {
   await page.goto(`/?sample=${SAMPLE}${query}`);
   await expect.poll(async () => (await hook(page))?.revision).toBe(1);
   await expect.poll(async () => (await hook(page)).viewport?.scale ?? null).not.toBeNull();
+  // A case of several modules opens on them (#1304): these tests work in the whole case.
+  await wholeCase(page, { ifModules: true });
 }
 
 /** The module each away element names, as drawn. */

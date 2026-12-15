@@ -8,6 +8,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { toggletipSaid } from './patterns';
 import { middleOf, toPage } from './canvasPoint';
+import { wholeCase } from './wholeCase';
 
 const SAMPLE = 'modular-references.sacm.xmi';
 
@@ -26,6 +27,8 @@ async function opened(page: Page, query = '') {
   await page.goto(`/?sample=${SAMPLE}${query}`);
   await expect.poll(async () => (await hook(page))?.revision).toBe(1);
   await expect.poll(async () => (await hook(page)).viewport?.scale ?? null).not.toBeNull();
+  // A case of several modules opens on them (#1304): these tests work in the whole case.
+  await wholeCase(page, { ifModules: true });
 }
 
 /** A diagram point of the node `id` on the canvas: `at` picks it from the node as drawn. */
@@ -83,7 +86,8 @@ test('references are drawn with their tabs; a module reference opens its module,
   point = await tabOf(page, 'ref_contract');
   await page.mouse.click(point.x, point.y);
   await expect.poll(() => shown(page)).toBe('contract_brakes');
-  await explorer(page).getByRole('treeitem', { name: /modular-references/ }).click();
+  // The file's row shows the modules (#1304): the whole case from its menu.
+  await wholeCase(page);
   await expect.poll(() => shown(page)).toBeNull();
 
   // A module reference: its statement is its own and editable.
@@ -102,7 +106,8 @@ test('references are drawn with their tabs; a module reference opens its module,
   await expect(page.locator('canvas.af-canvas')).toBeFocused();
 
   // Back to the whole case: the tab opens the module too.
-  await explorer(page).getByRole('treeitem', { name: /modular-references/ }).click();
+  // The file's row shows the modules (#1304): the whole case from its menu.
+  await wholeCase(page);
   await expect.poll(() => shown(page)).toBeNull();
   await expect.poll(async () => (await hook(page)).viewport?.scale ?? null).not.toBeNull();
   point = await tabOf(page, 'ref_steering');

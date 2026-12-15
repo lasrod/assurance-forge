@@ -8,6 +8,7 @@ import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import { consequence } from './patterns';
 import { toPage } from './canvasPoint';
+import { wholeCase } from './wholeCase';
 
 const CORE = 'sacm_example_core_argument.sacm.xmi';
 
@@ -20,6 +21,8 @@ async function opened(page: Page, sample: string, query = '') {
   await page.goto(`/?sample=${sample}${query}`);
   await expect.poll(async () => (await hook(page))?.revision).toBe(1);
   await expect.poll(async () => (await hook(page)).viewport?.scale ?? null).not.toBeNull();
+  // A case of several modules opens on them (#1304): these tests work in the whole case.
+  await wholeCase(page, { ifModules: true });
 }
 
 /**
@@ -109,6 +112,7 @@ test('the ACPs that go with a line are said at once, where it was, and Undo brin
   await page.goto('/');
   await page.getByTestId('open-file').setInputFiles({ name: 'withline.sacm.xmi', mimeType: 'application/xml', buffer: Buffer.from(withLine) });
   await expect.poll(async () => (await hook(page))?.viewport?.scale ?? null).not.toBeNull();
+  await wholeCase(page, { ifModules: true });
   expect(await drawn(page, 'IX', 'G3')).toBe(true);
 
   await lineMenu(page, 'IX', 'G3');

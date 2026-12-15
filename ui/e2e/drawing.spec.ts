@@ -1,8 +1,11 @@
 import { expect, test, type Page } from '@playwright/test';
+import { wholeCase } from './wholeCase';
 
 async function opened(page: Page, sample: string, query = '') {
   await page.goto(`/?sample=${sample}${query}`);
   await expect.poll(() => page.evaluate(() => window.__assuranceForge?.revision)).toBe(1);
+  // A case of several modules opens on them (#1304): these tests work in the whole case.
+  await wholeCase(page, { ifModules: true });
 }
 
 /** Every line of node text measured by the browser against the core's measurement. */

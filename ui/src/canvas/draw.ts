@@ -50,6 +50,12 @@ export interface Palette {
 export interface Marks {
   selected: string | null;
   hovered: string | null;
+  /**
+   * The nodes the Case Explorer's selected row names, drawn as selected
+   * nodes are: an argument interface's public elements in its module's
+   * diagram (#1309). A selection set, never GSN notation.
+   */
+  chosen?: ReadonlySet<string> | null;
   /** A move being chosen: the node to move, and the nodes it may go under. The rest is drawn faint. */
   move?: MoveMarks | null;
   /** What follows the pointer while a node is dragged: where the pointer is, in CSS px of the canvas, and what it says. */
@@ -1317,7 +1323,7 @@ function drawNode(
   // While a move is chosen the node moved is the marked one, and a place it
   // may go has the heavier outline: by weight, not by colour alone.
   const target = marks.move?.allowed.has(node.id) ?? false;
-  const selected = marks.move ? marks.move.source === node.id : marks.selected === node.id;
+  const selected = marks.move ? marks.move.source === node.id : marks.selected === node.id || marks.chosen?.has(node.id) === true;
   const hovered = marks.hovered === node.id && (!marks.move || target);
   shapePath(context, node);
   // A choice's diamond is solid, in its outline's colour: selected, the

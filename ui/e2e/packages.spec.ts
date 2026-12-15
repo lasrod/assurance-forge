@@ -1,9 +1,11 @@
 // One diagram per argument package (milestone 2, step 7, A5 and A6): the
-// Case Explorer's file row shows the whole case and a package's row that
-// package; a node of another package is marked with its name, which opens it.
+// Case Explorer's file row shows the modules of a case of several (#1304),
+// its menu the whole case, and a package's row that package; a node of
+// another package is marked with its name, which opens it.
 
 import { expect, test, type Page } from '@playwright/test';
 import { toPage } from './canvasPoint';
+import { wholeCase } from './wholeCase';
 
 const SAMPLE = 'oasc-ja.sacm.xmi';
 
@@ -16,6 +18,8 @@ async function opened(page: Page) {
   await page.goto(`/?sample=${SAMPLE}`);
   await expect.poll(async () => (await hook(page))?.revision).toBe(1);
   await expect.poll(async () => (await hook(page)).viewport?.scale ?? null).not.toBeNull();
+  // A case of several modules opens on them (#1304): these tests work in the whole case.
+  await wholeCase(page, { ifModules: true });
 }
 
 const shown = async (page: Page) => (await hook(page)).diagram?.package ?? null;
@@ -33,7 +37,7 @@ async function onMark(page: Page, id: string) {
   };
 }
 
-test('a package row shows that package, and the file row the whole case', async ({ page }) => {
+test('a package row shows that package, the file row the modules, and its menu the whole case', async ({ page }) => {
   await opened(page);
   expect(await shown(page)).toBeNull();
   const whole = (await hook(page)).diagram!.diagram.nodes.length;
@@ -49,7 +53,10 @@ test('a package row shows that package, and the file row the whole case', async 
     '[Open Autonomy Safety Case - Main Argument]',
   );
 
+  // The file's row shows the modules (#1304), and its menu the whole case.
   await explorer(page).getByRole('treeitem', { name: /oasc-ja/ }).click();
+  await expect.poll(async () => (await hook(page)).diagram?.architecture).toBe(true);
+  await wholeCase(page);
   await expect.poll(() => shown(page)).toBeNull();
   expect((await hook(page)).diagram!.diagram.nodes.length).toBe(whole);
 });

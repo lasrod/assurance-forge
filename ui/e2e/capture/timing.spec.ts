@@ -18,6 +18,8 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
+import { wait } from '../waits';
+import { wholeCase } from '../wholeCase';
 import { CASES as TIMED_CASES } from '../../scripts/budgets.mjs';
 
 const OUT = resolve(process.env.AF_CAPTURE_DIR ?? 'verification/latest/screens');
@@ -413,6 +415,8 @@ for (const entry of CASE_LIST) {
         ),
       );
     }
+    // A case of several modules opens on them (#1304): what follows is timed on the whole case, as before.
+    await wholeCase(page, { ifModules: true, timeout: wait(120_000) });
     const drawn = await hook(page);
     result.nodes = drawn.diagram.nodes.length;
     result.edges = drawn.diagram.edges.length;

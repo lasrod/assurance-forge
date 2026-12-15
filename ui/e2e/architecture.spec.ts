@@ -7,6 +7,7 @@
 
 import { expect, test, type Page } from '@playwright/test';
 import { middleOf } from './canvasPoint';
+import { wholeCase } from './wholeCase';
 
 const ARCHITECTURE = 'architecture.sacm.xmi';
 const NESTED = 'nested-modules.sacm.xmi';
@@ -48,10 +49,10 @@ async function relaid(page: Page, before: number) {
 }
 
 test('the case’s row shows the whole case’s architecture view, read-only, and a symbol opens its module', async ({ page }) => {
+  // A case of several modules opens on them (#1304); the case's row shows the same view.
   await opened(page, ARCHITECTURE);
-  let layout = (await hook(page)).diagram!.layout;
+  expect(await shown(page)).toEqual({ package: null, architecture: true });
   await row(page, 'Architecture Assurance case').click();
-  await relaid(page, layout);
   expect(await shown(page)).toEqual({ package: null, architecture: true });
   expect(await ids(page)).toEqual(['pkg_vehicle', 'pkg_steering', 'pkg_environment', 'pkg_platform', 'pkg_braking', 'contract_braking', 'pkg_confidence']);
   await expect(canvas(page)).toHaveAttribute('aria-label', 'GSN architecture view');
@@ -66,7 +67,7 @@ test('the case’s row shows the whole case’s architecture view, read-only, an
   expect((await hook(page))?.revision).toBe(1);
 
   // A module of modules' symbol opens its architecture view.
-  layout = (await hook(page)).diagram!.layout;
+  let layout = (await hook(page)).diagram!.layout;
   const platform = await at(page, 'pkg_platform');
   await page.mouse.click(platform.x, platform.y);
   await relaid(page, layout);
@@ -98,18 +99,16 @@ test('the case’s row shows the whole case’s architecture view, read-only, an
   await relaid(page, layout);
   expect(await shown(page)).toEqual({ package: 'contract_braking', architecture: false });
 
-  // The file's row shows the whole case's argument view.
+  // The file's row shows the modules too (#1304).
   layout = (await hook(page)).diagram!.layout;
   await explorer(page).getByRole('treeitem').first().click();
   await relaid(page, layout);
-  expect(await shown(page)).toEqual({ package: null, architecture: false });
+  expect(await shown(page)).toEqual({ package: null, architecture: true });
 });
 
 test('the architecture view carries its interface connectors and every arrowhead', async ({ page }) => {
   await opened(page, ARCHITECTURE);
-  const layout = (await hook(page)).diagram!.layout;
-  await row(page, 'Architecture Assurance case').click();
-  await relaid(page, layout);
+  expect(await shown(page)).toEqual({ package: null, architecture: true });
   const diagram = (await hook(page)).diagram!.diagram;
   const connectors = diagram.nodes.flatMap((node) => node.decorators.filter((each) => each.type === 'connector').map((each) => each.label.text));
   expect(connectors.sort()).toEqual(['BrakingInterface', 'EnvironmentInterface', 'PlatformInterface', 'VehicleInterface', 'VehicleInterface']);
@@ -172,6 +171,7 @@ test('in Japanese: the menu item and the canvas’s name', async ({ page }) => {
 
 test('a move chosen in an argument view ends when the architecture view is shown', async ({ page }) => {
   await opened(page, ARCHITECTURE);
+  await wholeCase(page);
   const goal = await at(page, 'G2');
   await page.mouse.click(goal.x, goal.y, { button: 'right' });
   await page.getByRole('menu').getByRole('menuitem', { name: 'Move…' }).click();

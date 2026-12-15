@@ -6,6 +6,7 @@
 // refuses an identifier of the same module only.
 
 import { expect, test, type Page } from '@playwright/test';
+import { wholeCase } from './wholeCase';
 
 const PER_MODULE = 'modules-numbered-per-module.sacm.xmi';
 
@@ -20,6 +21,8 @@ async function opened(page: Page, query: string) {
   await page.goto(`/?sample=${PER_MODULE}${query}`);
   await expect.poll(async () => (await hook(page))?.revision).toBe(1);
   await expect.poll(async () => (await hook(page)).viewport?.scale ?? null).not.toBeNull();
+  // A case of several modules opens on them (#1304): these tests work in the whole case.
+  await wholeCase(page, { ifModules: true });
 }
 
 /** The identifier line the diagram draws on the node `id`. */

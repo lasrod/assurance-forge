@@ -118,6 +118,26 @@ pub fn has_view(document: &Document, id: &str) -> bool {
     })
 }
 
+/// Whether the element `element` is drawn as a symbol of the architecture
+/// view of the module of modules `of`, or of the whole case for `None`
+/// (CA9): a module held in it, no pattern's (TP14).
+fn drawn_in(document: &Document, element: SacmElement<'_>, of: Option<&str>) -> bool {
+    is_module(element)
+        && holder(element).as_deref() == of
+        && af_terms::scope::pattern_package_of(document, element).is_none()
+}
+
+/// The SACM ids of the modules and contract modules the whole case's
+/// architecture view draws (CA9), in document order: the modules held in no
+/// module. More than one, and the file's row shows that view (#1304).
+pub fn case_modules(document: &Document) -> Vec<String> {
+    document
+        .elements()
+        .filter(|element| drawn_in(document, *element, None))
+        .map(|element| element.id().as_str().to_owned())
+        .collect()
+}
+
 /// The architecture view of the whole case (`of` `None`: the modules held
 /// in no module, CA9), or of the module of modules `of` (MX21): `None` when
 /// `of` names no argument package that holds modules. `view` is the
@@ -138,11 +158,7 @@ pub fn architecture(
     let symbols: Vec<Symbol> = document
         .elements()
         // A pattern package's modules are the pattern's (TP14).
-        .filter(|element| {
-            is_module(*element)
-                && holder(*element).as_deref() == of
-                && af_terms::scope::pattern_package_of(document, *element).is_none()
-        })
+        .filter(|element| drawn_in(document, *element, of))
         .map(|element| {
             let description = element.descriptions().next();
             let values = description

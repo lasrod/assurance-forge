@@ -8,6 +8,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { consequence, toggletipSaid } from './patterns';
 import { wait } from './waits';
+import { wholeCase } from './wholeCase';
 
 const SAMPLE = 'modular-contract.sacm.xmi';
 const PUBLIC = 'modular-public.sacm.xmi';
@@ -29,6 +30,8 @@ async function opened(page: Page, language = 'en', sample = SAMPLE) {
   await page.goto(`/?sample=${sample}&theme=light&lang=${language}`);
   await expect.poll(async () => (await hook(page))?.revision).toBe(1);
   await expect.poll(async () => (await hook(page)).viewport?.scale ?? null).not.toBeNull();
+  // A case of several modules opens on them (#1304): these tests work in the whole case.
+  await wholeCase(page, { ifModules: true });
 }
 
 async function select(page: Page, id: string) {

@@ -5,6 +5,7 @@
 import { mkdirSync, readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import { copies } from './recovery-copies';
+import { wholeCase } from './wholeCase';
 
 const SAMPLE = 'gsn-metamodel.xmi';
 const SHOTS = 'test-results/gf1';
@@ -18,6 +19,8 @@ async function opened(page: Page, language: string, sample: string = SAMPLE) {
   await page.goto(`/?sample=${sample}&theme=light&lang=${language}`);
   await expect.poll(async () => (await hook(page))?.revision).toBe(1);
   await expect.poll(async () => (await hook(page)).viewport?.scale ?? null).not.toBeNull();
+  // A case of several modules opens on them (#1304): these tests work in the whole case.
+  await wholeCase(page, { ifModules: true });
 }
 
 const WORDS = {
@@ -314,6 +317,8 @@ test('a GSN Metamodel file is imported as a case, downloaded and opened in its p
   await expect(page.getByTestId('read-only')).toHaveCount(0);
   // The focus goes to the diagram, where the case now is (WCAG 2.4.3).
   await expect(canvas(page)).toBeFocused();
+  // It opens on its modules (#1304): its nodes in the whole case.
+  await wholeCase(page, { ifModules: true });
   const state = await hook(page);
   const kinds = Object.fromEntries(state.diagram!.diagram.nodes.map((node) => [node.id, node.kind]));
   // The Context drawn as one (W5), the choice as the editor's (PT10).

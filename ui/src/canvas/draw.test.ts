@@ -457,6 +457,25 @@ describe('selected and hovered', () => {
     expect(hovered.fills).toEqual(['#eee']);
     expect(hovered.strokes).toEqual(['#000']);
   });
+
+  it('draws the nodes a Case Explorer row names as selected ones (#1309)', () => {
+    const chosen = recorder();
+    draw(chosen.context, diagram, { scale: 1, offsetX: 0, offsetY: 0 }, palette, families, { width: 800, height: 600, dpr: 1 }, {
+      selected: null,
+      hovered: null,
+      chosen: new Set(['G1']),
+    });
+    expect(chosen.fills).toEqual(['#def']);
+    expect(chosen.strokes).toEqual(['#00f']);
+
+    const other = recorder();
+    draw(other.context, diagram, { scale: 1, offsetX: 0, offsetY: 0 }, palette, families, { width: 800, height: 600, dpr: 1 }, {
+      selected: null,
+      hovered: null,
+      chosen: new Set(['G9']),
+    });
+    expect(other.fills).toEqual(['#fefefe']);
+  });
 });
 
 describe('a shared leaf drawn under each parent (#996)', () => {

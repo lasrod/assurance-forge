@@ -5,6 +5,7 @@
 // which tab is chosen, and are kept for the user, never in a file.
 
 import { expect, test, type Page } from '@playwright/test';
+import { wholeCase } from './wholeCase';
 
 const hook = (page: Page) => page.evaluate(() => window.__assuranceForge!);
 const revision = async (page: Page) => (await hook(page))?.revision;
@@ -13,6 +14,8 @@ async function opened(page: Page, sample = 'sacm_example_core_argument.sacm.xmi'
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(`/?sample=${sample}${query}`);
   await expect.poll(() => revision(page)).toBe(1);
+  // A case of several modules opens on them (#1304): these tests work in the whole case.
+  await wholeCase(page, { ifModules: true });
 }
 
 const viewMenu = (page: Page) => page.getByRole('menuitem', { name: 'View', exact: true });

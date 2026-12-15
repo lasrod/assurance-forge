@@ -10,6 +10,7 @@
 import { expect, test, type Locator, type Page, type TestInfo } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
+import { wholeCase } from './wholeCase';
 
 const hook = (page: Page) => page.evaluate(() => window.__assuranceForge!);
 
@@ -17,6 +18,8 @@ async function opened(page: Page, sample: string, language = 'en') {
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto(`/?sample=${sample}&lang=${language}`);
   await expect.poll(async () => (await hook(page))?.revision).toBe(1);
+  // A case of several modules opens on them (#1304): these tests work in the whole case.
+  await wholeCase(page, { ifModules: true });
 }
 
 type Choice = Partial<Record<'descriptions' | 'glossary' | 'modules' | 'sacm', boolean>>;

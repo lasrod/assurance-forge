@@ -8,6 +8,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
+import { wholeCase } from '../wholeCase';
 
 const OUT = resolve(process.env.AF_CAPTURE_DIR ?? 'verification/latest/screens');
 mkdirSync(OUT, { recursive: true });
@@ -25,6 +26,8 @@ async function opened(page: Page, sample: string, query = '') {
   await page.goto(`/?sample=${sample}${query}`);
   await expect.poll(() => page.evaluate(() => window.__assuranceForge?.revision)).toBe(1);
   await expect.poll(() => page.evaluate(() => window.__assuranceForge?.viewport?.scale ?? null)).not.toBeNull();
+  // A case of several modules opens on them (#1304): the shots are of the whole case, as before.
+  await wholeCase(page, { ifModules: true });
   await page.evaluate(() => document.fonts.ready);
 }
 

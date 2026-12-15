@@ -1496,6 +1496,11 @@ impl Core {
             view::confidence_modules(open.session.document(), &open.view)
                 .into_iter()
                 .collect();
+        // CA9: the modules the whole case's architecture view draws (#1304).
+        let case_modules: std::collections::HashSet<String> =
+            af_gsn::architecture::case_modules(open.session.document())
+                .into_iter()
+                .collect();
         let mut stack: Vec<(sacm::model::SacmElement<'_>, u32)> = open
             .session
             .document()
@@ -1583,6 +1588,16 @@ impl Core {
                     })
                     .flatten(),
                 the_case: commands::is_the_case(element),
+                case_module: case_modules.contains(element.id().as_str()),
+                // #1309: an interface's row shows its module, its public
+                // elements marked.
+                implements: (element.kind() == sacm::model::ElementKind::ArgumentPackageInterface)
+                    .then(|| element.implements().map(|id| id.as_str().to_owned()))
+                    .flatten(),
+                publishes: af_gsn::interfaces::publishes(
+                    open.session.document(),
+                    element.id().as_str(),
+                ),
             });
             let inner: Vec<_> = element
                 .children()

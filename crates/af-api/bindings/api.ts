@@ -1021,7 +1021,26 @@ patternVersion: string | null,
  * is set from its row (`set_case_name`, W93): at the top of the file,
  * and no pattern's.
  */
-theCase: boolean, };
+theCase: boolean, 
+/**
+ * Whether the whole case's architecture view draws it (CA9): a module
+ * or contract module held in no module, no pattern's. With more than
+ * one such, the file's row and a file opened show that view (#1304).
+ */
+caseModule: boolean, 
+/**
+ * For an argument interface (`ArgumentPackageInterface`), the argument
+ * package it implements, the module it belongs to (SACM 2.3 §11.6),
+ * whose diagram its row shows (#1309); null for every other package,
+ * and for an interface that names none.
+ */
+implements: string | null, 
+/**
+ * For an argument interface, the SACM ids of the elements it publishes
+ * (R26): its public elements, which its row marks in its module's
+ * diagram (#1309). Empty for every other package.
+ */
+publishes: Array<string>, };
 
 export type Point = { x: number, y: number, };
 
