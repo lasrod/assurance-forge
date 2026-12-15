@@ -149,5 +149,6 @@ core, the shells and the interface's own code are.
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md). Security reports go through
+See [CONTRIBUTING.md](CONTRIBUTING.md), and [GOVERNANCE.md](GOVERNANCE.md) for
+how decisions are made and who holds which role. Security reports go through
 [SECURITY.md](SECURITY.md); questions through [SUPPORT.md](SUPPORT.md).

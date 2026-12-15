@@ -11,11 +11,13 @@ and on 11 December again for `release_notes`, `release_notes_vulns`,
 for `crypto_keylength` (#920). Read again on 15 December 2026 for
 `documentation_quick_start`, `installation_common`,
 `installation_standard_variables` and `signed_releases`, which the
-[installation guide](guide.md) answers (SR13, #1278).
+[installation guide](guide.md) answers (SR13, #1278), and for `governance`,
+`roles_responsibilities`, `documentation_current`, `coding_standards`,
+`test_policy_mandated` and `hardening` (#1019).
 
 Passing: 62 Met, 5 N/A, 0 Unmet, 0 Maintainer.
 
-Silver: 31 Met, 6 N/A, 13 Before 1.0, 5 Open.
+Silver: 37 Met, 6 N/A, 7 Before 1.0, 5 Open.
 
 Assurance Forge has no entry on bestpractices.dev yet. No answer is Unmet:
 the badge is passing once the entry is made and the answers pasted ([By hand](#by-hand)). Silver is not within reach for 1.0: two of its MUSTs stay open,
@@ -186,16 +188,16 @@ and `build_repeatable` needs two builds compared.
 | `achieve_passing` | MUST | Before 1.0 | The passing badge: the one Unmet answer above |
 | `contribution_requirements` | MUST | Met | CONTRIBUTING.md names the checks, the code style and when tests are needed: https://github.com/lasrod/assurance-forge/blob/main/CONTRIBUTING.md#code-style |
 | `dco` | SHOULD | Met | The Developer Certificate of Origin, adopted by the maintainer on 15 December 2026: a commit signed off with `git commit -s` certifies it, every commit is asked to carry one, and the maintainer's do. Not yet required: CI will check the sign-off once contributions come from others (CONTRIBUTING.md, "Signing off"): https://github.com/lasrod/assurance-forge/blob/main/CONTRIBUTING.md#signing-off |
-| `governance` | MUST | Before 1.0 | A GOVERNANCE.md saying how decisions are made (the maintainer decides) and how a dispute is settled, as libSACM has one |
+| `governance` | MUST | Met | GOVERNANCE.md: the maintainer decides; each decision is written down in the repository, in its plan, rules or security page and the issue that asked for it, with the date the maintainer made it; a disagreement is discussed in its issue or pull request and, if not settled there, the maintainer decides and says why: https://github.com/lasrod/assurance-forge/blob/main/GOVERNANCE.md#decisions |
 | `code_of_conduct` | MUST | Met | The Contributor Covenant at the root: https://github.com/lasrod/assurance-forge/blob/main/CODE_OF_CONDUCT.md |
-| `roles_responsibilities` | MUST | Before 1.0 | GOVERNANCE.md naming the roles (maintainer, contributor, reporter) and what each does, and who has which |
+| `roles_responsibilities` | MUST | Met | GOVERNANCE.md names the roles, what each does and who holds it: one maintainer (`lasrod`, the repository's owner), contributors, security reporters, and the agents the maintainer runs, whose commits carry the maintainer's sign-off: https://github.com/lasrod/assurance-forge/blob/main/GOVERNANCE.md#roles |
 | `access_continuity` | MUST | Open | One person holds the repository, its settings and its releases. It needs a second person who can create and close issues, merge and release within a week. GitHub's successor setting for a personal account is one part of it. The maintainer's decision |
 | `bus_factor` | SHOULD | Open | One maintainer. It needs a second person who knows the code |
 | `documentation_roadmap` | MUST | Before 1.0 | A roadmap page for the next year: what is intended and what is not. The plans in `docs/roadmap/` are per milestone: https://github.com/lasrod/assurance-forge/blob/main/docs/roadmap/rust-rebuild-phase-0.md |
 | `documentation_architecture` | MUST | Met | https://github.com/lasrod/assurance-forge/blob/main/ARCHITECTURE.md |
 | `documentation_security` | MUST | Met | The security policy, the threat model with its trust boundaries, and the OWASP assessments: https://github.com/lasrod/assurance-forge/blob/main/docs/security/threat-model.md |
 | `documentation_quick_start` | MUST | Met | The quick start, from download and checking the package to a first case and an agent's review, linked from the README's Download row: https://github.com/lasrod/assurance-forge/blob/main/docs/user-guide/quick-start.md |
-| `documentation_current` | MUST | Before 1.0 | Pages are updated in the change that alters what they describe, and CI checks the generated ones. One known defect: SUPPORT.md links two pages of the C++ application (#1030) |
+| `documentation_current` | MUST | Met | Pages are updated in the change that alters what they describe, and CI checks the generated ones (the capabilities, the MCP reference, the website's files) and the links of this page. SUPPORT.md links no page of the C++ application (#1030, closed); read again on 15 December 2026, the site's home page said saving was still to come, the pull request template asked for a line in CHANGELOG.md, not a fragment, and ARCHITECTURE.md called the web application not yet live: all three corrected (#1019): https://github.com/lasrod/assurance-forge/blob/main/docs/index.md |
 | `documentation_achievements` | MUST | Before 1.0 | The badge in the README within 48 hours of being granted ([By hand](#by-hand)) |
 | `accessibility_best_practices` | SHOULD | Before 1.0 | The browser tests drive the interface by role and keyboard, but no assessment against WCAG 2.2 AA is written. One is needed before 1.0: https://github.com/lasrod/assurance-forge/tree/main/ui/e2e |
 | `internationalization` | SHOULD | Met | The core returns codes, and the interface makes the words from them in one place, ready for translation: https://github.com/lasrod/assurance-forge/tree/main/ui/src/i18n |
@@ -204,7 +206,7 @@ and `build_repeatable` needs two builds compared.
 | `report_tracker` | MUST | Met | GitHub issues: https://github.com/lasrod/assurance-forge/issues |
 | `vulnerability_report_credit` | MUST | N/A | No vulnerability has been resolved in the last 12 months. SECURITY.md promises credit in the advisory and the release notes |
 | `vulnerability_response_process` | MUST | Met | SECURITY.md: the response times and the remediation time frames by severity: https://github.com/lasrod/assurance-forge/blob/main/SECURITY.md#what-to-expect |
-| `coding_standards` | MUST | Before 1.0 | CONTRIBUTING.md names Rust's style (rustfmt and clippy). The interface's (TypeScript strict and the ESLint configuration) is to be named beside it |
+| `coding_standards` | MUST | Met | CONTRIBUTING.md names Rust's style (rustfmt and clippy, every warning an error) and the interface's: TypeScript under `strict` and ESLint's configuration in `ui/`, which `pnpm --dir ui check` runs: https://github.com/lasrod/assurance-forge/blob/main/CONTRIBUTING.md#code-style |
 | `coding_standards_enforced` | MUST | Met | rustfmt's check, clippy and ESLint are required checks in CI: https://github.com/lasrod/assurance-forge/blob/main/.github/workflows/ci.yml |
 | `build_standard_variables` | MUST | Met | Cargo honours `RUSTFLAGS`, C code a dependency builds through the `cc` crate honours `CC` and `CFLAGS`, and the workspace sets no flags of its own: https://github.com/lasrod/assurance-forge/blob/main/.cargo/config.toml |
 | `build_preserve_debug` | SHOULD | Met | Cargo keeps debug information when it is asked for (`CARGO_PROFILE_DEV_DEBUG=true`, `CARGO_PROFILE_RELEASE_DEBUG=true`). By default the development profile keeps line tables only, to save disk, as its comment says: https://github.com/lasrod/assurance-forge/blob/main/Cargo.toml |
@@ -220,7 +222,7 @@ and `build_repeatable` needs two builds compared.
 | `automated_integration_testing` | MUST | Met | CI runs the tests on every pull request and every push to main, and reports each result: https://github.com/lasrod/assurance-forge/blob/main/.github/workflows/ci.yml |
 | `regression_tests_added50` | MUST | Before 1.0 | Fixes come with tests (CONTRIBUTING.md), but nobody has counted them. The bugs fixed in the last six months are to be counted against their tests |
 | `test_statement_coverage80` | MUST | Before 1.0 | Rust 90.3% and the interface's unit tests 36.6% of lines: 79.3% together. The browser tests are not measured; measuring them, or more unit tests, would pass 80%: https://github.com/lasrod/assurance-forge/blob/main/docs/testing/coverage.md |
-| `test_policy_mandated` | MUST | Before 1.0 | CONTRIBUTING.md requires tests for reading, writing, mapping and editing. One sentence extends it to every new capability |
+| `test_policy_mandated` | MUST | Met | CONTRIBUTING.md requires tests for reading, writing, mapping and editing, for every new capability, and a regression test for every bug fix: https://github.com/lasrod/assurance-forge/blob/main/CONTRIBUTING.md#before-opening-a-pull-request |
 | `tests_documented_added` | MUST | Met | The pull request template asks for a test of new behaviour: https://github.com/lasrod/assurance-forge/blob/main/.github/pull_request_template.md |
 | `warnings_strict` | MUST | Met | Every warning fails CI, in Rust and TypeScript: https://github.com/lasrod/assurance-forge/blob/main/ui/tsconfig.app.json |
 | `implement_secure_design` | MUST | Met | Least privilege for agents, deny by default, every access checked: https://github.com/lasrod/assurance-forge/blob/main/docs/security/threat-model.md |
@@ -234,7 +236,7 @@ and `build_repeatable` needs two builds compared.
 | `signed_releases` | MUST | Met | Every file of a release has GitHub's artifact attestation, signed through Sigstore with the release workflow's identity (SR12); decided by the maintainer on 15 December 2026 to be the release's signature. Users check it with `gh attestation verify`, as the guide shows. Code signing of the installers stays after 1.0 (#793): https://github.com/lasrod/assurance-forge/blob/main/docs/security/guide.md#2-the-attestation |
 | `version_tags_signed` | SUGGESTED | Before 1.0 | The tags so far are not signed. The 1.0 tag can be signed with `git tag -s` |
 | `input_validation` | MUST | Met | Each input's rules and what refuses it: https://github.com/lasrod/assurance-forge/blob/main/docs/security/threat-model.md#inputs-and-their-validation-rules-v211-to-v213 |
-| `hardening` | SHOULD | Before 1.0 | The desktop's CSP and capabilities, the CSP in its running release build, and the web build's CSP and headers are checked in CI (SR6; GP7 and GP8, closed): https://github.com/lasrod/assurance-forge/blob/main/docs/security/threat-model.md#gaps |
+| `hardening` | SHOULD | Met | The desktop's CSP (`default-src 'self'`, `form-action`, `frame-ancestors`, `base-uri` and `object-src` at `'none'`), devtools off and a release that cannot load the development server, each checked in CI, the CSP also in the running release build (SR6's desktop part, 14 December 2026; GP7, closed); the web application's CSP, HSTS, `nosniff`, COOP, COEP and CORP in `deploy/web/_headers`, checked in CI, in the browser tests and after each deploy, and sent by `daily.assurance-forge.com` (GP8, closed); `unsafe` forbidden: https://github.com/lasrod/assurance-forge/blob/main/docs/security/threat-model.md#b2-the-page-and-the-core |
 | `assurance_case` | MUST | Met | A security assurance case in GSN, built with Assurance Forge, over the threat model's trust boundaries and the OWASP assessments: https://github.com/lasrod/assurance-forge/blob/main/docs/assurance/security-1-0.sacm |
 | `static_analysis_common_vulnerabilities` | MUST | Met | CodeQL's `security-extended` queries: https://github.com/lasrod/assurance-forge/blob/main/.github/workflows/security.yml |
 | `dynamic_analysis_unsafe` | MUST | N/A | No code of the project's is in a memory-unsafe language; `unsafe` is forbidden |
