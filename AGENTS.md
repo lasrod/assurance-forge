@@ -187,6 +187,8 @@ workspace before pushing.
 
 - Always work on a branch and merge through a pull request. Never commit to
   `main` directly.
+- Sign off every commit (`git commit -s`): the Developer Certificate of
+  Origin, CONTRIBUTING.md's "Signing off".
 - Keep crates small and isolated. Add a crate when it can be built and tested
   without the rest.
 - Changes to reading, writing, GSN to SACM mapping or edit commands need tests.

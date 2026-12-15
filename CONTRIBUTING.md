@@ -54,6 +54,20 @@ application.
   to existing files.
 - Do not edit files under `external/` or `examples/`; they are submodules.
 
+## Signing off
+
+Assurance Forge uses the [Developer Certificate of Origin](https://developercertificate.org/)
+(DCO). Signing off a commit, with `git commit -s`, adds a line
+`Signed-off-by: Your Name <you@example.com>` and certifies the DCO's
+statement for it: that you wrote the change, or otherwise have the right
+to contribute it under the project's licence.
+
+Sign off every commit. Nothing checks it yet; a check in CI will require
+it once contributions come from others, from the date it is turned on,
+and earlier commits stay as they are. A commit an agent makes for you
+carries your sign-off, so it is your certification: sign off only what
+you may contribute.
+
 ## The C++ application
 
 The previous implementation lives on the

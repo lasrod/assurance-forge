@@ -12,7 +12,7 @@ for `crypto_keylength` (#920).
 
 Passing: 62 Met, 5 N/A, 0 Unmet, 0 Maintainer.
 
-Silver: 26 Met, 6 N/A, 17 Before 1.0, 6 Open.
+Silver: 27 Met, 6 N/A, 16 Before 1.0, 6 Open.
 
 Assurance Forge has no entry on bestpractices.dev yet. No answer is Unmet:
 the badge is passing once the entry is made and the answers pasted ([By hand](#by-hand)). Silver is not within reach for 1.0: three of its MUSTs need what
@@ -47,8 +47,7 @@ four were answered by the maintainer on 10 December 2026:
 
 ### Questions for the maintainer
 
-1. **Silver:** whether to adopt the Developer Certificate of Origin
-   (`dco`); whether GitHub's artifact attestations, once SR12 makes them,
+1. **Silver:** whether GitHub's artifact attestations, once SR12 makes them,
    are the signature `signed_releases` asks for; and who could carry on
    the project if you could not (`access_continuity`).
 
@@ -185,7 +184,7 @@ signing, which is after 1.0.
 |---|---|---|---|
 | `achieve_passing` | MUST | Before 1.0 | The passing badge: the one Unmet answer above |
 | `contribution_requirements` | MUST | Met | CONTRIBUTING.md names the checks, the code style and when tests are needed: https://github.com/lasrod/assurance-forge/blob/main/CONTRIBUTING.md#code-style |
-| `dco` | SHOULD | Before 1.0 | No DCO or CLA. A paragraph in CONTRIBUTING.md adopting the Developer Certificate of Origin, with `git commit -s`: the maintainer's choice |
+| `dco` | SHOULD | Met | The Developer Certificate of Origin, adopted by the maintainer on 15 December 2026: a commit signed off with `git commit -s` certifies it, every commit is asked to carry one, and the maintainer's do. Not yet required: CI will check the sign-off once contributions come from others (CONTRIBUTING.md, "Signing off"): https://github.com/lasrod/assurance-forge/blob/main/CONTRIBUTING.md#signing-off |
 | `governance` | MUST | Before 1.0 | A GOVERNANCE.md saying how decisions are made (the maintainer decides) and how a dispute is settled, as libSACM has one |
 | `code_of_conduct` | MUST | Met | The Contributor Covenant at the root: https://github.com/lasrod/assurance-forge/blob/main/CODE_OF_CONDUCT.md |
 | `roles_responsibilities` | MUST | Before 1.0 | GOVERNANCE.md naming the roles (maintainer, contributor, reporter) and what each does, and who has which |
