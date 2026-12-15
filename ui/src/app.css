@@ -1855,6 +1855,23 @@
     margin-block-start: var(--datum-space-12);
   }
 
+  /* A location's links and what else cites it belong to its fields: 8px
+     under them, as one text's languages are; the next text is 16px under
+     them, as it is under a group (#1272). */
+  .af-language-group:not([data-single]) + :is(.af-location-links, .af-location-shared) {
+    margin-block-start: var(--datum-space-4);
+  }
+
+  /* After the links' own 4px below and the row gap. */
+  .af-language-group:not([data-single]) + .af-location-links + :not(.af-location-shared) {
+    margin-block-start: var(--datum-space-8);
+  }
+
+  .af-language-group:not([data-single]) + .af-location-shared + *,
+  .af-language-group:not([data-single]) + .af-location-links + .af-location-shared + * {
+    margin-block-start: var(--datum-space-12);
+  }
+
   /* A pattern's parameters (T3): each token, its definition under it, then
      where it is used, or what it lacks and the button that repairs it. */
   .af-pattern-parameters {
@@ -1954,13 +1971,14 @@
 
   /* A single-line value in another language, read only, on the label and
      field columns as the fields beside it: with their gap, as a subgrid of a
-     narrower one starts its second column half the difference to the left. */
+     narrower one starts its second column half the difference to the left.
+     The label on the value's first line, when either wraps (#1272). */
   .af-text-property:not([data-multiline]) > .af-language-row {
     display: grid;
     grid-column: 1 / -1;
     grid-template-columns: subgrid;
     column-gap: inherit;
-    align-items: center;
+    align-items: first baseline;
   }
 
   /* A text that is not edited, on the fields' columns: it starts where

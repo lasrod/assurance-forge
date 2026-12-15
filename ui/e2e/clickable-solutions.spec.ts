@@ -24,9 +24,9 @@ async function offline(context: BrowserContext) {
   await context.route(/^https?:\/\/(?!(?:localhost|127\.0\.0\.1)[:/])/, (route) => route.fulfill({ status: 200, contentType: 'text/html', body: '<title>evidence</title>' }));
 }
 
-async function opened(page: Page) {
+async function opened(page: Page, query = '') {
   await offline(page.context());
-  await page.goto(`/?sample=${SAMPLE}`);
+  await page.goto(`/?sample=${SAMPLE}${query}`);
   // The hook is set once the page has started: undefined before.
   await expect.poll(async () => (await hook(page))?.revision ?? null).toBe(1);
   await expect.poll(async () => (await hook(page))?.viewport?.scale ?? null).not.toBeNull();
@@ -147,6 +147,20 @@ test.describe('Element Properties, where the links start (#1272)', () => {
     await select(page, 'G1');
     const prose = await textStart(page.getByTestId('element-statement'), page.getByTestId('text-links').getByRole('link'));
     expect(Math.abs(prose.link - prose.field), `description ${JSON.stringify(prose)}`).toBeLessThan(1);
+  });
+
+  test('in a case of two languages a location’s links are nearer its fields than the row below', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    // The Japanese interface gives the case a second language: each location is a group of two fields.
+    await opened(page, '&lang=ja');
+    await select(page, 'Sn1');
+    const links = page.getByTestId('location-links');
+    const gaps = await links.evaluate((list) => {
+      const box = list.getBoundingClientRect();
+      return { above: box.top - list.previousElementSibling!.getBoundingClientRect().bottom, below: list.nextElementSibling!.getBoundingClientRect().top - box.bottom };
+    });
+    // 8px under the location's fields, as one text's languages are; 16px to the next text, as after a group.
+    expect(gaps.above, JSON.stringify(gaps)).toBeLessThan(gaps.below);
   });
 });
 
