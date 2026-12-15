@@ -295,7 +295,7 @@ fn lg6_a_name_takes_the_language_chosen_and_the_same_text_is_re_tagged() {
 /// in any language. An edit in English adds an `en` value beside it and
 /// never takes it over; an empty one, as a new element has, is filled.
 #[test]
-fn lg1_a_value_with_no_language_is_never_taken_over() {
+fn issue_1307_a_value_with_no_language_is_edited_as_english_and_only_then_tagged() {
     let mut document = case(
         r#"<argumentElement xmi:type="sacm:Claim" xmi:id="g1">
       <name content="A"/>
@@ -304,8 +304,18 @@ fn lg1_a_value_with_no_language_is_never_taken_over() {
     <argumentElement xmi:type="sacm:Claim" xmi:id="g2">
       <name content="B"/>
       <description xmi:id="d2"><content><value content=""/></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="g3">
+      <name content="C"/>
+      <description xmi:id="d3"><content><value content="Untagged text"/></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="g4">
+      <name content="D"/>
+      <description xmi:id="d4"><content><value content="Untagged text"/><value lang="en" content="English"/></content></description>
     </argumentElement>"#,
     );
+    // Read as English (decided on 15 December 2026): an edit in English
+    // writes it, and only then is it tagged `en`.
     set(
         &mut document,
         "g1",
@@ -314,6 +324,16 @@ fn lg1_a_value_with_no_language_is_never_taken_over() {
         "en",
     );
     set(&mut document, "g2", TextField::Statement, "New text", "en");
+    // In the second language it is kept as it is, and the text added beside it (LG1).
+    set(&mut document, "g3", TextField::Statement, "日本語", "ja");
+    // Beside a value tagged English it is not English: that one is written.
+    set(
+        &mut document,
+        "g4",
+        TextField::Statement,
+        "More English",
+        "en",
+    );
     let values = |id: &str| -> Vec<(Option<String>, Option<String>)> {
         document
             .get(id)
@@ -331,14 +351,25 @@ fn lg1_a_value_with_no_language_is_never_taken_over() {
     };
     assert_eq!(
         values("g1"),
-        [
-            (None, Some("Untagged text".to_owned())),
-            (Some("en".to_owned()), Some("English text".to_owned())),
-        ]
+        [(Some("en".to_owned()), Some("English text".to_owned()))]
     );
     assert_eq!(
         values("g2"),
         [(Some("en".to_owned()), Some("New text".to_owned()))]
+    );
+    assert_eq!(
+        values("g3"),
+        [
+            (None, Some("Untagged text".to_owned())),
+            (Some("ja".to_owned()), Some("日本語".to_owned())),
+        ]
+    );
+    assert_eq!(
+        values("g4"),
+        [
+            (None, Some("Untagged text".to_owned())),
+            (Some("en".to_owned()), Some("More English".to_owned())),
+        ]
     );
 }
 

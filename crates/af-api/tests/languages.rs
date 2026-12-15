@@ -71,6 +71,18 @@ fn texts(values: &[(Option<&str>, &str)], shown: Option<u32>) -> LangText {
             })
             .collect(),
         shown,
+        // #1307: with no value tagged English, the first with none is read as English.
+        english: if values
+            .iter()
+            .any(|(lang, _)| lang.is_some_and(|lang| lang.split('-').next() == Some("en")))
+        {
+            None
+        } else {
+            values
+                .iter()
+                .position(|(lang, _)| lang.is_none_or(str::is_empty))
+                .map(|at| at as u32)
+        },
     }
 }
 

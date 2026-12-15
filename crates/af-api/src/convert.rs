@@ -839,8 +839,12 @@ pub(crate) fn lang_text(
             af_terms::text::value_text(document, value).map(|text| (index, value.lang(), text))
         })
         .collect();
+    let place = |at: usize| read.iter().position(|(index, _, _)| *index == at);
     let shown = af_terms::text::in_language_index(document, values, language)
-        .and_then(|shown| read.iter().position(|(index, _, _)| *index == shown))
+        .and_then(place)
+        .map(crate::count);
+    let english = af_terms::text::read_as_english(document, values)
+        .and_then(place)
         .map(crate::count);
     crate::contract::LangText {
         values: read
@@ -851,6 +855,7 @@ pub(crate) fn lang_text(
             })
             .collect(),
         shown,
+        english,
     }
 }
 

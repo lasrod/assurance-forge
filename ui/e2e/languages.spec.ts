@@ -4,8 +4,9 @@
 // second language; typing in one never replaces or mislabels the other. A
 // name and its language are one value: the choice comes before the text,
 // and a commit that changes the language says the name it replaced, with
-// Undo. Values in other languages, or in none, are shown read only. The
-// page always passes the language it edits: with the Japanese interface on
+// Undo. Values in other languages are shown read only; a text with no
+// language is read as English, and tagged only when it is edited (#1307).
+// The page always passes the language it edits: with the Japanese interface on
 // a case in English and German, the second language is German, and nothing
 // is refused as a language not of the two (AF-EDIT-127).
 
@@ -14,6 +15,7 @@ import { consequence } from './patterns';
 
 const ENGLISH_ONLY = 'languages-en.sacm.xmi';
 const SEVERAL = 'languages.sacm.xmi';
+const UNTAGGED = 'untagged.sacm.xmi';
 const REFUSED_EN = 'Texts here are written in English and one second language; this language is neither. Nothing was changed.';
 const REFUSED_JA = 'ここの文は英語ともう 1 つの言語で書きます。この言語はそのどちらでもないため、変更していません。';
 
@@ -86,6 +88,45 @@ test('an English-only case in the English interface is edited as before: one unt
   await expect.poll(() => revision(page)).toBe(2);
   await expect(page.getByTestId('element-statement')).toHaveValue('The vehicle stops within the stated distance.');
   await expect(status(page)).not.toContainText(REFUSED_EN);
+});
+
+test('a text with no language is shown as English, and the file changes only when it is edited (#1307)', async ({ page }) => {
+  await opened(page, UNTAGGED);
+  await select(page, 'G1');
+  // One field, the English one, holding the untagged text: no row in no language.
+  const statement = page.getByTestId('element-statement');
+  await expect(statement).toHaveValue('Das Bremssystem hält das Fahrzeug innerhalb des angegebenen Weges an.');
+  await expect(page.getByTestId('element-statement-other')).toHaveCount(0);
+  // Reading it changed nothing.
+  await select(page, 'Sn1');
+  await expect.poll(() => revision(page)).toBe(1);
+  await select(page, 'G1');
+  // Edited, it is written in place, not beside it.
+  await typeIn(page, 'element-statement', 'The braking system stops the vehicle within the stated distance.');
+  await expect.poll(() => revision(page)).toBe(2);
+  await expect(statement).toHaveValue('The braking system stops the vehicle within the stated distance.');
+  await expect(page.getByTestId('element-statement-other')).toHaveCount(0);
+  // Beside a value tagged English, an untagged one is still a row in no language.
+  await select(page, 'G2');
+  await expect(page.getByTestId('element-statement')).toHaveValue('Braking is safe on a wet road.');
+  await expect(page.getByTestId('element-statement-other')).toContainText('no language');
+});
+
+test('in the Japanese interface a name with no language is chosen as English, its text in the English field', async ({ page }) => {
+  await opened(page, UNTAGGED, 'ja');
+  await select(page, 'G1');
+  const choice = page.getByRole('radiogroup', { name: '名前の言語' });
+  await expect(choice.getByRole('radio')).toHaveCount(2);
+  await expect(choice.getByRole('radio', { name: 'EN 英語', exact: true })).toBeChecked();
+  await expect(page.getByTestId('element-name')).toHaveAttribute('lang', 'en');
+  await expect(page.getByTestId('element-statement')).toHaveValue('Das Bremssystem hält das Fahrzeug innerhalb des angegebenen Weges an.');
+  await expect(page.getByTestId('element-statement-second')).toHaveValue('');
+  await expect(page.getByTestId('element-statement-other')).toHaveCount(0);
+  // Chosen as Japanese, the name is tagged so: one edit.
+  await choice.getByRole('radio', { name: '日本語' }).check();
+  await page.getByTestId('element-name').press('Enter');
+  await expect.poll(() => revision(page)).toBe(2);
+  await expect(page.getByTestId('element-name')).toHaveAttribute('lang', 'ja');
 });
 
 test('a name typed with the Japanese choice takes Japanese, as one edit; the popup says the English name was replaced, and its Undo restores it', async ({ page }) => {

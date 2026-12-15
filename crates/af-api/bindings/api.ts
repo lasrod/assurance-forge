@@ -3026,13 +3026,21 @@ values: Array<LangValue>,
  * (LG5): the value in it, else the English one, else the first. Null
  * when none reads as something.
  */
-shown: number | null, };
+shown: number | null, 
+/**
+ * The place in `values` of the one with no language that is read as
+ * English (#1307): with no value tagged English, the first untagged
+ * that is not a term's text. It is shown and edited as the English
+ * text, and tagged `en` only when it is written. Absent when there is
+ * none.
+ */
+english?: number, };
 
 export type LangValue = { 
 /**
  * Its `lang` as the file has it, such as `en`, `ja` or `en-GB`; null
- * for a value with none, which is in no known language (LG8): shown
- * read-only, never written into.
+ * for a value with none, which is in no known language (LG8): read as
+ * English where it is the text's `english`, else shown read-only.
  */
 lang: string | null, text: string, };
 

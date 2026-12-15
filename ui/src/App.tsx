@@ -31,8 +31,6 @@ import { PatternProperties, type ParameterActions } from './PatternProperties';
 import { ContractModuleDialog, chosenNames, type ContractModuleAsk } from './ContractModuleDialog';
 import { nameWrittenIn } from './languages';
 import { ModuleDialog, freshModuleName, type ModuleAsk } from './ModuleDialog';
-import { UntaggedDialog, type UntaggedAsk } from './UntaggedDialog';
-import { untaggedMenuReason } from './untagged';
 import { PATTERN_UNREADABLE } from './patternUse';
 import { PatternDialog, patternFileName, patternIdentifier, type PatternAsked } from './PatternDialog';
 import { ProblemsPanel, problemElementName, problemName, problemNameLanguage, shown } from './ProblemsPanel';
@@ -129,7 +127,7 @@ import { packageKind } from './i18n/packages';
 import { report, reportReads } from './testHook';
 import { useFreshness } from './checking';
 import { ballsOffered, choiceOffered, choiceRemovalOffered, markOffered, PATTERN_TOPICS } from './patternEditor';
-import { UNTAGGED_UNCHANGED, useCse, useDetails, useDocument, useEditLanguages, useUntaggedTexts, useEvidence, useGlossary, useGuidelines, useProposing, useReview, useTermUses, type DocumentState, type EditShown } from './useDocument';
+import { useCse, useDetails, useDocument, useEditLanguages, useEvidence, useGlossary, useGuidelines, useProposing, useReview, useTermUses, type DocumentState, type EditShown } from './useDocument';
 import { addressOpener } from './openAddress';
 import { openItems } from './openItems';
 import { hrefOf } from './addresses';
@@ -836,9 +834,6 @@ export function App({
   const details = useDetails(core, selected, diagram);
   // The case's two languages, which every text edited is written in (LG2, LG4).
   const editLanguages = useEditLanguages(core, diagram);
-  // How many of its texts have no language, for Edit ▸ Set language of
-  // untagged texts… (#1195): counted as the menu bar is used, not per edit.
-  const [untagged, askUntagged] = useUntaggedTexts(core, diagram);
   // The Glossary tab: the case's terms, and which is chosen there.
   const { value: glossary, checking: glossaryChecking } = useGlossary(core, diagram);
   // The Guidelines tab: the SCCG catalogue, its order, and the guideline
@@ -3402,23 +3397,6 @@ export function App({
   // Asked of the file that was open: another's package may have the same id,
   // and the revision is read as the answer is given.
   useEffect(() => setModuleAsk(null), [opened]);
-  // Edit ▸ Set language of untagged texts… (#1195, W92): open on the count it was chosen at.
-  const [untaggedAsk, setUntaggedAsk] = useState<UntaggedAsk | null>(null);
-  const untaggedReason = untaggedMenuReason(untagged, proposalOpen !== null, fileReadOnly !== null);
-  const startUntagged = () => {
-    if (untaggedReason !== null || !untagged || !editLanguages) return;
-    setUntaggedAsk({ languages: editLanguages, untagged });
-  };
-  const untaggedCount = useCallback(async (asked: string) => (core ? core.untaggedTexts(asked) : null), [core]);
-  const untaggedDone = async (asked: string, revision: number, count: number): Promise<string | null> => {
-    const code = await doc.tagUntagged(asked, revision, count, (before, next) => followEdit(before, next, null, null));
-    if (code === null) {
-      setUntaggedAsk(null);
-      return null;
-    }
-    if (code === UNTAGGED_UNCHANGED) return t('untaggedUnchanged');
-    return code ? refusalText(code, null, t) : t('editRefused', { reason: '' });
-  };
   const chooseExplorerMenu = (id: string) => {
     if (id === ARCHITECTURE_VIEW) {
       if (menuRow?.architecture) void showArchitecture(menuRow.id);
@@ -4388,7 +4366,6 @@ export function App({
       <MenuBar
         t={t}
         canOpen={core !== null}
-        onUse={askUntagged}
         starting={state.kind === 'starting'}
         onOpen={chooseFile}
         onNewCase={newCase}
@@ -4426,14 +4403,6 @@ export function App({
                     startUsePattern(editPatternGoal);
                   }
                 },
-              }
-            : null
-        }
-        untagged={
-          hasFile
-            ? {
-                reason: untaggedReason === undefined ? t('patternChecking') : untaggedReason === null ? null : t(untaggedReason),
-                onAction: startUntagged,
               }
             : null
         }
@@ -5563,16 +5532,6 @@ export function App({
         )}
         <PatternDialog ask={patternAsk} t={t} onCancel={() => setPatternAsk(null)} onDone={patternDone} />
         {hasFile && <ModuleDialog ask={moduleAsk} t={t} languages={editLanguages} onCancel={() => setModuleAsk(null)} onDone={moduleDone} />}
-        {hasFile && (
-          <UntaggedDialog
-            ask={untaggedAsk}
-            t={t}
-            locale={language}
-            count={untaggedCount}
-            onCancel={() => setUntaggedAsk(null)}
-            onDone={untaggedDone}
-          />
-        )}
         {hasFile && (
           <AddTermDialog
             open={addingTerm}
