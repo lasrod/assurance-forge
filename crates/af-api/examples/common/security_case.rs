@@ -316,7 +316,9 @@ fn data() -> Node {
                     "G1.2.5",
                     "The page cannot have the desktop read or write a path of its choosing: no command takes a path from the page (FL7, TM2).",
                     vec![
-                        Context("TM2 was proposed by the threat model and decided by the maintainer on 15 December 2026."),
+                        Context(
+                            "TM2 was proposed by the threat model and decided by the maintainer on 15 December 2026.",
+                        ),
                         Solution(
                             "The test that reads every Tauri command and the types of its parameters, and refuses a path among them.",
                             "crates/af-desktop/tests/commands.rs#no_command_takes_a_path_from_the_page",
