@@ -100,7 +100,7 @@ test('Pan: a drag on empty canvas, a middle-button drag and the wheel move the v
   expect((await viewport(page)).offsetX - middle.offsetX).toBeCloseTo(2, 3);
   expect((await viewport(page)).offsetY - middle.offsetY).toBeCloseTo(-3, 3);
 
-  // The wheel pans on both axes.
+  // A touchpad's scroll pans on both axes (#1303).
   const wheeled = await viewport(page);
   await page.mouse.wheel(25, 50);
   await expect.poll(async () => (await viewport(page)).offsetY).toBeCloseTo(wheeled.offsetY - 50, 3);
@@ -149,6 +149,102 @@ test('Zoom: Ctrl and the wheel zoom about the pointer, + and − about the centr
   expect((await viewport(page)).scale).toBeCloseTo(0.125, 5);
   await page.getByRole('button', { name: 'Zoom out' }).click();
   expect((await viewport(page)).scale).toBeCloseTo(0.1, 5);
+});
+
+test('Wheel: a mouse wheel zooms about the pointer, in pixels and in lines, and a touchpad scroll pans (#1303)', async ({ page }) => {
+  await opened(page);
+  const box = (await canvas(page).boundingBox())!;
+  const pointer = { x: 260, y: 180 };
+  await page.mouse.move(box.x + pointer.x, box.y + pointer.y);
+
+  // A notch of a mouse's wheel in Chromium: 100 px on the vertical axis alone.
+  const under = await diagramAt(page, pointer.x, pointer.y);
+  const before = await viewport(page);
+  await page.mouse.wheel(0, -100);
+  await expect.poll(async () => (await viewport(page)).scale).toBeCloseTo(before.scale * Math.exp(0.5), 5);
+  const after = await diagramAt(page, pointer.x, pointer.y);
+  expect(after.x).toBeCloseTo(under.x, 3);
+  expect(after.y).toBeCloseTo(under.y, 3);
+  expect((await hook(page)).selected).toBeNull();
+
+  // A notch in Firefox: three lines; turned towards the user, it zooms out.
+  // Apart from the last by more than one gesture's gap.
+  await page.waitForTimeout(300);
+  const zoomed = await viewport(page);
+  await canvas(page).dispatchEvent('wheel', { deltaY: 3, deltaMode: 1, clientX: box.x + pointer.x, clientY: box.y + pointer.y });
+  await expect.poll(async () => (await viewport(page)).scale).toBeCloseTo(zoomed.scale * Math.exp(-0.48), 5);
+  const out = await diagramAt(page, pointer.x, pointer.y);
+  expect(out.x).toBeCloseTo(under.x, 3);
+  expect(out.y).toBeCloseTo(under.y, 3);
+
+  // A touchpad's scroll: small steps, on both axes or on one, pan.
+  await page.waitForTimeout(300);
+  const panned = await viewport(page);
+  await page.mouse.wheel(12, 30);
+  await page.mouse.wheel(0, 20);
+  await expect.poll(async () => (await viewport(page)).offsetY).toBeCloseTo(panned.offsetY - 50, 3);
+  expect((await viewport(page)).offsetX).toBeCloseTo(panned.offsetX - 12, 3);
+  expect((await viewport(page)).scale).toBe(panned.scale);
+
+  // Shift and a mouse's wheel pans sideways, without a drag.
+  await page.waitForTimeout(300);
+  const sideways = await viewport(page);
+  await page.keyboard.down('Shift');
+  await page.mouse.wheel(0, 100);
+  await page.keyboard.up('Shift');
+  await expect.poll(async () => (await viewport(page)).offsetX).toBeCloseTo(sideways.offsetX - 100, 3);
+  expect((await viewport(page)).scale).toBe(sideways.scale);
+});
+
+test('Pinch: two fingers on a touchscreen zoom about the pinch, and the zoom stays once a finger lifts (#1303)', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'touch input is driven over CDP');
+  await opened(page);
+  const box = (await canvas(page).boundingBox())!;
+  const client = await page.context().newCDPSession(page);
+  type Point = { x: number; y: number };
+  const touch = async (type: 'touchStart' | 'touchMove' | 'touchEnd', points: { id: number; at: Point }[]) =>
+    client.send('Input.dispatchTouchEvent', {
+      type,
+      touchPoints: points.map(({ id, at }) => ({ x: Math.round(box.x + at.x), y: Math.round(box.y + at.y), id })),
+    });
+  // About a point left of the middle. The pointers' ids, to lift one finger
+  // alone, which the protocol cannot: it lifts all.
+  const centre = { x: 300, y: 300 };
+  await page.evaluate(() => {
+    const ids: number[] = [];
+    (window as unknown as { pointerIds: number[] }).pointerIds = ids;
+    document.querySelector('canvas')!.addEventListener('pointerdown', (event) => ids.push(event.pointerId));
+  });
+  const under = await diagramAt(page, centre.x, centre.y);
+  const before = await viewport(page);
+  await touch('touchStart', [{ id: 0, at: { x: centre.x - 40, y: centre.y } }]);
+  await touch('touchStart', [{ id: 0, at: { x: centre.x - 40, y: centre.y } }, { id: 1, at: { x: centre.x + 40, y: centre.y } }]);
+  for (let step = 1; step <= 5; step += 1) {
+    await touch('touchMove', [{ id: 0, at: { x: centre.x - 40 - step * 8, y: centre.y } }, { id: 1, at: { x: centre.x + 40 + step * 8, y: centre.y } }]);
+  }
+  // The fingers twice as far apart: twice the zoom, the point between them still between them.
+  await expect.poll(async () => (await viewport(page)).scale).toBeCloseTo(before.scale * 2, 5);
+  const between = await diagramAt(page, centre.x, centre.y);
+  expect(between.x).toBeCloseTo(under.x, 3);
+  expect(between.y).toBeCloseTo(under.y, 3);
+  const pinched = await viewport(page);
+
+  // One finger lifts and the other goes on: it pans the zoomed view, which it does not undo.
+  const lifted = { x: box.x + centre.x - 80, y: box.y + centre.y };
+  await page.evaluate(({ x, y }) => {
+    const pointerId = (window as unknown as { pointerIds: number[] }).pointerIds[0];
+    const init = { pointerId, pointerType: 'touch', isPrimary: true, clientX: x, clientY: y, bubbles: true, cancelable: true };
+    document.querySelector('canvas')!.dispatchEvent(new PointerEvent('pointerup', init));
+  }, lifted);
+  // The lifted finger's point stays as it was, so the protocol sends no event of it.
+  const still = { id: 0, at: { x: centre.x - 80, y: centre.y } };
+  for (let step = 1; step <= 4; step += 1) await touch('touchMove', [still, { id: 1, at: { x: centre.x + 80 + step * 5, y: centre.y + step * 5 } }]);
+  await expect.poll(async () => (await viewport(page)).offsetX).toBeCloseTo(pinched.offsetX + 20, 3);
+  expect((await viewport(page)).offsetY).toBeCloseTo(pinched.offsetY + 20, 3);
+  expect((await viewport(page)).scale).toBeCloseTo(pinched.scale, 5);
+  await touch('touchEnd', []);
+  expect((await viewport(page)).scale).toBeCloseTo(pinched.scale, 5);
+  expect((await hook(page)).selected).toBeNull();
 });
 
 test('Fit: the diagram is fitted on open, and again by Shift+1 and by the toolbar', async ({ page }) => {

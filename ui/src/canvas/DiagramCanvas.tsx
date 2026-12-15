@@ -6,6 +6,7 @@ import { measuredFamilies, watchCanvasStyle, type CanvasStyle } from '../design'
 import { hrefOf } from '../addresses';
 import { report } from '../testHook';
 import { badgeLabel, comesWith, edgePan, HOLD_MS, readableAt, type DragEnd } from './drag';
+import { wheelAction, wheelDevice, type WheelSeen } from './wheel';
 import {
   boundsOf,
   copyToShow,
@@ -137,6 +138,8 @@ type Gesture = {
   view: Viewport;
   panning: boolean;
   pinch?: { distance: number; middle: { x: number; y: number } };
+  /** The view the pinch has made so far, from which what follows it goes on. */
+  pinched?: Viewport;
   /** The node the press began on, when a drag of it would move it. */
   node?: string;
   /** The drag would move it: at once with a mouse or a pen, once held with a touch. */
@@ -463,9 +466,12 @@ export function DiagramCanvas({
   const latest = useRef({ diagram, viewport, size, onViewport });
   latest.current = { diagram, viewport, size, onViewport };
 
-  // Scroll pans on both axes; Ctrl or ⌘ with the wheel, and a touchpad pinch
-  // (which the browser sends as Ctrl and the wheel), zoom about the pointer.
-  // Not passive, so the page neither scrolls nor zooms.
+  // A mouse's wheel zooms about the pointer, a touchpad's scroll pans on
+  // both axes, and Ctrl or ⌘ with the wheel, and a touchpad's pinch (which
+  // the browser sends as Ctrl and the wheel), zoom about the pointer (#1303;
+  // `wheel.ts` says how the device is judged). Not passive, so the page
+  // neither scrolls nor zooms.
+  const lastWheel = useRef<WheelSeen | null>(null);
   useEffect(() => {
     const element = canvas.current;
     if (!element) return;
@@ -475,16 +481,15 @@ export function DiagramCanvas({
       event.preventDefault();
       const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? element.clientHeight : 1;
       const rect = element.getBoundingClientRect();
-      if (event.ctrlKey || event.metaKey) {
-        const dy = Math.max(-50, Math.min(50, event.deltaY * unit));
-        change(zoomAbout(view, Math.exp(-dy * 0.01), event.clientX - rect.left, event.clientY - rect.top));
-        return;
-      }
-      let dx = event.deltaX * unit;
-      let dy = event.deltaY * unit;
-      // Shift and a wheel with one axis scrolls sideways, as a page does.
-      if (event.shiftKey && dx === 0) [dx, dy] = [dy, 0];
-      change(pan(view, -dx, -dy));
+      const device = wheelDevice(event, lastWheel.current, event.timeStamp);
+      // A pinch says nothing of the device that scrolls next.
+      if (!event.ctrlKey && !event.metaKey) lastWheel.current = { device, at: event.timeStamp };
+      const action = wheelAction(event, device, unit);
+      change(
+        action.kind === 'zoom'
+          ? zoomAbout(view, action.factor, event.clientX - rect.left, event.clientY - rect.top)
+          : pan(view, action.dx, action.dy),
+      );
     };
     element.addEventListener('wheel', onWheel, { passive: false });
     return () => element.removeEventListener('wheel', onWheel);
@@ -521,13 +526,13 @@ export function DiagramCanvas({
     pointers.current.set(event.pointerId, point);
     pointTerm(null);
     pointProblem(null);
-    if (pointers.current.size === 2) {
+    if (pointers.current.size >= 2) {
       // A second finger makes a pinch of the press: a drag under way is
       // given up, as a cancelled pointer gives it up.
       const before = gesture.current;
       endPress(before);
       if (before?.dragging) onDragEnd?.({ on: 'cancel' });
-      gesture.current = { start: point, view: viewport, panning: true, pinch: twoPointers() };
+      gesture.current = { start: point, view: before?.pinched ?? viewport, panning: true, pinch: twoPointers() };
     } else {
       gesture.current = { start: point, view: viewport, panning: event.button === 1 };
       // A press on a node may move it. Not while a move is being chosen
@@ -586,7 +591,8 @@ export function DiagramCanvas({
     if (current.pinch && pointers.current.size >= 2) {
       const now = twoPointers();
       const zoomed = zoomAbout(current.view, now.distance / current.pinch.distance, current.pinch.middle.x, current.pinch.middle.y);
-      onViewport(pan(zoomed, now.middle.x - current.pinch.middle.x, now.middle.y - current.pinch.middle.y));
+      current.pinched = pan(zoomed, now.middle.x - current.pinch.middle.x, now.middle.y - current.pinch.middle.y);
+      onViewport(current.pinched);
       return;
     }
     if (current.dragging) {
@@ -631,9 +637,24 @@ export function DiagramCanvas({
     if (current.panning) onViewport(pan(current.view, point.x - current.start.x, point.y - current.start.y));
   };
 
+  /**
+   * A finger lifted from a pinch: the fingers still down go on from the view
+   * the pinch made, one panning and two pinching, rather than from the view
+   * before it, which would undo the zoom at their next move.
+   */
+  const afterPinch = (current: Gesture | null) => {
+    if (!current?.pinch || pointers.current.size === 0) return;
+    const view = current.pinched ?? current.view;
+    gesture.current =
+      pointers.current.size >= 2
+        ? { start: current.start, view, panning: true, pinch: twoPointers() }
+        : { start: [...pointers.current.values()][0], view, panning: true };
+  };
+
   const onPointerUp = (event: PointerEvent<HTMLCanvasElement>) => {
     const current = gesture.current;
     pointers.current.delete(event.pointerId);
+    afterPinch(current);
     if (pointers.current.size > 0) return;
     gesture.current = null;
     setPanning(false);
@@ -721,6 +742,7 @@ export function DiagramCanvas({
 
   const onPointerCancel = (event: PointerEvent<HTMLCanvasElement>) => {
     pointers.current.delete(event.pointerId);
+    afterPinch(gesture.current);
     if (pointers.current.size === 0) {
       const current = gesture.current;
       gesture.current = null;
