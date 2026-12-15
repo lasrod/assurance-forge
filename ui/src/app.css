@@ -715,8 +715,8 @@
   .af-element-actions {
     display: flex;
     flex-direction: column;
-    gap: var(--datum-space-8);
-    margin-block: var(--datum-space-8);
+    gap: var(--datum-space-16);
+    margin-block: var(--datum-space-16) var(--datum-space-8);
   }
 
   .af-element-action-group {
@@ -733,13 +733,13 @@
     list-style: none;
     display: flex;
     flex-direction: column;
-    gap: var(--datum-space-4);
+    gap: var(--datum-space-8);
   }
 
   .af-element-pass-row {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
+    align-items: first baseline;
     gap: 0 var(--datum-space-8);
   }
 

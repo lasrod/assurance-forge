@@ -137,7 +137,7 @@ test('what is handed to an agent is grouped apart and carries the agent’s mark
   await select(page, /\bG3$/, 'G3');
   const review = page.getByTestId('element-review');
   const byHand = review.getByRole('group', { name: 'By hand' });
-  const toAgent = review.getByRole('group', { name: 'Ask an agent' });
+  const toAgent = review.getByRole('group', { name: 'By an agent' });
   await expect(byHand.getByRole('button')).toHaveText(['New finding…', 'Propose a change…']);
   await expect(toAgent.getByRole('button')).toHaveText(['Ask an agent to review…', 'Ask an agent to challenge…']);
   // One mark, on each command that asks an agent, and on none done by hand; not part of the name.

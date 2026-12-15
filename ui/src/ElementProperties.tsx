@@ -894,6 +894,8 @@ export function ElementCandidate({
             onFile && (
               <Button
                 data-testid="element-candidate-file"
+                // Named by its guideline, so it is told from the section's New finding… (#1305).
+                aria-label={guideline ? t('reviewNewFindingFrom', { guideline }) : undefined}
                 aria-describedby={guideline ? `${summary} ${marks}` : summary}
                 unavailable={unavailable !== undefined}
                 reason={unavailable}
@@ -976,7 +978,6 @@ export function ElementPass({
   };
   const command = (on: boolean, words: MessageKey, named: MessageKey, testid: string) => (
     <Button
-      variant="ghost"
       data-testid={testid}
       data-pass-command=""
       aria-label={t(named, { pass: name })}
@@ -991,7 +992,8 @@ export function ElementPass({
   return (
     <li className="af-element-pass-row" ref={row} data-testid="element-review-pass" data-pass={pass.id ?? ''} data-standing={standing.kind}>
       <span className="af-element-pass-name">
-        <span className="af-heading-tip">
+        {/* The (?) straight after the name's last word, which DATUM joins it to. */}
+        <span>
           <span lang={pass.name ? 'en' : undefined} ref={heading} tabIndex={-1} data-testid="element-review-pass-name">
             {name}
           </span>

@@ -948,9 +948,11 @@ const en = {
   /** Leads a finding's row's name, unseen (#1104): its id, as people refer to it. */
   reviewRowId: '{id}: ',
   reviewNewFinding: 'New finding…',
+  /** A pre-check candidate's New finding…, named by its guideline (#1305). */
+  reviewNewFindingFrom: 'New finding… from {guideline}',
   /** The Review section's two groups of commands (#1305): what the user does, and what is handed to their agent. */
   reviewByHand: 'By hand',
-  reviewByAgent: 'Ask an agent',
+  reviewByAgent: 'By an agent',
   /** A pass's (?) in the Review section: what the pass covers, in the catalogue's words (#1305). */
   passAbout: 'About {pass}',
   /** A pass's commands' names, the visible words first, so four rows' are told apart (#1305). */
@@ -3084,8 +3086,9 @@ const ja: Record<MessageKey | PatternKey, string> = {
   reviewFindingsCount: '指摘（{count} 件）',
   reviewRowId: '{id}：',
   reviewNewFinding: '新しい指摘…',
+  reviewNewFindingFrom: '新しい指摘…（{guideline} から）',
   reviewByHand: '手動',
-  reviewByAgent: 'エージェントに依頼',
+  reviewByAgent: 'エージェント',
   passAbout: '{pass} について',
   passMarkNamed: '指摘なしとする：{pass}',
   passUnmarkNamed: '印を外す：{pass}',

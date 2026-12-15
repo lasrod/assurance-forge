@@ -81,6 +81,8 @@ describe('a pre-check candidate in Element Properties (#1103)', () => {
     show(candidate());
     const file = host.querySelector<HTMLButtonElement>('[data-testid="element-candidate-file"]')!;
     expect(file.textContent).toBe('New finding…');
+    // Named by its guideline, its words first, so it is told from the section's New finding… (#1305).
+    expect(file.getAttribute('aria-label')).toBe('New finding… from EV.1');
     expect(file.closest('[data-testid="element-candidate-marks"]')).toBeNull();
     // Not a ghost: it reads as a control, not as words.
     expect(file.className).not.toContain('ghost');

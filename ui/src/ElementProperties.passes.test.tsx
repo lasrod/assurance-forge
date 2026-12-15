@@ -83,6 +83,8 @@ describe('a pass in Element Properties (#1305)', () => {
     expect(mark!.textContent).toBe('Mark nothing found');
     // Its name starts with its words, and says which pass, so four rows' are told apart.
     expect(mark!.getAttribute('aria-label')).toBe('Mark nothing found: Wording');
+    // Not a ghost: beside the standing's words it reads as a control (#1305 review).
+    expect(mark!.getAttribute('data-variant')).not.toBe('ghost');
     await press(mark!);
     expect(asked).toEqual([true]);
   });
