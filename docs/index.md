@@ -13,7 +13,9 @@ added, with undo and redo; saving comes next.
 
 | You want | Go to |
 |---|---|
-| A tool to use today | The C++ application: [release 0.3.0-alpha.3](https://github.com/lasrod/assurance-forge/releases/tag/0.3.0-alpha.3). Its documentation is on the [`cpp` branch](https://github.com/lasrod/assurance-forge/tree/cpp/docs). |
+| To try the Rust application | The [quick start](user-guide/quick-start.md): download, check, open, a first case, your agent |
+| To install it, set it up and secure it | [Installing, configuring and securing Assurance Forge](security/guide.md) |
+| The C++ application | [Release 0.3.0-alpha.3](https://github.com/lasrod/assurance-forge/releases/tag/0.3.0-alpha.3). Its documentation is on the [`cpp` branch](https://github.com/lasrod/assurance-forge/tree/cpp/docs). |
 | The plan for the rebuild | [Rust rebuild, Phase 0](roadmap/rust-rebuild-phase-0.md) |
 | The step that built the viewer | [Milestone 1, step 1: the diagram](roadmap/milestone-1-diagram.md) |
 | The problem list | [Milestone 1, step 2: the problem list](roadmap/milestone-1-problems.md) |

@@ -510,6 +510,38 @@ step ends with `owasp.md` brought up to date.
       *Checked:* `mkdocs build --strict`; followed once on a Windows
       account that has never run the application, from download to
       checksum to an agent's grant to removing what it kept.
+      **Written** on 15 December 2026 (#1278):
+      [installing, configuring and securing Assurance Forge](../security/guide.md),
+      and a [quick start](../user-guide/quick-start.md) linked from the
+      README's Download row and the site's home page. The guide: what is
+      installed; checking a package by `SHA256SUMS` and by
+      `gh attestation verify` with the release workflow, the tag and
+      GitHub's runners required (run against 0.4.0-alpha.2's `SHA256SUMS`,
+      and refused for a changed copy); opening the unsigned packages;
+      installing on each system, the Windows installer's `/S` and `/D=`;
+      what is kept and where, on each system and in the browser (AS4,
+      V14.3.3), from the threat model's inventory and each path read in
+      the code (Tauri's folders for the identifier, the WebView2 profile
+      `webview-1`, af-link's `instances`); setting af-mcp up with no folder,
+      or one; the grants; the web link's pairing; turning agents off; the
+      security event log; what leaves the computer; what an agent's review
+      is and is not (item 7, from `owasp.md`'s AI risks); removing what the
+      application keeps, from the application, each system (the NSIS
+      uninstaller's **Delete the application data**, read from the Tauri
+      CLI's template) and the browser. Written, it found the inventory
+      missing the browser's kept review reports and the desktop's earlier
+      recovery copies (#1279, the rows added here), and that **Always for
+      this client** cannot be withdrawn but by clearing every setting
+      (#1280, which the guide says). OpenSSF's `documentation_quick_start`,
+      `installation_common`, `installation_standard_variables` and, by the
+      maintainer's decision of 15 December 2026 that the attestations are
+      the release's signature, `signed_releases` are Met. Read once,
+      against the code, by a reviewer that had not seen the work (a fresh
+      agent); what it found was corrected in the same pull request. The
+      macOS webview's folders are macOS's usual ones, not seen on a Mac.
+      **Left, for the maintainer:** following it once on a Windows account
+      that has never run the application, from download to checksum to an
+      agent's grant to removing what it kept.
 - [ ] **SR14. The security assurance case** (item 9, SD21), at
       `docs/assurance/security-1-0.sacm`. *Checked:*
       opened in Assurance Forge with no problem but those it reports on

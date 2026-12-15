@@ -1,0 +1,95 @@
+# Quick start
+
+From download to a case reviewed by your own agent, in five steps.
+Assurance Forge is alpha software: keep copies of the cases you open with it.
+
+## 1. Download
+
+Open the [latest release](https://github.com/lasrod/assurance-forge/releases/latest)
+and download, into one folder, the package for your computer and
+`SHA256SUMS`:
+
+| Computer | Package |
+|---|---|
+| Windows x64 | `assurance-forge-<version>-windows-x86_64-setup.exe` |
+| macOS on Apple silicon | `assurance-forge-<version>-macos-aarch64.dmg` |
+| Linux x64, Debian or Ubuntu | `assurance-forge-<version>-linux-x86_64.deb` |
+
+Or use it in your browser, with nothing to install, once a release is
+deployed at `https://app.assurance-forge.com`. To connect an agent there
+you still need af-mcp, which comes with the desktop package.
+
+## 2. Check
+
+Check that the file is the one the project built. On Windows, in
+PowerShell, in the download folder (with your file's name):
+
+```powershell
+$file = 'assurance-forge-0.4.0-alpha.2-windows-x86_64-setup.exe'
+(Get-FileHash $file).Hash -eq ((Select-String -Path SHA256SUMS -SimpleMatch "  $file").Line -split ' ')[0]
+```
+
+It prints `True`. On macOS, `shasum -a 256 --ignore-missing -c SHA256SUMS`;
+on Linux, `sha256sum --ignore-missing -c SHA256SUMS`: each prints `OK`.
+The [installation guide](../security/guide.md#checking-a-package-before-you-open-it)
+also shows how to check where it was built, with `gh attestation verify`.
+
+## 3. Install and open
+
+The packages are not code-signed yet, so your system warns you.
+
+- **Windows.** Open the installer. When SmartScreen says "Windows protected
+  your PC", choose **More info**, then **Run anyway**. It installs for your
+  account alone, with no administrator rights.
+- **macOS.** Drag Assurance Forge from the `.dmg` to **Applications**, then
+  open it. When macOS says it could not verify it, choose **Done**, then
+  **System Settings ▸ Privacy & Security ▸ Open Anyway**, and confirm.
+- **Linux.** `sudo apt install ./assurance-forge-<version>-linux-x86_64.deb`,
+  then open Assurance Forge from your applications menu.
+
+## 4. Your first case
+
+The start page offers, among others:
+
+- **Open the example** opens a sample case, to look around.
+- **New case** starts an empty case. **File ▸ Save** writes it as a
+  `.sacm` file where you choose.
+- **Open a file…** opens a SACM 2.3 file you have.
+
+Select an element to read and edit its text. Right-click one to add
+elements under it. While you have changes not saved, a recovery copy is
+kept beside the file, in a folder named `<file>.af`, and offered if the
+application stops before you save.
+
+## 5. Connect your agent
+
+Assurance Forge has no AI of its own and holds no API key. It works with an
+agent you already run, such as Claude Code or Claude Desktop, through af-mcp.
+The menus are those in the Assurance Forge window (on macOS, not the menu
+bar at the top of the screen).
+
+1. Choose **View ▸ Agents (MCP)…** and tick **Let my agents reach this
+   case**.
+2. Under **Set up your agent**, choose your agent and **Copy** its setup:
+   for Claude Code a command to run in a terminal, for Claude Desktop the
+   bundle to open or a few lines for its configuration. Do it once, then
+   start a new Claude Code session, or restart Claude Desktop, so the agent
+   finds af-mcp.
+3. Right-click an element and choose **Ask an agent to review…**. Choose
+   what to review and **Ask**. In the strip that appears, choose **Copy the
+   request for your agent**, and paste it into your agent.
+4. Assurance Forge asks you before the agent reads the case, and again
+   before it files findings. Answer **For this session** to try it.
+5. The findings appear in the Review tab, marked as the agent's. A proposal
+   changes the case only when you choose **Accept**.
+
+What your agent reads, it sends to its own model provider. Before you let
+an agent read a case, read
+[what an agent's review is, and is not](../security/guide.md#what-an-agents-review-is-and-is-not).
+To stop, clear **Let my agents reach this case**.
+
+## Next
+
+[Installing, configuring and securing Assurance Forge](../security/guide.md)
+says what the application keeps and where, how to give af-mcp the fewest
+folders, what leaves your computer, and how to remove everything.

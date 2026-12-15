@@ -15,7 +15,7 @@ XMI, with a recovery copy kept while changes are not saved.
 | | |
 |---|---|
 | This branch | The Rust rebuild: an editor, with review against the guidelines and your own agent over MCP. See [`ARCHITECTURE.md`](ARCHITECTURE.md) for what is built and the [plan](docs/roadmap/rust-rebuild-phase-0.md) for what comes. |
-| Download | [Release 0.4.0-alpha.2](https://github.com/lasrod/assurance-forge/releases/tag/0.4.0-alpha.2): the desktop application for Windows x64, macOS on Apple silicon and Linux x64 (`.deb`), unsigned; its notes say how to open it and check it. It is alpha software. |
+| Download | [Release 0.4.0-alpha.2](https://github.com/lasrod/assurance-forge/releases/tag/0.4.0-alpha.2): the desktop application for Windows x64, macOS on Apple silicon and Linux x64 (`.deb`), unsigned; its notes say how to open it and check it. It is alpha software. Start with the [quick start](https://lasrod.github.io/assurance-forge/user-guide/quick-start/); [installing, configuring and securing it](https://lasrod.github.io/assurance-forge/security/guide/) says what it keeps, what an agent can reach and how to remove it all. |
 | The C++ application | Releases up to [0.3.0-alpha.3](https://github.com/lasrod/assurance-forge/releases/tag/0.3.0-alpha.3); its source and documentation are on the [`cpp` branch](https://github.com/lasrod/assurance-forge/tree/cpp). |
 | Licence | [MIT](LICENSE.md); the interface's design system, DATUM, is under [its own licence](https://github.com/lasrod/datum-ui/blob/master/LICENSE) |
 

@@ -118,8 +118,12 @@ flowchart LR
 
 ## The inventories
 
-The inventories ASVS asks to be documented (item 1 of the plan). SR13's
-installation and security guide builds on the data inventory.
+The inventories ASVS asks to be documented (item 1 of the plan).
+[The installation, configuration and security guide](guide.md) (SR13) is
+built on the data inventory: what it tells the user is kept, and how to
+remove it, follows these rows. Two rows were added on 15 December 2026,
+found while writing it (#1279): the desktop's earlier copies and the
+browser's kept reports.
 
 ### Data (V14.1.1, V14.1.2)
 
@@ -134,13 +138,15 @@ safe as the place it is kept.
 | The case file | case | Where the user keeps it | The user's | The user |
 | The recovery copy, desktop: the case's XMI and the review, in an envelope (R1) | case | `<file name>.af/recovery.json` beside the case, plain (R4) | While the case or the review has changes not saved (R3, RR8) | A save, a close the user chose, undo to the saved state |
 | A recovery copy that could not be read, desktop | case | `<file name>.af/recovery.unreadable-<time>.json` (R7) | Never deleted by the application (R7) | The user, by hand |
+| Another session's recovery copy, set aside before this session keeps its own beside the file it saved to, desktop (#1062) | case | `<file name>.af/recovery.earlier-<time>.json` | Until the user restores or discards it: offered when the file is next opened (#1088) | Restore or Discard in that question; one the core cannot read is renamed `recovery.unreadable-<time>.json` and kept, as R7 says; the user, by hand |
 | The recovery copy, browser | case | IndexedDB `assurance-forge-recovery`, by the file's name (R4) | As the desktop's; one that could not be read is set aside under another key, never deleted (R7) | Clearing the site's data |
+| The review's report handed over with Save, browser, in case the browser blocked its download (RR11) | case; names reviewers and agents' clients | IndexedDB `assurance-forge-reports`, by the case's name and its file's SHA-256 (`webRecovery.ts`) | Until the review is saved beyond doubt (Save Review, or Open Review… of that report) or, when the case is next opened, the user opens or discards it; one for a case never opened again stays | Open it or Discard when the case is opened; clearing the site's data |
 | The review report and its Markdown (RR1, RR10) | case; names reviewers and agents' clients (RA3, MF8) | `<case>.review.json`, `.review.md` beside the case, or where the user chooses; af-mcp writes the report beside the case only (MF7) | The user's | The user |
-| Recent files, desktop | setting (paths) | `recent.json` in the application's configuration folder (Tauri's `app_config_dir`) | The latest 10 | Forget in the list |
-| Recent files, browser: each file's bytes as opened, up to 32 MiB | case | IndexedDB `assurance-forge` (`webRecent.ts`) | The latest 10 | Forget in the list; clearing the site's data |
-| The pattern library, desktop: the folders kept | setting (paths) | `pattern-folders.json` in the configuration folder (TP9) | Until removed | Remove in the Patterns tab |
-| The pattern library, browser: each file's bytes | case | IndexedDB `assurance-forge-patterns` (`webPatterns.ts`) | Until removed | Remove in the Patterns tab; clearing the site's data |
-| Settings: the layout, panels, development mode (DL18), problem filters, the export's choices and splits by case file name and package id, the reviewer's name (RT10), Agents (MCP) on or off and the clients always allowed to file (DL14) | setting | localStorage: on the desktop the WebView's data folder for the application's identifier (a release build on Windows: `webview-1` in it, #1225); in the browser the page's origin | Until changed | The application's menus; clearing the site's or WebView's data |
+| Recent files, desktop | setting (paths) | `recent.json` in the application's configuration folder (Tauri's `app_config_dir`) | The latest 10 | Clear recent files, on the start page |
+| Recent files, browser: each file's bytes as opened, up to 32 MiB | case | IndexedDB `assurance-forge` (`webRecent.ts`) | The latest 10 | Clear recent files, on the start page; clearing the site's data |
+| The pattern library, desktop: the folders kept | setting (paths) | `pattern-folders.json` in the configuration folder (TP9) | Until removed | Remove Folder in the Patterns tab |
+| The pattern library, browser: each file's bytes | case | IndexedDB `assurance-forge-patterns` (`webPatterns.ts`) | Until removed | Remove from Library in the Patterns tab; clearing the site's data |
+| Settings: the layout, panels, development mode (DL18), problem filters, the export's choices and splits by case file name and package id, the reviewer's name (RT10), Agents (MCP) on or off and the clients always allowed to file (DL14) | setting | localStorage: on the desktop the WebView's data folder for the application's identifier (a release build on Windows: `webview-1` in it, #1225); in the browser the page's origin | Until changed | The application's menus, but for the clients always allowed to file, which no menu removes (#1280); clearing the site's or WebView's data |
 | The pairing code (WL5) | secret | sessionStorage, for its tab; and in the user's agent, which the user gives it to for `pair`: its conversation, and so what the agent sends its model (RA11) | Good until a page pairs with it or 10 minutes pass; once a page has paired, until a new `pair` or Agents (MCP) is turned off | Turning Agents (MCP) off; a new `pair`; closing the tab |
 | The instance record: endpoint, 256-bit token, version (DL1) | secret | `%LOCALAPPDATA%\AssuranceForge\instances` (Windows: the folder's inherited ACL, the user, SYSTEM, administrators, DL13; the record its own, its owner and SYSTEM alone, SR5); `$XDG_RUNTIME_DIR/assurance-forge` or `~/.local/state/assurance-forge` (Linux), `~/Library/Caches/AssuranceForge/instances` (macOS), mode 700; the record names its socket, there, or in `/tmp/assurance-forge-<uid>` when the path would be longer than a socket's may be (#1204) | While Agents (MCP) is on | Turning it off; the application ending; af-mcp's `find` for a record nothing answers at |
 | The security event log, desktop (SD13) | setting; names agents' clients and sessions, never a case's text | `security-events.jsonl` and `security-events.1.jsonl` in the application's data folder (Tauri's `app_data_dir`) | At most 512 KiB each; the older replaced when the newer is full | The user, by hand |
@@ -423,7 +429,7 @@ call it sends the page.
 |---|---|---|---|---|
 | BS1 | I | Another site's page reads the copies the browser keeps | The page keeps them in its own origin's storage, no cookies, no server (R4, TP9); the daily and released builds on origins of their own (SD20, #562) | The browser's same-origin policy. The two origins are two Workers, each deployed only from the **Web application** workflow with a token for it alone (HO1); that they serve only this build is checked at each deploy (`site.mjs live`, the commit's `version.json`), not between deploys |
 | BS2 | I, T | A script on the origin (PG1) reads the case copies or the pairing code, or adds a client to "always allowed" | PG1's mitigations; the web build's CSP (SD16): no inline or `eval`'d script, nothing off the origin | PG1's lint (closed GP15); the CSP's file and the page under it (HO3) |
-| BS3 | I | A shared browser profile keeps case copies after the user is done | Recent files the latest 10 (`webRecent.ts`); patterns until removed (TP9); recovery copies until saved or closed (R3) | `ui/src/core/webRecent.test.ts`, `ui/src/core/webRecovery.test.ts`. Residual: a recovery copy set aside is never deleted (R7); removing what the application keeps is SR13's guide |
+| BS3 | I | A shared browser profile keeps case copies after the user is done | Recent files the latest 10 (`webRecent.ts`); patterns until removed (TP9); recovery copies until saved or closed (R3) | `ui/src/core/webRecent.test.ts`, `ui/src/core/webRecovery.test.ts`. Residual: a recovery copy set aside is never deleted (R7); removing what the application keeps is [the guide's](guide.md#removing-what-the-application-keeps) (SR13) |
 
 ### B8. The hosting and its deploy
 
