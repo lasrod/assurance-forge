@@ -209,6 +209,7 @@ const NEW_MODULE = 'new-module';
 const NEW_MODULE_INSIDE = 'new-module-inside';
 const ARCHITECTURE_VIEW = 'architecture-view';
 const WHOLE_CASE = 'whole-case';
+const CASE_MODULES = 'case-modules';
 const RENAME_MODULE = 'rename-module';
 const RENAME_CASE = 'rename-case';
 const REMOVE_MODULE = 'remove-module';
@@ -3416,9 +3417,9 @@ export function App({
     }
     // The whole case drawn on one canvas, on request (#1304): the file's
     // row shows the modules.
-    if (id === WHOLE_CASE) {
+    if (id === WHOLE_CASE || id === CASE_MODULES) {
       chosenCase.current = null;
-      void showPackage(null);
+      void (id === WHOLE_CASE ? showPackage(null) : showArchitecture(null));
       return;
     }
     const shownModule = packages.find((item) => item.id === shownPackage && item.kind === 'ArgumentPackage' && !item.pattern)?.id ?? null;
@@ -4620,8 +4621,17 @@ export function App({
                           {/* Where choosing the row shows another view: a module of modules with an argument (#1306). */}
                           {menuRow?.architecture && menuRow.opens && <MenuItem id={ARCHITECTURE_VIEW}>{t('architectureView')}</MenuItem>}
                           {menuRow?.architecture && menuRow.opens && <MenuSeparator />}
-                          {/* The file's row shows the modules of a modular case: the whole case on request (#1304). */}
-                          {menuRow === null && explorerMenuRow === FILE_ROW && opensOnModules(packages) && <MenuItem id={WHOLE_CASE}>{t('wholeCaseView')}</MenuItem>}
+                          {/* The file's row of a modular case shows its modules, or on request the whole case (#1304): one of two, the one shown checked. */}
+                          {menuRow === null && explorerMenuRow === FILE_ROW && opensOnModules(packages) && (
+                            <MenuSection
+                              label={t('view')}
+                              selection="single"
+                              selected={shownPackage !== null ? [] : [shownArchitecture ? CASE_MODULES : WHOLE_CASE]}
+                            >
+                              <MenuItem id={CASE_MODULES}>{t('architectureView')}</MenuItem>
+                              <MenuItem id={WHOLE_CASE}>{t('wholeCaseView')}</MenuItem>
+                            </MenuSection>
+                          )}
                           {menuRow === null && explorerMenuRow === FILE_ROW && opensOnModules(packages) && <MenuSeparator />}
                           <MenuItem id={NEW_MODULE} unavailable={fileReadOnly !== null} reason={editReadOnly}>
                             {t('newModule')}
@@ -5037,7 +5047,11 @@ export function App({
               viewport={viewport}
               onViewport={moveView}
               selected={selected}
-              onSelect={setSelected}
+              // A selection on the canvas, or Escape's, ends an interface's row's marks (#1309).
+              onSelect={(id) => {
+                setChosenInterface(null);
+                setSelected(id);
+              }}
               onTextStyle={onTextStyle}
               // The architecture view is read-only (CA13): no menu. A
               // read-only file (GF-1) and a pattern's copy (TP14) have the

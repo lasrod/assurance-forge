@@ -1,10 +1,11 @@
 // What the Case Explorer's rows show (#1304, #1306, #1309): a case of more
 // than one module opens on its modules, the whole case's architecture view,
-// and its file's row shows them, the whole case drawn on request from the
-// file's row's menu; a case of one module opens on its argument. The case's
+// and its file's row shows them, the whole case on request from the file's
+// row's menu, which checks the view shown; a case of one module opens on its argument. The case's
 // row has no menu item that repeats choosing it. An argument interface's row
-// shows its module, with what it publishes drawn as selected, so the canvas
-// shows what the selected row names and the Diagram / Table switch follows it.
+// shows its module, what it publishes in full and the rest faint, so the
+// canvas shows what the selected row names and the Diagram / Table switch
+// follows it.
 
 import { expect, test, type Page } from '@playwright/test';
 
@@ -37,16 +38,23 @@ test('a case of several modules opens on its modules, and the whole case is draw
   await expect(canvas(page)).toHaveAttribute('aria-label', 'GSN architecture view');
   await expect(fileRow(page)).toHaveAttribute('aria-selected', 'true');
 
-  // The whole case, from the file's row's menu; the file's row stays selected.
+  // The file's row's menu: the two views, the one shown checked; the whole
+  // case chosen there, and the file's row stays selected.
   let layout = (await hook(page)).diagram!.layout;
   await fileRow(page).click({ button: 'right' });
   const menu = page.getByRole('menu', { name: /^Case Explorer: / });
-  await expect(menu.getByRole('menuitem').first()).toHaveText('Whole Case Diagram');
-  await menu.getByRole('menuitem', { name: 'Whole Case Diagram' }).click();
+  const views = menu.getByRole('menuitemradio');
+  await expect(views).toHaveText(['Architecture View', 'Whole Case View']);
+  await expect(views.first()).toHaveAttribute('aria-checked', 'true');
+  await menu.getByRole('menuitemradio', { name: 'Whole Case View' }).click();
   await relaid(page, layout);
   expect(await shown(page)).toEqual({ package: null, architecture: false });
   await expect(canvas(page)).toHaveAttribute('aria-label', 'GSN diagram');
   await expect(fileRow(page)).toHaveAttribute('aria-selected', 'true');
+
+  await fileRow(page).click({ button: 'right' });
+  await expect(menu.getByRole('menuitemradio', { name: 'Whole Case View' })).toHaveAttribute('aria-checked', 'true');
+  await page.keyboard.press('Escape');
 
   // Choosing the file's row shows the modules again.
   layout = (await hook(page)).diagram!.layout;
@@ -63,7 +71,7 @@ test('a case of several modules opens on its modules, and the whole case is draw
   const caseMenu = page.getByRole('menu', { name: 'Case Explorer: ContractModule' });
   await expect(caseMenu.getByRole('menuitem').first()).toBeVisible();
   await expect(caseMenu.getByRole('menuitem', { name: 'Architecture View' })).toHaveCount(0);
-  await expect(caseMenu.getByRole('menuitem', { name: 'Whole Case Diagram' })).toHaveCount(0);
+  await expect(caseMenu.getByRole('menuitemradio')).toHaveCount(0);
 });
 
 test('a case of one module opens on its argument, and its file’s row offers no whole case', async ({ page }) => {
@@ -72,17 +80,17 @@ test('a case of one module opens on its argument, and its file’s row offers no
   await fileRow(page).click({ button: 'right' });
   const menu = page.getByRole('menu', { name: /^Case Explorer: / });
   await expect(menu.getByRole('menuitem').first()).toBeVisible();
-  await expect(menu.getByRole('menuitem', { name: 'Whole Case Diagram' })).toHaveCount(0);
+  await expect(menu.getByRole('menuitemradio')).toHaveCount(0);
 });
 
-test('an argument interface’s row shows its module with what it publishes selected, and the switch follows the canvas', async ({ page }) => {
+test('an argument interface’s row shows its module with what it publishes marked, and the switch follows the canvas', async ({ page }) => {
   await opened(page, 'contract.sacm.xmi');
   // A contract module first: its Diagram / Table switch.
   await row(page, /^BrakingContract /).click();
   await expect.poll(async () => (await shown(page))?.package).toBe('contract_braking');
   await expect(page.getByTestId('contract-form')).toBeVisible();
 
-  // The interface's row: its module, what it publishes drawn as selected, and no switch.
+  // The interface's row: its module, what it publishes in full and the rest faint, and no switch.
   await row(page, /^BrakingInterface /).click();
   await expect.poll(async () => (await shown(page))?.package).toBe('pkg_braking');
   await expect.poll(async () => (await hook(page)).chosen ?? []).toEqual(['BG1', 'BC1']);
@@ -105,4 +113,9 @@ test('an argument interface’s row shows its module with what it publishes sele
   await expect.poll(async () => (await shown(page))?.package).toBe('pkg_vehicle');
   await expect.poll(async () => ((await hook(page)).chosen ?? []).length).toBeGreaterThan(0);
   await expect(row(page, /^VehicleInterface /)).toHaveAttribute('aria-selected', 'true');
+  // Escape on the canvas ends it too.
+  await canvas(page).focus();
+  await page.keyboard.press('Escape');
+  await expect.poll(async () => (await hook(page)).chosen ?? []).toEqual([]);
+  await expect(row(page, /^Vehicle Argument/)).toHaveAttribute('aria-selected', 'true');
 });

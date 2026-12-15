@@ -81,6 +81,9 @@ function recorder() {
   const outlines: { style: string; dash: number[] }[] = [];
   /** Each arc added to a path: its centre, radius and angles. */
   const arcs: { x: number; y: number; radius: number; start: number; end: number }[] = [];
+  /** The global alpha at each fill. */
+  const alphas: number[] = [];
+  let alpha = 1;
   let dash: number[] = [];
   let lineWidth = 1;
   let font = '10px x';
@@ -97,7 +100,11 @@ function recorder() {
           };
         if (name === 'measureText') return (text: string) => ({ width: text.length * 0.5 * parseFloat(font.split(' ')[1]) });
         if (name === 'font') return font;
-        if (name === 'fill') return () => fills.push(fillStyle);
+        if (name === 'fill')
+          return () => {
+            fills.push(fillStyle);
+            alphas.push(alpha);
+          };
         if (name === 'stroke')
           return () => {
             strokes.push(strokeStyle);
@@ -119,11 +126,12 @@ function recorder() {
         if (name === 'fillStyle') fillStyle = value as string;
         if (name === 'strokeStyle') strokeStyle = value as string;
         if (name === 'lineWidth') lineWidth = value as number;
+        if (name === 'globalAlpha') alpha = value as number;
         return true;
       },
     },
   ) as unknown as CanvasRenderingContext2D;
-  return { context, texts, fonts, fills, strokes, widths, dashes, rects, paths, outlines, arcs };
+  return { context, texts, fonts, fills, strokes, widths, dashes, rects, paths, outlines, arcs, alphas };
 }
 
 const palette: Palette = {
@@ -458,23 +466,28 @@ describe('selected and hovered', () => {
     expect(hovered.strokes).toEqual(['#000']);
   });
 
-  it('draws the nodes a Case Explorer row names as selected ones (#1309)', () => {
+  it('draws the nodes a Case Explorer row names in full and the rest faint, none as selected (#1309)', () => {
+    const both = { ...diagram, nodes: [node('G1', 0), node('G2', 200)] };
     const chosen = recorder();
-    draw(chosen.context, diagram, { scale: 1, offsetX: 0, offsetY: 0 }, palette, families, { width: 800, height: 600, dpr: 1 }, {
+    draw(chosen.context, both, { scale: 1, offsetX: 0, offsetY: 0 }, palette, families, { width: 800, height: 600, dpr: 1 }, {
       selected: null,
       hovered: null,
       chosen: new Set(['G1']),
     });
-    expect(chosen.fills).toEqual(['#def']);
-    expect(chosen.strokes).toEqual(['#00f']);
+    // Each in its own fill, not the selection's; G1 in full, G2 faint.
+    expect(chosen.fills).toEqual(['#fefefe', '#fefefe']);
+    expect(chosen.strokes).toEqual(['#000', '#000']);
+    expect(chosen.alphas[0]).toBe(1);
+    expect(chosen.alphas[1]).toBeLessThan(1);
 
-    const other = recorder();
-    draw(other.context, diagram, { scale: 1, offsetX: 0, offsetY: 0 }, palette, families, { width: 800, height: 600, dpr: 1 }, {
+    // None named: everything in full.
+    const none = recorder();
+    draw(none.context, both, { scale: 1, offsetX: 0, offsetY: 0 }, palette, families, { width: 800, height: 600, dpr: 1 }, {
       selected: null,
       hovered: null,
-      chosen: new Set(['G9']),
+      chosen: null,
     });
-    expect(other.fills).toEqual(['#fefefe']);
+    expect(none.alphas).toEqual([1, 1]);
   });
 });
 

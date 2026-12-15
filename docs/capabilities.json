@@ -178,13 +178,15 @@
     {
       "id": "AF-PLAT-010",
       "title": "Packages and the Case Explorer",
-      "description": "The Case Explorer lists the file and its packages, and each argument package opens as a diagram of its own.",
+      "description": "The Case Explorer lists the file and its packages, and each argument package opens as a diagram of its own. A case of several modules opens on its modules, the whole case on request, and an argument interface opens its module.",
       "status": "available",
       "milestone": 1,
       "tests": [
         "crates/af-gsn/tests/package_view.rs::a_package_draws_its_nodes_and_marks_the_ones_its_lines_reach_elsewhere",
         "ui/e2e/navigator.spec.ts::the Case Explorer shows the file and its packages, in words",
-        "ui/e2e/packages.spec.ts::a package row shows that package, and the file row the whole case"
+        "ui/e2e/packages.spec.ts::a package row shows that package, the file row the modules, and its menu the whole case",
+        "ui/e2e/case-explorer.spec.ts::a case of several modules opens on its modules, and the whole case is drawn on request",
+        "ui/e2e/case-explorer.spec.ts::an argument interface’s row shows its module with what it publishes marked, and the switch follows the canvas"
       ],
       "docs": []
     },

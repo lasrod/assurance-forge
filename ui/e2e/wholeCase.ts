@@ -16,7 +16,7 @@ export async function wholeCase(page: Page, { ifModules = false, timeout = wait(
   if (ifModules && !(shown?.architecture === true && shown.package === null)) return;
   const before = shown?.layout ?? 0;
   await page.locator('.af-explorer').getByRole('tree').getByRole('treeitem').first().click({ button: 'right' });
-  await page.getByRole('menu').getByRole('menuitem', { name: /^(Whole Case Diagram|ケース全体の図)$/ }).click();
+  await page.getByRole('menu').getByRole('menuitemradio', { name: /^(Whole Case View|ケース全体ビュー)$/ }).click();
   await expect.poll(async () => (await hook()).diagram?.layout ?? 0, { timeout }).toBeGreaterThan(before);
   await expect.poll(async () => (await hook()).diagram?.architecture ?? null, { timeout }).toBe(false);
   await expect.poll(async () => (await hook()).viewport?.scale ?? null, { timeout }).not.toBeNull();
