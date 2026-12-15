@@ -503,6 +503,7 @@ fn parameters_are_listed_checked_repaired_and_saved_through_the_contract() {
                 },
             ],
             shown: Some(0),
+            english: None,
         },
         nodes: ["G2", "C2", "G3", "G4", "Sn1"].map(str::to_owned).to_vec(),
         refusal: None,

@@ -93,15 +93,24 @@ nothing the page sends is refused with AF-EDIT-127. The code is
   English has one field, untagged, as before. There is no "Add language"
   control: the second language comes from the file or from a Japanese
   interface (LG4).
-- **Other languages and untagged values** are rows read only under the two,
-  always shown, each labelled with its language or "no language"; one (?) on
-  the first says they are kept as in the file and not edited here. They are
-  not Tab stops. An untagged value is never filled or guessed (Q3): the
-  English field starts empty beside it.
+- **Other languages** are rows read only under the two, always shown, each
+  labelled with its language; one (?) on the first says they are kept as in
+  the file and not edited here. They are not Tab stops.
+- **A text with no language is read as English** (#1307, decided by the
+  maintainer on 15 December 2026, replacing Q3's "never filled"): where the
+  text holds no value tagged English, its first untagged value (no `lang`,
+  or `lang=""`; not a term's text, L8) is the English field's, edited
+  there, and shown by LG5 as the English one. Nothing is written for it
+  while it is only read: the file does not change, so opening and saving a
+  case changes no argument. It is tagged `en` when the user edits it (W17),
+  or, for a name, when the name is edited or its language chosen in the
+  name's choice, which shows an untagged name as English (LG6). Beside a
+  value tagged English, or after the first, an untagged value is still a
+  row read only in no language.
 - **A name** (LG6) has its language choice before the text, shown only while
   the case has a second language: English, the second language, and the
-  name's own language while it is neither (another language, or none, "—"),
-  so it can be kept. A name not yet written starts on the interface language
+  name's own language while it is another, so it can be kept; a name with
+  none is chosen as English (#1307). A name not yet written starts on the interface language
   when it is English or the second, else English (Q4). Text and choice are
   one draft with DATUM's pending look: Escape puts back both, and Enter or
   the focus leaving both commits them as one edit and one undo step; a
@@ -206,6 +215,12 @@ nothing the page sends is refused with AF-EDIT-127. The code is
   and stay in the names that need them, such as a parameter's field.
 
 ### Tagging the texts with no language (#1195, built)
+
+**Left the Edit menu (#1307, decided on 15 December 2026):** with an
+untagged text read as English, a separate command is not needed for a
+case's own texts. The dialog, the core command and an agent's `tagUntagged`
+are kept, to be offered only as a fix for imported files; where it is
+offered is not yet decided. As built in #1195:
 
 "Tag later": **Edit ▸ Set language of untagged texts…**
 (「言語のないテキストに言語を設定…」) gives every text of the case that
@@ -341,3 +356,11 @@ Decided by the maintainer on 13 December 2026, each as recommended:
    Element Properties says which language a statement is shown in.
 4. **The second language is read from the file (LG4)**, with nothing stored,
    as #523 decided; a setting that chooses it would need LA1 first.
+
+Decided by the maintainer on 15 December 2026 (#1307):
+
+5. **A text with no language is read as English**, and nothing is written
+   for it until the user edits it or sets its language in Element
+   Properties. Adding a text in another language waits for #1172. Set
+   language of untagged texts… leaves the Edit menu, and stays only as a fix
+   offered for imported files.

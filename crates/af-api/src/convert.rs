@@ -839,8 +839,12 @@ pub(crate) fn lang_text(
             af_terms::text::value_text(document, value).map(|text| (index, value.lang(), text))
         })
         .collect();
+    let place = |at: usize| read.iter().position(|(index, _, _)| *index == at);
     let shown = af_terms::text::in_language_index(document, values, language)
-        .and_then(|shown| read.iter().position(|(index, _, _)| *index == shown))
+        .and_then(place)
+        .map(crate::count);
+    let english = af_terms::text::read_as_english(document, values)
+        .and_then(place)
         .map(crate::count);
     crate::contract::LangText {
         values: read
@@ -851,6 +855,7 @@ pub(crate) fn lang_text(
             })
             .collect(),
         shown,
+        english,
     }
 }
 
@@ -1179,11 +1184,13 @@ pub(crate) fn proposal(
                 tag
             };
             // A description is written into its value in `language`, which
-            // keeps its own tag, `en-GB` for `en` (LG1).
+            // keeps its own tag, `en-GB` for `en` (LG1); one with none, or
+            // `lang=""` read as English (#1307), takes `language`.
             let described_language = |id: &str, language: &str| {
                 let values = description_values(made_on.get(id));
                 af_terms::text::written_index(made_on, &values, language)
-                    .and_then(|index| values[index].lang().map(str::to_owned))
+                    .and_then(|index| values[index].lang().filter(|lang| !lang.is_empty()))
+                    .map(str::to_owned)
                     .or_else(|| named(language))
             };
             let mut text_languages = match &step.command {

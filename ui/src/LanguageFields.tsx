@@ -535,7 +535,7 @@ export function NameInLanguages({
             action={said ? { label: t('undo'), onClick: () => onUndo(said.made) } : undefined}
             onDismiss={() => setSaid(null)}
           >
-            {replaced && (replaced.lang === null ? t('nameReplacedNoLanguage') : t('nameReplaced', { language: languageName(replaced.lang, ui) }))}
+            {replaced && t('nameReplaced', { language: languageName(replaced.lang || languages.english, ui) })}
           </Consequence>
         </div>
       </div>

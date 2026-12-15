@@ -85,7 +85,16 @@ export function textFields(texts: LangText | null | undefined, languages: EditLa
     taken.add(at);
     return { writes, lang: values[at].lang ?? writes, text: values[at].text, shown: marked(at) };
   };
-  const english = field(languages.english);
+  // A value with no language is read as English where none is tagged so
+  // (#1307): the English field shows it, and an edit there writes it.
+  const assumed = texts?.english ?? null;
+  const readAsEnglish = (): LanguageField | null => {
+    if (assumed === null || taken.has(assumed) || values[assumed] === undefined) return null;
+    taken.add(assumed);
+    // Shown in English: marked only where the interface is in another language (LG5).
+    return { writes: languages.english, lang: languages.english, text: values[assumed].text, shown: assumed === shown && primary(languages.english) !== ui };
+  };
+  const english = readAsEnglish() ?? field(languages.english);
   const second = languages.second === null ? null : field(languages.second);
   const others = values.flatMap((value, index) => (taken.has(index) ? [] : [{ lang: value.lang, text: value.text, shown: marked(index) }]));
   return { english, second, others, tagged: second !== null || others.length > 0 };
@@ -116,14 +125,17 @@ export function newNameLanguage(languages: EditLanguages): string {
 
 /**
  * A name's choice (LG6): English and the second language, and the name's
- * own language when it is neither (another language, or none), so that it
- * can be kept. With no second language nothing is chosen: the name keeps
- * its language, and a new one takes English.
+ * own language when it is another, so that it can be kept; a name with
+ * none is English (#1307). With no second language nothing is chosen: the
+ * name keeps its language, one with none takes English when it is edited,
+ * and a new one takes English.
  */
 export function nameChoice(name: string | null | undefined, nameLanguage: string | null | undefined, languages: EditLanguages): NameChoice {
   const written = (name ?? '') !== '';
   const two = languages.second === null ? [languages.english] : [languages.english, languages.second];
-  const own = nameLanguage ?? null;
+  // A name with no language is read as English (#1307): chosen as English,
+  // and tagged so only when it is written.
+  const own = nameLanguage ? nameLanguage : written ? languages.english : null;
   if (!written && own === null) return { options: two, choice: newNameLanguage(languages), offered: two.length > 1 };
   const held = own === null ? undefined : two.find((tag) => primary(tag) === primary(own));
   if (held !== undefined) return { options: two, choice: held, offered: two.length > 1 };
@@ -143,5 +155,6 @@ export function nameWrittenIn(own: string | null | undefined, chosen: string): s
 /** Whether a name committed in `to` replaced one in another language (LG6): said with Undo. */
 export function nameReplaced(before: { text: string; lang: string | null }, to: string): boolean {
   if (before.text === '') return false;
-  return primary(before.lang) !== primary(to);
+  // A name with no language is read as English (#1307).
+  return primary(before.lang || 'en') !== primary(to);
 }

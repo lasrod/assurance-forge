@@ -162,7 +162,7 @@ test('in a case no choice is added, and one the file has is only removed', async
   expect(await choices(page)).toEqual([]);
 });
 
-test('a label held only untagged has its two fields empty, and Remove label removes it with its bound (LG1, W84)', async ({ page }) => {
+test('a label held only untagged is the English one (#1307), and emptied it goes with its bound (LG1, W84)', async ({ page }) => {
   await opened(page, false, (text) =>
     text
       .replace('<value lang="en" content="1 of 3" />', '<value content="2 of 3" />')
@@ -170,16 +170,19 @@ test('a label held only untagged has its two fields empty, and Remove label remo
   );
   const point = await nodeCentre(page, 'Ch1');
   await page.mouse.click(point.x, point.y);
-  // English and Japanese are empty; the untagged value is read only.
-  await expect(page.getByTestId('element-choice-label')).toHaveValue('');
+  // The untagged value is read as English: in the English field, not a row read only.
+  const label = page.getByTestId('element-choice-label');
+  await expect(label).toHaveValue('2 of 3');
   await expect(page.getByTestId('element-choice-label-second')).toHaveValue('');
-  await expect(page.getByTestId('element-choice-label-other')).toContainText('2 of 3');
-  await expect(page.getByTestId('element-choice-bound')).toContainText('2');
-  await page.getByTestId('element-choice-label-remove').click();
-  await expect.poll(() => revision(page)).toBe(2);
   await expect(page.getByTestId('element-choice-label-other')).toHaveCount(0);
-  await expect(page.getByTestId('element-choice-bound')).toContainText('Any number, from one to all');
   await expect(page.getByTestId('element-choice-label-remove')).toHaveCount(0);
+  await expect(page.getByTestId('element-choice-bound')).toContainText('2');
+  await expect.poll(() => revision(page)).toBe(1);
+  await label.fill('');
+  await label.press('Tab');
+  await expect.poll(() => revision(page)).toBe(2);
+  await expect(label).toHaveValue('');
+  await expect(page.getByTestId('element-choice-bound')).toContainText('Any number, from one to all');
 });
 
 /** The middle of the line `relationship` draws into `to`, a third of the way along its last segment: clear of a ball near its end. */

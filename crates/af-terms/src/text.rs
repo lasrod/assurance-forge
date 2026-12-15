@@ -59,14 +59,43 @@ pub enum Written {
     Expression,
 }
 
+/// Whether `value` has no language: no `lang`, or an empty one, which
+/// names none (#1195).
+pub fn is_untagged(value: &LangString) -> bool {
+    value.lang().is_none_or(str::is_empty)
+}
+
+/// #1307: which of `values` is read as English though it has no language
+/// (decided by the maintainer on 15 December 2026): with no value tagged
+/// English (by primary subtag, whether or not it reads as something), the
+/// first with no language ([`is_untagged`]) that reads as something and is
+/// not an `ExpressionLangString`, whose text is its term's and in no
+/// language (L8). It is shown and edited as the English text, and takes
+/// `en` only when it is written ([`written`]); reading it changes nothing.
+/// `None` when there is none.
+pub fn read_as_english(document: &Document, values: &[LangString]) -> Option<usize> {
+    if values
+        .iter()
+        .any(|value| value.lang().is_some_and(is_english))
+    {
+        return None;
+    }
+    values.iter().position(|value| {
+        is_untagged(value)
+            && !value.is_expression_lang_string()
+            && value_text(document, value).is_some()
+    })
+}
+
 /// LG1: which of `values` a text written in `language` goes into: the one
 /// whose `lang` is `language` (ignoring case), else the first whose primary
 /// subtag is `language`'s (`en-GB` for `en`), whether or not it reads as
-/// something; else the first that has no `lang` and reads as nothing, a
-/// value no text was written into yet (W12). `None` when there is none: a
-/// value is then added. A value in another language, or with no `lang` and
-/// a text, is never the one: its language is not known to be `language`
-/// (LG8).
+/// something; for English, else the value with no language read as English
+/// ([`read_as_english`], #1307); else the first that has no `lang` and
+/// reads as nothing, a value no text was written into yet (W12). `None`
+/// when there is none: a value is then added. A value in another language,
+/// or with no `lang` and a text, is never the one for another language:
+/// its language is not known to be `language` (LG8).
 pub fn written_index(document: &Document, values: &[LangString], language: &str) -> Option<usize> {
     let wanted = primary(language);
     values
@@ -82,6 +111,11 @@ pub fn written_index(document: &Document, values: &[LangString], language: &str)
                 .position(|value| value.lang().is_some_and(|lang| primary(lang) == wanted))
         })
         .or_else(|| {
+            is_english(language)
+                .then(|| read_as_english(document, values))
+                .flatten()
+        })
+        .or_else(|| {
             values.iter().position(|value| {
                 value.lang().is_none()
                     && !value.is_expression_lang_string()
@@ -92,8 +126,9 @@ pub fn written_index(document: &Document, values: &[LangString], language: &str)
 
 /// W17 as LG1 changes it: `values` with `text` written in `language`, into
 /// the value [`written_index`] names, which keeps its `lang` (one with none
-/// takes `language`); with none, a new value tagged `language` is added
-/// after the others. Every other value is kept as it is.
+/// takes `language`: an untagged text read as English is tagged as it is
+/// edited, #1307); with none, a new value tagged `language` is added after
+/// the others. Every other value is kept as it is.
 pub fn written(document: &Document, values: &[LangString], text: &str, language: &str) -> Written {
     let mut values = values.to_vec();
     let index = match written_index(document, &values, language) {
@@ -111,7 +146,7 @@ pub fn written(document: &Document, values: &[LangString], text: &str, language:
     if values[index].is_expression_lang_string() {
         return Written::Expression;
     }
-    if values[index].lang().is_none() {
+    if is_untagged(&values[index]) {
         values[index].set_lang(Some(language.to_owned()));
     }
     values[index].set_content(Some(text.to_owned()));
@@ -237,13 +272,15 @@ pub fn in_language_tag<'a>(
 /// ([`value_text`]): the one whose `lang` is `language` (ignoring case), else
 /// the first whose primary subtag is `language`'s (`ja-JP` and `ja`), else
 /// (LG5) the first in English (`en`, or a tag whose primary subtag is
-/// `en`), else the first, with or without a `lang`.
+/// `en`), else the one with no language read as English
+/// ([`read_as_english`], #1307), else the first, with or without a `lang`.
 pub fn in_language_index(
     document: &Document,
     values: &[LangString],
     language: &str,
 ) -> Option<usize> {
     let wanted = primary(language);
+    let all = values;
     let values: Vec<(usize, &LangString)> = values
         .iter()
         .enumerate()
@@ -266,8 +303,9 @@ pub fn in_language_index(
                 .iter()
                 .find(|(_, value)| value.lang().is_some_and(is_english))
         })
-        .or_else(|| values.first())
         .map(|(index, _)| *index)
+        .or_else(|| read_as_english(document, all))
+        .or_else(|| values.first().map(|(index, _)| *index))
 }
 
 /// AF-EDIT-127: a text asked to be written in a language that is neither
@@ -721,6 +759,45 @@ mod tests {
         ];
         assert_eq!(in_language(&document, &foreign, "sv"), Some("Deutsch"));
         assert_eq!(in_language(&document, &[], "en"), None);
+    }
+
+    /// #1307: a text with no language is read as English where no value is
+    /// tagged English, and tagged `en` only when it is written.
+    #[test]
+    fn issue_1307_an_untagged_text_is_read_as_english() {
+        let document = Document::default();
+        let values = [
+            LangString::new("日本語").with_lang("ja"),
+            LangString::new("Untagged"),
+        ];
+        assert_eq!(read_as_english(&document, &values), Some(1));
+        // Read as English in a language the text is not held in (LG5), not the first.
+        assert_eq!(in_language(&document, &values, "sv"), Some("Untagged"));
+        assert_eq!(in_language(&document, &values, "ja"), Some("日本語"));
+        // `lang=""` names no language either.
+        let empty = [LangString::new("Untagged").with_lang("")];
+        assert_eq!(read_as_english(&document, &empty), Some(0));
+        let Written::Values(written) = written(&document, &empty, "Edited", "en") else {
+            panic!("not written");
+        };
+        assert_eq!(written, [LangString::new("Edited").with_lang("en")]);
+        // Beside a value tagged English, even an empty one, it is not English.
+        let tagged = [
+            LangString::new("Untagged"),
+            LangString::new("").with_lang("en-GB"),
+        ];
+        assert_eq!(read_as_english(&document, &tagged), None);
+        assert_eq!(written_index(&document, &tagged, "en"), Some(1));
+        // An untagged value is written in English, never in another language.
+        assert_eq!(written_index(&document, &values, "en"), Some(1));
+        assert_eq!(written_index(&document, &values, "de"), None);
+        // Of two, the first; nothing that reads as nothing.
+        let two = [
+            LangString::new(""),
+            LangString::new("A"),
+            LangString::new("B"),
+        ];
+        assert_eq!(read_as_english(&document, &two), Some(1));
     }
 
     /// LG1: a text goes into the value in its language, else a new one.

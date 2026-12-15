@@ -1140,8 +1140,8 @@ function ElementSection({
   const fileReadOnly = details.editRefusal === 'AF-EDIT-126';
   // Every text is written in the language its field is in (LG2, LG7): an
   // identifier is in none, and goes as English, which the core accepts.
-  // A label (a choice's, a ball's) whose text is held only untagged or in a
-  // third language: its two fields are empty, so it is removed by a button,
+  // A label (a choice's, a ball's) whose text is held only in a third
+  // language (an untagged one alone is read as English, #1307): its two fields are empty, so it is removed by a button,
   // as a case removes one, the bound it says with it (LG1, W56, W84). A
   // choice's mark is its ball's and not drawn (W91), so it is not said.
   const heldElsewhereOnly = (texts: LangText | null | undefined) => {

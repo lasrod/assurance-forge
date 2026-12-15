@@ -3996,8 +3996,8 @@ pub struct UntaggedTexts {
 
 /// A text as it is held in each language (LG2, LG5 of
 /// `docs/roadmap/languages.md`): what Element Properties shows a field per
-/// language from, English and the second language edited, the others and a
-/// value with no language read-only.
+/// language from, English and the second language edited (a value with no
+/// language read as English, #1307), the others read-only.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Default)]
 #[cfg_attr(feature = "typescript", derive(TS))]
 #[serde(rename_all = "camelCase")]
@@ -4009,6 +4009,14 @@ pub struct LangText {
     /// (LG5): the value in it, else the English one, else the first. Null
     /// when none reads as something.
     pub shown: Option<u32>,
+    /// The place in `values` of the one with no language that is read as
+    /// English (#1307): with no value tagged English, the first untagged
+    /// that is not a term's text. It is shown and edited as the English
+    /// text, and tagged `en` only when it is written. Absent when there is
+    /// none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "typescript", ts(optional))]
+    pub english: Option<u32>,
 }
 
 /// One value of a text (LG2).
@@ -4017,8 +4025,8 @@ pub struct LangText {
 #[serde(rename_all = "camelCase")]
 pub struct LangValue {
     /// Its `lang` as the file has it, such as `en`, `ja` or `en-GB`; null
-    /// for a value with none, which is in no known language (LG8): shown
-    /// read-only, never written into.
+    /// for a value with none, which is in no known language (LG8): read as
+    /// English where it is the text's `english`, else shown read-only.
     pub lang: Option<String>,
     pub text: String,
 }

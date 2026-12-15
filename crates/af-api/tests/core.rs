@@ -2497,6 +2497,7 @@ fn a_term_is_added_as_context_as_one_undo_step_and_drawn_with_the_term() {
                     },
                 ],
                 shown: Some(0),
+                english: None,
             },
         })
     );
@@ -2630,6 +2631,7 @@ fn the_evidence_register_lists_each_solution_with_what_it_cites_and_where_it_is(
                     text: "field/2026/braking-events.csv".to_owned(),
                 }],
                 shown: Some(0),
+                english: None,
             },
             shared_with: vec!["Sn5".to_owned()],
         }]

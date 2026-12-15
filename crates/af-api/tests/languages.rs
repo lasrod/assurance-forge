@@ -71,6 +71,18 @@ fn texts(values: &[(Option<&str>, &str)], shown: Option<u32>) -> LangText {
             })
             .collect(),
         shown,
+        // #1307: with no value tagged English, the first with none is read as English.
+        english: if values
+            .iter()
+            .any(|(lang, _)| lang.is_some_and(|lang| lang.split('-').next() == Some("en")))
+        {
+            None
+        } else {
+            values
+                .iter()
+                .position(|(lang, _)| lang.is_none_or(str::is_empty))
+                .map(|at| at as u32)
+        },
     }
 }
 
@@ -1148,6 +1160,29 @@ fn issue_1195_an_agent_proposes_the_language_of_the_untagged_texts() {
         }
         other => panic!("not refused: {other:?}"),
     }
+}
+
+/// #1307: an English text proposed over a statement read as English, held
+/// with `lang=""`, is quoted in English, as it is written.
+#[test]
+fn issue_1307_a_proposal_over_an_empty_tag_is_quoted_in_english() {
+    let held = UNTAGGED_CASE.replace(
+        r#"<value content="Das Bremsen ist sicher"/>"#,
+        r#"<value lang="" content="Braking is safe"/>"#,
+    );
+    assert_ne!(held, UNTAGGED_CASE, "setup");
+    let mut core = opened(held.as_bytes(), "en");
+    let started = core.start_proposal(None, Some("Ana"), 1.0);
+    assert!(matches!(started, EditResult::Shown { .. }), "{started:?}");
+    applied(core.set_text("G1", TextField::Statement, "Braking is acceptably safe"));
+    assert_eq!(proposed_languages(&core, 0), [vec![Some("en".to_owned())]]);
+    let proposal = core.review().expect("review").proposals[0].id.clone();
+    applied(core.accept_proposal(&proposal, None, None, 2.0));
+    let xmi = written(&mut core);
+    assert!(
+        xmi.contains(r#"<value lang="en" content="Braking is acceptably safe""#),
+        "{xmi}"
+    );
 }
 
 /// #1219: in a case that holds a second language, an agent's proposal of a
