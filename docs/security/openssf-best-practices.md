@@ -8,15 +8,18 @@ criteria. The maintainer decided on 10 December 2026 to bring the passing
 badge before 1.0 (#1019). Read against the repository on 10 December 2026,
 and on 11 December again for `release_notes`, `release_notes_vulns`,
 `maintenance_or_update` and `achieve_passing` (#1028), and on 12 December
-for `crypto_keylength` (#920).
+for `crypto_keylength` (#920). Read again on 15 December 2026 for
+`documentation_quick_start`, `installation_common`,
+`installation_standard_variables` and `signed_releases`, which the
+[installation guide](guide.md) answers (SR13, #1278).
 
 Passing: 62 Met, 5 N/A, 0 Unmet, 0 Maintainer.
 
-Silver: 27 Met, 6 N/A, 16 Before 1.0, 6 Open.
+Silver: 31 Met, 6 N/A, 13 Before 1.0, 5 Open.
 
 Assurance Forge has no entry on bestpractices.dev yet. No answer is Unmet:
-the badge is passing once the entry is made and the answers pasted ([By hand](#by-hand)). Silver is not within reach for 1.0: three of its MUSTs need what
-one maintainer cannot give alone ([Silver](#silver)).
+the badge is passing once the entry is made and the answers pasted ([By hand](#by-hand)). Silver is not within reach for 1.0: two of its MUSTs stay open,
+one needing a second person and one two builds compared ([Silver](#silver)).
 
 A test, `crates/xtask/tests/openssf_best_practices.rs`, keeps this page
 true. It checks that the criteria are those of the recorded `criteria.yml`,
@@ -47,9 +50,8 @@ four were answered by the maintainer on 10 December 2026:
 
 ### Questions for the maintainer
 
-1. **Silver:** whether GitHub's artifact attestations, once SR12 makes them,
-   are the signature `signed_releases` asks for; and who could carry on
-   the project if you could not (`access_continuity`).
+1. **Silver:** who could carry on the project if you could not
+   (`access_continuity`).
 
 ## By hand
 
@@ -175,10 +177,9 @@ The status of each silver criterion for 1.0. **Met**: met now. **N/A**:
 not applicable, with why. **Before 1.0**: can be met by 1.0, with what it
 takes. **Open**: left open, with why.
 
-Three MUSTs stay open, so silver is not within reach for 1.0:
+Two MUSTs stay open, so silver is not within reach for 1.0:
 `access_continuity` needs a second person who can carry on the project,
-`build_repeatable` needs two builds compared, and `signed_releases` needs
-signing, which is after 1.0.
+and `build_repeatable` needs two builds compared.
 
 | Criterion | Level | For 1.0 | What it takes, or why |
 |---|---|---|---|
@@ -193,7 +194,7 @@ signing, which is after 1.0.
 | `documentation_roadmap` | MUST | Before 1.0 | A roadmap page for the next year: what is intended and what is not. The plans in `docs/roadmap/` are per milestone: https://github.com/lasrod/assurance-forge/blob/main/docs/roadmap/rust-rebuild-phase-0.md |
 | `documentation_architecture` | MUST | Met | https://github.com/lasrod/assurance-forge/blob/main/ARCHITECTURE.md |
 | `documentation_security` | MUST | Met | The security policy, the threat model with its trust boundaries, and the OWASP assessments: https://github.com/lasrod/assurance-forge/blob/main/docs/security/threat-model.md |
-| `documentation_quick_start` | MUST | Before 1.0 | The README's start is for developers. A user's quick start comes with SR13's installation guide, once the packages are released (#793): https://github.com/lasrod/assurance-forge/blob/main/docs/roadmap/security-1-0.md |
+| `documentation_quick_start` | MUST | Met | The quick start, from download and checking the package to a first case and an agent's review, linked from the README's Download row: https://github.com/lasrod/assurance-forge/blob/main/docs/user-guide/quick-start.md |
 | `documentation_current` | MUST | Before 1.0 | Pages are updated in the change that alters what they describe, and CI checks the generated ones. One known defect: SUPPORT.md links two pages of the C++ application (#1030) |
 | `documentation_achievements` | MUST | Before 1.0 | The badge in the README within 48 hours of being granted ([By hand](#by-hand)) |
 | `accessibility_best_practices` | SHOULD | Before 1.0 | The browser tests drive the interface by role and keyboard, but no assessment against WCAG 2.2 AA is written. One is needed before 1.0: https://github.com/lasrod/assurance-forge/tree/main/ui/e2e |
@@ -209,8 +210,8 @@ signing, which is after 1.0.
 | `build_preserve_debug` | SHOULD | Met | Cargo keeps debug information when it is asked for (`CARGO_PROFILE_DEV_DEBUG=true`, `CARGO_PROFILE_RELEASE_DEBUG=true`). By default the development profile keeps line tables only, to save disk, as its comment says: https://github.com/lasrod/assurance-forge/blob/main/Cargo.toml |
 | `build_non_recursive` | MUST | Met | One Cargo workspace with one dependency graph: https://github.com/lasrod/assurance-forge/blob/main/Cargo.toml |
 | `build_repeatable` | MUST | Open | Nothing shows that two builds of a tag are the same bit for bit. Once SR12 builds the release in CI, a second build compared with the first would show it, and the packages' time stamps would need fixing first |
-| `installation_common` | MUST | Before 1.0 | The Tauri bundler makes an NSIS installer, a `.deb` and a `.dmg`; CI installs and removes the Windows and Linux ones. They are published with the release (#793): https://github.com/lasrod/assurance-forge/blob/main/.github/workflows/ci.yml |
-| `installation_standard_variables` | MUST | Before 1.0 | Each package installs where its system's installer is told to (the NSIS installer's folder, dpkg's paths). Answered once the packages are published (#793) |
+| `installation_common` | MUST | Met | Each release publishes an NSIS installer for Windows, a `.dmg` for macOS and a `.deb` for Linux, each installed and removed as its system does it (the uninstaller in Installed apps, the Trash, `apt purge`); CI installs and removes the Windows and Linux ones. The guide says how, and how to remove what the application keeps: https://github.com/lasrod/assurance-forge/blob/main/docs/security/guide.md#installing |
+| `installation_standard_variables` | MUST | Met | Each package installs where its system's installer is told to: the NSIS installer's folder, chosen in its window or with `/D=`; dpkg's standard paths and its own options (`--instdir`, `--root`); a macOS application wherever it is dragged. Nothing is built at installation: https://github.com/lasrod/assurance-forge/blob/main/docs/security/guide.md#installing |
 | `installation_development_quick` | MUST | Met | A clone with its submodules, then `cargo test --workspace`, and `pnpm --dir ui install` for the interface: https://github.com/lasrod/assurance-forge/blob/main/README.md#building-and-starting-it |
 | `external_dependencies` | MUST | Met | `Cargo.toml` and `Cargo.lock`, `ui/package.json` and `ui/pnpm-lock.yaml`: https://github.com/lasrod/assurance-forge/blob/main/Cargo.lock |
 | `dependency_monitoring` | MUST | Met | cargo-deny and osv-scanner on every change and weekly, and Dependabot for the crates, the submodules and the actions: https://github.com/lasrod/assurance-forge/blob/main/.github/dependabot.yml |
@@ -230,7 +231,7 @@ signing, which is after 1.0.
 | `crypto_tls12` | SHOULD | N/A | The software does not implement TLS; the web host does |
 | `crypto_certificate_verification` | MUST | N/A | No code of the project's makes a TLS connection: https://github.com/lasrod/assurance-forge/blob/main/docs/security/threat-model.md#communication-v1311 |
 | `crypto_verification_private` | MUST | N/A | No code of the project's makes a TLS connection |
-| `signed_releases` | MUST | Open | Signing is after 1.0 (#712's Priority 2; #793 for the bundle). Whether SR12's artifact attestations, with `gh attestation verify` in SR13's guide, count as the signature is the maintainer's question |
+| `signed_releases` | MUST | Met | Every file of a release has GitHub's artifact attestation, signed through Sigstore with the release workflow's identity (SR12); decided by the maintainer on 15 December 2026 to be the release's signature. Users check it with `gh attestation verify`, as the guide shows. Code signing of the installers stays after 1.0 (#793): https://github.com/lasrod/assurance-forge/blob/main/docs/security/guide.md#2-the-attestation |
 | `version_tags_signed` | SUGGESTED | Before 1.0 | The tags so far are not signed. The 1.0 tag can be signed with `git tag -s` |
 | `input_validation` | MUST | Met | Each input's rules and what refuses it: https://github.com/lasrod/assurance-forge/blob/main/docs/security/threat-model.md#inputs-and-their-validation-rules-v211-to-v213 |
 | `hardening` | SHOULD | Before 1.0 | The desktop's CSP and capabilities, the CSP in its running release build, and the web build's CSP and headers are checked in CI (SR6; GP7 and GP8, closed): https://github.com/lasrod/assurance-forge/blob/main/docs/security/threat-model.md#gaps |

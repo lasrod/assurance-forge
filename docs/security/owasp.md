@@ -92,8 +92,9 @@ do, and what Assurance Forge gives an agent.
 ### AI risks and known limitations
 
 Item 7 of [Security for 1.0](../roadmap/security-1-0.md). What anyone relying
-on an agent's review in Assurance Forge should know; SR13's guide carries it
-to the user.
+on an agent's review in Assurance Forge should know; [the installation
+guide](guide.md#what-an-agents-review-is-and-is-not) (SR13) carries it to
+the user.
 
 - **An agent's findings are advice, not a verdict.** A finding, a mark that a
   pass found nothing, and a proposal are filed by the user's own agent

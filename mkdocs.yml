@@ -49,6 +49,7 @@ markdown_extensions:
 nav:
   - Home: index.md
   - User guide:
+    - Quick start: user-guide/quick-start.md
     - A diagram on a website: user-guide/website-kit.md
     - "Case study: libSACM's security case": user-guide/case-study-libsacm.md
   - Roadmap:
@@ -96,6 +97,7 @@ nav:
     - The nightly run: testing/nightly.md
     - Code coverage: testing/coverage.md
   - Security:
+    - "Installing, configuring and securing Assurance Forge": security/guide.md
     - "OWASP: the plan and the self-assessment": security/owasp.md
     - "ASVS 5.0, Level 2, requirement by requirement": security/asvs-5-l2.md
     - "The security architecture and the threat model": security/threat-model.md
