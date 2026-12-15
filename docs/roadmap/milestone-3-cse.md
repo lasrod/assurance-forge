@@ -6,6 +6,11 @@ It is short-lived: when the last goal is done, what it decided is folded into
 [`ARCHITECTURE.md`](https://github.com/lasrod/assurance-forge/blob/main/ARCHITECTURE.md)
 and the mapping record, and this page is removed.
 
+**Amended on 15 December 2026** by the [CSE assessment plan](cse-assessment.md):
+CA-2 replaces CS1 and CS5 (a row is a claim), CA-4 replaces CS7 (a row
+selects its Goal in its module), CA-7 replaces CS8 in part; and by the
+[filters plan](problem-filters.md), PF7, for CS11's last sentence.
+
 ## The outcome
 
 An optional tab of the bottom dock lists each pairing of a claim with the

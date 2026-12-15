@@ -88,6 +88,9 @@ nav:
     - "Clickable solutions: opening a web address from the case (plan)": roadmap/clickable-solutions.md
     - "Languages: a case in English and one more language (plan)": roadmap/languages.md
     - "Agent clients: plugins for each AI tool (plan)": roadmap/agent-clients.md
+    - "Rebuilding the samples by hand (plan)": roadmap/rebuild-testing.md
+    - "The Problems panel's filters (plan)": roadmap/problem-filters.md
+    - "Claims supported by evidence (plan)": roadmap/cse-assessment.md
     - "GSN v3 coverage": roadmap/gsn-coverage.md
     - Canvas spike findings: spikes/canvas.md
     - Desktop shell spike findings: spikes/desktop-shell.md

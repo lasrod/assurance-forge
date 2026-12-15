@@ -7,6 +7,10 @@ goal is done, what it decided is folded into
 [`ARCHITECTURE.md`](https://github.com/lasrod/assurance-forge/blob/main/ARCHITECTURE.md)
 and this page is removed.
 
+**Amended on 15 December 2026** by the [filters plan](problem-filters.md):
+PF1 to PF5 replace the source filters of PL8, and PF6 and PF7 remove
+AF-REG-004 and with it PL2.
+
 ## The outcome
 
 The problem list gains three sources: the evidence register, the glossary,
