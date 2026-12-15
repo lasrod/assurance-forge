@@ -28,8 +28,8 @@ describe('the categories a term offers', () => {
       { id: 'c2', name: 'c2', language: undefined },
       { id: 'c3', name: 'Portée', language: 'fr' },
       { id: 'c4', name: 'c4', language: undefined },
-      // Not in the glossary shown: a name in a language not known.
-      { id: 'c9', name: 'Elsewhere', language: null },
+      // Not in the glossary shown: a name in a language not known, marked unknown, not English.
+      { id: 'c9', name: 'Elsewhere', language: '' },
     ]);
   });
 });

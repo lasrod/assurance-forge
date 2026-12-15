@@ -68,11 +68,11 @@ describe('each text in its own language (#1190)', () => {
     ],
   );
 
-  it('in the Argument Navigator, an underscore read as a hyphen and a text in no language as none', () => {
+  it('in the Argument Navigator, an underscore read as a hyphen and a text with no language as English (#1307)', () => {
     const tree = shown(data).querySelector('[role=tree]')!;
     expect(langs(tree, 'Sicher')).toEqual(['de-DE']);
     expect(langs(tree, '安全である')).toEqual(['ja']);
-    expect(langs(tree, 'Untagged')).toEqual(['']);
+    expect(langs(tree, 'Untagged')).toEqual(['en']);
     // The words for its kind and that it is here again are the page's.
     expect(tree.querySelectorAll('.afv-hidden-text[lang], [lang] .afv-hidden-text').length).toBe(0);
   });
@@ -84,7 +84,7 @@ describe('each text in its own language (#1190)', () => {
     expect(title([{ text: 'Fahrzeug', language: 'de' }, { text: ': ' }, { text: 'Brakes', language: null }, { text: ' architecture' }])).toEqual([
       ['Fahrzeug', 'de'],
       [': ', null],
-      ['Brakes', ''],
+      ['Brakes', 'en'],
       [' architecture', null],
     ]);
     // The title describes the drawing's region, whose name is the page's word alone.
@@ -117,9 +117,9 @@ describe('each text in its own language (#1190)', () => {
     const host = shown(diagram([node('sn1', { kind: 'solution', locations, locationLanguages: [null, 'de', null] }), node('sn2', { kind: 'solution', locations })], []));
     const said = (index: number) => [...details(host, index).querySelectorAll('.afv-location')].map((each) => [each.tagName, each.textContent, each.getAttribute('lang')]);
     expect(said(0)).toEqual([
-      ['A', locations[0], ''],
+      ['A', locations[0], 'en'],
       ['SPAN', locations[1], 'de'],
-      ['SPAN', locations[2], ''],
+      ['SPAN', locations[2], 'en'],
     ]);
     expect(said(1).map(([, , lang]) => lang)).toEqual([null, null, null]);
   });
@@ -137,7 +137,7 @@ describe('each text in its own language (#1190)', () => {
     const host = shown(data);
     expect(langs(details(host, 0), 'Sicher')).toEqual(['de-DE']);
     expect(langs(details(host, 0), 'Safe in its ODD.')).toEqual(['en']);
-    expect(langs(details(host, 2), 'Untagged')).toEqual(['']);
+    expect(langs(details(host, 2), 'Untagged')).toEqual(['en']);
     // Its kind is in the page's words.
     expect(langs(details(host, 0), 'Goal')).toEqual([null]);
   });

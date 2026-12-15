@@ -65,6 +65,24 @@ pub fn is_untagged(value: &LangString) -> bool {
     value.lang().is_none_or(str::is_empty)
 }
 
+/// The `lang` of a text in no language at all, which what shows it gives it
+/// as `lang=""`: a term's text, read through an `ExpressionLangString` (L8,
+/// LG7), which is a `String` (SACM 2.3 §10.9). Not a text with no `lang`,
+/// which is read and marked as English (#1307).
+pub const NO_LANGUAGE: &str = "";
+
+/// The language `value` is marked in where it is shown as text (WCAG 3.1.2,
+/// #1190, #1307): its own tag; `None` for one with no language (no `lang`,
+/// or `lang=""`), which is read as English and which the frontend marks
+/// English, though nothing is written; [`NO_LANGUAGE`] for an
+/// `ExpressionLangString`, whose text is its term's and in no language (L8).
+pub fn marked_language(value: &LangString) -> Option<&str> {
+    if value.is_expression_lang_string() {
+        return Some(NO_LANGUAGE);
+    }
+    value.lang().filter(|tag| !tag.is_empty())
+}
+
 /// #1307: which of `values` is read as English though it has no language
 /// (decided by the maintainer on 15 December 2026): with no value tagged
 /// English (by primary subtag, whether or not it reads as something), the
@@ -252,20 +270,24 @@ pub fn in_language<'a>(
 }
 
 /// The `lang` of the value [`in_language`] reads of `values`, which what
-/// shows the text gives it (WCAG 3.1.2): `None` when that value has none
-/// (LG8), or none reads as something, or it reads as its term's value (an
-/// `ExpressionLangString`, L8), which is in no language: a term's `value`
-/// is a `String` (SACM 2.3 §10.9), whatever `lang` the value carries.
+/// shows the text gives it (WCAG 3.1.2), as [`marked_language`] says:
+/// `None` when that value has none, which is read as English (#1307), or
+/// none reads as something; [`NO_LANGUAGE`] when it reads as its term's
+/// value (an `ExpressionLangString`, L8), which is in no language: a term's
+/// `value` is a `String` (SACM 2.3 §10.9), whatever `lang` the value carries.
 pub fn in_language_tag<'a>(
     document: &Document,
     values: &'a [LangString],
     language: &str,
 ) -> Option<&'a str> {
     let value = &values[in_language_index(document, values, language)?];
+    if value.is_expression_lang_string() {
+        return Some(NO_LANGUAGE);
+    }
     value
         .content()
         .filter(|content| !content.is_empty())
-        .and(value.lang())
+        .and(marked_language(value))
 }
 
 /// T3: which of `values` is read, of those that read as something

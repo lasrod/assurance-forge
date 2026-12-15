@@ -183,7 +183,7 @@ describe('the language of what a pairing says', () => {
     expect(html(evidenceShown(german.evidence))).toBe('<span class="datum-mono">Sn1</span> <span lang="de">Bremsprüfung</span>');
     // The statement where the name is the identifier again; "" for one in no language.
     const unnamed = pairing('Sn1', 'G3', 'AE1', { claimName: 'G3', claimStatement: 'Nass', claimStatementLanguage: null });
-    expect(html(claimShown(unnamed, t))).toBe('<span class="datum-mono">G3</span> <span lang="">Nass</span>');
+    expect(html(claimShown(unnamed, t))).toBe('<span class="datum-mono">G3</span> <span lang="en">Nass</span>');
   });
   it("gives a claim another row names its language, inside the tab's words", () => {
     const g1 = pairing('Sn4', 'G1', 'I1', { claimStatement: 'Sicher', claimStatementLanguage: 'de' });

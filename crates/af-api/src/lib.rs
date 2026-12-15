@@ -7674,6 +7674,11 @@ pub(crate) fn problem_list(
                     .map(|repair| convert::repair(repair, document, view, &mut names))
                     .collect();
             }
+            // #1307: the case's texts with no language, offered the dialog
+            // that tags them (#1195).
+            if problem.code == af_problems::UNTAGGED {
+                problem.repairs = vec![contract::ProblemRepair::TagUntagged {}];
+            }
             if let Some(resource) = uncited {
                 let refusal = af_registers::edit::resource_removal(document, &resource)
                     .map(|refusal| refusal.code().to_owned());

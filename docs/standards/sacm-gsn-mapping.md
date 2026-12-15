@@ -1677,10 +1677,11 @@ command kept from before LG7 is not made in a language the case does not
 write. The change accepted is the change previewed, since both are made
 by the same rules.
 
-**The texts a file left with no language** ("mark unknown, tag later",
-decided by the maintainer on 13 December 2026 in #1191; #1195): read as in
-no known language (LG8), they are tagged only when the person says what
-language they are in.
+**The texts a file left with no language** (#1195; "mark unknown, tag
+later", decided by the maintainer on 13 December 2026 in #1191, replaced on
+15 December 2026 in #1307): read and marked as English, with nothing
+written, they are tagged only when the person says what language they are
+in, from the repair of AF-LANG-001 in Problems.
 
 | Rule | Changed | SACM operations | Status | Evidence |
 |---|---|---|---|---|

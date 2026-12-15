@@ -379,3 +379,13 @@ describe('the problems of the registers and the glossary (step 4)', () => {
     expect(wordProblem(g3, 'en')).toBe('Goal G3 has no evidence and no argument under it, and is not marked undeveloped or to be supported by contract.');
   });
 });
+
+describe('the texts with no language (AF-LANG-001, #1307)', () => {
+  const untagged = problem({ source: 'read', severity: 'info', code: 'AF-LANG-001', requirement: null, repairs: [{ kind: 'tagUntagged' }] });
+  it('says the case has texts with no language, read as English, in either language', () => {
+    expect(wordProblem(untagged, 'en')).toBe('The case has texts with no language, so they are read as English.');
+    expect(wordProblem(untagged, 'ja')).toBe('ケースに言語のないテキストがあるため、英語として読んでいます。');
+    expect(problemMeta(untagged, 'en')).toBe('AF-LANG-001');
+    expect(problemTip(untagged, 'en')).toContain('not changed');
+  });
+});

@@ -92,7 +92,7 @@ export function ExportSvgDialog({
 }: {
   /** The name of the module shown, or null for the whole case. */
   shown: string | null;
-  /** The `lang` of `shown`: null for a name in no language, undefined for the interface's words (an unnamed module's). */
+  /** The `lang` of `shown`: null for a name with none, marked English (#1307), undefined for the interface's words (an unnamed module's). */
   shownLanguage?: string | null;
   /** How many modules (argument packages) the case has. */
   modules: number;

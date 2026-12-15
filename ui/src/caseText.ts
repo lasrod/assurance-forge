@@ -9,22 +9,39 @@ import type { LangText } from './core/Core';
 import { slot, slotted } from './slots';
 
 /**
- * The `lang` a case's text takes, as DATUM's language fields and Element
- * Properties' read-only rows give one (DATUM's `langOf`, which its package
- * does not export: lasrod/datum-ui#196): its own tag, an underscore read as
- * the hyphen BCP 47 has (`de_DE` as `de-DE`, as tools that write a Java
- * locale give it); "" for a text in no language (LG8), which says
- * "unknown" rather than a guess; undefined when the core has not said (an
- * older core), which leaves the attribute off.
+ * The language a text in no language at all is given (LG7): a term's text,
+ * a token. The core says it as `""`; it is marked `lang=""`, "unknown".
+ */
+export const IN_NO_LANGUAGE = '';
+
+/** The language a case's text with no language is read and marked in (#1307). */
+export const READ_AS = 'en';
+
+/**
+ * The `lang` a case's text takes, as DATUM's language fields give one
+ * (DATUM's `langOf`, which its package does not export: lasrod/datum-ui#196):
+ * its own tag, an underscore read as the hyphen BCP 47 has (`de_DE` as
+ * `de-DE`, as tools that write a Java locale give it); English for a text
+ * with no language (null), which is read as English (#1307, decided by the
+ * maintainer on 15 December 2026), though nothing is written to the file;
+ * "" for a text in no language at all (`IN_NO_LANGUAGE`, a term's text,
+ * LG7); undefined when the core has not said (an older core), which leaves
+ * the attribute off.
  */
 export function langOf(language: string | null | undefined): string | undefined {
-  return language === undefined ? undefined : (language ?? '').replace(/_/g, '-');
+  if (language === undefined) return undefined;
+  return language === null ? READ_AS : language.replace(/_/g, '-');
 }
 
-/** The language of the value a text held in languages shows (LG5): null for one in none, undefined when the core has not said or none shows. */
+/**
+ * The language of the value a text held in languages shows (LG5): null for
+ * one with none, `lang=""` too, which names none (#1195), and which `langOf`
+ * marks English (#1307); undefined when the core has not said or none shows.
+ */
 export function shownLanguage(texts: LangText | null | undefined): string | null | undefined {
   if (!texts || texts.shown === null) return undefined;
-  return texts.values[texts.shown]?.lang;
+  const lang = texts.values[texts.shown]?.lang;
+  return lang === '' ? null : lang;
 }
 
 /** A case's text in a span with its `lang`; `title`, when given, the whole of it, for a row that cuts it short. */

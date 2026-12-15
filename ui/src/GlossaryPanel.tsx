@@ -23,7 +23,7 @@ import {
   type TreeNode,
 } from './design';
 import type { MessageKey } from './i18n/messages';
-import { caseText } from './caseText';
+import { IN_NO_LANGUAGE, caseText } from './caseText';
 import { applyShortcut } from './shortcuts';
 import { TextProperty } from './TextProperty';
 import { NameInLanguages, TextInLanguages } from './LanguageFields';
@@ -98,15 +98,15 @@ export function categoryChoices(term: GlossaryTerm, pkg: GlossaryPackage, packag
     .filter((each) => !pkg.categories.some((own) => own.id === each.id))
     .map((each) => {
       const found = packages.flatMap((held) => held.categories).find((category) => category.id === each.id);
-      // Not in the glossary shown: its name as the term gives it, in a language not known.
-      return found ? choice(found) : { id: each.id, name: each.name, language: each.name === each.id ? undefined : null };
+      // Not in the glossary shown: its name as the term gives it, in a language not known, marked unknown.
+      return found ? choice(found) : { id: each.id, name: each.name, language: each.name === each.id ? undefined : IN_NO_LANGUAGE };
     });
   return [...pkg.categories.map(choice), ...others];
 }
 
 /** The language of `termLabel` (#1171): its name's; a term's text is in no language (LG7). */
 export function termLabelLanguage(term: GlossaryTerm): string | null | undefined {
-  return term.name !== null ? term.nameLanguage : null;
+  return term.name !== null ? term.nameLanguage : IN_NO_LANGUAGE;
 }
 
 /**

@@ -113,7 +113,8 @@ pub struct Shown<'a> {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Location {
     pub text: String,
-    /// The `lang` of the value read (WCAG 3.1.2, #1190): `None` for none.
+    /// The `lang` of the value read (WCAG 3.1.2, #1190): `None` for none,
+    /// which the viewer marks English (#1307).
     pub language: Option<String>,
 }
 
@@ -121,8 +122,9 @@ pub struct Location {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TitlePart {
     pub text: String,
-    /// The `lang` of a text of the case, its `None` for one in no language;
-    /// `None` for the interface's words, which are in the page's.
+    /// The `lang` of a text of the case, its `None` for one with none,
+    /// which the viewer marks English (#1307); `None` for the interface's
+    /// words, which are in the page's.
     pub language: Option<Option<String>>,
 }
 

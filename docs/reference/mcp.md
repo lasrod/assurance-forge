@@ -2217,7 +2217,7 @@ Resource templates, read by id:
 
 ## 6. Every code an agent can meet
 
-The 359 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside it (MF15): af-mcp's own, the review's, the problems' and the editor's that `propose` can meet, by family. The core sends codes only; af-mcp adds the meaning, and a libSACM problem's meaning goes on with its template's words. AF-MCP-020, AF-MCP-021, AF-MCP-022 are said between af-mcp and the web page as it connects, and refuse no tool (WL5, WL6). AF-MCP-015 is no longer sent, kept with its meaning for an answer of an earlier build.
+The 360 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside it (MF15): af-mcp's own, the review's, the problems' and the editor's that `propose` can meet, by family. The core sends codes only; af-mcp adds the meaning, and a libSACM problem's meaning goes on with its template's words. AF-MCP-020, AF-MCP-021, AF-MCP-022 are said between af-mcp and the web page as it connects, and refuse no tool (WL5, WL6). AF-MCP-015 is no longer sent, kept with its meaning for an answer of an earlier build.
 
 ### AF-MCP (49)
 
@@ -2563,6 +2563,12 @@ The 359 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside
 | AF-GLOS-001 | Several terms of the glossary have this text, so where it is used it could mean any of them; the text is the argument. |
 | AF-GLOS-002 | The term has no definition; its text is the argument. |
 | AF-GLOS-003 | The element uses a word the glossary does not define; the word is the argument. |
+
+### AF-LANG (1)
+
+| Code | Meaning |
+|---|---|
+| AF-LANG-001 | The case has texts with no language. They are read as English and nothing is wrong, but a case written in another language is read wrongly until they are tagged. The user tags them in Assurance Forge; or propose tagUntagged with the language the user says they are written in, never one guessed from the text. |
 
 ### AF-VIEW (28)
 

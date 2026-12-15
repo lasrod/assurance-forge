@@ -83,8 +83,8 @@ test('Use pattern… on a Goal asks every answer, previews the branch, and appli
   const goal = await newCase(page);
   await usePattern(page, goal);
   await expect(dialog(page)).toHaveAccessibleName('Use pattern Argument over each command');
-  // Its name in its language, here none (#1190).
-  await expect(dialog(page).getByRole('heading', { level: 2 }).locator('span[lang=""]')).toHaveText('Argument over each command');
+  // Its name in its language, here none, read as English (#1190, #1307).
+  await expect(dialog(page).getByRole('heading', { level: 2 }).locator('span[lang="en"]')).toHaveText('Argument over each command');
   // The pattern's own description, read only.
   await expect(dialog(page)).toContainText('argument-over-each-command');
   await expect(dialog(page)).toContainText('1.1');
@@ -123,8 +123,8 @@ test('Use pattern… on a Goal asks every answer, previews the branch, and appli
   await expect(dialog(page)).toBeHidden();
   await expect.poll(() => counts(page)).toEqual({ nodes: 14, edges: 13 });
   await expect(status(page)).toContainText('Pattern Argument over each command used.');
-  // Its name has no language, and is quoted as in none (#1190).
-  await expect(status(page).locator('span[lang=""]')).toHaveText('Argument over each command');
+  // Its name has no language, and is quoted as English (#1190, #1307).
+  await expect(status(page).locator('span[lang="en"]')).toHaveText('Argument over each command');
   // G1 stays where it was, selected, and took the pattern's statement.
   expect((await hook(page)).selected).toBe(goal);
   // One undo step takes all of it back.
@@ -306,7 +306,7 @@ test('The copy is listed under Patterns and opens as the pattern’s diagram, re
   await expect(canvas(page)).toHaveAccessibleName('GSN diagram of a pattern, read only');
   await expect(canvas(page)).toHaveAccessibleDescription('Argument over each command');
   await expect(page.getByTestId('pattern-copy-shown')).toHaveText('Pattern Argument over each command, read only');
-  await expect(page.getByTestId('pattern-copy-shown').locator('span[lang=""]')).toHaveText('Argument over each command');
+  await expect(page.getByTestId('pattern-copy-shown').locator('span[lang="en"]')).toHaveText('Argument over each command');
   // One sentence as drawn, not its pieces laid out apart (innerText breaks between those).
   expect(await page.getByTestId('pattern-copy-shown').evaluate((chip) => (chip as HTMLElement).innerText)).toBe('Pattern Argument over each command, read only');
   // Nothing is added there: no menu opens.

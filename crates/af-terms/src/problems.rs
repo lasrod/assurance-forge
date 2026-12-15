@@ -47,8 +47,10 @@ pub struct Finding {
     pub text: String,
     /// The `lang` of `text`, which the words that quote it give it (WCAG
     /// 3.1.2, #1190): the term's name's, the statement's value an acronym
-    /// is in; `Some(None)` for a term's text (LG7) or a value with none, and
-    /// `None` for a term's id, which is no case text.
+    /// is in; `Some(None)` for a name or value with none, which is read as
+    /// English (#1307); `Some(Some(""))` ([`crate::text::NO_LANGUAGE`]) for
+    /// a term's text, in no language (LG7); and `None` for a term's id,
+    /// which is no case text.
     pub language: Option<Option<String>>,
 }
 
@@ -123,14 +125,17 @@ fn scoped(
                     .filter(|label| !label.trim().is_empty())
                     .unwrap_or(&term.id)
                     .to_owned(),
-                // Its name's, where its label is its name; none for its id.
+                // Its name's, where its label is its name; its text's, in no
+                // language, where it has none; none for its id.
                 language: (!term.label().trim().is_empty()).then(|| {
-                    term.name
-                        .as_deref()
-                        .filter(|name| !name.trim().is_empty())
-                        .and_then(|_| document.get(&term.id)?.name()?.lang())
-                        .filter(|tag| !tag.is_empty())
-                        .map(str::to_owned)
+                    match term.name.as_deref().filter(|name| !name.trim().is_empty()) {
+                        Some(_) => document
+                            .get(&term.id)
+                            .and_then(|element| element.name())
+                            .and_then(crate::text::marked_language)
+                            .map(str::to_owned),
+                        None => Some(crate::text::NO_LANGUAGE.to_owned()),
+                    }
                 }),
             }),
     );
@@ -160,7 +165,8 @@ fn same_text(terms: &[&crate::Term]) -> Vec<Finding> {
                 rule: Rule::SameText,
                 elements: ids,
                 text: value.to_owned(),
-                language: Some(None),
+                // A term's text is in no language (LG7).
+                language: Some(Some(crate::text::NO_LANGUAGE.to_owned())),
             })
         })
         .collect()
@@ -221,12 +227,7 @@ fn acronyms(
                         rule: Rule::UndefinedAcronym,
                         elements: vec![node.id.to_owned()],
                         text: word.to_owned(),
-                        language: Some(
-                            value
-                                .lang()
-                                .filter(|tag| !tag.is_empty())
-                                .map(str::to_owned),
-                        ),
+                        language: Some(crate::text::marked_language(value).map(str::to_owned)),
                     });
                 }
             }

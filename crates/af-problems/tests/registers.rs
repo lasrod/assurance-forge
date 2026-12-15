@@ -306,7 +306,9 @@ fn issue_1190_a_quoted_text_carries_its_language() {
             row(
                 "AF-GLOS-001",
                 &["term_odd", "term_odd_ja"],
-                quoted("text", None)
+                // A term's text is in no language (LG7): "", not none, which
+                // a text with no language is, read as English (#1307).
+                quoted("text", Some(""))
             ),
             row("AF-REG-002", &["Sn2"], vec![]),
             row("AF-REG-002", &["Sn9"], vec![]),
@@ -315,7 +317,7 @@ fn issue_1190_a_quoted_text_carries_its_language() {
             row("AF-REG-003", &["RES_unnamed"], vec![]),
             row("AF-GLOS-002", &["term_hara"], quoted("text", Some("en"))),
             // By its text, which is in no language.
-            row("AF-GLOS-002", &["term_fmea"], quoted("text", None)),
+            row("AF-GLOS-002", &["term_fmea"], quoted("text", Some(""))),
             row("AF-GLOS-003", &["G2"], quoted("text", Some("en"))),
             row("AF-GLOS-003", &["G2"], quoted("text", Some("en"))),
             row("AF-GLOS-003", &["G2"], quoted("text", Some("ja"))),

@@ -124,7 +124,7 @@ test('a term something uses is not removed, and the refusal names what uses it',
   await expect.poll(() => revision(page)).toBe(2);
   await expect(status(page)).toHaveText('Term Safety case removed.');
   // Its name has no language, and is quoted as in none (#1190).
-  await expect(status(page).locator('span[lang=""]')).toHaveText('Safety case');
+  await expect(status(page).locator('span[lang="en"]')).toHaveText('Safety case');
   await expect(item(page, 'Safety case')).toHaveCount(0);
   await expect(item(page, 'Safety')).toHaveAttribute('aria-selected', 'true');
   // The last of its package: the one before it takes its place, not the

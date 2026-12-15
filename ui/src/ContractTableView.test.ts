@@ -65,6 +65,6 @@ describe("the language of an element's text", () => {
     expect(html({ ...element('away_G1'), name: 'Safe', nameLanguage: 'en', statement: 'Sicher', statementLanguage: 'de' })).toBe(
       '<span class="af-contract-element"><span class="datum-mono">G1</span> <span lang="de">Sicher</span></span>',
     );
-    expect(html({ ...element('away_G1'), name: 'Safe', nameLanguage: null })).toBe('<span class="af-contract-element"><span class="datum-mono">G1</span> <span lang="">Safe</span></span>');
+    expect(html({ ...element('away_G1'), name: 'Safe', nameLanguage: null })).toBe('<span class="af-contract-element"><span class="datum-mono">G1</span> <span lang="en">Safe</span></span>');
   });
 });

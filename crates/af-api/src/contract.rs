@@ -532,8 +532,10 @@ pub struct MessageArgument {
     pub name: String,
     pub value: ArgumentValue,
     /// For a text that quotes a case's text, its `lang`, which the words
-    /// give it (WCAG 3.1.2, #1190): null for a text in no language. Absent
-    /// for the interface's words, an identifier or a count.
+    /// give it (WCAG 3.1.2, #1190): null for a text with no language, which
+    /// is read and marked as English (#1307); `""` for a term's text, which
+    /// is in no language (LG7). Absent for the interface's words, an
+    /// identifier or a count.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "typescript", ts(optional))]
     pub language: Option<Option<String>>,
@@ -2961,6 +2963,12 @@ pub enum ProblemRepair {
         token: String,
         refusal: Option<String>,
     },
+    /// Choose the language of the case's texts with none, in the editor's
+    /// dialog, which counts them with `Core::untagged_texts` and tags them
+    /// with `Core::tag_untagged` (W92): AF-LANG-001's repair (#1307). No
+    /// edit is made until the person chooses a language there.
+    #[serde(rename_all = "camelCase")]
+    TagUntagged {},
 }
 
 /// The case's glossary at `revision` (L1, L2 of the terminology plan):
@@ -3453,7 +3461,8 @@ pub enum ProblemSource {
     Gsn,
     /// What libSACM's validation finds in the document.
     Sacm,
-    /// What libSACM reported reading the file.
+    /// What libSACM reported reading the file, and the file's texts with
+    /// no language (AF-LANG-001, #1307).
     Read,
     /// What the diagram does not draw, or draws neutral.
     Diagram,

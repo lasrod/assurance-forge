@@ -19,14 +19,15 @@ test('the status bar counts the problems and opens the panel, which lists them e
   await opened(page);
   // The sample gives an Assumption as an inference's premise (an error) and
   // supports a Goal marked undeveloped (a warning); and, as information, its
-  // two pieces of evidence have no location (AF-REG-002).
+  // two pieces of evidence have no location (AF-REG-002), and its texts have
+  // no language (AF-LANG-001, #1307).
   await expect(counts(page)).toHaveText('1 error, 1 warning');
   await expect(list(page)).toBeHidden();
   await counts(page).click();
   await expect(list(page)).toBeVisible();
-  await expect(page.getByRole('tab', { name: 'Problems (4)', exact: true })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('tab', { name: 'Problems (5)', exact: true })).toHaveAttribute('aria-selected', 'true');
   const rows = list(page).getByRole('option');
-  await expect(rows).toHaveCount(4);
+  await expect(rows).toHaveCount(5);
   await expect(rows.nth(0)).toContainText('is supported by Assumption cl_assumption_1');
   await expect(rows.nth(0)).toContainText('AF-GSN-004 · GSN3-CORE-015');
   await expect(rows.nth(0).getByRole('img', { name: 'Error' })).toBeVisible();
@@ -63,13 +64,13 @@ test('the list follows an edit and its undo', async ({ page }) => {
   );
   await page.getByRole('menu').getByRole('menuitem', { name: 'Add Strategy' }).click();
   await expect(counts(page)).toHaveText('1 error, 2 warnings');
-  await expect(list(page).getByRole('option')).toHaveCount(5);
+  await expect(list(page).getByRole('option')).toHaveCount(6);
   await expect(list(page).getByRole('option').nth(2)).toContainText('supports nothing: a Strategy or choice needs a Goal under it.');
   await expect(list(page).getByRole('option').nth(2)).toContainText('AF-GSN-008');
 
   await page.keyboard.press('Control+z');
   await expect(counts(page)).toHaveText('1 error, 1 warning');
-  await expect(list(page).getByRole('option')).toHaveCount(4);
+  await expect(list(page).getByRole('option')).toHaveCount(5);
 });
 
 test('a case with no problems says so', async ({ page }) => {

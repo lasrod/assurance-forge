@@ -43,6 +43,8 @@ fn only_prechecks(problems: &[Problem]) -> bool {
     problems
         .iter()
         .filter(|problem| problem.severity == ProblemSeverity::Info)
+        // Its texts carry no language, which it is offered to tag (#1307).
+        .filter(|problem| problem.code != "AF-LANG-001")
         .all(|problem| problem.source == ProblemSource::Guidelines)
 }
 

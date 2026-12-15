@@ -16,7 +16,7 @@
 
 import { useEffect, useId, useRef, useState } from 'react';
 import { reasonPhrase } from './addMenu';
-import { langOf } from './caseText';
+import { IN_NO_LANGUAGE, langOf } from './caseText';
 import type { EditLanguages, PatternFile, PatternParameter, PatternTopic } from './core/Core';
 import { Button, FieldLabelRow, HelpTip, Section, Status } from './design';
 import type { MessageKey } from './i18n/messages';
@@ -277,7 +277,7 @@ function Parameters({ rows, revision, t, actions, languages }: { rows: PatternPa
             )}
             {/* Last, so that the rules for what follows the row's fields still meet what is shown. */}
             {lacks && (
-              <span id={tokenId} hidden lang={langOf(null)}>
+              <span id={tokenId} hidden lang={langOf(IN_NO_LANGUAGE)}>
                 {row.token}
               </span>
             )}

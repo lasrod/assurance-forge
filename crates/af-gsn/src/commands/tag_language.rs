@@ -46,6 +46,10 @@ pub struct Untagged {
     /// Of those, the ones it would leave with no language, as their text
     /// holds a value in it already or several with none.
     pub left: usize,
+    /// Of `texts`, the names of packages: the case's and its modules',
+    /// which the editor itself names with no language (W34, W51), so that
+    /// a case made in it is not said to need tagging for them (#1307).
+    pub package_names: usize,
 }
 
 /// What [`plan`] found: the counts, and the operations that tag.
@@ -197,6 +201,9 @@ fn plan(document: &Document, language: Option<&str>) -> Plan {
             && readable(document, name)
         {
             counts.texts += 1;
+            if element.kind().is_package() {
+                counts.package_names += 1;
+            }
             if let Some(language) = language {
                 counts.tagged += 1;
                 let mut name = name.clone();

@@ -101,7 +101,7 @@ export interface Candidate {
   id: string;
   identifier: string;
   name: string;
-  /** The `lang` of `name` (WCAG 3.1.2, #1190): null for one in no language, undefined when the core has not said. */
+  /** The `lang` of `name` (WCAG 3.1.2, #1190): null for one with none, marked English (#1307), undefined when the core has not said. */
   language?: string | null;
 }
 

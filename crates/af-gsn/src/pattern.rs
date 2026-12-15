@@ -242,13 +242,16 @@ pub fn pattern_text(document: &Document, topic: PatternTopic, language: &str) ->
 
 /// The `lang` of the text [`pattern_text`] reads for `topic` in `language`,
 /// which what shows the text gives it (WCAG 3.1.2, #1190): the name's, or
-/// the value's read (LG5); `None` for a text in no language (the
-/// identifier, the version and a topic held as a plain tagged value), one
-/// with no `lang`, or none.
+/// the value's read (LG5), as `af_terms::text::marked_language` says; `None`
+/// for a text in no language (the identifier, the version and a topic held
+/// as a plain tagged value), one with no `lang`, read as English (#1307),
+/// or none.
 pub fn topic_language(document: &Document, topic: PatternTopic, language: &str) -> Option<String> {
     pattern_text(document, topic, language)?;
     match topic.carrier() {
-        Carrier::Name => document.roots().next()?.name()?.lang().map(str::to_owned),
+        Carrier::Name => {
+            af_terms::text::marked_language(document.roots().next()?.name()?).map(str::to_owned)
+        }
         Carrier::Text(_) => None,
         Carrier::Description | Carrier::Translated(_) => {
             let values = topic_values(document, topic, language);

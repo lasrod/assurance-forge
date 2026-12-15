@@ -79,7 +79,7 @@ describe('the language of the texts the dialog shows', () => {
   it("gives the module shown its name's language, and an unnamed one the interface's words", () => {
     // One box, which DATUM's segment does not part from its words.
     expect(html(shownLabel('Bremsen', 'de', en))).toBe('<span>The diagram shown: <span lang="de">Bremsen</span></span>');
-    expect(html(shownLabel('Braking', null, en))).toBe('<span>The diagram shown: <span lang="">Braking</span></span>');
+    expect(html(shownLabel('Braking', null, en))).toBe('<span>The diagram shown: <span lang="en">Braking</span></span>');
     expect(html(shownLabel('Unnamed module', undefined, en))).toBe('The diagram shown: Unnamed module');
     expect(shownModuleLanguage({ ...pkg('p', 'argument', true), name: 'Bremsen', nameLanguage: 'de' })).toBe('de');
     expect(shownModuleLanguage({ ...pkg('p', 'argument', true), name: ' ', nameLanguage: 'de' })).toBeUndefined();

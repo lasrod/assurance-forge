@@ -438,7 +438,7 @@ function applied(answer: unknown): boolean {
 
 /** Why a repair cannot be made here, or null when it can. */
 function refusalOf(repair: ProblemRepair): string | null {
-  return repair.kind === 'makeContext' ? null : repair.refusal;
+  return repair.kind === 'makeContext' || repair.kind === 'tagUntagged' ? null : repair.refusal;
 }
 
 /** The name an AF-REG-003 problem gives its resource, or null when it has none. */
@@ -521,5 +521,8 @@ function repairPlain(repair: Exclude<ProblemRepair, { kind: 'renumber' }>, named
       return t('repairDeclareParameter', { token: repair.token });
     case 'removeParameter':
       return t('repairRemoveParameter', { token: repair.token });
+    case 'tagUntagged':
+      // AF-LANG-001 (#1307): the dialog that asks the language, named as it is.
+      return t('untaggedMenu');
   }
 }

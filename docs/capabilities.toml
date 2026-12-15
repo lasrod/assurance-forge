@@ -745,7 +745,7 @@ docs = ["docs/roadmap/milestone-2-repair.md"]
 [[capability]]
 id = "AF-ENG-012"
 title = "Content in several languages"
-description = "A case's texts are held in English and one second language, read from the file or chosen with Edit ▸ Second language… for the session, nothing stored until a text is written in it, and shown in the interface language, else in English. Element Properties, Pattern Properties and the Glossary show a field for each of the two, the other languages read only, and say which one the diagram shows; an edit writes the language of its field, beside the others, never in place of one, and a name takes the language chosen beside it. A text a file left with no language is read as English, and tagged only when it is edited; an agent can propose giving every such text the language the person names."
+description = "A case's texts are held in English and one second language, read from the file or chosen with Edit ▸ Second language… for the session, nothing stored until a text is written in it, and shown in the interface language, else in English. Element Properties, Pattern Properties and the Glossary show a field for each of the two, the other languages read only, and say which one the diagram shows; an edit writes the language of its field, beside the others, never in place of one, and a name takes the language chosen beside it. A text a file left with no language is read as English, marked English wherever it is shown, and tagged only when it is edited; Problems offers to give every such text the language the person chooses, and an agent can propose giving them the language the person names."
 status = "available"
 milestone = 2
 tests = [
@@ -767,6 +767,10 @@ tests = [
   "crates/af-api/tests/second_language.rs::issue_1322_a_choice_against_the_files_second_language_is_refused",
   "crates/af-api/tests/second_language.rs::issue_1322_an_agent_sees_the_choice_and_writes_in_it",
   "ui/e2e/second-language.spec.ts::German chosen on a new case: its field takes the focus, a German description is written, and only that text holds lang=\"de\"",
+  "crates/af-problems/tests/problems.rs::issue_1307_texts_with_no_language_are_information_about_the_file",
+  "crates/af-api/tests/languages.rs::issue_1307_texts_with_no_language_offer_the_dialog_that_tags_them",
+  "ui/e2e/untagged.spec.ts::a text with no language is marked English in the lists, and the file is not changed",
+  "ui/e2e/untagged.spec.ts::Problems offers the dialog that tags the texts with no language, and the problem goes once they are tagged",
 ]
 
 # Milestone 3: registers and guidance
