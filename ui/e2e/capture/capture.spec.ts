@@ -297,7 +297,7 @@ test('14 the SCCG guidelines', async ({ page }) => {
   await shot(page, 'app-14b-guidelines-by-role', 'The same by element role: RD.2 under the claim role, still chosen.');
   await page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem', { name: /SubClaim_Architecture/ }).click();
   await expect(page.getByTestId('element-review')).toBeVisible();
-  await shot(page, 'app-14c-element-review', 'Goal cl_sub_1 selected: its SCCG role and profile, and File finding…, in the Review section of Element Properties.');
+  await shot(page, 'app-14c-element-review', 'Goal cl_sub_1 selected: its SCCG role and profile, and New finding…, in the Review section of Element Properties.');
   await opened(page, 'prechecks.sacm.xmi', '&lang=en&theme=light');
   await page.getByTestId('problem-counts').click();
   await page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem', { name: /\bSn2$/ }).click();

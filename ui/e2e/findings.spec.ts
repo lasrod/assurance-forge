@@ -30,7 +30,7 @@ const guideline = (page: Page, id: string) => dialog(page).getByRole('checkbox',
 test('a finding filed from Element Properties is listed on its node and in the Problems list', async ({ page }) => {
   await opened(page);
   await select(page, /\bG3$/, 'G3');
-  await section(page).getByRole('button', { name: 'File finding…' }).click();
+  await section(page).getByRole('group', { name: 'By hand' }).getByRole('button', { name: 'New finding…' }).click();
   await expect(dialog(page)).toContainText('File a finding on Goal G3');
   // The claim profile's four passes; File waits for a guideline and a problem.
   await expect(page.getByTestId('finding-pass')).toHaveCount(4);
@@ -84,7 +84,7 @@ test('a candidate is filed as a finding with its guideline and words', async ({ 
   const words = (await candidates.getByTestId('element-candidate-summary').first().textContent()) ?? '';
   expect(words).toMatch(/^[A-Z][^:]*\.$/);
   expect(words).not.toMatch(/Sn2|candidate|EV\.\d/);
-  await candidates.getByRole('button', { name: 'File as finding' }).first().click();
+  await candidates.getByRole('button', { name: 'New finding…' }).first().click();
   await expect(dialog(page)).toContainText('File a finding on Solution Sn2');
   const chosen = dialog(page).getByRole('checkbox', { checked: true });
   await expect(chosen).toHaveCount(1);
@@ -100,19 +100,19 @@ test('a candidate is filed as a finding with its guideline and words', async ({ 
 
 // #1150: a candidate an open finding already answers says so in place of
 // its button, and the focus the button had goes there, so it is not filed twice.
-test('a candidate filed says which finding answers it, in place of File as finding', async ({ page }) => {
+test('a candidate filed says which finding answers it, in place of New finding…', async ({ page }) => {
   await opened(page);
   await select(page, /\bSn2$/, 'Sn2');
   const candidates = page.getByTestId('element-sccg-candidates');
   const first = candidates.getByRole('listitem').first();
   const guideline = (await first.getByTestId('element-candidate-marks').textContent()) ?? '';
   expect(guideline).toMatch(/^EV\.\d+$/);
-  await first.getByRole('button', { name: 'File as finding…' }).click();
+  await first.getByRole('button', { name: 'New finding…' }).click();
   await page.getByTestId('finding-file').click();
   await expect(dialog(page)).toHaveCount(0);
   await expect(page.getByTestId('element-review-findings')).toContainText('F1');
   await expect(first.getByTestId('element-candidate-filed')).toHaveText('Filed as F1');
-  await expect(first.getByRole('button', { name: 'File as finding…' })).toHaveCount(0);
+  await expect(first.getByRole('button', { name: 'New finding…' })).toHaveCount(0);
   // Its words and its guideline stay.
   await expect(first.getByTestId('element-candidate-marks')).toHaveText(guideline);
   await expect(first.getByTestId('element-candidate-filed')).toBeFocused();
@@ -139,7 +139,7 @@ test('a guideline of the selected node’s profile is filed from the Guidelines 
 test('in Japanese', async ({ page }) => {
   await opened(page, '&lang=ja');
   await select(page, /\bG3$/, 'G3');
-  await section(page).getByRole('button', { name: '指摘を記録…' }).click();
+  await section(page).getByRole('group', { name: '手動' }).getByRole('button', { name: '新しい指摘…' }).click();
   await expect(dialog(page)).toContainText('ゴール G3 に指摘を記録');
   await guideline(page, 'CL.1').check();
   await page.getByTestId('finding-problem').fill('範囲が曖昧です。');
@@ -150,7 +150,7 @@ test('in Japanese', async ({ page }) => {
 test('a finding alone is kept by the recovery copy, and restored with it (FI12)', async ({ page, context }) => {
   await opened(page);
   await select(page, /\bG3$/, 'G3');
-  await section(page).getByRole('button', { name: 'File finding…' }).click();
+  await section(page).getByRole('group', { name: 'By hand' }).getByRole('button', { name: 'New finding…' }).click();
   await guideline(page, 'CL.1').check();
   await page.getByTestId('finding-problem').fill('Vague.');
   await page.getByTestId('finding-file').click();

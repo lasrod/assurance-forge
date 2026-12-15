@@ -260,7 +260,7 @@ test('a read-only file’s review is offered to an editable file of its name, sa
   await expect.poll(async () => (await page.evaluate(() => window.__assuranceForge))?.revision ?? null).toBe(1);
   await page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem', { name: /\bG3$/ }).first().click();
   await expect.poll(async () => (await hook(page)).selected).toBe('G3');
-  await page.getByTestId('element-review').getByRole('button', { name: 'File finding…' }).click();
+  await page.getByTestId('element-review').getByRole('group', { name: 'By hand' }).getByRole('button', { name: 'New finding…' }).click();
   await page.getByTestId('finding-search').fill('CL.1');
   await page.getByRole('dialog').getByRole('checkbox', { name: /^CL\.1 / }).check();
   await page.getByTestId('finding-problem').fill('Vague.');

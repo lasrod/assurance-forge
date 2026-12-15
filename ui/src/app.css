@@ -664,7 +664,7 @@
   }
 
   /* The selected node's review in Element Properties (FI7): its role and
-     profile on one line, its findings, its candidates, File finding…. */
+     profile on one line, its findings, its candidates, New finding…. */
   .af-review-profile {
     margin: 0 0 var(--datum-space-8);
   }
@@ -692,7 +692,7 @@
     white-space: nowrap;
   }
 
-  /* A pre-check candidate's marks, and File as finding set apart at the
+  /* A pre-check candidate's marks, and New finding… set apart at the
      line's end, a control (#1103); under them when the dock is narrow. */
   .af-element-candidate-line {
     display: flex;
@@ -702,24 +702,62 @@
     gap: var(--datum-space-4) var(--datum-space-8);
   }
 
-  /* Where the focus goes once File as finding… is done (#1150), as a
+  /* Where the focus goes once a candidate's New finding… is done (#1150), as a
      finding's heading does (#1043). */
-  .af-element-candidate-filed:focus-visible {
+  .af-element-candidate-filed:focus-visible,
+  .af-element-pass-name [tabindex='-1']:focus-visible {
     outline: var(--datum-focus-width) solid var(--datum-focus-ring);
     outline-offset: var(--datum-optical-offset-2);
   }
 
+  /* The Review section's commands in two groups (#1305), by hand and to
+     an agent, a row each. */
   .af-element-actions {
     display: flex;
-    flex-wrap: wrap;
+    flex-direction: column;
     gap: var(--datum-space-8);
     margin-block: var(--datum-space-8);
   }
 
-  /* The selected node's passes, each with what is found in it (PK7). */
+  .af-element-action-group {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--datum-space-8);
+  }
+
+  /* The selected node's passes (PK7, #1305): each its name and (?), where
+     it stands under them, and its command at the end of the row. */
   .af-element-passes {
     margin: 0 0 var(--datum-space-8);
-    padding-inline-start: var(--datum-space-16);
+    padding: 0;
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: var(--datum-space-4);
+  }
+
+  .af-element-pass-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0 var(--datum-space-8);
+  }
+
+  .af-element-pass-name {
+    display: flex;
+    flex-direction: column;
+    min-inline-size: 0;
+  }
+
+  .af-element-pass-commands {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: var(--datum-space-4);
+  }
+
+  .af-element-pass-row > .af-finding-refusal {
+    grid-column: 1 / -1;
   }
 
   /* A node's review packet (PK6): passes, packages, pre-checks, scrolling

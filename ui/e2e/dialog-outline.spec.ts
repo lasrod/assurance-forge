@@ -66,7 +66,7 @@ test('a form is described by nothing, not by its fields and lists (#1148)', asyn
   await opened(page, 'prechecks.sacm.xmi');
   // File a finding… from a pre-check candidate: the picker, the doubt, the problem, the repairs.
   await select(page, /\bSn2$/, 'Sn2');
-  await page.getByTestId('element-sccg-candidates').getByRole('button', { name: 'File as finding' }).first().click();
+  await page.getByTestId('element-sccg-candidates').getByRole('button', { name: 'New finding…' }).first().click();
   let dialog = page.getByRole('dialog', { name: 'File a finding on Solution Sn2' });
   await expect(dialog.getByTestId('finding-repairs')).toBeVisible();
   await expect(dialog).toHaveAccessibleDescription('');

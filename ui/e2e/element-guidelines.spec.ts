@@ -29,7 +29,7 @@ test('a claim: its role and profile on one line, and no list of its 33 guideline
   await expect(page.getByTestId('element-sccg-guidelines')).toHaveText('33 guidelines');
   // The guidelines are in the filing picker and the Guidelines tab, not here.
   await expect(section(page).getByRole('button', { name: 'CL.1' })).toHaveCount(0);
-  await expect(section(page).getByRole('button', { name: 'File finding…' })).toBeVisible();
+  await expect(section(page).getByRole('group', { name: 'By hand' }).getByRole('button', { name: 'New finding…' })).toBeVisible();
   await expect(section(page)).toContainText(/SCCG \d+\.\d+\.\d+/);
 });
 
@@ -57,7 +57,7 @@ test('a counter goal is reviewed as a challenge; a node of unknown type has no p
   // No profile: no Review section, rather than a sentence saying so (EP17).
   await expect(section(page)).toHaveCount(0);
   await expect(page.getByTestId('element-sccg-role')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'File finding…' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'New finding…' })).toHaveCount(0);
 });
 
 test('opened from a challenge in the role order, the profile’s guidelines are shown under Challenge, the focus following', async ({ page }) => {
