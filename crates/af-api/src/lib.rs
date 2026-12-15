@@ -1761,8 +1761,13 @@ impl Core {
         let Some(open) = self.open.as_mut() else {
             return contract::SecondLanguage::refused(NOTHING_OPEN, Vec::new());
         };
+        // Nothing is written in a file open read only (GF-1).
+        if open.read_only {
+            return contract::SecondLanguage::refused(gsn_metamodel::EDIT_READ_ONLY, Vec::new());
+        }
+        // What the case holds, not a proposal shown over it (PP3).
         if let Some((code, arguments)) = af_terms::text::choice_refused(
-            open.session.document(),
+            open.case().document(),
             &self.language,
             &open.second,
             &choice,
@@ -3424,6 +3429,7 @@ impl Core {
         let refused = |code: &str| contract::PatternPreview::Refused {
             code: code.to_owned(),
         };
+        let fallback = self.fallback();
         let (Some(open), Some(engine)) = (self.open.as_ref(), self.engine.as_mut()) else {
             return refused(NOTHING_OPEN);
         };
@@ -3457,7 +3463,8 @@ impl Core {
                 &choices,
                 ask.take_statement,
                 &self.language,
-                &self.language,
+                // The case's two, with the second chosen (#1322).
+                &fallback,
             )
         };
         let (document, used) = match previewed {
@@ -3531,6 +3538,7 @@ impl Core {
         if let Some(refused) = self.read_only_refusal() {
             return refused;
         }
+        let fallback = self.fallback();
         let Some(open) = self.open.as_mut() else {
             return refused(NOTHING_OPEN);
         };
@@ -3568,7 +3576,8 @@ impl Core {
                 &choices,
                 ask.take_statement,
                 &self.language,
-                &self.language,
+                // The case's two, with the second chosen (#1322).
+                &fallback,
             )
         };
         match made {
@@ -5306,7 +5315,7 @@ impl Core {
             .filter_map(|after| {
                 let mut left = open
                     .review
-                    .leaves_shown(after, against, &self.language)
+                    .leaves_shown(after, against, &self.fallback())
                     .ok()?;
                 let (_, document) = left.pop()?;
                 Some((
@@ -6044,17 +6053,18 @@ impl Core {
     pub fn open_proposal(&mut self, id: &str) -> EditResult {
         // Made again on the case first, if it waits to be (RS6).
         self.settle_proposal(id);
+        // Made with the languages its texts are written in (LG7, #1322).
+        let language = self.fallback();
         let Some(open) = self.open.as_mut() else {
             return refused(NOTHING_OPEN);
         };
-        let draft =
-            match open
-                .review
-                .open(id, open.session.document(), self.revision, &self.language)
-            {
-                Ok(draft) => draft,
-                Err(refusal) => return refused(refusal.code),
-            };
+        let draft = match open
+            .review
+            .open(id, open.session.document(), self.revision, &language)
+        {
+            Ok(draft) => draft,
+            Err(refusal) => return refused(refusal.code),
+        };
         let case = std::mem::replace(&mut open.session, draft);
         open.proposed = Some(Proposed {
             id: id.to_owned(),

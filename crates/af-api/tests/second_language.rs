@@ -8,7 +8,8 @@
 
 use af_agent::{Answer, Refusal, Request};
 use af_api::contract::{
-    EditLanguages, EditResult, OpenResult, SecondFrom, SecondLanguage, TextField, WriteResult,
+    EditLanguages, EditResult, OpenResult, PatternBall, PatternUseAsk, PatternValue, SecondFrom,
+    SecondLanguage, TextField, WriteResult,
 };
 use af_api::{AgentContext, Core};
 use af_layout::Style;
@@ -339,4 +340,81 @@ fn issue_1322_an_agent_sees_the_choice_and_writes_in_it() {
         "{accepted:?}"
     );
     assert_eq!(written(&mut core), before);
+}
+
+/// A proposal filed in the chosen language is opened, and shown, as it is
+/// accepted: made with the choice (LG7, #1322).
+#[test]
+fn issue_1322_a_proposal_in_the_chosen_language_is_opened() {
+    let mut core = opened(ENGLISH_CASE.as_bytes(), "en");
+    chosen(core.choose_second_language(Some("de")));
+    assert!(matches!(
+        propose(&mut core, "de", false),
+        Ok(Answer::Proposed(_))
+    ));
+    let proposal = core.review().expect("review").proposals[0].id.clone();
+    let shown = core.open_proposal(&proposal);
+    assert!(matches!(shown, EditResult::Shown { .. }), "{shown:?}");
+}
+
+/// While a proposal is shown, a choice is judged against the case, not the
+/// proposal over it; and a file open read only refuses one (AF-EDIT-126).
+#[test]
+fn issue_1322_a_choice_is_judged_against_the_case_not_a_proposal() {
+    let mut core = opened(ENGLISH_CASE.as_bytes(), "en");
+    chosen(core.choose_second_language(Some("de")));
+    let started = core.start_proposal(None, Some("Ana"), 1.0);
+    assert!(matches!(started, EditResult::Shown { .. }), "{started:?}");
+    applied(core.set_text_in("G1", TextField::Statement, "Sicher", "de"));
+    // The case holds no German: English alone may be chosen.
+    let languages = chosen(core.choose_second_language(None));
+    assert_eq!(languages.second_from, Some(SecondFrom::File));
+}
+
+/// The page's Use pattern builds the case's two languages with the second
+/// chosen, as an agent's does: Japanese chosen in the English interface
+/// keeps a pattern's Japanese in the nodes built, which the file then holds;
+/// English alone in the Japanese interface keeps none.
+#[test]
+fn issue_1322_a_pattern_use_builds_in_the_language_chosen() {
+    let pattern = std::fs::read_to_string(format!(
+        "{}/../../testdata/sacm/pattern-use.sacm.xmi",
+        env!("CARGO_MANIFEST_DIR")
+    ))
+    .expect("setup");
+    let value = |token: &str, value: &str| PatternValue {
+        token: token.to_owned(),
+        value: value.to_owned(),
+    };
+    let ask = PatternUseAsk {
+        goal: Some("G2".to_owned()),
+        values: vec![value("{list}", "the table")],
+        balls: vec![
+            PatternBall::Optional {
+                element: "A1".to_owned(),
+                within: Vec::new(),
+                included: true,
+            },
+            PatternBall::Many {
+                element: "G2".to_owned(),
+                within: Vec::new(),
+                instances: vec![vec![value("{command}", "open_case")]],
+            },
+        ],
+        choices: Vec::new(),
+        take_statement: false,
+        instantiate: false,
+    };
+    let used = |interface: &str, choice: Option<&str>| {
+        let mut core = opened(ENGLISH_CASE.as_bytes(), interface);
+        chosen(core.choose_second_language(choice));
+        let revision = core.revision();
+        applied(core.use_pattern(&pattern, &ask, revision));
+        second(&core)
+    };
+    assert_eq!(
+        used("en", Some("ja")),
+        (Some("ja".to_owned()), Some(SecondFrom::File))
+    );
+    assert_eq!(used("ja", None), (None, Some(SecondFrom::Chosen)));
 }

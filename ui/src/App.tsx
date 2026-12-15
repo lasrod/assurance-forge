@@ -3417,6 +3417,9 @@ export function App({
     setSecondAsk(null);
     setSecondChosen(null);
   }, [opened]);
+  // Said at the field of the node it was chosen at, until the next edit: once
+  // a text is written in it, the file holds it and Undo could not take it back.
+  useEffect(() => setSecondChosen(null), [selected, shownRevision]);
   // Chosen, the focus goes to the new language's field (#1322), after the
   // dialog has given it back to what opened it, which a menu's item has
   // handed on to the menu bar.

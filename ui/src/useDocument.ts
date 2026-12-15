@@ -3370,16 +3370,22 @@ export function useEditLanguages(core: Core | null, diagram: DiagramAt | null): 
   const [languages, setLanguages] = useState<EditLanguages | null>(null);
   // What a choice of the second language answered (#1322): the revision,
   // and so the diagram, stay, and the core's answer is taken as it is.
-  const take = useCallback((next: EditLanguages) => setLanguages((now) => (sameLanguages(now, next) ? now : next)), []);
+  // A read begun before it is not taken after it.
+  const taken = useRef(0);
+  const take = useCallback((next: EditLanguages) => {
+    taken.current += 1;
+    setLanguages((now) => (sameLanguages(now, next) ? now : next));
+  }, []);
   useEffect(() => {
     if (!core || !diagram) {
       setLanguages(null);
       return;
     }
     let current = true;
+    const asked = taken.current;
     core.editLanguages().then(
       (next) => {
-        if (current) setLanguages((now) => (sameLanguages(now, next) ? now : next));
+        if (current && asked === taken.current) setLanguages((now) => (sameLanguages(now, next) ? now : next));
       },
       () => {
         if (current) setLanguages(null);
