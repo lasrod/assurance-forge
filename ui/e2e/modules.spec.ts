@@ -45,7 +45,7 @@ test('a new module is added beside the one shown, shown empty, and taken back by
   await page.keyboard.press('Enter');
   await expect(dialog(page)).toBeHidden();
   await expect(status(page)).toHaveText('Module Steering added.');
-  // The row it was chosen from has the focus again, closed in the same update as the new module is shown (#1242, #1310).
+  // The row it was chosen from has the focus again (#1242).
   await expect(row(page, 'Vehicle Argument')).toBeFocused();
   await expect.poll(async () => (await hook(page))?.revision).toBe(2);
   // Shown, and selected in the Case Explorer: it draws nothing.
