@@ -127,15 +127,16 @@ export interface ProblemCount {
 
 /**
  * The words for the line that puts a row under its parent. Support is what
- * a row under a row mostly is, so it goes unsaid (`CONTEXT_KINDS` apart); a
- * neutral line has none, as GSN gives it none.
+ * a row under a row mostly is, so it goes unsaid (`CONTEXT_KINDS` apart). A
+ * neutral line, a cited relationship GSN gives no meaning, says so: it is
+ * not the usual support, and the diagram draws it apart.
  */
 const RELATIONS: Record<OutlineRelation, MessageKey | null> = {
   supports: null,
   inContextOf: 'outlineInContextOf',
   challenges: 'outlineChallenges',
   challengesLine: 'outlineChallengesLine',
-  neutral: null,
+  neutral: 'outlineNeutral',
 };
 
 /** Kinds a context line mostly joins: one of them that supports its parent says so, as it is not the usual line. */

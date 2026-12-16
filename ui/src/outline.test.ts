@@ -305,6 +305,7 @@ describe('a row says what the diagram draws (#1294)', () => {
     row('as1', 3, { kind: 'assumption', name: 'Dry roads', relation: 'supports' }),
     row('sn2', 3, { kind: 'solution', name: 'AbsTrials', relation: 'supports', lineDefeated: true }),
     row('cg3', 3, { kind: 'goal', name: 'Trials invalid', relation: 'challenges', lineDefeated: true }),
+    row('x1', 3, { kind: 'goal', name: 'Cited', relation: 'neutral' }),
     row('sn1', 2, { kind: 'solution', name: 'BrakeFMEA', relation: 'supports', public: true, reference: true }),
   ];
 
@@ -312,7 +313,7 @@ describe('a row says what the diagram draws (#1294)', () => {
     const { nodes } = outlineTree(rows, undefined, problems);
     const top = nodes[0];
     const [context, strategy, again] = top?.children ?? [];
-    const [solution, assumption, challenger, lineChallenger, contract, assumed, trials, invalid] = strategy?.children ?? [];
+    const [solution, assumption, challenger, lineChallenger, contract, assumed, trials, invalid, cited] = strategy?.children ?? [];
     expect(spoken(top)).toBe('TopClaim, Goal cl_top, undeveloped, 1 error');
     expect(spoken(context)).toBe('Operating context, Context C1, in context of its parent');
     // A node with no text starts with its kind. Support, the usual line, goes unsaid.
@@ -327,6 +328,8 @@ describe('a row says what the diagram draws (#1294)', () => {
     // GSN's cross on the line to the parent, the node's own defeat apart.
     expect(spoken(trials)).toBe('AbsTrials, Solution SN2, line defeated');
     expect(spoken(invalid)).toBe('Trials invalid, Goal CG3, challenges its parent, line defeated');
+    // A cited relationship is not the usual support: it says so (E9).
+    expect(spoken(cited)).toBe('Cited, Goal X1, line to its parent not drawn as GSN');
     // A reference row is the node again: it says so, and the node's problems.
     expect(spoken(again)).toBe('↪ BrakeFMEA (also here), Solution SN1, public, 2 errors, 1 warning');
     // None of it is shown: the row shows its text and identifier, as before.
