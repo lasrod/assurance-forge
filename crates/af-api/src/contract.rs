@@ -1085,6 +1085,9 @@ pub struct OutlineRow {
     /// says it so that the Navigator, the diagram's text alternative,
     /// tells context from support (WCAG 1.3.1, #1294).
     pub relation: Option<OutlineRelation>,
+    /// The line in `relation` is declared defeated (GSN v3 Table 1:6-2;
+    /// DF4): the diagram draws its cross on it. False for a root.
+    pub line_defeated: bool,
 }
 
 /// What a row of the outline is to the row above it, by the line that puts

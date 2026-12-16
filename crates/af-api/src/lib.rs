@@ -1548,6 +1548,7 @@ impl Core {
                             af_gsn::view::EdgeKind::Neutral => OutlineRelation::Neutral,
                         }
                     }),
+                    line_defeated: row.edge.is_some_and(|edge| view.edges[edge].defeated),
                 }
             })
             .collect();

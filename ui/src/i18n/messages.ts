@@ -29,7 +29,8 @@ const en = {
   outlineReference: 'also here',
   outlineDefeated: 'defeated',
   // A Navigator row's name for a screen reader (#1294): its text, kind and
-  // identifier, then these, joined by the separator.
+  // identifier, then these, joined by the separator. Supporting the parent
+  // goes unsaid but for a context, assumption or justification.
   outlineSeparator: ', ',
   outlineUndeveloped: 'undeveloped',
   outlineSupportedByContract: 'to be supported by contract',
@@ -37,9 +38,10 @@ const en = {
   outlinePublic: 'public',
   outlineAway: 'away from {module}',
   outlineSupports: 'supports its parent',
-  outlineInContextOf: 'context of its parent',
+  outlineInContextOf: 'in context of its parent',
   outlineChallenges: 'challenges its parent',
   outlineChallengesLine: 'challenges the line to its parent',
+  outlineLineDefeated: 'line defeated',
   elementProperties: 'Element Properties',
   elementPropertiesInText: 'element properties',
   patternProperties: 'Pattern Properties',
@@ -2329,9 +2331,10 @@ const ja: Record<MessageKey | PatternKey, string> = {
   outlinePublic: '公開',
   outlineAway: '外部（{module}）',
   outlineSupports: '親を支持',
-  outlineInContextOf: '親のコンテキスト',
+  outlineInContextOf: '親の文脈',
   outlineChallenges: '親に異議',
   outlineChallengesLine: '親への線に異議',
+  outlineLineDefeated: '線は反駁済み',
   elementProperties: '要素プロパティ',
   elementPropertiesInText: '要素プロパティ',
   patternProperties: 'パターンプロパティ',

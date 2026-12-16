@@ -4778,3 +4778,38 @@ fn an_outline_row_says_what_the_diagram_draws_of_it_and_how_it_hangs_under_its_p
     assert!(g4.supported_by_contract && g4.uninstantiated);
     assert!(!row(&contract, "G3").supported_by_contract);
 }
+
+#[test]
+fn an_outline_row_says_when_the_line_to_its_parent_is_defeated() {
+    use af_api::contract::OutlineRelation::{Challenges, InContextOf, Supports};
+    // #1294: the diagram's cross on the line that puts a row under its
+    // parent (DF4), for the Navigator to say; the node's own defeat apart.
+    let mut core = Core::without_fonts(Style::default(), "en");
+    core.open(&testdata("sacm/defeat.sacm.xmi"));
+    let rows = core
+        .outline()
+        .map(|outline| outline.rows)
+        .unwrap_or_default();
+    let defeated: Vec<_> = rows
+        .iter()
+        .filter(|row| row.line_defeated)
+        .map(|row| (row.id.as_str(), row.relation, row.defeated))
+        .collect();
+    // A context line (X1), a challenge (CH4), a support line from AbsSafe
+    // (E1) and an inference to a defeated goal (I2); AbsSafe itself, its
+    // other challenge (CH3, of E1) and the lines from S1 are not.
+    assert_eq!(
+        defeated,
+        [
+            ("C1", Some(InContextOf), false),
+            ("CG3", Some(Challenges), false),
+            ("Sn1", Some(Supports), false),
+            ("G4", Some(Supports), true),
+        ]
+    );
+    assert!(
+        !rows
+            .iter()
+            .any(|row| row.relation.is_none() && row.line_defeated)
+    );
+}

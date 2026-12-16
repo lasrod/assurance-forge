@@ -959,7 +959,12 @@ away: string | null,
  * says it so that the Navigator, the diagram's text alternative,
  * tells context from support (WCAG 1.3.1, #1294).
  */
-relation: OutlineRelation | null, };
+relation: OutlineRelation | null, 
+/**
+ * The line in `relation` is declared defeated (GSN v3 Table 1:6-2;
+ * DF4): the diagram draws its cross on it. False for a root.
+ */
+lineDefeated: boolean, };
 
 export type OutlineRelation = "supports" | "inContextOf" | "challenges" | "challengesLine" | "neutral";
 

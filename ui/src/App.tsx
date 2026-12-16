@@ -3306,12 +3306,20 @@ export function App({
   // canvas share one selection, so the tree is the canvas's parallel structure.
   // Its rows say each node's errors and warnings, as the diagram marks them:
   // those the Problems panel's filters show, of the revision drawn (#1294).
+  // While an edit's problems are on their way the rows keep the last
+  // revision's, so a row's name changes once, not twice (gone and back);
+  // another file's are never kept.
   const drawnRevision = diagram?.revision ?? null;
+  const currentProblems = doc.problems && doc.problems.revision === drawnRevision ? doc.problems : null;
+  const [keptProblems, setKeptProblems] = useState<{ opened: number; problems: NonNullable<typeof doc.problems> } | null>(null);
+  if (currentProblems && (keptProblems?.problems !== currentProblems || keptProblems.opened !== opened)) {
+    setKeptProblems({ opened, problems: currentProblems });
+  }
+  const countedProblems = currentProblems ?? (keptProblems?.opened === opened ? keptProblems.problems : null);
   const rowProblems = useMemo(() => {
     const counts = new Map<string, ProblemCount>();
-    const listed = doc.problems;
-    if (!listed || listed.revision !== drawnRevision) return counts;
-    for (const problem of listed.problems) {
+    if (!countedProblems) return counts;
+    for (const problem of countedProblems.problems) {
       if (problem.severity === 'info' || !shown(problem, problemFilters)) continue;
       for (const id of new Set(problem.elements.map((element) => element.id))) {
         const count = counts.get(id) ?? { errors: 0, warnings: 0 };
@@ -3321,7 +3329,7 @@ export function App({
       }
     }
     return counts;
-  }, [doc.problems, drawnRevision, problemFilters]);
+  }, [countedProblems, problemFilters]);
   const argument = useMemo(() => outlineTree(outline, t, rowProblems), [outline, t, rowProblems]);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   // A new file's tree starts open, as the C++ application's does. The same

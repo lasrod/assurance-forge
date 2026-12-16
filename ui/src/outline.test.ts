@@ -17,11 +17,14 @@ const parsed = (node: { label: ReactNode; meta?: ReactNode } | undefined) =>
     act(() => root.unmount());
     return drawn;
   });
+/** The no-break space, which a screen reader reads as a space. */
+const NBSP = String.fromCharCode(0xa0);
 /** What a row's parts say, its unseen words too: its accessible name, as DATUM's row puts label then meta. */
 const spoken = (node: { label: ReactNode; meta?: ReactNode } | undefined) =>
   parsed(node)
     .map((part) => part.textContent ?? '')
-    .join('');
+    .join('')
+    .replaceAll(NBSP, ' ');
 /** The text a row shows, its unseen words left out. */
 const seen = (node: { label: ReactNode; meta?: ReactNode } | undefined) =>
   parsed(node)
@@ -50,6 +53,7 @@ const row = (id: string, level: number, more: Partial<OutlineRow> = {}): Outline
   public: false,
   away: null,
   relation: null,
+  lineDefeated: false,
   ...more,
 });
 
@@ -261,7 +265,7 @@ describe('the language of a row text', () => {
     const { nodes } = outlineTree([row('g1', 1), row('sn1', 2, { name: 'Prüfbericht', nameLanguage: 'de' }), row('g2', 1), row('sn1', 2, { name: 'Prüfbericht', nameLanguage: 'de', reference: true })]);
     const reference = html(nodes[1]?.children?.[0]?.label);
     expect(reference).toContain('<span lang="de">Prüfbericht</span>');
-    expect(reference).toMatch(/<span class="af-visually-hidden"> \(also here\)<\/span>/);
+    expect(reference).toMatch(/<span class="af-visually-hidden">\s\(also here\)<\/span>/);
     const [choice] = outlineTree([row('c1', 1, { kind: 'choice', name: null, statement: '1 von 3', statementLanguage: 'de' })]).nodes;
     expect(html(choice?.label)).toContain('lang="de">1 von 3</span>');
   });
@@ -298,6 +302,9 @@ describe('a row says what the diagram draws (#1294)', () => {
     row('cg1', 3, { kind: 'goal', name: 'Too few trials', relation: 'challenges' }),
     row('cg2', 3, { kind: 'goal', name: 'Wrong scope', relation: 'challengesLine' }),
     row('g2', 3, { name: 'Wheels', relation: 'supports', supportedByContract: true, uninstantiated: true }),
+    row('as1', 3, { kind: 'assumption', name: 'Dry roads', relation: 'supports' }),
+    row('sn2', 3, { kind: 'solution', name: 'AbsTrials', relation: 'supports', lineDefeated: true }),
+    row('cg3', 3, { kind: 'goal', name: 'Trials invalid', relation: 'challenges', lineDefeated: true }),
     row('sn1', 2, { kind: 'solution', name: 'BrakeFMEA', relation: 'supports', public: true, reference: true }),
   ];
 
@@ -305,18 +312,23 @@ describe('a row says what the diagram draws (#1294)', () => {
     const { nodes } = outlineTree(rows, undefined, problems);
     const top = nodes[0];
     const [context, strategy, again] = top?.children ?? [];
-    const [solution, assumption, challenger, lineChallenger, contract] = strategy?.children ?? [];
+    const [solution, assumption, challenger, lineChallenger, contract, assumed, trials, invalid] = strategy?.children ?? [];
     expect(spoken(top)).toBe('TopClaim, Goal cl_top, undeveloped, 1 error');
-    expect(spoken(context)).toBe('Operating context, Context C1, context of its parent');
-    // A node with no text starts with its kind.
-    expect(spoken(strategy)).toBe('Strategy S1, supports its parent');
-    expect(spoken(solution)).toBe('BrakeFMEA, Solution SN1, public, supports its parent, 2 errors, 1 warning');
-    expect(spoken(assumption)).toBe('Drivers attentive, Assumption A1, away from Braking, defeated, context of its parent');
+    expect(spoken(context)).toBe('Operating context, Context C1, in context of its parent');
+    // A node with no text starts with its kind. Support, the usual line, goes unsaid.
+    expect(spoken(strategy)).toBe('Strategy S1');
+    expect(spoken(solution)).toBe('BrakeFMEA, Solution SN1, public, 2 errors, 1 warning');
+    expect(spoken(assumption)).toBe('Drivers attentive, Assumption A1, away from Braking, defeated, in context of its parent');
     expect(spoken(challenger)).toBe('Too few trials, Goal CG1, challenges its parent');
     expect(spoken(lineChallenger)).toBe('Wrong scope, Goal CG2, challenges the line to its parent');
-    expect(spoken(contract)).toBe('Wheels, Goal G2, to be supported by contract, uninstantiated, supports its parent');
+    expect(spoken(contract)).toBe('Wheels, Goal G2, to be supported by contract, uninstantiated');
+    // An assumption a context line mostly joins says it supports.
+    expect(spoken(assumed)).toBe('Dry roads, Assumption AS1, supports its parent');
+    // GSN's cross on the line to the parent, the node's own defeat apart.
+    expect(spoken(trials)).toBe('AbsTrials, Solution SN2, line defeated');
+    expect(spoken(invalid)).toBe('Trials invalid, Goal CG3, challenges its parent, line defeated');
     // A reference row is the node again: it says so, and the node's problems.
-    expect(spoken(again)).toBe('↪ BrakeFMEA (also here), Solution SN1, public, supports its parent, 2 errors, 1 warning');
+    expect(spoken(again)).toBe('↪ BrakeFMEA (also here), Solution SN1, public, 2 errors, 1 warning');
     // None of it is shown: the row shows its text and identifier, as before.
     expect(seen(top)).toBe('TopClaim cl_top');
     expect(seen(solution)).toBe('BrakeFMEA SN1');
@@ -326,17 +338,32 @@ describe('a row says what the diagram draws (#1294)', () => {
     const { nodes } = outlineTree(rows, ja, problems);
     const top = nodes[0];
     const [context, strategy] = top?.children ?? [];
-    const [solution, assumption] = strategy?.children ?? [];
+    const [solution, assumption, , , , assumed, trials] = strategy?.children ?? [];
     expect(spoken(top)).toBe('TopClaim、ゴール cl_top、未展開、エラー 1 件');
-    expect(spoken(context)).toBe('Operating context、コンテキスト C1、親のコンテキスト');
-    expect(spoken(solution)).toBe('BrakeFMEA、ソリューション SN1、公開、親を支持、エラー 2 件、警告 1 件');
-    expect(spoken(assumption)).toBe('Drivers attentive、仮定 A1、外部（Braking）、反駁済み、親のコンテキスト');
+    expect(spoken(context)).toBe('Operating context、コンテキスト C1、親の文脈');
+    expect(spoken(solution)).toBe('BrakeFMEA、ソリューション SN1、公開、エラー 2 件、警告 1 件');
+    expect(spoken(assumption)).toBe('Drivers attentive、仮定 A1、外部（Braking）、反駁済み、親の文脈');
+    expect(spoken(assumed)).toBe('Dry roads、仮定 AS1、親を支持');
+    expect(spoken(trials)).toBe('AbsTrials、ソリューション SN2、線は反駁済み');
   });
 
   it('names a choice by its label and kind', () => {
     const [choice] = outlineTree([row('c1', 1, { kind: 'choice', name: null, statement: '1 of 3', relation: 'supports' })]).nodes;
-    expect(spoken(choice)).toBe('1 of 3, Choice, supports its parent');
+    expect(spoken(choice)).toBe('1 of 3, Choice');
     expect(choice).toMatchObject({ textValue: '1 of 3', meta: '' });
+  });
+
+  it('keeps the space at either end of its unseen words, which WebKit drops when it is a plain one', () => {
+    // A visually hidden span is out of the flow and does not wrap: WebKit
+    // drops a plain space at its start or end, and read "Goalcl_top".
+    const { nodes } = outlineTree(rows, undefined, problems);
+    const all = (list: readonly (typeof nodes)[number][]): (typeof nodes)[number][] => list.flatMap((node) => [node, ...all(node.children ?? [])]);
+    const hidden = all(nodes).flatMap((node) => parsed(node).flatMap((part) => [...part.querySelectorAll('.af-visually-hidden')].map((span) => span.textContent ?? '')));
+    expect(hidden.length).toBeGreaterThan(rows.length);
+    for (const words of hidden) expect(words, JSON.stringify(words)).not.toMatch(/^ | $/);
+    // The kind ends with a no-break space, and a reference's words begin with one.
+    expect(hidden).toContain(`, Goal${NBSP}`);
+    expect(hidden).toContain(`${NBSP}(also here)`);
   });
 
   it('finds a row by typeahead on the text it shows first, else its identifier', () => {

@@ -71,6 +71,32 @@ test('the Navigator says defeated in Japanese, and in the dark theme', async ({ 
   }
 });
 
+test('a Navigator row says when the line to its parent is defeated (#1294)', async ({ page }) => {
+  await opened(page, '&theme=light&lang=en');
+  const tree = navigator(page);
+  await expect(tree).toBeVisible();
+  // The lines GSN's cross is on: a context line (X1), the support line from
+  // AbsSafe (E1), its defeated challenge (CH4) and an inference to a
+  // defeated goal (I2). Support itself goes unsaid; the node's problems
+  // follow. Chromium puts a space beside each unseen span (`\s`).
+  for (const [value, said] of [
+    ['C1', /^WinterConditions\s?, Context\s+C1\s?, in context of its parent, line defeated(, \d+ (error|warning)s?)*$/],
+    ['Sn1', /^AbsTrials\s?, Solution\s+Sn1\s?, line defeated(, \d+ (error|warning)s?)*$/],
+    ['CG3', /^AbsLocksOnIce\s?, Goal\s+CG3\s?, challenges its parent, line defeated(, \d+ (error|warning)s?)*$/],
+    ['G4', /^EmergencyBrakeSafe\s?, .+?\s+G4\s?, defeated, line defeated(, \d+ (error|warning)s?)*$/],
+  ] as const) {
+    await expect(tree.locator(`[role="treeitem"][data-value="${value}"]`), value).toHaveAccessibleName(said);
+  }
+  // A line not defeated says nothing of it, though its node is (G2).
+  await expect(tree.locator('[role="treeitem"][data-value="G2"]').first()).not.toHaveAccessibleName(/line defeated/);
+});
+
+test('a defeated line is said in Japanese', async ({ page }) => {
+  await opened(page, '&theme=light&lang=ja');
+  const tree = navigator(page, '論証ナビゲーター');
+  await expect(tree.locator('[role="treeitem"][data-value="Sn1"]')).toHaveAccessibleName(/^AbsTrials\s?、ソリューション\s+Sn1\s?、線は反駁済み(、.+ \d+ 件)*$/);
+});
+
 test('the Claims and evidence tab marks a defeated relationship and a defeated claim', async ({ page, browserName }) => {
   await opened(page, '&theme=light&lang=en');
   await page.getByRole('menuitem', { name: 'View', exact: true }).click();

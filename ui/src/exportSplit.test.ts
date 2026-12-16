@@ -51,7 +51,7 @@ const diagram = {
   bounds: rect,
 } as unknown as Diagram;
 
-const row = (id: string, level: number): OutlineRow => ({ id, level, kind: 'goal', undeveloped: false, identifier: id, name: null, statement: null, nameLanguage: null, statementLanguage: null, reference: false, module: null, defeated: false, supportedByContract: false, uninstantiated: false, public: false, away: null, relation: null });
+const row = (id: string, level: number): OutlineRow => ({ id, level, kind: 'goal', undeveloped: false, identifier: id, name: null, statement: null, nameLanguage: null, statementLanguage: null, reference: false, module: null, defeated: false, supportedByContract: false, uninstantiated: false, public: false, away: null, relation: null, lineDefeated: false });
 // The argument's order: G2 before G3.
 const outline = [row('G1', 1), row('C1', 2), row('S1', 2), row('G2', 3), row('Sn1', 4), row('G3', 3), row('A2', 3)];
 

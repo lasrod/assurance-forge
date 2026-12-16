@@ -125,20 +125,35 @@ export interface ProblemCount {
   warnings: number;
 }
 
-/** The words for the line that puts a row under its parent; a neutral line has none, as GSN gives it none. */
+/**
+ * The words for the line that puts a row under its parent. Support is what
+ * a row under a row mostly is, so it goes unsaid (`CONTEXT_KINDS` apart); a
+ * neutral line has none, as GSN gives it none.
+ */
 const RELATIONS: Record<OutlineRelation, MessageKey | null> = {
-  supports: 'outlineSupports',
+  supports: null,
   inContextOf: 'outlineInContextOf',
   challenges: 'outlineChallenges',
   challengesLine: 'outlineChallengesLine',
   neutral: null,
 };
 
+/** Kinds a context line mostly joins: one of them that supports its parent says so, as it is not the usual line. */
+const CONTEXT_KINDS: ReadonlySet<OutlineRow['kind']> = new Set(['context', 'assumption', 'justification']);
+
+/** The relation's words for a row, or null where it goes unsaid. */
+function relationWords(row: OutlineRow): MessageKey | null {
+  if (row.relation === null) return null;
+  if (row.relation === 'supports') return CONTEXT_KINDS.has(row.kind) ? 'outlineSupports' : null;
+  return RELATIONS[row.relation];
+}
+
 /**
  * What a row tells a screen reader after its kind and identifier (#1294,
  * WCAG 1.1.1 and 1.3.1): the marks the diagram draws on the node, the line
- * that puts it under its parent, and its problems, as DATUM's tree row and
- * diagram canvas contract order them.
+ * that puts it under its parent where it is not the usual support, whether
+ * that line is defeated, and its problems, as DATUM's tree row and diagram
+ * canvas contract order them.
  */
 export function rowStatus(row: OutlineRow, say: Say = english, problems?: ProblemCount): string[] {
   const said: string[] = [];
@@ -148,8 +163,11 @@ export function rowStatus(row: OutlineRow, say: Say = english, problems?: Proble
   if (row.public) said.push(say('outlinePublic'));
   if (row.away !== null) said.push(say('outlineAway', { module: row.away }));
   if (row.defeated) said.push(say('outlineDefeated'));
-  const relation = row.relation === null ? null : RELATIONS[row.relation];
+  const relation = relationWords(row);
   if (relation !== null) said.push(say(relation));
+  // GSN's cross on the line to the parent (DF4): the relationship no longer
+  // holds, as a challenge of it succeeded.
+  if (row.lineDefeated) said.push(say('outlineLineDefeated'));
   if (problems && problems.errors > 0) said.push(say('countErrors', { count: problems.errors }));
   if (problems && problems.warnings > 0) said.push(say('countWarnings', { count: problems.warnings }));
   return said;
@@ -204,10 +222,13 @@ function ownRow(row: OutlineRow, say: Say, status: readonly string[]): Omit<Tree
   // Typeahead matches what the row shows first: its text, else its identifier.
   const textValue = label || row.identifier;
   // The kind before the identifier, the status after it, for a screen reader.
+  // The space after the kind is a no-break space: the hidden span is
+  // positioned out of the flow, and WebKit drops a plain space at its end,
+  // which ran the kind into the identifier ("Goalcl_sub_2").
   const meta = createElement(
     'span',
     { className: 'af-tree-meta' },
-    unseen(`${label || row.reference ? separator : ''}${kindName(row.kind, say)} `),
+    unseen(`${label || row.reference ? separator : ''}${kindName(row.kind, say)}\u00A0`),
     row.identifier,
     unseen(after),
   );
@@ -219,7 +240,8 @@ function ownRow(row: OutlineRow, say: Say, status: readonly string[]): Omit<Tree
       { className: 'af-tree-reference', title: label ? `${label} (${referenceWords})` : referenceWords },
       createElement('span', { 'aria-hidden': true }, '↪ '),
       label ? createElement('span', { lang: langOf(language) }, label) : label,
-      createElement('span', { className: 'af-visually-hidden' }, ` (${referenceWords})`),
+      // A no-break space, which WebKit keeps at the start of a hidden span.
+      createElement('span', { className: 'af-visually-hidden' }, `\u00A0(${referenceWords})`),
     ),
     textValue,
     meta,
