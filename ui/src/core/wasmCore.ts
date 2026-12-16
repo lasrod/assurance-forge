@@ -31,6 +31,9 @@ export async function spacedFromLastDownload(): Promise<void> {
   if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
 }
 
+/** A Markdown file's type: a download sent as XML may be named for XML by the browser or the system's save dialog (#1342). */
+const MARKDOWN = 'text/markdown;charset=utf-8';
+
 /** Hands `text` to the browser as a download named `name`: where the browser keeps downloads. */
 export function download(content: string | Uint8Array<ArrayBuffer>, name: string, type = 'application/xml'): void {
   lastDownload = performance.now();
@@ -485,12 +488,12 @@ export async function createWasmCore(
         : null,
     saveReviewMarkdown: async (caseName, text): Promise<SaveResult> => {
       const name = reviewName(caseName, 'md');
-      download(text, name);
+      download(text, name, MARKDOWN);
       return { result: 'saved', revision: 0, name };
     },
     saveFindings: async (caseName, text, format): Promise<SaveResult> => {
       const name = findingsName(caseName, format);
-      download(text, name, format === 'csv' ? 'text/csv;charset=utf-8' : 'text/markdown;charset=utf-8');
+      download(text, name, format === 'csv' ? 'text/csv;charset=utf-8' : MARKDOWN);
       return { result: 'saved', revision: 0, name };
     },
     // The core makes the file in the worker; the page downloads it. Nothing
