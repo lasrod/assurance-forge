@@ -482,3 +482,114 @@ describe('a text field that goes with a draft in it', () => {
     expect(commits).toEqual(['Refused']);
   });
 });
+
+// #1286: a single line keeps the texts on its way in the order sent, as a
+// name does (#1271): the second refused while the first is on its way shows
+// the first, not the text before both.
+describe('a single line with two texts on their way', () => {
+  /** The field, keyed `key`, of `value`, with each text sent held until it is answered. */
+  const line = (key: string, value = 'Braking is safe') =>
+    act(async () => root.render(<div key={key} {...{ [FIELDS_OF]: 'G1' }}><TextProperty label="Name" value={value} onCommit={onCommit} hint="" data-testid="field" /></div>));
+  const now = () => host.querySelector('[data-testid="field"]') as HTMLInputElement;
+  const answers: ((outcome: TextOutcome) => void)[] = [];
+  beforeEach(() => {
+    answers.length = 0;
+    onCommit.mockImplementation((text) => {
+      commits.push(text);
+      return new Promise((resolve) => answers.push(resolve));
+    });
+  });
+  afterEach(() => {
+    onCommit.mockImplementation(async (text) => {
+      commits.push(text);
+      return 'applied';
+    });
+  });
+  const send = async (text: string) => {
+    await act(async () => now().focus());
+    await type(now(), text);
+    await press(now(), 'Enter');
+  };
+  const answer = (at: number, outcome: TextOutcome) => act(async () => answers[at](outcome));
+
+  it('the second refused first: the first is shown, and the text before both, typed back, is sent', async () => {
+    await line('wide');
+    await send('Brakes');
+    await send('Refused');
+    await answer(1, 'refused');
+    expect(now().value).toBe('Brakes');
+    // The text before both is not the text as it will stand: typed back, it is sent.
+    await send('Braking is safe');
+    expect(commits).toEqual(['Brakes', 'Refused', 'Braking is safe']);
+    await answer(0, 'applied');
+    await answer(2, 'applied');
+    expect(now().value).toBe('Braking is safe');
+  });
+
+  it('the second refused first, then the first applied: the first stays', async () => {
+    await line('wide');
+    await send('Brakes');
+    await send('Refused');
+    await answer(1, 'refused');
+    await answer(0, 'applied');
+    expect(now().value).toBe('Brakes');
+    await line('wide', 'Brakes');
+    expect(now().value).toBe('Brakes');
+    expect(commits).toEqual(['Brakes', 'Refused']);
+  });
+
+  it('drawn anew with both on their way, the second refused: the first is shown, and nothing is sent again', async () => {
+    await line('wide');
+    await send('Brakes');
+    await send('Refused');
+    await line('medium');
+    expect(now().value).toBe('Refused');
+    await answer(1, 'refused');
+    expect(now().value).toBe('Brakes');
+    await answer(0, 'applied');
+    expect(now().value).toBe('Brakes');
+    expect(commits).toEqual(['Brakes', 'Refused']);
+  });
+
+  it('drawn anew after the second is refused: the first, still on its way, is shown, the refused one never', async () => {
+    await line('wide');
+    await send('Brakes');
+    await send('Refused');
+    await act(async () => root.render(null));
+    await answer(1, 'refused');
+    const given: string[] = [];
+    const value = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!;
+    const spy = vi.spyOn(HTMLInputElement.prototype, 'value', 'set').mockImplementation(function (this: HTMLInputElement, text: string) {
+      given.push(text);
+      value.set!.call(this, text);
+    });
+    await line('wide');
+    spy.mockRestore();
+    expect(given).not.toContain('Refused');
+    expect(now().value).toBe('Brakes');
+    await answer(0, 'applied');
+    expect(now().value).toBe('Brakes');
+    expect(commits).toEqual(['Brakes', 'Refused']);
+  });
+
+  it('another text the element is given while one is on its way, as by an Undo, is followed', async () => {
+    await line('wide');
+    await send('Brakes');
+    await line('wide', 'Undone');
+    expect(now().value).toBe('Undone');
+    await answer(0, 'applied');
+    expect(now().value).toBe('Undone');
+  });
+
+  it('of two on their way, the last is shown, also when the first is applied', async () => {
+    await line('wide');
+    await send('Brakes');
+    await send('Brakes work');
+    await answer(0, 'applied');
+    await line('wide', 'Brakes');
+    expect(now().value).toBe('Brakes work');
+    await answer(1, 'applied');
+    await line('wide', 'Brakes work');
+    expect(now().value).toBe('Brakes work');
+  });
+});

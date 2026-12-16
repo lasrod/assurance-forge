@@ -2085,6 +2085,13 @@
     align-items: center;
   }
 
+  /* A text read only beside its label: the label on the value's first line,
+     one line or many, as DATUM's Field puts it (decisions/0042; #1281), and
+     as a value read only in another language has it (#1272). */
+  .af-text-property:has(> .af-text-value, > .af-glossary-categories) {
+    align-items: first baseline;
+  }
+
   /* Prose: the control 4px under the label's line, where a (?)'s hit area,
      hung as DATUM's field hangs it, ends. */
   .af-text-property[data-multiline] {
@@ -2194,8 +2201,21 @@
     overflow-wrap: anywhere;
   }
 
+  /* An identifier, a path or an address has no words: it breaks between any
+     two characters and fills its lines, as DATUM's ReadOnlyField mono does
+     (lasrod/datum-ui#239; #1311). */
   .af-text-value[data-mono] {
     font-family: var(--datum-font-family-mono);
+    word-break: break-all;
+  }
+
+  /* A code of a list of them, with the comma after it: whole on a line,
+     between codes, and broken inside only where it is wider than the line
+     (#1311). A flex box, whose baseline is its first line, so the label
+     stays on the value's first line when a code breaks (#1281). */
+  .af-text-value[data-mono] > .af-code {
+    display: inline-flex;
+    max-inline-size: 100%;
   }
 
   /* An away element's statement, as it is written (R3). */
