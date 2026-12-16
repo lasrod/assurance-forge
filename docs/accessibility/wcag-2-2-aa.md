@@ -9,14 +9,14 @@ OpenSSF silver's `accessibility_best_practices`
 part of #1019.
 
 This is a self-assessment, not a conformance claim. The interface does not
-conform to Level AA yet: one criterion is not supported and seven are
-supported in part, and each gap has an issue.
+conform to Level AA yet: seven criteria are supported in part, and each
+gap has an issue.
 
 | Verdict | Criteria |
 |---|---|
-| Supports | 35 |
+| Supports | 36 |
 | Partially supports | 7 |
-| Does not support | 1 |
+| Does not support | 0 |
 | Not applicable | 12 |
 
 The 55 criteria are WCAG 2.2's Level A and AA ones. 4.1.1 Parsing was
@@ -127,12 +127,12 @@ Remove in the canvas's menu. Each item's accessible name is its label, and its s
 is visible beside it, outside the name. This is judged not a 2.5.3 failure
 (below), and is filed with DATUM as lasrod/datum-ui#241.
 
-axe left four rules for review; `target-size` has left none since #1292:
+axe left four rules for review; `target-size` has left none since #1292, and `aria-prohibited-attr` none since #1298:
 
 | Rule | Where | Reviewed under |
 |---|---|---|
 | `target-size` | 4 to 29 nodes in every state with a case open; none since #1292 | 2.5.8 |
-| `aria-prohibited-attr` | 1 node, the SCCG role in Element Properties | 1.3.1, #1298 |
+| `aria-prohibited-attr` | 1 node, the SCCG role in Element Properties; none since #1298 | 1.3.1 |
 | `aria-valid-attr-value` | `aria-level` above 6, on the large case's deep rows | A valid ARIA value; no gap |
 | `form-field-multiple-labels` | 1 node, in the Agents dialog | lasrod/datum-ui#242 |
 
@@ -184,11 +184,11 @@ no node takes focus, so only the canvas as a whole could be covered.
 | 1.2.3 Audio Description or Media Alternative (Prerecorded) | A | Not applicable | No audio or video. |
 | 1.2.4 Captions (Live) | AA | Not applicable | No audio or video. |
 | 1.2.5 Audio Description (Prerecorded) | AA | Not applicable | No audio or video. |
-| 1.3.1 Info and Relationships | A | Partially supports | Landmarks: a banner holds the menu bar, then main, a named region for each panel, and contentinfo. Panel titles are h2 headings and their sections h3. Trees, the grid, tab lists, list boxes and radio groups are named. In the tests: `landmarks.spec.ts`, "on the welcome page the menu bar is in the banner and nothing is outside a landmark (#1068)" and its case-open test; `dialog-outline.spec.ts`, "a dialog’s sections are headings one level under its title (#1146)"; `defeat-outline.spec.ts`, "the Argument Navigator marks a defeated node and names it defeated". A Navigator row's name says whether its node is in its parent's context or challenges it, whether a context, assumption or justification supports it instead, and whether the line to the parent is defeated, with its kind, marks and problems (#1294; `navigator-names.spec.ts`, `defeat-outline.spec.ts`). **Gaps:** <ul><li>The canvas exposes no structure (#1293).</li><li>The Type value in Element Properties is not tied to its label, and the SCCG role's `aria-label` sits on a span that has no role (#1298).</li></ul> |
+| 1.3.1 Info and Relationships | A | Partially supports | Landmarks: a banner holds the menu bar, then main, a named region for each panel, and contentinfo. Panel titles are h2 headings and their sections h3. Trees, the grid, tab lists, list boxes and radio groups are named. In the tests: `landmarks.spec.ts`, "on the welcome page the menu bar is in the banner and nothing is outside a landmark (#1068)" and its case-open test; `dialog-outline.spec.ts`, "a dialog’s sections are headings one level under its title (#1146)"; `defeat-outline.spec.ts`, "the Argument Navigator marks a defeated node and names it defeated". A Navigator row's name says whether its node is in its parent's context or challenges it, whether a context, assumption or justification supports it instead, and whether the line to the parent is defeated, with its kind, marks and problems (#1294; `navigator-names.spec.ts`, `defeat-outline.spec.ts`). Element Properties' Type is a group named by its label, and the SCCG role is read after its name (#1298; `editing.spec.ts`, `element-guidelines.spec.ts`). **Gaps:** <ul><li>The canvas exposes no structure (#1293).</li></ul> |
 | 1.3.2 Meaningful Sequence | A | Supports | The reading order and the Tab order follow the visual order: menu bar, Case Explorer, Navigator, canvas toolbar, canvas, Element Properties, the lower dock, status bar. |
 | 1.3.3 Sensory Characteristics | A | Supports | No instruction relies on shape, position or sound. |
 | 1.3.4 Orientation | AA | Supports | No orientation is locked (CSS and code read). It works at 320×256. Portrait was not emulated. |
-| 1.3.5 Identify Input Purpose | AA | Does not support | The one field that asks for the user's own information, Edit ▸ Your name for reviews…, sets `autocomplete="off"` (`ui/src/ReviewerDialog.tsx`) (#1297). Minor. |
+| 1.3.5 Identify Input Purpose | AA | Supports | The one field that asks for the user's own information, Edit ▸ Your name for reviews…, sets `autocomplete="name"` (`ui/src/ReviewerDialog.tsx`; #1297, `review.spec.ts`). |
 | 1.4.1 Use of Color | A | Partially supports | Error and warning marks differ by shape as well as colour. The status bar has a glyph and words ("1 error, 1 warning"). Problems rows begin with "Error" or "Warning". Links are underlined. A selected Navigator row has an edge bar. **Gap:** a selected node or line on the canvas differs from an unselected one by colour only. Its fill is 1.24:1 against the unselected fill, and its outline 1.69:1 (light) or 1.19:1 (dark) against a normal line. The Navigator and Element Properties also show the selection (#1296). Not checked: proposed and requested marks. |
 | 1.4.2 Audio Control | A | Not applicable | No audio. |
 | 1.4.3 Contrast (Minimum) | AA | Supports | axe's `color-contrast` passed in every state of the axe table, in the themes it lists for each. Canvas text, from its palette: <ul><li>node text 17.2:1 light and 14.1:1 dark;</li><li>identifiers 7.0:1 and 7.5:1;</li><li>secondary text 5.8:1 and 9.2:1;</li><li>text on the selected fill 13.8:1 and 11.4:1.</li></ul> In the tests: `checking-note.spec.ts`, what is being checked can be read in each theme (WCAG 1.4.3). Not checked: every hover and pressed state, Japanese text on the canvas in the dark theme. |
@@ -232,7 +232,7 @@ no node takes focus, so only the canvas as a whole could be covered.
 | 3.3.7 Redundant Entry | A | Supports | Nothing is asked twice in a process. The reviewer's name is asked once. |
 | 3.3.8 Accessible Authentication (Minimum) | AA | Not applicable | There is no login. The web pairing code is shown with a Copy button (`agent-setup.spec.ts`, "the pairing code’s Copy is named for what it copies, and a copy that fails is said (#1121)"). Pairing was not exercised live. |
 | 4.1.1 Parsing | A | — | Obsolete: removed in WCAG 2.2, and always satisfied for HTML. |
-| 4.1.2 Name, Role, Value | A | Partially supports | DATUM's controls expose their roles and states: <ul><li>menu bar, menu, and menu items with `aria-checked`;</li><li>tree and tree items with level, position, expanded and selected;</li><li>tab lists, the grid, list boxes, named separators;</li><li>filters with `aria-pressed`, Hide and Show with `aria-expanded`;</li><li>modal dialogs named by their headings.</li></ul> **Gaps:** <ul><li>The canvas is focusable and operable but exposed as `role="img"`. Its selected node is not exposed, and arrows do nothing (#1293).</li><li>An `aria-label` sits on a span that has no role (#1298).</li></ul> |
+| 4.1.2 Name, Role, Value | A | Partially supports | DATUM's controls expose their roles and states: <ul><li>menu bar, menu, and menu items with `aria-checked`;</li><li>tree and tree items with level, position, expanded and selected;</li><li>tab lists, the grid, list boxes, named separators;</li><li>filters with `aria-pressed`, Hide and Show with `aria-expanded`;</li><li>modal dialogs named by their headings.</li></ul> **Gaps:** <ul><li>The canvas is focusable and operable but exposed as `role="img"`. Its selected node is not exposed, and arrows do nothing (#1293).</li></ul> |
 | 4.1.3 Status Messages | AA | Supports | One status region, in the status bar from the start, says what happened. Examples: "Name changed.", "Undone.", "Solution ev_1 removed.", and refusals. In the tests: <ul><li>`one-voice.spec.ts`, "a removal said at the node and in the status line is announced once" and "an edit no popup says is announced by the status line";</li><li>`agent-setup.spec.ts`, "a Copy’s result is shown beside it in the dialog and said once, copied or not (#1133)";</li><li>`welcome.spec.ts`, "Clear recent files by the keyboard leaves focus on Open, and says the list is cleared (#1065)".</li></ul> This is inferred from the region's changes; it was not heard. |
 
 ## Themes, forced colours and motion
@@ -256,8 +256,6 @@ no node takes focus, so only the canvas as a whole could be covered.
 | #1293 The canvas is `role="img"`, with no node navigation | 4.1.2, 1.3.1 | 1.0 | Assurance Forge |
 | #1295 Panels are sized with a pointer only by dragging, on splitters that meet | 2.5.7, 2.5.8 | After 1.0 | Assurance Forge |
 | #1296 Canvas selection differs only by colour | 1.4.1 | After 1.0 | Assurance Forge |
-| #1297 The reviewer name turns autocomplete off | 1.3.5 | After 1.0 | Assurance Forge |
-| #1298 Type is not tied to its label; an `aria-label` on a span | 1.3.1, 4.1.2 | After 1.0 | Assurance Forge |
 | #1299 The keyboard routes are hard to find | 3.3.2, 2.1.1 | After 1.0 | Assurance Forge |
 | #1300 A refused ID or name is said away from its field | 3.3.1 | After 1.0 | Assurance Forge |
 | lasrod/datum-ui#241 A menu item's shortcut is outside its name, not in `aria-keyshortcuts` | 2.5.3 (axe) | — | DATUM |

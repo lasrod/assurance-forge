@@ -1101,7 +1101,11 @@ function ReviewSection({
       {sccg && profile && (
         <>
           <p className="af-review-profile">
-            <span data-testid="element-sccg-role" title={t('sccgRole')} aria-label={`${t('sccgRole')}: ${roleText(sccg.role, t)}`}>
+            {/* The role's name is read before it, as aria-label on a span
+                with no role is not (#1298); the space is a no-break one,
+                which WebKit keeps at the end of a hidden span (#1294). */}
+            <span className="af-visually-hidden">{`${t('sccgRole')}:\u00A0`}</span>
+            <span data-testid="element-sccg-role" title={t('sccgRole')}>
               {roleText(sccg.role, t)}
             </span>
             {' · '}
@@ -1373,6 +1377,7 @@ function ElementSection({
   // node no longer public where it no longer could be) takes the row away:
   // the focus it had stays in the panel rather than falling to the page.
   const panel = useRef<HTMLDivElement>(null);
+  const typeId = useId();
   const focusInMark = useRef(false);
   const markFocus = {
     onFocus: () => {
@@ -1548,8 +1553,12 @@ function ElementSection({
             shown: relationships name it, and it never changes. The fields
             are keyed by the element, so a draft never moves to another one. */}
         <div className="af-text-properties" key={details.id} {...{ [FIELDS_OF]: details.id }}>
-          <div className="af-text-property">
-            <span className="af-text-label">{t('propertyType')}</span>
+          {/* A group named by its label ties the value to it, as DATUM's
+              ReadOnlyField does (#1298). */}
+          <div className="af-text-property" role="group" aria-labelledby={`${typeId}-label`}>
+            <span className="af-text-label" id={`${typeId}-label`}>
+              {t('propertyType')}
+            </span>
             <p className="af-text-value" data-testid="element-type">
               {kindLabel(details, t)}
             </p>

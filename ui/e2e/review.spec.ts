@@ -159,6 +159,8 @@ test('your name for reviews says where it is used, and each place it is recorded
   const filing = page.getByRole('dialog', { name: /^File a finding/ });
   await expect(filing.getByTestId('recorded-as')).toHaveText('Recorded with no name. Change');
   await filing.getByTestId('recorded-as-change').click();
+  // The user's own name says so to the browser (WCAG 1.3.5, #1297).
+  await expect(dialog.getByTestId('reviewer-name')).toHaveAttribute('autocomplete', 'name');
   await dialog.getByTestId('reviewer-name').fill('Ana');
   await dialog.getByTestId('reviewer-name').press('Enter');
   await expect(dialog).toHaveCount(0);
