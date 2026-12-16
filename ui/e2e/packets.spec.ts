@@ -46,7 +46,7 @@ async function close(page: Page) {
 
 test('the top claim’s packet: its profile, passes, packages and pre-checks', async ({ page }) => {
   await opened(page);
-  await packetOf(page, /\bG1$/, 'G1');
+  await packetOf(page, /\bG1( ?[,、]|$)/, 'G1');
   await expect(page.getByRole('dialog')).toContainText('Review packet of Goal G1');
   await expect(dialog(page).getByTestId('packet-profile')).toContainText('Claim review · GSN Goal · SCCG 0.11.0');
   await expect(dialog(page).getByTestId('packet-pass')).toHaveCount(4);
@@ -73,23 +73,23 @@ test('the top claim’s packet: its profile, passes, packages and pre-checks', a
 
 test('several parents or strategies are not implemented, and a check that needs one is not run', async ({ page }) => {
   await opened(page);
-  await packetOf(page, /\bG4$/, 'G4');
+  await packetOf(page, /\bG4( ?[,、]|$)/, 'G4');
   await expect(pkg(page, 'PARENT')).toHaveAttribute('data-state', 'not_implemented');
   await expect(pkg(page, 'PARENT').getByTestId('packet-package-reason')).toHaveText(
     'The case has several here (S2, S3); SCCG’s package holds one, so none is chosen.',
   );
   await expect(pkg(page, 'INHERITED_CONTEXT').getByTestId('packet-package-reason')).toContainText('G4 has several parents (S2, S3)');
   await close(page);
-  await packetOf(page, /\bG3$/, 'G3');
+  await packetOf(page, /\bG3( ?[,、]|$)/, 'G3');
   await expect(pkg(page, 'STRATEGY')).toHaveAttribute('data-state', 'not_implemented');
   await expect(dialog(page).locator('[data-testid="packet-precheck"]').first()).toHaveAttribute('data-result', 'not_run');
   await close(page);
   // Evidence: what it cites, and a whole report as a candidate.
-  await packetOf(page, /\bSn1$/, 'Sn1');
+  await packetOf(page, /\bSn1( ?[,、]|$)/, 'Sn1');
   await expect(pkg(page, 'EVIDENCE_ITEM')).toContainText('reports/vr-04-rev-c.pdf');
   await expect(pkg(page, 'EVIDENCE_ITEM')).toContainText('2026-05-02');
   await close(page);
-  await packetOf(page, /\bSn2$/, 'Sn2');
+  await packetOf(page, /\bSn2( ?[,、]|$)/, 'Sn2');
   await expect(dialog(page).locator('[data-testid="packet-precheck"][data-result="candidate"]')).toHaveCount(2);
   await expect(dialog(page).getByTestId('packet-prechecks')).toContainText('Missing: owner, version, status, date, location');
 });
@@ -98,7 +98,7 @@ test('Copy as JSON copies the packet as built, with what to look at', async ({ p
   test.skip(browserName !== 'chromium', 'Reading the clipboard back is Chromium’s alone.');
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   await opened(page);
-  await packetOf(page, /\bG2$/, 'G2');
+  await packetOf(page, /\bG2( ?[,、]|$)/, 'G2');
   await dialog(page).getByTestId('packet-intent').fill('Wet roads?');
   await page.getByTestId('packet-copy').click();
   await expect(page.getByTestId('packet-copied')).toHaveText('Copied.');
@@ -119,7 +119,7 @@ test('Copy as JSON copies the packet as built, with what to look at', async ({ p
 
 test('a pass marked as having found nothing; a finding filed in it takes the mark away', async ({ page }) => {
   await opened(page);
-  await select(page, /\bG2$/, 'G2');
+  await select(page, /\bG2( ?[,、]|$)/, 'G2');
   await expect(standing(page, 'wording')).toHaveText('Not reviewed');
   await page.getByTestId('element-review-packet').click();
   await packetPass(page, 'wording').getByTestId('packet-mark').click();
@@ -151,7 +151,7 @@ test('a pass is marked from its row in Element Properties, with no packet, and i
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto(`/?sample=${SAMPLE}&lang=en`);
   await expect.poll(async () => (await hook(page))?.revision).toBe(1);
-  await select(page, /\bG2$/, 'G2');
+  await select(page, /\bG2( ?[,、]|$)/, 'G2');
   await expect(page.getByTestId('element-review-packet')).toHaveCount(0);
   await expect(page.getByTestId('element-review-pass-mark')).toHaveCount(4);
   // What the pass covers, behind its (?), in the catalogue's English.
@@ -183,7 +183,7 @@ test('a pass is marked from its row in Element Properties, with no packet, and i
 
 test('what the packet is, behind a (?) by its title; its marks wait, saying why, while a proposal is previewed (DPk1, DPk2)', async ({ page }) => {
   await opened(page);
-  await select(page, /\bG1$/, 'G1');
+  await select(page, /\bG1( ?[,、]|$)/, 'G1');
   await page.getByTestId('element-review-propose').click();
   await expect(page.getByTestId('proposal-banner')).toContainText('Previewing P1');
   await page.getByTestId('element-review-packet').click();
@@ -204,7 +204,7 @@ test('what the packet is, behind a (?) by its title; its marks wait, saying why,
 
 test('a mark is stale when its node changes; a profile without passes is marked whole', async ({ page }) => {
   await opened(page);
-  await packetOf(page, /\bSn1$/, 'Sn1');
+  await packetOf(page, /\bSn1( ?[,、]|$)/, 'Sn1');
   await expect(dialog(page).getByTestId('packet-pass')).toHaveCount(1);
   await expect(dialog(page).getByTestId('packet-pass')).toContainText('The whole profile');
   await dialog(page).getByTestId('packet-mark').click();
@@ -222,7 +222,7 @@ test('a mark is stale when its node changes; a profile without passes is marked 
 
 test('the closing question and the recovery copy count marks', async ({ page, context }) => {
   await opened(page);
-  await packetOf(page, /\bG1$/, 'G1');
+  await packetOf(page, /\bG1( ?[,、]|$)/, 'G1');
   await packetPass(page, 'wording').getByTestId('packet-mark').click();
   await expect(packetPass(page, 'wording').getByTestId('packet-pass-standing')).toHaveText('Nothing found');
   await close(page);
@@ -238,13 +238,13 @@ test('the closing question and the recovery copy count marks', async ({ page, co
   await opened(again);
   await expect(again.getByTestId('recovery-also')).toHaveText('Also 1 check.');
   await again.getByTestId('recovery-restore').click();
-  await select(again, /\bG1$/, 'G1');
+  await select(again, /\bG1( ?[,、]|$)/, 'G1');
   await expect(standing(again, 'wording')).toHaveText('Nothing found');
 });
 
 test('in Japanese', async ({ page }) => {
   await opened(page, '&lang=ja');
-  await packetOf(page, /\bG4$/, 'G4');
+  await packetOf(page, /\bG4( ?[,、]|$)/, 'G4');
   await expect(page.getByRole('dialog')).toContainText('ゴール G4 のレビューパケット');
   await expect(pkg(page, 'SELECTED_CLAIM')).toContainText('各センサーは 80 m 以内の停止車両を検知する。');
   await expect(pkg(page, 'PARENT').getByTestId('packet-package-state')).toHaveText('未実装');
@@ -257,7 +257,7 @@ test('in Japanese', async ({ page }) => {
 
 test('the history shows a proposal’s commands whole, and nodes by identifier', async ({ page }) => {
   await opened(page);
-  await select(page, /\bG2$/, 'G2');
+  await select(page, /\bG2( ?[,、]|$)/, 'G2');
   await page.getByTestId('element-review-propose').click();
   await page.getByTestId('element-statement').fill('Unintended braking is prevented.');
   await page.locator('canvas.af-canvas').focus();

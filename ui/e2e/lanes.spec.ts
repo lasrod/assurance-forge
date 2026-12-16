@@ -268,14 +268,14 @@ test('a review changed is checked from the moment it changes, and choosing a fin
   await expect(counts(page)).toHaveText(/\d+ errors?, \d+ warnings?/, { timeout: wait(20 * slow) });
   await page.getByRole('tab', { name: /^Review/ }).or(page.locator('.datum-rail').getByRole('button', { name: /^Review/ })).filter({ visible: true }).first().click();
   await expect(review).toBeVisible();
-  await select(/ G3$/, 'G3');
+  await select(/ G3( ?[,、]|$)/, 'G3');
   await expect(reviewNote).toHaveCount(0, { timeout: wait(20 * slow) });
 
   // A finding filed: the review shown is the one before it, checked at once.
   await file(/^CL[.]1 /, 'Vague.');
   await expect(reviewNote).toBeVisible({ timeout: exactly(0.75 * slow) });
   await expect(reviewNote).toHaveCount(0, { timeout: wait(20 * slow) });
-  await select(/ G2$/, 'G2');
+  await select(/ G2( ?[,、]|$)/, 'G2');
   await file(/^CL[.]2 /, 'Two claims in one.');
   await expect(reviewNote).toHaveCount(0, { timeout: wait(20 * slow) });
 

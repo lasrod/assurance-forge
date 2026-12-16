@@ -2,7 +2,20 @@ import { createElement, Fragment, type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { OutlineRow } from './core/Core';
-import { ancestors, bareIdentifier, nest, nodeOf, opensOnModules, outlineLabel, outlineTree, packageTree, saidBeside } from './outline';
+import { translate, type MessageKey } from './i18n/messages';
+import { ancestors, bareIdentifier, nest, nodeOf, opensOnModules, outlineLabel, outlineTree, packageTree, saidBeside, type ProblemCount } from './outline';
+
+/** The text of a node's parts, as markup. */
+const markup = (node: unknown) => renderToStaticMarkup(createElement(Fragment, null, node as ReactNode));
+/** What a row's parts say, its unseen words too: its accessible name, as DATUM's row puts label then meta. */
+const spoken = (node: { label: ReactNode; meta?: ReactNode } | undefined) =>
+  [node?.label, node?.meta].map((part) => markup(part).replace(/<[^>]+>/g, '')).join('').replace(/&#x27;/g, "'");
+/** The text a row shows, its unseen words left out. */
+const seen = (node: { label: ReactNode; meta?: ReactNode } | undefined) =>
+  [node?.label, node?.meta]
+    .map((part) => markup(part).replace(/<span class="af-visually-hidden">[^<]*<\/span>/g, '').replace(/<[^>]+>/g, ''))
+    .join(' ')
+    .trim();
 
 const row = (id: string, level: number, more: Partial<OutlineRow> = {}): OutlineRow => ({
   id,
@@ -17,6 +30,11 @@ const row = (id: string, level: number, more: Partial<OutlineRow> = {}): Outline
   reference: false,
   module: null,
   defeated: false,
+  supportedByContract: false,
+  uninstantiated: false,
+  public: false,
+  away: null,
+  relation: null,
   ...more,
 });
 
@@ -50,7 +68,7 @@ describe('outlineTree', () => {
     // Anywhere a list says what it says beside `[Module]G1`.
     expect(saidBeside('[Vehicle]G1', 'G1', 'The vehicle is safe')).toBe('The vehicle is safe');
     const { nodes } = outlineTree([vehicle]);
-    expect(nodes[0].textValue).toBe('[Vehicle]G1 The vehicle is safe');
+    expect(nodes[0].textValue).toBe('The vehicle is safe');
   });
 
   it('shows a choice by its label, else its diamond, and no identifier (R37)', () => {
@@ -69,28 +87,28 @@ describe('outlineTree', () => {
     expect(outlineLabel({ name: '', statement: '' })).toBe('');
   });
 
-  it('shows the identifier after the name, and typeahead finds either', () => {
+  it('shows the identifier after the name, and typeahead finds the name it shows first (#1294)', () => {
     const [node] = outlineTree([row('g1', 1)]).nodes;
-    expect(node).toMatchObject({ value: 'g1', label: { props: { title: 'Name of g1', children: 'Name of g1' } }, textValue: 'G1 Name of g1' });
-    expect(node?.meta).toMatchObject({ props: { children: 'G1' } });
+    expect(node).toMatchObject({ value: 'g1', label: { props: { title: 'Name of g1', children: 'Name of g1' } }, textValue: 'Name of g1' });
+    expect(seen(node)).toBe('Name of g1 G1');
   });
 
   it('keeps the identifier in its column for an element with no text, as a new one has', () => {
     const [bare] = outlineTree([row('g1', 1, { name: null })]).nodes;
     expect(bare).toMatchObject({ label: { props: { children: '' } }, textValue: 'G1' });
-    expect(bare?.meta).toMatchObject({ props: { children: 'G1' } });
+    expect(seen(bare)).toBe('G1');
     const [blank] = outlineTree([row('g1', 1, { name: '', statement: '' })]).nodes;
-    expect(blank?.meta).toMatchObject({ props: { children: 'G1' } });
+    expect(seen(blank)).toBe('G1');
   });
 
   it('says an identifier once when the name is the identifier again', () => {
     const [same] = outlineTree([row('g1', 1, { name: 'G1' })]).nodes;
     expect(same).toMatchObject({ label: { props: { children: '' } }, textValue: 'G1' });
-    expect(same?.meta).toMatchObject({ props: { children: 'G1' } });
+    expect(seen(same)).toBe('G1');
     // With a statement, the statement is the row's text, as the diagram draws it.
     const [stated] = outlineTree([row('g1', 1, { name: 'G1', statement: 'The system is safe' })]).nodes;
-    expect(stated).toMatchObject({ label: { props: { children: 'The system is safe' } }, textValue: 'G1 The system is safe' });
-    expect(stated?.meta).toMatchObject({ props: { children: 'G1' } });
+    expect(stated).toMatchObject({ label: { props: { children: 'The system is safe' } }, textValue: 'The system is safe' });
+    expect(seen(stated)).toBe('The system is safe G1');
   });
 });
 
@@ -99,7 +117,6 @@ describe('reference rows', () => {
     // Sn1 is under g1 (its own row) and under g2 (a reference).
     const { nodes, parents } = outlineTree(
       [row('g1', 1), row('sn1', 2), row('g2', 1), row('sn1', 2, { reference: true })],
-      'also here',
     );
     const [, second] = nodes;
     const reference = second?.children?.[0];
@@ -111,7 +128,7 @@ describe('reference rows', () => {
     expect(parents.get('sn1')).toBe('g1');
     expect(parents.get(reference?.value ?? '')).toBe('g2');
     // Marked as a reference, in words a screen reader reads.
-    expect(reference?.meta).toMatchObject({ props: { children: 'SN1' } });
+    expect(seen(reference)).toBe('↪ Name of sn1 SN1');
     expect(JSON.stringify(reference?.label)).toContain('also here');
     // An id with a colon in it is given back whole, and an own row whose id
     // looks like anything is its own node.
@@ -129,8 +146,7 @@ describe('defeated rows (DF10)', () => {
   it('marks a defeated node with the cross and says it to a screen reader, on its reference rows too', () => {
     const { nodes } = outlineTree(
       [row('g1', 1), row('g2', 2, { defeated: true }), row('g3', 1), row('g2', 2, { defeated: true, reference: true }), row('g4', 2, { name: null, defeated: true })],
-      'also here',
-      '反駁済み',
+      (key, values) => translate('ja', key, values),
     );
     const [g1, g3] = nodes;
     const own = g1?.children?.[0];
@@ -139,15 +155,15 @@ describe('defeated rows (DF10)', () => {
     for (const marked of [own, again, bare]) {
       const label = JSON.stringify(marked?.label);
       expect(label).toContain('af-tree-defeated');
-      expect(label).toContain('(反駁済み)');
+      expect(spoken(marked)).toContain('、反駁済み');
     }
     // The text and the identifier are as they were; the reference still says it is one.
     expect(JSON.stringify(own?.label)).toContain('Name of g2');
-    expect(own?.textValue).toBe('G2 Name of g2');
-    expect(JSON.stringify(again?.label)).toContain('also here');
+    expect(own?.textValue).toBe('Name of g2');
+    expect(JSON.stringify(again?.label)).toContain('ここにも');
     // A node that is not defeated has no mark.
     expect(JSON.stringify(g1?.label)).not.toContain('af-tree-defeated');
-    expect(JSON.stringify(g1?.label)).not.toContain('反駁済み');
+    expect(spoken(g1)).not.toContain('反駁済み');
   });
 });
 
@@ -227,7 +243,7 @@ describe('the language of a row text', () => {
     expect(html(nodes[0]?.meta)).not.toContain('lang');
   });
   it("marks a reference row's text, not its words, and a choice's label", () => {
-    const { nodes } = outlineTree([row('g1', 1), row('sn1', 2, { name: 'Prüfbericht', nameLanguage: 'de' }), row('g2', 1), row('sn1', 2, { name: 'Prüfbericht', nameLanguage: 'de', reference: true })], 'also here');
+    const { nodes } = outlineTree([row('g1', 1), row('sn1', 2, { name: 'Prüfbericht', nameLanguage: 'de' }), row('g2', 1), row('sn1', 2, { name: 'Prüfbericht', nameLanguage: 'de', reference: true })]);
     const reference = html(nodes[1]?.children?.[0]?.label);
     expect(reference).toContain('<span lang="de">Prüfbericht</span>');
     expect(reference).toMatch(/<span class="af-visually-hidden"> \(also here\)<\/span>/);
@@ -245,5 +261,74 @@ describe('the language of a row text', () => {
     );
     expect(html(nodes[0]?.label)).toContain('lang="de">Bremsen</span>');
     expect(html(nodes[1]?.label)).not.toContain('lang');
+  });
+});
+
+// #1294 (WCAG 1.1.1, 1.3.1): the Navigator is the diagram's text
+// alternative, so a row's name says what the diagram draws: its text, its
+// kind and identifier, then its marks, the line to its parent, and its
+// errors and warnings, as DATUM's tree row asks.
+describe('a row says what the diagram draws (#1294)', () => {
+  const ja = (key: MessageKey, values?: Record<string, string | number>) => translate('ja', key, values);
+  const problems = new Map<string, ProblemCount>([
+    ['g1', { errors: 1, warnings: 0 }],
+    ['sn1', { errors: 2, warnings: 1 }],
+  ]);
+  const rows = [
+    row('g1', 1, { name: 'TopClaim', identifier: 'cl_top', undeveloped: true }),
+    row('c1', 2, { kind: 'context', name: 'Operating context', relation: 'inContextOf' }),
+    row('s1', 2, { kind: 'strategy', name: null, statement: null, relation: 'supports' }),
+    row('sn1', 3, { kind: 'solution', name: 'BrakeFMEA', relation: 'supports', public: true }),
+    row('a1', 3, { kind: 'assumption', name: 'Drivers attentive', relation: 'inContextOf', away: 'Braking', defeated: true }),
+    row('cg1', 3, { kind: 'goal', name: 'Too few trials', relation: 'challenges' }),
+    row('cg2', 3, { kind: 'goal', name: 'Wrong scope', relation: 'challengesLine' }),
+    row('g2', 3, { name: 'Wheels', relation: 'supports', supportedByContract: true, uninstantiated: true }),
+    row('sn1', 2, { kind: 'solution', name: 'BrakeFMEA', relation: 'supports', public: true, reference: true }),
+  ];
+
+  it('names each row by its text, kind and identifier, marks, line to its parent and problems', () => {
+    const { nodes } = outlineTree(rows, undefined, problems);
+    const top = nodes[0];
+    const [context, strategy, again] = top?.children ?? [];
+    const [solution, assumption, challenger, lineChallenger, contract] = strategy?.children ?? [];
+    expect(spoken(top)).toBe('TopClaim, Goal cl_top, undeveloped, 1 error');
+    expect(spoken(context)).toBe('Operating context, Context C1, context of its parent');
+    // A node with no text starts with its kind.
+    expect(spoken(strategy)).toBe('Strategy S1, supports its parent');
+    expect(spoken(solution)).toBe('BrakeFMEA, Solution SN1, public, supports its parent, 2 errors, 1 warning');
+    expect(spoken(assumption)).toBe('Drivers attentive, Assumption A1, away from Braking, defeated, context of its parent');
+    expect(spoken(challenger)).toBe('Too few trials, Goal CG1, challenges its parent');
+    expect(spoken(lineChallenger)).toBe('Wrong scope, Goal CG2, challenges the line to its parent');
+    expect(spoken(contract)).toBe('Wheels, Goal G2, to be supported by contract, uninstantiated, supports its parent');
+    // A reference row is the node again: it says so, and the node's problems.
+    expect(spoken(again)).toBe('↪ BrakeFMEA (also here), Solution SN1, public, supports its parent, 2 errors, 1 warning');
+    // None of it is shown: the row shows its text and identifier, as before.
+    expect(seen(top)).toBe('TopClaim cl_top');
+    expect(seen(solution)).toBe('BrakeFMEA SN1');
+  });
+
+  it('says it in Japanese', () => {
+    const { nodes } = outlineTree(rows, ja, problems);
+    const top = nodes[0];
+    const [context, strategy] = top?.children ?? [];
+    const [solution, assumption] = strategy?.children ?? [];
+    expect(spoken(top)).toBe('TopClaim、ゴール cl_top、未展開、エラー 1 件');
+    expect(spoken(context)).toBe('Operating context、コンテキスト C1、親のコンテキスト');
+    expect(spoken(solution)).toBe('BrakeFMEA、ソリューション SN1、公開、親を支持、エラー 2 件、警告 1 件');
+    expect(spoken(assumption)).toBe('Drivers attentive、仮定 A1、外部（Braking）、反駁済み、親のコンテキスト');
+  });
+
+  it('names a choice by its label and kind', () => {
+    const [choice] = outlineTree([row('c1', 1, { kind: 'choice', name: null, statement: '1 of 3', relation: 'supports' })]).nodes;
+    expect(spoken(choice)).toBe('1 of 3, Choice, supports its parent');
+    expect(choice).toMatchObject({ textValue: '1 of 3', meta: '' });
+  });
+
+  it('finds a row by typeahead on the text it shows first, else its identifier', () => {
+    const { nodes } = outlineTree(rows);
+    const top = nodes[0];
+    expect(top?.textValue).toBe('TopClaim');
+    expect(top?.children?.[1]?.textValue).toBe('S1');
+    expect(top?.children?.[1]?.children?.[0]?.textValue).toBe('BrakeFMEA');
   });
 });

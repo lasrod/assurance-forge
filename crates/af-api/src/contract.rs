@@ -1070,6 +1070,40 @@ pub struct OutlineRow {
     /// plan DF3, DF7): its own defeat, or, for an away element, the cited
     /// element's. The Navigator marks it (DF10).
     pub defeated: bool,
+    /// The to-be-supported-by-contract decorator (R29), drawn instead of
+    /// the undeveloped one, which it excludes.
+    pub supported_by_contract: bool,
+    /// The uninstantiated decorator (R13): the element is abstract.
+    pub uninstantiated: bool,
+    /// The public decorator (R26): an interface of its module cites it.
+    pub public: bool,
+    /// An away element (R19, R25): the module identifier its compartment
+    /// draws (MX5). Null for any other node.
+    pub away: Option<String>,
+    /// The line that puts the row under the row above it, as the diagram
+    /// draws it: what the row is to its parent. Null for a root. A row
+    /// says it so that the Navigator, the diagram's text alternative,
+    /// tells context from support (WCAG 1.3.1, #1294).
+    pub relation: Option<OutlineRelation>,
+}
+
+/// What a row of the outline is to the row above it, by the line that puts
+/// it there.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub enum OutlineRelation {
+    /// It supports its parent: a SupportedBy line.
+    Supports,
+    /// Its parent is read in its context: an InContextOf line.
+    InContextOf,
+    /// It challenges its parent: a challenge pointing at the node.
+    Challenges,
+    /// It challenges the line to its parent: a challenge pointing at a
+    /// relationship, placed by the line's premise or context.
+    ChallengesLine,
+    /// A cited relationship, drawn as none of GSN's (E9).
+    Neutral,
 }
 
 /// A package of the open file, for the Case Explorer. The packages come
@@ -5100,6 +5134,7 @@ pub fn typescript() -> String {
         NodeKind::decl(&cfg),
         Outline::decl(&cfg),
         OutlineRow::decl(&cfg),
+        OutlineRelation::decl(&cfg),
         Package::decl(&cfg),
         Point::decl(&cfg),
         Rect::decl(&cfg),

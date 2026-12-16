@@ -934,7 +934,34 @@ reference: boolean,
  * plan DF3, DF7): its own defeat, or, for an away element, the cited
  * element's. The Navigator marks it (DF10).
  */
-defeated: boolean, };
+defeated: boolean, 
+/**
+ * The to-be-supported-by-contract decorator (R29), drawn instead of
+ * the undeveloped one, which it excludes.
+ */
+supportedByContract: boolean, 
+/**
+ * The uninstantiated decorator (R13): the element is abstract.
+ */
+uninstantiated: boolean, 
+/**
+ * The public decorator (R26): an interface of its module cites it.
+ */
+public: boolean, 
+/**
+ * An away element (R19, R25): the module identifier its compartment
+ * draws (MX5). Null for any other node.
+ */
+away: string | null, 
+/**
+ * The line that puts the row under the row above it, as the diagram
+ * draws it: what the row is to its parent. Null for a root. A row
+ * says it so that the Navigator, the diagram's text alternative,
+ * tells context from support (WCAG 1.3.1, #1294).
+ */
+relation: OutlineRelation | null, };
+
+export type OutlineRelation = "supports" | "inContextOf" | "challenges" | "challengesLine" | "neutral";
 
 export type Package = { 
 /**

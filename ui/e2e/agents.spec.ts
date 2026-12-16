@@ -438,7 +438,7 @@ test('what an agent saves while a dialog is open is heard', async ({ page }) => 
 test('what an agent files or saves leaves the Undo of the user’s last edit', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('assurance-forge.agents.v1', JSON.stringify({ on: true, always: [] })));
   await opened(page);
-  await page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem', { name: /\bG3$/ }).first().click();
+  await page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem', { name: /\bG3( ?[,、]|$)/ }).first().click();
   await expect.poll(async () => (await hook(page)).selected).toBe('G3');
   const statement = page.getByTestId('element-statement');
   const before = await statement.inputValue();
@@ -506,7 +506,7 @@ test('what an agent files is said, and the agent is named in the status bar and 
 
 /** Makes P1 on G3 by hand and closes it: a proposal in the review for an agent's filing to name. */
 async function keptProposal(page: Page) {
-  await page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem', { name: /\bG3$/ }).first().click();
+  await page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem', { name: /\bG3( ?[,、]|$)/ }).first().click();
   await expect.poll(async () => (await hook(page)).selected).toBe('G3');
   await page.getByTestId('element-review-propose').click();
   await expect(page.getByTestId('proposal-banner')).toContainText('Previewing P1');
@@ -523,7 +523,7 @@ test('a proposal an agent files is announced, and View chooses it in the Review 
   await keptProposal(page);
   // The Review tab counts what waits on the user: the undecided proposal too.
   await expect(page.getByRole('tab', { name: 'Review (1)' }).or(page.locator('.datum-rail').getByRole('button', { name: 'Review (1)' })).first()).toBeAttached();
-  await page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem', { name: /\bG1$/ }).first().click();
+  await page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem', { name: /\bG1( ?[,、]|$)/ }).first().click();
   await expect.poll(async () => (await hook(page)).selected).toBe('G1');
   await page.evaluate(() => window.__assuranceForgeAgents!.filed({ client: 'Claude Code', kind: 'proposal', id: 'P1', node: null }));
   const notice = agentNotice(page);
@@ -542,7 +542,7 @@ test('a proposal an agent files is announced, and View chooses it in the Review 
 
 /** Files F1 on G3 by hand, citing CL.1: a finding in the review for an agent's filing to name. */
 async function keptFinding(page: Page) {
-  await page.getByRole('tree', { name: /Argument Navigator|論証ナビゲーター/ }).getByRole('treeitem', { name: /\bG3$/ }).first().click();
+  await page.getByRole('tree', { name: /Argument Navigator|論証ナビゲーター/ }).getByRole('treeitem', { name: /\bG3( ?[,、]|$)/ }).first().click();
   await expect.poll(async () => (await hook(page)).selected).toBe('G3');
   await page.getByTestId('element-review-file').click();
   await page.getByTestId('finding-search').fill('CL.1');
@@ -617,13 +617,13 @@ test('a proposal shown from Element Properties leaves the selection where the us
   await reviewRow(page.getByTestId('review-list'), 'F1').click();
   await page.getByTestId('review-propose').click();
   await expect(page.getByTestId('proposal-banner')).toContainText('Previewing P1');
-  await page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem', { name: /\bG5$/ }).first().click();
+  await page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem', { name: /\bG5( ?[,、]|$)/ }).first().click();
   await expect.poll(async () => (await hook(page)).selected).toBe('G5');
   await page.getByTestId('element-statement').fill('The driver is warned within 1 s.');
   await page.locator('canvas.af-canvas').focus();
   await page.getByTestId('proposal-close').click();
   await expect(page.getByTestId('proposal-banner')).toHaveCount(0);
-  await page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem', { name: /\bG3$/ }).first().click();
+  await page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem', { name: /\bG3( ?[,、]|$)/ }).first().click();
   await expect.poll(async () => (await hook(page)).selected).toBe('G3');
   await page.getByTestId('element-review-proposals').getByRole('button', { name: 'P1' }).click();
   await expect(page.getByTestId('review-proposal')).toContainText('P1');

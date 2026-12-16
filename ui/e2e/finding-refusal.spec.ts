@@ -16,7 +16,7 @@ async function refused(page: Page, language: 'en' | 'ja', theme = 'light') {
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto(`/?sample=${SAMPLE}&lang=${language}&theme=${theme}`);
   await expect.poll(async () => (await hook(page))?.revision).toBe(1);
-  await page.getByRole('tree', { name: /Argument Navigator|論証ナビゲーター/ }).getByRole('treeitem', { name: /\bG3$/ }).first().click();
+  await page.getByRole('tree', { name: /Argument Navigator|論証ナビゲーター/ }).getByRole('treeitem', { name: /\bG3( ?[,、]|$)/ }).first().click();
   await expect.poll(async () => (await hook(page)).selected).toBe('G3');
   await page.getByTestId('element-review-file').click();
   await dialog(page).getByRole('checkbox', { name: /^CL\.1 / }).check();

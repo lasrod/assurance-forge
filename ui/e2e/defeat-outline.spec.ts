@@ -35,19 +35,20 @@ test('the Argument Navigator marks a defeated node and names it defeated', async
     ['EmergencyBrakeSafe', 'G4', 1],
     ['HillHoldSafe', 'G5', 1],
   ] as const) {
-    const row = tree.getByRole('treeitem', { name: `${name} (defeated) ${identifier}`, exact: true });
+    // Its name says it after the kind and identifier, with its other marks (#1294).
+    const row = tree.getByRole('treeitem', { name: new RegExp(`^${name} ?, .+? ${identifier} ?, (.+, )?defeated(,|$)`) });
     await expect(row, name).toHaveCount(rows);
     for (let at = 0; at < rows; at += 1) {
       await expect(row.nth(at).locator('[data-defeated] .af-tree-defeated-mark svg').first(), name).toBeVisible();
     }
   }
   // Not defeated: no mark and no word, though lines from it are (X1, I2).
-  await expect(tree.getByRole('treeitem', { name: 'BrakingSafe G1', exact: true })).toHaveCount(1);
-  const anti = tree.getByRole('treeitem', { name: 'AbsSafe G6', exact: true });
+  await expect(tree.getByRole('treeitem', { name: /^BrakingSafe ?, Goal G1(?!.*defeated)/ })).toHaveCount(1);
+  const anti = tree.getByRole('treeitem', { name: /^AbsSafe ?, Goal G6(?!.*defeated)/ });
   await expect(anti).toHaveCount(1);
   await expect(anti.locator('[data-defeated]').first()).not.toBeAttached();
   // The cross is drawn, and its tooltip says it.
-  const mark = tree.getByRole('treeitem', { name: 'ServiceBrakeSafe (defeated) G2', exact: true }).first().locator('.af-tree-defeated-mark').first();
+  const mark = tree.getByRole('treeitem', { name: /^ServiceBrakeSafe ?, Goal G2 ?, (.+, )?defeated(,|$)/ }).first().locator('.af-tree-defeated-mark').first();
   await expect(mark).toHaveAttribute('title', 'defeated');
   const box = await mark.boundingBox();
   expect(box!.width).toBeGreaterThan(6);
@@ -61,10 +62,10 @@ test('the Navigator says defeated in Japanese, and in the dark theme', async ({ 
   await opened(page, '&theme=dark&lang=ja');
   const tree = navigator(page, '論証ナビゲーター');
   await expect(tree).toBeVisible();
-  const row = tree.getByRole('treeitem', { name: 'ServiceBrakeSafe (反駁済み) G2', exact: true });
+  const row = tree.getByRole('treeitem', { name: /^ServiceBrakeSafe ?、ゴール G2 ?、(.+、)?反駁済み(、|$)/ });
   await expect(row).toHaveCount(2);
   await expect(row.first().locator('.af-tree-defeated-mark').first()).toHaveAttribute('title', '反駁済み');
-  await expect(tree.getByRole('treeitem', { name: 'AbsSafe G6', exact: true })).toHaveCount(1);
+  await expect(tree.getByRole('treeitem', { name: /^AbsSafe ?、ゴール G6(?!.*反駁済み)/ })).toHaveCount(1);
   if (browserName === 'chromium') {
     await tree.screenshot({ path: 'test-results/defeat-g8/navigator-dark-ja.png' });
   }

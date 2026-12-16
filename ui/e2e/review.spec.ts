@@ -65,9 +65,9 @@ test('the tab lists the findings by node, under the reviewer’s name, and choos
   await reviewTab(page);
   await expect(panel(page)).toContainText('Nothing to review yet.');
   await setName(page, 'Ana');
-  await select(page, /\bG3$/, 'G3');
+  await select(page, /\bG3( ?[,、]|$)/, 'G3');
   await file(page, 'CL.1', 'Vague.\nAnd unbounded.');
-  await select(page, /\bG2$/, 'G2');
+  await select(page, /\bG2( ?[,、]|$)/, 'G2');
   await file(page, 'CL.2', 'Two claims in one.');
   await reviewTab(page);
   await expect(page.getByRole('tab', { name: 'Review (2)' })).toBeVisible();
@@ -102,14 +102,14 @@ test('the tab lists the findings by node, under the reviewer’s name, and choos
   await page.reload();
   await expect.poll(async () => (await hook(page))?.revision).toBe(1);
   await page.getByTestId('recovery-restore').click();
-  await select(page, /\bG3$/, 'G3');
+  await select(page, /\bG3( ?[,、]|$)/, 'G3');
   await page.getByTestId('element-review-file').click();
   await expect(page.getByRole('dialog').getByTestId('recorded-as')).toHaveText('Recorded as Ana. Change');
 });
 
 test('resolved with a note, hidden until asked for, and reopened; edited through the dialog', async ({ page }) => {
   await opened(page);
-  await select(page, /\bG3$/, 'G3');
+  await select(page, /\bG3( ?[,、]|$)/, 'G3');
   await file(page, 'CL.1', 'Vague.');
   await reviewTab(page);
   await rows(page).first().click();
@@ -154,7 +154,7 @@ test('your name for reviews says where it is used, and each place it is recorded
   await expect(dialog).toHaveCount(0);
 
   // Filing says no name is recorded, and Change sets one over the dialog.
-  await select(page, /\bG3$/, 'G3');
+  await select(page, /\bG3( ?[,、]|$)/, 'G3');
   await page.getByTestId('element-review-file').click();
   const filing = page.getByRole('dialog', { name: /^File a finding/ });
   await expect(filing.getByTestId('recorded-as')).toHaveText('Recorded with no name. Change');
@@ -182,7 +182,7 @@ test('your name for reviews says where it is used, and each place it is recorded
 
 test('a finding whose node changed is stale until it still applies; one filed by mistake is removed', async ({ page }) => {
   await opened(page);
-  await select(page, /\bG3$/, 'G3');
+  await select(page, /\bG3( ?[,、]|$)/, 'G3');
   await file(page, 'CL.1', 'Vague.');
   const statement = page.getByTestId('element-statement');
   await statement.fill('Unintended braking is detected within 50 ms.');
@@ -210,9 +210,9 @@ test('a finding whose node changed is stale until it still applies; one filed by
 
 test('a finding resolved or removed by keyboard, or either cancelled, leaves focus on what is still there (#1043)', async ({ page }) => {
   await opened(page);
-  await select(page, /\bG3$/, 'G3');
+  await select(page, /\bG3( ?[,、]|$)/, 'G3');
   await file(page, 'CL.1', 'Vague.');
-  await select(page, /\bG2$/, 'G2');
+  await select(page, /\bG2( ?[,、]|$)/, 'G2');
   await file(page, 'CL.2', 'Two claims in one.');
   await reviewTab(page);
   await rows(page).first().click();
@@ -258,9 +258,9 @@ test('a finding resolved or removed by keyboard, or either cancelled, leaves foc
 
 test('while only the detail is shown, a finding removed by keyboard shows the list, with focus on the row now in its place (#1043, #1054)', async ({ page }) => {
   await opened(page);
-  await select(page, /\bG3$/, 'G3');
+  await select(page, /\bG3( ?[,、]|$)/, 'G3');
   await file(page, 'CL.1', 'Vague.');
-  await select(page, /\bG2$/, 'G2');
+  await select(page, /\bG2( ?[,、]|$)/, 'G2');
   await file(page, 'CL.2', 'Two claims in one.');
   await page.setViewportSize({ width: 820, height: 900 });
   await reviewTab(page);
@@ -283,9 +283,9 @@ test('while only the detail is shown, a finding removed by keyboard shows the li
 /** Files F1 on G3, then F2 and F3 on G2: by element, the list is F2, F3, F1. */
 async function threeFindings(page: Page) {
   await opened(page);
-  await select(page, /\bG3$/, 'G3');
+  await select(page, /\bG3( ?[,、]|$)/, 'G3');
   await file(page, 'CL.1', 'Vague.');
-  await select(page, /\bG2$/, 'G2');
+  await select(page, /\bG2( ?[,、]|$)/, 'G2');
   await file(page, 'CL.2', 'Two claims in one.');
   await file(page, 'CL.1', 'Unbounded.');
   await reviewTab(page);
@@ -371,7 +371,7 @@ test('Escape cancels what a finding’s detail asks, leaving focus on what opene
 
 test('the last finding removed while only the detail is shown leaves focus in the tab’s bar, not the page (#1054)', async ({ page }) => {
   await opened(page);
-  await select(page, /\bG3$/, 'G3');
+  await select(page, /\bG3( ?[,、]|$)/, 'G3');
   await file(page, 'CL.1', 'Vague.');
   await page.setViewportSize({ width: 820, height: 900 });
   await reviewTab(page);
@@ -453,9 +453,9 @@ test('the dock made one pane by a resize keeps focus too when the tab was opened
   await opened(page);
   await reviewTab(page);
   await expect(panel(page)).toContainText('Nothing to review yet.');
-  await select(page, /\bG3$/, 'G3');
+  await select(page, /\bG3( ?[,、]|$)/, 'G3');
   await file(page, 'CL.1', 'Vague.');
-  await select(page, /\bG2$/, 'G2');
+  await select(page, /\bG2( ?[,、]|$)/, 'G2');
   await file(page, 'CL.2', 'Two claims in one.');
   await reviewTab(page);
   await rows(page).nth(1).click();
@@ -513,7 +513,7 @@ test('the focus ring on the detail heading’s node link stays clear of the word
 
 test('a finding whose node is gone counts apart, and says why it cannot be edited', async ({ page }) => {
   await opened(page);
-  await select(page, /\bG3$/, 'G3');
+  await select(page, /\bG3( ?[,、]|$)/, 'G3');
   await file(page, 'CL.1', 'Vague.');
   await page.locator('canvas.af-canvas').focus();
   await page.keyboard.press('Delete');
@@ -537,7 +537,7 @@ test('a finding whose node is gone counts apart, and says why it cannot be edite
 
 test('a finding in the Problems panel opens in the Review tab', async ({ page }) => {
   await opened(page);
-  await select(page, /\bG3$/, 'G3');
+  await select(page, /\bG3( ?[,、]|$)/, 'G3');
   await file(page, 'CL.1', 'Vague.');
   await page.getByTestId('problem-counts').click();
   await page.getByRole('listbox', { name: 'Problems' }).getByRole('option').filter({ hasText: 'Finding F1' }).click();
@@ -547,7 +547,7 @@ test('a finding in the Problems panel opens in the Review tab', async ({ page })
 
 test('closing a file with findings asks first; the recovery copy offers them back (FI11, FI12)', async ({ page, context }) => {
   await opened(page);
-  await select(page, /\bG3$/, 'G3');
+  await select(page, /\bG3( ?[,、]|$)/, 'G3');
   await file(page, 'CL.1', 'Vague.');
   await page.getByRole('menuitem', { name: 'File', exact: true }).click();
   await page.getByRole('menu', { name: 'File' }).getByRole('menuitem', { name: 'Close' }).click();
@@ -576,7 +576,7 @@ test('closing a file with findings asks first; the recovery copy offers them bac
 
 test('in Japanese', async ({ page }) => {
   await opened(page, '&lang=ja');
-  await select(page, /\bG3$/, 'G3');
+  await select(page, /\bG3( ?[,、]|$)/, 'G3');
   await page.getByTestId('element-review-file').click();
   await page.getByRole('dialog').getByRole('checkbox', { name: /^CL\.1 / }).check();
   await page.getByTestId('finding-problem').fill('曖昧です。');

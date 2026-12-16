@@ -52,8 +52,8 @@ use contract::{
     AcpChoice, AcpChoices, AcpGoal, AcpKind, AcpRemoval, AddChoice, AddChoices, ArgumentValue,
     ConfidenceArgument, DefeatChoice, DiagnosticCounts, DiagramAt, DiagramAtRef, EditResult,
     ElementDetails, ElementKind, History, LineRemoval, MessageArgument, MoveTarget, MoveTargets,
-    OpenResult, Outline, OutlineRow, Package, Refusal, RelationshipDetails, RelationshipEnd,
-    Removal, RemovalNode, ViewCode, WriteResult,
+    OpenResult, Outline, OutlineRelation, OutlineRow, Package, Refusal, RelationshipDetails,
+    RelationshipEnd, Removal, RemovalNode, ViewCode, WriteResult,
 };
 pub use contract::{FoundRecovery, KeepResult, RecoveryCopy};
 
@@ -1532,6 +1532,22 @@ impl Core {
                     statement_language: node.statement_language.clone(),
                     reference: row.reference,
                     defeated: node.defeated,
+                    supported_by_contract: node.supported_by_contract,
+                    uninstantiated: node.uninstantiated,
+                    public: node.public,
+                    away: node.away.as_ref().map(|away| away.module_name.clone()),
+                    relation: row.edge.map(|edge| {
+                        let edge = &view.edges[edge];
+                        match edge.kind {
+                            af_gsn::view::EdgeKind::SupportedBy => OutlineRelation::Supports,
+                            af_gsn::view::EdgeKind::InContextOf => OutlineRelation::InContextOf,
+                            af_gsn::view::EdgeKind::Challenge if edge.to_relationship => {
+                                OutlineRelation::ChallengesLine
+                            }
+                            af_gsn::view::EdgeKind::Challenge => OutlineRelation::Challenges,
+                            af_gsn::view::EdgeKind::Neutral => OutlineRelation::Neutral,
+                        }
+                    }),
                 }
             })
             .collect();

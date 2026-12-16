@@ -42,7 +42,7 @@ test('a setting kept as on saves nothing on accept in the browser', async ({ pag
   let downloads = 0;
   page.on('download', () => (downloads += 1));
   // A proposal on G3, made and closed from the Review tab.
-  await page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem', { name: /\bG3$/ }).first().click();
+  await page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem', { name: /\bG3( ?[,、]|$)/ }).first().click();
   await expect.poll(async () => (await hook(page)).selected).toBe('G3');
   await reviewTab(page);
   await page.getByTestId('review-propose-new').click();

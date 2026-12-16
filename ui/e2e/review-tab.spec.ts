@@ -45,20 +45,20 @@ async function reviewTab(page: Page) {
 
 /** F1 on G3 and F2 on G2; P1 answering F1, setting G3's statement; P2 on G1 answering none. */
 async function filled(page: Page) {
-  await select(page, /\bG3$/, 'G3');
+  await select(page, /\bG3( ?[,、]|$)/, 'G3');
   await file(page, 'CL.1', 'Vague.');
-  await select(page, /\bG2$/, 'G2');
+  await select(page, /\bG2( ?[,、]|$)/, 'G2');
   await file(page, 'CL.2', 'Two claims in one.');
   await reviewTab(page);
   await rows(page).filter({ hasText: 'F1 ·' }).click();
   await page.getByTestId('review-propose').click();
   await expect(banner(page)).toContainText('Previewing P1 · for finding F1');
-  await select(page, /\bG3$/, 'G3');
+  await select(page, /\bG3( ?[,、]|$)/, 'G3');
   await page.getByTestId('element-statement').fill(PROPOSED);
   await page.locator('canvas.af-canvas').focus();
   await page.getByTestId('proposal-close').click();
   await page.getByTestId('review-propose-new').click();
-  await select(page, /\bG1$/, 'G1');
+  await select(page, /\bG1( ?[,、]|$)/, 'G1');
   await page.getByTestId('element-statement').fill('The brake is acceptably safe.');
   await page.locator('canvas.af-canvas').focus();
   await page.getByTestId('proposal-close').click();
@@ -113,7 +113,7 @@ test('Show done and Selected element only', async ({ page }) => {
   await panel(page).getByRole('radio', { name: 'All 3' }).click();
   // On G1, only P2, rejected: what is done is a button away (RV3), and it
   // counts what it would show, not the whole review.
-  await select(page, /\bG1$/, 'G1');
+  await select(page, /\bG1( ?[,、]|$)/, 'G1');
   await viewOption(page, /^(Selected element only|選択中の要素のみ)/);
   await expect(page.getByTestId('review-none-open')).toContainText('Nothing open.');
   await expect(page.getByTestId('review-show-done')).toHaveText('Show done (1)');
@@ -125,25 +125,25 @@ test('Show done and Selected element only', async ({ page }) => {
   await page.keyboard.press('Escape');
   await viewOption(page, /^(Show done|完了も表示)/);
   // On G3: F1, and P1 under it.
-  await select(page, /\bG3$/, 'G3');
+  await select(page, /\bG3( ?[,、]|$)/, 'G3');
   await expect(rows(page)).toHaveText([/F1 · /, /^P1 · /]);
-  await select(page, /\bG2$/, 'G2');
+  await select(page, /\bG2( ?[,、]|$)/, 'G2');
   await expect(rows(page)).toHaveText([/F2 · /]);
 });
 
 test('while the list follows the selection, choosing a row leaves the selection where it is', async ({ page }) => {
   await opened(page);
-  await select(page, /\bG2$/, 'G2');
+  await select(page, /\bG2( ?[,、]|$)/, 'G2');
   await file(page, 'CL.2', 'Two claims in one.');
   await reviewTab(page);
   // P1 answers F1 on G2 and changes G5 alone.
   await rows(page).first().click();
   await page.getByTestId('review-propose').click();
-  await select(page, /\bG5$/, 'G5');
+  await select(page, /\bG5( ?[,、]|$)/, 'G5');
   await page.getByTestId('element-statement').fill('The driver is warned within 1 s.');
   await page.locator('canvas.af-canvas').focus();
   await page.getByTestId('proposal-close').click();
-  await select(page, /\bG2$/, 'G2');
+  await select(page, /\bG2( ?[,、]|$)/, 'G2');
   await viewOption(page, /^Selected element only/);
   await expect(rows(page)).toHaveText([/F1 · /, /^P1 · /]);
   await rows(page).filter({ hasText: 'P1 ·' }).click();
@@ -154,7 +154,7 @@ test('while the list follows the selection, choosing a row leaves the selection 
 
 test('how far the review got, and the Checked filter', async ({ page }) => {
   await opened(page);
-  await select(page, /\bG3$/, 'G3');
+  await select(page, /\bG3( ?[,、]|$)/, 'G3');
   await file(page, 'CL.1', 'Vague.');
   await reviewTab(page);
   // The sample's argument has twelve elements.
@@ -169,16 +169,16 @@ test('how far the review got, and the Checked filter', async ({ page }) => {
 
 test('a finding shows its element as a link, its statement as it is now, and its guidelines by title', async ({ page }) => {
   await opened(page);
-  await select(page, /\bG3$/, 'G3');
+  await select(page, /\bG3( ?[,、]|$)/, 'G3');
   await file(page, 'CL.1', 'Vague.');
-  await select(page, /\bG1$/, 'G1');
+  await select(page, /\bG1( ?[,、]|$)/, 'G1');
   await reviewTab(page);
   await rows(page).first().click();
   // Choosing the row selects the element; the link does too.
   await expect.poll(async () => (await hook(page)).selected).toBe('G3');
   await expect(page.getByTestId('review-finding-statement')).toHaveText('Unintended braking is mitigated.');
   await expect(page.getByTestId('review-finding-guidelines').getByRole('listitem')).toHaveText([/^CL\.1 \S/]);
-  await select(page, /\bG1$/, 'G1');
+  await select(page, /\bG1( ?[,、]|$)/, 'G1');
   await page.getByTestId('review-finding-node').click();
   await expect.poll(async () => (await hook(page)).selected).toBe('G3');
   // Resolve… asks for the note in place; Cancel leaves it open.
@@ -208,7 +208,7 @@ test('while a proposal is previewed the review waits, saying why when tried, and
   await propose.click({ force: true });
   await expect(page.locator('.datum-tooltip').filter({ hasText: 'Not while a proposal is previewed.' })).toBeVisible();
   await expect(banner(page)).toContainText('Previewing P1');
-  await select(page, /\bG1$/, 'G1');
+  await select(page, /\bG1( ?[,、]|$)/, 'G1');
   await page.getByTestId('proposal-step-next').click();
   await expect.poll(async () => (await hook(page)).selected).toBe('G3');
   // Its changes, shown in the Review tab.
@@ -221,7 +221,7 @@ test('while a proposal is previewed the review waits, saying why when tried, and
 
 test('in Japanese', async ({ page }) => {
   await opened(page, '&lang=ja');
-  await select(page, /\bG3$/, 'G3');
+  await select(page, /\bG3( ?[,、]|$)/, 'G3');
   await file(page, 'CL.1', '曖昧。');
   await reviewTab(page);
   for (const name of ['すべて 1', '提案 0', '指摘 1', 'エージェントから 0', 'チェック済み 0/12']) await expect(panel(page).getByRole('radio', { name, exact: true })).toBeVisible();
@@ -241,7 +241,7 @@ test('in Japanese', async ({ page }) => {
 // its new dock, not Element (WCAG 2.4.3; DATUM's Workspace, lasrod/datum-ui#153).
 test('a resize to the compact layout keeps the focus on the review row, its tab chosen', async ({ page }) => {
   await opened(page);
-  await select(page, /\bG3$/, 'G3');
+  await select(page, /\bG3( ?[,、]|$)/, 'G3');
   await file(page, 'CL.1', 'Vague.');
   await reviewTab(page);
   const row = reviewRow(panel(page), 'F1');
@@ -264,9 +264,9 @@ test('a resize to the compact layout keeps the focus on the review row, its tab 
 // there the row may end below the region, clipped by it, never covered.
 test('in a short narrow window a focused row scrolls the workspace, not the window, and nothing covers it', async ({ page, browserName }) => {
   await opened(page);
-  await select(page, /\bG3$/, 'G3');
+  await select(page, /\bG3( ?[,、]|$)/, 'G3');
   await file(page, 'CL.1', 'Vague.');
-  await select(page, /\bG2$/, 'G2');
+  await select(page, /\bG2( ?[,、]|$)/, 'G2');
   await file(page, 'CL.2', 'Two claims in one.');
   await page.setViewportSize({ width: 640, height: 450 });
   await reviewTab(page);

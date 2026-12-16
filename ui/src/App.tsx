@@ -123,7 +123,7 @@ import { ReviewStatus, reviewStatusText } from './ReviewStatus';
 import { ReviewRequestStrip } from './ReviewRequestStrip';
 import { editShortcut, isNewCaseShortcut, isOpenShortcut, saveShortcutOf } from './shortcuts';
 import { MenuBar } from './MenuBar';
-import { ancestors, explorerTree, opensOnModules, outlineTree, saidBeside } from './outline';
+import { ancestors, explorerTree, opensOnModules, outlineTree, saidBeside, type ProblemCount } from './outline';
 import { UsePatternDialog, type UsePatternAsk } from './UsePatternDialog';
 import { INSTANTIATE_UNREAD, instantiateOffered } from './instantiate';
 import { PatternsPanel } from './PatternsPanel';
@@ -3304,7 +3304,25 @@ export function App({
 
   // The Argument Navigator: the tree the diagram is laid out from. It and the
   // canvas share one selection, so the tree is the canvas's parallel structure.
-  const argument = useMemo(() => outlineTree(outline, t('outlineReference'), t('outlineDefeated')), [outline, t]);
+  // Its rows say each node's errors and warnings, as the diagram marks them:
+  // those the Problems panel's filters show, of the revision drawn (#1294).
+  const drawnRevision = diagram?.revision ?? null;
+  const rowProblems = useMemo(() => {
+    const counts = new Map<string, ProblemCount>();
+    const listed = doc.problems;
+    if (!listed || listed.revision !== drawnRevision) return counts;
+    for (const problem of listed.problems) {
+      if (problem.severity === 'info' || !shown(problem, problemFilters)) continue;
+      for (const id of new Set(problem.elements.map((element) => element.id))) {
+        const count = counts.get(id) ?? { errors: 0, warnings: 0 };
+        if (problem.severity === 'error') count.errors += 1;
+        else count.warnings += 1;
+        counts.set(id, count);
+      }
+    }
+    return counts;
+  }, [doc.problems, drawnRevision, problemFilters]);
+  const argument = useMemo(() => outlineTree(outline, t, rowProblems), [outline, t, rowProblems]);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   // A new file's tree starts open, as the C++ application's does. The same
   // file in another language, or at a new revision, keeps the branches the

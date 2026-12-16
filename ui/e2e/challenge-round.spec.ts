@@ -145,7 +145,7 @@ async function viewMenu(page: Page, item: RegExp) {
 test('a challenge request: asked as a review is, its strip counting what was challenged and what is open', async ({ page }) => {
   await opened(page);
   // Offered where Ask an agent to review… is: the element's menu and Element Properties.
-  await select(page, /\bG2$/, 'G2');
+  await select(page, /\bG2( ?[,、]|$)/, 'G2');
   await expect(page.getByTestId('element-challenge-ask')).toBeVisible();
   await rightClickNode(page, 'G2');
   const menu = page.getByRole('menu');
@@ -175,7 +175,7 @@ test('a challenge request: asked as a review is, its strip counting what was cha
   await expect(strip(page).getByTestId('review-request-open')).toHaveText('2 open');
 
   // One request at a time, of either kind: asking for a review replaces it.
-  await select(page, /\bG3$/, 'G3');
+  await select(page, /\bG3( ?[,、]|$)/, 'G3');
   await page.getByTestId('element-review-ask').click();
   const replacing = page.getByRole('dialog', { name: 'Ask an agent to review Goal G3' });
   await expect(replacing.getByTestId('ask-review-replaces')).toHaveText('Replaces R1.');
@@ -216,7 +216,7 @@ test('a counter goal is not offered a challenge: its profile has no SU.1 (CR6)',
 
 test('the Challenges filter, the three endings, a counter goal that Undo takes back, and a person’s kind of doubt', async ({ page }) => {
   await opened(page);
-  await select(page, /\bG2$/, 'G2');
+  await select(page, /\bG2( ?[,、]|$)/, 'G2');
   await page.getByTestId('element-challenge-ask').click();
   await page.getByRole('dialog').getByRole('radio', { name: 'It and everything under it (7 more)' }).check();
   await page.getByTestId('ask-review-ask').click();
@@ -224,7 +224,7 @@ test('the Challenges filter, the three endings, a counter goal that Undo takes b
   const dry = filed(await challenge(page, 'Sn1', 'undermining', 'The test ran on a dry track.'));
   const wet = filed(await challenge(page, 'Sn2', 'undermining', 'Wet roads were not tested.'));
   // A person's challenge: a kind of doubt chosen in the finding dialog.
-  await select(page, /\bG2$/, 'G2');
+  await select(page, /\bG2( ?[,、]|$)/, 'G2');
   await fileChallenge(page, /^Undercutting/, 'The decomposition by speed misses a case.');
   const own = (await findings(page)).find((finding) => finding.reviewer === 'Ada')!;
   expect(own.doubt).toBe('undercutting');
@@ -291,7 +291,7 @@ test('the Challenges filter, the three endings, a counter goal that Undo takes b
 
 test('a challenge ended, or its ending cancelled, by keyboard leaves focus on what is still there (#1043)', async ({ page }) => {
   await opened(page);
-  await select(page, /\bG2$/, 'G2');
+  await select(page, /\bG2( ?[,、]|$)/, 'G2');
   await fileChallenge(page, /^Undercutting/, 'The decomposition by speed misses a case.');
   await reviewTab(page);
   await panel(page).getByRole('listbox', { name: 'Review' }).getByRole('option').first().click();
@@ -356,7 +356,7 @@ for (const language of ['en', 'ja'] as const) {
       await rightClickNode(page, 'G2');
       await page.getByRole('menu').screenshot({ path: shot('menu') });
       await page.keyboard.press('Escape');
-      await select(page, /\bG2$/, 'G2');
+      await select(page, /\bG2( ?[,、]|$)/, 'G2');
       await page.getByTestId('element-challenge-ask').click();
       await page.getByRole('dialog').getByRole('radio').nth(1).check();
       await page.getByTestId('ask-review-ask').click();

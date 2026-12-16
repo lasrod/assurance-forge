@@ -300,7 +300,7 @@ test('14 the SCCG guidelines', async ({ page }) => {
   await shot(page, 'app-14c-element-review', 'Goal cl_sub_1 selected: its SCCG role and profile, and New finding…, in the Review section of Element Properties.');
   await opened(page, 'prechecks.sacm.xmi', '&lang=en&theme=light');
   await page.getByTestId('problem-counts').click();
-  await page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem', { name: /\bSn2$/ }).click();
+  await page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem', { name: /\bSn2( ?[,、]|$)/ }).click();
   await expect(page.getByTestId('element-sccg-candidates')).toBeVisible();
   await shot(page, 'app-14d-prechecks', 'prechecks.sacm.xmi: SCCG pre-check candidates in the Problems list (Guidelines source, information), and Solution Sn2 selected with its two candidates in Element Properties.');
 });

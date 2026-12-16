@@ -125,7 +125,7 @@ test('opened from the diagram’s menu, a dialog gives the focus back to the dia
 
 test('a button pressed with the mouse gets the focus back, where Safari gives it none', async ({ page }) => {
   await opened(page, 'prechecks.sacm.xmi');
-  await page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem', { name: /\bG3$/ }).first().click();
+  await page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem', { name: /\bG3( ?[,、]|$)/ }).first().click();
   await expect.poll(async () => (await hook(page)).selected).toBe('G3');
   await page.getByTestId('element-review-file').click();
   await dialog(page).getByRole('button', { name: 'Cancel' }).click();
@@ -135,7 +135,7 @@ test('a button pressed with the mouse gets the focus back, where Safari gives it
 
 test('what opened it gone once it is done, the focus stays in its panel', async ({ page }) => {
   await opened(page, 'prechecks.sacm.xmi');
-  await page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem', { name: /\bG3$/ }).first().click();
+  await page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem', { name: /\bG3( ?[,、]|$)/ }).first().click();
   await expect.poll(async () => (await hook(page)).selected).toBe('G3');
   await page.getByTestId('element-review-propose').click();
   await expect(page.getByTestId('proposal-banner')).toBeVisible();
@@ -222,7 +222,7 @@ test('Add term and what is typed in it stay while the window narrows to 640 px a
 
 test('its panel moved by the window’s width while a dialog is open, the focus goes to the same button there, or to the panel’s tab, never to another panel', async ({ page }) => {
   await opened(page, 'prechecks.sacm.xmi');
-  await page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem', { name: /\bG3$/ }).first().click();
+  await page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem', { name: /\bG3( ?[,、]|$)/ }).first().click();
   await expect.poll(async () => (await hook(page)).selected).toBe('G3');
   const file = page.getByTestId('element-review-file');
   const tier = (named: string) => expect(page.locator('.datum-workspace')).toHaveAttribute('data-tier', named);

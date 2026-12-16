@@ -1,11 +1,13 @@
 // From the core's depth-first rows to the nodes DATUM's Tree takes. A row's
 // parent is the nearest row before it with a smaller level.
 
-import { createElement, type ReactNode } from 'react';
+import { createElement, Fragment, type ReactNode } from 'react';
 
+import { kindName } from './addMenu';
 import { langOf } from './caseText';
-import type { OutlineRow, Package } from './core/Core';
+import type { OutlineRelation, OutlineRow, Package } from './core/Core';
 import { X, type TreeNode } from './design';
+import { translate, type MessageKey } from './i18n/messages';
 
 interface Levelled {
   id: string;
@@ -100,8 +102,8 @@ export function bareIdentifier(row: Pick<OutlineRow, 'identifier' | 'module'>): 
 
 /**
  * GSN's defeated decorator on a row (DF10 of the challenges plan): the
- * diagram's cross before the row's text, its word as its tooltip, and the
- * word after the text for a screen reader, as a reference row says it is one.
+ * diagram's cross before the row's text, its word as its tooltip. A screen
+ * reader is told it with the row's other marks (`rowStatus`).
  */
 function defeatedMark(label: ReactNode, words: string): ReactNode {
   return createElement(
@@ -109,9 +111,52 @@ function defeatedMark(label: ReactNode, words: string): ReactNode {
     { className: 'af-tree-defeated', 'data-defeated': '' },
     createElement('span', { className: 'af-tree-defeated-mark', 'aria-hidden': true, title: words }, createElement(X, { size: '1em', strokeWidth: 2.5 })),
     label,
-    createElement('span', { className: 'af-visually-hidden' }, ` (${words})`),
   );
 }
+
+/** The interface's words, as `t` gives them. */
+export type Say = (key: MessageKey, values?: Record<string, string | number>) => string;
+
+const english: Say = (key, values) => translate('en', key, values);
+
+/** A node's errors and warnings, as the diagram marks them. */
+export interface ProblemCount {
+  errors: number;
+  warnings: number;
+}
+
+/** The words for the line that puts a row under its parent; a neutral line has none, as GSN gives it none. */
+const RELATIONS: Record<OutlineRelation, MessageKey | null> = {
+  supports: 'outlineSupports',
+  inContextOf: 'outlineInContextOf',
+  challenges: 'outlineChallenges',
+  challengesLine: 'outlineChallengesLine',
+  neutral: null,
+};
+
+/**
+ * What a row tells a screen reader after its kind and identifier (#1294,
+ * WCAG 1.1.1 and 1.3.1): the marks the diagram draws on the node, the line
+ * that puts it under its parent, and its problems, as DATUM's tree row and
+ * diagram canvas contract order them.
+ */
+export function rowStatus(row: OutlineRow, say: Say = english, problems?: ProblemCount): string[] {
+  const said: string[] = [];
+  if (row.undeveloped) said.push(say('outlineUndeveloped'));
+  if (row.supportedByContract) said.push(say('outlineSupportedByContract'));
+  if (row.uninstantiated) said.push(say('outlineUninstantiated'));
+  if (row.public) said.push(say('outlinePublic'));
+  if (row.away !== null) said.push(say('outlineAway', { module: row.away }));
+  if (row.defeated) said.push(say('outlineDefeated'));
+  const relation = row.relation === null ? null : RELATIONS[row.relation];
+  if (relation !== null) said.push(say(relation));
+  if (problems && problems.errors > 0) said.push(say('countErrors', { count: problems.errors }));
+  if (problems && problems.warnings > 0) said.push(say('countWarnings', { count: problems.warnings }));
+  return said;
+}
+
+/** Words a screen reader reads and the row does not show. */
+const unseen = (text: string): ReactNode => (text === '' ? null : createElement('span', { className: 'af-visually-hidden' }, text));
 
 /**
  * The argument's tree: each node by its name, or by its statement where the
@@ -119,9 +164,12 @@ function defeatedMark(label: ReactNode, words: string): ReactNode {
  * after it.
  * The identifier is always in its column, so a new element with no text yet
  * reads as an identifier, not as a description. A defeated node's rows are
- * marked, in `defeatedWords` for a screen reader.
+ * marked with the diagram's cross. A row's name, for a screen reader, says
+ * what the diagram draws (#1294): its text, its kind and identifier, then
+ * its marks, the line to its parent and its errors and warnings
+ * (`problems`, by node). Typeahead finds a row by the text it shows first.
  */
-export function outlineTree(rows: readonly OutlineRow[], referenceWords = 'reference', defeatedWords = 'defeated'): Built {
+export function outlineTree(rows: readonly OutlineRow[], say: Say = english, problems?: ReadonlyMap<string, ProblemCount>): Built {
   // A reference row (SP8) is the node again under another parent: its tree
   // value is its own, made of the parent's id and the node's, which stay as
   // they are while rows come and go around it; nodeOf gives the node. A
@@ -133,25 +181,38 @@ export function outlineTree(rows: readonly OutlineRow[], referenceWords = 'refer
     return row.reference ? { ...row, id: referenceValue(path[row.level - 2] ?? '', row.id) } : row;
   });
   return nest(valued, (row) => {
-    const own = ownRow(row, referenceWords);
-    return row.defeated ? { ...own, label: defeatedMark(own.label, defeatedWords) } : own;
+    const own = ownRow(row, say, rowStatus(row, say, problems?.get(nodeOf(row.id))));
+    return row.defeated ? { ...own, label: defeatedMark(own.label, say('outlineDefeated')) } : own;
   });
 }
 
-/** A row's own part of its tree node, before a defeat is marked. */
-function ownRow(row: OutlineRow, referenceWords: string): Omit<TreeNode<string>, 'value' | 'children'> {
+/** A row's own part of its tree node, before a defeat is marked; `status`, what `rowStatus` says of it. */
+function ownRow(row: OutlineRow, say: Say, status: readonly string[]): Omit<TreeNode<string>, 'value' | 'children'> {
+  const separator = say('outlineSeparator');
+  const after = status.length > 0 ? `${separator}${status.join(separator)}` : '';
   // A choice has no identifier (R37): its label, as the diagram draws it,
-  // else its diamond.
+  // else its diamond. Its kind and status follow the label, unseen.
   if (row.kind === 'choice') {
     const label = row.statement?.trim();
-    return { label: label ? named(label, row.statementLanguage) : named('◆'), textValue: label || '◆', meta: '' };
+    const shown = label ? named(label, row.statementLanguage) : named('◆');
+    return { label: createElement(Fragment, null, shown, unseen(`${separator}${kindName(row.kind, say)}${after}`)), textValue: label || '◆', meta: '' };
   }
   const bare = bareIdentifier(row);
   const text = saidBeside(bare, row.name, row.statement);
   const label = text.trim() === bare.trim() ? '' : text;
   const language = label ? saidBesideLanguage(bare, row) : undefined;
-  const textValue = label ? `${row.identifier} ${label}` : row.identifier;
-  if (!row.reference) return { label: named(label, language), textValue, meta: trailing(row.identifier) };
+  // Typeahead matches what the row shows first: its text, else its identifier.
+  const textValue = label || row.identifier;
+  // The kind before the identifier, the status after it, for a screen reader.
+  const meta = createElement(
+    'span',
+    { className: 'af-tree-meta' },
+    unseen(`${label || row.reference ? separator : ''}${kindName(row.kind, say)} `),
+    row.identifier,
+    unseen(after),
+  );
+  if (!row.reference) return { label: named(label, language), textValue, meta };
+  const referenceWords = say('outlineReference');
   return {
     label: createElement(
       'span',
@@ -161,7 +222,7 @@ function ownRow(row: OutlineRow, referenceWords: string): Omit<TreeNode<string>,
       createElement('span', { className: 'af-visually-hidden' }, ` (${referenceWords})`),
     ),
     textValue,
-    meta: trailing(row.identifier),
+    meta,
   };
 }
 

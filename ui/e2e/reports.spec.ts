@@ -67,7 +67,7 @@ const closed = (page: Page) => expect(page.locator('canvas.af-canvas')).toHaveCo
 test('Save Review downloads the report beside the case, and the review is saved until it changes', async ({ page }) => {
   await opened(page);
   await expect(unsavedReview(page)).toHaveCount(0);
-  await select(page, /\bG3$/, 'G3');
+  await select(page, /\bG3( ?[,、]|$)/, 'G3');
   await file(page, 'CL.1', 'Vague.');
   await expect(unsavedReview(page)).toHaveText('Review not saved');
   // The case itself has no changes.
@@ -87,7 +87,7 @@ test('Save Review downloads the report beside the case, and the review is saved 
 
 test('a review emptied since it was saved is still not saved, and closing asks', async ({ page }) => {
   await opened(page);
-  await select(page, /\bG3$/, 'G3');
+  await select(page, /\bG3( ?[,、]|$)/, 'G3');
   await file(page, 'CL.1', 'Vague.');
   await downloaded(page, 'Save Review');
   await expect(unsavedReview(page)).toHaveCount(0);
@@ -106,7 +106,7 @@ test('a review emptied since it was saved is still not saved, and closing asks',
 
 test('Open Review… replaces the review, asking first when it has changes not saved', async ({ page }) => {
   await opened(page);
-  await select(page, /\bG3$/, 'G3');
+  await select(page, /\bG3( ?[,、]|$)/, 'G3');
   await file(page, 'CL.1', 'Vague.');
   const report = await downloaded(page, 'Save Review');
   await file(page, 'CL.2', 'Two claims.');
@@ -132,7 +132,7 @@ test('Open Review… replaces the review, asking first when it has changes not s
 
 test('a file that is not a review report is refused, in words, and the review stays', async ({ page }) => {
   await opened(page);
-  await select(page, /\bG3$/, 'G3');
+  await select(page, /\bG3( ?[,、]|$)/, 'G3');
   await file(page, 'CL.1', 'Vague.');
   await openReport(page, '{"format": "something-else", "version": 1}');
   await expect(status(page)).toHaveText('The review report was not opened. The file is not a review report.');
@@ -143,7 +143,7 @@ test('a file that is not a review report is refused, in words, and the review st
 
 test('closing with a review not saved asks, and Save Review saves it before closing', async ({ page }) => {
   await opened(page);
-  await select(page, /\bG3$/, 'G3');
+  await select(page, /\bG3( ?[,、]|$)/, 'G3');
   await file(page, 'CL.1', 'Vague.');
   await fileMenu(page, 'Close');
   const asking = page.getByRole('alertdialog');
@@ -157,7 +157,7 @@ test('closing with a review not saved asks, and Save Review saves it before clos
 
   // A review saved to a report is not asked about.
   await opened(page);
-  await select(page, /\bG3$/, 'G3');
+  await select(page, /\bG3( ?[,、]|$)/, 'G3');
   await file(page, 'CL.1', 'Vague.');
   await downloaded(page, 'Save Review');
   await fileMenu(page, 'Close');
@@ -186,7 +186,7 @@ async function downloads(page: Page, act: () => Promise<void>, expected: number,
 
 /** Changes G3's statement in Element Properties: a change to the case. */
 async function changeCase(page: Page) {
-  await select(page, /\bG3$/, 'G3');
+  await select(page, /\bG3( ?[,、]|$)/, 'G3');
   await page.getByTestId('element-statement').fill('Unintended braking is detected within 50 ms.');
   await page.locator('canvas.af-canvas').focus();
   await expect(page.getByTestId('modified')).toHaveText('Case not saved');
@@ -195,7 +195,7 @@ async function changeCase(page: Page) {
 test('File ▸ Save downloads the case and then the review’s report, and the status bar names each that is not saved (SG5)', async ({ page }) => {
   await opened(page);
   const unsavedCase = page.getByTestId('modified');
-  await select(page, /\bG3$/, 'G3');
+  await select(page, /\bG3( ?[,、]|$)/, 'G3');
   await file(page, 'CL.1', 'Vague.');
   // The review alone is not saved: only it is named.
   await expect(unsavedReview(page)).toHaveText('Review not saved');
@@ -258,7 +258,7 @@ test('File ▸ Save asked at once after an agent’s finding saves the review wi
 // offers it in a question of its own when the case opens again.
 test('after File ▸ Save the review’s report is kept, until Save Review or Open Review of that report', async ({ page }) => {
   await opened(page);
-  await select(page, /\bG3$/, 'G3');
+  await select(page, /\bG3( ?[,、]|$)/, 'G3');
   await file(page, 'CL.1', 'Vague.');
   await changeCase(page);
   const both = 'Downloaded prechecks.sacm.xmi. Downloaded prechecks.review.json.';
@@ -307,7 +307,7 @@ test('a report kept from File ▸ Save is offered for its case alone, and Open i
   // Two saves, a crash and a reopened page: about 31 s in WebKit on CI's runners (14 December 2026).
   test.setTimeout(testTime(60_000));
   await opened(page);
-  await select(page, /\bG3$/, 'G3');
+  await select(page, /\bG3( ?[,、]|$)/, 'G3');
   await file(page, 'CL.1', 'Vague.');
   await changeCase(page);
   const first = await downloads(page, () => fileMenu(page, 'Save'), 2, () => expect(status(page)).toHaveText(/Downloaded prechecks\.review\.json\.$/));
@@ -342,7 +342,7 @@ test('a report kept from File ▸ Save is offered for its case alone, and Open i
   // Back with changes not saved, the case as it opened; the report kept is in it now.
   await expect(unsavedReview(again)).toHaveText('Review not saved');
   await expect(again.getByTestId('modified')).toHaveCount(0);
-  await select(again, /\bG3$/, 'G3');
+  await select(again, /\bG3( ?[,、]|$)/, 'G3');
   await expect(again.getByTestId('element-statement')).toHaveValue('Unintended braking is detected within 40 ms.');
   await expect.poll(() => reports(again)).toEqual([]);
   await again.waitForTimeout(1500);
@@ -382,7 +382,7 @@ test('a report kept from File ▸ Save is offered for its case alone, and Open i
 
 test('the "Review not saved" item names File ▸ Save where it keeps the review, and Save Review for a new case', async ({ page }) => {
   await opened(page);
-  await select(page, /\bG3$/, 'G3');
+  await select(page, /\bG3( ?[,、]|$)/, 'G3');
   await file(page, 'CL.1', 'Vague.');
   await expect(unsavedReview(page)).toHaveAttribute('title', 'File ▸ Save keeps it.');
 
@@ -390,7 +390,7 @@ test('the "Review not saved" item names File ▸ Save where it keeps the review,
   await fileMenu(page, 'New Case');
   await page.getByRole('alertdialog').getByRole('button', { name: 'Close without saving the review' }).click();
   await expect.poll(async () => (await hook(page))?.diagram?.diagram.nodes.length, { timeout: wait(15_000) }).toBe(1);
-  await select(page, /\bG1$/, 'claim_1');
+  await select(page, /\bG1( ?[,、]|$)/, 'claim_1');
   await file(page, 'CL.1', 'Vague.');
   await expect(unsavedReview(page)).toHaveAttribute('title', 'File ▸ Save Review keeps it.');
 });
@@ -400,7 +400,7 @@ test('a new case’s File ▸ Save downloads its report and says the review is s
   // A new case keeps nothing in the browser (NC3): its report is downloaded and not kept.
   await fileMenu(page, 'New Case');
   await expect.poll(async () => (await hook(page))?.diagram?.diagram.nodes.length, { timeout: wait(15_000) }).toBe(1);
-  await select(page, /\bG1$/, 'claim_1');
+  await select(page, /\bG1( ?[,、]|$)/, 'claim_1');
   await file(page, 'CL.1', 'Vague.');
   const said = () =>
     expect(status(page)).toHaveText(
@@ -416,7 +416,7 @@ test('a new case’s File ▸ Save downloads its report and says the review is s
 
 test('a report kept from File ▸ Save is offered for its case downloaded again under another name', async ({ page }) => {
   await opened(page);
-  await select(page, /\bG3$/, 'G3');
+  await select(page, /\bG3( ?[,、]|$)/, 'G3');
   await file(page, 'CL.1', 'Vague.');
   await changeCase(page);
   const [, saved] = await downloads(page, () => fileMenu(page, 'Save'), 2, () => expect(status(page)).toHaveText(/Downloaded prechecks\.review\.json\.$/));
@@ -434,7 +434,7 @@ test('a report kept from File ▸ Save is offered for its case downloaded again 
 for (const answer of ['report-waiting-open', 'report-waiting-discard'] as const) {
   test(`a report kept from File ▸ Save, asked about after an open from the welcome page and answered by ${answer === 'report-waiting-open' ? 'Open it' : 'Discard'}, returns focus to the canvas (#1060)`, async ({ page }) => {
     await opened(page);
-    await select(page, /\bG3$/, 'G3');
+    await select(page, /\bG3( ?[,、]|$)/, 'G3');
     await file(page, 'CL.1', 'Vague.');
     await changeCase(page);
     const [, saved] = await downloads(page, () => fileMenu(page, 'Save'), 2, () => expect(status(page)).toHaveText(/Downloaded prechecks\.review\.json\.$/));
@@ -465,7 +465,7 @@ for (const [answer, after] of [
 ] as const) {
   test(`the recovery copy’s Discard is heard while the report’s question after it is open, then its answer, ${answer === 'report-waiting-open' ? 'Open it' : 'Discard'} (#1061)`, async ({ page }) => {
     await opened(page);
-    await select(page, /\bG3$/, 'G3');
+    await select(page, /\bG3( ?[,、]|$)/, 'G3');
     await file(page, 'CL.1', 'Vague.');
     await changeCase(page);
     const [, saved] = await downloads(page, () => fileMenu(page, 'Save'), 2, () => expect(status(page)).toHaveText(/Downloaded prechecks\.review\.json\.$/));
@@ -498,7 +498,7 @@ for (const [answer, after] of [
 for (const answer of ['report-waiting-open', 'report-waiting-discard', 'Escape'] as const) {
   test(`the recovery copy’s Discard and then the report’s ${answer === 'report-waiting-open' ? 'Open it' : answer === 'Escape' ? 'Escape' : 'Discard'}, from the welcome page, return focus to the canvas (#1071)`, async ({ page }) => {
     await opened(page);
-    await select(page, /\bG3$/, 'G3');
+    await select(page, /\bG3( ?[,、]|$)/, 'G3');
     await file(page, 'CL.1', 'Vague.');
     await changeCase(page);
     const [, saved] = await downloads(page, () => fileMenu(page, 'Save'), 2, () => expect(status(page)).toHaveText(/Downloaded prechecks\.review\.json\.$/));
@@ -528,7 +528,7 @@ for (const answer of ['report-waiting-open', 'report-waiting-discard', 'Escape']
 
 test('two cases of one name each keep the report their File ▸ Save handed over', async ({ page }) => {
   await opened(page);
-  await select(page, /\bG3$/, 'G3');
+  await select(page, /\bG3( ?[,、]|$)/, 'G3');
   await file(page, 'CL.1', 'Vague.');
   await changeCase(page);
   const [, first] = await downloads(page, () => fileMenu(page, 'Save'), 2, () => expect(status(page)).toHaveText(/Downloaded prechecks\.review\.json\.$/));
@@ -542,7 +542,7 @@ test('two cases of one name each keep the report their File ▸ Save handed over
   await openCase(again, other);
   await again.waitForTimeout(500);
   await expect(again.getByRole('alertdialog')).toHaveCount(0);
-  await select(again, /\bG3$/, 'G3');
+  await select(again, /\bG3( ?[,、]|$)/, 'G3');
   await file(again, 'CL.2', 'Two claims.');
   await again.getByTestId('element-statement').fill('Unintended braking is detected within 60 ms.');
   await again.locator('canvas.af-canvas').focus();
@@ -558,7 +558,7 @@ test('two cases of one name each keep the report their File ▸ Save handed over
 
 test('File ▸ Save hands over a review emptied since it was saved, and it is saved', async ({ page }) => {
   await opened(page);
-  await select(page, /\bG3$/, 'G3');
+  await select(page, /\bG3( ?[,、]|$)/, 'G3');
   await file(page, 'CL.1', 'Vague.');
   await changeCase(page);
   await downloads(page, () => fileMenu(page, 'Save'), 2, () => expect(status(page)).toHaveText(/Downloaded prechecks\.review\.json\.$/));
@@ -578,7 +578,7 @@ test('File ▸ Save hands over a review emptied since it was saved, and it is sa
 
 test('closing, a review the user chose not to save is not downloaded by the case’s Save', async ({ page }) => {
   await opened(page);
-  await select(page, /\bG3$/, 'G3');
+  await select(page, /\bG3( ?[,、]|$)/, 'G3');
   await file(page, 'CL.1', 'Vague.');
   await changeCase(page);
   await fileMenu(page, 'Close');
@@ -590,7 +590,7 @@ test('closing, a review the user chose not to save is not downloaded by the case
 
 test('Export Review as Markdown… downloads a readable report by node', async ({ page }) => {
   await opened(page);
-  await select(page, /\bG3$/, 'G3');
+  await select(page, /\bG3( ?[,、]|$)/, 'G3');
   await file(page, 'CL.1', 'Vague *wording*.');
   const markdown = await downloaded(page, 'Export Review as Markdown…');
   expect(markdown.name).toBe('prechecks.review.md');
@@ -605,7 +605,7 @@ test('Export Review as Markdown… downloads a readable report by node', async (
 
 test('the review report is worded in Japanese', async ({ page }) => {
   await opened(page, '&lang=ja');
-  await select(page, /\bG3$/, 'G3');
+  await select(page, /\bG3( ?[,、]|$)/, 'G3');
   await file(page, 'CL.1', '曖昧。');
   await expect(unsavedReview(page)).toHaveText('レビュー未保存');
   const download = page.waitForEvent('download');
@@ -620,7 +620,7 @@ test('the review report is worded in Japanese', async ({ page }) => {
 for (const theme of ['light', 'dark']) {
   test(`a finding a later review said still applies says so, ${theme} (MF18)`, async ({ page }, info) => {
     await opened(page, `&lang=en&theme=${theme}`);
-    await select(page, /\bG3$/, 'G3');
+    await select(page, /\bG3( ?[,、]|$)/, 'G3');
     await file(page, 'CL.1', 'Vague.');
     const report = await downloaded(page, 'Save Review');
     const json = JSON.parse(report.text);
@@ -651,7 +651,7 @@ for (const theme of ['light', 'dark']) {
 
 test('a finding an agent filed says which agent filed it (MF8, RA3)', async ({ page }) => {
   await opened(page);
-  await select(page, /\bG3$/, 'G3');
+  await select(page, /\bG3( ?[,、]|$)/, 'G3');
   await file(page, 'CL.1', 'Vague.');
   const report = await downloaded(page, 'Save Review');
   // As af-mcp saves it: the finding names the MCP client that filed it.

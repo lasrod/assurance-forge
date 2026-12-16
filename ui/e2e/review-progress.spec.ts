@@ -48,7 +48,7 @@ async function opened(page: Page, language = 'en') {
 
 /** Asks for a review of G3 alone, as the dialog's Ask does with its first choice. */
 async function askForG3(page: Page) {
-  await page.getByRole('tree', { name: /Argument Navigator|論証ナビゲーター/ }).getByRole('treeitem', { name: /\bG3$/ }).first().click();
+  await page.getByRole('tree', { name: /Argument Navigator|論証ナビゲーター/ }).getByRole('treeitem', { name: /\bG3( ?[,、]|$)/ }).first().click();
   await expect.poll(async () => (await hook(page)).selected).toBe('G3');
   await page.getByTestId('element-review-ask').click();
   await page.getByTestId('ask-review-ask').click();
