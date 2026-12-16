@@ -15,16 +15,20 @@ export async function wholeCase(page: Page, { ifModules = false, timeout = wait(
   const shown = (await hook()).diagram;
   if (ifModules && !(shown?.architecture === true && shown.package === null)) return;
   const before = shown?.layout ?? 0;
-  // A narrow window docks the panels as tabs of one side dock (#1341): the
-  // Case Explorer's tab is chosen for the menu, then the tab shown before.
+  // A narrow window docks panels as tabs (#1341), under a name that depends
+  // on which docks are on: the tabs are found by the Case Explorer's tab.
+  // It is chosen for the menu, then the tab shown before, by its id.
   const explorer = page.locator('.af-explorer');
-  const dock = page.getByRole('tablist', { name: /^(Side dock|サイドドック)$/ });
-  const tabBefore = (await explorer.isVisible()) ? null : dock.getByRole('tab', { selected: true });
-  const named = tabBefore === null ? null : await tabBefore.textContent();
-  if (tabBefore !== null) await dock.getByRole('tab', { name: /^(Case Explorer|ケースエクスプローラー)$/ }).click();
+  const explorerTab = page.getByRole('tab', { name: /^(Case Explorer|ケースエクスプローラー)$/ });
+  let tabBefore: string | null = null;
+  if (!(await explorer.isVisible()) && (await explorerTab.count()) === 1) {
+    const dock = page.getByRole('tablist').filter({ has: explorerTab });
+    tabBefore = await dock.getByRole('tab', { selected: true }).getAttribute('id', { timeout });
+    await explorerTab.click();
+  }
   await explorer.getByRole('tree').getByRole('treeitem').first().click({ button: 'right' });
   await page.getByRole('menu').getByRole('menuitemradio', { name: /^(Whole Case View|ケース全体ビュー)$/ }).click();
-  if (named) await dock.getByRole('tab', { name: named, exact: true }).click();
+  if (tabBefore) await page.locator(`[id="${tabBefore}"]`).click();
   await expect.poll(async () => (await hook()).diagram?.layout ?? 0, { timeout }).toBeGreaterThan(before);
   await expect.poll(async () => (await hook()).diagram?.architecture ?? null, { timeout }).toBe(false);
   await expect.poll(async () => (await hook()).viewport?.scale ?? null, { timeout }).not.toBeNull();
