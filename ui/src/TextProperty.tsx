@@ -166,8 +166,10 @@ export function TextProperty({
     const sent = pending();
     const done = applied.current;
     // A text on its way stays until its answer, as the text that will
-    // stand, whatever answer comes before it (#1286).
-    setDraft((current) => (sent !== null && current === sent ? current : value !== from ? followValue(current, from, sent, value, done) : followAnswer(current, from, sent, value, done)));
+    // stand, over the answer of one sent before it, applied or on its way
+    // (#1286). Any other text, an Undo's or another change's, is followed.
+    const before = value === done || sending.current.some((each) => each.text === value);
+    setDraft((current) => (sent !== null && current === sent && before ? current : value !== from ? followValue(current, from, sent, value, done) : followAnswer(current, from, sent, value, done)));
     base.current = value;
     applied.current = null;
   }, [value, of]);
@@ -244,8 +246,9 @@ export function TextProperty({
       // (#1286), else the element's text again.
       const then = last.answer.then((outcome): Kept | undefined => {
         if (outcome !== 'refused') return undefined;
-        if (multiline) return { ...now, refused: true, sent: [] };
         const on = sent.filter((each) => each.outcome !== 'refused');
+        // Marked, and the texts sent before it still followed.
+        if (multiline) return { ...now, refused: true, sent: on };
         const before = on.at(-1);
         return before ? { ...now, text: before.text, sent: on } : undefined;
       });

@@ -21,7 +21,7 @@ import { AgentIcon, Button, Checkbox, Consequence, ExternalLink, FieldLabelRow, 
 import type { AddressOpener } from './openAddress';
 import { citerNames, heldLineName, publicOffered, reasonPhrase, refusalText } from './addMenu';
 import { definitionOf } from './terms';
-import { CODE_SEPARATOR, codeList } from './codeList';
+import { codeList, codePieces } from './codeList';
 import { isMessageKey, type Language, type MessageKey } from './i18n/messages';
 import { roleText } from './GuidelinesPanel';
 import { proposalSummary, staleTag, type TermName } from './proposalWords';
@@ -1963,13 +1963,10 @@ function ElementSection({
               <span className="af-text-label">{t('propertyCodes')}</span>
               <p className="af-text-value" data-mono="" data-testid="element-codes">
                 {/* Each code with the comma after it, which stays on its line (codeList.ts). */}
-                {details.codes.map((code, index) => (
+                {codePieces(details.codes.map((code) => code.code)).map((piece, index) => (
                   <Fragment key={index}>
                     {index > 0 && ' '}
-                    <span className="af-code">
-                      {code.code}
-                      {index < details.codes.length - 1 && CODE_SEPARATOR.trimEnd()}
-                    </span>
+                    <span className="af-code">{piece}</span>
                   </Fragment>
                 ))}
               </p>

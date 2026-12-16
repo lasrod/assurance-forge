@@ -7,8 +7,15 @@
  * `t('listSeparator')` (#1239).
  */
 export function codeList(codes: readonly string[]): string {
-  return codes.join(CODE_SEPARATOR);
+  // eslint-disable-next-line no-restricted-syntax -- the one place codes are joined
+  return codes.join(', ');
 }
 
-/** What comes between two codes of a list, where each is drawn on its own: a comma, in every language. */
-export const CODE_SEPARATOR = ', ';
+/**
+ * The same list, a piece for each code to be drawn on its own, with the
+ * comma after it (#1311): the pieces joined by spaces read as
+ * {@link codeList}.
+ */
+export function codePieces(codes: readonly string[]): string[] {
+  return codes.map((code, index) => (index < codes.length - 1 ? `${code},` : code));
+}

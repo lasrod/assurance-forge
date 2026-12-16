@@ -572,6 +572,15 @@ describe('a single line with two texts on their way', () => {
     expect(commits).toEqual(['Brakes', 'Refused']);
   });
 
+  it('another text the element is given while one is on its way, as by an Undo, is followed', async () => {
+    await line('wide');
+    await send('Brakes');
+    await line('wide', 'Undone');
+    expect(now().value).toBe('Undone');
+    await answer(0, 'applied');
+    expect(now().value).toBe('Undone');
+  });
+
   it('of two on their way, the last is shown, also when the first is applied', async () => {
     await line('wide');
     await send('Brakes');
