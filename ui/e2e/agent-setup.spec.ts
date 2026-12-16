@@ -233,7 +233,7 @@ test('the browser names the program, af-mcp, and says where it comes from', asyn
   const tip = dialog.getByTestId('agents-setup-web-tip');
   await tip.getByRole('button', { name: 'About af-mcp' }).click();
   await expect(await toggletipSaid(tip)).toHaveText(
-    'af-mcp comes with Assurance Forge for the desktop, and each release offers it for each system. Where it is not on your PATH, give its full path.',
+    'af-mcp comes with the desktop application; each release also offers it for each system. Not on your PATH? Give its full path.',
   );
   await page.keyboard.press('Escape');
   // Beside it, the release af-mcp comes from, in a new tab: this page, and the case in it, stay (#1321).
@@ -282,7 +282,7 @@ test('the desktop has its shell open VS Code’s and Cursor’s install link, an
   const tip = dialog.getByTestId('agents-install-tip');
   await tip.getByRole('button', { name: 'About installing in VS Code' }).click();
   await expect(await toggletipSaid(tip)).toHaveText(
-    'VS Code opens and asks you before it adds af-mcp as assurance-forge. Where VS Code is not installed, nothing opens.',
+    'Opens VS Code, which asks you before it adds af-mcp as assurance-forge. Where VS Code is not installed, nothing opens.',
   );
   await page.keyboard.press('Escape');
   await clients.getByRole('radio', { name: 'Cursor', exact: true }).check();
