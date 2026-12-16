@@ -6,6 +6,7 @@
 // are side by side; in a narrow dock, one at a time.
 
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { LabelledRow } from './LabelledRow';
 import type { EditLanguages, Glossary, GlossaryCategory, GlossaryPackage, GlossaryTerm, GlossaryUse, GlossaryUses, TermField } from './core/Core';
 import {
   Button,
@@ -444,10 +445,9 @@ export function GlossaryPanel({
                 hint={t('fieldHint')}
                 data-testid="glossary-category-name"
               />
-              <div className="af-text-property">
-                <span className="af-text-label">{t('glossaryCategoryUses')}</span>
+              <LabelledRow label={t('glossaryCategoryUses')}>
                 <p className="af-text-value" data-testid="glossary-category-uses">{category.category.uses}</p>
-              </div>
+              </LabelledRow>
             </div>
           ) : (
             !empty && <p className="datum-meta af-dock-empty">{t(mode === 'terms' ? 'glossaryChoose' : 'glossaryChooseCategory')}</p>
@@ -561,8 +561,7 @@ function TermDetail({
       {term.kind === 'term' && (
         <TextProperty label={t('glossarySource')} value={term.source ?? ''} of={revision} onCommit={set('source')} hint={t('fieldHint')} data-testid="glossary-source" />
       )}
-      <div className="af-text-property">
-        <span className="af-text-label">{t('glossaryTermCategories')}</span>
+      <LabelledRow label={t('glossaryTermCategories')}>
         <span className="af-glossary-categories">
           <span className="af-text-value" data-testid="glossary-term-categories">
             {term.categories.map((each) => each.name).join(separator) || t('glossaryNoCategory')}
@@ -597,13 +596,12 @@ function TermDetail({
             <MenuItem id="manage">{t('glossaryManageCategories')}</MenuItem>
           </Menu>
         </span>
-      </div>
-      <div className="af-text-property">
-        <span className="af-text-label">{t('glossaryKind')}</span>
+      </LabelledRow>
+      <LabelledRow label={t('glossaryKind')}>
         <p className="af-text-value" data-testid="glossary-kind">
           {t(term.parameter ? 'glossaryKindParameter' : term.kind === 'term' ? 'glossaryKindTerm' : 'glossaryKindExpression')}
         </p>
-      </div>
+      </LabelledRow>
     </div>
   );
 }

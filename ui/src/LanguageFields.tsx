@@ -15,6 +15,7 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { EditLanguages, LangText } from './core/Core';
 import { Button, ChoiceField, Consequence, Ellipsis, FieldLabel, HelpTip, Menu, MenuItem, MenuSeparator, ReadOnlyField, Status, languageName, type ChoiceFieldOption, type ChoiceFieldValue } from './design';
+import { LabelledRow } from './LabelledRow';
 import { letGo, showAtOnce, useKeptDraft } from './keptDraft';
 import type { MessageKey } from './i18n/messages';
 import {
@@ -208,12 +209,11 @@ export function TextInLanguages({
       const values = texts?.values ?? [];
       const text = unknown ? (values[texts?.shown ?? -1]?.text ?? values.find((value) => value.text !== '')?.text ?? '') : (held[0]?.text ?? '');
       return text === '' ? null : (
-        <div className="af-text-property" data-multiline={multiline ? '' : undefined}>
-          <span className="af-text-label">{label}</span>
+        <LabelledRow label={label} data-multiline={multiline ? '' : undefined}>
           <p className="af-text-value" data-prose={multiline ? '' : undefined} data-mono={mono ? '' : undefined} data-testid={testId}>
             {text}
           </p>
-        </div>
+        </LabelledRow>
       );
     }
     if (held.length === 0 && others.length === 0) return null;

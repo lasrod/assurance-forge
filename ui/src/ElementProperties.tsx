@@ -11,7 +11,7 @@
 // A node of a pattern's copy in the case reads as the pattern has it, read
 // only (TP14): nothing there edits, files, proposes or asks for a review.
 
-import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type FocusEvent, type HTMLAttributes, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
+import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type FocusEvent, type KeyboardEvent, type RefObject } from 'react';
 import type { ArtifactField, Declaration, DiagramEdge, EdgeKind, EditLanguages, ElementDetails, ElementInstance, EvidenceRow, GlossaryTerm, Guidelines, LangText, NodeKind, Problem, RelationshipDetails, RelationshipEnd, ReviewFinding, ReviewMark, ReviewProposal, TextField } from './core/Core';
 import { passStanding, standingText, type PassStanding } from './PacketDialog';
 import { citesCell } from './EvidencePanel';
@@ -30,6 +30,7 @@ import { findingMarkParts, findingTagParts } from './ReviewPanel';
 import { wordCandidate } from './i18n/candidates';
 import { findingOpen } from './challenges';
 import { TextProperty } from './TextProperty';
+import { LabelledRow } from './LabelledRow';
 import { NameInLanguages, TextInLanguages } from './LanguageFields';
 import type { LanguageAction, LanguageSource } from './languages';
 import { LANGUAGES_UNKNOWN, languagesUnknown, textFields } from './languages';
@@ -323,23 +324,6 @@ export function confidenceFor(labels: readonly string[], t: T): string {
 }
 
 /** The GSN kind in words, and whether it is undeveloped or to be supported by contract (R29, MX18). */
-/**
- * A value read only, under its label: a group named by the label, as
- * DATUM's ReadOnlyField is, so the value is heard with it (WCAG 1.3.1,
- * #1298). The panel's own markup is kept: its rows' look and hooks.
- */
-function LabelledRow({ label, children, ...rest }: { label: ReactNode; children: ReactNode } & Omit<HTMLAttributes<HTMLDivElement>, 'role'> & Record<`data-${string}`, string | undefined>) {
-  const id = `${useId()}-label`;
-  return (
-    <div className="af-text-property" role="group" aria-labelledby={id} {...rest}>
-      <span className="af-text-label" id={id}>
-        {label}
-      </span>
-      {children}
-    </div>
-  );
-}
-
 export function kindLabel(details: Pick<ElementDetails, 'kind' | 'undeveloped' | 'supportedByContract' | 'acpDescription'>, t: T): string {
   // A confidence Claim an ACP shows: not a node of the argument.
   if (details.acpDescription) return t('acpDescription');

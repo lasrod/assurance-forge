@@ -156,6 +156,8 @@ test('an away goal is added from a module and a row of its table, read-only, ope
   await expect(page.getByTestId('element-public')).toHaveCount(0);
   await expect(page.getByTestId('element-properties')).not.toContainText('changed there');
   await expect(page.getByTestId('element-away-open')).toHaveText('Edit in Braking');
+  // A value read only is a group named by its label: the link is heard with it (#1298).
+  await expect(page.getByTestId('element-properties').getByRole('group', { name: 'Module', exact: true })).toContainText('Edit in Braking');
   expect(await revision(page)).toBe(2);
 
   // Nothing is added under it (W61): its menu adds only what challenges it.
