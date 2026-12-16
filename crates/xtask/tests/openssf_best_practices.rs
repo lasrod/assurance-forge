@@ -726,28 +726,59 @@ fn warnings_strict_problems(page: &str, package: &str) -> Vec<String> {
     let met = rows(page)
         .iter()
         .any(|row| row.id == "warnings_strict" && row.answer == "Met");
-    let check = package
-        .lines()
-        .find_map(|line| line.trim().strip_prefix("\"check\": "))
-        .unwrap_or_default();
-    let eslint: Vec<&str> = check
-        .split("&&")
-        .map(str::trim)
-        .filter(|command| command.starts_with("eslint"))
-        .collect();
     if !met {
         return Vec::new();
     }
+    // The script's text, without the JSON string's quotes and comma.
+    let check = package
+        .lines()
+        .find_map(|line| line.trim().strip_prefix("\"check\": "))
+        .map(|value| value.trim_end_matches(',').trim_matches('"'))
+        .unwrap_or_default();
+    // Each command, cut at `&&`, `||` and `;`: ESLint is one of them.
+    let commands: Vec<&str> = check
+        .split("&&")
+        .flat_map(|part| part.split("||"))
+        .flat_map(|part| part.split(';'))
+        .map(str::trim)
+        .collect();
+    let eslint: Vec<usize> = commands
+        .iter()
+        .enumerate()
+        .filter(|(_, command)| {
+            let words: Vec<&str> = command.split_whitespace().collect();
+            words.first() == Some(&"eslint") || words.windows(2).any(|pair| pair[1] == "eslint")
+        })
+        .map(|(at, _)| at)
+        .collect();
     if eslint.is_empty() {
         return vec![
             "`warnings_strict` is Met, but ui/package.json's `check` runs no ESLint".to_owned(),
         ];
     }
-    eslint
-        .iter()
-        .filter(|command| !command.split_whitespace().collect::<Vec<_>>().windows(2).any(|pair| pair == ["--max-warnings", "0"]))
-        .map(|command| format!("`warnings_strict` is Met, but `{command}` in ui/package.json's `check` passes a warning: give it `--max-warnings 0`"))
-        .collect()
+    let mut problems = Vec::new();
+    for at in eslint {
+        let command = commands[at];
+        let words: Vec<&str> = command.split_whitespace().collect();
+        let strict = words.contains(&"--max-warnings=0")
+            || words.windows(2).any(|pair| pair == ["--max-warnings", "0"]);
+        if !strict {
+            problems.push(format!(
+                "`warnings_strict` is Met, but `{command}` in ui/package.json's `check` \
+                 passes a warning: give it `--max-warnings 0`"
+            ));
+        }
+        // Only `&&` lets its failure fail the check.
+        let rest = &check[check.find(command).map_or(0, |found| found + command.len())..];
+        let next = rest.trim_start();
+        if next.starts_with("||") || next.starts_with(';') {
+            problems.push(format!(
+                "`warnings_strict` is Met, but `{command}` in ui/package.json's `check` \
+                 is followed by `||` or `;`, so its failure does not fail the check"
+            ));
+        }
+    }
+    problems
 }
 
 #[test]
@@ -950,15 +981,38 @@ fn anchors_skip_fenced_lines_and_number_a_heading_taken_twice() {
 
 #[test]
 fn an_eslint_that_passes_a_warning_is_found() {
+    let page = page();
+    assert!(
+        warnings_strict_problems(&page, r#""check": "eslint .","#).len() == 1,
+        "setup: the page answers warnings_strict Met"
+    );
     let package = read_from_root("ui/package.json").expect("ui/package.json");
     let passes = package.replacen("eslint . --max-warnings 0", "eslint .", 1);
     assert_ne!(
         passes, package,
         "setup: the check runs eslint with --max-warnings 0"
     );
+    let found = warnings_strict_problems(&page, &passes);
     assert!(
-        warnings_strict_problems(&page(), &passes)
-            .iter()
-            .any(|problem| problem.contains("`eslint .`"))
+        found.iter().any(|problem| problem.contains("`eslint .`")),
+        "{found:?}"
     );
+    // Its failure ignored, or its flag written another way, or last.
+    let ignored = package.replacen("--max-warnings 0 &&", "--max-warnings 0 || true &&", 1);
+    let found = warnings_strict_problems(&page, &ignored);
+    assert!(
+        found.iter().any(|problem| problem.contains("`||` or `;`")),
+        "{found:?}"
+    );
+    for fine in [
+        r#""check": "tsc && eslint . --max-warnings=0 && vitest run","#,
+        r#""check": "vitest run && eslint . --max-warnings 0""#,
+        r#""check": "pnpm exec eslint . --max-warnings 0 && vitest run","#,
+    ] {
+        assert_eq!(
+            warnings_strict_problems(&page, fine),
+            Vec::<String>::new(),
+            "{fine}"
+        );
+    }
 }

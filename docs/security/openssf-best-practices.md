@@ -139,7 +139,7 @@ four were answered by the maintainer on 10 December 2026:
 | `tests_documented_added` | SUGGESTED | Met | The pull request template asks that new or changed behaviour has a test: https://github.com/lasrod/assurance-forge/blob/main/.github/pull_request_template.md |
 | `warnings` | MUST | Met | Clippy and rustc's lints, `unsafe_code = "forbid"`, TypeScript in strict mode and ESLint: https://github.com/lasrod/assurance-forge/blob/main/Cargo.toml |
 | `warnings_fixed` | MUST | Met | CI runs clippy with warnings as errors, and the TypeScript and ESLint checks, as required checks on main: https://github.com/lasrod/assurance-forge/blob/main/.github/workflows/ci.yml |
-| `warnings_strict` | SUGGESTED | Met | Every warning fails CI: clippy's lints with `-D warnings`, TypeScript strict with unused names refused, and ESLint, with rules that forbid unsafe sinks, run with `--max-warnings 0`: https://github.com/lasrod/assurance-forge/blob/main/ui/eslint.config.js |
+| `warnings_strict` | SUGGESTED | Met | Every warning fails CI: clippy's lints with `-D warnings`, TypeScript strict with unused names refused, and ESLint, with rules that forbid unsafe sinks, run with `--max-warnings 0` in the interface's `check`: https://github.com/lasrod/assurance-forge/blob/main/ui/package.json |
 
 ## Security
 
