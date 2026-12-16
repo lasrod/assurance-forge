@@ -6064,8 +6064,10 @@ export function App({
               : undefined
           }
           onFollowInstall={(link, which) => {
-            // The system hands the link to the client, which asks the user; the page stays (#1321).
-            window.location.assign(link);
+            // The system hands the link to the client, which asks the user (#1321). Through a new browsing context,
+            // never this page's: a navigation of the page would ask to leave it while the case has unsaved changes,
+            // and in a browser with no program for the link could take the page, and the case, to an error page.
+            window.open(link, '_blank', 'noopener,noreferrer');
             doc.say({ kind: 'agentInstallAsked', which });
           }}
           releaseLink={(href) => productOpener.link(href)}

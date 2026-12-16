@@ -1185,10 +1185,10 @@ af-mcp's path and the server's name: the desktop's shell builds it from its
 own af-mcp and opens it as it opens the bundle (`open_agent_file`, the page
 naming only the client; none where af-mcp is missing or its place does not
 last, DI10), and the browser follows the same link, built with `af-mcp` by
-name; the system hands it to the client, which asks the user (step 1 of
-[Agent clients](docs/roadmap/agent-clients.md), #1321). Following it is a
-navigation, so a browser with unsaved changes asks first, as it does for
-leaving the page. A **Claude Code
+name, in a new browsing context, never the page's own, so the case is
+never left and no leave-page question is asked; the system hands it to
+the client, which asks the user (step 1 of
+[Agent clients](docs/roadmap/agent-clients.md), #1321). A **Claude Code
 plugin** carries af-mcp with a review skill and a pass reviewer, and a
 **Claude Desktop bundle** (`.mcpb`) carries af-mcp alone; both are made by
 `cargo xtask distribution` from the sources in `distribution/`, around an
