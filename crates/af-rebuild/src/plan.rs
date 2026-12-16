@@ -5,7 +5,7 @@
 //! versions, and the case's name. Each command names the sample's own ids;
 //! the replay gives each the id the rebuilt case made for it.
 
-use std::collections::{BTreeMap, HashSet, VecDeque};
+use std::collections::{HashSet, VecDeque};
 
 use af_gsn::commands::{AcpKind, TextField};
 use af_gsn::view::{self, Edge, EdgeKind, Node, NodeKind, View};
@@ -358,6 +358,18 @@ impl Planner<'_> {
             && (node.kind == NodeKind::Goal || !reached(false))
     }
 
+    /// Whether a support or context line from a node of `node`'s own module
+    /// reaches it.
+    fn reached_in_own_module(&self, node: &Node) -> bool {
+        self.view.edges.iter().any(|edge| {
+            edge.to == node.id
+                && matches!(edge.kind, EdgeKind::SupportedBy | EdgeKind::InContextOf)
+                && self
+                    .node(&edge.from)
+                    .is_some_and(|parent| parent.module == node.module)
+        })
+    }
+
     fn arguments(&mut self) {
         let packages: Vec<String> = argument_packages(self.document)
             .iter()
@@ -442,6 +454,17 @@ impl Planner<'_> {
                 Made::Nothing,
             );
         }
+        if self
+            .document
+            .get(id.as_str())
+            .is_some_and(|element| texts::descriptions(element) > 1)
+        {
+            self.unplanned(
+                format!("descriptions {id}"),
+                Why::NoCommand,
+                "a node with more than one description: the view reads the first (T3), and an edit writes one",
+            );
+        }
         let (name, statement) = texts::of(self.document, &id);
         if let Some((language, text)) = name {
             self.step(
@@ -455,7 +478,10 @@ impl Planner<'_> {
                 Made::Nothing,
             );
         }
-        for (language, text) in statement {
+        // The first value of each language: a second is what the
+        // comparison then reports, as no edit writes two.
+        for (language, mut values) in statement {
+            let text = values.remove(0);
             self.step(
                 format!("statement@{language} {id}"),
                 Command::SetText {
@@ -508,7 +534,11 @@ impl Planner<'_> {
                 self.connect(&edge);
             } else if child.away.is_some() {
                 self.aways.push_back((node.id.clone(), edge));
-            } else if child.module != node.module && self.starts(&child) {
+            } else if child.module != node.module
+                && (self.starts(&child) || self.reached_in_own_module(&child))
+            {
+                // Made in its own module, from where it starts or by a node
+                // of that module above it; this line joins it later.
                 self.late.push(edge);
             } else if let Some(reference) = &child.reference {
                 self.planned.insert(child.id.clone());
@@ -1084,6 +1114,10 @@ impl Planner<'_> {
 
     fn evidence(&mut self) {
         let evidence = af_registers::evidence::evidence(self.document, &self.view, ENGLISH);
+        // A Resource or an Artifact another piece of evidence cites, made
+        // by its first: a location or a version set makes one for the
+        // evidence it is set on (W45, W53), and no command cites one made.
+        let mut made: HashSet<String> = HashSet::new();
         for piece in evidence {
             if self
                 .node(&piece.id)
@@ -1092,10 +1126,21 @@ impl Planner<'_> {
                 continue;
             }
             for location in &piece.locations {
-                let texts: BTreeMap<String, String> =
-                    texts::location(self.document, &location.resource);
+                if !made.insert(location.resource.clone()) {
+                    self.unplanned(
+                        format!("location {}", piece.id),
+                        Why::NoCommand,
+                        format!(
+                            "the Resource {} another piece of evidence cites: a location set makes one of the evidence's own (W45)",
+                            location.resource
+                        ),
+                    );
+                    continue;
+                }
+                let texts = texts::location(self.document, &location.resource);
                 let mut first = true;
-                for (language, text) in texts {
+                for (language, mut values) in texts {
+                    let text = values.remove(0);
                     self.step(
                         format!("location@{language} {} {}", piece.id, location.resource),
                         Command::SetEvidenceLocation {
@@ -1126,6 +1171,20 @@ impl Planner<'_> {
                 );
             }
             for artifact in &piece.artifacts {
+                if artifact.version.is_none() && artifact.date.is_none() {
+                    continue;
+                }
+                if !made.insert(artifact.artifact.clone()) {
+                    self.unplanned(
+                        format!("artifact {}", piece.id),
+                        Why::NoCommand,
+                        format!(
+                            "the Artifact {} another piece of evidence cites: a version or date set makes one of the evidence's own (W53)",
+                            artifact.artifact
+                        ),
+                    );
+                    continue;
+                }
                 let mut first = true;
                 for (field, text, word) in [
                     (ArtifactField::Version, &artifact.version, "version"),

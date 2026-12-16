@@ -5,7 +5,7 @@
 //! the SACM ids, the order, or the form of a relationship: nodes are paired
 //! by the step that made each, so the ids never meet.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap};
 
 use af_gsn::view::{self, Edge, EdgeKind, Node, View};
 use sacm::model::{Document, ElementKind as SacmKind};
@@ -328,19 +328,23 @@ impl Compare<'_> {
         let to_rebuilt =
             |id: &str| mapped(map, id).map_or_else(|| format!("unmade:{id}"), str::to_owned);
         let same = |id: &str| id.to_owned();
-        let rebuilt: HashMap<(String, String, String), &Edge> = self
-            .rv
-            .edges
-            .iter()
-            .map(|edge| (Self::key(&self.rv, edge, &same), edge))
-            .collect();
-        let mut seen: BTreeSet<(String, String, String)> = BTreeSet::new();
+        // Each rebuilt line pairs with one of the sample's: a second line
+        // with the same ends is left over, and reported.
+        let mut rebuilt: HashMap<(String, String, String), Vec<&Edge>> = HashMap::new();
+        for edge in &self.rv.edges {
+            rebuilt
+                .entry(Self::key(&self.rv, edge, &same))
+                .or_default()
+                .push(edge);
+        }
         let mut found = Vec::new();
         for edge in &self.sv.edges {
             let key = Self::key(&self.sv, edge, &to_rebuilt);
-            seen.insert(key.clone());
             let construct = format!("line {} {}>{}", edge.relationship, edge.from, edge.to);
-            let Some(r) = rebuilt.get(&key) else {
+            let paired = rebuilt
+                .get_mut(&key)
+                .and_then(|edges| (!edges.is_empty()).then(|| edges.remove(0)));
+            let Some(r) = paired else {
                 found.push(Difference {
                     construct,
                     code: LINE,
@@ -369,27 +373,25 @@ impl Compare<'_> {
                 });
             }
         }
-        for (key, edge) in &rebuilt {
-            if !seen.contains(key) {
-                let from = self
-                    .back
-                    .get(&edge.from)
-                    .cloned()
-                    .unwrap_or_else(|| edge.from.clone());
-                let to = self
-                    .back
-                    .get(&edge.to)
-                    .cloned()
-                    .unwrap_or_else(|| edge.to.clone());
-                found.push(Difference {
-                    construct: format!("extra line {from}>{to}"),
-                    code: EXTRA,
-                    detail: format!(
-                        "the rebuilt case draws a {:?} line the sample does not",
-                        edge.kind
-                    ),
-                });
-            }
+        for edge in rebuilt.values().flatten() {
+            let from = self
+                .back
+                .get(&edge.from)
+                .cloned()
+                .unwrap_or_else(|| edge.from.clone());
+            let to = self
+                .back
+                .get(&edge.to)
+                .cloned()
+                .unwrap_or_else(|| edge.to.clone());
+            found.push(Difference {
+                construct: format!("extra line {from}>{to}"),
+                code: EXTRA,
+                detail: format!(
+                    "the rebuilt case draws a {:?} line the sample does not",
+                    edge.kind
+                ),
+            });
         }
         found.sort_by(|a, b| a.construct.cmp(&b.construct));
         self.found.extend(found);
@@ -402,6 +404,7 @@ impl Compare<'_> {
             .iter()
             .map(|acp| (acp.from.clone(), acp.to.clone(), acp.claim.clone()))
             .collect();
+        let mut sample = BTreeSet::new();
         let mut found = Vec::new();
         for acp in &self.sv.acps {
             let key = (
@@ -419,17 +422,34 @@ impl Compare<'_> {
                     ),
                 });
             }
+            sample.insert(key);
+        }
+        for acp in &self.rv.acps {
+            let key = (acp.from.clone(), acp.to.clone(), acp.claim.clone());
+            if !sample.contains(&key) {
+                let back = |id: &str| self.back.get(id).cloned().unwrap_or_else(|| id.to_owned());
+                found.push(Difference {
+                    construct: format!(
+                        "extra acp {}>{} {}",
+                        back(&acp.from),
+                        back(&acp.to),
+                        back(&acp.claim)
+                    ),
+                    code: EXTRA,
+                    detail: format!(
+                        "the rebuilt case holds an ACP {} the sample does not",
+                        acp.label
+                    ),
+                });
+            }
         }
         self.found.extend(found);
     }
 
-    fn name_of(document: &Document, id: &str) -> String {
-        document
-            .get(id)
-            .and_then(|element| element.name())
-            .and_then(|name| name.content())
-            .unwrap_or_default()
-            .to_owned()
+    /// The name of `id`, with the language it is read as (RB4: texts by
+    /// language).
+    fn name_of(document: &Document, id: &str) -> Option<(String, String)> {
+        document.get(id).and_then(texts::name)
     }
 
     /// What the interfaces of `package` publish, each read through to the
@@ -602,7 +622,11 @@ impl Compare<'_> {
             .iter()
             .chain(contract_modules(self.rebuilt).iter())
             .filter(|package| !made.contains(package.id().as_str()))
-            .map(|package| Self::name_of(self.rebuilt, package.id().as_str()))
+            .map(|package| {
+                Self::name_of(self.rebuilt, package.id().as_str())
+                    .map(|(_, text)| text)
+                    .unwrap_or_default()
+            })
             .collect();
         for name in extra {
             self.differ(
@@ -653,8 +677,14 @@ impl Compare<'_> {
                 piece
                     .locations
                     .iter()
-                    .map(|location| texts::location(document, &location.resource))
-                    .collect::<BTreeSet<BTreeMap<String, String>>>()
+                    // Its texts, and what other evidence cites it too (EV8).
+                    .map(|location| {
+                        (
+                            texts::location(document, &location.resource),
+                            location.shared_with.clone(),
+                        )
+                    })
+                    .collect::<BTreeSet<_>>()
             };
             let (a, b) = (
                 locations(self.sample, piece),
@@ -692,11 +722,11 @@ impl Compare<'_> {
         };
         let id = a.id().as_str().to_owned();
         let (an, bn) = (texts::name(a), texts::name(b));
-        if an.map(|(_, text)| text) != bn.map(|(_, text)| text) {
+        if an != bn {
             self.differ(
                 format!("case name {id}"),
                 CASE,
-                "the case's name differs".to_owned(),
+                format!("name {an:?} rebuilt as {bn:?}"),
             );
         }
         let b_id = b.id().as_str().to_owned();

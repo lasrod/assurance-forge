@@ -329,12 +329,15 @@ fn rebuild_with(sample: &Document) -> Report {
         {
             continue;
         }
-        if difference
-            .construct
-            .split_whitespace()
-            .skip(1)
-            .flat_map(|word| word.split('>'))
-            .any(|id| failed.contains_key(id))
+        // A construct that names the sample's ids; an extra one names the
+        // rebuilt case's own identifiers and names, which are not.
+        if !difference.construct.starts_with("extra ")
+            && difference
+                .construct
+                .split_whitespace()
+                .skip(1)
+                .flat_map(|word| word.split('>'))
+                .any(|id| failed.contains_key(id))
         {
             continue;
         }
@@ -452,17 +455,28 @@ impl Replay {
             self.fail(step, &by);
             return;
         }
-        let command = step.command.with_ids(&self.map);
-        // LG7, as the interface checks it: English, or the second language.
+        let mut command = step.command.with_ids(&self.map);
+        // LG7, as the interface checks it (`Core::written_in`): a text is
+        // written in the one of the case's two languages asked, English or
+        // the second, which the user chose (`interface`), and in the tag
+        // the case holds it in; any other is refused.
         let document = self.session.document();
-        if let Err(asked) = command.edit_language(
+        match command.edit_language(
             document,
             &af_terms::text::EditLanguages::of(document, interface),
-        ) && !af_terms::text::is_same_language(&asked, interface)
-        {
-            self.refused(step, af_terms::text::LANGUAGE_NOT_EDITED, &asked);
-            return;
+        ) {
+            Ok(Some(written)) => {
+                if let Some(language) = command.written_language_mut() {
+                    *language = written;
+                }
+            }
+            Ok(None) => {}
+            Err(asked) => {
+                self.refused(step, af_terms::text::LANGUAGE_NOT_EDITED, &asked);
+                return;
+            }
         }
+        let document = self.session.document();
         let before: BTreeSet<String> = drawn(&view::view(document, texts::ENGLISH))
             .into_iter()
             .map(|(id, _)| id)
