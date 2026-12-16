@@ -1,19 +1,34 @@
-import { createElement, Fragment, type ReactNode } from 'react';
+// @vitest-environment happy-dom
+import { act, createElement, Fragment, type ReactNode } from 'react';
+import { createRoot } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { OutlineRow } from './core/Core';
 import { translate, type MessageKey } from './i18n/messages';
 import { ancestors, bareIdentifier, nest, nodeOf, opensOnModules, outlineLabel, outlineTree, packageTree, saidBeside, type ProblemCount } from './outline';
 
-/** The text of a node's parts, as markup. */
-const markup = (node: unknown) => renderToStaticMarkup(createElement(Fragment, null, node as ReactNode));
+/** A node's parts drawn into the document by React, each in an element of its own. */
+const parsed = (node: { label: ReactNode; meta?: ReactNode } | undefined) =>
+  [node?.label, node?.meta].map((part) => {
+    const host = document.createElement('div');
+    const root = createRoot(host);
+    act(() => root.render(createElement(Fragment, null, part)));
+    const drawn = host.cloneNode(true) as HTMLElement;
+    act(() => root.unmount());
+    return drawn;
+  });
 /** What a row's parts say, its unseen words too: its accessible name, as DATUM's row puts label then meta. */
 const spoken = (node: { label: ReactNode; meta?: ReactNode } | undefined) =>
-  [node?.label, node?.meta].map((part) => markup(part).replace(/<[^>]+>/g, '')).join('').replace(/&#x27;/g, "'");
+  parsed(node)
+    .map((part) => part.textContent ?? '')
+    .join('');
 /** The text a row shows, its unseen words left out. */
 const seen = (node: { label: ReactNode; meta?: ReactNode } | undefined) =>
-  [node?.label, node?.meta]
-    .map((part) => markup(part).replace(/<span class="af-visually-hidden">[^<]*<\/span>/g, '').replace(/<[^>]+>/g, ''))
+  parsed(node)
+    .map((part) => {
+      part.querySelectorAll('.af-visually-hidden').forEach((hidden) => hidden.remove());
+      return part.textContent ?? '';
+    })
     .join(' ')
     .trim();
 
