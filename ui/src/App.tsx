@@ -756,7 +756,14 @@ function message(state: DocumentState, t: T, language: Language): StatusWords {
       };
     case 'agentFileOpened':
       if (state.which === 'bundle') return state.opened ? { text: t('agentsBundleOpened') } : { text: t('agentsBundleNotOpened'), tone: 'error' };
+      if (state.which === 'vscode' || state.which === 'cursor') {
+        // The desktop's shell opened the client's install link, or could not.
+        const client = state.which === 'vscode' ? 'VS Code' : 'Cursor';
+        return state.opened ? { text: t('agentsInstallOpened', { client }) } : { text: t('agentsInstallNotOpened', { client }), tone: 'error' };
+      }
       return state.opened ? { text: t('agentsPluginShown') } : { text: t('agentsPluginNotShown'), tone: 'error' };
+    case 'agentInstallAsked':
+      return { text: t('agentsInstallAsked', { client: state.which === 'vscode' ? 'VS Code' : 'Cursor' }) };
     case 'requestCopied':
       return state.copied ? { text: t('reviewRequestCopied') } : { text: t('packetCopyFailed'), tone: 'error' };
     case 'agentsTurnedOn':
@@ -6082,6 +6089,14 @@ export function App({
                 }
               : undefined
           }
+          onFollowInstall={(link, which) => {
+            // The system hands the link to the client, which asks the user (#1321). Through a new browsing context,
+            // never this page's: a navigation of the page would ask to leave it while the case has unsaved changes,
+            // and in a browser with no program for the link could take the page, and the case, to an error page.
+            window.open(link, '_blank', 'noopener,noreferrer');
+            doc.say({ kind: 'agentInstallAsked', which });
+          }}
+          releaseLink={(href) => productOpener.link(href)}
           onWithdrawLibrary={(client) => {
             const link = core?.agents;
             if (!link) return;

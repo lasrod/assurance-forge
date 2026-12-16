@@ -8,6 +8,12 @@
 //! too. The bundle and the plugin are the package's resources, in
 //! `agents/`: `assurance-forge-<version>-<system>-<processor>.mcpb`, and
 //! `claude-code/`, the marketplace `cargo xtask distribution` makes.
+//!
+//! VS Code and Cursor each install an MCP server from a link (#1321, step 1
+//! of `docs/roadmap/agent-clients.md`): the shell builds it from af-mcp's
+//! path here, carrying only that path and the server's name, and opens it
+//! as it opens the bundle. The page builds the same link in the browser
+//! (`ui/src/agentSetup.ts`, `installLink`), tested with the same cases.
 
 use std::path::{Path, PathBuf};
 
@@ -49,8 +55,8 @@ pub enum Temporary {
     Translocated,
 }
 
-/// What the page asks the shell to open (`open_agent_file`): never a path,
-/// which the shell finds itself.
+/// What the page asks the shell to open (`open_agent_file`): never a path
+/// or a link, which the shell finds or builds itself.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum AgentFile {
@@ -58,7 +64,17 @@ pub enum AgentFile {
     Bundle,
     /// The plugin's marketplace folder, opened in the file manager.
     Plugin,
+    /// VS Code's install link for af-mcp, opened by the program the system
+    /// has for `vscode:` links: VS Code, which asks first (#1321).
+    #[serde(rename = "vscode")]
+    VsCode,
+    /// Cursor's install link for af-mcp, opened by the program the system
+    /// has for `cursor:` links: Cursor, which asks first (#1321).
+    Cursor,
 }
+
+/// The name af-mcp is registered under in a client: the plugin's.
+pub const SERVER_NAME: &str = "assurance-forge";
 
 /// af-mcp beside the executable `exe`, on this system; the bundle and the
 /// plugin in `resources`, the package's folder of resources, when given;
@@ -144,13 +160,90 @@ pub fn smoke_line(server: Option<&AgentServer>) -> String {
     )
 }
 
-/// The file the page asked for, as this application has it, or why not.
-pub fn agent_file(server: &AgentServer, which: AgentFile) -> Result<&str, &'static str> {
+/// What the page asked the shell to open, as this application has it: the
+/// file's path, or the client's install link for af-mcp; or why not. No
+/// link where af-mcp is not beside the application, or its place does not
+/// last (DI10).
+pub fn agent_file(server: &AgentServer, which: AgentFile) -> Result<String, &'static str> {
     let path = match which {
         AgentFile::Bundle => server.bundle.as_deref(),
         AgentFile::Plugin => server.plugin.as_deref(),
+        AgentFile::VsCode | AgentFile::Cursor => {
+            if !server.found || server.temporary.is_some() {
+                return Err("agent-file-missing");
+            }
+            return Ok(install_link(which, &server.path));
+        }
     };
-    path.ok_or("agent-file-missing")
+    path.map(str::to_owned).ok_or("agent-file-missing")
+}
+
+/// The link that installs af-mcp at `path` in VS Code or Cursor, as each
+/// documents it (read 16 December 2026), carrying only the server's name and
+/// that path; `which` names the client.
+///
+/// - VS Code: `vscode:mcp/install?` and the server's JSON, `name` and
+///   `command`, URI-encoded:
+///   <https://code.visualstudio.com/api/extension-guides/ai/mcp>.
+/// - Cursor: `cursor://anysphere.cursor-deeplink/mcp/install?name=<name>&config=<base64 of the JSON>`,
+///   `command` alone in the JSON, the base64 URI-encoded:
+///   <https://docs.grok.com/build/agents-window/mcp/install-links>.
+pub fn install_link(which: AgentFile, path: &str) -> String {
+    let text = |value: &str| serde_json::to_string(value).unwrap_or_default();
+    match which {
+        AgentFile::Cursor => format!(
+            "cursor://anysphere.cursor-deeplink/mcp/install?name={}&config={}",
+            uri_component(SERVER_NAME),
+            uri_component(&base64(
+                format!("{{\"command\":{}}}", text(path)).as_bytes()
+            ))
+        ),
+        _ => format!(
+            "vscode:mcp/install?{}",
+            uri_component(&format!(
+                "{{\"name\":{},\"command\":{}}}",
+                text(SERVER_NAME),
+                text(path)
+            ))
+        ),
+    }
+}
+
+/// `text` as JavaScript's `encodeURIComponent` writes it: each UTF-8 byte
+/// but a letter, a digit and `-_.!~*'()` as `%XX`, as the page writes it.
+fn uri_component(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for byte in text.bytes() {
+        if byte.is_ascii_alphanumeric() || b"-_.!~*'()".contains(&byte) {
+            out.push(char::from(byte));
+        } else {
+            out.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    out
+}
+
+/// `bytes` in base64 (RFC 4648, the standard alphabet, padded), as the
+/// browser's `btoa` writes it.
+fn base64(bytes: &[u8]) -> String {
+    const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for chunk in bytes.chunks(3) {
+        let b = [
+            chunk[0],
+            chunk.get(1).copied().unwrap_or(0),
+            chunk.get(2).copied().unwrap_or(0),
+        ];
+        let n = (u32::from(b[0]) << 16) | (u32::from(b[1]) << 8) | u32::from(b[2]);
+        for (index, shift) in [18, 12, 6, 0].into_iter().enumerate() {
+            if index <= chunk.len() {
+                out.push(char::from(ALPHABET[((n >> shift) & 63) as usize]));
+            } else {
+                out.push('=');
+            }
+        }
+    }
+    out
 }
 
 #[cfg(test)]
@@ -250,11 +343,11 @@ mod tests {
             );
             assert_eq!(
                 agent_file(&server, AgentFile::Bundle),
-                Ok(&*bundle.to_string_lossy())
+                Ok(bundle.to_string_lossy().into_owned())
             );
             assert_eq!(
                 agent_file(&server, AgentFile::Plugin),
-                Ok(&*plugin.to_string_lossy())
+                Ok(plugin.to_string_lossy().into_owned())
             );
             let _ = std::fs::remove_dir_all(&root);
         }
@@ -309,6 +402,67 @@ mod tests {
             Err("agent-file-missing")
         );
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    // The same cases as ui/src/agentSetup.test.ts: the shell and the page
+    // build one link.
+    #[test]
+    fn the_install_links_carry_af_mcps_path_and_name_as_the_page_writes_them() {
+        let windows = r"C:\Program Files\Assurance Forge\af-mcp.exe";
+        assert_eq!(
+            install_link(AgentFile::VsCode, windows),
+            "vscode:mcp/install?%7B%22name%22%3A%22assurance-forge%22%2C%22command%22%3A%22C%3A%5C%5CProgram%20Files%5C%5CAssurance%20Forge%5C%5Caf-mcp.exe%22%7D"
+        );
+        assert_eq!(
+            install_link(AgentFile::Cursor, windows),
+            "cursor://anysphere.cursor-deeplink/mcp/install?name=assurance-forge&config=eyJjb21tYW5kIjoiQzpcXFByb2dyYW0gRmlsZXNcXEFzc3VyYW5jZSBGb3JnZVxcYWYtbWNwLmV4ZSJ9"
+        );
+        // Not ASCII: its UTF-8, in the URI and in the base64.
+        let macos = "/Users/山田/Applications/Assurance Forge.app/Contents/MacOS/af-mcp";
+        assert_eq!(
+            install_link(AgentFile::VsCode, macos),
+            "vscode:mcp/install?%7B%22name%22%3A%22assurance-forge%22%2C%22command%22%3A%22%2FUsers%2F%E5%B1%B1%E7%94%B0%2FApplications%2FAssurance%20Forge.app%2FContents%2FMacOS%2Faf-mcp%22%7D"
+        );
+        assert_eq!(
+            install_link(AgentFile::Cursor, macos),
+            "cursor://anysphere.cursor-deeplink/mcp/install?name=assurance-forge&config=eyJjb21tYW5kIjoiL1VzZXJzL%2BWxseeUsC9BcHBsaWNhdGlvbnMvQXNzdXJhbmNlIEZvcmdlLmFwcC9Db250ZW50cy9NYWNPUy9hZi1tY3AifQ%3D%3D"
+        );
+        assert_eq!(base64(b""), "");
+        assert_eq!(base64(b"f"), "Zg==");
+        assert_eq!(base64(b"fo"), "Zm8=");
+        assert_eq!(base64(b"foo"), "Zm9v");
+        assert_eq!(
+            uri_component("a b&c=d/é'()*!~"),
+            "a%20b%26c%3Dd%2F%C3%A9'()*!~"
+        );
+    }
+
+    #[test]
+    fn no_install_link_where_af_mcp_is_missing_or_its_place_does_not_last() {
+        let server = AgentServer {
+            path: "/usr/bin/af-mcp".to_owned(),
+            os: "linux",
+            found: true,
+            bundle: None,
+            plugin: None,
+            temporary: None,
+        };
+        assert_eq!(
+            agent_file(&server, AgentFile::Cursor),
+            Ok(install_link(AgentFile::Cursor, "/usr/bin/af-mcp"))
+        );
+        let missing = AgentServer {
+            found: false,
+            ..server.clone()
+        };
+        let appimage = AgentServer {
+            temporary: Some(Temporary::AppImage),
+            ..server
+        };
+        for which in [AgentFile::VsCode, AgentFile::Cursor] {
+            assert_eq!(agent_file(&missing, which), Err("agent-file-missing"));
+            assert_eq!(agent_file(&appimage, which), Err("agent-file-missing"));
+        }
     }
 
     #[test]

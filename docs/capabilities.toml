@@ -1162,7 +1162,7 @@ docs = ["docs/roadmap/review-and-agents.md", "docs/security/owasp.md"]
 [[capability]]
 id = "AF-AI-107"
 title = "Agent setup in one step"
-description = "The MCP dialog shows the setup of each client, and a Claude Desktop bundle and a Claude Code plugin carry the MCP server with the review skill; the desktop packages carry both and the dialog opens them, and nothing is published."
+description = "The MCP dialog shows the setup of each client, Claude Code, Claude Desktop, Codex, VS Code, Cursor, Gemini CLI and any other, and installs the MCP server in VS Code or Cursor from a button, in the desktop and the web application. A Claude Desktop bundle and a Claude Code plugin carry the MCP server with the review skill; the desktop packages carry both and the dialog opens them, and each release offers the MCP server, the bundle and the plugin for each system, with their checksums and SBOMs. No marketplace lists them yet."
 status = "in-progress"
 milestone = 5
 tests = [
@@ -1171,6 +1171,13 @@ tests = [
   "ui/e2e/agent-setup.spec.ts::the desktop offers the bundle and the plugin its package carries, and the shell opens them",
   "ui/e2e/agent-setup.spec.ts::a Windows path PowerShell or cmd would expand gets a command for each, each copied as shown",
   "ui/src/agentSetup.test.ts::reads back as the path through cmd and the C runtime",
+  "ui/src/agentSetup.test.ts::registers af-mcp in Codex with codex mcp add, the path quoted for each system",
+  "ui/src/agentSetup.test.ts::builds Cursor’s install link with the name and the base64 of af-mcp’s path as JSON, its UTF-8 kept",
+  "ui/e2e/agent-setup.spec.ts::the desktop has its shell open VS Code’s and Cursor’s install link, and says whether it could",
+  "ui/e2e/agent-setup.spec.ts::the browser offers VS Code and Cursor a link that installs af-mcp by name",
+  "crates/af-desktop/src/agent_setup.rs::the_install_links_carry_af_mcps_path_and_name_as_the_page_writes_them",
+  "crates/xtask/src/distribution.rs::the_plugins_zip_holds_the_plugin_at_its_root_af_mcp_runnable",
+  "ui/scripts/release.test.mjs::a release missing a file, or with a file SHA256SUMS does not hold, or one it holds not there, is refused",
   "crates/xtask/src/distribution.rs::the_bundles_manifest_fits_the_mcp_bundle_schema_on_each_system",
   "crates/xtask/src/distribution.rs::the_plugin_keeps_to_claude_codes_plugin_reference_on_each_system",
   "crates/af-mcp/tests/distribution.rs::the_plugins_mcp_json_launches_af_mcp_which_answers_initialize_and_tools_list",

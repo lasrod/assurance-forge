@@ -182,6 +182,15 @@ pub fn bundle_name(os: Os, arch: &str, version: &str) -> String {
     format!("{NAME}-{version}-{}-{arch}.mcpb", os.name())
 }
 
+/// The plugin's archive on a release (#1321): the plugin itself, its
+/// `.claude-plugin/plugin.json` at the archive's root, as Cowork's **Upload
+/// plugin** takes "a zip of the folder"
+/// (<https://claude.com/docs/plugins/platform-support>); one per system and
+/// processor, as the bundle is.
+pub fn plugin_zip_name(os: Os, arch: &str, version: &str) -> String {
+    format!("{NAME}-{version}-{}-{arch}-claude-code.zip", os.name())
+}
+
 /// The plugin's files for `os`, with `binary` as af-mcp: the source's, the
 /// version in its manifest, its server's command naming af-mcp as named
 /// there, and the notices.
@@ -1209,6 +1218,29 @@ mod tests {
         assert_eq!(
             bundle_name(Os::Macos, "aarch64", "0.4.0"),
             "assurance-forge-0.4.0-macos-aarch64.mcpb"
+        );
+    }
+
+    #[test]
+    fn the_plugins_zip_holds_the_plugin_at_its_root_af_mcp_runnable() {
+        let version = version(&root()).unwrap_or_else(|e| panic!("{e}"));
+        for os in Os::ALL {
+            let files = plugin(&root(), os, &version, b"af-mcp").unwrap_or_else(|e| panic!("{e}"));
+            let entries = unzip(&zip(&files).unwrap_or_else(|e| panic!("{e}")));
+            let names: Vec<&str> = entries.iter().map(|(name, _, _)| name.as_str()).collect();
+            let paths: Vec<&str> = files.iter().map(|f| f.path.as_str()).collect();
+            assert_eq!(names, paths, "{os:?}");
+            assert!(names.contains(&".claude-plugin/plugin.json"), "{os:?}");
+            let server = format!("server/{}", os.exe());
+            let (_, bytes, mode) = entries
+                .iter()
+                .find(|(name, _, _)| *name == server)
+                .unwrap_or_else(|| panic!("{os:?}: no {server}"));
+            assert_eq!((bytes.as_slice(), *mode), (&b"af-mcp"[..], 0o100_755));
+        }
+        assert_eq!(
+            plugin_zip_name(Os::Windows, "x86_64", "0.4.0"),
+            "assurance-forge-0.4.0-windows-x86_64-claude-code.zip"
         );
     }
 

@@ -74,6 +74,10 @@ Three facts shape the plan:
 
 ### 1. Quick wins
 
+**Built on 16 December 2026** (#1321): what it built is in ARCHITECTURE.md,
+"Distribution". Opening each link once in its client, by hand, is left to
+the maintainer.
+
 - The Release workflow attaches af-mcp for each system and processor, the
   `.mcpb` and the Claude Code plugin's zip, each in `SHA256SUMS` and with
   its SBOM, as the installers are.

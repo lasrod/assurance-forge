@@ -3233,8 +3233,10 @@ fn this_agent_server(app: &tauri::AppHandle) -> Option<AgentServer> {
 }
 
 /// Opens the bundle with the program the system has for it (Claude
-/// Desktop installs it from there, asking first), or the plugin's folder
-/// in the file manager (DI11). The page names which, never a path.
+/// Desktop installs it from there, asking first), the plugin's folder in
+/// the file manager (DI11), or VS Code's or Cursor's link that installs
+/// af-mcp, built here from af-mcp's path, which the client opens and asks
+/// about (#1321). The page names which, never a path or a link.
 ///
 /// On a thread of its own: a file no program is set for has Windows ask
 /// the user which, and ShellExecute waits for that answer, which must hold
@@ -3246,7 +3248,7 @@ fn this_agent_server(app: &tauri::AppHandle) -> Option<AgentServer> {
 #[tauri::command]
 fn open_agent_file(app: tauri::AppHandle, which: AgentFile) -> Result<(), String> {
     let server = this_agent_server(&app).ok_or("agent-file-missing")?;
-    let path = agent_setup::agent_file(&server, which)?.to_owned();
+    let path = agent_setup::agent_file(&server, which)?;
     let (answer, answered) = std::sync::mpsc::channel();
     std::thread::Builder::new()
         .name("open-agent-file".to_owned())

@@ -5,10 +5,14 @@ name: Release
 # built from a clean checkout of the tag on Windows, macOS and Linux: the
 # NSIS installer, the .dmg and the .deb, each with af-mcp, the Claude
 # Desktop bundle and the Claude Code plugin (`pnpm --dir ui package`,
-# DI11). Beside them: a CycloneDX SBOM per package, the interface's licence
-# report, a manifest (the commit, the toolchain, the DATUM version) and
-# SHA256SUMS; GitHub's artifact attestations for every file; and a DRAFT
-# release, which the maintainer reads and publishes. Nothing is signed yet
+# DI11). Beside them, for an agent's client without the desktop
+# application (#1321): af-mcp alone, the Claude Desktop bundle (.mcpb) and
+# the Claude Code plugin's zip, for each system and processor. Then a
+# CycloneDX SBOM per file, the interface's licence report, a manifest (the
+# commit, the toolchain, the DATUM version) and SHA256SUMS; GitHub's
+# artifact attestations for every file; and a DRAFT release, which the
+# maintainer reads and publishes. The release job fails when a file is
+# missing from the release or from SHA256SUMS. Nothing is signed yet
 # (#793): the macOS application is signed ad hoc, with no certificate.
 #
 # A pull request that changes this workflow or what it runs, or a run by
@@ -34,6 +38,9 @@ on:
       - ui/pnpm-lock.yaml
       - crates/af-desktop/packaging/**
       - crates/af-desktop/tauri.conf.json
+      # What makes the bundle and the plugin's zip (`cargo xtask distribution`).
+      - crates/xtask/src/main.rs
+      - crates/xtask/src/distribution.rs
   workflow_dispatch:
 
 permissions: {}
@@ -225,6 +232,31 @@ jobs:
           esac
           echo "PACKAGE=$file" >> "$GITHUB_ENV"
           ls -l "$out"
+      # For an agent's client without the desktop application (#1321): af-mcp
+      # as the package carries it, the bundle the package carries (made again
+      # here, byte for byte the same), and the plugin as a zip, which the
+      # package leaves out.
+      - name: af-mcp, the bundle and the plugin, named for the release
+        shell: bash
+        run: |
+          out="$RUNNER_TEMP/release"
+          triple=$(rustc -vV | sed -n 's/^host: //p')
+          arch=${triple%%-*}
+          base="assurance-forge-$VERSION-$SYSTEM-$arch"
+          exe=""
+          if [ "$SYSTEM" = windows ]; then exe=.exe; fi
+          sidecar="target/packages/af-mcp-$triple$exe"
+          cp "$sidecar" "$out/$base-af-mcp$exe"
+          cargo xtask distribution "$sidecar" "$RUNNER_TEMP/agents" --plugin-zip
+          cmp "$RUNNER_TEMP/agents/$base.mcpb" "target/packages/agents/$base.mcpb" ||
+            { echo "::error::the bundle made again is not the one the package carries"; exit 1; }
+          cp "$RUNNER_TEMP/agents/$base.mcpb" "$RUNNER_TEMP/agents/$base-claude-code.zip" "$out/"
+          {
+            echo "AF_MCP=$base-af-mcp$exe"
+            echo "BUNDLE=$base.mcpb"
+            echo "PLUGIN=$base-claude-code.zip"
+          } >> "$GITHUB_ENV"
+          ls -l "$out"
       - name: Installed, checked and uninstalled (Windows)
         if: matrix.system == 'windows'
         shell: pwsh
@@ -241,6 +273,8 @@ jobs:
       # feature the package is built with (cargo-cyclonedx), and the
       # interface's production packages (syft over the lockfile, kept to
       # what `pnpm --prod` installs, with the licence report's licences).
+      # af-mcp, the bundle and the plugin each hold af-mcp and no interface:
+      # af-mcp's alone.
       - name: The SBOM and the licence report
         shell: bash
         run: |
@@ -256,6 +290,10 @@ jobs:
           node ui/scripts/release.mjs sbom --package "$PACKAGE" --version "$VERSION" \
             --rust crates/af-desktop/release-sbom.json --rust crates/af-mcp/release-sbom.json \
             --npm "$work/ui.cdx.json" --licences "$out/ui-licences-$SYSTEM.json" --out "$out/$PACKAGE.cdx.json"
+          for file in "$AF_MCP" "$BUNDLE" "$PLUGIN"; do
+            node ui/scripts/release.mjs sbom --package "$file" --version "$VERSION" \
+              --rust crates/af-mcp/release-sbom.json --out "$out/$file.cdx.json"
+          done
           rm crates/*/release-sbom.json
       # A Windows-only dependency of af-link: the Windows package's SBOM is
       # of its own target (SR12).
@@ -273,7 +311,8 @@ jobs:
           tag=()
           if [ -n "$TAG" ]; then tag=(--tag "$TAG"); fi
           node ui/scripts/release.mjs manifest --system "$SYSTEM" --version "$VERSION" --commit "$COMMIT" "${tag[@]}" \
-            --out "$out/manifest-$SYSTEM.json" "$out/$PACKAGE" "$out/$PACKAGE.cdx.json"
+            --out "$out/manifest-$SYSTEM.json" "$out/$PACKAGE" "$out/$PACKAGE.cdx.json" \
+            "$out/$AF_MCP" "$out/$AF_MCP.cdx.json" "$out/$BUNDLE" "$out/$BUNDLE.cdx.json" "$out/$PLUGIN" "$out/$PLUGIN.cdx.json"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: build-${{ matrix.system }}
@@ -282,7 +321,8 @@ jobs:
           retention-days: 7
 
   # The systems' files together: one manifest and one licence report, each
-  # file's SHA-256 as its build recorded it, and SHA256SUMS, read back by
+  # file's SHA-256 as its build recorded it, every file each system's build
+  # should make (release.mjs's releaseFiles), and SHA256SUMS, read back by
   # sha256sum. Still no write permission.
   assemble:
     name: Checksums and manifest
@@ -365,9 +405,15 @@ jobs:
             echo "::error::a release of $TAG is there already: delete the draft to make it again"
             exit 1
           fi
-      - name: SHA256SUMS read back
+      # Every file here in SHA256SUMS, and every file it names here.
+      - name: SHA256SUMS read back, and it names every file
         working-directory: ${{ runner.temp }}/release
-        run: sha256sum --strict -c SHA256SUMS
+        run: |
+          sha256sum --strict -c SHA256SUMS
+          ls -1 | grep -vx SHA256SUMS | LC_ALL=C sort > "$RUNNER_TEMP/here"
+          awk '{ print $2 }' SHA256SUMS | LC_ALL=C sort > "$RUNNER_TEMP/summed"
+          diff "$RUNNER_TEMP/here" "$RUNNER_TEMP/summed" ||
+            { echo "::error::SHA256SUMS and the release's files differ (<: here, not in SHA256SUMS; >: in SHA256SUMS, not here)"; exit 1; }
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: ${{ runner.temp }}/release/*
@@ -378,3 +424,12 @@ jobs:
           gh release create "$TAG" "${flags[@]}" "$RUNNER_TEMP"/release/*
           gh release view "$TAG" --json isDraft,isPrerelease,assets \
             --jq '"draft: \(.isDraft), pre-release: \(.isPrerelease)", (.assets[] | "\(.name) \(.size)")'
+      # Every file uploaded: the release holds each file SHA256SUMS names, and
+      # SHA256SUMS, and nothing else.
+      - name: The release holds every file
+        working-directory: ${{ runner.temp }}/release
+        run: |
+          ls -1 | LC_ALL=C sort > "$RUNNER_TEMP/files"
+          gh release view "$TAG" --json assets --jq '.assets[].name' | LC_ALL=C sort > "$RUNNER_TEMP/released"
+          diff "$RUNNER_TEMP/files" "$RUNNER_TEMP/released" ||
+            { echo "::error::the draft release does not hold the files (<: not released; >: released, not built)"; exit 1; }

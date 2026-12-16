@@ -295,8 +295,11 @@ export interface AgentServer {
   temporary?: 'appImage' | 'translocated' | null;
 }
 
-/** A file the desktop package carries for agents, which the shell opens (DI11). */
-export type AgentFile = 'bundle' | 'plugin';
+/**
+ * What the desktop's shell opens for agents, named and never a path (DI11): a file the package carries, or the link
+ * that installs af-mcp in VS Code or Cursor, which the shell builds from its own af-mcp's path (#1321).
+ */
+export type AgentFile = 'bundle' | 'plugin' | 'vscode' | 'cursor';
 
 /** The agents as a shell has them, with the web page's pairing; the desktop has none. */
 export type Agents = ShellAgents & { pairing?: AgentsPairing | null };
@@ -316,7 +319,7 @@ export interface AgentsLink {
   state(): Promise<Agents>;
   /** af-mcp beside the desktop application, for the setup of each client; null in the browser. */
   server(): Promise<AgentServer | null>;
-  /** Opens the bundle with its program, or the plugin's folder in the file manager: the desktop's only (DI11). */
+  /** Opens the bundle with its program, the plugin's folder in the file manager, or a client's install link: the desktop's only (DI11, #1321). */
   openFile?(which: AgentFile): Promise<void>;
   /** Agents (MCP) on or off, with the clients always allowed to file, as the page keeps them (DL5, DL7). */
   set(on: boolean, always: string[]): Promise<Agents>;

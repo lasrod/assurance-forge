@@ -14,12 +14,17 @@
 // findings an agent files before the user is asked whether it may file
 // more (ASVS V2.4.1, #1151): a number, with its (?). On the
 // desktop, Save when I accept a proposal (SG9 of the agent save plan),
-// beside it, with its (?).
+// beside it, with its (?). For VS Code and Cursor, the link that installs
+// af-mcp there, beside the text to copy: opened by the desktop's shell, a
+// link the browser follows (#1321). Beside the browser's (?) on af-mcp, a
+// link to the release it comes from.
 
 import { Fragment, useEffect, useId, useRef, useState, type MouseEvent } from 'react';
-import { Button, Checkbox, ChoiceGroup, Dialog, FieldLabel, HelpTip, QuantityField, SegmentedControl, Status, type QuantityDef } from './design';
+import { Button, Checkbox, ChoiceGroup, Dialog, ExternalLink, FieldLabel, HelpTip, QuantityField, SegmentedControl, Status, type QuantityDef } from './design';
 import { FINDINGS_CAP_MAX, FINDINGS_CAP_MIN } from './agents';
-import { SETUP_CLIENTS, setupForms, type SetupClient, type WindowsShell } from './agentSetup';
+import { SETUP_CLIENTS, installLink, isInstallClient, releaseAddress, setupForms, type InstallClient, type SetupClient, type WindowsShell } from './agentSetup';
+import type { LinkProps } from './openAddress';
+import { BUILD } from './build';
 import type { AgentChallenges, AgentClient, AgentFile, AgentServer, Agents, AgentsPairing } from './core/Core';
 import { codeGroups, shownCode } from './core/webAgents';
 import type { MessageKey } from './i18n/messages';
@@ -99,8 +104,14 @@ export function setupClientName(client: SetupClient, t: T): string {
       return 'Claude Code';
     case 'claudeDesktop':
       return 'Claude Desktop';
+    case 'codex':
+      return 'Codex';
     case 'vscode':
       return 'VS Code';
+    case 'cursor':
+      return 'Cursor';
+    case 'gemini':
+      return 'Gemini CLI';
     case 'other':
       return t('agentsSetupOther');
   }
@@ -111,10 +122,13 @@ export function shellName(shell: WindowsShell, t: T): string {
   return shell === 'powershell' ? t('agentsSetupPowerShell') : t('agentsSetupCmd');
 }
 
-const SETUP_TIPS: Record<SetupClient, 'agentsSetupClaudeCodeTip' | 'agentsSetupClaudeDesktopTip' | 'agentsSetupVsCodeTip' | 'agentsSetupOtherTip'> = {
+const SETUP_TIPS: Record<SetupClient, MessageKey> = {
   claudeCode: 'agentsSetupClaudeCodeTip',
   claudeDesktop: 'agentsSetupClaudeDesktopTip',
+  codex: 'agentsSetupCodexTip',
   vscode: 'agentsSetupVsCodeTip',
+  cursor: 'agentsSetupCursorTip',
+  gemini: 'agentsSetupGeminiTip',
   other: 'agentsSetupOtherTip',
 };
 
@@ -128,6 +142,8 @@ export function AgentsDialog({
   onCopy,
   onCopySetup,
   onOpenFile,
+  onFollowInstall,
+  releaseLink,
   onWithdrawLibrary,
   onWithdrawAlways,
   challenges = 'whenAsked',
@@ -153,6 +169,10 @@ export function AgentsDialog({
   onCopySetup: (text: string, client: string) => Promise<boolean>;
   /** Has the shell open the bundle or the plugin's folder the package carries; the desktop's only (DI11). */
   onOpenFile?: (which: AgentFile) => void;
+  /** Follows a client's install link, which the system hands to the client: the browser's, where the shell has none (#1321). */
+  onFollowInstall?: (link: string, which: InstallClient) => void;
+  /** The External link's props for the release af-mcp comes from: the browser's (#1321). */
+  releaseLink?: (href: string) => LinkProps;
   /** The user stops sharing their pattern library with a client, by its MCP name. */
   onWithdrawLibrary: (client: string) => void;
   /** The user withdraws Always for this client from a client, by its MCP name (#1280): whether it was withdrawn. */
@@ -253,6 +273,10 @@ export function AgentsDialog({
       : client === 'claudeCode' && server?.plugin && !temporary
         ? 'plugin'
         : null;
+  // The link that installs af-mcp in VS Code or Cursor (#1321): the desktop's shell opens it, built from its own
+  // af-mcp's path, so the desktop offers it only where it says where af-mcp is; the browser follows it.
+  const install = isInstallClient(client) && ((onOpenFile && server) || (!onOpenFile && onFollowInstall)) ? installLink(client, server) : null;
+  const release = releaseAddress(BUILD);
   const pairing = agents.on ? (agents.pairing ?? null) : null;
   // The checkbox says on or off; the line says only what it does not: a
   // link that failed, or the browser's pairing (DAg3 of docs/roadmap/ui-text.md).
@@ -393,6 +417,12 @@ export function AgentsDialog({
       <div className="af-heading-tip">
         <h3>{t('agentsSetup')}</h3>
         {web && <HelpTip label={t('agentsSetupWebAbout')} text={t('agentsSetupWebTip')} data-testid="agents-setup-web-tip" />}
+        {/* The release af-mcp comes from, for each system and processor (#1321): a new tab, the case kept. */}
+        {web && releaseLink && (
+          <ExternalLink href={release} className="af-agents-release" data-testid="agents-setup-release" {...releaseLink(release)}>
+            {t('agentsSetupWebRelease')}
+          </ExternalLink>
+        )}
       </div>
       <SegmentedControl<SetupClient>
         legend={t('agentsSetupClient')}
@@ -468,6 +498,25 @@ export function AgentsDialog({
               label={t(file === 'bundle' ? 'agentsBundleAbout' : 'agentsPluginAbout')}
               text={t(file === 'bundle' ? 'agentsBundleTip' : 'agentsPluginTip')}
               data-testid="agents-file-tip"
+            />
+          </p>
+        )}
+        {/* The link that installs af-mcp in VS Code or Cursor (#1321): one button in both shells. The desktop's shell
+            opens the link, the page naming only the client; the browser follows it, and the system hands it to the
+            client. */}
+        {install && isInstallClient(client) && (
+          <p className="af-agents-file" data-testid="agents-install" data-client={client}>
+            <Button
+              data-testid="agents-install-open"
+              data-link={onOpenFile ? undefined : install}
+              onClick={() => (onOpenFile ? onOpenFile(client) : onFollowInstall?.(install, client))}
+            >
+              {t('agentsInstall', { client: clientShown })}
+            </Button>
+            <HelpTip
+              label={t('agentsInstallAbout', { client: clientShown })}
+              text={t('agentsInstallTip', { client: clientShown })}
+              data-testid="agents-install-tip"
             />
           </p>
         )}
