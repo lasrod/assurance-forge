@@ -5,8 +5,6 @@
 //! them allowed (R31); a contract reference opens it (R28, AF-VIEW-022
 //! narrowed); and what it may not hold is checked (AF-GSN-021 to 024).
 
-use std::collections::HashSet;
-
 use af_gsn::view::{self, Code, EdgeKind, NodeKind, View, of_package, view};
 use af_gsn::wellformed::{self, Rule};
 use sacm::model::Document;
@@ -193,26 +191,14 @@ fn r30_a_binding_is_a_contract_module_of_away_elements() {
         "away_context",
         EdgeKind::InContextOf
     ));
-    // The interfaces are still kept out (R15), the binding is a container
-    // and is not unplaced.
-    let unplaced: Vec<(&str, Code)> = whole
-        .unplaced
-        .iter()
-        .map(|item| (item.id.as_str(), item.code))
-        .collect();
-    assert!(unplaced.iter().all(|(_, code)| *code == Code::KindNotDrawn));
-    let unplaced: HashSet<&str> = unplaced.iter().map(|(id, _)| *id).collect();
-    assert_eq!(
-        unplaced,
-        HashSet::from([
-            "api_vehicle",
-            "api_G2",
-            "api_VA1",
-            "api_braking",
-            "api_BG1",
-            "api_BC1"
-        ])
-    );
+    // The interfaces are still kept out as nodes (R15), the binding is a
+    // container and is not unplaced, and the interfaces' citations are drawn
+    // as the public decorator on what they publish (R26), so nothing is
+    // unplaced (#1327).
+    assert!(whole.unplaced.is_empty(), "{:?}", whole.unplaced);
+    for id in ["G2", "VA1", "BG1", "BC1"] {
+        assert!(node(&whole, id).public, "{id}");
+    }
     // A node of a module is no contract module's.
     assert_eq!(node(&whole, "G2").contract, None);
     assert_eq!(

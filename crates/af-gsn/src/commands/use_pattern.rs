@@ -556,13 +556,18 @@ fn shape(pattern: &Document, language: &str) -> Result<Shape, Refusal> {
         _ => return Err(Refusal::PatternTopNotOneGoal),
     };
     // Only what T4 builds: the six core kinds, joined by support and
-    // context lines, no ACP, and nothing the view leaves out: no ball it
-    // does not draw (AF-VIEW-016 to AF-VIEW-018), which a use would drop.
+    // context lines, no ACP, no interface (which the view leaves out
+    // without a code since #1327, drawn as the public decorator), and
+    // nothing the view leaves out: no ball it does not draw (AF-VIEW-016
+    // to AF-VIEW-018), which a use would drop.
     // A node, and what it holds, names nothing by reference: an expression
     // in a description names a term of the pattern by its pattern id, which
     // an instance in the case would name across TP5's scopes, or name
     // nothing.
     let unbuilt = !view.unplaced.is_empty()
+        || pattern
+            .elements()
+            .any(|element| element.kind() == SacmKind::ArgumentPackageInterface)
         || !view.acps.is_empty()
         || !view.descriptions.is_empty()
         || view.findings.iter().any(|finding| {

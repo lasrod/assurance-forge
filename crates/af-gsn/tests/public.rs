@@ -13,7 +13,7 @@ use af_gsn::commands::{
     AddError, Narrowing, Refusal, TextSet, add_away, away_choices, public_change, public_citers,
     public_narrowing, public_widening, removal, remove, set_public,
 };
-use af_gsn::view::{View, module_identifier, view};
+use af_gsn::view::{Code, View, module_identifier, view};
 use af_gsn::wellformed::{self, Finding, Rule};
 use sacm::model::{AssertionDeclaration, Document, ElementKind as SacmKind};
 use sacm::xmi::{self, Mode, ReadOptions, WriteOptions};
@@ -163,6 +163,75 @@ fn r26_an_interface_that_implements_no_module_holding_the_element_publishes_noth
         "",
     );
     assert_eq!(public(&view(&document, "en")), Vec::<&str>::new());
+}
+
+fn unplaced(view: &View) -> Vec<(&str, Code)> {
+    view.unplaced
+        .iter()
+        .map(|item| (item.id.as_str(), item.code))
+        .collect()
+}
+
+#[test]
+fn r15_an_interface_and_a_citation_publishing_a_node_raise_no_code() {
+    // #1327: drawn as the public decorator (R26), not "a kind the diagram
+    // does not draw" (AF-VIEW-006).
+    let document = case(
+        &claim("g"),
+        &format!(
+            "{}{}",
+            claim("bg"),
+            interface("api_braking", "braking", &citation("api_bg", "bg"))
+        ),
+        "",
+    );
+    let shown = view(&document, "en");
+    assert_eq!(public(&shown), ["bg"]);
+    assert_eq!(unplaced(&shown), []);
+    // Every interface of the architecture sample publishes what it cites.
+    let architecture = view(&sample("architecture.sacm.xmi"), "en");
+    assert!(
+        !architecture
+            .unplaced
+            .iter()
+            .any(|item| item.code == Code::KindNotDrawn),
+        "{:?}",
+        unplaced(&architecture)
+    );
+}
+
+#[test]
+fn r15_a_citation_in_an_interface_that_publishes_nothing_keeps_its_code() {
+    // It names nothing; and it cites another module's goal, which the
+    // interface does not implement (R20). Not the interface, and not the
+    // citation that publishes bg.
+    let document = case(
+        &format!(
+            "{}{}",
+            claim("g"),
+            interface(
+                "api_vehicle",
+                "vehicle",
+                &format!(
+                    "{}{}{}",
+                    citation("names_nothing", "nowhere"),
+                    citation("stray", "bg"),
+                    citation("api_g", "g")
+                )
+            )
+        ),
+        &claim("bg"),
+        "",
+    );
+    let shown = view(&document, "en");
+    assert_eq!(public(&shown), ["g"]);
+    assert_eq!(
+        unplaced(&shown),
+        [
+            ("names_nothing", Code::KindNotDrawn),
+            ("stray", Code::KindNotDrawn)
+        ]
+    );
 }
 
 // ===== W67: set =====

@@ -840,10 +840,20 @@ fn view_of<'d>(
 
     let mut builder = Builder::default();
     let mut reach: HashMap<&str, Reach> = HashMap::new();
+    // R15 (#1327): an argument package's interface is drawn as the public
+    // decorator on what it publishes, so it raises no code; a citation in it
+    // raises none when the node it publishes is drawn (R26), which is known
+    // once every node is read: kept with where its code would go.
+    let mut interface_citations: Vec<(usize, SacmElement<'_>)> = Vec::new();
 
     for element in &elements {
         let id = element.id().as_str();
-        if hidden.contains(id) {
+        if element.kind() == SacmKind::ArgumentPackageInterface {
+            continue;
+        }
+        if crate::interfaces::is_interface_citation(*element) {
+            interface_citations.push((builder.unplaced.len(), *element));
+        } else if hidden.contains(id) {
             builder.unplaced(id, Code::KindNotDrawn);
         } else if placeholders.contains(id) {
             builder.unplaced(id, Code::Placeholder);
@@ -920,6 +930,26 @@ fn view_of<'d>(
         for node in &mut builder.nodes {
             node.public = published.contains(&node.id);
         }
+    }
+    // R15 (#1327): a citation in an interface that publishes no node drawn
+    // keeps its code; one that does is drawn as the public decorator.
+    let drawn: HashSet<&str> = builder.nodes.iter().map(|node| node.id.as_str()).collect();
+    let unpublished: Vec<(usize, String)> = interface_citations
+        .iter()
+        .filter(|(_, citation)| {
+            crate::interfaces::published_by(document, *citation)
+                .is_none_or(|element| !drawn.contains(element.id().as_str()))
+        })
+        .map(|(at, citation)| (*at, citation.id().as_str().to_owned()))
+        .collect();
+    for (at, id) in unpublished.into_iter().rev() {
+        builder.unplaced.insert(
+            at,
+            Unplaced {
+                id,
+                code: Code::KindNotDrawn,
+            },
+        );
     }
     for kept_one in &kept_whole {
         kept_node(kept_one, &mut builder);

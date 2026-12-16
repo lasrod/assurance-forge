@@ -113,8 +113,39 @@ fn edge(
 }
 
 /// D4: every argument element is a node, the relationship of an edge, or
-/// unplaced, and only one of those.
+/// unplaced, and only one of those; or an argument package's interface, or
+/// a citation in one that reads through to a node drawn public, which the
+/// public decorator on that node draws (R15, R26; #1327).
 fn assert_each_element_once(document: &Document, view: &View, what: &str) {
+    let public: HashSet<&str> = view
+        .nodes
+        .iter()
+        .filter(|node| node.public)
+        .map(|node| node.id.as_str())
+        .collect();
+    let decorates = |element: sacm::model::SacmElement<'_>| {
+        if element.kind() == SacmKind::ArgumentPackageInterface {
+            return true;
+        }
+        if element
+            .parent()
+            .is_none_or(|parent| parent.kind() != SacmKind::ArgumentPackageInterface)
+        {
+            return false;
+        }
+        let mut cited = element;
+        for _ in 0..16 {
+            match cited
+                .cited_element()
+                .and_then(|id| document.get(id.as_str()))
+            {
+                Some(next) if next.is_citation() => cited = next,
+                Some(next) => return public.contains(next.id().as_str()),
+                None => return false,
+            }
+        }
+        false
+    };
     let expected: Vec<&str> = document
         .elements()
         .filter(|element| {
@@ -126,6 +157,7 @@ fn assert_each_element_once(document: &Document, view: &View, what: &str) {
                     element.kind(),
                     SacmKind::ArgumentPackage | SacmKind::ArgumentPackageBinding
                 )
+                && !decorates(*element)
         })
         .map(|element| element.id().as_str())
         .collect();
@@ -671,12 +703,13 @@ fn r14_and_r15_groups_interfaces_and_their_contents_are_not_drawn() {
         unplaced,
         [
             ("g1", Code::KindNotDrawn),
-            ("i1", Code::KindNotDrawn),
-            ("inside", Code::KindNotDrawn),
             ("inside2", Code::KindNotDrawn),
             ("into_interface", Code::EndNotPlaced),
         ]
     );
+    // The interface, and its citation of c1, are drawn as c1's public
+    // decorator (R26), so neither raises a code (#1327).
+    assert!(view.nodes.iter().any(|node| node.id == "c1" && node.public));
     assert!(codes_of(&view, "inside").is_empty(), "R15 comes before R12");
     assert_each_element_once(&document, &view, "groups and interfaces");
 }

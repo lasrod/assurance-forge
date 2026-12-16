@@ -53,7 +53,10 @@ fn implements_holder(interface: SacmElement<'_>, element: SacmElement<'_>) -> bo
 /// `None` when the chain names nothing, goes into another file, returns,
 /// or goes through an interface, its own included, that implements no
 /// argument package holding the element.
-fn published_by<'d>(document: &'d Document, citation: SacmElement<'d>) -> Option<SacmElement<'d>> {
+pub(crate) fn published_by<'d>(
+    document: &'d Document,
+    citation: SacmElement<'d>,
+) -> Option<SacmElement<'d>> {
     let mut visited: HashSet<&str> = HashSet::from([citation.id().as_str()]);
     let mut interfaces: Vec<SacmElement<'d>> = vec![interface_of(citation)?];
     let mut citing = citation;
