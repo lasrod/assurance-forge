@@ -12,7 +12,8 @@ the menu bar inside the Assurance Forge window; on macOS, not the system's
 menu bar at the top of the screen.
 
 Written on 15 December 2026 for release 0.4.0-alpha.2, against `main` at
-`2104f0a1`, as step SR13 of [Security for 1.0](../roadmap/security-1-0.md).
+`2104f0a1`, as step SR13 of [Security for 1.0](../roadmap/security-1-0.md),
+and checked again against `main` at `9a051d0a` on 17 December 2026.
 Each statement was checked against the code; the file or decision behind it
 is named where that helps. The full lists behind this page are
 [the threat model's data inventory](threat-model.md#data-v1411-v1412),
@@ -192,7 +193,7 @@ A case that has never been saved to a file has no recovery copy.
 |---|---|---|---|
 | Recent files (the latest 10 paths) and the pattern library's folders: `recent.json`, `pattern-folders.json` | `%APPDATA%\<id>` | `~/Library/Application Support/<id>` | `~/.config/<id>` |
 | The security event log: `security-events.jsonl` and `security-events.1.jsonl`, at most 512 KiB each | `%APPDATA%\<id>` | `~/Library/Application Support/<id>` | `~/.local/share/<id>` |
-| Settings: the layout and panels, development mode, problem filters, the export's choices, the reviewer's name, Agents (MCP) on or off, the agents always allowed to file, and the agents' settings. Kept in the window's web storage | `%LOCALAPPDATA%\<id>\webview-1` (the window's whole profile; a development build, and releases before 0.4.0-alpha.2, used `%LOCALAPPDATA%\<id>\EBWebView`) | `~/Library/WebKit/<id>` and `~/Library/Caches/<id>`, macOS's places for an application's web data (not checked on a Mac) | `~/.local/share/<id>` |
+| Settings: the layout and panels, **Draw shared elements once**, development mode, problem filters, the export's choices, the reviewer's name, Agents (MCP) on or off, the agents always allowed to file, and the agents' settings (when an agent may challenge, the findings before you are asked, **Save when I accept a proposal**). Kept in the window's web storage | `%LOCALAPPDATA%\<id>\webview-1` (the window's whole profile; a development build, and releases before 0.4.0-alpha.2, used `%LOCALAPPDATA%\<id>\EBWebView`) | `~/Library/WebKit/<id>` and `~/Library/Caches/<id>`, macOS's places for an application's web data (not checked on a Mac) | `~/.local/share/<id>` |
 | While Agents (MCP) is on: the instance record, with the link's 256-bit token | `%LOCALAPPDATA%\AssuranceForge\instances`, readable by you and the system alone | `~/Library/Caches/AssuranceForge/instances`, mode 700; the link's socket there or, under a long home folder, in `/tmp/assurance-forge-<user id>`, mode 700 | `$XDG_RUNTIME_DIR/assurance-forge`, or `~/.local/state/assurance-forge`; the link's socket there or in `/tmp/assurance-forge-<user id>`, mode 700 |
 
 The instance record is removed when you turn Agents (MCP) off or close the
@@ -279,7 +280,7 @@ each with its **Copy**, and af-mcp's full path filled in:
 | Claude Code, the plugin | **Show the plugin**, then in Claude Code `/plugin marketplace add <that folder>` and install `assurance-forge` | **Folder of case files**: leave it empty for none |
 | Claude Desktop, the bundle | **Open the bundle**: Claude Desktop installs it, asking you first | **Folder of case files**: leave it empty for none |
 | Claude Desktop, by hand | The JSON shown, in `claude_desktop_config.json` | None. To allow one, add `"args": ["--allow", "<folder>"]` |
-| VS Code | The JSON shown, in your workspace's `.mcp.json` or `~/.copilot/mcp-config.json` | As Claude Desktop's |
+| VS Code | The JSON shown, in your workspace's `.mcp.json` or `~/.copilot/mcp-config.json`, the files with `mcpServers` that [VS Code's reference](https://code.visualstudio.com/docs/agents/reference/mcp-configuration) names | As Claude Desktop's |
 | Another MCP client | af-mcp's path, started over stdio | `--allow <folder>`, once for each folder |
 
 af-mcp's other options: `--challenges whenAsked|whileBuilding|never` says

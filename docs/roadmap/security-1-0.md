@@ -532,13 +532,20 @@ step ends with `owasp.md` brought up to date.
       missing the browser's kept review reports and the desktop's earlier
       recovery copies (#1279, the rows added here), and that **Always for
       this client** cannot be withdrawn but by clearing every setting
-      (#1280, which the guide says). OpenSSF's `documentation_quick_start`,
+      (#1280, since fixed: **Ask before filing** in the Agents dialog,
+      which the guide says). OpenSSF's `documentation_quick_start`,
       `installation_common`, `installation_standard_variables` and, by the
       maintainer's decision of 15 December 2026 that the attestations are
       the release's signature, `signed_releases` are Met. Read once,
       against the code, by a reviewer that had not seen the work (a fresh
       agent); what it found was corrected in the same pull request. The
       macOS webview's folders are macOS's usual ones, not seen on a Mac.
+      Checked again against `main` on 17 December 2026: every label it
+      names is in the interface, and nothing kept was added since. The
+      inventory now names the settings it had left out, the view's
+      **Draw shared elements once** and the agents' own, and the guide
+      names them one by one; the VS Code setup is the one VS Code's MCP
+      reference gives.
       **Left, for the maintainer:** following it once on a Windows account
       that has never run the application, from download to checksum to an
       agent's grant to removing what it kept.
