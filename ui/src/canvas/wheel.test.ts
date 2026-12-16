@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { toDiagram, zoomAbout } from './draw';
-import { STREAM_MS, WHEEL_STEP, wheelAction, wheelDevice, type WheelSample } from './wheel';
+import { STREAM_MS, WHEEL_STEP, wheelAction, wheelDevice, wheelSeen, type WheelSample } from './wheel';
 
 const sample = (fields: Partial<WheelSample>): WheelSample => ({
   deltaX: 0,
@@ -41,6 +41,16 @@ describe('the wheel’s device', () => {
     expect(wheelDevice(sample({ deltaY: 8 }), mouse, 2000)).toBe('touchpad');
     // A clock that went back is no gesture.
     expect(wheelDevice(sample({ deltaY: 8 }), mouse, 900)).toBe('touchpad');
+  });
+
+  it('is remembered from a vertical step alone, not from a pinch, Shift or a sideways step, which say nothing of the steps that follow', () => {
+    const last = { device: 'touchpad' as const, at: 1000 };
+    expect(wheelSeen(sample({ deltaY: 100 }), 'mouse', 1100, last)).toEqual({ device: 'mouse', at: 1100 });
+    expect(wheelSeen(sample({ deltaX: 3, deltaY: 4 }), 'touchpad', 1100, null)).toEqual({ device: 'touchpad', at: 1100 });
+    expect(wheelSeen(sample({ deltaY: 100, ctrlKey: true }), 'mouse', 1100, last)).toBe(last);
+    expect(wheelSeen(sample({ deltaY: 100, metaKey: true }), 'mouse', 1100, last)).toBe(last);
+    expect(wheelSeen(sample({ deltaY: 100, shiftKey: true }), 'mouse', 1100, last)).toBe(last);
+    expect(wheelSeen(sample({ deltaX: 100 }), 'touchpad', 1100, null)).toBeNull();
   });
 });
 

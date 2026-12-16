@@ -575,7 +575,9 @@ As decided:
       6 December 2026: X3 built the tree in the drawing, with an outline of
       links and statements beside it); Enter shows the details, Escape
       closes them; the focused node is moved into view; the buttons zoom,
-      fit and pan, the pointer drags, the wheel pans and with Ctrl zooms,
+      fit and pan, the pointer drags, the wheel pans and with Ctrl zooms
+      (since #1318 as on the canvas: a mouse's wheel zooms about the
+      pointer, a touchpad's scroll pans, Shift and the wheel pan sideways),
       and the drawing's own arrows pan; Dark follows the reader's choice
       until pressed; print hides the controls and prints the whole drawing
       and the Navigator, every row shown; `#case.G1` selects and shows its

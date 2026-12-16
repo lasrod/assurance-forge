@@ -376,16 +376,18 @@ describe('DATUM stays out (DX20)', () => {
 
   /** The one module of the app the viewer shares: the app's words for problems (X7), which imports nothing but types. */
   const SHARED = '../i18n/problems';
+  /** The canvas's rule for the wheel (#1318), which the viewer shares so a gesture does the same in both. */
+  const WHEEL = '../canvas/wheel';
 
-  it('the viewer imports nothing but its own modules, and the app’s words for problems', () => {
+  it('the viewer imports nothing but its own modules, the app’s words for problems and its rule for the wheel', () => {
     expect(sources.length).toBeGreaterThan(4);
     for (const name of sources) {
       const text = readFileSync(resolve(folder, name), 'utf-8');
       const imported = [...text.matchAll(/(?:import|export)[^'"]*from\s*['"]([^'"]+)['"]|import\s*\(\s*['"]([^'"]+)['"]|@import\s+['"]?([^'";]+)/g)].map(
         (match) => match[1] ?? match[2] ?? match[3],
       );
-      for (const specifier of imported) expect(specifier, `${name}: ${specifier}`).toMatch(/^(\.\/[\w.]+|\.\.\/i18n\/problems)$/);
-      expect(text.replaceAll(`'${SHARED}'`, ''), name).not.toMatch(/@assurance-forge|datum-|--datum|\/design\b|\.\.\//i);
+      for (const specifier of imported) expect(specifier, `${name}: ${specifier}`).toMatch(/^(\.\/[\w.]+|\.\.\/i18n\/problems|\.\.\/canvas\/wheel)$/);
+      expect(text.replaceAll(`'${SHARED}'`, '').replaceAll(`'${WHEEL}'`, ''), name).not.toMatch(/@assurance-forge|datum-|--datum|\/design\b|\.\.\//i);
     }
   });
 
@@ -406,6 +408,12 @@ describe('DATUM stays out (DX20)', () => {
       const code = readFileSync(resolve(folder, file), 'utf-8').replace(/^\s*\/\/.*$/gm, '');
       expect(code, file).not.toMatch(/^\s*(?:import|export)\b[^;]*\bfrom\b|\bimport\s*\(|\brequire\s*\(|@assurance-forge|datum-|--datum|react/im);
     }
+  });
+
+  it('the canvas’s rule for the wheel, which the viewer shares (#1318), imports nothing', () => {
+    // Its code: its comments say why the rule is as it is.
+    const code = readFileSync(resolve(folder, `${WHEEL}.ts`), 'utf-8').replace(/^\s*\/\/.*$/gm, '');
+    expect(code).not.toMatch(/^\s*(?:import|export)\b[^;]*\bfrom\b|\bimport\s*\(|\brequire\s*\(|@assurance-forge|datum-|--datum|react/im);
   });
 
   it('the built viewer is one script the page can hold, with nothing of DATUM or React in it', async () => {

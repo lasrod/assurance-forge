@@ -6,7 +6,7 @@ import { measuredFamilies, watchCanvasStyle, type CanvasStyle } from '../design'
 import { hrefOf } from '../addresses';
 import { report } from '../testHook';
 import { badgeLabel, comesWith, edgePan, HOLD_MS, readableAt, type DragEnd } from './drag';
-import { wheelAction, wheelDevice, type WheelSeen } from './wheel';
+import { wheelAction, wheelDevice, wheelSeen, type WheelSeen } from './wheel';
 import {
   boundsOf,
   copyToShow,
@@ -489,11 +489,7 @@ export function DiagramCanvas({
       const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? element.clientHeight : 1;
       const rect = element.getBoundingClientRect();
       const device = wheelDevice(event, lastWheel.current, event.timeStamp);
-      // A pinch, Shift and a step on the horizontal axis alone say nothing
-      // of whether the vertical steps that follow are a wheel's.
-      if (!event.ctrlKey && !event.metaKey && !event.shiftKey && event.deltaY !== 0) {
-        lastWheel.current = { device, at: event.timeStamp };
-      }
+      lastWheel.current = wheelSeen(event, device, event.timeStamp, lastWheel.current);
       const action = wheelAction(event, device, unit);
       const next =
         action.kind === 'zoom'
