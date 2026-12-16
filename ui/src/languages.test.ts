@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from 'vitest';
 import type { EditLanguages, LangText } from './core/Core';
-import { ENGLISH_ONLY, nameChoice, nameReplaced, newNameLanguage, primary, textFields } from './languages';
+import { ENGLISH_ONLY, languageActions, languageSource, nameChoice, nameReplaced, newNameLanguage, primary, rowFound, shownChange, textFields } from './languages';
 
 const ja = (ui = 'ja'): EditLanguages => ({ interface: ui, english: 'en', second: 'ja', others: [] });
 // As the core says it (#1307): with no value tagged English, the first with no language is read as English.
@@ -16,13 +16,13 @@ const text = (values: LangText['values'], shown: number | null = values.length >
 describe('the fields of a text (LG2)', () => {
   it('an English-only case shown in English is one field, untagged, written in English', () => {
     const fields = textFields(text([{ lang: 'en', text: 'Stops.' }]), ENGLISH_ONLY);
-    expect(fields).toEqual({ english: { writes: 'en', lang: 'en', text: 'Stops.', shown: false }, second: null, others: [], tagged: false });
+    expect(fields).toEqual({ english: { writes: 'en', lang: 'en', text: 'Stops.', shown: false, index: 0 }, second: null, others: [], tagged: false });
   });
 
   it('an English-only case in the Japanese interface: English, marked shown, and an empty Japanese field', () => {
     const fields = textFields(text([{ lang: 'en', text: 'Stops.' }]), ja());
-    expect(fields.english).toEqual({ writes: 'en', lang: 'en', text: 'Stops.', shown: true });
-    expect(fields.second).toEqual({ writes: 'ja', lang: 'ja', text: '', shown: false });
+    expect(fields.english).toEqual({ writes: 'en', lang: 'en', text: 'Stops.', shown: true, index: 0 });
+    expect(fields.second).toEqual({ writes: 'ja', lang: 'ja', text: '', shown: false, index: null });
     expect(fields.tagged).toBe(true);
   });
 
@@ -41,8 +41,8 @@ describe('the fields of a text (LG2)', () => {
   it('takes the value of the exact tag before another of its primary subtag, as the core writes (written_index)', () => {
     const british: EditLanguages = { interface: 'en', english: 'en-GB', second: null, others: [] };
     const fields = textFields(text([{ lang: 'en', text: 'A' }, { lang: 'en-GB', text: 'B' }]), british);
-    expect(fields.english).toEqual({ writes: 'en-GB', lang: 'en-GB', text: 'B', shown: false });
-    expect(fields.others).toEqual([{ lang: 'en', text: 'A', shown: false }]);
+    expect(fields.english).toEqual({ writes: 'en-GB', lang: 'en-GB', text: 'B', shown: false, index: 1 });
+    expect(fields.others).toEqual([{ lang: 'en', text: 'A', shown: false, index: 0 }]);
   });
 
   it('values in other languages are rows read only; an untagged value is the English field, written in English (#1307)', () => {
@@ -50,14 +50,14 @@ describe('the fields of a text (LG2)', () => {
       text([{ lang: null, text: 'Untagged.' }, { lang: 'de', text: 'Hält an.' }, { lang: 'fr', text: 'S’arrête.' }], 1),
       { interface: 'en', english: 'en', second: 'de', others: ['fr'] },
     );
-    expect(fields.english).toEqual({ writes: 'en', lang: 'en', text: 'Untagged.', shown: false });
+    expect(fields.english).toEqual({ writes: 'en', lang: 'en', text: 'Untagged.', shown: false, index: 0 });
     expect(fields.second).toMatchObject({ text: 'Hält an.', shown: true });
-    expect(fields.others).toEqual([{ lang: 'fr', text: 'S’arrête.', shown: false }]);
+    expect(fields.others).toEqual([{ lang: 'fr', text: 'S’arrête.', shown: false, index: 2 }]);
   });
 
   it('an English-only case with no tags is one field holding its text (#1307)', () => {
     expect(textFields(text([{ lang: null, text: 'Stops.' }]), ENGLISH_ONLY)).toEqual({
-      english: { writes: 'en', lang: 'en', text: 'Stops.', shown: false },
+      english: { writes: 'en', lang: 'en', text: 'Stops.', shown: false, index: 0 },
       second: null,
       others: [],
       tagged: false,
@@ -68,12 +68,12 @@ describe('the fields of a text (LG2)', () => {
     const fields = textFields(text([{ lang: null, text: 'A' }, { lang: 'en', text: 'B' }, { lang: null, text: 'C' }], 1), ENGLISH_ONLY);
     expect(fields.english.text).toBe('B');
     expect(fields.others).toEqual([
-      { lang: null, text: 'A', shown: false },
-      { lang: null, text: 'C', shown: false },
+      { lang: null, text: 'A', shown: false, index: 0 },
+      { lang: null, text: 'C', shown: false, index: 2 },
     ]);
     const two = textFields(text([{ lang: null, text: 'A' }, { lang: null, text: 'C' }]), ENGLISH_ONLY);
     expect(two.english.text).toBe('A');
-    expect(two.others).toEqual([{ lang: null, text: 'C', shown: false }]);
+    expect(two.others).toEqual([{ lang: null, text: 'C', shown: false, index: 1 }]);
   });
 
   it('a row shown in another language is marked', () => {
@@ -127,5 +127,68 @@ describe('a name’s choice (LG6, Q4)', () => {
     expect(primary('en-GB')).toBe('en');
     expect(primary('JA')).toBe('ja');
     expect(primary(null)).toBe('');
+  });
+});
+
+describe('a statement’s language menu (#1307)', () => {
+  const de: EditLanguages = { interface: 'en', english: 'en', second: 'de', others: ['fr'] };
+  const both = text([{ lang: 'en', text: 'Stops.' }, { lang: 'de', text: 'Hält.' }]);
+
+  it('a field moves to the other where it holds no text, else swaps or replaces; each removes its own', () => {
+    const half = textFields(text([{ lang: 'en', text: 'Stops.' }]), de);
+    expect(languageActions(half, 'english')).toEqual([{ kind: 'move', to: 'de' }, { kind: 'remove' }]);
+    expect(languageActions(half, 'second')).toEqual([]);
+    const full = textFields(both, de);
+    expect(languageActions(full, 'english')).toEqual([{ kind: 'swap', to: 'de' }, { kind: 'replace', to: 'de' }, { kind: 'remove' }]);
+    expect(languageActions(full, 'second')).toEqual([{ kind: 'swap', to: 'en' }, { kind: 'replace', to: 'en' }, { kind: 'remove' }]);
+    const german = textFields(text([{ lang: 'de', text: 'Hält.' }]), de);
+    expect(languageActions(german, 'english')).toEqual([]);
+    expect(languageActions(german, 'second')).toEqual([{ kind: 'move', to: 'en' }, { kind: 'remove' }]);
+  });
+
+  it('a row is made the English or the second text, replacing one there, never swapped', () => {
+    const fields = textFields(text([{ lang: 'en', text: 'Stops.' }, { lang: 'fr', text: 'Arrête.' }, { lang: null, text: 'Halt.' }]), de);
+    const [french, none] = fields.others;
+    expect(languageActions(fields, french)).toEqual([{ kind: 'replace', to: 'en' }, { kind: 'move', to: 'de' }, { kind: 'remove' }]);
+    expect(languageSource(fields, french)).toEqual({ from: 'fr', lang: 'fr', row: true, index: 1 });
+    expect(languageSource(fields, none)).toEqual({ from: '', lang: null, row: true, index: 2 });
+  });
+
+  it('a row has a menu only where the core finds it by its tag: of two in one language, or in none, the first', () => {
+    const texts = text([{ lang: 'en', text: 'Stops.' }, { lang: 'de', text: 'Hält.' }, { lang: 'de', text: 'Hält an.' }, { lang: 'fr', text: 'Arrête.' }, { lang: 'FR', text: 'Arrête vite.' }, { lang: null, text: 'Halt.' }, { lang: null, text: 'Halts.' }]);
+    const rows = textFields(texts, de).others;
+    expect(rows.map((row) => [row.lang, rowFound(texts, row)])).toEqual([
+      ['de', false],
+      ['fr', true],
+      ['FR', false],
+      [null, true],
+      [null, false],
+    ]);
+  });
+
+  it('a field is named by the language it writes; an empty one has no value to name', () => {
+    const fields = textFields(text([{ lang: null, text: 'Stops.' }]), de);
+    expect(languageSource(fields, 'english')).toEqual({ from: 'en', lang: 'en', row: false, index: 0 });
+    expect(languageSource(fields, 'second')).toBeNull();
+  });
+
+  it('says when the diagram then shows another language, or nothing (LG5)', () => {
+    const fields = textFields(both, de);
+    const english = languageSource(fields, 'english')!;
+    const german = languageSource(fields, 'second')!;
+    // Moving English to German, replacing it, leaves German alone: shown in the English interface.
+    expect(shownChange(both, de, english, { kind: 'replace', to: 'de' }, fields)).toBe('de');
+    // A swap keeps an English text, and so the language shown.
+    expect(shownChange(both, de, english, { kind: 'swap', to: 'de' }, fields)).toBeUndefined();
+    expect(shownChange(both, de, german, { kind: 'remove' }, fields)).toBeUndefined();
+    expect(shownChange(both, de, english, { kind: 'remove' }, fields)).toBe('de');
+    const alone = text([{ lang: 'en', text: 'Stops.' }]);
+    const one = textFields(alone, de);
+    expect(shownChange(alone, de, languageSource(one, 'english')!, { kind: 'move', to: 'de' }, one)).toBe('de');
+    expect(shownChange(alone, de, languageSource(one, 'english')!, { kind: 'remove' }, one)).toBe('');
+    // English moved away, a text in no language is then read as English: the diagram shows another text, said (#1307).
+    const untagged = text([{ lang: 'en', text: 'Stops.' }, { lang: null, text: 'Halts.' }]);
+    const three = textFields(untagged, de);
+    expect(shownChange(untagged, de, languageSource(three, 'english')!, { kind: 'move', to: 'de' }, three)).toBe('en');
   });
 });

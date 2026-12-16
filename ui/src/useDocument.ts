@@ -53,6 +53,7 @@ import type {
   Removal,
   RemovalCiter,
   TextField,
+  WhenHeld,
   PatternTopic,
   CseRegister,
   EvidenceRegister,
@@ -160,6 +161,13 @@ type Said =
   /** A goal that exists named as an assurance claim point: the ACP's label. */
   | { kind: 'acpLinked'; label: string }
   | { kind: 'textChanged'; field: TextField }
+  /**
+   * A statement's text said to be in another language, or removed (#1307):
+   * what was done, the languages by tag (null for none), and the language
+   * the diagram shows the statement in now, where that changed ('' for no
+   * text at all, LG5).
+   */
+  | { kind: 'statementLanguage'; action: 'move' | 'swap' | 'replace' | 'remove'; from: string | null; to: string | null; shownNow?: string }
   /** A topic of the pattern's description set in Pattern Properties (W77). */
   | { kind: 'patternTextChanged'; topic: PatternTopic }
   /** A solid ball's label set on a node it marked uninstantiated too (PT6): its identifier. */
@@ -2151,6 +2159,27 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     [edit],
   );
   /**
+   * Says the text of the node `id`'s statement in `from` is in `to`, or,
+   * with `to` null, removes it (#1307): one edit, one undo step, said as
+   * `said`. `onMade` hears the revision an applied edit made, for its Undo.
+   */
+  const setStatementLanguage = useCallback(
+    (id: string, from: string, to: string | null, whenHeld: WhenHeld, about: NodeKind | null, said: DocumentState, onShown: EditShown, onMade?: (revision: number) => void) =>
+      edit(
+        async (on) => {
+          const result = to === null ? await on.removeStatementText(id, from) : await on.setStatementLanguage(id, from, to, whenHeld);
+          if (result.result === 'applied') onMade?.(result.revision);
+          return result;
+        },
+        'mark',
+        id,
+        about,
+        onShown,
+        said,
+      ),
+    [edit],
+  );
+  /**
    * Sets the topic `topic` of the open pattern's description (W77), from
    * Pattern Properties. Answers what the core made of it: a refusal is also
    * said in the status.
@@ -3118,6 +3147,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     addChoice,
     removeChoice,
     setText,
+    setStatementLanguage,
     setPatternText,
     setLocation,
     setArtifact,

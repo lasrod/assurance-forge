@@ -447,5 +447,23 @@
     "element": "CP1",
     "language": "en",
     "name": "Braking System"
+  },
+  {
+    "command": "setStatementLanguage",
+    "created": [
+      "new48"
+    ],
+    "element": "G2",
+    "from": "en",
+    "to": "de",
+    "whenHeld": "swap"
+  },
+  {
+    "command": "removeStatementText",
+    "created": [
+      "new49"
+    ],
+    "element": "G2",
+    "language": "fr"
   }
 ]

@@ -4182,6 +4182,33 @@ fn set_text(
     })
 }
 
+/// Says the text of a node's statement in `from` (empty for none) is in
+/// `to`, one of `edit_languages`; `when_held` says what happens to a text
+/// `to` holds (#1307).
+#[tauri::command]
+fn set_statement_language(
+    id: String,
+    from: String,
+    to: String,
+    when_held: af_api::contract::WhenHeld,
+    state: Shared<'_>,
+) -> Result<af_api::contract::EditResult, String> {
+    Ok(lock(&state)?
+        .core
+        .set_statement_language(&id, &from, &to, when_held))
+}
+
+/// Removes the text of a node's statement in `language` (empty for none),
+/// the others kept (#1307).
+#[tauri::command]
+fn remove_statement_text(
+    id: String,
+    language: String,
+    state: Shared<'_>,
+) -> Result<af_api::contract::EditResult, String> {
+    Ok(lock(&state)?.core.remove_statement_text(&id, &language))
+}
+
 /// The two languages the open case's texts are written in, and the others
 /// it holds (LG2, LG4); null with nothing open.
 #[tauri::command]
@@ -4637,6 +4664,8 @@ pub fn run(args: Args) -> i32 {
             remove_pattern,
             term_uses,
             set_text,
+            set_statement_language,
+            remove_statement_text,
             edit_languages,
             choose_second_language,
             clear_second_language,

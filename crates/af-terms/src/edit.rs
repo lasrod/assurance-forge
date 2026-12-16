@@ -601,6 +601,10 @@ fn definition_operation(
         .map(|content| content.values().to_vec())
         .unwrap_or_default();
     match text::written(document, &values, text, language) {
+        // The last value cleared leaves no description, not an empty one (#1307).
+        Written::Values(values) if values.is_empty() => {
+            Ok(Some(DeleteElement::new(description.id().clone()).into()))
+        }
         Written::Values(values) => Ok(Some(
             SetContent::new(
                 description.id().clone(),

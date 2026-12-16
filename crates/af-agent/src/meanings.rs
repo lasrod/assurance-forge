@@ -913,6 +913,15 @@ pub const MEANINGS: &[(&str, &str)] = &[
         "AF-EDIT-131",
         "The case's name cannot be empty: it is what its exports are titled by.",
     ),
+    // A statement's text moved to another language, or removed (#1307).
+    (
+        "AF-EDIT-134",
+        "The node's statement holds no text in the language named, so there is none to move to another language or remove. A language is named by its tag as the file has it (en, de, fr), and English also names a text with no language that is read as English; an empty language names a text with no language. element gives the statement in the language read: ask the user which text they mean.",
+    ),
+    (
+        "AF-EDIT-135",
+        "The node's statement already holds a text in the language the text is to be moved to, and whenHeld is refuse: nothing is replaced unasked. Ask the user whether the two texts are in each other's language (whenHeld swap) or the one there is to go (whenHeld replace).",
+    ),
     (
         "AF-EDIT-061",
         "The module holds elements, a link to an element of another file, or content Assurance Forge does not read, so it is not removed: only an empty module is.",

@@ -42,6 +42,8 @@ export interface LanguageField {
   text: string;
   /** The diagram shows this value, and it is not in the interface language (LG5). */
   shown: boolean;
+  /** Its place among the text's values; null for a field with no value yet. */
+  index: number | null;
 }
 
 /** A value read only: in a language other than the two, or in none (null). */
@@ -49,6 +51,8 @@ export interface LanguageRow {
   lang: string | null;
   text: string;
   shown: boolean;
+  /** Its place among the text's values. */
+  index: number;
 }
 
 /** The fields and rows of one text held in several languages. */
@@ -81,9 +85,9 @@ export function textFields(texts: LangText | null | undefined, languages: EditLa
     const free = (index: number) => !taken.has(index);
     const exact = values.findIndex((value, index) => free(index) && value.lang !== null && value.lang.toLowerCase() === writes.toLowerCase());
     const at = exact >= 0 ? exact : values.findIndex((value, index) => free(index) && value.lang !== null && primary(value.lang) === primary(writes));
-    if (at < 0) return { writes, lang: writes, text: '', shown: false };
+    if (at < 0) return { writes, lang: writes, text: '', shown: false, index: null };
     taken.add(at);
-    return { writes, lang: values[at].lang ?? writes, text: values[at].text, shown: marked(at) };
+    return { writes, lang: values[at].lang ?? writes, text: values[at].text, shown: marked(at), index: at };
   };
   // A value with no language is read as English where none is tagged so
   // (#1307): the English field shows it, and an edit there writes it.
@@ -92,11 +96,11 @@ export function textFields(texts: LangText | null | undefined, languages: EditLa
     if (assumed === null || taken.has(assumed) || values[assumed] === undefined) return null;
     taken.add(assumed);
     // Shown in English: marked only where the interface is in another language (LG5).
-    return { writes: languages.english, lang: languages.english, text: values[assumed].text, shown: assumed === shown && primary(languages.english) !== ui };
+    return { writes: languages.english, lang: languages.english, text: values[assumed].text, shown: assumed === shown && primary(languages.english) !== ui, index: assumed };
   };
   const english = readAsEnglish() ?? field(languages.english);
   const second = languages.second === null ? null : field(languages.second);
-  const others = values.flatMap((value, index) => (taken.has(index) ? [] : [{ lang: value.lang, text: value.text, shown: marked(index) }]));
+  const others = values.flatMap((value, index) => (taken.has(index) ? [] : [{ lang: value.lang, text: value.text, shown: marked(index), index }]));
   return { english, second, others, tagged: second !== null || others.length > 0 };
 }
 
@@ -157,4 +161,121 @@ export function nameReplaced(before: { text: string; lang: string | null }, to: 
   if (before.text === '') return false;
   // A name with no language is read as English (#1307).
   return primary(before.lang || 'en') !== primary(to);
+}
+
+/**
+ * What a statement's language menu does (#1307, option A, decided by the
+ * maintainer on 15 December 2026): the text moved to the other field's
+ * language where that holds none; swapped with it, or moved replacing it,
+ * where it holds one; a row made the English or the second text, replacing
+ * one there (rows get replace, never swap); or the text removed. Each is
+ * one edit of the core and one undo step.
+ */
+export type LanguageAction = { kind: 'move' | 'swap' | 'replace'; to: string } | { kind: 'remove' };
+
+/** The value a menu is on: what the core names it by, and whether it is a row read only. */
+export interface LanguageSource {
+  /** The language tag the core finds it by: a field's `writes`, a row's own tag, empty for none. */
+  from: string;
+  /** The value's own tag, for its words; null for none. */
+  lang: string | null;
+  row: boolean;
+  /** Its place among the text's values. */
+  index: number;
+}
+
+/** The menu of the English field, the second's, or a row; empty for one that holds no text. */
+export function languageActions(fields: TextFields, on: 'english' | 'second' | LanguageRow): LanguageAction[] {
+  const row = typeof on !== 'string';
+  const target = (field: LanguageField | null): LanguageAction[] => {
+    if (field === null) return [];
+    // A field moves to the other, or swaps with it; a row is made the field's text, replacing what it holds.
+    if (field.text === '') return [{ kind: 'move', to: field.writes }];
+    return row ? [{ kind: 'replace', to: field.writes }] : [{ kind: 'swap', to: field.writes }, { kind: 'replace', to: field.writes }];
+  };
+  if (on === 'english') return fields.english.text === '' ? [] : [...target(fields.second), { kind: 'remove' }];
+  if (on === 'second') return !fields.second || fields.second.text === '' ? [] : [...target(fields.english), { kind: 'remove' }];
+  if (on.text === '') return [];
+  return [...target(fields.english), ...target(fields.second), { kind: 'remove' }];
+}
+
+/** The source the core names a field or row by, or null for one with no value. */
+export function languageSource(fields: TextFields, on: 'english' | 'second' | LanguageRow): LanguageSource | null {
+  if (typeof on !== 'string') return { from: on.lang ?? '', lang: on.lang, row: true, index: on.index };
+  const field = on === 'english' ? fields.english : fields.second;
+  if (!field || field.index === null) return null;
+  return { from: field.writes, lang: field.lang, row: false, index: field.index };
+}
+
+/**
+ * Whether the core finds the row `row` by its tag, as it finds a value to
+ * move or remove (`text::held_index`): the first with text whose tag is
+ * the row's, else the first of its primary subtag; for a row in no
+ * language, the first with text in none that is not the one read as
+ * English. Only such a row has a menu, so one never acts on another value
+ * of the same tag.
+ */
+export function rowFound(texts: LangText | null | undefined, row: LanguageRow): boolean {
+  const values = texts?.values ?? [];
+  const reads = (at: number) => at >= 0 && (values[at]?.text ?? '') !== '';
+  let at: number;
+  if (!row.lang) {
+    at = values.findIndex((value, index) => !value.lang && index !== texts?.english && value.text !== '');
+  } else {
+    const tag = row.lang.toLowerCase();
+    const exact = values.findIndex((value) => (value.lang ?? '').toLowerCase() === tag);
+    at = exact >= 0 ? exact : values.findIndex((value) => !!value.lang && primary(value.lang) === primary(tag));
+  }
+  return reads(at) && at === row.index;
+}
+
+/**
+ * The value the diagram shows a statement in (LG5), as its language by its
+ * primary subtag (English for a value with none, which is read as English,
+ * #1307) and the value; null when no value holds text.
+ */
+function shownOf<V extends { lang: string | null; text: string }>(values: readonly V[], ui: string): { language: string; value: V } | null {
+  const held = values.filter((value) => value.text !== '');
+  const tag = (value: { lang: string | null }) => (value.lang ? primary(value.lang) : '');
+  const found =
+    held.find((value) => (value.lang ?? '').toLowerCase() === ui.toLowerCase()) ??
+    held.find((value) => tag(value) === primary(ui)) ??
+    held.find((value) => tag(value) === 'en') ??
+    held.find((value) => tag(value) === '') ??
+    held[0];
+  if (found === undefined) return null;
+  return { language: tag(found) || 'en', value: found };
+}
+
+/**
+ * Whether `action` on `source` changes the language the diagram shows the
+ * statement in (LG5), as a move that empties English does in the English
+ * interface: the language it shows after, or `''` for no text at all;
+ * undefined when it stays.
+ */
+export function shownChange(texts: LangText | null | undefined, languages: EditLanguages, source: LanguageSource, action: LanguageAction, fields: TextFields): string | undefined {
+  const values = (texts?.values ?? []).map((value) => ({ ...value }));
+  const ui = languages.interface;
+  const before = shownOf(values, ui);
+  const moved = values[source.index];
+  if (moved === undefined) return undefined;
+  let held: (typeof values)[number] | undefined;
+  if (action.kind === 'remove') {
+    values.splice(source.index, 1);
+  } else {
+    const target = [fields.english, fields.second].find((field) => field?.writes === action.to);
+    const at = target?.index ?? null;
+    held = at === null ? undefined : values[at];
+    if (action.kind === 'swap' && at !== null) values[at].lang = source.lang ?? source.from;
+    moved.lang = action.to;
+    if (action.kind !== 'swap' && at !== null && at !== source.index) values.splice(at, 1);
+  }
+  // Said where the language changes; or where, in the same one, another
+  // value than the two acted on is shown, as when a row in no language
+  // becomes the text read as English.
+  const after = shownOf(values, ui);
+  if (after === null) return before === null ? undefined : '';
+  if (after.language !== before?.language) return after.language;
+  const acted = after.value === moved || after.value === held || after.value === before?.value;
+  return acted ? undefined : after.language;
 }

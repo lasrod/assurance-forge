@@ -1626,6 +1626,22 @@ pub enum TextField {
     Participant,
 }
 
+/// What moving a statement's text to another language does when that
+/// language holds a text already (#1307): refused, the two swapped, or the
+/// one there replaced.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub enum WhenHeld {
+    /// Refused, `AF-EDIT-135`: nothing is replaced unasked.
+    #[default]
+    Refuse,
+    /// The two texts change languages.
+    Swap,
+    /// The text there is deleted, and the one moved takes its place.
+    Replace,
+}
+
 /// One kind the add menu lists, and whether it can be chosen.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "typescript", derive(TS))]
@@ -5118,6 +5134,7 @@ pub fn typescript() -> String {
         LegendGroup::decl(&cfg),
         ElementKind::decl(&cfg),
         TextField::decl(&cfg),
+        WhenHeld::decl(&cfg),
         AddChoice::decl(&cfg),
         AddChoices::decl(&cfg),
         DefeatChoice::decl(&cfg),

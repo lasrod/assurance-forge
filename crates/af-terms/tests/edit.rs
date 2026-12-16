@@ -217,6 +217,23 @@ fn w41_a_terms_texts_are_set_and_read_back_as_set() {
             .as_deref(),
         Some("Road vehicles: functional safety.")
     );
+    // #1307: a definition cleared in one language leaves the other; cleared
+    // in its last, the description goes, leaving no empty value.
+    assert!(set(&mut document, TermField::Definition, "", "en").is_some());
+    let back = strict(&document);
+    assert_eq!(
+        term(&glossary(&back, "ja"), "term_hazard")
+            .definition
+            .as_deref(),
+        Some("危害の源。")
+    );
+    assert!(set(&mut document, TermField::Definition, "", "ja").is_some());
+    let back = strict(&document);
+    assert_eq!(term(&glossary(&back, "en"), "term_hazard").definition, None);
+    assert!(
+        back.get("term_hazard")
+            .is_some_and(|hazard| hazard.descriptions().next().is_none())
+    );
 }
 
 #[test]

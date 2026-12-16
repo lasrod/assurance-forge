@@ -399,6 +399,17 @@ fn propose_takes_the_module_and_away_commands_with_their_descriptions() {
         ),
         ("renameModule", &["element", "name"][..], "argument package"),
         ("setCaseName", &["element", "name"][..], "case_overview"),
+        // A statement's text in the wrong language, and one removed (#1307).
+        (
+            "setStatementLanguage",
+            &["element", "from", "to", "whenHeld"][..],
+            "never on a guess",
+        ),
+        (
+            "removeStatementText",
+            &["element", "language"][..],
+            "other languages kept",
+        ),
         ("removeModule", &["element"][..], "holds nothing"),
         ("removePattern", &["element"][..], "abstractForm"),
         (

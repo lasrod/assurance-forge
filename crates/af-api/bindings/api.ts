@@ -1382,6 +1382,8 @@ export type ElementKind = "goal" | "strategy" | "solution" | "context" | "assump
 
 export type TextField = "identifier" | "name" | "statement" | "multiplicityLabel" | "participant";
 
+export type WhenHeld = "refuse" | "swap" | "replace";
+
 export type AddChoice = { kind: ElementKind, 
 /**
  * Why it cannot be added there (`AF-EDIT-001` to `AF-EDIT-006`, and

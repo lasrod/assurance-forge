@@ -33,6 +33,8 @@
 //! another, a module of modules (MX21 a), which then holds no node
 //! (AF-EDIT-086), as a package that holds an argument takes no module
 //! (AF-EDIT-087).
+//! [`set_statement_language`] says which language a text of a statement is
+//! in, and [`remove_statement_text`] removes one (#1307).
 //! [`set_case_name`] sets the case's own name, the one an export is titled
 //! by (W93).
 //! [`away_choices`] and [`add_away`] add an away goal, assumption,
@@ -114,6 +116,7 @@ mod remove_pattern;
 mod renumber;
 mod repair;
 mod repairs;
+mod statement_language;
 mod tag_language;
 mod term_context;
 mod uninstantiated;
@@ -161,6 +164,7 @@ pub use repair::{
     Repaired, repair_described, repair_join, repairable, set_undeveloped, undeveloped_change,
 };
 pub use repairs::{Repair, Repairs, repairs};
+pub use statement_language::{remove_statement_text, set_statement_language};
 pub use tag_language::{Untagged, tag_untagged, untagged};
 pub use term_context::{add_term_context, term_context_refusal, term_contexts};
 pub use uninstantiated::{set_uninstantiated, uninstantiated_change};
@@ -641,6 +645,14 @@ pub enum Refusal {
     NotTheCase,
     /// AF-EDIT-131: the case's name cannot be empty (W93, #1235).
     CaseNameEmpty,
+    /// AF-EDIT-134: the node's statement holds no text in the language
+    /// named, so there is none to move to another language or remove
+    /// (#1307).
+    TextNotHeld,
+    /// AF-EDIT-135: the node's statement holds a text in the language the
+    /// text is to be moved to, and the move was not asked to swap the two
+    /// or replace it: nothing is replaced unasked (#1307).
+    LanguageHeld,
 }
 
 impl Refusal {
@@ -767,6 +779,8 @@ impl Refusal {
             Refusal::LanguageThird => "AF-EDIT-129",
             Refusal::NotTheCase => "AF-EDIT-130",
             Refusal::CaseNameEmpty => "AF-EDIT-131",
+            Refusal::TextNotHeld => "AF-EDIT-134",
+            Refusal::LanguageHeld => "AF-EDIT-135",
         }
     }
 }
@@ -946,6 +960,9 @@ pub fn set_text(
     let Some(operation) = operation else {
         return Ok(TextSet::Unchanged);
     };
+    // A cleared statement drops its value, or its description (#1307): one
+    // named by metadata or by a part is refused, not dropped (#802).
+    named::unfreed(document, [&operation]).map_err(AddError::Refused)?;
     let mutation = edit::batch(document, |tx| -> Result<(), BatchError> {
         tx.apply(operation)?;
         Ok(())
@@ -1120,24 +1137,76 @@ fn statement_operation(
             .into(),
         ));
     };
-    let values = description
+    let before = description
         .content()
         .map(|content| content.values().to_vec())
         .unwrap_or_default();
-    let values = match af_terms::text::written(document, &values, text, language) {
+    let values = match af_terms::text::written(document, &before, text, language) {
         af_terms::text::Written::Values(values) => values,
         af_terms::text::Written::Unchanged => return Ok(None),
         af_terms::text::Written::Expression => {
             return Err(AddError::Refused(Refusal::TextIsExpression));
         }
     };
-    Ok(Some(
-        SetContent::new(
-            description.id().clone(),
-            values.into_iter().collect::<MultiLangString>(),
-        )
-        .into(),
-    ))
+    Ok(Some(description_written(description, &before, values)))
+}
+
+/// The description `description` holding `values`: set to them, or, where
+/// none is left, deleted, as a node with no statement has none (#1307: a
+/// text cleared or removed leaves no empty value, nor an empty description).
+///
+/// Where a value is dropped and a value at or after it carries an
+/// `xmi:id`, which `SetContent` keeps by position, the dropped one is kept
+/// in its place with no text instead, so no id moves onto another
+/// language's text (W46's rule for a location).
+pub(crate) fn description_written(
+    description: SacmElement<'_>,
+    before: &[LangString],
+    values: Vec<LangString>,
+) -> edit::Operation {
+    if values.is_empty() {
+        return DeleteElement::new(description.id().clone()).into();
+    }
+    let values = ids_kept(description.content_value_ids(), before, values);
+    SetContent::new(
+        description.id().clone(),
+        values.into_iter().collect::<MultiLangString>(),
+    )
+    .into()
+}
+
+/// `after`, which is `before` with one value dropped (and, for a move that
+/// replaces, one other changed), with the dropped value kept in its place
+/// emptied where an id at or after it would otherwise move; else `after`.
+fn ids_kept(
+    ids: &[Option<ElementId>],
+    before: &[LangString],
+    after: Vec<LangString>,
+) -> Vec<LangString> {
+    if after.len() + 1 != before.len() {
+        return after;
+    }
+    // The value dropped: the place whose removal leaves `before` closest to `after`.
+    let differing = |dropped: usize| {
+        before
+            .iter()
+            .enumerate()
+            .filter(|(at, _)| *at != dropped)
+            .zip(&after)
+            .filter(|((_, was), now)| was != now)
+            .count()
+    };
+    let Some(dropped) = (0..before.len()).min_by_key(|&dropped| differing(dropped)) else {
+        return after;
+    };
+    if !ids.iter().skip(dropped).any(Option::is_some) {
+        return after;
+    }
+    let mut kept = after;
+    let mut emptied = before[dropped].clone();
+    emptied.set_content(Some(String::new()));
+    kept.insert(dropped, emptied);
+    kept
 }
 
 /// The six kinds, in [`ElementKind::ALL`] order, for `target` in `view` of

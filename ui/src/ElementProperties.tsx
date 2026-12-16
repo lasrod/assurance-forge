@@ -31,6 +31,7 @@ import { wordCandidate } from './i18n/candidates';
 import { findingOpen } from './challenges';
 import { TextProperty } from './TextProperty';
 import { NameInLanguages, TextInLanguages } from './LanguageFields';
+import type { LanguageAction, LanguageSource } from './languages';
 import { LANGUAGES_UNKNOWN, languagesUnknown, textFields } from './languages';
 import { FIELDS_OF } from './keptDraft';
 import type { TextOutcome } from './textDraft';
@@ -241,6 +242,13 @@ export interface SecondShown {
   onUndo: () => void;
   onDismiss: () => void;
 }
+
+/**
+ * A statement's language menu's action on the node `id` (#1307): the text
+ * moved, swapped, made another's or removed. Answers the revision it made,
+ * or null.
+ */
+export type OnStatementLanguage = (id: string, about: NodeKind, source: LanguageSource, action: LanguageAction, shownNow: string | undefined) => Promise<number | null>;
 
 /** The test id of the statement's field in the second language, where the focus goes once one is chosen (#1322). */
 export const SECOND_FIELD = 'element-statement-second';
@@ -1263,6 +1271,7 @@ function ElementSection({
   languages,
   behind,
   second,
+  onStatementLanguage,
 }: {
   details: ElementDetails;
   /** The revision the details are of. */
@@ -1282,6 +1291,8 @@ function ElementSection({
   /** Another node or line is selected, whose details are still being read ({@link behindSelection}). */
   behind: boolean;
   second?: SecondShown;
+  /** The statement's language menu (#1307); absent where nothing is edited. */
+  onStatementLanguage?: OnStatementLanguage;
 }) {
   // The statement's field in the second language, where a choice of it is
   // said (#1322): found as each render leaves the panel.
@@ -1762,6 +1773,11 @@ function ElementSection({
                 hint={term ? `${t('statementHint', { apply: applyShortcut() })} ${t('termContextHint')}` : t('statementHint', { apply: applyShortcut() })}
                 placeholder={term ? definitionIn : undefined}
                 multiline
+                languageMenu={
+                  onStatementLanguage && !behind
+                    ? { onAction: (source, action, shownNow) => onStatementLanguage(details.id, details.kind, source, action, shownNow), onUndo, revision }
+                    : undefined
+                }
                 data-testid="element-statement"
               />
               {/* While the case has no second language, under its first
@@ -2103,6 +2119,7 @@ export function ElementProperties({
   languages,
   onClearDeclaration,
   second,
+  onStatementLanguage,
 }: {
   details: Details | null;
   /** What is selected: details of another element are shown, inert, until its own come. */
@@ -2129,6 +2146,8 @@ export function ElementProperties({
   onClearDeclaration?: OnClearDeclaration;
   /** The case's second language: Add a language…, and a choice said (#1322). */
   second?: SecondShown;
+  /** The statement's language menu (#1307); absent where nothing is edited. */
+  onStatementLanguage?: OnStatementLanguage;
 }) {
   // A cleared declaration's section stays open: the details come again
   // after the edit, and the section with them (#940).
@@ -2151,6 +2170,7 @@ export function ElementProperties({
       languages={languages ?? LANGUAGES_UNKNOWN}
       behind={behindSelection(details, selected)}
       second={second}
+      onStatementLanguage={onStatementLanguage}
     />
   ) : (
     <RelationshipSection selected={details} t={t} onClearDeclaration={onClearDeclaration} openLine={openLine} onOpenLine={setOpenLine} />

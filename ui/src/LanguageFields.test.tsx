@@ -580,3 +580,51 @@ describe('a name and its language (LG6)', () => {
     expect(host.querySelectorAll('input[type="radio"]')).toHaveLength(0);
   });
 });
+
+describe('a statement’s language menu (#1307)', () => {
+  const GERMAN_MENU = (onAction = vi.fn(async () => 7)) => {
+    act(() =>
+      root.render(
+        <TextInLanguages
+          label="Description"
+          texts={{ values: [{ lang: 'en', text: 'Stops.' }, { lang: 'fr', text: 'Arrête.' }], shown: 0 }}
+          languages={GERMAN}
+          t={en}
+          onCommit={vi.fn(async () => 'applied' as const)}
+          hint=""
+          multiline
+          languageMenu={{ onAction, onUndo: vi.fn(), revision: 6 }}
+          data-testid="statement"
+        />,
+      ),
+    );
+    return onAction;
+  };
+
+  it('is on each field and row that holds text, named for the text and its language', () => {
+    GERMAN_MENU();
+    expect(testid('statement-language')?.getAttribute('aria-label')).toBe('Language of Description, English');
+    expect(testid('statement-second-language')).toBeNull();
+    expect(testid('statement-other-language')?.getAttribute('aria-label')).toBe('Language of Description, French');
+  });
+
+  it('is on no field read only', () => {
+    act(() =>
+      root.render(
+        <TextInLanguages
+          label="Description"
+          texts={{ values: [{ lang: 'en', text: 'Stops.' }], shown: 0 }}
+          languages={GERMAN}
+          t={en}
+          onCommit={vi.fn(async () => 'applied' as const)}
+          hint=""
+          multiline
+          readOnly
+          languageMenu={{ onAction: vi.fn(), onUndo: vi.fn(), revision: 6 }}
+          data-testid="statement"
+        />,
+      ),
+    );
+    expect(testid('statement-language')).toBeNull();
+  });
+});

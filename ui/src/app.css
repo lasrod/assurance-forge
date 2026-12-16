@@ -2141,6 +2141,34 @@
     --datum-choice-field-text-min: 18em;
   }
 
+  /* A statement's field or row with its language menu (#1307): "⋯" at the
+     label row's end, over the field's own row, which leaves it room. DATUM
+     has no action in a field's label row yet (lasrod/datum-ui#250). The
+     button keeps the label's line height: it reaches into the 4px gap
+     above and below it, not past it. */
+  .af-language-field {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .af-language-field > .af-text-property {
+    grid-row: 1;
+    grid-column: 1 / -1;
+  }
+
+  .af-language-field > .af-language-menu {
+    grid-row: 1;
+    grid-column: 2;
+    align-self: start;
+    z-index: 1;
+    margin-block: calc((1lh - var(--datum-control-height)) / 2);
+  }
+
+  .af-language-field .datum-field-label-row {
+    padding-inline-end: calc(var(--datum-control-height) + var(--datum-space-4));
+  }
+
   /* A value in another language, read only: as it is written. */
   .af-language-row[data-prose] > :last-child {
     white-space: pre-wrap;

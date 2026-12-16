@@ -14,10 +14,25 @@
 
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { EditLanguages, LangText } from './core/Core';
-import { ChoiceField, Consequence, FieldLabel, HelpTip, ReadOnlyField, Status, languageName, type ChoiceFieldOption, type ChoiceFieldValue } from './design';
+import { Button, ChoiceField, Consequence, Ellipsis, FieldLabel, HelpTip, Menu, MenuItem, MenuSeparator, ReadOnlyField, Status, languageName, type ChoiceFieldOption, type ChoiceFieldValue } from './design';
 import { letGo, showAtOnce, useKeptDraft } from './keptDraft';
 import type { MessageKey } from './i18n/messages';
-import { NO_LANGUAGE, languagesUnknown, nameChoice, nameReplaced, primary, textFields, type LanguageRow } from './languages';
+import {
+  NO_LANGUAGE,
+  languageActions,
+  languageSource,
+  languagesUnknown,
+  nameChoice,
+  nameReplaced,
+  primary,
+  rowFound,
+  shownChange,
+  textFields,
+  type LanguageAction,
+  type LanguageRow,
+  type LanguageSource,
+  type TextFields,
+} from './languages';
 import { TextProperty, type LanguageCopy } from './TextProperty';
 import type { TextOutcome } from './textDraft';
 
@@ -30,6 +45,21 @@ export function languageCopy(languages: EditLanguages, t: T): LanguageCopy {
 
 /** Applies a text in `language`, one of the case's two, and answers what the core made of it. */
 export type OnTextIn = (text: string, language: string) => Promise<TextOutcome>;
+
+/**
+ * Applies a statement's language menu's action to the value `source` names
+ * (#1307), saying `shownNow` where the diagram then shows the statement in
+ * another language (LG5); answers the revision it made, or null.
+ */
+export type OnLanguageAction = (source: LanguageSource, action: LanguageAction, shownNow: string | undefined) => Promise<number | null>;
+
+/** A statement's language menu (#1307): how an action is applied, and how its popup's Undo takes it back. */
+export interface LanguageMenuProps {
+  onAction: OnLanguageAction;
+  onUndo: (revision: number) => unknown;
+  /** The revision shown: the popup is said once the one an action made is. */
+  revision: number | null;
+}
 
 export interface TextInLanguagesProps {
   label: string;
@@ -55,6 +85,12 @@ export interface TextInLanguagesProps {
   describedBy?: string;
   /** An identifier-like text, such as a location: monospace. */
   mono?: boolean;
+  /**
+   * A menu on each field and row that holds text, which moves the text to
+   * the other language, swaps the two, makes a row the English or the second
+   * text, or removes it (#1307): a statement's, in Element Properties.
+   */
+  languageMenu?: LanguageMenuProps;
   'data-testid': string;
 }
 
@@ -80,9 +116,58 @@ export function TextInLanguages({
   waiting,
   describedBy,
   mono,
+  languageMenu,
   'data-testid': testId,
 }: TextInLanguagesProps) {
   const fields = textFields(texts, languages);
+  // The statement's language menu (#1307): on the two fields and the rows
+  // that hold text, where the text is split by language and edited.
+  const group = useRef<HTMLDivElement>(null);
+  const [said, setSaid] = useState<{ made: number; text: string } | null>(null);
+  const [focusAfter, setFocusAfter] = useState<{ made: number; testId: string } | null>(null);
+  const revision = languageMenu?.revision ?? null;
+  // Before the frame is drawn, so the focus does not rest on the page as
+  // the menu it was chosen in goes.
+  useLayoutEffect(() => {
+    setSaid((now) => (now && revision !== null && revision > now.made ? null : now));
+    // The field the text went to, or the one it left, once the edit is
+    // shown; unless the person has moved on meanwhile, out of the text.
+    if (focusAfter && revision !== null && revision >= focusAfter.made) {
+      const at = document.activeElement;
+      const here = group.current;
+      if (here && (at === null || at === document.body || here.contains(at))) {
+        (here.querySelector<HTMLElement>(`[data-testid="${focusAfter.testId}"]`) ?? here.querySelector<HTMLElement>(`[data-testid="${testId}"]`))?.focus();
+      }
+      setFocusAfter(null);
+    }
+  }, [revision, focusAfter, testId]);
+  // The English field sits in the same box with a menu or none, so it is
+  // never drawn anew, losing its draft, as the case gains a language.
+  const boxed = !!languageMenu && !readOnly;
+  const menus = boxed && fields.tagged && !languagesUnknown(languages);
+  const menuOn = (on: 'english' | 'second' | LanguageRow, at: string): ReactNode => {
+    if (!languageMenu || !menus) return null;
+    const source = languageSource(fields, on);
+    const actions = languageActions(fields, on);
+    if (source === null || actions.length === 0) return null;
+    const act = async (action: LanguageAction) => {
+      const shownNow = shownChange(texts, languages, source, action, fields);
+      const made = await languageMenu.onAction(source, action, shownNow);
+      if (made === null) return;
+      const ui = languages.interface;
+      const target = action.kind === 'remove' ? null : action.to;
+      // A replace says so at the control, with Undo (#1307), and what the diagram shows then.
+      if (action.kind === 'replace' && target !== null) {
+        const shown = shownNow === undefined ? '' : shownNow ? t('statementShownNow', { language: languageName(shownNow, ui) }) : t('statementShownNone');
+        setSaid({ made, text: [t('statementReplaced', { language: languageName(target, ui) }), shown].filter(Boolean).join(t('sentenceJoin')) });
+      }
+      // A swap keeps both texts and the menu: the focus stays on it.
+      if (action.kind === 'swap') return;
+      const into = target === null ? (on === 'second' ? `${testId}-second` : testId) : target === fields.english.writes ? testId : `${testId}-second`;
+      setFocusAfter({ made, testId: into });
+    };
+    return <LanguageMenu fields={fields} on={on} source={source} actions={actions} label={label} languages={languages} t={t} onChoose={(action) => void act(action)} data-testid={at} />;
+  };
   // Before the core says the case's languages, one field, English, as a
   // case in English alone has: nothing is split or read only on a guess.
   const unknown = languagesUnknown(languages);
@@ -98,18 +183,22 @@ export function TextInLanguages({
         <span className="af-visually-hidden">{t('languageShownSpoken')}</span>
       </Status>
     ) : undefined;
+  // A second value in no language is named as the first is (`from` empty): only the first has a menu.
+  // Only a row the core finds by its tag has a menu: of two values in one
+  // language, or two in none, the later is named as the first is.
   const others = fields.others.filter((row) => !readOnly || row.text !== '').map((row, index) => (
-    <OtherRow
-      key={`other-${index}`}
-      label={label}
-      row={row}
-      copy={copy}
-      multiline={multiline}
-      mono={mono}
-      status={shown(row.shown)}
-      help={index !== 0 ? undefined : !readOnly ? <HelpTip label={t('languagesOtherAbout')} text={t('languagesOtherTip')} data-testid={`${testId}-other-tip`} /> : heldNone ? help : undefined}
-      data-testid={`${testId}-other`}
-    />
+    <WithMenu key={`other-${index}`} on={boxed} after menu={rowFound(texts, row) ? menuOn(row, `${testId}-other-language`) : null}>
+      <OtherRow
+        label={label}
+        row={row}
+        copy={copy}
+        multiline={multiline}
+        mono={mono}
+        status={shown(row.shown)}
+        help={index !== 0 ? undefined : !readOnly ? <HelpTip label={t('languagesOtherAbout')} text={t('languagesOtherTip')} data-testid={`${testId}-other-tip`} /> : heldNone ? help : undefined}
+        data-testid={`${testId}-other`}
+      />
+    </WithMenu>
   ));
   if (readOnly) {
     const held = [fields.english, ...(fields.second ? [fields.second] : [])].filter((field) => field.text !== '');
@@ -152,7 +241,44 @@ export function TextInLanguages({
     // In the group's box too, so the field is not made again, losing its
     // draft and focus, when the case's languages come and it gains a pair.
     return (
-      <div className="af-language-group" data-single="">
+      <div className="af-language-group" data-single="" ref={group}>
+        <WithMenu on={boxed} menu={null}>
+          <TextProperty
+            label={label}
+            value={english.text}
+            of={of}
+            holds={`${holds} ${english.writes}`}
+            waiting={waiting}
+            onCommit={(text) => onCommit(text, english.writes)}
+            hint={hint}
+            multiline={multiline}
+            rows={rows}
+            help={help}
+            placeholder={placeholder?.(english.writes)}
+            describedBy={describedBy}
+            mono={mono}
+            status={unknown ? undefined : shown(english.shown)}
+            data-testid={testId}
+          />
+        </WithMenu>
+        {languageMenu && (
+          // Under the whole text, so it covers none of its fields (#1307).
+          <Consequence
+            open={said !== null && said.made === revision}
+            anchor={group}
+            action={said ? { label: t('undo'), onClick: () => languageMenu.onUndo(said.made) } : undefined}
+            onDismiss={() => setSaid(null)}
+          >
+            {said?.text}
+          </Consequence>
+        )}
+      </div>
+    );
+  }
+  const second = fields.second;
+  return (
+    <div className="af-language-group" ref={group}>
+      <WithMenu on={boxed} menu={menuOn('english', `${testId}-language`)}>
         <TextProperty
           label={label}
           value={english.text}
@@ -167,58 +293,131 @@ export function TextInLanguages({
           placeholder={placeholder?.(english.writes)}
           describedBy={describedBy}
           mono={mono}
-          status={unknown ? undefined : shown(english.shown)}
+          language={english.lang}
+          languageCopy={copy}
+          status={shown(english.shown)}
           data-testid={testId}
         />
-      </div>
-    );
-  }
-  const second = fields.second;
-  return (
-    <div className="af-language-group">
-      <TextProperty
-        label={label}
-        value={english.text}
-        of={of}
-        holds={`${holds} ${english.writes}`}
-        waiting={waiting}
-        onCommit={(text) => onCommit(text, english.writes)}
-        hint={hint}
-        multiline={multiline}
-        rows={rows}
-        help={help}
-        placeholder={placeholder?.(english.writes)}
-        describedBy={describedBy}
-        mono={mono}
-        language={english.lang}
-        languageCopy={copy}
-        status={shown(english.shown)}
-        data-testid={testId}
-      />
+      </WithMenu>
       {second && (
-        <TextProperty
-          // Keyed by its language: the second one can become another, and a draft never moves to it.
-          key={second.writes}
-          label={label}
-          value={second.text}
-          of={of}
-          holds={`${holds} ${second.writes}`}
-          waiting={waiting}
-          onCommit={(text) => onCommit(text, second.writes)}
-          hint={hint}
-          multiline={multiline}
-          rows={rows}
-          placeholder={placeholder?.(second.writes)}
-          describedBy={describedBy}
-          mono={mono}
-          language={second.lang}
-          languageCopy={copy}
-          status={shown(second.shown)}
-          data-testid={`${testId}-second`}
-        />
+        <WithMenu key={second.writes} on={boxed} menu={menuOn('second', `${testId}-second-language`)}>
+          <TextProperty
+            // Keyed by its language: the second one can become another, and a draft never moves to it.
+            key={second.writes}
+            label={label}
+            value={second.text}
+            of={of}
+            holds={`${holds} ${second.writes}`}
+            waiting={waiting}
+            onCommit={(text) => onCommit(text, second.writes)}
+            hint={hint}
+            multiline={multiline}
+            rows={rows}
+            placeholder={placeholder?.(second.writes)}
+            describedBy={describedBy}
+            mono={mono}
+            language={second.lang}
+            languageCopy={copy}
+            status={shown(second.shown)}
+            data-testid={`${testId}-second`}
+          />
+        </WithMenu>
       )}
       {others}
+      {languageMenu && (
+        // Under the whole text, so it covers none of its fields (#1307).
+        <Consequence
+          open={said !== null && said.made === revision}
+          anchor={group}
+          action={said ? { label: t('undo'), onClick: () => languageMenu.onUndo(said.made) } : undefined}
+          onDismiss={() => setSaid(null)}
+        >
+          {said?.text}
+        </Consequence>
+      )}
     </div>
+  );
+}
+
+/**
+ * A field or row with its language menu before it, drawn at its label
+ * row's end. Where the text has menus the box is always there, with a menu
+ * or none, so a field is never drawn anew, losing its focus, as its text
+ * comes or goes.
+ */
+function WithMenu({ on, menu, after = false, children }: { on: boolean; menu: ReactNode; after?: boolean; children: ReactNode }) {
+  if (!on) return <>{children}</>;
+  // A field's menu comes before its control, as its label does; a row's
+  // after the row, so its (?) is reached first, in the order they are seen.
+  return (
+    <div className="af-language-field">
+      {!after && menu && <div className="af-language-menu">{menu}</div>}
+      {children}
+      {after && menu && <div className="af-language-menu">{menu}</div>}
+    </div>
+  );
+}
+
+/**
+ * A statement's language menu (#1307), until DATUM's field label can hold
+ * one (lasrod/datum-ui#250): "⋯" at the label row's end, named for the
+ * text and its language. A field moves its text to the other language, or
+ * swaps the two, or replaces the other; a row is made the English or the
+ * second text; each removes its own.
+ */
+function LanguageMenu({
+  fields,
+  on,
+  source,
+  actions,
+  label,
+  languages,
+  t,
+  onChoose,
+  'data-testid': testId,
+}: {
+  fields: TextFields;
+  on: 'english' | 'second' | LanguageRow;
+  source: LanguageSource;
+  actions: LanguageAction[];
+  label: string;
+  languages: EditLanguages;
+  t: T;
+  onChoose: (action: LanguageAction) => void;
+  'data-testid': string;
+}) {
+  const ui = languages.interface;
+  const name = (tag: string) => languageName(tag, ui);
+  const row = typeof on !== 'string';
+  const own = source.lang ?? (row ? null : on === 'english' ? fields.english.lang : (fields.second?.lang ?? null));
+  const menuName = own ? t('statementLanguageMenu', { field: label, language: name(own) }) : t('statementLanguageMenuNone', { field: label });
+  const moves = actions.filter((action): action is Extract<LanguageAction, { to: string }> => action.kind !== 'remove');
+  const words = (action: LanguageAction) => {
+    if (action.kind === 'remove') return own ? t('statementRemove', { language: name(own) }) : t('statementRemoveNone');
+    if (row) return t('statementMakeThe', { language: name(action.to) });
+    if (action.kind === 'swap') return t('statementSwapWith', { language: name(action.to) });
+    return t(action.kind === 'replace' ? 'statementMoveReplacing' : 'statementMoveTo', { language: name(action.to) });
+  };
+  const id = (action: LanguageAction) => (action.kind === 'remove' ? 'remove' : `${action.kind}-${action.to}`);
+  return (
+    <Menu
+      placement="bottom end"
+      label={menuName}
+      tooltip={menuName}
+      trigger={<Button variant="ghost" iconOnly icon={<Ellipsis />} aria-label={menuName} data-testid={testId} />}
+      onAction={(chosen) => {
+        const action = actions.find((each) => id(each) === chosen);
+        if (action) onChoose(action);
+      }}
+    >
+      {moves.map((action) => (
+        <MenuItem key={id(action)} id={id(action)}>
+          {words(action)}
+        </MenuItem>
+      ))}
+      {moves.length > 0 && <MenuSeparator />}
+      <MenuItem id="remove">{words({ kind: 'remove' })}</MenuItem>
+    </Menu>
   );
 }
 

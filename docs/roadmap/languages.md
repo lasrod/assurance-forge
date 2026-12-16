@@ -225,6 +225,50 @@ nothing the page sends is refused with AF-EDIT-127. The code is
   token, an identifier and a module named as one (MX5) are in no language
   and stay in the names that need them, such as a parameter's field.
 
+### Changing a statement's language (#1307, built)
+
+Decided by the maintainer on 15 December 2026 (option A of the interaction
+designer's mock-ups, with three answers). A statement's text held under the
+wrong language is moved, not typed again.
+
+- **The menu.** Each of a statement's fields and rows that holds text has a
+  menu named for the text and its language ("Language of Description,
+  English"), a "⋯" button at its label row's end until DATUM's field label
+  can hold the language code as its trigger (lasrod/datum-ui#250). A field
+  with no text, a case with no second language and a view read only have
+  none. It is in Element Properties alone; a pattern's topics, the
+  Glossary's definitions and a location keep their fields as before.
+- **A field** (English or the second language): Move to German, where the
+  other field holds no text; where it holds one, Swap with the German text,
+  and Move to German, replacing its text. Then Remove the English text.
+- **A row read only** (another language, or a second value in no language):
+  Make this the English text, Make this the German text, each replacing the
+  text there; never a swap. Then Remove the French text (Remove the text in
+  no language). Of two rows in one language, or in none, only the first has
+  a menu: the core finds a value by its tag, so the second's would act on
+  the first.
+- **One edit, one undo step each**, made by the core: `setStatementLanguage`
+  (element, `from`, `to`, `whenHeld`: refuse, swap or replace, AF-EDIT-135
+  when refused) and `removeStatementText` (element, language), AF-EDIT-134
+  when the statement holds no text in `from`. A value is named by its tag;
+  an empty `from` names the first value in no language that is not the one
+  read as English. `to` is English or the second language (LG7,
+  AF-EDIT-127). The value moved keeps its place in the file; only its tag
+  changes, and a value replaced is removed. An agent proposes the same two
+  commands over MCP, on what the user says the text's language is, never
+  on a guess from the words.
+- **A replace says so** in a popup under the description's fields, covering
+  none of them, with Undo and no confirmation (Q5's rule). Every action is
+  said on the status line, with Undo there.
+- **What the diagram shows (LG5).** A move or removal that changes the
+  language the diagram shows the statement in (one that empties English in
+  the English interface) says so in the same words: "The diagram now shows
+  the German text.", or "no description" when none is left.
+- **Clearing a field removes its value**, as Remove does: the file holds no
+  empty value (`content=""`), for every text held in languages (W17). A
+  description left with no value is removed. Removing the English text is
+  allowed, with Undo.
+
 ### Tagging the texts with no language (#1195, built)
 
 **Left the Edit menu, offered in Problems (#1307, decided on 15 December
@@ -456,3 +500,11 @@ Decided by the maintainer on 15 December 2026 (#1322):
    written in it; an explicit choice wins over the interface language, and
    one with nothing written in it can be taken back
    ([above](#choosing-the-second-language-1322)).
+
+Decided by the maintainer on 15 December 2026 (#1307, item 1):
+
+7. **A statement's text is moved to another language from its menu**
+   (option A): move, swap, or move replacing; a row made the English or the
+   second text; or removed; one edit and one undo step each, the same
+   commands for an agent. Clearing a field removes its value
+   ([above](#changing-a-statements-language-1307-built)).

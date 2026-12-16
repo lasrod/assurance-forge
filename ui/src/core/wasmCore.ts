@@ -159,6 +159,8 @@ const FORWARDED: Record<Forwarded, true> = {
   addTermContext: true,
   repairJoin: true,
   setText: true,
+  setStatementLanguage: true,
+  removeStatementText: true,
   editLanguages: true,
   chooseSecondLanguage: true,
   clearSecondLanguage: true,

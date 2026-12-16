@@ -1152,6 +1152,25 @@ pub(crate) fn proposal(
                 // The language tag the texts with none are given (#1195),
                 // which the words name in the interface's language.
                 Command::TagUntagged { language } => vec![language.clone()],
+                // The languages a statement's text is moved from and to,
+                // and what is done with one there (#1307), which the words
+                // say: tags and a code, no text of the case.
+                Command::SetStatementLanguage {
+                    from,
+                    to,
+                    when_held,
+                    ..
+                } => vec![
+                    from.clone(),
+                    to.clone(),
+                    match when_held {
+                        af_terms::text::WhenHeld::Refuse => "refuse",
+                        af_terms::text::WhenHeld::Swap => "swap",
+                        af_terms::text::WhenHeld::Replace => "replace",
+                    }
+                    .to_owned(),
+                ],
+                Command::RemoveStatementText { language, .. } => vec![language.clone()],
                 // A description's text is set by a later change; an argument
                 // goes into a package of this name.
                 Command::AddAcp {
@@ -1761,5 +1780,14 @@ pub(crate) fn legend_group(group: af_layout::legend::Group) -> crate::contract::
         G::Decorators => L::Decorators,
         G::Modules => L::Modules,
         G::Confidence => L::Confidence,
+    }
+}
+
+/// The contract's [`crate::contract::WhenHeld`] as the edit takes it.
+pub(crate) fn when_held(when_held: crate::contract::WhenHeld) -> af_terms::text::WhenHeld {
+    match when_held {
+        crate::contract::WhenHeld::Refuse => af_terms::text::WhenHeld::Refuse,
+        crate::contract::WhenHeld::Swap => af_terms::text::WhenHeld::Swap,
+        crate::contract::WhenHeld::Replace => af_terms::text::WhenHeld::Replace,
     }
 }

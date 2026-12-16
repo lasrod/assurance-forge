@@ -745,7 +745,7 @@ docs = ["docs/roadmap/milestone-2-repair.md"]
 [[capability]]
 id = "AF-ENG-012"
 title = "Content in several languages"
-description = "A case's texts are held in English and one second language, read from the file or chosen with Edit ▸ Second language… for the session, nothing stored until a text is written in it, and shown in the interface language, else in English. Element Properties, Pattern Properties and the Glossary show a field for each of the two, the other languages read only, and say which one the diagram shows; an edit writes the language of its field, beside the others, never in place of one, and a name takes the language chosen beside it. A text a file left with no language is read as English, marked English wherever it is shown, and tagged only when it is edited; Problems offers to give every such text the language the person chooses, and an agent can propose giving them the language the person names."
+description = "A case's texts are held in English and one second language, read from the file or chosen with Edit ▸ Second language… for the session, nothing stored until a text is written in it, and shown in the interface language, else in English. Element Properties, Pattern Properties and the Glossary show a field for each of the two, the other languages read only, and say which one the diagram shows; an edit writes the language of its field, beside the others, never in place of one, and a name takes the language chosen beside it. A text a file left with no language is read as English, marked English wherever it is shown, and tagged only when it is edited; Problems offers to give every such text the language the person chooses, and an agent can propose giving them the language the person names. A statement's text held under the wrong language is moved to the other, swapped with it or made to replace it, and a text in any language removed, from its menu in Element Properties, one undo step each, and an agent can propose the same; clearing a field removes its value."
 status = "available"
 milestone = 2
 tests = [
@@ -768,6 +768,12 @@ tests = [
   "crates/af-api/tests/second_language.rs::issue_1322_an_agent_sees_the_choice_and_writes_in_it",
   "ui/e2e/second-language.spec.ts::German chosen on a new case: its field takes the focus, a German description is written, and only that text holds lang=\"de\"",
   "crates/af-problems/tests/problems.rs::issue_1307_texts_with_no_language_are_information_about_the_file",
+  "crates/af-api/tests/statement_language.rs::issue_1307_a_move_onto_a_text_is_refused_swapped_or_replaced",
+  "crates/af-api/tests/statement_language.rs::issue_1307_a_row_is_made_english_and_another_removed",
+  "crates/af-api/tests/statement_language.rs::issue_1307_a_field_cleared_leaves_no_empty_value_in_the_file",
+  "crates/af-api/tests/statement_language.rs::issue_1307_an_agent_proposes_the_same_commands",
+  "ui/e2e/statement-language.spec.ts::moved replacing the German text: a popup says so under the fields, covering none, and its Undo restores both",
+  "ui/e2e/statement-language.spec.ts::removing the English text, or clearing a field, leaves no empty value in the saved file; a text with none left goes",
   "crates/af-api/tests/languages.rs::issue_1307_texts_with_no_language_offer_the_dialog_that_tags_them",
   "ui/e2e/untagged.spec.ts::a text with no language is marked English in the lists, and the file is not changed",
   "ui/e2e/untagged.spec.ts::Problems offers the dialog that tags the texts with no language, and the problem goes once they are tagged",

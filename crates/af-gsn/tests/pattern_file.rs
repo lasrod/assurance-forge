@@ -1039,7 +1039,8 @@ fn a_hollow_balls_label_in_two_languages_is_emptied_one_at_a_time() {
     changed(empty(&mut document, "en"));
     assert_eq!(
         label_text(&document, "ic_h").as_deref(),
-        Some("en:|ja:ハザードごとに 1 つ")
+        // The English value goes, leaving no empty one (#1307).
+        Some("ja:ハザードごとに 1 つ")
     );
     changed(empty(&mut document, "ja"));
     assert!(document.get("ic_h").is_none() && document.get("ic_h_tag").is_none());
@@ -1066,7 +1067,8 @@ fn emptying_one_language_of_a_label_marks_nothing() {
     ));
     assert_eq!(
         label_text(&document, "ic_s").as_deref(),
-        Some("en:|ja:ハザードごとに 1 つ")
+        // The English value goes, leaving no empty one (#1307).
+        Some("ja:ハザードごとに 1 つ")
     );
     assert!(
         !document.get("solid").expect("node").is_abstract(),

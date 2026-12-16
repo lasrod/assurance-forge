@@ -1633,6 +1633,32 @@ impl WasmCore {
         })
     }
 
+    /// Says the text of the node `id`'s statement in `from` (a language
+    /// tag; empty for none) is in `to`, one of `editLanguages` (#1307);
+    /// `whenHeld` (a `WhenHeld`: `refuse`, `swap` or `replace`) says what
+    /// happens to a text `to` holds. `EditResult` as JSON.
+    #[wasm_bindgen(js_name = setStatementLanguage)]
+    pub fn set_statement_language(
+        &mut self,
+        id: &str,
+        from: &str,
+        to: &str,
+        when_held: &str,
+    ) -> Result<String, JsError> {
+        let when_held: af_api::contract::WhenHeld =
+            serde_json::from_value(serde_json::Value::String(when_held.to_owned()))
+                .map_err(|_| JsError::new("core-when-held"))?;
+        json(&self.core.set_statement_language(id, from, to, when_held))
+    }
+
+    /// Removes the text of the node `id`'s statement in `language` (a
+    /// language tag; empty for none), the others kept (#1307).
+    /// `EditResult` as JSON.
+    #[wasm_bindgen(js_name = removeStatementText)]
+    pub fn remove_statement_text(&mut self, id: &str, language: &str) -> Result<String, JsError> {
+        json(&self.core.remove_statement_text(id, language))
+    }
+
     /// The two languages the open case's texts are written in, and the
     /// others it holds (LG2, LG4): `EditLanguages` as JSON, or null with
     /// nothing open. Read again after each revision: a text written in the
