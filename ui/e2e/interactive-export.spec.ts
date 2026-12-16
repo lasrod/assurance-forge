@@ -340,15 +340,59 @@ test('pan, zoom and fit work by buttons, by dragging and by the wheel', async ({
   const dragged = await viewBox(reader);
   expect(dragged[0]).toBeLessThan(fitted[0]);
   expect(dragged[1]).toBeLessThan(fitted[1]);
-  // The wheel pans; with Ctrl it zooms.
+  // With Ctrl the wheel zooms; the wheel alone is the next test's.
   await reader.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-  await reader.mouse.wheel(0, 120);
-  expect((await viewBox(reader))[1]).toBeGreaterThan(dragged[1]);
   await reader.keyboard.down('Control');
-  await reader.mouse.wheel(0, -200);
+  // A pinch's step, not a notch: a notch's 1.65 takes this view to 100%, which the check below cannot tell from no zoom.
+  await reader.mouse.wheel(0, -40);
   await reader.keyboard.up('Control');
   expect((await viewBox(reader))[2]).toBeLessThan(dragged[2]);
   await expect(tools.locator('output')).not.toHaveText(/^Zoom 100%$/);
+});
+
+test('a mouse’s wheel zooms about the pointer, a touchpad’s scroll pans, and Shift and the wheel pan sideways, as on the canvas (#1318)', async ({ page, context }, info) => {
+  await opened(page, 'assurance-forge-example.sacm.xmi');
+  const file = await exported(page, info);
+  const reader = await context.newPage();
+  await reader.setViewportSize({ width: 1280, height: 800 });
+  await openedFromDisk(reader, file.path);
+  const drawing = (await reader.locator('#case svg').first().boundingBox())!;
+  const pointer = { x: drawing.x + drawing.width * 0.3, y: drawing.y + drawing.height * 0.4 };
+  /** The drawing's point under the pointer, and the drawing's units in a CSS pixel. */
+  const under = async () => {
+    const [x, y, width] = await viewBox(reader);
+    const unit = width / drawing.width;
+    return { x: x + (pointer.x - drawing.x) * unit, y: y + (pointer.y - drawing.y) * unit, unit };
+  };
+  await reader.mouse.move(pointer.x, pointer.y);
+
+  // A notch of a mouse's wheel in Chromium: 100 px on the vertical axis alone. It zooms in about the pointer.
+  const fitted = await viewBox(reader);
+  const before = await under();
+  await reader.mouse.wheel(0, -100);
+  await expect.poll(async () => (await viewBox(reader))[2]).toBeCloseTo(fitted[2] / Math.exp(0.5), 1);
+  const zoomed = await under();
+  expect(zoomed.x).toBeCloseTo(before.x, 0);
+  expect(zoomed.y).toBeCloseTo(before.y, 0);
+
+  // A touchpad's scroll: small steps, on both axes or on one, pan. Apart from the notch by more than one gesture's gap.
+  await reader.waitForTimeout(300);
+  const panned = await viewBox(reader);
+  await reader.mouse.wheel(12, 30);
+  await reader.mouse.wheel(0, 20);
+  await expect.poll(async () => (await viewBox(reader))[1]).toBeCloseTo(panned[1] + 50 * zoomed.unit, 0);
+  expect((await viewBox(reader))[0]).toBeCloseTo(panned[0] + 12 * zoomed.unit, 0);
+  expect((await viewBox(reader))[2]).toBe(panned[2]);
+
+  // Shift and a mouse's wheel pan sideways, without a drag.
+  await reader.waitForTimeout(300);
+  const sideways = await viewBox(reader);
+  await reader.keyboard.down('Shift');
+  await reader.mouse.wheel(0, 100);
+  await reader.keyboard.up('Shift');
+  await expect.poll(async () => (await viewBox(reader))[0]).toBeCloseTo(sideways[0] + 100 * zoomed.unit, 0);
+  expect((await viewBox(reader))[1]).toBe(sideways[1]);
+  expect((await viewBox(reader))[2]).toBe(sideways[2]);
 });
 
 test('light and dark both draw, by the reader’s choice and by the page’s button', async ({ page, context }, info) => {

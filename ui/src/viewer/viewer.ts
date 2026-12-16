@@ -21,6 +21,7 @@
 // what the page chooses (Options): the view, a subset of the nodes shown, the
 // nodes marked, the selection, where the Argument Navigator is, and the language.
 
+import { wheelAction, wheelDevice, wheelSeen, type WheelSeen } from '../canvas/wheel';
 import { wordProblem } from '../i18n/problems';
 import { build } from './build';
 import {
@@ -170,8 +171,8 @@ export interface Options {
   narrowAt: number | null;
   /** Whether its titles are headings: the interactive page's are; the kit's are not, so the outline of a page's headings stays the page's. */
   headings: boolean;
-  /** Whether the wheel pans without Ctrl or ⌘; in the kit it scrolls the page the diagram sits in. */
-  wheelPans: boolean;
+  /** Whether the wheel zooms or pans without Ctrl or ⌘ (as the app's canvas does, #1318); in the kit it scrolls the page the diagram sits in. */
+  wheelMoves: boolean;
   /** Told when the reader selects a node. */
   onSelect: ((chosen: Chosen) => void) | null;
 }
@@ -247,6 +248,8 @@ interface Kept {
   fitted: boolean;
   /** The SACM id of the node selected. */
   selected: string | null;
+  /** The wheel's last judgement, so a touchpad's flick goes on panning across a redraw (#1318). */
+  wheel: WheelSeen | null;
 }
 
 /** A view mounted: what tears it down, and its selection by a page. */
@@ -277,11 +280,11 @@ export function mount(host: HTMLElement, data: DiagramData, page: Page = pageOf(
     outline: 'beside',
     narrowAt: null,
     headings: true,
-    wheelPans: true,
+    wheelMoves: true,
     onSelect: null,
     ...chosen,
   };
-  const kept: Kept = { navigatorHidden: null, glossaryHidden: false, legendHidden: true, view: null, fitted: true, selected: null };
+  const kept: Kept = { navigatorHidden: null, glossaryHidden: false, legendHidden: true, view: null, fitted: true, selected: null, wheel: null };
   let current: Mounted = { teardown: () => {}, select: () => {}, clear: () => {} };
   let shownAt = 0;
   // A view that opens another as it mounts (a link to a node only another view holds) has the other
@@ -324,7 +327,7 @@ export function mount(host: HTMLElement, data: DiagramData, page: Page = pageOf(
         return;
       }
       if (changed('outline')) kept.navigatorHidden = null;
-      const redraws: (keyof Options)[] = ['language', 'show', 'highlight', 'outline', 'narrowAt', 'headings', 'wheelPans', 'elementId', 'prefix'];
+      const redraws: (keyof Options)[] = ['language', 'show', 'highlight', 'outline', 'narrowAt', 'headings', 'wheelMoves', 'elementId', 'prefix'];
       if (redraws.some(changed)) open(shownAt, { select: kept.selected, focus: null, follow: false, keepView: true });
       // The page's `selected` against what is selected now, which the reader may have changed since
       // the page last set it: setting back what it set before moves the selection back.
@@ -1036,22 +1039,29 @@ function mountView(
   };
   on<PointerEvent>(stage, 'pointerup', release);
   on<PointerEvent>(stage, 'pointercancel', release);
-  // The wheel pans, where the page does not scroll; with Ctrl or ⌘ (and a trackpad's pinch) it zooms about the pointer.
+  // The wheel as on the app's canvas (#1318; the canvas's wheel.ts says how the
+  // device is judged), where the page does not scroll: a mouse's wheel zooms
+  // about the pointer, a touchpad's scroll pans, Shift and the wheel pan
+  // sideways, and Ctrl or ⌘ with the wheel (and a touchpad's pinch) zoom
+  // about the pointer.
   on<WheelEvent>(
     stage,
     'wheel',
     (event) => {
       const zooming = event.ctrlKey || event.metaKey;
       // Where the panes are below the drawing (a narrow screen), the wheel scrolls to them; in the kit, the page (X5).
-      if (!zooming && (!options.wheelPans || body.scrollHeight > body.clientHeight)) return;
+      if (!zooming && (!options.wheelMoves || body.scrollHeight > body.clientHeight)) return;
       event.preventDefault();
       const rect = stage.getBoundingClientRect();
       const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? size.height : 1;
-      if (zooming) {
-        moveTo(zoomAt(view, Math.exp(-event.deltaY * unit * 0.002), { x: event.clientX - rect.left, y: event.clientY - rect.top }));
-      } else {
-        moveTo(panBy(view, -event.deltaX * unit, -event.deltaY * unit));
-      }
+      const device = wheelDevice(event, kept.wheel, event.timeStamp);
+      kept.wheel = wheelSeen(event, device, event.timeStamp, kept.wheel);
+      const action = wheelAction(event, device, unit);
+      moveTo(
+        action.kind === 'zoom'
+          ? zoomAt(view, action.factor, { x: event.clientX - rect.left, y: event.clientY - rect.top })
+          : panBy(view, action.dx, action.dy),
+      );
     },
     { passive: false },
   );

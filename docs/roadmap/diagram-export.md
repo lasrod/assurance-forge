@@ -575,8 +575,12 @@ As decided:
       6 December 2026: X3 built the tree in the drawing, with an outline of
       links and statements beside it); Enter shows the details, Escape
       closes them; the focused node is moved into view; the buttons zoom,
-      fit and pan, the pointer drags, the wheel pans and with Ctrl zooms,
-      and the drawing's own arrows pan; Dark follows the reader's choice
+      fit and pan, the pointer drags, the wheel zooms and pans as on the
+      canvas (#1318: a mouse's wheel zooms about the pointer, a touchpad's
+      scroll pans, Shift and the wheel pan sideways, Ctrl or ⌘ with the
+      wheel zooms; the rule imported from `ui/src/canvas/wheel.ts`, which
+      imports nothing, as `ui/src/i18n/problems.ts` is imported, so a test
+      fails if it does), and the drawing's own arrows pan; Dark follows the reader's choice
       until pressed; print hides the controls and prints the whole drawing
       and the Navigator, every row shown; `#case.G1` selects and shows its
       node, expanding the rows above it, and selection writes it

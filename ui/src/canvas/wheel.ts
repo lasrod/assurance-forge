@@ -49,6 +49,16 @@ export function wheelDevice(event: WheelSample, last: WheelSeen | null, at: numb
 }
 
 /**
+ * What the next event is judged from, once `event` has been judged
+ * `device` at `at`: that judgement, unless the event says nothing of the
+ * device. A pinch, Shift, and a step on the horizontal axis alone say
+ * nothing of whether the vertical steps that follow are a wheel's.
+ */
+export function wheelSeen(event: WheelSample, device: WheelDevice, at: number, last: WheelSeen | null): WheelSeen | null {
+  return event.ctrlKey || event.metaKey || event.shiftKey || event.deltaY === 0 ? last : { device, at };
+}
+
+/**
  * What the event does: zoom by `factor` about the pointer, or pan by
  * (`dx`, `dy`) CSS px. `unit` is the CSS px of the event's `deltaMode`.
  */

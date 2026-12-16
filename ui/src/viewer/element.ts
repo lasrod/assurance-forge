@@ -214,7 +214,7 @@ export class AfDiagram extends HTMLElement {
       outline: outlinePlace(this.getAttribute('outline')),
       narrowAt: 760,
       headings: false,
-      wheelPans: false,
+      wheelMoves: false,
       onSelect: (chosen) => this.#chosen(chosen),
     };
   }

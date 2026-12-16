@@ -261,7 +261,7 @@ describe('two viewers on one page (DX12)', () => {
     const two = document.createElement('div');
     document.body.append(one, two);
     const chosen: Chosen[] = [];
-    const first = mount(one, diagram(), pageFor(document), { elementId: null, prefix: 'af-diagram-1-', headings: false, wheelPans: false });
+    const first = mount(one, diagram(), pageFor(document), { elementId: null, prefix: 'af-diagram-1-', headings: false, wheelMoves: false });
     const second = mount(two, diagram(), pageFor(document), {
       elementId: null,
       prefix: 'af-diagram-2-',
@@ -353,7 +353,7 @@ describe('a shared leaf drawn under each node that uses it (#996)', () => {
     const whole = document.createElement('div');
     const part = document.createElement('div');
     document.body.append(whole, part);
-    const options = { elementId: null, headings: false, wheelPans: false, highlight: ['Sn1'] };
+    const options = { elementId: null, headings: false, wheelMoves: false, highlight: ['Sn1'] };
     const all = mount(whole, shared(), pageFor(document), { ...options, prefix: 'af-diagram-1-' });
     const some = mount(part, shared(), pageFor(document), { ...options, prefix: 'af-diagram-2-', show: ['G2', 'Sn1'] });
     expect(whole.querySelectorAll('.afv-highlight')).toHaveLength(2);
@@ -369,5 +369,56 @@ describe('a shared leaf drawn under each node that uses it (#996)', () => {
     some.destroy();
     whole.remove();
     part.remove();
+  });
+});
+
+describe('the wheel (#1318)', () => {
+  /** The viewer's view: its drawing's viewBox. */
+  const box = (host: HTMLElement) => (host.querySelector('.afv-stage svg')?.getAttribute('viewBox') ?? '').split(' ').map(Number);
+  /**
+   * A wheel event on the viewer's drawing at its corner, `at` ms after the
+   * last; its fields set on an event, for happy-dom's WheelEvent has no
+   * pointer or keys.
+   */
+  let clock = 0;
+  const turn = (host: HTMLElement, fields: Partial<Record<'deltaX' | 'deltaY' | 'deltaMode', number> & Record<'ctrlKey' | 'shiftKey', boolean>>, at = 1000) => {
+    clock += at;
+    const event = new Event('wheel', { bubbles: true, cancelable: true });
+    const all = { deltaX: 0, deltaY: 0, deltaMode: 0, ctrlKey: false, metaKey: false, shiftKey: false, clientX: 0, clientY: 0, timeStamp: clock, ...fields };
+    for (const [key, value] of Object.entries(all)) Object.defineProperty(event, key, { value });
+    host.querySelector('.afv-stage')!.dispatchEvent(event);
+    return event;
+  };
+
+  it('zooms by a mouse’s wheel and pans by a touchpad’s scroll, as the app’s canvas does; in the kit it leaves the wheel to the page', () => {
+    const host = document.createElement('div');
+    document.body.append(host);
+    const viewer = mount(host, diagram(), pageFor(document), { elementId: null, prefix: 'wheel-' });
+    // A mouse's notch zooms in: the box shows less.
+    const before = box(host);
+    expect(turn(host, { deltaY: -100 }).defaultPrevented).toBe(true);
+    const zoomed = box(host);
+    expect(zoomed[2]).toBeCloseTo(before[2] / Math.exp(0.5), 1);
+    // A touchpad's small steps on both axes pan, at the same scale.
+    turn(host, { deltaX: 3, deltaY: 4 });
+    const panned = box(host);
+    expect(panned[2]).toBeCloseTo(zoomed[2], 1);
+    expect(panned[0]).toBeGreaterThan(zoomed[0]);
+    expect(panned[1]).toBeGreaterThan(zoomed[1]);
+    // Shift and a mouse's wheel pan sideways.
+    turn(host, { deltaY: 100, shiftKey: true });
+    const sideways = box(host);
+    expect(sideways[2]).toBeCloseTo(panned[2], 1);
+    expect(sideways[0]).toBeGreaterThan(panned[0]);
+    expect(sideways[1]).toBe(panned[1]);
+    // In the kit the wheel scrolls the page, and Ctrl with it still zooms.
+    viewer.update({ wheelMoves: false });
+    const kit = box(host);
+    expect(turn(host, { deltaY: -100 }).defaultPrevented).toBe(false);
+    expect(box(host)).toEqual(kit);
+    expect(turn(host, { deltaY: -100, ctrlKey: true }).defaultPrevented).toBe(true);
+    expect(box(host)[2]).toBeCloseTo(kit[2] / Math.exp(0.5), 1);
+    viewer.destroy();
+    host.remove();
   });
 });
