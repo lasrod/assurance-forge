@@ -1962,10 +1962,14 @@ function ElementSection({
             <div className="af-text-property">
               <span className="af-text-label">{t('propertyCodes')}</span>
               <p className="af-text-value" data-mono="" data-testid="element-codes">
+                {/* Each code with the comma after it, which stays on its line (codeList.ts). */}
                 {details.codes.map((code, index) => (
                   <Fragment key={index}>
-                    {index > 0 && CODE_SEPARATOR}
-                    <span className="af-code">{code.code}</span>
+                    {index > 0 && ' '}
+                    <span className="af-code">
+                      {code.code}
+                      {index < details.codes.length - 1 && CODE_SEPARATOR.trimEnd()}
+                    </span>
                   </Fragment>
                 ))}
               </p>

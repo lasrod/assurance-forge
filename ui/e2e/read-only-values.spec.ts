@@ -76,8 +76,10 @@ test('a list of codes breaks between codes, and inside one only where it is wide
   // own, not broken after "AF-" as prose, nor anywhere as an address.
   const pieces = await codes.evaluate((value) => {
     const code = value.querySelector('.af-code')!;
-    value.append(', ', code.cloneNode(true), ', ', code.cloneNode(true));
     const width = code.getBoundingClientRect().width;
+    // As the panel draws all but the last: the comma in the code's box.
+    const listed = () => Object.assign(code.cloneNode(true) as HTMLElement, { textContent: `${code.textContent},` });
+    value.prepend(listed(), ' ', listed(), ' ');
     value.style.boxSizing = 'content-box';
     value.style.inlineSize = `calc(${width}px + 6ch)`;
     return [...value.querySelectorAll('.af-code')].map((span) => {
@@ -93,4 +95,8 @@ test('a list of codes breaks between codes, and inside one only where it is wide
     return value.scrollWidth - value.clientWidth;
   });
   expect(overflow).toBeLessThanOrEqual(0);
+  // A code broken inside keeps the label on the value's first line (#1281).
+  const value = await firstLine(codes);
+  const label = await firstLine(codes.locator('xpath=..').locator('.af-text-label'));
+  expect(Math.abs(label.middle - value.middle), JSON.stringify({ label, value })).toBeLessThan(2);
 });
