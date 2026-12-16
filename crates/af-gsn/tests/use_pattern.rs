@@ -1844,6 +1844,54 @@ fn a_use_whose_kept_content_names_a_reserved_id_is_refused() {
     assert_eq!(document, before);
 }
 
+#[test]
+fn a_pattern_with_an_interface_is_refused() {
+    // #1327: an interface, and a citation in it publishing G1, raise no view
+    // code, being drawn as the public decorator (R15, R26); a use, which
+    // builds no interface (T4), would drop that mark, so it is refused as
+    // before, and the case is as it was.
+    let path = format!(
+        "{}/../../testdata/sacm/pattern-use.sacm.xmi",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let text = std::fs::read_to_string(&path).expect("the fixture");
+    let text = text.replacen(
+        "  </argumentPackage>",
+        r#"    <argumentElement xmi:type="sacm:ArgumentPackageInterface" xmi:id="api_pattern" implements="argpkg_pattern"><name content="" /><argumentElement xmi:type="sacm:Claim" xmi:id="api_G1" isCitation="true" citedElement="G1" assertionDeclaration="asCited"><name content="" /></argumentElement></argumentElement>
+  </argumentPackage>"#,
+        1,
+    );
+    let pattern = xmi::read(
+        text.as_bytes(),
+        &ReadOptions::default().with_mode(Mode::Strict),
+    )
+    .expect("read")
+    .into_document();
+    let shown = af_gsn::view::view(&pattern, "en");
+    assert!(
+        shown.unplaced.is_empty()
+            && shown
+                .nodes
+                .iter()
+                .any(|node| node.id == "G1" && node.public),
+        "setup: G1 public, and nothing unplaced: {:?}",
+        shown.unplaced
+    );
+    let (mut document, goal) = case();
+    let before = document.clone();
+    let refused = used(
+        &mut document,
+        &request(
+            &pattern,
+            Some(&goal),
+            &values(),
+            &[assumption(true), commands(&["open_case"])],
+        ),
+    );
+    assert_eq!(refusal(refused), Refusal::PatternNotBuilt);
+    assert_eq!(document, before);
+}
+
 /// A text in each language of `values`, an empty tag for none.
 fn text_in(values: &[(&str, &str)]) -> MultiLangString {
     values

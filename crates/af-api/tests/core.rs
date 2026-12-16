@@ -3194,9 +3194,9 @@ fn an_away_element_comes_with_its_compartment_and_the_neutral_citations_with_the
     let OpenResult::Opened { view_codes, .. } = opened else {
         panic!("refused: {opened:?}");
     };
-    // The five neutral citations, and the interface and its six citations
-    // (R15).
-    assert_eq!(view_codes, 12);
+    // The five neutral citations. The interface and its six citations are
+    // drawn as the public decorator on what they publish (R15, R26; #1327).
+    assert_eq!(view_codes, 5);
     let at = core.diagram().unwrap_or_else(|| panic!("no diagram"));
     let away: Vec<(String, String, String, Vec<String>)> = at
         .diagram

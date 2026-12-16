@@ -217,24 +217,13 @@ fn the_fixture_reads_each_away_kind_both_declarations_and_each_neutral_citation(
     // The C++ application's away justification: axiomatic with its role
     // tag, which agrees (MX3 b), so no AF-VIEW-001.
     assert!(codes_of(&view, "away_justification_axiomatic").is_empty());
-    // The interface and its citations are not drawn (R15).
-    let unplaced: Vec<(&str, Code)> = view
-        .unplaced
-        .iter()
-        .map(|item| (item.id.as_str(), item.code))
-        .collect();
-    assert_eq!(
-        unplaced,
-        [
-            ("api_braking", Code::KindNotDrawn),
-            ("api_BG2", Code::KindNotDrawn),
-            ("api_BSn1", Code::KindNotDrawn),
-            ("api_BG1", Code::KindNotDrawn),
-            ("api_BA1", Code::KindNotDrawn),
-            ("api_BJ1", Code::KindNotDrawn),
-            ("api_BC1", Code::KindNotDrawn)
-        ]
-    );
+    // The interface and its citations are not drawn as nodes (R15): what
+    // each publishes is drawn with the public decorator (R26), so none of
+    // them raises a code (#1327).
+    assert!(view.unplaced.is_empty(), "{:?}", view.unplaced);
+    for id in ["BG2", "BSn1", "BG1", "BA1", "BJ1", "BC1"] {
+        assert!(node(&view, id).public, "{id}");
+    }
 }
 
 #[test]
@@ -1204,12 +1193,15 @@ fn d4_every_argument_element_of_every_sample_appears_once() {
             .elements()
             .filter(|element| {
                 // A package and a binding (a contract module, R30) are
-                // containers.
+                // containers; an interface, and a citation in it that
+                // publishes a node drawn, are drawn as that node's public
+                // decorator (R15, R26; #1327).
                 element.kind().package() == MetamodelPackage::Argumentation
                     && !matches!(
                         element.kind(),
                         SacmKind::ArgumentPackage | SacmKind::ArgumentPackageBinding
                     )
+                    && !decorates(&document, &view, *element)
             })
             .map(|element| element.id().as_str())
             .collect();
@@ -1230,6 +1222,26 @@ fn d4_every_argument_element_of_every_sample_appears_once() {
         }
         let expected: HashSet<&str> = expected.into_iter().collect();
         assert_eq!(seen, expected, "{name}");
+    }
+}
+
+/// Whether the public decorator draws `element`: it is an argument
+/// package's interface, or a citation in one that reads through citations
+/// to a node the view draws public (R15, R26).
+fn decorates(document: &Document, view: &View, element: sacm::model::SacmElement<'_>) -> bool {
+    // By R26's own reading of what a citation publishes.
+    let publishes = |citation: sacm::model::SacmElement<'_>| {
+        af_gsn::interfaces::is_interface_citation(citation)
+            && af_gsn::interfaces::published_by(document, citation).is_some_and(|published| {
+                view.nodes
+                    .iter()
+                    .any(|node| node.id == published.id().as_str() && node.public)
+            })
+    };
+    if element.kind() == SacmKind::ArgumentPackageInterface {
+        element.children().any(publishes)
+    } else {
+        publishes(element)
     }
 }
 

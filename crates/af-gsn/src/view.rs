@@ -840,10 +840,20 @@ fn view_of<'d>(
 
     let mut builder = Builder::default();
     let mut reach: HashMap<&str, Reach> = HashMap::new();
+    // R15 (#1327): an argument package's interface, and a citation in it,
+    // raise no code when they publish a node the view draws: they are drawn
+    // as its public decorator (R26). That is known once every node is read,
+    // so each is kept with where its code would go. Not in an assurance case
+    // package's interface or binding, whose argument elements keep theirs.
+    let mut publishing: Vec<(usize, SacmElement<'_>)> = Vec::new();
 
     for element in &elements {
         let id = element.id().as_str();
-        if hidden.contains(id) {
+        let interface_part = element.kind() == SacmKind::ArgumentPackageInterface
+            || crate::interfaces::is_interface_citation(*element);
+        if interface_part && !in_case_package_interface(*element) {
+            publishing.push((builder.unplaced.len(), *element));
+        } else if hidden.contains(id) {
             builder.unplaced(id, Code::KindNotDrawn);
         } else if placeholders.contains(id) {
             builder.unplaced(id, Code::Placeholder);
@@ -920,6 +930,37 @@ fn view_of<'d>(
         for node in &mut builder.nodes {
             node.public = published.contains(&node.id);
         }
+    }
+    // R15 (#1327): an interface, or a citation in one, that publishes no
+    // node drawn keeps its code; one that does is drawn as the public
+    // decorator. An interface publishes what its citations do.
+    let drawn: HashSet<&str> = builder.nodes.iter().map(|node| node.id.as_str()).collect();
+    let publishes_drawn = |citation: SacmElement<'_>| {
+        crate::interfaces::published_by(document, citation)
+            .is_some_and(|element| drawn.contains(element.id().as_str()))
+    };
+    let unpublished: Vec<(usize, String)> = publishing
+        .iter()
+        .filter(|(_, element)| {
+            if element.kind() == SacmKind::ArgumentPackageInterface {
+                !element
+                    .children()
+                    .filter(|child| child.is_citation())
+                    .any(publishes_drawn)
+            } else {
+                !publishes_drawn(*element)
+            }
+        })
+        .map(|(at, element)| (*at, element.id().as_str().to_owned()))
+        .collect();
+    for (at, id) in unpublished.into_iter().rev() {
+        builder.unplaced.insert(
+            at,
+            Unplaced {
+                id,
+                code: Code::KindNotDrawn,
+            },
+        );
     }
     for kept_one in &kept_whole {
         kept_node(kept_one, &mut builder);
@@ -3168,6 +3209,17 @@ pub(crate) fn is_hidden(element: SacmElement<'_>) -> bool {
         parent = ancestor.parent();
     }
     false
+}
+
+/// R15: whether `element` is held, at any depth, in an assurance case
+/// package's interface or binding, whose argument elements are not drawn.
+fn in_case_package_interface(element: SacmElement<'_>) -> bool {
+    element.ancestors().any(|holder| {
+        matches!(
+            holder.kind(),
+            SacmKind::AssuranceCasePackageInterface | SacmKind::AssuranceCasePackageBinding
+        )
+    })
 }
 
 /// R30: whether `element` is a contract module the view draws: an

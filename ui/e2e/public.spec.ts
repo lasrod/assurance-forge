@@ -94,6 +94,23 @@ test('a goal is made public from its menu, drawn and said so, cleared again, and
   await expect.poll(() => revision(page)).toBe(5);
 });
 
+test('a public mark raises no problem: the interface and its citation are drawn as the decorator (#1327)', async ({ page }) => {
+  await opened(page);
+  await page.getByTestId('problem-counts').click();
+  const problems = page.getByRole('listbox', { name: 'Problems' }).getByRole('option');
+  await expect(problems.first()).toBeVisible();
+  // The file's interfaces and their citations: drawn as the public decorator, not "a kind the diagram does not draw".
+  await expect(problems.filter({ hasText: 'AF-VIEW-006' })).toHaveCount(0);
+  await showModule(page, 'Steering', 'pkg_steering');
+  await (await menuOf(page, 'SG1')).getByRole('menuitem', { name: 'Make public' }).click();
+  await expect.poll(() => drawnPublic(page, 'SG1')).toBe(true);
+  // The interface and the citation the mark wrote are none either (W67),
+  // once the list is of the revision the mark made.
+  await expect.poll(() => page.evaluate(() => window.__assuranceForgeReads?.problems ?? null)).toBe(await revision(page));
+  await expect(problems.first()).toBeVisible();
+  await expect(problems.filter({ hasText: 'AF-VIEW-006' })).toHaveCount(0);
+});
+
 test('the mark is not cleared while an away element cites it through the interface, and the menu names it', async ({ page }) => {
   await opened(page);
   await showModule(page, 'Braking', 'pkg_braking');
