@@ -12,7 +12,8 @@
 //! bundle and the Claude Code plugin for this system around an af-mcp built
 //! before, after checking them (milestone 5, step 4): in `<out-dir>`,
 //! `target/distribution` unless given, the `.mcpb` and `claude-code/`, a
-//! marketplace holding the plugin. Nothing is published.
+//! marketplace holding the plugin. With `--plugin-zip`, the plugin as a
+//! `.zip` too, for a release (#1321). Nothing is published.
 //!
 //! `cargo xtask mcp-reference` writes `docs/reference/mcp.md`, what af-mcp
 //! lets an agent do, from `af-agent`; with `--check` it writes nothing and
@@ -31,7 +32,7 @@ use xtask::mcp_reference;
 const USAGE: &str = "usage: cargo xtask capabilities [--check]
        cargo xtask changelog [--check]
        cargo xtask changelog release <version> <YYYY-MM-DD>
-       cargo xtask distribution <af-mcp> [<out-dir>]
+       cargo xtask distribution <af-mcp> [<out-dir>] [--plugin-zip]
        cargo xtask mcp-reference [--check]";
 
 fn main() -> ExitCode {
@@ -43,10 +44,18 @@ fn main() -> ExitCode {
         ["changelog"] => changelog_check(true),
         ["changelog", "--check"] => changelog_check(false),
         ["changelog", "release", version, date] => changelog_release(version, date),
-        ["distribution", binary] => {
-            distribution(Path::new(binary), &root().join("target/distribution"))
+        ["distribution", binary] => distribution(
+            Path::new(binary),
+            &root().join("target/distribution"),
+            false,
+        ),
+        ["distribution", binary, "--plugin-zip"] => {
+            distribution(Path::new(binary), &root().join("target/distribution"), true)
         }
-        ["distribution", binary, out] => distribution(Path::new(binary), Path::new(out)),
+        ["distribution", binary, out] => distribution(Path::new(binary), Path::new(out), false),
+        ["distribution", binary, out, "--plugin-zip"] => {
+            distribution(Path::new(binary), Path::new(out), true)
+        }
         ["mcp-reference"] => mcp_reference(false),
         ["mcp-reference", "--check"] => mcp_reference(true),
         _ => {
@@ -220,8 +229,8 @@ fn mcp_reference(only_check: bool) -> ExitCode {
     ExitCode::SUCCESS
 }
 
-fn distribution(binary: &Path, out: &Path) -> ExitCode {
-    match make_distribution(binary, out) {
+fn distribution(binary: &Path, out: &Path, plugin_zip: bool) -> ExitCode {
+    match make_distribution(binary, out, plugin_zip) {
         Ok(made) => {
             for path in made {
                 eprintln!("{} written", path.display());
@@ -237,8 +246,14 @@ fn distribution(binary: &Path, out: &Path) -> ExitCode {
     }
 }
 
-/// The bundle and the plugin's marketplace, in `out`, once both are checked.
-fn make_distribution(binary: &Path, out: &Path) -> Result<Vec<PathBuf>, Vec<String>> {
+/// The bundle and the plugin's marketplace, in `out`, once both are checked;
+/// with `plugin_zip`, the plugin as a `.zip` beside them, for a release
+/// (#1321), which the desktop packages leave out: they carry the marketplace.
+fn make_distribution(
+    binary: &Path,
+    out: &Path,
+    plugin_zip: bool,
+) -> Result<Vec<PathBuf>, Vec<String>> {
     let one = |e: String| vec![e];
     fn io(path: &Path) -> impl Fn(std::io::Error) -> Vec<String> + '_ {
         move |e| vec![format!("{}: {e}", path.display())]
@@ -284,6 +299,16 @@ fn make_distribution(binary: &Path, out: &Path) -> Result<Vec<PathBuf>, Vec<Stri
         &version,
     ));
     std::fs::write(&mcpb, distribution::zip(&bundle).map_err(one)?).map_err(io(&mcpb))?;
+    let mut made = vec![mcpb];
+    if plugin_zip {
+        let archive = out.join(distribution::plugin_zip_name(
+            os,
+            std::env::consts::ARCH,
+            &version,
+        ));
+        std::fs::write(&archive, distribution::zip(&plugin).map_err(one)?).map_err(io(&archive))?;
+        made.push(archive);
+    }
     let market = out.join("claude-code");
     if market.exists() {
         std::fs::remove_dir_all(&market).map_err(io(&market))?;
@@ -307,5 +332,6 @@ fn make_distribution(binary: &Path, out: &Path) -> Result<Vec<PathBuf>, Vec<Stri
                 .map_err(io(&path))?;
         }
     }
-    Ok(vec![mcpb, market])
+    made.push(market);
+    Ok(made)
 }

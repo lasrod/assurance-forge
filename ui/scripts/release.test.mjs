@@ -25,7 +25,9 @@ import {
   packageSbom,
   parseChecksums,
   parseVersion,
+  releaseFiles,
   releaseNotes,
+  releaseProblems,
   releaseVersion,
   sbomProblems,
   sha256File,
@@ -347,6 +349,24 @@ test('a package installed but not in the lockfile BOM, or a BOM of another versi
   assert.throws(() => packageSbom({ ...mergedArgs(), npm: { ...npmBom, specVersion: '1.7' } }), /not CycloneDX 1.6/);
 });
 
+test("af-mcp's SBOM, the bundle's and the plugin's hold af-mcp alone, with no interface", () => {
+  const bom = packageSbom({
+    file: 'assurance-forge-0.4.0-linux-x86_64-af-mcp',
+    version: '0.4.0',
+    repository: REPO,
+    rust: [rustBom('af-mcp', ['serde', 'rmcp'])],
+    timestamp: '2026-12-12T00:00:00Z',
+    serial: '00000000-0000-4000-8000-000000000000',
+  });
+  assert.deepEqual(sbomProblems(bom), []);
+  assert.deepEqual(bom.components.map((component) => component.name), ['af-mcp', 'serde', 'rmcp']);
+  assert.deepEqual(bom.dependencies.find((entry) => entry.ref === 'assurance-forge-package').dependsOn, ['path+file:///w/crates/af-mcp#0.4.0']);
+  assert.deepEqual(bom.metadata.tools.components.map((tool) => tool.name), ['cargo-cyclonedx', 'ui/scripts/release.mjs']);
+  // The interface's BOM and its licence report go together.
+  assert.throws(() => packageSbom({ ...mergedArgs(), licences: null }), /go together/);
+  assert.throws(() => packageSbom({ ...mergedArgs(), npm: null }), /go together/);
+});
+
 function mergedArgs() {
   return {
     file: 'x',
@@ -434,6 +454,89 @@ test('manifests that disagree, or a system missing or not built, are refused', (
   assert.throws(() => mergeManifests([part('windows'), part('linux', { datum: { version: '0.4.0-rc.6', packages: [] } })], systems), /different DATUM/);
   assert.throws(() => mergeManifests([part('windows')], systems), /no manifest from linux/);
   assert.throws(() => mergeManifests([part('windows'), part('linux'), part('macos')], systems), /from macos, which is not built/);
+});
+
+// #1321, step 1 of docs/roadmap/agent-clients.md: af-mcp, the bundle and the
+// plugin's zip on the release, for each system and processor, each with its
+// SBOM, as the package is.
+test("a release holds for each system its package, af-mcp, the bundle and the plugin's zip, each with its SBOM", () => {
+  assert.deepEqual(releaseFiles({ version: '0.4.0', system: 'windows', target: 'x86_64-pc-windows-msvc' }), [
+    'assurance-forge-0.4.0-windows-x86_64-setup.exe',
+    'assurance-forge-0.4.0-windows-x86_64-setup.exe.cdx.json',
+    'assurance-forge-0.4.0-windows-x86_64-af-mcp.exe',
+    'assurance-forge-0.4.0-windows-x86_64-af-mcp.exe.cdx.json',
+    'assurance-forge-0.4.0-windows-x86_64.mcpb',
+    'assurance-forge-0.4.0-windows-x86_64.mcpb.cdx.json',
+    'assurance-forge-0.4.0-windows-x86_64-claude-code.zip',
+    'assurance-forge-0.4.0-windows-x86_64-claude-code.zip.cdx.json',
+  ]);
+  assert.deepEqual(releaseFiles({ version: '0.4.0-alpha.3', system: 'macos', target: 'aarch64-apple-darwin' }).filter((name) => !name.endsWith('.cdx.json')), [
+    'assurance-forge-0.4.0-alpha.3-macos-aarch64.dmg',
+    'assurance-forge-0.4.0-alpha.3-macos-aarch64-af-mcp',
+    'assurance-forge-0.4.0-alpha.3-macos-aarch64.mcpb',
+    'assurance-forge-0.4.0-alpha.3-macos-aarch64-claude-code.zip',
+  ]);
+  assert.equal(releaseFiles({ version: '0.4.0', system: 'linux', target: 'x86_64-unknown-linux-gnu' })[0], 'assurance-forge-0.4.0-linux-x86_64.deb');
+  assert.throws(() => releaseFiles({ version: '0.4.0', system: 'freebsd', target: 'x86_64-unknown-freebsd' }), /no package for the system freebsd/);
+  assert.throws(() => releaseFiles({ version: '0.4.0', system: 'linux', target: null }), /not a target triple/);
+});
+
+test('a release missing a file, or with a file SHA256SUMS does not hold, or one it holds not there, is refused', () => {
+  const version = '0.4.0';
+  const build = (system, target, leave = []) => ({
+    system,
+    target,
+    files: releaseFiles({ version, system, target })
+      .filter((name) => !leave.includes(name))
+      .map((name) => ({ name, sha256: '0'.repeat(64), bytes: 1 })),
+  });
+  const builds = [build('windows', 'x86_64-pc-windows-msvc'), build('linux', 'x86_64-unknown-linux-gnu')];
+  const all = [...builds.flatMap((one) => one.files.map((file) => file.name)), 'assurance-forge-0.4.0-manifest.json', 'assurance-forge-0.4.0-ui-licences.json'];
+  const checksums = all.map((name) => ({ name, sha256: '0'.repeat(64) }));
+  assert.deepEqual(releaseProblems({ version, builds, present: [...all, 'SHA256SUMS'], checksums }), []);
+
+  // A build that did not make af-mcp: missing, though the rest agree.
+  const lacking = [build('windows', 'x86_64-pc-windows-msvc', ['assurance-forge-0.4.0-windows-x86_64-af-mcp.exe']), builds[1]];
+  assert.deepEqual(releaseProblems({ version, builds: lacking, present: [...all, 'SHA256SUMS'], checksums }), [
+    "assurance-forge-0.4.0-windows-x86_64-af-mcp.exe: windows's build did not make it",
+  ]);
+  // Recorded, but not here.
+  const zip = 'assurance-forge-0.4.0-linux-x86_64-claude-code.zip';
+  assert.deepEqual(
+    releaseProblems({ version, builds, present: all.filter((name) => name !== zip), checksums: checksums.filter((entry) => entry.name !== zip) }),
+    [`${zip}: not here`],
+  );
+  // Here, not in SHA256SUMS; and in it, not here.
+  const bundle = 'assurance-forge-0.4.0-linux-x86_64.mcpb';
+  assert.deepEqual(releaseProblems({ version, builds, present: all, checksums: checksums.filter((entry) => entry.name !== bundle) }), [`${bundle}: not in SHA256SUMS`]);
+  assert.deepEqual(releaseProblems({ version, builds, present: all, checksums: [...checksums, { name: 'stray.txt', sha256: '0'.repeat(64) }] }), [
+    'stray.txt: in SHA256SUMS, not here',
+  ]);
+});
+
+// What the workflow runs around release.mjs: the files made, recorded and
+// checked once more where the release is drafted (no checkout there).
+test('the Release workflow makes af-mcp, the bundle and the plugin, records each with its SBOM, and checks the release is whole', () => {
+  const workflow = readFileSync(join(root, '.github/workflows/release.yml'), 'utf8');
+  const job = (name) => {
+    const start = workflow.indexOf(`\n  ${name}:\n`);
+    assert.ok(start >= 0, `no job ${name}`);
+    const next = workflow.slice(start + 1).search(/\n  [a-z-]+:\n/);
+    return next < 0 ? workflow.slice(start) : workflow.slice(start, start + 1 + next);
+  };
+  const build = job('build');
+  assert.ok(build.includes('cargo xtask distribution "$sidecar" "$RUNNER_TEMP/agents" --plugin-zip'));
+  assert.ok(build.includes('cmp "$RUNNER_TEMP/agents/$base.mcpb" "target/packages/agents/$base.mcpb"'), 'the bundle is the one the package carries');
+  assert.ok(build.includes('for file in "$AF_MCP" "$BUNDLE" "$PLUGIN"; do'), 'an SBOM for each');
+  for (const file of ['PACKAGE', 'AF_MCP', 'BUNDLE', 'PLUGIN']) {
+    assert.ok(build.includes(`"$out/$${file}" "$out/$${file}.cdx.json"`), `the manifest records ${file} and its SBOM`);
+  }
+  assert.ok(job('assemble').includes('release.mjs assemble'));
+  const release = job('release');
+  assert.ok(release.includes('diff "$RUNNER_TEMP/here" "$RUNNER_TEMP/summed"'), 'SHA256SUMS names every file');
+  assert.ok(release.indexOf('"$RUNNER_TEMP/summed"') < release.indexOf('attest-build-provenance'), 'before anything is attested');
+  assert.ok(release.includes(`gh release view "$TAG" --json assets --jq '.assets[].name'`));
+  assert.ok(release.includes('diff "$RUNNER_TEMP/files" "$RUNNER_TEMP/released"'), 'the draft holds every file');
 });
 
 test('a tag is refused while a changelog fragment is left in changes/', () => {

@@ -17,17 +17,19 @@
 //       The interface's licence report from `pnpm licenses list --prod
 //       --json`, each licence one deny.toml allows or one named here.
 //   node ui/scripts/release.mjs sbom --package <file> --out <file>
-//       --rust <bom> [--rust <bom>] --npm <bom> --licences <report>
+//       --rust <bom> [--rust <bom>] [--npm <bom> --licences <report>]
 //       One CycloneDX SBOM for a package: its Rust programs' BOMs
 //       (cargo-cyclonedx) and the interface's production packages (syft over
-//       ui/pnpm-lock.yaml), with the licences of the report.
+//       ui/pnpm-lock.yaml), with the licences of the report. Without --npm,
+//       a file with no interface in it: af-mcp, the bundle, the plugin.
 //   node ui/scripts/release.mjs manifest --system <s> --commit <sha>
 //       --out <file> <artifact>...
 //       What one system's build was made from and with, and its files' SHA-256.
 //   node ui/scripts/release.mjs assemble --dir <dir> --version <v>
 //       --systems <list>
 //       The systems' parts as one manifest and one licence report, each
-//       file's SHA-256 checked against what its build recorded, and SHA256SUMS.
+//       file's SHA-256 checked against what its build recorded, every file a
+//       release holds for each system there (releaseFiles), and SHA256SUMS.
 
 import { spawnSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
@@ -381,15 +383,17 @@ function licencesFor(licence) {
 
 /**
  * One CycloneDX 1.6 BOM for a package: its Rust programs' BOMs
- * (cargo-cyclonedx, each with its program as `metadata.component`), and the
- * interface's packages from syft's BOM of ui/pnpm-lock.yaml, kept only where
+ * (cargo-cyclonedx, each with its program as `metadata.component`), and,
+ * where the file holds the interface (`npm` given), the interface's packages from syft's BOM of ui/pnpm-lock.yaml, kept only where
  * the licence report lists them (what `pnpm --prod` installs: the build
  * tools are not in the package), each with the report's licence. The
  * package is `metadata.component`, depending on each program and on the
  * interface. A crate both programs use is listed once.
  */
-export function packageSbom({ file, version, repository, rust, npm, licences, direct, timestamp = new Date().toISOString(), serial = randomUUID() }) {
-  for (const bom of [...rust, npm]) {
+export function packageSbom({ file, version, repository, rust, npm = null, licences = null, direct = [], timestamp = new Date().toISOString(), serial = randomUUID() }) {
+  if ((npm === null) !== (licences === null)) throw new Error('the interface\'s BOM and its licence report go together');
+  const boms = npm === null ? rust : [...rust, npm];
+  for (const bom of boms) {
     if (bom.bomFormat !== 'CycloneDX' || bom.specVersion !== '1.6') throw new Error(`a BOM to merge is not CycloneDX 1.6 (${bom.bomFormat} ${bom.specVersion})`);
   }
   const packageRef = `${SLUG}-package`;
@@ -415,29 +419,31 @@ export function packageSbom({ file, version, repository, rust, npm, licences, di
     for (const entry of bom.dependencies ?? []) depend(entry.ref, entry.dependsOn ?? []);
   }
 
-  const wanted = new Map(licences.packages.map((one) => [`${one.name}@${one.version}`, one.licence]));
-  const kept = new Map();
-  for (const component of npm.components ?? []) {
-    if (!component.purl?.startsWith('pkg:npm/')) continue;
-    const key = `${component.name}@${component.version}`;
-    if (!wanted.has(key) || kept.has(key)) continue;
-    kept.set(key, { ...component, licenses: licencesFor(wanted.get(key)) });
+  if (npm !== null) {
+    const wanted = new Map(licences.packages.map((one) => [`${one.name}@${one.version}`, one.licence]));
+    const kept = new Map();
+    for (const component of npm.components ?? []) {
+      if (!component.purl?.startsWith('pkg:npm/')) continue;
+      const key = `${component.name}@${component.version}`;
+      if (!wanted.has(key) || kept.has(key)) continue;
+      kept.set(key, { ...component, licenses: licencesFor(wanted.get(key)) });
+    }
+    const missing = [...wanted.keys()].filter((key) => !kept.has(key));
+    if (missing.length > 0) throw new Error(`the interface's BOM (ui/pnpm-lock.yaml) lacks what pnpm installed: ${missing.join(', ')}`);
+    const keptRefs = new Set([...kept.values()].map(bomRef));
+    add({ type: 'application', 'bom-ref': uiRef, name: 'assurance-forge-ui', version, description: 'The interface, built into the application.' });
+    for (const component of kept.values()) add(component);
+    for (const entry of npm.dependencies ?? []) {
+      if (keptRefs.has(entry.ref)) depend(entry.ref, (entry.dependsOn ?? []).filter((ref) => keptRefs.has(ref)));
+    }
+    depend(
+      uiRef,
+      [...kept.values()].filter((component) => direct.includes(component.name)).map(bomRef),
+    );
   }
-  const missing = [...wanted.keys()].filter((key) => !kept.has(key));
-  if (missing.length > 0) throw new Error(`the interface's BOM (ui/pnpm-lock.yaml) lacks what pnpm installed: ${missing.join(', ')}`);
-  const keptRefs = new Set([...kept.values()].map(bomRef));
-  add({ type: 'application', 'bom-ref': uiRef, name: 'assurance-forge-ui', version, description: 'The interface, built into the application.' });
-  for (const component of kept.values()) add(component);
-  for (const entry of npm.dependencies ?? []) {
-    if (keptRefs.has(entry.ref)) depend(entry.ref, (entry.dependsOn ?? []).filter((ref) => keptRefs.has(ref)));
-  }
-  depend(
-    uiRef,
-    [...kept.values()].filter((component) => direct.includes(component.name)).map(bomRef),
-  );
-  depend(packageRef, [...programs.map(bomRef), uiRef]);
+  depend(packageRef, npm === null ? programs.map(bomRef) : [...programs.map(bomRef), uiRef]);
 
-  const tools = [...rust, npm].flatMap((bom) => bom.metadata?.tools?.components ?? []);
+  const tools = boms.flatMap((bom) => bom.metadata?.tools?.components ?? []);
   const uniqueTools = [...new Map(tools.map((tool) => [`${tool.name}@${tool.version}`, tool])).values()];
   return {
     bomFormat: 'CycloneDX',
@@ -516,6 +522,51 @@ export function parseChecksums(text) {
       if (!match) throw new Error(`SHA256SUMS: "${line}" is not "<sha256>  <name>"`);
       return { sha256: match[1], name: match[2] };
     });
+}
+
+// ------------------------------------------------------- a release's files
+
+/** Each system's package, as the Release workflow names it from the bundler's. */
+const PACKAGE_SUFFIX = { windows: '-setup.exe', macos: '.dmg', linux: '.deb' };
+
+/**
+ * Every file a release holds for one system's build, `target` the Rust
+ * target it was built for (its processor is the triple's first part): the
+ * package; af-mcp alone, the Claude Desktop bundle and the Claude Code
+ * plugin's zip, for an agent's client without the desktop application
+ * (#1321, step 1 of docs/roadmap/agent-clients.md); and each one's SBOM.
+ * Named `assurance-forge-<version>-<system>-<processor>`, as the bundle
+ * is (DI2; `cargo xtask distribution`).
+ */
+export function releaseFiles({ version, system, target }) {
+  const suffix = PACKAGE_SUFFIX[system];
+  if (!suffix) throw new Error(`no package for the system ${system}`);
+  const processor = /^([^-]+)-/.exec(target ?? '')?.[1];
+  if (!processor) throw new Error(`${system}: "${target}" is not a target triple`);
+  const base = `${SLUG}-${version}-${system}-${processor}`;
+  const files = [`${base}${suffix}`, `${base}-af-mcp${system === 'windows' ? '.exe' : ''}`, `${base}.mcpb`, `${base}-claude-code.zip`];
+  return files.flatMap((file) => [file, `${file}.cdx.json`]);
+}
+
+/**
+ * What is wrong with a release's files: a file a build should have made
+ * (`releaseFiles`) that it did not record, or that is not there; and a
+ * file there, or in SHA256SUMS, that SHA256SUMS does not hold, or holds
+ * and is not there. Empty when the release is whole.
+ */
+export function releaseProblems({ version, builds, present, checksums }) {
+  const problems = [];
+  const summed = new Set(checksums.map((entry) => entry.name));
+  for (const build of builds) {
+    const recorded = new Set(build.files.map((file) => file.name));
+    for (const name of releaseFiles({ version, system: build.system, target: build.target })) {
+      if (!recorded.has(name)) problems.push(`${name}: ${build.system}'s build did not make it`);
+      else if (!present.includes(name)) problems.push(`${name}: not here`);
+    }
+  }
+  for (const name of present) if (name !== 'SHA256SUMS' && !summed.has(name)) problems.push(`${name}: not in SHA256SUMS`);
+  for (const name of summed) if (!present.includes(name)) problems.push(`${name}: in SHA256SUMS, not here`);
+  return problems;
 }
 
 // ---------------------------------------------------------------- manifest
@@ -694,8 +745,8 @@ function licences(args) {
 
 function sbom(args) {
   const opts = options(args, { multiple: ['rust'] });
-  if (!opts.package || !opts.out || !opts.rust || !opts.npm || !opts.licences || !opts.version) {
-    fail('usage: sbom --package <file name> --version <v> --rust <bom>... --npm <bom> --licences <report> --out <file>');
+  if (!opts.package || !opts.out || !opts.rust || !opts.version || !opts.npm !== !opts.licences) {
+    fail('usage: sbom --package <file name> --version <v> --rust <bom>... [--npm <bom> --licences <report>] --out <file>');
   }
   const read = (path) => JSON.parse(readFileSync(path, 'utf8'));
   const cargoToml = readFileSync(join(root, 'Cargo.toml'), 'utf8');
@@ -705,8 +756,8 @@ function sbom(args) {
     version: opts.version,
     repository: workspaceRepository(cargoToml),
     rust: opts.rust.map(read),
-    npm: read(opts.npm),
-    licences: read(opts.licences),
+    npm: opts.npm ? read(opts.npm) : null,
+    licences: opts.licences ? read(opts.licences) : null,
     direct: Object.keys(uiPackage.dependencies ?? {}),
   });
   const problems = sbomProblems(bom);
@@ -795,6 +846,8 @@ function assemble(args) {
   if (unexpected.length > 0) fail(`files no build made: ${unexpected.join(', ')}`);
   const sums = checksumsText([...expected].map((file) => ({ name: file, sha256: sha256File(join(dir, file)) })));
   writeFileSync(join(dir, 'SHA256SUMS'), sums);
+  const problems = releaseProblems({ version: opts.version, builds: merged.builds, present: readdirSync(dir), checksums: parseChecksums(sums) });
+  if (problems.length > 0) fail(`the release is not whole:\n${problems.join('\n')}`);
   console.log(`SHA256SUMS: ${expected.size} files`);
   process.stdout.write(sums);
 }
