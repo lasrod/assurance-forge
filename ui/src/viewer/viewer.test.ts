@@ -379,13 +379,17 @@ describe('DATUM stays out (DX20)', () => {
   /** The canvas's rule for the wheel (#1318), which the viewer shares so a gesture does the same in both. */
   const WHEEL = '../canvas/wheel';
 
+  /** What a source imports: `from`, a bare import, a dynamic import and a style's `@import`. */
+  const importsOf = (text: string) =>
+    [...text.matchAll(/(?:import|export)[^'"]*from\s*['"]([^'"]+)['"]|^\s*import\s*['"]([^'"]+)['"]|import\s*\(\s*['"]([^'"]+)['"]|@import\s+['"]?([^'";]+)/gm)].map(
+      (match) => match[1] ?? match[2] ?? match[3] ?? match[4],
+    );
+
   it('the viewer imports nothing but its own modules, the app’s words for problems and its rule for the wheel', () => {
     expect(sources.length).toBeGreaterThan(4);
     for (const name of sources) {
       const text = readFileSync(resolve(folder, name), 'utf-8');
-      const imported = [...text.matchAll(/(?:import|export)[^'"]*from\s*['"]([^'"]+)['"]|import\s*\(\s*['"]([^'"]+)['"]|@import\s+['"]?([^'";]+)/g)].map(
-        (match) => match[1] ?? match[2] ?? match[3],
-      );
+      const imported = importsOf(text);
       for (const specifier of imported) expect(specifier, `${name}: ${specifier}`).toMatch(/^(\.\/[\w.]+|\.\.\/i18n\/problems|\.\.\/canvas\/wheel)$/);
       expect(text.replaceAll(`'${SHARED}'`, '').replaceAll(`'${WHEEL}'`, ''), name).not.toMatch(/@assurance-forge|datum-|--datum|\/design\b|\.\.\//i);
     }
@@ -411,9 +415,11 @@ describe('DATUM stays out (DX20)', () => {
   });
 
   it('the canvas’s rule for the wheel, which the viewer shares (#1318), imports nothing', () => {
+    const text = readFileSync(resolve(folder, `${WHEEL}.ts`), 'utf-8');
+    expect(importsOf(text)).toEqual([]);
     // Its code: its comments say why the rule is as it is.
-    const code = readFileSync(resolve(folder, `${WHEEL}.ts`), 'utf-8').replace(/^\s*\/\/.*$/gm, '');
-    expect(code).not.toMatch(/^\s*(?:import|export)\b[^;]*\bfrom\b|\bimport\s*\(|\brequire\s*\(|@assurance-forge|datum-|--datum|react/im);
+    const code = text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+    expect(code).not.toMatch(/\bimport\b|\brequire\s*\(|@assurance-forge|datum-|--datum|react/i);
   });
 
   it('the built viewer is one script the page can hold, with nothing of DATUM or React in it', async () => {

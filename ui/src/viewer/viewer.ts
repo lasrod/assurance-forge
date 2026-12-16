@@ -248,6 +248,8 @@ interface Kept {
   fitted: boolean;
   /** The SACM id of the node selected. */
   selected: string | null;
+  /** The wheel's last judgement, so a touchpad's flick goes on panning across a redraw (#1318). */
+  wheel: WheelSeen | null;
 }
 
 /** A view mounted: what tears it down, and its selection by a page. */
@@ -282,7 +284,7 @@ export function mount(host: HTMLElement, data: DiagramData, page: Page = pageOf(
     onSelect: null,
     ...chosen,
   };
-  const kept: Kept = { navigatorHidden: null, glossaryHidden: false, legendHidden: true, view: null, fitted: true, selected: null };
+  const kept: Kept = { navigatorHidden: null, glossaryHidden: false, legendHidden: true, view: null, fitted: true, selected: null, wheel: null };
   let current: Mounted = { teardown: () => {}, select: () => {}, clear: () => {} };
   let shownAt = 0;
   // A view that opens another as it mounts (a link to a node only another view holds) has the other
@@ -1042,7 +1044,6 @@ function mountView(
   // about the pointer, a touchpad's scroll pans, Shift and the wheel pan
   // sideways, and Ctrl or ⌘ with the wheel (and a touchpad's pinch) zoom
   // about the pointer.
-  let lastWheel: WheelSeen | null = null;
   on<WheelEvent>(
     stage,
     'wheel',
@@ -1053,8 +1054,8 @@ function mountView(
       event.preventDefault();
       const rect = stage.getBoundingClientRect();
       const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? size.height : 1;
-      const device = wheelDevice(event, lastWheel, event.timeStamp);
-      lastWheel = wheelSeen(event, device, event.timeStamp, lastWheel);
+      const device = wheelDevice(event, kept.wheel, event.timeStamp);
+      kept.wheel = wheelSeen(event, device, event.timeStamp, kept.wheel);
       const action = wheelAction(event, device, unit);
       moveTo(
         action.kind === 'zoom'
