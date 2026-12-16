@@ -104,7 +104,10 @@ test('a public mark raises no problem: the interface and its citation are drawn 
   await showModule(page, 'Steering', 'pkg_steering');
   await (await menuOf(page, 'SG1')).getByRole('menuitem', { name: 'Make public' }).click();
   await expect.poll(() => drawnPublic(page, 'SG1')).toBe(true);
-  // The interface and the citation the mark wrote are none either (W67).
+  // The interface and the citation the mark wrote are none either (W67),
+  // once the list is of the revision the mark made.
+  await expect.poll(() => page.evaluate(() => window.__assuranceForgeReads?.problems ?? null)).toBe(await revision(page));
+  await expect(problems.first()).toBeVisible();
   await expect(problems.filter({ hasText: 'AF-VIEW-006' })).toHaveCount(0);
 });
 

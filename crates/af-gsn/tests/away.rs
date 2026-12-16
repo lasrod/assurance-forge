@@ -1229,32 +1229,20 @@ fn d4_every_argument_element_of_every_sample_appears_once() {
 /// package's interface, or a citation in one that reads through citations
 /// to a node the view draws public (R15, R26).
 fn decorates(document: &Document, view: &View, element: sacm::model::SacmElement<'_>) -> bool {
-    if element.kind() == SacmKind::ArgumentPackageInterface {
-        return true;
-    }
-    if element
-        .parent()
-        .is_none_or(|parent| parent.kind() != SacmKind::ArgumentPackageInterface)
-    {
-        return false;
-    }
-    let mut cited = element;
-    for _ in 0..16 {
-        match cited
-            .cited_element()
-            .and_then(|id| document.get(id.as_str()))
-        {
-            Some(next) if next.is_citation() => cited = next,
-            Some(next) => {
-                return view
-                    .nodes
+    // By R26's own reading of what a citation publishes.
+    let publishes = |citation: sacm::model::SacmElement<'_>| {
+        af_gsn::interfaces::is_interface_citation(citation)
+            && af_gsn::interfaces::published_by(document, citation).is_some_and(|published| {
+                view.nodes
                     .iter()
-                    .any(|node| node.id == next.id().as_str() && node.public);
-            }
-            None => return false,
-        }
+                    .any(|node| node.id == published.id().as_str() && node.public)
+            })
+    };
+    if element.kind() == SacmKind::ArgumentPackageInterface {
+        element.children().any(publishes)
+    } else {
+        publishes(element)
     }
-    false
 }
 
 #[test]

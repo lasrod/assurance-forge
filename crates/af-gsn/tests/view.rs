@@ -123,28 +123,18 @@ fn assert_each_element_once(document: &Document, view: &View, what: &str) {
         .filter(|node| node.public)
         .map(|node| node.id.as_str())
         .collect();
+    // By R26's own reading of what a citation publishes.
+    let publishes = |citation: sacm::model::SacmElement<'_>| {
+        af_gsn::interfaces::is_interface_citation(citation)
+            && af_gsn::interfaces::published_by(document, citation)
+                .is_some_and(|element| public.contains(element.id().as_str()))
+    };
     let decorates = |element: sacm::model::SacmElement<'_>| {
         if element.kind() == SacmKind::ArgumentPackageInterface {
-            return true;
+            element.children().any(publishes)
+        } else {
+            publishes(element)
         }
-        if element
-            .parent()
-            .is_none_or(|parent| parent.kind() != SacmKind::ArgumentPackageInterface)
-        {
-            return false;
-        }
-        let mut cited = element;
-        for _ in 0..16 {
-            match cited
-                .cited_element()
-                .and_then(|id| document.get(id.as_str()))
-            {
-                Some(next) if next.is_citation() => cited = next,
-                Some(next) => return public.contains(next.id().as_str()),
-                None => return false,
-            }
-        }
-        false
     };
     let expected: Vec<&str> = document
         .elements()

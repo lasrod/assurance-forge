@@ -234,6 +234,32 @@ fn r15_a_citation_in_an_interface_that_publishes_nothing_keeps_its_code() {
     );
 }
 
+#[test]
+fn r15_an_interface_that_publishes_no_node_keeps_its_code() {
+    // #1327: drawn as no decorator, it is still something the diagram does
+    // not draw: one with no citation, and one whose only citation publishes
+    // nothing.
+    let document = case(
+        &format!("{}{}", claim("g"), interface("api_vehicle", "vehicle", "")),
+        &format!(
+            "{}{}",
+            claim("bg"),
+            interface("api_braking", "braking", &citation("stray", "g"))
+        ),
+        "",
+    );
+    let shown = view(&document, "en");
+    assert_eq!(public(&shown), Vec::<&str>::new());
+    assert_eq!(
+        unplaced(&shown),
+        [
+            ("api_vehicle", Code::KindNotDrawn),
+            ("api_braking", Code::KindNotDrawn),
+            ("stray", Code::KindNotDrawn)
+        ]
+    );
+}
+
 // ===== W67: set =====
 
 #[test]
