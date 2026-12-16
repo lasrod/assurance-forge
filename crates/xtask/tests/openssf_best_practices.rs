@@ -719,6 +719,43 @@ fn every_path_and_heading_the_page_cites_is_there() {
     assert_none(&link_problems(&page(), &read_from_root, &folder_from_root));
 }
 
+/// `warnings_strict` answered Met holds only while the interface's `check`
+/// script, which CI runs, fails on an ESLint warning (#1289): ESLint fails
+/// on errors alone unless given `--max-warnings 0`.
+fn warnings_strict_problems(page: &str, package: &str) -> Vec<String> {
+    let met = rows(page)
+        .iter()
+        .any(|row| row.id == "warnings_strict" && row.answer == "Met");
+    let check = package
+        .lines()
+        .find_map(|line| line.trim().strip_prefix("\"check\": "))
+        .unwrap_or_default();
+    let eslint: Vec<&str> = check
+        .split("&&")
+        .map(str::trim)
+        .filter(|command| command.starts_with("eslint"))
+        .collect();
+    if !met {
+        return Vec::new();
+    }
+    if eslint.is_empty() {
+        return vec![
+            "`warnings_strict` is Met, but ui/package.json's `check` runs no ESLint".to_owned(),
+        ];
+    }
+    eslint
+        .iter()
+        .filter(|command| !command.split_whitespace().collect::<Vec<_>>().windows(2).any(|pair| pair == ["--max-warnings", "0"]))
+        .map(|command| format!("`warnings_strict` is Met, but `{command}` in ui/package.json's `check` passes a warning: give it `--max-warnings 0`"))
+        .collect()
+}
+
+#[test]
+fn warnings_strict_is_met_only_while_eslint_fails_on_a_warning() {
+    let package = read_from_root("ui/package.json").expect("ui/package.json");
+    assert_none(&warnings_strict_problems(&page(), &package));
+}
+
 // Each check finds what it is for, on the page changed in one place.
 
 /// The page with `from` replaced by `to`, which must be in it once.
@@ -909,4 +946,19 @@ fn none_beside_an_unmet_bullet_is_found() {
 fn anchors_skip_fenced_lines_and_number_a_heading_taken_twice() {
     let markdown = "# Title\n\n```bash\n# what to expect\n```\n\n## Notes\n\n## Notes\n";
     assert_eq!(anchors(markdown), ["title", "notes", "notes-1"]);
+}
+
+#[test]
+fn an_eslint_that_passes_a_warning_is_found() {
+    let package = read_from_root("ui/package.json").expect("ui/package.json");
+    let passes = package.replacen("eslint . --max-warnings 0", "eslint .", 1);
+    assert_ne!(
+        passes, package,
+        "setup: the check runs eslint with --max-warnings 0"
+    );
+    assert!(
+        warnings_strict_problems(&page(), &passes)
+            .iter()
+            .any(|problem| problem.contains("`eslint .`"))
+    );
 }

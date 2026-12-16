@@ -139,7 +139,7 @@ four were answered by the maintainer on 10 December 2026:
 | `tests_documented_added` | SUGGESTED | Met | The pull request template asks that new or changed behaviour has a test: https://github.com/lasrod/assurance-forge/blob/main/.github/pull_request_template.md |
 | `warnings` | MUST | Met | Clippy and rustc's lints, `unsafe_code = "forbid"`, TypeScript in strict mode and ESLint: https://github.com/lasrod/assurance-forge/blob/main/Cargo.toml |
 | `warnings_fixed` | MUST | Met | CI runs clippy with warnings as errors, and the TypeScript and ESLint checks, as required checks on main: https://github.com/lasrod/assurance-forge/blob/main/.github/workflows/ci.yml |
-| `warnings_strict` | SUGGESTED | Met | Every warning fails CI: clippy's lints with `-D warnings`, TypeScript strict with unused names refused, and ESLint rules that forbid unsafe sinks: https://github.com/lasrod/assurance-forge/blob/main/ui/eslint.config.js |
+| `warnings_strict` | SUGGESTED | Met | Every warning fails CI: clippy's lints with `-D warnings`, TypeScript strict with unused names refused, and ESLint, with rules that forbid unsafe sinks, run with `--max-warnings 0`: https://github.com/lasrod/assurance-forge/blob/main/ui/eslint.config.js |
 
 ## Security
 
@@ -226,7 +226,7 @@ and `build_repeatable` needs two builds compared.
 | `test_statement_coverage80` | MUST | Before 1.0 | Rust 90.3% and the interface's unit tests 36.6% of lines: 79.3% together. The browser tests are not measured; measuring them, or more unit tests, would pass 80%: https://github.com/lasrod/assurance-forge/blob/main/docs/testing/coverage.md |
 | `test_policy_mandated` | MUST | Met | CONTRIBUTING.md requires tests for reading, writing, mapping and editing, for every new capability, and a regression test for every bug fix: https://github.com/lasrod/assurance-forge/blob/main/CONTRIBUTING.md#before-opening-a-pull-request |
 | `tests_documented_added` | MUST | Met | The pull request template asks for a test of new behaviour: https://github.com/lasrod/assurance-forge/blob/main/.github/pull_request_template.md |
-| `warnings_strict` | MUST | Met | Every warning fails CI, in Rust and TypeScript: https://github.com/lasrod/assurance-forge/blob/main/ui/tsconfig.app.json |
+| `warnings_strict` | MUST | Met | Every warning fails CI, in Rust and TypeScript: clippy with `-D warnings`, and the interface's `check`, ESLint with `--max-warnings 0`: https://github.com/lasrod/assurance-forge/blob/main/ui/package.json |
 | `implement_secure_design` | MUST | Met | Least privilege for agents, deny by default, every access checked: https://github.com/lasrod/assurance-forge/blob/main/docs/security/threat-model.md |
 | `crypto_weaknesses` | MUST | Met | As at passing: https://github.com/lasrod/assurance-forge/blob/main/docs/security/threat-model.md#cryptography-v1112 |
 | `crypto_algorithm_agility` | SHOULD | Open | One algorithm for each use, fixed in code: it changes only with a release, af-mcp and the interface together for the pairing, which has no version, so a mismatch is refused both ways. The policy: https://github.com/lasrod/assurance-forge/blob/main/docs/security/threat-model.md#key-management-v1111-v1122 (#920, V11.2.2). Left open: no second algorithm is offered to switch to |
