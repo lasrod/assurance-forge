@@ -228,3 +228,43 @@ fn issue_1307_a_text_cleared_or_removed_leaves_no_empty_value() {
         Refusal::TextNotHeld
     );
 }
+
+/// Where a description's values carry ids, which an edit keeps by position,
+/// a value removed is kept emptied in its place, so no id moves onto
+/// another language's text (W46's rule); with none, it goes.
+#[test]
+fn issue_1307_a_removed_value_keeps_the_ids_of_the_others_in_place() {
+    let case = CASE.replace(
+        r#"<description xmi:id="d_G2"><content><value lang="en" content="Der Anhalteweg wird eingehalten."/><value lang="de" content="The stopping distance is met."/>"#,
+        r#"<description xmi:id="d_G2"><content><value lang="en" content="Der Anhalteweg wird eingehalten."/><value xmi:id="v_de" lang="de" content="The stopping distance is met."/>"#,
+    );
+    let mut document = strict(&case);
+    changed(remove(&mut document, "G2", "en"));
+    for document in [&document, &strict(&written(&document))] {
+        assert_eq!(
+            statement(document, "G2"),
+            of(&[
+                (Some("en"), ""),
+                (Some("de"), "The stopping distance is met."),
+                (Some("fr"), "La distance est respectée."),
+                (None, "Stops in time."),
+            ])
+        );
+        assert_eq!(
+            document
+                .get("d_G2")
+                .map(|d| d.content_value_ids()[1].clone()),
+            Some(Some("v_de".into()))
+        );
+    }
+    // After the value with the id, nothing moves: the French one goes.
+    changed(remove(&mut document, "G2", "fr"));
+    assert_eq!(
+        statement(&document, "G2"),
+        of(&[
+            (Some("en"), ""),
+            (Some("de"), "The stopping distance is met."),
+            (None, "Stops in time."),
+        ])
+    );
+}

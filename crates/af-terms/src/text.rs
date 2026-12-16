@@ -297,6 +297,10 @@ pub fn retagged(
         return Retagged::Values(values);
     };
     let held = value_text(document, &values[target]).is_some();
+    // A term's text there is not re-tagged by a swap nor deleted by a replace (L8).
+    if held && when_held != WhenHeld::Refuse && values[target].is_expression_lang_string() {
+        return Retagged::Expression;
+    }
     match (held, when_held) {
         (true, WhenHeld::Refuse) => Retagged::TargetHeld,
         (true, WhenHeld::Swap) => {

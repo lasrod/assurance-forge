@@ -145,6 +145,21 @@ function wordsWith(change: ProposalChange, t: T, termName: TermName, node: NodeW
       const tag = clean(change.texts[0] ?? '');
       return t('proposalChangeTagUntagged', { language: languageName(tag, t('interfaceLanguageTag')), tag });
     }
+    case 'setStatementLanguage': {
+      // The languages by their tags, named in the interface's language, and
+      // what happens to a text already in the one it moves to (#1307, W94).
+      const [from = '', to = '', whenHeld = 'refuse'] = change.texts.map(clean);
+      const named = (tag: string) => languageName(tag, t('interfaceLanguageTag'));
+      const values = { node: node(a), from: named(from), to: named(to) };
+      if (!from) return t(whenHeld === 'replace' ? 'proposalChangeStatementLanguageNoneReplace' : 'proposalChangeStatementLanguageNone', values);
+      return t(whenHeld === 'swap' ? 'proposalChangeStatementLanguageSwap' : whenHeld === 'replace' ? 'proposalChangeStatementLanguageReplace' : 'proposalChangeStatementLanguage', values);
+    }
+    case 'removeStatementText': {
+      const language = clean(change.texts[0] ?? '');
+      return language
+        ? t('proposalChangeRemoveStatementText', { node: node(a), language: languageName(language, t('interfaceLanguageTag')) })
+        : t('proposalChangeRemoveStatementTextNone', { node: node(a) });
+    }
     case 'setMultiplicity':
       // The line's relationship, and the nodes it runs from and to (W55).
       return t(change.multiplicity === 'many' ? 'proposalChangeMultiplicityMany' : change.multiplicity === 'optional' ? 'proposalChangeMultiplicityOptional' : 'proposalChangeMultiplicityNone', {
@@ -269,7 +284,8 @@ function quotesOf(change: ProposalChange, t: T): Quoted[] {
     }));
   }
   // The tag a case's texts are given is named in the words, and is no text of it (#1195).
-  if (change.command === 'removePattern' || change.command === 'tagUntagged') return [];
+  // So are the languages a statement's text is moved between, and what happens to one there (#1307).
+  if (change.command === 'removePattern' || change.command === 'tagUntagged' || change.command === 'setStatementLanguage' || change.command === 'removeStatementText') return [];
   return change.texts.map((text, index) => ({ text: clean(text), language: textLanguage(change, index) })).filter(({ text }) => text !== '');
 }
 

@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from 'vitest';
 import type { EditLanguages, LangText } from './core/Core';
-import { ENGLISH_ONLY, languageActions, languageSource, nameChoice, nameReplaced, newNameLanguage, primary, shownChange, textFields } from './languages';
+import { ENGLISH_ONLY, languageActions, languageSource, nameChoice, nameReplaced, newNameLanguage, primary, rowFound, shownChange, textFields } from './languages';
 
 const ja = (ui = 'ja'): EditLanguages => ({ interface: ui, english: 'en', second: 'ja', others: [] });
 // As the core says it (#1307): with no value tagged English, the first with no language is read as English.
@@ -154,6 +154,18 @@ describe('a statement’s language menu (#1307)', () => {
     expect(languageSource(fields, none)).toEqual({ from: '', lang: null, row: true, index: 2 });
   });
 
+  it('a row has a menu only where the core finds it by its tag: of two in one language, or in none, the first', () => {
+    const texts = text([{ lang: 'en', text: 'Stops.' }, { lang: 'de', text: 'Hält.' }, { lang: 'de', text: 'Hält an.' }, { lang: 'fr', text: 'Arrête.' }, { lang: 'FR', text: 'Arrête vite.' }, { lang: null, text: 'Halt.' }, { lang: null, text: 'Halts.' }]);
+    const rows = textFields(texts, de).others;
+    expect(rows.map((row) => [row.lang, rowFound(texts, row)])).toEqual([
+      ['de', false],
+      ['fr', true],
+      ['FR', false],
+      [null, true],
+      [null, false],
+    ]);
+  });
+
   it('a field is named by the language it writes; an empty one has no value to name', () => {
     const fields = textFields(text([{ lang: null, text: 'Stops.' }]), de);
     expect(languageSource(fields, 'english')).toEqual({ from: 'en', lang: 'en', row: false, index: 0 });
@@ -174,5 +186,9 @@ describe('a statement’s language menu (#1307)', () => {
     const one = textFields(alone, de);
     expect(shownChange(alone, de, languageSource(one, 'english')!, { kind: 'move', to: 'de' }, one)).toBe('de');
     expect(shownChange(alone, de, languageSource(one, 'english')!, { kind: 'remove' }, one)).toBe('');
+    // English moved away, a text in no language is then read as English: the diagram shows another text, said (#1307).
+    const untagged = text([{ lang: 'en', text: 'Stops.' }, { lang: null, text: 'Halts.' }]);
+    const three = textFields(untagged, de);
+    expect(shownChange(untagged, de, languageSource(three, 'english')!, { kind: 'move', to: 'de' }, three)).toBe('en');
   });
 });

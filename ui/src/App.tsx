@@ -2206,6 +2206,8 @@ export function App({
       const said = { kind: 'statementLanguage' as const, action: action.kind, from: source.lang, to, shownNow };
       const outcome = await setStatementLanguageWith(id, source.from, to, whenHeld, about, said, followEdit, (revision) => {
         made = revision;
+        // A replace is said at the control, with Undo: the status line is then quiet about it (#990).
+        if (action.kind === 'replace') setPropertiesSaid({ made: revision, id });
       });
       return outcome === 'applied' ? made : null;
     },

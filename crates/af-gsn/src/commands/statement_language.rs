@@ -78,18 +78,20 @@ pub fn set_statement_language(
 ) -> Result<TextSet, AddError> {
     let refused = AddError::Refused;
     let description = statement_of(document, view, id)?.ok_or(refused(Refusal::TextNotHeld))?;
-    let values = description
+    let before = description
         .content()
         .map(|content| content.values().to_vec())
         .unwrap_or_default();
-    let values = match af_terms::text::retagged(document, &values, from, to, when_held) {
+    let values = match af_terms::text::retagged(document, &before, from, to, when_held) {
         Retagged::Values(values) => values,
         Retagged::Unchanged => return Ok(TextSet::Unchanged),
         Retagged::NotHeld => return Err(refused(Refusal::TextNotHeld)),
         Retagged::TargetHeld => return Err(refused(Refusal::LanguageHeld)),
         Retagged::Expression => return Err(refused(Refusal::TextIsExpression)),
     };
-    let operation = description_written(description, values);
+    let operation = description_written(description, &before, values);
+    // A value or the description named by metadata or by a part is refused, not dropped (#802).
+    super::named::unfreed(document, [&operation]).map_err(refused)?;
     applied(document, operation)
 }
 
@@ -109,12 +111,14 @@ pub fn remove_statement_text(
 ) -> Result<TextSet, AddError> {
     let refused = AddError::Refused;
     let description = statement_of(document, view, id)?.ok_or(refused(Refusal::TextNotHeld))?;
-    let values = description
+    let before = description
         .content()
         .map(|content| content.values().to_vec())
         .unwrap_or_default();
     let values =
-        af_terms::text::removed(document, &values, from).ok_or(refused(Refusal::TextNotHeld))?;
-    let operation = description_written(description, values);
+        af_terms::text::removed(document, &before, from).ok_or(refused(Refusal::TextNotHeld))?;
+    let operation = description_written(description, &before, values);
+    // A value or the description named by metadata or by a part is refused, not dropped (#802).
+    super::named::unfreed(document, [&operation]).map_err(refused)?;
     applied(document, operation)
 }

@@ -244,7 +244,9 @@ wrong language is moved, not typed again.
 - **A row read only** (another language, or a second value in no language):
   Make this the English text, Make this the German text, each replacing the
   text there; never a swap. Then Remove the French text (Remove the text in
-  no language).
+  no language). Of two rows in one language, or in none, only the first has
+  a menu: the core finds a value by its tag, so the second's would act on
+  the first.
 - **One edit, one undo step each**, made by the core: `setStatementLanguage`
   (element, `from`, `to`, `whenHeld`: refuse, swap or replace, AF-EDIT-135
   when refused) and `removeStatementText` (element, language), AF-EDIT-134

@@ -208,11 +208,33 @@ export function languageSource(fields: TextFields, on: 'english' | 'second' | La
 }
 
 /**
- * The language the diagram shows a statement in (LG5), by its primary
- * subtag: English for a value with none, which is read as English (#1307);
- * null when no value holds text.
+ * Whether the core finds the row `row` by its tag, as it finds a value to
+ * move or remove (`text::held_index`): the first with text whose tag is
+ * the row's, else the first of its primary subtag; for a row in no
+ * language, the first with text in none that is not the one read as
+ * English. Only such a row has a menu, so one never acts on another value
+ * of the same tag.
  */
-function shownLanguageOf(values: readonly { lang: string | null; text: string }[], ui: string): string | null {
+export function rowFound(texts: LangText | null | undefined, row: LanguageRow): boolean {
+  const values = texts?.values ?? [];
+  const reads = (at: number) => at >= 0 && (values[at]?.text ?? '') !== '';
+  let at: number;
+  if (!row.lang) {
+    at = values.findIndex((value, index) => !value.lang && index !== texts?.english && value.text !== '');
+  } else {
+    const tag = row.lang.toLowerCase();
+    const exact = values.findIndex((value) => (value.lang ?? '').toLowerCase() === tag);
+    at = exact >= 0 ? exact : values.findIndex((value) => !!value.lang && primary(value.lang) === primary(tag));
+  }
+  return reads(at) && at === row.index;
+}
+
+/**
+ * The value the diagram shows a statement in (LG5), as its language by its
+ * primary subtag (English for a value with none, which is read as English,
+ * #1307) and the value; null when no value holds text.
+ */
+function shownOf<V extends { lang: string | null; text: string }>(values: readonly V[], ui: string): { language: string; value: V } | null {
   const held = values.filter((value) => value.text !== '');
   const tag = (value: { lang: string | null }) => (value.lang ? primary(value.lang) : '');
   const found =
@@ -222,7 +244,7 @@ function shownLanguageOf(values: readonly { lang: string | null; text: string }[
     held.find((value) => tag(value) === '') ??
     held[0];
   if (found === undefined) return null;
-  return tag(found) || 'en';
+  return { language: tag(found) || 'en', value: found };
 }
 
 /**
@@ -234,19 +256,26 @@ function shownLanguageOf(values: readonly { lang: string | null; text: string }[
 export function shownChange(texts: LangText | null | undefined, languages: EditLanguages, source: LanguageSource, action: LanguageAction, fields: TextFields): string | undefined {
   const values = (texts?.values ?? []).map((value) => ({ ...value }));
   const ui = languages.interface;
-  const before = shownLanguageOf(values, ui);
+  const before = shownOf(values, ui);
   const moved = values[source.index];
   if (moved === undefined) return undefined;
+  let held: (typeof values)[number] | undefined;
   if (action.kind === 'remove') {
     values.splice(source.index, 1);
   } else {
     const target = [fields.english, fields.second].find((field) => field?.writes === action.to);
     const at = target?.index ?? null;
-    if (action.kind === 'swap' && at !== null) values[at] = { ...values[at], lang: source.lang ?? source.from };
+    held = at === null ? undefined : values[at];
+    if (action.kind === 'swap' && at !== null) values[at].lang = source.lang ?? source.from;
     moved.lang = action.to;
     if (action.kind !== 'swap' && at !== null && at !== source.index) values.splice(at, 1);
   }
-  const after = shownLanguageOf(values, ui);
-  if (after === before) return undefined;
-  return after ?? '';
+  // Said where the language changes; or where, in the same one, another
+  // value than the two acted on is shown, as when a row in no language
+  // becomes the text read as English.
+  const after = shownOf(values, ui);
+  if (after === null) return before === null ? undefined : '';
+  if (after.language !== before?.language) return after.language;
+  const acted = after.value === moved || after.value === held || after.value === before?.value;
+  return acted ? undefined : after.language;
 }

@@ -13,6 +13,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { consequence } from './patterns';
 
 const SEVERAL = 'languages.sacm.xmi';
+const UNTAGGED = 'untagged.sacm.xmi';
 
 const hook = (page: Page) => page.evaluate(() => window.__assuranceForge!);
 const canvas = (page: Page) => page.locator('canvas.af-canvas');
@@ -22,9 +23,9 @@ const english = (page: Page) => page.getByTestId('element-statement');
 const german = (page: Page) => page.getByTestId('element-statement-second');
 const others = (page: Page) => page.getByTestId('element-statement-other');
 
-async function opened(page: Page, language: 'en' | 'ja' = 'en') {
+async function opened(page: Page, language: 'en' | 'ja' = 'en', sample = SEVERAL) {
   await page.setViewportSize({ width: 1280, height: 900 });
-  await page.goto(`/?sample=${SEVERAL}&theme=light&lang=${language}`);
+  await page.goto(`/?sample=${sample}&theme=light&lang=${language}`);
   await expect.poll(async () => (await hook(page))?.revision).toBe(1);
   await expect.poll(async () => (await hook(page)).viewport?.scale ?? null).not.toBeNull();
 }
@@ -117,6 +118,8 @@ test('moved replacing the German text: a popup says so under the fields, coverin
   await expect(german(page)).toHaveValue('The braking system stops the vehicle within the stated distance.');
   const popup = consequence(page);
   await expect(popup).toContainText('The German text was replaced. The diagram now shows the German text.');
+  // Said once (#990): the status line, which says it too, is quiet for assistive technology.
+  await expect(status(page)).toHaveAttribute('aria-hidden', 'true');
   // Under the description's fields: it covers neither.
   const below = (await german(page).boundingBox())!;
   const shown = (await popup.boundingBox())!;
@@ -204,4 +207,24 @@ test('the menu is used by the keyboard: opened with Enter, an item chosen with t
   await expect.poll(() => revision(page)).toBe(2);
   await expect(german(page)).toHaveValue('Argument over each identified hazard.');
   await expect(german(page)).toBeFocused();
+});
+
+test('in a case in English alone, a row made the English text: one field is left, the popup says so with Undo, and the focus is on it', async ({ page }) => {
+  await opened(page, 'en', UNTAGGED);
+  await select(page, 'G2');
+  const row = page.getByTestId('element-statement-other-language');
+  await expect(row).toHaveAccessibleName('Language of Description, no language');
+  await row.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('menu').getByRole('menuitem')).toHaveText(['Make this the English text', 'Remove the text in no language']);
+  await page.keyboard.press('Enter');
+  await expect.poll(() => revision(page)).toBe(2);
+  await expect(english(page)).toHaveValue('Das Bremsen ist auf nasser Straße sicher.');
+  await expect(others(page)).toHaveCount(0);
+  await expect(consequence(page)).toContainText('The English text was replaced.');
+  await expect(english(page)).toBeFocused();
+  await consequence(page).getByRole('button', { name: 'Undo' }).click();
+  await expect.poll(() => revision(page)).toBe(3);
+  await expect(english(page)).toHaveValue('Braking is safe on a wet road.');
+  await expect(others(page)).toHaveCount(1);
 });

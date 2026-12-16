@@ -25,6 +25,7 @@ import {
   nameChoice,
   nameReplaced,
   primary,
+  rowFound,
   shownChange,
   textFields,
   type LanguageAction,
@@ -125,14 +126,21 @@ export function TextInLanguages({
   const [said, setSaid] = useState<{ made: number; text: string } | null>(null);
   const [focusAfter, setFocusAfter] = useState<{ made: number; testId: string } | null>(null);
   const revision = languageMenu?.revision ?? null;
-  useEffect(() => {
+  // Before the frame is drawn, so the focus does not rest on the page as
+  // the menu it was chosen in goes.
+  useLayoutEffect(() => {
     setSaid((now) => (now && revision !== null && revision > now.made ? null : now));
-    // The field the text went to, or the one it left, once the edit is shown: the menu it was chosen in may be gone.
+    // The field the text went to, or the one it left, once the edit is
+    // shown; unless the person has moved on meanwhile, out of the text.
     if (focusAfter && revision !== null && revision >= focusAfter.made) {
-      group.current?.querySelector<HTMLElement>(`[data-testid="${focusAfter.testId}"]`)?.focus();
+      const at = document.activeElement;
+      const here = group.current;
+      if (here && (at === null || at === document.body || here.contains(at))) {
+        (here.querySelector<HTMLElement>(`[data-testid="${focusAfter.testId}"]`) ?? here.querySelector<HTMLElement>(`[data-testid="${testId}"]`))?.focus();
+      }
       setFocusAfter(null);
     }
-  }, [revision, focusAfter]);
+  }, [revision, focusAfter, testId]);
   // The English field sits in the same box with a menu or none, so it is
   // never drawn anew, losing its draft, as the case gains a language.
   const boxed = !!languageMenu && !readOnly;
@@ -176,9 +184,10 @@ export function TextInLanguages({
       </Status>
     ) : undefined;
   // A second value in no language is named as the first is (`from` empty): only the first has a menu.
-  const firstNone = fields.others.findIndex((row) => row.lang === null);
+  // Only a row the core finds by its tag has a menu: of two values in one
+  // language, or two in none, the later is named as the first is.
   const others = fields.others.filter((row) => !readOnly || row.text !== '').map((row, index) => (
-    <WithMenu key={`other-${index}`} on={boxed} menu={row.lang !== null || fields.others.indexOf(row) === firstNone ? menuOn(row, `${testId}-other-language`) : null}>
+    <WithMenu key={`other-${index}`} on={boxed} after menu={rowFound(texts, row) ? menuOn(row, `${testId}-other-language`) : null}>
       <OtherRow
         label={label}
         row={row}
@@ -232,7 +241,7 @@ export function TextInLanguages({
     // In the group's box too, so the field is not made again, losing its
     // draft and focus, when the case's languages come and it gains a pair.
     return (
-      <div className="af-language-group" data-single="">
+      <div className="af-language-group" data-single="" ref={group}>
         <WithMenu on={boxed} menu={null}>
           <TextProperty
             label={label}
@@ -252,6 +261,17 @@ export function TextInLanguages({
             data-testid={testId}
           />
         </WithMenu>
+        {languageMenu && (
+          // Under the whole text, so it covers none of its fields (#1307).
+          <Consequence
+            open={said !== null && said.made === revision}
+            anchor={group}
+            action={said ? { label: t('undo'), onClick: () => languageMenu.onUndo(said.made) } : undefined}
+            onDismiss={() => setSaid(null)}
+          >
+            {said?.text}
+          </Consequence>
+        )}
       </div>
     );
   }
@@ -325,12 +345,15 @@ export function TextInLanguages({
  * or none, so a field is never drawn anew, losing its focus, as its text
  * comes or goes.
  */
-function WithMenu({ on, menu, children }: { on: boolean; menu: ReactNode; children: ReactNode }) {
+function WithMenu({ on, menu, after = false, children }: { on: boolean; menu: ReactNode; after?: boolean; children: ReactNode }) {
   if (!on) return <>{children}</>;
+  // A field's menu comes before its control, as its label does; a row's
+  // after the row, so its (?) is reached first, in the order they are seen.
   return (
     <div className="af-language-field">
-      {menu && <div className="af-language-menu">{menu}</div>}
+      {!after && menu && <div className="af-language-menu">{menu}</div>}
       {children}
+      {after && menu && <div className="af-language-menu">{menu}</div>}
     </div>
   );
 }
@@ -378,6 +401,7 @@ function LanguageMenu({
   const id = (action: LanguageAction) => (action.kind === 'remove' ? 'remove' : `${action.kind}-${action.to}`);
   return (
     <Menu
+      placement="bottom end"
       label={menuName}
       tooltip={menuName}
       trigger={<Button variant="ghost" iconOnly icon={<Ellipsis />} aria-label={menuName} data-testid={testId} />}

@@ -91,6 +91,17 @@ describe('a proposal’s changes in words (PP10)', () => {
     expect(proposalLines(tagged, en, noTerms)).toEqual([{ parts: ['Tags the texts with no language as German (de)'], quotes: [] }]);
   });
 
+  it('says a statement’s text moved to another language, swapped or replacing, or removed, the languages named, not quoted (#1307)', () => {
+    const at = [node('G2')];
+    expect(changeWords(change('setStatementLanguage', at, { texts: ['en', 'de', 'refuse'] }), en, noTerms)).toBe('Says the English text of G2 is in German');
+    expect(changeWords(change('setStatementLanguage', at, { texts: ['en', 'de', 'swap'] }), en, noTerms)).toBe('Swaps the English text and the German text of G2');
+    expect(changeWords(change('setStatementLanguage', at, { texts: ['fr', 'en', 'replace'] }), en, noTerms)).toBe('Moves the French text of G2 to English, replacing its English text');
+    expect(changeWords(change('setStatementLanguage', at, { texts: ['', 'en', 'replace'] }), en, noTerms)).toBe('Moves the text in no language of G2 to English, replacing its English text');
+    expect(changeWords(change('removeStatementText', at, { texts: ['de'] }), en, noTerms)).toBe('Removes the German text of G2');
+    expect(changeWords(change('removeStatementText', at, { texts: [''] }), ja, noTerms)).toBe('G2の言語のないテキストを削除する');
+    expect(proposalLines(proposal('P1', [change('setStatementLanguage', at, { texts: ['en', 'de', 'swap'] })]), en, noTerms)[0].quotes).toEqual([]);
+  });
+
   it('says which ball a line is given, or that it loses it, and a label set (W55, W56)', () => {
     const line = [node('I2', null), node('S1'), node('G2')];
     expect(changeWords(change('setMultiplicity', line, { multiplicity: 'many' }), en, noTerms)).toBe('Puts a solid ball (many) on the line from S1 to G2');
