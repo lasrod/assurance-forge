@@ -1,7 +1,8 @@
 // The setup of each client in View ▸ Agents (MCP)… (milestone 5, step 4;
-// RA17): Claude Code, Claude Desktop, VS Code and any other MCP client, each
-// with what the user runs or pastes, Copy giving what is shown, and a (?)
-// saying where it goes. In the desktop af-mcp is the one beside the
+// RA17; #1321): Claude Code, Claude Desktop, Codex, VS Code, Cursor, Gemini
+// CLI and any other MCP client, each with what the user runs or pastes, Copy
+// giving what is shown, and a (?) saying where it goes; VS Code and Cursor
+// with the link that installs af-mcp there. In the desktop af-mcp is the one beside the
 // application, which the fake link stands in for (`?agents=fake`, a Windows
 // install unless a test says otherwise); in the browser it is the program
 // by name, as no page can know where it is.
@@ -52,14 +53,16 @@ async function agentsDialog(page: Page, menu = 'View', item = 'Agents (MCP)…',
 }
 
 const copied = (page: Page) => page.evaluate(() => window.__copied ?? []);
+// What the desktop's shell was asked to open: the fake's record of it.
+const opens = (page: Page) => page.evaluate(() => window.__assuranceForgeAgentsOpened ?? []);
 
 test('the desktop sets up each client with af-mcp beside the application, and Copy gives what is shown', async ({ page }) => {
   await opened(page, '&lang=en&agents=fake');
   const dialog = await agentsDialog(page);
   await expect(dialog.getByRole('heading', { name: 'Set up your agent' })).toBeVisible();
   const clients = dialog.getByRole('radiogroup', { name: 'Your agent' });
-  await expect(clients.getByRole('radio')).toHaveCount(4);
-  for (const name of ['Claude Code', 'Claude Desktop', 'VS Code', 'Other MCP client']) {
+  await expect(clients.getByRole('radio')).toHaveCount(7);
+  for (const name of ['Claude Code', 'Claude Desktop', 'Codex', 'VS Code', 'Cursor', 'Gemini CLI', 'Other MCP client']) {
     await expect(clients.getByRole('radio', { name, exact: true })).toHaveCount(1);
   }
   // Claude Code first: the command, the path quoted for Windows.
@@ -230,14 +233,66 @@ test('the browser names the program, af-mcp, and says where it comes from', asyn
   const tip = dialog.getByTestId('agents-setup-web-tip');
   await tip.getByRole('button', { name: 'About af-mcp' }).click();
   await expect(await toggletipSaid(tip)).toHaveText(
-    'af-mcp comes with Assurance Forge for the desktop. Where it is not on your PATH, give its full path.',
+    'af-mcp comes with Assurance Forge for the desktop, and each release offers it for each system. Where it is not on your PATH, give its full path.',
   );
+  await page.keyboard.press('Escape');
+  // Beside it, the release af-mcp comes from, in a new tab: this page, and the case in it, stay (#1321).
+  const release = dialog.getByRole('link', { name: /^Get af-mcp/ });
+  await expect(release).toHaveAttribute('href', 'https://github.com/lasrod/assurance-forge/releases');
+  const [tab] = await Promise.all([page.context().waitForEvent('page'), release.click()]);
+  await tab.close();
+  expect(page.url()).toContain(`sample=${SAMPLE}`);
+  await expect.poll(async () => (await hook(page))?.revision).toBe(1);
+});
+
+// Step 1 of docs/roadmap/agent-clients.md (#1321): the browser's install
+// links name the program, af-mcp; the page follows one, and the system hands
+// it to the client. Not pressed here: no client is installed to take it.
+test('the browser offers VS Code and Cursor a link that installs af-mcp by name', async ({ page }) => {
+  await opened(page, '&lang=en');
+  const dialog = await agentsDialog(page);
+  const clients = dialog.getByRole('radiogroup', { name: 'Your agent' });
+  await clients.getByRole('radio', { name: 'VS Code', exact: true }).check();
+  const vscode = dialog.getByRole('button', { name: 'Install in VS Code' });
+  await expect(vscode).toHaveAttribute('data-link', `vscode:mcp/install?${encodeURIComponent(JSON.stringify({ name: 'assurance-forge', command: 'af-mcp' }))}`);
+  await clients.getByRole('radio', { name: 'Cursor', exact: true }).check();
+  await expect(dialog.getByRole('button', { name: 'Install in Cursor' })).toHaveAttribute(
+    'data-link',
+    `cursor://anysphere.cursor-deeplink/mcp/install?name=assurance-forge&config=${encodeURIComponent(Buffer.from('{"command":"af-mcp"}').toString('base64'))}`,
+  );
+  await expect(dialog.getByTestId('agents-setup-text')).toHaveText(JSON.stringify({ mcpServers: { 'assurance-forge': { type: 'stdio', command: 'af-mcp' } } }, null, 2));
+  for (const name of ['Codex', 'Gemini CLI']) {
+    await clients.getByRole('radio', { name, exact: true }).check();
+    await expect(dialog.getByTestId('agents-install')).toHaveCount(0);
+  }
+  await expect(dialog.getByTestId('agents-setup-text')).toHaveText('gemini mcp add -s user assurance-forge af-mcp');
+});
+
+test('the desktop has its shell open VS Code’s and Cursor’s install link, and says whether it could', async ({ page }) => {
+  await opened(page, '&lang=en&agents=fake');
+  const dialog = await agentsDialog(page);
+  const clients = dialog.getByRole('radiogroup', { name: 'Your agent' });
+  await clients.getByRole('radio', { name: 'Codex', exact: true }).check();
+  await expect(dialog.getByTestId('agents-setup-text')).toHaveText(`codex mcp add assurance-forge -- "${WINDOWS}"`);
+  await expect(dialog.getByTestId('agents-install')).toHaveCount(0);
+  await clients.getByRole('radio', { name: 'VS Code', exact: true }).check();
+  await dialog.getByRole('button', { name: 'Install in VS Code' }).click();
+  await expect.poll(() => opens(page)).toEqual(['vscode']);
+  await expect(page.getByTestId('status')).toHaveText('VS Code opened.');
+  const tip = dialog.getByTestId('agents-install-tip');
+  await tip.getByRole('button', { name: 'About installing in VS Code' }).click();
+  await expect(await toggletipSaid(tip)).toHaveText(
+    'VS Code opens and asks you before it adds af-mcp as assurance-forge. Where VS Code is not installed, nothing opens.',
+  );
+  await page.keyboard.press('Escape');
+  await clients.getByRole('radio', { name: 'Cursor', exact: true }).check();
+  await dialog.getByRole('button', { name: 'Install in Cursor' }).click();
+  await expect.poll(() => opens(page)).toEqual(['vscode', 'cursor']);
+  await expect(page.getByTestId('status')).toHaveText('Cursor opened.');
 });
 
 // The desktop packages (#793, DI11): the bundle and the plugin the package
 // carries, each with its client, opened by the shell; the page names which.
-const opens = (page: Page) => page.evaluate(() => window.__assuranceForgeAgentsOpened ?? []);
-
 test('the desktop offers the bundle and the plugin its package carries, and the shell opens them', async ({ page }) => {
   await opened(page, '&lang=en&agents=fake');
   const dialog = await agentsDialog(page);
@@ -257,8 +312,8 @@ test('the desktop offers the bundle and the plugin its package carries, and the 
   await dialog.getByRole('button', { name: 'Open the bundle' }).click();
   await expect.poll(() => opens(page)).toEqual(['plugin', 'bundle']);
   await expect(page.getByTestId('status')).toHaveText('Bundle opened.');
-  // VS Code and any other client: neither.
-  for (const name of ['VS Code', 'Other MCP client']) {
+  // The others: neither.
+  for (const name of ['Codex', 'VS Code', 'Cursor', 'Gemini CLI', 'Other MCP client']) {
     await clients.getByRole('radio', { name, exact: true }).check();
     await expect(dialog.getByTestId('agents-file')).toHaveCount(0);
   }
@@ -352,10 +407,14 @@ test('the setup is in Japanese, the clients by their own names', async ({ page }
   const dialog = await agentsDialog(page, '表示', 'エージェント (MCP)…', 'エージェント (MCP)');
   await expect(dialog.getByRole('heading', { name: 'エージェントの設定' })).toBeVisible();
   const clients = dialog.getByRole('radiogroup', { name: 'あなたのエージェント' });
-  await expect(clients.getByRole('radio')).toHaveCount(4);
+  await expect(clients.getByRole('radio')).toHaveCount(7);
   await expect(clients.getByRole('radio', { name: 'その他の MCP クライアント', exact: true })).toHaveCount(1);
   await dialog.getByRole('button', { name: 'Claude Code の設定をコピー' }).click();
   await expect(page.getByTestId('status')).toHaveText('Claude Code の設定をコピーしました。');
+  // The install link, named in Japanese, the client by its own name (#1321).
+  await clients.getByRole('radio', { name: 'Cursor', exact: true }).check();
+  await dialog.getByRole('button', { name: 'Cursor にインストール' }).click();
+  await expect(page.getByTestId('status')).toHaveText('Cursor を開きました。');
 });
 
 test('the pairing code’s Copy is named for what it copies, and a copy that fails is said (#1121)', async ({ page }) => {

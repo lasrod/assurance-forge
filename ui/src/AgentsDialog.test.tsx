@@ -7,7 +7,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { AgentsDialog, failedText } from './AgentsDialog';
-import type { AgentChallenges, Agents } from './core/Core';
+import type { AgentChallenges, AgentFile, Agents, AgentServer } from './core/Core';
 import { translate, type Language, type MessageKey } from './i18n/messages';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -514,6 +514,122 @@ describe('Save when I accept a proposal (SG9 of the agent save plan)', () => {
     offered(false, true);
     expect(box()).toBeNull();
     expect(document.querySelector('[data-testid="agents-save-on-accept-tip"]')).toBeNull();
+  });
+});
+
+// Step 1 of docs/roadmap/agent-clients.md (#1321): VS Code's and Cursor's
+// install links, a button in both shells, which the desktop's shell opens
+// and the browser follows; and the link to the release beside the browser's
+// (?) on af-mcp.
+describe('the install links and the release af-mcp comes from (#1321)', () => {
+  let opened: AgentFile[];
+  let followed: string[];
+  beforeEach(() => {
+    opened = [];
+    followed = [];
+  });
+  const WINDOWS: AgentServer = { path: String.raw`C:\Program Files\Assurance Forge\af-mcp.exe`, os: 'windows', found: true };
+  /** The dialog as the desktop shows it with `server`, or as the browser does (`server` undefined). */
+  function setup(server?: AgentServer | null, language: Language = 'en') {
+    const t = (key: MessageKey, values?: Record<string, string | number>) => translate(language, key, values);
+    const agents: Agents = { on: false, listening: false, failed: null, asks: [], clients: [], always: [], activity: null };
+    const desktop = server !== undefined;
+    act(() =>
+      root.render(
+        <AgentsDialog
+          agents={agents}
+          server={server ?? null}
+          web={!desktop}
+          t={t}
+          time={() => '12:00'}
+          onSet={() => undefined}
+          onCopy={async () => true}
+          onCopySetup={async () => true}
+          onOpenFile={desktop ? (which) => opened.push(which) : undefined}
+          onFollowInstall={desktop ? undefined : (link, which) => followed.push(`${which} ${link}`)}
+          releaseLink={() => ({ opensLabel: '(opens in a new tab)' })}
+          onWithdrawLibrary={() => undefined}
+          onWithdrawAlways={async () => false}
+          onClose={() => undefined}
+        />,
+      ),
+    );
+  }
+  const choose = (value: string) => act(() => document.querySelector<HTMLInputElement>(`input[name="agents-setup-client"][value="${value}"]`)!.click());
+  const install = () => document.querySelector<HTMLElement>('[data-testid="agents-install-open"]');
+  const setupText = () => document.querySelector('[data-testid="agents-setup-text"]')!.textContent;
+
+  it('offers seven clients, Codex, Cursor and Gemini CLI among them, each with its setup and its (?)', () => {
+    setup(WINDOWS);
+    const labels = [...document.querySelectorAll('input[name="agents-setup-client"]')].map((input) => input.closest('label')?.textContent);
+    expect(labels).toEqual(['Claude Code', 'Claude Desktop', 'Codex', 'VS Code', 'Cursor', 'Gemini CLI', 'Other MCP client']);
+    choose('codex');
+    expect(setupText()).toBe(String.raw`codex mcp add assurance-forge -- "C:\Program Files\Assurance Forge\af-mcp.exe"`);
+    expect(document.querySelector('[data-testid="agents-setup-tip"] button')?.getAttribute('aria-label')).toBe('About the setup for Codex');
+    choose('gemini');
+    expect(setupText()).toBe(String.raw`gemini mcp add -s user assurance-forge "C:\Program Files\Assurance Forge\af-mcp.exe"`);
+    choose('cursor');
+    expect(JSON.parse(setupText()!)).toEqual({ mcpServers: { 'assurance-forge': { type: 'stdio', command: WINDOWS.path } } });
+  });
+
+  it('has the desktop’s shell open VS Code’s and Cursor’s install link, naming only the client', () => {
+    setup(WINDOWS);
+    expect(install()).toBeNull();
+    for (const client of ['vscode', 'cursor'] as const) {
+      choose(client);
+      const button = install()!;
+      expect(button.tagName).toBe('BUTTON');
+      expect(button.textContent).toBe(client === 'vscode' ? 'Install in VS Code' : 'Install in Cursor');
+      expect(document.querySelector('[data-testid="agents-install-tip"] button')?.getAttribute('aria-label')).toBe(
+        client === 'vscode' ? 'About installing in VS Code' : 'About installing in Cursor',
+      );
+      act(() => button.click());
+    }
+    expect(opened).toEqual(['vscode', 'cursor']);
+    // Beside the text to copy, which stays.
+    expect(document.querySelectorAll('[data-testid="agents-setup-copy"]')).toHaveLength(1);
+    for (const client of ['claudeCode', 'claudeDesktop', 'codex', 'gemini', 'other']) {
+      choose(client);
+      expect(install(), client).toBeNull();
+    }
+  });
+
+  it('offers no install link where the desktop has no af-mcp, cannot say where it is, or its place does not last', () => {
+    for (const server of [{ ...WINDOWS, found: false }, { ...WINDOWS, os: 'linux', path: '/tmp/.mount_x/usr/bin/af-mcp', temporary: 'appImage' as const }, null]) {
+      setup(server);
+      choose('vscode');
+      expect(install()).toBeNull();
+    }
+  });
+
+  it('has the browser follow the link that installs af-mcp by name, from the same button, and links to the release', () => {
+    setup();
+    choose('vscode');
+    const vscode = `vscode:mcp/install?${encodeURIComponent(JSON.stringify({ name: 'assurance-forge', command: 'af-mcp' }))}`;
+    expect(install()!.tagName).toBe('BUTTON');
+    expect(install()!.getAttribute('data-link')).toBe(vscode);
+    act(() => install()!.click());
+    choose('cursor');
+    const cursor = `cursor://anysphere.cursor-deeplink/mcp/install?name=assurance-forge&config=${encodeURIComponent(btoa('{"command":"af-mcp"}'))}`;
+    act(() => install()!.click());
+    expect(followed).toEqual([`vscode ${vscode}`, `cursor ${cursor}`]);
+    expect(opened).toEqual([]);
+    // Beside the (?) on af-mcp, not in it: an External link to the releases, which opens a new tab.
+    const release = document.querySelector<HTMLAnchorElement>('a[data-testid="agents-setup-release"]')!;
+    expect(release.getAttribute('href')).toBe('https://github.com/lasrod/assurance-forge/releases');
+    expect(release.textContent).toContain('Get af-mcp');
+    expect(release.closest('.af-heading-tip')).not.toBeNull();
+  });
+
+  it('gives the desktop no link to the release: af-mcp is beside it', () => {
+    setup(WINDOWS);
+    expect(document.querySelector('[data-testid="agents-setup-release"]')).toBeNull();
+  });
+
+  it('names the install link in Japanese', () => {
+    setup(WINDOWS, 'ja');
+    choose('cursor');
+    expect(install()!.textContent).toBe('Cursor にインストール');
   });
 });
 

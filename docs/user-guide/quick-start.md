@@ -17,7 +17,11 @@ and download, into one folder, the package for your computer and
 
 Or use it in your browser, with nothing to install, once a release is
 deployed at `https://app.assurance-forge.com`. To connect an agent there
-you still need af-mcp, which comes with the desktop package.
+you still need af-mcp, which comes with the desktop package; a release
+also offers it on its own, as `assurance-forge-<version>-<system>-<processor>-af-mcp`
+(`.exe` on Windows), with the Claude Desktop bundle (`.mcpb`) and the
+Claude Code plugin (`-claude-code.zip`). On macOS and Linux, make the
+downloaded af-mcp executable (`chmod +x`).
 
 ## 2. Check
 
@@ -71,8 +75,10 @@ bar at the top of the screen).
 1. Choose **View ▸ Agents (MCP)…** and tick **Let my agents reach this
    case**.
 2. Under **Set up your agent**, choose your agent and **Copy** its setup:
-   for Claude Code a command to run in a terminal, for Claude Desktop the
-   bundle to open or a few lines for its configuration. Do it once, then
+   for Claude Code, Codex and Gemini CLI a command to run in a terminal,
+   for Claude Desktop the bundle to open or a few lines for its
+   configuration; for VS Code and Cursor, **Install in …** opens the
+   client, which asks you before it adds af-mcp. Do it once, then
    start a new Claude Code session, or restart Claude Desktop, so the agent
    finds af-mcp.
 3. Right-click an element and choose **Ask an agent to review…**. Choose

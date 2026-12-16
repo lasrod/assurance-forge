@@ -1175,14 +1175,27 @@ and nothing wider: the page dials no other address.
 
 Milestone 5, step 4 of the [plan for review and agents](docs/roadmap/review-and-agents.md):
 RA17, built on 7 December 2026. View ▸ Agents (MCP)… shows the setup of
-each client: Claude Code, Claude Desktop, VS Code and any other MCP client,
-each with what the user runs or pastes and a Copy button. A **Claude Code
+each client: Claude Code, Claude Desktop, Codex, VS Code, Cursor, Gemini
+CLI and any other MCP client, each with what the user runs or pastes and a
+Copy button, each in the form its maker documents (the pages are cited in
+`ui/src/agentSetup.ts`). For VS Code and Cursor, **Install in …** hands the
+client its install link (`vscode:mcp/install?…`,
+`cursor://anysphere.cursor-deeplink/mcp/install?…`), which carries only
+af-mcp's path and the server's name: the desktop's shell builds it from its
+own af-mcp and opens it as it opens the bundle (`open_agent_file`, the page
+naming only the client; none where af-mcp is missing or its place does not
+last, DI10), and the browser follows the same link, built with `af-mcp` by
+name; the system hands it to the client, which asks the user (step 1 of
+[Agent clients](docs/roadmap/agent-clients.md), #1321). Following it is a
+navigation, so a browser with unsaved changes asks first, as it does for
+leaving the page. A **Claude Code
 plugin** carries af-mcp with a review skill and a pass reviewer, and a
 **Claude Desktop bundle** (`.mcpb`) carries af-mcp alone; both are made by
 `cargo xtask distribution` from the sources in `distribution/`, around an
-af-mcp built before, and checked as they are made. Neither is published on
-its own: no marketplace; they reach users inside the desktop packages,
-which the release build puts on a draft release (below).
+af-mcp built before, and checked as they are made. No marketplace lists
+them: they reach users inside the desktop packages, and on each release
+beside them, with af-mcp alone (below); the web application's (?) on
+af-mcp has a link to the release (#1321).
 Publishing them, as plugins for Claude Code, Cowork, Codex, VS Code and
 the other clients, with af-mcp kept local, is planned in
 [Agent clients](docs/roadmap/agent-clients.md) (#1321, AC1 to AC5).
@@ -1208,11 +1221,20 @@ checkout of a pushed version tag, on Windows, macOS (Apple silicon) and
 Linux, with the real interface and no cache, and puts them on a **draft**
 GitHub release that the maintainer publishes. The tag must be the
 workspace version and `tauri.conf.json`'s, on `main`, with a dated section
-in `CHANGELOG.md`, which becomes the notes. Beside each package: a
-CycloneDX SBOM of af-desktop, af-mcp and the interface's production
-packages; and for the release, the interface's licence report, a manifest
+in `CHANGELOG.md`, which becomes the notes. Beside each package, for an agent's client without the desktop
+application (#1321): af-mcp as the package carries it, the bundle the
+package carries, and the Claude Code plugin as a zip
+(`cargo xtask distribution <af-mcp> <out> --plugin-zip`, the plugin at the
+archive's root, as Cowork's Upload plugin takes it), each named for its
+system and processor. Each file has a CycloneDX SBOM: the package's of
+af-desktop, af-mcp and the interface's production packages, the others'
+of af-mcp alone; and for the release, the interface's licence report, a manifest
 (the commit, each system's toolchain, the DATUM version) and
 `SHA256SUMS`, every file attested by GitHub (`actions/attest-build-provenance`).
+The release fails when a system's build lacks one of its files
+(`release.mjs`'s `releaseFiles`), when a file is not in `SHA256SUMS` or
+`SHA256SUMS` names one not there, and when the draft release does not hold
+every file.
 Three things differ from `pnpm --dir ui package` run by hand: the `.deb` is
 made again with apt's order of the version (`0.4.0-alpha.1` becomes
 `0.4.0~alpha.1`, which sorts before `0.4.0`; DI13), its files unchanged;

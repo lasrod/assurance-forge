@@ -234,6 +234,11 @@
     gap: var(--datum-space-4);
   }
 
+  /* The release af-mcp comes from, after the setup's (?) in the browser (#1321): apart from the mark. */
+  .af-heading-tip > .af-agents-release {
+    margin-inline-start: var(--datum-space-8);
+  }
+
   /* Under a location whose Resource other evidence cites too (EV8). */
   .af-location-shared {
     grid-column: 1 / -1;

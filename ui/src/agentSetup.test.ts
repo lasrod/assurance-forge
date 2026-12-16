@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PROGRAM, SERVER_NAME, SETUP_CLIENTS, cmdWord, powershellWord, quoted, setupForms, setupText } from './agentSetup';
+import { PROGRAM, RELEASES, SERVER_NAME, SETUP_CLIENTS, cmdWord, installLink, powershellWord, quoted, releaseAddress, setupForms, setupText } from './agentSetup';
 import { setupClientName } from './AgentsDialog';
 import type { AgentServer } from './core/Core';
 import { MESSAGES } from './i18n/messages';
@@ -137,10 +137,115 @@ describe('the setup of each client (milestone 5, step 4)', () => {
     expect(SETUP_CLIENTS.map((client) => setupClientName(client, t('en')))).toEqual([
       'Claude Code',
       'Claude Desktop',
+      'Codex',
       'VS Code',
+      'Cursor',
+      'Gemini CLI',
       'Other MCP client',
     ]);
     expect(setupClientName('other', t('ja'))).toBe('その他の MCP クライアント');
+  });
+});
+
+// Step 1 of docs/roadmap/agent-clients.md (#1321): Codex, Cursor and Gemini
+// CLI, each in the form its maker documents (the pages are cited in
+// agentSetup.ts), on each system and in the browser; and the links that
+// install af-mcp in VS Code and Cursor.
+describe('Codex, Cursor and Gemini CLI, and the install links (#1321)', () => {
+  const servers: [string, AgentServer | null][] = [
+    ['windows', windows],
+    ['macos', macos],
+    ['linux', linux],
+    ['the browser', null],
+  ];
+
+  it('registers af-mcp in Codex with codex mcp add, the path quoted for each system', () => {
+    expect(setupText('codex', windows)).toBe(String.raw`codex mcp add assurance-forge -- "C:\Program Files\Assurance Forge\af-mcp.exe"`);
+    expect(setupText('codex', macos)).toBe("codex mcp add assurance-forge -- '/Applications/Assurance Forge.app/Contents/MacOS/af-mcp'");
+    expect(setupText('codex', linux)).toBe('codex mcp add assurance-forge -- /usr/bin/af-mcp');
+    expect(setupText('codex', null)).toBe('codex mcp add assurance-forge -- af-mcp');
+  });
+
+  it('registers af-mcp in Gemini CLI for the user, the path quoted for each system', () => {
+    expect(setupText('gemini', windows)).toBe(String.raw`gemini mcp add -s user assurance-forge "C:\Program Files\Assurance Forge\af-mcp.exe"`);
+    expect(setupText('gemini', macos)).toBe("gemini mcp add -s user assurance-forge '/Applications/Assurance Forge.app/Contents/MacOS/af-mcp'");
+    expect(setupText('gemini', linux)).toBe('gemini mcp add -s user assurance-forge /usr/bin/af-mcp');
+    expect(setupText('gemini', null)).toBe('gemini mcp add -s user assurance-forge af-mcp');
+  });
+
+  it('gives Cursor its mcp.json, the path as JSON escapes it, on each system and in the browser', () => {
+    for (const [, server] of servers) {
+      expect(JSON.parse(setupText('cursor', server))).toEqual({
+        mcpServers: { 'assurance-forge': { type: 'stdio', command: server?.path ?? 'af-mcp' } },
+      });
+      expect(setupForms('cursor', server)).toEqual([{ text: setupText('cursor', server) }]);
+    }
+  });
+
+  it('gives Codex and Gemini CLI on Windows a form per shell where PowerShell or cmd would expand the path (DI12)', () => {
+    const path = String.raw`C:\Users\a$b%c%\Assurance Forge\af-mcp.exe`;
+    const at: AgentServer = { path, os: 'windows', found: true };
+    expect(setupForms('codex', at)).toEqual([
+      { text: `codex mcp add assurance-forge -- '${path}'`, shell: 'powershell' },
+      { text: String.raw`codex mcp add assurance-forge -- "C:\Users\a$b"^%"c"^%"\Assurance Forge\af-mcp.exe"`, shell: 'cmd' },
+    ]);
+    expect(setupForms('gemini', at)).toEqual([
+      { text: `gemini mcp add -s user assurance-forge '${path}'`, shell: 'powershell' },
+      { text: String.raw`gemini mcp add -s user assurance-forge "C:\Users\a$b"^%"c"^%"\Assurance Forge\af-mcp.exe"`, shell: 'cmd' },
+    ]);
+    // A path neither shell expands: one form.
+    expect(setupForms('codex', windows)).toEqual([{ text: setupText('codex', windows) }]);
+    expect(setupForms('gemini', windows)).toEqual([{ text: setupText('gemini', windows) }]);
+  });
+
+  // The same cases as crates/af-desktop/src/agent_setup.rs: the desktop's shell builds the same link.
+  it('builds VS Code’s install link from the name and af-mcp’s path alone, as JSON URI-encoded', () => {
+    expect(installLink('vscode', windows)).toBe(
+      'vscode:mcp/install?%7B%22name%22%3A%22assurance-forge%22%2C%22command%22%3A%22C%3A%5C%5CProgram%20Files%5C%5CAssurance%20Forge%5C%5Caf-mcp.exe%22%7D',
+    );
+    for (const [os, server] of servers) {
+      const link = installLink('vscode', server)!;
+      expect(link.startsWith('vscode:mcp/install?'), os).toBe(true);
+      expect(JSON.parse(decodeURIComponent(link.slice('vscode:mcp/install?'.length))), os).toEqual({
+        name: 'assurance-forge',
+        command: server?.path ?? 'af-mcp',
+      });
+    }
+  });
+
+  it('builds Cursor’s install link with the name and the base64 of af-mcp’s path as JSON, its UTF-8 kept', () => {
+    expect(installLink('cursor', windows)).toBe(
+      'cursor://anysphere.cursor-deeplink/mcp/install?name=assurance-forge&config=eyJjb21tYW5kIjoiQzpcXFByb2dyYW0gRmlsZXNcXEFzc3VyYW5jZSBGb3JnZVxcYWYtbWNwLmV4ZSJ9',
+    );
+    const japanese: AgentServer = { path: '/Users/山田/Applications/Assurance Forge.app/Contents/MacOS/af-mcp', os: 'macos', found: true };
+    expect(installLink('cursor', japanese)).toBe(
+      'cursor://anysphere.cursor-deeplink/mcp/install?name=assurance-forge&config=eyJjb21tYW5kIjoiL1VzZXJzL%2BWxseeUsC9BcHBsaWNhdGlvbnMvQXNzdXJhbmNlIEZvcmdlLmFwcC9Db250ZW50cy9NYWNPUy9hZi1tY3AifQ%3D%3D',
+    );
+    expect(installLink('vscode', japanese)).toBe(
+      'vscode:mcp/install?%7B%22name%22%3A%22assurance-forge%22%2C%22command%22%3A%22%2FUsers%2F%E5%B1%B1%E7%94%B0%2FApplications%2FAssurance%20Forge.app%2FContents%2FMacOS%2Faf-mcp%22%7D',
+    );
+    for (const [os, server] of [...servers, ['japanese', japanese] as [string, AgentServer]]) {
+      const url = new URL(installLink('cursor', server)!);
+      expect(url.protocol, os).toBe('cursor:');
+      expect(url.searchParams.get('name'), os).toBe('assurance-forge');
+      const bytes = Uint8Array.from(atob(url.searchParams.get('config')!), (c) => c.charCodeAt(0));
+      expect(JSON.parse(new TextDecoder().decode(bytes)), os).toEqual({ command: server?.path ?? 'af-mcp' });
+    }
+  });
+
+  it('gives no install link where af-mcp is not beside the application or its place does not last (DI10)', () => {
+    for (const client of ['vscode', 'cursor'] as const) {
+      expect(installLink(client, { ...windows, found: false })).toBeNull();
+      expect(installLink(client, { ...linux, temporary: 'appImage' })).toBeNull();
+      expect(installLink(client, { ...macos, temporary: 'translocated' })).toBeNull();
+    }
+  });
+
+  it('links a release to its own page on GitHub, and any other build to the list of releases', () => {
+    expect(RELEASES).toBe('https://github.com/lasrod/assurance-forge/releases');
+    expect(releaseAddress({ channel: 'release', version: '0.4.0-alpha.3' })).toBe('https://github.com/lasrod/assurance-forge/releases/tag/0.4.0-alpha.3');
+    expect(releaseAddress({ channel: 'daily', version: '0.4.0-dev' })).toBe(RELEASES);
+    expect(releaseAddress({ channel: '', version: '0.4.0-dev' })).toBe(RELEASES);
   });
 });
 

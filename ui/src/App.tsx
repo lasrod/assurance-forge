@@ -756,7 +756,14 @@ function message(state: DocumentState, t: T, language: Language): StatusWords {
       };
     case 'agentFileOpened':
       if (state.which === 'bundle') return state.opened ? { text: t('agentsBundleOpened') } : { text: t('agentsBundleNotOpened'), tone: 'error' };
+      if (state.which === 'vscode' || state.which === 'cursor') {
+        // The desktop's shell opened the client's install link, or could not.
+        const client = state.which === 'vscode' ? 'VS Code' : 'Cursor';
+        return state.opened ? { text: t('agentsInstallOpened', { client }) } : { text: t('agentsInstallNotOpened', { client }), tone: 'error' };
+      }
       return state.opened ? { text: t('agentsPluginShown') } : { text: t('agentsPluginNotShown'), tone: 'error' };
+    case 'agentInstallAsked':
+      return { text: t('agentsInstallAsked', { client: state.which === 'vscode' ? 'VS Code' : 'Cursor' }) };
     case 'requestCopied':
       return state.copied ? { text: t('reviewRequestCopied') } : { text: t('packetCopyFailed'), tone: 'error' };
     case 'agentsTurnedOn':
@@ -6056,6 +6063,12 @@ export function App({
                 }
               : undefined
           }
+          onFollowInstall={(link, which) => {
+            // The system hands the link to the client, which asks the user; the page stays (#1321).
+            window.location.assign(link);
+            doc.say({ kind: 'agentInstallAsked', which });
+          }}
+          releaseLink={(href) => productOpener.link(href)}
           onWithdrawLibrary={(client) => {
             const link = core?.agents;
             if (!link) return;

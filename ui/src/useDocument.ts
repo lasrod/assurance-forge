@@ -322,8 +322,10 @@ type Said =
   /** The web page's pairing code copied, for the user's agent (WL11), or not (#1121). */
   | { kind: 'pairingCopied'; copied: boolean }
   | { kind: 'setupCopied'; client: string; copied: boolean }
-  /** The bundle or the plugin's folder the desktop package carries, opened by the shell or not (DI11). */
-  | { kind: 'agentFileOpened'; which: 'bundle' | 'plugin'; opened: boolean }
+  /** The bundle or the plugin's folder the desktop package carries, or a client's install link, opened by the shell or not (DI11, #1321). */
+  | { kind: 'agentFileOpened'; which: 'bundle' | 'plugin' | 'vscode' | 'cursor'; opened: boolean }
+  /** A client's install link followed in the browser, which hands it to the system (#1321): whether it opened is not known. */
+  | { kind: 'agentInstallAsked'; which: 'vscode' | 'cursor' }
   /** A web address being opened (#1038, CS10): in the system's browser (the desktop) or a new tab. */
   | { kind: 'addressOpening'; address: string; inBrowser: boolean }
   /** A web address the desktop did not open: its code, `address-unopened` or a refusal. */
