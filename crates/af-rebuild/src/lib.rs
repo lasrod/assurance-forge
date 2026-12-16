@@ -1,0 +1,552 @@
+//! The core rebuild (step 1 of `docs/roadmap/rebuild-testing.md`, RB1 to
+//! RB8): a sample is rebuilt from an empty case by `Session` commands, only
+//! those the interface issues (RB2), in the order derived from the file
+//! (RB3, [`plan`]); the case made is saved and read again, then compared
+//! with the sample by meaning (RB4, [`meaning`]). Each construct the editor
+//! cannot make, or makes otherwise, is answered with its code: a refusal's
+//! (`AF-EDIT-…`), or the harness's for a construct no command makes or a
+//! difference (`REBUILD-…`). Which is deliberate and which is a gap is the
+//! user's ruling, kept in `testdata/rebuild/gaps.toml` ([`gaps`], RB6).
+//!
+//! No I/O: the caller reads the sample and writes the report.
+
+use std::collections::{BTreeSet, HashMap};
+
+use af_gsn::view::{self, View};
+use af_session::{Command, RunError, Session};
+use sacm::model::{Document, ElementKind as SacmKind};
+use sacm::xmi::{self, Mode, ReadOptions, WriteOptions};
+
+pub mod editor_made;
+pub mod gaps;
+mod markdown;
+pub mod meaning;
+pub mod plan;
+pub mod texts;
+
+pub use markdown::markdown;
+pub use plan::{Made, Plan, Step, Unplanned, Why, plan};
+
+/// RB2: the commands the rebuild issues, each by its kind as a command
+/// serializes it, the call of `ui/src/core/Core.ts` that issues it, and the
+/// desktop's Tauri command for it. A test fails when one is not called from
+/// `ui/src/core/`, so none is a command only an agent's `propose` reaches.
+pub const INTERFACE_COMMANDS: &[(&str, &str, &str)] = &[
+    ("add", "add", "add"),
+    ("setText", "setText", "set_text"),
+    ("connect", "connectNode", "connect_node"),
+    ("remove", "remove", "remove"),
+    ("addModule", "addModule", "add_module"),
+    ("addModuleInside", "addModuleInside", "add_module_inside"),
+    ("renameModule", "renameModule", "rename_module"),
+    ("setCaseName", "setCaseName", "set_case_name"),
+    ("setPublic", "setPublic", "set_public"),
+    (
+        "addContractModule",
+        "addContractModule",
+        "add_contract_module",
+    ),
+    ("addAway", "addAway", "add_away"),
+    (
+        "addModuleReference",
+        "addModuleReference",
+        "add_module_reference",
+    ),
+    ("setUndeveloped", "setUndeveloped", "set_undeveloped"),
+    (
+        "setSupportedByContract",
+        "setSupportedByContract",
+        "set_supported_by_contract",
+    ),
+    (
+        "setUninstantiated",
+        "setUninstantiated",
+        "set_uninstantiated",
+    ),
+    ("challenge", "challenge", "challenge"),
+    ("setDefeated", "setDefeated", "set_defeated"),
+    ("setMultiplicity", "setMultiplicity", "set_multiplicity"),
+    ("addAcp", "addAcp", "add_acp"),
+    ("linkAcp", "linkAcp", "link_acp"),
+    (
+        "setEvidenceLocation",
+        "setEvidenceLocation",
+        "set_evidence_location",
+    ),
+    (
+        "setEvidenceArtifact",
+        "setEvidenceArtifact",
+        "set_evidence_artifact",
+    ),
+];
+
+/// The samples rebuilt, in `testdata/sacm/`: those that between them hold
+/// every construct the samples use (step 1 of the plan).
+pub const SAMPLES: &[&str] = &[
+    "architecture.sacm.xmi",
+    "modular-large.sacm.xmi",
+    "contract-table.sacm.xmi",
+    "multiplicity.sacm.xmi",
+    "defeat.sacm.xmi",
+    "oasc-ja.sacm.xmi",
+    "safety-case-sanitized-strict.sacm.xmi",
+];
+
+/// The names the new case is made with, the interface's English words
+/// (NC1): the plan renames both.
+pub const NEW_CASE_NAME: &str = "New assurance case";
+pub const NEW_MODULE_NAME: &str = "Main argument";
+
+/// The kind of `command`, as it serializes (`addAway`).
+pub fn command_kind(command: &Command) -> String {
+    serde_json::to_value(command)
+        .ok()
+        .and_then(|value| value.get("command")?.as_str().map(str::to_owned))
+        .unwrap_or_default()
+}
+
+/// What kind of finding an [`Issue`] is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    /// The command was refused, with the refusal's code.
+    Refused,
+    /// No command the interface issues makes it (`REBUILD-NO-COMMAND`).
+    NoCommand,
+    /// The harness does not plan it yet (`REBUILD-NOT-PLANNED`).
+    NotPlanned,
+    /// The case rebuilt differs from the sample here.
+    Different,
+}
+
+impl Kind {
+    pub fn word(self) -> &'static str {
+        match self {
+            Kind::Refused => "refused",
+            Kind::NoCommand => "no command",
+            Kind::NotPlanned => "not planned",
+            Kind::Different => "different",
+        }
+    }
+}
+
+/// One construct of the sample the rebuild did not make as the sample has
+/// it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Issue {
+    /// What it is, by the sample's ids, as `gaps.toml` names it.
+    pub construct: String,
+    pub code: String,
+    pub kind: Kind,
+    pub detail: String,
+}
+
+/// A step not run because what it names was not made.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Blocked {
+    pub construct: String,
+    /// The issue's construct that left it without what it names.
+    pub by: String,
+}
+
+/// What the rebuild of one sample found.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Report {
+    /// The steps of the plan, and how many ran.
+    pub steps: usize,
+    pub ran: usize,
+    /// The nodes the sample's view draws, and how many were made.
+    pub nodes: usize,
+    pub made: usize,
+    /// Each construct not made as the sample has it, in plan order, then the
+    /// differences.
+    pub issues: Vec<Issue>,
+    pub blocked: Vec<Blocked>,
+    /// The commands run, by kind, with how many of each.
+    pub commands: Vec<(String, usize)>,
+}
+
+impl Report {
+    /// The issues as `gaps.toml` keys them: construct and code.
+    pub fn keys(&self) -> BTreeSet<(String, String)> {
+        self.issues
+            .iter()
+            .map(|issue| (issue.construct.clone(), issue.code.clone()))
+            .collect()
+    }
+}
+
+/// The ids of what the view draws: nodes and ACP descriptions.
+fn drawn(view: &View) -> Vec<(String, af_gsn::view::NodeKind)> {
+    view.nodes
+        .iter()
+        .chain(&view.descriptions)
+        .map(|node| (node.id.clone(), node.kind))
+        .collect()
+}
+
+struct Replay {
+    session: Session,
+    map: HashMap<String, String>,
+    /// For each sample id not made, the construct of the issue or step that
+    /// should have made it.
+    failed: HashMap<String, String>,
+    issues: Vec<Issue>,
+    blocked: Vec<Blocked>,
+    ran: usize,
+    commands: std::collections::BTreeMap<String, usize>,
+}
+
+/// Rebuilds `sample` from an empty case by the interface's commands and
+/// compares the result with it (RB2 to RB5).
+pub fn rebuild(sample: &Document) -> Report {
+    rebuild_with(sample)
+}
+
+/// Reads a sample's bytes as the interface opens a file.
+///
+/// # Errors
+///
+/// libSACM's refusal, as text.
+pub fn read(bytes: &[u8]) -> Result<Document, String> {
+    xmi::read(bytes, &ReadOptions::default().with_mode(Mode::Strict))
+        .map(|output| output.into_document())
+        .map_err(|error| format!("{error:?}"))
+}
+
+fn rebuild_with(sample: &Document) -> Report {
+    let plan = plan(sample);
+    let sample_view = view::view(sample, texts::ENGLISH);
+    let new = match af_gsn::commands::new_case(NEW_CASE_NAME, NEW_MODULE_NAME) {
+        Ok(new) => new,
+        Err(error) => panic!("a new case is always made: {error}"),
+    };
+    let package = new
+        .document
+        .elements()
+        .find(|element| element.kind() == SacmKind::ArgumentPackage)
+        .map(|element| element.id().as_str().to_owned())
+        .unwrap_or_default();
+    let root = new
+        .document
+        .roots()
+        .next()
+        .map(|root| root.id().as_str().to_owned())
+        .unwrap_or_default();
+    let mut map = HashMap::new();
+    map.insert(plan::NEW_CASE.to_owned(), root.clone());
+    map.insert(plan::NEW_MODULE.to_owned(), package.clone());
+    map.insert(plan::NEW_GOAL.to_owned(), new.goal.clone());
+    if let Some(id) = &plan.root {
+        map.insert(id.clone(), root);
+    }
+    if let Some(id) = &plan.first_module {
+        map.insert(id.clone(), package);
+    }
+    if let Some(id) = &plan.adopted {
+        map.insert(id.clone(), new.goal.clone());
+    }
+    let mut replay = Replay {
+        session: Session::unbounded(new.document, 1),
+        map,
+        failed: HashMap::new(),
+        issues: Vec::new(),
+        blocked: Vec::new(),
+        ran: 0,
+        commands: std::collections::BTreeMap::new(),
+    };
+    for unplanned in &plan.unplanned {
+        replay.issues.push(Issue {
+            construct: unplanned.construct.clone(),
+            code: unplanned.why.code().to_owned(),
+            kind: match unplanned.why {
+                Why::NoCommand => Kind::NoCommand,
+                Why::NotPlanned => Kind::NotPlanned,
+            },
+            detail: unplanned.detail.clone(),
+        });
+        if let Some(id) = unplanned.construct.strip_prefix("node ") {
+            replay
+                .failed
+                .insert(id.to_owned(), unplanned.construct.clone());
+        }
+    }
+    // The interface writes in English and the case's second language,
+    // shown in it (LG4): the one the sample holds.
+    let interface = plan
+        .second
+        .clone()
+        .unwrap_or_else(|| texts::ENGLISH.to_owned());
+    for step in &plan.steps {
+        replay.step(step, &interface);
+    }
+    // Saved, and opened again, as the user would before comparing (RB8).
+    let saved = xmi::write(replay.session.document(), &WriteOptions::default())
+        .map_err(|error| error.to_string())
+        .and_then(|text| {
+            xmi::read(
+                text.as_bytes(),
+                &ReadOptions::default().with_mode(Mode::Strict),
+            )
+            .map(|output| output.into_document())
+            .map_err(|error| format!("{error:?}"))
+        });
+    let rebuilt = match saved {
+        Ok(document) => document,
+        Err(error) => {
+            replay.issues.push(Issue {
+                construct: "save".to_owned(),
+                code: "REBUILD-SAVE".to_owned(),
+                kind: Kind::Different,
+                detail: error,
+            });
+            replay.session.document().clone()
+        }
+    };
+    let known: BTreeSet<String> = replay
+        .issues
+        .iter()
+        .map(|issue| issue.construct.clone())
+        .chain(
+            replay
+                .blocked
+                .iter()
+                .map(|blocked| blocked.construct.clone()),
+        )
+        .collect();
+    let failed = replay.failed.clone();
+    let map = replay.map.clone();
+    for difference in meaning::compare(sample, &rebuilt, &map) {
+        if known.contains(&difference.construct) {
+            continue;
+        }
+        // A consequence of a construct not made: reported there.
+        if difference.code == meaning::NOT_MADE
+            && difference
+                .construct
+                .split_whitespace()
+                .nth(1)
+                .is_some_and(|id| failed.contains_key(id))
+        {
+            continue;
+        }
+        if difference
+            .construct
+            .split_whitespace()
+            .skip(1)
+            .flat_map(|word| word.split('>'))
+            .any(|id| failed.contains_key(id))
+        {
+            continue;
+        }
+        replay.issues.push(Issue {
+            construct: difference.construct,
+            code: difference.code.to_owned(),
+            kind: Kind::Different,
+            detail: difference.detail,
+        });
+    }
+    let made = sample_view
+        .nodes
+        .iter()
+        .filter(|node| map.contains_key(&node.id))
+        .count();
+    Report {
+        steps: plan.steps.len(),
+        ran: replay.ran,
+        nodes: sample_view.nodes.len(),
+        made,
+        issues: replay.issues,
+        blocked: replay.blocked,
+        commands: replay.commands.into_iter().collect(),
+    }
+}
+
+impl Replay {
+    /// The issue that left `id` unmade, followed back to the first.
+    fn blocker(&self, id: &str) -> String {
+        self.failed
+            .get(id)
+            .cloned()
+            .unwrap_or_else(|| format!("{id} not made"))
+    }
+
+    /// The rebuilt case's relationship for the sample's line `line`, given
+    /// to the sample's relationship until the next line is found.
+    fn resolve(&mut self, line: &(String, String, String)) -> Result<(), String> {
+        // Found again for each line: one relationship of the sample may
+        // draw several (an inference with several sources), each its own in
+        // the case rebuilt (W24).
+        let (relationship, from, to) = line;
+        let (Some(from), Some(to)) = (self.map.get(from), self.map.get(to)) else {
+            return Err(self.blocker(if self.map.contains_key(from) {
+                to
+            } else {
+                from
+            }));
+        };
+        let now = view::view(self.session.document(), texts::ENGLISH);
+        let found = now
+            .edges
+            .iter()
+            .find(|edge| edge.from == *from && edge.to == *to && !edge.to_relationship)
+            .map(|edge| edge.relationship.clone());
+        match found {
+            Some(rebuilt) => {
+                self.map.insert(relationship.clone(), rebuilt);
+                Ok(())
+            }
+            None => Err(self
+                .failed
+                .get(relationship)
+                .cloned()
+                .unwrap_or_else(|| format!("line {relationship} {}>{}", line.1, line.2))),
+        }
+    }
+
+    fn fail(&mut self, step: &Step, construct: &str) {
+        let made = match &step.makes {
+            Made::Nothing => None,
+            Made::Node(id)
+            | Made::Module(id)
+            | Made::Interface(id)
+            | Made::Description(id)
+            | Made::Resource(id)
+            | Made::Artifact(id) => Some(id.clone()),
+        };
+        for id in made.into_iter().chain(step.draws.clone()) {
+            self.failed
+                .entry(id)
+                .or_insert_with(|| construct.to_owned());
+        }
+    }
+
+    fn step(&mut self, step: &Step, interface: &str) {
+        let kind = command_kind(&step.command);
+        assert!(
+            INTERFACE_COMMANDS
+                .iter()
+                .any(|(listed, _, _)| *listed == kind),
+            "the plan issued {kind}, which is not a command the interface issues (RB2)"
+        );
+        if let Some(line) = &step.line
+            && let Err(by) = self.resolve(line)
+        {
+            self.blocked.push(Blocked {
+                construct: step.construct.clone(),
+                by: by.clone(),
+            });
+            self.fail(step, &by);
+            return;
+        }
+        if let Some(missing) = step
+            .command
+            .ids()
+            .into_iter()
+            .find(|id| !self.map.contains_key(id))
+        {
+            let by = self.blocker(&missing);
+            self.blocked.push(Blocked {
+                construct: step.construct.clone(),
+                by: by.clone(),
+            });
+            self.fail(step, &by);
+            return;
+        }
+        let command = step.command.with_ids(&self.map);
+        // LG7, as the interface checks it: English, or the second language.
+        let document = self.session.document();
+        if let Err(asked) = command.edit_language(
+            document,
+            &af_terms::text::EditLanguages::of(document, interface),
+        ) && !af_terms::text::is_same_language(&asked, interface)
+        {
+            self.refused(step, af_terms::text::LANGUAGE_NOT_EDITED, &asked);
+            return;
+        }
+        let before: BTreeSet<String> = drawn(&view::view(document, texts::ENGLISH))
+            .into_iter()
+            .map(|(id, _)| id)
+            .collect();
+        match self.session.run(&command, texts::ENGLISH) {
+            Ok(record) => {
+                self.ran += 1;
+                *self.commands.entry(kind).or_default() += 1;
+                let created = record.map(|record| record.created).unwrap_or_default();
+                self.made(step, &before, &created);
+            }
+            Err(RunError::Refused(code)) => self.refused(step, code, ""),
+            Err(RunError::Edit(error)) => self.refused(step, "REBUILD-LIBSACM", &error),
+            Err(RunError::NotRunnable) => self.refused(step, "REBUILD-NOT-RUNNABLE", ""),
+        }
+    }
+
+    fn refused(&mut self, step: &Step, code: &str, detail: &str) {
+        self.issues.push(Issue {
+            construct: step.construct.clone(),
+            code: code.to_owned(),
+            kind: Kind::Refused,
+            detail: format!(
+                "{} refused{}",
+                command_kind(&step.command),
+                if detail.is_empty() {
+                    String::new()
+                } else {
+                    format!(": {detail}")
+                }
+            ),
+        });
+        let construct = step.construct.clone();
+        self.fail(step, &construct);
+    }
+
+    /// Gives the sample's id the step made the rebuilt case's.
+    fn made(&mut self, step: &Step, before: &BTreeSet<String>, created: &[String]) {
+        let document = self.session.document();
+        let of_kind = |kinds: &[SacmKind]| {
+            created
+                .iter()
+                .find(|id| {
+                    document
+                        .get(id.as_str())
+                        .is_some_and(|element| kinds.contains(&element.kind()))
+                })
+                .cloned()
+        };
+        let (sample, rebuilt) = match &step.makes {
+            Made::Nothing => return,
+            Made::Node(id) | Made::Description(id) => {
+                let now = drawn(&view::view(document, texts::ENGLISH));
+                let new: Vec<(String, af_gsn::view::NodeKind)> = now
+                    .into_iter()
+                    .filter(|(id, _)| !before.contains(id))
+                    .collect();
+                (id, new.first().map(|(id, _)| id.clone()))
+            }
+            Made::Module(id) => (
+                id,
+                of_kind(&[SacmKind::ArgumentPackage, SacmKind::ArgumentPackageBinding]),
+            ),
+            Made::Interface(id) => (id, of_kind(&[SacmKind::ArgumentPackageInterface])),
+            Made::Resource(id) => (id, of_kind(&[SacmKind::Resource])),
+            Made::Artifact(id) => (id, of_kind(&[SacmKind::Artifact])),
+        };
+        match rebuilt {
+            Some(rebuilt) => {
+                self.map.insert(sample.clone(), rebuilt);
+            }
+            None => {
+                self.issues.push(Issue {
+                    construct: step.construct.clone(),
+                    code: meaning::NOT_MADE.to_owned(),
+                    kind: Kind::Different,
+                    detail: format!(
+                        "{} ran, and made nothing the view draws as it",
+                        command_kind(&step.command)
+                    ),
+                });
+                let construct = step.construct.clone();
+                self.fail(step, &construct);
+            }
+        }
+    }
+}

@@ -1,0 +1,1187 @@
+//! RB3: the commands that make a sample, derived from the file in the order
+//! a user works: the modules, then each module's top goals and down each
+//! argument, then the public marks, the contract modules, the away elements,
+//! the marks on nodes and lines, the ACPs, the evidence's locations and
+//! versions, and the case's name. Each command names the sample's own ids;
+//! the replay gives each the id the rebuilt case made for it.
+
+use std::collections::{BTreeMap, HashSet, VecDeque};
+
+use af_gsn::commands::{AcpKind, TextField};
+use af_gsn::view::{self, Edge, EdgeKind, Node, NodeKind, View};
+use af_registers::edit::ArtifactField;
+use af_session::Command;
+use sacm::model::{Document, ElementKind as SacmKind, SacmElement};
+
+use crate::texts::{self, ENGLISH};
+
+/// The ids the replay starts with, for what the new case holds: its root,
+/// its one argument package and its one Goal. A `:` is in no SACM id
+/// (NCName), so none of them is a sample's.
+pub const NEW_CASE: &str = "rebuild:case";
+pub const NEW_MODULE: &str = "rebuild:module";
+pub const NEW_GOAL: &str = "rebuild:goal";
+
+/// The package name a new resource or artifact's package takes, as the
+/// interface words it.
+pub const EVIDENCE_PACKAGE: &str = "Evidence";
+
+/// What a step makes that later steps name: the sample's id, given the
+/// rebuilt case's once the step has run.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Made {
+    Nothing,
+    /// A node of the view.
+    Node(String),
+    /// An argument package or a contract module.
+    Module(String),
+    /// The interface of a module, made by its first public mark.
+    Interface(String),
+    /// An ACP's description (R17).
+    Description(String),
+    Resource(String),
+    Artifact(String),
+}
+
+/// One command of the plan.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Step {
+    /// What it makes or sets, by the sample's ids: stable from one run to
+    /// the next, and what `gaps.toml` names (RB6).
+    pub construct: String,
+    pub command: Command,
+    pub makes: Made,
+    /// The line the step draws, by its relationship's id in the sample:
+    /// when the step is refused, what names that line is not run.
+    pub draws: Option<String>,
+    /// For a command that names a relationship: its id in the sample and the
+    /// ends of the line it names, by which the rebuilt case's relationship is
+    /// found.
+    pub line: Option<(String, String, String)>,
+}
+
+/// Why a construct of the sample has no command in the plan.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Why {
+    /// No command the interface issues makes it.
+    NoCommand,
+    /// The harness does not plan it yet: a limit of the harness, not of the
+    /// editor.
+    NotPlanned,
+}
+
+impl Why {
+    pub fn code(self) -> &'static str {
+        match self {
+            Why::NoCommand => "REBUILD-NO-COMMAND",
+            Why::NotPlanned => "REBUILD-NOT-PLANNED",
+        }
+    }
+}
+
+/// A construct of the sample the plan has no command for.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Unplanned {
+    pub construct: String,
+    pub why: Why,
+    pub detail: String,
+}
+
+/// The commands that make a sample, and what they cannot.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Plan {
+    /// The sample's root, its first argument package, and the top goal of it
+    /// that takes the new case's Goal; `None` when it has none, and the
+    /// Goal is removed first.
+    pub root: Option<String>,
+    pub first_module: Option<String>,
+    pub adopted: Option<String>,
+    pub steps: Vec<Step>,
+    pub unplanned: Vec<Unplanned>,
+    /// The sample's languages: English and its second, then any others,
+    /// which no edit writes (LG2).
+    pub second: Option<String>,
+}
+
+/// The argument packages of `document` the plan makes, in document order:
+/// not a pattern's copy (TP14), not an interface or a contract module.
+pub fn argument_packages(document: &Document) -> Vec<SacmElement<'_>> {
+    let patterns: HashSet<String> = af_terms::scope::pattern_packages(document)
+        .iter()
+        .map(|package| package.id().as_str().to_owned())
+        .collect();
+    document
+        .elements()
+        .filter(|element| element.kind() == SacmKind::ArgumentPackage)
+        .filter(|element| !view::is_contract_module(*element))
+        .filter(|element| {
+            let mut at = Some(*element);
+            while let Some(here) = at {
+                if patterns.contains(here.id().as_str()) {
+                    return false;
+                }
+                at = here.parent();
+            }
+            true
+        })
+        .collect()
+}
+
+/// The contract modules of `document`, in document order (R30).
+pub fn contract_modules(document: &Document) -> Vec<SacmElement<'_>> {
+    document
+        .elements()
+        .filter(|element| view::is_contract_module(*element))
+        .collect()
+}
+
+/// The argument package a contract module's participant stands for: an
+/// interface's, or the package itself.
+pub fn participant_package(document: &Document, id: &str) -> String {
+    match document.get(id) {
+        Some(element) if element.kind() == SacmKind::ArgumentPackageInterface => element
+            .implements()
+            .map_or_else(|| id.to_owned(), |package| package.as_str().to_owned()),
+        _ => id.to_owned(),
+    }
+}
+
+/// The element a citation stands for, read through citations (R20).
+pub fn cited_through(document: &Document, id: &str) -> String {
+    let mut at = id.to_owned();
+    for _ in 0..16 {
+        match document.get(at.as_str()) {
+            Some(element) if element.is_citation() => match element.cited_element() {
+                Some(cited) => at = cited.as_str().to_owned(),
+                None => break,
+            },
+            _ => break,
+        }
+    }
+    at
+}
+
+/// A description's text, when it holds one: what no command sets.
+fn described(element: SacmElement<'_>) -> bool {
+    !texts::statement(element).is_empty()
+}
+
+struct Planner<'a> {
+    document: &'a Document,
+    view: View,
+    plan: Plan,
+    planned: HashSet<String>,
+    drawn: HashSet<(String, String, String)>,
+    aways: VecDeque<(String, Edge)>,
+    late: Vec<Edge>,
+    /// The module each node added is made in: its parent's (W1).
+    placed: std::collections::HashMap<String, Option<String>>,
+}
+
+/// The plan that makes `document` (RB3).
+pub fn plan(document: &Document) -> Plan {
+    let mut planner = Planner {
+        document,
+        view: view::view(document, ENGLISH),
+        plan: Plan::default(),
+        planned: HashSet::new(),
+        drawn: HashSet::new(),
+        aways: VecDeque::new(),
+        late: Vec::new(),
+        placed: std::collections::HashMap::new(),
+    };
+    planner.languages();
+    planner.modules();
+    planner.arguments();
+    planner.public();
+    planner.contracts();
+    planner.away_and_challenges();
+    planner.late_lines();
+    planner.marks();
+    planner.acps();
+    planner.evidence();
+    planner.case();
+    planner.plan
+}
+
+fn edge_key(edge: &Edge) -> (String, String, String) {
+    (
+        edge.relationship.clone(),
+        edge.from.clone(),
+        edge.to.clone(),
+    )
+}
+
+impl Planner<'_> {
+    fn node(&self, id: &str) -> Option<&Node> {
+        self.view.nodes.iter().find(|node| node.id == id)
+    }
+
+    fn step(&mut self, construct: String, command: Command, makes: Made) {
+        self.plan.steps.push(Step {
+            construct,
+            command,
+            makes,
+            draws: None,
+            line: None,
+        });
+    }
+
+    fn unplanned(&mut self, construct: String, why: Why, detail: impl Into<String>) {
+        self.plan.unplanned.push(Unplanned {
+            construct,
+            why,
+            detail: detail.into(),
+        });
+    }
+
+    fn languages(&mut self) {
+        let two = af_terms::text::EditLanguages::of(self.document, ENGLISH);
+        self.plan.second = two.second.clone();
+        for other in &two.others {
+            self.plan.unplanned.push(Unplanned {
+                construct: format!("language {other}"),
+                why: Why::NoCommand,
+                detail: format!(
+                    "texts in {other}, a third language: an edit writes English and one other (LG2)"
+                ),
+            });
+        }
+    }
+
+    fn modules(&mut self) {
+        let packages = argument_packages(self.document);
+        self.plan.root = self
+            .document
+            .roots()
+            .next()
+            .map(|root| root.id().as_str().to_owned());
+        let first = packages
+            .iter()
+            .find(|package| {
+                package
+                    .parent()
+                    .is_none_or(|parent| parent.kind() != SacmKind::ArgumentPackage)
+            })
+            .map(|package| package.id().as_str().to_owned());
+        self.plan.first_module.clone_from(&first);
+        // The first package's first top goal takes the new case's Goal; with
+        // none, the Goal goes, so that the package may hold modules (W57).
+        self.plan.adopted = first.as_deref().and_then(|first| {
+            self.roots(first).into_iter().find(|id| {
+                self.node(id)
+                    .is_some_and(|node| node.kind == NodeKind::Goal)
+            })
+        });
+        if self.plan.adopted.is_none() {
+            self.step(
+                "the new case's goal removed".to_owned(),
+                Command::Remove {
+                    element: NEW_GOAL.to_owned(),
+                },
+                Made::Nothing,
+            );
+        }
+        for package in packages {
+            let id = package.id().as_str().to_owned();
+            let name = package
+                .name()
+                .and_then(|name| name.content())
+                .unwrap_or_default()
+                .to_owned();
+            let parent = package
+                .parent()
+                .filter(|parent| parent.kind() == SacmKind::ArgumentPackage)
+                .map(|parent| parent.id().as_str().to_owned());
+            if Some(&id) == first.as_ref() {
+                self.step(
+                    format!("module name {id}"),
+                    Command::RenameModule {
+                        element: id.clone(),
+                        name,
+                    },
+                    Made::Nothing,
+                );
+            } else {
+                let command = match parent {
+                    Some(inside) => Command::AddModuleInside { inside, name },
+                    None => Command::AddModule { beside: None, name },
+                };
+                self.step(format!("module {id}"), command, Made::Module(id.clone()));
+            }
+            if described(package) {
+                self.unplanned(
+                    format!("description {id}"),
+                    Why::NoCommand,
+                    "the description of an argument package",
+                );
+            }
+        }
+    }
+
+    /// The nodes of the package `package` no line of it reaches: where its
+    /// arguments start.
+    fn roots(&self, package: &str) -> Vec<String> {
+        self.view
+            .nodes
+            .iter()
+            .filter(|node| node.module.as_deref() == Some(package))
+            .filter(|node| self.starts(node))
+            .map(|node| node.id.clone())
+            .collect()
+    }
+
+    /// Whether `node` starts an argument: not an away element, a reference
+    /// or a challenge, and no support or context line of its own module
+    /// reaches it; and, but for a Goal, which a module's canvas adds (W8),
+    /// no line at all: one reached only from another module is added under
+    /// the node it is reached from, in that node's module (W1), which the
+    /// comparison then reports.
+    fn starts(&self, node: &Node) -> bool {
+        let reached = |same: bool| {
+            self.view.edges.iter().any(|edge| {
+                edge.to == node.id
+                    && matches!(edge.kind, EdgeKind::SupportedBy | EdgeKind::InContextOf)
+                    && self
+                        .node(&edge.from)
+                        .is_some_and(|parent| !same || parent.module == node.module)
+            })
+        };
+        node.away.is_none()
+            && node.reference.is_none()
+            && !self
+                .view
+                .edges
+                .iter()
+                .any(|edge| edge.kind == EdgeKind::Challenge && edge.from == node.id)
+            && !reached(true)
+            && (node.kind == NodeKind::Goal || !reached(false))
+    }
+
+    fn arguments(&mut self) {
+        let packages: Vec<String> = argument_packages(self.document)
+            .iter()
+            .map(|package| package.id().as_str().to_owned())
+            .collect();
+        for package in &packages {
+            for root in self.roots(package) {
+                self.root(&root, package);
+            }
+        }
+        // A cycle has no root: its first node in document order starts it.
+        loop {
+            let next =
+                self.view
+                    .nodes
+                    .iter()
+                    .find(|node| {
+                        !self.planned.contains(&node.id)
+                            && node.away.is_none()
+                            && node.reference.is_none()
+                            && node.contract.is_none()
+                            && !self.view.edges.iter().any(|edge| {
+                                edge.kind == EdgeKind::Challenge && edge.from == node.id
+                            })
+                    })
+                    .map(|node| (node.id.clone(), node.module.clone()));
+            let Some((id, module)) = next else { break };
+            match module {
+                Some(module) => self.root(&id, &module),
+                None => {
+                    self.planned.insert(id.clone());
+                    self.unplanned(format!("node {id}"), Why::NoCommand, "a node in no module");
+                }
+            }
+        }
+    }
+
+    fn root(&mut self, id: &str, package: &str) {
+        if self.planned.contains(id) {
+            return;
+        }
+        let Some(node) = self.node(id).cloned() else {
+            return;
+        };
+        self.planned.insert(id.to_owned());
+        self.placed.insert(id.to_owned(), node.module.clone());
+        if self.plan.adopted.as_deref() == Some(id) {
+            self.texts(&node);
+            self.visit(&node);
+            return;
+        }
+        let Some(kind) = node.kind.element_kind() else {
+            self.kindless(&node);
+            return;
+        };
+        self.step(
+            format!("node {id}"),
+            Command::Add {
+                parent: None,
+                kind,
+                package: Some(package.to_owned()),
+            },
+            Made::Node(id.to_owned()),
+        );
+        self.texts(&node);
+        self.visit(&node);
+    }
+
+    /// The node's own texts, set as a user types them: its identifier, its
+    /// name and its statement in each language.
+    fn texts(&mut self, node: &Node) {
+        let id = node.id.clone();
+        if node.reference.is_none() {
+            self.step(
+                format!("identifier {id}"),
+                Command::SetText {
+                    element: id.clone(),
+                    field: TextField::Identifier,
+                    text: node.identifier.clone(),
+                    language: ENGLISH.to_owned(),
+                },
+                Made::Nothing,
+            );
+        }
+        let (name, statement) = texts::of(self.document, &id);
+        if let Some((language, text)) = name {
+            self.step(
+                format!("name {id}"),
+                Command::SetText {
+                    element: id.clone(),
+                    field: TextField::Name,
+                    text,
+                    language,
+                },
+                Made::Nothing,
+            );
+        }
+        for (language, text) in statement {
+            self.step(
+                format!("statement@{language} {id}"),
+                Command::SetText {
+                    element: id.clone(),
+                    field: TextField::Statement,
+                    text,
+                    language,
+                },
+                Made::Nothing,
+            );
+        }
+    }
+
+    fn connect(&mut self, edge: &Edge) {
+        let key = edge_key(edge);
+        if !self.drawn.insert(key) {
+            return;
+        }
+        self.plan.steps.push(Step {
+            construct: format!("line {} {}>{}", edge.relationship, edge.from, edge.to),
+            command: Command::Connect {
+                element: edge.to.clone(),
+                to: edge.from.clone(),
+            },
+            makes: Made::Nothing,
+            draws: Some(edge.relationship.clone()),
+            line: None,
+        });
+    }
+
+    /// Down the argument from `node`: each node it supports or gives context
+    /// to added under it, or joined to it when made already; an away element
+    /// left for later; and what challenges it.
+    fn visit(&mut self, node: &Node) {
+        let edges: Vec<Edge> = self
+            .view
+            .edges
+            .iter()
+            .filter(|edge| {
+                edge.from == node.id
+                    && matches!(edge.kind, EdgeKind::SupportedBy | EdgeKind::InContextOf)
+            })
+            .cloned()
+            .collect();
+        for edge in edges {
+            let Some(child) = self.node(&edge.to).cloned() else {
+                continue;
+            };
+            if self.planned.contains(&child.id) {
+                self.connect(&edge);
+            } else if child.away.is_some() {
+                self.aways.push_back((node.id.clone(), edge));
+            } else if child.module != node.module && self.starts(&child) {
+                self.late.push(edge);
+            } else if let Some(reference) = &child.reference {
+                self.planned.insert(child.id.clone());
+                if child.kind == NodeKind::ModuleReference {
+                    self.drawn.insert(edge_key(&edge));
+                    self.plan.steps.push(Step {
+                        construct: format!("node {}", child.id),
+                        command: Command::AddModuleReference {
+                            parent: node.id.clone(),
+                            module: reference.names.clone(),
+                            as_context: edge.kind == EdgeKind::InContextOf,
+                        },
+                        makes: Made::Node(child.id.clone()),
+                        draws: Some(edge.relationship.clone()),
+                        line: None,
+                    });
+                    self.texts(&child);
+                } else {
+                    self.unplanned(
+                        format!("node {}", child.id),
+                        Why::NoCommand,
+                        "a contract reference: Add Module Reference names an argument package only (R28)",
+                    );
+                }
+            } else if child.term.is_some() {
+                self.planned.insert(child.id.clone());
+                self.unplanned(
+                    format!("node {}", child.id),
+                    Why::NotPlanned,
+                    "a term context (T4): the glossary is not rebuilt yet",
+                );
+            } else if let Some(kind) = child.kind.element_kind() {
+                self.planned.insert(child.id.clone());
+                let placed = self
+                    .placed
+                    .get(&node.id)
+                    .cloned()
+                    .unwrap_or(node.module.clone());
+                self.placed.insert(child.id.clone(), placed);
+                self.drawn.insert(edge_key(&edge));
+                self.plan.steps.push(Step {
+                    construct: format!("node {}", child.id),
+                    command: Command::Add {
+                        parent: Some(node.id.clone()),
+                        kind,
+                        package: None,
+                    },
+                    makes: Made::Node(child.id.clone()),
+                    draws: Some(edge.relationship.clone()),
+                    line: None,
+                });
+                self.texts(&child);
+                self.visit(&child);
+            } else {
+                self.planned.insert(child.id.clone());
+                self.kindless(&child);
+            }
+        }
+        self.challenges_of(node);
+    }
+
+    /// A node that is none of GSN's six core kinds: a neutral shape, which
+    /// no add makes, or a choice, which only a pattern holds.
+    fn kindless(&mut self, node: &Node) {
+        let (why, detail) = match node.kind {
+            NodeKind::Neutral => (
+                Why::NoCommand,
+                "a neutral shape: the file does not say which GSN element it is, and every add makes one of GSN's kinds",
+            ),
+            NodeKind::Choice => (Why::NotPlanned, "a choice: patterns are not rebuilt yet"),
+            _ => (Why::NotPlanned, "a node of no core kind"),
+        };
+        self.unplanned(format!("node {}", node.id), why, detail);
+    }
+
+    /// What challenges `node` (E5): each a new element made by Challenge.
+    fn challenges_of(&mut self, node: &Node) {
+        let edges: Vec<Edge> = self
+            .view
+            .edges
+            .iter()
+            .filter(|edge| {
+                edge.kind == EdgeKind::Challenge && !edge.to_relationship && edge.to == node.id
+            })
+            .cloned()
+            .collect();
+        for edge in edges {
+            self.challenge(&edge, None);
+        }
+    }
+
+    fn challenge(&mut self, edge: &Edge, line: Option<(String, String)>) {
+        let Some(challenger) = self.node(&edge.from).cloned() else {
+            return;
+        };
+        if self.planned.contains(&challenger.id) {
+            self.unplanned(
+                format!("line {} {}>{}", edge.relationship, edge.from, edge.to),
+                Why::NotPlanned,
+                "a second challenge by one node",
+            );
+            return;
+        }
+        self.planned.insert(challenger.id.clone());
+        self.drawn.insert(edge_key(edge));
+        let Some(kind) = challenger.kind.element_kind() else {
+            self.unplanned(
+                format!("node {}", challenger.id),
+                Why::NotPlanned,
+                format!("a {:?} that challenges", challenger.kind),
+            );
+            return;
+        };
+        self.plan.steps.push(Step {
+            construct: format!("node {}", challenger.id),
+            command: Command::Challenge {
+                at: edge.to.clone(),
+                line: line.clone(),
+                kind,
+            },
+            makes: Made::Node(challenger.id.clone()),
+            draws: Some(edge.relationship.clone()),
+            line: line.map(|(from, to)| (edge.to.clone(), from, to)),
+        });
+        self.texts(&challenger);
+        self.visit(&challenger);
+    }
+
+    fn public(&mut self) {
+        let mut interfaces_made: HashSet<String> = HashSet::new();
+        let nodes: Vec<Node> = self
+            .view
+            .nodes
+            .iter()
+            .filter(|node| node.public && node.away.is_none())
+            // Made in another module (W1): public there, it would be what
+            // that module publishes; the comparison reports its module.
+            .filter(|node| {
+                self.placed
+                    .get(&node.id)
+                    .is_none_or(|placed| *placed == node.module)
+            })
+            .cloned()
+            .collect();
+        let interfaces: Vec<(String, String, String)> = self
+            .document
+            .elements()
+            .filter(|element| element.kind() == SacmKind::ArgumentPackageInterface)
+            .filter_map(|element| {
+                let package = element.implements()?.as_str().to_owned();
+                let name = element
+                    .name()
+                    .and_then(|name| name.content())
+                    .unwrap_or_default()
+                    .to_owned();
+                Some((element.id().as_str().to_owned(), package, name))
+            })
+            .collect();
+        for node in nodes {
+            let package = node.module.clone().unwrap_or_default();
+            let interface = interfaces
+                .iter()
+                .find(|(_, implements, _)| *implements == package)
+                .map(|(id, _, _)| id.clone());
+            let makes = match interface {
+                Some(interface) if interfaces_made.insert(interface.clone()) => {
+                    Made::Interface(interface)
+                }
+                _ => Made::Nothing,
+            };
+            self.step(
+                format!("public {}", node.id),
+                Command::SetPublic {
+                    element: node.id.clone(),
+                    public: true,
+                },
+                makes,
+            );
+        }
+        // An interface's name, given as a module's is (W58).
+        for (id, _, name) in &interfaces {
+            if interfaces_made.contains(id) && !name.is_empty() {
+                self.step(
+                    format!("interface name {id}"),
+                    Command::RenameModule {
+                        element: id.clone(),
+                        name: name.clone(),
+                    },
+                    Made::Nothing,
+                );
+            }
+        }
+        // A citation in an interface of what is not its own package's
+        // element: a promotion through a module of modules (GSN v3 1:4.6.5),
+        // or a citation of a citation. Make Public cites the node in its own
+        // package's interface only (W67).
+        for element in self.document.elements() {
+            if element.kind() != SacmKind::ArgumentPackageInterface {
+                continue;
+            }
+            let Some(package) = element.implements() else {
+                continue;
+            };
+            for citation in element.children().filter(|child| child.is_citation()) {
+                let Some(cited) = citation.cited_element() else {
+                    continue;
+                };
+                let direct = self.document.get(cited.as_str()).is_some_and(|cited| {
+                    !cited.is_citation()
+                        && view::argument_package_of(self.document, cited.id().as_str()).as_deref()
+                            == Some(package.as_str())
+                });
+                if !direct {
+                    let construct = format!(
+                        "interface {} publishes {}",
+                        package.as_str(),
+                        cited_through(self.document, cited.as_str())
+                    );
+                    self.plan.unplanned.push(Unplanned {
+                        construct,
+                        why: Why::NoCommand,
+                        detail: format!(
+                            "interface {} cites {}, which is not an element of its own module",
+                            element.id().as_str(),
+                            cited.as_str()
+                        ),
+                    });
+                }
+            }
+        }
+    }
+
+    fn contracts(&mut self) {
+        for binding in contract_modules(self.document) {
+            let id = binding.id().as_str().to_owned();
+            let name = binding
+                .name()
+                .and_then(|name| name.content())
+                .unwrap_or_default()
+                .to_owned();
+            let participants = binding
+                .participant_packages()
+                .iter()
+                .map(|participant| participant_package(self.document, participant.as_str()))
+                .collect();
+            self.step(
+                format!("contract module {id}"),
+                Command::AddContractModule { name, participants },
+                Made::Module(id.clone()),
+            );
+            if described(binding) {
+                self.unplanned(
+                    format!("description {id}"),
+                    Why::NoCommand,
+                    "the description of a contract module",
+                );
+            }
+            // Its top away goals, on its canvas (W72).
+            let tops: Vec<Node> = self
+                .view
+                .nodes
+                .iter()
+                .filter(|node| node.contract.as_deref() == Some(id.as_str()))
+                .filter(|node| {
+                    !self.view.edges.iter().any(|edge| {
+                        edge.to == node.id
+                            && matches!(edge.kind, EdgeKind::SupportedBy | EdgeKind::InContextOf)
+                            && self
+                                .node(&edge.from)
+                                .is_some_and(|parent| parent.module == node.module)
+                    })
+                })
+                .cloned()
+                .collect();
+            for top in tops {
+                self.away(&id, &top, false, None);
+            }
+        }
+    }
+
+    fn away(&mut self, parent: &str, node: &Node, as_context: bool, edge: Option<&Edge>) {
+        self.planned.insert(node.id.clone());
+        let Some(away) = &node.away else {
+            self.unplanned(
+                format!("node {}", node.id),
+                Why::NoCommand,
+                "an element of a contract module's own, not an away element (R31)",
+            );
+            return;
+        };
+        if away.file.is_some() {
+            self.unplanned(
+                format!("node {}", node.id),
+                Why::NotPlanned,
+                "an away element citing another file (SF3): linked files are not opened",
+            );
+            return;
+        }
+        let Some(kind) = node.kind.element_kind() else {
+            self.unplanned(
+                format!("node {}", node.id),
+                Why::NotPlanned,
+                format!("an away {:?}", node.kind),
+            );
+            return;
+        };
+        if let Some(edge) = edge {
+            self.drawn.insert(edge_key(edge));
+        }
+        self.plan.steps.push(Step {
+            construct: format!("node {}", node.id),
+            command: Command::AddAway {
+                parent: parent.to_owned(),
+                kind,
+                cites: away.cites.clone(),
+                as_context,
+            },
+            makes: Made::Node(node.id.clone()),
+            draws: edge.map(|edge| edge.relationship.clone()),
+            line: None,
+        });
+        let node = node.clone();
+        self.visit(&node);
+    }
+
+    fn away_and_challenges(&mut self) {
+        loop {
+            while let Some((parent, edge)) = self.aways.pop_front() {
+                let Some(child) = self.node(&edge.to).cloned() else {
+                    continue;
+                };
+                if self.planned.contains(&child.id) {
+                    self.connect(&edge);
+                } else {
+                    let as_context =
+                        edge.kind == EdgeKind::InContextOf && child.kind == NodeKind::Goal;
+                    self.away(&parent, &child, as_context, Some(&edge));
+                }
+            }
+            // A challenge of a line (E5), once the line is drawn.
+            let next = self
+                .view
+                .edges
+                .iter()
+                .find(|edge| {
+                    edge.kind == EdgeKind::Challenge
+                        && edge.to_relationship
+                        && !self.planned.contains(&edge.from)
+                })
+                .cloned();
+            let Some(edge) = next else { break };
+            let first = self
+                .view
+                .edges
+                .iter()
+                .find(|line| line.relationship == edge.to)
+                .map(|line| (line.from.clone(), line.to.clone()));
+            match first {
+                Some(line) => self.challenge(&edge, Some(line)),
+                None => {
+                    self.planned.insert(edge.from.clone());
+                    self.unplanned(
+                        format!("node {}", edge.from),
+                        Why::NotPlanned,
+                        "a challenge of a line the view does not draw",
+                    );
+                }
+            }
+        }
+        // An away element no line reaches, outside a contract module.
+        let left: Vec<String> = self
+            .view
+            .nodes
+            .iter()
+            .filter(|node| !self.planned.contains(&node.id))
+            .map(|node| node.id.clone())
+            .collect();
+        for id in left {
+            self.planned.insert(id.clone());
+            self.unplanned(
+                format!("node {id}"),
+                Why::NoCommand,
+                "an away element or reference that no line reaches",
+            );
+        }
+    }
+
+    fn late_lines(&mut self) {
+        let mut lines = std::mem::take(&mut self.late);
+        // Each line no step has drawn: a second parent, a line between
+        // modules.
+        lines.extend(
+            self.view
+                .edges
+                .iter()
+                .filter(|edge| matches!(edge.kind, EdgeKind::SupportedBy | EdgeKind::InContextOf))
+                .cloned(),
+        );
+        for edge in lines {
+            self.connect(&edge);
+        }
+        let neutral: Vec<Edge> = self
+            .view
+            .edges
+            .iter()
+            .filter(|edge| edge.kind == EdgeKind::Neutral)
+            .cloned()
+            .collect();
+        for edge in neutral {
+            self.unplanned(
+                format!("line {} {}>{}", edge.relationship, edge.from, edge.to),
+                Why::NoCommand,
+                "a neutral line (E9)",
+            );
+        }
+    }
+
+    fn marks(&mut self) {
+        let nodes: Vec<Node> = self
+            .view
+            .nodes
+            .iter()
+            .filter(|node| node.away.is_none())
+            .cloned()
+            .collect();
+        for node in &nodes {
+            let id = node.id.clone();
+            if node.undeveloped {
+                self.step(
+                    format!("undeveloped {id}"),
+                    Command::SetUndeveloped {
+                        element: id.clone(),
+                        undeveloped: true,
+                    },
+                    Made::Nothing,
+                );
+            }
+            if node.supported_by_contract {
+                self.step(
+                    format!("supported by contract {id}"),
+                    Command::SetSupportedByContract {
+                        element: id.clone(),
+                        supported_by_contract: true,
+                    },
+                    Made::Nothing,
+                );
+            }
+            if node.uninstantiated {
+                self.step(
+                    format!("uninstantiated {id}"),
+                    Command::SetUninstantiated {
+                        element: id.clone(),
+                        uninstantiated: true,
+                    },
+                    Made::Nothing,
+                );
+            }
+            if node.defeated {
+                self.step(
+                    format!("defeated {id}"),
+                    Command::SetDefeated {
+                        at: id.clone(),
+                        line: None,
+                        defeated: true,
+                    },
+                    Made::Nothing,
+                );
+            }
+        }
+        let mut defeated: HashSet<String> = HashSet::new();
+        let edges = self.view.edges.clone();
+        for edge in &edges {
+            let ends = (edge.from.clone(), edge.to.clone());
+            let line = Some((
+                edge.relationship.clone(),
+                edge.from.clone(),
+                edge.to.clone(),
+            ));
+            if edge.defeated && defeated.insert(edge.relationship.clone()) {
+                self.plan.steps.push(Step {
+                    construct: format!("defeated {}", edge.relationship),
+                    command: Command::SetDefeated {
+                        at: edge.relationship.clone(),
+                        line: Some(ends.clone()),
+                        defeated: true,
+                    },
+                    makes: Made::Nothing,
+                    draws: None,
+                    line: line.clone(),
+                });
+            }
+            if let Some(multiplicity) = &edge.multiplicity {
+                self.plan.steps.push(Step {
+                    construct: format!(
+                        "multiplicity {} {}>{}",
+                        edge.relationship, edge.from, edge.to
+                    ),
+                    command: Command::SetMultiplicity {
+                        relationship: edge.relationship.clone(),
+                        from: edge.from.clone(),
+                        to: edge.to.clone(),
+                        multiplicity: Some(multiplicity.kind),
+                    },
+                    makes: Made::Nothing,
+                    draws: None,
+                    line: line.clone(),
+                });
+                if let Some(label) = &multiplicity.label {
+                    self.step(
+                        format!("multiplicity label {}", edge.to),
+                        Command::SetText {
+                            element: edge.to.clone(),
+                            field: TextField::MultiplicityLabel,
+                            text: label.clone(),
+                            language: ENGLISH.to_owned(),
+                        },
+                        Made::Nothing,
+                    );
+                }
+            }
+        }
+    }
+
+    fn acps(&mut self) {
+        let descriptions: HashSet<String> = self
+            .view
+            .descriptions
+            .iter()
+            .map(|node| node.id.clone())
+            .collect();
+        for acp in self.view.acps.clone() {
+            let line = Some((acp.relationship.clone(), acp.from.clone(), acp.to.clone()));
+            let construct = format!("acp {} {}", acp.relationship, acp.claim);
+            if descriptions.contains(&acp.claim) {
+                self.plan.steps.push(Step {
+                    construct,
+                    command: Command::AddAcp {
+                        relationship: acp.relationship.clone(),
+                        from: acp.from.clone(),
+                        to: acp.to.clone(),
+                        kind: AcpKind::Description,
+                        package_name: String::new(),
+                    },
+                    makes: Made::Description(acp.claim.clone()),
+                    draws: None,
+                    line,
+                });
+                if let Some(node) = self
+                    .view
+                    .descriptions
+                    .iter()
+                    .find(|node| node.id == acp.claim)
+                    .cloned()
+                {
+                    self.texts(&node);
+                }
+            } else {
+                self.plan.steps.push(Step {
+                    construct,
+                    command: Command::LinkAcp {
+                        relationship: acp.relationship.clone(),
+                        from: acp.from.clone(),
+                        to: acp.to.clone(),
+                        claim: acp.claim.clone(),
+                    },
+                    makes: Made::Nothing,
+                    draws: None,
+                    line,
+                });
+            }
+        }
+    }
+
+    fn evidence(&mut self) {
+        let evidence = af_registers::evidence::evidence(self.document, &self.view, ENGLISH);
+        for piece in evidence {
+            if self
+                .node(&piece.id)
+                .is_none_or(|node| node.away.is_some() || node.reference.is_some())
+            {
+                continue;
+            }
+            for location in &piece.locations {
+                let texts: BTreeMap<String, String> =
+                    texts::location(self.document, &location.resource);
+                let mut first = true;
+                for (language, text) in texts {
+                    self.step(
+                        format!("location@{language} {} {}", piece.id, location.resource),
+                        Command::SetEvidenceLocation {
+                            evidence: piece.id.clone(),
+                            resource: (!first).then(|| location.resource.clone()),
+                            new_package_name: EVIDENCE_PACKAGE.to_owned(),
+                            text,
+                            language,
+                        },
+                        if first {
+                            Made::Resource(location.resource.clone())
+                        } else {
+                            Made::Nothing
+                        },
+                    );
+                    first = false;
+                }
+            }
+            if piece
+                .artifacts
+                .iter()
+                .any(|artifact| artifact.version.is_none() && artifact.date.is_none())
+            {
+                self.unplanned(
+                    format!("artifact {}", piece.id),
+                    Why::NoCommand,
+                    "a citation of an Artifact with no version or date: one is made only as a version or a date is set (W53)",
+                );
+            }
+            for artifact in &piece.artifacts {
+                let mut first = true;
+                for (field, text, word) in [
+                    (ArtifactField::Version, &artifact.version, "version"),
+                    (ArtifactField::Date, &artifact.date, "date"),
+                ] {
+                    let Some(text) = text.clone().filter(|text| !text.is_empty()) else {
+                        continue;
+                    };
+                    self.step(
+                        format!("artifact {word} {} {}", piece.id, artifact.artifact),
+                        Command::SetEvidenceArtifact {
+                            evidence: piece.id.clone(),
+                            artifact: (!first).then(|| artifact.artifact.clone()),
+                            new_package_name: EVIDENCE_PACKAGE.to_owned(),
+                            field,
+                            text,
+                        },
+                        if first {
+                            Made::Artifact(artifact.artifact.clone())
+                        } else {
+                            Made::Nothing
+                        },
+                    );
+                    first = false;
+                }
+            }
+        }
+    }
+
+    fn case(&mut self) {
+        let Some(root) = self.document.roots().next() else {
+            return;
+        };
+        let id = root.id().as_str().to_owned();
+        if let Some(name) = root.name() {
+            let text = name.content().unwrap_or_default().to_owned();
+            let language = name
+                .lang()
+                .filter(|lang| !lang.is_empty())
+                .map(str::to_owned);
+            self.step(
+                format!("case name {id}"),
+                Command::SetCaseName {
+                    element: id.clone(),
+                    name: text,
+                    language,
+                },
+                Made::Nothing,
+            );
+        }
+        if described(root) {
+            self.unplanned(
+                format!("description {id}"),
+                Why::NoCommand,
+                "the description of the case",
+            );
+        }
+    }
+}

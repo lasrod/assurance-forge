@@ -4,9 +4,11 @@
 //! (`changelog`), the bundle and plugin that
 //! carry an af-mcp built before (`distribution`), and the MCP reference
 //! page, made from `af-agent`, the one crate of the workspace xtask builds
-//! (`mcp_reference`).
+//! (`mcp_reference`); and the samples rebuilt by the interface's own
+//! commands (`rebuild`), with `af-rebuild`.
 
 pub mod capabilities;
 pub mod changelog;
 pub mod distribution;
 pub mod mcp_reference;
+pub mod rebuild;

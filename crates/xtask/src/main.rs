@@ -20,6 +20,12 @@
 //! fails when the page is not the one the code makes. Each field, type or
 //! command the code does not describe is printed as a gap, and fails it
 //! (#592): what an agent sees says what it means.
+//!
+//! `cargo xtask rebuild [<sample>…]` rebuilds each sample from an empty case
+//! by the interface's own commands and prints, as Markdown, what it could
+//! not make as the sample has it, with the ruling `testdata/rebuild/gaps.toml`
+//! holds for each (`docs/roadmap/rebuild-testing.md`, step 1); it fails on a
+//! gap not listed there, or listed and gone.
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -28,12 +34,14 @@ use xtask::capabilities::{OUTPUT, SOURCE, check, render_json};
 use xtask::changelog;
 use xtask::distribution;
 use xtask::mcp_reference;
+use xtask::rebuild;
 
 const USAGE: &str = "usage: cargo xtask capabilities [--check]
        cargo xtask changelog [--check]
        cargo xtask changelog release <version> <YYYY-MM-DD>
        cargo xtask distribution <af-mcp> [<out-dir>] [--plugin-zip]
-       cargo xtask mcp-reference [--check]";
+       cargo xtask mcp-reference [--check]
+       cargo xtask rebuild [<sample>...]";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -58,10 +66,26 @@ fn main() -> ExitCode {
         }
         ["mcp-reference"] => mcp_reference(false),
         ["mcp-reference", "--check"] => mcp_reference(true),
+        ["rebuild", samples @ ..] => rebuild_samples(samples),
         _ => {
             eprintln!("{USAGE}");
             ExitCode::from(2)
         }
+    }
+}
+
+fn rebuild_samples(samples: &[&str]) -> ExitCode {
+    let samples: Vec<String> = samples.iter().map(|&sample| sample.to_owned()).collect();
+    let (report, problems) = rebuild::report(&root(), &samples);
+    print!("{report}");
+    for problem in &problems {
+        eprintln!("{problem}");
+    }
+    if problems.is_empty() {
+        ExitCode::SUCCESS
+    } else {
+        eprintln!("{}: {} problem(s)", rebuild::GAPS, problems.len());
+        ExitCode::FAILURE
     }
 }
 

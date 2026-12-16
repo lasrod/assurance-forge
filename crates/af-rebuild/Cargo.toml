@@ -1,0 +1,24 @@
+[package]
+name = "af-rebuild"
+description = "The samples rebuilt from an empty case by the interface's own commands, and compared with them by meaning, to find what a user cannot make (rebuild plan, RB1 to RB8)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+af-gsn = { path = "../af-gsn" }
+af-registers = { path = "../af-registers" }
+af-session = { path = "../af-session" }
+af-terms = { path = "../af-terms" }
+sacm = "0.7.3"
+serde = { version = "1.0.229", features = ["derive"] }
+# A command's kind, as the interface names it: its serialized tag.
+serde_json = "1.0.154"
+# The known gaps, testdata/rebuild/gaps.toml (RB6).
+toml = "1.2.1"
+
+[lints]
+workspace = true

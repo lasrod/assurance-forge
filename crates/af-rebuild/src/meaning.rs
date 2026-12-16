@@ -1,0 +1,705 @@
+//! RB4: the rebuilt case compared with the sample by meaning. Element kinds,
+//! texts by language, the marks, the lines the view draws, what each away
+//! element and reference stands for, ACPs, the modules, their interfaces and
+//! names, the contract modules, the evidence's locations and versions. Not
+//! the SACM ids, the order, or the form of a relationship: nodes are paired
+//! by the step that made each, so the ids never meet.
+
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+
+use af_gsn::view::{self, Edge, EdgeKind, Node, View};
+use sacm::model::{Document, ElementKind as SacmKind};
+
+use crate::plan::{self, argument_packages, cited_through, contract_modules, participant_package};
+use crate::texts::{self, ENGLISH};
+
+/// One difference: the construct, as a plan step names it, and what differs.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Difference {
+    pub construct: String,
+    pub code: &'static str,
+    pub detail: String,
+}
+
+/// The codes of the differences: each says what differs.
+pub const NOT_MADE: &str = "REBUILD-NOT-MADE";
+pub const KIND: &str = "REBUILD-KIND";
+pub const TEXT: &str = "REBUILD-TEXT";
+pub const MARK: &str = "REBUILD-MARK";
+pub const LINE: &str = "REBUILD-LINE";
+pub const AWAY: &str = "REBUILD-AWAY";
+pub const AWAY_FORM: &str = "REBUILD-AWAY-FORM";
+pub const REFERENCE: &str = "REBUILD-REFERENCE";
+pub const ACP: &str = "REBUILD-ACP";
+pub const MODULE: &str = "REBUILD-MODULE";
+pub const INTERFACE: &str = "REBUILD-INTERFACE";
+pub const EXTRA: &str = "REBUILD-EXTRA";
+pub const EVIDENCE: &str = "REBUILD-EVIDENCE";
+pub const CASE: &str = "REBUILD-CASE";
+
+struct Compare<'a> {
+    sample: &'a Document,
+    rebuilt: &'a Document,
+    sv: View,
+    rv: View,
+    map: &'a HashMap<String, String>,
+    back: HashMap<String, String>,
+    /// The sample's nodes the rebuilt case holds in another module.
+    misplaced: BTreeSet<String>,
+    found: Vec<Difference>,
+}
+
+/// What differs between `sample` and `rebuilt`, by `map`, which gives each
+/// sample id made the rebuilt case's id for it.
+pub fn compare(
+    sample: &Document,
+    rebuilt: &Document,
+    map: &HashMap<String, String>,
+) -> Vec<Difference> {
+    let back = map
+        .iter()
+        .map(|(was, is)| (is.clone(), was.clone()))
+        .collect();
+    let mut compare = Compare {
+        sample,
+        rebuilt,
+        sv: view::view(sample, ENGLISH),
+        rv: view::view(rebuilt, ENGLISH),
+        map,
+        back,
+        misplaced: BTreeSet::new(),
+        found: Vec::new(),
+    };
+    compare.nodes();
+    compare.lines();
+    compare.acps();
+    compare.modules();
+    compare.evidence();
+    compare.case();
+    compare.found
+}
+
+fn mapped<'m>(map: &'m HashMap<String, String>, id: &str) -> Option<&'m str> {
+    map.get(id).map(String::as_str)
+}
+
+impl Compare<'_> {
+    fn differ(&mut self, construct: String, code: &'static str, detail: String) {
+        self.found.push(Difference {
+            construct,
+            code,
+            detail,
+        });
+    }
+
+    fn node<'v>(view: &'v View, id: &str) -> Option<&'v Node> {
+        view.nodes
+            .iter()
+            .chain(&view.descriptions)
+            .find(|node| node.id == id)
+    }
+
+    /// `id` of the sample, as the rebuilt case's id, or `id` unchanged when
+    /// it was not made: then it matches nothing.
+    fn to_rebuilt(&self, id: &str) -> String {
+        mapped(self.map, id).map_or_else(|| format!("unmade:{id}"), str::to_owned)
+    }
+
+    fn texts(&mut self, s: &Node, r: &Node) {
+        let id = &s.id;
+        if s.identifier != r.identifier {
+            self.differ(
+                format!("identifier {id}"),
+                TEXT,
+                format!(
+                    "identifier {:?} rebuilt as {:?}",
+                    s.identifier, r.identifier
+                ),
+            );
+        }
+        if s.away.is_some() || s.term.is_some() {
+            return;
+        }
+        let (s_name, s_statement) = texts::of(self.sample, &s.id);
+        let (r_name, r_statement) = texts::of(self.rebuilt, &r.id);
+        if s_name != r_name {
+            self.differ(
+                format!("name {id}"),
+                TEXT,
+                format!("name {s_name:?} rebuilt as {r_name:?}"),
+            );
+        }
+        let languages: BTreeSet<&String> = s_statement.keys().chain(r_statement.keys()).collect();
+        for language in languages {
+            let (a, b) = (s_statement.get(language), r_statement.get(language));
+            if a != b {
+                self.differ(
+                    format!("statement@{language} {id}"),
+                    TEXT,
+                    format!("statement in {language} {a:?} rebuilt as {b:?}"),
+                );
+            }
+        }
+    }
+
+    fn nodes(&mut self) {
+        let sample_nodes: Vec<Node> = self
+            .sv
+            .nodes
+            .iter()
+            .chain(&self.sv.descriptions)
+            .cloned()
+            .collect();
+        let mut misplaced: HashMap<String, (Option<String>, Option<String>)> = HashMap::new();
+        for s in &sample_nodes {
+            let Some(r) = mapped(self.map, &s.id).and_then(|r| Self::node(&self.rv, r)) else {
+                continue;
+            };
+            let module = s.module.as_deref().map(|module| self.to_rebuilt(module));
+            if module.as_deref() != r.module.as_deref() {
+                misplaced.insert(s.id.clone(), (s.module.clone(), r.module.clone()));
+            }
+        }
+        self.misplaced = misplaced.keys().cloned().collect();
+        for s in &sample_nodes {
+            let id = &s.id;
+            let Some(r) = mapped(self.map, id)
+                .and_then(|r| Self::node(&self.rv, r))
+                .cloned()
+            else {
+                self.differ(
+                    format!("node {id}"),
+                    NOT_MADE,
+                    format!("{:?} {} is not in the rebuilt case", s.kind, s.identifier),
+                );
+                continue;
+            };
+            if s.kind != r.kind {
+                self.differ(
+                    format!("kind {id}"),
+                    KIND,
+                    format!("{:?} rebuilt as {:?}", s.kind, r.kind),
+                );
+            }
+            self.texts(s, &r);
+            for (word, a, b) in [
+                ("undeveloped", s.undeveloped, r.undeveloped),
+                (
+                    "supported by contract",
+                    s.supported_by_contract,
+                    r.supported_by_contract,
+                ),
+                ("uninstantiated", s.uninstantiated, r.uninstantiated),
+                ("defeated", s.defeated, r.defeated),
+                ("public", s.public, r.public),
+            ] {
+                // Public in the module it was made in: what the module's
+                // difference says.
+                if a != b && !(word == "public" && self.misplaced.contains(id)) {
+                    // An away element shows the marks of what it cites (MX3,
+                    // MX4, DF7): named by that.
+                    let at = s.away.as_ref().map_or(id, |away| &away.cites);
+                    self.differ(
+                        format!("{word} {at}"),
+                        MARK,
+                        format!("{word}: {a} rebuilt as {b}"),
+                    );
+                }
+            }
+
+            match (&s.away, &r.away) {
+                (None, None) => {}
+                (Some(a), Some(b)) => {
+                    if self.to_rebuilt(&a.cites) != b.cites {
+                        self.differ(
+                            format!("away {id}"),
+                            AWAY,
+                            format!(
+                                "cites {}, rebuilt citing {:?}",
+                                a.cites,
+                                self.back.get(&b.cites)
+                            ),
+                        );
+                    }
+                    // Through an interface, or the element itself (R20).
+                    let s_through = a.module != a.package;
+                    let r_through = b.module != b.package;
+                    if s_through != r_through {
+                        self.differ(
+                            format!("away form {id}"),
+                            AWAY_FORM,
+                            format!(
+                                "cites {} through {}, rebuilt citing {}",
+                                if s_through {
+                                    "an interface's citation"
+                                } else {
+                                    "the element"
+                                },
+                                a.module_name,
+                                if r_through {
+                                    "an interface's citation"
+                                } else {
+                                    "the element itself"
+                                },
+                            ),
+                        );
+                    }
+                }
+                _ => self.differ(
+                    format!("away {id}"),
+                    AWAY,
+                    format!("away: {} rebuilt as {}", s.away.is_some(), r.away.is_some()),
+                ),
+            }
+            let s_ref = s
+                .reference
+                .as_ref()
+                .map(|reference| self.to_rebuilt(&reference.names));
+            let r_ref = r
+                .reference
+                .as_ref()
+                .map(|reference| reference.names.clone());
+            if s_ref != r_ref {
+                self.differ(
+                    format!("reference {id}"),
+                    REFERENCE,
+                    "names another module".to_owned(),
+                );
+            }
+        }
+        // A node in another module than the sample's, where the argument
+        // crosses into it: not each node below, which follows it there.
+        let mut boundary: Vec<(String, String)> = Vec::new();
+        for (id, places) in &misplaced {
+            let followed = self.sv.edges.iter().any(|edge| {
+                edge.to == *id
+                    && matches!(edge.kind, EdgeKind::SupportedBy | EdgeKind::InContextOf)
+                    && misplaced.get(&edge.from) == Some(places)
+            });
+            if !followed {
+                let rebuilt = places.1.as_deref().and_then(|m| self.back.get(m)).cloned();
+                boundary.push((
+                    id.clone(),
+                    format!("in module {:?}, rebuilt in {rebuilt:?}", places.0),
+                ));
+            }
+        }
+        boundary.sort();
+        for (id, detail) in boundary {
+            self.differ(format!("module {id}"), MODULE, detail);
+        }
+        let made: BTreeSet<&str> = self.map.values().map(String::as_str).collect();
+        let extra: Vec<(String, String)> = self
+            .rv
+            .nodes
+            .iter()
+            .chain(&self.rv.descriptions)
+            .filter(|node| !made.contains(node.id.as_str()))
+            .map(|node| (format!("{:?}", node.kind), node.identifier.clone()))
+            .collect();
+        for (kind, identifier) in extra {
+            self.differ(
+                format!("extra {kind} {identifier}"),
+                EXTRA,
+                format!("the rebuilt case holds a {kind} {identifier} the sample does not"),
+            );
+        }
+    }
+
+    /// A line as a key: its kind and ends, the end of a challenged line being
+    /// that line's ends.
+    fn key(view: &View, edge: &Edge, at: &dyn Fn(&str) -> String) -> (String, String, String) {
+        let to = if edge.to_relationship {
+            view.edges
+                .iter()
+                .find(|line| line.relationship == edge.to)
+                .map_or_else(
+                    || format!("line:{}", edge.to),
+                    |line| format!("line:{}>{}", at(&line.from), at(&line.to)),
+                )
+        } else {
+            at(&edge.to)
+        };
+        (format!("{:?}", edge.kind), at(&edge.from), to)
+    }
+
+    fn lines(&mut self) {
+        let map = self.map;
+        let to_rebuilt =
+            |id: &str| mapped(map, id).map_or_else(|| format!("unmade:{id}"), str::to_owned);
+        let same = |id: &str| id.to_owned();
+        let rebuilt: HashMap<(String, String, String), &Edge> = self
+            .rv
+            .edges
+            .iter()
+            .map(|edge| (Self::key(&self.rv, edge, &same), edge))
+            .collect();
+        let mut seen: BTreeSet<(String, String, String)> = BTreeSet::new();
+        let mut found = Vec::new();
+        for edge in &self.sv.edges {
+            let key = Self::key(&self.sv, edge, &to_rebuilt);
+            seen.insert(key.clone());
+            let construct = format!("line {} {}>{}", edge.relationship, edge.from, edge.to);
+            let Some(r) = rebuilt.get(&key) else {
+                found.push(Difference {
+                    construct,
+                    code: LINE,
+                    detail: format!(
+                        "{:?} line from {} to {} is not drawn",
+                        edge.kind, edge.from, edge.to
+                    ),
+                });
+                continue;
+            };
+            if edge.defeated != r.defeated {
+                found.push(Difference {
+                    construct: format!("defeated {}", edge.relationship),
+                    code: MARK,
+                    detail: format!("defeated: {} rebuilt as {}", edge.defeated, r.defeated),
+                });
+            }
+            if edge.multiplicity != r.multiplicity {
+                found.push(Difference {
+                    construct: format!(
+                        "multiplicity {} {}>{}",
+                        edge.relationship, edge.from, edge.to
+                    ),
+                    code: MARK,
+                    detail: format!("{:?} rebuilt as {:?}", edge.multiplicity, r.multiplicity),
+                });
+            }
+        }
+        for (key, edge) in &rebuilt {
+            if !seen.contains(key) {
+                let from = self
+                    .back
+                    .get(&edge.from)
+                    .cloned()
+                    .unwrap_or_else(|| edge.from.clone());
+                let to = self
+                    .back
+                    .get(&edge.to)
+                    .cloned()
+                    .unwrap_or_else(|| edge.to.clone());
+                found.push(Difference {
+                    construct: format!("extra line {from}>{to}"),
+                    code: EXTRA,
+                    detail: format!(
+                        "the rebuilt case draws a {:?} line the sample does not",
+                        edge.kind
+                    ),
+                });
+            }
+        }
+        found.sort_by(|a, b| a.construct.cmp(&b.construct));
+        self.found.extend(found);
+    }
+
+    fn acps(&mut self) {
+        let rebuilt: BTreeSet<(String, String, String)> = self
+            .rv
+            .acps
+            .iter()
+            .map(|acp| (acp.from.clone(), acp.to.clone(), acp.claim.clone()))
+            .collect();
+        let mut found = Vec::new();
+        for acp in &self.sv.acps {
+            let key = (
+                self.to_rebuilt(&acp.from),
+                self.to_rebuilt(&acp.to),
+                self.to_rebuilt(&acp.claim),
+            );
+            if !rebuilt.contains(&key) {
+                found.push(Difference {
+                    construct: format!("acp {} {}", acp.relationship, acp.claim),
+                    code: ACP,
+                    detail: format!(
+                        "the ACP {} on {}>{} is not there",
+                        acp.label, acp.from, acp.to
+                    ),
+                });
+            }
+        }
+        self.found.extend(found);
+    }
+
+    fn name_of(document: &Document, id: &str) -> String {
+        document
+            .get(id)
+            .and_then(|element| element.name())
+            .and_then(|name| name.content())
+            .unwrap_or_default()
+            .to_owned()
+    }
+
+    /// What the interfaces of `package` publish, each read through to the
+    /// element (R20), and their names.
+    fn published(document: &Document, package: &str) -> (BTreeSet<String>, BTreeSet<String>) {
+        let mut cited = BTreeSet::new();
+        let mut names = BTreeSet::new();
+        for interface in document.elements().filter(|element| {
+            element.kind() == SacmKind::ArgumentPackageInterface
+                && element.implements().map(|id| id.as_str()) == Some(package)
+        }) {
+            names.insert(
+                interface
+                    .name()
+                    .and_then(|name| name.content())
+                    .unwrap_or_default()
+                    .to_owned(),
+            );
+            for citation in interface.children().filter(|child| child.is_citation()) {
+                cited.insert(cited_through(document, citation.id().as_str()));
+            }
+        }
+        (cited, names)
+    }
+
+    fn modules(&mut self) {
+        let packages: Vec<(String, Option<String>)> = argument_packages(self.sample)
+            .iter()
+            .map(|package| {
+                (
+                    package.id().as_str().to_owned(),
+                    package
+                        .parent()
+                        .filter(|parent| parent.kind() == SacmKind::ArgumentPackage)
+                        .map(|parent| parent.id().as_str().to_owned()),
+                )
+            })
+            .collect();
+        for (id, parent) in &packages {
+            let Some(r) = mapped(self.map, id).map(str::to_owned) else {
+                self.differ(
+                    format!("module {id}"),
+                    NOT_MADE,
+                    "the module is not in the rebuilt case".to_owned(),
+                );
+                continue;
+            };
+            let (a, b) = (
+                Self::name_of(self.sample, id),
+                Self::name_of(self.rebuilt, &r),
+            );
+            if a != b {
+                let construct = if self.plan_first(id) {
+                    format!("module name {id}")
+                } else {
+                    format!("module {id}")
+                };
+                self.differ(construct, TEXT, format!("name {a:?} rebuilt as {b:?}"));
+            }
+            let r_parent = self
+                .rebuilt
+                .get(r.as_str())
+                .and_then(|package| package.parent())
+                .filter(|parent| parent.kind() == SacmKind::ArgumentPackage)
+                .map(|parent| parent.id().as_str().to_owned());
+            if parent.as_deref().map(|parent| self.to_rebuilt(parent)) != r_parent {
+                self.differ(
+                    format!("module place {id}"),
+                    MODULE,
+                    format!("inside {parent:?}, rebuilt elsewhere"),
+                );
+            }
+            self.description(id, &r);
+            // What is published from the module it was made in, not its
+            // own, is what the node's module difference says.
+            let (mut s_cited, s_names) = Self::published(self.sample, id);
+            let (mut r_cited, r_names) = Self::published(self.rebuilt, &r);
+            s_cited.retain(|cited| !self.misplaced.contains(cited));
+            r_cited.retain(|cited| {
+                self.back
+                    .get(cited)
+                    .is_none_or(|sample| !self.misplaced.contains(sample))
+            });
+            for cited in &s_cited {
+                if !r_cited.contains(&self.to_rebuilt(cited)) {
+                    self.differ(
+                        format!("interface {id} publishes {cited}"),
+                        INTERFACE,
+                        format!("the interface of {id} does not publish {cited}"),
+                    );
+                }
+            }
+            for cited in &r_cited {
+                if !s_cited.iter().any(|s| self.to_rebuilt(s) == *cited) {
+                    let named = self
+                        .back
+                        .get(cited)
+                        .cloned()
+                        .unwrap_or_else(|| cited.clone());
+                    self.differ(
+                        format!("interface {id} publishes {named}"),
+                        INTERFACE,
+                        format!(
+                            "the rebuilt interface of {id} publishes {named}, the sample's does not"
+                        ),
+                    );
+                }
+            }
+            // With no interface made, only what it would publish differs.
+            if s_names != r_names && !r_names.is_empty() {
+                let sample_interface = self
+                    .sample
+                    .elements()
+                    .find(|element| {
+                        element.kind() == SacmKind::ArgumentPackageInterface
+                            && element.implements().map(|i| i.as_str()) == Some(id.as_str())
+                    })
+                    .map(|element| element.id().as_str().to_owned())
+                    .unwrap_or_default();
+                self.differ(
+                    format!("interface name {sample_interface}"),
+                    INTERFACE,
+                    format!("interface named {s_names:?}, rebuilt {r_names:?}"),
+                );
+            }
+        }
+        for binding in contract_modules(self.sample) {
+            let id = binding.id().as_str().to_owned();
+            let Some(r) = mapped(self.map, &id).map(str::to_owned) else {
+                continue;
+            };
+            let (a, b) = (
+                Self::name_of(self.sample, &id),
+                Self::name_of(self.rebuilt, &r),
+            );
+            if a != b {
+                self.differ(
+                    format!("contract module {id}"),
+                    TEXT,
+                    format!("name {a:?} rebuilt as {b:?}"),
+                );
+            }
+            let s: BTreeSet<String> = binding
+                .participant_packages()
+                .iter()
+                .map(|p| self.to_rebuilt(&participant_package(self.sample, p.as_str())))
+                .collect();
+            let rb: BTreeSet<String> = self
+                .rebuilt
+                .get(r.as_str())
+                .map(|element| {
+                    element
+                        .participant_packages()
+                        .iter()
+                        .map(|p| participant_package(self.rebuilt, p.as_str()))
+                        .collect()
+                })
+                .unwrap_or_default();
+            if s != rb {
+                self.differ(
+                    format!("contract module {id}"),
+                    MODULE,
+                    "relates other modules".to_owned(),
+                );
+            }
+            self.description(&id, &r);
+        }
+        let made: BTreeSet<&str> = self.map.values().map(String::as_str).collect();
+        let extra: Vec<String> = argument_packages(self.rebuilt)
+            .iter()
+            .chain(contract_modules(self.rebuilt).iter())
+            .filter(|package| !made.contains(package.id().as_str()))
+            .map(|package| Self::name_of(self.rebuilt, package.id().as_str()))
+            .collect();
+        for name in extra {
+            self.differ(
+                format!("extra module {name}"),
+                EXTRA,
+                format!("the rebuilt case holds a module {name:?} the sample does not"),
+            );
+        }
+    }
+
+    fn plan_first(&self, id: &str) -> bool {
+        self.map
+            .get(plan::NEW_MODULE)
+            .is_some_and(|new| self.map.get(id) == Some(new))
+    }
+
+    fn description(&mut self, id: &str, rebuilt: &str) {
+        let a = self
+            .sample
+            .get(id)
+            .map(texts::statement)
+            .unwrap_or_default();
+        let b = self
+            .rebuilt
+            .get(rebuilt)
+            .map(texts::statement)
+            .unwrap_or_default();
+        if a != b {
+            self.differ(
+                format!("description {id}"),
+                TEXT,
+                format!("description {a:?} rebuilt as {b:?}"),
+            );
+        }
+    }
+
+    fn evidence(&mut self) {
+        let s = af_registers::evidence::evidence(self.sample, &self.sv, ENGLISH);
+        let r = af_registers::evidence::evidence(self.rebuilt, &self.rv, ENGLISH);
+        let rebuilt: HashMap<&str, &af_registers::evidence::Evidence> =
+            r.iter().map(|piece| (piece.id.as_str(), piece)).collect();
+        let mut found = Vec::new();
+        for piece in &s {
+            let Some(other) = mapped(self.map, &piece.id).and_then(|id| rebuilt.get(id)) else {
+                continue;
+            };
+            let locations = |document: &Document, piece: &af_registers::evidence::Evidence| {
+                piece
+                    .locations
+                    .iter()
+                    .map(|location| texts::location(document, &location.resource))
+                    .collect::<BTreeSet<BTreeMap<String, String>>>()
+            };
+            let (a, b) = (
+                locations(self.sample, piece),
+                locations(self.rebuilt, other),
+            );
+            if a != b {
+                found.push(Difference {
+                    construct: format!("location {}", piece.id),
+                    code: EVIDENCE,
+                    detail: format!("locations {a:?} rebuilt as {b:?}"),
+                });
+            }
+            let dates = |piece: &af_registers::evidence::Evidence| {
+                piece
+                    .artifacts
+                    .iter()
+                    .map(|artifact| (artifact.version.clone(), artifact.date.clone()))
+                    .collect::<BTreeSet<_>>()
+            };
+            let (a, b) = (dates(piece), dates(other));
+            if a != b {
+                found.push(Difference {
+                    construct: format!("artifact {}", piece.id),
+                    code: EVIDENCE,
+                    detail: format!("versions and dates {a:?} rebuilt as {b:?}"),
+                });
+            }
+        }
+        self.found.extend(found);
+    }
+
+    fn case(&mut self) {
+        let (Some(a), Some(b)) = (self.sample.roots().next(), self.rebuilt.roots().next()) else {
+            return;
+        };
+        let id = a.id().as_str().to_owned();
+        let (an, bn) = (texts::name(a), texts::name(b));
+        if an.map(|(_, text)| text) != bn.map(|(_, text)| text) {
+            self.differ(
+                format!("case name {id}"),
+                CASE,
+                "the case's name differs".to_owned(),
+            );
+        }
+        let b_id = b.id().as_str().to_owned();
+        self.description(&id, &b_id);
+    }
+}
