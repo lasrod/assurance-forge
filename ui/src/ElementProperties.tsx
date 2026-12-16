@@ -11,7 +11,7 @@
 // A node of a pattern's copy in the case reads as the pattern has it, read
 // only (TP14): nothing there edits, files, proposes or asks for a review.
 
-import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type FocusEvent, type KeyboardEvent, type RefObject } from 'react';
+import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type FocusEvent, type HTMLAttributes, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 import type { ArtifactField, Declaration, DiagramEdge, EdgeKind, EditLanguages, ElementDetails, ElementInstance, EvidenceRow, GlossaryTerm, Guidelines, LangText, NodeKind, Problem, RelationshipDetails, RelationshipEnd, ReviewFinding, ReviewMark, ReviewProposal, TextField } from './core/Core';
 import { passStanding, standingText, type PassStanding } from './PacketDialog';
 import { citesCell } from './EvidencePanel';
@@ -323,6 +323,23 @@ export function confidenceFor(labels: readonly string[], t: T): string {
 }
 
 /** The GSN kind in words, and whether it is undeveloped or to be supported by contract (R29, MX18). */
+/**
+ * A value read only, under its label: a group named by the label, as
+ * DATUM's ReadOnlyField is, so the value is heard with it (WCAG 1.3.1,
+ * #1298). The panel's own markup is kept: its rows' look and hooks.
+ */
+function LabelledRow({ label, children, ...rest }: { label: ReactNode; children: ReactNode } & Omit<HTMLAttributes<HTMLDivElement>, 'role'> & Record<`data-${string}`, string | undefined>) {
+  const id = `${useId()}-label`;
+  return (
+    <div className="af-text-property" role="group" aria-labelledby={id} {...rest}>
+      <span className="af-text-label" id={id}>
+        {label}
+      </span>
+      {children}
+    </div>
+  );
+}
+
 export function kindLabel(details: Pick<ElementDetails, 'kind' | 'undeveloped' | 'supportedByContract' | 'acpDescription'>, t: T): string {
   // A confidence Claim an ACP shows: not a node of the argument.
   if (details.acpDescription) return t('acpDescription');
@@ -680,12 +697,11 @@ function EvidenceSection({
             )}
           </Fragment>
         ))}
-        <div className="af-text-property">
-          <span className="af-text-label">{t('evidenceCites')}</span>
+        <LabelledRow label={t('evidenceCites')}>
           <p className="af-text-value" data-testid="element-cites">
             {citesCell(row, t)}
           </p>
-        </div>
+        </LabelledRow>
       </div>
     </Section>
   );
@@ -1377,7 +1393,7 @@ function ElementSection({
   // node no longer public where it no longer could be) takes the row away:
   // the focus it had stays in the panel rather than falling to the page.
   const panel = useRef<HTMLDivElement>(null);
-  const typeId = useId();
+  const participantId = `${useId()}-participant`;
   const focusInMark = useRef(false);
   const markFocus = {
     onFocus: () => {
@@ -1553,44 +1569,36 @@ function ElementSection({
             shown: relationships name it, and it never changes. The fields
             are keyed by the element, so a draft never moves to another one. */}
         <div className="af-text-properties" key={details.id} {...{ [FIELDS_OF]: details.id }}>
-          {/* A group named by its label ties the value to it, as DATUM's
-              ReadOnlyField does (#1298). */}
-          <div className="af-text-property" role="group" aria-labelledby={`${typeId}-label`}>
-            <span className="af-text-label" id={`${typeId}-label`}>
-              {t('propertyType')}
-            </span>
+          <LabelledRow label={t('propertyType')}>
             <p className="af-text-value" data-testid="element-type">
               {kindLabel(details, t)}
             </p>
-          </div>
+          </LabelledRow>
           {/* A11: the confidence argument of an ACP, derived from the ACPs
               that name it or a goal above it. A node of the risk argument
               says nothing. */}
           {details.confidenceFor.length > 0 && (
-            <div className="af-text-property">
-              <span className="af-text-label">{t('propertyArgument')}</span>
+            <LabelledRow label={t('propertyArgument')}>
               <p className="af-text-value" data-testid="element-confidence">
                 {confidenceFor(details.confidenceFor, t)}
               </p>
-            </div>
+            </LabelledRow>
           )}
           {/* An instance (T5, R36): the pattern its abstractForm names, by
               its name and version, and the element, shown in the pattern's
               diagram, read only (TP14). */}
           {instance && (
             <>
-              <div className="af-text-property" data-testid="element-instance">
-                <span className="af-text-label">{t('propertyPattern')}</span>
+              <LabelledRow label={t('propertyPattern')} data-testid="element-instance">
                 <p className="af-text-value">{instancePattern(instance, t)}</p>
-              </div>
-              <div className="af-text-property" data-testid="element-instance-element">
-                <span className="af-text-label">{t('propertyPatternElement')}</span>
+              </LabelledRow>
+              <LabelledRow label={t('propertyPatternElement')} data-testid="element-instance-element">
                 <p className="af-text-value">
                   <ReferenceLink onClick={() => onOpenAway(instance.element, instance.package)} data-testid="element-instance-open">
                     {t('instanceElementOpen', { identifier: instance.elementIdentifier })}
                   </ReferenceLink>
                 </p>
-              </div>
+              </LabelledRow>
             </>
           )}
           {details.kind === 'choice' ? (
@@ -1622,8 +1630,7 @@ function ElementSection({
                 </div>
               )}
               {!readOnly && choiceLabelShown(details) === 'remove' && (
-                <div className="af-text-property" data-testid="element-choice-label-case">
-                  <span className="af-text-label">{t('propertyChoiceLabel')}</span>
+                <LabelledRow label={t('propertyChoiceLabel')} data-testid="element-choice-label-case">
                   <p className="af-text-value">
                     {caseText(details.statement ?? '', shownLanguage(details.statementTexts))}
                     <HelpTip label={t('choiceLabelAbout')} text={t('multiplicityLabelCaseHint')} data-testid="element-choice-label-case-tip" />
@@ -1631,7 +1638,7 @@ function ElementSection({
                   <Button onClick={() => !behind && onText(details.id, 'statement', '', details.kind, undefined, languages.english)} data-testid="element-choice-label-remove">
                     {t('removeLabel')}
                   </Button>
-                </div>
+                </LabelledRow>
               )}
               {readOnly && details.statement && (
                 <TextInLanguages
@@ -1645,24 +1652,21 @@ function ElementSection({
                   data-testid="element-choice-label-read"
                 />
               )}
-              <div className="af-text-property" data-testid="element-choice-bound">
-                <span className="af-text-label">{t('propertyChoiceBound')}</span>
+              <LabelledRow label={t('propertyChoiceBound')} data-testid="element-choice-bound">
                 <p className="af-text-value">{details.choiceBound === null ? t('choiceBoundAny') : t('choiceBoundOf', { count: details.choiceBound })}</p>
-              </div>
+              </LabelledRow>
             </>
           ) : away || readOnly ? (
             <>
               {/* A citation: what it repeats, and where that is edited (MX14).
                   A node of a pattern's copy: what the pattern says. */}
-              <div className="af-text-property">
-                <span className="af-text-label">{t('propertyId')}</span>
+              <LabelledRow label={t('propertyId')}>
                 <p className="af-text-value" data-mono="" data-testid="element-identifier">
                   {details.identifier}
                 </p>
-              </div>
+              </LabelledRow>
               {away && (
-                <div className="af-text-property" data-testid="element-away">
-                  <span className="af-text-label">{t('propertyModule')}</span>
+                <LabelledRow label={t('propertyModule')} data-testid="element-away">
                   <p className="af-text-value">
                     {away.file === null ? (
                       <ReferenceLink onClick={() => onOpenAway(away.cites, away.package)} data-testid="element-away-open">
@@ -1673,33 +1677,30 @@ function ElementSection({
                       <span data-testid="element-away-file">{t('awayInFile', { module: away.module, file: away.file })}</span>
                     )}
                   </p>
-                </div>
+                </LabelledRow>
               )}
               {/* A copy's module or contract reference, and the term a term
                   context names, as values: nothing opens from the copy. */}
               {readOnly && reference && (
-                <div className="af-text-property" data-testid="element-reference">
-                  <span className="af-text-label">{t(details.kind === 'contractReference' ? 'propertyContract' : 'propertyModule')}</span>
+                <LabelledRow label={t(details.kind === 'contractReference' ? 'propertyContract' : 'propertyModule')} data-testid="element-reference">
                   <p className="af-text-value" data-testid="element-reference-module">
                     {reference.identifier}
                   </p>
-                </div>
+                </LabelledRow>
               )}
               {readOnly && term && (
-                <div className="af-text-property" data-testid="element-term">
-                  <span className="af-text-label">{t('propertyTerm')}</span>
+                <LabelledRow label={t('propertyTerm')} data-testid="element-term">
                   <p className="af-text-value" lang={langOf(term.nameLanguage)}>
                     {term.name}
                   </p>
-                </div>
+                </LabelledRow>
               )}
               {details.name && (
-                <div className="af-text-property">
-                  <span className="af-text-label">{t('propertyName')}</span>
+                <LabelledRow label={t('propertyName')}>
                   <p className="af-text-value" data-testid="element-name" lang={langOf(details.nameLanguage)}>
                     {details.name}
                   </p>
-                </div>
+                </LabelledRow>
               )}
               {details.statement && (
                 // Each language it holds, read only, with which the diagram shows (LG5).
@@ -1733,8 +1734,7 @@ function ElementSection({
                   reference: its contract module (R30). Each opens, unless the
                   view does not draw it (AF-VIEW-022). */}
               {reference && (
-                <div className="af-text-property" data-testid="element-reference">
-                  <span className="af-text-label">{t(details.kind === 'contractReference' ? 'propertyContract' : 'propertyModule')}</span>
+                <LabelledRow label={t(details.kind === 'contractReference' ? 'propertyContract' : 'propertyModule')} data-testid="element-reference">
                   <p className="af-text-value">
                     <span data-testid="element-reference-module">{reference.identifier}</span>{' '}
                     {reference.opens && (
@@ -1743,17 +1743,16 @@ function ElementSection({
                       </ReferenceLink>
                     )}
                   </p>
-                </div>
+                </LabelledRow>
               )}
               {/* A term context (T4): the term it names. While a text of its
                   own is empty, the term's is drawn, and the field shows it. */}
               {term && (
-                <div className="af-text-property" data-testid="element-term">
-                  <span className="af-text-label">{t('propertyTerm')}</span>
+                <LabelledRow label={t('propertyTerm')} data-testid="element-term">
                   <p className="af-text-value">
                     <ReferenceLink onClick={() => terms.onOpen(term.id)}>{caseText(term.name, term.nameLanguage)}</ReferenceLink>
                   </p>
-                </div>
+                </LabelledRow>
               )}
               <NameInLanguages
                 // Keyed by the element, so a draft or a popup never moves to another.
@@ -1827,10 +1826,9 @@ function ElementSection({
           {/* The ball on the line into it (R18), set from the line's menu
               (W55); a solid ball's label is typed here (W56). */}
           {details.multiplicity && (
-            <div className="af-text-property" data-testid="element-multiplicity">
-              <span className="af-text-label">{t('propertyMultiplicity')}</span>
+            <LabelledRow label={t('propertyMultiplicity')} data-testid="element-multiplicity">
               <p className="af-text-value">{t(details.multiplicity === 'many' ? 'multiplicityMany' : 'multiplicityOptional')}</p>
-            </div>
+            </LabelledRow>
           )}
           {/* In a case the label is only removed (W65); in a pattern's copy it is read. */}
           {readOnly && details.multiplicity === 'many' && details.multiplicityLabel && (
@@ -1868,8 +1866,7 @@ function ElementSection({
             </div>
           )}
           {!readOnly && labelShown(details) === 'remove' && (
-            <div className="af-text-property" data-testid="element-multiplicity-label-case">
-              <span className="af-text-label">{t('propertyMultiplicityLabel')}</span>
+            <LabelledRow label={t('propertyMultiplicityLabel')} data-testid="element-multiplicity-label-case">
               <p className="af-text-value">
                 {caseText(details.multiplicityLabel ?? '', shownLanguage(details.multiplicityLabelTexts))}
                 <HelpTip label={t('multiplicityLabelAbout')} text={t('multiplicityLabelCaseHint')} data-testid="element-multiplicity-label-tip" />
@@ -1877,7 +1874,7 @@ function ElementSection({
               <Button onClick={() => !behind && onText(details.id, 'multiplicityLabel', '', details.kind, undefined, languages.english)} data-testid="element-multiplicity-label-remove">
                 {t('removeLabel')}
               </Button>
-            </div>
+            </LabelledRow>
           )}
           {/* A pattern's own text about the element (GSN v3 §1:3.4.6; R33,
               W78): set in a pattern file only; a case shows one a file holds. */}
@@ -1910,9 +1907,11 @@ function ElementSection({
             />
           ) : (
             details.participant && (
-              <div className="af-text-property datum-field" data-multiline="" data-help="" data-testid="element-participant-case">
+              <div className="af-text-property datum-field" role="group" aria-labelledby={participantId} data-multiline="" data-help="" data-testid="element-participant-case">
                 <FieldLabelRow>
-                  <span className="af-text-label">{t('propertyParticipant')}</span>
+                  <span className="af-text-label" id={participantId}>
+                    {t('propertyParticipant')}
+                  </span>
                   <HelpTip label={t('participantAbout')} text={t('participantTip')} data-testid="element-participant-tip" />
                 </FieldLabelRow>
                 <p className="af-text-value" data-prose="" lang={langOf(shownLanguage(details.participantTexts))}>
@@ -1968,8 +1967,7 @@ function ElementSection({
           )}
           {/* What the view says of it: not edited here. */}
           {details.codes.length > 0 && (
-            <div className="af-text-property">
-              <span className="af-text-label">{t('propertyCodes')}</span>
+            <LabelledRow label={t('propertyCodes')}>
               <p className="af-text-value" data-mono="" data-testid="element-codes">
                 {/* Each code with the comma after it, which stays on its line (codeList.ts). */}
                 {codePieces(details.codes.map((code) => code.code)).map((piece, index) => (
@@ -1979,7 +1977,7 @@ function ElementSection({
                   </Fragment>
                 ))}
               </p>
-            </div>
+            </LabelledRow>
           )}
         </div>
       </Section>
