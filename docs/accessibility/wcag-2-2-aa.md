@@ -166,7 +166,9 @@ The canvas falls short in two ways:
 - **The canvas as a control.** It is exposed as one image, with no
   navigation between nodes and its selection not exposed (#1293).
 
-The Navigator does not yet carry everything the canvas draws (#1294). The
+A Navigator row's name carries what the canvas draws of its node (#1294):
+its text, its kind and identifier, its marks, the line to its parent and
+its errors and warnings. The
 rows for 1.1.1, 1.3.1, 1.4.1, 2.1.1, 2.4.3, 2.4.7, 2.5.7, 2.5.8 and 4.1.2
 say what was found for the canvas. 2.4.11 was checked by a Tab walk
 through the workbench and the Navigator, not for the canvas in particular;
@@ -176,13 +178,13 @@ no node takes focus, so only the canvas as a whole could be covered.
 
 | Criterion | Level | Verdict | Evidence and gaps |
 |---|---|---|---|
-| 1.1.1 Non-text Content | A | Partially supports | The canvas is `role="img"` named "GSN diagram". Its content is available as text in the Argument Navigator, Element Properties, the Problems list and the Claims and evidence grid. Icon-only buttons are named, for example "Zoom out" and "Hide case explorer". Problem icons are named "Error", "Warning" and "Information". A problem mark's tooltip says what its Problems row says. **Gap:** a Navigator row gives a node's name and identifier, but not its kind, its marks (undeveloped, away) or its problems, and a line's kind is known only once the line is selected (#1294, #1291). Not checked: architecture and module views, pattern notation. |
+| 1.1.1 Non-text Content | A | Partially supports | The canvas is `role="img"` named "GSN diagram". Its content is available as text in the Argument Navigator, Element Properties, the Problems list and the Claims and evidence grid. Icon-only buttons are named, for example "Zoom out" and "Hide case explorer". Problem icons are named "Error", "Warning" and "Information". A problem mark's tooltip says what its Problems row says. A Navigator row's name says what the diagram draws of its node: its text, its kind and identifier, its marks (undeveloped, to be supported by contract, uninstantiated, public, away from a module, defeated), the line to its parent where it is not the usual support (in its context, challenges it or the line to it, and supports for a context, assumption or justification), whether that line is defeated, and its errors and warnings, for example "SubClaim_Verification, Goal cl_sub_2, undeveloped, 1 warning" (#1294); in the tests, `navigator-names.spec.ts`. **Gap:** a line's kind is known only once the line is selected (#1291). Not checked: architecture and module views, pattern notation. |
 | 1.2.1 Audio-only and Video-only (Prerecorded) | A | Not applicable | No audio or video: none in `ui/src`, none seen. |
 | 1.2.2 Captions (Prerecorded) | A | Not applicable | No audio or video. |
 | 1.2.3 Audio Description or Media Alternative (Prerecorded) | A | Not applicable | No audio or video. |
 | 1.2.4 Captions (Live) | AA | Not applicable | No audio or video. |
 | 1.2.5 Audio Description (Prerecorded) | AA | Not applicable | No audio or video. |
-| 1.3.1 Info and Relationships | A | Partially supports | Landmarks: a banner holds the menu bar, then main, a named region for each panel, and contentinfo. Panel titles are h2 headings and their sections h3. Trees, the grid, tab lists, list boxes and radio groups are named. In the tests: `landmarks.spec.ts`, "on the welcome page the menu bar is in the banner and nothing is outside a landmark (#1068)" and its case-open test; `dialog-outline.spec.ts`, "a dialog’s sections are headings one level under its title (#1146)"; `defeat-outline.spec.ts`, "the Argument Navigator marks a defeated node and names it defeated". **Gaps:** <ul><li>Navigator rows omit kind, marks, problems and whether a child supports or is context (#1294).</li><li>The canvas exposes no structure (#1293).</li><li>The Type value in Element Properties is not tied to its label, and the SCCG role's `aria-label` sits on a span that has no role (#1298).</li></ul> |
+| 1.3.1 Info and Relationships | A | Partially supports | Landmarks: a banner holds the menu bar, then main, a named region for each panel, and contentinfo. Panel titles are h2 headings and their sections h3. Trees, the grid, tab lists, list boxes and radio groups are named. In the tests: `landmarks.spec.ts`, "on the welcome page the menu bar is in the banner and nothing is outside a landmark (#1068)" and its case-open test; `dialog-outline.spec.ts`, "a dialog’s sections are headings one level under its title (#1146)"; `defeat-outline.spec.ts`, "the Argument Navigator marks a defeated node and names it defeated". A Navigator row's name says whether its node is in its parent's context or challenges it, whether a context, assumption or justification supports it instead, and whether the line to the parent is defeated, with its kind, marks and problems (#1294; `navigator-names.spec.ts`, `defeat-outline.spec.ts`). **Gaps:** <ul><li>The canvas exposes no structure (#1293).</li><li>The Type value in Element Properties is not tied to its label, and the SCCG role's `aria-label` sits on a span that has no role (#1298).</li></ul> |
 | 1.3.2 Meaningful Sequence | A | Supports | The reading order and the Tab order follow the visual order: menu bar, Case Explorer, Navigator, canvas toolbar, canvas, Element Properties, the lower dock, status bar. |
 | 1.3.3 Sensory Characteristics | A | Supports | No instruction relies on shape, position or sound. |
 | 1.3.4 Orientation | AA | Supports | No orientation is locked (CSS and code read). It works at 320×256. Portrait was not emulated. |
@@ -252,7 +254,6 @@ no node takes focus, so only the canvas as a whole could be covered.
 |---|---|---|---|
 | #1291 A line can be selected only with a pointer | 2.1.1 | 1.0 | Assurance Forge |
 | #1293 The canvas is `role="img"`, with no node navigation | 4.1.2, 1.3.1 | 1.0 | Assurance Forge |
-| #1294 Navigator rows omit kind, marks and problems | 1.1.1, 1.3.1 | 1.0 | Assurance Forge |
 | #1295 Panels are sized with a pointer only by dragging, on splitters that meet | 2.5.7, 2.5.8 | After 1.0 | Assurance Forge |
 | #1296 Canvas selection differs only by colour | 1.4.1 | After 1.0 | Assurance Forge |
 | #1297 The reviewer name turns autocomplete off | 1.3.5 | After 1.0 | Assurance Forge |

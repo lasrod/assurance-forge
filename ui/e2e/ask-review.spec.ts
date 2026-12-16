@@ -93,7 +93,7 @@ async function rightClickNode(page: Page, id: string) {
 
 test('the review packet is offered only in Development mode, which is kept per user', async ({ page }) => {
   await opened(page);
-  await select(page, /\bG3$/, 'G3');
+  await select(page, /\bG3( ?[,、]|$)/, 'G3');
   const review = page.getByTestId('element-review');
   // Off by default: the rest of the Review section stays.
   await expect(review.getByTestId('element-review-file')).toBeVisible();
@@ -113,7 +113,7 @@ test('the review packet is offered only in Development mode, which is kept per u
   // Kept: the next session has it on.
   await page.reload();
   await expect.poll(async () => (await hook(page))?.revision).toBe(1);
-  await select(page, /\bG3$/, 'G3');
+  await select(page, /\bG3( ?[,、]|$)/, 'G3');
   await expect(review.getByTestId('element-review-packet')).toBeVisible();
   await page.getByRole('menuitem', { name: 'View', exact: true }).click();
   await expect(page.getByRole('menuitemcheckbox', { name: 'Development mode', exact: true })).toHaveAttribute('aria-checked', 'true');
@@ -125,7 +125,7 @@ test('the review packet is offered only in Development mode, which is kept per u
 
 test('Ask an agent to review… is not offered while Agents (MCP) is off', async ({ page }) => {
   await opened(page, '&lang=en&agents=fake');
-  await select(page, /\bG3$/, 'G3');
+  await select(page, /\bG3( ?[,、]|$)/, 'G3');
   await expect(page.getByTestId('element-review-file')).toBeVisible();
   await expect(page.getByTestId('element-review-ask')).toHaveCount(0);
   // Nothing is handed to the shell either.
@@ -134,7 +134,7 @@ test('Ask an agent to review… is not offered while Agents (MCP) is off', async
 
 test('what is handed to an agent is grouped apart and carries the agent’s mark, here and in the node’s menu (#1305)', async ({ page }) => {
   await withAgents(page);
-  await select(page, /\bG3$/, 'G3');
+  await select(page, /\bG3( ?[,、]|$)/, 'G3');
   const review = page.getByTestId('element-review');
   const byHand = review.getByRole('group', { name: 'By hand' });
   const toAgent = review.getByRole('group', { name: 'By an agent' });
@@ -154,7 +154,7 @@ test('what is handed to an agent is grouped apart and carries the agent’s mark
 
 test('asking records the request, shows it in the Review tab and on the diagram, and copies nothing', async ({ page }) => {
   await withAgents(page);
-  await select(page, /\bG2$/, 'G2');
+  await select(page, /\bG2( ?[,、]|$)/, 'G2');
   // The selection is handed to the shell for review_request.
   await expect.poll(async () => (await told(page)).selected).toBe('G2');
   await expect(strip(page)).toHaveCount(0);
@@ -231,7 +231,7 @@ test('asking records the request, shows it in the Review tab and on the diagram,
 
 test('a node is checked once every pass of its profile has filed since the request; once all are, Dismiss ends it', async ({ page }) => {
   await withAgents(page, 'en', true);
-  await select(page, /\bG3$/, 'G3');
+  await select(page, /\bG3( ?[,、]|$)/, 'G3');
   // A finding filed before the request is not its progress.
   await fileFinding(page);
   await askForSelected(page);
@@ -269,7 +269,7 @@ test('a node is checked once every pass of its profile has filed since the reque
   expect(await requested(page)).toBeNull();
 
   // A node of a profile with no passes is checked at its first mark.
-  await select(page, /\bSn1$/, 'Sn1');
+  await select(page, /\bSn1( ?[,、]|$)/, 'Sn1');
   await askForSelected(page);
   await expect(strip(page)).toContainText('Review request R2');
   await expect(strip(page).getByTestId('review-request-progress')).toHaveText('0 of 1 checked');
@@ -283,7 +283,7 @@ test('a node is checked once every pass of its profile has filed since the reque
 
 test('Cancel review ends the request at once while nothing is picked up: the shell is told none, and the marks go', async ({ page }) => {
   await withAgents(page);
-  await select(page, /\bG2$/, 'G2');
+  await select(page, /\bG2( ?[,、]|$)/, 'G2');
   await page.getByTestId('element-review-ask').click();
   await page.getByRole('dialog').getByRole('radio', { name: /^It and everything under it/ }).check();
   await page.getByTestId('ask-review-ask').click();
@@ -303,7 +303,7 @@ test('Cancel review ends the request at once while nothing is picked up: the she
 
 test('Copy the request for your agent puts what to ask on the clipboard, and says so', async ({ page }) => {
   await withAgents(page);
-  await select(page, /\bG3$/, 'G3');
+  await select(page, /\bG3( ?[,、]|$)/, 'G3');
   await askForSelected(page);
   expect(await page.evaluate(() => window.__copied)).toEqual([]);
   await strip(page).getByTestId('review-request-copy').click();
@@ -315,7 +315,7 @@ test('Copy the request for your agent puts what to ask on the clipboard, and say
 
 test('with Agents (MCP) turned off, the strip offers to turn it on', async ({ page }) => {
   await withAgents(page);
-  await select(page, /\bG3$/, 'G3');
+  await select(page, /\bG3( ?[,、]|$)/, 'G3');
   await askForSelected(page);
   await expect(strip(page).getByTestId('review-request-turn-on')).toHaveCount(0);
   await page.getByRole('menuitem', { name: 'View', exact: true }).click();
@@ -345,7 +345,7 @@ test('with Agents (MCP) turned off, the strip offers to turn it on', async ({ pa
 
 test('the marks are not drawn while a proposal is open, nor the legend shown; Cancel review still is', async ({ page }) => {
   await withAgents(page);
-  await select(page, /\bG3$/, 'G3');
+  await select(page, /\bG3( ?[,、]|$)/, 'G3');
   await askForSelected(page);
   await expect.poll(() => requested(page)).toEqual({ nodes: ['G3'], checked: [], being: [] });
   await page.getByTestId('element-review-propose').click();
@@ -366,7 +366,7 @@ test('the marks are not drawn while a proposal is open, nor the legend shown; Ca
 
 test('not offered while a proposal is open, whose elements an agent does not read', async ({ page }) => {
   await withAgents(page);
-  await select(page, /\bG3$/, 'G3');
+  await select(page, /\bG3( ?[,、]|$)/, 'G3');
   await expect(page.getByTestId('element-review-ask')).toBeVisible();
   await page.getByTestId('element-review-propose').click();
   await expect(page.getByTestId('element-review-file')).toHaveAttribute('aria-disabled', 'true');
@@ -379,7 +379,7 @@ test('not offered while a proposal is open, whose elements an agent does not rea
 
 test('closing the case drops the request, and the shell is told none', async ({ page }) => {
   await withAgents(page);
-  await select(page, /\bG3$/, 'G3');
+  await select(page, /\bG3( ?[,、]|$)/, 'G3');
   await askForSelected(page);
   await expect.poll(async () => (await told(page)).asked?.id).toBe('R1');
   await page.getByRole('menuitem', { name: 'File', exact: true }).click();
@@ -395,7 +395,7 @@ test('closing the case drops the request, and the shell is told none', async ({ 
 
 test('the review report keeps the request: opened again, it is shown, marked and told again', async ({ page }) => {
   await withAgents(page);
-  await select(page, /\bG2$/, 'G2');
+  await select(page, /\bG2( ?[,、]|$)/, 'G2');
   await page.getByTestId('element-review-ask').click();
   await page.getByRole('dialog').getByRole('radio', { name: /^It and everything under it/ }).check();
   await page.getByTestId('ask-review-ask').click();
@@ -426,14 +426,14 @@ test('the review report keeps the request: opened again, it is shown, marked and
   // The shell is told it again, so an agent's review_request reads it.
   await expect.poll(async () => (await told(page)).asked?.id).toBe('R2');
   // Numbering goes on from the report's.
-  await select(page, /\bG3$/, 'G3');
+  await select(page, /\bG3( ?[,、]|$)/, 'G3');
   await askForSelected(page);
   await expect(strip(page)).toContainText('Review request R3');
 });
 
 test('a report opened in place whose request has the same id and time but other nodes shows and tells the new one', async ({ page }) => {
   await withAgents(page);
-  await select(page, /\bG3$/, 'G3');
+  await select(page, /\bG3( ?[,、]|$)/, 'G3');
   await askForSelected(page);
   await expect.poll(async () => (await told(page)).asked?.nodes).toEqual(['G3']);
   const download = page.waitForEvent('download');
@@ -455,7 +455,7 @@ test('a report opened in place whose request has the same id and time but other 
 
 test('in Japanese', async ({ page }) => {
   await withAgents(page, 'ja');
-  await select(page, /\bG2$/, 'G2');
+  await select(page, /\bG2( ?[,、]|$)/, 'G2');
   await page.getByTestId('element-review-ask').click();
   const dialog = page.getByRole('dialog');
   await expect(dialog).toHaveAccessibleName('ゴール G2 のレビューをエージェントに依頼');
@@ -501,7 +501,7 @@ async function spacingOf(page: Page, open: () => Promise<void>) {
 for (const language of ['en', 'ja']) {
   test(`the scopes are as far from the title and the buttons as in the other dialogs, in ${language} (#1170)`, async ({ page }) => {
     await withAgents(page, language, true);
-    await select(page, /\bG2$/, 'G2');
+    await select(page, /\bG2( ?[,、]|$)/, 'G2');
     const ask = await spacingOf(page, () => page.getByTestId('element-review-ask').click());
     // The review packet, another dialog with a (?) by its title, and File a finding, one without.
     const packet = await spacingOf(page, () => page.getByTestId('element-review-packet').click());
@@ -517,7 +517,7 @@ test('in the browser, Turn on agents opens Agents (MCP) to show the code an agen
   // The page's own web link, not the stand-in: on, it has a pairing code.
   await page.addInitScript(() => localStorage.setItem('assurance-forge.agents.v1', JSON.stringify({ on: true, always: [] })));
   await opened(page);
-  await select(page, /\bG3$/, 'G3');
+  await select(page, /\bG3( ?[,、]|$)/, 'G3');
   await askForSelected(page);
   await page.getByRole('menuitem', { name: 'View', exact: true }).click();
   await page.getByRole('menu', { name: 'View' }).getByRole('menuitem', { name: 'Agents (MCP)…' }).click();

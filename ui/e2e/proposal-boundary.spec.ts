@@ -39,7 +39,7 @@ async function opened(page: Page) {
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto(`/?sample=${SAMPLE}&lang=en&agents=fake`);
   await expect.poll(async () => (await hook(page))?.revision).toBe(1);
-  await page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem', { name: /\bG3$/ }).first().click();
+  await page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem', { name: /\bG3( ?[,、]|$)/ }).first().click();
   await expect.poll(async () => (await hook(page)).selected).toBe('G3');
 }
 

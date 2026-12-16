@@ -121,7 +121,7 @@ test('a row that moves to another element’s heading keeps the focus, and the a
   const two = await filed(page, 'G2', 'Two claims in one.');
   await filed(page, 'G3', VAGUE);
   // G5 removed: P1 stands under G2, its first element drawn, beside F on G2.
-  await select(page, /\bG5$/);
+  await select(page, /\bG5( ?[,、]|$)/);
   await page.locator('canvas.af-canvas').focus();
   await page.keyboard.press('Delete');
   await expect.poll(async () => (await hook(page))?.revision).toBe(2);
@@ -202,7 +202,7 @@ test('the Problems panel says a finding by the same summary', async ({ page }) =
 test('Element Properties says a finding as the Review tab’s row does, who filed it left to the detail (#1098)', async ({ page }, info) => {
   await opened(page);
   const vague = await filed(page, 'G3', VAGUE);
-  await select(page, /\bG3$/);
+  await select(page, /\bG3( ?[,、]|$)/);
   const findings = page.getByTestId('element-review-findings');
   await expect(findings.getByTestId('element-finding-summary')).toHaveText('The claim is vague, e.g. it names no hazard.');
   await expect(findings.getByTestId('element-finding-marks')).toHaveText(new RegExp(`^${vague} · [A-Z]+\\.\\d+$`));

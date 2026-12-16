@@ -4717,3 +4717,99 @@ fn an_interface_names_its_module_and_what_it_publishes_and_the_case_its_modules(
             .any(|package| package.id == "pkg_vehicle" && !package.case_module)
     );
 }
+
+#[test]
+fn an_outline_row_says_what_the_diagram_draws_of_it_and_how_it_hangs_under_its_parent() {
+    // #1294: the Navigator is the diagram's text alternative, so its rows
+    // carry the node's marks and the line that puts it under its parent.
+    use af_api::contract::OutlineRelation::{Challenges, ChallengesLine, InContextOf, Supports};
+    let rows = |name: &str| {
+        let mut core = Core::without_fonts(Style::default(), "en");
+        core.open(&testdata(&format!("sacm/{name}")));
+        core.outline()
+            .map(|outline| outline.rows)
+            .unwrap_or_default()
+    };
+    let row = |rows: &[af_api::contract::OutlineRow], id: &str| {
+        rows.iter()
+            .find(|row| row.id == id && !row.reference)
+            .cloned()
+            .unwrap_or_else(|| panic!("{id}"))
+    };
+    let core = rows("sacm_example_core_argument.sacm.xmi");
+    let relations: Vec<_> = core
+        .iter()
+        .map(|row| (row.id.as_str(), row.relation))
+        .collect();
+    assert_eq!(
+        relations,
+        [
+            ("cl_top", None),
+            ("ctx_1", Some(InContextOf)),
+            ("ar_1", Some(Supports)),
+            ("cl_sub_1", Some(Supports)),
+            ("cl_assumption_1", Some(Supports)),
+            ("ev_1", Some(Supports)),
+            ("cl_sub_2", Some(Supports)),
+            ("ev_2", Some(Supports)),
+        ]
+    );
+    // A challenge of a node, and of the line to the row it is under.
+    let challenges = rows("challenges.sacm.xmi");
+    assert_eq!(row(&challenges, "ce_audit").relation, Some(Challenges));
+    assert_eq!(row(&challenges, "cg_scope").relation, Some(ChallengesLine));
+    // Public and away, with the module the compartment names.
+    let modular = rows("modular-public.sacm.xmi");
+    let through = row(&modular, "away_through");
+    assert!(through.public);
+    assert_eq!(through.away.as_deref(), Some("BrakingInterface"));
+    assert_eq!(
+        row(&modular, "away_published").away.as_deref(),
+        Some("Braking")
+    );
+    let bg1 = row(&modular, "BG1");
+    assert!(bg1.public && bg1.away.is_none());
+    // To be supported by contract, which excludes undeveloped, and
+    // uninstantiated with it.
+    let contract = rows("modular-contract.sacm.xmi");
+    let g2 = row(&contract, "G2");
+    assert!(g2.supported_by_contract && !g2.undeveloped && !g2.uninstantiated);
+    let g4 = row(&contract, "G4");
+    assert!(g4.supported_by_contract && g4.uninstantiated);
+    assert!(!row(&contract, "G3").supported_by_contract);
+}
+
+#[test]
+fn an_outline_row_says_when_the_line_to_its_parent_is_defeated() {
+    use af_api::contract::OutlineRelation::{Challenges, InContextOf, Supports};
+    // #1294: the diagram's cross on the line that puts a row under its
+    // parent (DF4), for the Navigator to say; the node's own defeat apart.
+    let mut core = Core::without_fonts(Style::default(), "en");
+    core.open(&testdata("sacm/defeat.sacm.xmi"));
+    let rows = core
+        .outline()
+        .map(|outline| outline.rows)
+        .unwrap_or_default();
+    let defeated: Vec<_> = rows
+        .iter()
+        .filter(|row| row.line_defeated)
+        .map(|row| (row.id.as_str(), row.relation, row.defeated))
+        .collect();
+    // A context line (X1), a challenge (CH4), a support line from AbsSafe
+    // (E1) and an inference to a defeated goal (I2); AbsSafe itself, its
+    // other challenge (CH3, of E1) and the lines from S1 are not.
+    assert_eq!(
+        defeated,
+        [
+            ("C1", Some(InContextOf), false),
+            ("CG3", Some(Challenges), false),
+            ("Sn1", Some(Supports), false),
+            ("G4", Some(Supports), true),
+        ]
+    );
+    assert!(
+        !rows
+            .iter()
+            .any(|row| row.relation.is_none() && row.line_defeated)
+    );
+}

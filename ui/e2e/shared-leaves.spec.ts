@@ -217,7 +217,7 @@ test('the copy in view is the one shown: Fit selection, the Navigator, a narrowe
   expect(await inView(first)).toBe(false);
   // Chosen in the Navigator, with a copy in view: the view stays.
   const fitted = (await hook(page)).viewport;
-  await page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem', { name: /\bSn1$/ }).first().click();
+  await page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem', { name: /\bSn1( ?[,、]|$)/ }).first().click();
   await expect.poll(async () => (await hook(page)).selected).toBe('Sn1');
   expect((await hook(page)).viewport).toEqual(fitted);
   // A narrower centre keeps that copy in view, not the first.

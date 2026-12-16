@@ -90,7 +90,7 @@ const nodes = async (page: Page) => (await hook(page)).diagram!.diagram.nodes;
 
 test('refuting offers Also record in the case: one edit, the line crossed, Undo leaves it refuted', async ({ page }) => {
   await opened(page);
-  await select(page, /\bG4$/, 'G4');
+  await select(page, /\bG4( ?[,、]|$)/, 'G4');
   await fileChallenge(page, 'The claim may not hold in rain.');
   const form = await refuting(page);
   const also = form.getByTestId('review-challenge-also-record');
@@ -155,7 +155,7 @@ test('refuting offers Also record in the case: one edit, the line crossed, Undo 
 
 test('refuted without recording, the case is as it was', async ({ page }) => {
   await opened(page);
-  await select(page, /\bG4$/, 'G4');
+  await select(page, /\bG4( ?[,、]|$)/, 'G4');
   await fileChallenge(page, 'The claim may not hold in rain.');
   const form = await refuting(page);
   await form.getByTestId('review-resolve-note').fill('Rain is covered by test T7.');
@@ -173,7 +173,7 @@ for (const theme of ['light', 'dark'] as const) {
     test(`screenshots for the pull request (${language}, ${theme})`, async ({ page }) => {
       const shot = (name: string) => `${SHOTS}/${name}-${language}-${theme}.png`;
       await opened(page, language, theme);
-      await select(page, /\bG4$/, 'G4');
+      await select(page, /\bG4( ?[,、]|$)/, 'G4');
       await fileChallenge(page, language === 'en' ? 'The claim may not hold in rain.' : '雨天では主張が成り立たないかもしれない。');
       const form = await refuting(page);
       await form.getByTestId('review-resolve-note').fill(language === 'en' ? 'Rain is covered by test T7.' : '雨天は試験 T7 で確認済み。');

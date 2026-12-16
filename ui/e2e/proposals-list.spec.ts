@@ -49,7 +49,7 @@ async function choose(page: Page, id: string) {
 
 /** Makes P1 on G3, setting its statement, and closes it: kept, current. */
 async function keptProposal(page: Page) {
-  await select(page, /\bG3$/, 'G3');
+  await select(page, /\bG3( ?[,、]|$)/, 'G3');
   await page.getByTestId('element-review-propose').click();
   await expect(banner(page)).toContainText('Previewing P1');
   await statement(page).fill(PROPOSED);
@@ -61,7 +61,7 @@ async function keptProposal(page: Page) {
 
 /** Files F1 on G3, citing CL.1. */
 async function file(page: Page) {
-  await select(page, /\bG3$/, 'G3');
+  await select(page, /\bG3( ?[,、]|$)/, 'G3');
   await page.getByTestId('element-review-file').click();
   await page.getByRole('dialog').getByRole('checkbox', { name: /^CL\.1 / }).check();
   await page.getByTestId('finding-problem').fill('Vague.');
@@ -109,7 +109,7 @@ test('an edit elsewhere keeps a proposal current; one to its node holds it stale
   await keptProposal(page);
   // The case changes elsewhere: G1's statement. P1, which sets G3's, is
   // made again on it and stays current (AU2).
-  await select(page, /\bG1$/, 'G1');
+  await select(page, /\bG1( ?[,、]|$)/, 'G1');
   await statement(page).fill('The brake is acceptably safe.');
   await page.locator('canvas.af-canvas').focus();
   await proposalsShown(page);
@@ -119,7 +119,7 @@ test('an edit elsewhere keeps a proposal current; one to its node holds it stale
   await page.getByTestId('proposal-close').click();
 
   // The case changes G3's statement too: stale, saying why.
-  await select(page, /\bG3$/, 'G3');
+  await select(page, /\bG3( ?[,、]|$)/, 'G3');
   await statement(page).fill('Unintended braking is monitored.');
   await page.locator('canvas.af-canvas').focus();
   await proposalsShown(page);
@@ -136,9 +136,9 @@ test('an edit elsewhere keeps a proposal current; one to its node holds it stale
   await page.getByTestId('review-proposal-remake').click();
   await expect(banner(page)).toContainText('Previewing P1');
   await expect(page.getByTestId('review-proposal-stale')).toHaveCount(0);
-  await select(page, /\bG1$/, 'G1');
+  await select(page, /\bG1( ?[,、]|$)/, 'G1');
   await expect(statement(page)).toHaveValue('The brake is acceptably safe.');
-  await select(page, /\bG3$/, 'G3');
+  await select(page, /\bG3( ?[,、]|$)/, 'G3');
   await expect(statement(page)).toHaveValue(PROPOSED);
 });
 
@@ -148,15 +148,15 @@ test('Make again refuses, naming the change that no longer applies, and changes 
   await reviewTab(page);
   await page.getByTestId('review-propose-new').click();
   await expect(banner(page)).toContainText('Previewing P1');
-  await select(page, /\bSn1$/, 'Sn1');
+  await select(page, /\bSn1( ?[,、]|$)/, 'Sn1');
   await statement(page).fill('Brake test report, revision B.');
   await page.locator('canvas.af-canvas').focus();
   await expect(page.getByTestId('proposal-commands')).toHaveText('Changes: 1');
   await page.getByTestId('proposal-close').click();
-  await select(page, /\bSn1$/, 'Sn1');
+  await select(page, /\bSn1( ?[,、]|$)/, 'Sn1');
   await page.locator('canvas.af-canvas').focus();
   await page.keyboard.press('Delete');
-  await expect(page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem', { name: /\bSn1$/ })).toHaveCount(0);
+  await expect(page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem', { name: /\bSn1( ?[,、]|$)/ })).toHaveCount(0);
 
   await proposalsShown(page);
   await choose(page, 'P1');
@@ -190,7 +190,7 @@ test('a rejected proposal is removed after asking; an accepted one cannot be', a
   // P2, accepted from the list, is kept with no Remove.
   await page.getByTestId('review-propose-new').click();
   await expect(banner(page)).toContainText('Previewing P2');
-  await select(page, /\bG3$/, 'G3');
+  await select(page, /\bG3( ?[,、]|$)/, 'G3');
   await statement(page).fill(PROPOSED);
   await page.locator('canvas.af-canvas').focus();
   await expect(page.getByTestId('proposal-commands')).toHaveText('Changes: 1');
@@ -229,7 +229,7 @@ test('a finding names the proposals answering it, and Element Properties those t
   await page.getByTestId('proposal-close').click();
 
   // In Element Properties, G3's proposals; the link shows it in the Review tab.
-  await select(page, /\bG3$/, 'G3');
+  await select(page, /\bG3( ?[,、]|$)/, 'G3');
   const listed = page.getByTestId('element-review-proposals');
   await expect(listed).toContainText('Proposals (1)');
   await expect(listed).toContainText('P1 Sets the statement of G3');
@@ -237,7 +237,7 @@ test('a finding names the proposals answering it, and Element Properties those t
   await listed.getByRole('button', { name: 'P1' }).click();
   await expect(detail(page)).toContainText('Proposal P1');
   // None on a node it does not touch.
-  await select(page, /\bG1$/, 'G1');
+  await select(page, /\bG1( ?[,、]|$)/, 'G1');
   await expect(page.getByTestId('element-review-proposals')).toHaveCount(0);
 });
 
@@ -257,13 +257,13 @@ test('a recovery copy is restored with its proposals', async ({ page, context })
   await choose(again, 'P1');
   // Current: the case is the one it was made against, and it is previewed.
   await expect(again.getByTestId('proposal-banner')).toContainText('Previewing P1');
-  await select(again, /\bG3$/, 'G3');
+  await select(again, /\bG3( ?[,、]|$)/, 'G3');
   await expect(statement(again)).toHaveValue(PROPOSED);
 });
 
 test('in Japanese', async ({ page }) => {
   await opened(page, '&lang=ja');
-  await select(page, /\bG3$/, 'G3');
+  await select(page, /\bG3( ?[,、]|$)/, 'G3');
   await page.getByTestId('element-review-propose').click();
   await expect(banner(page)).toContainText('P1 をプレビュー中');
   await statement(page).fill('検出される。');

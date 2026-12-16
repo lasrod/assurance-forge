@@ -61,7 +61,7 @@ async function opened(page: Page, recent = false) {
     await page.getByTestId('open-file').setInputFiles('../testdata/sacm/sample.sacm.xmi');
     await expect.poll(() => revision(page), { timeout: wait(20 * SLOW) }).toBe(1);
     await page.getByTestId('open-file').setInputFiles(`../testdata/sacm/${SAMPLE}`);
-    await expect(page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem', { name: / Sn6$/ })).not.toHaveCount(0, { timeout: wait(20 * SLOW) });
+    await expect(page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem', { name: / Sn6( ?[,、]|$)/ })).not.toHaveCount(0, { timeout: wait(20 * SLOW) });
   } else {
     await page.goto(`/?sample=${SAMPLE}&lang=en&slowChecks=${SLOW}`);
     await expect.poll(() => revision(page), { timeout: wait(20 * SLOW) }).toBe(1);
@@ -73,7 +73,7 @@ async function opened(page: Page, recent = false) {
   await expect(row(page, 'P4')).toHaveCount(1, { timeout: wait(20 * SLOW) });
   await expect(panel(page).getByTestId('checking-note')).toHaveCount(0, { timeout: wait(20 * SLOW) });
   for (const id of ['P1', 'P2', 'P3', 'P4']) await expect(row(page, id)).not.toContainText(/case edited since|checking against the case/);
-  await page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem', { name: / G3$/ }).first().click();
+  await page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem', { name: / G3( ?[,、]|$)/ }).first().click();
   await expect.poll(async () => (await hook(page)).selected).toBe('G3');
   await expect(page.getByTestId('element-identifier')).toHaveValue('G3', { timeout: wait(10 * SLOW) });
 }
@@ -282,7 +282,7 @@ const copied = (page: Page) =>
 test('the recovery copy is kept again once the proposals are made again, each current', async ({ page }) => {
   await opened(page);
   // An edit none of them touches: once made again, none moves the review.
-  await page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem', { name: / G1$/ }).first().click();
+  await page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem', { name: / G1( ?[,、]|$)/ }).first().click();
   await expect.poll(async () => (await hook(page)).selected).toBe('G1');
   // Its details shown, read behind a slowed read: the name set is G1's.
   await expect(page.getByTestId('element-identifier')).toHaveValue('G1', { timeout: wait(10 * SLOW) });

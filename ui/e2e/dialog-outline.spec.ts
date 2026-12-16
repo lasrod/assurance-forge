@@ -53,7 +53,7 @@ test('a dialog’s sections are headings one level under its title (#1146)', asy
   await expect(dialog).toHaveCount(0);
 
   // A review packet: its passes, packages and pre-checks.
-  await select(page, /\bG1$/, 'G1');
+  await select(page, /\bG1( ?[,、]|$)/, 'G1');
   await page.getByTestId('element-review-packet').click();
   dialog = page.getByTestId('packet-dialog');
   await expect(dialog.getByTestId('packet-profile')).toBeVisible();
@@ -65,7 +65,7 @@ test('a dialog’s sections are headings one level under its title (#1146)', asy
 test('a form is described by nothing, not by its fields and lists (#1148)', async ({ page }) => {
   await opened(page, 'prechecks.sacm.xmi');
   // File a finding… from a pre-check candidate: the picker, the doubt, the problem, the repairs.
-  await select(page, /\bSn2$/, 'Sn2');
+  await select(page, /\bSn2( ?[,、]|$)/, 'Sn2');
   await page.getByTestId('element-sccg-candidates').getByRole('button', { name: 'New finding…' }).first().click();
   let dialog = page.getByRole('dialog', { name: 'File a finding on Solution Sn2' });
   await expect(dialog.getByTestId('finding-repairs')).toBeVisible();

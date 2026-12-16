@@ -43,7 +43,7 @@ async function opened(page: Page, language = 'en') {
 
 /** Asks for a review of the whole case, from G1. */
 async function askWholeCase(page: Page) {
-  await page.getByRole('tree', { name: /Argument Navigator|論証ナビゲーター/ }).getByRole('treeitem', { name: /\bG1$/ }).first().click();
+  await page.getByRole('tree', { name: /Argument Navigator|論証ナビゲーター/ }).getByRole('treeitem', { name: /\bG1( ?[,、]|$)/ }).first().click();
   await expect.poll(async () => (await hook(page)).selected).toBe('G1');
   await page.getByTestId('element-review-ask').click();
   await page.getByRole('dialog').getByRole('radio', { name: /^(The whole case|ケース全体)/ }).check();
@@ -160,7 +160,7 @@ test('the strip says the node an agent is checking, and the diagram marks each n
   const marks = async (offset: number, shots: string) => {
     const found: Record<string, { left: boolean | null; right: boolean | null }> = {};
     for (const id of ['G5', 'G3', 'Sn1']) {
-      await page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem', { name: new RegExp(`\\b${id}$`) }).first().click();
+      await page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem', { name: new RegExp(`\\b${id}( ?[,、]|$)`) }).first().click();
       await expect.poll(async () => (await hook(page)).selected).toBe(id);
       // Drawn once the view has settled on it.
       await page.waitForTimeout(250);
