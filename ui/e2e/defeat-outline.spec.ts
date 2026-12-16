@@ -94,7 +94,7 @@ test('a Navigator row says when the line to its parent is defeated (#1294)', asy
 test('a defeated line is said in Japanese', async ({ page }) => {
   await opened(page, '&theme=light&lang=ja');
   const tree = navigator(page, '論証ナビゲーター');
-  await expect(tree.locator('[role="treeitem"][data-value="Sn1"]')).toHaveAccessibleName(/^AbsTrials\s?、ソリューション\s+Sn1\s?、線は反駁済み(、.+ \d+ 件)*$/);
+  await expect(tree.locator('[role="treeitem"][data-value="Sn1"]')).toHaveAccessibleName(/^AbsTrials\s?、ソリューション\s+Sn1\s?、線は反駁済み(、(エラー|警告) \d+ 件)*$/);
 });
 
 test('the Claims and evidence tab marks a defeated relationship and a defeated claim', async ({ page, browserName }) => {
