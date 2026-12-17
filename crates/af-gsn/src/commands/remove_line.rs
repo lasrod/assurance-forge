@@ -20,7 +20,7 @@ use std::collections::HashMap;
 use sacm::edit::{
     self, AddReference, BatchError, BatchMutation, DeleteElement, EditError, RemoveReference,
 };
-use sacm::model::{AbstractClass, Document, ElementId, ElementKind as SacmKind, ReferenceEnd};
+use sacm::model::{AbstractClass, Document, ElementId, ReferenceEnd};
 
 use super::multiplicity::{BallGone, ball_going, going_with_line};
 use super::named::unnamed;
@@ -83,28 +83,23 @@ pub fn line_removal(
 }
 
 /// Whether `line` can be removed: what [`line_removal`] refuses, cheap
-/// enough to ask of every line a problem offers at every revision.
+/// enough to ask of every line a problem offers at every revision (H4).
 ///
-/// The plan is worked out for every line. The removal is made on a copy,
-/// as [`remove_line`] checks it, only where it can draw a node as another
-/// kind (AF-EDIT-037) or no longer draw it: where an end of the line is an
-/// `ArtifactReference`, which the view draws as a Solution or a Context by
-/// the lines that reach it (R9 to R11). A `Claim` and an
-/// `ArgumentReasoning` are drawn by their class and declaration (R2 to R8),
-/// which no removal of a line changes (#1365).
+/// The plan is worked out for every line. Whether the result draws every
+/// node as the kind it is (AF-EDIT-037), and draws the same nodes
+/// (AF-EDIT-015), is decided from `view` where that is certain
+/// ([`drawn_after`]); only where it is not is the removal made on a copy,
+/// as [`remove_line`] checks it (#1365).
 ///
 /// # Errors
 ///
 /// What [`line_removal`] refuses.
 pub fn line_removable(document: &Document, view: &View, line: Line<'_>) -> Result<(), Refusal> {
     let plan = Plan::of(document, view, line)?;
-    let drawn_by_lines = [line.from, line.to].iter().any(|end| {
-        document
-            .get(end)
-            .is_some_and(|element| element.kind() == SacmKind::ArtifactReference)
-    });
-    if !drawn_by_lines {
-        return Ok(());
+    match drawn_after(document, view, line, &plan) {
+        Drawn::AsItIs => return Ok(()),
+        Drawn::KindChanged => return Err(Refusal::KindFromLine),
+        Drawn::Unknown => {}
     }
     match apply(&mut document.clone(), &plan) {
         Ok(_) => Ok(()),
@@ -112,6 +107,108 @@ pub fn line_removable(document: &Document, view: &View, line: Line<'_>) -> Resul
         // A fault in these rules: the command says so; the menu refuses.
         Err(AddError::Edit(_)) => Err(Refusal::Entangled),
     }
+}
+
+/// What [`drawn_after`] decides of a removal from the view alone.
+enum Drawn {
+    /// Every node is drawn as it is.
+    AsItIs,
+    /// A node at an end is drawn as another kind, and nothing else
+    /// changes: what [`apply`] refuses with AF-EDIT-037.
+    KindChanged,
+    /// Not decided here: the removal made on a copy decides.
+    Unknown,
+}
+
+/// How making `plan`, the removal of `line`, leaves the nodes drawn,
+/// decided from `view` alone where that is certain. A removal takes one
+/// relationship's reach from the element it takes out (and, deleting the
+/// relationship, from its target); it changes nothing else the view reads.
+/// So only these can be drawn otherwise:
+///
+/// - an element R16 or R17 draws by what refers to it, a `Claim` tagged as
+///   a Strategy's placeholder or an ACP's description, that the
+///   relationship names and the removal does not delete: the placeholder
+///   left as an inference's one source is no longer drawn, a description
+///   left named only by drawn ACPs is no longer drawn, and either one the
+///   removal frees may be drawn ([`Drawn::Unknown`]);
+/// - an `ArtifactReference` drawn by the lines that reach it (R9 to R11,
+///   R27, R28) at an end that loses the relationship's reach. A module or
+///   contract reference stays one: only a relationship that makes it the
+///   source of an inference, or counter-evidence, would change it, and a
+///   removal adds neither. A Solution or a Context another relationship
+///   still reaches by a line of the same kind stays what it is. One that
+///   nothing else refers to is reached by nothing and drawn neutral (R11):
+///   [`Drawn::KindChanged`], where the removal deletes nothing but the
+///   relationship or the reference. Anything else is [`Drawn::Unknown`];
+/// - anything in a GSN Metamodel file's line left as read (GF-1):
+///   [`Drawn::Unknown`].
+fn drawn_after(document: &Document, view: &View, line: Line<'_>, plan: &Plan) -> Drawn {
+    let Some(relationship) = document.get(line.relationship) else {
+        return Drawn::Unknown;
+    };
+    if crate::metamodel::in_gsn_direction(document, relationship) {
+        return Drawn::Unknown;
+    }
+    // R16, R17.
+    let named = relationship
+        .sources()
+        .iter()
+        .chain(relationship.target())
+        .chain(relationship.meta_claims());
+    for id in named {
+        let deleted = plan.descriptions.contains(id);
+        if !deleted
+            && document
+                .get(id.as_str())
+                .is_some_and(view::drawn_by_referrers)
+        {
+            return Drawn::Unknown;
+        }
+    }
+    // R9 to R11, R27, R28: the end taken out, and the target of a
+    // relationship that goes.
+    let target = match plan.change {
+        Change::Delete { .. } => relationship.target().map(ElementId::as_str),
+        Change::HoldPlace { .. } | Change::Scrub { .. } => None,
+    };
+    let mut drawn = Drawn::AsItIs;
+    for end in std::iter::once(line.to).chain(target) {
+        let Some(element) = document.get(end) else {
+            return Drawn::Unknown;
+        };
+        if !view::drawn_by_lines(element) {
+            continue;
+        }
+        let Some(node) = view.nodes.iter().find(|node| node.id == end) else {
+            return Drawn::Unknown;
+        };
+        let kept_by = match node.kind {
+            NodeKind::ModuleReference | NodeKind::ContractReference => continue,
+            // Reached as evidence or context alone, never as a target.
+            NodeKind::Solution if end == line.to => EdgeKind::SupportedBy,
+            NodeKind::Context if end == line.to => EdgeKind::InContextOf,
+            _ => return Drawn::Unknown,
+        };
+        let still = view.edges.iter().any(|edge| {
+            edge.to == end
+                && edge.relationship != line.relationship
+                && !edge.to_relationship
+                && edge.kind == kept_by
+        });
+        if still {
+            continue;
+        }
+        let only_this = document
+            .referrers(end)
+            .iter()
+            .all(|referrer| referrer.holder().id().as_str() == line.relationship);
+        if !only_this || !plan.ball.is_empty() || !plan.descriptions.is_empty() {
+            return Drawn::Unknown;
+        }
+        drawn = Drawn::KindChanged;
+    }
+    drawn
 }
 
 /// Removes `line` (W37), as [`line_removal`] says, where `view` is the view

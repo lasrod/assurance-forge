@@ -14,12 +14,14 @@
 //! can offer those that can, and say why when none can. Nothing is changed.
 //!
 //! A line's removal is checked here as its command checks it
-//! (`line_removable`): by its plan, and, where an end of the line is an
-//! `ArtifactReference`, drawn by the lines that reach it, by making it on a
-//! copy, so a removal that would draw a node as another kind (AF-EDIT-037)
-//! is shown with that refusal rather than offered and refused (#1365). A
-//! copy per line would cost one document per line at every revision; only
-//! those lines need one.
+//! (`line_removable`), so one the command would refuse is shown with its
+//! refusal rather than offered and refused (#1365): by its plan, and by
+//! whether the result draws every node as it is (AF-EDIT-037, and
+//! AF-EDIT-015 for one no longer drawn or newly drawn). That is decided
+//! from the view where it is certain, which it is for nearly every line,
+//! since the list is derived at every revision (H4); only a removal that
+//! may change what R16 or R17 draw, or an `ArtifactReference` the view
+//! cannot decide, is made on a copy.
 
 use std::collections::HashSet;
 
