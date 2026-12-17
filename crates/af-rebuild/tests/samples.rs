@@ -478,6 +478,139 @@ fn rb4_a_modules_and_the_cases_second_description_is_reported() {
 }
 
 #[test]
+fn rb4_a_nodes_further_descriptions_are_made_in_order_and_language() {
+    // #1364: G1's two descriptions after its statement, the first in
+    // Japanese and English, the second in English alone, are each added and
+    // their other language set, as Element Properties makes them, in the
+    // file's order: the case rebuilds with no issue.
+    let document = case(
+        r#"  <argumentPackage xmi:id="pkg_1">
+    <name content="One" />
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G1">
+      <description xmi:id="d_G1"><content><value lang="en" content="Statement of G1." /><value lang="ja" content="G1の主張。" /></content></description>
+      <description xmi:id="d_G1b"><content><value lang="ja" content="二つ目の説明" /><value lang="en" content="Second description" /></content></description>
+      <description xmi:id="d_G1c"><content><value lang="en" content="Third description" /></content></description>
+    </argumentElement>
+  </argumentPackage>"#,
+    );
+    let plan = af_rebuild::plan(&document);
+    let made: Vec<String> = plan
+        .steps
+        .iter()
+        .map(|step| af_rebuild::command_kind(&step.command))
+        .filter(|kind| kind.contains("Description"))
+        .collect();
+    assert_eq!(
+        made,
+        ["addDescription", "setDescriptionText", "addDescription"],
+        "{:?}",
+        plan.steps
+    );
+    assert!(
+        plan.unplanned
+            .iter()
+            .all(|unplanned| !unplanned.construct.starts_with("descriptions")),
+        "{:?}",
+        plan.unplanned
+    );
+    let report = af_rebuild::rebuild(&document);
+    assert!(report.issues.is_empty(), "{:?}", report.issues);
+}
+
+#[test]
+fn rb4_a_further_description_no_edit_writes_takes_no_place() {
+    // Review of #1376: G1's statement is in English; its second
+    // description is in German alone, a third language here (Japanese is
+    // the second: the package's name and D3 hold it); its third in English
+    // and Japanese. D2 cannot be made, so it is reported where no command
+    // makes it and takes no place: D3 is added, then its Japanese set at
+    // place 1, never at 2.
+    let document = case(
+        r#"  <argumentPackage xmi:id="pkg_1">
+    <name lang="ja" content="一" />
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G1">
+      <description xmi:id="d_G1"><content><value lang="en" content="S" /></content></description>
+      <description xmi:id="d_G1b"><content><value lang="de" content="Nur Deutsch" /></content></description>
+      <description xmi:id="d_G1c"><content><value lang="en" content="Third" /><value lang="ja" content="三つ目" /></content></description>
+    </argumentElement>
+  </argumentPackage>"#,
+    );
+    let plan = af_rebuild::plan(&document);
+    assert_eq!(plan.second.as_deref(), Some("ja"));
+    let made: Vec<&af_session::Command> = plan
+        .steps
+        .iter()
+        .map(|step| &step.command)
+        .filter(|command| af_rebuild::command_kind(command).contains("Description"))
+        .collect();
+    assert!(
+        matches!(
+            made.as_slice(),
+            [
+                af_session::Command::AddDescription { text: added, .. },
+                af_session::Command::SetDescriptionText { index: 1, text: set, .. },
+            ] if added == "Third" && set == "三つ目"
+        ),
+        "{made:?}"
+    );
+    let descriptions: Vec<&str> = plan
+        .unplanned
+        .iter()
+        .filter(|unplanned| unplanned.construct == "descriptions G1")
+        .map(|unplanned| unplanned.detail.as_str())
+        .collect();
+    assert_eq!(descriptions.len(), 1, "{:?}", plan.unplanned);
+    // Run, nothing about the descriptions is refused.
+    let report = af_rebuild::rebuild(&document);
+    assert!(
+        report
+            .issues
+            .iter()
+            .all(|issue| issue.kind != af_rebuild::Kind::Refused),
+        "{:?}",
+        report.issues
+    );
+
+    // With the statement in German alone, none is made: the first added
+    // would be the statement (AF-EDIT-137), and each is reported instead.
+    let document = case(
+        r#"  <argumentPackage xmi:id="pkg_1">
+    <name lang="ja" content="一" />
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G1">
+      <description xmi:id="d_G1"><content><value lang="de" content="Nur Deutsch" /></content></description>
+      <description xmi:id="d_G1c"><content><value lang="en" content="Third" /><value lang="ja" content="三つ目" /></content></description>
+    </argumentElement>
+  </argumentPackage>"#,
+    );
+    let plan = af_rebuild::plan(&document);
+    assert!(
+        plan.steps
+            .iter()
+            .all(|step| !af_rebuild::command_kind(&step.command).contains("Description")),
+        "{:?}",
+        plan.steps
+    );
+    assert_eq!(
+        plan.unplanned
+            .iter()
+            .filter(|unplanned| unplanned.construct == "descriptions G1")
+            .count(),
+        1,
+        "{:?}",
+        plan.unplanned
+    );
+    let report = af_rebuild::rebuild(&document);
+    assert!(
+        report
+            .issues
+            .iter()
+            .all(|issue| issue.code != "AF-EDIT-137"),
+        "{:?}",
+        report.issues
+    );
+}
+
+#[test]
 fn rb3_what_a_challenge_made_is_public_before_an_away_element_cites_it() {
     // CG1 challenges the line G1>Sn1 and is supported by G7, which One
     // publishes with G8, its interface made by G8's mark; CG5 of Two challenges G5>Sn5 and is supported by AW, an

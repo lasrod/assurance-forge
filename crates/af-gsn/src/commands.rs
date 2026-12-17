@@ -37,6 +37,10 @@
 //! (AF-EDIT-087).
 //! [`set_statement_language`] says which language a text of a statement is
 //! in, and [`remove_statement_text`] removes one (#1307).
+//! [`add_description`], [`set_description_text`] and [`remove_description`]
+//! add, edit and remove a node's further descriptions, those after the
+//! first, which the diagram does not draw (W97 to W99, #1364);
+//! [`further_descriptions`] reads them.
 //! [`set_case_name`] sets the case's own name, the one an export is titled
 //! by (W93).
 //! [`away_choices`] and [`add_away`] add an away goal, assumption,
@@ -98,6 +102,7 @@ mod contract;
 mod contract_module;
 mod declaration;
 mod defeat;
+mod descriptions;
 mod fold;
 mod free_id;
 #[cfg(test)]
@@ -151,6 +156,10 @@ pub use declaration::{
 };
 pub(crate) use defeat::challenged_targets;
 pub use defeat::{defeat_change, set_defeated};
+pub use descriptions::{
+    add_description, descriptions_refusal, further_description_ids, further_descriptions,
+    remove_description, set_description_text,
+};
 pub use fold::{Fold, Folded, fold_strategy, strategy_fold};
 pub use instantiate::{Instantiation, branch_pattern, instantiate, instantiate_top};
 pub use module::{add_module, add_module_inside, module_removal, remove_module, rename_module};
@@ -664,6 +673,19 @@ pub enum Refusal {
     /// text is to be moved to, and the move was not asked to swap the two
     /// or replace it: nothing is replaced unasked (#1307).
     LanguageHeld,
+    /// AF-EDIT-136: the node holds no further description at the place
+    /// named: 1 is the second description, and the first, the statement,
+    /// is set as the statement is (W98, W99; #1364).
+    NoFurtherDescription,
+    /// AF-EDIT-137: the node has no description, so a description added
+    /// would be its first, its statement, which is set as the statement is
+    /// (W17, W97; #1364).
+    NoStatement,
+    /// AF-EDIT-138: the node's statement would be left with no text while
+    /// further descriptions follow it: its description removed, the next
+    /// would become the statement the diagram draws, so the change is
+    /// refused (W17, W94; review of #1376).
+    DescriptionsFollow,
 }
 
 impl Refusal {
@@ -792,6 +814,9 @@ impl Refusal {
             Refusal::CaseNameEmpty => "AF-EDIT-131",
             Refusal::TextNotHeld => "AF-EDIT-134",
             Refusal::LanguageHeld => "AF-EDIT-135",
+            Refusal::NoFurtherDescription => "AF-EDIT-136",
+            Refusal::NoStatement => "AF-EDIT-137",
+            Refusal::DescriptionsFollow => "AF-EDIT-138",
         }
     }
 }
@@ -900,7 +925,9 @@ pub enum TextSet {
 /// # Errors
 ///
 /// [`AddError::Refused`] when `id` is no node of the view, the identifier is
-/// empty or another element's, or the text is an expression's value.
+/// empty or another element's, or the text is an expression's value; and
+/// [`Refusal::DescriptionsFollow`] when the statement's last text would be
+/// cleared while further descriptions follow it (#1364).
 pub fn set_text(
     document: &mut Document,
     view: &View,
@@ -965,7 +992,9 @@ pub fn set_text(
     let operation: Option<edit::Operation> = match field {
         TextField::Identifier => identifier_operation(document, view, element, text)?,
         TextField::Name => name_operation(element, text, Some(language))?,
-        TextField::Statement => statement_operation(document, element, text, language)?,
+        TextField::Statement => {
+            statement_operation(document, element, text, language, Emptied::Refused)?
+        }
         TextField::MultiplicityLabel | TextField::Participant => unreachable!("set above"),
     };
     let Some(operation) = operation else {
@@ -1127,14 +1156,27 @@ fn name_operation(
         .map(|name| SetName::new(element.id().clone(), name).into()))
 }
 
+/// What an emptied first description becomes while further descriptions
+/// follow it, the next of which its removal would put in its place (#1364).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Emptied {
+    /// A node's statement (W17, W94, W84): refused, AF-EDIT-138.
+    Refused,
+    /// A pattern's intent (W77): the description kept, with an empty value
+    /// in the language, so the next is not read as the intent.
+    KeptEmpty,
+}
+
 /// W17 as LG1 changes it: the value in `language` is set, in the first
 /// description, or added beside the others; with no description, one is
-/// made, its value tagged `language`.
+/// made, its value tagged `language`. Its last value cleared while further
+/// descriptions follow is what `emptied` says.
 fn statement_operation(
     document: &Document,
     element: SacmElement<'_>,
     text: &str,
     language: &str,
+    emptied: Emptied,
 ) -> Result<Option<edit::Operation>, AddError> {
     let Some(description) = element.descriptions().next() else {
         if text.is_empty() {
@@ -1159,7 +1201,27 @@ fn statement_operation(
             return Err(AddError::Refused(Refusal::TextIsExpression));
         }
     };
-    Ok(Some(description_written(description, &before, values)))
+    if emptied == Emptied::KeptEmpty && values.is_empty() && element.descriptions().nth(1).is_some()
+    {
+        let kept = vec![LangString::new("").with_lang(language)];
+        return Ok(Some(description_written(description, &before, kept)));
+    }
+    statement_written(element, description, &before, values).map(Some)
+}
+
+/// [`description_written`] for a node's first description, its statement:
+/// [`Refusal::DescriptionsFollow`] where it would be removed while further
+/// descriptions follow, which would make the next one the statement (#1364).
+pub(crate) fn statement_written(
+    element: SacmElement<'_>,
+    description: SacmElement<'_>,
+    before: &[LangString],
+    values: Vec<LangString>,
+) -> Result<edit::Operation, AddError> {
+    if values.is_empty() && element.descriptions().nth(1).is_some() {
+        return Err(AddError::Refused(Refusal::DescriptionsFollow));
+    }
+    Ok(description_written(description, before, values))
 }
 
 /// The description `description` holding `values`: set to them, or, where

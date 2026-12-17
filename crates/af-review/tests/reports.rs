@@ -566,11 +566,26 @@ fn every_command() -> Vec<Command> {
             child: s("BG1"),
             as_context: Some(true),
         },
+        Command::AddDescription {
+            element: s("G2"),
+            text: s("Braking distances are measured on dry asphalt"),
+            language: s("en"),
+        },
+        Command::SetDescriptionText {
+            element: s("G2"),
+            index: 1,
+            text: s("Bremswege auf trockenem Asphalt"),
+            language: s("de"),
+        },
+        Command::RemoveDescription {
+            element: s("G2"),
+            index: 2,
+        },
     ]
 }
 
 /// How many commands a proposal may hold.
-const RUNNABLE: usize = 52;
+const RUNNABLE: usize = 55;
 
 /// The place of `command` among them; Undo, Redo, Restore, Relink and
 /// Accept have none. No `_` arm: a new command must be placed.
@@ -628,6 +643,9 @@ fn listed(command: &Command) -> usize {
         Command::RemoveStatementText { .. } => 49,
         Command::ClearAwayText { .. } => 50,
         Command::ConnectChild { .. } => 51,
+        Command::AddDescription { .. } => 52,
+        Command::SetDescriptionText { .. } => 53,
+        Command::RemoveDescription { .. } => 54,
         Command::Restore
         | Command::Relink { .. }
         | Command::Accept { .. }

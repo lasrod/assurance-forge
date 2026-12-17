@@ -13,7 +13,7 @@ use af_terms::text::{Retagged, WhenHeld};
 use sacm::edit::{self, BatchError};
 use sacm::model::{Document, SacmElement};
 
-use super::{AddError, Refusal, TextSet, description_written};
+use super::{AddError, Refusal, TextSet, statement_written};
 use crate::view::{NodeKind, View};
 
 /// The first description of the node `id` as the view draws it, whose text
@@ -89,7 +89,8 @@ pub fn set_statement_language(
         Retagged::TargetHeld => return Err(refused(Refusal::LanguageHeld)),
         Retagged::Expression => return Err(refused(Refusal::TextIsExpression)),
     };
-    let operation = description_written(description, &before, values);
+    let element = document.get(id).ok_or(refused(Refusal::NotANode))?;
+    let operation = statement_written(element, description, &before, values)?;
     // A value or the description named by metadata or by a part is refused, not dropped (#802).
     super::named::unfreed(document, [&operation]).map_err(refused)?;
     applied(document, operation)
@@ -102,7 +103,9 @@ pub fn set_statement_language(
 /// # Errors
 ///
 /// As [`set_statement_language`]: [`Refusal::TextNotHeld`] when no text of
-/// the statement is in `from`. The document is then unchanged.
+/// the statement is in `from`; [`Refusal::DescriptionsFollow`] when it is
+/// the last while further descriptions follow, the next of which would
+/// become the statement (#1364). The document is then unchanged.
 pub fn remove_statement_text(
     document: &mut Document,
     view: &View,
@@ -117,7 +120,8 @@ pub fn remove_statement_text(
         .unwrap_or_default();
     let values =
         af_terms::text::removed(document, &before, from).ok_or(refused(Refusal::TextNotHeld))?;
-    let operation = description_written(description, &before, values);
+    let element = document.get(id).ok_or(refused(Refusal::NotANode))?;
+    let operation = statement_written(element, description, &before, values)?;
     // A value or the description named by metadata or by a part is refused, not dropped (#802).
     super::named::unfreed(document, [&operation]).map_err(refused)?;
     applied(document, operation)

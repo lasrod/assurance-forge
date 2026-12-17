@@ -427,6 +427,22 @@ tests = [
 ]
 
 [[capability]]
+id = "AF-ENG-114"
+title = "A node's further descriptions"
+description = "The descriptions of a node after its statement, which the diagram does not draw, are shown in Element Properties in their languages, and added, edited and removed there, each change one undo step; an agent can propose the same."
+status = "available"
+milestone = 2
+tests = [
+  "crates/af-gsn/tests/further_descriptions.rs::issue_1364_a_description_is_added_after_the_others_and_its_second_language_set",
+  "crates/af-gsn/tests/further_descriptions.rs::issue_1364_further_descriptions_round_trip_in_order_and_language",
+  "crates/af-api/tests/further_descriptions.rs::issue_1364_add_edit_and_remove_are_each_one_undo_step",
+  "crates/af-api/tests/further_descriptions.rs::issue_1364_an_agent_reads_and_proposes_them",
+  "ui/e2e/further-descriptions.spec.ts::a description added, its Japanese set, each one edit and one undo step; saved in order with its languages",
+  "ui/e2e/further-descriptions.spec.ts::a description removed whole from its menu: one undo step, the focus on the add button after the last",
+]
+docs = ["docs/standards/sacm-gsn-mapping.md#a-nodes-further-descriptions"]
+
+[[capability]]
 id = "AF-ENG-103"
 title = "Remove elements"
 description = "An element is removed with what is under it at once, as one undo step: what went is said, with Undo."

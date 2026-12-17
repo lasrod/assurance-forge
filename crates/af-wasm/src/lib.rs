@@ -1699,6 +1699,40 @@ impl WasmCore {
         json(&self.core.remove_statement_text(id, language))
     }
 
+    /// Adds a description to the node `id` after its others, holding `text`
+    /// in `language`, one of `editLanguages` (W97, #1364). `EditResult` as
+    /// JSON.
+    #[wasm_bindgen(js_name = addDescription)]
+    pub fn add_description(
+        &mut self,
+        id: &str,
+        text: &str,
+        language: &str,
+    ) -> Result<String, JsError> {
+        json(&self.core.add_description(id, text, language))
+    }
+
+    /// Sets the text in `language` of the node `id`'s further description
+    /// `key`, its SACM id as the details give it, to `text` (W98, #1364).
+    /// `EditResult` as JSON.
+    #[wasm_bindgen(js_name = setDescriptionText)]
+    pub fn set_description_text(
+        &mut self,
+        id: &str,
+        key: &str,
+        text: &str,
+        language: &str,
+    ) -> Result<String, JsError> {
+        json(&self.core.set_description_text(id, key, text, language))
+    }
+
+    /// Removes the node `id`'s further description `key`, its SACM id,
+    /// with every language it holds (W99, #1364). `EditResult` as JSON.
+    #[wasm_bindgen(js_name = removeDescription)]
+    pub fn remove_description(&mut self, id: &str, key: &str) -> Result<String, JsError> {
+        json(&self.core.remove_description(id, key))
+    }
+
     /// The two languages the open case's texts are written in, and the
     /// others it holds (LG2, LG4): `EditLanguages` as JSON, or null with
     /// nothing open. Read again after each revision: a text written in the

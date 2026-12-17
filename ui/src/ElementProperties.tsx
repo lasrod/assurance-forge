@@ -32,6 +32,7 @@ import { findingOpen } from './challenges';
 import { TextProperty } from './TextProperty';
 import { LabelledRow } from './LabelledRow';
 import { NameInLanguages, TextInLanguages } from './LanguageFields';
+import { FurtherDescriptions, type FurtherDescriptionEdits } from './FurtherDescriptions';
 import type { LanguageAction, LanguageSource } from './languages';
 import { LANGUAGES_UNKNOWN, languagesUnknown, textFields } from './languages';
 import { FIELDS_OF } from './keptDraft';
@@ -1278,6 +1279,7 @@ function ElementSection({
   behind,
   second,
   onStatementLanguage,
+  furtherDescriptions,
 }: {
   details: ElementDetails;
   /** The revision the details are of. */
@@ -1299,6 +1301,8 @@ function ElementSection({
   second?: SecondShown;
   /** The statement's language menu (#1307); absent where nothing is edited. */
   onStatementLanguage?: OnStatementLanguage;
+  /** A node's further descriptions added, edited and removed (#1364); absent where nothing is edited. */
+  furtherDescriptions?: FurtherDescriptionEdits;
 }) {
   // The statement's field in the second language, where a choice of it is
   // said (#1322): found as each render leaves the panel.
@@ -1829,6 +1833,19 @@ function ElementSection({
               ))}
             </ul>
           )}
+          {/* Its descriptions after the statement (#1364): here only, never
+              on the diagram (T3, the 9 December rule); read only where its
+              texts are not edited here. Keyed by the element as the
+              fields around it are, so a set being added stays its own. */}
+          <FurtherDescriptions
+            key={details.id}
+            details={details}
+            revision={revision}
+            languages={languages}
+            t={t}
+            behind={behind}
+            edits={readOnly || away || details.kind === 'choice' ? undefined : furtherDescriptions}
+          />
           {/* The ball on the line into it (R18), set from the line's menu
               (W55); a solid ball's label is typed here (W56). */}
           {details.multiplicity && (
@@ -2139,6 +2156,7 @@ export function ElementProperties({
   onClearDeclaration,
   second,
   onStatementLanguage,
+  furtherDescriptions,
 }: {
   details: Details | null;
   /** What is selected: details of another element are shown, inert, until its own come. */
@@ -2167,6 +2185,8 @@ export function ElementProperties({
   second?: SecondShown;
   /** The statement's language menu (#1307); absent where nothing is edited. */
   onStatementLanguage?: OnStatementLanguage;
+  /** A node's further descriptions added, edited and removed (#1364); absent where nothing is edited. */
+  furtherDescriptions?: FurtherDescriptionEdits;
 }) {
   // A cleared declaration's section stays open: the details come again
   // after the edit, and the section with them (#940).
@@ -2190,6 +2210,7 @@ export function ElementProperties({
       behind={behindSelection(details, selected)}
       second={second}
       onStatementLanguage={onStatementLanguage}
+      furtherDescriptions={furtherDescriptions}
     />
   ) : (
     <RelationshipSection selected={details} t={t} onClearDeclaration={onClearDeclaration} openLine={openLine} onOpenLine={setOpenLine} />

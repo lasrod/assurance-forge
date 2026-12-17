@@ -93,7 +93,22 @@ export interface TextInLanguagesProps {
    * text, or removes it (#1307): a statement's, in Element Properties.
    */
   languageMenu?: LanguageMenuProps;
+  /**
+   * A "⋯" menu on the first field that removes the whole text, every
+   * language of it (#1364): a further description's, in Element Properties.
+   * Its test id is the first field's with `-menu`; the item's id `remove`.
+   */
+  removeMenu?: RemoveMenuProps;
   'data-testid': string;
+}
+
+/** A menu that removes a whole text (#1364): its name, its one item's words, and what it does. */
+export interface RemoveMenuProps {
+  /** The menu's accessible name and tooltip: "Description 2 actions". */
+  label: string;
+  /** The item: "Remove description 2". */
+  item: string;
+  onRemove: () => void;
 }
 
 /**
@@ -119,6 +134,7 @@ export function TextInLanguages({
   describedBy,
   mono,
   languageMenu,
+  removeMenu,
   'data-testid': testId,
 }: TextInLanguagesProps) {
   const fields = textFields(texts, languages);
@@ -145,7 +161,22 @@ export function TextInLanguages({
   }, [revision, focusAfter, testId]);
   // The English field sits in the same box with a menu or none, so it is
   // never drawn anew, losing its draft, as the case gains a language.
-  const boxed = !!languageMenu && !readOnly;
+  const boxed = (!!languageMenu || !!removeMenu) && !readOnly;
+  // A further description's menu (#1364), on its first field.
+  const removing =
+    removeMenu && !readOnly ? (
+      <Menu
+        placement="bottom end"
+        label={removeMenu.label}
+        tooltip={removeMenu.label}
+        trigger={<Button variant="ghost" iconOnly icon={<Ellipsis />} aria-label={removeMenu.label} data-testid={`${testId}-menu`} />}
+        onAction={(chosen) => {
+          if (chosen === 'remove') removeMenu.onRemove();
+        }}
+      >
+        <MenuItem id="remove">{removeMenu.item}</MenuItem>
+      </Menu>
+    ) : null;
   const menus = boxed && fields.tagged && !languagesUnknown(languages);
   const menuOn = (on: 'english' | 'second' | LanguageRow, at: string): ReactNode => {
     if (!languageMenu || !menus) return null;
@@ -243,7 +274,7 @@ export function TextInLanguages({
     // draft and focus, when the case's languages come and it gains a pair.
     return (
       <div className="af-language-group" data-single="" ref={group}>
-        <WithMenu on={boxed} menu={null}>
+        <WithMenu on={boxed} menu={removing}>
           <TextProperty
             label={label}
             value={english.text}
@@ -279,7 +310,7 @@ export function TextInLanguages({
   const second = fields.second;
   return (
     <div className="af-language-group" ref={group}>
-      <WithMenu on={boxed} menu={menuOn('english', `${testId}-language`)}>
+      <WithMenu on={boxed} menu={menuOn('english', `${testId}-language`) ?? removing}>
         <TextProperty
           label={label}
           value={english.text}

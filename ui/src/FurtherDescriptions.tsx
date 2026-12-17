@@ -1,0 +1,300 @@
+// A node's further descriptions in Element Properties (#1364, decided by the
+// maintainer on 17 December 2026): the descriptions after the first, whose
+// text is the statement. The diagram draws the statement alone (T3); these
+// are shown here only, under it, "Description 2", "Description 3" and on,
+// each in its languages as the statement is (LG1 to LG7), never marked
+// "Shown". Each is added, edited and removed as one edit and one undo step
+// (W97 to W99).
+//
+// "Add a description" puts an empty set in its place, its fields this
+// component's own until a text is applied in one: that adds the
+// description, which takes the set's place, its draft and focus kept. Left
+// with every field empty, or Escape there, the set goes and nothing was
+// made. The "⋯" on a description's first field removes it whole, with no
+// confirmation (Undo brings it back); the focus goes to the next one, or to
+// the add button.
+
+import { useEffect, useLayoutEffect, useRef, useState, type FocusEvent, type KeyboardEvent } from 'react';
+import type { EditLanguages, ElementDetails, LangText, NodeKind } from './core/Core';
+import { Button, HelpTip } from './design';
+import { TextInLanguages } from './LanguageFields';
+import { languagesUnknown, primary } from './languages';
+import type { MessageKey } from './i18n/messages';
+import type { TextOutcome } from './textDraft';
+import { applyShortcut } from './shortcuts';
+
+type T = (key: MessageKey, values?: Record<string, string | number>) => string;
+
+/**
+ * The edits of a node's further descriptions, each answering what the core
+ * made of it. A description is named by its `key`, its SACM id as the
+ * details give it, which names it wherever the edits made meanwhile have
+ * moved it; `place` is the number its label shows, for what is said. An
+ * add gives the key of the description it made to `made`. A set's key may
+ * be the answer of the add that makes its description, null if that add
+ * was refused: it is sent at once, among the edits a save waits for, and
+ * made once the key is known; with none, its text is added instead, its
+ * key given to `made`.
+ */
+export interface FurtherDescriptionEdits {
+  add: (id: string, about: NodeKind, text: string, language: string, place: number, made: (key: string) => void) => Promise<TextOutcome>;
+  set: (id: string, about: NodeKind, key: string | Promise<string | null>, place: number, text: string, language: string, made?: (key: string) => void) => Promise<TextOutcome>;
+  remove: (id: string, about: NodeKind, key: string, place: number) => Promise<TextOutcome>;
+}
+
+/** The test id of the first field of the description labelled `place` (2 for the second). */
+export function descriptionTestId(place: number): string {
+  return `element-description-${place}`;
+}
+
+export const ADD_DESCRIPTION = 'element-description-add';
+
+/** No value marked "Shown": nothing of a further description is drawn (T3). */
+function unshown(texts: LangText): LangText {
+  return { ...texts, shown: null };
+}
+
+const EMPTY: LangText = { values: [], shown: null };
+
+/**
+ * The further descriptions of `details`, under its statement. With `edits`
+ * absent, or a refusal of them (a choice, an away element, a pattern's
+ * copy, a file open read only), each is shown read only and none is added.
+ */
+export function FurtherDescriptions({
+  details,
+  revision,
+  languages,
+  t,
+  behind,
+  edits,
+}: {
+  details: ElementDetails;
+  /** The revision the details are of. */
+  revision: number;
+  languages: EditLanguages;
+  t: T;
+  /** Another element's details are being read: nothing new is typed. */
+  behind: boolean;
+  edits?: FurtherDescriptionEdits;
+}) {
+  const further = details.furtherDescriptions ?? [];
+  // What names each, wherever it moves (its SACM id): its fields are keyed
+  // by it, so what is typed in one never lands on another that an undo or
+  // an edit has moved into its place, and its edits name it.
+  const keys = details.furtherDescriptionKeys ?? [];
+  const keyOf = (at: number) => keys[at] ?? '';
+  // An older core gives no refusal field: nothing is offered that it lacks.
+  const editable = !!edits && details.descriptionsRefusal === null;
+  const count = further.length;
+  const [pending, setPending] = useState(false);
+  // The set's own key and the place its fields hold, which no description
+  // has: one that takes its place on the page (an undo, a proposal
+  // accepted) never inherits what is typed in it.
+  const [setKey, setSetKey] = useState(0);
+  // Where the focus goes once the details hold `count` descriptions.
+  const [focusAfter, setFocusAfter] = useState<{ count: number; testId: string } | null>(null);
+  const box = useRef<HTMLDivElement>(null);
+  const newKey = `new${setKey}`;
+  // The set shown now: an answer for a set gone is not this one's.
+  const current = useRef(newKey);
+  current.current = newKey;
+  // The key of the description the set's add will make, null if refused:
+  // another field of the set applied before it is answered writes that
+  // description's language, not another description.
+  const adding = useRef<{ key: Promise<string | null> } | null>(null);
+  // The key of the description the set's own add made, as the add answers.
+  const [madeKey, setMadeKey] = useState<string | null>(null);
+  // The description the set's own add made, by what names it, keyed as the
+  // set was, so its fields stay with their focus and draft wherever it
+  // moves after.
+  const [adopted, setAdopted] = useState<{ of: string; key: string } | null>(null);
+  // The set becomes it once the details hold it, whatever else changed.
+  const made = pending && madeKey !== null && keys.includes(madeKey) ? madeKey : null;
+  const kept = made !== null ? { of: made, key: newKey } : adopted;
+  useEffect(() => {
+    if (made === null) return;
+    setAdopted({ of: made, key: newKey });
+    setPending(false);
+    setMadeKey(null);
+    adding.current = null;
+  }, [made, newKey]);
+  useLayoutEffect(() => {
+    if (focusAfter === null || focusAfter.count !== count) return;
+    const target = box.current?.querySelector<HTMLElement>(`[data-testid="${focusAfter.testId}"]`);
+    if (target) {
+      target.focus();
+      setFocusAfter(null);
+    }
+  }, [focusAfter, count]);
+  // The field the interface's language is written in, where it is one of
+  // the two; else the English one.
+  const firstField = (place: number) => {
+    const second = languages.second;
+    const id = descriptionTestId(place);
+    return second !== null && !languagesUnknown(languages) && primary(languages.interface) === primary(second) ? `${id}-second` : id;
+  };
+  const label = (place: number) => t('propertyDescriptionN', { n: place });
+  const hint = t('statementHint', { apply: applyShortcut() });
+  const help = <HelpTip label={t('furtherDescriptionsAbout')} text={t('furtherDescriptionsTip')} data-testid="element-description-tip" />;
+
+  if (!editable) {
+    if (count === 0) return null;
+    return (
+      <div className="af-further-descriptions" data-testid="element-descriptions">
+        {further.map((texts, at) => (
+          <div className="af-further-description" key={`d${at + 1}`}>
+            <TextInLanguages
+              label={label(at + 2)}
+              texts={unshown(texts)}
+              languages={languages}
+              t={t}
+              onCommit={() => Promise.resolve('unchanged')}
+              hint=""
+              help={at === 0 ? help : undefined}
+              multiline
+              readOnly
+              data-testid={descriptionTestId(at + 2)}
+            />
+          </div>
+        ))}
+      </div>
+    );
+  }
+
+  // Every field of the set is empty: leaving it, or Escape, takes it away.
+  const empty = (set: HTMLElement) => [...set.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input, textarea')].every((field) => field.value.trim() === '');
+  const leave = (event: FocusEvent<HTMLDivElement>) => {
+    const set = event.currentTarget;
+    if (event.relatedTarget instanceof Node && set.contains(event.relatedTarget)) return;
+    // The window left, not the set: it is still there on coming back.
+    if (event.relatedTarget === null && !document.hasFocus()) return;
+    // Its menu opens in a layer of its own: the set is still in use.
+    if (event.relatedTarget instanceof Element && event.relatedTarget.closest('[role="menu"]')) return;
+    if (empty(set)) setPending(false);
+  };
+  const escape = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.key !== 'Escape' || !empty(event.currentTarget)) return;
+    setPending(false);
+    setFocusAfter({ count, testId: ADD_DESCRIPTION });
+  };
+  const remove = async (index: number) => {
+    if (behind) return;
+    const outcome = await edits.remove(details.id, details.kind, keyOf(index - 1), index + 1);
+    if (outcome !== 'applied') return;
+    // The next one now has its place; after the last, the add button.
+    setFocusAfter({ count: count - 1, testId: index < count ? descriptionTestId(index + 1) : ADD_DESCRIPTION });
+  };
+  const place = count + 2;
+  // A description follows the statement: with none, the core refuses one
+  // (AF-EDIT-137), so it is not offered.
+  const addable = details.statementTexts.values.length > 0;
+  return (
+    <div className="af-further-descriptions" ref={box} data-testid="element-descriptions">
+      {/* One list, the set added last: it becomes the description its own
+          add makes, under the set's key, its draft and focus kept. */}
+      {[
+        ...further.map((texts, at) => {
+          const index = at + 1;
+          const own = kept !== null && kept.of === keyOf(at) ? kept.key : `d ${keyOf(at)}`;
+          return (
+            // Keyed by what names it, the one the set made keyed as the set.
+            <div className="af-further-description" key={own}>
+              <TextInLanguages
+                label={label(index + 1)}
+                texts={unshown(texts)}
+                languages={languages}
+                t={t}
+                of={revision}
+                holds={`${details.id} description ${own}`}
+                waiting={behind}
+                onCommit={(text, language) => edits.set(details.id, details.kind, keyOf(at), index + 1, text, language)}
+                hint={hint}
+                help={at === 0 ? help : undefined}
+                multiline
+                removeMenu={{
+                  label: t('descriptionMenu', { field: label(index + 1) }),
+                  item: t('descriptionRemove', { n: index + 1 }),
+                  onRemove: () => void remove(index),
+                }}
+                data-testid={descriptionTestId(index + 1)}
+              />
+            </div>
+          );
+        }),
+        pending && made === null && (
+          <div className="af-further-description" key={newKey} onBlur={leave} onKeyDown={escape} data-testid="element-description-new">
+            <TextInLanguages
+              label={label(place)}
+              texts={EMPTY}
+              languages={languages}
+              t={t}
+              of={revision}
+              holds={`${details.id} description ${newKey}`}
+              waiting={behind}
+              onCommit={(text, language) => {
+                if (text.trim() === '') return Promise.resolve('unchanged');
+                const set = newKey;
+                const made = (key: string) => {
+                  if (current.current === set) setMadeKey(key);
+                };
+                const sent = adding.current;
+                // The description the add makes, named by the key it answers
+                // with: set there once it is made, sent now, so a save waits
+                // for it.
+                if (sent) return edits.set(details.id, details.kind, sent.key, place, text, language, made);
+                let answer: (key: string | null) => void = () => {};
+                const key = new Promise<string | null>((resolve) => (answer = resolve));
+                const mine = { key };
+                adding.current = mine;
+                const add = edits.add(details.id, details.kind, text, language, place, (of) => {
+                  answer(of);
+                  made(of);
+                });
+                // Refused, the set stays the user's, its add not on its way.
+                void add.then((outcome) => {
+                  answer(null);
+                  if (outcome !== 'applied' && adding.current === mine) adding.current = null;
+                });
+                return add;
+              }}
+              hint={hint}
+              help={count === 0 ? help : undefined}
+              multiline
+              // As a description's, so the set is the same fields once added;
+              // here it takes the set away, nothing having been made.
+              removeMenu={{
+                label: t('descriptionMenu', { field: label(place) }),
+                item: t('descriptionRemove', { n: place }),
+                onRemove: () => {
+                  setPending(false);
+                  // After the menu has closed and given the focus back to a
+                  // trigger that is gone with the set.
+                  setTimeout(() => setFocusAfter({ count, testId: ADD_DESCRIPTION }));
+                },
+              }}
+              data-testid={descriptionTestId(place)}
+            />
+          </div>
+        ),
+      ]}
+      {!pending && addable && (
+        <div className="af-add-description">
+          <Button
+            onClick={() => {
+              if (behind) return;
+              adding.current = null;
+              setMadeKey(null);
+              setSetKey((key) => key + 1);
+              setPending(true);
+              setFocusAfter({ count, testId: firstField(place) });
+            }}
+            data-testid={ADD_DESCRIPTION}
+          >
+            {t('descriptionAdd')}
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+}

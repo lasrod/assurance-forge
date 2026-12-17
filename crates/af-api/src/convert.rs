@@ -1182,6 +1182,13 @@ pub(crate) fn proposal(
                     .to_owned(),
                 ],
                 Command::RemoveStatementText { language, .. } => vec![language.clone()],
+                // A further description's text, and its place (#1364), 1
+                // for the second description, which the words say.
+                Command::AddDescription { text, .. } => vec![text.clone()],
+                Command::SetDescriptionText { text, index, .. } => {
+                    vec![text.clone(), index.to_string()]
+                }
+                Command::RemoveDescription { index, .. } => vec![index.to_string()],
                 // A description's text is set by a later change; an argument
                 // goes into a package of this name.
                 Command::AddAcp {
@@ -1269,6 +1276,28 @@ pub(crate) fn proposal(
                     _ => None,
                 }],
                 Command::SetEvidenceLocation { language, .. } => vec![named(language)],
+                // A further description is written as a statement is (W98,
+                // LG1): into its value in the language, which keeps its own
+                // tag; its place is in no language.
+                Command::AddDescription { language, .. } => vec![named(language)],
+                Command::SetDescriptionText {
+                    element,
+                    index,
+                    language,
+                    ..
+                } => {
+                    let values = af_gsn::commands::further_descriptions(made_on, element)
+                        .into_iter()
+                        .nth(index.wrapping_sub(1))
+                        .unwrap_or_default();
+                    vec![
+                        af_terms::text::written_index(made_on, &values, language)
+                            .and_then(|at| values[at].lang().filter(|lang| !lang.is_empty()))
+                            .map(str::to_owned)
+                            .or_else(|| named(language)),
+                        None,
+                    ]
+                }
                 Command::SetEvidenceArtifact { .. } => vec![None],
                 Command::AddTerm { .. } => vec![en(), None],
                 // Its token is a term's text, in no language (LG7).

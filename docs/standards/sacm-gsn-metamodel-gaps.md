@@ -209,6 +209,15 @@ standards feedback is tracked in issue #200. Recorded on 2026-12-05.
   supersedes `http://acwg.org/3.0/gsn` despite the lower number. Our own
   implementation initially recognised only the older namespace and silently
   failed to parse current-specification files.
+- **SACM 2.3's text and model disagree on how many descriptions an element
+  has.** formal/23-05-08 §8.6 gives a `ModelElement` "description:
+  Description[0..1]"; the machine-readable model ptc/22-03-13 gives
+  `Base::ModelElement.description` the multiplicity `0..*`. Real files hold
+  several (61 nodes of `oasc-ja.sacm.xmi`, 162 of
+  `safety-case-sanitized-strict.sacm.xmi`). libSACM keeps them all and
+  warns (SACM-MULT-001); Assurance Forge shows and edits them in Element
+  Properties (the mapping record's W97 to W99, #1364). Which is normative
+  should be said.
 - **A conformant GSN v2.2 model has no extension point at all** — `taggedValue`,
   `note`, `gid`, `abstractForm` and `implementationConstraint` are all disabled.
   Tools with anything to record are forced outside the standard.

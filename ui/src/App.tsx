@@ -28,6 +28,7 @@ import { ConnectDialog, joinAsked, oneLine, type ConnectAsk, type ConnectMode, t
 import { ReferenceDialog, referenceOffered, type ReferenceAsk } from './ReferenceDialog';
 import { boundsOf, copyToShow, edgeKey, findEdge, type ProblemMarkSeverity, type ProposedMarks, type RequestedMarks } from './canvas/draw';
 import { behindSelection, declarationWords, ElementProperties, SECOND_FIELD, type EvidenceShown, type MarkOutcome, type MarksShown } from './ElementProperties';
+import type { FurtherDescriptionEdits } from './FurtherDescriptions';
 import { PatternProperties, type ParameterActions } from './PatternProperties';
 import { ContractModuleDialog, chosenNames, contractMenuReason, type ContractModuleAsk } from './ContractModuleDialog';
 import { nameWrittenIn, type LanguageAction, type LanguageSource } from './languages';
@@ -481,6 +482,10 @@ function message(state: DocumentState, t: T, language: Language): StatusWords {
       return { text: t('textChanged', { field: t(TEXT_FIELDS[state.field]) }) };
     case 'patternTextChanged':
       return { text: t('textChanged', { field: t(PATTERN_TOPICS[state.topic].label) }) };
+    case 'furtherDescription':
+      return {
+        text: t(state.action === 'added' ? 'furtherDescriptionAdded' : state.action === 'changed' ? 'furtherDescriptionChanged' : 'furtherDescriptionRemoved', { n: state.place }),
+      };
     case 'statementLanguage': {
       // Each language named in the interface's (#1307); a text in none said so.
       const named = (tag: string | null) => (tag ? languageName(tag, language) : '');
@@ -2243,6 +2248,17 @@ export function App({
       return outcome === 'applied' ? made : null;
     },
     [setStatementLanguageWith, followEdit],
+  );
+  // A node's further descriptions (#1364): each add, edit and removal one
+  // edit and one undo step, said in the status line with its Undo.
+  const { furtherDescription: furtherDescriptionWith } = doc;
+  const furtherDescriptions = useMemo<FurtherDescriptionEdits>(
+    () => ({
+      add: (id, about, text, language, place, made) => furtherDescriptionWith(id, { kind: 'add', text, language, place, made }, about, followEdit),
+      set: (id, about, key, place, text, language, made) => furtherDescriptionWith(id, { kind: 'set', key, place, text, language, made }, about, followEdit),
+      remove: (id, about, key, place) => furtherDescriptionWith(id, { kind: 'remove', key, place }, about, followEdit),
+    }),
+    [furtherDescriptionWith, followEdit],
   );
   const undo = useCallback(() => undoWith(followEdit), [undoWith, followEdit]);
   // Undo of the edit that made `revision`, from the status line or a popup
@@ -5179,6 +5195,7 @@ export function App({
                       language={language}
                       languages={editLanguages}
                       onStatementLanguage={readOnlyView ? undefined : statementLanguage}
+                      furtherDescriptions={readOnlyView ? undefined : furtherDescriptions}
                       second={
                         readOnlyView
                           ? undefined
