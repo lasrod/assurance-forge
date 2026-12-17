@@ -134,6 +134,10 @@ export function FurtherDescriptions({
   const leave = (event: FocusEvent<HTMLDivElement>) => {
     const set = event.currentTarget;
     if (event.relatedTarget instanceof Node && set.contains(event.relatedTarget)) return;
+    // The window left, not the set: it is still there on coming back.
+    if (event.relatedTarget === null && !document.hasFocus()) return;
+    // Its menu opens in a layer of its own: the set is still in use.
+    if (event.relatedTarget instanceof Element && event.relatedTarget.closest('[role="menu"]')) return;
     if (empty(set)) setPending(false);
   };
   const escape = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -205,7 +209,9 @@ export function FurtherDescriptions({
                 item: t('descriptionRemove', { n: place }),
                 onRemove: () => {
                   setPending(false);
-                  setFocusAfter({ count, testId: ADD_DESCRIPTION });
+                  // After the menu has closed and given the focus back to a
+                  // trigger that is gone with the set.
+                  setTimeout(() => setFocusAfter({ count, testId: ADD_DESCRIPTION }));
                 },
               }}
               data-testid={descriptionTestId(place)}
@@ -214,7 +220,7 @@ export function FurtherDescriptions({
         ),
       ]}
       {!pending && addable && (
-        <div className="af-add-language">
+        <div className="af-add-description">
           <Button
             onClick={() => {
               if (behind) return;

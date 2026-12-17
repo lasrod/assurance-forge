@@ -113,8 +113,8 @@ describe('further descriptions in Element Properties (#1364)', () => {
     // The first has the (?) that says where they are shown; the others none.
     expect(host.querySelectorAll('[data-testid="element-description-tip"]')).toHaveLength(1);
     // Each removes from its own menu.
-    expect(testid('element-description-2-menu')?.getAttribute('aria-label')).toBe('Actions for Description 2');
-    expect(testid('element-description-3-menu')?.getAttribute('aria-label')).toBe('Actions for Description 3');
+    expect(testid('element-description-2-menu')?.getAttribute('aria-label')).toBe('Actions for Description 2, all its languages');
+    expect(testid('element-description-3-menu')?.getAttribute('aria-label')).toBe('Actions for Description 3, all its languages');
   });
 
   it('labels them in Japanese', () => {

@@ -115,6 +115,14 @@ test('an empty set left makes nothing, and Escape takes it away back to the butt
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('element-description-new')).toHaveCount(0);
   await expect(page.getByTestId('element-description-add')).toBeFocused();
+  // Its menu opens on the set, which stays while it is open, and takes it away.
+  await page.getByTestId('element-description-add').click();
+  await page.getByTestId('element-description-3-menu').click();
+  await expect(page.getByRole('menuitem', { name: 'Remove description 3', exact: true })).toBeVisible();
+  await expect(page.getByTestId('element-description-new')).toHaveCount(1);
+  await page.getByRole('menuitem', { name: 'Remove description 3', exact: true }).click();
+  await expect(page.getByTestId('element-description-new')).toHaveCount(0);
+  await expect(page.getByTestId('element-description-add')).toBeFocused();
   expect(await revision(page)).toBe(1);
 });
 
@@ -122,7 +130,7 @@ test('a description removed whole from its menu: one undo step, the focus on the
   await opened(page);
   await selectG1(page);
   const menu = page.getByTestId('element-description-2-menu');
-  await expect(menu).toHaveAccessibleName('Actions for Description 2');
+  await expect(menu).toHaveAccessibleName('Actions for Description 2, all its languages');
   await menu.click();
   await page.getByRole('menuitem', { name: 'Remove description 2', exact: true }).click();
   await expect.poll(() => revision(page)).toBe(2);
