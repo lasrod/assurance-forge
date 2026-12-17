@@ -367,3 +367,50 @@ test('a save asked while a set’s add is on its way holds the second language t
   await expect.poll(() => revision(page)).toBe(3);
   await expect(page.getByTestId('modified')).toHaveCount(0);
 });
+
+test('a set whose add is answered after an undo brought a description back becomes its own description, never that one (#1379)', async ({ page }) => {
+  await holding(page, 'addDescription');
+  await opened(page);
+  await selectG1(page);
+  // G1: Description 2 from the file, then 3 and 4 in English alone.
+  for (const [at, text] of [[3, 'Third'], [4, 'Fourth']] as const) {
+    await page.getByTestId('element-description-add').click();
+    await page.getByTestId(`element-description-${at}`).fill(text);
+    await page.keyboard.press('Tab');
+    await expect.poll(() => page.evaluate(() => window.__heldCalls!.count())).toBe(at - 2);
+    await page.evaluate(() => window.__heldCalls!.release(false));
+    await expect.poll(() => revision(page)).toBe(at - 1);
+  }
+  // Description 4 removed: the set opens in its place.
+  await page.getByTestId('element-description-4-menu').click();
+  await page.getByRole('menuitem', { name: 'Remove description 4', exact: true }).click();
+  await expect.poll(() => revision(page)).toBe(4);
+  await page.getByTestId('element-description-add').click();
+  await page.getByTestId('element-description-4').fill('Scope');
+  await page.keyboard.press('Tab');
+  // Its add held in the worker.
+  await expect.poll(() => page.evaluate(() => window.__heldCalls!.count())).toBe(3);
+  // An undo before the add is answered brings Fourth back: one more
+  // description, as the add will make.
+  await undo(page);
+  await expect.poll(() => revision(page)).toBe(5);
+  await expect(page.getByTestId('element-description-4')).toHaveValue('Fourth');
+  // The set is still the user's, after Fourth, with Scope in it; a draft
+  // typed in its Japanese field, not applied.
+  await expect(page.getByTestId('element-description-new')).toHaveCount(1);
+  await expect(page.getByTestId('element-description-5')).toHaveValue('Scope');
+  await page.getByTestId('element-description-5-second').fill('範囲');
+  // The add let go: the set becomes Scope, its draft and focus kept.
+  await page.evaluate(() => window.__heldCalls!.release(false));
+  await expect.poll(() => revision(page)).toBe(6);
+  await expect(page.getByTestId('element-description-new')).toHaveCount(0);
+  await expect(page.getByTestId('element-description-4')).toHaveValue('Fourth');
+  await expect(page.getByTestId('element-description-4-second')).toHaveValue('');
+  await expect(page.getByTestId('element-description-5')).toHaveValue('Scope');
+  await expect(page.getByTestId('element-description-5-second')).toHaveValue('範囲');
+  await expect(page.getByTestId('element-description-5-second')).toBeFocused();
+  // Left, the draft is Scope's Japanese, not Fourth's.
+  await page.getByTestId('element-description-5-second').blur();
+  await expect.poll(() => revision(page)).toBe(7);
+  expect(descriptionsOfG1(await saved(page)).slice(2).map((values) => values.join(' '))).toEqual(['en:Third', 'en:Fourth', 'en:Scope ja:範囲']);
+});
