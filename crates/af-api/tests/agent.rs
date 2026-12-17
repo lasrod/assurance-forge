@@ -276,7 +276,6 @@ fn problems_refuses_a_severity_or_source_it_does_not_know() {
         "diagram",
         "evidence",
         "glossary",
-        "cse",
         "guidelines",
         "review",
     ]

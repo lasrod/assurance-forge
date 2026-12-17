@@ -27,7 +27,6 @@ describe('the Problems panel filters (PL8)', () => {
     expect(sourceFilter('diagram')).toBe('diagram');
     expect(sourceFilter('evidence')).toBe('evidence');
     expect(sourceFilter('glossary')).toBe('glossary');
-    expect(sourceFilter('cse')).toBe('cse');
   });
 
   it('shows a problem only when its severity and its source are both on', () => {

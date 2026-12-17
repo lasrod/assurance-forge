@@ -1,13 +1,16 @@
 //! The registers' problems (milestone 3, step 4; PL1 to PL3 and PL11 of
 //! `docs/roadmap/milestone-3-problems.md`): AF-REG-001 to 003 of the
-//! evidence register, and AF-REG-004 of the CSE register.
+//! evidence register. The CSE register's AF-REG-004, a Goal with nothing
+//! under it, is gone (PF6 of `docs/roadmap/problem-filters.md`, #1329):
+//! SCCG's EV.1 pre-check reports a claim so, and GSN's AF-GSN-037 a counter
+//! goal.
 //!
 //! Each finding names the SACM ids it is about; `af-problems` makes it a
 //! problem. None of them reads a text in a language (PL12).
 
 use std::collections::HashSet;
 
-use af_gsn::view::{EdgeKind, NodeKind, View};
+use af_gsn::view::{NodeKind, View};
 use sacm::model::{Document, ElementKind as SacmKind, ReferenceEnd};
 
 use crate::evidence::evidence as evidence_rows;
@@ -24,9 +27,6 @@ pub enum Rule {
     NoLocation,
     /// AF-REG-003: a `Resource` nothing in the file refers to.
     ResourceUncited,
-    /// AF-REG-004: a node drawn as a Goal has no `SupportedBy` line from it
-    /// and is not marked undeveloped.
-    ClaimWithNoEvidence,
 }
 
 impl Rule {
@@ -35,7 +35,6 @@ impl Rule {
             Self::EvidenceForNothing => "AF-REG-001",
             Self::NoLocation => "AF-REG-002",
             Self::ResourceUncited => "AF-REG-003",
-            Self::ClaimWithNoEvidence => "AF-REG-004",
         }
     }
 
@@ -105,35 +104,4 @@ pub fn evidence(document: &Document, view: &View) -> Vec<Finding> {
             }),
     );
     found
-}
-
-/// The CSE register's findings (AF-REG-004): each Goal, in the view's
-/// order, that no `SupportedBy` line leaves and that is not marked
-/// undeveloped or to be supported by contract (R29, MX18). A challenge and context are not support. A node of another
-/// package drawn in this one is not reported, nor is an away goal: it is
-/// supported in the module it cites, and nothing goes under it here
-/// (§1:4.3.2, AF-GSN-014; MX20, "reviewed where it belongs").
-pub fn cse(view: &View) -> Vec<Finding> {
-    // A defeated line (DF4) supports nothing, as when it was drawn neutral
-    // before the challenges plan's G5.
-    let supported: HashSet<&str> = view
-        .edges
-        .iter()
-        .filter(|edge| edge.kind == EdgeKind::SupportedBy && !edge.defeated)
-        .map(|edge| edge.from.as_str())
-        .collect();
-    view.nodes
-        .iter()
-        .filter(|node| {
-            node.kind == NodeKind::Goal
-                && !node.needs_support()
-                && node.elsewhere.is_none()
-                && node.away.is_none()
-        })
-        .filter(|node| !supported.contains(node.id.as_str()))
-        .map(|node| Finding {
-            rule: Rule::ClaimWithNoEvidence,
-            element: node.id.clone(),
-        })
-        .collect()
 }

@@ -115,10 +115,6 @@ pub struct Core {
     /// Counts layouts, which change with the language and the text sizes.
     layout: u32,
     open: Option<Open>,
-    /// What the problem list holds besides what every case is checked for:
-    /// the CSE register's problems while the user has its tab on (PL2). A
-    /// setting of the session, kept from one file to the next.
-    problem_options: af_problems::Options,
     /// Whether the open proposals are made again after a change of the case
     /// one a call, as the shell asks ([`Core::rebase_next`]), rather than
     /// inside the change (RS6 of `docs/roadmap/responsiveness.md`).
@@ -320,7 +316,6 @@ impl Core {
             revision: 0,
             layout: 0,
             open: None,
-            problem_options: af_problems::Options::default(),
             rebase_in_slices: false,
             library: Vec::new(),
             told: 0,
@@ -3561,8 +3556,7 @@ impl Core {
             return not_a_pattern();
         };
         let view = view::view(&document, &self.language);
-        let listed =
-            af_problems::problems(&read, &document, &view, af_problems::Options::default());
+        let listed = af_problems::problems(&read, &document, &view);
         let list = problem_list(listed, &document, &view, 0, &af_review::Review::new());
         let intent = file
             .text(af_gsn::pattern::PatternTopic::Intent)
@@ -5111,35 +5105,17 @@ impl Core {
         }
     }
 
-    /// Whether the problem list holds the CSE register's problems: while the
-    /// user has the Claims and evidence tab on (PL2). A setting of the
-    /// session, not of the file. A change makes the list again at the same
-    /// revision, which [`Core::problems`] then answers.
-    pub fn set_cse_problems(&mut self, on: bool) {
-        if self.problem_options.cse == on {
-            return;
-        }
-        self.problem_options.cse = on;
-        if let Some(open) = self.open.as_mut() {
-            open.problems = None;
-            open.kept.listed = std::cell::OnceCell::new();
-        }
-    }
-
     /// The problem list of the open document at its revision, derived once
     /// per revision. `None` when nothing is open.
     pub fn problems(&mut self) -> Option<contract::Problems> {
         let revision = self.revision;
-        let options = self.problem_options;
         let open = self.open.as_mut()?;
         let problems = open.problems.get_or_insert_with(|| {
             let document = open.session.document();
             // The document's problems, kept while only the review changes:
             // a finding filed makes the review's part alone again.
             let listed = kept(&open.kept.listed, || {
-                Some(af_problems::problems(
-                    &open.read, document, &open.view, options,
-                ))
+                Some(af_problems::problems(&open.read, document, &open.view))
             })
             .unwrap_or_default();
             let mut list = problem_list(listed, document, &open.view, revision, &open.review);

@@ -2712,7 +2712,7 @@ identifier: string | null, kind: NodeKind | null, };
 
 export type ProblemSeverity = "error" | "warning" | "info";
 
-export type ProblemSource = "gsn" | "sacm" | "read" | "diagram" | "evidence" | "glossary" | "cse" | "guidelines" | "review";
+export type ProblemSource = "gsn" | "sacm" | "read" | "diagram" | "evidence" | "glossary" | "guidelines" | "review";
 
 export type Review = { 
 /**

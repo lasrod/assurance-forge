@@ -1,12 +1,14 @@
-//! PF6 of `docs/roadmap/problem-filters.md`: AF-REG-004 goes because SCCG's
-//! `check-evidence-trace` reports every Goal it reported. Across every
-//! sample in `testdata/sacm`, each Goal AF-REG-004 reports is reported by
-//! `check-evidence-trace` too.
+//! PF6 of `docs/roadmap/problem-filters.md`: AF-REG-004 went because each
+//! Goal it reported is reported by another rule: a claim by SCCG's
+//! `check-evidence-trace` (EV.1), a counter goal, which SCCG gives the role
+//! challenge and EV.1 does not check, by GSN's AF-GSN-037 (decided by the
+//! user on 17 December 2026, #1329). Across every sample in `testdata/sacm`,
+//! AF-REG-004's rule, kept here, finds no Goal neither reports.
 
 use std::collections::BTreeSet;
 
 use af_gsn::view::{EdgeKind, NodeKind, View, view};
-use af_problems::{Options, Problem, problems};
+use af_problems::{Problem, problems};
 use sacm::model::Document;
 use sacm::xmi::{self, Mode, ReadOptions};
 
@@ -41,7 +43,7 @@ fn reported(list: &[Problem], code: &str) -> BTreeSet<String> {
         .collect()
 }
 
-/// What AF-REG-004 reported: each Goal that no `SupportedBy` line leaves,
+/// What AF-REG-004 reported, the rule kept here once it went: each Goal that no `SupportedBy` line leaves,
 /// a defeated one not counted (DF4), that is not marked undeveloped or to
 /// be supported by contract (R29, MX18), and that is neither a node of
 /// another package drawn in this one nor an away goal (MX20).
@@ -65,29 +67,51 @@ fn claims_with_no_evidence(view: &View) -> BTreeSet<String> {
         .collect()
 }
 
+/// The counter goals of `view`: each Goal a challenge line leaves.
+fn counter_goals(view: &View) -> BTreeSet<String> {
+    view.edges
+        .iter()
+        .filter(|edge| edge.kind == EdgeKind::Challenge)
+        .map(|edge| edge.from.clone())
+        .collect()
+}
+
 #[test]
-fn pf6_each_goal_af_reg_004_reports_check_evidence_trace_reports_too() {
-    let mut goals = 0;
+fn pf6_each_goal_af_reg_004_reported_check_evidence_trace_or_af_gsn_037_reports() {
+    let (mut claims, mut counters) = (0, 0);
     let mut missed_all: Vec<String> = Vec::new();
     for (name, document) in samples() {
         let shown = view(&document, "en");
-        let list = problems(&[], &document, &shown, Options { cse: true });
-        let af_reg_004 = reported(&list, "AF-REG-004");
-        // The rule as written here is AF-REG-004's, so the test can stand
-        // without it.
-        assert_eq!(claims_with_no_evidence(&shown), af_reg_004, "{name}");
+        let list = problems(&[], &document, &shown);
+        assert!(reported(&list, "AF-REG-004").is_empty(), "{name}");
         let trace = reported(&list, af_sccg::prechecks::EVIDENCE_TRACE);
-        let missed: Vec<&String> = af_reg_004.difference(&trace).collect();
-        if !missed.is_empty() {
-            missed_all.push(format!("{name}: {missed:?}"));
+        let undeveloped_counters = reported(&list, "AF-GSN-037");
+        let challenging = counter_goals(&shown);
+        let unsupported = claims_with_no_evidence(&shown);
+        for goal in &unsupported {
+            let counter = challenging.contains(goal);
+            let by = if counter {
+                counters += 1;
+                &undeveloped_counters
+            } else {
+                claims += 1;
+                &trace
+            };
+            if !by.contains(goal) {
+                missed_all.push(format!("{name}: {goal} (counter goal: {counter})"));
+            }
         }
-        goals += af_reg_004.len();
+        // AF-GSN-037 says nothing AF-REG-004 did not.
+        let extra: Vec<&String> = undeveloped_counters.difference(&unsupported).collect();
+        assert!(extra.is_empty(), "{name}: {extra:?}");
     }
-    // Not a loop over nothing.
-    assert!(goals > 10, "setup: {goals} goals across the samples");
+    // Not a loop over nothing: the nine counter goals of #1329 among them.
+    assert!(claims > 10, "setup: {claims} claims across the samples");
+    assert!(counters >= 9, "setup: {counters} counter goals");
     assert!(
         missed_all.is_empty(),
-        "of {goals} goals AF-REG-004 reports, check-evidence-trace does not report:\n{}",
+        "of the goals AF-REG-004 reported, neither check-evidence-trace (a claim) nor \
+         AF-GSN-037 (a counter goal) reports:\n{}",
         missed_all.join("\n")
     );
 }

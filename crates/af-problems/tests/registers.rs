@@ -3,7 +3,7 @@
 //! against `testdata/sacm/problems-registers.sacm.xmi`.
 
 use af_gsn::view::view;
-use af_problems::{Options, Problem, Severity, Source, Value, problems};
+use af_problems::{Problem, Severity, Source, Value, problems};
 use sacm::model::Document;
 use sacm::xmi::{self, Mode, ReadOptions};
 
@@ -23,8 +23,8 @@ fn read(name: &str) -> Document {
     }
 }
 
-fn listed(document: &Document, language: &str, cse: bool) -> Vec<Problem> {
-    problems(&[], document, &view(document, language), Options { cse })
+fn listed(document: &Document, language: &str) -> Vec<Problem> {
+    problems(&[], document, &view(document, language))
 }
 
 /// The problems of `source`, as code, elements and the text they name.
@@ -65,7 +65,7 @@ fn the_sample_is_valid_sacm() {
 #[test]
 fn the_evidence_register_reports_evidence_for_nothing_no_location_and_a_resource_cited_by_nothing()
 {
-    let found = listed(&read("problems-registers.sacm.xmi"), "en", false);
+    let found = listed(&read("problems-registers.sacm.xmi"), "en");
     assert_eq!(
         of(&found, Source::Evidence),
         [
@@ -84,7 +84,7 @@ fn the_evidence_register_reports_evidence_for_nothing_no_location_and_a_resource
 #[test]
 fn the_glossary_reports_one_text_of_several_terms_a_term_with_no_definition_and_undefined_acronyms()
 {
-    let found = listed(&read("problems-registers.sacm.xmi"), "en", false);
+    let found = listed(&read("problems-registers.sacm.xmi"), "en");
     assert_eq!(
         of(&found, Source::Glossary),
         [
@@ -104,29 +104,27 @@ fn the_glossary_reports_one_text_of_several_terms_a_term_with_no_definition_and_
 }
 
 #[test]
-fn the_cse_register_reports_a_claim_with_nothing_under_it_only_when_asked() {
-    let document = read("problems-registers.sacm.xmi");
-    // Off (CS11): none.
-    assert!(of(&listed(&document, "en", false), Source::Cse).is_empty());
-    // On: G3, and G5, which is only challenged; not G4, undeveloped.
-    assert_eq!(
-        of(&listed(&document, "en", true), Source::Cse),
-        [
-            row("AF-REG-004", &["G3"], None),
-            row("AF-REG-004", &["G5"], None)
-        ]
-    );
+fn a_goal_with_nothing_under_it_is_ev_1_s_candidate_not_the_cse_register_s() {
+    // PF6 of docs/roadmap/problem-filters.md (#1329): G3, and G5, which is
+    // only challenged, are SCCG's EV.1 candidates; not G4, undeveloped. The
+    // CSE register raises nothing.
+    let found = listed(&read("problems-registers.sacm.xmi"), "en");
+    assert!(!found.iter().any(|problem| problem.code == "AF-REG-004"));
+    let trace: Vec<&str> = found
+        .iter()
+        .filter(|problem| problem.code == af_sccg::prechecks::EVIDENCE_TRACE)
+        .filter_map(|problem| problem.elements.first().map(String::as_str))
+        .collect();
+    assert_eq!(trace, ["G3", "G5"]);
 }
 
 #[test]
 fn none_is_an_error_and_only_contradictions_are_warnings() {
-    let found = listed(&read("problems-registers.sacm.xmi"), "en", true);
-    for problem in found.iter().filter(|problem| {
-        matches!(
-            problem.source,
-            Source::Evidence | Source::Glossary | Source::Cse
-        )
-    }) {
+    let found = listed(&read("problems-registers.sacm.xmi"), "en");
+    for problem in found
+        .iter()
+        .filter(|problem| matches!(problem.source, Source::Evidence | Source::Glossary))
+    {
         let warning = matches!(problem.code.as_str(), "AF-REG-001" | "AF-GLOS-001");
         let expected = if warning {
             Severity::Warning
@@ -140,13 +138,13 @@ fn none_is_an_error_and_only_contradictions_are_warnings() {
 #[test]
 fn the_list_is_the_same_in_either_language() {
     let document = read("problems-registers.sacm.xmi");
-    assert_eq!(listed(&document, "en", true), listed(&document, "ja", true));
+    assert_eq!(listed(&document, "en"), listed(&document, "ja"));
 }
 
 #[test]
 fn a_case_with_no_glossary_raises_no_glossary_problem() {
     // Its statements have capitals, but it keeps no glossary (PL10).
-    let found = listed(&read("acps.sacm.xmi"), "en", true);
+    let found = listed(&read("acps.sacm.xmi"), "en");
     assert!(of(&found, Source::Glossary).is_empty());
 }
 
@@ -181,7 +179,7 @@ fn evidence_whose_relationship_is_not_drawn_is_not_evidence_for_nothing() {
   </argumentPackage>
 </sacm:AssuranceCasePackage>"#,
     );
-    let found = listed(&document, "en", false);
+    let found = listed(&document, "en");
     assert!(
         of(&found, Source::Evidence)
             .iter()
@@ -208,7 +206,7 @@ fn a_resource_named_by_a_term_reads_as_the_term_and_a_term_with_no_label_is_name
   </artifactPackage>
 </sacm:AssuranceCasePackage>"#,
     );
-    let found = listed(&document, "en", false);
+    let found = listed(&document, "en");
     assert_eq!(
         of(&found, Source::Evidence),
         [row("AF-REG-003", &["RES_rig"], Some("test rig"))]
@@ -240,7 +238,7 @@ fn a_term_context_drawn_with_its_terms_definition_is_read_for_acronyms() {
   </argumentPackage>
 </sacm:AssuranceCasePackage>"#,
     );
-    let found = listed(&document, "en", false);
+    let found = listed(&document, "en");
     assert_eq!(
         of(&found, Source::Glossary),
         [row("AF-GLOS-003", &["C1"], Some("ECU"))]
@@ -274,7 +272,7 @@ fn issue_1190_a_quoted_text_carries_its_language() {
     )
     .expect("setup")
     .into_document();
-    let found = listed(&document, "en", false);
+    let found = listed(&document, "en");
     let languages: Vec<(String, Vec<String>, Languages)> = found
         .iter()
         .filter(|problem| matches!(problem.source, Source::Evidence | Source::Glossary))
@@ -342,7 +340,7 @@ fn issue_1190_a_term_quoted_by_its_id_carries_no_language() {
     )
     .expect("setup")
     .into_document();
-    let found = listed(&document, "en", false);
+    let found = listed(&document, "en");
     let problem = found
         .iter()
         .find(|problem| problem.code == "AF-GLOS-002" && problem.elements == ["term_fmea"])

@@ -463,7 +463,7 @@ Reads only. Grant over a link: read. Case needed: yes. Modes: on a file: yes; ov
 - `cursor` (string, optional): The `next` of the page before, to go on from it; absent for the first page. A cursor of another tool or `state` is refused (AF-MCP-012).
 - `limit` (integer, not negative, optional): Rows in the page, 1 to 200; 50 when absent (MF6). 0 or more than 200 is refused (AF-MCP-011), not cut down.
 - `severity` (array of string, optional): `error`, `warning` or `info`; all when absent. Any other word is refused (AF-MCP-011).
-- `source` (array of string, optional): The sources, as a problem's `source` names them: `gsn`, `sacm`, `read`, `diagram`, `evidence`, `glossary`, `cse`, `guidelines` or `review`; all when absent. Any other word is refused (AF-MCP-011).
+- `source` (array of string, optional): The sources, as a problem's `source` names them: `gsn`, `sacm`, `read`, `diagram`, `evidence`, `glossary`, `guidelines` or `review`; all when absent. Any other word is refused (AF-MCP-011).
 
 **Answer**
 
@@ -1478,7 +1478,7 @@ A problem: its code, and the arguments its words are filled with, by name.
 - `elements` (array of string, always): The SACM ids of the elements it is about, the one it is chiefly about first.
 - `meaning` (string, may be absent): What the code means, in English, added by af-mcp (MF15): the core leaves it out.
 - `severity` (string, always): `error`, `warning` or `info`.
-- `source` (string, always): Where it comes from: `gsn`, `sacm`, `read`, `diagram`, `evidence`, `glossary`, `cse`, `guidelines` or `review`.
+- `source` (string, always): Where it comes from: `gsn`, `sacm`, `read`, `diagram`, `evidence`, `glossary`, `guidelines` or `review`.
 - `template` (string, may be absent): libSACM's template id, such as `SACM-MULT-001/too-many`: which form of a libSACM code it is. None for the other problems.
 
 #### `Proposal` (type)
@@ -2529,7 +2529,7 @@ The 364 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside
 | AF-EDIT-109 | usePattern needs one pattern: either pattern, a pattern file's whole text, or copy, the SACM id of a pattern package the case holds (as the patterns tool lists it), never both; or the copy named is no pattern package of the case. |
 | AF-EDIT-108 | The pattern package holds a link to an element of another file, or content Assurance Forge does not read, so it is not removed: that would be lost unseen. |
 
-### AF-GSN (36)
+### AF-GSN (37)
 
 | Code | Meaning |
 |---|---|
@@ -2562,6 +2562,7 @@ The 364 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside
 | AF-GSN-034 | The node, or the line (from the first element to the second, or, with one element, the challenge it makes of a line), is marked defeated, but no challenge targets it, nor an away element repeating it: defeat is the outcome of a valid challenge (GSN v3 1:6.3.7, 1:6.3.11). A file from another tool may say so. A warning; no repair is offered: the author challenges it, or clears the defeat (setDefeated) where the file records the declaration the defeat replaced (else AF-EDIT-119). |
 | AF-GSN-035 | The line from the second element to the third is part of its own confidence argument: the first element, the Claim of an assurance claim point (ACP) on that line, holds the line's upper end in its argument, below it by SupportedBy, InContextOf or neutral lines, or through the confidence argument of a line there in turn (a chain of ACPs). The confidence would then rest on what it is about. GSN v3 1:5 does not say whether confidence may be circular; the editor refuses to make it (AF-EDIT-034, AF-EDIT-122), and a file from another tool may hold it. A warning; no repair is offered: the author removes the ACP (removeAcp) or a line that closes the circle. |
 | AF-GSN-036 | The away element is joined to nothing: no line reaches it, no challenge joins it and no assurance claim point (ACP) names it as its confidence Claim, so it repeats an element of another module where nothing uses it, as removing the last line to it leaves it (outside a contract module, whose top away goal is joined to nothing by design). A warning: connect it under a goal or strategy of its module (connect, or connectChild from the parent), or remove it (remove), the repair offered. |
+| AF-GSN-037 | The counter goal (a Goal a challenge leaves) has no argument or evidence under it and is not marked undeveloped: a challenge is complete only once an argument supporting it is developed and evidenced (GSN v3 1:6.3.8). Information, not a defect; no repair is offered: the author develops the counter argument, or marks the goal undeveloped (setUndeveloped). A Goal no challenge leaves is a claim, for which the guideline pre-check check-evidence-trace (EV.1) says this. |
 | AF-GSN-027 | The token named (a word in curly brackets, such as {command}) is used in the names, statements or labels of the elements listed, but no parameter of the pattern declares it. Repaired by declaring it: propose with declareParameter. |
 | AF-GSN-028 | The element is a parameter of the pattern, an abstract term written as the token named, but no name, statement or label of the pattern uses that token. Repaired by removing it: propose with removeTerm. |
 | AF-GSN-029 | The element's texts use the tokens named, but it is not uninstantiated: a token is what an instance of an uninstantiated element replaces (GSN v3 Table 1:3-2), and a concrete element is copied as it is. Repaired by marking it: setUninstantiated. |
@@ -2580,14 +2581,13 @@ The 364 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside
 | check-evidence-control-attributes | The evidence gives no owner, version, status, date or location: a candidate finding under EV.7, for a reviewer to judge. |
 | check-evidence-state-fixed | The evidence cites content that may change, with no fixed version: a candidate finding under EV.8, for a reviewer to judge. With the arguments branch and location: the location is a repository's URL on that reference, read as a branch (not a commit, nor a tag with a version number), which moves with it; a tag or a commit in the URL fixes it. |
 
-### AF-REG (4)
+### AF-REG (3)
 
 | Code | Meaning |
 |---|---|
 | AF-REG-001 | The evidence supports and challenges nothing. |
 | AF-REG-002 | The evidence has no location: it cites no resource with a location, and no other document. |
 | AF-REG-003 | A resource is cited by nothing; its name, where it has one, is the argument. |
-| AF-REG-004 | The Goal has no evidence and no argument under it, and is not marked undeveloped or to be supported by contract. |
 
 ### AF-EVID (9)
 

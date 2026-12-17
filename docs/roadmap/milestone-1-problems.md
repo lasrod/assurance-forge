@@ -110,6 +110,7 @@ problem names the element once, not once per relationship.
 | AF-GSN-034 | Warning | GSN3-DIA-007 | A node or line marked defeated that no challenge targets, nor one of an away element repeating it; not an away element (§1:6.3.7, §1:6.3.11; challenges plan DF6, G7) |
 | AF-GSN-035 | Warning | GSN3-ACP-005 | A line part of its own confidence argument: the Claim of an ACP on it holds its upper end, below it or through a chain of ACPs (#954; W36, AF-EDIT-034 and AF-EDIT-122 refuse to make one) |
 | AF-GSN-036 | Warning | GSN3-MOD-003 to 007, by the away element's kind | An away element outside a contract module joined to nothing: no support or context line reaches it, as removing the last one leaves it (#1324) |
+| AF-GSN-037 | Information | GSN3-DIA-001 | A counter goal, a Goal a challenge line leaves, with no `SupportedBy` line from it, a defeated one not counted, not marked undeveloped or to be supported by contract; not an away goal, nor a node of another package drawn here. "The challenge is complete only once an argument to support the assertion is developed and evidenced" (§1:6.3.8). A claim so is SCCG's EV.1 pre-check's (PF6 of the [filters plan](problem-filters.md), #1329) |
 
 - Each edge is reported for the first of AF-GSN-002 to 006 it breaks, not
   for each, so every bad premise of a relationship is named.

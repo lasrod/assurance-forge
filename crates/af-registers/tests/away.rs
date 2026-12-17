@@ -13,9 +13,7 @@ use af_registers::edit::{
 };
 use af_registers::evidence::evidence;
 use af_registers::evidence::{NodeRef, Target, ThroughAway};
-use af_registers::problems::{
-    Rule as RegisterRule, cse as cse_problems, evidence as evidence_problems,
-};
+use af_registers::problems::{Rule as RegisterRule, evidence as evidence_problems};
 use sacm::model::Document;
 use sacm::xmi::{self, Mode, ReadOptions, WriteOptions};
 
@@ -305,33 +303,6 @@ fn mx20_an_away_solution_under_a_strategy_pairs_its_claim_and_one_that_challenge
 }
 
 #[test]
-fn mx20_af_reg_004_is_not_reported_at_an_away_goal() {
-    // An away goal is supported in the module it cites; nothing goes under
-    // it here (§1:4.3.2, AF-GSN-014). Its module's own goals still are.
-    let document = sample();
-    let shown = view(&document, "en");
-    let away_goals: Vec<&str> = shown
-        .nodes
-        .iter()
-        .filter(|node| node.kind == NodeKind::Goal && node.away.is_some() && !node.undeveloped)
-        .map(|node| node.id.as_str())
-        .collect();
-    // The others cite an undeveloped goal, which AF-REG-004 leaves out.
-    assert_eq!(away_goals, ["away_goal_cited"], "setup");
-    let reported: Vec<String> = cse_problems(&shown)
-        .into_iter()
-        .filter(|finding| finding.rule == RegisterRule::ClaimWithNoEvidence)
-        .map(|finding| finding.element)
-        .collect();
-    for id in away_goals {
-        assert!(
-            !reported.iter().any(|element| element == id),
-            "{id}: {reported:?}"
-        );
-    }
-}
-
-#[test]
 fn mx20_af_reg_001_evidence_an_away_solution_supports_with_is_evidence_for_something() {
     // The CSE register pairs it with the away solution's claim; the problem
     // list does not call it evidence for nothing. An away solution with no
@@ -415,59 +386,4 @@ fn af_evid_001_an_away_solution_s_location_version_and_date_are_the_cited_one_s(
         new_package_name: "Evidence",
     };
     set_location(&mut document, &shown, "BSn1", place, "report.pdf", "en").expect("BSn1");
-}
-
-#[test]
-fn mx18_af_reg_004_leaves_out_a_goal_to_be_supported_by_contract_as_an_undeveloped_one() {
-    // G2 and G4 are to be supported by contract, G3 undeveloped: no
-    // evidence is meant to be under any of them here (R29, MX18). G1 is
-    // supported through S1.
-    let path = format!(
-        "{}/../../testdata/sacm/modular-contract.sacm.xmi",
-        env!("CARGO_MANIFEST_DIR")
-    );
-    let bytes = std::fs::read(&path).unwrap_or_else(|error| panic!("setup: {path}: {error}"));
-    let document = xmi::read(&bytes, &ReadOptions::default().with_mode(Mode::Strict))
-        .unwrap_or_else(|error| panic!("setup: {error:?}"))
-        .into_document();
-    let shown = view(&document, "en");
-    let reported: Vec<String> = cse_problems(&shown)
-        .into_iter()
-        .filter(|finding| finding.rule == RegisterRule::ClaimWithNoEvidence)
-        .map(|finding| finding.element)
-        .collect();
-    assert!(reported.is_empty(), "{reported:?}");
-    // The same goal with neither mark is reported.
-    let plain = String::from_utf8(bytes)
-        .expect("text")
-        .replace(
-            r#"xmi:id="G2" assertionDeclaration="needsSupport""#,
-            r#"xmi:id="G2""#,
-        )
-        .replace(
-            r#"<content><value content="true" /></content></taggedValue>
-      <description xmi:id="d_G2">"#,
-            r#"<content><value content="false" /></content></taggedValue>
-      <description xmi:id="d_G2">"#,
-        );
-    let document = xmi::read(
-        plain.as_bytes(),
-        &ReadOptions::default().with_mode(Mode::Strict),
-    )
-    .unwrap_or_else(|error| panic!("setup: {error:?}"))
-    .into_document();
-    let shown = view(&document, "en");
-    assert!(
-        !shown
-            .nodes
-            .iter()
-            .any(|node| node.id == "G2" && node.needs_support()),
-        "setup"
-    );
-    let reported: Vec<String> = cse_problems(&shown)
-        .into_iter()
-        .filter(|finding| finding.rule == RegisterRule::ClaimWithNoEvidence)
-        .map(|finding| finding.element)
-        .collect();
-    assert_eq!(reported, ["G2"]);
 }

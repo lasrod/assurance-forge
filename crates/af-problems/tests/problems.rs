@@ -4,7 +4,7 @@
 use af_gsn::ElementKind;
 use af_gsn::commands::{self, Target};
 use af_gsn::view::view;
-use af_problems::{Options, Problem, Severity, Source, problems};
+use af_problems::{Problem, Severity, Source, problems};
 use sacm::xmi::{self, Mode, ReadOptions};
 
 fn read(name: &str) -> (Vec<sacm::diagnostic::Diagnostic>, sacm::model::Document) {
@@ -18,12 +18,7 @@ fn read(name: &str) -> (Vec<sacm::diagnostic::Diagnostic>, sacm::model::Document
 
 fn list(name: &str) -> Vec<Problem> {
     let (diagnostics, document) = read(name);
-    problems(
-        &diagnostics,
-        &document,
-        &view(&document, "en"),
-        Options::default(),
-    )
+    problems(&diagnostics, &document, &view(&document, "en"))
 }
 
 const SAMPLES: [&str; 7] = [
@@ -134,12 +129,7 @@ fn a_read_diagnostic_is_listed_with_where_it_is_in_the_file() {
     let diagnostics = output.diagnostics().to_vec();
     assert_eq!(diagnostics.len(), 1, "setup: {diagnostics:?}");
     let document = output.into_document();
-    let found = problems(
-        &diagnostics,
-        &document,
-        &view(&document, "en"),
-        Options::default(),
-    );
+    let found = problems(&diagnostics, &document, &view(&document, "en"));
     // Its texts with no language are about the file as read too (#1307).
     let read: Vec<&Problem> = found
         .iter()
@@ -181,7 +171,7 @@ fn the_editors_own_placeholder_is_not_a_problem_but_the_strategy_without_a_goal_
         Err(error) => panic!("setup: {error}"),
     };
     let after = view(&document, "en");
-    let found = problems(&[], &document, &after, Options::default());
+    let found = problems(&[], &document, &after);
     assert!(
         found.iter().all(|problem| problem.code != "AF-VIEW-014"),
         "{found:#?}"
@@ -223,12 +213,7 @@ fn the_away_checks_name_the_requirement_of_their_kind_and_which_own_texts_differ
     let (diagnostics, document) = read("modular-checks.sacm.xmi");
     let mut said = Vec::new();
     for language in ["en", "ja"] {
-        let found = problems(
-            &diagnostics,
-            &document,
-            &view(&document, language),
-            Options::default(),
-        );
+        let found = problems(&diagnostics, &document, &view(&document, language));
         let gsn: Vec<Said> = found
             .into_iter()
             .filter(|problem| problem.source == Source::Gsn)
@@ -339,7 +324,7 @@ fn a_pattern_package_is_checked_on_its_own() {
     // there beside the case's.
     let copy = af_gsn::view::pattern_view(&document, &used.copy, "en").expect("the copy");
     assert!(copy.nodes.iter().any(|node| node.identifier == "G1"));
-    let found = problems(&[], &document, &view(&document, "en"), Options::default());
+    let found = problems(&[], &document, &view(&document, "en"));
     let codes: Vec<(&str, &[String])> = found
         .iter()
         .map(|problem| (problem.code.as_str(), problem.elements.as_slice()))
@@ -436,7 +421,7 @@ fn the_terms_of_two_pattern_packages_are_each_their_own() {
         .expect("used");
     }
     assert_eq!(af_terms::scope::pattern_packages(&document).len(), 2);
-    let found = problems(&[], &document, &view(&document, "en"), Options::default());
+    let found = problems(&[], &document, &view(&document, "en"));
     assert!(
         found.iter().all(|problem| problem.code != "AF-GLOS-001"),
         "{:?}",
@@ -502,7 +487,7 @@ fn a_pattern_packages_own_defect_is_found_in_it() {
         ),
     )
     .expect("tagged");
-    let found = problems(&[], &document, &view(&document, "en"), Options::default());
+    let found = problems(&[], &document, &view(&document, "en"));
     let clash: Vec<&Problem> = found
         .iter()
         .filter(|problem| problem.code == "AF-GSN-009")
@@ -601,7 +586,7 @@ fn an_ev8_candidate_for_a_location_on_a_branch_names_the_branch_and_the_location
     )
     .unwrap_or_else(|error| panic!("setup: {error:?}"))
     .into_document();
-    let found = problems(&[], &document, &view(&document, "en"), Options::default());
+    let found = problems(&[], &document, &view(&document, "en"));
     let ev8: Vec<&Problem> = found
         .iter()
         .filter(|problem| {
@@ -633,7 +618,7 @@ fn listed_text(text: &str) -> Vec<Problem> {
     )
     .unwrap_or_else(|error| panic!("setup: {error:?}"))
     .into_document();
-    problems(&[], &document, &view(&document, "en"), Options::default())
+    problems(&[], &document, &view(&document, "en"))
 }
 
 /// A case whose Goal's name and statement are `name` and `statement`, its

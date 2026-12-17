@@ -641,8 +641,8 @@ pub struct ProblemsRequest {
     /// refused (AF-MCP-011).
     pub severity: Option<Vec<String>>,
     /// The sources, as a problem's `source` names them: `gsn`, `sacm`,
-    /// `read`, `diagram`, `evidence`, `glossary`, `cse`, `guidelines` or
-    /// `review`; all when absent. Any other word is refused (AF-MCP-011).
+    /// `read`, `diagram`, `evidence`, `glossary`, `guidelines` or `review`;
+    /// all when absent. Any other word is refused (AF-MCP-011).
     pub source: Option<Vec<String>>,
     /// Rows in the page, 1 to 200; 50 when absent (MF6). 0 or more than
     /// 200 is refused (AF-MCP-011), not cut down.
@@ -1551,7 +1551,7 @@ pub struct Problem {
     /// `error`, `warning` or `info`.
     pub severity: String,
     /// Where it comes from: `gsn`, `sacm`, `read`, `diagram`, `evidence`,
-    /// `glossary`, `cse`, `guidelines` or `review`.
+    /// `glossary`, `guidelines` or `review`.
     pub source: String,
     /// libSACM's template id, such as `SACM-MULT-001/too-many`: which form
     /// of a libSACM code it is. None for the other problems.

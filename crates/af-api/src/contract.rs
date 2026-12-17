@@ -3590,8 +3590,6 @@ pub enum ProblemSource {
     Evidence,
     /// The glossary's, in a case with one (AF-GLOS-001 to 003).
     Glossary,
-    /// The CSE register's (AF-REG-004), only while the user has its tab on.
-    Cse,
     /// SCCG's pre-checks: candidates, by the check's id (milestone 3, step 5).
     Guidelines,
     /// The review's open findings (`AF-REVIEW-101`, `AF-REVIEW-102`; milestone

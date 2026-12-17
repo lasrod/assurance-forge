@@ -28,8 +28,6 @@ test('each severity and source is a toggle with its count, all on at first', asy
   }
   await expect(rows(page)).toHaveCount(17);
   await expect(page.getByTestId('problems-filtered')).toHaveCount(0);
-  // Claims and evidence is offered only while its tab is on (CS11).
-  await expect(toggle(page, 'Claims and evidence')).toHaveCount(0);
 });
 
 test('turning a severity or a source off hides its problems; the tab and the status bar still count them all', async ({ page }) => {
@@ -92,15 +90,13 @@ test('the filters stay in view while a long list scrolls', async ({ page }) => {
   await expect(filters(page)).toBeInViewport();
 });
 
-test('with Claims and evidence on, its source is offered and filters its problems', async ({ page }) => {
+test('with Claims and evidence on, no source of its own is offered: its register raises no problem (PF7, #1329)', async ({ page }) => {
   await opened(page);
   await page.getByRole('menuitem', { name: 'View', exact: true }).click();
   await page.getByRole('menuitemcheckbox', { name: 'Claims and evidence', exact: true }).click();
   await page.keyboard.press('Escape');
   await page.getByRole('tab', { name: /^Problems/ }).click();
-  await expect(toggle(page, 'Claims and evidence')).toHaveText(/2$/);
-  await expect(rows(page)).toHaveCount(19);
-  await toggle(page, 'Claims and evidence').click();
+  await expect(filters(page).getByRole('button')).toHaveText([/^Errors\s*0$/, /^Warnings\s*2$/, /^Information\s*15$/, /^File\s*1$/, /^Evidence\s*5$/, /^Glossary\s*6$/, /^Guidelines\s*5$/]);
   await expect(rows(page)).toHaveCount(17);
 });
 

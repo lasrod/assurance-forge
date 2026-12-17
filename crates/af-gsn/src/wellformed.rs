@@ -55,6 +55,13 @@
 //! line reaches: the last line to it removed leaves it repeating an element
 //! of another module where nothing uses it. A warning: it stays, to be
 //! connected again (W96) or removed.
+//!
+//! AF-GSN-037 (#1329) is a counter goal with nothing under it, not marked
+//! undeveloped: "the challenge is complete only once an argument to support
+//! the assertion is developed and evidenced" (§1:6.3.8). Information, as
+//! for a claim SCCG's EV.1 pre-check is: a challenge may be in progress.
+//! SCCG gives a counter goal the role challenge, not claim, and EV.1 does
+//! not apply to it, so this rule says it in EV.1's place.
 
 use std::collections::{HashMap, HashSet};
 
@@ -190,6 +197,16 @@ pub enum Rule {
     /// element used in this module. In a contract module, the top away goal
     /// is joined to nothing by design (W72).
     AwayUnjoined,
+    /// AF-GSN-037: a counter goal, a Goal a challenge line leaves, that no
+    /// `SupportedBy` line leaves, a defeated one not counted (DF4), and
+    /// that is not marked undeveloped or to be supported by contract (R29):
+    /// "the challenge is complete only once
+    /// an argument to support the assertion is developed and evidenced and
+    /// so a counter argument is formed" (GSN v3 §1:6.3.8). Not a node of
+    /// another package drawn here, nor an away goal, supported where it
+    /// belongs (MX20). A Goal no challenge line leaves is a claim, which
+    /// SCCG's EV.1 pre-check reports (#1329).
+    CounterGoalUndeveloped,
 }
 
 /// How much a [`Finding`] of a [`Rule`] matters.
@@ -205,7 +222,7 @@ pub enum Severity {
 
 impl Rule {
     /// Every rule, in the order of their codes.
-    pub const ALL: [Rule; 29] = [
+    pub const ALL: [Rule; 30] = [
         Rule::Cycle,
         Rule::LeafSupported,
         Rule::LeafHasContext,
@@ -235,6 +252,7 @@ impl Rule {
         Rule::DefeatUnchallenged,
         Rule::CircularConfidence,
         Rule::AwayUnjoined,
+        Rule::CounterGoalUndeveloped,
     ];
 
     /// The code, such as `AF-GSN-001`.
@@ -269,6 +287,7 @@ impl Rule {
             Rule::DefeatUnchallenged => "AF-GSN-034",
             Rule::CircularConfidence => "AF-GSN-035",
             Rule::AwayUnjoined => "AF-GSN-036",
+            Rule::CounterGoalUndeveloped => "AF-GSN-037",
         }
     }
 
@@ -324,6 +343,8 @@ impl Rule {
             // The ACP associates the line with a confidence argument about
             // it, which cannot then be an argument holding the line.
             Rule::CircularConfidence => "GSN3-ACP-005",
+            // A counter argument expressed by a goal (§1:6.3.8).
+            Rule::CounterGoalUndeveloped => "GSN3-DIA-001",
         }
     }
 
@@ -345,7 +366,7 @@ impl Rule {
             | Rule::DefeatUnchallenged
             | Rule::CircularConfidence
             | Rule::AwayUnjoined => Severity::Warning,
-            Rule::PatternNotation => Severity::Info,
+            Rule::PatternNotation | Rule::CounterGoalUndeveloped => Severity::Info,
             _ => Severity::Error,
         }
     }
@@ -445,7 +466,8 @@ impl OwnText {
 /// relationship, then per node, then identifiers, then the Pattern
 /// Extension's (per node, then per line), then away elements' own texts,
 /// then the Modular Extension's, then defeats no challenge targets (per
-/// node, then per line), then cycles, each in document order, then lines
+/// node, then per line), then counter goals with nothing under them, then
+/// cycles, each in document order, then lines
 /// part of their own confidence argument, in the order of the view's ACPs.
 pub fn check(document: &Document, view: &View) -> Vec<Finding> {
     check_in(document, view, !crate::pattern::is_pattern(document), true)
@@ -835,6 +857,37 @@ fn check_in(document: &Document, view: &View, notation: bool, whole: bool) -> Ve
             rule: Rule::DefeatUnchallenged,
             nodes,
             relationship: Some(edge.relationship.clone()),
+        });
+    }
+
+    // AF-GSN-037: once per counter goal with nothing under it, not marked
+    // undeveloped (§1:6.3.8; #1329), in the view's order. A defeated line
+    // supports nothing (DF4). Not in a pattern package's view, which leaves
+    // out a challenge from the case.
+    let counters: HashSet<&str> = view
+        .edges
+        .iter()
+        .filter(|edge| whole && edge.kind == EdgeKind::Challenge)
+        .map(|edge| edge.from.as_str())
+        .collect();
+    let supported: HashSet<&str> = view
+        .edges
+        .iter()
+        .filter(|edge| edge.kind == EdgeKind::SupportedBy && !edge.defeated)
+        .map(|edge| edge.from.as_str())
+        .collect();
+    for node in view.nodes.iter().filter(|node| {
+        node.kind == NodeKind::Goal
+            && counters.contains(node.id.as_str())
+            && !supported.contains(node.id.as_str())
+            && !node.needs_support()
+            && node.elsewhere.is_none()
+            && node.away.is_none()
+    }) {
+        findings.push(Finding {
+            rule: Rule::CounterGoalUndeveloped,
+            nodes: vec![node.id.clone()],
+            relationship: None,
         });
     }
 

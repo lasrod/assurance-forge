@@ -245,10 +245,8 @@ test('11 the problems of the registers and the glossary', async ({ page }) => {
   await expect(page.getByTestId('problem-term')).toBeVisible();
   const count = await list.getByRole('option').count();
   await shot(page, 'app-11a-register-problems', `problems-registers.sacm.xmi: ${count} problems of the evidence register and the glossary; a term's problem chosen, offering Open in Glossary.`);
-  await claimsAndEvidence(page);
-  await page.getByRole('tab', { name: /^Problems/ }).click();
-  await list.getByRole('option').filter({ hasText: 'Goal G3 has no evidence and no argument under it' }).click();
-  await shot(page, 'app-11b-cse-problems', 'The same case with Claims and evidence turned on: its two problems listed, Goal G3 chosen and selected.');
+  await list.getByRole('option').filter({ hasText: 'Goal G3 has no evidence below it' }).click();
+  await shot(page, 'app-11b-no-evidence', 'The same case: Goal G3, with nothing under it, a candidate for EV.1, chosen and selected.');
 });
 
 test('12 the problem filters', async ({ page }) => {

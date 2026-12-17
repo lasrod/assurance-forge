@@ -347,7 +347,6 @@ export async function createTauriCore(fonts: FontBytes, language: string): Promi
       },
     },
     setLanguage: (language) => invoke('set_language', { language }),
-    setCseProblems: (on) => invoke('set_cse_problems', { on }),
     setSharedLeaves: (once) => invoke('set_shared_leaves', { once }),
     setStyle: (style) => invoke('set_style', { style }),
     // The core lives as long as the window.

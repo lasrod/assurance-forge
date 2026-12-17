@@ -121,6 +121,7 @@ rows each repair writes are recorded with their evidence in
 | AF-GSN-034 | A node or line marked defeated that no challenge targets (challenges plan G7) | None: a challenge added, or the defeat cleared (W88) where the file records what it replaced, is the author's choice |
 | AF-GSN-035 | A line part of its own confidence argument (#954) | None: which ACP, or which line closing the circle, goes is the author's choice |
 | AF-GSN-036 | An away element joined to nothing (#1324) | Remove the away element, as Remove does (W18); or connect it again with Connect to Parent… or the parent's Connect Child… (W47, W96) |
+| AF-GSN-037 | A counter goal with nothing under it (#1329) | None: the counter argument developed, or the goal marked undeveloped (W26), is the author's choice |
 
 ## The pieces
 

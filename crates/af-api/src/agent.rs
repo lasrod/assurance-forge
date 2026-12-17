@@ -755,7 +755,6 @@ fn source_words() -> Vec<String> {
         S::Diagram,
         S::Evidence,
         S::Glossary,
-        S::Cse,
         S::Guidelines,
         S::Review,
     ];
@@ -769,7 +768,6 @@ fn source_words() -> Vec<String> {
             | S::Diagram
             | S::Evidence
             | S::Glossary
-            | S::Cse
             | S::Guidelines
             | S::Review => {}
         }

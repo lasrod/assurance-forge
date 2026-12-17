@@ -1132,12 +1132,6 @@ export interface Core {
    */
   japaneseFaces?: () => Promise<void>;
   /**
-   * Whether the problem list holds the CSE register's problems: while the
-   * user has the Claims and evidence tab on (PL2). The list of the revision
-   * is made again; read it with `problems`.
-   */
-  setCseProblems(on: boolean): Promise<void>;
-  /**
    * View ▸ Draw shared elements once (#996): a shared leaf drawn once, with
    * a line from each node that uses it, when `once`; else once under each of
    * them, the default. Answers whether the diagram changes: read it again

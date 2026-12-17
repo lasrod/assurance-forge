@@ -325,9 +325,10 @@ fn every_rule_has_a_code_a_requirement_and_a_severity() {
     // AF-GSN-027 to 033 are a pattern file's (`parameters`); 034 is the
     // Dialectic Extension's defeat (challenges plan G7); 035 the Confidence
     // Argument Extension's circular confidence (#954); 036 the Modular
-    // Extension's away element joined to nothing (#1324).
+    // Extension's away element joined to nothing (#1324); 037 the
+    // Dialectic Extension's counter goal with nothing under it (#1329).
     let expected: Vec<String> = (1..=26)
-        .chain([34, 35, 36])
+        .chain([34, 35, 36, 37])
         .map(|n| format!("AF-GSN-{n:03}"))
         .collect();
     assert_eq!(codes, expected);
@@ -336,7 +337,9 @@ fn every_rule_has_a_code_a_requirement_and_a_severity() {
         // Extension's (modular plan M5, M7 to M9; contracts plan K1, K4),
         // the Dialectic Extension's (challenges plan G7), and the
         // Confidence Argument Extension's (#954).
-        let family = if rule.code() == "AF-GSN-036" {
+        let family = if rule.code() == "AF-GSN-037" {
+            "GSN3-DIA-"
+        } else if rule.code() == "AF-GSN-036" {
             "GSN3-MOD-"
         } else if rule.code() > "AF-GSN-034" {
             "GSN3-ACP-"
@@ -374,8 +377,12 @@ fn every_rule_has_a_code_a_requirement_and_a_severity() {
             Rule::AwayUnjoined,
         ]
     );
-    // §1:3.1.3: a pattern is not wrong, only not yet delivered.
-    assert_eq!(of(Severity::Info), [Rule::PatternNotation]);
+    // §1:3.1.3: a pattern is not wrong, only not yet delivered; nor is a
+    // challenge in progress (§1:6.3.8).
+    assert_eq!(
+        of(Severity::Info),
+        [Rule::PatternNotation, Rule::CounterGoalUndeveloped]
+    );
 }
 
 /// A rule and the nodes a sample breaks it at.
@@ -421,7 +428,16 @@ fn the_samples_break_what_they_break_and_nothing_else() {
         ("gallery-attachments.sacm.xmi", &[]),
         ("gallery-long-text.sacm.xmi", &[]),
         ("gallery-japanese.sacm.xmi", &[]),
-        ("challenges.sacm.xmi", &[]),
+        (
+            // Counter goals left as the doubt they raise (§1:6.3.8).
+            "challenges.sacm.xmi",
+            &[
+                (Rule::CounterGoalUndeveloped, &["cg_sample"]),
+                (Rule::CounterGoalUndeveloped, &["cg_scope"]),
+                (Rule::CounterGoalUndeveloped, &["cg_rebuttal"]),
+                (Rule::CounterGoalUndeveloped, &["cg_complete"]),
+            ],
+        ),
         ("open-autonomy-safety-case.updated.v2.sacm.xmi", &[]),
         // Strategies with only context, the reasoning of no inference.
         ("oasc-ja.sacm.xmi", &[(Rule::StrategyUnsupported, &["S71"])]),
@@ -446,6 +462,64 @@ fn the_samples_break_what_they_break_and_nothing_else() {
             .collect();
         assert_eq!(found, wanted, "{name}");
     }
+}
+
+/// `target`, an element or a relationship, challenged by the counter goal
+/// `counter` (W29).
+fn challenge(id: &str, counter: &str, target: &str) -> String {
+    element(
+        "AssertedInference",
+        id,
+        &format!(r#" source="{counter}" target="{target}" isCounter="true""#),
+        "",
+    )
+}
+
+#[test]
+fn af_gsn_037_a_counter_goal_with_nothing_under_it_not_marked_undeveloped_is_reported() {
+    // GSN v3 §1:6.3.8: "the challenge is complete only once an argument to
+    // support the assertion is developed and evidenced". SCCG gives a
+    // counter goal the role challenge, to which EV.1 does not apply (#1329).
+    let found = findings(&[
+        goal("g"),
+        // A doubt with nothing under it.
+        goal("bare"),
+        challenge("c1", "bare", "g"),
+        // Developed: a counter argument under it.
+        goal("argued"),
+        goal("sub"),
+        challenge("c2", "argued", "g"),
+        inference("i1", "sub", "argued"),
+        // Marked undeveloped (W26): left so on purpose.
+        claim("marked", "needsSupport"),
+        challenge("c3", "marked", "g"),
+        // Its only support defeated (DF4), which supports nothing.
+        goal("lost"),
+        goal("sub2"),
+        challenge("c4", "lost", "g"),
+        claim("defeating", "asserted"),
+        element(
+            "AssertedInference",
+            "i2",
+            r#" source="sub2" target="lost" assertionDeclaration="defeated""#,
+            "",
+        ),
+        challenge("c5", "defeating", "i2"),
+    ]);
+    let reported: Vec<&[String]> = found
+        .iter()
+        .filter(|finding| finding.rule == Rule::CounterGoalUndeveloped)
+        .map(|finding| finding.nodes.as_slice())
+        .collect();
+    // `g`, `sub`, `sub2` are claims, not counter goals: EV.1 is theirs.
+    assert_eq!(
+        reported,
+        [
+            vec!["bare".to_owned()],
+            vec!["lost".to_owned()],
+            vec!["defeating".to_owned()]
+        ]
+    );
 }
 
 #[test]
