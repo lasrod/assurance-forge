@@ -420,6 +420,15 @@ impl LinkedFiles {
         true
     }
 
+    /// Whether any file is read: only then does the view draw an element
+    /// that cites into one as away (SF3), which a view without the files
+    /// draws neutral (AF-VIEW-020).
+    pub(crate) fn any_read(&self) -> bool {
+        self.files
+            .values()
+            .any(|file| matches!(file, Linked::Read(..)))
+    }
+
     /// Forgets every file read or tried: each is asked for again.
     pub(crate) fn forget(&mut self) {
         self.files.clear();

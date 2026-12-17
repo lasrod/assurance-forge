@@ -6526,7 +6526,7 @@ impl Core {
         let open = self.open.as_ref()?;
         if ids
             .iter()
-            .all(|id| clears_away_text(open, id).is_empty() && writes_own_text(open, id).is_empty())
+            .all(|id| clears_away_text(open, id).is_empty() && !writes_own_text(open, id))
         {
             return None;
         }
@@ -6569,8 +6569,10 @@ impl Core {
         on: &sacm::model::Document,
     ) -> Option<(usize, &'static str)> {
         let elements = clears_away_text(open, id);
-        let texts = writes_own_text(open, id);
-        if elements.is_empty() && texts.is_empty() {
+        // W62 (#1366) only where a file is read: without one, the view with
+        // the files read draws no away element the steps' view does not.
+        let texts = open.linked.any_read() && writes_own_text(open, id);
+        if elements.is_empty() && !texts {
             return None;
         }
         let view = open.linked.view(on, &self.language);
@@ -6581,30 +6583,21 @@ impl Core {
                     .map(|refusal| (index, refusal.code()))
             })
         });
-        if cleared.is_some() || texts.is_empty() {
+        if cleared.is_some() || !texts {
             return cleared;
         }
         // W62 (#1366): its steps are made again without the linked files,
         // which draw an away element of one neutral (AF-VIEW-020), so a
         // text of its own is checked here, as `agent_propose` checks it: of
         // the node on what it is made on, and of the node it leaves, an
-        // away element it adds among them. One the steps no longer make is
-        // refused as the accept refuses it.
-        let before = texts.iter().find_map(|(index, element)| {
-            on.get(element)?;
-            af_gsn::commands::away_text_refused(&view, element)
-                .map(|refusal| (*index, refusal.code()))
-        });
-        if before.is_some() {
-            return before;
-        }
+        // away element it adds among them, each by the id it is made with.
+        // One the steps no longer make is refused as the accept refuses it.
         let steps = &open.review.proposal(id)?.steps;
-        let (made, _) = af_review::Review::made(on, steps, &self.fallback()).ok()?;
+        #[cfg(test)]
+        W62_REMADE.with(|remade| remade.set(remade.get() + 1));
+        let (made, created) = af_review::Review::made(on, steps, &self.fallback()).ok()?;
         let left = open.linked.view(made.document(), &self.language);
-        texts.into_iter().find_map(|(index, element)| {
-            af_gsn::commands::away_text_refused(&left, element)
-                .map(|refusal| (index, refusal.code()))
-        })
+        own_text_refused(on, &view, &left, &own_texts_as_made(steps, &created))
     }
 
     /// Rejects the proposal `id`, by `by`, with an optional note (PP6). The
@@ -8553,20 +8546,69 @@ fn citers(
         .collect()
 }
 
-/// The nodes whose own text proposal `id` writes (W62, #1366), each with
-/// the place of its step, from 0 (`Command::own_text_of`).
-fn writes_own_text<'o>(open: &'o Open, id: &str) -> Vec<(usize, &'o str)> {
-    open.review
-        .proposal(id)
-        .map(|proposal| {
-            proposal
-                .steps
-                .iter()
-                .enumerate()
-                .filter_map(|(index, step)| Some((index, step.command.own_text_of()?)))
-                .collect()
-        })
-        .unwrap_or_default()
+/// Whether proposal `id` has a step that writes a node's own text (W62,
+/// #1366, `Command::own_text_of`).
+fn writes_own_text(open: &Open, id: &str) -> bool {
+    open.review.proposal(id).is_some_and(|proposal| {
+        proposal
+            .steps
+            .iter()
+            .any(|step| step.command.own_text_of().is_some())
+    })
+}
+
+/// The nodes whose own text `steps` write (W62, #1366), each with the place
+/// of its step, from 0, by the id it has where they were made: `created`
+/// gives, for each step, the ids it made ([`af_review::Review::made`]),
+/// which the ids its `created` gave stand for in the steps after it, as
+/// `made` pairs them. So an id an agent gave a node it adds, and named in a
+/// later step, is the node made.
+pub(crate) fn own_texts_as_made(
+    steps: &[af_session::Step],
+    created: &[Vec<String>],
+) -> Vec<(usize, String)> {
+    let mut ids: std::collections::HashMap<String, String> = std::collections::HashMap::new();
+    let mut texts = Vec::new();
+    for (index, step) in steps.iter().enumerate() {
+        if let Some(element) = step.command.own_text_of() {
+            let made = ids.get(element).map_or(element, String::as_str);
+            texts.push((index, made.to_owned()));
+        }
+        if let Some(made) = created.get(index)
+            && made.len() == step.created.len()
+        {
+            for (was, is) in step.created.iter().zip(made) {
+                if was != is {
+                    ids.insert(was.clone(), is.clone());
+                }
+            }
+        }
+    }
+    texts
+}
+
+/// W62 (#1366): the first of `texts` ([`own_texts_as_made`]) whose node
+/// `on_view` draws away on `on`, where it is, or `left` draws away on
+/// what the steps leave, with the place of its step and AF-EDIT-067.
+pub(crate) fn own_text_refused(
+    on: &sacm::model::Document,
+    on_view: &view::View,
+    left: &view::View,
+    texts: &[(usize, String)],
+) -> Option<(usize, &'static str)> {
+    texts.iter().find_map(|(index, element)| {
+        on.get(element)
+            .and_then(|_| commands::away_text_refused(on_view, element))
+            .or_else(|| commands::away_text_refused(left, element))
+            .map(|refusal| (*index, refusal.code()))
+    })
+}
+
+#[cfg(test)]
+thread_local! {
+    /// How many times an accept or a Make again made a proposal's steps to
+    /// check W62 (#1366): never for a case with no linked file read.
+    static W62_REMADE: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
 }
 
 /// The elements whose own text proposal `id` clears (W95, #742), each with
@@ -8927,6 +8969,80 @@ mod tests {
             at: 1_764_000_000_000.0,
             mode: af_agent::modes::FILE,
         }
+    }
+
+    /// An agent's proposal that names G1 `name`, filed: its id.
+    fn propose_name(core: &mut Core, name: &str) -> String {
+        let Ok(af_agent::Answer::Overview(overview)) =
+            core.answer(af_agent::Request::CaseOverview, agent())
+        else {
+            panic!("overview");
+        };
+        let command = serde_json::json!({ "command": "setText", "element": "G1",
+            "field": "Name", "text": name, "language": "en" });
+        let proposed = core.answer(
+            af_agent::Request::Propose(af_agent::ProposeRequest {
+                commands: vec![af_agent::ProposedCommand(
+                    command.as_object().cloned().unwrap_or_default(),
+                )],
+                answers: None,
+                state: overview.of.state,
+                preview: Some(false),
+                reviewer: None,
+                after: None,
+                new_pattern: None,
+                why: None,
+            }),
+            agent(),
+        );
+        match proposed {
+            Ok(af_agent::Answer::Proposed(filed)) => filed.proposal.expect("filed"),
+            other => panic!("{other:?}"),
+        }
+    }
+
+    fn w62_remade() -> u32 {
+        W62_REMADE.with(std::cell::Cell::get)
+    }
+
+    /// #1366: an accept makes a proposal's steps again to ask W62 of the
+    /// texts it writes only where a linked file is read; a case that reads
+    /// none, most of them, is not made again for it.
+    #[test]
+    fn issue_1366_a_case_with_no_linked_file_read_is_not_made_again_for_w62() {
+        let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/../../testdata/sacm/");
+        let read = |name: &str| {
+            std::fs::read_to_string(format!("{folder}{name}"))
+                .unwrap_or_else(|error| panic!("setup: {error}"))
+        };
+        let mut core = Core::without_fonts(Style::default(), "en");
+        assert!(matches!(
+            core.open(read("linked-case.sacm.xmi").as_bytes()),
+            contract::OpenResult::Opened { .. }
+        ));
+        let id = propose_name(&mut core, "Renamed");
+        let before = w62_remade();
+        let accepted = core.accept_proposal(&id, None, None, 1_764_000_000_001.0);
+        assert!(
+            matches!(accepted, EditResult::Applied { .. }),
+            "{accepted:?}"
+        );
+        assert_eq!(w62_remade(), before, "made again with no file read");
+        // With the file read, it is.
+        assert!(matches!(
+            core.link_file(
+                "linked-steering.sacm.xmi",
+                read("linked-steering.sacm.xmi").as_bytes()
+            ),
+            contract::LinkResult::Read { .. }
+        ));
+        let id = propose_name(&mut core, "RenamedAgain");
+        let accepted = core.accept_proposal(&id, None, None, 1_764_000_000_002.0);
+        assert!(
+            matches!(accepted, EditResult::Applied { .. }),
+            "{accepted:?}"
+        );
+        assert_eq!(w62_remade(), before + 1, "asked once with the file read");
     }
 
     /// An agent proposes a use of the pattern file `pattern` on `goal`, its

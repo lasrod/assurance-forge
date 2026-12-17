@@ -537,3 +537,59 @@ fn issue_1366_a_review_files_text_of_an_away_element_is_refused_on_accept() {
     assert_eq!(refusal_code(&accepted), Some("AF-EDIT-067"), "{accepted:?}");
     assert_eq!(written(&mut core), before, "nothing made");
 }
+
+/// #1366: an id the agent gives the away goal it adds (`created`), named
+/// by the step that names it, stands for the goal made, which has another
+/// id: the text is refused as it is filed, and, given so in a review file,
+/// on accept and on Make again.
+#[test]
+fn issue_1366_a_text_of_an_away_goal_named_by_the_id_an_agent_gave_it_is_refused() {
+    let mut core = linked_case_read();
+    let add = serde_json::json!({ "command": "addAway", "parent": "S1", "kind": "Goal",
+        "cites": "linked-steering.sacm.xmi#SG2", "asContext": false, "created": ["g_new"] });
+    let name = serde_json::json!({ "command": "setText", "element": "g_new", "field": "Name",
+        "text": "LaneKept", "language": "en" });
+    match proposed_with(&mut core, &[add.clone(), name], None) {
+        Err(refusal) => assert_eq!(refusal.arguments, ["2", "AF-EDIT-067"]),
+        other => panic!("filed with an away element's own name: {other:?}"),
+    }
+    // The same in a review file: the add's record gives `g_new`, and the
+    // step after it names that.
+    let id = filed(proposed_with(&mut core, &[add], None));
+    let af_api::contract::ReviewWrite::Written { json, .. } =
+        core.write_review("linked-case.sacm.xmi", 1_764_000_000_000.0)
+    else {
+        panic!("setup: not written");
+    };
+    let mut report: serde_json::Value = serde_json::from_str(&json).expect("setup: JSON");
+    let commands = report["proposals"]
+        .as_array_mut()
+        .and_then(|proposals| proposals.iter_mut().find(|proposal| proposal["id"] == id))
+        .and_then(|proposal| proposal["commands"].as_array_mut())
+        .expect("setup: the proposal's record");
+    assert_ne!(
+        commands[0]["created"],
+        serde_json::json!(["g_new"]),
+        "setup"
+    );
+    commands[0]["created"] = serde_json::json!(["g_new"]);
+    commands.push(
+        serde_json::json!({ "command": "setText", "element": "g_new",
+        "field": "Name", "text": "LaneKept", "language": "en", "created": [] }),
+    );
+    let opened = core.open_review(report.to_string().as_bytes(), 1_764_000_000_000.0);
+    assert!(
+        matches!(opened, af_api::contract::ReviewOpened::Opened { .. }),
+        "setup: {opened:?}"
+    );
+    let before = written(&mut core);
+    let accepted = core.accept_proposal(&id, None, None, 1_764_000_000_001.0);
+    assert_eq!(refusal_code(&accepted), Some("AF-EDIT-067"), "{accepted:?}");
+    match core.remake_proposal(&id, 1_764_000_000_001.0) {
+        af_api::contract::ReviewResult::Refused { arguments, .. } => {
+            assert_eq!(arguments, [id.as_str(), "2", "AF-EDIT-067"]);
+        }
+        other => panic!("made again: {other:?}"),
+    }
+    assert_eq!(written(&mut core), before, "nothing made");
+}

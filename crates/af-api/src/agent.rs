@@ -1566,22 +1566,21 @@ impl Core {
             // text a step writes is checked against the view with the files
             // read, as the user's own edit is: of the node on the case, or
             // on what the proposal it is built on leaves, and of the node
-            // the proposal leaves, an away element it adds among them.
-            for (index, step) in steps.iter().enumerate() {
-                let Some(element) = step.command.own_text_of() else {
-                    continue;
-                };
-                let before = on
-                    .get(element)
-                    .and_then(|_| af_gsn::commands::away_text_refused(on_view, element));
-                if let Some(refusal) =
-                    before.or_else(|| af_gsn::commands::away_text_refused(&shown_view, element))
-                {
-                    return Err(Refusal::new(
-                        af_review::COMMAND_REFUSED,
-                        vec![(index + 1).to_string(), refusal.code().to_owned()],
-                    ));
-                }
+            // the proposal leaves, an away element it adds among them, by
+            // the id it was made with. Only where a file is read: without
+            // one, the two views draw the same away elements.
+            if open.linked.any_read()
+                && let Some((index, code)) = crate::own_text_refused(
+                    on,
+                    on_view,
+                    &shown_view,
+                    &crate::own_texts_as_made(&steps, &created),
+                )
+            {
+                return Err(Refusal::new(
+                    af_review::COMMAND_REFUSED,
+                    vec![(index + 1).to_string(), code.to_owned()],
+                ));
             }
             let (added, changed, removed) =
                 crate::proposal_changes(on, made.document(), &shown_view, on_view);
