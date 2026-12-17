@@ -152,6 +152,18 @@ export function useKept<T>(value: T, hold: boolean): T {
   return kept.current;
 }
 
+/**
+ * The last kind of input anywhere in the page: a focus that comes back to
+ * the canvas after a key, as from a menu item chosen by Enter, shows the
+ * ring, which Firefox's `:focus-visible` does not tell for a focus moved by
+ * script.
+ */
+let lastInput: 'key' | 'pointer' = 'pointer';
+if (typeof window !== 'undefined') {
+  window.addEventListener('keydown', () => (lastInput = 'key'), true);
+  window.addEventListener('pointerdown', () => (lastInput = 'pointer'), true);
+}
+
 /** The text a row shows, which the typeahead matches, with its identifier. */
 const rowText = (row: OutlineRow) => (row.kind === 'choice' ? (row.statement ?? '') : saidBeside(bareIdentifier(row), row.name, row.statement));
 
@@ -1146,7 +1158,7 @@ export function DiagramCanvas({
       onKeyDown={onKeyDown}
       onKeyUp={onKeyUp}
       onFocus={(event) => {
-        if (event.target === event.currentTarget && event.currentTarget.matches(':focus-visible')) setKeyboard(true);
+        if (event.target === event.currentTarget && (event.currentTarget.matches(':focus-visible') || lastInput === 'key')) setKeyboard(true);
       }}
       onBlur={(event) => {
         if (event.target !== event.currentTarget) return;
