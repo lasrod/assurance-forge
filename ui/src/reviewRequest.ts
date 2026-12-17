@@ -11,7 +11,15 @@ import type { MessageKey } from './i18n/messages';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 
-type Row = Pick<OutlineRow, 'id' | 'level' | 'reference'>;
+type Row = Pick<OutlineRow, 'id' | 'level' | 'reference' | 'relation'>;
+
+/**
+ * Whether a branch takes in what a reference row lists: a second parent's
+ * premise or context, which is part of the argument under it, but not a
+ * challenger or a node joined by a neutral line, listed under what it
+ * points at only so that its line has a row (#1291).
+ */
+const branchReference = (row: Row) => row.relation === 'supports' || row.relation === 'inContextOf';
 
 /**
  * The nodes under `id`, as the Argument Navigator nests them, in its order:
@@ -32,6 +40,7 @@ export function nodesUnder(rows: readonly Row[], id: string): string[] {
     for (let index = start + 1; index < rows.length && rows[index]!.level > level; index += 1) {
       const row = rows[index]!;
       if (row.id === id || found.has(row.id)) continue;
+      if (row.reference && !branchReference(row)) continue;
       found.add(row.id);
       if (row.reference) visit(row.id);
     }

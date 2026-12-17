@@ -18,7 +18,7 @@
 
 use std::fmt::Write as _;
 
-use af_gsn::view::{NodeKind, View};
+use af_gsn::view::{EdgeKind, NodeKind, View};
 use af_layout::svg::{self, Content, Element, Theme, Words};
 use af_layout::{Diagram, Engine, TextRole};
 use serde::{Deserialize, Serialize};
@@ -554,8 +554,21 @@ fn view_data(
         }
         nodes.push(Value::Object(entry));
     }
+    // A challenger, or a node joined by a neutral line, is listed again
+    // under what it points at only so that the application's canvas reaches
+    // its line (#1291): the page's outline lists a second parent's premise
+    // or context again, and these only where they are drawn.
     let outline: Vec<Value> = af_layout::outline(view)
         .into_iter()
+        .filter(|row| {
+            !row.reference
+                || row.edge.is_some_and(|edge| {
+                    matches!(
+                        view.edges[edge].kind,
+                        EdgeKind::SupportedBy | EdgeKind::InContextOf
+                    )
+                })
+        })
         .filter_map(|row| {
             let at = *index.get(view.nodes[row.node].id.as_str())?;
             Some(json!({ "node": at, "level": row.level, "reference": row.reference }))

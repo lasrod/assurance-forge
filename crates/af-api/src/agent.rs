@@ -2623,6 +2623,21 @@ impl Core {
             if row.level > base + 1 + depth {
                 continue;
             }
+            // A challenger, or a node joined by a neutral line, is listed
+            // again under what it points at only so that the canvas reaches
+            // its line (#1291): the tree lists a second parent's premise or
+            // context again, as it did, and these where they are drawn.
+            if row.reference
+                && !matches!(
+                    row.relation,
+                    Some(
+                        contract::OutlineRelation::Supports
+                            | contract::OutlineRelation::InContextOf
+                    )
+                )
+            {
+                continue;
+            }
             // The text as the navigator shows it, and the statement beside
             // it where the text is a name (MF16). A name is compared with
             // the identifier itself, not `[Module]G1` (MX22).

@@ -1719,3 +1719,55 @@ fn x7_a_public_nodes_mark_keeps_clear_of_its_public_decorator() {
 fn round(value: f32) -> f32 {
     ((f64::from(value) * 100.0).round() / 100.0) as f32
 }
+
+/// #1291: the outline the layout makes lists a challenger again under each
+/// other node it challenges, so that the application's canvas reaches the
+/// line; the page's outline lists it only where it is drawn, and a second
+/// parent's premise under both parents, as before.
+#[test]
+fn issue_1291_the_pages_outline_lists_a_challenger_only_where_it_is_drawn() {
+    let text = r#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
+  <name content="Case"/>
+  <argumentPackage xmi:id="p"><name content="P"/>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="top"><name content="top"/></argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="m"><name content="m"/></argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="n"><name content="n"/></argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="s"><name content="s"/></argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="x"><name content="x"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="i1" source="m" target="top"><name content="i1"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="i2" source="n" target="top"><name content="i2"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="i3" source="s" target="m"><name content="i3"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="i4" source="s" target="n"><name content="i4"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="k1" source="x" target="m" isCounter="true"><name content="k1"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="k2" source="x" target="n" isCounter="true"><name content="k2"/></argumentElement>
+  </argumentPackage>
+</sacm:AssuranceCasePackage>"#;
+    let (engine, view, diagram) = read(text.as_bytes(), "en");
+    let laid = |id: &str| -> Vec<bool> {
+        af_layout::outline(&view)
+            .iter()
+            .filter(|row| view.nodes[row.node].id == id)
+            .map(|row| row.reference)
+            .collect()
+    };
+    assert_eq!(laid("x"), vec![false, true], "setup");
+    assert_eq!(laid("s"), vec![false, true], "setup");
+    let page = page_of(&engine, &view, &diagram, "en");
+    let data = data_of(&engine, &page);
+    let nodes = data["nodes"].as_array().unwrap_or_else(|| panic!("nodes"));
+    let rows = data["outline"]
+        .as_array()
+        .unwrap_or_else(|| panic!("outline"));
+    let listed = |id: &str| -> Vec<bool> {
+        rows.iter()
+            .filter(|row| {
+                let at = row["node"].as_u64().unwrap_or(u64::MAX) as usize;
+                nodes.get(at).and_then(|node| node["id"].as_str()) == Some(id)
+            })
+            .map(|row| row["reference"].as_bool().unwrap_or(false))
+            .collect()
+    };
+    assert_eq!(listed("x"), vec![false]);
+    assert_eq!(listed("s"), vec![false, true]);
+}
