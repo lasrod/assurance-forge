@@ -1029,14 +1029,14 @@ fn tag_name(name: &mut sacm::model::LangString, language: Option<&str>) {
 /// it as a node, or as an ACP's description (R17): the case shown, then the
 /// case itself. `made_on` is the case its first command runs on: the case,
 /// or what the proposal it is built on leaves (AU4). A use of a pattern is
-/// named from `pattern_names` (#885).
+/// named from `pattern_files` (#885).
 pub(crate) fn proposal(
     proposal: &af_review::Proposal,
     state: af_review::ProposalState,
     views: &[&af_gsn::view::View],
     documents: &[&sacm::model::Document],
     made_on: &sacm::model::Document,
-    pattern_names: &mut PatternNames,
+    pattern_files: &mut PatternFiles,
 ) -> crate::contract::ReviewProposal {
     use crate::contract::{
         ProblemElement, ProposalChange, ProposalState, ProposalStatus, ReviewProposal, TextField,
@@ -1137,7 +1137,7 @@ pub(crate) fn proposal(
                 Command::UsePattern {
                     pattern, language, ..
                 } => {
-                    let (names, name_language) = pattern_names.names(pattern, language);
+                    let (names, name_language) = pattern_files.names(pattern, language);
                     pattern_language = name_language;
                     names
                 }
@@ -1681,19 +1681,64 @@ fn value_given(value: &af_session::PatternValue) -> crate::contract::PatternValu
 /// name's language.
 type Named = (Vec<String>, Option<String>);
 
-/// The names of the patterns the review's proposed uses name (#885), each
-/// pattern file read once for its text and language, not again at every
-/// conversion of the review. What one conversion did not ask for, a text
-/// the review no longer holds, is dropped at its end ([`Self::settle`]).
-#[derive(Default)]
-pub(crate) struct PatternNames {
+/// What the conversions of the review read of pattern files, by language,
+/// then text: a pattern file read once for its text and language, not again
+/// at every conversion. What one conversion did not ask for, a text the
+/// review no longer holds, is dropped at its end ([`Self::settle`]).
+struct Asked<V> {
     /// What the last conversion asked for, by language, then text.
-    kept: std::collections::HashMap<String, std::collections::HashMap<String, Named>>,
+    kept: std::collections::HashMap<String, std::collections::HashMap<String, V>>,
     /// What this conversion has asked for so far, read or taken from `kept`.
-    asked: std::collections::HashMap<String, std::collections::HashMap<String, Named>>,
+    asked: std::collections::HashMap<String, std::collections::HashMap<String, V>>,
 }
 
-impl PatternNames {
+impl<V> Default for Asked<V> {
+    fn default() -> Self {
+        Self {
+            kept: std::collections::HashMap::new(),
+            asked: std::collections::HashMap::new(),
+        }
+    }
+}
+
+impl<V: Clone> Asked<V> {
+    /// What `read` makes of `text` in `language`, read only if neither this
+    /// conversion nor the last asked for it.
+    fn get(&mut self, text: &str, language: &str, read: impl FnOnce(&str, &str) -> V) -> V {
+        if let Some(value) = self.asked.get(language).and_then(|by| by.get(text)) {
+            return value.clone();
+        }
+        let (text, value) = self
+            .kept
+            .get_mut(language)
+            .and_then(|by| by.remove_entry(text))
+            .unwrap_or_else(|| (text.to_owned(), read(text, language)));
+        self.asked
+            .entry(language.to_owned())
+            .or_default()
+            .insert(text, value.clone());
+        value
+    }
+
+    /// Ends a conversion of the review: only what it asked for is kept.
+    fn settle(&mut self) {
+        self.kept = std::mem::take(&mut self.asked);
+    }
+}
+
+/// What the review's proposals read of the pattern files they hold: the
+/// names of the patterns its proposed uses name (#885), and what each new
+/// pattern proposed says of itself (#1351). Each pattern file is read once
+/// for its text and language, kept while the review asks for it.
+#[derive(Default)]
+pub(crate) struct PatternFiles {
+    /// The names of the patterns proposed uses name.
+    names: Asked<Named>,
+    /// What each new pattern proposed says of itself.
+    proposed: Asked<crate::contract::ProposedPattern>,
+}
+
+impl PatternFiles {
     /// [`pattern_names`] of `text` in `language`, read only if neither
     /// this conversion nor the last asked for it.
     pub(crate) fn names(&mut self, text: &str, language: &str) -> Named {
@@ -1702,30 +1747,38 @@ impl PatternNames {
         if crate::reference::searching() {
             return pattern_names(text, language);
         }
-        if let Some(named) = self.asked.get(language).and_then(|by| by.get(text)) {
-            return named.clone();
+        self.names.get(text, language, pattern_names)
+    }
+
+    /// What the new pattern `proposal` proposes says of itself, its texts
+    /// read in `language` ([`proposed_pattern`]), read only if neither this
+    /// conversion nor the last asked for it; `None` for a proposal of
+    /// changes.
+    pub(crate) fn proposed(
+        &mut self,
+        proposal: &af_review::Proposal,
+        language: &str,
+    ) -> Option<crate::contract::ProposedPattern> {
+        let text = proposal.pattern.as_deref()?;
+        // As before: read at every conversion.
+        #[cfg(test)]
+        if crate::reference::searching() {
+            return Some(proposed_pattern(text, language));
         }
-        let (text, named) = self
-            .kept
-            .get_mut(language)
-            .and_then(|by| by.remove_entry(text))
-            .unwrap_or_else(|| (text.to_owned(), pattern_names(text, language)));
-        self.asked
-            .entry(language.to_owned())
-            .or_default()
-            .insert(text, named.clone());
-        named
+        Some(self.proposed.get(text, language, proposed_pattern))
     }
 
     /// Ends a conversion of the review: only what it asked for is kept.
     pub(crate) fn settle(&mut self) {
-        self.kept = std::mem::take(&mut self.asked);
+        self.names.settle();
+        self.proposed.settle();
     }
 }
 
 #[cfg(test)]
 thread_local! {
-    /// How many pattern files [`pattern_names`] has read on this thread.
+    /// How many pattern files [`pattern_names`] and [`proposed_pattern`]
+    /// have read on this thread.
     pub(crate) static PATTERN_FILES_READ: std::cell::Cell<usize> =
         const { std::cell::Cell::new(0) };
 }
@@ -1761,14 +1814,12 @@ fn pattern_names(text: &str, language: &str) -> Named {
     (names, name_language)
 }
 
-/// What a new pattern proposed says of itself (TP18 b; T8), its texts read
-/// in `language`; `None` for a proposal of changes.
-pub(crate) fn proposed_pattern(
-    proposal: &af_review::Proposal,
-    language: &str,
-) -> Option<crate::contract::ProposedPattern> {
+/// What the new pattern whose file text is `text` says of itself (TP18 b;
+/// T8), its texts read in `language`.
+fn proposed_pattern(text: &str, language: &str) -> crate::contract::ProposedPattern {
     use sacm::xmi::{self, Mode, ReadOptions};
-    let text = proposal.pattern.as_deref()?;
+    #[cfg(test)]
+    PATTERN_FILES_READ.with(|read| read.set(read.get() + 1));
     let read = xmi::read(
         text.as_bytes(),
         &ReadOptions::default().with_mode(Mode::Strict),
@@ -1781,7 +1832,7 @@ pub(crate) fn proposed_pattern(
         read.as_ref()
             .and_then(|read| af_gsn::pattern::topic_language(read.document(), topic, language))
     };
-    Some(crate::contract::ProposedPattern {
+    crate::contract::ProposedPattern {
         name_language: topic_language(af_gsn::pattern::PatternTopic::Name),
         intent_language: topic_language(af_gsn::pattern::PatternTopic::Intent),
         intent: file
@@ -1791,7 +1842,7 @@ pub(crate) fn proposed_pattern(
         name: file.as_ref().and_then(|file| file.name.clone()),
         identifier: file.as_ref().and_then(|file| file.identifier.clone()),
         version: file.and_then(|file| file.version),
-    })
+    }
 }
 
 /// A symbol of the legend (#1320), in the contract's form.

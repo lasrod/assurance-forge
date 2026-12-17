@@ -183,10 +183,11 @@ struct Open {
     problems: Option<contract::Problems>,
     /// What else is made from the document shown, kept until it changes.
     kept: Kept,
-    /// The names of the patterns the review's proposed uses name, each
-    /// pattern file read once (#885), kept while the review holds a use
-    /// of it.
-    pattern_names: std::cell::RefCell<convert::PatternNames>,
+    /// What the review's proposals read of the pattern files they hold:
+    /// the names of the patterns its proposed uses name (#885), and what
+    /// each new pattern proposed says of itself (#1351). Each pattern file
+    /// is read once, kept while the review holds it.
+    pattern_files: std::cell::RefCell<convert::PatternFiles>,
     /// The review of this case: its findings and proposals, not part of
     /// the file (FI6).
     review: af_review::Review,
@@ -663,7 +664,7 @@ impl Core {
             read,
             problems: None,
             kept: Kept::default(),
-            pattern_names: std::cell::RefCell::default(),
+            pattern_files: std::cell::RefCell::default(),
             review_saved: review.kept_revision(),
             review_saved_empty: review.is_empty(),
             case_saved_at: None,
@@ -5472,7 +5473,7 @@ impl Core {
             revision: open.review.revision(),
             sccg_version: catalogue.sccg_version.clone(),
             proposals: {
-                let mut pattern_names = open.pattern_names.borrow_mut();
+                let mut pattern_files = open.pattern_files.borrow_mut();
                 let proposals: Vec<_> = open
                     .review
                     .proposals()
@@ -5491,10 +5492,10 @@ impl Core {
                                 .as_ref()
                                 .and_then(|after| base_views.get(after))
                                 .map_or(against, |(_, document)| document),
-                            &mut pattern_names,
+                            &mut pattern_files,
                         );
                         made.checking = checking;
-                        made.pattern = convert::proposed_pattern(proposal, &self.language);
+                        made.pattern = pattern_files.proposed(proposal, &self.language);
                         // Why, only while it is stale: one held so and undone
                         // back is current, and keeps its reason unshown (AU2).
                         let held = if checking {
@@ -5531,7 +5532,7 @@ impl Core {
                         made
                     })
                     .collect();
-                pattern_names.settle();
+                pattern_files.settle();
                 proposals
             },
             open: open.review.open_proposal().map(str::to_owned),
@@ -8514,7 +8515,8 @@ mod tests {
         assert!(!reads_back_as("<not-sacm/>", &document));
     }
 
-    /// How many pattern files have been read for their names on this thread.
+    /// How many pattern files have been read on this thread, for the names
+    /// of the patterns proposed uses name or for what a new pattern says.
     fn pattern_files_read() -> usize {
         convert::PATTERN_FILES_READ.with(std::cell::Cell::get)
     }
@@ -8637,7 +8639,7 @@ mod tests {
                 .collect()
         };
         let read = |text: &str, language: &str| {
-            let mut fresh = convert::PatternNames::default();
+            let mut fresh = convert::PatternFiles::default();
             fresh.names(text, language)
         };
         let expected = vec![
@@ -8671,7 +8673,7 @@ mod tests {
     #[test]
     fn issue_885_a_pattern_file_no_longer_asked_for_is_not_kept() {
         let (first, second) = ("<first/>", "<second/>");
-        let mut names = convert::PatternNames::default();
+        let mut names = convert::PatternFiles::default();
         let start = pattern_files_read();
         names.names(first, "en");
         names.names(first, "en");
@@ -8685,6 +8687,202 @@ mod tests {
         names.names(second, "en");
         names.settle();
         names.names(first, "en");
+        assert_eq!(pattern_files_read() - start, 3);
+    }
+
+    /// An agent proposes the new pattern whose file text is `text`.
+    fn propose_new_pattern(core: &mut Core, text: &str) {
+        let Ok(af_agent::Answer::Overview(overview)) =
+            core.answer(af_agent::Request::CaseOverview, agent())
+        else {
+            panic!("overview");
+        };
+        let proposed = core.answer(
+            af_agent::Request::Propose(af_agent::ProposeRequest {
+                commands: Vec::new(),
+                answers: None,
+                state: overview.of.state,
+                preview: Some(false),
+                reviewer: None,
+                after: None,
+                new_pattern: Some(text.to_owned()),
+                why: None,
+            }),
+            agent(),
+        );
+        assert!(
+            matches!(proposed, Ok(af_agent::Answer::Proposed(_))),
+            "{proposed:?}"
+        );
+    }
+
+    /// #1351: a new pattern proposed says what its file says of itself,
+    /// the file read once for its text and the interface language, not
+    /// again at each conversion of the review, which is after every edit,
+    /// accept and reject; and what is shown is what was shown when every
+    /// file was read at every conversion.
+    #[test]
+    fn issue_1351_a_new_patterns_file_is_read_once_per_text_and_language() {
+        let pattern = std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../testdata/sacm/pattern-use.sacm.xmi"
+        ))
+        .unwrap_or_else(|error| panic!("setup: {error}"));
+        let renamed = pattern.replacen(
+            "<name content=\"Argument over each command\" />",
+            "<name content=\"Argument over every command\" />",
+            1,
+        );
+        assert_ne!(renamed, pattern, "setup: the pattern's name");
+        let mut core = Core::without_fonts(Style::default(), "en");
+        assert!(
+            matches!(
+                core.new_case("Shell case", "Main argument"),
+                OpenResult::Opened { .. }
+            ),
+            "setup"
+        );
+        let goal = core
+            .outline()
+            .and_then(|outline| outline.rows.first().map(|row| row.id.clone()))
+            .unwrap_or_else(|| panic!("setup: G1"));
+        // Three new patterns: one file twice, and another once: two to read.
+        let before = pattern_files_read();
+        propose_new_pattern(&mut core, &pattern);
+        propose_new_pattern(&mut core, &pattern);
+        propose_new_pattern(&mut core, &renamed);
+        let mut shown = Vec::new();
+        for _ in 0..3 {
+            shown.push(core.review().unwrap_or_else(|| panic!("a review")));
+        }
+        assert!(matches!(
+            core.set_text(&goal, contract::TextField::Statement, "The shell is safe."),
+            EditResult::Applied { .. }
+        ));
+        shown.push(core.review().unwrap_or_else(|| panic!("a review")));
+        assert!(
+            pattern_files_read() - before == 2,
+            "read {} times",
+            pattern_files_read() - before
+        );
+        let said = |review: &contract::Review| -> Vec<(Option<String>, Option<String>)> {
+            review
+                .proposals
+                .iter()
+                .map(|proposal| {
+                    let pattern = proposal
+                        .pattern
+                        .as_ref()
+                        .unwrap_or_else(|| panic!("a new pattern"));
+                    (pattern.name.clone(), pattern.intent.clone())
+                })
+                .collect()
+        };
+        let english = (
+            Some("Argument over each command".to_owned()),
+            Some(
+                "Argue that each command of a shell is safe by one branch per command.".to_owned(),
+            ),
+        );
+        let renamed_english = (
+            Some("Argument over every command".to_owned()),
+            english.1.clone(),
+        );
+        for review in &shown {
+            assert_eq!(
+                said(review),
+                [english.clone(), english.clone(), renamed_english.clone()]
+            );
+        }
+        let as_before = reference::with(|| core.review());
+        assert_eq!(
+            format!("{:?}", shown.last()),
+            format!("{as_before:?}"),
+            "the review as before #1351"
+        );
+        // In another interface language each file is read once again, for
+        // its texts in that language.
+        core.set_language("ja");
+        let before = pattern_files_read();
+        let japanese = core.review().unwrap_or_else(|| panic!("a review"));
+        let again = core.review().unwrap_or_else(|| panic!("a review"));
+        assert!(
+            pattern_files_read() - before == 2,
+            "read {} times",
+            pattern_files_read() - before
+        );
+        let intent = Some(
+            "シェルの各コマンドが安全であることを、コマンドごとに 1 つの枝で論証する。".to_owned(),
+        );
+        assert_eq!(
+            said(&japanese),
+            [
+                (english.0.clone(), intent.clone()),
+                (english.0.clone(), intent.clone()),
+                (renamed_english.0.clone(), intent),
+            ]
+        );
+        assert_eq!(format!("{japanese:?}"), format!("{again:?}"));
+        let as_before = reference::with(|| core.review());
+        assert_eq!(
+            format!("{:?}", Some(again)),
+            format!("{as_before:?}"),
+            "the review in Japanese as before #1351"
+        );
+    }
+
+    /// #1351: what a conversion of the review did not ask for, a new
+    /// pattern the review no longer holds, is not kept past it; and a
+    /// proposal of changes reads no pattern file.
+    #[test]
+    fn issue_1351_a_new_pattern_no_longer_asked_for_is_not_kept() {
+        let mut core = Core::without_fonts(Style::default(), "en");
+        assert!(
+            matches!(
+                core.new_case("Shell case", "Main argument"),
+                OpenResult::Opened { .. }
+            ),
+            "setup"
+        );
+        propose_new_pattern(
+            &mut core,
+            &std::fs::read_to_string(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../testdata/sacm/pattern-use.sacm.xmi"
+            ))
+            .unwrap_or_else(|error| panic!("setup: {error}")),
+        );
+        let filed = core
+            .open
+            .as_ref()
+            .and_then(|open| open.review.proposals().first().cloned())
+            .unwrap_or_else(|| panic!("setup: the proposal"));
+        let holding = |text: Option<&str>| {
+            let mut proposal = filed.clone();
+            proposal.pattern = text.map(str::to_owned);
+            proposal
+        };
+        let (first, second, changes) = (
+            holding(Some("<first/>")),
+            holding(Some("<second/>")),
+            holding(None),
+        );
+        let mut files = convert::PatternFiles::default();
+        let start = pattern_files_read();
+        assert!(files.proposed(&changes, "en").is_none());
+        assert_eq!(pattern_files_read() - start, 0);
+        files.proposed(&first, "en");
+        files.proposed(&first, "en");
+        files.settle();
+        assert_eq!(pattern_files_read() - start, 1);
+        files.proposed(&first, "en");
+        files.proposed(&second, "en");
+        files.settle();
+        assert_eq!(pattern_files_read() - start, 2);
+        // The first not asked for in this conversion: dropped at its end.
+        files.proposed(&second, "en");
+        files.settle();
+        files.proposed(&first, "en");
         assert_eq!(pattern_files_read() - start, 3);
     }
 }
