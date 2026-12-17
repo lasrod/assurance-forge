@@ -1499,20 +1499,6 @@ impl Core {
                         vec![(index + 1).to_string(), refusal.code().to_owned()],
                     ));
                 }
-                // W95 (#742): an element of the case is cleared only where
-                // the view with the linked files read draws it away, as
-                // the Problems panel offers it; made again from its record,
-                // the files are not read again.
-                if let af_session::Command::ClearAwayText { element } = &step.command
-                    && case.get(element).is_some()
-                    && let Err(refusal) =
-                        af_gsn::commands::away_text_clearing(case, &open.view, element)
-                {
-                    return Err(Refusal::new(
-                        af_review::COMMAND_REFUSED,
-                        vec![(index + 1).to_string(), refusal.code().to_owned()],
-                    ));
-                }
             }
             drop(linked);
             let (made, base, created) = match then {
@@ -1554,6 +1540,22 @@ impl Core {
             let on_view = base.as_ref().map(|base| open.linked.view(base, &language));
             let shown_view = open.linked.view(made.document(), &language);
             let on_view = on_view.as_ref().unwrap_or(&open.view);
+            // W95 (#742): an element is cleared only where the view with
+            // the linked files read draws it away, as the Problems panel
+            // offers it: on the case, or on what the proposal it is built
+            // on leaves (AU4); made again from its record, the files are
+            // not read again, and its accept asks again.
+            for (index, step) in steps.iter().enumerate() {
+                if let af_session::Command::ClearAwayText { element } = &step.command
+                    && on.get(element).is_some()
+                    && let Err(refusal) = af_gsn::commands::away_text_clearing(on, on_view, element)
+                {
+                    return Err(Refusal::new(
+                        af_review::COMMAND_REFUSED,
+                        vec![(index + 1).to_string(), refusal.code().to_owned()],
+                    ));
+                }
+            }
             let (added, changed, removed) =
                 crate::proposal_changes(on, made.document(), &shown_view, on_view);
             // MX16: what a first public mark narrows, which the application

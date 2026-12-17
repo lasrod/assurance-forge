@@ -137,11 +137,24 @@ fn context() -> AgentContext<'static> {
 
 /// An agent's proposal of `clearAwayText` on `element`, filed.
 fn proposed(core: &mut Core, element: &str) -> Result<Answer, af_agent::Refusal> {
+    proposed_with(
+        core,
+        &[serde_json::json!({ "command": "clearAwayText", "element": element })],
+        None,
+    )
+}
+
+/// An agent's proposal of `commands`, built on the proposal `after`, filed.
+fn proposed_with(
+    core: &mut Core,
+    commands: &[serde_json::Value],
+    after: Option<&str>,
+) -> Result<Answer, af_agent::Refusal> {
     let state = match core.answer(Request::CaseOverview, context()) {
         Ok(Answer::Overview(overview)) => overview.of.state,
         other => panic!("{other:?}"),
     };
-    let commands = [serde_json::json!({ "command": "clearAwayText", "element": element })]
+    let commands = commands
         .iter()
         .filter_map(|command| command.as_object().cloned())
         .map(af_agent::ProposedCommand)
@@ -153,12 +166,61 @@ fn proposed(core: &mut Core, element: &str) -> Result<Answer, af_agent::Refusal>
             state,
             preview: Some(false),
             reviewer: None,
-            after: None,
+            after: after.map(str::to_owned),
             new_pattern: None,
             why: None,
         }),
         context(),
     )
+}
+
+/// The id of the proposal `answer` filed.
+fn filed(answer: Result<Answer, af_agent::Refusal>) -> String {
+    match answer {
+        Ok(Answer::Proposed(filed)) => filed.proposal.expect("filed"),
+        other => panic!("not filed: {other:?}"),
+    }
+}
+
+/// A file of `testdata/sacm`.
+fn testdata(name: &str) -> String {
+    let path = format!("{}/../../testdata/sacm/{name}", env!("CARGO_MANIFEST_DIR"));
+    std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("setup: {path}: {error}"))
+}
+
+/// linked-case.sacm.xmi with an own name on `away_SG1`, opened, and
+/// linked-steering.sacm.xmi read beside it.
+fn linked_case_read() -> Core {
+    let case = testdata("linked-case.sacm.xmi").replace(
+        "<name content=\"\" />\n      <citedElement href=\"linked-steering.sacm.xmi#SG1\" />",
+        "<name content=\"BrakesSafe\" />\n      <citedElement href=\"linked-steering.sacm.xmi#SG1\" />",
+    );
+    assert!(case.contains("BrakesSafe"), "setup");
+    let mut core = Core::without_fonts(Style::default(), "en");
+    assert!(
+        matches!(core.open(case.as_bytes()), OpenResult::Opened { .. }),
+        "setup"
+    );
+    link_steering(&mut core, &testdata("linked-steering.sacm.xmi"));
+    core
+}
+
+fn link_steering(core: &mut Core, steering: &str) {
+    assert!(matches!(
+        core.link_file("linked-steering.sacm.xmi", steering.as_bytes()),
+        af_api::contract::LinkResult::Read { .. }
+    ));
+}
+
+/// linked-steering.sacm.xmi with `id` renamed, so an away element citing
+/// it is drawn neutral (AF-VIEW-027).
+fn steering_without(id: &str) -> String {
+    let steering = testdata("linked-steering.sacm.xmi")
+        .replace(&format!("\"{id}\""), "\"renamed\"")
+        .replace(&format!("\"{id} "), "\"renamed ")
+        .replace(&format!(" {id}\""), " renamed\"");
+    assert!(!steering.contains(&format!("\"{id}\"")), "setup");
+    steering
 }
 
 /// An agent proposes `clearAwayText`; accepted, it is applied as the
@@ -186,11 +248,7 @@ fn issue_742_an_agent_proposes_clear_away_text() {
 /// Before the file is read it is drawn neutral, and the proposal is refused.
 #[test]
 fn issue_742_an_away_element_of_a_linked_file_is_cleared_by_an_agent() {
-    let read = |name: &str| {
-        let path = format!("{}/../../testdata/sacm/{name}", env!("CARGO_MANIFEST_DIR"));
-        std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("setup: {path}: {error}"))
-    };
-    let case = read("linked-case.sacm.xmi").replace(
+    let case = testdata("linked-case.sacm.xmi").replace(
         "<name content=\"\" />\n      <citedElement href=\"linked-steering.sacm.xmi#SG1\" />",
         "<name content=\"BrakesSafe\" />\n      <citedElement href=\"linked-steering.sacm.xmi#SG1\" />",
     );
@@ -204,11 +262,7 @@ fn issue_742_an_away_element_of_a_linked_file_is_cleared_by_an_agent() {
         Err(refusal) => assert_eq!(refusal.arguments, ["1", "AF-EDIT-011"]),
         other => panic!("not refused while unread: {other:?}"),
     }
-    let steering = read("linked-steering.sacm.xmi");
-    assert!(matches!(
-        core.link_file("linked-steering.sacm.xmi", steering.as_bytes()),
-        af_api::contract::LinkResult::Read { .. }
-    ));
+    link_steering(&mut core, &testdata("linked-steering.sacm.xmi"));
     let offered: Vec<ProblemRepair> = core
         .problems()
         .expect("open")
@@ -232,4 +286,94 @@ fn issue_742_an_away_element_of_a_linked_file_is_cleared_by_an_agent() {
     applied(core.accept_proposal(&id, None, None, 1_764_000_000_001.0));
     assert!(!codes(&mut core).iter().any(|code| code == "AF-GSN-015"));
     assert!(!written(&mut core).contains("BrakesSafe"));
+}
+
+/// The code a refused accept or Make again gives.
+fn refusal_code(result: &EditResult) -> Option<&str> {
+    match result {
+        EditResult::Refused { code } => Some(code),
+        _ => None,
+    }
+}
+
+/// A proposal to clear `away_SG1`, filed with the linked file read, whose
+/// cited element the linked file no longer holds when it is read again:
+/// `away_SG1` is drawn neutral with its own name (AF-VIEW-027). The
+/// proposal is stale (SF6); made again, it would clear the name the
+/// diagram now shows, so Make again refuses it, and so does its accept,
+/// the file keeping the name (#742, review of #1357).
+#[test]
+fn issue_742_a_clear_is_not_accepted_once_its_away_element_is_drawn_neutral() {
+    let mut core = linked_case_read();
+    let id = filed(proposed(&mut core, "away_SG1"));
+    link_steering(&mut core, &steering_without("SG1"));
+    let stale = core.accept_proposal(&id, None, None, 1_764_000_000_001.0);
+    assert_eq!(refusal_code(&stale), Some("AF-REVIEW-013"), "{stale:?}");
+
+    let remade = core.remake_proposal(&id, 1_764_000_000_002.0);
+    // Accepted after Make again, whatever Make again said: refused, by the
+    // accept's own check when Make again let it through.
+    let accepted = core.accept_proposal(&id, None, None, 1_764_000_000_003.0);
+    assert!(
+        matches!(
+            refusal_code(&accepted),
+            Some("AF-REVIEW-013" | "AF-EDIT-011")
+        ),
+        "the accept cleared the text the diagram shows: {accepted:?}"
+    );
+    assert!(written(&mut core).contains("BrakesSafe"));
+    // Make again refuses it, so it stays stale.
+    match remade {
+        af_api::contract::ReviewResult::Refused { code, arguments } => {
+            assert_eq!(
+                (code.as_str(), arguments),
+                (
+                    "AF-REVIEW-014",
+                    vec![id, "1".to_owned(), "AF-EDIT-011".to_owned()]
+                )
+            );
+        }
+        other => panic!("made again: {other:?}"),
+    }
+}
+
+/// A proposal built on another (AU4) is checked on what that one leaves:
+/// here an away goal that one adds with its own name, whose cited element
+/// the linked file read since no longer holds. Drawn neutral there, with
+/// the name shown, it is refused (#742, review of #1357).
+#[test]
+fn issue_742_a_clear_built_on_another_proposal_is_checked_on_what_that_one_leaves() {
+    let mut core = linked_case_read();
+    // The other: an away goal with a name of its own. Its setText runs as
+    // the proposal is made, on the view without the file, which W62 should
+    // refuse (#1366); fixed, this setup needs another way to the text.
+    let answer = proposed_with(
+        &mut core,
+        &[
+            serde_json::json!({ "command": "addAway", "parent": "S1", "kind": "Goal",
+                "cites": "linked-steering.sacm.xmi#SG2", "asContext": false, "as": "z" }),
+            serde_json::json!({ "command": "setText", "element": "$z", "field": "Name",
+                "text": "LaneKept", "language": "en" }),
+        ],
+        None,
+    );
+    let Ok(Answer::Proposed(other)) = answer else {
+        panic!("setup: {answer:?}");
+    };
+    let first = other.proposal.expect("filed");
+    let created = other.created[0][0].clone();
+    // The file read again without SG2, and the other made again on it.
+    link_steering(&mut core, &steering_without("SG2"));
+    assert!(matches!(
+        core.remake_proposal(&first, 1_764_000_000_001.0),
+        af_api::contract::ReviewResult::Done { .. }
+    ));
+    match proposed_with(
+        &mut core,
+        &[serde_json::json!({ "command": "clearAwayText", "element": created })],
+        Some(&first),
+    ) {
+        Err(refusal) => assert_eq!(refusal.arguments, ["1", "AF-EDIT-011"]),
+        other => panic!("filed on a node drawn neutral: {other:?}"),
+    }
 }
