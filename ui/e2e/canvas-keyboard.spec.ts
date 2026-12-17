@@ -279,14 +279,17 @@ test('a node selected elsewhere starts at its own row, not at a copy the canvas 
   expect((await activeItem(page))?.name).not.toContain('(also here)');
 });
 
-test('with a line selected, ↓ goes to its child and ↑ to its parent, not to the first row', async ({ page }) => {
+test('with a line selected, the keys act from its row, not from the first row', async ({ page }) => {
   await opened(page);
   const state = await hook(page);
-  // A support line whose parent is not the first row, so a jump to the top would show.
-  const edges = state.diagram!.diagram.edges.filter((edge) => edge.kind === 'supportedBy');
-  const edge = edges[edges.length - 1]!;
-  const firstRow = (await navigatorRows(page))[0]!.value;
-  expect(edge.from).not.toBe(firstRow);
+  const rows = (await navigatorRows(page)).map((row) => row.value);
+  // A support line whose parent is not the first row and whose child is not
+  // the last, so a jump to the top, or no move, would show.
+  const edge = state.diagram!.diagram.edges
+    .filter((each) => each.kind === 'supportedBy' && each.from !== rows[0] && rows.indexOf(each.to) < rows.length - 1)
+    .at(-1)!;
+  const child = rows.indexOf(edge.to);
+  expect(child).toBeGreaterThan(0);
   const select = async () => {
     const box = (await page.locator('.af-canvas-host canvas').boundingBox())!;
     const view = (await hook(page)).viewport!;
@@ -294,11 +297,13 @@ test('with a line selected, ↓ goes to its child and ↑ to its parent, not to 
     await page.mouse.click(box.x + ((a!.x + b!.x) / 2) * view.scale + view.offsetX, box.y + ((a!.y + b!.y) / 2) * view.scale + view.offsetY);
     await expect.poll(async () => (await hook(page)).selected).toBe(`${edge.relationship} ${edge.from} ${edge.to}`);
   };
+  // ↓ goes to the row after the line's child, as from the child's row.
   await select();
   await page.keyboard.press('ArrowDown');
-  await expect.poll(async () => (await hook(page)).selected).toBe(edge.to);
+  await expect.poll(async () => (await hook(page)).selected).toBe(rows[child + 1]);
+  // ← goes to the line's parent.
   await select();
-  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('ArrowLeft');
   await expect.poll(async () => (await hook(page)).selected).toBe(edge.from);
 });
 

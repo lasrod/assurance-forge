@@ -1027,18 +1027,18 @@ export function DiagramCanvas({
   const onKeyUp = (event: KeyboardEvent<HTMLDivElement>) => released(event.code || event.key);
 
   // With no active row but a line, or an ACP's description, selected: the
-  // row that line places (its child, listed under its parent) and its
-  // parent's row, so a key goes on from where the user is, not from the
-  // case's first row. Null for anything else.
-  const lineRows = (): { child: number; parent: number } | null => {
+  // row that line places (its child, listed under its parent), which the
+  // keys act from, as from a line's own row (#1291), so a key goes on from
+  // where the user is, not from the case's first row. Null for anything else.
+  const lineFrom = (): number | null => {
     if (active !== null || !diagram || !selected) return null;
     const edge = findEdge(diagram.diagram, selected) ?? diagram.diagram.edges.find((each) => each.acps.some((acp) => acp.claim === selected)) ?? null;
     if (!edge) return null;
     const placed = rows.findIndex((row) => row.node === edge.to && row.under === edge.from);
     const child = placed >= 0 ? placed : rows.findIndex((row) => row.node === edge.to);
+    if (child >= 0) return child;
     const parent = rows.findIndex((row) => row.node === edge.from);
-    if (child < 0 && parent < 0) return null;
-    return { child: child >= 0 ? child : parent, parent: parent >= 0 ? parent : child };
+    return parent >= 0 ? parent : null;
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -1118,9 +1118,7 @@ export function DiagramCanvas({
     const step = move ? null : rowMove(event);
     if (step && diagram && viewport) {
       event.preventDefault();
-      // From a selected line: ↓ and → to its child, ↑ and ← to its parent.
-      const line = step === 'first' || step === 'last' ? null : lineRows();
-      const to = line ? (step === 'next' || step === 'child' ? line.child : line.parent) : moveRow(rows, active, step);
+      const to = moveRow(rows, active ?? lineFrom(), step);
       if (to !== null) {
         moved(event.code || event.key);
         goTo(to);
@@ -1137,7 +1135,7 @@ export function DiagramCanvas({
       const text = now - typed.current.at > TYPEAHEAD_MS ? letter : typed.current.text + letter;
       typed.current = { text, at: now };
       // A node the outline does not list, by the text it is drawn with.
-      const to = typeahead(rows, active ?? lineRows()?.child ?? null, text, (row) => {
+      const to = typeahead(rows, active ?? lineFrom(), text, (row) => {
         if (row.row) return [rowText(row.row), row.row.identifier];
         const shape = rowShape(shapes, row);
         return shape ? [drawnText(shape)] : [];
