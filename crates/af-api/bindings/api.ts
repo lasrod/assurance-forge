@@ -2280,7 +2280,8 @@ export type CseRegister = { revision: number,
  */
 language: string, 
 /**
- * The case has more than one module: the tab shows each claim's.
+ * The case has more than one module of its own (CA9), a confidence
+ * module (A11) not counted: the tab shows each claim's.
  */
 modular: boolean, rows: Array<CseClaim>, };
 

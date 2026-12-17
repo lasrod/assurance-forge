@@ -266,6 +266,19 @@ test('in a case with modules, a row shows its module, and choosing it shows its 
   expect(await shownPackage(page)).toBe('pkg_vehicle');
 });
 
+test('a confidence argument makes no case of modules: no Module column, and choosing a row leaves the diagram where it was (CA-4)', async ({ page }) => {
+  // The welcome example: one argument module, and a confidence argument about it (A11).
+  await turnedOn(page, 'assurance-forge-example.sacm.xmi', '&lang=en');
+  await expect(table(page).getByRole('columnheader')).toHaveText(['Claim', 'Evidence', 'Argument', 'For', 'Against']);
+  await page.locator('.af-explorer').getByRole('tree').getByRole('treeitem', { name: /^BrakingArgument/ }).click();
+  await expect.poll(() => shownPackage(page)).toBe('pkg_braking');
+  await expect.poll(() => ids(page)).toContain('G2');
+  await choose(page, 'G2');
+  await expect.poll(() => selected(page)).toBe('G2');
+  expect(await shownPackage(page)).toBe('pkg_braking');
+  expect((await hook(page)).diagram?.architecture).toBe(false);
+});
+
 test('Export as CSV… downloads the register as the tab shows it, a line per claim and piece (CA-5)', async ({ page }) => {
   await turnedOn(page);
   const heading = table(page).getByRole('columnheader', { name: 'Against' });

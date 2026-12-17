@@ -2979,6 +2979,32 @@ fn the_cse_register_says_a_case_has_modules_and_gives_each_piece_its_locations()
 }
 
 #[test]
+fn the_cse_register_counts_no_confidence_module_as_a_module_of_the_case() {
+    let mut core = core("en");
+    // One argument module and a confidence argument about it (A11): one
+    // module, whose rows select as before (CA-4).
+    for file in ["assurance-forge-example.sacm.xmi", "acps.sacm.xmi"] {
+        core.open(&testdata(&format!("sacm/{file}")));
+        let packages = core.packages();
+        assert!(
+            packages.iter().any(|item| item.confidence),
+            "setup: {file} has a confidence module"
+        );
+        assert!(
+            packages.iter().filter(|item| item.case_module).count() > 1,
+            "setup: {file} draws the confidence module as a module of the case"
+        );
+        let register = core.cse().unwrap_or_else(|| panic!("open"));
+        assert!(!register.modular, "{file}");
+    }
+    for file in ["modular.sacm.xmi", "defeat.sacm.xmi"] {
+        core.open(&testdata(&format!("sacm/{file}")));
+        let register = core.cse().unwrap_or_else(|| panic!("open"));
+        assert!(register.modular, "{file}");
+    }
+}
+
+#[test]
 fn the_sccg_catalogue_is_given_with_no_case_open() {
     let core = core("en");
     let Some(guidelines) = core.guidelines() else {

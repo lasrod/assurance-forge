@@ -5470,17 +5470,19 @@ impl Core {
                     .collect(),
             })
             .collect();
-        // More than one module draws the case's nodes: each claim's is shown.
-        let modules: std::collections::HashSet<&str> = open
-            .view
-            .nodes
-            .iter()
-            .filter_map(|node| node.module.as_deref())
-            .collect();
+        // A case of modules shows each claim's (CA-4): more than one of the
+        // modules its architecture view draws (CA9), a confidence module (A11)
+        // not counted, as it argues about another module's argument.
+        let document = open.session.document();
+        let confidence = view::confidence_modules(document, &open.view);
+        let modules = af_gsn::architecture::case_modules(document)
+            .into_iter()
+            .filter(|module| !confidence.contains(module))
+            .count();
         Some(contract::CseRegister {
             revision: self.revision,
             language: self.language.clone(),
-            modular: modules.len() > 1,
+            modular: modules > 1,
             rows,
         })
     }

@@ -3267,7 +3267,8 @@ pub struct CseRegister {
     pub revision: u32,
     /// The interface language its texts are read in.
     pub language: String,
-    /// The case has more than one module: the tab shows each claim's.
+    /// The case has more than one module of its own (CA9), a confidence
+    /// module (A11) not counted: the tab shows each claim's.
     pub modular: bool,
     pub rows: Vec<CseClaim>,
 }
