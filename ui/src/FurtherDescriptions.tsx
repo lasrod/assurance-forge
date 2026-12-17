@@ -80,22 +80,32 @@ export function FurtherDescriptions({
   const editable = !!edits && details.descriptionsRefusal === null;
   const count = further.length;
   const [pending, setPending] = useState(false);
+  // The set's own key and the place its fields hold, which no description
+  // has: one that takes its place on the page (an undo, a proposal
+  // accepted) never inherits what is typed in it.
+  const [setKey, setSetKey] = useState(0);
   // Where the focus goes once the details hold `count` descriptions.
   const [focusAfter, setFocusAfter] = useState<{ count: number; testId: string } | null>(null);
   const box = useRef<HTMLDivElement>(null);
-  // The set added is the description now: no longer this component's own.
-  const counted = useRef(count);
-  useEffect(() => {
-    if (count > counted.current) setPending(false);
-    counted.current = count;
-  }, [count]);
-  // The add the set has sent, its answer awaited: another field of the set
+  // The add the set has sent, its answer awaited, and how many further
+  // descriptions there were when it was sent: another field of the set
   // applied before it is answered writes that description's language, not
   // another description.
-  const adding = useRef<Promise<TextOutcome> | null>(null);
+  const adding = useRef<{ answer: Promise<TextOutcome>; count: number } | null>(null);
+  // The description the set's own add made, the last, keyed as the set
+  // was, so its fields stay with their focus and draft; until the number
+  // of descriptions changes again.
+  const [adopted, setAdopted] = useState<{ index: number; key: string } | null>(null);
+  const newKey = `new${setKey}`;
+  const made = pending && adding.current !== null && count === adding.current.count + 1;
+  const kept = made ? { index: count, key: newKey } : adopted !== null && adopted.index === count ? adopted : null;
   useEffect(() => {
-    if (!pending) adding.current = null;
-  }, [pending]);
+    if (made) {
+      setAdopted({ index: count, key: newKey });
+      setPending(false);
+      adding.current = null;
+    } else if (adopted !== null && adopted.index !== count) setAdopted(null);
+  }, [made, count, newKey, adopted]);
   useLayoutEffect(() => {
     if (focusAfter === null || focusAfter.count !== count) return;
     const target = box.current?.querySelector<HTMLElement>(`[data-testid="${focusAfter.testId}"]`);
@@ -168,21 +178,22 @@ export function FurtherDescriptions({
   const addable = details.statementTexts.values.length > 0;
   return (
     <div className="af-further-descriptions" ref={box} data-testid="element-descriptions">
-      {/* One list, the set added last: keyed by its place, it becomes the
-          description it adds once made, its draft and focus kept. */}
+      {/* One list, the set added last: it becomes the description its own
+          add makes, under the set's key, its draft and focus kept. */}
       {[
         ...further.map((texts, at) => {
           const index = at + 1;
+          const own = kept !== null && kept.index === index ? kept.key : null;
           return (
-            // Keyed by its place: the set added takes the place it was shown in.
-            <div className="af-further-description" key={`d${index}`}>
+            // Keyed by its place, but the one the set made, keyed as the set.
+            <div className="af-further-description" key={own ?? `d${index}`}>
               <TextInLanguages
                 label={label(index + 1)}
                 texts={unshown(texts)}
                 languages={languages}
                 t={t}
                 of={revision}
-                holds={`${details.id} description ${index}`}
+                holds={`${details.id} description ${own ?? index}`}
                 waiting={behind}
                 onCommit={(text, language) => edits.set(details.id, details.kind, index, text, language, count)}
                 hint={hint}
@@ -198,27 +209,34 @@ export function FurtherDescriptions({
             </div>
           );
         }),
-        pending && (
-          <div className="af-further-description" key={`d${count + 1}`} onBlur={leave} onKeyDown={escape} data-testid="element-description-new">
+        pending && !made && (
+          <div className="af-further-description" key={newKey} onBlur={leave} onKeyDown={escape} data-testid="element-description-new">
             <TextInLanguages
               label={label(place)}
               texts={EMPTY}
               languages={languages}
               t={t}
               of={revision}
-              holds={`${details.id} description ${count + 1}`}
+              holds={`${details.id} description ${newKey}`}
               waiting={behind}
               onCommit={(text, language) => {
                 if (text.trim() === '') return Promise.resolve('unchanged');
                 const sent = adding.current;
                 if (sent) {
-                  // The description the add makes is at the set's place.
-                  return sent.then((outcome) =>
-                    outcome === 'applied' ? edits.set(details.id, details.kind, count + 1, text, language, count + 1) : edits.add(details.id, details.kind, text, language, place),
+                  // The description the add makes is the last, after those
+                  // there were when it was sent.
+                  const at = sent.count + 1;
+                  return sent.answer.then((outcome) =>
+                    outcome === 'applied' ? edits.set(details.id, details.kind, at, text, language, at) : edits.add(details.id, details.kind, text, language, place),
                   );
                 }
                 const add = edits.add(details.id, details.kind, text, language, place);
-                adding.current = add;
+                const mine = { answer: add, count };
+                adding.current = mine;
+                // Refused, the set stays the user's, its add not on its way.
+                void add.then((outcome) => {
+                  if (outcome !== 'applied' && adding.current === mine) adding.current = null;
+                });
                 return add;
               }}
               hint={hint}
@@ -246,6 +264,8 @@ export function FurtherDescriptions({
           <Button
             onClick={() => {
               if (behind) return;
+              adding.current = null;
+              setSetKey((key) => key + 1);
               setPending(true);
               setFocusAfter({ count, testId: firstField(place) });
             }}

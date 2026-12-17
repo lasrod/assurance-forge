@@ -254,3 +254,33 @@ test('a description removed while a clear that moves the others is on its way is
     'en:Fifth',
   ]);
 });
+
+test('a set typed in while an undo brings a description back keeps its text for a new one, never over that one', async ({ page }) => {
+  await holding(page, 'undo');
+  await opened(page);
+  await selectG1(page);
+  // G1: Description 2 from the file, then 3 and 4 in English alone.
+  for (const [at, text] of [[3, 'Third'], [4, 'Fourth']] as const) {
+    await page.getByTestId('element-description-add').click();
+    await page.getByTestId(`element-description-${at}`).fill(text);
+    await page.keyboard.press('Tab');
+    await expect.poll(() => revision(page)).toBe(at - 1);
+  }
+  // Description 4 removed; its Undo asked, and held.
+  await page.getByTestId('element-description-4-menu').click();
+  await page.getByRole('menuitem', { name: 'Remove description 4', exact: true }).click();
+  await expect.poll(() => revision(page)).toBe(4);
+  await undo(page);
+  await expect.poll(() => page.evaluate(() => window.__heldCalls!.count())).toBe(1);
+  // A set opened and typed in, not applied, as the undo is answered.
+  await page.getByTestId('element-description-add').click();
+  await page.getByTestId('element-description-4').fill('Scope');
+  await page.evaluate(() => window.__heldCalls!.release(false));
+  await expect(page.getByTestId('element-description-4')).toHaveValue('Fourth');
+  // The set is a new one still, after the description brought back.
+  await expect(page.getByTestId('element-description-new')).toHaveCount(1);
+  await expect(page.getByTestId('element-description-5')).toHaveValue('Scope');
+  await page.getByTestId('element-description-5').blur();
+  await expect(page.getByTestId('element-description-new')).toHaveCount(0);
+  expect(descriptionsOfG1(await saved(page)).slice(2).map((values) => values.join(' '))).toEqual(['en:Third', 'en:Fourth', 'en:Scope']);
+});
