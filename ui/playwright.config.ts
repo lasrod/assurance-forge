@@ -38,12 +38,16 @@ export default defineConfig({
   // flaky. Never locally, or in the nightly run, where a failure is a failure.
   retries: process.env.CI ? 2 : 0,
   // The nightly run, with no retries on a machine its owner may be using,
-  // waits longer: Playwright's 5 s for an expectation and 30 s for a test
-  // otherwise. Under load, Firefox has taken over 5 s to open a sample (the
-  // core compiled, the case read) in each night's run, a different test
-  // each time, and on 11 December over 30 s to make a page (#1183). A
-  // wait or test time a test sets itself is lengthened by the same ratio,
-  // written `wait(…)` and `testTime(…)` (e2e/waits.ts, #1207).
+  // waits longer, and so does CI (.github/workflows/ci.yml): Playwright's
+  // 5 s for an expectation and 30 s for a test otherwise. Under load,
+  // Firefox has taken over 5 s to open a sample (the core compiled, the
+  // case read) in each night's run, a different test each time, and on 11
+  // December over 30 s to make a page (#1183). On CI's Windows runner,
+  // Chromium's page has stopped answering for ten seconds or more as a
+  // sample opened or after an edit, then gone on: a test and both its
+  // retries failed so (#1377). A wait or test time a test sets itself is
+  // lengthened by the same ratio, written `wait(…)` and `testTime(…)`
+  // (e2e/waits.ts, #1207).
   expect: { timeout: expectTimeout },
   timeout: testTimeout,
   reporter: 'list',
