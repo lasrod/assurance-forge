@@ -234,3 +234,103 @@ fn issue_1364_an_agent_reads_and_proposes_them() {
         ])]
     );
 }
+
+/// The state an agent is told the case is in, as it reads it.
+fn state(core: &mut Core) -> String {
+    match core.answer(Request::CaseOverview, context()) {
+        Ok(Answer::Overview(overview)) => overview.of.state,
+        other => panic!("{other:?}"),
+    }
+}
+
+/// An agent's proposal of `commands` made from `state`.
+fn propose(
+    core: &mut Core,
+    commands: serde_json::Value,
+    state: String,
+) -> Result<Answer, af_agent::Refusal> {
+    let commands = commands
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|command| command.as_object().cloned())
+        .map(af_agent::ProposedCommand)
+        .collect();
+    core.answer(
+        Request::Propose(af_agent::ProposeRequest {
+            commands,
+            answers: None,
+            state,
+            preview: Some(false),
+            reviewer: None,
+            after: None,
+            new_pattern: None,
+            why: None,
+        }),
+        context(),
+    )
+}
+
+/// G1 with three further descriptions, Description 2 to 4, each in
+/// English alone after the file's own.
+fn three_further() -> Core {
+    let mut core = sample("en");
+    applied(core.add_description("G1", "Third", "en"));
+    applied(core.add_description("G1", "Fourth", "en"));
+    core
+}
+
+/// A further description is named by its place: a proposal filed on
+/// Description 3, after the user removes Description 2, is not made on
+/// Description 4, which has its place now. Its accept is refused as stale
+/// and the case keeps its text (review of #1376).
+#[test]
+fn issue_1364_a_proposal_on_a_description_moved_by_a_removal_is_not_made_on_another() {
+    let mut core = three_further();
+    let from = state(&mut core);
+    let answer = propose(
+        &mut core,
+        serde_json::json!([{ "command": "setDescriptionText", "element": "G1", "index": 2,
+            "text": "Changed", "language": "en" }]),
+        from,
+    );
+    let Ok(Answer::Proposed(filed)) = answer else {
+        panic!("{answer:?}");
+    };
+    let id = filed.proposal.expect("filed");
+    applied(core.remove_description("G1", 1));
+    let accepted = core.accept_proposal(&id, None, None, 1_764_000_000_001.0);
+    assert!(
+        !matches!(accepted, EditResult::Applied { .. }),
+        "made on another description: {accepted:?}"
+    );
+    let texts: Vec<String> = further(&core, "G1")
+        .into_iter()
+        .map(|values| values[0].1.clone())
+        .collect();
+    assert_eq!(texts, ["Third", "Fourth"]);
+}
+
+/// Proposed from the state before the user removed a description, a
+/// proposal naming another of the node's by its place is refused as made
+/// from a state that changed what it names (AF-MCP-006).
+#[test]
+fn issue_1364_a_proposal_from_before_a_removal_is_refused() {
+    let mut core = three_further();
+    let from = state(&mut core);
+    applied(core.remove_description("G1", 1));
+    match propose(
+        &mut core,
+        serde_json::json!([{ "command": "setDescriptionText", "element": "G1", "index": 2,
+            "text": "Changed", "language": "en" }]),
+        from,
+    ) {
+        Err(refusal) => assert_eq!(refusal.code, "AF-MCP-006", "{refusal:?}"),
+        other => panic!("made from a changed state: {other:?}"),
+    }
+    let texts: Vec<String> = further(&core, "G1")
+        .into_iter()
+        .map(|values| values[0].1.clone())
+        .collect();
+    assert_eq!(texts, ["Third", "Fourth"]);
+}

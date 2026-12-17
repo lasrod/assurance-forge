@@ -681,6 +681,11 @@ pub enum Refusal {
     /// would be its first, its statement, which is set as the statement is
     /// (W17, W97; #1364).
     NoStatement,
+    /// AF-EDIT-138: the node's statement would be left with no text while
+    /// further descriptions follow it: its description removed, the next
+    /// would become the statement the diagram draws, so the change is
+    /// refused (W17, W94; review of #1376).
+    DescriptionsFollow,
 }
 
 impl Refusal {
@@ -811,6 +816,7 @@ impl Refusal {
             Refusal::LanguageHeld => "AF-EDIT-135",
             Refusal::NoFurtherDescription => "AF-EDIT-136",
             Refusal::NoStatement => "AF-EDIT-137",
+            Refusal::DescriptionsFollow => "AF-EDIT-138",
         }
     }
 }
@@ -919,7 +925,9 @@ pub enum TextSet {
 /// # Errors
 ///
 /// [`AddError::Refused`] when `id` is no node of the view, the identifier is
-/// empty or another element's, or the text is an expression's value.
+/// empty or another element's, or the text is an expression's value; and
+/// [`Refusal::DescriptionsFollow`] when the statement's last text would be
+/// cleared while further descriptions follow it (#1364).
 pub fn set_text(
     document: &mut Document,
     view: &View,
@@ -1178,7 +1186,22 @@ fn statement_operation(
             return Err(AddError::Refused(Refusal::TextIsExpression));
         }
     };
-    Ok(Some(description_written(description, &before, values)))
+    statement_written(element, description, &before, values).map(Some)
+}
+
+/// [`description_written`] for a node's first description, its statement:
+/// [`Refusal::DescriptionsFollow`] where it would be removed while further
+/// descriptions follow, which would make the next one the statement (#1364).
+pub(crate) fn statement_written(
+    element: SacmElement<'_>,
+    description: SacmElement<'_>,
+    before: &[LangString],
+    values: Vec<LangString>,
+) -> Result<edit::Operation, AddError> {
+    if values.is_empty() && element.descriptions().nth(1).is_some() {
+        return Err(AddError::Refused(Refusal::DescriptionsFollow));
+    }
+    Ok(description_written(description, before, values))
 }
 
 /// The description `description` holding `values`: set to them, or, where

@@ -364,7 +364,8 @@ pub enum Command {
     /// texts in its other languages kept (#1307): a language tag as
     /// `setStatementLanguage`'s `from`, empty for a text with no language.
     /// Refused when the statement holds no text in it (AF-EDIT-134). The
-    /// last one removed leaves the node with no statement.
+    /// last one removed leaves the node with no statement, refused while
+    /// the node has further descriptions (AF-EDIT-138).
     RemoveStatementText { element: String, language: String },
     /// Add a description to the node `element` after its others, holding
     /// `text` in `language` (W97, #1364): a further description, which

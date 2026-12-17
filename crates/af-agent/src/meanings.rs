@@ -943,6 +943,10 @@ pub const MEANINGS: &[(&str, &str)] = &[
         "The node has no description, so a description added would be its first, which is its statement: set the statement with setText, field Statement, then add a further description after it.",
     ),
     (
+        "AF-EDIT-138",
+        "The statement's last text is not cleared or removed while the node has further descriptions: its description would go, and the next would become the statement the diagram draws. Remove the further descriptions first, or write the statement's text instead.",
+    ),
+    (
         "AF-EDIT-061",
         "The module holds elements, a link to an element of another file, or content Assurance Forge does not read, so it is not removed: only an empty module is.",
     ),

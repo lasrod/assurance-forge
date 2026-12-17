@@ -1649,7 +1649,7 @@ Say which language a text of the node `element`'s statement is in (#1307), when 
 
 ### `removeStatementText`
 
-Remove the text of the node `element`'s statement in `language`, the texts in its other languages kept (#1307): a language tag as `setStatementLanguage`'s `from`, empty for a text with no language. Refused when the statement holds no text in it (AF-EDIT-134). The last one removed leaves the node with no statement.
+Remove the text of the node `element`'s statement in `language`, the texts in its other languages kept (#1307): a language tag as `setStatementLanguage`'s `from`, empty for a text with no language. Refused when the statement holds no text in it (AF-EDIT-134). The last one removed leaves the node with no statement, refused while the node has further descriptions (AF-EDIT-138).
 
 - `as` (string, optional): A local name for the first element this command creates (the node an add adds), within this proposal: a later command of it names that element by the name after a `$` (`$g1` for an `as` of `g1`), wherever it takes an element's id, with no preview needed. A name is given once, before it is used, and only on a command that creates something. The answer's `named` gives the id each stands for.
 - `element` (string, required): named in the description above.
@@ -2288,7 +2288,7 @@ Resource templates, read by id:
 
 ## 6. Every code an agent can meet
 
-The 366 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside it (MF15): af-mcp's own, the review's, the problems' and the editor's that `propose` can meet, by family. The core sends codes only; af-mcp adds the meaning, and a libSACM problem's meaning goes on with its template's words. AF-MCP-020, AF-MCP-021, AF-MCP-022 are said between af-mcp and the web page as it connects, and refuse no tool (WL5, WL6). AF-MCP-015 is no longer sent, kept with its meaning for an answer of an earlier build.
+The 367 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside it (MF15): af-mcp's own, the review's, the problems' and the editor's that `propose` can meet, by family. The core sends codes only; af-mcp adds the meaning, and a libSACM problem's meaning goes on with its template's words. AF-MCP-020, AF-MCP-021, AF-MCP-022 are said between af-mcp and the web page as it connects, and refuse no tool (WL5, WL6). AF-MCP-015 is no longer sent, kept with its meaning for an answer of an earlier build.
 
 ### AF-MCP (49)
 
@@ -2450,7 +2450,7 @@ The 366 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside
 | AF-OPEN-005 | The case is a GSN Metamodel file (its elements typed with the GSN Metamodel's classes, such as gsn\_:Goal): it is open read-only, drawn, checked and reviewed, and never changed or saved over. |
 | AF-OPEN-006 | The file is a GSN Metamodel file, and one of its SupportedBy or InContextOf lines, whose ends all name elements, cannot be turned round to SACM's direction (as when it has two conclusions, where SACM's target is one): drawn as read it would say the premise supports the conclusion, so the file is not opened. In AF-MCP-003 the line's id and the reader's code of why follow this code. |
 
-### AF-EDIT (104)
+### AF-EDIT (105)
 
 | Code | Meaning |
 |---|---|
@@ -2502,6 +2502,7 @@ The 366 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside
 | AF-EDIT-135 | The node's statement already holds a text in the language the text is to be moved to, and whenHeld is refuse: nothing is replaced unasked. Ask the user whether the two texts are in each other's language (whenHeld swap) or the one there is to go (whenHeld replace). |
 | AF-EDIT-136 | The node holds no further description at the place named. index counts the node's descriptions in the file's order: 1 is the second description, the first after the statement; the first, at 0, is the statement, set with setText. element lists the further descriptions in order: read it again, as a removal moves those after it up one place. |
 | AF-EDIT-137 | The node has no description, so a description added would be its first, which is its statement: set the statement with setText, field Statement, then add a further description after it. |
+| AF-EDIT-138 | The statement's last text is not cleared or removed while the node has further descriptions: its description would go, and the next would become the statement the diagram draws. Remove the further descriptions first, or write the statement's text instead. |
 | AF-EDIT-061 | The module holds elements, a link to an element of another file, or content Assurance Forge does not read, so it is not removed: only an empty module is. |
 | AF-EDIT-062 | Something outside the module, or outside the pattern package (removePattern), refers to it or into it, so it is not removed. |
 | AF-EDIT-063 | The module is the only element at the top of the file, and a file cannot be written with none, so it is not removed. |

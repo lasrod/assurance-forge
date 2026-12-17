@@ -2493,16 +2493,16 @@ impl Core {
         };
         // Its further descriptions (#1364), each read as T3 reads the
         // statement; an away element's are the cited element's (W62).
+        // Each keeps its place, one with no text as an empty one.
         let texts_of = node.away.as_ref().map_or(id, |away| away.cites.as_str());
         let further_descriptions = af_gsn::commands::further_descriptions(document, texts_of)
-                .iter()
-                // Each keeps its place, one with no text as an empty one.
-                .map(|values| {
-                    af_terms::text::in_language(document, values, &self.language)
-                        .unwrap_or_default()
-                        .to_owned()
-                })
-                .collect();
+            .iter()
+            .map(|values| {
+                af_terms::text::in_language(document, values, &self.language)
+                    .unwrap_or_default()
+                    .to_owned()
+            })
+            .collect();
         Ok(Answer::Element(Box::new(Element {
             of,
             node: self.node_ref(id),

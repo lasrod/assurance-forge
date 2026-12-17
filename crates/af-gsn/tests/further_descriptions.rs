@@ -385,3 +385,65 @@ fn issue_1364_further_descriptions_round_trip_in_order_and_language() {
     assert!(first < second && second < third, "{xmi}");
     assert_eq!(written(&read), xmi);
 }
+
+/// The statement's last text is not cleared or removed while further
+/// descriptions follow it: its description deleted, the next would become
+/// the statement the diagram draws, which changes the argument unasked
+/// (AF-EDIT-138; review of #1376). One of its two texts still goes, and
+/// with no further description the last goes with its description (W17).
+#[test]
+fn issue_1364_a_statement_is_not_emptied_while_descriptions_follow_it() {
+    let mut document = strict(CASE);
+    let before = written(&document);
+    let view = af_gsn::view::view(&document, "en");
+    // G1's English cleared: its Japanese stays the statement.
+    changed(set_text(
+        &mut document,
+        &view,
+        "G1",
+        TextField::Statement,
+        "",
+        "en",
+    ));
+    assert_eq!(
+        statement(&document, "G1"),
+        [(Some("ja".to_owned()), "車両は安全である。".to_owned())]
+    );
+    let emptied = written(&document);
+    // Its last, cleared or removed: refused, and nothing changes.
+    let view = af_gsn::view::view(&document, "en");
+    assert_eq!(
+        refused(set_text(
+            &mut document,
+            &view,
+            "G1",
+            TextField::Statement,
+            "",
+            "ja"
+        )),
+        Refusal::DescriptionsFollow
+    );
+    assert_eq!(
+        refused(af_gsn::commands::remove_statement_text(
+            &mut document,
+            &view,
+            "G1",
+            "ja"
+        )),
+        Refusal::DescriptionsFollow
+    );
+    assert_eq!(Refusal::DescriptionsFollow.code(), "AF-EDIT-138");
+    assert_eq!(written(&document), emptied);
+    assert_eq!(further_descriptions(&document, "G1").len(), 2);
+    // G2, with no further description: its last text removed, its
+    // description goes with it.
+    let mut document = strict(&before);
+    let view = af_gsn::view::view(&document, "en");
+    changed(af_gsn::commands::remove_statement_text(
+        &mut document,
+        &view,
+        "G2",
+        "en",
+    ));
+    assert!(statement(&document, "G2").is_empty());
+}
