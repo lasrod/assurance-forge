@@ -2419,7 +2419,7 @@ export function App({
    */
   const canvasIfLost = useCallback(() => {
     requestAnimationFrame(() => {
-      if (document.activeElement === null || document.activeElement === document.body) document.querySelector<HTMLElement>('canvas.af-canvas')?.focus();
+      if (document.activeElement === null || document.activeElement === document.body) document.querySelector<HTMLElement>('.af-canvas-host')?.focus();
     });
   }, []);
   if (connectAsk && (!moving?.connect || connectAsk.revision !== shownRevision)) setConnectAsk(null);
@@ -5996,7 +5996,7 @@ export function App({
             ask={connectAsk}
             t={t}
             onCancel={() => setConnectAsk(null)}
-            focusAfter={() => (connectMade.current ? document.querySelector<HTMLElement>('canvas.af-canvas') : null)}
+            focusAfter={() => (connectMade.current ? document.querySelector<HTMLElement>('.af-canvas-host') : null)}
             onDone={async (ask, to, asContext) => {
               if (!moving?.connect || moving.targets.revision !== ask.revision) return refusalText('AF-EDIT-009', ask.about, t);
               connectMade.current = true;

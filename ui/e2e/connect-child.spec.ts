@@ -184,7 +184,7 @@ test('Connect to Parent… on an away goal joined to nothing asks the line, and 
   await page.getByRole('menu', { name: /to G1$/ }).getByRole('menuitem', { name: 'As context' }).click();
   await expect.poll(() => revision(page)).toBe(3);
   // The question came after the menu it was asked from: the focus is the canvas's, not lost.
-  await expect(canvas(page)).toBeFocused();
+  await expect(page.locator('.af-canvas-host')).toBeFocused();
   expect(await linesUnder(page, 'G1')).toContain('away_steering:inContextOf');
 
   // Taken back: the warning's repair removes the away element.
@@ -227,7 +227,7 @@ test('Choose from list… connects with the keyboard, the line asked where eithe
   await expect(dialog(page)).toBeHidden();
   await expect(banner(page)).toBeHidden();
   // The focus goes to the canvas that shows what was made, not where the banner was.
-  await expect(canvas(page)).toBeFocused();
+  await expect(page.locator('.af-canvas-host')).toBeFocused();
   const made = (await hook(page)).selected!;
   expect(await linesUnder(page, 'G1')).toContain(`${made}:supportedBy`);
   expect(await awaysOf(page, 'SG1')).toEqual([made]);
