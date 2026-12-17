@@ -107,6 +107,23 @@ describe('a row is a claim with its evidence (CA-2)', () => {
   });
 });
 
+describe('a defeated line (DF4, DF10)', () => {
+  it('is listed, and counted neither for nor against', () => {
+    // G6's only support is defeated: nothing for it.
+    const g6 = claim('G6', [piece('Sn1', ['E1', 'G6', 'Sn1'], { defeated: true })]);
+    expect(counts(g6)).toEqual({ for: 0, against: 0 });
+    expect(countText([g6], t)).toBe('1 claim, 1 piece of evidence');
+    const defeatedChallenge = { ...ce1, defeated: true };
+    expect(counts(claim('G2', [sn1, defeatedChallenge, ce2]))).toEqual({ for: 1, against: 1 });
+    // A challenge that defeated the support it is against still counts against.
+    const succeeded = { ...ce2, against: { ...ce2.against!, defeated: true } };
+    expect(counts(claim('G2', [sn1, succeeded]))).toEqual({ for: 1, against: 1 });
+    // Sorting by For ranks it after a claim with live evidence.
+    const byFor = sortedClaims([g6, g4], { column: 'for', direction: 'descending' }, 'en', t);
+    expect(byFor.map((row) => row.node.identifier)).toEqual(['G4', 'G6']);
+  });
+});
+
 describe('a challenge of a challenge (GSN v3 §1:6.3.14)', () => {
   // CE3 challenges K2, CE2's challenge of the support by Sn1 and Sn2.
   const ce3 = piece('CE3', ['K3', 'CE3', 'K2'], { counter: true, against: { relationship: 'K2', by: [ref('CE2')], defeated: false, challenge: true } });

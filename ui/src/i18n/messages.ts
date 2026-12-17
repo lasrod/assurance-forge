@@ -276,7 +276,7 @@ const en = {
   cseCount: '{claims}, {pieces}',
   cseAbout: 'About claims and evidence',
   cseAboutText:
-    'Each row is a claim with the evidence for and against it, and its argument: its Justifications and assurance claim points (AVSC-D-04-2025).',
+    'Each row is a claim with its evidence for and against it, and its Justifications and ACPs (AVSC-D-04-2025). Defeated lines are listed, not counted.',
   cseLinksHint: 'F2 moves to the row\'s evidence and argument, Escape goes back.',
   cseExport: 'Export as CSV…',
   cseExported: 'Claims and evidence written to {name}.',
@@ -2654,7 +2654,7 @@ const ja: Record<MessageKey | PatternKey, string> = {
   cseCount: '{claims}、{pieces}',
   cseAbout: '主張と証拠について',
   cseAboutText:
-    '各行は 1 つの主張と、それを支持する証拠・異議を唱える証拠、その論証（正当化と保証主張点）です（AVSC-D-04-2025）。',
+    '各行は 1 つの主張と、それを支持する証拠・異議を唱える証拠、その論証（正当化と保証主張点）です（AVSC-D-04-2025）。反駁済みの線は一覧に残し、数えません。',
   cseLinksHint: 'F2 で行の証拠と論証へ、Escape で戻ります。',
   cseExport: 'CSV として書き出し…',
   cseExported: '主張と証拠を {name} に書き出しました。',

@@ -53,13 +53,17 @@ export function counters(piece: CsePiece): boolean {
 
 /**
  * The pieces that support a claim, and those that challenge it or a support
- * of it: lines, as the rows list them. One that counters a challenge is
- * counted in neither.
+ * of it: lines, as the rows list them. One whose relationship is defeated
+ * supports or challenges nothing while the defeat stands (DF4, DF10; GSN v3
+ * §1:6.2.4), and one that counters a challenge is for neither: each is
+ * listed and marked, and counted in neither. A challenge that defeated the
+ * support it is against still counts against.
  */
 export function counts(claim: CseClaim): { for: number; against: number } {
+  const live = claim.evidence.filter((piece) => !piece.defeated);
   return {
-    for: claim.evidence.filter((piece) => !piece.counter).length,
-    against: claim.evidence.filter((piece) => piece.counter && !counters(piece)).length,
+    for: live.filter((piece) => !piece.counter).length,
+    against: live.filter((piece) => piece.counter && !counters(piece)).length,
   };
 }
 

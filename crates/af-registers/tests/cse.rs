@@ -471,6 +471,7 @@ fn rows_of(rows: &[Claim], pairing: &Pairing) -> usize {
 fn ca2_every_pairing_is_a_piece_of_exactly_one_row_in_every_sample() {
     let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/sacm");
     let mut paired = 0;
+    let mut challenged = 0;
     let entries = std::fs::read_dir(&folder).unwrap_or_else(|error| panic!("{error}"));
     for entry in entries.flatten() {
         let path = entry.path();
@@ -495,9 +496,41 @@ fn ca2_every_pairing_is_a_piece_of_exactly_one_row_in_every_sample() {
         }
         let pieces: usize = rows.iter().map(|claim| claim.evidence.len()).sum();
         assert_eq!(pieces, found.len(), "{}", path.display());
+        // A challenge of a support's line is in the rows that list that
+        // support, so the two are read together.
+        for pairing in found.iter().filter(|pairing| pairing.counter) {
+            let Target::Line { relationship, .. } = &pairing.claim else {
+                continue;
+            };
+            let listing = |each: &dyn Fn(&af_registers::cse::Piece) -> bool| -> Vec<&str> {
+                rows.iter()
+                    .filter(|claim| claim.evidence.iter().any(each))
+                    .map(|claim| claim.node.id.as_str())
+                    .collect()
+            };
+            let supports =
+                listing(&|piece| !piece.counter && piece.line.relationship == *relationship);
+            if supports.is_empty() {
+                continue;
+            }
+            let challenges = listing(&|piece| {
+                piece.counter
+                    && piece.line == pairing.line
+                    && piece.evidence.id == pairing.evidence.id
+            });
+            assert_eq!(
+                challenges,
+                supports,
+                "{}: {} on {relationship}",
+                path.display(),
+                pairing.evidence.identifier
+            );
+            challenged += 1;
+        }
         paired += found.len();
     }
     assert!(paired > 100, "{paired} pairings read");
+    assert!(challenged > 0, "no challenge of a support's line checked");
 }
 
 /// CA-2 (#1330): counter evidence in a chain of challenges that comes back
@@ -582,4 +615,84 @@ fn ca2_a_challenge_of_a_challenge_counters_it() {
     );
     // CE2 challenges a support, not a challenge.
     assert_eq!(against("CE2").map(|against| against.challenge), Some(false));
+}
+
+/// DF4, DF10 (#1330): a piece whose relationship is defeated supports or
+/// challenges nothing while the defeat stands; it is listed after the live
+/// pieces of its row, still marked as defeated.
+#[test]
+fn ca2_a_defeated_piece_comes_after_the_live_ones() {
+    let document = changed(
+        r#"xmi:id="AE1" source="Sn1 Sn2" target="G2""#,
+        r#"xmi:id="AE1" source="Sn1 Sn2" target="G2" assertionDeclaration="defeated""#,
+    );
+    let drawn = view(&document, "en");
+    let rows = claims(&document, &drawn, "en");
+    let g2 = rows
+        .iter()
+        .find(|claim| claim.node.identifier == "G2")
+        .unwrap_or_else(|| panic!("G2's row"));
+    let order: Vec<(&str, bool)> = g2
+        .evidence
+        .iter()
+        .map(|piece| (piece.evidence.identifier.as_str(), piece.defeated))
+        .collect();
+    assert_eq!(
+        order,
+        [("CE1", false), ("CE2", false), ("Sn1", true), ("Sn2", true)]
+    );
+}
+
+/// #1330: under a Strategy drawn beneath another Strategy, a support and the
+/// challenge of its line are in one row, the Goal's above both. The view
+/// draws no such chain from a file today, so the sample's view is changed:
+/// Sn4 under S2 under S1, and CE1 challenging S2's line to Sn4.
+#[test]
+fn ca2_a_support_and_its_challenge_under_chained_strategies_share_a_row() {
+    let document = sample();
+    let mut drawn = view(&document, "en");
+    let mut s2 = drawn
+        .nodes
+        .iter()
+        .find(|node| node.id == "S1")
+        .cloned()
+        .unwrap_or_else(|| panic!("setup: S1"));
+    s2.id = "S2".to_owned();
+    s2.identifier = "S2".to_owned();
+    drawn.nodes.push(s2);
+    for edge in &mut drawn.edges {
+        if edge.relationship == "I1" && edge.to == "Sn4" {
+            edge.to = "S2".to_owned();
+            edge.relationship = "I9".to_owned();
+        }
+        if edge.relationship == "K1" {
+            edge.to = "I9".to_owned();
+            edge.to_relationship = true;
+        }
+    }
+    let mut below = drawn
+        .edges
+        .iter()
+        .find(|edge| edge.relationship == "I9")
+        .cloned()
+        .unwrap_or_else(|| panic!("setup: I9"));
+    below.from = "S2".to_owned();
+    below.to = "Sn4".to_owned();
+    drawn.edges.push(below);
+    let rows = claims(&document, &drawn, "en");
+    let listed: Vec<(&str, Vec<&str>)> = rows
+        .iter()
+        .map(|claim| {
+            (
+                claim.node.id.as_str(),
+                claim
+                    .evidence
+                    .iter()
+                    .map(|piece| piece.evidence.id.as_str())
+                    .collect::<Vec<_>>(),
+            )
+        })
+        .filter(|(_, pieces)| pieces.contains(&"Sn4") || pieces.contains(&"CE1"))
+        .collect();
+    assert_eq!(listed, [("G1", vec!["Sn4", "CE1"])]);
 }

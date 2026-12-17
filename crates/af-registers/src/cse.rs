@@ -294,8 +294,9 @@ pub struct Claim {
     pub module: Option<String>,
     /// That module's identifier (MX5), as its compartment names it.
     pub module_name: Option<String>,
-    /// Its evidence: the pieces that support it, then those that challenge
-    /// it or one of its supports, each in the pairings' order.
+    /// Its evidence: the live pieces, then those whose relationship is
+    /// defeated; in each, the pieces that support it, then those that
+    /// challenge it or one of its supports, each in the pairings' order.
     pub evidence: Vec<Piece>,
     /// The Justifications in its context, then in the context of each
     /// Strategy its evidence comes through, in that order (CA-3).
@@ -456,10 +457,24 @@ pub fn claims(document: &Document, view: &View, language: &str) -> Vec<Claim> {
             rows.push((claim.to_owned(), Vec::new()));
             rows.len() - 1
         });
-        rows[at].1.push(piece);
+        // Two pairings of one line whose claims climb to one row are one piece of it.
+        let known = rows[at].1.iter().any(|each| {
+            each.line == piece.line
+                && each.evidence.id == piece.evidence.id
+                && each.away == piece.away
+                && each.counter == piece.counter
+        });
+        if !known {
+            rows[at].1.push(piece);
+        }
     };
     for pairing in pairings(document, view) {
         let (claims, against) = match &pairing.claim {
+            // A support is in the row its challenge would be in: through a
+            // Strategy drawn under another, the claims above both.
+            Target::Node(node) if !pairing.counter => {
+                (support_rows(&node.id, &above, &is_strategy), None)
+            }
             Target::Node(node) => (vec![node.id.clone()], None),
             Target::Line { relationship, .. } | Target::Relationship { relationship } => {
                 let claims = supported(relationship, &lines_of, &above, &is_strategy, 0);
@@ -516,8 +531,11 @@ pub fn claims(document: &Document, view: &View, language: &str) -> Vec<Claim> {
     rows.into_iter()
         .map(|(id, mut evidence)| {
             let node = nodes.get(id.as_str()).copied();
-            // Supporting pieces first, each in the pairings' order.
-            evidence.sort_by_key(|piece| piece.counter);
+            // Live pieces first, then those whose relationship is defeated,
+            // which support or challenge nothing while the defeat stands
+            // (DF4, DF10); in each, those that support first, each in the
+            // pairings' order.
+            evidence.sort_by_key(|piece| (piece.defeated, piece.counter));
             let mut justifications = Vec::new();
             let mut seen = std::collections::HashSet::new();
             let on = std::iter::once(id.clone()).chain(
@@ -669,6 +687,22 @@ fn supported(
     found
 }
 
+/// The rows a support of the node `claim` is in: the node, or, for a
+/// Strategy (one drawn under another Strategy), the claims above it, by the
+/// rule [`supported`] places a challenge of the support by, so that a
+/// support and its challenge are in one row.
+fn support_rows(
+    claim: &str,
+    above: &HashMap<&str, Vec<&str>>,
+    is_strategy: &impl Fn(&str) -> bool,
+) -> Vec<String> {
+    if is_strategy(claim) {
+        above_strategy(claim, above, is_strategy)
+    } else {
+        vec![claim.to_owned()]
+    }
+}
+
 /// The claims above the Strategy `strategy`, in the view's order: the
 /// nodes its lines leave, climbing through each Strategy among them (a
 /// chain of Strategies); a Strategy with nothing drawn above it, itself.
@@ -734,7 +768,9 @@ fn support_by(
 mod tests {
     use std::collections::HashMap;
 
-    use super::above_strategy;
+    use af_gsn::view::{Edge, EdgeKind};
+
+    use super::{above_strategy, support_rows, supported};
 
     /// Counter evidence of an inference through a Strategy drawn under
     /// another Strategy is of the claims above both (#1330); a Strategy with
@@ -753,5 +789,50 @@ mod tests {
         let circle: HashMap<&str, Vec<&str>> =
             HashMap::from([("S1", vec!["S2"]), ("S2", vec!["S1"])]);
         assert_eq!(above_strategy("S1", &circle, &strategy), ["S1"]);
+    }
+
+    /// A Solution under a Strategy drawn beneath another Strategy, and the
+    /// challenge of its line, are in one row (#1330): pairings name the
+    /// upper Strategy as its claim, and both climb to the Goal above.
+    #[test]
+    fn a_support_and_its_challenge_under_chained_strategies_are_in_one_row() {
+        let edge =
+            |from: &str, to: &str, kind: EdgeKind, relationship: &str, to_relationship: bool| {
+                Edge {
+                    from: from.to_owned(),
+                    to: to.to_owned(),
+                    to_relationship,
+                    kind,
+                    relationship: relationship.to_owned(),
+                    multiplicity: None,
+                    defeated: false,
+                }
+            };
+        let edges = [
+            edge("G1", "S1", EdgeKind::SupportedBy, "I1", false),
+            edge("S1", "S2", EdgeKind::SupportedBy, "I2", false),
+            edge("S2", "Sn1", EdgeKind::SupportedBy, "I2", false),
+            edge("CE1", "I2", EdgeKind::Challenge, "K1", true),
+        ];
+        let mut lines_of: HashMap<&str, Vec<&Edge>> = HashMap::new();
+        let mut above: HashMap<&str, Vec<&str>> = HashMap::new();
+        for each in &edges {
+            lines_of
+                .entry(each.relationship.as_str())
+                .or_default()
+                .push(each);
+            if each.kind == EdgeKind::SupportedBy {
+                above
+                    .entry(each.to.as_str())
+                    .or_default()
+                    .push(each.from.as_str());
+            }
+        }
+        let strategy = |id: &str| id.starts_with('S') && !id.starts_with("Sn");
+        // Sn1's pairing names S1, the node its inference's line into S2 leaves.
+        assert_eq!(support_rows("S1", &above, &strategy), ["G1"]);
+        assert_eq!(supported("I2", &lines_of, &above, &strategy, 0), ["G1"]);
+        assert_eq!(supported("K1", &lines_of, &above, &strategy, 0), ["G1"]);
+        assert_eq!(support_rows("G1", &above, &strategy), ["G1"]);
     }
 }
