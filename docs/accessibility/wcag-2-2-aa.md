@@ -225,9 +225,9 @@ no node takes focus, so only the canvas as a whole could be covered.
 | 3.2.3 Consistent Navigation | AA | Not applicable | One application, not a set of pages. Within it, one menu bar and the same order of docks are seen in every state. |
 | 3.2.4 Consistent Identification | AA | Not applicable | One application, not a set of pages. Within it, the same function has the same name: Undo in the Edit menu and in the status bar, and "Hide *panel*" on every panel. |
 | 3.2.6 Consistent Help | A | Not applicable | One application, not a set of pages. Help is given in place, behind (?). |
-| 3.3.1 Error Identification | A | Supports | A refused edit is said in text, in the status region, with an error glyph. Examples: "Another element of this module has that ID." and "An ID cannot be empty.". In the tests: `dialog-actions.spec.ts`, "a refusal at a field gives the field the focus"; `finding-refusal.spec.ts`. In Element Properties the refusal is said away from the field, the field reverts, and it is not marked invalid (#1300). Minor. |
+| 3.3.1 Error Identification | A | Supports | A refused edit is said in text, in the status region, with an error glyph. Examples: "Another element of this module has that ID." and "An ID cannot be empty.". In the tests: `dialog-actions.spec.ts`, "a refusal at a field gives the field the focus"; `finding-refusal.spec.ts`. In Element Properties a refused ID or name stays in its field while the field is in view: it is marked `aria-invalid` and has the reason under it as its description, "Error: …" (#1300). Escape puts the text back; changing it clears the error. The refusal is said once: by the field, or by the status line where the field cannot say it (its section closed, its panel gone, the text typed over since, or a name with a language left with Tab). In the tests: `editing.spec.ts`, "Element Properties changes an element’s ID, name and description…"; `identifiers.spec.ts`. |
 | 3.3.2 Labels or Instructions | A | Supports | Every field has a label and, where needed, a description, for example "Enter applies, Escape cancels.". The move and connect banner says "click where it goes" and does not name the keyboard route (#1299). Minor. |
-| 3.3.3 Error Suggestion | AA | Supports | A refusal says why, and so what would be accepted. |
+| 3.3.3 Error Suggestion | AA | Supports | A refusal says why, and so what would be accepted. A refused ID or name is kept in its field with the reason beside it, to be corrected rather than typed again (#1300). |
 | 3.3.4 Error Prevention (Legal, Financial, Data) | AA | Supports | Every edit can be undone, with Ctrl+Z or the status bar's Undo. Closing unsaved work asks first. Not checked: Save over a file in the desktop application. |
 | 3.3.7 Redundant Entry | A | Supports | Nothing is asked twice in a process. The reviewer's name is asked once. |
 | 3.3.8 Accessible Authentication (Minimum) | AA | Not applicable | There is no login. The web pairing code is shown with a Copy button (`agent-setup.spec.ts`, "the pairing code’s Copy is named for what it copies, and a copy that fails is said (#1121)"). Pairing was not exercised live. |
@@ -257,16 +257,15 @@ no node takes focus, so only the canvas as a whole could be covered.
 | #1295 Panels are sized with a pointer only by dragging, on splitters that meet | 2.5.7, 2.5.8 | After 1.0 | Assurance Forge |
 | #1296 Canvas selection differs only by colour | 1.4.1 | After 1.0 | Assurance Forge |
 | #1299 The keyboard routes are hard to find | 3.3.2, 2.1.1 | After 1.0 | Assurance Forge |
-| #1300 A refused ID or name is said away from its field | 3.3.1 | After 1.0 | Assurance Forge |
 | lasrod/datum-ui#241 A menu item's shortcut is outside its name, not in `aria-keyshortcuts` | 2.5.3 (axe) | — | DATUM |
 | lasrod/datum-ui#242 `QuantityField` takes no toggletip, so a second label is added | 1.3.1 (axe) | — | DATUM |
 | lasrod/datum-ui#246 A segment is 1px short of its box, so a wrapped choice fails | 2.5.8 | — | DATUM |
 | lasrod/datum-ui#247 `SegmentedControl` takes no toggletip; the (?)'s hang over a control assumes a 16px line | 2.5.8 (stand-ins) | — | DATUM |
 
 #1291 and #1293 to #1298 are the gaps of the eight criteria not fully
-supported, with lasrod/datum-ui#246 for 2.5.8. #1299 and #1300 improve
-criteria that are supported, 3.3.2 and 3.3.1; #1299 also makes 2.1.1's
-keyboard routes easier to find. lasrod/datum-ui#241 and lasrod/datum-ui#242
+supported, with lasrod/datum-ui#246 for 2.5.8. #1299 improves a
+criterion that is supported, 3.3.2, and makes 2.1.1's keyboard routes
+easier to find; #1300, which did the same for 3.3.1, is fixed. lasrod/datum-ui#241 and lasrod/datum-ui#242
 are axe findings judged not to be failures; lasrod/datum-ui#247 would let
 Assurance Forge drop the stand-ins that place a (?) over a segmented
 choice.

@@ -221,11 +221,11 @@ test('a text sent and not yet answered is in the field drawn anew, and what is t
 });
 
 // Two names sent, the second refused before the first is answered: the
-// field shows the first, still on its way, never the name before both
-// (#1271). The core answers in the order sent; the page here hears the
+// field keeps the second, marked (#1300), and Escape shows the first, still
+// on its way, never the name before both (#1271). The core answers in the order sent; the page here hears the
 // first answer only when the test lets it, and the second name goes to the
 // core as of an element it has not, which it refuses.
-test('a name refused while the one before it is on its way: the field shows that one, not the name before both', async ({ page }) => {
+test('a name refused while the one before it is on its way: it stays, marked, and Escape shows that one, not the name before both', async ({ page }) => {
   await page.addInitScript(() => {
     const names: number[] = [];
     let release: (() => void) | null = null;
@@ -267,9 +267,14 @@ test('a name refused while the one before it is on its way: the field shows that
     await name.fill(text);
     await name.press('Enter');
   }
-  // The second is refused; the first is still on its way.
+  // The second is refused, and stays to be corrected, marked (#1300); the
+  // first is still on its way, and Escape shows it, not the name before both.
   await expect.poll(() => page.evaluate(() => (window as unknown as { __heard: number[] }).__heard.length), { timeout: wait(10_000) }).toBe(1);
+  await expect(name).toHaveValue('G3 second');
+  await expect(name).toHaveAttribute('aria-invalid', 'true');
+  await name.press('Escape');
   await expect(name).toHaveValue('G3 first');
+  await expect(name).not.toHaveAttribute('aria-invalid');
   expect(await revision(page)).toBe(1);
   // The first applied: it stays, and is the name of the revision it made.
   await page.evaluate(() => (window as unknown as { __released: () => void }).__released());

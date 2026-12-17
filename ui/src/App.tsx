@@ -2197,8 +2197,8 @@ export function App({
   };
   /** A text of an element changed in Element Properties; the view keeps the element in place. */
   const setText = useCallback(
-    (id: string, field: TextField, text: string, about: NodeKind, marks?: string, language?: string, onMade?: (revision: number) => void) =>
-      setTextWith(id, field, text, about, followEdit, marks, language, onMade),
+    (id: string, field: TextField, text: string, about: NodeKind, marks?: string, language?: string, onMade?: (revision: number) => void, onRefused?: (code: string) => boolean) =>
+      setTextWith(id, field, text, about, followEdit, marks, language, onMade, onRefused),
     [setTextWith, followEdit],
   );
   // A statement's language menu (#1307): the text moved, swapped, made
@@ -4425,6 +4425,9 @@ export function App({
   const propertiesSays = propertiesSaid !== null && state.made === propertiesSaid.made && selectedElement?.id === propertiesSaid.id;
   // News beside an edit is the agent's, said by no popup.
   if ((canvasSaidShown || propertiesSays) && state.edit === undefined) saidAtControl.add(state);
+  // A text refused is said at its field, which keeps it (#1300), when the
+  // field took it as it came, while the element is still shown.
+  if (state.kind === 'editRefused' && state.atField !== undefined && selectedElement?.id === state.atField) saidAtControl.add(state);
   // A Copy's result in Agents (MCP) is said beside the Copy, in the dialog
   // (#1133), as a withdrawal of Always is (#1280): the status line is quiet
   // about it while the dialog is open, and

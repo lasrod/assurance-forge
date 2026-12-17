@@ -69,16 +69,21 @@ test('Element Properties refuses an identifier of the same module and takes one 
   const id = page.getByTestId('element-identifier');
   // Element Properties shows the identifier itself.
   await expect(id).toHaveValue('Sn1');
-  // The vehicle module's G3: refused (W15, AF-EDIT-013).
+  // The vehicle module's G3: refused (W15, AF-EDIT-013), and kept, marked,
+  // with the reason beside it, to be corrected (#1300).
   await id.fill('G3');
   await id.press('Enter');
   await expect(status(page)).toHaveText('Nothing changed. Another element of this module has that ID.');
-  await expect(id).toHaveValue('Sn1');
+  await expect(id).toHaveValue('G3');
+  await expect(id).toHaveAttribute('aria-invalid', 'true');
+  await expect(id).toHaveAccessibleDescription(/Error: Another element of this module has that ID\./);
   expect((await hook(page))?.revision).toBe(1);
-  // The braking module's Sn2, which the vehicle module does not have: taken.
+  // The braking module's Sn2, which the vehicle module does not have: taken, and the error goes.
   await id.fill('Sn2');
   await id.press('Enter');
   await expect(status(page)).toHaveText('ID changed.');
+  await expect(id).not.toHaveAttribute('aria-invalid');
+  await expect(id).not.toHaveAccessibleDescription(/Error/);
   await expect.poll(async () => (await hook(page))?.revision).toBe(2);
   // Now both modules have an Sn2, each told apart; Sn1 is the braking module's alone.
   await expect.poll(() => drawn(page, 'v_Sn1')).toBe('[Vehicle]Sn2');

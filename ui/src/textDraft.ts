@@ -8,6 +8,24 @@
 export type TextOutcome = 'applied' | 'unchanged' | 'refused';
 
 /**
+ * A text refused, with why in the interface's words: the field keeps what
+ * was typed, marked invalid, and says the reason beside it (#1300).
+ */
+export interface TextRefusal {
+  outcome: 'refused';
+  reason: string;
+  /**
+   * Whether the field said it would say the reason, asked as the refusal
+   * came; false: the status line says it, and the field shows it only if it
+   * can keep the text all the same. Absent is true.
+   */
+  said?: boolean;
+}
+
+/** What a field hears of a text sent: its outcome, or a refusal it says. */
+export type TextAnswer = TextOutcome | TextRefusal;
+
+/**
  * The element's text once the answers on their way are read: the text sent
  * last and not yet answered, else the one last applied (which an answer may
  * not show yet), else the one shown.
@@ -56,10 +74,11 @@ export function followAnswer(draft: string, base: string, pending: string | null
  * The draft once the core has answered for `sent`. Applied or unchanged, it
  * stays. Refused, a single line shows the element's text as it stands
  * (`current`, {@link standing}) again, if the user has not typed since;
- * prose keeps what was written, which would otherwise be lost, for the user
- * to change or cancel with Escape.
+ * prose (`keeps`), and a single line refused with a reason it says, keep
+ * what was written, which would otherwise be lost, for the user to change or
+ * cancel with Escape (#1300).
  */
-export function afterAnswer(draft: string, sent: string, outcome: TextOutcome, current: string, multiline: boolean): string {
-  if (outcome !== 'refused' || multiline) return draft;
+export function afterAnswer(draft: string, sent: string, outcome: TextOutcome, current: string, keeps: boolean): string {
+  if (outcome !== 'refused' || keeps) return draft;
   return draft === sent ? current : draft;
 }
