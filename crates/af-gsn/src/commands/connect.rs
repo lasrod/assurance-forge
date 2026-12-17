@@ -121,6 +121,7 @@ pub fn connect_targets(
     let lines = Lines::of(view);
     let connectors = Connector::either(document, &index, &lines, id)?;
     let under = under_connected(view, &index, id);
+    let citing = citing_parents(view, &index, id);
     let strategies = Strategies::of(document, view);
     let names = Names::new(document);
     let nodes = view
@@ -130,6 +131,7 @@ pub fn connect_targets(
             let circular = Circular {
                 drawn: under.drawn.contains(node.id.as_str()),
                 held: under.held.contains(node.id.as_str()),
+                cited: citing.contains(node.id.as_str()),
             };
             answer(
                 document,
@@ -188,6 +190,7 @@ pub fn connect_node_as(
     let circular = Circular {
         drawn: under.drawn.contains(to),
         held: under.held.contains(to),
+        cited: citing_parents(view, &index, id).contains(to),
     };
     let connector = match Connector::of(document, &index, &lines, id, as_context) {
         // A node that takes either line goes where only one may with that
@@ -292,6 +295,11 @@ pub fn connect_children(
                                     .contains(away.cites.as_str())
                             }),
                     held: held.contains(child),
+                    // A child under the parent already is refused so too.
+                    cited: index
+                        .get(child)
+                        .and_then(|node| node.away.as_ref())
+                        .is_some_and(|away| cited.contains(away.cites.as_str())),
                 };
                 let mut target = match Connector::either(document, &index, &lines, child) {
                     Ok(connectors) => answer(
@@ -479,6 +487,27 @@ fn cited_under<'v>(view: &'v View, index: &Nodes<'v>, parent: &str) -> HashSet<&
         .collect()
 }
 
+/// The nodes under which another away element, by a line other than a
+/// challenge, cites what the away element `id` cites: where a second is
+/// refused as there already (AF-EDIT-019, W96). None for a node that is no
+/// away element.
+fn citing_parents<'v>(view: &'v View, index: &Nodes<'v>, id: &str) -> HashSet<&'v str> {
+    let Some(cites) = index.get(id).and_then(|node| node.away.as_ref()) else {
+        return HashSet::new();
+    };
+    view.edges
+        .iter()
+        .filter(|edge| edge.kind != EdgeKind::Challenge && !edge.to_relationship && edge.to != id)
+        .filter(|edge| {
+            index
+                .get(&edge.to)
+                .and_then(|node| node.away.as_ref())
+                .is_some_and(|away| away.cites == cites.cites)
+        })
+        .map(|edge| edge.from.as_str())
+        .collect()
+}
+
 /// The away elements of the package `home` that are joined to nothing,
 /// by what each cites: the first the view draws for each (W96).
 fn unjoined_away<'v>(
@@ -583,6 +612,10 @@ fn away_answer(
 struct Circular {
     drawn: bool,
     held: bool,
+    /// The node is an away element, and another away element under `to`
+    /// cites what it cites: a second there is refused as there already
+    /// (AF-EDIT-019, W96).
+    cited: bool,
 }
 
 /// The answer for one place, `to`, listed as `listed`, of the connectors of
@@ -878,6 +911,9 @@ impl Connector {
         // above it too.
         if circular.drawn {
             return Err(Refusal::UnderItself);
+        }
+        if circular.cited {
+            return Err(Refusal::AlreadyThere);
         }
         if self.parents.contains(to) {
             return Err(Refusal::AlreadyThere);

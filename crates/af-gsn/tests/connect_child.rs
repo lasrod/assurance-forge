@@ -932,3 +932,56 @@ fn w96_reusing_an_away_element_refuses_what_its_module_does_not_publish() {
     );
     assert_eq!(document, original);
 }
+
+#[test]
+fn w96_an_away_element_citing_what_one_under_the_parent_cites_is_refused_there() {
+    // away_again, of Vehicle and joined to nothing, cites SG1 as
+    // away_steering under G1 does: connected under G1 itself, from the
+    // parent or from it, it is refused as there already (AF-EDIT-019).
+    let path = format!(
+        "{}/../../testdata/sacm/modular-public.sacm.xmi",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let text = std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("setup: {error}"));
+    let first = r#"<argumentElement xmi:type="sacm:Claim" xmi:id="away_steering" isCitation="true" citedElement="SG1" assertionDeclaration="asCited">"#;
+    assert!(text.contains(first), "setup");
+    let text = text.replacen(
+        first,
+        &format!(
+            "{}\n{first}",
+            r#"<argumentElement xmi:type="sacm:Claim" xmi:id="away_again" isCitation="true" citedElement="SG1" assertionDeclaration="asCited"><name content="" /></argumentElement>"#
+        ),
+        1,
+    );
+    let original = strict(text.as_bytes()).document().clone();
+    let shown = view(&original, "en");
+    let children = connect_children(&original, &shown, "G1").expect("G1 takes children");
+    assert_eq!(
+        target(&children, "away_again").refusal,
+        Some(Refusal::AlreadyThere)
+    );
+    let parents = connect_targets(&original, &shown, "away_again").expect("it connects");
+    assert_eq!(target(&parents, "G1").refusal, Some(Refusal::AlreadyThere));
+    let mut document = original.clone();
+    assert_eq!(
+        refused(connect_child(
+            &mut document,
+            &shown,
+            "G1",
+            "away_again",
+            Some(false)
+        )),
+        Refusal::AlreadyThere
+    );
+    assert_eq!(
+        refused(connect_node_as(
+            &mut document,
+            &shown,
+            "away_again",
+            "G1",
+            Some(false)
+        )),
+        Refusal::AlreadyThere
+    );
+    assert_eq!(document, original);
+}
