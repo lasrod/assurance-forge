@@ -280,6 +280,7 @@ export function DiagramCanvas({
   viewport,
   onViewport,
   selected,
+  chosenRow = null,
   onSelect,
   onTextStyle,
   onContextMenu,
@@ -322,6 +323,12 @@ export function DiagramCanvas({
   onViewport: (next: Viewport) => void;
   /** The selected node's SACM id, or the selected edge's key (`edgeKey`). */
   selected: string | null;
+  /**
+   * The row last chosen elsewhere (the Navigator), by its key: a new object
+   * for each choice, so that one of the node already selected, as its own
+   * row after a copy of it, still becomes the active row.
+   */
+  chosenRow?: { key: string } | null;
   onSelect: (id: string | null) => void;
   onTextStyle: (style: TextStyle) => void;
   onContextMenu: (id: string | null, at: { x: number; y: number }, source: ContextMenuSource) => void;
@@ -406,6 +413,13 @@ export function DiagramCanvas({
   if (keyFor !== selected) {
     setKeyFor(selected);
     if (activeKey !== null && rows.find((row) => row.key === activeKey)?.node !== selected) setActiveKey(null);
+  }
+  // A row chosen in the Navigator is the active row, even when its node is
+  // the one selected already: its own row after a copy, or a copy after it.
+  const [chosenFor, setChosenFor] = useState(chosenRow);
+  if (chosenFor !== chosenRow) {
+    setChosenFor(chosenRow);
+    if (chosenRow) setActiveKey(rows.some((row) => row.key === chosenRow.key) ? chosenRow.key : null);
   }
   const active = activeRow(rows, selected, activeKey);
   // The focus ring shows while the host has the focus and the last input
@@ -1099,7 +1113,12 @@ export function DiagramCanvas({
     }
     if ((event.key === 'Delete' || event.key === 'Backspace') && plain && !event.nativeEvent.isComposing) {
       // A node is removed, the ACP whose description is selected, or a
-      // support or context line. Not while a move is chosen.
+      // support or context line. Not while a move is chosen, and once a
+      // press: a held key removes nothing more.
+      if (event.repeat) {
+        event.preventDefault();
+        return;
+      }
       const line = diagram && selected ? findEdge(diagram.diagram, selected) : null;
       const removable =
         diagram?.diagram.nodes.some((node) => node.id === selected) ||
@@ -1107,8 +1126,10 @@ export function DiagramCanvas({
         (line !== null && (line.kind === 'supportedBy' || line.kind === 'inContextOf'));
       if (!move && selected && removable) {
         event.preventDefault();
-        // From a node's row, the node it is listed under, selected after.
-        onRemove(selected, active !== null && rows[active]!.node === selected ? rows[active]!.under : null);
+        // From a reference row, the second parent it is listed under,
+        // selected after, where the user was.
+        const row = active !== null ? rows[active]! : null;
+        onRemove(selected, row && row.node === selected && row.reference ? row.under : null);
       }
       return;
     }

@@ -870,6 +870,9 @@ export function App({
   // While a key moves the selection on the canvas, what is read for it
   // waits for the key to rest (#1293): the selection follows at once.
   const [keysMoving, setKeysMoving] = useState(false);
+  // The row last chosen in the Navigator, for the canvas's active row: a
+  // node's own row and its copies under second parents select one node.
+  const [navigatorRow, setNavigatorRow] = useState<{ key: string } | null>(null);
   const restingSelected = useKept(selected, keysMoving);
   const details = useDetails(core, restingSelected, diagram);
   // The case's two languages, which every text edited is written in (LG2, LG4).
@@ -2794,15 +2797,14 @@ export function App({
         const where = drawnAt(id) ?? at;
         const shownIn = diagram?.package ?? null;
         // Removed from the canvas's row under `under` (a second parent's
-        // row, #1293): that parent is selected after, where the user was.
-        const shown: EditShown = (before, next, anchor, added) => {
-          followEdit(before, next, anchor, added);
-          if (under !== null && next.diagram.nodes.some((node) => node.id === under)) setSelected(under);
-        };
+        // row, #1293): that parent is selected after, where the user was,
+        // in place of the first parent a removal selects.
+        const shown: EditShown = (before, next, anchor, added) =>
+          followEdit(before, next, anchor, under !== null && next.diagram.nodes.some((node) => node.id === under) ? under : added);
         removeWith(answer, shown, more ? (made) => setCanvasSaid({ made, node: null, at: where, package: shownIn }) : undefined);
       });
     },
-    [removal, removeWith, followEdit, drawnAt, diagram, setSelected],
+    [removal, removeWith, followEdit, drawnAt, diagram],
   );
   /**
    * Removes the ACP that `relationship` carries for `claim` (W35), with its
@@ -4913,7 +4915,10 @@ export function App({
                         label={t('argumentNavigator')}
                         nodes={argument.nodes}
                         selected={selected}
-                        onSelect={showNode}
+                        onSelect={(node, row) => {
+                          setNavigatorRow({ key: row });
+                          showNode(node);
+                        }}
                         expanded={expanded}
                         onExpandedChange={setExpanded}
                         hold={addMenu !== null || (menuSelected !== null && menuSelected === selected) || explorerMenu.menuProps.open}
@@ -5285,6 +5290,7 @@ export function App({
               viewport={viewport}
               onViewport={moveView}
               selected={selected}
+              chosenRow={navigatorRow}
               // A selection on the canvas, or Escape's, ends an interface's row's marks (#1309).
               onSelect={(id) => {
                 setChosenInterface(null);

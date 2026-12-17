@@ -250,12 +250,20 @@ test('Delete on a reference row removes the node, as from its own row (#1293)', 
   expect((await hook(page)).active).toBe(reference.value);
   expect((await hook(page)).selected).toBe('C2');
   expect((await activeItem(page))?.name).toContain('(also here)');
-  await page.keyboard.press('Delete');
+  // Held: the key's repeats remove nothing more.
+  await page.keyboard.down('Delete');
   await expect.poll(async () => (await hook(page)).revision).toBe(2);
   expect((await hook(page)).diagram!.diagram.nodes.some((node) => node.id === 'C2')).toBe(false);
   // The parent the row was under is selected, where the user was.
   const under = reference.value.trim().split(' ')[0]!;
   await expect.poll(async () => (await hook(page)).selected).toBe(under);
+  await page.keyboard.down('Delete');
+  await page.keyboard.down('Delete');
+  await page.keyboard.up('Delete');
+  // An edit would be shown within this; none is asked for.
+  await page.waitForTimeout(500);
+  expect((await hook(page)).revision).toBe(2);
+  expect((await hook(page)).diagram!.diagram.nodes.some((node) => node.id === under)).toBe(true);
   // The focus stays on the canvas.
   await expect(host(page)).toBeFocused();
 });
@@ -277,6 +285,26 @@ test('a node selected elsewhere starts at its own row, not at a copy the canvas 
   await host(page).focus();
   expect((await hook(page)).active).toBe('C2');
   expect((await activeItem(page))?.name).not.toContain('(also here)');
+});
+
+test('a row chosen in the Navigator is the canvas’s active row, its own or a copy, though the node is the same', async ({ page }) => {
+  // C2 is context of G2 and G3: its own row, and a reference row under G3.
+  await opened(page, 'review-packets.sacm.xmi');
+  const reference = (await navigatorRows(page)).find((row) => row.value.startsWith(' ') && row.value.endsWith(' C2'))!;
+  expect(reference).toBeDefined();
+  await host(page).focus();
+  await page.keyboard.press('Home');
+  for (let step = 0; step < 40 && (await hook(page)).active !== reference.value; step += 1) await page.keyboard.press('ArrowDown');
+  expect((await hook(page)).active).toBe(reference.value);
+  // C2's own row, with C2 still selected.
+  await navigator(page).locator('[data-value="C2"]').click();
+  await expect.poll(async () => (await hook(page)).active).toBe('C2');
+  expect((await hook(page)).selected).toBe('C2');
+  // And back to the copy, chosen in the Navigator.
+  await navigator(page).locator(`[data-value="${reference.value}"]`).click();
+  await expect.poll(async () => (await hook(page)).active).toBe(reference.value);
+  await host(page).focus();
+  expect((await activeItem(page))?.name).toContain('(also here)');
 });
 
 test('with a line selected, the keys act from its row, not from the first row', async ({ page }) => {
