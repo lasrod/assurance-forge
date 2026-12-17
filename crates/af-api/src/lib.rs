@@ -183,6 +183,10 @@ struct Open {
     problems: Option<contract::Problems>,
     /// What else is made from the document shown, kept until it changes.
     kept: Kept,
+    /// The names of the patterns the review's proposed uses name, each
+    /// pattern file read once (#885), kept while the review holds a use
+    /// of it.
+    pattern_names: std::cell::RefCell<convert::PatternNames>,
     /// The review of this case: its findings and proposals, not part of
     /// the file (FI6).
     review: af_review::Review,
@@ -659,6 +663,7 @@ impl Core {
             read,
             problems: None,
             kept: Kept::default(),
+            pattern_names: std::cell::RefCell::default(),
             review_saved: review.kept_revision(),
             review_saved_empty: review.is_empty(),
             case_saved_at: None,
@@ -5466,63 +5471,69 @@ impl Core {
         Some(contract::Review {
             revision: open.review.revision(),
             sccg_version: catalogue.sccg_version.clone(),
-            proposals: open
-                .review
-                .proposals()
-                .iter()
-                .map(|proposal| {
-                    // One waiting to be made again on the case is shown as
-                    // last judged, being checked (RS6).
-                    let checking = open.review.waits(&proposal.id);
-                    let mut made = convert::proposal(
-                        proposal,
-                        state_of(proposal),
-                        &views_of(proposal),
-                        &documents_of(proposal),
-                        proposal
-                            .after
-                            .as_ref()
-                            .and_then(|after| base_views.get(after))
-                            .map_or(against, |(_, document)| document),
-                    );
-                    made.checking = checking;
-                    made.pattern = convert::proposed_pattern(proposal, &self.language);
-                    // Why, only while it is stale: one held so and undone
-                    // back is current, and keeps its reason unshown (AU2).
-                    let held = if checking {
-                        (made.state == contract::ProposalState::Stale)
-                            .then(|| proposal.held.clone())
-                            .flatten()
-                    } else {
-                        open.review.stale_reason_now(proposal, &now)
-                    };
-                    made.held = held.map(|held| contract::ProposalHeld {
-                        code: held.code,
-                        arguments: held.arguments,
-                    });
-                    if proposal.status == af_review::ProposalStatus::Open {
-                        if proposal.after.is_none() {
-                            // Offered only as far as each is current: a
-                            // stale one would refuse the accept.
-                            let chain: Vec<String> = open
-                                .review
-                                .chain(&proposal.id)
-                                .into_iter()
-                                .take_while(|id| {
-                                    open.review.proposal(id).is_some_and(|each| {
-                                        state_of(each) == af_review::ProposalState::Current
+            proposals: {
+                let mut pattern_names = open.pattern_names.borrow_mut();
+                let proposals: Vec<_> = open
+                    .review
+                    .proposals()
+                    .iter()
+                    .map(|proposal| {
+                        // One waiting to be made again on the case is shown as
+                        // last judged, being checked (RS6).
+                        let checking = open.review.waits(&proposal.id);
+                        let mut made = convert::proposal(
+                            proposal,
+                            state_of(proposal),
+                            &views_of(proposal),
+                            &documents_of(proposal),
+                            proposal
+                                .after
+                                .as_ref()
+                                .and_then(|after| base_views.get(after))
+                                .map_or(against, |(_, document)| document),
+                            &mut pattern_names,
+                        );
+                        made.checking = checking;
+                        made.pattern = convert::proposed_pattern(proposal, &self.language);
+                        // Why, only while it is stale: one held so and undone
+                        // back is current, and keeps its reason unshown (AU2).
+                        let held = if checking {
+                            (made.state == contract::ProposalState::Stale)
+                                .then(|| proposal.held.clone())
+                                .flatten()
+                        } else {
+                            open.review.stale_reason_now(proposal, &now)
+                        };
+                        made.held = held.map(|held| contract::ProposalHeld {
+                            code: held.code,
+                            arguments: held.arguments,
+                        });
+                        if proposal.status == af_review::ProposalStatus::Open {
+                            if proposal.after.is_none() {
+                                // Offered only as far as each is current: a
+                                // stale one would refuse the accept.
+                                let chain: Vec<String> = open
+                                    .review
+                                    .chain(&proposal.id)
+                                    .into_iter()
+                                    .take_while(|id| {
+                                        open.review.proposal(id).is_some_and(|each| {
+                                            state_of(each) == af_review::ProposalState::Current
+                                        })
                                     })
-                                })
-                                .collect();
-                            if chain.len() > 1 {
-                                made.chain = chain;
+                                    .collect();
+                                if chain.len() > 1 {
+                                    made.chain = chain;
+                                }
                             }
+                            made.built_on_it = open.review.built_on(&proposal.id);
                         }
-                        made.built_on_it = open.review.built_on(&proposal.id);
-                    }
-                    made
-                })
-                .collect(),
+                        made
+                    })
+                    .collect();
+                pattern_names.settle();
+                proposals
+            },
             open: open.review.open_proposal().map(str::to_owned),
             marks: open
                 .review
@@ -8501,5 +8512,179 @@ mod tests {
         assert!(!reads_back_as(&changed, &document));
         // Bytes a strict read refuses are not the document either.
         assert!(!reads_back_as("<not-sacm/>", &document));
+    }
+
+    /// How many pattern files have been read for their names on this thread.
+    fn pattern_files_read() -> usize {
+        convert::PATTERN_FILES_READ.with(std::cell::Cell::get)
+    }
+
+    /// An agent's request, on a file.
+    fn agent() -> AgentContext<'static> {
+        AgentContext {
+            answerer: "file-1",
+            case: "case.sacm.xmi",
+            client: Some("Test"),
+            session: "s1",
+            at: 1_764_000_000_000.0,
+            mode: af_agent::modes::FILE,
+        }
+    }
+
+    /// An agent proposes a use of the pattern file `pattern` on `goal`, its
+    /// texts read in `language`.
+    fn propose_use(core: &mut Core, goal: &str, pattern: &str, language: &str) {
+        let Ok(af_agent::Answer::Overview(overview)) =
+            core.answer(af_agent::Request::CaseOverview, agent())
+        else {
+            panic!("overview");
+        };
+        let command = serde_json::json!({
+            "command": "usePattern",
+            "pattern": pattern,
+            "goal": goal,
+            "package": null,
+            "values": [{ "token": "{list}", "value": "the shell's command table" }],
+            "balls": [
+                { "ball": "optional", "element": "A1", "included": false },
+                { "ball": "many", "element": "G2", "instances": [[{ "token": "{command}", "value": "open_case" }]] }
+            ],
+            "takeStatement": false,
+            "language": language
+        });
+        let proposed = core.answer(
+            af_agent::Request::Propose(af_agent::ProposeRequest {
+                commands: vec![af_agent::ProposedCommand(
+                    command.as_object().cloned().unwrap_or_default(),
+                )],
+                answers: None,
+                state: overview.of.state,
+                preview: Some(false),
+                reviewer: None,
+                after: None,
+                new_pattern: None,
+                why: None,
+            }),
+            agent(),
+        );
+        assert!(
+            matches!(proposed, Ok(af_agent::Answer::Proposed(_))),
+            "{proposed:?}"
+        );
+    }
+
+    /// #885: a proposed use names its pattern from the pattern file, read
+    /// once for its text and language, not again at each conversion of
+    /// the review, which is after every edit, accept and reject; and the
+    /// names are those read at every conversion before.
+    #[test]
+    fn issue_885_a_proposed_uses_pattern_file_is_read_once_for_its_names() {
+        let pattern = std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../testdata/sacm/pattern-use.sacm.xmi"
+        ))
+        .unwrap_or_else(|error| panic!("setup: {error}"));
+        let renamed = pattern.replacen(
+            "<name content=\"Argument over each command\" />",
+            "<name content=\"Argument over every command\" />",
+            1,
+        );
+        assert_ne!(renamed, pattern, "setup: the pattern's name");
+        let mut core = Core::without_fonts(Style::default(), "en");
+        assert!(
+            matches!(
+                core.new_case("Shell case", "Main argument"),
+                OpenResult::Opened { .. }
+            ),
+            "setup"
+        );
+        let goal = core
+            .outline()
+            .and_then(|outline| outline.rows.first().map(|row| row.id.clone()))
+            .unwrap_or_else(|| panic!("setup: G1"));
+        // Four uses: one pattern file twice in English and once in
+        // Japanese, and another file once: three to read.
+        let before = pattern_files_read();
+        propose_use(&mut core, &goal, &pattern, "en");
+        propose_use(&mut core, &goal, &pattern, "en");
+        propose_use(&mut core, &goal, &pattern, "ja");
+        propose_use(&mut core, &goal, &renamed, "en");
+        let mut shown = Vec::new();
+        for _ in 0..3 {
+            shown.push(core.review().unwrap_or_else(|| panic!("a review")));
+        }
+        assert!(matches!(
+            core.set_text(&goal, contract::TextField::Statement, "The shell is safe."),
+            EditResult::Applied { .. }
+        ));
+        shown.push(core.review().unwrap_or_else(|| panic!("a review")));
+        assert!(
+            pattern_files_read() - before == 3,
+            "read {} times",
+            pattern_files_read() - before
+        );
+        // Each named as the file says, in the language it was asked in,
+        // and the review as it was when every file was read again.
+        let names = |review: &contract::Review| -> Vec<(Vec<String>, Option<String>)> {
+            review
+                .proposals
+                .iter()
+                .map(|proposal| {
+                    let change = &proposal.changes[0];
+                    assert_eq!(change.command, "usePattern");
+                    (change.texts.clone(), change.text_languages[0].clone())
+                })
+                .collect()
+        };
+        let read = |text: &str, language: &str| {
+            let mut fresh = convert::PatternNames::default();
+            fresh.names(text, language)
+        };
+        let expected = vec![
+            read(&pattern, "en"),
+            read(&pattern, "en"),
+            read(&pattern, "ja"),
+            read(&renamed, "en"),
+        ];
+        assert_eq!(
+            expected[0].0,
+            [
+                "Argument over each command",
+                "argument-over-each-command",
+                "1.1"
+            ]
+        );
+        assert_eq!(expected[3].0[0], "Argument over every command");
+        for review in &shown {
+            assert_eq!(names(review), expected);
+        }
+        let as_before = reference::with(|| core.review());
+        assert_eq!(
+            format!("{:?}", shown.last()),
+            format!("{as_before:?}"),
+            "the review as before #885"
+        );
+    }
+
+    /// #885: what a conversion of the review did not ask for, a pattern
+    /// file the review no longer holds, is not kept past it.
+    #[test]
+    fn issue_885_a_pattern_file_no_longer_asked_for_is_not_kept() {
+        let (first, second) = ("<first/>", "<second/>");
+        let mut names = convert::PatternNames::default();
+        let start = pattern_files_read();
+        names.names(first, "en");
+        names.names(first, "en");
+        names.settle();
+        assert_eq!(pattern_files_read() - start, 1);
+        names.names(first, "en");
+        names.names(second, "en");
+        names.settle();
+        assert_eq!(pattern_files_read() - start, 2);
+        // The first not asked for in this conversion: dropped at its end.
+        names.names(second, "en");
+        names.settle();
+        names.names(first, "en");
+        assert_eq!(pattern_files_read() - start, 3);
     }
 }
