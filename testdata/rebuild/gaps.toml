@@ -541,190 +541,6 @@ why = "DF6: only what a challenge targets is marked defeated (AF-EDIT-118); a de
 
 [[gap]]
 sample = "oasc-ja.sacm.xmi"
-construct = "artifact EV_13 ART_Assessment_13"
-code = "REBUILD-NO-COMMAND"
-ruling = "gap"
-issue = 1362
-why = "A Solution citing an Artifact with no version or date: an Artifact is made only as its version or date is set (W53), so the citation alone cannot be made"
-
-[[gap]]
-sample = "oasc-ja.sacm.xmi"
-construct = "artifact EV_14 ART_Assessment_14"
-code = "REBUILD-NO-COMMAND"
-ruling = "gap"
-issue = 1362
-why = "A Solution citing an Artifact with no version or date: an Artifact is made only as its version or date is set (W53), so the citation alone cannot be made"
-
-[[gap]]
-sample = "oasc-ja.sacm.xmi"
-construct = "artifact EV_27 ART_Assessment_27"
-code = "REBUILD-NO-COMMAND"
-ruling = "gap"
-issue = 1362
-why = "A Solution citing an Artifact with no version or date: an Artifact is made only as its version or date is set (W53), so the citation alone cannot be made"
-
-[[gap]]
-sample = "oasc-ja.sacm.xmi"
-construct = "artifact EV_28 ART_Assessment_28"
-code = "REBUILD-NO-COMMAND"
-ruling = "gap"
-issue = 1362
-why = "A Solution citing an Artifact with no version or date: an Artifact is made only as its version or date is set (W53), so the citation alone cannot be made"
-
-[[gap]]
-sample = "oasc-ja.sacm.xmi"
-construct = "artifact EV_29 ART_Assessment_29"
-code = "REBUILD-NO-COMMAND"
-ruling = "gap"
-issue = 1362
-why = "A Solution citing an Artifact with no version or date: an Artifact is made only as its version or date is set (W53), so the citation alone cannot be made"
-
-[[gap]]
-sample = "oasc-ja.sacm.xmi"
-construct = "artifact EV_30 ART_Assessment_30"
-code = "REBUILD-NO-COMMAND"
-ruling = "gap"
-issue = 1362
-why = "A Solution citing an Artifact with no version or date: an Artifact is made only as its version or date is set (W53), so the citation alone cannot be made"
-
-[[gap]]
-sample = "oasc-ja.sacm.xmi"
-construct = "artifact EV_31 ART_Assessment_31"
-code = "REBUILD-NO-COMMAND"
-ruling = "gap"
-issue = 1362
-why = "A Solution citing an Artifact with no version or date: an Artifact is made only as its version or date is set (W53), so the citation alone cannot be made"
-
-[[gap]]
-sample = "oasc-ja.sacm.xmi"
-construct = "artifact EV_32 ART_Assessment_32"
-code = "REBUILD-NO-COMMAND"
-ruling = "gap"
-issue = 1362
-why = "A Solution citing an Artifact with no version or date: an Artifact is made only as its version or date is set (W53), so the citation alone cannot be made"
-
-[[gap]]
-sample = "oasc-ja.sacm.xmi"
-construct = "artifact EV_61 ART_Assessment_61"
-code = "REBUILD-NO-COMMAND"
-ruling = "gap"
-issue = 1362
-why = "A Solution citing an Artifact with no version or date: an Artifact is made only as its version or date is set (W53), so the citation alone cannot be made"
-
-[[gap]]
-sample = "oasc-ja.sacm.xmi"
-construct = "artifact EV_62 ART_Assessment_62"
-code = "REBUILD-NO-COMMAND"
-ruling = "gap"
-issue = 1362
-why = "A Solution citing an Artifact with no version or date: an Artifact is made only as its version or date is set (W53), so the citation alone cannot be made"
-
-[[gap]]
-sample = "oasc-ja.sacm.xmi"
-construct = "artifact EV_63 ART_Assessment_63"
-code = "REBUILD-NO-COMMAND"
-ruling = "gap"
-issue = 1362
-why = "A Solution citing an Artifact with no version or date: an Artifact is made only as its version or date is set (W53), so the citation alone cannot be made"
-
-[[gap]]
-sample = "oasc-ja.sacm.xmi"
-construct = "artifact EV_64 ART_Assessment_64"
-code = "REBUILD-NO-COMMAND"
-ruling = "gap"
-issue = 1362
-why = "A Solution citing an Artifact with no version or date: an Artifact is made only as its version or date is set (W53), so the citation alone cannot be made"
-
-[[gap]]
-sample = "oasc-ja.sacm.xmi"
-construct = "artifact EV_65 ART_Assessment_65"
-code = "REBUILD-NO-COMMAND"
-ruling = "gap"
-issue = 1362
-why = "A Solution citing an Artifact with no version or date: an Artifact is made only as its version or date is set (W53), so the citation alone cannot be made"
-
-[[gap]]
-sample = "oasc-ja.sacm.xmi"
-construct = "artifact EV_66 ART_Assessment_66"
-code = "REBUILD-NO-COMMAND"
-ruling = "gap"
-issue = 1362
-why = "A Solution citing an Artifact with no version or date: an Artifact is made only as its version or date is set (W53), so the citation alone cannot be made"
-
-[[gap]]
-sample = "oasc-ja.sacm.xmi"
-construct = "artifact EV_67 ART_Assessment_67"
-code = "REBUILD-NO-COMMAND"
-ruling = "gap"
-issue = 1362
-why = "A Solution citing an Artifact with no version or date: an Artifact is made only as its version or date is set (W53), so the citation alone cannot be made"
-
-[[gap]]
-sample = "oasc-ja.sacm.xmi"
-construct = "artifact EV_68 ART_Assessment_68"
-code = "REBUILD-NO-COMMAND"
-ruling = "gap"
-issue = 1362
-why = "A Solution citing an Artifact with no version or date: an Artifact is made only as its version or date is set (W53), so the citation alone cannot be made"
-
-[[gap]]
-sample = "oasc-ja.sacm.xmi"
-construct = "artifact EV_80 ART_Assessment_80"
-code = "REBUILD-NO-COMMAND"
-ruling = "gap"
-issue = 1362
-why = "A Solution citing an Artifact with no version or date: an Artifact is made only as its version or date is set (W53), so the citation alone cannot be made"
-
-[[gap]]
-sample = "oasc-ja.sacm.xmi"
-construct = "artifact EV_81 ART_Assessment_81"
-code = "REBUILD-NO-COMMAND"
-ruling = "gap"
-issue = 1362
-why = "A Solution citing an Artifact with no version or date: an Artifact is made only as its version or date is set (W53), so the citation alone cannot be made"
-
-[[gap]]
-sample = "oasc-ja.sacm.xmi"
-construct = "artifact EV_82 ART_Assessment_82"
-code = "REBUILD-NO-COMMAND"
-ruling = "gap"
-issue = 1362
-why = "A Solution citing an Artifact with no version or date: an Artifact is made only as its version or date is set (W53), so the citation alone cannot be made"
-
-[[gap]]
-sample = "oasc-ja.sacm.xmi"
-construct = "artifact EV_83 ART_Assessment_83"
-code = "REBUILD-NO-COMMAND"
-ruling = "gap"
-issue = 1362
-why = "A Solution citing an Artifact with no version or date: an Artifact is made only as its version or date is set (W53), so the citation alone cannot be made"
-
-[[gap]]
-sample = "oasc-ja.sacm.xmi"
-construct = "artifact EV_84 ART_Assessment_84"
-code = "REBUILD-NO-COMMAND"
-ruling = "gap"
-issue = 1362
-why = "A Solution citing an Artifact with no version or date: an Artifact is made only as its version or date is set (W53), so the citation alone cannot be made"
-
-[[gap]]
-sample = "oasc-ja.sacm.xmi"
-construct = "artifact EV_85 ART_Assessment_85"
-code = "REBUILD-NO-COMMAND"
-ruling = "gap"
-issue = 1362
-why = "A Solution citing an Artifact with no version or date: an Artifact is made only as its version or date is set (W53), so the citation alone cannot be made"
-
-[[gap]]
-sample = "oasc-ja.sacm.xmi"
-construct = "artifact EV_86 ART_Assessment_86"
-code = "REBUILD-NO-COMMAND"
-ruling = "gap"
-issue = 1362
-why = "A Solution citing an Artifact with no version or date: an Artifact is made only as its version or date is set (W53), so the citation alone cannot be made"
-
-[[gap]]
-sample = "oasc-ja.sacm.xmi"
 construct = "description OASC"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
@@ -1119,515 +935,355 @@ why = "A neutral shape is what a file leaves undecided (R11, AF-VIEW codes); eve
 
 [[gap]]
 sample = "safety-case-sanitized-strict.sacm.xmi"
-construct = "artifact REF_001 ART_001"
-code = "REBUILD-NO-COMMAND"
-ruling = "gap"
-issue = 1362
-why = "A Solution citing an Artifact with no version or date: an Artifact is made only as its version or date is set (W53), so the citation alone cannot be made"
-
-[[gap]]
-sample = "safety-case-sanitized-strict.sacm.xmi"
-construct = "artifact REF_011 ART_011"
-code = "REBUILD-NO-COMMAND"
-ruling = "gap"
-issue = 1362
-why = "A Solution citing an Artifact with no version or date: an Artifact is made only as its version or date is set (W53), so the citation alone cannot be made"
-
-[[gap]]
-sample = "safety-case-sanitized-strict.sacm.xmi"
-construct = "artifact REF_015 ART_015"
-code = "REBUILD-NO-COMMAND"
-ruling = "gap"
-issue = 1362
-why = "A Solution citing an Artifact with no version or date: an Artifact is made only as its version or date is set (W53), so the citation alone cannot be made"
-
-[[gap]]
-sample = "safety-case-sanitized-strict.sacm.xmi"
-construct = "artifact REF_018 ART_018"
-code = "REBUILD-NO-COMMAND"
-ruling = "gap"
-issue = 1362
-why = "A Solution citing an Artifact with no version or date: an Artifact is made only as its version or date is set (W53), so the citation alone cannot be made"
-
-[[gap]]
-sample = "safety-case-sanitized-strict.sacm.xmi"
 construct = "artifact REF_019 ART_018"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
-issue = 1362
-why = "A Solution citing an Artifact with no version or date: an Artifact is made only as its version or date is set (W53), so the citation alone cannot be made"
+issue = 1380
+why = "A second Solution citing an Artifact another Solution already cites: its name, version or date set makes an Artifact of the evidence's own (W53, #1362), and no command cites one another piece of evidence cites. Moved from #1362 to #1380 by the maintainer on 17 December 2026"
 
 [[gap]]
 sample = "safety-case-sanitized-strict.sacm.xmi"
 construct = "artifact REF_020 ART_018"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
-issue = 1362
-why = "A Solution citing an Artifact with no version or date: an Artifact is made only as its version or date is set (W53), so the citation alone cannot be made"
+issue = 1380
+why = "A second Solution citing an Artifact another Solution already cites: its name, version or date set makes an Artifact of the evidence's own (W53, #1362), and no command cites one another piece of evidence cites. Moved from #1362 to #1380 by the maintainer on 17 December 2026"
 
 [[gap]]
 sample = "safety-case-sanitized-strict.sacm.xmi"
 construct = "artifact REF_023 ART_018"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
-issue = 1362
-why = "A Solution citing an Artifact with no version or date: an Artifact is made only as its version or date is set (W53), so the citation alone cannot be made"
-
-[[gap]]
-sample = "safety-case-sanitized-strict.sacm.xmi"
-construct = "artifact REF_026 ART_019"
-code = "REBUILD-NO-COMMAND"
-ruling = "gap"
-issue = 1362
-why = "A Solution citing an Artifact with no version or date: an Artifact is made only as its version or date is set (W53), so the citation alone cannot be made"
-
-[[gap]]
-sample = "safety-case-sanitized-strict.sacm.xmi"
-construct = "artifact REF_044 ART_036"
-code = "REBUILD-NO-COMMAND"
-ruling = "gap"
-issue = 1362
-why = "A Solution citing an Artifact with no version or date: an Artifact is made only as its version or date is set (W53), so the citation alone cannot be made"
-
-[[gap]]
-sample = "safety-case-sanitized-strict.sacm.xmi"
-construct = "artifact REF_045 ART_037"
-code = "REBUILD-NO-COMMAND"
-ruling = "gap"
-issue = 1362
-why = "A Solution citing an Artifact with no version or date: an Artifact is made only as its version or date is set (W53), so the citation alone cannot be made"
+issue = 1380
+why = "A second Solution citing an Artifact another Solution already cites: its name, version or date set makes an Artifact of the evidence's own (W53, #1362), and no command cites one another piece of evidence cites. Moved from #1362 to #1380 by the maintainer on 17 December 2026"
 
 [[gap]]
 sample = "safety-case-sanitized-strict.sacm.xmi"
 construct = "artifact REF_048 ART_037"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
-issue = 1362
-why = "A Solution citing an Artifact with no version or date: an Artifact is made only as its version or date is set (W53), so the citation alone cannot be made"
+issue = 1380
+why = "A second Solution citing an Artifact another Solution already cites: its name, version or date set makes an Artifact of the evidence's own (W53, #1362), and no command cites one another piece of evidence cites. Moved from #1362 to #1380 by the maintainer on 17 December 2026"
 
 [[gap]]
 sample = "safety-case-sanitized-strict.sacm.xmi"
 construct = "artifact REF_049 ART_036"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
-issue = 1362
-why = "A Solution citing an Artifact with no version or date: an Artifact is made only as its version or date is set (W53), so the citation alone cannot be made"
-
-[[gap]]
-sample = "safety-case-sanitized-strict.sacm.xmi"
-construct = "artifact REF_050 ART_040"
-code = "REBUILD-NO-COMMAND"
-ruling = "gap"
-issue = 1362
-why = "A Solution citing an Artifact with no version or date: an Artifact is made only as its version or date is set (W53), so the citation alone cannot be made"
+issue = 1380
+why = "A second Solution citing an Artifact another Solution already cites: its name, version or date set makes an Artifact of the evidence's own (W53, #1362), and no command cites one another piece of evidence cites. Moved from #1362 to #1380 by the maintainer on 17 December 2026"
 
 [[gap]]
 sample = "safety-case-sanitized-strict.sacm.xmi"
 construct = "artifact REF_051 ART_036"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
-issue = 1362
-why = "A Solution citing an Artifact with no version or date: an Artifact is made only as its version or date is set (W53), so the citation alone cannot be made"
-
-[[gap]]
-sample = "safety-case-sanitized-strict.sacm.xmi"
-construct = "artifact REF_052 ART_041"
-code = "REBUILD-NO-COMMAND"
-ruling = "gap"
-issue = 1362
-why = "A Solution citing an Artifact with no version or date: an Artifact is made only as its version or date is set (W53), so the citation alone cannot be made"
+issue = 1380
+why = "A second Solution citing an Artifact another Solution already cites: its name, version or date set makes an Artifact of the evidence's own (W53, #1362), and no command cites one another piece of evidence cites. Moved from #1362 to #1380 by the maintainer on 17 December 2026"
 
 [[gap]]
 sample = "safety-case-sanitized-strict.sacm.xmi"
 construct = "artifact REF_053 ART_037"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
-issue = 1362
-why = "A Solution citing an Artifact with no version or date: an Artifact is made only as its version or date is set (W53), so the citation alone cannot be made"
+issue = 1380
+why = "A second Solution citing an Artifact another Solution already cites: its name, version or date set makes an Artifact of the evidence's own (W53, #1362), and no command cites one another piece of evidence cites. Moved from #1362 to #1380 by the maintainer on 17 December 2026"
 
 [[gap]]
 sample = "safety-case-sanitized-strict.sacm.xmi"
 construct = "artifact REF_054 ART_036"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
-issue = 1362
-why = "A Solution citing an Artifact with no version or date: an Artifact is made only as its version or date is set (W53), so the citation alone cannot be made"
-
-[[gap]]
-sample = "safety-case-sanitized-strict.sacm.xmi"
-construct = "artifact REF_058 ART_045"
-code = "REBUILD-NO-COMMAND"
-ruling = "gap"
-issue = 1362
-why = "A Solution citing an Artifact with no version or date: an Artifact is made only as its version or date is set (W53), so the citation alone cannot be made"
+issue = 1380
+why = "A second Solution citing an Artifact another Solution already cites: its name, version or date set makes an Artifact of the evidence's own (W53, #1362), and no command cites one another piece of evidence cites. Moved from #1362 to #1380 by the maintainer on 17 December 2026"
 
 [[gap]]
 sample = "safety-case-sanitized-strict.sacm.xmi"
 construct = "artifact REF_061 ART_036"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
-issue = 1362
-why = "A Solution citing an Artifact with no version or date: an Artifact is made only as its version or date is set (W53), so the citation alone cannot be made"
-
-[[gap]]
-sample = "safety-case-sanitized-strict.sacm.xmi"
-construct = "artifact REF_062 ART_046"
-code = "REBUILD-NO-COMMAND"
-ruling = "gap"
-issue = 1362
-why = "A Solution citing an Artifact with no version or date: an Artifact is made only as its version or date is set (W53), so the citation alone cannot be made"
-
-[[gap]]
-sample = "safety-case-sanitized-strict.sacm.xmi"
-construct = "artifact REF_063 ART_047"
-code = "REBUILD-NO-COMMAND"
-ruling = "gap"
-issue = 1362
-why = "A Solution citing an Artifact with no version or date: an Artifact is made only as its version or date is set (W53), so the citation alone cannot be made"
-
-[[gap]]
-sample = "safety-case-sanitized-strict.sacm.xmi"
-construct = "artifact REF_064 ART_048"
-code = "REBUILD-NO-COMMAND"
-ruling = "gap"
-issue = 1362
-why = "A Solution citing an Artifact with no version or date: an Artifact is made only as its version or date is set (W53), so the citation alone cannot be made"
+issue = 1380
+why = "A second Solution citing an Artifact another Solution already cites: its name, version or date set makes an Artifact of the evidence's own (W53, #1362), and no command cites one another piece of evidence cites. Moved from #1362 to #1380 by the maintainer on 17 December 2026"
 
 [[gap]]
 sample = "safety-case-sanitized-strict.sacm.xmi"
 construct = "artifact REF_065 ART_048"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
-issue = 1362
-why = "A Solution citing an Artifact with no version or date: an Artifact is made only as its version or date is set (W53), so the citation alone cannot be made"
+issue = 1380
+why = "A second Solution citing an Artifact another Solution already cites: its name, version or date set makes an Artifact of the evidence's own (W53, #1362), and no command cites one another piece of evidence cites. Moved from #1362 to #1380 by the maintainer on 17 December 2026"
 
 [[gap]]
 sample = "safety-case-sanitized-strict.sacm.xmi"
 construct = "artifact REF_066 ART_048"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
-issue = 1362
-why = "A Solution citing an Artifact with no version or date: an Artifact is made only as its version or date is set (W53), so the citation alone cannot be made"
+issue = 1380
+why = "A second Solution citing an Artifact another Solution already cites: its name, version or date set makes an Artifact of the evidence's own (W53, #1362), and no command cites one another piece of evidence cites. Moved from #1362 to #1380 by the maintainer on 17 December 2026"
 
 [[gap]]
 sample = "safety-case-sanitized-strict.sacm.xmi"
 construct = "artifact REF_067 ART_048"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
-issue = 1362
-why = "A Solution citing an Artifact with no version or date: an Artifact is made only as its version or date is set (W53), so the citation alone cannot be made"
+issue = 1380
+why = "A second Solution citing an Artifact another Solution already cites: its name, version or date set makes an Artifact of the evidence's own (W53, #1362), and no command cites one another piece of evidence cites. Moved from #1362 to #1380 by the maintainer on 17 December 2026"
 
 [[gap]]
 sample = "safety-case-sanitized-strict.sacm.xmi"
 construct = "artifact REF_068 ART_046"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
-issue = 1362
-why = "A Solution citing an Artifact with no version or date: an Artifact is made only as its version or date is set (W53), so the citation alone cannot be made"
-
-[[gap]]
-sample = "safety-case-sanitized-strict.sacm.xmi"
-construct = "artifact REF_069 ART_049"
-code = "REBUILD-NO-COMMAND"
-ruling = "gap"
-issue = 1362
-why = "A Solution citing an Artifact with no version or date: an Artifact is made only as its version or date is set (W53), so the citation alone cannot be made"
+issue = 1380
+why = "A second Solution citing an Artifact another Solution already cites: its name, version or date set makes an Artifact of the evidence's own (W53, #1362), and no command cites one another piece of evidence cites. Moved from #1362 to #1380 by the maintainer on 17 December 2026"
 
 [[gap]]
 sample = "safety-case-sanitized-strict.sacm.xmi"
 construct = "artifact REF_070 ART_011"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
-issue = 1362
-why = "A Solution citing an Artifact with no version or date: an Artifact is made only as its version or date is set (W53), so the citation alone cannot be made"
+issue = 1380
+why = "A second Solution citing an Artifact another Solution already cites: its name, version or date set makes an Artifact of the evidence's own (W53, #1362), and no command cites one another piece of evidence cites. Moved from #1362 to #1380 by the maintainer on 17 December 2026"
 
 [[gap]]
 sample = "safety-case-sanitized-strict.sacm.xmi"
 construct = "artifact REF_071 ART_049"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
-issue = 1362
-why = "A Solution citing an Artifact with no version or date: an Artifact is made only as its version or date is set (W53), so the citation alone cannot be made"
-
-[[gap]]
-sample = "safety-case-sanitized-strict.sacm.xmi"
-construct = "artifact REF_072 ART_014"
-code = "REBUILD-NO-COMMAND"
-ruling = "gap"
-issue = 1362
-why = "A Solution citing an Artifact with no version or date: an Artifact is made only as its version or date is set (W53), so the citation alone cannot be made"
+issue = 1380
+why = "A second Solution citing an Artifact another Solution already cites: its name, version or date set makes an Artifact of the evidence's own (W53, #1362), and no command cites one another piece of evidence cites. Moved from #1362 to #1380 by the maintainer on 17 December 2026"
 
 [[gap]]
 sample = "safety-case-sanitized-strict.sacm.xmi"
 construct = "artifact REF_073 ART_014"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
-issue = 1362
-why = "A Solution citing an Artifact with no version or date: an Artifact is made only as its version or date is set (W53), so the citation alone cannot be made"
+issue = 1380
+why = "A second Solution citing an Artifact another Solution already cites: its name, version or date set makes an Artifact of the evidence's own (W53, #1362), and no command cites one another piece of evidence cites. Moved from #1362 to #1380 by the maintainer on 17 December 2026"
 
 [[gap]]
 sample = "safety-case-sanitized-strict.sacm.xmi"
 construct = "artifact REF_074 ART_014"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
-issue = 1362
-why = "A Solution citing an Artifact with no version or date: an Artifact is made only as its version or date is set (W53), so the citation alone cannot be made"
-
-[[gap]]
-sample = "safety-case-sanitized-strict.sacm.xmi"
-construct = "artifact REF_075 ART_050"
-code = "REBUILD-NO-COMMAND"
-ruling = "gap"
-issue = 1362
-why = "A Solution citing an Artifact with no version or date: an Artifact is made only as its version or date is set (W53), so the citation alone cannot be made"
+issue = 1380
+why = "A second Solution citing an Artifact another Solution already cites: its name, version or date set makes an Artifact of the evidence's own (W53, #1362), and no command cites one another piece of evidence cites. Moved from #1362 to #1380 by the maintainer on 17 December 2026"
 
 [[gap]]
 sample = "safety-case-sanitized-strict.sacm.xmi"
 construct = "artifact REF_076 ART_050"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
-issue = 1362
-why = "A Solution citing an Artifact with no version or date: an Artifact is made only as its version or date is set (W53), so the citation alone cannot be made"
+issue = 1380
+why = "A second Solution citing an Artifact another Solution already cites: its name, version or date set makes an Artifact of the evidence's own (W53, #1362), and no command cites one another piece of evidence cites. Moved from #1362 to #1380 by the maintainer on 17 December 2026"
 
 [[gap]]
 sample = "safety-case-sanitized-strict.sacm.xmi"
 construct = "artifact REF_077 ART_050"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
-issue = 1362
-why = "A Solution citing an Artifact with no version or date: an Artifact is made only as its version or date is set (W53), so the citation alone cannot be made"
+issue = 1380
+why = "A second Solution citing an Artifact another Solution already cites: its name, version or date set makes an Artifact of the evidence's own (W53, #1362), and no command cites one another piece of evidence cites. Moved from #1362 to #1380 by the maintainer on 17 December 2026"
 
 [[gap]]
 sample = "safety-case-sanitized-strict.sacm.xmi"
 construct = "artifact REF_078 ART_050"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
-issue = 1362
-why = "A Solution citing an Artifact with no version or date: an Artifact is made only as its version or date is set (W53), so the citation alone cannot be made"
+issue = 1380
+why = "A second Solution citing an Artifact another Solution already cites: its name, version or date set makes an Artifact of the evidence's own (W53, #1362), and no command cites one another piece of evidence cites. Moved from #1362 to #1380 by the maintainer on 17 December 2026"
 
 [[gap]]
 sample = "safety-case-sanitized-strict.sacm.xmi"
 construct = "artifact REF_079 ART_050"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
-issue = 1362
-why = "A Solution citing an Artifact with no version or date: an Artifact is made only as its version or date is set (W53), so the citation alone cannot be made"
+issue = 1380
+why = "A second Solution citing an Artifact another Solution already cites: its name, version or date set makes an Artifact of the evidence's own (W53, #1362), and no command cites one another piece of evidence cites. Moved from #1362 to #1380 by the maintainer on 17 December 2026"
 
 [[gap]]
 sample = "safety-case-sanitized-strict.sacm.xmi"
 construct = "artifact REF_080 ART_014"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
-issue = 1362
-why = "A Solution citing an Artifact with no version or date: an Artifact is made only as its version or date is set (W53), so the citation alone cannot be made"
+issue = 1380
+why = "A second Solution citing an Artifact another Solution already cites: its name, version or date set makes an Artifact of the evidence's own (W53, #1362), and no command cites one another piece of evidence cites. Moved from #1362 to #1380 by the maintainer on 17 December 2026"
 
 [[gap]]
 sample = "safety-case-sanitized-strict.sacm.xmi"
 construct = "artifact REF_081 ART_050"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
-issue = 1362
-why = "A Solution citing an Artifact with no version or date: an Artifact is made only as its version or date is set (W53), so the citation alone cannot be made"
+issue = 1380
+why = "A second Solution citing an Artifact another Solution already cites: its name, version or date set makes an Artifact of the evidence's own (W53, #1362), and no command cites one another piece of evidence cites. Moved from #1362 to #1380 by the maintainer on 17 December 2026"
 
 [[gap]]
 sample = "safety-case-sanitized-strict.sacm.xmi"
 construct = "artifact REF_082 ART_014"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
-issue = 1362
-why = "A Solution citing an Artifact with no version or date: an Artifact is made only as its version or date is set (W53), so the citation alone cannot be made"
+issue = 1380
+why = "A second Solution citing an Artifact another Solution already cites: its name, version or date set makes an Artifact of the evidence's own (W53, #1362), and no command cites one another piece of evidence cites. Moved from #1362 to #1380 by the maintainer on 17 December 2026"
 
 [[gap]]
 sample = "safety-case-sanitized-strict.sacm.xmi"
 construct = "artifact REF_083 ART_050"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
-issue = 1362
-why = "A Solution citing an Artifact with no version or date: an Artifact is made only as its version or date is set (W53), so the citation alone cannot be made"
+issue = 1380
+why = "A second Solution citing an Artifact another Solution already cites: its name, version or date set makes an Artifact of the evidence's own (W53, #1362), and no command cites one another piece of evidence cites. Moved from #1362 to #1380 by the maintainer on 17 December 2026"
 
 [[gap]]
 sample = "safety-case-sanitized-strict.sacm.xmi"
 construct = "artifact REF_084 ART_014"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
-issue = 1362
-why = "A Solution citing an Artifact with no version or date: an Artifact is made only as its version or date is set (W53), so the citation alone cannot be made"
+issue = 1380
+why = "A second Solution citing an Artifact another Solution already cites: its name, version or date set makes an Artifact of the evidence's own (W53, #1362), and no command cites one another piece of evidence cites. Moved from #1362 to #1380 by the maintainer on 17 December 2026"
 
 [[gap]]
 sample = "safety-case-sanitized-strict.sacm.xmi"
 construct = "artifact REF_085 ART_050"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
-issue = 1362
-why = "A Solution citing an Artifact with no version or date: an Artifact is made only as its version or date is set (W53), so the citation alone cannot be made"
+issue = 1380
+why = "A second Solution citing an Artifact another Solution already cites: its name, version or date set makes an Artifact of the evidence's own (W53, #1362), and no command cites one another piece of evidence cites. Moved from #1362 to #1380 by the maintainer on 17 December 2026"
 
 [[gap]]
 sample = "safety-case-sanitized-strict.sacm.xmi"
 construct = "artifact REF_086 ART_014"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
-issue = 1362
-why = "A Solution citing an Artifact with no version or date: an Artifact is made only as its version or date is set (W53), so the citation alone cannot be made"
+issue = 1380
+why = "A second Solution citing an Artifact another Solution already cites: its name, version or date set makes an Artifact of the evidence's own (W53, #1362), and no command cites one another piece of evidence cites. Moved from #1362 to #1380 by the maintainer on 17 December 2026"
 
 [[gap]]
 sample = "safety-case-sanitized-strict.sacm.xmi"
 construct = "artifact REF_087 ART_050"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
-issue = 1362
-why = "A Solution citing an Artifact with no version or date: an Artifact is made only as its version or date is set (W53), so the citation alone cannot be made"
+issue = 1380
+why = "A second Solution citing an Artifact another Solution already cites: its name, version or date set makes an Artifact of the evidence's own (W53, #1362), and no command cites one another piece of evidence cites. Moved from #1362 to #1380 by the maintainer on 17 December 2026"
 
 [[gap]]
 sample = "safety-case-sanitized-strict.sacm.xmi"
 construct = "artifact REF_088 ART_014"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
-issue = 1362
-why = "A Solution citing an Artifact with no version or date: an Artifact is made only as its version or date is set (W53), so the citation alone cannot be made"
+issue = 1380
+why = "A second Solution citing an Artifact another Solution already cites: its name, version or date set makes an Artifact of the evidence's own (W53, #1362), and no command cites one another piece of evidence cites. Moved from #1362 to #1380 by the maintainer on 17 December 2026"
 
 [[gap]]
 sample = "safety-case-sanitized-strict.sacm.xmi"
 construct = "artifact REF_089 ART_050"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
-issue = 1362
-why = "A Solution citing an Artifact with no version or date: an Artifact is made only as its version or date is set (W53), so the citation alone cannot be made"
+issue = 1380
+why = "A second Solution citing an Artifact another Solution already cites: its name, version or date set makes an Artifact of the evidence's own (W53, #1362), and no command cites one another piece of evidence cites. Moved from #1362 to #1380 by the maintainer on 17 December 2026"
 
 [[gap]]
 sample = "safety-case-sanitized-strict.sacm.xmi"
 construct = "artifact REF_090 ART_014"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
-issue = 1362
-why = "A Solution citing an Artifact with no version or date: an Artifact is made only as its version or date is set (W53), so the citation alone cannot be made"
-
-[[gap]]
-sample = "safety-case-sanitized-strict.sacm.xmi"
-construct = "artifact REF_092 ART_052"
-code = "REBUILD-NO-COMMAND"
-ruling = "gap"
-issue = 1362
-why = "A Solution citing an Artifact with no version or date: an Artifact is made only as its version or date is set (W53), so the citation alone cannot be made"
-
-[[gap]]
-sample = "safety-case-sanitized-strict.sacm.xmi"
-construct = "artifact REF_093 ART_012"
-code = "REBUILD-NO-COMMAND"
-ruling = "gap"
-issue = 1362
-why = "A Solution citing an Artifact with no version or date: an Artifact is made only as its version or date is set (W53), so the citation alone cannot be made"
+issue = 1380
+why = "A second Solution citing an Artifact another Solution already cites: its name, version or date set makes an Artifact of the evidence's own (W53, #1362), and no command cites one another piece of evidence cites. Moved from #1362 to #1380 by the maintainer on 17 December 2026"
 
 [[gap]]
 sample = "safety-case-sanitized-strict.sacm.xmi"
 construct = "artifact REF_094 ART_012"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
-issue = 1362
-why = "A Solution citing an Artifact with no version or date: an Artifact is made only as its version or date is set (W53), so the citation alone cannot be made"
+issue = 1380
+why = "A second Solution citing an Artifact another Solution already cites: its name, version or date set makes an Artifact of the evidence's own (W53, #1362), and no command cites one another piece of evidence cites. Moved from #1362 to #1380 by the maintainer on 17 December 2026"
 
 [[gap]]
 sample = "safety-case-sanitized-strict.sacm.xmi"
 construct = "artifact REF_095 ART_012"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
-issue = 1362
-why = "A Solution citing an Artifact with no version or date: an Artifact is made only as its version or date is set (W53), so the citation alone cannot be made"
+issue = 1380
+why = "A second Solution citing an Artifact another Solution already cites: its name, version or date set makes an Artifact of the evidence's own (W53, #1362), and no command cites one another piece of evidence cites. Moved from #1362 to #1380 by the maintainer on 17 December 2026"
 
 [[gap]]
 sample = "safety-case-sanitized-strict.sacm.xmi"
 construct = "artifact REF_096 ART_012"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
-issue = 1362
-why = "A Solution citing an Artifact with no version or date: an Artifact is made only as its version or date is set (W53), so the citation alone cannot be made"
+issue = 1380
+why = "A second Solution citing an Artifact another Solution already cites: its name, version or date set makes an Artifact of the evidence's own (W53, #1362), and no command cites one another piece of evidence cites. Moved from #1362 to #1380 by the maintainer on 17 December 2026"
 
 [[gap]]
 sample = "safety-case-sanitized-strict.sacm.xmi"
 construct = "artifact REF_097 ART_012"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
-issue = 1362
-why = "A Solution citing an Artifact with no version or date: an Artifact is made only as its version or date is set (W53), so the citation alone cannot be made"
+issue = 1380
+why = "A second Solution citing an Artifact another Solution already cites: its name, version or date set makes an Artifact of the evidence's own (W53, #1362), and no command cites one another piece of evidence cites. Moved from #1362 to #1380 by the maintainer on 17 December 2026"
 
 [[gap]]
 sample = "safety-case-sanitized-strict.sacm.xmi"
 construct = "artifact REF_098 ART_018"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
-issue = 1362
-why = "A Solution citing an Artifact with no version or date: an Artifact is made only as its version or date is set (W53), so the citation alone cannot be made"
+issue = 1380
+why = "A second Solution citing an Artifact another Solution already cites: its name, version or date set makes an Artifact of the evidence's own (W53, #1362), and no command cites one another piece of evidence cites. Moved from #1362 to #1380 by the maintainer on 17 December 2026"
 
 [[gap]]
 sample = "safety-case-sanitized-strict.sacm.xmi"
 construct = "artifact REF_099 ART_011"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
-issue = 1362
-why = "A Solution citing an Artifact with no version or date: an Artifact is made only as its version or date is set (W53), so the citation alone cannot be made"
+issue = 1380
+why = "A second Solution citing an Artifact another Solution already cites: its name, version or date set makes an Artifact of the evidence's own (W53, #1362), and no command cites one another piece of evidence cites. Moved from #1362 to #1380 by the maintainer on 17 December 2026"
 
 [[gap]]
 sample = "safety-case-sanitized-strict.sacm.xmi"
 construct = "artifact REF_100 ART_011"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
-issue = 1362
-why = "A Solution citing an Artifact with no version or date: an Artifact is made only as its version or date is set (W53), so the citation alone cannot be made"
+issue = 1380
+why = "A second Solution citing an Artifact another Solution already cites: its name, version or date set makes an Artifact of the evidence's own (W53, #1362), and no command cites one another piece of evidence cites. Moved from #1362 to #1380 by the maintainer on 17 December 2026"
 
 [[gap]]
 sample = "safety-case-sanitized-strict.sacm.xmi"
 construct = "artifact REF_101 ART_011"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
-issue = 1362
-why = "A Solution citing an Artifact with no version or date: an Artifact is made only as its version or date is set (W53), so the citation alone cannot be made"
+issue = 1380
+why = "A second Solution citing an Artifact another Solution already cites: its name, version or date set makes an Artifact of the evidence's own (W53, #1362), and no command cites one another piece of evidence cites. Moved from #1362 to #1380 by the maintainer on 17 December 2026"
 
 [[gap]]
 sample = "safety-case-sanitized-strict.sacm.xmi"
 construct = "artifact REF_102 ART_011"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
-issue = 1362
-why = "A Solution citing an Artifact with no version or date: an Artifact is made only as its version or date is set (W53), so the citation alone cannot be made"
+issue = 1380
+why = "A second Solution citing an Artifact another Solution already cites: its name, version or date set makes an Artifact of the evidence's own (W53, #1362), and no command cites one another piece of evidence cites. Moved from #1362 to #1380 by the maintainer on 17 December 2026"
 
 [[gap]]
 sample = "safety-case-sanitized-strict.sacm.xmi"
 construct = "artifact REF_103 ART_011"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
-issue = 1362
-why = "A Solution citing an Artifact with no version or date: an Artifact is made only as its version or date is set (W53), so the citation alone cannot be made"
+issue = 1380
+why = "A second Solution citing an Artifact another Solution already cites: its name, version or date set makes an Artifact of the evidence's own (W53, #1362), and no command cites one another piece of evidence cites. Moved from #1362 to #1380 by the maintainer on 17 December 2026"
 
 [[gap]]
 sample = "safety-case-sanitized-strict.sacm.xmi"
 construct = "artifact REF_104 ART_011"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
-issue = 1362
-why = "A Solution citing an Artifact with no version or date: an Artifact is made only as its version or date is set (W53), so the citation alone cannot be made"
-
-[[gap]]
-sample = "safety-case-sanitized-strict.sacm.xmi"
-construct = "artifact REF_106 ART_054"
-code = "REBUILD-NO-COMMAND"
-ruling = "gap"
-issue = 1362
-why = "A Solution citing an Artifact with no version or date: an Artifact is made only as its version or date is set (W53), so the citation alone cannot be made"
+issue = 1380
+why = "A second Solution citing an Artifact another Solution already cites: its name, version or date set makes an Artifact of the evidence's own (W53, #1362), and no command cites one another piece of evidence cites. Moved from #1362 to #1380 by the maintainer on 17 December 2026"
 
 [[gap]]
 sample = "safety-case-sanitized-strict.sacm.xmi"
 construct = "artifact REF_107 ART_049"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
-issue = 1362
-why = "A Solution citing an Artifact with no version or date: an Artifact is made only as its version or date is set (W53), so the citation alone cannot be made"
-
-[[gap]]
-sample = "safety-case-sanitized-strict.sacm.xmi"
-construct = "artifact REF_108 ART_055"
-code = "REBUILD-NO-COMMAND"
-ruling = "gap"
-issue = 1362
-why = "A Solution citing an Artifact with no version or date: an Artifact is made only as its version or date is set (W53), so the citation alone cannot be made"
+issue = 1380
+why = "A second Solution citing an Artifact another Solution already cites: its name, version or date set makes an Artifact of the evidence's own (W53, #1362), and no command cites one another piece of evidence cites. Moved from #1362 to #1380 by the maintainer on 17 December 2026"
 
 [[gap]]
 sample = "safety-case-sanitized-strict.sacm.xmi"
