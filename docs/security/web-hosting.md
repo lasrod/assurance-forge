@@ -41,7 +41,7 @@ A run goes like this:
    not the one the last successful daily deploy recorded and its latest
    **CI** and **Security** runs on the push to `main` passed; otherwise the
    run builds and stops, and its summary says that daily was not deployed.
-   Either way, checks still running are waited for, up to an hour.
+   Either way, checks still running are waited for, up to 105 minutes.
 2. **Build the site** (`build`; `contents: read`, no secret, no cache). The
    core as WebAssembly, the interface's production build, checked for
    test-only switches and named by its channel, and the site staged:

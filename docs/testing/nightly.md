@@ -44,7 +44,7 @@ So that the machine stays usable if the maintainer is up, the run is at
 As it has no retries and shares the machine, the browser tests wait longer
 than Playwright's 5 seconds for an expectation and 30 for a test: 15 and
 60 (`AF_E2E_EXPECT_TIMEOUT`, `AF_E2E_TEST_TIMEOUT`). CI sets them too, to
-20 and 60, as its runner's browser at times stops answering for ten
+20 and 120, as its runner's browser at times stops answering for ten
 seconds or more (#1377); Firefox waits 20 for an expectation in any run
 (#1202, #1248). A wait that a test
 sets itself is lengthened as the expectations' is, three times here, and a

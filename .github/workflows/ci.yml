@@ -216,7 +216,8 @@ jobs:
       # failed a test and both its retries, which ran into the same pause
       # (#1377).
       AF_E2E_EXPECT_TIMEOUT: 20000
-      AF_E2E_TEST_TIMEOUT: 60000
+      # A test outlasts its waits: four times its 30 s, as the waits are.
+      AF_E2E_TEST_TIMEOUT: 120000
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # af-sccg builds the SCCG catalogue in from this submodule (SG2).

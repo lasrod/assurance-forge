@@ -65,7 +65,7 @@ jobs:
   gate:
     name: What to build
     runs-on: ubuntu-latest
-    timeout-minutes: 75 # the checks take up to 46 minutes; they are waited for up to 60
+    timeout-minutes: 120 # the checks take up to 91 minutes when tests fail (ci.yml); they are waited for up to 105
     permissions:
       contents: read
       actions: read # the CI and Security runs of the commit
@@ -94,10 +94,10 @@ jobs:
           echo "the workspace's version: $version"
           # The latest run of each workflow on the commit's push to main (a
           # release's tag is on main, so its commit was pushed there too).
-          # One not finished, or not read, is asked for again until an hour
-          # after the first: only completed/success passes.
+          # One not finished, or not read, is asked for again until 105
+          # minutes after the first: only completed/success passes.
           checks_passed() {
-            local passed=true workflow result until=$((SECONDS + 3600))
+            local passed=true workflow result until=$((SECONDS + 6300))
             for workflow in ci.yml security.yml; do
               while true; do
                 result=$(gh api "repos/$GH_REPO/actions/workflows/$workflow/runs?head_sha=$SHA&event=push&per_page=1" \
