@@ -4,7 +4,7 @@
 //! diagnostic, and the problem is gone.
 
 use af_agent::{Answer, Request};
-use af_api::contract::{EditResult, OpenResult, ProblemRepair, WriteResult};
+use af_api::contract::{EditResult, ElementKind, OpenResult, ProblemRepair, WriteResult};
 use af_api::{AgentContext, Core};
 use af_layout::Style;
 use sacm::xmi::{self, Mode, ReadOptions};
@@ -588,6 +588,127 @@ fn issue_1366_a_text_of_an_away_goal_named_by_the_id_an_agent_gave_it_is_refused
     match core.remake_proposal(&id, 1_764_000_000_001.0) {
         af_api::contract::ReviewResult::Refused { arguments, .. } => {
             assert_eq!(arguments, [id.as_str(), "2", "AF-EDIT-067"]);
+        }
+        other => panic!("made again: {other:?}"),
+    }
+    assert_eq!(written(&mut core), before, "nothing made");
+}
+
+/// The case's state an agent reads now, as `case_overview` gives it.
+fn state(core: &mut Core) -> String {
+    match core.answer(Request::CaseOverview, context()) {
+        Ok(Answer::Overview(overview)) => overview.of.state,
+        other => panic!("{other:?}"),
+    }
+}
+
+/// #1366: an agent proposes from an earlier state, built on another
+/// proposal (AU4, AU6). Since then the user added a Goal, which took the
+/// id the other's away goal had, and the rebase gave that one another id.
+/// The agent names it by the id it had then: made against the case now,
+/// that stands for the away goal, whose name is refused, not for the
+/// user's Goal.
+#[test]
+fn issue_1366_a_text_named_from_an_earlier_state_is_checked_as_renamed() {
+    let mut core = linked_case_read();
+    let then = state(&mut core);
+    let answer = proposed_with(
+        &mut core,
+        &[
+            serde_json::json!({ "command": "addAway", "parent": "S1", "kind": "Goal",
+                "cites": "linked-steering.sacm.xmi#SG2", "asContext": false }),
+        ],
+        None,
+    );
+    let Ok(Answer::Proposed(other)) = answer else {
+        panic!("setup: {answer:?}");
+    };
+    let first = other.proposal.expect("filed");
+    let was = other.created[0][0].clone();
+    let revision = core.revision();
+    applied(core.add(None, ElementKind::Goal, revision));
+    core.settle_proposals();
+    let written_now = written(&mut core);
+    assert!(
+        written_now.contains(&format!("xmi:id=\"{was}\"")),
+        "setup: the user's Goal took {was}"
+    );
+    let commands = [
+        serde_json::json!({ "command": "setText", "element": was, "field": "Name",
+        "text": "LaneKept", "language": "en" }),
+    ]
+    .iter()
+    .filter_map(|command| command.as_object().cloned())
+    .map(af_agent::ProposedCommand)
+    .collect();
+    let answer = core.answer(
+        Request::Propose(af_agent::ProposeRequest {
+            commands,
+            answers: None,
+            state: then,
+            preview: Some(false),
+            reviewer: None,
+            after: Some(first),
+            new_pattern: None,
+            why: None,
+        }),
+        context(),
+    );
+    match answer {
+        Err(refusal) => assert_eq!(refusal.arguments, ["1", "AF-EDIT-067"]),
+        other => panic!("filed with an away element's own name: {other:?}"),
+    }
+}
+
+/// #1366: a review file written before a Strategy's placeholder was given
+/// pairs the ids its `add` gave with all it created, the placeholder among
+/// them (`ChangeRecord::pairing`). The away goal added under the Strategy
+/// takes the placeholder; a step that names it by the id the record gave
+/// the placeholder writes the away goal's name, refused on accept and on
+/// Make again.
+#[test]
+fn issue_1366_a_text_named_by_an_older_records_id_is_refused() {
+    let mut core = linked_case_read();
+    let id = filed(proposed_with(
+        &mut core,
+        &[
+            serde_json::json!({ "command": "setText", "element": "G1", "field": "Name",
+            "text": "Renamed", "language": "en" }),
+        ],
+        None,
+    ));
+    let af_api::contract::ReviewWrite::Written { json, .. } =
+        core.write_review("linked-case.sacm.xmi", 1_764_000_000_000.0)
+    else {
+        panic!("setup: not written");
+    };
+    let mut report: serde_json::Value = serde_json::from_str(&json).expect("setup: JSON");
+    let commands = report["proposals"]
+        .as_array_mut()
+        .and_then(|proposals| proposals.iter_mut().find(|proposal| proposal["id"] == id))
+        .and_then(|proposal| proposal["commands"].as_array_mut())
+        .expect("setup: the proposal's record");
+    *commands = vec![
+        // All five it creates: the Strategy, its tag, the placeholder, its
+        // tag and the inference, as a record made before `given` paired.
+        serde_json::json!({ "command": "add", "parent": "G1", "kind": "Strategy",
+            "package": null, "created": ["s", "s_tag", "p", "p_tag", "i"] }),
+        serde_json::json!({ "command": "addAway", "parent": "s", "kind": "Goal",
+            "cites": "linked-steering.sacm.xmi#SG2", "asContext": false, "created": [] }),
+        serde_json::json!({ "command": "setText", "element": "p", "field": "Name",
+            "text": "LaneKept", "language": "en", "created": [] }),
+    ];
+    let opened = core.open_review(report.to_string().as_bytes(), 1_764_000_000_000.0);
+    assert!(
+        matches!(opened, af_api::contract::ReviewOpened::Opened { .. }),
+        "setup: {opened:?}"
+    );
+    let before = written(&mut core);
+    let accepted = core.accept_proposal(&id, None, None, 1_764_000_000_001.0);
+    assert_eq!(refusal_code(&accepted), Some("AF-EDIT-067"), "{accepted:?}");
+    match core.remake_proposal(&id, 1_764_000_000_001.0) {
+        af_api::contract::ReviewResult::Refused { arguments, .. } => {
+            assert_eq!(arguments, [id.as_str(), "3", "AF-EDIT-067"]);
         }
         other => panic!("made again: {other:?}"),
     }

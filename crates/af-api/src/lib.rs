@@ -6590,14 +6590,14 @@ impl Core {
         // which draw an away element of one neutral (AF-VIEW-020), so a
         // text of its own is checked here, as `agent_propose` checks it: of
         // the node on what it is made on, and of the node it leaves, an
-        // away element it adds among them, each by the id it is made with.
+        // away element it adds among them, each as its command ran there.
         // One the steps no longer make is refused as the accept refuses it.
         let steps = &open.review.proposal(id)?.steps;
         #[cfg(test)]
         W62_REMADE.with(|remade| remade.set(remade.get() + 1));
-        let (made, created) = af_review::Review::made(on, steps, &self.fallback()).ok()?;
+        let (made, _, run) = af_review::Review::made_run(on, steps, &self.fallback()).ok()?;
         let left = open.linked.view(made.document(), &self.language);
-        own_text_refused(on, &view, &left, &own_texts_as_made(steps, &created))
+        own_text_refused(on, &view, &left, &run)
     }
 
     /// Rejects the proposal `id`, by `by`, with an optional note (PP6). The
@@ -8557,46 +8557,19 @@ fn writes_own_text(open: &Open, id: &str) -> bool {
     })
 }
 
-/// The nodes whose own text `steps` write (W62, #1366), each with the place
-/// of its step, from 0, by the id it has where they were made: `created`
-/// gives, for each step, the ids it made ([`af_review::Review::made`]),
-/// which the ids its `created` gave stand for in the steps after it, as
-/// `made` pairs them. So an id an agent gave a node it adds, and named in a
-/// later step, is the node made.
-pub(crate) fn own_texts_as_made(
-    steps: &[af_session::Step],
-    created: &[Vec<String>],
-) -> Vec<(usize, String)> {
-    let mut ids: std::collections::HashMap<String, String> = std::collections::HashMap::new();
-    let mut texts = Vec::new();
-    for (index, step) in steps.iter().enumerate() {
-        if let Some(element) = step.command.own_text_of() {
-            let made = ids.get(element).map_or(element, String::as_str);
-            texts.push((index, made.to_owned()));
-        }
-        if let Some(made) = created.get(index)
-            && made.len() == step.created.len()
-        {
-            for (was, is) in step.created.iter().zip(made) {
-                if was != is {
-                    ids.insert(was.clone(), is.clone());
-                }
-            }
-        }
-    }
-    texts
-}
-
-/// W62 (#1366): the first of `texts` ([`own_texts_as_made`]) whose node
-/// `on_view` draws away on `on`, where it is, or `left` draws away on
-/// what the steps leave, with the place of its step and AF-EDIT-067.
+/// W62 (#1366): the first command of `run`, each as it ran by the place,
+/// from 0, of its step ([`af_review::Review::made_run`], `Since::run`),
+/// that writes the own text of a node `on_view` draws away on `on`, where
+/// it is, or `left` draws away on what the commands leave, with that
+/// place and AF-EDIT-067.
 pub(crate) fn own_text_refused(
     on: &sacm::model::Document,
     on_view: &view::View,
     left: &view::View,
-    texts: &[(usize, String)],
+    run: &[(usize, af_session::Command)],
 ) -> Option<(usize, &'static str)> {
-    texts.iter().find_map(|(index, element)| {
+    run.iter().find_map(|(index, command)| {
+        let element = command.own_text_of()?;
         on.get(element)
             .and_then(|_| commands::away_text_refused(on_view, element))
             .or_else(|| commands::away_text_refused(left, element))
