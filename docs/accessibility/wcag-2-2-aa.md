@@ -189,7 +189,7 @@ no node takes focus, so only the canvas as a whole could be covered.
 | 1.3.3 Sensory Characteristics | A | Supports | No instruction relies on shape, position or sound. |
 | 1.3.4 Orientation | AA | Supports | No orientation is locked (CSS and code read). It works at 320×256. Portrait was not emulated. |
 | 1.3.5 Identify Input Purpose | AA | Supports | The one field that asks for the user's own information, Edit ▸ Your name for reviews…, sets `autocomplete="name"` (`ui/src/ReviewerDialog.tsx`; #1297, `review.spec.ts`). |
-| 1.4.1 Use of Color | A | Partially supports | Error and warning marks differ by shape as well as colour. The status bar has a glyph and words ("1 error, 1 warning"). Problems rows begin with "Error" or "Warning". Links are underlined. A selected Navigator row has an edge bar. **Gap:** a selected node or line on the canvas differs from an unselected one by colour only. Its fill is 1.24:1 against the unselected fill, and its outline 1.69:1 (light) or 1.19:1 (dark) against a normal line. The Navigator and Element Properties also show the selection (#1296). Not checked: proposed and requested marks. |
+| 1.4.1 Use of Color | A | Partially supports | Error and warning marks differ by shape as well as colour. The status bar has a glyph and words ("1 error, 1 warning"). Problems rows begin with "Error" or "Warning". Links are underlined. A selected Navigator row has an edge bar. On the canvas a selected node's outline is 2px against an unselected node's 1px, in the light and dark themes as in forced colours, besides its colour and fill (#1296, measured from screenshots at 100% and 200%); the outline keeps the node's shape and place, so it adds no GSN mark and moves nothing. While a move is chosen, the node moved keeps the 1px outline, so the places it may go (2px, 3px under the pointer) stay the heavier, and the rest of the diagram is faint. A selected line is 2.5px against a plain line's 1px, and keeps its dashes and arrowhead. **Gap:** a choice node, GSN pattern notation, is a solid diamond in its outline's colour, on which a heavier outline would not show; selected, it differs by colour only, 1.69:1 (light) or 1.19:1 (dark) against the line colour (#1353). Before #1296 a selected node differed by colour only: its fill was 1.24:1 against the unselected fill, and its outline 1.69:1 (light) or 1.19:1 (dark) against a normal line. In the tests: `draw.test.ts`, "outline the selected node heavier in normal colours too, not by its colour alone (WCAG 1.4.1, #1296)" and "marks the selected line by colour and weight, and the hovered one by weight". Not checked: proposed and requested marks, a selected choice on screen. |
 | 1.4.2 Audio Control | A | Not applicable | No audio. |
 | 1.4.3 Contrast (Minimum) | AA | Supports | axe's `color-contrast` passed in every state of the axe table, in the themes it lists for each. Canvas text, from its palette: <ul><li>node text 17.2:1 light and 14.1:1 dark;</li><li>identifiers 7.0:1 and 7.5:1;</li><li>secondary text 5.8:1 and 9.2:1;</li><li>text on the selected fill 13.8:1 and 11.4:1.</li></ul> In the tests: `checking-note.spec.ts`, what is being checked can be read in each theme (WCAG 1.4.3). Not checked: every hover and pressed state, Japanese text on the canvas in the dark theme. |
 | 1.4.4 Resize Text | AA | Supports | At 640×512, which is 200% of 1280×1024, the side panels become tabs below the canvas and nothing is lost. With the root text at 200% at 1440×900 the panels reflow and nothing is clipped. The canvas zooms from 10% to 400%. The browser's own text-only zoom was not tried. |
@@ -241,7 +241,8 @@ no node takes focus, so only the canvas as a whole could be covered.
   of the axe table; some states were run in the light theme only. The measured ratios are in 1.4.3 and 1.4.11.
 - **Forced colours.** These stay visible in forced colours:
     - a selected tree row keeps its bar, in `Highlight`;
-    - the selected node on the canvas takes a 2px `Highlight` outline;
+    - the selected node on the canvas takes a 2px `Highlight` outline, as
+      heavy as in the themes (#1296);
     - focus rings and control boundaries;
     - unavailable menu items, in `GrayText`;
     - problem marks, which keep their shapes.
@@ -255,15 +256,15 @@ no node takes focus, so only the canvas as a whole could be covered.
 | #1291 A line can be selected only with a pointer | 2.1.1 | 1.0 | Assurance Forge |
 | #1293 The canvas is `role="img"`, with no node navigation | 4.1.2, 1.3.1 | 1.0 | Assurance Forge |
 | #1295 Panels are sized with a pointer only by dragging, on splitters that meet | 2.5.7, 2.5.8 | After 1.0 | Assurance Forge |
-| #1296 Canvas selection differs only by colour | 1.4.1 | After 1.0 | Assurance Forge |
 | #1299 The keyboard routes are hard to find | 3.3.2, 2.1.1 | After 1.0 | Assurance Forge |
+| #1353 A selected choice node differs only by colour | 1.4.1 | After 1.0 | Assurance Forge |
 | lasrod/datum-ui#241 A menu item's shortcut is outside its name, not in `aria-keyshortcuts` | 2.5.3 (axe) | — | DATUM |
 | lasrod/datum-ui#242 `QuantityField` takes no toggletip, so a second label is added | 1.3.1 (axe) | — | DATUM |
 | lasrod/datum-ui#246 A segment is 1px short of its box, so a wrapped choice fails | 2.5.8 | — | DATUM |
 | lasrod/datum-ui#247 `SegmentedControl` takes no toggletip; the (?)'s hang over a control assumes a 16px line | 2.5.8 (stand-ins) | — | DATUM |
 
-#1291 and #1293 to #1298 are the gaps of the eight criteria not fully
-supported, with lasrod/datum-ui#246 for 2.5.8. #1299 improves a
+#1291, #1293, #1295 and #1353 are the gaps of the seven criteria not
+fully supported, with lasrod/datum-ui#246 for 2.5.8. #1299 improves a
 criterion that is supported, 3.3.2, and makes 2.1.1's keyboard routes
 easier to find; #1300, which did the same for 3.3.1, is fixed. lasrod/datum-ui#241 and lasrod/datum-ui#242
 are axe findings judged not to be failures; lasrod/datum-ui#247 would let

@@ -30,7 +30,7 @@ export interface Palette {
   selectedFill: string;
   /** The selected node's outline, and a selected line. */
   selectedLine: string;
-  /** Forced colours are on: the selected outline is heavier, since there is no fill to see. */
+  /** Forced colours are on: the system's colours, no grid, problem marks outlined and the drag badge's outline heavier. */
   forced: boolean;
   /** A problem mark (PL4): its fill for an error and a warning, and the glyph on each. */
   error: string;
@@ -1137,6 +1137,11 @@ function polyline(context: CanvasRenderingContext2D, points: Point[]) {
 
 /** The dashes of each line style, in CSS px: a challenge is dashed, a neutral edge dotted. */
 const DASHES = { solid: [], dashed: [6, 4], dotted: [1.5, 3.5] } as const;
+/**
+ * A node's outline in CSS px: plain, and selected. Selected is heavier in
+ * every colour scheme, the cue that is not colour (WCAG 1.4.1, #1296).
+ */
+export const NODE_OUTLINE = { plain: 1, selected: 2 } as const;
 /** A line's width in CSS px: plain, under the pointer, and selected. */
 const EDGE_WIDTH = { plain: 1, hovered: 2, selected: 2.5, dropOn: 4 } as const;
 /**
@@ -1324,20 +1329,27 @@ function drawNode(
   pixels: Pixels,
 ) {
   // Selected and hovered are told apart by fill and outline, never by the
-  // outline's colour alone (DATUM's list treatment).
+  // outline's colour alone (DATUM's list treatment). The selected outline is
+  // heavier as well, in normal colours as in forced ones, so the selection is
+  // seen without its colour (WCAG 1.4.1, #1296): the same shape, centred on
+  // the same edge, so nothing moves and no GSN mark is added.
   // While a move is chosen the node moved is the marked one, and a place it
-  // may go has the heavier outline: by weight, not by colour alone.
+  // may go has the heavier outline: by weight, not by colour alone. The
+  // node moved keeps the plain outline then, so the places stay the heavier
+  // (the rest of the diagram is faint).
   const target = marks.move?.allowed.has(node.id) ?? false;
   const selected = marks.move ? marks.move.source === node.id : marks.selected === node.id;
   const hovered = marks.hovered === node.id && (!marks.move || target);
   shapePath(context, node);
   // A choice's diamond is solid, in its outline's colour: selected, the
-  // selection's, and the heavier outline says hovered.
+  // selection's, and the heavier outline says hovered. A heavier outline
+  // would not show on it, so it keeps the plain one selected (#1353).
   const solid = node.shape.type === 'diamond';
+  const heavier = selected && (palette.forced || (!marks.move && !solid));
   context.fillStyle = solid ? (selected ? palette.selectedLine : palette.line) : selected ? palette.selectedFill : hovered ? palette.hover : palette.fill;
   context.fill();
   context.strokeStyle = selected || target ? palette.selectedLine : palette.line;
-  context.lineWidth = (target ? (hovered ? 3 : 2) : (selected && palette.forced) || (solid && hovered) ? 2 : 1) / scale;
+  context.lineWidth = (target ? (hovered ? 3 : 2) : heavier ? NODE_OUTLINE.selected : solid && hovered ? 2 : NODE_OUTLINE.plain) / scale;
   context.setLineDash(node.shape.type === 'neutral' ? [4 / scale, 3 / scale] : []);
   context.stroke();
   context.setLineDash([]);
