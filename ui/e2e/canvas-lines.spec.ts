@@ -152,15 +152,15 @@ test('the node’s menu offers Select Line with Alt+↑ in its shortcut slot, bu
 
 /**
  * Opens a case of two modules: in A, G1 supports G0 by i1; in B, G3 and
- * the lines `lines` from it, each `[id, target]`, to A's nodes.
+ * the relationships `lines`, each `[id, source, target]`.
  */
-async function openAcross(page: Page, lines: readonly (readonly [string, string])[]) {
+async function openAcross(page: Page, lines: readonly (readonly [string, string, string])[]) {
   const ns = 'xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001"';
   const claim = (id: string) => `<argumentElement xmi:type="sacm:Claim" xmi:id="${id}"><name content="${id.toUpperCase()}"/></argumentElement>`;
   const inference = (id: string, source: string, target: string) => `<argumentElement xmi:type="sacm:AssertedInference" xmi:id="${id}" source="${source}" target="${target}"/>`;
   const across = `<?xml version="1.0" encoding="UTF-8"?><sacm:AssuranceCasePackage ${ns} xmi:id="case"><name content="Across"/>
     <argumentPackage xmi:id="pa"><name content="A"/>${claim('g0')}${claim('g1')}${inference('i1', 'g1', 'g0')}</argumentPackage>
-    <argumentPackage xmi:id="pb"><name content="B"/>${claim('g3')}${lines.map(([id, target]) => inference(id, 'g3', target)).join('')}</argumentPackage>
+    <argumentPackage xmi:id="pb"><name content="B"/>${claim('g3')}${lines.map(([id, source, target]) => inference(id, source, target)).join('')}</argumentPackage>
   </sacm:AssuranceCasePackage>`;
   await page.getByTestId('open-file').setInputFiles({ name: 'across.sacm.xmi', mimeType: 'application/xml', buffer: Buffer.from(across) });
   const explorer = page.getByRole('tree', { name: 'Case Explorer' });
@@ -173,7 +173,7 @@ test('in a module’s diagram, a node drawn without its parent is a root there: 
   // G1 supports G0 in module A; G3, in module B, supports G1. B's diagram
   // draws G1, the end of G3's line, but not G0: G1's line in the case's
   // outline is not drawn there, and the canvas lists G1 as a root.
-  const explorer = await openAcross(page, [['i3', 'g1']]);
+  const explorer = await openAcross(page, [['i3', 'g3', 'g1']]);
   const selectLine = () => menu(page).getByRole('menuitem', { name: 'Select Line' });
   const move = () => menu(page).getByRole('menuitem', { name: 'Move…', exact: true });
   // Module A: G1 is under G0 there, so its menu has Select Line.
@@ -225,8 +225,8 @@ test('in a module’s diagram, a line of another module between two nodes drawn 
   // G3, in module B, supports G1 and G0, of module A: B's diagram draws all
   // three, and G3's lines, but not A's line from G0 to G1.
   const explorer = await openAcross(page, [
-    ['i3', 'g1'],
-    ['i4', 'g0'],
+    ['i3', 'g3', 'g1'],
+    ['i4', 'g3', 'g0'],
   ]);
   await explorer.getByRole('treeitem', { name: /^B\b/ }).click();
   await expect.poll(async () => (await hook(page)).diagram?.package ?? null).toBe('pb');
@@ -247,6 +247,33 @@ test('in a module’s diagram, a line of another module between two nodes drawn 
   await walkTo(page, 'g3');
   await page.keyboard.press('Alt+ArrowUp');
   await expect.poll(async () => (await hook(page)).selected).toMatch(/^i[34] g[01] g3$/);
+});
+
+test('in a module’s diagram, a line removed whose premise is drawn only as its end selects its conclusion', async ({ page }) => {
+  await opened(page);
+  // G1, of module A, supports G3, of module B, by B's i5: B's diagram draws
+  // G1 only as the end of i5.
+  const explorer = await openAcross(page, [['i5', 'g1', 'g3']]);
+  await explorer.getByRole('treeitem', { name: /^B\b/ }).click();
+  await expect.poll(async () => (await hook(page)).diagram?.package ?? null).toBe('pb');
+  const drawn = (await hook(page)).diagram!.diagram;
+  expect(drawn.nodes.map((each) => each.id).sort(), 'setup').toEqual(['g1', 'g3']);
+  const line = 'i5 g3 g1';
+  // Alt+↑ from the row of G1 that i5 places.
+  await host(page).focus();
+  await page.keyboard.press('Home');
+  for (let step = 0; step < 10 && (await hook(page)).selected !== line; step += 1) {
+    if ((await hook(page)).selected === 'g1') await page.keyboard.press('Alt+ArrowUp');
+    if ((await hook(page)).selected !== line) await page.keyboard.press('ArrowDown');
+  }
+  await expect.poll(async () => (await hook(page)).selected, 'setup').toBe(line);
+  await page.keyboard.press('Delete');
+  await expect.poll(async () => (await hook(page)).diagram!.diagram.nodes.map((each) => each.id)).toEqual(['g3']);
+  // G1 is gone from this diagram: G3, the line's other end, is selected,
+  // and is the canvas's active item, so the focus never falls to nothing.
+  await expect.poll(async () => (await hook(page)).selected).toBe('g3');
+  await expect.poll(async () => (await hook(page)).active).toBe('g3');
+  await expect(host(page)).toBeFocused();
 });
 
 test('on a line, Shift+F10 opens the line’s menu and Delete removes it, the node it placed then selected', async ({ page }) => {
