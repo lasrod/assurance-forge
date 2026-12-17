@@ -481,5 +481,32 @@
       "new51"
     ],
     "parent": "G1"
+  },
+  {
+    "command": "addDescription",
+    "created": [
+      "new52"
+    ],
+    "element": "G2",
+    "language": "en",
+    "text": "Braking distances are measured on dry asphalt"
+  },
+  {
+    "command": "setDescriptionText",
+    "created": [
+      "new53"
+    ],
+    "element": "G2",
+    "index": 1,
+    "language": "de",
+    "text": "Bremswege auf trockenem Asphalt"
+  },
+  {
+    "command": "removeDescription",
+    "created": [
+      "new54"
+    ],
+    "element": "G2",
+    "index": 2
   }
 ]

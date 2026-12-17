@@ -37,6 +37,10 @@
 //! (AF-EDIT-087).
 //! [`set_statement_language`] says which language a text of a statement is
 //! in, and [`remove_statement_text`] removes one (#1307).
+//! [`add_description`], [`set_description_text`] and [`remove_description`]
+//! add, edit and remove a node's further descriptions, those after the
+//! first, which the diagram does not draw (W97 to W99, #1364);
+//! [`further_descriptions`] reads them.
 //! [`set_case_name`] sets the case's own name, the one an export is titled
 //! by (W93).
 //! [`away_choices`] and [`add_away`] add an away goal, assumption,
@@ -98,6 +102,7 @@ mod contract;
 mod contract_module;
 mod declaration;
 mod defeat;
+mod descriptions;
 mod fold;
 mod free_id;
 #[cfg(test)]
@@ -151,6 +156,10 @@ pub use declaration::{
 };
 pub(crate) use defeat::challenged_targets;
 pub use defeat::{defeat_change, set_defeated};
+pub use descriptions::{
+    add_description, descriptions_refusal, further_descriptions, remove_description,
+    set_description_text,
+};
 pub use fold::{Fold, Folded, fold_strategy, strategy_fold};
 pub use instantiate::{Instantiation, branch_pattern, instantiate, instantiate_top};
 pub use module::{add_module, add_module_inside, module_removal, remove_module, rename_module};
@@ -664,6 +673,14 @@ pub enum Refusal {
     /// text is to be moved to, and the move was not asked to swap the two
     /// or replace it: nothing is replaced unasked (#1307).
     LanguageHeld,
+    /// AF-EDIT-136: the node holds no further description at the place
+    /// named: 1 is the second description, and the first, the statement,
+    /// is set as the statement is (W98, W99; #1364).
+    NoFurtherDescription,
+    /// AF-EDIT-137: the node has no description, so a description added
+    /// would be its first, its statement, which is set as the statement is
+    /// (W17, W97; #1364).
+    NoStatement,
 }
 
 impl Refusal {
@@ -792,6 +809,8 @@ impl Refusal {
             Refusal::CaseNameEmpty => "AF-EDIT-131",
             Refusal::TextNotHeld => "AF-EDIT-134",
             Refusal::LanguageHeld => "AF-EDIT-135",
+            Refusal::NoFurtherDescription => "AF-EDIT-136",
+            Refusal::NoStatement => "AF-EDIT-137",
         }
     }
 }

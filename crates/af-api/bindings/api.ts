@@ -608,6 +608,22 @@ nameLanguage: string | null,
  */
 statementTexts: LangText, 
 /**
+ * Its further descriptions, those after the first (#1364), in the
+ * file's order, each in every language it holds (LG2): the first of
+ * them is the description at place 1 of `setDescriptionText`. Shown in
+ * Element Properties, never drawn (T3). An away element's are the
+ * cited element's (W62). Empty when it has none.
+ */
+furtherDescriptions: Array<LangText>, 
+/**
+ * Why its further descriptions cannot be added, edited or removed, or
+ * null when they can (W97 to W99): `AF-EDIT-114` for a choice, whose
+ * one text is its label; `AF-EDIT-067` for an away element, whose
+ * texts are the cited element's; as `edit_refusal` says for a node of
+ * a pattern's copy. A read-only file refuses every edit as well.
+ */
+descriptionsRefusal: string | null, 
+/**
  * Its participant text in each language (W78, LG2). Empty when none.
  */
 participantTexts: LangText, 
@@ -3299,7 +3315,9 @@ asContext: boolean,
  * identifier and version, a `removePattern`'s its copy's name and
  * version, each empty where there is none: they name the pattern in
  * the words and are not quoted; a `tagUntagged`'s its language tag,
- * which the words name (#1195).
+ * which the words name (#1195); a `setDescriptionText`'s its text
+ * then its place, and a `removeDescription`'s its place, as a number
+ * (#1364).
  */
 texts: Array<string>, 
 /**

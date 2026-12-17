@@ -933,6 +933,15 @@ pub const MEANINGS: &[(&str, &str)] = &[
         "AF-EDIT-135",
         "The node's statement already holds a text in the language the text is to be moved to, and whenHeld is refuse: nothing is replaced unasked. Ask the user whether the two texts are in each other's language (whenHeld swap) or the one there is to go (whenHeld replace).",
     ),
+    // A node's further descriptions added, edited or removed (#1364).
+    (
+        "AF-EDIT-136",
+        "The node holds no further description at the place named. index counts the node's descriptions in the file's order: 1 is the second description, the first after the statement; the first, at 0, is the statement, set with setText. element lists the further descriptions in order: read it again, as a removal moves those after it up one place.",
+    ),
+    (
+        "AF-EDIT-137",
+        "The node has no description, so a description added would be its first, which is its statement: set the statement with setText, field Statement, then add a further description after it.",
+    ),
     (
         "AF-EDIT-061",
         "The module holds elements, a link to an element of another file, or content Assurance Forge does not read, so it is not removed: only an empty module is.",

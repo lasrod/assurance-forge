@@ -321,6 +321,9 @@ fn changed(command: &af_session::Command) -> Vec<Changed<'_>> {
         C::SetText { element, .. }
         | C::SetStatementLanguage { element, .. }
         | C::RemoveStatementText { element, .. }
+        | C::AddDescription { element, .. }
+        | C::SetDescriptionText { element, .. }
+        | C::RemoveDescription { element, .. }
         | C::ClearAwayText { element }
         | C::Remove { element }
         | C::SetUndeveloped { element, .. }
@@ -2488,11 +2491,24 @@ impl Core {
         } else {
             Vec::new()
         };
+        // Its further descriptions (#1364), each read as T3 reads the
+        // statement; an away element's are the cited element's (W62).
+        let texts_of = node.away.as_ref().map_or(id, |away| away.cites.as_str());
+        let further_descriptions = af_gsn::commands::further_descriptions(document, texts_of)
+                .iter()
+                // Each keeps its place, one with no text as an empty one.
+                .map(|values| {
+                    af_terms::text::in_language(document, values, &self.language)
+                        .unwrap_or_default()
+                        .to_owned()
+                })
+                .collect();
         Ok(Answer::Element(Box::new(Element {
             of,
             node: self.node_ref(id),
             name: node.name.clone(),
             statement: node.statement.clone(),
+            further_descriptions,
             undeveloped: node.undeveloped,
             defeated: node.defeated,
             supported_by_contract: node.supported_by_contract,

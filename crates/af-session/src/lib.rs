@@ -366,6 +366,41 @@ pub enum Command {
     /// Refused when the statement holds no text in it (AF-EDIT-134). The
     /// last one removed leaves the node with no statement.
     RemoveStatementText { element: String, language: String },
+    /// Add a description to the node `element` after its others, holding
+    /// `text` in `language` (W97, #1364): a further description, which
+    /// Element Properties shows under the statement and the diagram does
+    /// not draw. Its other language is then set with `setDescriptionText`.
+    /// Refused where the node has no description (AF-EDIT-137): its first
+    /// is its statement, set with `setText`. An empty text adds nothing.
+    AddDescription {
+        element: String,
+        text: String,
+        /// The language the text is written in: English or the case's
+        /// second language, as `setText`'s (AF-EDIT-127).
+        language: String,
+    },
+    /// Set the text in `language` of the node `element`'s further
+    /// description at `index` to `text` (W98, #1364), as `setText` writes
+    /// a statement: the text in that language written, or added beside
+    /// the others, every other language kept. An empty text removes that
+    /// language's text, and the description with its last.
+    SetDescriptionText {
+        element: String,
+        /// The description's place among the node's descriptions, in the
+        /// file's order: 1 is the second, the first further one, as
+        /// `element` lists them. 0, the statement, and a place past the
+        /// last are refused (AF-EDIT-136).
+        index: usize,
+        text: String,
+        /// The language the text is written in: English or the case's
+        /// second language, as `setText`'s (AF-EDIT-127).
+        language: String,
+    },
+    /// Remove the node `element`'s further description at `index` (1 for
+    /// the second), with every language it holds (W99, #1364); those after
+    /// it move up one place. 0, the statement, and a place past the last
+    /// are refused (AF-EDIT-136).
+    RemoveDescription { element: String, index: usize },
     /// Clear the away element `element`'s own identifier, name and
     /// statement (W95, #742), which a file may give it and the diagram never
     /// draws: what is drawn, the cited element's, stays, one undo step. The
@@ -887,6 +922,9 @@ impl Command {
                 ..
             } => Some(language),
             Command::SetEvidenceLocation { language, .. } => Some(language),
+            // A further description's text (#1364), as a statement's.
+            Command::AddDescription { language, .. }
+            | Command::SetDescriptionText { language, .. } => Some(language),
             // The language a text is said to be in (#1307): one of the two.
             Command::SetStatementLanguage { to, .. } => Some(to),
             Command::SetCategoryName {
@@ -959,6 +997,9 @@ impl Command {
             Command::SetText { element, .. }
             | Command::SetStatementLanguage { element, .. }
             | Command::RemoveStatementText { element, .. }
+            | Command::AddDescription { element, .. }
+            | Command::SetDescriptionText { element, .. }
+            | Command::RemoveDescription { element, .. }
             | Command::ClearAwayText { element }
             | Command::Remove { element }
             | Command::SetUndeveloped { element, .. }
@@ -1356,6 +1397,20 @@ impl Session {
             } => gsn(self.set_statement_language(&view, element, from, to, *when_held))?,
             Command::RemoveStatementText { element, language } => {
                 gsn(self.remove_statement_text(&view, element, language))?
+            }
+            Command::AddDescription {
+                element,
+                text,
+                language,
+            } => gsn(self.add_description(&view, element, text, language))?,
+            Command::SetDescriptionText {
+                element,
+                index,
+                text,
+                language,
+            } => gsn(self.set_description_text(&view, element, *index, text, language))?,
+            Command::RemoveDescription { element, index } => {
+                gsn(self.remove_description(&view, element, *index))?
             }
             // Made again with no linked file read: an away element citing
             // into one is taken as the one the proposal was made on (R21).
@@ -2025,6 +2080,96 @@ impl Session {
         let command = Command::RemoveStatementText {
             element: element.to_owned(),
             language: language.to_owned(),
+        };
+        Ok(Some(self.made(before, command, &mutation)?))
+    }
+
+    /// Adds a description holding `text` in `language` to the node
+    /// `element` after its others (W97, #1364), one undo step. `None` for
+    /// an empty text: nothing is recorded.
+    ///
+    /// # Errors
+    ///
+    /// What [`commands::add_description`] refuses; the document and the
+    /// revision are then unchanged.
+    pub fn add_description(
+        &mut self,
+        view: &View,
+        element: &str,
+        text: &str,
+        language: &str,
+    ) -> Result<Option<ChangeRecord>, AddError> {
+        let before = self.document.clone();
+        let set = commands::add_description(&mut self.document, view, element, text, language)?;
+        let TextSet::Changed(mutation) = set else {
+            return Ok(None);
+        };
+        let command = Command::AddDescription {
+            element: element.to_owned(),
+            text: text.to_owned(),
+            language: language.to_owned(),
+        };
+        Ok(Some(self.made(before, command, &mutation)?))
+    }
+
+    /// Sets the text in `language` of the node `element`'s further
+    /// description at `index` (W98, #1364), one undo step. `None` when it
+    /// was that already: nothing is recorded.
+    ///
+    /// # Errors
+    ///
+    /// What [`commands::set_description_text`] refuses; the document and
+    /// the revision are then unchanged.
+    pub fn set_description_text(
+        &mut self,
+        view: &View,
+        element: &str,
+        index: usize,
+        text: &str,
+        language: &str,
+    ) -> Result<Option<ChangeRecord>, AddError> {
+        let before = self.document.clone();
+        let set = commands::set_description_text(
+            &mut self.document,
+            view,
+            element,
+            index,
+            text,
+            language,
+        )?;
+        let TextSet::Changed(mutation) = set else {
+            return Ok(None);
+        };
+        let command = Command::SetDescriptionText {
+            element: element.to_owned(),
+            index,
+            text: text.to_owned(),
+            language: language.to_owned(),
+        };
+        Ok(Some(self.made(before, command, &mutation)?))
+    }
+
+    /// Removes the node `element`'s further description at `index` (W99,
+    /// #1364), one undo step.
+    ///
+    /// # Errors
+    ///
+    /// What [`commands::remove_description`] refuses; the document and the
+    /// revision are then unchanged.
+    pub fn remove_description(
+        &mut self,
+        view: &View,
+        element: &str,
+        index: usize,
+    ) -> Result<Option<ChangeRecord>, AddError> {
+        let before = self.document.clone();
+        let set = commands::remove_description(&mut self.document, view, element, index)?;
+        let TextSet::Changed(mutation) = set else {
+            return Ok(None);
+        };
+        let command = Command::RemoveDescription {
+            element: element.to_owned(),
+            index,
         };
         Ok(Some(self.made(before, command, &mutation)?))
     }

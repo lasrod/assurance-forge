@@ -561,17 +561,6 @@ impl Planner<'_> {
         if self
             .document
             .get(id.as_str())
-            .is_some_and(|element| texts::descriptions(element) > 1)
-        {
-            self.unplanned(
-                format!("descriptions {id}"),
-                Why::NoCommand,
-                "a node with more than one description: the view reads the first (T3), and an edit writes one",
-            );
-        }
-        if self
-            .document
-            .get(id.as_str())
             .is_some_and(texts::names_a_term)
         {
             self.unplanned(
@@ -607,6 +596,62 @@ impl Planner<'_> {
                 },
                 Made::Nothing,
             );
+        }
+        self.further(&id);
+    }
+
+    /// A node's descriptions after the first (#1364), as a user makes them
+    /// in Element Properties: each added in its first language
+    /// (`addDescription`, W97), then its other languages set
+    /// (`setDescriptionText`, W98), in the file's order. The first value
+    /// of each language, as for the statement.
+    fn further(&mut self, id: &str) {
+        let Some(element) = self.document.get(id) else {
+            return;
+        };
+        let further: Vec<texts::Texts> = texts::every_description(element)
+            .into_iter()
+            .skip(1)
+            .collect();
+        // Its place among the rebuilt node's descriptions: one with no
+        // text is not made, as no edit makes an empty one, which the
+        // comparison then reports.
+        let mut index = 0;
+        for described in further {
+            if described.is_empty() {
+                continue;
+            }
+            index += 1;
+            // English first, then the second language, then any other,
+            // which an edit refuses (LG2): it is added in one the case writes.
+            let mut described: Vec<(String, Vec<String>)> = described.into_iter().collect();
+            let second = self.plan.second.clone();
+            described.sort_by_key(|(language, _)| {
+                let key = texts::language_key(language);
+                (
+                    key != ENGLISH,
+                    Some(key) != second.as_deref().map(texts::language_key),
+                )
+            });
+            for (at, (language, mut values)) in described.into_iter().enumerate() {
+                let text = values.remove(0);
+                let construct = format!("descriptions {id}");
+                let command = if at == 0 {
+                    Command::AddDescription {
+                        element: id.to_owned(),
+                        text,
+                        language,
+                    }
+                } else {
+                    Command::SetDescriptionText {
+                        element: id.to_owned(),
+                        index,
+                        text,
+                        language,
+                    }
+                };
+                self.step(construct, command, Made::Nothing);
+            }
         }
     }
 

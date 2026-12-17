@@ -132,6 +132,10 @@ fn a_gsn_metamodel_file_is_never_changed_or_saved() {
         revision
     )));
     assert!(refused(core.remove("G3", revision)));
+    // A further description is neither added, edited nor removed (#1364).
+    assert!(refused(core.add_description("G3", "More.", "en")));
+    assert!(refused(core.set_description_text("G3", 1, "More.", "en")));
+    assert!(refused(core.remove_description("G3", 1)));
     assert!(refused(core.set_undeveloped("G3", true, revision)));
     let case = core.packages()[0].id.clone();
     assert!(refused(core.set_case_name(&case, "Named", None, revision)));
@@ -144,6 +148,7 @@ fn a_gsn_metamodel_file_is_never_changed_or_saved() {
         &details.undeveloped_refusal,
         &details.public_refusal,
         &details.participant_refusal,
+        &details.descriptions_refusal,
     ] {
         assert_eq!(refusal.as_deref(), Some("AF-EDIT-126"));
     }

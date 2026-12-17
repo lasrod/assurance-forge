@@ -219,6 +219,9 @@ fn every_code_an_agent_can_meet_has_a_meaning() {
         // A statement's text moved to another language, or removed (#1307).
         "AF-EDIT-134",
         "AF-EDIT-135",
+        // A node's further descriptions (#1364).
+        "AF-EDIT-136",
+        "AF-EDIT-137",
         // A GSN Metamodel file refused for a line that cannot be turned
         // round, which open_case's AF-MCP-003 names (#1027).
         "AF-OPEN-006",

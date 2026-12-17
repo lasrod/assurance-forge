@@ -478,6 +478,46 @@ fn rb4_a_modules_and_the_cases_second_description_is_reported() {
 }
 
 #[test]
+fn rb4_a_nodes_further_descriptions_are_made_in_order_and_language() {
+    // #1364: G1's two descriptions after its statement, the first in
+    // Japanese and English, the second in English alone, are each added and
+    // their other language set, as Element Properties makes them, in the
+    // file's order: the case rebuilds with no issue.
+    let document = case(
+        r#"  <argumentPackage xmi:id="pkg_1">
+    <name content="One" />
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G1">
+      <description xmi:id="d_G1"><content><value lang="en" content="Statement of G1." /><value lang="ja" content="G1の主張。" /></content></description>
+      <description xmi:id="d_G1b"><content><value lang="ja" content="二つ目の説明" /><value lang="en" content="Second description" /></content></description>
+      <description xmi:id="d_G1c"><content><value lang="en" content="Third description" /></content></description>
+    </argumentElement>
+  </argumentPackage>"#,
+    );
+    let plan = af_rebuild::plan(&document);
+    let made: Vec<String> = plan
+        .steps
+        .iter()
+        .map(|step| af_rebuild::command_kind(&step.command))
+        .filter(|kind| kind.contains("Description"))
+        .collect();
+    assert_eq!(
+        made,
+        ["addDescription", "setDescriptionText", "addDescription"],
+        "{:?}",
+        plan.steps
+    );
+    assert!(
+        plan.unplanned
+            .iter()
+            .all(|unplanned| !unplanned.construct.starts_with("descriptions")),
+        "{:?}",
+        plan.unplanned
+    );
+    let report = af_rebuild::rebuild(&document);
+    assert!(report.issues.is_empty(), "{:?}", report.issues);
+}
+
+#[test]
 fn rb3_what_a_challenge_made_is_public_before_an_away_element_cites_it() {
     // CG1 challenges the line G1>Sn1 and is supported by G7, which One
     // publishes with G8, its interface made by G8's mark; CG5 of Two challenges G5>Sn5 and is supported by AW, an

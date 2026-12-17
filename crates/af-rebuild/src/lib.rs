@@ -34,6 +34,12 @@ pub use plan::{Made, Plan, Step, Unplanned, Why, plan};
 pub const INTERFACE_COMMANDS: &[(&str, &str, &str)] = &[
     ("add", "add", "add"),
     ("setText", "setText", "set_text"),
+    ("addDescription", "addDescription", "add_description"),
+    (
+        "setDescriptionText",
+        "setDescriptionText",
+        "set_description_text",
+    ),
     ("connect", "connectNode", "connect_node"),
     ("remove", "remove", "remove"),
     ("addModule", "addModule", "add_module"),

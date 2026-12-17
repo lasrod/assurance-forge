@@ -920,6 +920,22 @@ export interface Core {
   /** Removes the text of the node `id`'s statement in `language` (empty for none), the others kept (#1307). */
   removeStatementText(id: string, language: string): Promise<EditResult>;
   /**
+   * Adds a description to the node `id` after its others, holding `text` in
+   * `language`, one of `editLanguages` (W97, #1364): one edit, one undo
+   * step. AF-EDIT-137 where the node has no statement; `unchanged` for an
+   * empty text.
+   */
+  addDescription(id: string, text: string, language: string): Promise<EditResult>;
+  /**
+   * Sets the text in `language` of the node `id`'s further description at
+   * `index` (1 for the second description) to `text`, as a statement is
+   * written (W98, #1364); an empty text removes that language's, and the
+   * description with its last. AF-EDIT-136 for no further description there.
+   */
+  setDescriptionText(id: string, index: number, text: string, language: string): Promise<EditResult>;
+  /** Removes the node `id`'s further description at `index` (1 for the second), with every language it holds (W99, #1364). */
+  removeDescription(id: string, index: number): Promise<EditResult>;
+  /**
    * The two languages the open case's texts are written in, English and the
    * second (LG4), and the others it holds, read only; null when nothing is
    * open. Every page edit of a text passes one of the two.
