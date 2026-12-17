@@ -82,6 +82,14 @@ async function removeLine(page: Page, relationship: string, to: string) {
   await expect.poll(() => revision(page)).toBe(before! + 1);
 }
 
+/** Removes the node `id` from its menu. */
+async function removeNode(page: Page, id: string) {
+  const before = await revision(page);
+  const menu = await menuOf(page, id);
+  await menu.getByRole('menuitem', { name: 'Remove' }).click();
+  await expect.poll(() => revision(page)).toBe(before! + 1);
+}
+
 test('Connect Child… marks what can go under a goal; a click on a solution of another module cites it by a new away solution', async ({ page }) => {
   await opened(page);
   await startConnectChild(page, 'G1');
@@ -121,13 +129,15 @@ test('an element of the same module is connected under the parent too, by the li
 
 test('an away goal is asked which line, each time', async ({ page }) => {
   await opened(page);
+  // away_steering, under G1, cites SG1: SG1 is there already (AF-EDIT-019).
+  // Removed, a new away goal cites it, and either line is allowed.
+  await removeNode(page, 'away_steering');
   await startConnectChild(page, 'G1');
-  // away_steering is joined already: a second away goal cites SG1, and either line is allowed.
   await click(page, 'SG1');
   const question = page.getByRole('menu', { name: /^Join SG1 to G1$/ });
   await expect(question).toBeVisible();
   await expect(question.getByRole('menuitem')).toHaveText(['In support', 'As context']);
-  expect(await revision(page)).toBe(1);
+  expect(await revision(page)).toBe(2);
   // Escape gives up the question, and the choice stays.
   await page.keyboard.press('Escape');
   await expect(question).toBeHidden();
@@ -135,10 +145,10 @@ test('an away goal is asked which line, each time', async ({ page }) => {
 
   await click(page, 'SG1');
   await page.getByRole('menu', { name: /^Join SG1 to G1$/ }).getByRole('menuitem', { name: 'As context' }).click();
-  await expect.poll(() => revision(page)).toBe(2);
+  await expect.poll(() => revision(page)).toBe(3);
   const made = (await hook(page)).selected!;
-  expect(made).not.toBe('away_steering');
   expect(await linesUnder(page, 'G1')).toContain(`${made}:inContextOf`);
+  expect(await awaysOf(page, 'SG1')).toEqual([made]);
 });
 
 test('the last line to an away goal removed: it stays, Problems warns, and it is reused rather than cited again', async ({ page }) => {
@@ -190,6 +200,8 @@ test('Connect to Parent… on an away goal joined to nothing asks the line, and 
 
 test('Choose from list… connects with the keyboard, the line asked where either is allowed', async ({ page }) => {
   await opened(page);
+  // Nothing under G1 cites SG1 once away_steering is removed.
+  await removeNode(page, 'away_steering');
   await startConnectChild(page, 'G1');
   await banner(page).getByRole('button', { name: 'Choose from list…' }).click();
   await expect(dialog(page)).toBeVisible();
@@ -208,26 +220,29 @@ test('Choose from list… connects with the keyboard, the line asked where eithe
   await expect(dialog(page).getByRole('radio', { checked: true })).toHaveCount(0);
   await page.keyboard.press('Enter');
   await expect(dialog(page).getByRole('radio', { name: 'In support' })).toBeFocused();
-  expect(await revision(page)).toBe(1);
+  expect(await revision(page)).toBe(2);
   await page.keyboard.press('Space');
   await dialog(page).getByTestId('connect-confirm').click();
-  await expect.poll(() => revision(page)).toBe(2);
+  await expect.poll(() => revision(page)).toBe(3);
   await expect(dialog(page)).toBeHidden();
   await expect(banner(page)).toBeHidden();
   // The focus goes to the canvas that shows what was made, not where the banner was.
   await expect(canvas(page)).toBeFocused();
   const made = (await hook(page)).selected!;
   expect(await linesUnder(page, 'G1')).toContain(`${made}:supportedBy`);
-  expect(await awaysOf(page, 'SG1')).toHaveLength(2);
+  expect(await awaysOf(page, 'SG1')).toEqual([made]);
 
   // A solution takes its line: Enter in the filter connects it.
   await startConnectChild(page, 'G1');
   await banner(page).getByRole('button', { name: 'Choose from list…' }).click();
   await page.keyboard.type('SSn1');
-  // A solution's line is shown, the other unavailable: nothing to ask.
-  await expect(dialog(page).getByRole('radio', { name: 'In support' })).toBeChecked();
+  // A solution's line is shown in its row: nothing to ask. SG1, under G1
+  // now, is there already, so no row asks and no line is offered to choose.
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toContainText('In support');
+  await expect(dialog(page).getByRole('radio')).toHaveCount(0);
   await page.keyboard.press('Enter');
-  await expect.poll(() => revision(page)).toBe(3);
+  await expect.poll(() => revision(page)).toBe(4);
   await expect(status(page)).toHaveText(/^Away Solution SSn1 of module Steering added\./);
 });
 

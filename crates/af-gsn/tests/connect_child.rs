@@ -199,8 +199,11 @@ fn w47_a_node_joined_to_nothing_gets_the_line_its_kind_takes() {
 fn w96_an_element_of_another_module_is_cited_by_a_new_away_element() {
     // Whole case: G1 in Vehicle; SG1 a goal of Steering (no interface),
     // SSn1 its evidence; BC1 a context Braking's interface does not
-    // publish; BG1 a goal Braking publishes.
-    let original = sample("modular-public.sacm.xmi");
+    // publish; BG1 a goal Braking publishes. The away goal citing SG1
+    // under G1 removed first, so nothing cites SG1 there.
+    let mut original = sample("modular-public.sacm.xmi");
+    let first = view(&original, "en");
+    remove(&mut original, &first, "away_steering").expect("setup: removed");
     let shown = view(&original, "en");
     let children = connect_children(&original, &shown, "G1").expect("G1 takes children");
     let sg1 = target(&children, "SG1");
@@ -824,4 +827,33 @@ fn w96_an_away_goal_an_acp_names_is_joined_and_not_reused() {
     assert!(unjoined(&document).is_empty());
     let children = connect_children(&document, &shown, "G1").expect("G1 takes children");
     assert_eq!(target(&children, "SG1").reuses, None);
+}
+
+#[test]
+fn w96_an_element_an_away_element_under_the_parent_cites_is_already_there() {
+    // `away_steering`, under G1, cites SG1: a second is refused, as a node
+    // of G1's module under it already is (AF-EDIT-019).
+    let original = sample("modular-public.sacm.xmi");
+    let shown = view(&original, "en");
+    assert!(
+        has_line(&shown, "G1", "away_steering", EdgeKind::SupportedBy),
+        "setup"
+    );
+    let children = connect_children(&original, &shown, "G1").expect("G1 takes children");
+    assert_eq!(
+        target(&children, "SG1").refusal,
+        Some(Refusal::AlreadyThere)
+    );
+    let mut document = original.clone();
+    assert_eq!(
+        refused(connect_child(
+            &mut document,
+            &shown,
+            "G1",
+            "SG1",
+            Some(true)
+        )),
+        Refusal::AlreadyThere
+    );
+    assert_eq!(document, original);
 }

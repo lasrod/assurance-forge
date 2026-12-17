@@ -297,9 +297,15 @@ pub fn connect_children(
                 target.reuses = reused.map(str::to_owned);
                 return target;
             }
-            // An element of another module, cited from here (W60, W66).
+            // An element of another module, cited from here (W60, W66); not
+            // again where an away element under the parent cites it, once
+            // it could be cited.
             let planner = away.get_or_insert_with(|| AwayPlanner::new(document, view, parent));
-            away_answer(document, view, &index, planner, node)
+            let target = away_answer(document, view, &index, planner, node);
+            if target.refusal.is_none() && cited_under(view, &index, parent, &node.id) {
+                return refused(&node.id, Refusal::AlreadyThere, None);
+            }
+            target
         })
         .collect();
     Ok(ConnectTargets { nodes })
@@ -353,6 +359,15 @@ pub fn connect_child(
             as_context: connected.as_context,
             mutation: connected.mutation,
         });
+    }
+    // Cited under the parent already: what the menu says of it, its own
+    // refusal first (W96).
+    if cited_under(view, &index, parent, child) {
+        let planner = AwayPlanner::new(document, view, parent);
+        let target = away_answer(document, view, &index, &planner, node);
+        return Err(AddError::Refused(
+            target.refusal.unwrap_or(Refusal::AlreadyThere),
+        ));
     }
     let kind = node
         .kind
@@ -425,6 +440,22 @@ fn parent_package(
         }
     }
     package_of(document.get(parent).ok_or(Refusal::NotANode)?)
+}
+
+/// Whether an away element under the node `parent`, by a line other than a
+/// challenge, cites the element `cites` already: Connect Child… refuses a
+/// second (AF-EDIT-019), as it refuses a node of the parent's module that is
+/// under it already (W96).
+fn cited_under(view: &View, index: &Nodes<'_>, parent: &str, cites: &str) -> bool {
+    view.edges.iter().any(|edge| {
+        edge.kind != EdgeKind::Challenge
+            && !edge.to_relationship
+            && edge.from == parent
+            && index
+                .get(&edge.to)
+                .and_then(|node| node.away.as_ref())
+                .is_some_and(|away| away.cites == cites)
+    })
 }
 
 /// The away elements of the package `home` that are joined to nothing,
