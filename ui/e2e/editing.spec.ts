@@ -56,7 +56,7 @@ test('a right-click on a goal lists the six kinds, the two counters, Move and Re
   const menu = await menuOf(page, 'cl_top');
   await expect(menu).toHaveAccessibleName('Goal cl_top');
   await expect(menu.getByRole('menuitem')).toHaveText(
-    [...KINDS, 'Use pattern…', 'Add Counter Goal', 'Add Counter Evidence', 'Mark Defeated', 'Move…', 'Remove'].map((kind) => new RegExp(`^${kind}`)),
+    [...KINDS, 'Use pattern…', 'Add Counter Goal', 'Add Counter Evidence', 'Mark Defeated', 'Move…', 'Connect to Parent…', 'Connect Child…', 'Remove'].map((kind) => new RegExp(`^${kind}`)),
   );
   // Nothing challenges it, so it is not marked defeated (DF6).
   await expect(menu.getByRole('menuitem', { name: 'Mark Defeated' })).toHaveAttribute('aria-disabled', 'true');
@@ -154,6 +154,7 @@ test('a Strategy is added alone, takes only Goals under it, and develops an unde
     /^Add Counter Evidence/,
     /^Mark Defeated/,
     /^Move…/,
+    /^Connect Child…/,
     /^Remove/,
   ]);
   await menu.getByRole('menuitem', { name: 'Add Goal' }).click();
