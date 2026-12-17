@@ -50,7 +50,6 @@ const SOURCE_WORDS: Record<SourceFilter, MessageKey> = {
   glossary: 'filterGlossary',
   guidelines: 'filterGuidelines',
   review: 'filterReview',
-  cse: 'filterCse',
 };
 
 /** How many frames a problem asked for from the diagram waits for its row to be shown. */
@@ -115,7 +114,6 @@ export function ProblemsPanel({
   onOpenTerm,
   filters,
   onFilters,
-  cseOn,
   reveal = null,
   onRevealed,
   prechecks = null,
@@ -141,8 +139,6 @@ export function ProblemsPanel({
   /** What the user has turned off, kept as the layout is (PL8). */
   filters: ProblemFilters;
   onFilters: (filters: ProblemFilters) => void;
-  /** The Claims and evidence tab is on: its source is offered (CS11). */
-  cseOn: boolean;
   /** A problem to choose, by its place in the list of `revision`: a mark clicked on the diagram (PL5). */
   reveal?: { revision: number; row: number } | null;
   onRevealed?: () => void;
@@ -300,11 +296,8 @@ export function ProblemsPanel({
   const severityCount = (severity: SeverityFilter) => all.filter((problem) => problem.severity === severity).length;
   const sourceCount = (source: SourceFilter) => all.filter((problem) => sourceFilter(problem.source) === source).length;
   // A source is offered while it has problems, or while it is off, so that
-  // it can be turned on again, or once it is turned on from here; Claims and
-  // evidence only while its tab is on.
-  const sources = SOURCE_FILTERS.filter(
-    (source) => (source !== 'cse' || cseOn) && (sourceCount(source) > 0 || filters.sources.includes(source) || kept.has(source)),
-  );
+  // it can be turned on again, or once it is turned on from here.
+  const sources = SOURCE_FILTERS.filter((source) => sourceCount(source) > 0 || filters.sources.includes(source) || kept.has(source));
   const toggleSource = (source: SourceFilter) => {
     if (filters.sources.includes(source)) setKept((now) => new Set(now).add(source));
     onFilters(toggled(filters, { source }));

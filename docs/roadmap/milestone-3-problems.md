@@ -9,7 +9,8 @@ and this page is removed.
 
 **Amended on 15 December 2026** by the [filters plan](problem-filters.md):
 PF1 to PF5 replace the source filters of PL8, and PF6 and PF7 remove
-AF-REG-004 and with it PL2.
+AF-REG-004 and with it PL2: SCCG's EV.1 pre-check reports a claim with
+nothing under it, and GSN's AF-GSN-037 a counter goal.
 
 ## The outcome
 

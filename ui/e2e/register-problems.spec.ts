@@ -1,7 +1,7 @@
 // The problems of the registers and the glossary (milestone 3, step 4, G1;
 // PL1 to PL3, PL10 to PL13): listed in the Problems panel, worded in either
-// language; the Claims and evidence register's only while its tab is on,
-// turning it on and off changing the list with no edit; and choosing one
+// language; the Claims and evidence register raising none, a Goal with
+// nothing under it SCCG's EV.1 candidate (PF6, PF7, #1329); and choosing one
 // showing what it is about.
 
 import { expect, test, type Page } from '@playwright/test';
@@ -42,7 +42,7 @@ test('the evidence register and the glossary list their problems, a warning befo
   await expect(row(page, 'AF-REG-001')).toContainText('AF-REG-001');
   // The status bar counts the warnings among the rest (P8).
   await expect(page.getByTestId('problem-counts')).toContainText('2 warnings');
-  // The Claims and evidence register is off: none of its problems.
+  // The Claims and evidence register raises no problem (PF7).
   await expect(row(page, 'AF-REG-004')).toHaveCount(0);
 });
 
@@ -61,19 +61,15 @@ test('a problem quotes a case’s text in its language: an acronym in the statem
   await expect(page.getByTestId('status').locator('span[lang="en"]')).toHaveText('Old report');
 });
 
-test('turning the Claims and evidence tab on lists its problems at once, and off takes them away, with no edit', async ({ page }) => {
+test('a goal with nothing under it is EV.1’s candidate, the same with the Claims and evidence tab on or off (PF6, PF7, #1329)', async ({ page }) => {
   await opened(page);
   const before = await rows(page).count();
+  await expect(row(page, 'Goal G3 has no evidence below it')).toHaveCount(1);
+  // Only challenged is not supported; undeveloped says so itself.
+  await expect(row(page, 'Goal G5 has no evidence below it')).toHaveCount(1);
+  await expect(row(page, 'Goal G4 has no evidence below it')).toHaveCount(0);
   await toggleCse(page);
   await page.getByRole('tab', { name: /^Problems/ }).click();
-  await expect(row(page, 'Goal G3 has no evidence and no argument under it')).toHaveCount(1);
-  // Only challenged is not supported; undeveloped says so itself.
-  await expect(row(page, 'Goal G5 has no evidence and no argument under it')).toHaveCount(1);
-  await expect(row(page, 'Goal G4 has no evidence and no argument under it')).toHaveCount(0);
-  await expect(rows(page)).toHaveCount(before + 2);
-  await expect(page.getByRole('tab', { name: `Problems (${before + 2})` })).toBeVisible();
-  expect(await revision(page)).toBe(1);
-  await toggleCse(page);
   await expect(row(page, 'AF-REG-004')).toHaveCount(0);
   await expect(rows(page)).toHaveCount(before);
   expect(await revision(page)).toBe(1);

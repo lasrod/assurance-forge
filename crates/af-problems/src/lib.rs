@@ -1,6 +1,6 @@
 //! The problem list.
 //!
-//! Seven sources make one list (plan decision P1,
+//! Eight sources make one list (plan decision P1,
 //! `docs/roadmap/milestone-1-problems.md`, and PL1 of
 //! `docs/roadmap/milestone-3-problems.md`):
 //!
@@ -12,8 +12,6 @@
 //! - **Diagram**: what the GSN view does not draw, or draws neutral;
 //! - **Evidence**: the evidence register's (`af_registers::problems`);
 //! - **Glossary**: the glossary's, in a case with one (`af_terms::problems`);
-//! - **Claims and evidence**: the CSE register's, only while the user has
-//!   its tab on (PL2, [`Options`]);
 //! - **Guidelines**: SCCG's pre-checks' candidates (SG6);
 //! - **Review**: the open findings of the session's review ([`with_review`],
 //!   FI10 of "Review findings" in `ARCHITECTURE.md`), which come from the
@@ -51,20 +49,10 @@ pub enum Source {
     Diagram,
     Evidence,
     Glossary,
-    Cse,
     /// SCCG's deterministic pre-checks (milestone 3, step 5; SG6): candidates.
     Guidelines,
     /// The review's open findings (milestone 4, step 1; FI10).
     Review,
-}
-
-/// What the list holds besides what every case is checked for: a setting
-/// of the session, never of the file.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Options {
-    /// The CSE register's problems: only while the user has its tab on
-    /// (CS11, PL2).
-    pub cse: bool,
 }
 
 /// A value a problem's words take.
@@ -108,14 +96,12 @@ pub struct Problem {
 
 /// The list: `read`, what libSACM reported reading the file; the validation
 /// of `document`; the GSN checks of `view`, the view of `document`; what
-/// `view` does not draw; the evidence register's and the glossary's; and the
-/// CSE register's when `options` asks for it.
-pub fn problems(
-    read: &[Diagnostic],
-    document: &Document,
-    view: &View,
-    options: Options,
-) -> Vec<Problem> {
+/// `view` does not draw; the evidence register's and the glossary's; and
+/// SCCG's pre-checks' candidates. The CSE register raises none: a Goal with
+/// nothing under it is SCCG's EV.1 candidate when it is a claim, GSN's
+/// AF-GSN-037 when it is a counter goal (PF6 and PF7 of
+/// `docs/roadmap/problem-filters.md`, #1329).
+pub fn problems(read: &[Diagnostic], document: &Document, view: &View) -> Vec<Problem> {
     let validation = sacm::validation::validate(document);
     let nodes: Vec<af_terms::problems::Node<'_>> = view
         .nodes
@@ -131,11 +117,6 @@ pub fn problems(
                 .map(|term| term.term.as_str()),
         })
         .collect();
-    let cse = if options.cse {
-        af_registers::problems::cse(view)
-    } else {
-        Vec::new()
-    };
     // Each pattern package of a case is checked on its own (TP8, TP13,
     // TP14): its identifiers apart from the case's, its pattern notation in
     // place.
@@ -177,10 +158,6 @@ pub fn problems(
             af_terms::problems::problems(document, &nodes)
                 .into_iter()
                 .map(glossary),
-        )
-        .chain(
-            cse.into_iter()
-                .map(|finding| register(document, Source::Cse, finding)),
         )
         .chain(prechecks(document, view))
         .collect();

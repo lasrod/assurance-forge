@@ -34,7 +34,12 @@ keep the rest.
 
 AF-REG-004 is also raised twice. SCCG's `check-evidence-trace` reports every
 claim that no evidence reaches and that is not marked undeveloped or to be
-supported by contract (EV.1), which takes in every Goal AF-REG-004 reports.
+supported by contract (EV.1), which takes in every Goal AF-REG-004 reports
+but a counter goal. SCCG gives a counter goal the role challenge, not claim:
+its `GSN Counter Claim` has `element_role: challenge`, EV.1 lists `GSN Goal`
+and not `GSN Counter Claim` among its `applicable_elements`, and the
+challenge review profile leaves EV.1 out. Across the samples, nine counter
+goals were reported by AF-REG-004 alone (#1329).
 
 ## Decisions
 
@@ -45,7 +50,7 @@ supported by contract (EV.1), which takes in every Goal AF-REG-004 reports.
 | PF3 | While kinds are hidden, the panel says how many problems it shows of how many, as PL9 says now, and a control names the hidden kinds, each by its words and code, each shown again on its own, with **Show all** | A hidden problem is not a fixed one (PL9), and a filter that cannot be found cannot be undone |
 | PF4 | The kinds hidden are kept per user as the layout is, never in a file (PL7, PL8). A filter of sources kept from before is dropped once, nothing hidden | The old sources cannot be turned into codes without guessing which the user meant |
 | PF5 | The core keeps its sources. The MCP `problems` tool still filters by them, and the panel no longer shows them | An agent asks for "the guideline candidates"; the change is to the panel's words, not the core's |
-| PF6 | AF-REG-004 is removed: `check-evidence-trace` reports what it reported. Before it goes, a test over every sample checks that each node AF-REG-004 reports, `check-evidence-trace` reports too | Decided by the user on 15 December 2026. One fact, one problem (PL11) |
+| PF6 | AF-REG-004 is removed: `check-evidence-trace` reports what it reported of a claim, and GSN's AF-GSN-037, information, of a counter goal: a counter goal with nothing under it, not marked undeveloped or to be supported by contract, is still reported, unless its challenge is settled: the counter goal itself defeated, or its every challenge line defeated (rebutted), which is not to be completed and on which the undeveloped mark is refused (DF8). Before it goes, a test over every sample checks that each Goal AF-REG-004 reported, one of the two reports, but a settled challenge (defeat.sacm.xmi's CG3) | Decided by the user on 15 December 2026; the counter goal, (b), on 17 December 2026 (#1329). One fact, one problem (PL11). EV.1 cannot honestly take in a counter goal, as SCCG scopes it to claims; GSN v3 §1:6.3.8 says "the challenge is complete only once an argument to support the assertion is developed and evidenced and so a counter argument is formed", so the rule is GSN's, with the requirement GSN3-DIA-001 |
 | PF7 | With AF-REG-004 gone, the CSE register raises no problem, so the core's `Options::cse` and the frontend's setting of it go (PL2), and CS11's "problems that only this register raises" no longer arise | Nothing is left for them to turn on |
 
 ## Steps
@@ -55,9 +60,10 @@ supported by contract (EV.1), which takes in every Goal AF-REG-004 reports.
    like this and the hidden kinds' control go, in DATUM. A part DATUM lacks
    is raised on `lasrod/datum-ui`.
 2. **AF-REG-004 removed** (PF6, PF7): the test across the samples first,
-   then the rule, `Options::cse`, its meaning in `af_agent::meanings`, the
-   `cse` source of the MCP `problems` tool, and `cargo xtask mcp-reference`.
-   A changelog fragment.
+   then AF-GSN-037 for a counter goal, then the rule, `Options::cse`, its
+   meaning in `af_agent::meanings`, the `cse` source of the MCP `problems`
+   tool and of the panel, and `cargo xtask mcp-reference`. A changelog
+   fragment.
 3. **The panel** (PF1 to PF4): the toggles, the menu, the control, the
    setting and its migration, in English and Japanese, with unit and
    Chromium tests, the accessibility audit (controls change), and the design

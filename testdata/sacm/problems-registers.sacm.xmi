@@ -40,17 +40,17 @@
       <name content="G2" />
       <description xmi:id="d_G2"><content><value lang="en" content="The ECU meets ISO 26262 at ASIL-D, as G3 asks." /><value lang="ja" content="ECUはASIL-DとSOTIFを満たす。" /></content></description>
     </argumentElement>
-    <!-- A claim with nothing under it (AF-REG-004). -->
+    <!-- A claim with nothing under it (EV.1's candidate). -->
     <argumentElement xmi:type="sacm:Claim" xmi:id="G3">
       <name content="G3" />
       <description xmi:id="d_G3"><content><value lang="en" content="Unintended steering torque is mitigated." /></content></description>
     </argumentElement>
-    <!-- Undeveloped: it says so itself, no AF-REG-004. -->
+    <!-- Undeveloped: it says so itself, no EV.1 candidate. -->
     <argumentElement xmi:type="sacm:Claim" xmi:id="G4" assertionDeclaration="needsSupport">
       <name content="G4" />
       <description xmi:id="d_G4"><content><value lang="en" content="The torque sensor is diagnosed." /></content></description>
     </argumentElement>
-    <!-- Only challenged: a challenge is not support (AF-REG-004). -->
+    <!-- Only challenged: a challenge is not support (EV.1's candidate). -->
     <argumentElement xmi:type="sacm:Claim" xmi:id="G5">
       <name content="G5" />
       <description xmi:id="d_G5"><content><value lang="en" content="The driver can always override." /></content></description>

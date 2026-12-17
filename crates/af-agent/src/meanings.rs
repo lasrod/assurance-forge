@@ -673,6 +673,11 @@ pub const MEANINGS: &[(&str, &str)] = &[
         "AF-GSN-036",
         "The away element is joined to nothing: no line reaches it, no challenge joins it and no assurance claim point (ACP) names it as its confidence Claim, so it repeats an element of another module where nothing uses it, as removing the last line to it leaves it (outside a contract module, whose top away goal is joined to nothing by design). A warning: connect it under a goal or strategy of its module (connect, or connectChild from the parent), or remove it (remove), the repair offered.",
     ),
+    // A counter goal with nothing under it (#1329).
+    (
+        "AF-GSN-037",
+        "The counter goal (a Goal a challenge leaves) has no argument or evidence under it and is not marked undeveloped, and neither it nor every challenge it makes is defeated: a challenge is complete only once an argument supporting it is developed and evidenced (GSN v3 1:6.3.8). Information, not a defect; no repair is offered: the author develops the counter argument, or marks the goal undeveloped (setUndeveloped). A Goal no challenge leaves is a claim, for which the guideline pre-check check-evidence-trace (EV.1) says this.",
+    ),
     // A pattern file's own checks (pattern templates plan, TP8; T3).
     (
         "AF-GSN-027",
@@ -735,10 +740,6 @@ pub const MEANINGS: &[(&str, &str)] = &[
     (
         "AF-REG-003",
         "A resource is cited by nothing; its name, where it has one, is the argument.",
-    ),
-    (
-        "AF-REG-004",
-        "The Goal has no evidence and no argument under it, and is not marked undeveloped or to be supported by contract.",
     ),
     // The uninstantiated mark refused (W54), as propose's refusal names it.
     (

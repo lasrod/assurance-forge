@@ -609,22 +609,6 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     readProblems(core, request);
   }, [core, showRelayout, readProblems]);
   /**
-   * Whether the problem list holds the CSE register's problems, as the user
-   * has the Claims and evidence tab on or off (PL2): the core makes the list
-   * of the revision again, and it is read again.
-   */
-  const setCseProblems = useCallback(
-    (on: boolean) => {
-      if (!core) return;
-      const request = latest.current;
-      core.setCseProblems(on).then(
-        () => readProblems(core, request),
-        () => undefined,
-      );
-    },
-    [core, readProblems],
-  );
-  /**
    * Offers the desktop's next copy set aside beside the file (#1088), once
    * the one before it is answered or there was none, unless a later request
    * has started. One that cannot be read is said, as the file's own is (R7),
@@ -3170,7 +3154,6 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     rebasing,
     /** Counts the times every open proposal was made again and the review did not move: the review is read again after each. */
     rebased,
-    setCseProblems,
     relinked,
     fileName,
     recent,

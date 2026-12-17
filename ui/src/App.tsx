@@ -2073,10 +2073,6 @@ export function App({
     saveProblemFilters(filters);
     setProblemFilters(filters);
   };
-  // Its problems are listed only while it is on (PL2): the core is told
-  // when it starts and whenever the user turns the tab on or off.
-  const { setCseProblems } = doc;
-  useEffect(() => setCseProblems(cseOn), [setCseProblems, cseOn]);
   // Where the statements use its terms: Element Properties lists the
   // selected element's (L6), and the canvas underlines them (L5).
   const { value: termUses } = useTermUses(core, diagram);
@@ -5207,7 +5203,6 @@ export function App({
                       onOpenTerm={(term) => openTerm(term, { focus: true })}
                       filters={problemFilters}
                       onFilters={filterProblems}
-                      cseOn={cseOn}
                       reveal={problemReveal}
                       onRevealed={forgetProblemReveal}
                       prechecks={

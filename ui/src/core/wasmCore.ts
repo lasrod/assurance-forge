@@ -185,7 +185,6 @@ const FORWARDED: Record<Forwarded, true> = {
   history: true,
   openReviewBytes: true,
   setLanguage: true,
-  setCseProblems: true,
   setSharedLeaves: true,
   setStyle: true,
 };
@@ -320,7 +319,7 @@ export async function createWasmCore(
   // in place of one stopped (RS8), before anything else reaches it.
   const settings = new Map<string, unknown[]>();
   const setting =
-    (method: 'setLanguage' | 'setStyle' | 'setCseProblems' | 'setSharedLeaves' | 'setAgents' | 'setAgentChallenges' | 'setAgentFindingsCap' | 'tellAgentsPatterns' | 'addJapanese') =>
+    (method: 'setLanguage' | 'setStyle' | 'setSharedLeaves' | 'setAgents' | 'setAgentChallenges' | 'setAgentFindingsCap' | 'tellAgentsPatterns' | 'addJapanese') =>
     (...args: unknown[]) => {
       settings.set(method, args);
       return link.call(method, args);
@@ -402,7 +401,6 @@ export async function createWasmCore(
     ...calls,
     setLanguage: setting('setLanguage') as Core['setLanguage'],
     setStyle: setting('setStyle') as Core['setStyle'],
-    setCseProblems: setting('setCseProblems') as Core['setCseProblems'],
     setSharedLeaves: setting('setSharedLeaves') as Core['setSharedLeaves'],
     onOpenPhase: (heard) => {
       hearing.add(heard);

@@ -54,9 +54,8 @@ pub(crate) fn derive_problems(
     document: &sacm::model::Document,
     view: &View,
     revision: u32,
-    options: af_problems::Options,
     review: &af_review::Review,
 ) -> crate::contract::Problems {
-    let listed = af_problems::problems(read, document, view, options);
+    let listed = af_problems::problems(read, document, view);
     crate::problem_list(listed, document, view, revision, review)
 }

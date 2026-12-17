@@ -2925,42 +2925,6 @@ fn the_cse_register_lists_each_pairing_with_its_relationship_line_and_acps() {
 }
 
 #[test]
-fn the_cse_problems_follow_the_setting_at_one_revision() {
-    let mut core = core("en");
-    core.open(&testdata("sacm/problems-registers.sacm.xmi"));
-    let cse = |core: &mut Core| -> Vec<String> {
-        core.problems()
-            .map(|listed| {
-                listed
-                    .problems
-                    .into_iter()
-                    .filter(|problem| problem.source == af_api::contract::ProblemSource::Cse)
-                    .map(|problem| problem.elements[0].id.clone())
-                    .collect()
-            })
-            .unwrap_or_default()
-    };
-    // Off at first (CS11): none, and none counted.
-    assert!(cse(&mut core).is_empty());
-    let off = core.problems().map(|listed| listed.counts.infos);
-    // On: made again at the same revision.
-    core.set_cse_problems(true);
-    assert_eq!(cse(&mut core), ["G3", "G5"]);
-    assert_eq!(core.problems().map(|listed| listed.revision), Some(1));
-    assert_eq!(
-        core.problems().map(|listed| listed.counts.infos),
-        off.map(|infos| infos + 2)
-    );
-    // Off again: gone.
-    core.set_cse_problems(false);
-    assert!(cse(&mut core).is_empty());
-    // A setting of the session: the next file opens with it.
-    core.set_cse_problems(true);
-    core.open(&testdata("sacm/problems-registers.sacm.xmi"));
-    assert_eq!(cse(&mut core), ["G3", "G5"]);
-}
-
-#[test]
 fn the_sccg_catalogue_is_given_with_no_case_open() {
     let core = core("en");
     let Some(guidelines) = core.guidelines() else {

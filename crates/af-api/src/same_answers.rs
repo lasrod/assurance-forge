@@ -118,7 +118,6 @@ fn every_problem_list_has_the_repairs_it_had_before_the_index() {
                 open.session.document(),
                 &open.view,
                 core.revision,
-                core.problem_options,
                 &open.review,
             )
         });
@@ -221,7 +220,7 @@ fn agent() -> crate::AgentContext<'static> {
 }
 
 /// The steps of a session [`step`] takes.
-const STEPS: usize = 13;
+const STEPS: usize = 11;
 
 /// One step of a session: an edit, a finding, a setting, a proposal or an
 /// agent's request. Whether it was done, and what the agent was answered.
@@ -248,36 +247,28 @@ fn step(core: &mut Core, step: usize, language: &str) -> (bool, String) {
         1 => applied(core.set_text(&goal, TextField::Statement, "A statement set by the test")),
         2 => file(core, &goal, "A finding filed by the test."),
         3 => {
-            core.set_cse_problems(true);
-            true
-        }
-        4 => {
             core.set_language(other);
             true
         }
-        5 => {
+        4 => {
             core.set_language(language);
             true
         }
-        6 => {
-            core.set_cse_problems(false);
-            true
-        }
-        7 => applied(core.undo()),
-        8 => applied(core.redo()),
-        9 => {
+        5 => applied(core.undo()),
+        6 => applied(core.redo()),
+        7 => {
             let started = applied(core.start_proposal(None, Some("Test"), cases::AT));
             let revision = core.revision();
             started && applied(core.add(Some(&goal), ElementKind::Solution, revision))
         }
-        10 => {
+        8 => {
             // The case's problems, while the proposal is shown.
             let request = af_agent::Request::Problems(af_agent::ProblemsRequest::default());
             return (true, format!("{:#?}", core.answer(request, agent())));
         }
         // The review changed while the proposal is shown: only an agent
         // can, on the case (AU5).
-        11 => {
+        9 => {
             let identifier = core
                 .outline()
                 .and_then(|outline| outline.rows.into_iter().find(|row| row.id == goal))
@@ -308,7 +299,7 @@ fn step(core: &mut Core, step: usize, language: &str) -> (bool, String) {
             });
             matches!(core.answer(mark, agent()), Ok(af_agent::Answer::Filed(_)))
         }
-        12 => applied(core.close_proposal(cases::AT)),
+        10 => applied(core.close_proposal(cases::AT)),
         _ => unreachable!("no step {step}"),
     };
     (done, String::new())

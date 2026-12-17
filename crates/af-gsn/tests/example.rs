@@ -1,11 +1,12 @@
 //! The example the welcome page opens (`testdata/sacm/assurance-forge-example.sacm.xmi`):
 //! every GSN element and mark the editor supports, read strictly with no
-//! diagnostics, drawn whole, and with nothing for the problem list to say.
+//! diagnostics, drawn whole, and with nothing for the problem list to say
+//! but that its counter goal is a doubt with nothing under it yet.
 
 use std::collections::HashSet;
 
 use af_gsn::view::{Code, EdgeKind, NodeKind, view};
-use af_gsn::wellformed::check;
+use af_gsn::wellformed::{Rule, check};
 use sacm::xmi::{self, Mode, ReadOptions};
 
 fn example() -> (sacm::model::Document, usize) {
@@ -83,9 +84,19 @@ fn the_example_has_every_element_and_mark_the_editor_supports() {
 }
 
 #[test]
-fn the_example_has_nothing_for_the_problem_list() {
+fn the_example_has_nothing_for_the_problem_list_but_its_counter_goal() {
+    // CG1 challenges a line and has nothing under it, as information
+    // (AF-GSN-037, GSN v3 §1:6.3.8; #1329): the Claims and evidence tab's
+    // AF-REG-004 said so before.
     let (document, _) = example();
-    assert_eq!(check(&document, &view(&document, "en")), []);
+    let found: Vec<(Rule, Vec<String>)> = check(&document, &view(&document, "en"))
+        .into_iter()
+        .map(|finding| (finding.rule, finding.nodes))
+        .collect();
+    assert_eq!(
+        found,
+        [(Rule::CounterGoalUndeveloped, vec!["CG1".to_owned()])]
+    );
 }
 
 #[test]

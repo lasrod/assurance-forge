@@ -374,9 +374,12 @@ describe('the problems of the registers and the glossary (step 4)', () => {
     expect(problemTip(circular, 'ja')).toMatch(/^GSN 1:5\.1\.1/);
   });
 
-  it('words the CSE register’s', () => {
-    const g3 = problem({ source: 'cse', code: 'AF-REG-004', elements: [element('G3', 'G3', 'goal')] });
-    expect(wordProblem(g3, 'en')).toBe('Goal G3 has no evidence and no argument under it, and is not marked undeveloped or to be supported by contract.');
+  it('words a counter goal with nothing under it (AF-GSN-037, #1329)', () => {
+    const cg1 = problem({ severity: 'info', code: 'AF-GSN-037', requirement: 'GSN3-DIA-001', elements: [element('CG1', 'CG1', 'goal')] });
+    expect(wordProblem(cg1, 'en')).toBe('Goal CG1 is a counter goal with no argument or evidence under it, and is not marked undeveloped.');
+    expect(wordProblem(cg1, 'ja')).toBe('ゴール CG1 は反論ゴールですが、その下に論証も証拠もなく、未展開の印もありません。');
+    expect(problemTip(cg1, 'en')).toMatch(/^GSN 1:6\.3\.8/);
+    expect(problemTip(cg1, 'ja')).toMatch(/^GSN 1:6\.3\.8/);
   });
 });
 

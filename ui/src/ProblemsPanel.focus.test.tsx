@@ -71,7 +71,6 @@ function show(revision: number, problems: Problem[], freshness: Freshness = 'cur
         onOpenTerm={() => {}}
         filters={{ severities: [], sources: [] }}
         onFilters={() => {}}
-        cseOn={false}
       />,
     ),
   );

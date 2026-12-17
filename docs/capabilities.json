@@ -1016,7 +1016,7 @@
     {
       "id": "AF-METH-103",
       "title": "Problems of the registers and the glossary",
-      "description": "The Problems panel also lists the problems of the evidence register, the glossary and, when its tab is on, the claims and evidence register.",
+      "description": "The Problems panel also lists the problems of the evidence register and the glossary.",
       "status": "available",
       "milestone": 3,
       "tests": [

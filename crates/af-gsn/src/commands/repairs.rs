@@ -352,7 +352,11 @@ fn found<'v>(
         | Rule::DefeatUnchallenged
         // A line part of its own confidence argument (#954): which line,
         // or which ACP, goes is the author's to say.
-        | Rule::CircularConfidence => Vec::new(),
+        | Rule::CircularConfidence
+        // A counter goal with nothing under it (#1329): the counter
+        // argument developed, or the goal marked undeveloped, is the
+        // author's to choose.
+        | Rule::CounterGoalUndeveloped => Vec::new(),
         // W65 (TP20): in a case, the ball goes, with its label.
         Rule::BallOnInstantiated if !pattern => {
             match (finding.relationship.as_deref(), finding.nodes.as_slice()) {
