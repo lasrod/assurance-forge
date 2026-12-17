@@ -869,7 +869,7 @@ How the layout places a challenge is not a mapping: it is in `af-layout`.
 |---|---|---|---|
 | T1 | Identifier | The `assuranceForge.gsn.identifier` tagged value, else the SACM id. Unique within its module (MX22); shown as `[Module]G1` where the whole case shows a node of another module with the same one ([Identifiers per module](#identifiers-per-module-decided-2026-12-05)) | Decided: C++ capability AF-GSN-015 (`GsnIdentifierFor`); GSN v3 §1:4.2.2, §2:9.6.4 |
 | T2 | Name | The element's `name`, which holds one language (clause 8.6): one text, whatever the interface language, with the `lang` it has, which Element Properties shows beside it (LG6) | Decided in #493; its language shown decided by the maintainer on 13 December 2026 (LG6 of [the languages plan](../roadmap/languages.md), #837) | SACM 2.3 §8.6: `name:LangString[1]`; §8.3: its `lang` is "the language used in the string" |
-| T3 | Statement | The first `description`, for every kind of element: of its values that read as something, the one whose `lang` equals the interface language (ignoring case), else the first whose primary subtag equals the interface language's (`ja-JP` and `ja`, `en-GB` for `en-US`), else (LG5) the first in English (`en`, or a tag whose primary subtag is `en`), else the value with no language read as English (#1307: with none tagged English, the first with no `lang`, or `lang=""`, that is not an `ExpressionLangString`), else the first, with or without a `lang`. Reading it so changes nothing in the file: it is tagged only when it is written (W17). A text with no language and the same text tagged English therefore mean the same, and a comparison by meaning, such as the rebuild's (RB4 of [the rebuild plan](../roadmap/rebuild-testing.md)), reads the two alike. A value reads as its content; an `ExpressionLangString`, whose content SACM 2.3 §8.4 leaves empty, reads as the `value` of the term or expression it names (L8 of the terminology plan, 28 November 2026). `af-terms` (`text`) reads it | Decided in #493; L8 decided on 28 November 2026; English before the first decided by the maintainer on 13 December 2026 (LG3, LG5 of [the languages plan](../roadmap/languages.md), #837): English is the language every other falls back to. A text with no language read as English decided by the maintainer on 15 December 2026 (#1307), and recorded as one meaning with the text tagged English on 17 December 2026 (#1328, RB5). Element Properties says which language a text is shown in; the canvas draws no mark for it (the 9 December rule) |
+| T3 | Statement | The first `description`, for every kind of element: of its values that read as something, the one whose `lang` equals the interface language (ignoring case), else the first whose primary subtag equals the interface language's (`ja-JP` and `ja`, `en-GB` for `en-US`), else (LG5) the first in English (`en`, or a tag whose primary subtag is `en`), else the value with no language read as English (#1307: with none tagged English, the first with no `lang`, or `lang=""`, that is not an `ExpressionLangString`), else the first, with or without a `lang`. Reading it so changes nothing in the file: it is tagged only when it is written (W17). A text with no language and the same text tagged English therefore mean the same, and a comparison by meaning, such as the rebuild's (RB4 of [the rebuild plan](../roadmap/rebuild-testing.md)), reads the two alike. A value reads as its content; an `ExpressionLangString`, whose content SACM 2.3 §8.4 leaves empty, reads as the `value` of the term or expression it names (L8 of the terminology plan, 28 November 2026). `af-terms` (`text`) reads it | Decided in #493; L8 decided on 28 November 2026; English before the first decided by the maintainer on 13 December 2026 (LG3, LG5 of [the languages plan](../roadmap/languages.md), #837): English is the language every other falls back to. A text with no language read as English decided by the maintainer on 15 December 2026 (#1307), and recorded as one meaning with the text tagged English on 17 December 2026 (#1328, RB5). Element Properties says which language a text is shown in; the canvas draws no mark for it (the 9 December rule). The descriptions after the first are not drawn, and are shown in Element Properties alone (decided by the maintainer on 17 December 2026, #1364; [T2 and T3](#t2-and-t3-which-text-a-node-shows)) |
 | T4 | Name and statement of a term context | A **term context** is an `ArtifactReference` drawn as a Context (R1, R10) whose `referencedArtifactElement` holds exactly one id and no `href`, the id of a `Term` or an `Expression` of the document (L7 of the terminology plan). While its own name (T2) draws nothing (none, empty or only spaces), it is drawn with the term's name, or the term's `value` when it has none. While its own statement (T3) draws nothing, it is drawn with the term's definition, the term's first `description` as T3 reads it in the interface language. Each text on its own: one of its own is drawn as it is. Read at every revision and in every language, never copied. Any other `ArtifactReference` is drawn with its own text alone: a Solution (R9), a neutral one (R11, R12), one that names several elements, the same id twice, an `href`, a `Category`, a group or a package, or an id of no element | Decided by the user on 28 November 2026 (L7); each text on its own decided on 29 November 2026 |
 
 See [T2 and T3](#t2-and-t3-which-text-a-node-shows) and [T4](#t4-a-term-context-shows-its-term) below.
@@ -1061,10 +1061,32 @@ that and puts the interface language first, so the Japanese text of
   statement that repeats the name is drawn once, as the name. Files that
   copy the identifier into the name otherwise read "G1 / G1" (decided on
   1 December 2026, from trying the review packets sample).
-- A **second description** is not drawn. The converted samples carry a note
-  there. The text of clause 8.6 allows one description, although the
-  machine-readable model says `0..*` (libSACM reports it as SACM-MULT-001, a
-  warning). Where the note belongs is not decided.
+- A **second description**, and any after it, is not drawn: the diagram
+  draws the first alone (T3), and the 9 December rule puts a SACM-only fact
+  in Element Properties, never as a new mark on the canvas. Element
+  Properties shows each under the statement, labelled Description 2, 3 and
+  on, in its languages as the statement is (LG1 to LG7), and edits it by
+  W97 to W99. It stays a `description` of its element, where the file has
+  it and in the file's order: it is not moved into a `Note`, a tagged value
+  or the first description, and nothing joins it to the statement. Decided
+  by the maintainer on 17 December 2026 (#1364), which settles this note,
+  until then "where the note belongs is not decided".
+  **Evidence.** The text of SACM 2.3 (formal/23-05-08, §8.6, p.19) gives a
+  `ModelElement` "description: Description[0..1] (composition) - the
+  description of the ModelElement"; its machine-readable model
+  (ptc/22-03-13, `Base::ModelElement`) gives `description` the multiplicity
+  `0..*`. libSACM follows the model (D-DESC-MULT): it reads, keeps and
+  writes every description, a strict read reports nothing and a strict
+  save is not refused, and its validation reports the text's bound as
+  SACM-MULT-001 (`SACM-MULT-001/too-many`), a Warning (its SACM23-VAL-011),
+  with the fix "merge them into one". Problems shows that warning for a
+  node with two or more descriptions, one the person added included.
+  Merging them is not done for the person: two descriptions joined into one
+  say something the file did not (the rule against silently changing an
+  argument). The disagreement is a defect of the specification, listed in
+  [the gaps record](sacm-gsn-metamodel-gaps.md#defects-worth-reporting-regardless-of-v3).
+  GSN v3 has no notation for a further description, so no GSN construct is
+  mapped onto one: it is SACM's alone.
 - **`sacm.import.name`**, where the C++ library kept a name's other languages,
   is not read as a name. libSACM keeps it as an ordinary tagged value and has not
   adopted the convention (its LIB-COMPAT-012). So in a Japanese interface the
@@ -1660,7 +1682,7 @@ count (#1222); in a pattern file every text does:
 
 The page names the language with each edit, and an agent with each
 `setText`, `setPatternText`, `setTermText`, `setEvidenceLocation`,
-`setCategoryName` and `setCaseName` it proposes; a tag of the same primary language is
+`setCategoryName`, `setCaseName`, `addDescription` and `setDescriptionText` it proposes; a tag of the same primary language is
 written as the case holds it (`ja` for `ja-JP`). Any other language is
 refused (AF-EDIT-127), but a name may also keep the language it has. The
 other languages the file holds are read and kept, never written (LG2). An
@@ -1692,6 +1714,32 @@ in, from the repair of AF-LANG-001 in Problems.
 | Rule | Changed | SACM operations | Status | Evidence |
 |---|---|---|---|---|
 | W92 | Every text of the case with no language, tagged with the one the person chooses | One `sacm::edit::batch`, one undo step, an operation per text: `SetName` of each element's `name` with its `lang` set, its content, its form and its `xmi:id` kept; `SetContent` of each `description`, of the implementation constraint R18 draws as a solid ball's label, and of each tagged value R33 reads as a pattern's topic held in several languages (`assuranceForge.pattern.<topic>` but the identifier and the version) or a participant text (`assuranceForge.pattern.participant`), and `SetLocation` of each `Resource`'s `location`, with that one value's `lang` set and every value kept in its place, so each keeps its id. A text is a value with no `lang`, or `lang=""`, that reads as something and is not an `ExpressionLangString`, whose text is its term's, in no language (L8); the language is a well-formed BCP 47 tag (RFC 5646 §2.1, `af_terms::text::is_well_formed_tag`): English, the case's second language, or, while its own texts, those of a pattern's copy left out (#1222), hold no language but English, any other, which then becomes the second, read from the file (LG4); one that would be a third, whose texts are read only (LG2), is refused (AF-EDIT-129), also where the file holds it already beside its second (`EditLanguages::is_third`), so an agent's proposal cannot add one the dialog does not offer. Never a text already tagged, whatever its tag (LG1); never an identifier, a version, a term's text or source, a tagged value's key or any other tagged value, a note, or any other implementation constraint; never an element of a pattern's copy in a case (TP14). A value is left as it is where its text holds a value in the language chosen already, by its primary subtag as LG1 counts it, or more than one value with no language: tagging it would give one text two values in one language. Nothing to tag changes nothing; a tag that is not well-formed is refused (AF-EDIT-128); a GSN Metamodel file open read-only (AF-EDIT-126). The person sees how many texts it tags and leaves before it is made (`Core::untagged_texts`); an agent proposes it as `tagUntagged`, which the person accepts or rejects | Decided by the maintainer on 13 December 2026 (#1191, "mark unknown, tag later"); built 14 December 2026 (#1195); a third language refused, decided by the maintainer on 14 December 2026 (#1219) | SACM 2.3 §8.3: `lang` is "the language used in the string"; §8.5: the `lang` of a `MultiLangString`'s values "must be unique"; LG1, LG4, LG8 of [the languages plan](../roadmap/languages.md) |
+
+### A node's further descriptions
+
+The descriptions of a node after the first, which the diagram does not draw
+([T2 and T3](#t2-and-t3-which-text-a-node-shows)), added, edited and
+removed from Element Properties, and proposed by an agent as
+`addDescription`, `setDescriptionText` and `removeDescription`. `af-gsn`
+(`commands::add_description`, `set_description_text`,
+`remove_description`) applies these rules; each change is one
+`sacm::edit::batch` and one undo step. A further description is named by
+its place among the element's descriptions in the file's order: 1 is the
+second. The first, at 0, is the statement, set by W17 alone (AF-EDIT-136).
+**Where,** for the three: a node the view draws, or a confidence Claim an
+ACP shows (AF-EDIT-011 otherwise), not a choice (AF-EDIT-114) nor an away
+element (AF-EDIT-067), as for W17; a read-only file offers none
+(AF-EDIT-126).
+
+| Rule | Changed | SACM operations | Status | Evidence |
+|---|---|---|---|---|
+| W97 | A description added after a node's others | `CreateDescription` of the element, with one value holding the text, tagged with the language chosen, English or the case's second language (LG2, LG4; another refused, AF-EDIT-127), added after its other descriptions. A node with no description is refused (AF-EDIT-137): its first would be its statement, written by W17. An empty text makes nothing | Decided by the maintainer on 17 December 2026 (#1364): a person can see, add, edit and remove a node's further descriptions; the language as W17's | SACM 2.3's model (ptc/22-03-13, `Base::ModelElement.description`, `0..*`); libSACM's `CreateDescription` appends the description as the element's last (D-DESC-MULT). Each added description raises SACM-MULT-001, a warning, as the T2/T3 note says. `crates/af-gsn/tests/further_descriptions.rs`, `crates/af-api/tests/further_descriptions.rs` |
+| W98 | One language's text of a further description | As W17 writes the first's, in the description at the place named: `SetContent` writing the value in the language chosen (AF-EDIT-127 for another), else a new value tagged with it, added after the others (LG1); every other value kept as it is. An empty text removes the value in the language, and the description where it was the last, with W94's rule for value ids and the refusal of what metadata or a part names (AF-EDIT-089, AF-EDIT-015). A term's text is refused (AF-EDIT-014). A place of 0 or past the last is refused (AF-EDIT-136) | Decided by the maintainer on 17 December 2026 (#1364) | W17, LG1 to LG7. `crates/af-gsn/tests/further_descriptions.rs` (the languages kept, a value cleared and the description removed with its last) |
+| W99 | A further description removed | `DeleteElement` of the description at the place named, with every language it holds; the others keep their order. Refused where metadata or a part names it (AF-EDIT-089, AF-EDIT-015), or at a place of 0 or past the last (AF-EDIT-136) | Decided by the maintainer on 17 December 2026 (#1364) | The round trip in `crates/af-gsn/tests/further_descriptions.rs` reads the remaining descriptions back in order and language |
+
+The rebuild (RB4 of [the rebuild plan](../roadmap/rebuild-testing.md))
+makes each further description of a node, in the file's order, with W97 in
+its first language and W98 for the others, English first.
 
 ### W2: a Strategy is added alone
 
