@@ -1835,8 +1835,10 @@ function ElementSection({
           )}
           {/* Its descriptions after the statement (#1364): here only, never
               on the diagram (T3, the 9 December rule); read only where its
-              texts are not edited here. */}
+              texts are not edited here. Keyed by the element as the
+              fields around it are, so a set being added stays its own. */}
           <FurtherDescriptions
+            key={details.id}
             details={details}
             revision={revision}
             languages={languages}

@@ -155,3 +155,19 @@ test('in Japanese, labelled 説明 2, and a description added starts in the Japa
   await expect.poll(() => revision(page)).toBe(2);
   await expect(status(page)).toContainText('説明 3 を追加しました。');
 });
+
+test('a set typed in and left for another node is added to its own node, and the other shows none', async ({ page }) => {
+  await opened(page);
+  await selectG1(page);
+  await page.getByTestId('element-description-add').click();
+  await page.getByTestId('element-description-3').fill('Left for another node');
+  // Another node chosen without applying: the field's leaving applies it to G1.
+  const tree = page.getByRole('tree', { name: 'Argument Navigator' });
+  await tree.getByRole('treeitem', { name: /^Goal 3\b/ }).first().click();
+  await expect.poll(() => revision(page)).toBe(2);
+  await expect(page.getByTestId('element-identifier')).toHaveValue('G3');
+  await expect(page.getByTestId('element-description-new')).toHaveCount(0);
+  await expect(page.getByTestId('element-description-add')).toBeVisible();
+  await selectG1(page);
+  await expect(page.getByTestId('element-description-3')).toHaveValue('Left for another node');
+});
