@@ -64,12 +64,17 @@ function stance(piece: CsePiece): MessageKey {
 /** The cells of one line: a claim and one of its pieces. */
 export function cseCsvCells(claim: CseClaim, piece: CsePiece, t: T): string[] {
   const yes = (on: boolean) => (on ? t('cseYes') : '');
-  // The ACPs on this piece's line, and the Justifications on its claim and its Strategy.
+  // Its Strategies, the uppermost first: those it passes through, then its own.
+  const strategies = [...piece.through, ...(piece.via ? [piece.via] : [])];
+  // The ACPs on this piece's line, or on the inference into a Strategy it
+  // passes through; and the Justifications on its claim and its Strategies.
   const acps = claim.acps
-    .filter((acp) => acp.relationship === piece.line.relationship && acp.on.some((node) => node.id === piece.evidence.id))
+    .filter(
+      (acp) => (acp.relationship === piece.line.relationship || piece.through.length > 0) && acp.on.some((node) => node.id === piece.evidence.id),
+    )
     .map((acp) => line(acp.label, statementOf({ identifier: acp.label, name: acp.name, statement: acp.statement })));
   const justifications = claim.justifications
-    .filter((each) => each.on.id === claim.node.id || each.on.id === piece.via?.id)
+    .filter((each) => each.on.id === claim.node.id || strategies.some((strategy) => strategy.id === each.on.id))
     .map((each) => line(each.node.identifier, statementOf(each.node)));
   return [
     claim.node.identifier,
@@ -83,7 +88,7 @@ export function cseCsvCells(claim: CseClaim, piece: CsePiece, t: T): string[] {
     piece.locations.join('\n'),
     t(stance(piece)),
     againstWhat(claim, piece, t),
-    piece.via?.identifier ?? '',
+    strategies.map((strategy) => strategy.identifier).join(t('listSeparator')),
     piece.away?.module ?? '',
     piece.line.relationship,
     yes(piece.defeated),

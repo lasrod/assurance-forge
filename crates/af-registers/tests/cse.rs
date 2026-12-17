@@ -669,36 +669,7 @@ fn ca2_a_defeated_piece_comes_after_the_live_ones() {
 /// Sn4 under S2 under S1, and CE1 challenging S2's line to Sn4.
 #[test]
 fn ca2_a_support_and_its_challenge_under_chained_strategies_share_a_row() {
-    let document = sample();
-    let mut drawn = view(&document, "en");
-    let mut s2 = drawn
-        .nodes
-        .iter()
-        .find(|node| node.id == "S1")
-        .cloned()
-        .unwrap_or_else(|| panic!("setup: S1"));
-    s2.id = "S2".to_owned();
-    s2.identifier = "S2".to_owned();
-    drawn.nodes.push(s2);
-    for edge in &mut drawn.edges {
-        if edge.relationship == "I1" && edge.to == "Sn4" {
-            edge.to = "S2".to_owned();
-            edge.relationship = "I9".to_owned();
-        }
-        if edge.relationship == "K1" {
-            edge.to = "I9".to_owned();
-            edge.to_relationship = true;
-        }
-    }
-    let mut below = drawn
-        .edges
-        .iter()
-        .find(|edge| edge.relationship == "I9")
-        .cloned()
-        .unwrap_or_else(|| panic!("setup: I9"));
-    below.from = "S2".to_owned();
-    below.to = "Sn4".to_owned();
-    drawn.edges.push(below);
+    let (document, drawn) = chained();
     let rows = claims(&document, &drawn, "en");
     let listed: Vec<(&str, Vec<&str>)> = rows
         .iter()
@@ -825,4 +796,84 @@ fn ca2_a_strategy_under_two_goals_gives_each_its_own_inference() {
             ("G9", vec![("Sn4", "I9")]),
         ]
     );
+}
+
+/// The CSE sample's view changed to draw a Strategy under another, which no
+/// file makes the view draw (GSN v3 Table 1:2-2): Sn4 under S2 under S1, by
+/// I9, and CE1 challenging S2's line to Sn4.
+fn chained() -> (Document, af_gsn::view::View) {
+    let document = sample();
+    let mut drawn = view(&document, "en");
+    let mut s2 = drawn
+        .nodes
+        .iter()
+        .find(|node| node.id == "S1")
+        .cloned()
+        .unwrap_or_else(|| panic!("setup: S1"));
+    s2.id = "S2".to_owned();
+    s2.identifier = "S2".to_owned();
+    drawn.nodes.push(s2);
+    for edge in &mut drawn.edges {
+        if edge.relationship == "I1" && edge.to == "Sn4" {
+            edge.to = "S2".to_owned();
+            edge.relationship = "I9".to_owned();
+        }
+        if edge.relationship == "K1" {
+            edge.to = "I9".to_owned();
+            edge.to_relationship = true;
+        }
+    }
+    let mut below = drawn
+        .edges
+        .iter()
+        .find(|edge| edge.relationship == "I9")
+        .cloned()
+        .unwrap_or_else(|| panic!("setup: I9"));
+    below.from = "S2".to_owned();
+    below.to = "Sn4".to_owned();
+    drawn.edges.push(below);
+    (document, drawn)
+}
+
+/// #1330: the argument of a row includes that of each Strategy a piece
+/// passes through: S1's Justification J2, and an ACP on S1's inference I1,
+/// are in G1's row, with Sn4 through S1 then S2.
+#[test]
+fn ca3_a_chain_of_strategies_brings_each_ones_argument_to_the_row() {
+    let (document, mut drawn) = chained();
+    for acp in &mut drawn.acps {
+        if acp.claim == "ACP1" {
+            acp.relationship = "I1".to_owned();
+        }
+    }
+    let rows = claims(&document, &drawn, "en");
+    let g1 = rows
+        .iter()
+        .find(|claim| claim.node.id == "G1")
+        .unwrap_or_else(|| panic!("G1's row"));
+    let sn4 = g1
+        .evidence
+        .iter()
+        .find(|piece| piece.evidence.id == "Sn4")
+        .unwrap_or_else(|| panic!("Sn4"));
+    assert_eq!(sn4.via, Some(reference("S2")));
+    assert_eq!(sn4.through, [reference("S1")]);
+    let justifications: Vec<(&str, &str)> = g1
+        .justifications
+        .iter()
+        .map(|each| (each.node.id.as_str(), each.on.id.as_str()))
+        .collect();
+    assert_eq!(justifications, [("J2", "S1")]);
+    let acps: Vec<(&str, &str, Vec<&str>)> = g1
+        .acps
+        .iter()
+        .map(|acp| {
+            (
+                acp.claim.as_str(),
+                acp.relationship.as_str(),
+                acp.on.iter().map(|node| node.id.as_str()).collect(),
+            )
+        })
+        .collect();
+    assert_eq!(acps, [("ACP1", "I1", vec!["Sn4"])]);
 }

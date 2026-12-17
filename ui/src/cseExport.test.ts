@@ -24,6 +24,7 @@ function piece(evidence: string, relationship: string, fields: Partial<CsePiece>
     counter: false,
     against: null,
     via: null,
+    through: [],
     away: null,
     package: 'pkg',
     defeated: false,
@@ -99,6 +100,17 @@ describe('the Claims and evidence CSV (CA-5)', () => {
     const audit = piece('CE9', 'K9', { counter: true, against: { relationship: 'AC1', by: [ref('C1')], defeated: false, context: true, challenge: false } });
     expect(cseCsvCells(g2, audit, t).slice(9, 11)).toEqual(['Challenges', 'the context C1']);
     expect(cseCsvCells(g2, audit, words('ja')).slice(9, 11)).toEqual(['異議', 'コンテキスト C1']);
+  });
+
+  it('names a chain of Strategies, the uppermost first, with their Justifications and the ACPs on their inferences', () => {
+    // Sn5 under S2 under S1 (a view may draw a Strategy under another): J2 is on S1, ACP9 on S1's inference.
+    const sn5 = piece('Sn5', 'I9', { via: ref('S2'), through: [ref('S1')] });
+    const chained: CseClaim = {
+      ...g2,
+      evidence: [sn5],
+      acps: [{ ...g2.acps[0], claim: 'ACP9', label: 'ACP9', relationship: 'I1', on: [ref('Sn5')], statement: 'The split is sound.' }],
+    };
+    expect(cseCsvCells(chained, sn5, t).slice(11, 17)).toEqual(['S1, S2', '', 'I9', '', 'ACP9 The split is sound.', 'J1 Covers the failure modes.\nJ2 The agreed hazards.']);
   });
 
   it('names a row of a relationship as one', () => {

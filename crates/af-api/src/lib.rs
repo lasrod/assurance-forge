@@ -5435,6 +5435,7 @@ impl Core {
                             challenge: against.challenge,
                         }),
                         via: piece.via.map(node),
+                        through: piece.through.into_iter().map(node).collect(),
                         away: piece.away.map(|away| contract::CseAway {
                             id: away.id,
                             module: away.module_name,

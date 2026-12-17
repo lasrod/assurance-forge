@@ -79,6 +79,16 @@ export function rowModule(claim: CseClaim): string | null {
 }
 
 /**
+ * The module an ACP of a row is opened in, in a case with modules (CA-4):
+ * none to show for one whose confidence argument is in a package of its
+ * own, which the ACP shows; else the row's (`rowModule`), shown first so
+ * that the ACP is opened where its line is drawn. Null: opened where it is.
+ */
+export function acpModule(claim: CseClaim, acp: CseAcp): string | null {
+  return acp.package ? null : rowModule(claim);
+}
+
+/**
  * What choosing a row selects: its claim; for a row of a relationship, which
  * no node of the diagram is, its first piece's line.
  */
@@ -97,7 +107,12 @@ export function names(claim: CseClaim, selected: string): boolean {
   if (claim.justifications.some((each) => each.node.id === selected)) return true;
   if (claim.acps.some((acp) => acp.claim === selected)) return true;
   return claim.evidence.some(
-    (piece) => edgeKey(piece.line) === selected || piece.evidence.id === selected || piece.away?.id === selected || piece.via?.id === selected,
+    (piece) =>
+      edgeKey(piece.line) === selected ||
+      piece.evidence.id === selected ||
+      piece.away?.id === selected ||
+      piece.via?.id === selected ||
+      piece.through.some((strategy) => strategy.id === selected),
   );
 }
 
@@ -128,7 +143,8 @@ export function claimText(claim: CseClaim, t: T): string {
 /** What a piece is beside its evidence, in the tab's words: its Strategy, where it is cited from, what it challenges. */
 export function pieceNote(claim: CseClaim, piece: CsePiece, t: T): string {
   const notes: string[] = [];
-  if (piece.via) notes.push(t('cseThrough', { strategy: piece.via.identifier }));
+  // Its Strategies, the uppermost first (a Strategy under another, which the view does not draw today).
+  if (piece.via) notes.push(t('cseThrough', { strategy: [...piece.through, piece.via].map((each) => each.identifier).join(t('listSeparator')) }));
   if (piece.away) notes.push(t('cseAway', { module: piece.away.module }));
   if (piece.counter) {
     const challenge = counters(piece);

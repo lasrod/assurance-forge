@@ -41,7 +41,7 @@ import { ProblemsPanel, problemElementName, problemName, problemNameLanguage, sh
 import { focusDetailsField } from './detailsField';
 import { wordProblemQuoting } from './i18n/problems';
 import { problemWords } from './problemWords';
-import { CsePanel, claimTarget, rowModule, type CseActions } from './CsePanel';
+import { CsePanel, acpModule, claimTarget, rowModule, type CseActions } from './CsePanel';
 import { cseCsv } from './cseExport';
 import { LegendPanel, useLegend } from './LegendPanel';
 import { EvidencePanel } from './EvidencePanel';
@@ -3871,17 +3871,19 @@ export function App({
   // An element asked for in another diagram than the one shown: that
   // diagram is shown, and the element selected there, its name or text
   // ready to type when asked.
-  const wanted = useRef<{ id: string; package: string | null; field?: TypedField } | null>(null);
+  // `after`, when given, is done in place of selecting `id` once the package is shown.
+  const wanted = useRef<{ id: string; package: string | null; field?: TypedField; after?: () => void } | null>(null);
   /** Answers whether the package is shown: false at once when it is shown already, as no new diagram will come. */
-  const showIn = (id: string, pkg: string | null, field?: TypedField): Promise<boolean> => {
+  const showIn = (id: string, pkg: string | null, field?: TypedField, after?: () => void): Promise<boolean> => {
     // The package is shown already: no new diagram will come. Its
     // architecture view draws none of its elements: its argument is shown.
     if (pkg === shownPackage && !shownArchitecture) {
-      selectAndShow(id);
+      if (after) after();
+      else selectAndShow(id);
       if (field) typeAfter.current = { id, field };
       return Promise.resolve(false);
     }
-    wanted.current = { id, package: pkg, field };
+    wanted.current = { id, package: pkg, field, after };
     return showPackage(pkg).then((done) => {
       if (!done && wanted.current?.id === id) wanted.current = null;
       return done;
@@ -3965,7 +3967,8 @@ export function App({
     // The package asked for showed its architecture view, which draws none
     // of its elements: nothing is selected, then or later.
     if (shownArchitecture) return;
-    selectAndShow(asked.id);
+    if (asked.after) asked.after();
+    else selectAndShow(asked.id);
     if (asked.field) typeAfter.current = { id: asked.id, field: asked.field };
     // Only once the diagram asked for is the one shown.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -4007,6 +4010,9 @@ export function App({
       });
     }
   };
+  // The latest, for an ACP opened once the module it is in is shown.
+  const openAcpLatest = useRef(openAcp);
+  openAcpLatest.current = openAcp;
 
   // The View menu's panels: each on or off for the user. A panel that is on
   // is one of the workspace's views, in its dock whether or not its tab is
@@ -4401,7 +4407,12 @@ export function App({
     claim: (claim) => cseShow(claimTarget(claim), claim),
     piece: (claim, piece) => cseShow(edgeKey(piece.line), claim),
     justification: (claim, each) => cseShow(each.node.id, claim),
-    acp: (_claim, acp) => openAcp(acp),
+    // In a case with modules, the row's module first (CA-4), then the ACP in it.
+    acp: (claim, acp) => {
+      const module = cse?.modular ? acpModule(claim, acp) : null;
+      if (module === null || (module === shownPackage && !shownArchitecture)) openAcp(acp);
+      else void showIn(acp.claim, module, undefined, () => openAcpLatest.current(acp));
+    },
   };
   // Export as CSV… (CA-5): the register as the tab shows it.
   const exportCse = (rows: readonly CseClaim[]) => void saveClaimsEvidence(cseCsv(rows, t));

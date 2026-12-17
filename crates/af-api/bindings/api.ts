@@ -2346,6 +2346,11 @@ against: CseAgainst | null,
  */
 via: EvidenceNode | null, 
 /**
+ * The Strategies above `via` it passes through, the uppermost first:
+ * empty but under a Strategy drawn beneath another.
+ */
+through: Array<EvidenceNode>, 
+/**
  * The away solution it is cited through (modular plan MX20): its line
  * is the one above, in the module that cites the evidence.
  */

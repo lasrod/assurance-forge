@@ -320,6 +320,10 @@ pub struct Piece {
     pub against: Option<Against>,
     /// The Strategy it supports the claim through (CS3).
     pub via: Option<NodeRef>,
+    /// The Strategies above `via` it passes through to the claim, the
+    /// uppermost first: empty but under a Strategy drawn beneath another,
+    /// which the view does not draw (see [`climb`]).
+    pub through: Vec<NodeRef>,
     /// The away solution it is cited through (MX20).
     pub away: Option<AwayLine>,
     /// The SACM id of the argument package that holds the evidence.
@@ -420,6 +424,8 @@ pub fn claims(document: &Document, view: &View, language: &str) -> Vec<Claim> {
         .collect();
     let mut lines_of: HashMap<&str, Vec<&Edge>> = HashMap::new();
     let mut above: HashMap<&str, Vec<&str>> = HashMap::new();
+    // The support relationships whose lines end at each node.
+    let mut inferences_into: HashMap<&str, Vec<&str>> = HashMap::new();
     let mut context: HashMap<&str, Vec<&str>> = HashMap::new();
     for edge in &view.edges {
         lines_of
@@ -427,10 +433,16 @@ pub fn claims(document: &Document, view: &View, language: &str) -> Vec<Claim> {
             .or_default()
             .push(edge);
         match edge.kind {
-            EdgeKind::SupportedBy => above
-                .entry(edge.to.as_str())
-                .or_default()
-                .push(edge.from.as_str()),
+            EdgeKind::SupportedBy => {
+                above
+                    .entry(edge.to.as_str())
+                    .or_default()
+                    .push(edge.from.as_str());
+                inferences_into
+                    .entry(edge.to.as_str())
+                    .or_default()
+                    .push(edge.relationship.as_str());
+            }
             EdgeKind::InContextOf => context
                 .entry(edge.from.as_str())
                 .or_default()
@@ -505,6 +517,16 @@ pub fn claims(document: &Document, view: &View, language: &str) -> Vec<Claim> {
                 )
             }
         };
+        // A support whose claim is a Strategy, under another: the
+        // Strategies it passes through, the uppermost first.
+        let through = match &pairing.claim {
+            Target::Node(node) if !pairing.counter && is_strategy(&node.id) => {
+                let mut passed = climb(&node.id, &above, &is_strategy).1;
+                passed.reverse();
+                passed.iter().map(|id| node_ref(id)).collect()
+            }
+            _ => Vec::new(),
+        };
         let piece = Piece {
             line: pairing.line,
             locations: locations
@@ -515,6 +537,7 @@ pub fn claims(document: &Document, view: &View, language: &str) -> Vec<Claim> {
             counter: pairing.counter,
             against,
             via: pairing.via,
+            through,
             away: pairing.away,
             package: pairing.package,
             defeated: pairing.defeated,
@@ -547,11 +570,15 @@ pub fn claims(document: &Document, view: &View, language: &str) -> Vec<Claim> {
             evidence.sort_by_key(|piece| (piece.defeated, piece.counter));
             let mut justifications = Vec::new();
             let mut seen = std::collections::HashSet::new();
-            let on = std::iter::once(id.clone()).chain(
-                evidence
+            // The claim, then each piece's Strategies, the uppermost first.
+            let on = std::iter::once(id.clone()).chain(evidence.iter().flat_map(|piece| {
+                piece
+                    .through
                     .iter()
-                    .filter_map(|piece| piece.via.as_ref().map(|via| via.id.clone())),
-            );
+                    .chain(&piece.via)
+                    .map(|strategy| strategy.id.clone())
+                    .collect::<Vec<_>>()
+            }));
             for on in on {
                 for justification in context.get(on.as_str()).into_iter().flatten() {
                     let Some(drawn) = nodes.get(justification) else {
@@ -569,10 +596,23 @@ pub fn claims(document: &Document, view: &View, language: &str) -> Vec<Claim> {
             }
             let mut claim_acps: Vec<ClaimAcp> = Vec::new();
             for piece in &evidence {
-                for acp in acps
-                    .get(piece.line.relationship.as_str())
-                    .into_iter()
-                    .flatten()
+                // Its line's relationship, and the inferences into each
+                // Strategy above its own that it passes through.
+                let mut carried = vec![piece.line.relationship.as_str()];
+                for strategy in &piece.through {
+                    for relationship in inferences_into
+                        .get(strategy.id.as_str())
+                        .into_iter()
+                        .flatten()
+                    {
+                        if !carried.contains(relationship) {
+                            carried.push(relationship);
+                        }
+                    }
+                }
+                for acp in carried
+                    .iter()
+                    .flat_map(|relationship| acps.get(relationship).into_iter().flatten())
                 {
                     let evidence_ref = NodeRef {
                         id: piece.evidence.id.clone(),
@@ -733,13 +773,31 @@ fn above_strategy(
     above: &HashMap<&str, Vec<&str>>,
     is_strategy: &impl Fn(&str) -> bool,
 ) -> Vec<String> {
+    climb(strategy, above, is_strategy).0
+}
+
+/// The claims above the Strategy `strategy` ([`above_strategy`]), and the
+/// Strategies passed through on the way, `strategy` first, lowest first.
+///
+/// The view draws no Strategy under another today: GSN v3 Table 1:2-2
+/// permits SupportedBy from a Strategy to a Goal only, the editor offers
+/// none (W14), and SACM's `ArgumentReasoning` hangs off one inference, whose
+/// target is a claim. The climb keeps a chain a later view might draw, or a
+/// Strategy with nothing above it, from losing a piece or its argument.
+fn climb(
+    strategy: &str,
+    above: &HashMap<&str, Vec<&str>>,
+    is_strategy: &impl Fn(&str) -> bool,
+) -> (Vec<String>, Vec<String>) {
     let mut found: Vec<String> = Vec::new();
+    let mut passed: Vec<String> = Vec::new();
     let mut seen: HashSet<&str> = HashSet::new();
     let mut next: VecDeque<&str> = VecDeque::from([strategy]);
     while let Some(id) = next.pop_front() {
         if !seen.insert(id) {
             continue;
         }
+        passed.push(id.to_owned());
         match above.get(id).filter(|over| !over.is_empty()) {
             None => {
                 if !found.iter().any(|known| known == id) {
@@ -761,7 +819,7 @@ fn above_strategy(
     if found.is_empty() {
         found.push(strategy.to_owned());
     }
-    found
+    (found, passed)
 }
 
 /// What the relationship `relationship` is by: the nodes its lines lead

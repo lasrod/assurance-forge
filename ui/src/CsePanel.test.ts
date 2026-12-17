@@ -2,7 +2,7 @@ import { createElement, Fragment, type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { CseClaim, CsePiece, CseSide } from './core/Core';
-import { acpNote, afterSelection, argumentText, chosenClaim, claimShown, claimTarget, claimText, countText, counts, justificationNote, names, pieceNote, rowModule, sortedClaims } from './CsePanel';
+import { acpModule, acpNote, afterSelection, argumentText, chosenClaim, claimShown, claimTarget, claimText, countText, counts, justificationNote, names, pieceNote, rowModule, sortedClaims } from './CsePanel';
 import { translate, type Language, type MessageKey } from './i18n/messages';
 
 const words = (language: Language) => (key: MessageKey, values?: Record<string, string | number>) => translate(language, key, values);
@@ -28,6 +28,7 @@ function piece(evidence: string, line: [string, string, string], fields: Partial
     counter: false,
     against: null,
     via: null,
+    through: [],
     away: null,
     package: 'pkg',
     defeated: false,
@@ -88,6 +89,8 @@ describe('a row is a claim with its evidence (CA-2)', () => {
   it('says beside each piece its Strategy, where it is cited from and what it challenges', () => {
     expect(pieceNote(g2, sn1, t)).toBe('');
     expect(pieceNote(g1, sn4, t)).toBe('through S1');
+    // A Strategy under another: the uppermost first.
+    expect(pieceNote(g1, { ...sn4, via: ref('S2'), through: [ref('S1')] }, t)).toBe('through\u00a0S1, S2');
     expect(pieceNote(g2, ce1, t)).toBe('against G2');
     expect(pieceNote(g2, ce2, t)).toBe('against the support by Sn1, Sn2');
     const away = piece('BSn1', ['ev', 'G1', 'away_solution'], { away: { id: 'away_solution', module: 'Braking' } });
@@ -137,6 +140,13 @@ describe('where a row is shown in a case with modules (CA-4)', () => {
     const relationshipRow = claim('K9', [away, own], { ofRelationship: true, module: null, moduleName: null });
     expect(rowModule(relationshipRow)).toBe('pkg_braking');
     expect(rowModule(claim('K9', [away], { ofRelationship: true, module: null }))).toBeNull();
+  });
+
+  it('opens an ACP in its row\'s module, unless its confidence argument has a package of its own', () => {
+    const acp = g2.acps[0];
+    expect(acpModule(g2, acp)).toBe('pkg');
+    expect(acpModule(g2, { ...acp, package: 'pkg_confidence' })).toBeNull();
+    expect(acpModule(claim('K9', [], { ofRelationship: true, module: null }), acp)).toBeNull();
   });
 });
 
