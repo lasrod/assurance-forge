@@ -184,6 +184,41 @@ fn drawn(view: &View) -> Vec<(String, af_gsn::view::NodeKind)> {
         .collect()
 }
 
+/// The key of the sample's line from `from` to `to` of `relationship` in
+/// `failed`: the lines of one inference with several sources share its id,
+/// and each is made, or not, by a step of its own (W3, W24).
+fn line_key(relationship: &str, from: &str, to: &str) -> String {
+    format!("{relationship} {from}>{to}")
+}
+
+/// Whether the difference `construct` follows from a construct not made,
+/// which `failed` holds by the sample's ids and lines ([`line_key`]): a node
+/// it names, or the line it names. An extra one names the rebuilt case's
+/// own identifiers and names, which are not the sample's.
+fn consequence(construct: &str, failed: &HashMap<String, String>) -> bool {
+    if construct.starts_with("extra ") {
+        return false;
+    }
+    let mut words = construct.split_whitespace().skip(1).peekable();
+    // `line R a>b`, `multiplicity R a>b`: the line itself.
+    let rest: Vec<&str> = construct.split_whitespace().skip(1).collect();
+    if rest.len() >= 2 && failed.contains_key(&rest.join(" ")) {
+        return true;
+    }
+    let mut nodes = Vec::new();
+    while let Some(word) = words.next() {
+        if word.contains('>') {
+            nodes.extend(word.split('>'));
+        } else if words.peek().is_some_and(|next| next.contains('>')) {
+            // A relationship's id, before the ends of one of its lines:
+            // another line of it may well have been made.
+        } else {
+            nodes.push(word);
+        }
+    }
+    nodes.into_iter().any(|id| failed.contains_key(id))
+}
+
 /// The node a command made, of `new`, what the view draws that it did not
 /// before, in the view's order: one the command created, else the first
 /// (a node an edit made drawn, as a held place is, W2).
@@ -330,25 +365,7 @@ fn rebuild_with(sample: &Document) -> Report {
             continue;
         }
         // A consequence of a construct not made: reported there.
-        if difference.code == meaning::NOT_MADE
-            && difference
-                .construct
-                .split_whitespace()
-                .nth(1)
-                .is_some_and(|id| failed.contains_key(id))
-        {
-            continue;
-        }
-        // A construct that names the sample's ids; an extra one names the
-        // rebuilt case's own identifiers and names, which are not.
-        if !difference.construct.starts_with("extra ")
-            && difference
-                .construct
-                .split_whitespace()
-                .skip(1)
-                .flat_map(|word| word.split('>'))
-                .any(|id| failed.contains_key(id))
-        {
+        if consequence(&difference.construct, &failed) {
             continue;
         }
         replay.issues.push(Issue {
@@ -415,7 +432,7 @@ impl Replay {
             }
             None => Err(self
                 .failed
-                .get(relationship)
+                .get(&line_key(relationship, &line.1, &line.2))
                 .cloned()
                 .unwrap_or_else(|| format!("line {relationship} {}>{}", line.1, line.2))),
         }
@@ -431,7 +448,11 @@ impl Replay {
             | Made::Resource(id)
             | Made::Artifact(id) => Some(id.clone()),
         };
-        for id in made.into_iter().chain(step.draws.clone()) {
+        let line = step
+            .draws
+            .as_ref()
+            .map(|(relationship, from, to)| line_key(relationship, from, to));
+        for id in made.into_iter().chain(line) {
             self.failed
                 .entry(id)
                 .or_insert_with(|| construct.to_owned());
@@ -582,9 +603,61 @@ impl Replay {
 
 #[cfg(test)]
 mod tests {
-    use af_gsn::view::NodeKind;
+    use std::collections::HashMap;
 
-    use super::node_made;
+    use af_gsn::ElementKind;
+    use af_gsn::view::NodeKind;
+    use af_session::{Command, Session};
+
+    use super::{Made, Replay, Step, consequence, node_made};
+
+    #[test]
+    fn one_line_of_an_inference_not_made_hides_none_of_its_others() {
+        // S1's one inference i1 joins G2 and Sn3 under it (W3); the step
+        // adding Sn3 under S1 is refused.
+        let new = match af_gsn::commands::new_case("Case", "Module") {
+            Ok(new) => new,
+            Err(error) => panic!("setup: {error}"),
+        };
+        let mut replay = Replay {
+            session: Session::unbounded(new.document, 1),
+            map: HashMap::new(),
+            failed: HashMap::new(),
+            issues: Vec::new(),
+            blocked: Vec::new(),
+            ran: 0,
+            commands: std::collections::BTreeMap::new(),
+        };
+        let step = Step {
+            construct: "node Sn3".to_owned(),
+            command: Command::Add {
+                parent: Some("S1".to_owned()),
+                kind: ElementKind::Solution,
+                package: None,
+            },
+            makes: Made::Node("Sn3".to_owned()),
+            draws: Some(("i1".to_owned(), "S1".to_owned(), "Sn3".to_owned())),
+            line: None,
+        };
+        replay.fail(&step, "node Sn3");
+        // What follows from it is folded into it.
+        assert!(consequence("line i1 S1>Sn3", &replay.failed));
+        assert!(consequence("node Sn3", &replay.failed));
+        assert!(consequence("statement@en Sn3", &replay.failed));
+        // Its sibling line, and a mark on it, are differences of their own.
+        assert!(!consequence("line i1 S1>G2", &replay.failed));
+        assert!(!consequence("multiplicity i1 S1>G2", &replay.failed));
+        assert!(!consequence("defeated i1", &replay.failed));
+        // A later step naming the sibling line, not found, is blamed on that
+        // line, not on Sn3's.
+        replay.map.insert("S1".to_owned(), new.goal.clone());
+        replay.map.insert("G2".to_owned(), new.goal);
+        assert_eq!(
+            replay.resolve(&("i1".to_owned(), "S1".to_owned(), "G2".to_owned())),
+            Err("line i1 S1>G2".to_owned())
+        );
+        assert!(!consequence("extra line S1>Sn3", &replay.failed));
+    }
 
     #[test]
     fn the_node_a_command_made_is_the_one_it_created() {

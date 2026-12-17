@@ -51,9 +51,9 @@ pub struct Step {
     pub construct: String,
     pub command: Command,
     pub makes: Made,
-    /// The line the step draws, by its relationship's id in the sample:
-    /// when the step is refused, what names that line is not run.
-    pub draws: Option<String>,
+    /// The line the step draws, by its relationship's id and ends in the
+    /// sample: when the step is refused, what names that line is not run.
+    pub draws: Option<(String, String, String)>,
     /// For a command that names a relationship: its id in the sample and the
     /// ends of the line it names, by which the rebuilt case's relationship is
     /// found.
@@ -382,6 +382,9 @@ impl Planner<'_> {
             }
         }
         // A cycle has no root: its first node in document order starts it.
+        // Not a node planned later, from an away element or a challenge
+        // above it (`waiting`): that would add it alone, as no user would.
+        let waiting = self.waiting();
         loop {
             let next =
                 self.view
@@ -389,6 +392,7 @@ impl Planner<'_> {
                     .iter()
                     .find(|node| {
                         !self.planned.contains(&node.id)
+                            && !waiting.contains(&node.id)
                             && node.away.is_none()
                             && node.reference.is_none()
                             && node.contract.is_none()
@@ -406,6 +410,44 @@ impl Planner<'_> {
                 }
             }
         }
+    }
+
+    /// The nodes planned once the away elements and the challenges are:
+    /// each away element and each node that challenges, and what is below
+    /// them, down the support and context lines and through what
+    /// challenges a node so reached.
+    fn waiting(&self) -> HashSet<String> {
+        let mut waiting: HashSet<String> = HashSet::new();
+        let mut next: VecDeque<String> = self
+            .view
+            .nodes
+            .iter()
+            .filter(|node| {
+                node.away.is_some()
+                    || self
+                        .view
+                        .edges
+                        .iter()
+                        .any(|edge| edge.kind == EdgeKind::Challenge && edge.from == node.id)
+            })
+            .map(|node| node.id.clone())
+            .collect();
+        while let Some(id) = next.pop_front() {
+            if !waiting.insert(id.clone()) {
+                continue;
+            }
+            for edge in &self.view.edges {
+                let below = match edge.kind {
+                    EdgeKind::SupportedBy | EdgeKind::InContextOf if edge.from == id => &edge.to,
+                    EdgeKind::Challenge if !edge.to_relationship && edge.to == id => &edge.from,
+                    _ => continue,
+                };
+                if !waiting.contains(below) {
+                    next.push_back(below.clone());
+                }
+            }
+        }
+        waiting
     }
 
     fn root(&mut self, id: &str, package: &str) {
@@ -519,7 +561,7 @@ impl Planner<'_> {
                 to: edge.from.clone(),
             },
             makes: Made::Nothing,
-            draws: Some(edge.relationship.clone()),
+            draws: Some(edge_key(edge)),
             line: None,
         });
     }
@@ -564,7 +606,7 @@ impl Planner<'_> {
                             as_context: edge.kind == EdgeKind::InContextOf,
                         },
                         makes: Made::Node(child.id.clone()),
-                        draws: Some(edge.relationship.clone()),
+                        draws: Some(edge_key(&edge)),
                         line: None,
                     });
                     self.texts(&child);
@@ -599,7 +641,7 @@ impl Planner<'_> {
                         package: None,
                     },
                     makes: Made::Node(child.id.clone()),
-                    draws: Some(edge.relationship.clone()),
+                    draws: Some(edge_key(&edge)),
                     line: None,
                 });
                 self.texts(&child);
@@ -644,6 +686,14 @@ impl Planner<'_> {
 
     fn challenge(&mut self, edge: &Edge, line: Option<(String, String)>) {
         let Some(challenger) = self.node(&edge.from).cloned() else {
+            // Planned, so that what looks for the next challenge moves on.
+            if self.planned.insert(edge.from.clone()) {
+                self.unplanned(
+                    format!("node {}", edge.from),
+                    Why::NotPlanned,
+                    "a challenge from what the view draws as no node",
+                );
+            }
             return;
         };
         if self.planned.contains(&challenger.id) {
@@ -672,7 +722,7 @@ impl Planner<'_> {
                 kind,
             },
             makes: Made::Node(challenger.id.clone()),
-            draws: Some(edge.relationship.clone()),
+            draws: Some(edge_key(edge)),
             line: line.map(|(from, to)| (edge.to.clone(), from, to)),
         });
         self.texts(&challenger);
@@ -869,7 +919,7 @@ impl Planner<'_> {
                 as_context,
             },
             makes: Made::Node(node.id.clone()),
-            draws: edge.map(|edge| edge.relationship.clone()),
+            draws: edge.map(edge_key),
             line: None,
         });
         let node = node.clone();
@@ -908,6 +958,22 @@ impl Planner<'_> {
                 .iter()
                 .find(|line| line.relationship == edge.to)
                 .map(|line| (line.from.clone(), line.to.clone()));
+            // The line challenged is drawn first: one between modules is
+            // otherwise connected only with the late lines.
+            if let Some(challenged) = self
+                .view
+                .edges
+                .iter()
+                .find(|line| {
+                    line.relationship == edge.to
+                        && matches!(line.kind, EdgeKind::SupportedBy | EdgeKind::InContextOf)
+                })
+                .cloned()
+                && self.planned.contains(&challenged.from)
+                && self.planned.contains(&challenged.to)
+            {
+                self.connect(&challenged);
+            }
             match first {
                 Some(line) => self.challenge(&edge, Some(line)),
                 None => {
@@ -1280,5 +1346,73 @@ impl Planner<'_> {
                 "the description of the case",
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::{HashMap, HashSet, VecDeque};
+    use std::sync::mpsc;
+    use std::time::Duration;
+
+    use af_gsn::view::{Edge, EdgeKind, View};
+
+    use super::{Plan, Planner};
+
+    fn edge(from: &str, to: &str, kind: EdgeKind, relationship: &str) -> Edge {
+        Edge {
+            from: from.to_owned(),
+            to: to.to_owned(),
+            to_relationship: kind == EdgeKind::Challenge,
+            kind,
+            relationship: relationship.to_owned(),
+            multiplicity: None,
+            defeated: false,
+        }
+    }
+
+    #[test]
+    fn a_challenge_from_what_is_no_node_ends_the_search_for_challenges() {
+        // No file is known to draw one: the view draws a challenge only from
+        // a node it places. Were one drawn, the search must still end.
+        let (done, finished) = mpsc::channel();
+        std::thread::spawn(move || {
+            let document = match af_gsn::commands::new_case("Case", "Module") {
+                Ok(new) => new.document,
+                Err(error) => panic!("setup: {error}"),
+            };
+            let view = View {
+                edges: vec![
+                    edge("G1", "Sn1", EdgeKind::SupportedBy, "R1"),
+                    edge("ghost", "R1", EdgeKind::Challenge, "K1"),
+                ],
+                ..View::default()
+            };
+            let mut planner = Planner {
+                document: &document,
+                view,
+                plan: Plan::default(),
+                planned: HashSet::new(),
+                drawn: HashSet::new(),
+                aways: VecDeque::new(),
+                late: Vec::new(),
+                placed: HashMap::new(),
+            };
+            planner.away_and_challenges();
+            let unplanned: Vec<String> = planner
+                .plan
+                .unplanned
+                .iter()
+                .map(|unplanned| unplanned.construct.clone())
+                .collect();
+            let _ = done.send(unplanned);
+        });
+        let unplanned = finished
+            .recv_timeout(Duration::from_secs(20))
+            .unwrap_or_else(|_| panic!("the search for challenges did not end"));
+        assert!(
+            unplanned.contains(&"node ghost".to_owned()),
+            "{unplanned:?}"
+        );
     }
 }

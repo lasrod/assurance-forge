@@ -195,3 +195,82 @@ fn rb4_an_away_elements_uninstantiated_mark_is_its_own() {
         report.issues
     );
 }
+
+/// A case of one file, `body` its argument packages.
+fn case(body: &str) -> sacm::model::Document {
+    let text = format!(
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case_1">
+  <name content="Case" />
+{body}
+</sacm:AssuranceCasePackage>
+"#
+    );
+    af_rebuild::read(text.as_bytes()).unwrap_or_else(|error| panic!("setup: {error}"))
+}
+
+/// A node of `kind` (`Claim` or `ArtifactReference`) with its statement.
+fn element(kind: &str, id: &str) -> String {
+    format!(
+        r#"    <argumentElement xmi:type="sacm:{kind}" xmi:id="{id}"><description xmi:id="d_{id}"><content><value lang="en" content="Statement of {id}." /></content></description></argumentElement>"#
+    )
+}
+
+#[test]
+fn rb3_what_a_counter_goal_of_a_line_supports_is_added_under_it() {
+    // CG1 challenges the line G1>Sn1 and has Sn2 under it: Sn2 is added
+    // under CG1 once CG1 is, never alone as a cycle's start.
+    let document = case(&format!(
+        r#"  <argumentPackage xmi:id="pkg_1">
+    <name content="Main" />
+{}
+{}
+{}
+{}
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="e1" source="Sn1" target="G1" />
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="k1" source="CG1" target="e1" isCounter="true" />
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="e2" source="Sn2" target="CG1" />
+  </argumentPackage>"#,
+        element("Claim", "G1"),
+        element("ArtifactReference", "Sn1"),
+        element("Claim", "CG1"),
+        element("ArtifactReference", "Sn2"),
+    ));
+    let report = af_rebuild::rebuild(&document);
+    assert!(
+        report.issues.is_empty() && report.blocked.is_empty(),
+        "{}",
+        af_rebuild::markdown("counter goal of a line", &report, &[])
+    );
+}
+
+#[test]
+fn rb3_a_line_between_modules_is_drawn_before_its_challenge() {
+    // G1 of one module supported by G2, the top of another, and that line
+    // challenged: the line's connect is planned before the challenge, which
+    // names it.
+    let document = case(&format!(
+        r#"  <argumentPackage xmi:id="pkg_1">
+    <name content="One" />
+{}
+{}
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="i1" source="G2" target="G1" />
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="k1" source="CG1" target="i1" isCounter="true" />
+  </argumentPackage>
+  <argumentPackage xmi:id="pkg_2">
+    <name content="Two" />
+{}
+  </argumentPackage>"#,
+        element("Claim", "G1"),
+        element("Claim", "CG1"),
+        element("Claim", "G2"),
+    ));
+    let plan = af_rebuild::plan(&document);
+    let at = |construct: &str| {
+        plan.steps
+            .iter()
+            .position(|step| step.construct == construct)
+            .unwrap_or_else(|| panic!("no step {construct}: {:#?}", plan.steps))
+    };
+    assert!(at("line i1 G1>G2") < at("node CG1"));
+}
