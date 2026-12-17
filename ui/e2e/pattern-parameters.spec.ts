@@ -172,6 +172,8 @@ test('the Glossary marks a parameter as one', async ({ page, browserName }) => {
   await expect(parameter).toHaveText(/^\{command\}\s*Parameter/);
   await parameter.click();
   await expect(page.getByTestId('glossary-kind')).toHaveText('Parameter');
+  // Its label names it (#1298).
+  await expect(page.getByRole('group', { name: 'Kind', exact: true })).toContainText('Parameter');
   await expect(page.getByTestId('glossary-definition')).toHaveValue('A command the desktop shell offers its interface.');
   await screenshot(page, 'en-glossary-parameter', browserName);
 });

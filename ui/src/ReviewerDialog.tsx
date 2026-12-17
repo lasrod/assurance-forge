@@ -37,7 +37,8 @@ export function ReviewerNameDialog({ name, t, onSave, onCancel }: { name: string
           toggletip={<HelpTip label={t('reviewerNameAbout')} text={t('reviewerNameWhere')} data-testid="reviewer-name-where" />}
           value={typed}
           placeholder={t('reviewReviewerNone')}
-          autoComplete="off"
+          // The user's own name (WCAG 1.3.5, #1297).
+          autoComplete="name"
           autoFocus
           onChange={(event) => setTyped(event.target.value)}
           data-testid="reviewer-name"

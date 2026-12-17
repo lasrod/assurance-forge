@@ -81,6 +81,8 @@ test('a right-click on a goal lists the six kinds, the two counters, Move and Re
   await expect(status(page)).toHaveText('Goal G1 added.');
   // Its identifier is given, and its name and description are the author's to write.
   await expect(page.getByTestId('element-type')).toHaveText('Goal');
+  // The type is tied to its label, a group named Type (#1298).
+  await expect(page.getByTestId('element-properties').getByRole('group', { name: 'Type', exact: true })).toContainText('Goal');
   await expect(page.getByTestId('element-identifier')).toHaveValue('G1');
   await expect(page.getByTestId('element-name')).toHaveValue('');
   await expect(page.getByTestId('element-statement')).toHaveValue('');
