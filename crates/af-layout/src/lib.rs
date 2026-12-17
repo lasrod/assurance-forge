@@ -42,7 +42,7 @@ pub use check::{
     Report, TabMisplaced, check,
 };
 pub use copies::SharedLeaves;
-pub use layout::{OutlineRow, outline};
+pub use layout::{OutlineRow, outline, repeated};
 pub use model::{
     AcpMark, Arrowhead, AwayMark, Cross, Decorator, Diagram, DiagramEdge, DiagramNode, Head,
     LineStyle, LinkMark, MultiplicityMark, OffDiagram, Placement, Point, Rect, Shape, ShapeKind,

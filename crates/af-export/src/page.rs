@@ -554,12 +554,18 @@ fn view_data(
         }
         nodes.push(Value::Object(entry));
     }
-    // A challenger, or a node joined by a neutral line, is listed again
-    // under what it points at only so that the application's canvas reaches
-    // its line (#1291): the page's outline lists a second parent's premise
-    // or context again, and these only where they are drawn.
-    let outline: Vec<Value> = af_layout::outline(view)
+    // A challenger, a node joined by a neutral line, a node under itself
+    // and a second line between the same two nodes are listed again only so
+    // that the application's canvas reaches their lines (#1291): the page's
+    // outline lists a second parent's premise or context again, as it did,
+    // and these only where they are drawn.
+    let rows = af_layout::outline(view);
+    let repeated = af_layout::repeated(rows.iter().map(|row| (row.node, row.level, row.reference)));
+    let outline: Vec<Value> = rows
         .into_iter()
+        .zip(repeated)
+        .filter(|(_, repeated)| !repeated)
+        .map(|(row, _)| row)
         .filter(|row| {
             !row.reference
                 || row.edge.is_some_and(|edge| {

@@ -2614,6 +2614,12 @@ impl Core {
             }
         }
         let waiting = Waiting::new(self.open.as_ref());
+        // A node under itself, or again under a parent that lists it, is in
+        // the outline only for the canvas (#1291): left out, as before.
+        let repeated = af_layout::repeated(
+            rows.iter()
+                .map(|row| (row.id.as_str(), row.level as usize, row.reference)),
+        );
         let mut chosen: Vec<TreeRow> = Vec::new();
         for (index, row) in rows.iter().enumerate().skip(start) {
             if index > start && asked.from.is_some() && row.level <= base + 1 {
@@ -2627,14 +2633,15 @@ impl Core {
             // again under what it points at only so that the canvas reaches
             // its line (#1291): the tree lists a second parent's premise or
             // context again, as it did, and these where they are drawn.
-            if row.reference
-                && !matches!(
-                    row.relation,
-                    Some(
-                        contract::OutlineRelation::Supports
-                            | contract::OutlineRelation::InContextOf
+            if repeated[index]
+                || row.reference
+                    && !matches!(
+                        row.relation,
+                        Some(
+                            contract::OutlineRelation::Supports
+                                | contract::OutlineRelation::InContextOf
+                        )
                     )
-                )
             {
                 continue;
             }

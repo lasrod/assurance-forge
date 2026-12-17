@@ -4459,3 +4459,24 @@ fn a_challenger_of_a_node_and_of_the_line_into_it_has_two_rows_under_it_each_its
     let unique: HashSet<&String> = keys.iter().collect();
     assert_eq!(unique.len(), keys.len(), "{keys:?}");
 }
+
+/// #1291: `repeated` marks a reference row under its own node, or under a
+/// parent that lists its node already, and no other row.
+#[test]
+fn repeated_marks_a_node_under_itself_and_again_under_the_same_parent() {
+    // top; m under top, again under top; n under top, again under itself;
+    // s under m, again under n (a second parent: kept).
+    let rows = [
+        ("top", 1, false),
+        ("m", 2, false),
+        ("s", 3, false),
+        ("m", 2, true),
+        ("n", 2, false),
+        ("n", 3, true),
+        ("s", 3, true),
+    ];
+    assert_eq!(
+        af_layout::repeated(rows),
+        vec![false, false, false, true, false, true, false]
+    );
+}

@@ -1771,3 +1771,50 @@ fn issue_1291_the_pages_outline_lists_a_challenger_only_where_it_is_drawn() {
     assert_eq!(listed("x"), vec![false]);
     assert_eq!(listed("s"), vec![false, true]);
 }
+
+/// #1291: the outline lists a second line between the same two nodes, and a
+/// node under itself, again, so that the canvas reaches each line; the
+/// page's outline lists neither, as before.
+#[test]
+fn issue_1291_the_pages_outline_lists_no_node_again_under_itself_or_the_same_parent() {
+    let text = r#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
+  <name content="Case"/>
+  <argumentPackage xmi:id="p"><name content="P"/>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="top"><name content="top"/></argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="m"><name content="m"/></argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="n"><name content="n"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="i1" source="m" target="top"><name content="i1"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="i2" source="m" target="top"><name content="i2"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="i3" source="n" target="top"><name content="i3"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="i4" source="n" target="n"><name content="i4"/></argumentElement>
+  </argumentPackage>
+</sacm:AssuranceCasePackage>"#;
+    let (engine, view, diagram) = read(text.as_bytes(), "en");
+    let laid = |id: &str| -> Vec<bool> {
+        af_layout::outline(&view)
+            .iter()
+            .filter(|row| view.nodes[row.node].id == id)
+            .map(|row| row.reference)
+            .collect()
+    };
+    assert_eq!(laid("m"), vec![false, true], "setup");
+    assert_eq!(laid("n"), vec![false, true], "setup");
+    let page = page_of(&engine, &view, &diagram, "en");
+    let data = data_of(&engine, &page);
+    let nodes = data["nodes"].as_array().unwrap_or_else(|| panic!("nodes"));
+    let rows = data["outline"]
+        .as_array()
+        .unwrap_or_else(|| panic!("outline"));
+    let listed = |id: &str| -> Vec<bool> {
+        rows.iter()
+            .filter(|row| {
+                let at = row["node"].as_u64().unwrap_or(u64::MAX) as usize;
+                nodes.get(at).and_then(|node| node["id"].as_str()) == Some(id)
+            })
+            .map(|row| row["reference"].as_bool().unwrap_or(false))
+            .collect()
+    };
+    assert_eq!(listed("m"), vec![false]);
+    assert_eq!(listed("n"), vec![false]);
+}

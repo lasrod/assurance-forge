@@ -1723,6 +1723,39 @@ pub struct OutlineRow {
     pub edge: Option<usize>,
 }
 
+/// For each of an outline's rows, given as its node, level and whether it is
+/// a reference, whether it is a reference that lists nothing a reader of the
+/// argument needs: a node under itself, or a node again under a parent that
+/// lists it already. The outline has these so that every line drawn is a
+/// row's (#1291); a list of the argument for a reader (an agent's tree, the
+/// exported page) leaves them out, as the outline did before.
+pub fn repeated<K: Eq + std::hash::Hash + Clone>(
+    rows: impl IntoIterator<Item = (K, usize, bool)>,
+) -> Vec<bool> {
+    // Each row's node and the node of the row it is listed under.
+    let mut stack: Vec<(usize, K)> = Vec::new();
+    let mut listed: Vec<(K, Option<K>, bool)> = Vec::new();
+    for (node, level, reference) in rows {
+        while stack.last().is_some_and(|(above, _)| *above >= level) {
+            stack.pop();
+        }
+        let under = stack.last().map(|(_, parent)| parent.clone());
+        stack.push((level, node.clone()));
+        listed.push((node, under, reference));
+    }
+    let mut pairs: HashSet<(K, K)> = listed
+        .iter()
+        .filter(|(_, _, reference)| !reference)
+        .filter_map(|(node, under, _)| Some((node.clone(), under.clone()?)))
+        .collect();
+    listed
+        .into_iter()
+        .map(|(node, under, reference)| {
+            reference && under.is_none_or(|under| under == node || !pairs.insert((node, under)))
+        })
+        .collect()
+}
+
 /// The argument as a tree, depth first: the tree the diagram is laid out
 /// from, so the outline and the picture agree. Under each node come the
 /// nodes placed beside it (its context, and what challenges it), then the

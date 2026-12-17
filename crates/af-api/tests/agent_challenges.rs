@@ -1149,3 +1149,60 @@ fn issue_1291_the_tree_lists_a_challenger_only_where_it_is_drawn() {
     assert_eq!(in_tree("x"), vec![false]);
     assert_eq!(in_tree("s"), vec![false, true]);
 }
+
+/// #1291: the outline lists a second line between the same two nodes, and a
+/// node under itself, again, so that the canvas reaches each line; the
+/// agent's tree lists neither, as before.
+#[test]
+fn issue_1291_the_tree_lists_no_node_again_under_itself_or_the_same_parent() {
+    let text = r#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
+  <name content="Case"/>
+  <argumentPackage xmi:id="p"><name content="P"/>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="top"><name content="top"/></argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="m"><name content="m"/></argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="n"><name content="n"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="i1" source="m" target="top"><name content="i1"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="i2" source="m" target="top"><name content="i2"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="i3" source="n" target="top"><name content="i3"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="i4" source="n" target="n"><name content="i4"/></argumentElement>
+  </argumentPackage>
+</sacm:AssuranceCasePackage>"#;
+    let mut core = Core::without_fonts(Style::default(), "en");
+    assert!(
+        matches!(core.open(text.as_bytes()), OpenResult::Opened { .. }),
+        "setup"
+    );
+    let outline = core
+        .outline()
+        .unwrap_or_else(|| panic!("setup: no outline"));
+    let listed = |id: &str| -> Vec<bool> {
+        outline
+            .rows
+            .iter()
+            .filter(|row| row.id == id)
+            .map(|row| row.reference)
+            .collect()
+    };
+    assert_eq!(listed("m"), vec![false, true], "setup");
+    assert_eq!(listed("n"), vec![false, true], "setup");
+    let tree = match asked(
+        &mut core,
+        Request::ArgumentTree(af_agent::TreeRequest {
+            depth: Some(6),
+            ..Default::default()
+        }),
+    ) {
+        Ok(Answer::Tree(tree)) => tree,
+        other => panic!("{other:?}"),
+    };
+    let in_tree = |id: &str| -> Vec<bool> {
+        tree.rows
+            .iter()
+            .filter(|row| row.node.id == id)
+            .map(|row| row.reference)
+            .collect()
+    };
+    assert_eq!(in_tree("m"), vec![false]);
+    assert_eq!(in_tree("n"), vec![false]);
+}
