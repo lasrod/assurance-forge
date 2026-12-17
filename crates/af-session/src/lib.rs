@@ -2404,7 +2404,18 @@ impl Session {
             child: child.to_owned(),
             as_context: connected.as_context,
         };
-        let record = self.made(before, command, &connected.mutation)?;
+        let mut record = self.made(before, command, &connected.mutation)?;
+        // The element connected is given first, made or reused (#1324): a
+        // later command's name for it means the away element either way,
+        // and a reuse gives as many ids as a new one, the line after it.
+        let element = connected.element.clone();
+        let given: Vec<String> = std::iter::once(element.clone())
+            .chain(record.given.iter().filter(|id| **id != element).cloned())
+            .collect();
+        record.given.clone_from(&given);
+        if let Some(kept) = self.records.last_mut() {
+            kept.given = given;
+        }
         Ok((connected, record))
     }
 
