@@ -2068,13 +2068,18 @@
     margin-block-start: var(--datum-space-4);
   }
 
-  /* After the links' own 4px below and the row gap. */
-  .af-language-group:not([data-single]) + .af-location-links + :not(.af-location-shared) {
+  /* After the links' own 4px below and the row gap. A next text drawn in
+     a wrapper of no box of its own (.af-contents), as an Artifact's name is
+     (#1362), takes the space on its first row. */
+  .af-language-group:not([data-single]) + .af-location-links + :not(.af-location-shared),
+  .af-language-group:not([data-single]) + .af-location-links + .af-contents > :first-child {
     margin-block-start: var(--datum-space-8);
   }
 
   .af-language-group:not([data-single]) + .af-location-shared + *,
-  .af-language-group:not([data-single]) + .af-location-links + .af-location-shared + * {
+  .af-language-group:not([data-single]) + .af-location-links + .af-location-shared + *,
+  .af-language-group:not([data-single]) + .af-location-shared + .af-contents > :first-child,
+  .af-language-group:not([data-single]) + .af-location-links + .af-location-shared + .af-contents > :first-child {
     margin-block-start: var(--datum-space-12);
   }
 
