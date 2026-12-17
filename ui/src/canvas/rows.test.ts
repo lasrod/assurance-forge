@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Diagram, DiagramEdge, DiagramNode, OutlineRow } from '../core/Core';
-import { activeRow, canvasRows, lineMove, lineRow, moveRow, rowLine, rowMove, rowShape, rowsInView, shapesOf, typeahead, typedCharacter } from './rows';
+import { activeRow, canvasRows, keyKept, lineMove, lineRow, moveRow, rowLine, rowMove, rowShape, rowsInView, shapesOf, typeahead, typedCharacter } from './rows';
 
 const row = (id: string, level: number, more: Partial<OutlineRow> = {}): OutlineRow => ({
   id,
@@ -234,6 +234,21 @@ describe('a row’s line (#1291)', () => {
     const module = canvasRows(OUTLINE_LINES, diagram([node('s1', 0, 100), node('g2', 0, 200)], [edge('r2', 's1', 'g2')]));
     expect(rowLine(module, 's1', null)).toBeNull();
     expect(rowLine(module, 'g2', null)).toBe('r2 s1 g2');
+  });
+
+  it('keeps the row the canvas chose active while its node or its line is selected, and not once nothing is', () => {
+    // G2's row under G1 by r3, a line this diagram does not draw.
+    const rows = canvasRows(OUTLINE_LINES, diagram([node('g1', 0, 0), node('s1', 0, 100), node('g2', 0, 200)], [edge('r1', 'g1', 's1'), edge('r2', 's1', 'g2')]));
+    const reference = rows[3]!;
+    expect([reference.reference, reference.line], 'setup').toEqual([true, null]);
+    expect(keyKept(rows, reference.key, 'g2')).toBe(true);
+    expect(keyKept(rows, 'g2', 'r2 s1 g2')).toBe(true);
+    expect(keyKept(rows, reference.key, 's1')).toBe(false);
+    expect(keyKept(rows, 'gone', 'g2')).toBe(false);
+    // Nothing selected: a row with no line keeps nothing, so the node
+    // selected again elsewhere starts at its own row.
+    expect(keyKept(rows, reference.key, null)).toBe(false);
+    expect(keyKept(rows, 'g1', null)).toBe(false);
   });
 
   it('is reached by Alt+↑ and left by Alt+↓, with no other modifier', () => {

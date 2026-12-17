@@ -12,6 +12,7 @@ import {
   activeRow,
   canvasRows,
   lineMove,
+  keyKept,
   lineRow,
   moveRow,
   rowMove,
@@ -423,8 +424,7 @@ export function DiagramCanvas({
   const [keyFor, setKeyFor] = useState(selected);
   if (keyFor !== selected) {
     setKeyFor(selected);
-    const keyed = activeKey !== null ? rows.find((row) => row.key === activeKey) : undefined;
-    if (activeKey !== null && keyed?.node !== selected && keyed?.line !== selected) setActiveKey(null);
+    if (activeKey !== null && !keyKept(rows, activeKey, selected)) setActiveKey(null);
   }
   // A row chosen in the Navigator is the active row, even when its node is
   // the one selected already: its own row after a copy, or a copy after it.

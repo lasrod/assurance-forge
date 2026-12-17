@@ -146,6 +146,17 @@ export function rowLine(rows: readonly CanvasRow[], node: string, active: string
   return index === null ? null : rows[index]!.line;
 }
 
+/**
+ * Whether the row the canvas made active, `key`, stays active once the
+ * selection becomes `selected`: while its node or its line is the one
+ * selected, and never with nothing selected (#1293, #1291).
+ */
+export function keyKept(rows: readonly CanvasRow[], key: string, selected: string | null): boolean {
+  if (selected === null) return false;
+  const keyed = rows.find((row) => row.key === key);
+  return keyed !== undefined && (keyed.node === selected || keyed.line === selected);
+}
+
 /** The row whose line is selected (#1291), or null: a line is one row's, so selecting it makes that row active. */
 export function lineRow(rows: readonly CanvasRow[], selected: string | null): number | null {
   if (selected === null) return null;
