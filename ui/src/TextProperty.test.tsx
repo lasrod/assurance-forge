@@ -730,16 +730,25 @@ describe('a single line refused with a reason (#1300)', () => {
 });
 
 describe('a field seen, for a refusal said beside it (#1300)', () => {
+  /** An input two levels inside a box with `name`=`value`, on the page. */
+  function inside(name: string | null, value = '') {
+    const box = document.createElement('div');
+    if (name) box.setAttribute(name, value);
+    const middle = document.createElement('div');
+    const input = document.createElement('input');
+    middle.append(input);
+    box.append(middle);
+    host.append(box);
+    return input;
+  }
+
   it('is not seen in a closed section, an inert or aria-hidden part, or off the page', () => {
-    for (const around of ['hidden="until-found"', 'hidden', 'inert', 'aria-hidden="true"']) {
-      host.innerHTML = `<div ${around}><div><input id="in"></div></div>`;
-      expect(shown(host.querySelector('#in')), around).toBe(false);
+    for (const [name, value] of [['hidden', 'until-found'], ['hidden', ''], ['inert', ''], ['aria-hidden', 'true']]) {
+      expect(shown(inside(name, value)), `${name}="${value}"`).toBe(false);
     }
-    host.innerHTML = '<div><input id="in"></div>';
-    expect(shown(host.querySelector('#in'))).toBe(true);
-    const gone = document.createElement('input');
-    expect(shown(gone)).toBe(false);
+    expect(shown(inside(null))).toBe(true);
+    expect(shown(document.createElement('input'))).toBe(false);
     expect(shown(null)).toBe(false);
-    host.innerHTML = '';
+    host.replaceChildren();
   });
 });
