@@ -189,8 +189,12 @@ export function EvidencePanel({
   onShow: (id: string) => void;
   sort: TableSort | null;
   onSort: (sort: TableSort) => void;
-  /** Enter on a row, or a double click: its location, ready to type. */
-  onEdit: (id: string) => void;
+  /**
+   * Enter on a row, or a double click: its location, ready to type. None in
+   * a file never edited (a GSN Metamodel file, #972): Enter then reaches the
+   * row's links, and nothing says it edits.
+   */
+  onEdit?: (id: string) => void;
   /** Opens a web address in a location (#1038). */
   opener: AddressOpener;
   /** Whether the register is of the revision on screen: while it is made again, a row is not edited from it (RS10). */
@@ -258,10 +262,14 @@ export function EvidencePanel({
         onSelect={onShow}
         sort={sort}
         onSortChange={onSort}
-        onAction={(id) => {
-          if (actionable(freshness)) onEdit(id);
-        }}
-        actionHint={t('evidenceActionHint')}
+        onAction={
+          onEdit
+            ? (id) => {
+                if (actionable(freshness)) onEdit(id);
+              }
+            : undefined
+        }
+        actionHint={onEdit ? t('evidenceActionHint') : undefined}
         linksHint={t('evidenceLinksHint')}
         emptyLabel={t('evidenceNone')}
         sortedLabel={(column, direction) => t('evidenceSorted', { column, direction: t(direction === 'ascending' ? 'sortAscending' : 'sortDescending') })}
