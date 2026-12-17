@@ -60,6 +60,8 @@
 //! undeveloped: "the challenge is complete only once an argument to support
 //! the assertion is developed and evidenced" (§1:6.3.8). Information, as
 //! for a claim SCCG's EV.1 pre-check is: a challenge may be in progress.
+//! A challenge settled, its counter goal defeated or its every challenge
+//! line defeated, is not to be completed, and is not reported.
 //! SCCG gives a counter goal the role challenge, not claim, and EV.1 does
 //! not apply to it, so this rule says it in EV.1's place.
 
@@ -202,9 +204,11 @@ pub enum Rule {
     /// that is not marked undeveloped or to be supported by contract (R29):
     /// "the challenge is complete only once
     /// an argument to support the assertion is developed and evidenced and
-    /// so a counter argument is formed" (GSN v3 §1:6.3.8). Not a node of
-    /// another package drawn here, nor an away goal, supported where it
-    /// belongs (MX20). A Goal no challenge line leaves is a claim, which
+    /// so a counter argument is formed" (GSN v3 §1:6.3.8). Not a challenge
+    /// settled, which is not to be completed: a counter goal itself
+    /// defeated, nor one whose every challenge line is defeated (rebutted,
+    /// CR8). Not a node of another package drawn here, nor an away goal,
+    /// supported where it belongs (MX20). A Goal no challenge line leaves is a claim, which
     /// SCCG's EV.1 pre-check reports (#1329).
     CounterGoalUndeveloped,
 }
@@ -862,12 +866,15 @@ fn check_in(document: &Document, view: &View, notation: bool, whole: bool) -> Ve
 
     // AF-GSN-037: once per counter goal with nothing under it, not marked
     // undeveloped (§1:6.3.8; #1329), in the view's order. A defeated line
-    // supports nothing (DF4). Not in a pattern package's view, which leaves
-    // out a challenge from the case.
+    // supports nothing (DF4). A challenge settled is not to be completed:
+    // not a counter goal itself defeated, nor one whose every challenge
+    // line is defeated (rebutted, CR8), which the undeveloped mark is
+    // refused on (DF8). Not in a pattern package's view, which leaves out a
+    // challenge from the case.
     let counters: HashSet<&str> = view
         .edges
         .iter()
-        .filter(|edge| whole && edge.kind == EdgeKind::Challenge)
+        .filter(|edge| whole && edge.kind == EdgeKind::Challenge && !edge.defeated)
         .map(|edge| edge.from.as_str())
         .collect();
     let supported: HashSet<&str> = view
@@ -879,6 +886,7 @@ fn check_in(document: &Document, view: &View, notation: bool, whole: bool) -> Ve
     for node in view.nodes.iter().filter(|node| {
         node.kind == NodeKind::Goal
             && counters.contains(node.id.as_str())
+            && !node.defeated
             && !supported.contains(node.id.as_str())
             && !node.needs_support()
             && node.elsewhere.is_none()

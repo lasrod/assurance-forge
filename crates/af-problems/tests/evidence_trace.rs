@@ -3,7 +3,11 @@
 //! `check-evidence-trace` (EV.1), a counter goal, which SCCG gives the role
 //! challenge and EV.1 does not check, by GSN's AF-GSN-037 (decided by the
 //! user on 17 December 2026, #1329). Across every sample in `testdata/sacm`,
-//! AF-REG-004's rule, kept here, finds no Goal neither reports.
+//! AF-REG-004's rule, kept here, finds no Goal neither reports, but a
+//! counter goal whose challenge is settled: itself defeated, or its every
+//! challenge line defeated (rebutted). GSN v3 §1:6.3.8 asks a challenge to
+//! be completed, by an argument developed and evidenced; a defeated one is
+//! not to be, and the undeveloped mark is refused on a defeated goal (DF8).
 
 use std::collections::BTreeSet;
 
@@ -76,10 +80,32 @@ fn counter_goals(view: &View) -> BTreeSet<String> {
         .collect()
 }
 
+/// The counter goals of `view` whose challenge is settled: each defeated
+/// itself, or with no challenge line leaving it that is not defeated.
+fn settled(view: &View) -> BTreeSet<String> {
+    let live: BTreeSet<&str> = view
+        .edges
+        .iter()
+        .filter(|edge| edge.kind == EdgeKind::Challenge && !edge.defeated)
+        .map(|edge| edge.from.as_str())
+        .collect();
+    let defeated: BTreeSet<&str> = view
+        .nodes
+        .iter()
+        .filter(|node| node.defeated)
+        .map(|node| node.id.as_str())
+        .collect();
+    counter_goals(view)
+        .into_iter()
+        .filter(|id| defeated.contains(id.as_str()) || !live.contains(id.as_str()))
+        .collect()
+}
+
 #[test]
 fn pf6_each_goal_af_reg_004_reported_check_evidence_trace_or_af_gsn_037_reports() {
     let (mut claims, mut counters) = (0, 0);
     let mut missed_all: Vec<String> = Vec::new();
+    let mut settled_all: Vec<String> = Vec::new();
     for (name, document) in samples() {
         let shown = view(&document, "en");
         let list = problems(&[], &document, &shown);
@@ -87,8 +113,16 @@ fn pf6_each_goal_af_reg_004_reported_check_evidence_trace_or_af_gsn_037_reports(
         let trace = reported(&list, af_sccg::prechecks::EVIDENCE_TRACE);
         let undeveloped_counters = reported(&list, "AF-GSN-037");
         let challenging = counter_goals(&shown);
+        let done = settled(&shown);
         let unsupported = claims_with_no_evidence(&shown);
         for goal in &unsupported {
+            // A settled challenge is not to be completed: neither reports it.
+            if done.contains(goal) {
+                assert!(!undeveloped_counters.contains(goal), "{name}: {goal}");
+                assert!(!trace.contains(goal), "{name}: {goal}");
+                settled_all.push(format!("{name}: {goal}"));
+                continue;
+            }
             let counter = challenging.contains(goal);
             let by = if counter {
                 counters += 1;
@@ -105,9 +139,12 @@ fn pf6_each_goal_af_reg_004_reported_check_evidence_trace_or_af_gsn_037_reports(
         let extra: Vec<&String> = undeveloped_counters.difference(&unsupported).collect();
         assert!(extra.is_empty(), "{name}: {extra:?}");
     }
-    // Not a loop over nothing: the nine counter goals of #1329 among them.
+    // Not a loop over nothing: the nine counter goals of #1329 among them,
+    // defeat.sacm.xmi's CG3, whose only challenge line CH4 is defeated,
+    // settled.
     assert!(claims > 10, "setup: {claims} claims across the samples");
-    assert!(counters >= 9, "setup: {counters} counter goals");
+    assert!(counters >= 8, "setup: {counters} counter goals");
+    assert_eq!(settled_all, ["defeat.sacm.xmi: CG3"]);
     assert!(
         missed_all.is_empty(),
         "of the goals AF-REG-004 reported, neither check-evidence-trace (a claim) nor \

@@ -676,7 +676,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     // A counter goal with nothing under it (#1329).
     (
         "AF-GSN-037",
-        "The counter goal (a Goal a challenge leaves) has no argument or evidence under it and is not marked undeveloped: a challenge is complete only once an argument supporting it is developed and evidenced (GSN v3 1:6.3.8). Information, not a defect; no repair is offered: the author develops the counter argument, or marks the goal undeveloped (setUndeveloped). A Goal no challenge leaves is a claim, for which the guideline pre-check check-evidence-trace (EV.1) says this.",
+        "The counter goal (a Goal a challenge leaves) has no argument or evidence under it and is not marked undeveloped, and neither it nor every challenge it makes is defeated: a challenge is complete only once an argument supporting it is developed and evidenced (GSN v3 1:6.3.8). Information, not a defect; no repair is offered: the author develops the counter argument, or marks the goal undeveloped (setUndeveloped). A Goal no challenge leaves is a claim, for which the guideline pre-check check-evidence-trace (EV.1) says this.",
     ),
     // A pattern file's own checks (pattern templates plan, TP8; T3).
     (

@@ -2,7 +2,7 @@
 //! check reports a fixture built to break it, naming the element ids it is
 //! about, and stays silent where nothing breaks it.
 
-use af_gsn::view::view;
+use af_gsn::view::{NodeKind, view};
 use af_gsn::wellformed::{Finding, Rule, Severity, check};
 use sacm::model::Document;
 use sacm::xmi::{self, Mode, ReadOptions};
@@ -475,6 +475,18 @@ fn challenge(id: &str, counter: &str, target: &str) -> String {
     )
 }
 
+/// [`challenge`], the challenge line declared defeated: rebutted (CR8).
+fn defeated_challenge(id: &str, counter: &str, target: &str) -> String {
+    element(
+        "AssertedInference",
+        id,
+        &format!(
+            r#" source="{counter}" target="{target}" isCounter="true" assertionDeclaration="defeated""#
+        ),
+        "",
+    )
+}
+
 #[test]
 fn af_gsn_037_a_counter_goal_with_nothing_under_it_not_marked_undeveloped_is_reported() {
     // GSN v3 §1:6.3.8: "the challenge is complete only once an argument to
@@ -519,6 +531,74 @@ fn af_gsn_037_a_counter_goal_with_nothing_under_it_not_marked_undeveloped_is_rep
             vec!["lost".to_owned()],
             vec!["defeating".to_owned()]
         ]
+    );
+}
+
+#[test]
+fn af_gsn_037_a_settled_challenge_is_not_reported() {
+    // A defeated challenge is not to be completed (§1:6.3.8, #1329): not a
+    // counter goal itself defeated, for which the undeveloped mark is
+    // refused (DF8), nor one whose every challenge line is defeated,
+    // rebutted (CR8). One of two lines defeated leaves a live challenge.
+    let parts = [
+        goal("g"),
+        // Defeated itself, by a counter goal developed under it, the
+        // declaration it replaced recorded (DF1, DF2).
+        element(
+            "Claim",
+            "killed",
+            r#" assertionDeclaration="defeated""#,
+            r#"<taggedValue xmi:id="tv_killed"><key><value content="assuranceForge.gsn.declaration"/></key><content><value content="asserted"/></content></taggedValue>"#,
+        ),
+        challenge("c1", "killed", "g"),
+        goal("killer"),
+        goal("killer_sub"),
+        inference("i1", "killer_sub", "killer"),
+        challenge("c2", "killer", "killed"),
+        // Its only challenge line defeated, by one developed in turn.
+        goal("rebutted"),
+        defeated_challenge("c3", "rebutted", "g"),
+        goal("rebutter"),
+        goal("rebutter_sub"),
+        inference("i2", "rebutter_sub", "rebutter"),
+        challenge("c4", "rebutter", "c3"),
+        // One line of two defeated: the other still challenges.
+        goal("half"),
+        goal("g2"),
+        defeated_challenge("c5", "half", "g"),
+        challenge("c6", "half", "g2"),
+        challenge("c7", "rebutter", "c5"),
+    ];
+    let document = case(&parts.concat());
+    let shown = view(&document, "en");
+    // `killed` is a Goal drawn defeated (R7), `c3` a defeated challenge.
+    assert!(
+        shown
+            .nodes
+            .iter()
+            .any(|node| node.id == "killed" && node.kind == NodeKind::Goal && node.defeated),
+        "setup"
+    );
+    assert!(
+        shown
+            .edges
+            .iter()
+            .any(|edge| edge.relationship == "c3" && edge.defeated),
+        "setup"
+    );
+    let found = check(&document, &shown);
+    let reported: Vec<&[String]> = found
+        .iter()
+        .filter(|finding| finding.rule == Rule::CounterGoalUndeveloped)
+        .map(|finding| finding.nodes.as_slice())
+        .collect();
+    assert_eq!(reported, [vec!["half".to_owned()]]);
+    // No defeat here is unchallenged.
+    assert!(
+        !found
+            .iter()
+            .any(|finding| finding.rule == Rule::DefeatUnchallenged),
+        "{found:?}"
     );
 }
 
