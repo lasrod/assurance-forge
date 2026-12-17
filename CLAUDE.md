@@ -33,6 +33,16 @@ cargo deny check   # advisories, licences, sources, no HTTP client (deny.toml)
 versions that need a newer one (time, plist, serde_with); the Security workflow
 names them, and `cargo update -p <crate> --precise <version>` restores each.
 
+The core rebuild makes each sample again from an empty case by the
+interface's own commands and prints, as Markdown, what it could not make,
+with the ruling `testdata/rebuild/gaps.toml` holds for each
+([the rebuild plan](docs/roadmap/rebuild-testing.md)); `cargo test -p
+af-rebuild` fails on a gap not listed there, or listed and gone:
+
+```bash
+cargo xtask rebuild [<sample>...]
+```
+
 The interface (`ui/`) is built with DATUM, the design system, installed from
 npm with the other dependencies (`@assurance-forge/datum-*`). CI runs `check`,
 and `e2e` in Chromium on a pull request and in all three browsers on `main`;

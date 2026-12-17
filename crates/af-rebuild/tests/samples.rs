@@ -1,0 +1,611 @@
+//! The core rebuild over the samples (step 1 of
+//! `docs/roadmap/rebuild-testing.md`): the cases the editor made itself
+//! rebuild with no gap (RB8), and each sample's constructs not made are
+//! those `testdata/rebuild/gaps.toml` lists, no more and no fewer (RB6).
+
+use std::path::PathBuf;
+
+fn root() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+
+fn gaps() -> Vec<af_rebuild::gaps::Gap> {
+    let path = root().join("testdata/rebuild/gaps.toml");
+    let text = std::fs::read_to_string(&path)
+        .unwrap_or_else(|error| panic!("setup: {}: {error}", path.display()));
+    af_rebuild::gaps::read(&text).unwrap_or_else(|problems| panic!("{}", problems.join("\n")))
+}
+
+#[test]
+fn rb8_a_case_the_editor_made_rebuilds_with_no_gap() {
+    for (name, document) in af_rebuild::editor_made::cases() {
+        let report = af_rebuild::rebuild(&document);
+        assert!(
+            report.issues.is_empty() && report.blocked.is_empty(),
+            "{}",
+            af_rebuild::markdown(name, &report, &[])
+        );
+        assert_eq!(report.made, report.nodes, "{name}");
+        assert_eq!(report.ran, report.steps, "{name}");
+    }
+}
+
+#[test]
+fn rb6_each_sample_holds_the_gaps_listed_and_no_other() {
+    let gaps = gaps();
+    let mut problems = Vec::new();
+    for sample in af_rebuild::SAMPLES {
+        let path = root().join("testdata/sacm").join(sample);
+        let bytes = std::fs::read(&path)
+            .unwrap_or_else(|error| panic!("setup: {}: {error}", path.display()));
+        let document = af_rebuild::read(&bytes).unwrap_or_else(|error| panic!("{sample}: {error}"));
+        let report = af_rebuild::rebuild(&document);
+        problems.extend(af_rebuild::gaps::check(sample, &report, &gaps));
+    }
+    for gap in &gaps {
+        if !af_rebuild::SAMPLES.contains(&gap.sample.as_str()) {
+            problems.push(format!("{}: listed, and not a sample rebuilt", gap.sample));
+        }
+    }
+    assert!(
+        problems.is_empty(),
+        "{}\n\n`cargo xtask rebuild` prints each sample's report",
+        problems.join("\n")
+    );
+}
+
+/// The ids of the away elements of `document` that cite an interface's
+/// citation, not the element itself (R20).
+fn away_through_an_interface(document: &sacm::model::Document) -> Vec<String> {
+    af_gsn::view::view(document, "en")
+        .nodes
+        .iter()
+        .filter(|node| {
+            node.away
+                .as_ref()
+                .is_some_and(|away| away.module != away.package)
+        })
+        .map(|node| node.id.clone())
+        .collect()
+}
+
+#[test]
+fn rb5_an_away_element_citing_an_interfaces_citation_means_what_one_citing_the_element_means() {
+    // A sample's away elements citing interfaces' citations are rebuilt
+    // citing the element itself, as Add Away does in a module (W60), with no
+    // difference: the two forms are one meaning (R20, decided on
+    // 17 December 2026).
+    let mut through = 0;
+    for sample in [
+        "architecture.sacm.xmi",
+        "modular-large.sacm.xmi",
+        "contract-table.sacm.xmi",
+    ] {
+        let path = root().join("testdata/sacm").join(sample);
+        let bytes = std::fs::read(&path)
+            .unwrap_or_else(|error| panic!("setup: {}: {error}", path.display()));
+        let document = af_rebuild::read(&bytes).unwrap_or_else(|error| panic!("{sample}: {error}"));
+        let away = away_through_an_interface(&document);
+        through += away.len();
+        let report = af_rebuild::rebuild(&document);
+        let named: Vec<String> = report
+            .issues
+            .iter()
+            .filter(|issue| {
+                issue.construct.starts_with("away ")
+                    && away
+                        .iter()
+                        .any(|id| issue.construct.split_whitespace().last() == Some(id))
+            })
+            .map(|issue| format!("{} {}: {}", issue.construct, issue.code, issue.detail))
+            .collect();
+        assert!(named.is_empty(), "{sample}: {}", named.join("\n"));
+    }
+    assert!(
+        through >= 8,
+        "setup: {through} away elements citing an interface's citation"
+    );
+}
+
+#[test]
+fn rb4_a_line_whose_arrow_points_at_another_line_is_found_again() {
+    // A challenge of a challenge's line, and that line marked defeated:
+    // each step names a line pointing at a line, which must be found in
+    // the case rebuilt, not left blocked with its difference unseen.
+    let document = af_rebuild::editor_made::challenges();
+    let report = af_rebuild::rebuild(&document);
+    assert!(
+        report.issues.is_empty() && report.blocked.is_empty(),
+        "{}",
+        af_rebuild::markdown("challenges", &report, &[])
+    );
+    assert_eq!(report.ran, report.steps);
+}
+
+fn sample_text(name: &str) -> String {
+    let path = root().join("testdata/sacm").join(name);
+    std::fs::read_to_string(&path)
+        .unwrap_or_else(|error| panic!("setup: {}: {error}", path.display()))
+}
+
+#[test]
+fn rb4_a_statement_is_the_first_description_as_the_view_reads_it() {
+    // G3's first description empty, its second holding a text: the view
+    // shows the first (T3), so the statement is empty and both count.
+    let text = sample_text("terms.sacm.xmi");
+    let original = r#"<description xmi:id="d_G3"><content><value xmi:type="sacm:ExpressionLangString" lang="en" expression="term_odd" /></content></description>"#;
+    assert!(text.contains(original), "setup: G3's description moved");
+    let text = text.replace(
+        original,
+        r#"<description xmi:id="d_G3" /><description xmi:id="d_G3b"><content><value lang="en" content="Second." /></content></description>"#,
+    );
+    let document = af_rebuild::read(text.as_bytes()).unwrap_or_else(|error| panic!("{error}"));
+    let g3 = document.get("G3").unwrap_or_else(|| panic!("setup: no G3"));
+    assert!(af_rebuild::texts::statement(g3).is_empty());
+    assert_eq!(af_rebuild::texts::descriptions(g3), 2);
+}
+
+#[test]
+fn rb4_a_text_that_is_a_term_is_reported_not_read_as_empty() {
+    // L8: a statement and a location that are an ExpressionLangString.
+    for (sample, construct) in [
+        ("terms.sacm.xmi", "term text G3"),
+        ("evidence.sacm.xmi", "RES_rig"),
+    ] {
+        let document = af_rebuild::read(sample_text(sample).as_bytes())
+            .unwrap_or_else(|error| panic!("{sample}: {error}"));
+        let plan = af_rebuild::plan(&document);
+        assert!(
+            plan.unplanned.iter().any(|unplanned| {
+                unplanned.construct.starts_with("term ") && unplanned.construct.ends_with(construct)
+            }),
+            "{sample}: {:?}",
+            plan.unplanned
+        );
+    }
+}
+
+#[test]
+fn rb4_an_away_elements_uninstantiated_mark_is_its_own() {
+    // R13, R19: VG_sensors, an away goal, marked uninstantiated itself.
+    let text = sample_text("architecture.sacm.xmi");
+    let original = r#"xmi:id="VG_sensors" isCitation="true""#;
+    assert!(text.contains(original), "setup: VG_sensors moved");
+    let text = text.replace(
+        original,
+        r#"xmi:id="VG_sensors" isAbstract="true" isCitation="true""#,
+    );
+    let document = af_rebuild::read(text.as_bytes()).unwrap_or_else(|error| panic!("{error}"));
+    let report = af_rebuild::rebuild(&document);
+    let marks: Vec<&str> = report
+        .issues
+        .iter()
+        .filter(|issue| issue.construct.starts_with("uninstantiated "))
+        .map(|issue| issue.construct.as_str())
+        .collect();
+    // Planned, as the user would set it, and named by the away element.
+    assert_eq!(marks, ["uninstantiated VG_sensors"], "{:?}", report.issues);
+    assert!(
+        report
+            .issues
+            .iter()
+            .any(|issue| issue.construct == "uninstantiated VG_sensors"
+                && issue.code == "AF-EDIT-069"),
+        "{:?}",
+        report.issues
+    );
+}
+
+/// A case of one file, `body` its argument packages.
+fn case(body: &str) -> sacm::model::Document {
+    let text = format!(
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case_1">
+  <name content="Case" />
+{body}
+</sacm:AssuranceCasePackage>
+"#
+    );
+    af_rebuild::read(text.as_bytes()).unwrap_or_else(|error| panic!("setup: {error}"))
+}
+
+/// A node of `kind` (`Claim` or `ArtifactReference`) with its statement.
+fn element(kind: &str, id: &str) -> String {
+    format!(
+        r#"    <argumentElement xmi:type="sacm:{kind}" xmi:id="{id}"><description xmi:id="d_{id}"><content><value lang="en" content="Statement of {id}." /></content></description></argumentElement>"#
+    )
+}
+
+#[test]
+fn rb3_what_a_counter_goal_of_a_line_supports_is_added_under_it() {
+    // CG1 challenges the line G1>Sn1 and has Sn2 under it: Sn2 is added
+    // under CG1 once CG1 is, never alone as a cycle's start.
+    let document = case(&format!(
+        r#"  <argumentPackage xmi:id="pkg_1">
+    <name content="Main" />
+{}
+{}
+{}
+{}
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="e1" source="Sn1" target="G1" />
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="k1" source="CG1" target="e1" isCounter="true" />
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="e2" source="Sn2" target="CG1" />
+  </argumentPackage>"#,
+        element("Claim", "G1"),
+        element("ArtifactReference", "Sn1"),
+        element("Claim", "CG1"),
+        element("ArtifactReference", "Sn2"),
+    ));
+    let report = af_rebuild::rebuild(&document);
+    assert!(
+        report.issues.is_empty() && report.blocked.is_empty(),
+        "{}",
+        af_rebuild::markdown("counter goal of a line", &report, &[])
+    );
+}
+
+#[test]
+fn rb3_a_line_between_modules_is_drawn_before_its_challenge() {
+    // G1 of one module supported by G2, the top of another, and that line
+    // challenged: the line's connect is planned before the challenge, which
+    // names it.
+    let document = case(&format!(
+        r#"  <argumentPackage xmi:id="pkg_1">
+    <name content="One" />
+{}
+{}
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="i1" source="G2" target="G1" />
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="k1" source="CG1" target="i1" isCounter="true" />
+  </argumentPackage>
+  <argumentPackage xmi:id="pkg_2">
+    <name content="Two" />
+{}
+  </argumentPackage>"#,
+        element("Claim", "G1"),
+        element("Claim", "CG1"),
+        element("Claim", "G2"),
+    ));
+    let plan = af_rebuild::plan(&document);
+    let at = |construct: &str| {
+        plan.steps
+            .iter()
+            .position(|step| step.construct == construct)
+            .unwrap_or_else(|| panic!("no step {construct}: {:#?}", plan.steps))
+    };
+    assert!(at("line i1 G1>G2") < at("node CG1"));
+}
+
+#[test]
+fn rb3_a_public_node_under_a_counter_goal_of_a_line_is_made_public_once_made() {
+    // G3, under CG1, which challenges the line G1>Sn1, is public: it is
+    // made with the challenges, and made public after it is made.
+    let document = case(&format!(
+        r#"  <argumentPackage xmi:id="pkg_1">
+    <name content="One" />
+{}
+{}
+{}
+{}
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="e1" source="Sn1" target="G1" />
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="k1" source="CG1" target="e1" isCounter="true" />
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="i3" source="G3" target="CG1" />
+    <argumentElement xmi:type="sacm:ArgumentPackageInterface" xmi:id="api_1" implements="pkg_1">
+      <argumentElement xmi:type="sacm:Claim" xmi:id="api_G3" isCitation="true" citedElement="G3" assertionDeclaration="asCited" />
+    </argumentElement>
+  </argumentPackage>
+  <argumentPackage xmi:id="pkg_2">
+    <name content="Two" />
+{}
+  </argumentPackage>"#,
+        element("Claim", "G1"),
+        element("ArtifactReference", "Sn1"),
+        element("Claim", "CG1"),
+        element("Claim", "G3"),
+        element("Claim", "G2"),
+    ));
+    let report = af_rebuild::rebuild(&document);
+    assert!(
+        report.issues.is_empty() && report.blocked.is_empty(),
+        "{}",
+        af_rebuild::markdown("public under a counter goal", &report, &[])
+    );
+}
+
+#[test]
+fn rb4_english_texts_tagged_otherwise_or_not_at_all_are_read_alike() {
+    // T3, RB5, #1307: `en-GB`, `EN` and no tag are one language. The
+    // interface writes each English text in the case's English tag (LG7),
+    // so each comes back tagged `en-GB`, with the same meaning.
+    let document = case(
+        r#"  <argumentPackage xmi:id="pkg_1">
+    <name content="One" />
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G1"><name lang="EN" content="Top" /><description xmi:id="d_G1"><content><value lang="en-GB" content="The colour is safe." /></content></description></argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G2"><description xmi:id="d_G2"><content><value content="The paint is safe." /></content></description></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="i1" source="G2" target="G1" />
+  </argumentPackage>"#,
+    );
+    let report = af_rebuild::rebuild(&document);
+    assert!(
+        report.issues.is_empty() && report.blocked.is_empty(),
+        "{}",
+        af_rebuild::markdown("English tagged otherwise", &report, &[])
+    );
+}
+
+#[test]
+fn rb3_what_is_below_an_element_not_made_is_reported_there() {
+    // The contract module holds a Goal of its own, OG (R31), which no
+    // command makes, and the Solution Sn9 under it. Sn9 is not made for
+    // want of OG, and said so at OG, not as a node no line reaches.
+    let document = case(&format!(
+        r#"  <argumentPackage xmi:id="pkg_1">
+    <name content="One" />
+{}
+    <argumentElement xmi:type="sacm:ArgumentPackageInterface" xmi:id="api_1" implements="pkg_1">
+      <argumentElement xmi:type="sacm:Claim" xmi:id="api_G1" isCitation="true" citedElement="G1" assertionDeclaration="asCited" />
+    </argumentElement>
+  </argumentPackage>
+  <argumentPackage xmi:id="pkg_2">
+    <name content="Two" />
+{}
+    <argumentElement xmi:type="sacm:ArgumentPackageInterface" xmi:id="api_2" implements="pkg_2">
+      <argumentElement xmi:type="sacm:Claim" xmi:id="api_G2" isCitation="true" citedElement="G2" assertionDeclaration="asCited" />
+    </argumentElement>
+  </argumentPackage>
+  <argumentPackage xmi:type="sacm:ArgumentPackageBinding" xmi:id="cm" participantPackage="api_1 api_2">
+    <name content="Contract" />
+{}
+{}
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="e9" source="Sn9" target="OG" />
+  </argumentPackage>"#,
+        element("Claim", "G1"),
+        element("Claim", "G2"),
+        element("Claim", "OG"),
+        element("ArtifactReference", "Sn9"),
+    ));
+    let plan = af_rebuild::plan(&document);
+    assert!(
+        plan.unplanned
+            .iter()
+            .any(|unplanned| unplanned.construct == "node OG"),
+        "{:?}",
+        plan.unplanned
+    );
+    assert!(
+        !plan
+            .unplanned
+            .iter()
+            .any(|unplanned| unplanned.construct == "node Sn9"),
+        "{:?}",
+        plan.unplanned
+    );
+    assert!(
+        plan.consequences
+            .contains(&("Sn9".to_owned(), "node OG".to_owned())),
+        "{:?}",
+        plan.consequences
+    );
+    let report = af_rebuild::rebuild(&document);
+    let named: Vec<&str> = report
+        .issues
+        .iter()
+        .map(|issue| issue.construct.as_str())
+        .filter(|construct| construct.contains("Sn9"))
+        .collect();
+    assert!(named.is_empty(), "{:?}", report.issues);
+}
+
+#[test]
+fn rb4_each_artifact_and_resource_of_a_piece_of_evidence_is_its_own_construct() {
+    // Sn1 cites A1 (version 3), A2 (no version) and R1; Sn2 cites A1 and
+    // R1 too (EV8). Each is named by the Artifact or the Resource, so the
+    // three things no command makes are three constructs.
+    let document = case(&format!(
+        r#"  <argumentPackage xmi:id="pkg_1">
+    <name content="One" />
+{}
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn1" referencedArtifactElement="A1 A2 R1"><description xmi:id="d_Sn1"><content><value lang="en" content="Report one." /></content></description></argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn2" referencedArtifactElement="A1 R1"><description xmi:id="d_Sn2"><content><value lang="en" content="Report two." /></content></description></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="e1" source="Sn1 Sn2" target="G1" />
+  </argumentPackage>
+  <artifactPackage xmi:id="art_1">
+    <artifactElement xmi:type="sacm:Artifact" xmi:id="A1" version="3" />
+    <artifactElement xmi:type="sacm:Artifact" xmi:id="A2" />
+    <artifactElement xmi:type="sacm:Resource" xmi:id="R1"><location xmi:id="l_R1"><value lang="en" content="reports/one.pdf" /></location></artifactElement>
+  </artifactPackage>"#,
+        element("Claim", "G1"),
+    ));
+    let report = af_rebuild::rebuild(&document);
+    let mut constructs: Vec<&str> = report
+        .issues
+        .iter()
+        .map(|issue| issue.construct.as_str())
+        .collect();
+    constructs.sort_unstable();
+    assert_eq!(
+        constructs,
+        ["artifact Sn1 A2", "artifact Sn2 A1", "location Sn2 R1"],
+        "{:?}",
+        report.issues
+    );
+}
+
+#[test]
+fn rb4_a_modules_and_the_cases_second_description_is_reported() {
+    // The module's first description empty, its second holding a text; the
+    // case with two descriptions: both are described, and the descriptions
+    // after the first are constructs of their own (#1358, #1364).
+    let document = case(&format!(
+        r#"  <description xmi:id="d_case"><content><value lang="en" content="The case." /></content></description>
+  <description xmi:id="d_case2"><content><value lang="en" content="More of the case." /></content></description>
+  <argumentPackage xmi:id="pkg_1">
+    <name content="One" />
+    <description xmi:id="d_pkg" />
+    <description xmi:id="d_pkg2"><content><value lang="en" content="Second." /></content></description>
+{}
+  </argumentPackage>"#,
+        element("Claim", "G1"),
+    ));
+    let report = af_rebuild::rebuild(&document);
+    let constructs: Vec<&str> = report
+        .issues
+        .iter()
+        .map(|issue| issue.construct.as_str())
+        .collect();
+    for construct in [
+        "description pkg_1",
+        "descriptions pkg_1",
+        "description case_1",
+        "descriptions case_1",
+    ] {
+        assert_eq!(
+            constructs.iter().filter(|c| **c == construct).count(),
+            1,
+            "{construct}: {:?}",
+            report.issues
+        );
+    }
+    // Reported where no command makes them, not as a difference found.
+    assert!(
+        report
+            .issues
+            .iter()
+            .filter(|issue| issue.construct.starts_with("description"))
+            .all(|issue| issue.kind == af_rebuild::Kind::NoCommand),
+        "{:?}",
+        report.issues
+    );
+}
+
+#[test]
+fn rb3_what_a_challenge_made_is_public_before_an_away_element_cites_it() {
+    // CG1 challenges the line G1>Sn1 and is supported by G7, which One
+    // publishes with G8, its interface made by G8's mark; CG5 of Two challenges G5>Sn5 and is supported by AW, an
+    // away goal citing G7. G7 is made in the challenges' pass: it is
+    // public before AW is added (AF-EDIT-073), not after every away
+    // element.
+    let document = case(&format!(
+        r#"  <argumentPackage xmi:id="pkg_1">
+    <name content="One" />
+{}
+{}
+{}
+{}
+{}
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="e1" source="Sn1" target="G1" />
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="k1" source="CG1" target="e1" isCounter="true" />
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="i1" source="G7" target="CG1" />
+    <argumentElement xmi:type="sacm:ArgumentPackageInterface" xmi:id="api_1" implements="pkg_1">
+      <argumentElement xmi:type="sacm:Claim" xmi:id="api_G8" isCitation="true" citedElement="G8" assertionDeclaration="asCited" />
+      <argumentElement xmi:type="sacm:Claim" xmi:id="api_G7" isCitation="true" citedElement="G7" assertionDeclaration="asCited" />
+    </argumentElement>
+  </argumentPackage>
+  <argumentPackage xmi:id="pkg_2">
+    <name content="Two" />
+{}
+{}
+{}
+    <argumentElement xmi:type="sacm:Claim" xmi:id="AW" isCitation="true" citedElement="api_G7" assertionDeclaration="asCited" />
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="e5" source="Sn5" target="G5" />
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="k5" source="CG5" target="e5" isCounter="true" />
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="i5" source="AW" target="CG5" />
+  </argumentPackage>"#,
+        element("Claim", "G1"),
+        element("ArtifactReference", "Sn1"),
+        element("Claim", "CG1"),
+        element("Claim", "G7"),
+        element("Claim", "G8"),
+        element("Claim", "G5"),
+        element("ArtifactReference", "Sn5"),
+        element("Claim", "CG5"),
+    ));
+    let report = af_rebuild::rebuild(&document);
+    assert!(report.issues.is_empty(), "{:?}", report.issues);
+}
+
+#[test]
+fn rb3_a_contract_module_waits_for_an_interface_a_challenge_made() {
+    // One publishes only G7, under the counter goal CG1, made in the
+    // challenges' pass: the contract module relating One and Two is added
+    // once G7's public mark has made One's interface (AF-EDIT-083).
+    let document = case(&format!(
+        r#"  <argumentPackage xmi:id="pkg_1">
+    <name content="One" />
+{}
+{}
+{}
+{}
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="e1" source="Sn1" target="G1" />
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="k1" source="CG1" target="e1" isCounter="true" />
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="i1" source="G7" target="CG1" />
+    <argumentElement xmi:type="sacm:ArgumentPackageInterface" xmi:id="api_1" implements="pkg_1">
+      <argumentElement xmi:type="sacm:Claim" xmi:id="api_G7" isCitation="true" citedElement="G7" assertionDeclaration="asCited" />
+    </argumentElement>
+  </argumentPackage>
+  <argumentPackage xmi:id="pkg_2">
+    <name content="Two" />
+{}
+    <argumentElement xmi:type="sacm:ArgumentPackageInterface" xmi:id="api_2" implements="pkg_2">
+      <argumentElement xmi:type="sacm:Claim" xmi:id="api_G2" isCitation="true" citedElement="G2" assertionDeclaration="asCited" />
+    </argumentElement>
+  </argumentPackage>
+  <argumentPackage xmi:type="sacm:ArgumentPackageBinding" xmi:id="contract_1" participantPackage="api_1 api_2">
+    <name content="Contract" />
+    <argumentElement xmi:type="sacm:Claim" xmi:id="away_7" isCitation="true" citedElement="api_G7" assertionDeclaration="asCited" />
+  </argumentPackage>"#,
+        element("Claim", "G1"),
+        element("ArtifactReference", "Sn1"),
+        element("Claim", "CG1"),
+        element("Claim", "G7"),
+        element("Claim", "G2"),
+    ));
+    let report = af_rebuild::rebuild(&document);
+    assert!(report.issues.is_empty(), "{:?}", report.issues);
+}
+
+#[test]
+fn rb3_a_pattern_package_and_a_term_no_node_names_are_reported() {
+    // TP14, T4: a pattern's copy and the glossary are not rebuilt yet; a
+    // term no term context names, a category and the copy are each
+    // reported, never lost unseen. The term in the copy is the copy's.
+    let document = case(&format!(
+        r#"  <terminologyPackage xmi:id="tp_1">
+    <terminologyElement xmi:type="sacm:Category" xmi:id="cat_1"><name content="Scope" /></terminologyElement>
+    <terminologyElement xmi:type="sacm:Term" xmi:id="term_1" value="ODD" category="cat_1" />
+  </terminologyPackage>
+  <argumentPackage xmi:id="pkg_1">
+    <name content="One" />
+{}
+  </argumentPackage>
+  <assuranceCasePackage xmi:id="pat_1" isAbstract="true">
+    <name content="Copy" />
+    <terminologyPackage xmi:id="tp_2">
+      <terminologyElement xmi:type="sacm:Term" xmi:id="term_2" value="Hazard" />
+    </terminologyPackage>
+  </assuranceCasePackage>"#,
+        element("Claim", "G1"),
+    ));
+    let plan = af_rebuild::plan(&document);
+    let mut constructs: Vec<&str> = plan
+        .unplanned
+        .iter()
+        .map(|unplanned| unplanned.construct.as_str())
+        .collect();
+    constructs.sort_unstable();
+    assert_eq!(
+        constructs,
+        ["category cat_1", "pattern pat_1", "term term_1"],
+        "{:?}",
+        plan.unplanned
+    );
+    // C1, a term context, names term_hazard: reported as C1, not again.
+    let terms = af_rebuild::read(sample_text("terms.sacm.xmi").as_bytes())
+        .unwrap_or_else(|error| panic!("setup: {error}"));
+    let plan = af_rebuild::plan(&terms);
+    let has = |construct: &str| plan.unplanned.iter().any(|u| u.construct == construct);
+    assert!(
+        has("node C1") && has("term term_safety") && !has("term term_hazard"),
+        "{:?}",
+        plan.unplanned
+    );
+}

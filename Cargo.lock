@@ -179,6 +179,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "af-rebuild"
+version = "0.4.0-alpha.2"
+dependencies = [
+ "af-gsn",
+ "af-registers",
+ "af-session",
+ "af-terms",
+ "sacm",
+ "serde",
+ "serde_json",
+ "toml 1.2.3+spec-1.1.0",
+]
+
+[[package]]
 name = "af-registers"
 version = "0.4.0-alpha.2"
 dependencies = [
@@ -5157,6 +5171,7 @@ name = "xtask"
 version = "0.4.0-alpha.2"
 dependencies = [
  "af-agent",
+ "af-rebuild",
  "serde",
  "serde_json",
  "syn 3.0.10",
