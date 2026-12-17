@@ -129,7 +129,7 @@ describe('further descriptions in Element Properties (#1364)', () => {
     expect(second).not.toBeNull();
     await type(second!, '最上位の主張');
     await leave(second!);
-    expect(edits.set).toHaveBeenCalledWith('G1', 'goal', 1, '最上位の主張', 'ja');
+    expect(edits.set).toHaveBeenCalledWith('G1', 'goal', 1, '最上位の主張', 'ja', 1);
   });
 
   it('adds one from an empty set, focused on the interface language, as the next description', async () => {

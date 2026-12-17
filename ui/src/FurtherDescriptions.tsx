@@ -28,12 +28,15 @@ type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 /**
  * The edits of a node's further descriptions, each answering what the core
  * made of it. `index` is the description's place among the node's, 1 for
- * the second; `place` the number its label shows, `index + 1`.
+ * the second; `place` the number its label shows, `index + 1`; `held` how
+ * many further descriptions the node had where the place was read, so an
+ * edit that moved them meanwhile has the core refuse it (AF-EDIT-009)
+ * rather than make it on another description.
  */
 export interface FurtherDescriptionEdits {
   add: (id: string, about: NodeKind, text: string, language: string, place: number) => Promise<TextOutcome>;
-  set: (id: string, about: NodeKind, index: number, text: string, language: string) => Promise<TextOutcome>;
-  remove: (id: string, about: NodeKind, index: number) => Promise<TextOutcome>;
+  set: (id: string, about: NodeKind, index: number, text: string, language: string, held: number) => Promise<TextOutcome>;
+  remove: (id: string, about: NodeKind, index: number, held: number) => Promise<TextOutcome>;
 }
 
 /** The test id of the first field of the description labelled `place` (2 for the second). */
@@ -154,7 +157,7 @@ export function FurtherDescriptions({
   };
   const remove = async (index: number) => {
     if (behind) return;
-    const outcome = await edits.remove(details.id, details.kind, index);
+    const outcome = await edits.remove(details.id, details.kind, index, count);
     if (outcome !== 'applied') return;
     // The next one now has its place; after the last, the add button.
     setFocusAfter({ count: count - 1, testId: index < count ? descriptionTestId(index + 1) : ADD_DESCRIPTION });
@@ -181,7 +184,7 @@ export function FurtherDescriptions({
                 of={revision}
                 holds={`${details.id} description ${index}`}
                 waiting={behind}
-                onCommit={(text, language) => edits.set(details.id, details.kind, index, text, language)}
+                onCommit={(text, language) => edits.set(details.id, details.kind, index, text, language, count)}
                 hint={hint}
                 help={at === 0 ? help : undefined}
                 multiline
@@ -211,7 +214,7 @@ export function FurtherDescriptions({
                 if (sent) {
                   // The description the add makes is at the set's place.
                   return sent.then((outcome) =>
-                    outcome === 'applied' ? edits.set(details.id, details.kind, count + 1, text, language) : edits.add(details.id, details.kind, text, language, place),
+                    outcome === 'applied' ? edits.set(details.id, details.kind, count + 1, text, language, count + 1) : edits.add(details.id, details.kind, text, language, place),
                   );
                 }
                 const add = edits.add(details.id, details.kind, text, language, place);

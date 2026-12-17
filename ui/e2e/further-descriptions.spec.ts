@@ -223,3 +223,34 @@ test('a set’s second language applied before its add is answered is that descr
   await expect(page.getByTestId('element-description-4')).toHaveCount(0);
   expect(descriptionsOfG1(await saved(page)).at(-1)).toEqual(['en:Scope', 'ja:範囲']);
 });
+
+test('a description removed while a clear that moves the others is on its way is not another one', async ({ page }) => {
+  await holding(page, 'setDescriptionText');
+  await opened(page);
+  await selectG1(page);
+  // G1: Description 2 from the file, then 3, 4 and 5 in English alone.
+  for (const [at, text] of [[3, 'Third'], [4, 'Fourth'], [5, 'Fifth']] as const) {
+    await page.getByTestId('element-description-add').click();
+    await page.getByTestId(`element-description-${at}`).fill(text);
+    await page.keyboard.press('Tab');
+    await expect.poll(() => revision(page)).toBe(at - 1);
+    await expect(page.getByTestId(`element-description-${at}`)).toHaveValue(text);
+  }
+  // Description 3 cleared, which removes it; its answer held.
+  await page.getByTestId('element-description-3').fill('');
+  await page.getByTestId('element-description-3').blur();
+  await expect.poll(() => page.evaluate(() => window.__heldCalls!.count())).toBe(1);
+  // Description 4 removed from its menu before the clear is answered.
+  await page.getByTestId('element-description-4-menu').click();
+  await page.getByRole('menuitem', { name: 'Remove description 4', exact: true }).click();
+  await page.evaluate(() => window.__heldCalls!.release(false));
+  await expect.poll(() => revision(page)).toBe(5);
+  // The clear made, the remove refused as out of date: Fifth stays.
+  await expect(page.getByText('The argument changed in the meantime. Try again.').first()).toBeVisible();
+  expect(await revision(page)).toBe(5);
+  expect(descriptionsOfG1(await saved(page)).slice(1).map((values) => values.join(' '))).toEqual([
+    `en:${'Top-level safety claim for the autonomous vehicle deployment'} ja:${'自動運転車の導入に関する最上位の安全主張'}`,
+    'en:Fourth',
+    'en:Fifth',
+  ]);
+});

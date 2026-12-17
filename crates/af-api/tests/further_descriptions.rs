@@ -101,7 +101,7 @@ fn issue_1364_add_edit_and_remove_are_each_one_undo_step() {
     let before = written(&mut core);
     applied(core.add_description("G1", "Scope: public roads", "en"));
     let added = written(&mut core);
-    applied(core.set_description_text("G1", 2, "範囲：公道", "ja"));
+    applied(core.set_description_text("G1", 2, "範囲：公道", "ja", 2));
     assert_eq!(
         further(&core, "G1")[1],
         pairs(&[
@@ -113,11 +113,11 @@ fn issue_1364_add_edit_and_remove_are_each_one_undo_step() {
     assert_eq!(written(&mut core), added);
     applied(core.undo());
     assert_eq!(written(&mut core), before);
-    applied(core.set_description_text("G1", 1, "Top-level claim", "en"));
+    applied(core.set_description_text("G1", 1, "Top-level claim", "en", 1));
     assert_eq!(further(&core, "G1")[0][0].1, "Top-level claim");
     applied(core.undo());
     assert_eq!(written(&mut core), before);
-    applied(core.remove_description("G1", 1));
+    applied(core.remove_description("G1", 1, 1));
     assert!(further(&core, "G1").is_empty());
     assert!(!written(&mut core).contains("Top-level safety claim"));
     applied(core.undo());
@@ -135,14 +135,14 @@ fn issue_1364_a_third_language_and_a_wrong_place_are_refused() {
         "AF-EDIT-127",
     );
     refused(
-        core.set_description_text("G1", 1, "Svensk text", "sv"),
+        core.set_description_text("G1", 1, "Svensk text", "sv", 1),
         "AF-EDIT-127",
     );
     refused(
-        core.set_description_text("G1", 0, "Over it", "en"),
+        core.set_description_text("G1", 0, "Over it", "en", 1),
         "AF-EDIT-136",
     );
-    refused(core.remove_description("G1", 2), "AF-EDIT-136");
+    refused(core.remove_description("G1", 2, 1), "AF-EDIT-136");
     assert_eq!(written(&mut core), before);
 }
 
@@ -298,7 +298,7 @@ fn issue_1364_a_proposal_on_a_description_moved_by_a_removal_is_not_made_on_anot
         panic!("{answer:?}");
     };
     let id = filed.proposal.expect("filed");
-    applied(core.remove_description("G1", 1));
+    applied(core.remove_description("G1", 1, 3));
     let accepted = core.accept_proposal(&id, None, None, 1_764_000_000_001.0);
     assert!(
         !matches!(accepted, EditResult::Applied { .. }),
@@ -318,7 +318,7 @@ fn issue_1364_a_proposal_on_a_description_moved_by_a_removal_is_not_made_on_anot
 fn issue_1364_a_proposal_from_before_a_removal_is_refused() {
     let mut core = three_further();
     let from = state(&mut core);
-    applied(core.remove_description("G1", 1));
+    applied(core.remove_description("G1", 1, 3));
     match propose(
         &mut core,
         serde_json::json!([{ "command": "setDescriptionText", "element": "G1", "index": 2,
@@ -333,4 +333,31 @@ fn issue_1364_a_proposal_from_before_a_removal_is_refused() {
         .map(|values| values[0].1.clone())
         .collect();
     assert_eq!(texts, ["Third", "Fourth"]);
+}
+
+/// A place read among the descriptions the node had: once an edit made
+/// meanwhile removed one, the place names another, so the edit is refused
+/// as out of date and the case keeps it (review of #1376).
+#[test]
+fn issue_1364_a_place_read_before_a_description_went_is_refused() {
+    let mut core = three_further();
+    // Read among three; the first then removed by an edit before it.
+    applied(core.remove_description("G1", 1, 3));
+    refused(core.remove_description("G1", 2, 3), "AF-EDIT-009");
+    refused(
+        core.set_description_text("G1", 2, "Changed", "en", 3),
+        "AF-EDIT-009",
+    );
+    let texts: Vec<String> = further(&core, "G1")
+        .into_iter()
+        .map(|values| values[0].1.clone())
+        .collect();
+    assert_eq!(texts, ["Third", "Fourth"]);
+    // Read among the two it has now, it is made.
+    applied(core.remove_description("G1", 2, 2));
+    let texts: Vec<String> = further(&core, "G1")
+        .into_iter()
+        .map(|values| values[0].1.clone())
+        .collect();
+    assert_eq!(texts, ["Third"]);
 }

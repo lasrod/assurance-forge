@@ -3421,13 +3421,17 @@ impl Core {
     /// (1 for the second) to `text`, as a statement is written (W98,
     /// #1364): one SACM edit and one undo step. An empty text removes that
     /// language's, and the description with its last. `AF-EDIT-136` for no
-    /// further description at `index`.
+    /// further description at `index`. `held` is how many further
+    /// descriptions the node had where `index` was read: with another
+    /// number now, an edit made meanwhile moved them, and the place may name
+    /// another one, so it is refused as out of date (`AF-EDIT-009`).
     pub fn set_description_text(
         &mut self,
         id: &str,
         index: usize,
         text: &str,
         language: &str,
+        held: usize,
     ) -> EditResult {
         if let Some(refused) = self.read_only_refusal() {
             return refused;
@@ -3439,6 +3443,9 @@ impl Core {
         let Some(open) = self.open.as_mut() else {
             return refused(NOTHING_OPEN);
         };
+        if commands::further_descriptions(open.session.document(), id).len() != held {
+            return refused(OUT_OF_DATE);
+        }
         match open
             .session
             .set_description_text(&open.view, id, index, text, &language)
@@ -3452,14 +3459,19 @@ impl Core {
 
     /// Removes the node `id`'s further description at `index` (1 for the
     /// second), with every language it holds (W99, #1364): one SACM edit
-    /// and one undo step. `AF-EDIT-136` for no further description there.
-    pub fn remove_description(&mut self, id: &str, index: usize) -> EditResult {
+    /// and one undo step. `AF-EDIT-136` for no further description there;
+    /// `AF-EDIT-009` where the node no longer has `held`, as
+    /// [`Core::set_description_text`] says.
+    pub fn remove_description(&mut self, id: &str, index: usize, held: usize) -> EditResult {
         if let Some(refused) = self.read_only_refusal() {
             return refused;
         }
         let Some(open) = self.open.as_mut() else {
             return refused(NOTHING_OPEN);
         };
+        if commands::further_descriptions(open.session.document(), id).len() != held {
+            return refused(OUT_OF_DATE);
+        }
         match open.session.remove_description(&open.view, id, index) {
             Ok(Some(record)) => self.changed(&record, None),
             Ok(None) => EditResult::Unchanged,

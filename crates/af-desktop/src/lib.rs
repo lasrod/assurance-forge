@@ -4316,11 +4316,12 @@ fn set_description_text(
     index: usize,
     text: String,
     language: String,
+    held: usize,
     state: Shared<'_>,
 ) -> Result<af_api::contract::EditResult, String> {
     Ok(lock(&state)?
         .core
-        .set_description_text(&id, index, &text, &language))
+        .set_description_text(&id, index, &text, &language, held))
 }
 
 /// Removes a node's further description at `index` (1 for the second),
@@ -4329,9 +4330,10 @@ fn set_description_text(
 fn remove_description(
     id: String,
     index: usize,
+    held: usize,
     state: Shared<'_>,
 ) -> Result<af_api::contract::EditResult, String> {
-    Ok(lock(&state)?.core.remove_description(&id, index))
+    Ok(lock(&state)?.core.remove_description(&id, index, held))
 }
 
 /// The two languages the open case's texts are written in, and the others

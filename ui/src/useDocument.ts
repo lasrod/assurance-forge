@@ -1317,6 +1317,17 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     return shown.current ?? revision;
   }, []);
   /**
+   * `held`, the further descriptions a place was read among (#1364), once
+   * the edits on their way are answered: a place edit is sent after them,
+   * in order, and not followed as {@link followingEdits} follows them, so
+   * one that moved the descriptions has the core refuse it (AF-EDIT-009)
+   * instead of making it on the description that took the place.
+   */
+  const placedAfterEdits = useCallback(async (held: number): Promise<number> => {
+    if (inflight.current.size > 0) await Promise.allSettled([...inflight.current]);
+    return held;
+  }, []);
+  /**
    * The history once the edits on their way are answered: whether the case
    * and its review have changes not saved, as a question before replacing
    * the case must know it. The last answer shown can be older: a field left
@@ -2263,17 +2274,20 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
   const furtherDescription = useCallback(
     (
       id: string,
-      change: { kind: 'add'; text: string; language: string; place: number } | { kind: 'set'; index: number; text: string; language: string } | { kind: 'remove'; index: number },
+      change:
+        | { kind: 'add'; text: string; language: string; place: number }
+        | { kind: 'set'; index: number; text: string; language: string; held: number }
+        | { kind: 'remove'; index: number; held: number },
       about: NodeKind | null,
       onShown: EditShown,
     ) =>
       edit(
-        (on) =>
+        async (on) =>
           change.kind === 'add'
             ? on.addDescription(id, change.text, change.language)
             : change.kind === 'set'
-              ? on.setDescriptionText(id, change.index, change.text, change.language)
-              : on.removeDescription(id, change.index),
+              ? on.setDescriptionText(id, change.index, change.text, change.language, await placedAfterEdits(change.held))
+              : on.removeDescription(id, change.index, await placedAfterEdits(change.held)),
         'mark',
         id,
         about,
@@ -2284,7 +2298,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
           place: change.kind === 'add' ? change.place : change.index + 1,
         },
       ),
-    [edit],
+    [edit, placedAfterEdits],
   );
   /**
    * Sets the topic `topic` of the open pattern's description (W77), from

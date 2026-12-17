@@ -1713,8 +1713,9 @@ impl WasmCore {
     }
 
     /// Sets the text in `language` of the node `id`'s further description
-    /// at `index` (1 for the second) to `text` (W98, #1364). `EditResult`
-    /// as JSON.
+    /// at `index` (1 for the second) to `text` (W98, #1364), read among
+    /// `held` further descriptions (`AF-EDIT-009` when it has another
+    /// number now). `EditResult` as JSON.
     #[wasm_bindgen(js_name = setDescriptionText)]
     pub fn set_description_text(
         &mut self,
@@ -1722,20 +1723,30 @@ impl WasmCore {
         index: u32,
         text: &str,
         language: &str,
+        held: u32,
     ) -> Result<String, JsError> {
         json(
             &self
                 .core
-                .set_description_text(id, index as usize, text, language),
+                .set_description_text(id, index as usize, text, language, held as usize),
         )
     }
 
     /// Removes the node `id`'s further description at `index` (1 for the
-    /// second), with every language it holds (W99, #1364). `EditResult` as
-    /// JSON.
+    /// second), with every language it holds (W99, #1364), read among
+    /// `held` further descriptions. `EditResult` as JSON.
     #[wasm_bindgen(js_name = removeDescription)]
-    pub fn remove_description(&mut self, id: &str, index: u32) -> Result<String, JsError> {
-        json(&self.core.remove_description(id, index as usize))
+    pub fn remove_description(
+        &mut self,
+        id: &str,
+        index: u32,
+        held: u32,
+    ) -> Result<String, JsError> {
+        json(
+            &self
+                .core
+                .remove_description(id, index as usize, held as usize),
+        )
     }
 
     /// The two languages the open case's texts are written in, and the

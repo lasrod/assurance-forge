@@ -931,10 +931,13 @@ export interface Core {
    * `index` (1 for the second description) to `text`, as a statement is
    * written (W98, #1364); an empty text removes that language's, and the
    * description with its last. AF-EDIT-136 for no further description there.
+   * `held` is how many further descriptions the node had where `index` was
+   * read: with another number now, an edit made meanwhile moved them, and
+   * it is refused as out of date (AF-EDIT-009).
    */
-  setDescriptionText(id: string, index: number, text: string, language: string): Promise<EditResult>;
-  /** Removes the node `id`'s further description at `index` (1 for the second), with every language it holds (W99, #1364). */
-  removeDescription(id: string, index: number): Promise<EditResult>;
+  setDescriptionText(id: string, index: number, text: string, language: string, held: number): Promise<EditResult>;
+  /** Removes the node `id`'s further description at `index` (1 for the second), with every language it holds (W99, #1364), read among `held` (AF-EDIT-009 otherwise). */
+  removeDescription(id: string, index: number, held: number): Promise<EditResult>;
   /**
    * The two languages the open case's texts are written in, English and the
    * second (LG4), and the others it holds, read only; null when nothing is
