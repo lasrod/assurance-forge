@@ -6629,9 +6629,10 @@ impl Core {
         let language = self.fallback();
         // W95 (#742): made again, it clears only an element still drawn
         // away; otherwise it stays stale, its linked file changed (SF6).
-        // W62 (#1366): nor writes the own text of one drawn away.
+        // W62 (#1366): nor writes the own text of one drawn away. Asked of
+        // the case, not of a proposal open in its place (#1366).
         if let Some(open) = self.open.as_ref() {
-            let case = open.session.document();
+            let case = open.case().document();
             let on = match open.review.proposal(id).and_then(|p| p.after.as_deref()) {
                 Some(after) => open
                     .review

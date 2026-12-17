@@ -714,3 +714,39 @@ fn issue_1366_a_text_named_by_an_older_records_id_is_refused() {
     }
     assert_eq!(written(&mut core), before, "nothing made");
 }
+
+/// #1366: Make again asks W62 of the case, not of another proposal open
+/// in its place. P, open, removes `away_SG2`; Q, filed before the linked
+/// file was read, names it. On the case `away_SG2` is drawn away, so Q's
+/// name is refused there; on what P leaves there is no `away_SG2` at all.
+#[test]
+fn issue_1366_make_again_asks_w62_of_the_case_while_another_proposal_is_open() {
+    let mut core = Core::without_fonts(Style::default(), "en");
+    let case = testdata("linked-case.sacm.xmi");
+    assert!(
+        matches!(core.open(case.as_bytes()), OpenResult::Opened { .. }),
+        "setup"
+    );
+    let named = filed(proposed_with(
+        &mut core,
+        &[
+            serde_json::json!({ "command": "setText", "element": "away_SG2", "field": "Name",
+            "text": "LaneKept", "language": "en" }),
+        ],
+        None,
+    ));
+    link_steering(&mut core, &testdata("linked-steering.sacm.xmi"));
+    let removing = filed(proposed_with(
+        &mut core,
+        &[serde_json::json!({ "command": "remove", "element": "away_SG2" })],
+        None,
+    ));
+    let shown = core.open_proposal(&removing);
+    assert!(matches!(shown, EditResult::Shown { .. }), "setup: {shown:?}");
+    match core.remake_proposal(&named, 1_764_000_000_001.0) {
+        af_api::contract::ReviewResult::Refused { arguments, .. } => {
+            assert_eq!(arguments, [named.as_str(), "1", "AF-EDIT-067"]);
+        }
+        other => panic!("made again on the proposal open: {other:?}"),
+    }
+}
