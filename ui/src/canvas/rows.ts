@@ -1,0 +1,263 @@
+// The canvas's items for the keyboard and a screen reader (#1293): the
+// outline's rows, the rows the Argument Navigator lists, in its order. The
+// layout is built from the same tree, so the order and the picture agree
+// (DATUM decision 0023, point 7: the Tree's keys over one item per node).
+
+import type { Diagram, DiagramNode, OutlineRow } from '../core/Core';
+import type { Viewport } from './draw';
+
+/** One of the canvas's items: an outline row, with what the Tree's keys and a screen reader need of it. */
+export interface CanvasRow {
+  /** The SACM id of its node. */
+  node: string;
+  /**
+   * What tells it from the node's other rows: the node's id for its own row,
+   * and, for a reference row (SP8), the node's id after its parent's, as
+   * the Navigator's tree values are.
+   */
+  key: string;
+  level: number;
+  /** The row it is listed under, by index, or null for a root. */
+  parent: number | null;
+  /** The node it is listed under, or null for a root. */
+  under: string | null;
+  /** Its place among its parent's rows, from 1, and how many they are. */
+  position: number;
+  siblings: number;
+  /** Rows are listed under it. */
+  branch: boolean;
+  /** The node again, under another of its parents (SP8). */
+  reference: boolean;
+  /** The outline's row, or null for a node drawn that the outline does not list (the architecture view's symbols). */
+  row: OutlineRow | null;
+}
+
+/** A reference row's key: a space, its parent's id, a space and the node's id, as `outline.ts` makes it. */
+const referenceKey = (parent: string, id: string) => ` ${parent} ${id}`;
+
+/**
+ * The canvas's rows: the outline's rows whose node the diagram draws, in
+ * the outline's order, then, as roots, any node drawn that no row lists (the
+ * architecture view draws modules, which the argument's outline does not).
+ */
+export function canvasRows(outline: readonly OutlineRow[], diagram: Diagram | null): CanvasRow[] {
+  if (!diagram) return [];
+  const drawn = new Set(diagram.nodes.map((node) => node.id));
+  const rows: CanvasRow[] = [];
+  // The open ancestors of the row being read, by index, outermost first.
+  const path: number[] = [];
+  // A row whose node is not drawn takes its rows with it: they are of
+  // another diagram.
+  let skipBelow: number | null = null;
+  for (const row of outline) {
+    if (skipBelow !== null) {
+      if (row.level > skipBelow) continue;
+      skipBelow = null;
+    }
+    if (!drawn.has(row.id)) {
+      skipBelow = row.level;
+      continue;
+    }
+    while (path.length > 0 && rows[path[path.length - 1]!]!.level >= row.level) path.pop();
+    const parent = path.length > 0 ? path[path.length - 1]! : null;
+    const under = parent === null ? null : rows[parent]!.node;
+    const index = rows.length;
+    rows.push({
+      node: row.id,
+      key: row.reference && under !== null ? referenceKey(under, row.id) : row.id,
+      level: parent === null ? 1 : rows[parent]!.level + 1,
+      parent,
+      under,
+      position: 0,
+      siblings: 0,
+      branch: false,
+      reference: row.reference,
+      row,
+    });
+    if (parent !== null) rows[parent]!.branch = true;
+    path.push(index);
+  }
+  const listed = new Set(rows.map((row) => row.node));
+  for (const node of diagram.nodes) {
+    if (listed.has(node.id)) continue;
+    listed.add(node.id);
+    rows.push({ node: node.id, key: node.id, level: 1, parent: null, under: null, position: 0, siblings: 0, branch: false, reference: false, row: null });
+  }
+  // Each row's place among its siblings.
+  const children = new Map<number | null, number[]>();
+  rows.forEach((row, index) => {
+    const list = children.get(row.parent);
+    if (list) list.push(index);
+    else children.set(row.parent, [index]);
+  });
+  for (const list of children.values()) {
+    list.forEach((index, at) => {
+      rows[index]!.position = at + 1;
+      rows[index]!.siblings = list.length;
+    });
+  }
+  return rows;
+}
+
+/**
+ * The active row: the one `active` names while its node is the one
+ * selected, else the selected node's own row, else none (a line selected,
+ * or nothing). A node has two rows where it has a second parent: both
+ * select it, and the one moved to stays active.
+ */
+export function activeRow(rows: readonly CanvasRow[], selected: string | null, active: string | null): number | null {
+  if (selected === null) return null;
+  let own: number | null = null;
+  for (let index = 0; index < rows.length; index += 1) {
+    const row = rows[index]!;
+    if (row.node !== selected) continue;
+    if (active !== null && row.key === active) return index;
+    if (own === null && !row.reference) own = index;
+  }
+  return own;
+}
+
+/** What a key moves to among the rows. */
+export type RowMove = 'next' | 'previous' | 'child' | 'parent' | 'first' | 'last';
+
+/** The Tree's key for each move, as DATUM's Tree and the contract's "Diagram canvas" row give them; null for any other key. */
+export function rowMove(event: Pick<KeyboardEvent, 'key' | 'shiftKey' | 'ctrlKey' | 'metaKey' | 'altKey'>): RowMove | null {
+  if (event.shiftKey || event.ctrlKey || event.metaKey || event.altKey) return null;
+  switch (event.key) {
+    case 'ArrowDown':
+      return 'next';
+    case 'ArrowUp':
+      return 'previous';
+    // Not mirrored for a right-to-left language: the canvas draws GSN top down.
+    case 'ArrowRight':
+      return 'child';
+    case 'ArrowLeft':
+      return 'parent';
+    case 'Home':
+      return 'first';
+    case 'End':
+      return 'last';
+    default:
+      return null;
+  }
+}
+
+/**
+ * The row a move goes to from `from`, or null where it goes nowhere: past
+ * the last row, to the child of a leaf, to the parent of a root. With no
+ * row active, every move goes to the first row, End to the last.
+ */
+export function moveRow(rows: readonly CanvasRow[], from: number | null, move: RowMove): number | null {
+  if (rows.length === 0) return null;
+  if (from === null) return move === 'last' ? rows.length - 1 : 0;
+  switch (move) {
+    case 'next':
+      return from + 1 < rows.length ? from + 1 : null;
+    case 'previous':
+      return from > 0 ? from - 1 : null;
+    case 'child':
+      // The canvas has no closed branches: → goes to the first child row.
+      return rows[from]!.branch ? from + 1 : null;
+    case 'parent':
+      return rows[from]!.parent;
+    case 'first':
+      return 0;
+    case 'last':
+      return rows.length - 1;
+  }
+}
+
+/** How long typed letters make one search, in milliseconds, as in DATUM's Tree. */
+export const TYPEAHEAD_MS = 500;
+
+/**
+ * Whether a key is typed for the typeahead: one letter or digit, with no
+ * modifier but Shift. Never + − or Space, which the view and the Tree keep.
+ */
+export function typedCharacter(event: Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey' | 'altKey'>): string | null {
+  if (event.ctrlKey || event.metaKey || event.altKey) return null;
+  return event.key.length === 1 && /[\p{L}\p{N}]/u.test(event.key) ? event.key : null;
+}
+
+/**
+ * The next row after `from`, round to the start, whose text or identifier
+ * begins with `typed`, ignoring case; `from` itself only when the search
+ * is one letter long and nothing else matches. `text` gives a row's text
+ * and identifier.
+ */
+export function typeahead(rows: readonly CanvasRow[], from: number | null, typed: string, text: (row: CanvasRow) => readonly string[]): number | null {
+  if (typed === '' || rows.length === 0) return null;
+  const wanted = typed.toLocaleLowerCase();
+  const matches = (index: number) => text(rows[index]!).some((each) => each.toLocaleLowerCase().startsWith(wanted));
+  // A search of more than one letter may stay on the row it has found.
+  const start = from === null ? 0 : typed.length > 1 ? from : from + 1;
+  for (let step = 0; step < rows.length; step += 1) {
+    const index = (start + step) % rows.length;
+    if (matches(index)) return index;
+  }
+  return null;
+}
+
+/** The nodes drawn, by SACM id: a shared leaf's copies (#996) together. */
+export type Shapes = ReadonlyMap<string, readonly DiagramNode[]>;
+
+/** The nodes drawn, by SACM id, so that finding a row's is not a search of the whole diagram. */
+export function shapesOf(diagram: Diagram): Shapes {
+  const shapes = new Map<string, DiagramNode[]>();
+  for (const node of diagram.nodes) {
+    const list = shapes.get(node.id);
+    if (list) list.push(node);
+    else shapes.set(node.id, [node]);
+  }
+  return shapes;
+}
+
+/** The node drawn for a row: the copy of a shared leaf under the row's parent (#996), else the node itself. */
+export function rowShape(shapes: Shapes, row: CanvasRow): DiagramNode | undefined {
+  const copies = shapes.get(row.node);
+  if (!copies) return undefined;
+  return copies.find((node) => node.copyUnder === row.under) ?? copies.find((node) => node.copyUnder === null) ?? copies[0];
+}
+
+/** The most items the canvas puts in the page at once, besides the active one: far out, only the active one is. */
+export const MOST_ITEMS = 300;
+
+/**
+ * The rows whose item is in the page (windowing, DATUM decision 0043): those
+ * drawn in view, at most `most`, and the active row always. Each has its
+ * level, place and count, so a screen reader reads a part of the tree
+ * right. With more in view than `most`, as when zoomed far out, only the
+ * active row.
+ */
+export function rowsInView(
+  shapes: Shapes,
+  rows: readonly CanvasRow[],
+  viewport: Viewport | null,
+  size: { width: number; height: number },
+  active: number | null,
+  most = MOST_ITEMS,
+): number[] {
+  const shown: number[] = [];
+  if (viewport && size.width > 0 && size.height > 0) {
+    const left = -viewport.offsetX / viewport.scale;
+    const top = -viewport.offsetY / viewport.scale;
+    const right = left + size.width / viewport.scale;
+    const bottom = top + size.height / viewport.scale;
+    for (let index = 0; index < rows.length; index += 1) {
+      const shape = rowShape(shapes, rows[index]!);
+      if (!shape) continue;
+      const { x, y, width, height } = shape.bounds;
+      if (x + width < left || x > right || y + height < top || y > bottom) continue;
+      shown.push(index);
+      if (shown.length > most) {
+        shown.length = 0;
+        break;
+      }
+    }
+  }
+  if (active !== null && !shown.includes(active)) {
+    shown.push(active);
+    shown.sort((a, b) => a - b);
+  }
+  return shown;
+}

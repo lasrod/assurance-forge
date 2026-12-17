@@ -1,12 +1,26 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react';
+import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react';
 import type {
-  AcpMark, DiagramAt, DiagramEdge, DiagramNode, TextStyle } from '../core/Core';
+  AcpMark, DiagramAt, DiagramEdge, DiagramNode, OutlineRow, TextStyle } from '../core/Core';
 import type { ContextMenuSource } from '../design';
 import { measuredFamilies, watchCanvasStyle, type CanvasStyle } from '../design';
 import { hrefOf } from '../addresses';
+import { bareIdentifier, saidBeside } from '../outline';
 import { report } from '../testHook';
 import { badgeLabel, comesWith, edgePan, HOLD_MS, readableAt, type DragEnd } from './drag';
 import { wheelAction, wheelDevice, wheelSeen, type WheelSeen } from './wheel';
+import {
+  activeRow,
+  canvasRows,
+  moveRow,
+  rowMove,
+  rowShape,
+  rowsInView,
+  shapesOf,
+  typeahead,
+  typedCharacter,
+  TYPEAHEAD_MS,
+  type CanvasRow,
+} from './rows';
 import {
   boundsOf,
   copyToShow,
@@ -25,6 +39,7 @@ import {
   hitTerm,
   hitTest,
   pan,
+  reveal,
   problemMarkCentre,
   problemMarkSize,
   termBox,
@@ -93,6 +108,7 @@ export function palette(element: Element, style: CanvasStyle): Palette {
     onWarning: color('on-warning', 'MarkText'),
     proposed: color('proposed', 'Highlight'),
     requested: color('requested', 'Highlight'),
+    focus: color('focus', 'Highlight'),
   };
 }
 
@@ -112,6 +128,68 @@ const DRAG_SLOP = 4;
 const MENU_KEY_EVENT_MS = 1000;
 /** One press of + or −. */
 export const ZOOM_STEP = 1.25;
+/**
+ * How long after the last key that moved the selection, once no such key is
+ * down, the selection counts as rested (#1293): what is read for it, as
+ * Element Properties, is read then. Quick presses one after another make
+ * one read. Without a key's release, as when the focus left while it was
+ * down, `HELD_MS` after its last repeat.
+ */
+export const REST_MS = 100;
+export const HELD_MS = 600;
+const EMPTY_OUTLINE: readonly OutlineRow[] = [];
+
+/**
+ * `value`, except while `hold` is on: then the value it had when `hold` came
+ * on. What is read for the selection follows it once a key that moves the
+ * selection has rested (#1293).
+ */
+export function useKept<T>(value: T, hold: boolean): T {
+  const kept = useRef(value);
+  if (!hold) kept.current = value;
+  return kept.current;
+}
+
+/** The text a row shows, which the typeahead matches, with its identifier. */
+const rowText = (row: OutlineRow) => (row.kind === 'choice' ? (row.statement ?? '') : saidBeside(bareIdentifier(row), row.name, row.statement));
+
+/** The keys the canvas answers, for `aria-keyshortcuts`. */
+const KEYS = 'ArrowUp ArrowDown ArrowLeft ArrowRight Home End Enter + - Shift+1 Shift+2 Shift+0 Escape Shift+F10 ContextMenu Delete';
+
+/**
+ * One row's item (#1293): a treeitem over its node, or the copy under the
+ * row's parent, in diagram coordinates, drawing nothing. A screen reader
+ * reads it; a magnifier follows it.
+ */
+const Item = memo(function Item({
+  id,
+  row,
+  shape,
+  name,
+  active,
+}: {
+  id: string;
+  row: CanvasRow;
+  shape: DiagramNode['bounds'];
+  name: string;
+  active: boolean;
+}) {
+  return (
+    <div
+      id={id}
+      role="treeitem"
+      className="af-canvas-item"
+      aria-label={name}
+      aria-level={row.level}
+      aria-posinset={row.position}
+      aria-setsize={row.siblings}
+      aria-selected={active}
+      aria-expanded={row.branch ? true : undefined}
+      data-key={row.key}
+      style={{ left: shape.x, top: shape.y, width: shape.width, height: shape.height }}
+    />
+  );
+});
 
 /** Whether `event` opens the context menu from the keyboard: the context-menu key, or Shift+F10. */
 export function isMenuKey(event: Pick<globalThis.KeyboardEvent, 'key' | 'shiftKey' | 'ctrlKey' | 'metaKey' | 'altKey'>): boolean {
@@ -208,6 +286,10 @@ export function DiagramCanvas({
   chosen = null,
   onProblemHover,
   onProblemClick,
+  outline = EMPTY_OUTLINE,
+  nameOf,
+  onDetails,
+  onKeysMoving,
 }: {
   diagram: DiagramAt | null;
   label: string;
@@ -270,8 +352,36 @@ export function DiagramCanvas({
   onProblemHover?: (pointed: ProblemPointed | null) => void;
   /** A click on a node's problem mark (PL5). */
   onProblemClick?: (node: string) => void;
+  /**
+   * The argument's rows, as the Navigator lists them: the canvas's items
+   * for the keyboard and a screen reader, in their order (#1293).
+   */
+  outline?: readonly OutlineRow[];
+  /** What a screen reader is told of a row: the Navigator's words (`rowName`). */
+  nameOf?: (row: OutlineRow) => string;
+  /** Enter: the active node's details are to take the focus. */
+  onDetails?: () => void;
+  /**
+   * A key that moves the selection is down, or has rested (#1293): the
+   * selection follows each press, and what is read for it waits for rest.
+   */
+  onKeysMoving?: (moving: boolean) => void;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
+  const host = useRef<HTMLDivElement>(null);
+  const itemId = useId();
+  // The canvas's items: the outline's rows the diagram draws (#1293).
+  const rows = useMemo(() => canvasRows(outline, diagram?.diagram ?? null), [outline, diagram]);
+  const shapes = useMemo(() => (diagram ? shapesOf(diagram.diagram) : new Map<string, DiagramNode[]>()), [diagram]);
+  // Which of the selected node's rows is active, where it has two (SP8):
+  // the row's key, while that node stays selected.
+  const [activeKey, setActiveKey] = useState<string | null>(null);
+  const active = activeRow(rows, selected, activeKey);
+  // The focus ring shows while the host has the focus and the last input
+  // was a key; a click alone does not show it.
+  const [keyboard, setKeyboard] = useState(false);
+  const activeShape = active !== null && diagram ? rowShape(shapes, rows[active]!) : undefined;
+  const focus = keyboard && activeShape ? drawnKey(activeShape) : null;
   const [style, setStyle] = useState<CanvasStyle | null>(null);
   // Read once for each style: a new one comes with each change of theme.
   // The canvas is there by the time a style is: the style is read from it.
@@ -335,6 +445,7 @@ export function DiagramCanvas({
       proposed,
       requested,
       chosen,
+      focus,
     });
     report({
       revision: diagram.revision,
@@ -348,8 +459,10 @@ export function DiagramCanvas({
       // As drawn: none while a proposal's marks are.
       requested: requested && !proposed ? { nodes: [...requested.nodes], checked: [...requested.checked], being: [...(requested.being ?? [])] } : null,
       chosen: chosen ? [...chosen] : [],
+      active: active !== null ? rows[active]!.key : null,
+      focus,
     });
-  }, [diagram, size, style, colours, viewport, selected, shownHover, move, drag, dragLabel, termHover, linkHover, openAddresses, problems, proposed, requested, chosen]);
+  }, [diagram, size, style, colours, viewport, selected, shownHover, move, drag, dragLabel, termHover, linkHover, openAddresses, problems, proposed, requested, chosen, active, rows, focus]);
 
   // The problem mark under the pointer, told once each time it changes; the
   // view or the diagram changing takes the pointer off it, as for a term.
@@ -530,6 +643,7 @@ export function DiagramCanvas({
 
   const onPointerDown = (event: PointerEvent<HTMLCanvasElement>) => {
     menuKeyed.current = null;
+    setKeyboard(false);
     if (!viewport || (event.button !== 0 && event.button !== 1)) return;
     // The middle button would start the browser's autoscroll.
     if (event.button === 1) event.preventDefault();
@@ -748,7 +862,10 @@ export function DiagramCanvas({
       onTermClick(pointedOf(term));
       return;
     }
-    pointedCopy.current = hitTest(diagram.diagram, viewport, point.x, point.y)?.copyUnder ?? null;
+    const clicked = hitTest(diagram.diagram, viewport, point.x, point.y);
+    pointedCopy.current = clicked?.copyUnder ?? null;
+    // The row of the copy clicked is active: a reference row for a copy under a second parent.
+    setActiveKey(clicked ? (rows.find((row) => row.node === clicked.id && row.under === clicked.copyUnder && clicked.copyUnder !== null)?.key ?? null) : null);
     onSelect(hitId(diagram.diagram, viewport, point.x, point.y));
   };
 
@@ -797,7 +914,7 @@ export function DiagramCanvas({
       endPress(press);
     }
     // The canvas takes focus, so closing the menu returns it here.
-    event.currentTarget.focus();
+    host.current?.focus();
     const point = local(event);
     const node = hitTest(diagram.diagram, viewport, point.x, point.y);
     if (node) pointedCopy.current = node.copyUnder;
@@ -816,7 +933,57 @@ export function DiagramCanvas({
     onContextMenu(node?.id ?? null, { x: event.clientX, y: event.clientY }, 'pointer');
   };
 
-  const onKeyDown = (event: KeyboardEvent<HTMLCanvasElement>) => {
+  // A key that moves the selection is down; the timer that ends it without its release.
+  const moving = useRef<{ keys: Set<string>; held: number | null; rest: number | null }>({ keys: new Set(), held: null, rest: null });
+  const tellMoving = useRef(onKeysMoving);
+  tellMoving.current = onKeysMoving;
+  const rested = useCallback(() => {
+    const state = moving.current;
+    if (state.held !== null) window.clearTimeout(state.held);
+    if (state.rest !== null) window.clearTimeout(state.rest);
+    state.held = null;
+    state.rest = null;
+    state.keys.clear();
+    tellMoving.current?.(false);
+  }, []);
+  const moved = (key: string) => {
+    const state = moving.current;
+    state.keys.add(key);
+    if (state.rest !== null) window.clearTimeout(state.rest);
+    state.rest = null;
+    if (state.held !== null) window.clearTimeout(state.held);
+    state.held = window.setTimeout(rested, HELD_MS);
+    tellMoving.current?.(true);
+  };
+  const released = (key: string) => {
+    const state = moving.current;
+    if (!state.keys.delete(key) || state.keys.size > 0) return;
+    if (state.rest !== null) window.clearTimeout(state.rest);
+    state.rest = window.setTimeout(rested, REST_MS);
+  };
+  useEffect(() => rested, [rested]);
+
+  // What was typed for the typeahead, and when.
+  const typed = useRef<{ text: string; at: number }>({ text: '', at: 0 });
+
+  /** Makes row `index` active: its node selected, and its node, or copy, brought into view. */
+  const goTo = (index: number) => {
+    const row = rows[index];
+    if (!row || !diagram || !viewport) return;
+    const shape = rowShape(shapes, row);
+    setActiveKey(row.key);
+    if (shape) {
+      pointedCopy.current = shape.copyUnder;
+      const shown = reveal(viewport, shape.bounds, size.width, size.height);
+      if (shown !== viewport) onViewport(shown);
+    }
+    if (row.node !== selected) onSelect(row.node);
+  };
+
+  const onKeyUp = (event: KeyboardEvent<HTMLDivElement>) => released(event.code || event.key);
+
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    setKeyboard(true);
     // Escape gives a drag up: the rest of the press does nothing.
     if (event.key === 'Escape' && gesture.current?.dragging) {
       event.preventDefault();
@@ -835,8 +1002,13 @@ export function DiagramCanvas({
       // the middle of its bounds; with nothing selected, the canvas's at the
       // canvas's centre.
       const rect = event.currentTarget.getBoundingClientRect();
-      // Of a shared leaf's copies (#996), the one last clicked while it is in view, else one in view.
-      const node = selected ? copyToShow(diagram.diagram, selected, viewport, rect.width, rect.height, pointedCopy.current) : undefined;
+      // The active row's node, where the keyboard moved; else, of a shared
+      // leaf's copies (#996), the one last clicked while it is in view, else one in view.
+      const node = selected
+        ? keyboard && activeShape
+          ? activeShape
+          : copyToShow(diagram.diagram, selected, viewport, rect.width, rect.height, pointedCopy.current)
+        : undefined;
       const line = selected && !node ? findEdge(diagram.diagram, selected) : null;
       if (line) {
         const middle = {
@@ -857,6 +1029,15 @@ export function DiagramCanvas({
       return;
     }
     const plain = !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey;
+    // Enter: the active node's details take the focus.
+    if (event.key === 'Enter' && plain && !event.nativeEvent.isComposing) {
+      if (selected && !move && onDetails) {
+        event.preventDefault();
+        rested();
+        onDetails();
+      }
+      return;
+    }
     if ((event.key === 'Delete' || event.key === 'Backspace') && plain && !event.nativeEvent.isComposing) {
       // A node is removed, the ACP whose description is selected, or a
       // support or context line. Not while a move is chosen.
@@ -871,8 +1052,36 @@ export function DiagramCanvas({
       }
       return;
     }
+    if (event.nativeEvent.isComposing) return;
+    // The Tree's keys over the rows (DATUM decision 0023, point 7). Not
+    // while a move is being chosen, which a click or Escape ends.
+    const step = move ? null : rowMove(event);
+    if (step && diagram && viewport) {
+      event.preventDefault();
+      const to = moveRow(rows, active, step);
+      if (to !== null) {
+        moved(event.code || event.key);
+        goTo(to);
+      }
+      return;
+    }
     const action = viewKey(event);
-    if (!action || !viewport || event.nativeEvent.isComposing) return;
+    if (!action) {
+      // Typeahead: the next row whose text or identifier begins with what was typed.
+      const letter = move ? null : typedCharacter(event);
+      if (letter === null || !diagram || !viewport) return;
+      event.preventDefault();
+      const now = event.timeStamp;
+      const text = now - typed.current.at > TYPEAHEAD_MS ? letter : typed.current.text + letter;
+      typed.current = { text, at: now };
+      const to = typeahead(rows, active, text, (row) => (row.row ? [rowText(row.row), row.row.identifier] : [row.node]));
+      if (to !== null) {
+        moved(event.code || event.key);
+        goTo(to);
+      }
+      return;
+    }
+    if (!viewport) return;
     event.preventDefault();
     const centre = { x: size.width / 2, y: size.height / 2 };
     switch (action) {
@@ -899,16 +1108,44 @@ export function DiagramCanvas({
     }
   };
 
+  // The items in the page: those in view, and the active one (windowing).
+  const inView = useMemo(
+    () => (diagram ? rowsInView(shapes, rows, viewport, size, active) : []),
+    [diagram, shapes, rows, viewport, size, active],
+  );
+  const tree = rows.length > 0;
+  const activeId = active !== null ? `${itemId}-${active}` : undefined;
+
   return (
-    <div className="af-canvas-host" inert={covered}>
+    <div
+      ref={host}
+      className="af-canvas-host"
+      inert={covered}
+      // The canvas's focus is its host's, which is the tree of the rows
+      // (DATUM decision 0023, point 8): an element inside a canvas has no box
+      // a magnifier could follow. With nothing drawn, it is one picture.
+      role={tree ? 'tree' : 'img'}
+      aria-label={label}
+      aria-describedby={describedBy}
+      aria-activedescendant={tree ? activeId : undefined}
+      aria-keyshortcuts={KEYS}
+      tabIndex={0}
+      data-keyboard={focus !== null ? '' : undefined}
+      onKeyDown={onKeyDown}
+      onKeyUp={onKeyUp}
+      onFocus={(event) => {
+        if (event.target === event.currentTarget && event.currentTarget.matches(':focus-visible')) setKeyboard(true);
+      }}
+      onBlur={(event) => {
+        if (event.target !== event.currentTarget) return;
+        setKeyboard(false);
+        rested();
+      }}
+    >
       <canvas
         ref={canvas}
         className="af-canvas"
-        role="img"
-        aria-label={label}
-        aria-describedby={describedBy}
-        aria-keyshortcuts="+ - Shift+1 Shift+2 Shift+0 Escape Shift+F10 ContextMenu Delete"
-        tabIndex={0}
+        aria-hidden="true"
         style={{
           cursor:
             panning || (drag && (!shownHover || !move || move.allowed.has(shownHover) || move.lines?.has(shownHover)))
@@ -921,7 +1158,6 @@ export function DiagramCanvas({
                     ? 'pointer'
                     : 'not-allowed',
         }}
-        onKeyDown={onKeyDown}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
@@ -935,6 +1171,28 @@ export function DiagramCanvas({
         onAuxClick={(event) => event.preventDefault()}
         onContextMenu={onContext}
       />
+      {tree && viewport && (
+        <div
+          className="af-canvas-items"
+          style={{ transform: `translate(${viewport.offsetX}px, ${viewport.offsetY}px) scale(${viewport.scale})` }}
+        >
+          {inView.map((index) => {
+            const row = rows[index]!;
+            const shape = rowShape(shapes, row);
+            if (!shape) return null;
+            return (
+              <Item
+                key={row.key}
+                id={`${itemId}-${index}`}
+                row={row}
+                shape={shape.bounds}
+                name={row.row && nameOf ? nameOf(row.row) : (row.row?.identifier ?? row.node)}
+                active={index === active}
+              />
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }

@@ -94,7 +94,7 @@ test('a click on a place the node cannot go says why and keeps the move', async 
 test('Escape and Cancel give the move up, and a click selects again', async ({ page }) => {
   await opened(page);
   await startMove(page, 'ev_2');
-  await canvas(page).focus();
+  await page.locator('.af-canvas-host').focus();
   await page.keyboard.press('Escape');
   await expect(banner(page)).toBeHidden();
   // The selection is kept: Escape gave up the move, not the selection.

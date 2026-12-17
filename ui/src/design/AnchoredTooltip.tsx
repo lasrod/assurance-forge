@@ -111,7 +111,9 @@ export function AnchoredTooltip({
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.isComposing) return;
       const target = event.target;
-      if (target === document.body || target === document.documentElement || target instanceof HTMLCanvasElement) {
+      // A canvas's focus may be on the element that holds it (the diagram's, #1293).
+      const canvas = target instanceof HTMLCanvasElement || (target instanceof Element && target.querySelector(':scope > canvas') !== null);
+      if (target === document.body || target === document.documentElement || canvas) {
         event.preventDefault();
         event.stopPropagation();
       }

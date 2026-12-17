@@ -177,7 +177,7 @@ test('a view an edit emptied is no fit: Undo brings its nodes back into the view
   // The user zooms in on the Goal, then removes it: the module is empty.
   await page.getByRole('button', { name: 'Zoom in' }).click();
   await expect.poll(async () => (await hook(page)).viewport!.scale).toBeGreaterThan(1);
-  await canvas(page).focus();
+  await page.locator('.af-canvas-host').focus();
   await page.keyboard.press('Delete');
   await expect.poll(async () => (await hook(page)).diagram?.diagram.nodes.length).toBe(0);
   const zoomed = (await hook(page)).viewport!;

@@ -116,7 +116,7 @@ test('Pattern Properties shows the fixture’s description, sets every topic, an
   // The identifier and version are the pattern's, shown in the window.
   await expect(page.getByTestId('pattern-mode')).toHaveText('Pattern shell-commands 2.0');
   // Each is one undo step.
-  await canvas(page).focus();
+  await page.locator('.af-canvas-host').focus();
   await page.keyboard.press('ControlOrMeta+z');
   await expect(topic(page, 'relatedPatterns')).toHaveValue('');
   await page.keyboard.press('ControlOrMeta+Shift+z');

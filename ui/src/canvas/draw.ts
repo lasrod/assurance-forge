@@ -41,6 +41,8 @@ export interface Palette {
   proposed: string;
   /** The nodes of the user's review request (DL16): their outline and tick. */
   requested: string;
+  /** The ring around the keyboard's active node or line (#1293, #1291): DATUM's `focus.ring`. */
+  focus?: string;
 }
 
 /**
@@ -98,6 +100,14 @@ export interface Marks {
    * fragment it heads begins. Only the export dialog's picture asks it.
    */
   cuts?: CutMarks | null;
+  /**
+   * The keyboard's active node or line, while the canvas has the focus and
+   * the last input was a key (#1293, #1291): a node by `drawnKey`, so one
+   * copy of a shared leaf, or a line by `edgeKey`. Its ring is DATUM's focus
+   * ring, which the browser draws only on the canvas's host (APG, managing
+   * focus with aria-activedescendant).
+   */
+  focus?: string | null;
 }
 
 /** The nodes an export's split may be cut at, and those it is (X2). */
@@ -751,6 +761,10 @@ export function draw(
   };
   const edges = marks.selected || marks.hovered || places ? [...diagram.edges].sort((a, b) => rank(a) - rank(b)) : diagram.edges;
   const move = marks.move ?? null;
+  // The active line's ring, beneath the diagram: nodes, other lines and
+  // labels stay over it.
+  const focusedLine = marks.focus ? diagram.edges.find((edge) => edgeKey(edge) === marks.focus) : undefined;
+  if (focusedLine && overlaps(focusedLine.bounds, visible)) drawLineRing(context, focusedLine, palette, scale);
   // The nodes a Case Explorer row names, and the lines between them, in full (#1309).
   const chosen = !move && marks.chosen && marks.chosen.size > 0 ? marks.chosen : null;
   if (move) context.globalAlpha = FAINT;
@@ -776,6 +790,9 @@ export function draw(
     drawn.nodes += 1;
   }
   context.globalAlpha = 1;
+  // The active node's ring, outside its shape, over what is beside it.
+  const focusedNode = marks.focus && !focusedLine ? diagram.nodes.find((node) => drawnKey(node) === marks.focus) : undefined;
+  if (focusedNode && overlaps(focusedNode.bounds, visible)) drawNodeRing(context, focusedNode, palette, scale);
   if (marks.requested && !marks.proposed && !move) drawRequestedMarks(context, diagram, viewport, palette, marks.requested, size, visible);
   if (marks.proposed && !move) drawProposedMarks(context, diagram, palette, marks.proposed, scale, visible);
   if (marks.problems && marks.problems.size > 0 && !move) drawProblemMarks(context, diagram, viewport, palette, marks.problems, size);
@@ -1279,6 +1296,173 @@ function shapePath(context: CanvasRenderingContext2D, node: DiagramNode) {
       context.lineTo(x, y + height);
       context.closePath();
       break;
+  }
+}
+
+/**
+ * The focus ring's rings, in CSS px out from a shape's edge, each 1px wide
+ * or 2px: one of 2px 3px clear of it, as DATUM's focus ring is; in forced
+ * colours, two of 1px, 3px and 6px out, as the DATUM workbench's diagram
+ * draws them. Each is [from, to].
+ */
+export function focusRings(forced: boolean): Array<[number, number]> {
+  return forced
+    ? [
+        [3, 4],
+        [6, 7],
+      ]
+    : [[3, 5]];
+}
+
+/** The focus ring's colour: DATUM's `focus.ring`, the system's highlight in forced colours. */
+const ringColour = (palette: Palette) => (palette.forced ? 'Highlight' : (palette.focus ?? palette.selectedLine));
+
+/**
+ * The keyboard's active node's ring (#1293): its shape grown by each ring's
+ * middle, stroked at the ring's width, so it follows the shape at every
+ * zoom. A module or contract reference's rectangles are each ringed, each
+ * where the others are not.
+ */
+function drawNodeRing(context: CanvasRenderingContext2D, node: DiagramNode, palette: Palette, scale: number) {
+  context.save();
+  context.strokeStyle = ringColour(palette);
+  context.setLineDash([]);
+  for (const [from, to] of focusRings(palette.forced)) {
+    const out = (from + to) / 2 / scale;
+    context.lineWidth = (to - from) / scale;
+    const parts = [node.shape.rect, ...referenceTabs(node)];
+    if (parts.length > 1) {
+      parts.forEach((part, index) => {
+        context.save();
+        for (const other of parts) {
+          if (other === parts[index]) continue;
+          // Outside the other rectangle grown as much: the outline of the whole.
+          context.beginPath();
+          context.rect(part.x - 1e4, part.y - 1e4, 2e4, 2e4);
+          context.rect(other.x - out, other.y - out, other.width + out * 2, other.height + out * 2);
+          context.clip('evenodd');
+        }
+        context.beginPath();
+        context.rect(part.x - out, part.y - out, part.width + out * 2, part.height + out * 2);
+        context.stroke();
+        context.restore();
+      });
+      continue;
+    }
+    outsetPath(context, node, out);
+    context.stroke();
+  }
+  context.restore();
+}
+
+/**
+ * The keyboard's active line's ring (#1291): a band along its whole route
+ * and into its arrowhead, clear of the line by each ring's gap. Drawn
+ * beneath the diagram, so it is made of strokes from the outside in, each
+ * ring in the ring's colour and each gap in the ground's.
+ */
+function drawLineRing(context: CanvasRenderingContext2D, edge: DiagramEdge, palette: Palette, scale: number) {
+  const half = EDGE_WIDTH.selected / 2;
+  const route = [...edge.points, ...(edge.head.length > 0 ? [edge.head[0]] : [])];
+  context.save();
+  context.setLineDash([]);
+  context.lineJoin = 'round';
+  context.lineCap = 'round';
+  const rings = focusRings(palette.forced);
+  for (let index = rings.length - 1; index >= 0; index -= 1) {
+    const [from, to] = rings[index];
+    context.strokeStyle = ringColour(palette);
+    context.lineWidth = ((half + to) * 2) / scale;
+    polyline(context, route);
+    context.stroke();
+    context.strokeStyle = palette.ground;
+    context.lineWidth = ((half + from) * 2) / scale;
+    polyline(context, route);
+    context.stroke();
+  }
+  context.restore();
+}
+
+/** A convex polygon's corners moved out by `out`, each side kept parallel. */
+export function outsetPolygon(points: readonly Point[], out: number): Point[] {
+  const count = points.length;
+  // Clockwise on the screen, whose y runs down, when the signed area is positive.
+  let area = 0;
+  for (let index = 0; index < count; index += 1) {
+    const a = points[index];
+    const b = points[(index + 1) % count];
+    area += a.x * b.y - b.x * a.y;
+  }
+  const sign = area >= 0 ? 1 : -1;
+  // Each side's line moved out along its normal.
+  const sides = points.map((a, index) => {
+    const b = points[(index + 1) % count];
+    const length = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+    const normal = { x: ((b.y - a.y) / length) * sign, y: (-(b.x - a.x) / length) * sign };
+    return { a: { x: a.x + normal.x * out, y: a.y + normal.y * out }, b: { x: b.x + normal.x * out, y: b.y + normal.y * out } };
+  });
+  // Each corner where the lines of its two sides meet.
+  return sides.map((side, index) => {
+    const before = sides[(index + count - 1) % count];
+    const d1 = { x: before.b.x - before.a.x, y: before.b.y - before.a.y };
+    const d2 = { x: side.b.x - side.a.x, y: side.b.y - side.a.y };
+    const cross = d1.x * d2.y - d1.y * d2.x;
+    if (Math.abs(cross) < 1e-9) return side.a;
+    const t = ((side.a.x - before.a.x) * d2.y - (side.a.y - before.a.y) * d2.x) / cross;
+    return { x: before.a.x + d1.x * t, y: before.a.y + d1.y * t };
+  });
+}
+
+/** A node's shape grown by `out` on every side, as a path: the focus ring's. */
+function outsetPath(context: CanvasRenderingContext2D, node: DiagramNode, out: number) {
+  const shape = node.shape;
+  const { x, y, width, height } = shape.rect;
+  const polygon = (points: Point[]) => {
+    const moved = outsetPolygon(points, out);
+    context.beginPath();
+    moved.forEach((point, index) => (index === 0 ? context.moveTo(point.x, point.y) : context.lineTo(point.x, point.y)));
+    context.closePath();
+  };
+  switch (shape.type) {
+    case 'parallelogram':
+      polygon([
+        { x: x + shape.skew, y },
+        { x: x + width, y },
+        { x: x + width - shape.skew, y: y + height },
+        { x, y: y + height },
+      ]);
+      return;
+    case 'diamond':
+      polygon([
+        { x: x + width / 2, y },
+        { x: x + width, y: y + height / 2 },
+        { x: x + width / 2, y: y + height },
+        { x, y: y + height / 2 },
+      ]);
+      return;
+    case 'roundedRectangle':
+      context.beginPath();
+      context.roundRect(x - out, y - out, width + out * 2, height + out * 2, shape.radius + out);
+      return;
+    case 'roundedTop':
+      context.beginPath();
+      context.roundRect(x - out, y - out, width + out * 2, height + out * 2, [shape.radius + out, shape.radius + out, 0, 0]);
+      return;
+    case 'ellipse':
+    case 'circle':
+      context.beginPath();
+      context.ellipse(x + width / 2, y + height / 2, width / 2 + out, height / 2 + out, 0, 0, Math.PI * 2);
+      return;
+    case 'dome':
+      context.beginPath();
+      context.ellipse(x + width / 2, y + shape.dome, width / 2 + out, shape.dome + out, 0, Math.PI, Math.PI * 2);
+      context.lineTo(x + width + out, y + height + out);
+      context.lineTo(x - out, y + height + out);
+      context.closePath();
+      return;
+    default:
+      context.beginPath();
+      context.rect(x - out, y - out, width + out * 2, height + out * 2);
   }
 }
 

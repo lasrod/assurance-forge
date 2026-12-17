@@ -229,7 +229,7 @@ test('a case’s menus offer only removing pattern notation, never adding it', a
   await closeMenus(page);
   // Each removal is one undo step.
   const removed = (await revision(page))!;
-  await canvas(page).focus();
+  await page.locator('.af-canvas-host').focus();
   await page.keyboard.press('ControlOrMeta+z');
   await expect.poll(() => revision(page)).toBe(removed + 1);
   expect(await marked(page, 'G4')).toBe(true);
@@ -311,7 +311,7 @@ test('a new pattern has nothing to undo: Undo leaves it a pattern', async ({ pag
   await page.getByTestId('pattern-confirm').click();
   await expect.poll(() => counts(page), { timeout: wait(15_000) }).toEqual({ nodes: 1, edges: 0 });
   await expect(page).toHaveTitle('New pattern.sacm – Pattern – Assurance Forge');
-  await canvas(page).focus();
+  await page.locator('.af-canvas-host').focus();
   await page.keyboard.press('ControlOrMeta+z');
   await page.getByRole('menuitem', { name: 'Edit', exact: true }).click();
   await expect(page.getByRole('menu', { name: 'Edit' }).getByRole('menuitem', { name: 'Undo' })).toHaveAttribute('aria-disabled', 'true');

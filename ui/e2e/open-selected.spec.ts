@@ -15,7 +15,7 @@ type Rect = { x: number; y: number; width: number; height: number };
 type View = { scale: number; offsetX: number; offsetY: number };
 
 const hook = (page: Page) => page.evaluate(() => window.__assuranceForge!);
-const canvas = (page: Page) => page.getByRole('img', { name: 'GSN diagram' });
+const canvas = (page: Page) => page.locator('canvas.af-canvas');
 const explorer = (page: Page) => page.getByRole('tree', { name: 'Case Explorer' });
 const shown = async (page: Page) => (await hook(page)).diagram?.package ?? null;
 const problems = (page: Page) => page.getByRole('listbox', { name: 'Problems' }).getByRole('option');

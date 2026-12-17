@@ -53,7 +53,7 @@ async function keptProposal(page: Page) {
   await page.getByTestId('element-review-propose').click();
   await expect(banner(page)).toContainText('Previewing P1');
   await statement(page).fill(PROPOSED);
-  await page.locator('canvas.af-canvas').focus();
+  await page.locator('.af-canvas-host').focus();
   await expect(page.getByTestId('proposal-commands')).toHaveText('Changes: 1');
   await page.getByTestId('proposal-close').click();
   await expect(banner(page)).toHaveCount(0);
@@ -111,7 +111,7 @@ test('an edit elsewhere keeps a proposal current; one to its node holds it stale
   // made again on it and stays current (AU2).
   await select(page, /\bG1( ?[,、]|$)/, 'G1');
   await statement(page).fill('The brake is acceptably safe.');
-  await page.locator('canvas.af-canvas').focus();
+  await page.locator('.af-canvas-host').focus();
   await proposalsShown(page);
   await choose(page, 'P1');
   await expect(page.getByTestId('review-proposal-stale')).toHaveCount(0);
@@ -121,7 +121,7 @@ test('an edit elsewhere keeps a proposal current; one to its node holds it stale
   // The case changes G3's statement too: stale, saying why.
   await select(page, /\bG3( ?[,、]|$)/, 'G3');
   await statement(page).fill('Unintended braking is monitored.');
-  await page.locator('canvas.af-canvas').focus();
+  await page.locator('.af-canvas-host').focus();
   await proposalsShown(page);
   await choose(page, 'P1');
   // In a few words, with the change that holds it (RV8).
@@ -150,11 +150,11 @@ test('Make again refuses, naming the change that no longer applies, and changes 
   await expect(banner(page)).toContainText('Previewing P1');
   await select(page, /\bSn1( ?[,、]|$)/, 'Sn1');
   await statement(page).fill('Brake test report, revision B.');
-  await page.locator('canvas.af-canvas').focus();
+  await page.locator('.af-canvas-host').focus();
   await expect(page.getByTestId('proposal-commands')).toHaveText('Changes: 1');
   await page.getByTestId('proposal-close').click();
   await select(page, /\bSn1( ?[,、]|$)/, 'Sn1');
-  await page.locator('canvas.af-canvas').focus();
+  await page.locator('.af-canvas-host').focus();
   await page.keyboard.press('Delete');
   await expect(page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem', { name: /\bSn1( ?[,、]|$)/ })).toHaveCount(0);
 
@@ -192,7 +192,7 @@ test('a rejected proposal is removed after asking; an accepted one cannot be', a
   await expect(banner(page)).toContainText('Previewing P2');
   await select(page, /\bG3( ?[,、]|$)/, 'G3');
   await statement(page).fill(PROPOSED);
-  await page.locator('canvas.af-canvas').focus();
+  await page.locator('.af-canvas-host').focus();
   await expect(page.getByTestId('proposal-commands')).toHaveText('Changes: 1');
   await page.getByTestId('proposal-close').click();
   await choose(page, 'P2');
@@ -213,7 +213,7 @@ test('a finding names the proposals answering it, and Element Properties those t
   await page.getByTestId('review-propose').click();
   await expect(banner(page)).toContainText('Previewing P1 · for finding F1');
   await statement(page).fill(PROPOSED);
-  await page.locator('canvas.af-canvas').focus();
+  await page.locator('.af-canvas-host').focus();
   await expect(page.getByTestId('proposal-commands')).toHaveText('Changes: 1');
   await page.getByTestId('proposal-close').click();
 
@@ -267,7 +267,7 @@ test('in Japanese', async ({ page }) => {
   await page.getByTestId('element-review-propose').click();
   await expect(banner(page)).toContainText('P1 をプレビュー中');
   await statement(page).fill('検出される。');
-  await page.locator('canvas.af-canvas').focus();
+  await page.locator('.af-canvas-host').focus();
   await expect(page.getByTestId('proposal-commands')).toHaveText('変更 1 件');
   await page.getByTestId('proposal-close').click();
   await proposalsShown(page);

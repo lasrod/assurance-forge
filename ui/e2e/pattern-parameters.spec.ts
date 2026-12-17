@@ -82,7 +82,7 @@ test('Pattern Properties lists the parameters, declares a token, sets its defini
   await definition(page, 0).press('ControlOrMeta+Enter');
   await expect.poll(() => revision(page)).toBe(4);
   await expect(page.getByTestId('pattern-parameter-state-0')).toHaveCount(0);
-  await canvas(page).focus();
+  await page.locator('.af-canvas-host').focus();
   await page.keyboard.press('ControlOrMeta+z');
   await expect(definition(page, 0)).toHaveValue('');
   await page.keyboard.press('ControlOrMeta+z');
@@ -136,7 +136,7 @@ test('the token checks are listed with their repairs, and a repair declares the 
   await expect(rows(page).filter({ hasText: 'AF-GSN-027' })).toHaveCount(0);
   // Nothing else changed: G1 is still concrete.
   await expect(rows(page).filter({ hasText: 'AF-GSN-029' })).toHaveCount(1);
-  await canvas(page).focus();
+  await page.locator('.af-canvas-host').focus();
   await page.keyboard.press('ControlOrMeta+z');
   await expect(rows(page).filter({ hasText: 'AF-GSN-027' })).toHaveCount(1);
 });
@@ -155,7 +155,7 @@ test('a token in an ACP’s description is listed as used, by the ACP’s label'
   const description = page.getByTestId('element-statement');
   await expect(description).toBeFocused();
   await page.keyboard.type('{command} is listed in C1.');
-  await canvas(page).focus();
+  await page.locator('.af-canvas-host').focus();
   await expect.poll(() => revision(page)).toBe(3);
   const label = (await hook(page)).diagram!.diagram.edges.flatMap((candidate) => candidate.acps)[0].label.text;
   await page.getByRole('tab', { name: 'Pattern', exact: true }).click();

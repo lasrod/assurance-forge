@@ -111,7 +111,7 @@ test('a choice is added below a goal, labelled 1 of 3, drawn as a diamond, and e
   await expect(menu).toBeHidden();
 
   // One undo step each: the label, then the choice.
-  await canvas(page).focus();
+  await page.locator('.af-canvas-host').focus();
   await page.keyboard.press('ControlOrMeta+z');
   await expect.poll(() => revision(page)).toBe(4);
   expect((await choices(page)).find((choice) => choice.id === added.id)?.label).toBeNull();
@@ -130,7 +130,7 @@ test('a choice is removed from its menu or by Delete, its alternatives kept, and
   const { diagram } = await hook(page);
   const under = diagram!.diagram.edges.filter((edge) => edge.from === 'G1').map((edge) => edge.to);
   expect(under.sort()).toEqual(['G2', 'G3', 'G4']);
-  await canvas(page).focus();
+  await page.locator('.af-canvas-host').focus();
   await page.keyboard.press('ControlOrMeta+z');
   await expect.poll(() => revision(page)).toBe(3);
   expect(await choices(page)).toHaveLength(1);
@@ -138,7 +138,7 @@ test('a choice is removed from its menu or by Delete, its alternatives kept, and
   const point = await nodeCentre(page, 'Ch1');
   await page.mouse.click(point.x, point.y);
   await expect(page.getByTestId('element-choice-label')).toHaveValue('1 of 3');
-  await canvas(page).focus();
+  await page.locator('.af-canvas-host').focus();
   await page.keyboard.press('Delete');
   await expect.poll(() => revision(page)).toBe(4);
   await expect(status(page)).toHaveText('Choice removed: its alternatives stay under the Goal.');
@@ -246,7 +246,7 @@ test('a ball is set on the line into a choice, labelled, and removed, each one u
   await expect(status(page)).toHaveText('The ball on the line to G1’s choice is removed. Its label is removed. Uninstantiated mark of G1’s choice cleared.');
 
   // One undo step each.
-  await canvas(page).focus();
+  await page.locator('.af-canvas-host').focus();
   await page.keyboard.press('ControlOrMeta+z');
   await expect.poll(() => ballInto(page, 'Ch1')).toEqual({ kind: 'many', label: 'one per hazard' });
   await page.keyboard.press('ControlOrMeta+z');

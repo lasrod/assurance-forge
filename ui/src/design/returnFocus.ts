@@ -189,7 +189,8 @@ function placeFor({ from, place }: Origin): HTMLElement | null {
     const again = anew.length === 1 ? anew[0] : panel ? tabStop(panel) : (inItsPlace(place) ?? showsPanel(place.panel));
     if (again) return again;
   }
-  const diagram = document.querySelector('canvas.af-canvas');
+  // The diagram's canvas, whose host takes its focus (#1293).
+  const diagram = document.querySelector('.af-canvas-host');
   if (takesFocus(diagram)) return diagram;
   // The contract table covers it (#1256).
   const table = document.querySelector('.af-contract-table');

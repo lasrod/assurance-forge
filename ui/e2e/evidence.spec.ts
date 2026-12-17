@@ -117,7 +117,7 @@ test('a row follows the revision: a name changed is shown, and taken back', asyn
   await name.press('Enter');
   await expect.poll(() => revision(page)).toBe(2);
   await expect(cells(page, 'Sn7').nth(1)).toHaveText('ExpertReview');
-  await page.locator('canvas.af-canvas').focus();
+  await page.locator('.af-canvas-host').focus();
   await page.keyboard.press('ControlOrMeta+z');
   await expect.poll(() => revision(page)).toBe(3);
   await expect(cells(page, 'Sn7').nth(1)).toHaveText('EngineeringJudgement');
@@ -168,7 +168,7 @@ test('a location is changed in Element Properties, the row follows, and Undo tak
   await expect.poll(() => revision(page)).toBe(2);
   await expect(status(page)).toHaveText('Location changed.');
   await expect(cells(page, 'Sn1').nth(3)).toHaveText('https://example.org/reports/brake-0413.pdf (opens in a new tab)');
-  await page.locator('canvas.af-canvas').focus();
+  await page.locator('.af-canvas-host').focus();
   await page.keyboard.press('ControlOrMeta+z');
   await expect.poll(() => revision(page)).toBe(3);
   await expect(cells(page, 'Sn1').nth(3)).toHaveText('https://example.org/reports/brake-0412.pdf (opens in a new tab)');
@@ -312,7 +312,7 @@ test('clearing one of two locations leaves the other, and the Resource cleared k
   await expect(location(page).nth(0)).toHaveValue('');
   await expect(location(page).nth(1)).toHaveValue('reviews/fta-esc.md');
   await location(page).nth(1).focus();
-  await page.locator('canvas.af-canvas').focus();
+  await page.locator('.af-canvas-host').focus();
   await expect(cells(page, 'Sn6').nth(3)).toHaveText('reviews/fta-esc.md');
   expect(await revision(page)).toBe(2);
   // Given again, into the Resource cleared, not a new one.
@@ -346,7 +346,7 @@ test('a version and a date are given to the artifact the evidence cites, and Und
   // Nothing new is cited: both went into the Artifact it cites.
   await expect(page.getByTestId('element-cites')).toHaveText('Artifact “Brake test report, issue 3”; Resource “Report file”');
   await expect(version(page)).toHaveCount(1);
-  await page.locator('canvas.af-canvas').focus();
+  await page.locator('.af-canvas-host').focus();
   await page.keyboard.press('ControlOrMeta+z');
   await expect.poll(() => revision(page)).toBe(4);
   await expect(date(page)).toHaveValue('');

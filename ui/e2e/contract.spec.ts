@@ -85,7 +85,7 @@ test('the mark is set from a goal’s menu in place of the undeveloped mark, cle
   await expect(status(page)).toHaveText('To-be-supported-by-contract mark of G2 cleared.');
   await expect.poll(() => marks(page, 'G2')).toEqual([]);
   // One undo step each.
-  await canvas(page).focus();
+  await page.locator('.af-canvas-host').focus();
   await page.keyboard.press('ControlOrMeta+z');
   await expect.poll(() => marks(page, 'G2')).toEqual(['contract']);
   await page.keyboard.press('ControlOrMeta+z');

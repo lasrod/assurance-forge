@@ -140,7 +140,7 @@ test('menu items, tree rows, list options and table rows are at least 24px high 
   await expect(page.getByRole('menu', { name: 'File' })).toBeHidden();
 
   // The canvas's menu, for the node chosen.
-  await page.locator('canvas.af-canvas').focus();
+  await page.locator('.af-canvas-host').focus();
   await page.keyboard.press('Shift+F10');
   await expect(page.getByRole('menu')).toBeVisible();
   heights = await rowHeights(page);
@@ -171,7 +171,7 @@ test('every target in the panels, menus and dialogs is 24px or clear of its neig
   }
 
   // The canvas's menu.
-  await page.locator('canvas.af-canvas').focus();
+  await page.locator('.af-canvas-host').focus();
   await page.keyboard.press('Shift+F10');
   await expect(page.getByRole('menu')).toBeVisible();
   expect(await undersized(page), 'the canvas menu').toEqual([]);

@@ -9,13 +9,13 @@ OpenSSF silver's `accessibility_best_practices`
 part of #1019.
 
 This is a self-assessment, not a conformance claim. The interface does not
-conform to Level AA yet: seven criteria are supported in part, and each
+conform to Level AA yet: five criteria are supported in part, and each
 gap has an issue.
 
 | Verdict | Criteria |
 |---|---|
-| Supports | 36 |
-| Partially supports | 7 |
+| Supports | 38 |
+| Partially supports | 5 |
 | Does not support | 0 |
 | Not applicable | 12 |
 
@@ -151,8 +151,14 @@ places:
 
 The status line says what each edit did.
 
-What the canvas offers by keyboard:
-- Tab gives it focus, with a ring.
+What the canvas offers by keyboard (#1293):
+- Tab gives it focus, with a ring at its edge while no node is active.
+- The arrow keys move from node to node in the Navigator's order: ↓ and ↑
+  to the next and previous row, → to the first row under it, ← to the row
+  it is under; Home and End; typing goes to the next node whose text or
+  identifier begins with what was typed. The selection follows, the view
+  keeps the node in sight, and DATUM's focus ring is drawn around it.
+- Enter goes to the active node's first field in Element Properties.
 - + and − zoom; Shift+1 fits the case, Shift+2 the selection, and Shift+0
   shows it at actual size.
 - Delete removes the selected element.
@@ -160,31 +166,38 @@ What the canvas offers by keyboard:
 - A node chosen in the Navigator is selected on the canvas, and Move… and
   Connect… can be finished from the target's menu.
 
-The canvas falls short in two ways:
+To a screen reader the canvas's host is a `tree` named "GSN diagram",
+whose active descendant is the active node's `treeitem`, with its level,
+position, count, selected and expanded states and the name its Navigator
+row has. The items lie over their nodes, so a magnifier can follow the
+active one; only those in view, at most 300, and the active one are in the
+page.
+
+The canvas falls short in one way:
 - **Lines.** A line can be selected only with a pointer, except a claim and
   evidence pair through the grid (#1291).
-- **The canvas as a control.** It is exposed as one image, with no
-  navigation between nodes and its selection not exposed (#1293).
 
 A Navigator row's name carries what the canvas draws of its node (#1294):
 its text, its kind and identifier, its marks, the line to its parent and
 its errors and warnings. The
 rows for 1.1.1, 1.3.1, 1.4.1, 2.1.1, 2.4.3, 2.4.7, 2.5.7, 2.5.8 and 4.1.2
 say what was found for the canvas. 2.4.11 was checked by a Tab walk
-through the workbench and the Navigator, not for the canvas in particular;
-no node takes focus, so only the canvas as a whole could be covered.
+through the workbench and the Navigator, not for the canvas in particular.
+No screen reader has been run on the canvas's tree: `aria-activedescendant`
+on a tree that is not native is known to be weak in VoiceOver with WebKit
+and in Firefox with NVDA when items are drawn again.
 
 ## Criterion by criterion
 
 | Criterion | Level | Verdict | Evidence and gaps |
 |---|---|---|---|
-| 1.1.1 Non-text Content | A | Partially supports | The canvas is `role="img"` named "GSN diagram". Its content is available as text in the Argument Navigator, Element Properties, the Problems list and the Claims and evidence grid. Icon-only buttons are named, for example "Zoom out" and "Hide case explorer". Problem icons are named "Error", "Warning" and "Information". A problem mark's tooltip says what its Problems row says. A Navigator row's name says what the diagram draws of its node: its text, its kind and identifier, its marks (undeveloped, to be supported by contract, uninstantiated, public, away from a module, defeated), the line to its parent where it is not the usual support (in its context, challenges it or the line to it, and supports for a context, assumption or justification), whether that line is defeated, and its errors and warnings, for example "SubClaim_Verification, Goal cl_sub_2, undeveloped, 1 warning" (#1294); in the tests, `navigator-names.spec.ts`. **Gap:** a line's kind is known only once the line is selected (#1291). Not checked: architecture and module views, pattern notation. |
+| 1.1.1 Non-text Content | A | Partially supports | The canvas is a `tree` named "GSN diagram", its active node a `treeitem` named as its Navigator row is (#1293; `canvas-keyboard.spec.ts`). Its content is available as text in the Argument Navigator, Element Properties, the Problems list and the Claims and evidence grid. Icon-only buttons are named, for example "Zoom out" and "Hide case explorer". Problem icons are named "Error", "Warning" and "Information". A problem mark's tooltip says what its Problems row says. A Navigator row's name says what the diagram draws of its node: its text, its kind and identifier, its marks (undeveloped, to be supported by contract, uninstantiated, public, away from a module, defeated), the line to its parent where it is not the usual support (in its context, challenges it or the line to it, and supports for a context, assumption or justification), whether that line is defeated, and its errors and warnings, for example "SubClaim_Verification, Goal cl_sub_2, undeveloped, 1 warning" (#1294); in the tests, `navigator-names.spec.ts`. **Gap:** a line's kind is known only once the line is selected (#1291). Not checked: architecture and module views, pattern notation. |
 | 1.2.1 Audio-only and Video-only (Prerecorded) | A | Not applicable | No audio or video: none in `ui/src`, none seen. |
 | 1.2.2 Captions (Prerecorded) | A | Not applicable | No audio or video. |
 | 1.2.3 Audio Description or Media Alternative (Prerecorded) | A | Not applicable | No audio or video. |
 | 1.2.4 Captions (Live) | AA | Not applicable | No audio or video. |
 | 1.2.5 Audio Description (Prerecorded) | AA | Not applicable | No audio or video. |
-| 1.3.1 Info and Relationships | A | Partially supports | Landmarks: a banner holds the menu bar, then main, a named region for each panel, and contentinfo. Panel titles are h2 headings and their sections h3. Trees, the grid, tab lists, list boxes and radio groups are named. In the tests: `landmarks.spec.ts`, "on the welcome page the menu bar is in the banner and nothing is outside a landmark (#1068)" and its case-open test; `dialog-outline.spec.ts`, "a dialog’s sections are headings one level under its title (#1146)"; `defeat-outline.spec.ts`, "the Argument Navigator marks a defeated node and names it defeated". A Navigator row's name says whether its node is in its parent's context or challenges it, whether a context, assumption or justification supports it instead, and whether the line to the parent is defeated, with its kind, marks and problems (#1294; `navigator-names.spec.ts`, `defeat-outline.spec.ts`). Each value Element Properties shows read only (Type, Identifier, Module, Pattern, Term, Multiplicity and the rest) is a group named by its label, as are the Glossary's Uses, Categories and Kind, and the SCCG role is read after its name (#1298; `editing.spec.ts`, `element-guidelines.spec.ts`). **Gaps:** <ul><li>The canvas exposes no structure (#1293).</li></ul> |
+| 1.3.1 Info and Relationships | A | Supports | Landmarks: a banner holds the menu bar, then main, a named region for each panel, and contentinfo. Panel titles are h2 headings and their sections h3. Trees, the grid, tab lists, list boxes and radio groups are named. In the tests: `landmarks.spec.ts`, "on the welcome page the menu bar is in the banner and nothing is outside a landmark (#1068)" and its case-open test; `dialog-outline.spec.ts`, "a dialog’s sections are headings one level under its title (#1146)"; `defeat-outline.spec.ts`, "the Argument Navigator marks a defeated node and names it defeated". A Navigator row's name says whether its node is in its parent's context or challenges it, whether a context, assumption or justification supports it instead, and whether the line to the parent is defeated, with its kind, marks and problems (#1294; `navigator-names.spec.ts`, `defeat-outline.spec.ts`). Each value Element Properties shows read only (Type, Identifier, Module, Pattern, Term, Multiplicity and the rest) is a group named by its label, as are the Glossary's Uses, Categories and Kind, and the SCCG role is read after its name (#1298; `editing.spec.ts`, `element-guidelines.spec.ts`). The canvas exposes the argument's structure as the Navigator does: a `tree` of the outline's rows, each with its level, position and count, the active one named with its relation to its parent (#1293; `canvas-keyboard.spec.ts`, "the canvas is a tree of the argument’s rows, its active node named as the Navigator names its row"). Not checked: with a screen reader. |
 | 1.3.2 Meaningful Sequence | A | Supports | The reading order and the Tab order follow the visual order: menu bar, Case Explorer, Navigator, canvas toolbar, canvas, Element Properties, the lower dock, status bar. |
 | 1.3.3 Sensory Characteristics | A | Supports | No instruction relies on shape, position or sound. |
 | 1.3.4 Orientation | AA | Supports | No orientation is locked (CSS and code read). It works at 320×256. Portrait was not emulated. |
@@ -198,7 +211,7 @@ no node takes focus, so only the canvas as a whole could be covered.
 | 1.4.11 Non-text Contrast | AA | Supports | Measured: <ul><li>the focus ring 6.1–7.3:1 light and 8.9–14.1:1 dark, on every surface;</li><li>control boundaries (`line.control`) 3.75:1 and 4.30:1;</li><li>canvas outlines and connectors 8.4:1 and 7.6:1;</li><li>the selected outline against the ground 4.9:1 and 9.0:1;</li><li>error and warning marks 5.2–12.1:1.</li></ul> Not checked: problem-filter toggles, checkboxes and radios in every state. |
 | 1.4.12 Text Spacing | AA | Supports | With line height 1.5, letter spacing 0.12em, word spacing 0.16em and paragraph spacing 2em, no text in the interface was clipped: the workspace, a menu, the Agents dialog. Canvas text is not markup and is outside this criterion; under these overrides it runs past its node's outline. |
 | 1.4.13 Content on Hover or Focus | AA | Supports | Icon-button tooltips appear on hover and on focus. They stay while the pointer is on them, and Escape dismisses them. A problem mark's tooltip can be hovered too, and Escape dismisses it. The browser's own `title` tooltips on truncated tree labels are mouse-only; the full name is in each row's accessible name and in Element Properties. |
-| 2.1.1 Keyboard | A | Partially supports | **What works.** <ul><li>The menu bar: arrows, Home, End, letters, submenus, Escape.</li><li>The tree: arrows, Home, End; → opens or goes to the first child, ← closes or goes to the parent.</li><li>The canvas: + and −, Delete, Shift+F10 and the context-menu key.</li><li>Dialogs, tabs and the grid.</li><li>A move by keyboard alone: Move…, choose the target in the Navigator, then Shift+F10 on the canvas, then "Move here".</li></ul> **In the tests:** <ul><li>`menu.spec.ts`, "the menu bar is a menu bar: File, Edit and View, moved between by the arrow keys";</li><li>`editing.spec.ts`, "Shift+F10 opens the selected node’s menu from the keyboard, and Enter adds the first kind", and its tests of the context-menu key and of a line's menu;</li><li>`away-add.spec.ts`, "with the keyboard alone, every module is chosen, then a row, and Enter adds it";</li><li>`welcome.spec.ts`, "the arrows, Home and End move through the recent files and open none (#1066)";</li><li>`evidence.spec.ts`, "Enter on a row puts the focus in its location, ready to type".</li></ul> **Gaps:** <ul><li>A line can be selected only with a pointer, except a claim and evidence pair through the Claims and evidence grid. For most lines, Remove Line, adding an ACP, challenging the line and Mark Defeated are therefore pointer-only (#1291). A real barrier.</li><li>There is no navigation between nodes on the canvas itself (#1293).</li><li>The keyboard routes are hard to find, and a Navigator row opens no menu (#1299).</li></ul> **Not checked:** Connect… by keyboard, the splitter's keys, editing ACPs and balls, the pattern editor. |
+| 2.1.1 Keyboard | A | Partially supports | **What works.** <ul><li>The menu bar: arrows, Home, End, letters, submenus, Escape.</li><li>The tree: arrows, Home, End; → opens or goes to the first child, ← closes or goes to the parent.</li><li>The canvas: the arrow keys, Home, End and typing over its nodes in the Navigator's order, Enter to Element Properties, + and −, Delete, Shift+F10 and the context-menu key (#1293).</li><li>Dialogs, tabs and the grid.</li><li>A move by keyboard alone: Move…, choose the target in the Navigator, then Shift+F10 on the canvas, then "Move here".</li></ul> **In the tests:** <ul><li>`menu.spec.ts`, "the menu bar is a menu bar: File, Edit and View, moved between by the arrow keys";</li><li>`editing.spec.ts`, "Shift+F10 opens the selected node’s menu from the keyboard, and Enter adds the first kind", and its tests of the context-menu key and of a line's menu;</li><li>`away-add.spec.ts`, "with the keyboard alone, every module is chosen, then a row, and Enter adds it";</li><li>`welcome.spec.ts`, "the arrows, Home and End move through the recent files and open none (#1066)";</li><li>`evidence.spec.ts`, "Enter on a row puts the focus in its location, ready to type";</li><li>`canvas-keyboard.spec.ts`, "the arrow keys walk the rows in the Navigator’s order, ← to the parent, → to the first child, Home and End", and its tests of typing, Enter and Delete on a node's second row.</li></ul> **Gaps:** <ul><li>A line can be selected only with a pointer, except a claim and evidence pair through the Claims and evidence grid. For most lines, Remove Line, adding an ACP, challenging the line and Mark Defeated are therefore pointer-only (#1291). A real barrier.</li><li>The keyboard routes are hard to find, and a Navigator row opens no menu (#1299).</li></ul> **Not checked:** Connect… by keyboard, the splitter's keys, editing ACPs and balls, the pattern editor. |
 | 2.1.2 No Keyboard Trap | A | Supports | Tab leaves the canvas, the tree, the toolbar and the grid. A modal dialog keeps focus inside it on purpose (14 stops in the Agents dialog), and Escape closes it. |
 | 2.1.4 Character Key Shortcuts | A | Supports | Every global shortcut uses Ctrl or ⌘ (`ui/src/shortcuts.ts`, `App.tsx`). Single keys and Shift with a digit act only while the canvas or the tree has focus: + and −, Shift+1 (fit), Shift+2 (fit the selection), Shift+0 (actual size), Escape, Delete and Backspace, and typeahead. The criterion exempts that. The canvas declares `aria-keyshortcuts`. |
 | 2.2.1 Timing Adjustable | A | Supports | One time limit was found: af-mcp holds a web pairing code for 10 minutes after the agent is given it (`CODE_LIFETIME`, `crates/af-mcp/src/web.rs`). It does not limit the user: the page keeps its code and dials af-mcp every 2 seconds, so pairing completes within seconds of the code being given, and if the hold has lapsed the page says so and the same code is given again ("give your agent this code again"), which is a simple action without a limit. DATUM's messages do not time out. No other limit was found in the code or seen. Pairing was not exercised live. |
@@ -210,7 +223,7 @@ no node takes focus, so only the canvas as a whole could be covered.
 | 2.4.4 Link Purpose (In Context) | A | Supports | Links say where they lead, for example "33 guidelines", and an address. The Guidelines panel's external links were not read one by one. |
 | 2.4.5 Multiple Ways | AA | Not applicable | The interface is one application, not a set of pages. |
 | 2.4.6 Headings and Labels | AA | Supports | Panel titles, section headings and field labels say what they hold ("ID", "Name", "Description", "Your name"). |
-| 2.4.7 Focus Visible | AA | Supports | A 2px focus ring shows on every control. That includes the menu bar, buttons, tree rows (a ring with the selection's tint), splitters, dock tabs, status-bar buttons and dialog controls. It shows in the light and dark themes and in forced colours. The canvas shows a ring around itself. In the tests: `interaction.spec.ts`, "Keys: a click gives the canvas focus without a ring, so its keys work; Tab shows the ring". There is no focus on a node of the canvas, because there is no navigation between nodes (#1293). |
+| 2.4.7 Focus Visible | AA | Supports | A 2px focus ring shows on every control. That includes the menu bar, buttons, tree rows (a ring with the selection's tint), splitters, dock tabs, status-bar buttons and dialog controls. It shows in the light and dark themes and in forced colours. The canvas shows a ring around itself. In the tests: `interaction.spec.ts`, "Keys: a click gives the canvas focus without a ring, so its keys work; Tab shows the ring". With a node active by keyboard, the canvas draws DATUM's focus ring around it instead: 2px, 3px clear of its shape and following it at every zoom, and in forced colours two 1px rings 3px and 6px out in `Highlight` (#1293; `canvas-keyboard.spec.ts`, "the active node’s focus ring shows after a key, not after a click alone"). |
 | 2.4.11 Focus Not Obscured (Minimum) | AA | Supports | A 24-stop Tab walk and 60 arrow steps in the 88-node Navigator were checked. The focused element was always inside its scroller and uncovered. In the tests: `agents.spec.ts`, "the notice takes no focus, F6 goes to its actions and back, and Escape there dismisses it". Not checked: a Notice or popover raised over focus, Element Properties with long content. |
 | 2.5.1 Pointer Gestures | A | Supports | Pinch zoom also has the + and − buttons, the zoom field and keys. No gesture follows a path. No touch device was used. |
 | 2.5.2 Pointer Cancellation | A | Supports | The canvas selects on release. A drag is given up with Escape or by dropping it back on the node. In the tests: `drag.spec.ts`, "Escape gives the drag up, and the rest of the press does nothing", "a drop on nothing, or back on the node, changes nothing". |
@@ -232,7 +245,7 @@ no node takes focus, so only the canvas as a whole could be covered.
 | 3.3.7 Redundant Entry | A | Supports | Nothing is asked twice in a process. The reviewer's name is asked once. |
 | 3.3.8 Accessible Authentication (Minimum) | AA | Not applicable | There is no login. The web pairing code is shown with a Copy button (`agent-setup.spec.ts`, "the pairing code’s Copy is named for what it copies, and a copy that fails is said (#1121)"). Pairing was not exercised live. |
 | 4.1.1 Parsing | A | — | Obsolete: removed in WCAG 2.2, and always satisfied for HTML. |
-| 4.1.2 Name, Role, Value | A | Partially supports | DATUM's controls expose their roles and states: <ul><li>menu bar, menu, and menu items with `aria-checked`;</li><li>tree and tree items with level, position, expanded and selected;</li><li>tab lists, the grid, list boxes, named separators;</li><li>filters with `aria-pressed`, Hide and Show with `aria-expanded`;</li><li>modal dialogs named by their headings.</li></ul> **Gaps:** <ul><li>The canvas is focusable and operable but exposed as `role="img"`. Its selected node is not exposed, and arrows do nothing (#1293).</li></ul> |
+| 4.1.2 Name, Role, Value | A | Supports | DATUM's controls expose their roles and states: <ul><li>menu bar, menu, and menu items with `aria-checked`;</li><li>tree and tree items with level, position, expanded and selected;</li><li>tab lists, the grid, list boxes, named separators;</li><li>filters with `aria-pressed`, Hide and Show with `aria-expanded`;</li><li>modal dialogs named by their headings;</li><li>the canvas's host as a `tree`, its active node by `aria-activedescendant` as a `treeitem` with level, position, count, selected and expanded, and its keys in `aria-keyshortcuts` (#1293).</li></ul> In the tests: `canvas-keyboard.spec.ts`, and axe finds nothing on the canvas with a node active. Not checked: with a screen reader. |
 | 4.1.3 Status Messages | AA | Supports | One status region, in the status bar from the start, says what happened. Examples: "Name changed.", "Undone.", "Solution ev_1 removed.", and refusals. In the tests: <ul><li>`one-voice.spec.ts`, "a removal said at the node and in the status line is announced once" and "an edit no popup says is announced by the status line";</li><li>`agent-setup.spec.ts`, "a Copy’s result is shown beside it in the dialog and said once, copied or not (#1133)";</li><li>`welcome.spec.ts`, "Clear recent files by the keyboard leaves focus on Open, and says the list is cleared (#1065)".</li></ul> This is inferred from the region's changes; it was not heard. |
 
 ## Themes, forced colours and motion
@@ -254,7 +267,6 @@ no node takes focus, so only the canvas as a whole could be covered.
 | Issue | Criterion | Milestone | Where |
 |---|---|---|---|
 | #1291 A line can be selected only with a pointer | 2.1.1 | 1.0 | Assurance Forge |
-| #1293 The canvas is `role="img"`, with no node navigation | 4.1.2, 1.3.1 | 1.0 | Assurance Forge |
 | #1295 Panels are sized with a pointer only by dragging, on splitters that meet | 2.5.7, 2.5.8 | After 1.0 | Assurance Forge |
 | #1299 The keyboard routes are hard to find | 3.3.2, 2.1.1 | After 1.0 | Assurance Forge |
 | #1353 A selected choice node differs only by colour | 1.4.1 | After 1.0 | Assurance Forge |
@@ -263,7 +275,7 @@ no node takes focus, so only the canvas as a whole could be covered.
 | lasrod/datum-ui#246 A segment is 1px short of its box, so a wrapped choice fails | 2.5.8 | — | DATUM |
 | lasrod/datum-ui#247 `SegmentedControl` takes no toggletip; the (?)'s hang over a control assumes a 16px line | 2.5.8 (stand-ins) | — | DATUM |
 
-#1291, #1293, #1295 and #1353 are the gaps of the seven criteria not
+#1291, #1295 and #1353 are the gaps of the five criteria not
 fully supported, with lasrod/datum-ui#246 for 2.5.8. #1299 improves a
 criterion that is supported, 3.3.2, and makes 2.1.1's keyboard routes
 easier to find; #1300, which did the same for 3.3.1, is fixed. lasrod/datum-ui#241 and lasrod/datum-ui#242

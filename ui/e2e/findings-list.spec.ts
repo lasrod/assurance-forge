@@ -122,7 +122,7 @@ test('a row that moves to another element’s heading keeps the focus, and the a
   await filed(page, 'G3', VAGUE);
   // G5 removed: P1 stands under G2, its first element drawn, beside F on G2.
   await select(page, /\bG5( ?[,、]|$)/);
-  await page.locator('canvas.af-canvas').focus();
+  await page.locator('.af-canvas-host').focus();
   await page.keyboard.press('Delete');
   await expect.poll(async () => (await hook(page))?.revision).toBe(2);
   await reviewTab(page);

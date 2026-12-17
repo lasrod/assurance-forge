@@ -14,7 +14,6 @@ const CHECKS = 'modular-checks.sacm.xmi';
 const MODULAR = 'modular.sacm.xmi';
 
 const hook = (page: Page) => page.evaluate(() => window.__assuranceForge!);
-const canvas = (page: Page) => page.locator('canvas.af-canvas');
 const status = (page: Page) => page.getByTestId('status');
 const revision = async (page: Page) => (await hook(page))?.revision;
 const selected = async (page: Page) => (await hook(page))?.selected ?? null;
@@ -49,7 +48,7 @@ test('a line from an away goal is an error under GSN3-MOD-003, repaired by remov
   await expect.poll(() => revision(page)).toBe(2);
   await expect(problems(page).filter({ hasText: 'AF-GSN-014' })).toHaveCount(1);
   // One undo step.
-  await canvas(page).focus();
+  await page.locator('.af-canvas-host').focus();
   await page.keyboard.press('ControlOrMeta+z');
   await expect(problems(page).filter({ hasText: 'AF-GSN-014' })).toHaveCount(2);
   await expect(status(page)).not.toHaveText(/AF-/);

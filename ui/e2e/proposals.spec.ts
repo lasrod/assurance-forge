@@ -43,7 +43,7 @@ async function reviewTab(page: Page) {
 /** Sets G3's statement in Element Properties, G3 selected. */
 async function setStatement(page: Page, text: string) {
   await statement(page).fill(text);
-  await page.locator('canvas.af-canvas').focus();
+  await page.locator('.af-canvas-host').focus();
 }
 
 /** Starts a proposal answering F1 from the Review tab, G3 selected. */
@@ -132,7 +132,7 @@ test('accepting resolves the finding it answers, as one change Undo takes back',
   await expect(page.getByTestId('review-finding-resolved')).toContainText('Proposal P1 accepted');
 
   // One undo takes the whole change back; the finding stays resolved.
-  await page.locator('canvas.af-canvas').focus();
+  await page.locator('.af-canvas-host').focus();
   await page.keyboard.press('Control+z');
   await expect(statement(page)).toHaveValue(CASE_TEXT);
   await expect(page.getByTestId('review-finding-resolved')).toBeVisible();
@@ -146,7 +146,7 @@ test('a proposal on a node, rejected with a note, leaves the case as it was', as
   await expect(banner(page)).not.toContainText('answers');
   // A removal is said in the banner.
   await select(page, /\bSn1( ?[,、]|$)/, 'Sn1');
-  await page.locator('canvas.af-canvas').focus();
+  await page.locator('.af-canvas-host').focus();
   await page.keyboard.press('Delete');
   await expect(page.getByTestId('proposal-removes')).toContainText('Sn1');
   await reviewTab(page);

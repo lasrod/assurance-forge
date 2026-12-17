@@ -188,7 +188,7 @@ async function downloads(page: Page, act: () => Promise<void>, expected: number,
 async function changeCase(page: Page) {
   await select(page, /\bG3( ?[,、]|$)/, 'G3');
   await page.getByTestId('element-statement').fill('Unintended braking is detected within 50 ms.');
-  await page.locator('canvas.af-canvas').focus();
+  await page.locator('.af-canvas-host').focus();
   await expect(page.getByTestId('modified')).toHaveText('Case not saved');
 }
 
@@ -216,7 +216,7 @@ test('File ▸ Save downloads the case and then the review’s report, and the s
 
   // The case alone changed: Save hands over the case alone.
   await page.getByTestId('element-statement').fill('Unintended braking is detected within 40 ms.');
-  await page.locator('canvas.af-canvas').focus();
+  await page.locator('.af-canvas-host').focus();
   await expect(unsavedCase).toHaveText('Case not saved');
   const alone = await downloads(page, () => page.keyboard.press('Control+s'), 1, () => expect(status(page)).toHaveText('Downloaded prechecks.sacm.xmi.'));
   expect(alone.map((each) => each.name)).toEqual(['prechecks.sacm.xmi']);
@@ -313,7 +313,7 @@ test('a report kept from File ▸ Save is offered for its case alone, and Open i
   const first = await downloads(page, () => fileMenu(page, 'Save'), 2, () => expect(status(page)).toHaveText(/Downloaded prechecks\.review\.json\.$/));
   // The case alone changed and saved after: the report follows it to that file.
   await page.getByTestId('element-statement').fill('Unintended braking is detected within 40 ms.');
-  await page.locator('canvas.af-canvas').focus();
+  await page.locator('.af-canvas-host').focus();
   await expect(page.getByTestId('modified')).toHaveText('Case not saved');
   const [later] = await downloads(page, () => page.keyboard.press('Control+s'), 1, () => expect(status(page)).toHaveText('Downloaded prechecks.sacm.xmi.'));
   await page.waitForTimeout(1500);
@@ -451,7 +451,7 @@ for (const answer of ['report-waiting-open', 'report-waiting-discard'] as const)
     await expect(asked).toHaveAccessibleName('Open the review of prechecks.sacm.xmi?');
     await asked.getByTestId(answer).press('Enter');
     await expect(asked).toBeHidden();
-    await expect(again.locator('canvas.af-canvas')).toBeFocused();
+    await expect(again.locator('.af-canvas-host')).toBeFocused();
   });
 }
 
@@ -472,7 +472,7 @@ for (const [answer, after] of [
     await expect.poll(() => reports(page)).toEqual([SAMPLE]);
     // A change after the Save: a recovery copy beside the report kept.
     await page.getByTestId('element-statement').fill('Unintended braking is detected within 60 ms.');
-    await page.locator('canvas.af-canvas').focus();
+    await page.locator('.af-canvas-host').focus();
     await expect.poll(() => copies(page)).toEqual([SAMPLE]);
 
     const again = await crashed(page);
@@ -505,7 +505,7 @@ for (const answer of ['report-waiting-open', 'report-waiting-discard', 'Escape']
     await expect.poll(() => reports(page)).toEqual([SAMPLE]);
     // A change after the Save: a recovery copy beside the report kept.
     await page.getByTestId('element-statement').fill('Unintended braking is detected within 60 ms.');
-    await page.locator('canvas.af-canvas').focus();
+    await page.locator('.af-canvas-host').focus();
     await expect.poll(() => copies(page)).toEqual([SAMPLE]);
 
     const again = await crashed(page);
@@ -522,7 +522,7 @@ for (const answer of ['report-waiting-open', 'report-waiting-discard', 'Escape']
     if (answer === 'Escape') await again.keyboard.press('Escape');
     else await asked.getByTestId(answer).press('Enter');
     await expect(asked).toHaveCount(0);
-    await expect(again.locator('canvas.af-canvas')).toBeFocused();
+    await expect(again.locator('.af-canvas-host')).toBeFocused();
   });
 }
 
@@ -545,7 +545,7 @@ test('two cases of one name each keep the report their File ▸ Save handed over
   await select(again, /\bG3( ?[,、]|$)/, 'G3');
   await file(again, 'CL.2', 'Two claims.');
   await again.getByTestId('element-statement').fill('Unintended braking is detected within 60 ms.');
-  await again.locator('canvas.af-canvas').focus();
+  await again.locator('.af-canvas-host').focus();
   await expect(again.getByTestId('modified')).toHaveText('Case not saved');
   await downloads(again, () => fileMenu(again, 'Save'), 2, () => expect(status(again)).toHaveText(/Downloaded prechecks\.review\.json\.$/));
   await expect.poll(() => reports(again)).toEqual([SAMPLE, SAMPLE]);

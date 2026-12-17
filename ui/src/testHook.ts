@@ -24,6 +24,10 @@ export interface TestState {
   requested?: { nodes: string[]; checked: string[]; being: string[] } | null;
   /** The nodes the Case Explorer's selected row names, drawn in full and the rest faint (#1309). */
   chosen?: string[];
+  /** The canvas's active row (#1293): its node's id, or for a reference row its parent's and its node's after a space each; null when none is. */
+  active?: string | null;
+  /** What the focus ring is drawn around: a node by `drawnKey`, a line by `edgeKey`; null when none is (#1293, #1291). */
+  focus?: string | null;
   /** How many times the canvas was painted. */
   paints: number;
 }

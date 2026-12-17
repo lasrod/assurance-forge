@@ -13,6 +13,8 @@ import {
   reveal,
   draw,
   fitIdentifier,
+  focusRings,
+  outsetPolygon,
   EDGE_REACH,
   edgeDistance,
   edgeKey,
@@ -1347,5 +1349,35 @@ describe('links', () => {
       [70, 1],
       [470, 2],
     ]);
+  });
+});
+
+describe('the focus ring (#1293, #1291)', () => {
+  it('is one 2px ring 3px clear of the shape, or in forced colours two 1px rings 3px and 6px out', () => {
+    expect(focusRings(false)).toEqual([[3, 5]]);
+    expect(focusRings(true)).toEqual([
+      [3, 4],
+      [6, 7],
+    ]);
+  });
+
+  it('follows a slanted or pointed shape: each side moved out by the same distance', () => {
+    // A parallelogram, a Strategy's shape.
+    const corners = [
+      { x: 10, y: 0 },
+      { x: 110, y: 0 },
+      { x: 100, y: 40 },
+      { x: 0, y: 40 },
+    ];
+    for (const points of [corners, [...corners].reverse()]) {
+      const moved = outsetPolygon(points, 4);
+      // The top side moved up by 4, the bottom down by 4.
+      expect(Math.min(...moved.map((point) => point.y))).toBeCloseTo(-4);
+      expect(Math.max(...moved.map((point) => point.y))).toBeCloseTo(44);
+      // Each corner is 4 from the two sides it joins: the left side's line, x = 10 − y / 4.
+      const left = moved.reduce((a, b) => (a.x + a.y / 4 < b.x + b.y / 4 ? a : b));
+      const distance = Math.abs(left.x - (10 - left.y / 4)) / Math.hypot(1, 1 / 4);
+      expect(distance).toBeCloseTo(4);
+    }
   });
 });

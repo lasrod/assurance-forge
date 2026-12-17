@@ -113,7 +113,7 @@ test('a drop on nothing, or back on the node, changes nothing', async ({ page })
 
 test('Escape gives the drag up, and the rest of the press does nothing', async ({ page }) => {
   await opened(page);
-  await canvas(page).focus();
+  await page.locator('.af-canvas-host').focus();
   const view = (await hook(page)).viewport!;
   const end = await nodeCentre(page, 'cl_sub_1');
   await dragTo(page, 'ev_2', 'cl_sub_1');

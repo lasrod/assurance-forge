@@ -205,6 +205,25 @@ export function outlineTree(rows: readonly OutlineRow[], say: Say = english, pro
   });
 }
 
+/**
+ * What a screen reader is told of a row, in one string: the words the
+ * Navigator's row is read as (#1294), so the canvas's item for the row
+ * (#1293) says the same. Its text, "(also here)" on a reference row, its
+ * kind and identifier, then what `rowStatus` says of it.
+ */
+export function rowName(row: OutlineRow, say: Say = english, problems?: ProblemCount): string {
+  const separator = say('outlineSeparator');
+  const status = rowStatus(row, say, problems);
+  const after = status.length > 0 ? `${separator}${status.join(separator)}` : '';
+  if (row.kind === 'choice') return `${row.statement?.trim() || '◆'}${separator}${kindName(row.kind, say)}${after}`;
+  const bare = bareIdentifier(row);
+  const text = saidBeside(bare, row.name, row.statement);
+  const label = text.trim() === bare.trim() ? '' : text;
+  const reference = row.reference ? `${label ? ' ' : ''}(${say('outlineReference')})` : '';
+  const before = label || reference ? `${label}${reference}${separator}` : '';
+  return `${before}${kindName(row.kind, say)} ${row.identifier}${after}`;
+}
+
 /** A row's own part of its tree node, before a defeat is marked; `status`, what `rowStatus` says of it. */
 function ownRow(row: OutlineRow, say: Say, status: readonly string[]): Omit<TreeNode<string>, 'value' | 'children'> {
   const separator = say('outlineSeparator');

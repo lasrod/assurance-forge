@@ -11,7 +11,7 @@ import { expect, test, type Page } from '@playwright/test';
 const LARGE = 'modular-large.sacm.xmi';
 
 const hook = (page: Page) => page.evaluate(() => window.__assuranceForge!);
-const canvas = (page: Page) => page.getByRole('img', { name: 'GSN diagram' });
+const canvas = (page: Page) => page.locator('canvas.af-canvas');
 const explorer = (page: Page) => page.getByRole('tree', { name: 'Case Explorer' });
 const problems = (page: Page) => page.getByRole('listbox', { name: 'Problems' }).getByRole('option');
 

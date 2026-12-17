@@ -68,7 +68,7 @@ async function proposeAndAccept(text, id) {
   await page.getByTestId('review-propose-new').click();
   await expect(page.getByTestId('proposal-banner')).toContainText(`Previewing ${id}`);
   await page.getByTestId('element-statement').fill(text);
-  await page.locator('canvas.af-canvas').focus();
+  await page.locator('.af-canvas-host').focus();
   await reviewTab();
   await page.getByTestId('review-proposal-accept').click();
   await page.getByTestId('proposal-accept-confirm').click();

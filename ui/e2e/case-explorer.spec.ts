@@ -35,7 +35,7 @@ async function relaid(page: Page, before: number) {
 test('a case of several modules opens on its modules, and the whole case is drawn on request', async ({ page }) => {
   await opened(page, 'contract.sacm.xmi');
   expect(await shown(page)).toEqual({ package: null, architecture: true });
-  await expect(canvas(page)).toHaveAttribute('aria-label', 'GSN architecture view');
+  await expect(page.locator('.af-canvas-host')).toHaveAttribute('aria-label', 'GSN architecture view');
   await expect(fileRow(page)).toHaveAttribute('aria-selected', 'true');
 
   // The file's row's menu: the two views, the one shown checked; the whole
@@ -49,7 +49,7 @@ test('a case of several modules opens on its modules, and the whole case is draw
   await menu.getByRole('menuitemradio', { name: 'Whole Case View' }).click();
   await relaid(page, layout);
   expect(await shown(page)).toEqual({ package: null, architecture: false });
-  await expect(canvas(page)).toHaveAttribute('aria-label', 'GSN diagram');
+  await expect(page.locator('.af-canvas-host')).toHaveAttribute('aria-label', 'GSN diagram');
   await expect(fileRow(page)).toHaveAttribute('aria-selected', 'true');
 
   await fileRow(page).click({ button: 'right' });
@@ -119,7 +119,7 @@ test('an argument interface’s row shows its module with what it publishes mark
   await row(page, /^VehicleInterface /).click();
   await expect.poll(async () => ((await hook(page)).chosen ?? []).length).toBeGreaterThan(0);
   // Escape on the canvas ends it too.
-  await canvas(page).focus();
+  await page.locator('.af-canvas-host').focus();
   await page.keyboard.press('Escape');
   await expect.poll(async () => (await hook(page)).chosen ?? []).toEqual([]);
   await expect(row(page, /^Vehicle Argument/)).toHaveAttribute('aria-selected', 'true');

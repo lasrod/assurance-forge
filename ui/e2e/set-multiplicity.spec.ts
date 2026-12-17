@@ -13,7 +13,6 @@ import { middle, toPage } from './canvasPoint';
 const CORE = 'sacm_example_core_argument.sacm.xmi';
 
 const hook = (page: Page) => page.evaluate(() => window.__assuranceForge!);
-const canvas = (page: Page) => page.locator('canvas.af-canvas');
 const status = (page: Page) => page.getByTestId('status');
 const menu = (page: Page) => page.getByRole('menu').first();
 const revision = async (page: Page) => (await hook(page))?.revision;
@@ -102,7 +101,7 @@ test('a solid ball is set from the line’s menu with the mark, labelled in Elem
   expect(await ball(page, 'cl_sub_2')).toEqual({ kind: 'many', label: 'one per hazard' });
 
   // One undo step each: the label, then the ball with its mark.
-  await canvas(page).focus();
+  await page.locator('.af-canvas-host').focus();
   await page.keyboard.press('ControlOrMeta+z');
   await expect.poll(() => ball(page, 'cl_sub_2')).toEqual({ kind: 'many', label: null });
   await page.keyboard.press('ControlOrMeta+z');
@@ -238,7 +237,7 @@ test('a label typed on a node with a ball and no mark marks it, and the status s
   expect(await marked(page, 'plain')).toBe(true);
   await expect(status(page)).toHaveText('Multiplicity label changed. plain marked as uninstantiated.');
   // One step: undo takes the label and the mark back together.
-  await canvas(page).focus();
+  await page.locator('.af-canvas-host').focus();
   await page.keyboard.press('Control+z');
   await expect.poll(() => ball(page, 'plain')).toEqual({ kind: 'many', label: null });
   expect(await marked(page, 'plain')).toBe(false);

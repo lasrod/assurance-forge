@@ -15,7 +15,7 @@ const explorer = (page: Page) => page.getByRole('tree', { name: 'Case Explorer' 
 
 /** A node's centre on the page, from the diagram as drawn. */
 async function nodeCentre(page: Page, id: string) {
-  const box = (await page.getByRole('img', { name: 'GSN diagram' }).boundingBox())!;
+  const box = (await page.locator('canvas.af-canvas').boundingBox())!;
   const state = await hook(page);
   const bounds = state.diagram!.diagram.nodes.find((node) => node.id === id)!.bounds;
   const view = state.viewport!;
@@ -87,7 +87,7 @@ const wholly = (bounds: Rect, view: View, size: { width: number; height: number 
 
 test('a row chosen in the tree comes into view when the canvas does not show it', async ({ page }) => {
   await opened(page, 'safety-case-sanitized-strict.sacm.xmi');
-  const size = (await page.getByRole('img', { name: 'GSN diagram' }).boundingBox())!;
+  const size = (await page.locator('canvas.af-canvas').boundingBox())!;
   const before = (await hook(page)).viewport!;
   const rows = navigator(page).getByRole('treeitem');
   const last = rows.last();
@@ -113,7 +113,7 @@ test('a row chosen in the tree comes into view when the canvas does not show it'
  * in view: what a small diagram shows after a pan, but for one node.
  */
 async function panOnePast(page: Page) {
-  const size = (await page.getByRole('img', { name: 'GSN diagram' }).boundingBox())!;
+  const size = (await page.locator('canvas.af-canvas').boundingBox())!;
   const fitted = await hook(page);
   const nodes = fitted.diagram!.diagram.nodes;
   // The node furthest right, and how far right the next one reaches.
@@ -158,7 +158,7 @@ test('a row chosen in the tree for a node just past an edge moves the view no fu
 test('a node chosen in the tree stays in view when a dock then opens beside the canvas', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await opened(page);
-  const canvas = page.getByRole('img', { name: 'GSN diagram' });
+  const canvas = page.locator('canvas.af-canvas');
   const wide = (await canvas.boundingBox())!.width;
   await page.getByRole('button', { name: 'Hide element properties' }).click();
   await expect.poll(async () => (await canvas.boundingBox())!.width).toBeGreaterThan(wide + 100);
@@ -177,7 +177,7 @@ test('a node chosen in the tree stays in view when a dock then opens beside the 
 
 test('a row chosen in the tree for a node in view leaves the view where it is', async ({ page }) => {
   await opened(page);
-  const size = (await page.getByRole('img', { name: 'GSN diagram' }).boundingBox())!;
+  const size = (await page.locator('canvas.af-canvas').boundingBox())!;
   // From the fit, and from a view the user moved.
   for (const step of ['fit', 'moved']) {
     if (step === 'moved') {
@@ -248,7 +248,7 @@ test('a new file is fitted to the text sizes it is drawn with, until the view is
   /** Whether the diagram as it is now drawn is fitted: the whole of it in view, centred. */
   const isFitted = async () => {
     // The canvas is measured each time: the text size changes the bars around it.
-    const size = (await page.getByRole('img', { name: 'GSN diagram' }).boundingBox())!;
+    const size = (await page.locator('canvas.af-canvas').boundingBox())!;
     const { diagram, viewport: view } = await hook(page);
     const bounds = diagram!.diagram.bounds;
     const left = bounds.x * view!.scale + view!.offsetX;
@@ -271,7 +271,7 @@ test('a new file is fitted to the text sizes it is drawn with, until the view is
 
   // A view the user moved keeps their zoom; the resize only keeps its centre.
   const fittedScale = (await hook(page)).viewport!.scale;
-  await page.getByRole('img', { name: 'GSN diagram' }).focus();
+  await page.locator('.af-canvas-host').focus();
   await page.keyboard.press('+');
   await expect.poll(async () => (await hook(page)).viewport!.scale).toBeGreaterThan(fittedScale);
   const moved = (await hook(page)).viewport!.scale;

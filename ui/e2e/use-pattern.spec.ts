@@ -215,7 +215,7 @@ test('Use pattern… whose dialog opens before the menu gave the focus back give
   await withLateFrames(page, () => menu.getByRole('menuitem', { name: 'Use pattern…' }).click(), PATTERN);
   await page.keyboard.press('Escape');
   await expect(dialog(page)).toBeHidden();
-  await expect(canvas(page)).toBeFocused();
+  await expect(page.locator('.af-canvas-host')).toBeFocused();
 });
 
 // WCAG 2.4.3 (#1157): each file chosen mounts a fresh dialog, which must still
@@ -235,7 +235,7 @@ for (const [path, by, second, close] of [
     if (close === 'Escape') await page.keyboard.press('Escape');
     else await dialog(page).getByRole('button', { name: 'Cancel' }).click();
     await expect(dialog(page)).toBeHidden();
-    await expect(canvas(page)).toBeFocused();
+    await expect(page.locator('.af-canvas-host')).toBeFocused();
   });
 }
 
@@ -303,8 +303,8 @@ test('The copy is listed under Patterns and opens as the pattern’s diagram, re
   await copy.click();
   // The pattern's nine nodes, none of the case's.
   await expect.poll(() => counts(page)).toEqual({ nodes: 9, edges: 8 });
-  await expect(canvas(page)).toHaveAccessibleName('GSN diagram of a pattern, read only');
-  await expect(canvas(page)).toHaveAccessibleDescription('Argument over each command');
+  await expect(page.locator('.af-canvas-host')).toHaveAccessibleName('GSN diagram of a pattern, read only');
+  await expect(page.locator('.af-canvas-host')).toHaveAccessibleDescription('Argument over each command');
   await expect(page.getByTestId('pattern-copy-shown')).toHaveText('Pattern Argument over each command, read only');
   await expect(page.getByTestId('pattern-copy-shown').locator('span[lang="en"]')).toHaveText('Argument over each command');
   // One sentence as drawn, not its pieces laid out apart (innerText breaks between those).

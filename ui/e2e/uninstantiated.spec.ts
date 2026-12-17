@@ -72,7 +72,7 @@ test('a goal is marked uninstantiated from its menu, drawn with the triangle, an
   await expect(menu).toBeHidden();
 
   // One undo step.
-  await canvas(page).focus();
+  await page.locator('.af-canvas-host').focus();
   await page.keyboard.press('ControlOrMeta+z');
   await expect.poll(() => revision(page)).toBe(3);
   expect(await marks(page, 'cl_top')).toEqual([]);

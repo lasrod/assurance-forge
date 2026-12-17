@@ -384,7 +384,7 @@ test('a GSN Metamodel file is imported as a case, downloaded and opened in its p
   await expect(page.getByTestId('status')).toContainText('Imported gsn-metamodel-import.xmi as gsn-metamodel-import.sacm (downloaded)');
   await expect(page.getByTestId('read-only')).toHaveCount(0);
   // The focus goes to the diagram, where the case now is (WCAG 2.4.3).
-  await expect(canvas(page)).toBeFocused();
+  await expect(page.locator('.af-canvas-host')).toBeFocused();
   // It opens on its modules (#1304): its nodes in the whole case.
   await wholeCase(page, { ifModules: true });
   const state = await hook(page);
@@ -430,7 +430,7 @@ test('a file the import refuses says why, a row each, and stays open', async ({ 
   await page.keyboard.press('Enter');
   await expect(dialog).toHaveCount(0);
   await expect.poll(async () => (await hook(page)).selected).toBe('S2');
-  await expect(canvas(page)).toBeFocused();
+  await expect(page.locator('.af-canvas-host')).toBeFocused();
   await expect(page.getByTestId('read-only')).toBeVisible();
   expect(downloads).toBe(0);
 });

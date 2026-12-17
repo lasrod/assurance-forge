@@ -91,7 +91,7 @@ test('each switch is one edit, drawn and said, and one undo step; the goal’s m
   await expect(popup(page)).toContainText('G3 marked as undeveloped, in place of its to-be-supported-by-contract mark.');
   await expect.poll(() => revision(page)).toBe(5);
   // One undo step each, the choice following.
-  await canvas(page).focus();
+  await page.locator('.af-canvas-host').focus();
   for (const [expected, checked] of [
     [['contract'], 'By contract'],
     [[], 'None'],
@@ -149,7 +149,7 @@ test('the arrow keys pass options without marking them: the choice is made where
   await page.waitForTimeout(1000);
   expect(await revision(page)).toBe(4);
   // One undo step each.
-  await canvas(page).focus();
+  await page.locator('.af-canvas-host').focus();
   await page.keyboard.press('ControlOrMeta+z');
   await expect.poll(() => marks(page, 'G3')).toEqual([]);
   await expect.poll(() => revision(page)).toBe(5);

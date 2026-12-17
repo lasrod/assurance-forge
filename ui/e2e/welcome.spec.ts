@@ -119,7 +119,7 @@ for (const by of ['keyboard', 'mouse'] as const) {
     await expect.poll(async () => (await hook(page))?.drawn).toEqual({ nodes: 8, edges: 7 });
     await expect(welcome(page)).toBeHidden();
     // The button that had focus is gone with the welcome page: focus goes to the diagram.
-    await expect(page.locator('canvas.af-canvas')).toBeFocused();
+    await expect(page.locator('.af-canvas-host')).toBeFocused();
   });
 }
 

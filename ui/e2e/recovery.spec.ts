@@ -157,7 +157,7 @@ for (const by of ['keyboard', 'mouse'] as const) {
       await expect(dialog(again)).toBeVisible();
       await again.getByTestId(answer).press('Enter');
       await expect(dialog(again)).toBeHidden();
-      await expect(again.locator('canvas.af-canvas')).toBeFocused();
+      await expect(again.locator('.af-canvas-host')).toBeFocused();
     });
   }
 }
@@ -168,7 +168,7 @@ test('answered after a start with the file, as the desktop opens one it was give
   await expect(dialog(again)).toBeVisible();
   await again.keyboard.press('Escape');
   await expect(dialog(again)).toBeHidden();
-  await expect(again.locator('canvas.af-canvas')).toBeFocused();
+  await expect(again.locator('.af-canvas-host')).toBeFocused();
 });
 
 // The desktop's question about a review report beside the case (RR9), a
@@ -182,7 +182,7 @@ for (const answer of ['Not now', 'Escape'] as const) {
     if (answer === 'Escape') await page.keyboard.press('Escape');
     else await beside.getByRole('button', { name: 'Not now' }).press('Enter');
     await expect(beside).toBeHidden();
-    await expect(page.locator('canvas.af-canvas')).toBeFocused();
+    await expect(page.locator('.af-canvas-host')).toBeFocused();
   });
 }
 

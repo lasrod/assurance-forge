@@ -17,11 +17,11 @@ import { kitReadme, kitUnopened } from './export/kitReadme';
 import { asked as readingAsked, loadReading, saveReading } from './exportReading';
 import { ExportSvgDialog, moduleFiles, shownModuleLanguage } from './ExportSvgDialog';
 import { NO_SPLIT, caseKey, loadSplit, saveSplit, splitRequest, viewKey, type KeptSplit } from './exportSplit';
-import { DiagramCanvas, ZOOM_STEP, type LinkPointed, type ProblemPointed, type TermPointed } from './canvas/DiagramCanvas';
+import { DiagramCanvas, useKept, ZOOM_STEP, type LinkPointed, type ProblemPointed, type TermPointed } from './canvas/DiagramCanvas';
 import type { DragEnd } from './canvas/drag';
 import { useViewport } from './canvas/useViewport';
 import type { TextOutcome } from './textDraft';
-import type { AcceptedSaved, AcpChoice, AcpGoal, AcpKind, AcpMark, AddChoice, AwayChoices, LinkedFile, LinkResult, BallGone, Core, DiagramEdge, DiagramNode, EditLanguages, EditResult, ElementKind, LineEnds, MoveTargets, MultiplicityChoices, MultiplicityKind, NodeKind, Package, PacketResult, Problem, ReviewResult, TextField, TextStyle } from './core/Core';
+import type { AcceptedSaved, AcpChoice, AcpGoal, AcpKind, AcpMark, AddChoice, AwayChoices, LinkedFile, LinkResult, BallGone, Core, DiagramEdge, DiagramNode, EditLanguages, EditResult, ElementKind, LineEnds, MoveTargets, MultiplicityChoices, MultiplicityKind, NodeKind, OutlineRow, Package, PacketResult, Problem, ReviewResult, TextField, TextStyle } from './core/Core';
 import { acpGoalItems, acpItems, addItems, awayItems, challengeItems, citerNames, contractOffered, heldAddItems, heldLineName, heldText, kindName, reasonPhrase, publicOffered, refusalText, type ContractOffer, type PublicOffer } from './addMenu';
 import { AwayDialog, type AwayAsk } from './AwayDialog';
 import { ReferenceDialog, referenceOffered, type ReferenceAsk } from './ReferenceDialog';
@@ -123,7 +123,7 @@ import { ReviewStatus, reviewStatusText } from './ReviewStatus';
 import { ReviewRequestStrip } from './ReviewRequestStrip';
 import { editShortcut, isNewCaseShortcut, isOpenShortcut, saveShortcutOf } from './shortcuts';
 import { MenuBar } from './MenuBar';
-import { ancestors, explorerTree, opensOnModules, outlineTree, saidBeside, type ProblemCount } from './outline';
+import { ancestors, explorerTree, opensOnModules, outlineTree, rowName, saidBeside, type ProblemCount } from './outline';
 import { UsePatternDialog, type UsePatternAsk } from './UsePatternDialog';
 import { INSTANTIATE_UNREAD, instantiateOffered } from './instantiate';
 import { PatternsPanel } from './PatternsPanel';
@@ -334,9 +334,25 @@ function typeIntoSoon(field: TypedField, frames = 10) {
   else requestAnimationFrame(() => typeIntoSoon(field, frames - 1));
 }
 
-/** Focuses the diagram's canvas. */
+/** Focuses the diagram's canvas: its host, which takes its focus (#1293). */
 function focusCanvas() {
-  document.querySelector<HTMLCanvasElement>('canvas.af-canvas')?.focus({ preventScroll: true });
+  document.querySelector<HTMLElement>('.af-canvas-host')?.focus({ preventScroll: true });
+}
+
+/**
+ * Focuses the first field of Element Properties (#1293, Enter on the
+ * canvas), else what in it takes the focus first; false while the panel is
+ * not there, or still shows another element's details (inert).
+ */
+function focusDetailsField(): boolean {
+  const panel = document.querySelector<HTMLElement>('[data-testid="element-properties"]');
+  if (!panel || panel.inert) return false;
+  const field =
+    panel.querySelector<HTMLElement>('input:not([disabled]):not([type="hidden"]), textarea:not([disabled]), select:not([disabled])') ??
+    panel.querySelector<HTMLElement>('button:not([disabled]), a[href], [tabindex="0"]');
+  if (!field) return false;
+  field.focus();
+  return true;
 }
 
 /** Why a review report was not saved or opened, in words: its code's, with its arguments. */
@@ -866,7 +882,11 @@ export function App({
   const view = useViewport(diagram, opened);
   const { viewport, selected, setSelected, centreSize, moveView, onCentreSize, fitAll, zoomBy, selectAndShow, refitIfFitted, followEdit } =
     view;
-  const details = useDetails(core, selected, diagram);
+  // While a key moves the selection on the canvas, what is read for it
+  // waits for the key to rest (#1293): the selection follows at once.
+  const [keysMoving, setKeysMoving] = useState(false);
+  const restingSelected = useKept(selected, keysMoving);
+  const details = useDetails(core, restingSelected, diagram);
   // The case's two languages, which every text edited is written in (LG2, LG4).
   const [editLanguages, takeEditLanguages] = useEditLanguages(core, diagram);
   // The Glossary tab: the case's terms, and which is chosen there.
@@ -2894,6 +2914,39 @@ export function App({
     showPanelRef.current('elementProperties');
     typeIntoSoon(wanted.field);
   }, [details]);
+  // Enter on the canvas (#1293): the first field of the active node's
+  // details takes the focus, once they are the node's. Element Properties is
+  // turned on if it is off and shown if its dock is closed.
+  const detailsFocus = useRef<string | null>(null);
+  const focusDetails = useCallback(() => {
+    if (!selected) return;
+    detailsFocus.current = selected;
+    setKeysMoving(false);
+    showPanelRef.current('elementProperties');
+  }, [selected]);
+  useEffect(() => {
+    if (detailsFocus.current !== null && selected !== detailsFocus.current) detailsFocus.current = null;
+  }, [selected]);
+  useEffect(() => {
+    const wanted = detailsFocus.current;
+    if (wanted === null || !details) return;
+    const of = details.type === 'element' ? details.element.id : edgeKey({ relationship: details.relationship.id, from: details.edge.from, to: details.edge.to });
+    if (of !== wanted) return;
+    // Tried at the next frames, until the panel shows them.
+    let frames = 10;
+    let frame = 0;
+    const attempt = () => {
+      if (detailsFocus.current !== wanted) return;
+      if (focusDetailsField() || frames <= 0) {
+        detailsFocus.current = null;
+        return;
+      }
+      frames -= 1;
+      frame = requestAnimationFrame(attempt);
+    };
+    frame = requestAnimationFrame(attempt);
+    return () => cancelAnimationFrame(frame);
+  }, [details]);
   // Use pattern… (W80, W81): a pattern file chosen, by the desktop's open
   // dialog or the browser's file input, read by the core, and its dialog
   // opened for the Goal `goal`, or for a new top-level Goal.
@@ -3340,6 +3393,8 @@ export function App({
     return counts;
   }, [countedProblems, problemFilters]);
   const argument = useMemo(() => outlineTree(outline, t, rowProblems), [outline, t, rowProblems]);
+  // The canvas's items say what the Navigator's rows say (#1293).
+  const nameOfRow = useCallback((row: OutlineRow) => rowName(row, t, rowProblems?.get(row.id)), [t, rowProblems]);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   // A new file's tree starts open, as the C++ application's does. The same
   // file in another language, or at a new revision, keeps the branches the
@@ -4074,7 +4129,7 @@ export function App({
     // is drawn, unless another dialog has it by then.
     requestAnimationFrame(() =>
       setTimeout(() => {
-        if (!document.activeElement?.closest('[role="dialog"], [role="alertdialog"]')) document.querySelector<HTMLElement>('canvas.af-canvas')?.focus();
+        if (!document.activeElement?.closest('[role="dialog"], [role="alertdialog"]')) document.querySelector<HTMLElement>('.af-canvas-host')?.focus();
       }, 0),
     );
   }, []);
@@ -5269,6 +5324,10 @@ export function App({
               chosen={interfaceMarks}
               onProblemHover={setProblemPointed}
               onProblemClick={clickProblemMark}
+              outline={outline}
+              nameOf={nameOfRow}
+              onDetails={focusDetails}
+              onKeysMoving={setKeysMoving}
             />
             {tableShown && (
               <ContractTableView

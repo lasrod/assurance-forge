@@ -177,7 +177,7 @@ test('a click on a term selects its node and opens the term, the focus staying o
   // The bottom dock was closed: the Glossary tab opens, with the term.
   const row = page.getByTestId('glossary-list').getByRole('treeitem', { name: /^Operational design domain/ });
   await expect(row).toHaveAttribute('aria-selected', 'true');
-  await expect(canvas(page)).toBeFocused();
+  await expect(page.locator('.af-canvas-host')).toBeFocused();
   // The dock opening moved the view: once the pointer has left the term and
   // come back to where it is now, the definition shows again.
   const off = await onIdentifier(page, 'G2');

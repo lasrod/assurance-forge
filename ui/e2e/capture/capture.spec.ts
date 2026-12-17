@@ -72,7 +72,7 @@ async function workAt(page: Page, id: string) {
     await page.mouse.click(at.x, at.y);
   }
   await expect.poll(async () => (await hook(page)).selected).toBe(id);
-  await canvas(page).focus();
+  await page.locator('.af-canvas-host').focus();
   await page.keyboard.press('Shift+Digit2');
   await page.keyboard.press('Shift+Digit0');
   await expect.poll(async () => (await hook(page)).viewport.scale).toBe(1);
@@ -329,7 +329,7 @@ for (const [sample, language] of FIXTURES) {
     // At 100%, on the first node of the Argument Navigator: a root.
     const first = await page.getByRole('tree', { name: /Argument Navigator|論証ナビゲーター/ }).getByRole('treeitem').first();
     await first.click();
-    await canvas(page).focus();
+    await page.locator('.af-canvas-host').focus();
     await page.keyboard.press('Shift+Digit2');
     await page.keyboard.press('Shift+Digit0');
     await expect.poll(async () => (await hook(page)).viewport.scale).toBe(1);

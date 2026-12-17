@@ -13,7 +13,6 @@ const revision = async (page: Page) => (await hook(page))?.revision;
 const dialog = (page: Page) => page.getByRole('dialog');
 /** The Case Explorer's row of a package, by its id. */
 const row = (page: Page, id: string) => page.locator(`.af-explorer [role="treeitem"][data-value="${id}"]`);
-const canvas = (page: Page) => page.locator('canvas.af-canvas');
 
 declare global {
   interface Window {
@@ -118,7 +117,7 @@ test('opened from the diagram’s menu, a dialog gives the focus back to the dia
     if (done) await dialog(page).getByTestId('reference-confirm').click();
     else await page.keyboard.press('Escape');
     await expect(dialog(page)).toBeHidden();
-    await expect(canvas(page)).toBeFocused();
+    await expect(page.locator('.af-canvas-host')).toBeFocused();
   }
   await expect.poll(() => revision(page)).toBe(2);
 });
@@ -140,7 +139,7 @@ test('what opened it gone once it is done, the focus stays in its panel', async 
   await page.getByTestId('element-review-propose').click();
   await expect(page.getByTestId('proposal-banner')).toBeVisible();
   await page.getByTestId('element-statement').fill('Unintended braking is detected within 50 ms.');
-  await canvas(page).focus();
+  await page.locator('.af-canvas-host').focus();
   await expect(page.getByTestId('proposal-commands')).toHaveText('Changes: 1');
   const name = /^Review( ?[(]\d+[)])?$/;
   await page.getByRole('tab', { name }).or(page.locator('.datum-rail').getByRole('button', { name })).filter({ visible: true }).first().click();
@@ -284,11 +283,11 @@ test('a term added after its dialog was cancelled shows nothing and takes no foc
   // The person has gone to another tab when the answer comes.
   await page.getByTestId('problem-counts').click();
   await expect(page.getByTestId('glossary-add')).toBeHidden();
-  await canvas(page).focus();
+  await page.locator('.af-canvas-host').focus();
   await release(page);
   await expect.poll(() => revision(page)).toBe(2);
   await expect(page.getByTestId('status')).toHaveText('Term fault added.');
-  await expect(canvas(page)).toBeFocused();
+  await expect(page.locator('.af-canvas-host')).toBeFocused();
   await expect(page.getByTestId('glossary-add')).toBeHidden();
 });
 

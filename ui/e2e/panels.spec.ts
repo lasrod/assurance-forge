@@ -113,7 +113,7 @@ test('a dock whose panels are all off goes, and comes back with the first turned
   await expect(page.getByRole('tree', { name: 'Argument Navigator' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: /argument navigator|case explorer/i })).toHaveCount(0);
   // The diagram is the centre, not a panel: it stays.
-  await expect(page.getByRole('img', { name: 'GSN diagram' })).toBeVisible();
+  await expect(page.getByRole('tree', { name: 'GSN diagram' })).toBeVisible();
   await toggle(page, 'Argument Navigator');
   await expect(page.getByRole('tree', { name: 'Argument Navigator' })).toBeVisible();
   await expect(page.getByRole('tree', { name: 'Case Explorer' })).toHaveCount(0);
