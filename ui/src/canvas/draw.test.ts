@@ -39,6 +39,7 @@ import {
   toDiagram,
   zoomAbout,
   type Families,
+  type Marks,
   type Palette,
 } from './draw';
 
@@ -464,6 +465,38 @@ describe('selected and hovered', () => {
     });
     expect(hovered.fills).toEqual(['#eee']);
     expect(hovered.strokes).toEqual(['#000']);
+  });
+
+  it('outline the selected node heavier in normal colours too, not by its colour alone (WCAG 1.4.1, #1296)', () => {
+    const size = { width: 800, height: 600, dpr: 1 };
+    // At 200%, in CSS px: the outline is as wide on screen at every zoom.
+    const zoomed = { scale: 2, offsetX: 0, offsetY: 0 };
+    const outline = (marks: Marks, colours: Palette = palette, drawing: Diagram = diagram) => {
+      const drawn = recorder();
+      draw(drawn.context, drawing, zoomed, colours, families, size, marks);
+      return drawn.widths[0] * zoomed.scale;
+    };
+    expect(outline({ selected: null, hovered: null })).toBe(1);
+    expect(outline({ selected: null, hovered: 'G1' })).toBe(1);
+    expect(outline({ selected: 'G1', hovered: null })).toBe(2);
+    expect(outline({ selected: 'G1', hovered: 'G1' })).toBe(2);
+    // As forced colours draw it already.
+    expect(outline({ selected: 'G1', hovered: null }, { ...palette, forced: true })).toBe(2);
+    expect(outline({ selected: null, hovered: null }, { ...palette, forced: true })).toBe(1);
+    // While a move is chosen the node moved keeps the plain outline, and a
+    // place it may go has the heavier one: they still differ by weight.
+    const both = { ...diagram, nodes: [node('G1', 0), node('G2', 250)] };
+    const moving = { selected: 'G1', hovered: null, move: { source: 'G1', allowed: new Set(['G2']) } };
+    expect(outline(moving, palette, both)).toBe(1);
+    const drawn = recorder();
+    draw(drawn.context, both, zoomed, palette, families, size, moving);
+    expect(drawn.widths[1] * zoomed.scale).toBe(2);
+    // A choice's solid diamond would not show a heavier outline: selected,
+    // it keeps the plain one, and the heavier still says hovered (#1353).
+    const rect = { x: 82, y: 100, width: 36, height: 20 };
+    const choice = { nodes: [{ ...node('ch', 0), kind: 'choice', shape: { type: 'diamond', rect }, text: [], bounds: rect }], edges: [], bounds: rect } as Diagram;
+    expect(outline({ selected: 'ch', hovered: null }, palette, choice)).toBe(1);
+    expect(outline({ selected: null, hovered: 'ch' }, palette, choice)).toBe(2);
   });
 
   it('draws the nodes a Case Explorer row names in full and the rest faint, none as selected (#1309)', () => {
