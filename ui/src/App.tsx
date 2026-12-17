@@ -37,6 +37,7 @@ import { secondRefusal, undoOf as secondUndoOf, type SecondRefusal } from './sec
 import { PATTERN_UNREADABLE } from './patternUse';
 import { PatternDialog, patternFileName, patternIdentifier, type PatternAsked } from './PatternDialog';
 import { ProblemsPanel, problemElementName, problemName, problemNameLanguage, shown } from './ProblemsPanel';
+import { focusDetailsField } from './detailsField';
 import { wordProblemQuoting } from './i18n/problems';
 import { problemWords } from './problemWords';
 import { CsePanel } from './CsePanel';
@@ -337,23 +338,6 @@ function typeIntoSoon(field: TypedField, frames = 10) {
 /** Focuses the diagram's canvas: its host, which takes its focus (#1293). */
 function focusCanvas() {
   document.querySelector<HTMLElement>('.af-canvas-host')?.focus({ preventScroll: true });
-}
-
-/**
- * Focuses the first field of Element Properties (#1293, Enter on the
- * canvas), else what in it takes the focus first, as for a line; false while the panel is
- * not there, or still shows another element's details (inert).
- */
-function focusDetailsField(): boolean {
-  // An element's details, or a line's, which have no fields of their own.
-  const panel = document.querySelector<HTMLElement>('[data-testid="element-properties"], [data-testid="relationship-properties"]');
-  if (!panel || panel.inert) return false;
-  const field =
-    panel.querySelector<HTMLElement>('input:not([disabled]):not([type="hidden"]), textarea:not([disabled]), select:not([disabled])') ??
-    panel.querySelector<HTMLElement>('button:not([disabled]), a[href], summary, [tabindex="0"]');
-  if (!field) return false;
-  field.focus();
-  return true;
 }
 
 /** Why a review report was not saved or opened, in words: its code's, with its arguments. */
