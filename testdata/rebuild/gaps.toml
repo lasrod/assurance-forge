@@ -1295,134 +1295,153 @@ why = "A node reached only from another module (a line between packages, MX12): 
 sample = "oasc-ja.sacm.xmi"
 construct = "term TERM_UL4600"
 code = "REBUILD-NOT-PLANNED"
-ruling = "proposed-gap"
-why = "Proposed on 17 December 2026 (#1345, fourth review), not ruled: a term of the glossary no term context names is not rebuilt, for the harness does not plan the glossary yet (T4); whether the interface's glossary commands make it is not tested until it does"
+ruling = "deliberate"
+decision = "Decided by the maintainer on 17 December 2026 (#1345): not an editor gap; the Glossary makes such a term, and the rebuild covers the glossary in a later step of #1328"
+why = "a term of the glossary no term context names is not rebuilt, for the harness does not plan the glossary yet (T4); whether the interface's glossary commands make it is not tested until it does"
 
 [[gap]]
 sample = "oasc-ja.sacm.xmi"
 construct = "term TERM_ISO26262"
 code = "REBUILD-NOT-PLANNED"
-ruling = "proposed-gap"
-why = "Proposed on 17 December 2026 (#1345, fourth review), not ruled: a term of the glossary no term context names is not rebuilt, for the harness does not plan the glossary yet (T4); whether the interface's glossary commands make it is not tested until it does"
+ruling = "deliberate"
+decision = "Decided by the maintainer on 17 December 2026 (#1345): not an editor gap; the Glossary makes such a term, and the rebuild covers the glossary in a later step of #1328"
+why = "a term of the glossary no term context names is not rebuilt, for the harness does not plan the glossary yet (T4); whether the interface's glossary commands make it is not tested until it does"
 
 [[gap]]
 sample = "oasc-ja.sacm.xmi"
 construct = "term TERM_ISO21448"
 code = "REBUILD-NOT-PLANNED"
-ruling = "proposed-gap"
-why = "Proposed on 17 December 2026 (#1345, fourth review), not ruled: a term of the glossary no term context names is not rebuilt, for the harness does not plan the glossary yet (T4); whether the interface's glossary commands make it is not tested until it does"
+ruling = "deliberate"
+decision = "Decided by the maintainer on 17 December 2026 (#1345): not an editor gap; the Glossary makes such a term, and the rebuild covers the glossary in a later step of #1328"
+why = "a term of the glossary no term context names is not rebuilt, for the harness does not plan the glossary yet (T4); whether the interface's glossary commands make it is not tested until it does"
 
 [[gap]]
 sample = "oasc-ja.sacm.xmi"
 construct = "term TERM_ISO21434"
 code = "REBUILD-NOT-PLANNED"
-ruling = "proposed-gap"
-why = "Proposed on 17 December 2026 (#1345, fourth review), not ruled: a term of the glossary no term context names is not rebuilt, for the harness does not plan the glossary yet (T4); whether the interface's glossary commands make it is not tested until it does"
+ruling = "deliberate"
+decision = "Decided by the maintainer on 17 December 2026 (#1345): not an editor gap; the Glossary makes such a term, and the rebuild covers the glossary in a later step of #1328"
+why = "a term of the glossary no term context names is not rebuilt, for the harness does not plan the glossary yet (T4); whether the interface's glossary commands make it is not tested until it does"
 
 [[gap]]
 sample = "oasc-ja.sacm.xmi"
 construct = "term TERM_ISO10007"
 code = "REBUILD-NOT-PLANNED"
-ruling = "proposed-gap"
-why = "Proposed on 17 December 2026 (#1345, fourth review), not ruled: a term of the glossary no term context names is not rebuilt, for the harness does not plan the glossary yet (T4); whether the interface's glossary commands make it is not tested until it does"
+ruling = "deliberate"
+decision = "Decided by the maintainer on 17 December 2026 (#1345): not an editor gap; the Glossary makes such a term, and the rebuild covers the glossary in a later step of #1328"
+why = "a term of the glossary no term context names is not rebuilt, for the harness does not plan the glossary yet (T4); whether the interface's glossary commands make it is not tested until it does"
 
 [[gap]]
 sample = "oasc-ja.sacm.xmi"
 construct = "term TERM_ISOPAS8800"
 code = "REBUILD-NOT-PLANNED"
-ruling = "proposed-gap"
-why = "Proposed on 17 December 2026 (#1345, fourth review), not ruled: a term of the glossary no term context names is not rebuilt, for the harness does not plan the glossary yet (T4); whether the interface's glossary commands make it is not tested until it does"
+ruling = "deliberate"
+decision = "Decided by the maintainer on 17 December 2026 (#1345): not an editor gap; the Glossary makes such a term, and the rebuild covers the glossary in a later step of #1328"
+why = "a term of the glossary no term context names is not rebuilt, for the harness does not plan the glossary yet (T4); whether the interface's glossary commands make it is not tested until it does"
 
 [[gap]]
 sample = "oasc-ja.sacm.xmi"
 construct = "term TERM_FMVSS"
 code = "REBUILD-NOT-PLANNED"
-ruling = "proposed-gap"
-why = "Proposed on 17 December 2026 (#1345, fourth review), not ruled: a term of the glossary no term context names is not rebuilt, for the harness does not plan the glossary yet (T4); whether the interface's glossary commands make it is not tested until it does"
+ruling = "deliberate"
+decision = "Decided by the maintainer on 17 December 2026 (#1345): not an editor gap; the Glossary makes such a term, and the rebuild covers the glossary in a later step of #1328"
+why = "a term of the glossary no term context names is not rebuilt, for the harness does not plan the glossary yet (T4); whether the interface's glossary commands make it is not tested until it does"
 
 [[gap]]
 sample = "oasc-ja.sacm.xmi"
 construct = "term TERM_SAE_J3307"
 code = "REBUILD-NOT-PLANNED"
-ruling = "proposed-gap"
-why = "Proposed on 17 December 2026 (#1345, fourth review), not ruled: a term of the glossary no term context names is not rebuilt, for the harness does not plan the glossary yet (T4); whether the interface's glossary commands make it is not tested until it does"
+ruling = "deliberate"
+decision = "Decided by the maintainer on 17 December 2026 (#1345): not an editor gap; the Glossary makes such a term, and the rebuild covers the glossary in a later step of #1328"
+why = "a term of the glossary no term context names is not rebuilt, for the harness does not plan the glossary yet (T4); whether the interface's glossary commands make it is not tested until it does"
 
 [[gap]]
 sample = "oasc-ja.sacm.xmi"
 construct = "term TERM_SAE_AVSC00003"
 code = "REBUILD-NOT-PLANNED"
-ruling = "proposed-gap"
-why = "Proposed on 17 December 2026 (#1345, fourth review), not ruled: a term of the glossary no term context names is not rebuilt, for the harness does not plan the glossary yet (T4); whether the interface's glossary commands make it is not tested until it does"
+ruling = "deliberate"
+decision = "Decided by the maintainer on 17 December 2026 (#1345): not an editor gap; the Glossary makes such a term, and the rebuild covers the glossary in a later step of #1328"
+why = "a term of the glossary no term context names is not rebuilt, for the harness does not plan the glossary yet (T4); whether the interface's glossary commands make it is not tested until it does"
 
 [[gap]]
 sample = "oasc-ja.sacm.xmi"
 construct = "term TERM_SAE_AVSC00004"
 code = "REBUILD-NOT-PLANNED"
-ruling = "proposed-gap"
-why = "Proposed on 17 December 2026 (#1345, fourth review), not ruled: a term of the glossary no term context names is not rebuilt, for the harness does not plan the glossary yet (T4); whether the interface's glossary commands make it is not tested until it does"
+ruling = "deliberate"
+decision = "Decided by the maintainer on 17 December 2026 (#1345): not an editor gap; the Glossary makes such a term, and the rebuild covers the glossary in a later step of #1328"
+why = "a term of the glossary no term context names is not rebuilt, for the harness does not plan the glossary yet (T4); whether the interface's glossary commands make it is not tested until it does"
 
 [[gap]]
 sample = "oasc-ja.sacm.xmi"
 construct = "term TERM_SAE_AVSC00006"
 code = "REBUILD-NOT-PLANNED"
-ruling = "proposed-gap"
-why = "Proposed on 17 December 2026 (#1345, fourth review), not ruled: a term of the glossary no term context names is not rebuilt, for the harness does not plan the glossary yet (T4); whether the interface's glossary commands make it is not tested until it does"
+ruling = "deliberate"
+decision = "Decided by the maintainer on 17 December 2026 (#1345): not an editor gap; the Glossary makes such a term, and the rebuild covers the glossary in a later step of #1328"
+why = "a term of the glossary no term context names is not rebuilt, for the harness does not plan the glossary yet (T4); whether the interface's glossary commands make it is not tested until it does"
 
 [[gap]]
 sample = "oasc-ja.sacm.xmi"
 construct = "term TERM_SAE_AVSCI01"
 code = "REBUILD-NOT-PLANNED"
-ruling = "proposed-gap"
-why = "Proposed on 17 December 2026 (#1345, fourth review), not ruled: a term of the glossary no term context names is not rebuilt, for the harness does not plan the glossary yet (T4); whether the interface's glossary commands make it is not tested until it does"
+ruling = "deliberate"
+decision = "Decided by the maintainer on 17 December 2026 (#1345): not an editor gap; the Glossary makes such a term, and the rebuild covers the glossary in a later step of #1328"
+why = "a term of the glossary no term context names is not rebuilt, for the harness does not plan the glossary yet (T4); whether the interface's glossary commands make it is not tested until it does"
 
 [[gap]]
 sample = "oasc-ja.sacm.xmi"
 construct = "term TERM_SAE_AVSCI04"
 code = "REBUILD-NOT-PLANNED"
-ruling = "proposed-gap"
-why = "Proposed on 17 December 2026 (#1345, fourth review), not ruled: a term of the glossary no term context names is not rebuilt, for the harness does not plan the glossary yet (T4); whether the interface's glossary commands make it is not tested until it does"
+ruling = "deliberate"
+decision = "Decided by the maintainer on 17 December 2026 (#1345): not an editor gap; the Glossary makes such a term, and the rebuild covers the glossary in a later step of #1328"
+why = "a term of the glossary no term context names is not rebuilt, for the harness does not plan the glossary yet (T4); whether the interface's glossary commands make it is not tested until it does"
 
 [[gap]]
 sample = "oasc-ja.sacm.xmi"
 construct = "term TERM_SAE_AVSCI05"
 code = "REBUILD-NOT-PLANNED"
-ruling = "proposed-gap"
-why = "Proposed on 17 December 2026 (#1345, fourth review), not ruled: a term of the glossary no term context names is not rebuilt, for the harness does not plan the glossary yet (T4); whether the interface's glossary commands make it is not tested until it does"
+ruling = "deliberate"
+decision = "Decided by the maintainer on 17 December 2026 (#1345): not an editor gap; the Glossary makes such a term, and the rebuild covers the glossary in a later step of #1328"
+why = "a term of the glossary no term context names is not rebuilt, for the harness does not plan the glossary yet (T4); whether the interface's glossary commands make it is not tested until it does"
 
 [[gap]]
 sample = "oasc-ja.sacm.xmi"
 construct = "term TERM_SAE_AVSCD03"
 code = "REBUILD-NOT-PLANNED"
-ruling = "proposed-gap"
-why = "Proposed on 17 December 2026 (#1345, fourth review), not ruled: a term of the glossary no term context names is not rebuilt, for the harness does not plan the glossary yet (T4); whether the interface's glossary commands make it is not tested until it does"
+ruling = "deliberate"
+decision = "Decided by the maintainer on 17 December 2026 (#1345): not an editor gap; the Glossary makes such a term, and the rebuild covers the glossary in a later step of #1328"
+why = "a term of the glossary no term context names is not rebuilt, for the harness does not plan the glossary yet (T4); whether the interface's glossary commands make it is not tested until it does"
 
 [[gap]]
 sample = "oasc-ja.sacm.xmi"
 construct = "term TERM_14CFR5"
 code = "REBUILD-NOT-PLANNED"
-ruling = "proposed-gap"
-why = "Proposed on 17 December 2026 (#1345, fourth review), not ruled: a term of the glossary no term context names is not rebuilt, for the harness does not plan the glossary yet (T4); whether the interface's glossary commands make it is not tested until it does"
+ruling = "deliberate"
+decision = "Decided by the maintainer on 17 December 2026 (#1345): not an editor gap; the Glossary makes such a term, and the rebuild covers the glossary in a later step of #1328"
+why = "a term of the glossary no term context names is not rebuilt, for the harness does not plan the glossary yet (T4); whether the interface's glossary commands make it is not tested until it does"
 
 [[gap]]
 sample = "oasc-ja.sacm.xmi"
 construct = "term TERM_IATF16949"
 code = "REBUILD-NOT-PLANNED"
-ruling = "proposed-gap"
-why = "Proposed on 17 December 2026 (#1345, fourth review), not ruled: a term of the glossary no term context names is not rebuilt, for the harness does not plan the glossary yet (T4); whether the interface's glossary commands make it is not tested until it does"
+ruling = "deliberate"
+decision = "Decided by the maintainer on 17 December 2026 (#1345): not an editor gap; the Glossary makes such a term, and the rebuild covers the glossary in a later step of #1328"
+why = "a term of the glossary no term context names is not rebuilt, for the harness does not plan the glossary yet (T4); whether the interface's glossary commands make it is not tested until it does"
 
 [[gap]]
 sample = "oasc-ja.sacm.xmi"
 construct = "term TERM_GermanEthics"
 code = "REBUILD-NOT-PLANNED"
-ruling = "proposed-gap"
-why = "Proposed on 17 December 2026 (#1345, fourth review), not ruled: a term of the glossary no term context names is not rebuilt, for the harness does not plan the glossary yet (T4); whether the interface's glossary commands make it is not tested until it does"
+ruling = "deliberate"
+decision = "Decided by the maintainer on 17 December 2026 (#1345): not an editor gap; the Glossary makes such a term, and the rebuild covers the glossary in a later step of #1328"
+why = "a term of the glossary no term context names is not rebuilt, for the harness does not plan the glossary yet (T4); whether the interface's glossary commands make it is not tested until it does"
 
 [[gap]]
 sample = "oasc-ja.sacm.xmi"
 construct = "term TERM_SMS"
 code = "REBUILD-NOT-PLANNED"
-ruling = "proposed-gap"
-why = "Proposed on 17 December 2026 (#1345, fourth review), not ruled: a term of the glossary no term context names is not rebuilt, for the harness does not plan the glossary yet (T4); whether the interface's glossary commands make it is not tested until it does"
+ruling = "deliberate"
+decision = "Decided by the maintainer on 17 December 2026 (#1345): not an editor gap; the Glossary makes such a term, and the rebuild covers the glossary in a later step of #1328"
+why = "a term of the glossary no term context names is not rebuilt, for the harness does not plan the glossary yet (T4); whether the interface's glossary commands make it is not tested until it does"
 
 # safety-case-sanitized-strict.sacm.xmi
 
