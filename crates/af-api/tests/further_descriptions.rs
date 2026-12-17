@@ -5,7 +5,7 @@
 //! case's two languages (AF-EDIT-127 otherwise), as the statement is.
 
 use af_agent::{Answer, Request};
-use af_api::contract::{EditResult, OpenResult, WriteResult};
+use af_api::contract::{EditResult, OpenResult, ProposalState, WriteResult};
 use af_api::{AgentContext, Core};
 use af_layout::Style;
 
@@ -282,33 +282,57 @@ fn three_further() -> Core {
 
 /// A further description is named by its place: a proposal filed on
 /// Description 3, after the user removes Description 2, is not made on
-/// Description 4, which has its place now. Its accept is refused as stale
-/// and the case keeps its text (review of #1376).
+/// Description 4, which has its place now. The case's change touched G1,
+/// whose description it sets, so the rebuild after it (AU2) holds the
+/// proposal stale with AF-REVIEW-030, made in the change or, as the shells
+/// ask, a proposal a call (RS6); its accept is refused as stale and the
+/// case keeps its text (reviews of #1376).
 #[test]
 fn issue_1364_a_proposal_on_a_description_moved_by_a_removal_is_not_made_on_another() {
-    let mut core = three_further();
-    let from = state(&mut core);
-    let answer = propose(
-        &mut core,
-        serde_json::json!([{ "command": "setDescriptionText", "element": "G1", "index": 2,
-            "text": "Changed", "language": "en" }]),
-        from,
-    );
-    let Ok(Answer::Proposed(filed)) = answer else {
-        panic!("{answer:?}");
-    };
-    let id = filed.proposal.expect("filed");
-    applied(core.remove_description("G1", 1, 3));
-    let accepted = core.accept_proposal(&id, None, None, 1_764_000_000_001.0);
-    assert!(
-        !matches!(accepted, EditResult::Applied { .. }),
-        "made on another description: {accepted:?}"
-    );
-    let texts: Vec<String> = further(&core, "G1")
-        .into_iter()
-        .map(|values| values[0].1.clone())
-        .collect();
-    assert_eq!(texts, ["Third", "Fourth"]);
+    for sliced in [false, true] {
+        let mut core = three_further();
+        core.rebase_in_slices(sliced);
+        let from = state(&mut core);
+        let answer = propose(
+            &mut core,
+            serde_json::json!([{ "command": "setDescriptionText", "element": "G1", "index": 2,
+                "text": "Changed", "language": "en" }]),
+            from,
+        );
+        let Ok(Answer::Proposed(filed)) = answer else {
+            panic!("{answer:?}");
+        };
+        let id = filed.proposal.expect("filed");
+        applied(core.remove_description("G1", 1, 3));
+        while core
+            .rebase_next()
+            .is_some_and(|rebasing| rebasing.waiting > 0)
+        {}
+        let shown = core
+            .review()
+            .and_then(|review| review.proposals.into_iter().find(|p| p.id == id))
+            .expect("filed");
+        assert_eq!(
+            shown.state,
+            ProposalState::Stale,
+            "sliced {sliced}: {shown:?}"
+        );
+        assert_eq!(
+            shown.held.as_ref().map(|held| held.code.as_str()),
+            Some("AF-REVIEW-030"),
+            "sliced {sliced}: {shown:?}"
+        );
+        let accepted = core.accept_proposal(&id, None, None, 1_764_000_000_001.0);
+        assert!(
+            matches!(&accepted, EditResult::Refused { code } if code == "AF-REVIEW-013"),
+            "sliced {sliced}: made on another description: {accepted:?}"
+        );
+        let texts: Vec<String> = further(&core, "G1")
+            .into_iter()
+            .map(|values| values[0].1.clone())
+            .collect();
+        assert_eq!(texts, ["Third", "Fourth"], "sliced {sliced}");
+    }
 }
 
 /// Proposed from the state before the user removed a description, a
