@@ -424,7 +424,9 @@ pub(super) fn set_label(
                 }
             }
         };
-        if let Some(operation) = statement_operation(document, element, text, language)? {
+        if let Some(operation) =
+            statement_operation(document, element, text, language, super::Emptied::Refused)?
+        {
             steps.push(operation);
         }
         // The bound the value written says; when it says none, the one the

@@ -171,3 +171,55 @@ test('a set typed in and left for another node is added to its own node, and the
   await selectG1(page);
   await expect(page.getByTestId('element-description-3')).toHaveValue('Left for another node');
 });
+
+declare global {
+  interface Window {
+    /** The calls of the method held, until let go: as they were asked, or of a revision long past, which the core refuses. */
+    __heldCalls?: { release: (refused: boolean) => void; count: () => number };
+  }
+}
+
+/** Holds each call of `method` to the core until let go, as dialog-focus.spec.ts does. */
+async function holding(page: Page, method: string) {
+  await page.addInitScript((method) => {
+    const send = Worker.prototype.postMessage;
+    let waiting: Array<() => void> = [];
+    let count = 0;
+    window.__heldCalls = {
+      release: () => {
+        const now = waiting;
+        waiting = [];
+        for (const each of now) each();
+      },
+      count: () => count,
+    };
+    Worker.prototype.postMessage = function (this: Worker, ...args: unknown[]) {
+      const message = args[0] as { method?: string } | null;
+      if (message?.method !== method) return Reflect.apply(send, this, args);
+      count += 1;
+      waiting.push(() => Reflect.apply(send, this, args));
+    } as typeof send;
+  }, method);
+}
+
+test('a set’s second language applied before its add is answered is that description’s, not another', async ({ page }) => {
+  await holding(page, 'addDescription');
+  await opened(page);
+  await selectG1(page);
+  await page.getByTestId('element-description-add').click();
+  await page.getByTestId('element-description-3').fill('Scope');
+  await page.keyboard.press('Tab');
+  await expect.poll(() => page.evaluate(() => window.__heldCalls!.count())).toBe(1);
+  await expect(page.getByTestId('element-description-3-second')).toBeFocused();
+  await page.getByTestId('element-description-3-second').fill('範囲');
+  await page.keyboard.press('Tab');
+  // The Japanese waits for the add: no second add is sent.
+  await page.waitForTimeout(300);
+  expect(await page.evaluate(() => window.__heldCalls!.count())).toBe(1);
+  await page.evaluate(() => window.__heldCalls!.release(false));
+  await expect.poll(() => revision(page)).toBe(3);
+  await expect(page.getByTestId('element-description-3')).toHaveValue('Scope');
+  await expect(page.getByTestId('element-description-3-second')).toHaveValue('範囲');
+  await expect(page.getByTestId('element-description-4')).toHaveCount(0);
+  expect(descriptionsOfG1(await saved(page)).at(-1)).toEqual(['en:Scope', 'ja:範囲']);
+});

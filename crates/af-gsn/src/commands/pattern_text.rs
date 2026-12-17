@@ -123,7 +123,9 @@ fn topic_operations(
         // the space around it as R33 reads it.
         Carrier::Name => super::name_operation(root, text.trim(), Some(language))?,
         // W17: the description's value in the language shown.
-        Carrier::Description => super::statement_operation(document, root, text, language)?,
+        Carrier::Description => {
+            super::statement_operation(document, root, text, language, super::Emptied::KeptEmpty)?
+        }
         Carrier::Text(key) => return text_operations(root, key, text).map_err(AddError::Refused),
         Carrier::Translated(key) => {
             return translated_operations(document, root, key, text, language)

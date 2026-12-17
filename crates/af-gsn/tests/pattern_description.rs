@@ -628,3 +628,57 @@ fn with_two_roots_a_topic_is_set_on_the_root_it_is_read_from() {
     ));
     round_trip(&document);
 }
+
+/// A root holding a second description: its intent cleared keeps the
+/// first description, emptied, so the second is not read as the intent
+/// (W77; review of #1376), and nothing is refused, as a node's statement
+/// is (AF-EDIT-138), since no edit removes a package's further ones.
+#[test]
+fn issue_1364_an_intent_cleared_before_a_second_description_keeps_its_place() {
+    use sacm::edit::{self, BatchError, CreateDescription};
+    use sacm::model::LangString;
+    let mut document = new();
+    changed(set_pattern_text(
+        &mut document,
+        PatternTopic::Intent,
+        "The intent",
+        "en",
+    ));
+    let root = document.roots().next().expect("a root").id().clone();
+    edit::batch(&mut document, |tx| -> Result<(), BatchError> {
+        let operation: edit::Operation =
+            CreateDescription::new(root.clone(), LangString::new("A second").with_lang("en"))
+                .into();
+        tx.apply(operation)?;
+        Ok(())
+    })
+    .expect("added");
+    changed(set_pattern_text(
+        &mut document,
+        PatternTopic::Intent,
+        "",
+        "en",
+    ));
+    assert_eq!(
+        pattern_text(&document, PatternTopic::Intent, "en").as_deref(),
+        None
+    );
+    let texts: Vec<String> = document
+        .get(root.as_str())
+        .expect("the root")
+        .descriptions()
+        .map(|description| {
+            description
+                .content()
+                .and_then(|content| content.values().first().and_then(|value| value.content()))
+                .unwrap_or_default()
+                .to_owned()
+        })
+        .collect();
+    assert_eq!(texts, ["", "A second"]);
+    let read = strict(written(&document).as_bytes());
+    assert_eq!(
+        pattern_text(&read, PatternTopic::Intent, "en").as_deref(),
+        None
+    );
+}

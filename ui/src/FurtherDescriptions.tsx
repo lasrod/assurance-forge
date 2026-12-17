@@ -86,6 +86,13 @@ export function FurtherDescriptions({
     if (count > counted.current) setPending(false);
     counted.current = count;
   }, [count]);
+  // The add the set has sent, its answer awaited: another field of the set
+  // applied before it is answered writes that description's language, not
+  // another description.
+  const adding = useRef<Promise<TextOutcome> | null>(null);
+  useEffect(() => {
+    if (!pending) adding.current = null;
+  }, [pending]);
   useLayoutEffect(() => {
     if (focusAfter === null || focusAfter.count !== count) return;
     const target = box.current?.querySelector<HTMLElement>(`[data-testid="${focusAfter.testId}"]`);
@@ -198,7 +205,19 @@ export function FurtherDescriptions({
               of={revision}
               holds={`${details.id} description ${count + 1}`}
               waiting={behind}
-              onCommit={(text, language) => (text.trim() === '' ? Promise.resolve('unchanged') : edits.add(details.id, details.kind, text, language, place))}
+              onCommit={(text, language) => {
+                if (text.trim() === '') return Promise.resolve('unchanged');
+                const sent = adding.current;
+                if (sent) {
+                  // The description the add makes is at the set's place.
+                  return sent.then((outcome) =>
+                    outcome === 'applied' ? edits.set(details.id, details.kind, count + 1, text, language) : edits.add(details.id, details.kind, text, language, place),
+                  );
+                }
+                const add = edits.add(details.id, details.kind, text, language, place);
+                adding.current = add;
+                return add;
+              }}
               hint={hint}
               help={count === 0 ? help : undefined}
               multiline

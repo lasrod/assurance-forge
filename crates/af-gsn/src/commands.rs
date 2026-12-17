@@ -992,7 +992,9 @@ pub fn set_text(
     let operation: Option<edit::Operation> = match field {
         TextField::Identifier => identifier_operation(document, view, element, text)?,
         TextField::Name => name_operation(element, text, Some(language))?,
-        TextField::Statement => statement_operation(document, element, text, language)?,
+        TextField::Statement => {
+            statement_operation(document, element, text, language, Emptied::Refused)?
+        }
         TextField::MultiplicityLabel | TextField::Participant => unreachable!("set above"),
     };
     let Some(operation) = operation else {
@@ -1154,14 +1156,27 @@ fn name_operation(
         .map(|name| SetName::new(element.id().clone(), name).into()))
 }
 
+/// What an emptied first description becomes while further descriptions
+/// follow it, the next of which its removal would put in its place (#1364).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Emptied {
+    /// A node's statement (W17, W94, W84): refused, AF-EDIT-138.
+    Refused,
+    /// A pattern's intent (W77): the description kept, with an empty value
+    /// in the language, so the next is not read as the intent.
+    KeptEmpty,
+}
+
 /// W17 as LG1 changes it: the value in `language` is set, in the first
 /// description, or added beside the others; with no description, one is
-/// made, its value tagged `language`.
+/// made, its value tagged `language`. Its last value cleared while further
+/// descriptions follow is what `emptied` says.
 fn statement_operation(
     document: &Document,
     element: SacmElement<'_>,
     text: &str,
     language: &str,
+    emptied: Emptied,
 ) -> Result<Option<edit::Operation>, AddError> {
     let Some(description) = element.descriptions().next() else {
         if text.is_empty() {
@@ -1186,6 +1201,11 @@ fn statement_operation(
             return Err(AddError::Refused(Refusal::TextIsExpression));
         }
     };
+    if emptied == Emptied::KeptEmpty && values.is_empty() && element.descriptions().nth(1).is_some()
+    {
+        let kept = vec![LangString::new("").with_lang(language)];
+        return Ok(Some(description_written(description, &before, kept)));
+    }
     statement_written(element, description, &before, values).map(Some)
 }
 
