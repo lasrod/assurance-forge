@@ -1,5 +1,6 @@
 // Draws the render model on a Canvas 2D context. The geometry is the core's
-// (af-layout); this only paints it. Lines keep 1 CSS px at every zoom, and
+// (af-layout); this only paints it. Lines keep 1 CSS px at every zoom, on
+// whole device pixels where they are straight (#1090), and
 // shapes, text and arrowheads scale (DATUM's rule for a diagram canvas).
 
 import type {
@@ -862,7 +863,10 @@ export function draw(
   context.fillRect(0, 0, size.width, size.height);
   drawGrid(context, viewport, palette, size);
   context.setTransform(size.dpr * scale, 0, 0, size.dpr * scale, size.dpr * offsetX, size.dpr * offsetY);
-  context.lineWidth = 1 / scale;
+  // Outlines and lines on whole device pixels (#1090), as the underlines are (#1082).
+  const pixels: Pixels = { scale, offsetX, offsetY, dpr: size.dpr };
+  const snap = snapper(pixels);
+  context.lineWidth = snap.width(1);
   context.lineJoin = 'round';
 
   // Only what is in view is drawn.
@@ -881,12 +885,13 @@ export function draw(
   // The active line's ring, beneath the diagram: nodes, other lines and
   // labels stay over it.
   const focusedLine = marks.focus ? diagram.edges.find((edge) => edgeKey(edge) === marks.focus) : undefined;
-  if (focusedLine && overlaps(focusedLine.bounds, visible)) drawLineRing(context, focusedLine, palette, scale);
+  if (focusedLine && overlaps(focusedLine.bounds, visible)) drawLineRing(context, focusedLine, palette, snap, marks);
   // The active node's ring, outside its shape and beneath the lines, so
   // the arrowheads that reach it stay whole; outside a proposal's or a
   // review request's outline, where it has one.
   const focusedNode = marks.focus && !focusedLine ? diagram.nodes.find((node) => drawnKey(node) === marks.focus) : undefined;
-  if (focusedNode && overlaps(focusedNode.bounds, visible)) drawNodeRing(context, focusedNode, palette, scale, ringBeyond(focusedNode.id, marks, move !== null, focusedNode));
+  if (focusedNode && overlaps(focusedNode.bounds, visible))
+    drawNodeRing(context, focusedNode, palette, snap, scale, outlineWidth(focusedNode, palette, marks), ringBeyond(focusedNode.id, marks, move !== null, focusedNode));
   // The nodes a Case Explorer row names, and the lines between them, in full (#1309).
   const chosen = !move && marks.chosen && marks.chosen.size > 0 ? marks.chosen : null;
   if (move) context.globalAlpha = FAINT;
@@ -895,7 +900,7 @@ export function draw(
     // A line a moved challenge may go to is drawn in full.
     if (move) context.globalAlpha = move.lines?.has(edgeKey(edge)) ? 1 : FAINT;
     else if (chosen) context.globalAlpha = chosen.has(edge.from) && chosen.has(edge.to) ? 1 : FAINT;
-    drawEdge(context, edge, palette, scale, marks);
+    drawEdge(context, edge, palette, snap, scale, marks);
     drawAcps(context, edge, palette, families, scale, marks);
     drawBallLabel(context, edge, palette, families, scale);
     drawn.edges += 1;
@@ -908,14 +913,14 @@ export function draw(
     if (move) context.globalAlpha = node.id === move.source || move.allowed.has(node.id) ? 1 : FAINT;
     else if (cuts) context.globalAlpha = cuts.candidates.has(node.id) ? 1 : FAINT;
     else if (chosen) context.globalAlpha = chosen.has(node.id) ? 1 : FAINT;
-    drawNode(context, node, palette, families, scale, marks, { scale, offsetY, dpr: size.dpr });
+    drawNode(context, node, palette, families, scale, marks, pixels, snap);
     drawn.nodes += 1;
   }
   context.globalAlpha = 1;
-  if (marks.requested && !marks.proposed && !move) drawRequestedMarks(context, diagram, viewport, palette, marks.requested, size, visible, marks);
-  if (marks.proposed && !move) drawProposedMarks(context, diagram, palette, marks.proposed, scale, visible, marks);
+  if (marks.requested && !marks.proposed && !move) drawRequestedMarks(context, diagram, viewport, palette, marks.requested, size, visible, snap, marks);
+  if (marks.proposed && !move) drawProposedMarks(context, diagram, palette, marks.proposed, snap, scale, visible, marks);
   if (marks.problems && marks.problems.size > 0 && !move) drawProblemMarks(context, diagram, viewport, palette, marks.problems, size);
-  if (cuts && !move) drawCutMarks(context, diagram, palette, cuts, scale, visible);
+  if (cuts && !move) drawCutMarks(context, diagram, palette, cuts, snap, scale, visible, marks);
   if (marks.badge) drawBadge(context, marks.badge, palette, families, size.dpr);
   return drawn;
 }
@@ -930,23 +935,24 @@ function drawProposedMarks(
   diagram: Diagram,
   palette: Palette,
   proposed: ProposedMarks,
+  snap: Snap,
   scale: number,
   visible: Rect,
   marks: Marks,
 ) {
   context.save();
   context.strokeStyle = palette.proposed;
-  context.lineWidth = 2 / scale;
-  const gap = PROPOSED_GAP / scale;
+  context.lineWidth = snap.width(2);
+  // Placed from the node's snapped outline, as far from it on every side
+  // (#1090), and outside a selected choice's ring (#1353).
+  const around = (node: DiagramNode) => snap.around(node.shape.rect, outlineWidth(node, palette, marks), PROPOSED_GAP + ringRoom(node, marks).box, 2);
   for (const node of diagram.nodes) {
     const added = proposed.added.has(node.id);
     if (!added && !proposed.changed.has(node.id)) continue;
     if (!overlaps(node.bounds, visible)) continue;
-    const { rect } = node.shape;
-    // Outside a selected choice's ring (#1353).
-    const out = gap + ringRoom(node, marks).box / scale;
+    const { x, y, width, height } = around(node);
     context.setLineDash(added ? [] : [6 / scale, 4 / scale]);
-    context.strokeRect(rect.x - out, rect.y - out, rect.width + out * 2, rect.height + out * 2);
+    context.strokeRect(x, y, width, height);
   }
   // Those it is built on: their changes as theirs, dotted and fainter.
   if (proposed.theirs && proposed.theirs.size > 0) {
@@ -955,9 +961,8 @@ function drawProposedMarks(
     for (const node of diagram.nodes) {
       if (!proposed.theirs.has(node.id) || proposed.added.has(node.id) || proposed.changed.has(node.id)) continue;
       if (!overlaps(node.bounds, visible)) continue;
-      const { rect } = node.shape;
-      const out = gap + ringRoom(node, marks).box / scale;
-      context.strokeRect(rect.x - out, rect.y - out, rect.width + out * 2, rect.height + out * 2);
+      const { x, y, width, height } = around(node);
+      context.strokeRect(x, y, width, height);
     }
   }
   context.restore();
@@ -981,15 +986,15 @@ function drawRequestedMarks(
   requested: RequestedMarks,
   size: { width: number; height: number; dpr: number },
   visible: Rect,
+  snap: Snap,
   marks: Marks,
 ) {
   const { scale } = viewport;
   context.save();
   context.strokeStyle = palette.requested;
   context.lineCap = 'round';
-  const gap = REQUESTED_GAP / scale;
   const radius = REQUESTED_RADIUS / scale;
-  context.lineWidth = 2 / scale;
+  context.lineWidth = snap.width(2);
   context.setLineDash([0.5 / scale, 4.5 / scale]);
   // A node just out of view may have its outline and mark in it.
   const reach = (REQUESTED_GAP + REQUESTED_MARK / 2 + 2) / scale;
@@ -997,11 +1002,12 @@ function drawRequestedMarks(
   const shown: DiagramNode[] = [];
   for (const node of diagram.nodes) {
     if (!requested.nodes.has(node.id) || !overlaps(node.bounds, near)) continue;
-    const { rect } = node.shape;
-    // Outside a selected choice's ring (#1353), its mark on that corner.
-    const out = gap + ringRoom(node, marks).box / scale;
+    // Placed from the node's snapped outline, as far from it on every side
+    // (#1090), and outside a selected choice's ring (#1353), its mark on that corner.
+    const out = REQUESTED_GAP + ringRoom(node, marks).box;
+    const { x, y, width, height } = snap.around(node.shape.rect, outlineWidth(node, palette, marks), out, 2);
     context.beginPath();
-    context.roundRect(rect.x - out, rect.y - out, rect.width + out * 2, rect.height + out * 2, radius);
+    context.roundRect(x, y, width, height, radius);
     context.stroke();
     shown.push(node);
   }
@@ -1072,17 +1078,26 @@ function drawRequestedMark(context: CanvasRenderingContext2D, palette: Palette, 
  * triangle a third of the top edge wide at its left, pointing up: where the
  * off-diagram decorator goes in the fragment the node heads (§1:2.2.20).
  */
-function drawCutMarks(context: CanvasRenderingContext2D, diagram: Diagram, palette: Palette, cuts: CutMarks, scale: number, visible: Rect) {
+function drawCutMarks(
+  context: CanvasRenderingContext2D,
+  diagram: Diagram,
+  palette: Palette,
+  cuts: CutMarks,
+  snap: Snap,
+  scale: number,
+  visible: Rect,
+  marks: Marks,
+) {
   context.save();
   context.strokeStyle = palette.selectedLine;
   context.fillStyle = palette.selectedLine;
-  context.lineWidth = 2 / scale;
-  const gap = REQUESTED_GAP / scale;
+  context.lineWidth = snap.width(2);
   for (const node of diagram.nodes) {
     if (!cuts.chosen.has(node.id) || !overlaps(node.bounds, visible)) continue;
-    const { rect } = node.shape;
+    // Placed from the node's snapped outline, as far from it on every side (#1090).
+    const ring = snap.around(node.shape.rect, outlineWidth(node, palette, marks), REQUESTED_GAP, 2);
     context.beginPath();
-    context.roundRect(rect.x - gap, rect.y - gap, rect.width + gap * 2, rect.height + gap * 2, REQUESTED_RADIUS / scale);
+    context.roundRect(ring.x, ring.y, ring.width, ring.height, REQUESTED_RADIUS / scale);
     context.stroke();
     const [a, b, y] = cutEdge(node.shape);
     const height = Math.min((b - a) / 3, 14);
@@ -1308,11 +1323,23 @@ function drawCross(context: CanvasRenderingContext2D, cross: Cross, colour: stri
   context.lineCap = 'butt';
 }
 
-function drawEdge(context: CanvasRenderingContext2D, edge: DiagramEdge, palette: Palette, scale: number, marks: Marks) {
-  // Selected and hovered are told apart by weight as well as colour.
-  const hovered = marks.hovered === edgeKey(edge);
-  // Every line a moved challenge may go to is marked as a place, and the
-  // one under the pointer, where it would be dropped, the more.
+/**
+ * The width a line is drawn at, in CSS px: hover and selection change its
+ * weight, and a place a moved challenge may go to is drawn as selected, the
+ * one under the pointer heavier still. Its focus ring is placed from it (#1090).
+ */
+function edgeWidth(edge: DiagramEdge, marks: Marks): number {
+  const key = edgeKey(edge);
+  const hovered = marks.hovered === key;
+  const place = marks.move?.lines?.has(key) === true;
+  const selected = marks.selected === key || place;
+  return place && hovered ? EDGE_WIDTH.dropOn : selected ? EDGE_WIDTH.selected : hovered ? EDGE_WIDTH.hovered : EDGE_WIDTH.plain;
+}
+
+function drawEdge(context: CanvasRenderingContext2D, edge: DiagramEdge, palette: Palette, snap: Snap, scale: number, marks: Marks) {
+  // Selected and hovered are told apart by weight as well as colour
+  // (`edgeWidth`). Every line a moved challenge may go to is marked as a
+  // place, and the one under the pointer, where it would be dropped, the more.
   const place = marks.move?.lines?.has(edgeKey(edge)) === true;
   const selected = marks.selected === edgeKey(edge) || place;
   // A line the proposal open adds (PP4). One of a relationship it changes
@@ -1321,19 +1348,25 @@ function drawEdge(context: CanvasRenderingContext2D, edge: DiagramEdge, palette:
   const proposed = marks.proposed?.added.has(edge.relationship) === true;
   const stroke = selected ? palette.selectedLine : proposed ? palette.proposed : palette.line;
   context.strokeStyle = stroke;
-  // Its weight is a plain line's, so hover and selection still change it.
-  const width = place && hovered ? EDGE_WIDTH.dropOn : selected ? EDGE_WIDTH.selected : hovered ? EDGE_WIDTH.hovered : EDGE_WIDTH.plain;
-  context.lineWidth = width / scale;
+  const width = edgeWidth(edge, marks);
+  // Its straight runs on the device's pixels, its curves as they are; its
+  // arrowheads and ball moved with it, so they stay on it (#1090).
+  const at = straightRuns([...edge.points, ...(edge.head.length > 0 ? [edge.head[0]] : [])], snap, width);
+  context.lineWidth = snap.width(width);
   context.lineCap = edge.line === 'dotted' ? 'round' : 'butt';
   context.setLineDash(DASHES[edge.line].map((length) => length / scale));
-  polyline(context, edge.points);
+  polyline(context, edge.points.map(at));
   context.stroke();
   context.setLineDash([]);
   context.lineCap = 'butt';
   // The architecture view's further heads (Table 1:4-4): a composite's
   // second chevron, and the heads of a relationship running back.
   for (const { arrowhead, points } of [{ arrowhead: edge.arrowhead, points: edge.head }, ...edge.heads]) {
-    const [tip, left, right] = points;
+    // Whole, moved as its tip is.
+    const moved = at(points[0]);
+    const [tip, left, right] = points.map((point, index) =>
+      index === 0 ? moved : { x: point.x + moved.x - points[0].x, y: point.y + moved.y - points[0].y },
+    );
     // The line into a choice's diamond has none (Figure 1:3-1; E14).
     if (arrowhead === 'none') continue;
     if (arrowhead === 'open') {
@@ -1352,15 +1385,38 @@ function drawEdge(context: CanvasRenderingContext2D, edge: DiagramEdge, palette:
   const ball = edge.multiplicity;
   if (ball) {
     context.beginPath();
-    context.arc(ball.centre.x, ball.centre.y, ball.radius, 0, 2 * Math.PI);
+    const centre = at(ball.centre);
+    context.arc(centre.x, centre.y, ball.radius, 0, 2 * Math.PI);
     context.fillStyle = ball.kind === 'many' ? stroke : palette.ground;
     context.fill();
     context.stroke();
   }
   // GSN's defeated cross on the relationship's first edge (DF4), in the
   // line's colour, as heavy as the line when that is heavier.
-  if (edge.cross) drawCross(context, edge.cross, stroke, Math.max(CROSS_WIDTH, width) / scale);
-  context.lineWidth = 1 / scale;
+  if (edge.cross) drawCross(context, edge.cross, stroke, Math.max(CROSS_WIDTH / scale, snap.width(width)));
+  context.lineWidth = snap.width(1);
+}
+
+/**
+ * Where a line's points are drawn: a point on a vertical run of `route`
+ * (two neighbours with the same x) has its x on the device's columns, one
+ * on a horizontal run its y on the rows, and every other point, a curve's,
+ * stays where it is, so a curve is not bent into steps. A point off the
+ * route (an arrowhead's tip, a ball) is moved as the runs it is on are.
+ */
+function straightRuns(route: readonly Point[], snap: Snap, css: number): (point: Point) => Point {
+  const near = (a: number, b: number) => Math.abs(a - b) < 1e-6;
+  const xs: number[] = [];
+  const ys: number[] = [];
+  for (let index = 1; index < route.length; index += 1) {
+    const [a, b] = [route[index - 1], route[index]];
+    if (near(a.x, b.x) && !near(a.y, b.y)) xs.push(a.x);
+    if (near(a.y, b.y) && !near(a.x, b.x)) ys.push(a.y);
+  }
+  return (point) => ({
+    x: xs.some((x) => near(x, point.x)) ? snap.x(point.x, css) : point.x,
+    y: ys.some((y) => near(y, point.y)) ? snap.y(point.y, css) : point.y,
+  });
 }
 
 /**
@@ -1432,9 +1488,13 @@ function choiceRing(context: CanvasRenderingContext2D, rect: Rect, scale: number
   context.closePath();
 }
 
-function shapePath(context: CanvasRenderingContext2D, node: DiagramNode) {
+/**
+ * A node's shape as a path, its sides on the device's pixels for an outline
+ * of `css` px (#1090): the fill is the same path, so it meets the outline.
+ */
+function shapePath(context: CanvasRenderingContext2D, node: DiagramNode, snap: Snap, css: number) {
   const shape = node.shape;
-  const { x, y, width, height } = shape.rect;
+  const { x, y, width, height } = snap.rect(shape.rect, css);
   context.beginPath();
   switch (shape.type) {
     case 'rectangle':
@@ -1445,7 +1505,10 @@ function shapePath(context: CanvasRenderingContext2D, node: DiagramNode) {
     case 'contractReference':
       // The rectangle and its tabs, filled and outlined as one shape.
       context.rect(x, y, width, height);
-      for (const tab of referenceTabs(node)) context.rect(tab.x, tab.y, tab.width, tab.height);
+      for (const tab of referenceTabs(node)) {
+        const part = snap.rect(tab, css);
+        context.rect(part.x, part.y, part.width, part.height);
+      }
       break;
     case 'parallelogram':
       context.moveTo(x + shape.skew, y);
@@ -1523,13 +1586,16 @@ const ringColour = (palette: Palette) => (palette.forced ? 'CanvasText' : (palet
  * zoom. A module or contract reference's rectangles are each ringed, each
  * where the others are not.
  */
-function drawNodeRing(context: CanvasRenderingContext2D, node: DiagramNode, palette: Palette, scale: number, beyond = 0) {
+function drawNodeRing(context: CanvasRenderingContext2D, node: DiagramNode, palette: Palette, snap: Snap, scale: number, outline: number, beyond = 0) {
   context.save();
   context.strokeStyle = ringColour(palette);
   context.setLineDash([]);
   for (const [from, to] of focusRings(palette.forced)) {
     const out = (beyond + (from + to) / 2) / scale;
-    context.lineWidth = (to - from) / scale;
+    const ring = to - from;
+    context.lineWidth = snap.width(ring);
+    // Placed from the snapped outline, as far from it on every side (#1090).
+    const grown = (part: Box) => snap.around(part, outline, beyond + (from + to) / 2, ring);
     const parts = [node.shape.rect, ...referenceTabs(node)];
     if (parts.length > 1) {
       parts.forEach((part, index) => {
@@ -1542,14 +1608,15 @@ function drawNodeRing(context: CanvasRenderingContext2D, node: DiagramNode, pale
           context.rect(other.x - out, other.y - out, other.width + out * 2, other.height + out * 2);
           context.clip('evenodd');
         }
+        const around = grown(part);
         context.beginPath();
-        context.rect(part.x - out, part.y - out, part.width + out * 2, part.height + out * 2);
+        context.rect(around.x, around.y, around.width, around.height);
         context.stroke();
         context.restore();
       });
       continue;
     }
-    outsetPath(context, node, out);
+    outsetPath(context, node, out, grown(node.shape.rect));
     context.stroke();
   }
   context.restore();
@@ -1561,9 +1628,20 @@ function drawNodeRing(context: CanvasRenderingContext2D, node: DiagramNode, pale
  * beneath the diagram, so it is made of strokes from the outside in, each
  * ring in the ring's colour and each gap in the ground's.
  */
-function drawLineRing(context: CanvasRenderingContext2D, edge: DiagramEdge, palette: Palette, scale: number) {
-  const half = EDGE_WIDTH.selected / 2;
-  const route = [...edge.points, ...(edge.head.length > 0 ? [edge.head[0]] : [])];
+function drawLineRing(context: CanvasRenderingContext2D, edge: DiagramEdge, palette: Palette, snap: Snap, marks: Marks) {
+  // On the route the line is drawn on, for the width it is drawn at (#1090),
+  // each band an even number of rows wider than the line, so its sides are
+  // on whole pixels and as far from the line on both sides. The ring stays
+  // about where it is about a selected line, whatever the line's weight.
+  const line = edgeWidth(edge, marks);
+  const whole = [...edge.points, ...(edge.head.length > 0 ? [edge.head[0]] : [])];
+  const route = whole.map(straightRuns(whole, snap, line));
+  const lineRows = snap.rowsOf(line);
+  const clear = (from: number) => Math.max(0, Math.round((EDGE_WIDTH.selected / 2 + from) * snap.dpr - lineRows / 2));
+  const band = (from: number, to: number) => {
+    const inner = clear(from);
+    return [snap.rows(lineRows + 2 * inner), snap.rows(lineRows + 2 * (inner + snap.rowsOf(to - from)))];
+  };
   context.save();
   context.setLineDash([]);
   context.lineJoin = 'round';
@@ -1571,12 +1649,13 @@ function drawLineRing(context: CanvasRenderingContext2D, edge: DiagramEdge, pale
   const rings = focusRings(palette.forced);
   for (let index = rings.length - 1; index >= 0; index -= 1) {
     const [from, to] = rings[index];
+    const [inner, outer] = band(from, to);
     context.strokeStyle = ringColour(palette);
-    context.lineWidth = ((half + to) * 2) / scale;
+    context.lineWidth = outer;
     polyline(context, route);
     context.stroke();
     context.strokeStyle = palette.ground;
-    context.lineWidth = ((half + from) * 2) / scale;
+    context.lineWidth = inner;
     polyline(context, route);
     context.stroke();
   }
@@ -1613,33 +1692,45 @@ export function outsetPolygon(points: readonly Point[], out: number): Point[] {
   });
 }
 
-/** A node's shape grown by `out` on every side, as a path: the focus ring's. */
-function outsetPath(context: CanvasRenderingContext2D, node: DiagramNode, out: number) {
+/**
+ * A node's shape grown by `out` on every side, as a path: the focus ring's.
+ * `grown`, its rectangle grown and snapped to the device's pixels, places
+ * the straight sides of the shapes that have them.
+ */
+function outsetPath(context: CanvasRenderingContext2D, node: DiagramNode, out: number, grown: Box) {
   const shape = node.shape;
-  const { x, y, width, height } = shape.rect;
   const polygon = (points: Point[]) => {
     const moved = outsetPolygon(points, out);
     context.beginPath();
     moved.forEach((point, index) => (index === 0 ? context.moveTo(point.x, point.y) : context.lineTo(point.x, point.y)));
     context.closePath();
   };
+  if (shape.type === 'parallelogram' || shape.type === 'diamond') {
+    // Slanted sides: nothing to snap.
+    const { x, y, width, height } = shape.rect;
+    polygon(
+      shape.type === 'parallelogram'
+        ? [
+            { x: x + shape.skew, y },
+            { x: x + width, y },
+            { x: x + width - shape.skew, y: y + height },
+            { x, y: y + height },
+          ]
+        : [
+            { x: x + width / 2, y },
+            { x: x + width, y: y + height / 2 },
+            { x: x + width / 2, y: y + height },
+            { x, y: y + height / 2 },
+          ],
+    );
+    return;
+  }
+  // The shape's rectangle as `grown` places it, so the sides grown are on the device's pixels.
+  const x = grown.x + out;
+  const y = grown.y + out;
+  const width = grown.width - out * 2;
+  const height = grown.height - out * 2;
   switch (shape.type) {
-    case 'parallelogram':
-      polygon([
-        { x: x + shape.skew, y },
-        { x: x + width, y },
-        { x: x + width - shape.skew, y: y + height },
-        { x, y: y + height },
-      ]);
-      return;
-    case 'diamond':
-      polygon([
-        { x: x + width / 2, y },
-        { x: x + width, y: y + height / 2 },
-        { x: x + width / 2, y: y + height },
-        { x, y: y + height / 2 },
-      ]);
-      return;
     case 'roundedRectangle':
       context.beginPath();
       context.roundRect(x - out, y - out, width + out * 2, height + out * 2, shape.radius + out);
@@ -1672,13 +1763,14 @@ function outsetPath(context: CanvasRenderingContext2D, node: DiagramNode, out: n
  * identifier, drawn as a link, since a click on it opens the module. One
  * read through to a linked file opens nothing, so is not underlined.
  */
-function drawAway(context: CanvasRenderingContext2D, node: DiagramNode, palette: Palette, families: Families, pixels: Pixels, far: boolean) {
+function drawAway(context: CanvasRenderingContext2D, node: DiagramNode, palette: Palette, families: Families, pixels: Pixels, snap: Snap, far: boolean) {
   const away = node.away;
   if (!away) return;
   const { x, width } = node.shape.rect;
+  const divider = snap.y(away.divider, 1);
   polyline(context, [
-    { x, y: away.divider },
-    { x: x + width, y: away.divider },
+    { x: snap.x(x, 1), y: divider },
+    { x: snap.x(x + width, 1), y: divider },
   ]);
   context.stroke();
   // Table 1:4-1's shaded folder: tab and body alike in the theme's module
@@ -1686,7 +1778,8 @@ function drawAway(context: CanvasRenderingContext2D, node: DiagramNode, palette:
   // theme, draws the figure's own greys.
   const stroke = context.strokeStyle;
   context.strokeStyle = palette.secondary;
-  for (const rect of [away.tab, away.symbol]) {
+  for (const part of [away.tab, away.symbol]) {
+    const rect = snap.rect(part, 1);
     context.beginPath();
     context.rect(rect.x, rect.y, rect.width, rect.height);
     context.fillStyle = palette.module;
@@ -1703,6 +1796,21 @@ function drawAway(context: CanvasRenderingContext2D, node: DiagramNode, palette:
   }
 }
 
+/**
+ * A node's outline's width in CSS px. A choice's diamond is solid, in its
+ * outline's colour: selected, the selection's, and the heavier outline says
+ * hovered. A heavier outline would not show on it, so it keeps the plain one
+ * selected (#1353). The marks about a node are placed from it (#1090).
+ */
+function outlineWidth(node: DiagramNode, palette: Palette, marks: Marks): number {
+  const target = marks.move?.allowed.has(node.id) ?? false;
+  const selected = marks.move ? marks.move.source === node.id : marks.selected === node.id;
+  const hovered = marks.hovered === node.id && (!marks.move || target);
+  const solid = node.shape.type === 'diamond';
+  const heavier = selected && (palette.forced || (!marks.move && !solid));
+  return target ? (hovered ? 3 : 2) : heavier ? NODE_OUTLINE.selected : solid && hovered ? 2 : NODE_OUTLINE.plain;
+}
+
 function drawNode(
   context: CanvasRenderingContext2D,
   node: DiagramNode,
@@ -1711,6 +1819,7 @@ function drawNode(
   scale: number,
   marks: Marks,
   pixels: Pixels,
+  snap: Snap,
 ) {
   // Selected and hovered are told apart by fill and outline, never by the
   // outline's colour alone (DATUM's list treatment). The selected outline is
@@ -1724,16 +1833,16 @@ function drawNode(
   const target = marks.move?.allowed.has(node.id) ?? false;
   const selected = marks.move ? marks.move.source === node.id : marks.selected === node.id;
   const hovered = marks.hovered === node.id && (!marks.move || target);
-  shapePath(context, node);
-  // A choice's diamond is solid, in its outline's colour: selected, the
-  // selection's, and the heavier outline says hovered. A heavier outline
-  // would not show on it, so it keeps the plain one selected (#1353).
   const solid = node.shape.type === 'diamond';
-  const heavier = selected && (palette.forced || (!marks.move && !solid));
+  const outline = outlineWidth(node, palette, marks);
+  // Its sides on the device's pixels for the outline's width (#1090): a
+  // heavier outline covers every row of the plain one, so the selection
+  // still only adds weight.
+  shapePath(context, node, snap, outline);
   context.fillStyle = solid ? (selected ? palette.selectedLine : palette.line) : selected ? palette.selectedFill : hovered ? palette.hover : palette.fill;
   context.fill();
   context.strokeStyle = selected || target ? palette.selectedLine : palette.line;
-  context.lineWidth = (target ? (hovered ? 3 : 2) : heavier ? NODE_OUTLINE.selected : solid && hovered ? 2 : NODE_OUTLINE.plain) / scale;
+  context.lineWidth = snap.width(outline);
   context.setLineDash(node.shape.type === 'neutral' ? [4 / scale, 3 / scale] : []);
   context.stroke();
   context.setLineDash([]);
@@ -1760,7 +1869,7 @@ function drawNode(
     context.stroke();
     context.restore();
   }
-  context.lineWidth = 1 / scale;
+  context.lineWidth = snap.width(1);
 
   // Zoomed far out the text is not drawn, the A and J included: only the
   // identifier, at metadata size (DATUM's canvas rule 5).
@@ -1768,7 +1877,8 @@ function drawNode(
 
   for (const decorator of node.decorators) {
     if (decorator.type === 'undeveloped') {
-      const { centre, half } = decorator;
+      const { half } = decorator;
+      const centre = snap.point(decorator.centre, 1);
       polyline(context, [
         { x: centre.x, y: centre.y - half },
         { x: centre.x + half, y: centre.y },
@@ -1782,7 +1892,8 @@ function drawNode(
     } else if (decorator.type === 'uninstantiated') {
       // The diamond's upper half: drawn after a diamond about the same
       // centre, the two are GSN's combined mark (Table 1:3-2).
-      const { centre, half } = decorator;
+      const { half } = decorator;
+      const centre = snap.point(decorator.centre, 1);
       polyline(context, [
         { x: centre.x, y: centre.y - half },
         { x: centre.x + half, y: centre.y },
@@ -1796,7 +1907,8 @@ function drawNode(
       // GSN's public decorator (Table 1:4-1): a miniature module symbol,
       // tab and body, outlined like the shape and unshaded, so it is not
       // read as an away element's shaded symbol.
-      for (const rect of [decorator.tab, decorator.symbol]) {
+      for (const part of [decorator.tab, decorator.symbol]) {
+        const rect = snap.rect(part, 1);
         context.beginPath();
         context.rect(rect.x, rect.y, rect.width, rect.height);
         context.fillStyle = palette.ground;
@@ -1808,7 +1920,8 @@ function drawNode(
       // miniature contract module symbol, tab above at the left and below
       // at the right, under the goal; outlined and unshaded as the public
       // decorator is.
-      for (const rect of [decorator.tabs[0], decorator.tabs[1], decorator.symbol]) {
+      for (const part of [decorator.tabs[0], decorator.tabs[1], decorator.symbol]) {
+        const rect = snap.rect(part, 1);
         context.beginPath();
         context.rect(rect.x, rect.y, rect.width, rect.height);
         context.fillStyle = palette.ground;
@@ -1819,7 +1932,8 @@ function drawNode(
       // An interface connector (Table 1:4-3): a small square on the
       // symbol's edge, where a line goes through the interface, labelled
       // with the interface's identifier (CA11).
-      const { square, label } = decorator;
+      const { label } = decorator;
+      const square = snap.rect(decorator.square, 1);
       context.beginPath();
       context.rect(square.x, square.y, square.width, square.height);
       context.fillStyle = palette.ground;
@@ -1849,7 +1963,7 @@ function drawNode(
     }
   }
 
-  drawAway(context, node, palette, families, pixels, far);
+  drawAway(context, node, palette, families, pixels, snap, far);
   // GSN's defeated cross (Table 1:6-1; DF3, DF7), over the shape and its
   // text, in the outline's colour; far out too, as the shape is drawn.
   const crossed = () => {
@@ -1858,7 +1972,7 @@ function drawNode(
         drawCross(context, decorator.cross, selected || target ? palette.selectedLine : palette.line, CROSS_WIDTH / scale);
       }
     }
-    context.lineWidth = 1 / scale;
+    context.lineWidth = snap.width(1);
   };
   if (far) {
     drawFarIdentifier(context, node, palette, families, scale);
@@ -1881,11 +1995,99 @@ function drawNode(
   crossed();
 }
 
-/** What places a line on the device's pixels: the view's scale and vertical offset (CSS px), and the device pixel ratio. */
+/** What places a line on the device's pixels: the view's scale and offsets (CSS px), and the device pixel ratio. */
 export interface Pixels {
   scale: number;
+  offsetX: number;
   offsetY: number;
   dpr: number;
+}
+
+/**
+ * The device rows (or columns) a line of `width` CSS px takes, as DATUM's
+ * Diagram canvas asks (#142): a 1px line is one CSS px rounded to whole
+ * device rows, at least one, and a line of n px n times those rows, never
+ * rounded on its own; at 1.5, 2 rows and 4. A width that is not whole (a
+ * selected line's 2.5) is rounded to whole rows only after that.
+ */
+export function strokeRows(width: number, dpr: number): number {
+  return Math.max(1, Math.round(width * Math.max(1, Math.round(dpr))));
+}
+
+/**
+ * Places lines on whole device pixels (#1090): a drawing concern only, the
+ * geometry af-layout gives is not changed, and nothing moves by more than
+ * half a device pixel. Each takes the line's width in CSS px, since a line
+ * of an odd number of rows is centred on a device pixel's middle and one of
+ * an even number on the edge between two.
+ */
+export interface Snap {
+  /** A line's width in diagram units: `strokeRows` device rows. */
+  width(css: number): number;
+  /** The device rows a line of `css` px takes (`strokeRows`). */
+  rowsOf(css: number): number;
+  /** `count` device rows in diagram units. */
+  rows(count: number): number;
+  /** The device pixel ratio. */
+  dpr: number;
+  /** A vertical line's x, in diagram units, on the device's columns. */
+  x(x: number, css: number): number;
+  /** A horizontal line's y, in diagram units, on the device's rows. */
+  y(y: number, css: number): number;
+  point(point: Point, css: number): Point;
+  /** A rectangle whose four sides are each snapped as a line of `css` px. */
+  rect(rect: Rect, css: number): Rect;
+  /**
+   * The path of a ring `ring` px wide about a rectangle outlined `outline`
+   * px wide, its middle about `out` CSS px out from the outline's middle:
+   * placed from the snapped outline's sides by a whole number of device
+   * rows, the same on all four, so the ring is as far from the outline on
+   * every side and its own sides are on whole pixels.
+   */
+  around(rect: Rect, outline: number, out: number, ring: number): Rect;
+}
+
+/** The `Snap` of a view on a device. */
+export function snapper(pixels: Pixels): Snap {
+  const { scale, offsetX, offsetY, dpr } = pixels;
+  const along = (value: number, offset: number, css: number) => {
+    const device = (value * scale + offset) * dpr;
+    const placed = strokeRows(css, dpr) % 2 === 1 ? Math.floor(device) + 0.5 : Math.round(device);
+    return (placed / dpr - offset) / scale;
+  };
+  const x = (value: number, css: number) => along(value, offsetX, css);
+  const y = (value: number, css: number) => along(value, offsetY, css);
+  return {
+    width: (css) => strokeRows(css, dpr) / dpr / scale,
+    rowsOf: (css) => strokeRows(css, dpr),
+    rows: (count) => count / dpr / scale,
+    dpr,
+    x,
+    y,
+    point: (point, css) => ({ x: x(point.x, css), y: y(point.y, css) }),
+    rect: (rect, css) => {
+      const left = x(rect.x, css);
+      const top = y(rect.y, css);
+      return { x: left, y: top, width: x(rect.x + rect.width, css) - left, height: y(rect.y + rect.height, css) - top };
+    },
+    around: (rect, outline, out, ring) => {
+      const inner = strokeRows(outline, dpr);
+      const band = strokeRows(ring, dpr);
+      // The clear rows between the outline's outer side and the ring's inner side.
+      // Never nearer than asked: what the ring is kept clear of (a selected
+      // choice's ring, #1353) keeps its ground.
+      const gap = Math.max(0, Math.ceil(out * dpr - inner / 2 - band / 2 - 1e-9));
+      // From the outline's middle to the ring's, in device px.
+      const step = inner / 2 + gap + band / 2;
+      const device = (value: number, offset: number) => (value * scale + offset) * dpr;
+      const back = (value: number, offset: number) => (value / dpr - offset) / scale;
+      const left = back(device(x(rect.x, outline), offsetX) - step, offsetX);
+      const top = back(device(y(rect.y, outline), offsetY) - step, offsetY);
+      const right = back(device(x(rect.x + rect.width, outline), offsetX) + step, offsetX);
+      const bottom = back(device(y(rect.y + rect.height, outline), offsetY) + step, offsetY);
+      return { x: left, y: top, width: right - left, height: bottom - top };
+    },
+  };
 }
 
 /** How far below the baseline an underline's top is, in CSS px at 100%. */
@@ -1905,7 +2107,7 @@ const UNDERLINE_GAP = 2;
 export function underline(baseline: number, gap: number, thickness: number, pixels: Pixels): { y: number; height: number } {
   const { scale, offsetY, dpr } = pixels;
   const top = Math.round(((baseline + gap) * scale + offsetY) * dpr);
-  const rows = thickness * Math.max(1, Math.round(dpr));
+  const rows = strokeRows(thickness, dpr);
   return { y: (top / dpr - offsetY) / scale, height: rows / dpr / scale };
 }
 
