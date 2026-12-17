@@ -438,8 +438,8 @@ export function createWasmCalls(
     foldStrategy: async (id, revision) => answered<EditResult>(core.foldStrategy(id, revision)),
     addChoice: async (id, revision) => answered<EditResult>(core.addChoice(id, revision)),
     removeChoice: async (id, revision) => answered<EditResult>(core.removeChoice(id, revision)),
-    setEvidenceArtifact: async (evidence, artifact, newPackageName, field, text) =>
-      answered<EditResult>(core.setEvidenceArtifact(evidence, artifact ?? undefined, newPackageName, field, text)),
+    setEvidenceArtifact: async (evidence, artifact, newPackageName, field, text, language) =>
+      answered<EditResult>(core.setEvidenceArtifact(evidence, artifact ?? undefined, newPackageName, field, text, language)),
     removeResource: async (resource, revision) => answered<EditResult>(core.removeResource(resource, revision)),
     moveTargets: async (id) => parse<MoveTargets>(core.moveTargets(id)),
     moveNode: async (id, to, revision) => answered<EditResult>(core.moveNode(id, to ?? undefined, revision)),

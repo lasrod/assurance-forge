@@ -8,7 +8,7 @@
 // pattern's name its words quote, is in its own language (WCAG 3.1.2, #1190):
 // the one its command writes it in.
 
-import type { ProblemElement, ProposalChange, ReviewFinding, ReviewProposal, TextField } from './core/Core';
+import type { ArtifactField, ProblemElement, ProposalChange, ReviewFinding, ReviewProposal, TextField } from './core/Core';
 import { heldLineName, kindName } from './addMenu';
 import { languageName } from './design';
 import { PATTERN_TOPICS } from './patternEditor';
@@ -267,10 +267,11 @@ function wordsWith(change: ProposalChange, t: T, termName: TermName, node: NodeW
     }
     case 'setEvidenceLocation':
       return t('proposalChangeLocation', { node: node(a) });
-    case 'setEvidenceArtifact':
+    case 'setEvidenceArtifact': {
       // A first one makes the Artifact the evidence then cites (W53): said, as nothing draws it.
-      if (change.created.length > 0) return t(change.artifactField === 'date' ? 'proposalChangeNewDate' : 'proposalChangeNewVersion', { node: node(a) });
-      return t(change.artifactField === 'date' ? 'proposalChangeDate' : 'proposalChangeVersion', { node: node(a) });
+      const words = ARTIFACT_WORDS[change.artifactField ?? 'version'];
+      return t(change.created.length > 0 ? words.made : words.set, { node: node(a) });
+    }
     case 'removeResource':
       // Nothing draws a resource: it is named by its id.
       return t('proposalChangeRemoveResource', { resource: clean(a?.id ?? '') });
@@ -278,6 +279,13 @@ function wordsWith(change: ProposalChange, t: T, termName: TermName, node: NodeW
       return t('proposalChangeOther');
   }
 }
+
+/** The words of a `setEvidenceArtifact` by the field it sets (W53; the name, #1362): set in the Artifact cited, or in a new one. */
+const ARTIFACT_WORDS: Record<ArtifactField, { set: MessageKey; made: MessageKey }> = {
+  name: { set: 'proposalChangeArtifactName', made: 'proposalChangeNewArtifactName' },
+  version: { set: 'proposalChangeVersion', made: 'proposalChangeNewVersion' },
+  date: { set: 'proposalChangeDate', made: 'proposalChangeNewDate' },
+};
 
 /** The most characters of a pattern's name or identifier, and of its version, said in a change's words. */
 const PATTERN_NAME_MOST = 80;

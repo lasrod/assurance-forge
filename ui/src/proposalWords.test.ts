@@ -173,6 +173,15 @@ describe('a proposal’s changes in words (PP10)', () => {
     expect(changeWords({ ...made, artifactField: 'date' }, ja, noTerms)).toBe('エビデンス Sn7 に新しいアーティファクトを日付付きで追加');
   });
 
+  it('says the name of what the evidence cites is set, or makes the artifact (#1362)', () => {
+    const named = change('setEvidenceArtifact', [node('Sn2')], { artifactField: 'name', texts: ['Independent Assessment 13'] });
+    expect(changeWords(named, en, noTerms)).toBe('Sets the name of what the evidence Sn2 cites');
+    expect(changeWords(named, ja, noTerms)).toBe('エビデンス Sn2 が引用するものの名前を設定');
+    const made = { ...named, created: ['ART_new'] };
+    expect(changeWords(made, en, noTerms)).toBe('Gives the evidence Sn2 a new artifact, with a name');
+    expect(changeWords(made, ja, noTerms)).toBe('エビデンス Sn2 に新しいアーティファクトを名前付きで追加');
+  });
+
   it('says a command it does not know as a change of the case', () => {
     expect(changeWords(change('somethingNew', []), en, noTerms)).toBe('Changes the case');
   });

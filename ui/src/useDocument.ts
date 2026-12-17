@@ -2370,18 +2370,36 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     [edit],
   );
   /**
-   * Sets the version or the date of the Artifact `artifact` the evidence
-   * `evidence` cites, or with none of the only one, or of a new one, in an
-   * artifact package named `newPackageName` when the file has none (W53).
-   * The canvas keeps its view and selection.
+   * Sets the name, the version or the date of the Artifact `artifact` the
+   * evidence `evidence` cites, or with none of the only one, or of a new one,
+   * in an artifact package named `newPackageName` when the file has none
+   * (W53): a name in `language` (LG6). `onMade` hears the revision an
+   * applied edit made, for its Undo. The canvas keeps its view and selection.
    */
   const setArtifact = useCallback(
-    (evidence: string, artifact: string | null, newPackageName: string, field: ArtifactField, text: string, onShown: EditShown, shared?: string[]) =>
-      edit((on) => on.setEvidenceArtifact(evidence, artifact, newPackageName, field, text), 'location', evidence, 'solution', onShown, {
-        kind: 'artifactChanged',
-        field,
-        shared,
-      }),
+    (
+      evidence: string,
+      artifact: string | null,
+      newPackageName: string,
+      field: ArtifactField,
+      text: string,
+      onShown: EditShown,
+      shared?: string[],
+      language?: string,
+      onMade?: (revision: number) => void,
+    ) =>
+      edit(
+        async (on) => {
+          const result = await on.setEvidenceArtifact(evidence, artifact, newPackageName, field, text, language);
+          if (result.result === 'applied') onMade?.(result.revision);
+          return result;
+        },
+        'location',
+        evidence,
+        'solution',
+        onShown,
+        { kind: 'artifactChanged', field, shared },
+      ),
     [edit],
   );
   /**

@@ -435,12 +435,15 @@ export interface Core {
    */
   setEvidenceLocation(evidence: string, resource: string | null, newPackageName: string, text: string, language?: string): Promise<EditResult>;
   /**
-   * Sets `field`, the version or the date, of the Artifact `artifact` the
-   * evidence `evidence` cites, or with none of the only one, or of a new one
-   * in an artifact package named `newPackageName` when the file has none
-   * (W53). An empty text clears it; a date is held as typed.
+   * Sets `field`, the name, the version or the date, of the Artifact
+   * `artifact` the evidence `evidence` cites, or with none of the only one,
+   * or of a new one, which holds that alone, in an artifact package named
+   * `newPackageName` when the file has none (W53). An empty text clears it
+   * and never removes the Artifact; a date is held as typed. A name is
+   * written in `language`, checked as a node's name is (LG6); without it,
+   * it keeps its own.
    */
-  setEvidenceArtifact(evidence: string, artifact: string | null, newPackageName: string, field: ArtifactField, text: string): Promise<EditResult>;
+  setEvidenceArtifact(evidence: string, artifact: string | null, newPackageName: string, field: ArtifactField, text: string, language?: string): Promise<EditResult>;
   /**
    * Removes the Resource `resource`, which nothing cites, with what it holds
    * (W52), as asked at `revision`: the repair of its AF-REG-003 problem.

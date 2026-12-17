@@ -21,7 +21,7 @@ import { DiagramCanvas, useKept, ZOOM_STEP, type LinkPointed, type ProblemPointe
 import type { DragEnd } from './canvas/drag';
 import { useViewport } from './canvas/useViewport';
 import type { TextOutcome } from './textDraft';
-import type { AcceptedSaved, AcpChoice, AcpGoal, AcpKind, AcpMark, AddChoice, CseClaim, AwayChoices, LinkedFile, LinkResult, BallGone, Core, DiagramEdge, DiagramNode, EditLanguages, EditResult, ElementKind, LineEnds, MoveTargets, MultiplicityChoices, MultiplicityKind, NodeKind, OutlineRow, Package, PacketResult, Problem, ReviewResult, TextField, TextStyle } from './core/Core';
+import type { AcceptedSaved, AcpChoice, ArtifactField, AcpGoal, AcpKind, AcpMark, AddChoice, CseClaim, AwayChoices, LinkedFile, LinkResult, BallGone, Core, DiagramEdge, DiagramNode, EditLanguages, EditResult, ElementKind, LineEnds, MoveTargets, MultiplicityChoices, MultiplicityKind, NodeKind, OutlineRow, Package, PacketResult, Problem, ReviewResult, TextField, TextStyle } from './core/Core';
 import { acpGoalItems, acpItems, addItems, awayItems, challengeItems, citerNames, contractOffered, heldAddItems, heldLineName, heldText, kindName, reasonPhrase, publicOffered, refusalText, type ContractOffer, type PublicOffer } from './addMenu';
 import { AwayDialog, type AwayAsk } from './AwayDialog';
 import { ConnectDialog, joinAsked, oneLine, type ConnectAsk, type ConnectMode, type ConnectRow } from './ConnectDialog';
@@ -423,6 +423,13 @@ function packageNamed(item: Package): { name: string; language: string | null | 
   return name ? { name, language: item.nameLanguage } : { name: item.id, language: undefined };
 }
 
+/** What the status says of an Artifact's name, version or date set (W53; the name, #1362): for its evidence, or for every evidence citing it. */
+const ARTIFACT_CHANGED: Record<ArtifactField, { one: MessageKey; shared: MessageKey }> = {
+  name: { one: 'artifactNameChanged', shared: 'artifactNameChangedFor' },
+  version: { one: 'versionChanged', shared: 'versionChangedFor' },
+  date: { one: 'dateChanged', shared: 'dateChangedFor' },
+};
+
 function message(state: DocumentState, t: T, language: Language): StatusWords {
   switch (state.kind) {
     case 'starting':
@@ -613,8 +620,8 @@ function message(state: DocumentState, t: T, language: Language): StatusWords {
     case 'locationChanged':
       return { text: state.shared ? t('locationChangedFor', { identifiers: nameList(language, state.shared) }) : t('locationChanged') };
     case 'artifactChanged':
-      if (state.shared) return { text: t(state.field === 'version' ? 'versionChangedFor' : 'dateChangedFor', { identifiers: nameList(language, state.shared) }) };
-      return { text: t(state.field === 'version' ? 'versionChanged' : 'dateChanged') };
+      if (state.shared) return { text: t(ARTIFACT_CHANGED[state.field].shared, { identifiers: nameList(language, state.shared) }) };
+      return { text: t(ARTIFACT_CHANGED[state.field].one) };
     case 'resourceRemoved':
       return state.name === null ? { text: t('resourceRemovedUnnamed') } : nameWords(t, 'resourceRemoved', state.name, state.language);
     case 'moduleAdded':
@@ -2064,7 +2071,7 @@ export function App({
     rows: evidence?.rows ?? [],
     revision: evidence?.revision ?? null,
     onLocation: (id, resource, text, shared, language) => doc.setLocation(id, resource, t('evidence'), text, followEdit, shared, language),
-    onArtifact: (id, artifact, field, text, shared) => doc.setArtifact(id, artifact, t('evidence'), field, text, followEdit, shared),
+    onArtifact: (id, artifact, field, text, shared, language, onMade) => doc.setArtifact(id, artifact, t('evidence'), field, text, followEdit, shared, language, onMade),
   };
   // Which panels are on, each the user's choice from View ▸ Panels, kept as
   // the layout is and never in a file. Claims and evidence is off until the
