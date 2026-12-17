@@ -106,3 +106,92 @@ fn rb5_an_away_element_citing_an_interfaces_citation_means_what_one_citing_the_e
         "setup: {through} away elements citing an interface's citation"
     );
 }
+
+#[test]
+fn rb4_a_line_whose_arrow_points_at_another_line_is_found_again() {
+    // A challenge of a challenge's line, and that line marked defeated:
+    // each step names a line pointing at a line, which must be found in
+    // the case rebuilt, not left blocked with its difference unseen.
+    let document = af_rebuild::editor_made::challenges();
+    let report = af_rebuild::rebuild(&document);
+    assert!(
+        report.issues.is_empty() && report.blocked.is_empty(),
+        "{}",
+        af_rebuild::markdown("challenges", &report, &[])
+    );
+    assert_eq!(report.ran, report.steps);
+}
+
+fn sample_text(name: &str) -> String {
+    let path = root().join("testdata/sacm").join(name);
+    std::fs::read_to_string(&path)
+        .unwrap_or_else(|error| panic!("setup: {}: {error}", path.display()))
+}
+
+#[test]
+fn rb4_a_statement_is_the_first_description_as_the_view_reads_it() {
+    // G3's first description empty, its second holding a text: the view
+    // shows the first (T3), so the statement is empty and both count.
+    let text = sample_text("terms.sacm.xmi");
+    let original = r#"<description xmi:id="d_G3"><content><value xmi:type="sacm:ExpressionLangString" lang="en" expression="term_odd" /></content></description>"#;
+    assert!(text.contains(original), "setup: G3's description moved");
+    let text = text.replace(
+        original,
+        r#"<description xmi:id="d_G3" /><description xmi:id="d_G3b"><content><value lang="en" content="Second." /></content></description>"#,
+    );
+    let document = af_rebuild::read(text.as_bytes()).unwrap_or_else(|error| panic!("{error}"));
+    let g3 = document.get("G3").unwrap_or_else(|| panic!("setup: no G3"));
+    assert!(af_rebuild::texts::statement(g3).is_empty());
+    assert_eq!(af_rebuild::texts::descriptions(g3), 2);
+}
+
+#[test]
+fn rb4_a_text_that_is_a_term_is_reported_not_read_as_empty() {
+    // L8: a statement and a location that are an ExpressionLangString.
+    for (sample, construct) in [
+        ("terms.sacm.xmi", "term text G3"),
+        ("evidence.sacm.xmi", "RES_rig"),
+    ] {
+        let document = af_rebuild::read(sample_text(sample).as_bytes())
+            .unwrap_or_else(|error| panic!("{sample}: {error}"));
+        let plan = af_rebuild::plan(&document);
+        assert!(
+            plan.unplanned.iter().any(|unplanned| {
+                unplanned.construct.starts_with("term ") && unplanned.construct.ends_with(construct)
+            }),
+            "{sample}: {:?}",
+            plan.unplanned
+        );
+    }
+}
+
+#[test]
+fn rb4_an_away_elements_uninstantiated_mark_is_its_own() {
+    // R13, R19: VG_sensors, an away goal, marked uninstantiated itself.
+    let text = sample_text("architecture.sacm.xmi");
+    let original = r#"xmi:id="VG_sensors" isCitation="true""#;
+    assert!(text.contains(original), "setup: VG_sensors moved");
+    let text = text.replace(
+        original,
+        r#"xmi:id="VG_sensors" isAbstract="true" isCitation="true""#,
+    );
+    let document = af_rebuild::read(text.as_bytes()).unwrap_or_else(|error| panic!("{error}"));
+    let report = af_rebuild::rebuild(&document);
+    let marks: Vec<&str> = report
+        .issues
+        .iter()
+        .filter(|issue| issue.construct.starts_with("uninstantiated "))
+        .map(|issue| issue.construct.as_str())
+        .collect();
+    // Planned, as the user would set it, and named by the away element.
+    assert_eq!(marks, ["uninstantiated VG_sensors"], "{:?}", report.issues);
+    assert!(
+        report
+            .issues
+            .iter()
+            .any(|issue| issue.construct == "uninstantiated VG_sensors"
+                && issue.code == "AF-EDIT-069"),
+        "{:?}",
+        report.issues
+    );
+}

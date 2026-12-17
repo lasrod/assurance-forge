@@ -184,6 +184,16 @@ fn drawn(view: &View) -> Vec<(String, af_gsn::view::NodeKind)> {
         .collect()
 }
 
+/// The node a command made, of `new`, what the view draws that it did not
+/// before, in the view's order: one the command created, else the first
+/// (a node an edit made drawn, as a held place is, W2).
+fn node_made(new: &[(String, af_gsn::view::NodeKind)], created: &[String]) -> Option<String> {
+    new.iter()
+        .find(|(id, _)| created.contains(id))
+        .or_else(|| new.first())
+        .map(|(id, _)| id.clone())
+}
+
 struct Replay {
     session: Session,
     map: HashMap<String, String>,
@@ -388,10 +398,15 @@ impl Replay {
             }));
         };
         let now = view::view(self.session.document(), texts::ENGLISH);
+        // A challenge's line may point at another line (E5): then `to` is
+        // that line's relationship, mapped when its own step ran.
+        let to_relationship = now.edges.iter().any(|edge| edge.relationship == *to);
         let found = now
             .edges
             .iter()
-            .find(|edge| edge.from == *from && edge.to == *to && !edge.to_relationship)
+            .find(|edge| {
+                edge.from == *from && edge.to == *to && edge.to_relationship == to_relationship
+            })
             .map(|edge| edge.relationship.clone());
         match found {
             Some(rebuilt) => {
@@ -534,7 +549,7 @@ impl Replay {
                     .into_iter()
                     .filter(|(id, _)| !before.contains(id))
                     .collect();
-                (id, new.first().map(|(id, _)| id.clone()))
+                (id, node_made(&new, created))
             }
             Made::Module(id) => (
                 id,
@@ -562,5 +577,26 @@ impl Replay {
                 self.fail(step, &construct);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use af_gsn::view::NodeKind;
+
+    use super::node_made;
+
+    #[test]
+    fn the_node_a_command_made_is_the_one_it_created() {
+        let new = vec![
+            ("claim_3".to_owned(), NodeKind::Goal),
+            ("claim_4".to_owned(), NodeKind::Goal),
+        ];
+        assert_eq!(
+            node_made(&new, &["inference_2".to_owned(), "claim_4".to_owned()]).as_deref(),
+            Some("claim_4")
+        );
+        assert_eq!(node_made(&new, &[]).as_deref(), Some("claim_3"));
+        assert_eq!(node_made(&[], &["claim_4".to_owned()]), None);
     }
 }

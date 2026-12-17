@@ -63,8 +63,9 @@ jobs:
           website=false
           packages=false
           assurance=false
-          # distribution/ and what the bundle and the plugin carry beside af-mcp.
-          if echo "$changed" | grep -qE '^(crates/|Cargo\.(toml|lock)$|\.cargo/|rust-toolchain\.toml$|rustfmt\.toml$|testdata/|distribution/|LICENSE\.md$|THIRD-PARTY-NOTICES\.md$|assets/|external/safety-case-core-guidelines$|\.github/workflows/ci\.yml$)'; then rust=true; fi
+          # distribution/ and what the bundle and the plugin carry beside af-mcp;
+          # ui/src/core/, which af-rebuild's RB2 test reads (#1328).
+          if echo "$changed" | grep -qE '^(crates/|Cargo\.(toml|lock)$|\.cargo/|rust-toolchain\.toml$|rustfmt\.toml$|testdata/|distribution/|ui/src/core/|LICENSE\.md$|THIRD-PARTY-NOTICES\.md$|assets/|external/safety-case-core-guidelines$|\.github/workflows/ci\.yml$)'; then rust=true; fi
           if echo "$changed" | grep -qE '^(docs/|mkdocs\.yml$|requirements-docs\.txt$|overrides/|\.github/workflows/)'; then docs=true; fi
           # The capability file and the pages it cites (docs/), the tests it
           # cites (Rust and the interface's) and the tool that checks it.

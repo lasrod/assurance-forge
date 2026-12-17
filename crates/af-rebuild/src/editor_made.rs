@@ -247,6 +247,57 @@ pub fn contract_module() -> Document {
     maker.saved()
 }
 
+/// The relationship of the line the view draws from `from` to `to`.
+fn line(document: &Document, from: &str, to: &str) -> String {
+    view::view(document, ENGLISH)
+        .edges
+        .into_iter()
+        .find(|edge| edge.from == from && edge.to == to)
+        .map(|edge| edge.relationship)
+        .unwrap_or_else(|| panic!("no line {from}>{to}"))
+}
+
+/// Challenges of lines (E5): a counter goal challenging the line from G1 to
+/// its solution, counter evidence challenging that challenge's own line, and
+/// the challenge's line marked defeated (DF1). A step that names a line
+/// whose arrow points at another line is run as the others are.
+pub fn challenges() -> Document {
+    let (mut maker, g1, _) = Maker::new();
+    maker.text(&g1, TextField::Statement, "The brakes are safe.", ENGLISH);
+    let sn1 = maker.add(&g1, ElementKind::Solution);
+    maker.text(&sn1, TextField::Statement, "Brake test report.", ENGLISH);
+    let supported = line(maker.session.document(), &g1, &sn1);
+    let cg1 = maker.run(Command::Challenge {
+        at: supported.clone(),
+        line: Some((g1, sn1)),
+        kind: ElementKind::Goal,
+    });
+    maker.text(
+        &cg1,
+        TextField::Statement,
+        "The test was on dry roads only.",
+        ENGLISH,
+    );
+    let challenge = line(maker.session.document(), &cg1, &supported);
+    let csn1 = maker.run(Command::Challenge {
+        at: challenge.clone(),
+        line: Some((cg1.clone(), supported.clone())),
+        kind: ElementKind::Solution,
+    });
+    maker.text(
+        &csn1,
+        TextField::Statement,
+        "Wet road test report.",
+        ENGLISH,
+    );
+    maker.run(Command::SetDefeated {
+        at: challenge,
+        line: Some((cg1, supported)),
+        defeated: true,
+    });
+    maker.saved()
+}
+
 /// RB8's cases, by name.
 pub fn cases() -> Vec<(&'static str, Document)> {
     vec![

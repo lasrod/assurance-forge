@@ -55,10 +55,7 @@ pub fn compare(
     rebuilt: &Document,
     map: &HashMap<String, String>,
 ) -> Vec<Difference> {
-    let back = map
-        .iter()
-        .map(|(was, is)| (is.clone(), was.clone()))
-        .collect();
+    let back = reverse(map);
     let mut compare = Compare {
         sample,
         rebuilt,
@@ -76,6 +73,38 @@ pub fn compare(
     compare.evidence();
     compare.case();
     compare.found
+}
+
+/// Whether `id` is one of the new case's own (`rebuild:case`, `rebuild:module`,
+/// `rebuild:goal`), which the sample's root, first module and first goal
+/// share when the plan adopts them.
+fn new_cases_own(id: &str) -> bool {
+    id.starts_with("rebuild:")
+}
+
+/// Each rebuilt id to the sample id it was made for, the same from one run
+/// to the next: the new case's own are left out, so an element the sample
+/// adopted is named by the sample's id, and one it did not by its own; of
+/// several sample ids made one (lines a Strategy's one inference holds,
+/// W3), the first in order.
+fn reverse(map: &HashMap<String, String>) -> HashMap<String, String> {
+    let sorted: std::collections::BTreeMap<&String, &String> =
+        map.iter().filter(|(was, _)| !new_cases_own(was)).collect();
+    let mut back = HashMap::new();
+    for (was, is) in sorted {
+        back.entry(is.clone()).or_insert_with(|| was.clone());
+    }
+    back
+}
+
+/// The rebuilt ids made for the sample's: not the new case's own, which
+/// are made for it only when the sample adopts them (and are then in the
+/// map by the sample's id too).
+fn made_for_the_sample(map: &HashMap<String, String>) -> BTreeSet<&str> {
+    map.iter()
+        .filter(|(was, _)| !new_cases_own(was))
+        .map(|(_, is)| is.as_str())
+        .collect()
 }
 
 fn mapped<'m>(map: &'m HashMap<String, String>, id: &str) -> Option<&'m str> {
@@ -196,8 +225,12 @@ impl Compare<'_> {
                 // difference says.
                 if a != b && !(word == "public" && self.misplaced.contains(id)) {
                     // An away element shows the marks of what it cites (MX3,
-                    // MX4, DF7): named by that.
-                    let at = s.away.as_ref().map_or(id, |away| &away.cites);
+                    // MX4, DF7): named by that; its uninstantiated mark is
+                    // its own (R13, R19).
+                    let at = match &s.away {
+                        Some(away) if word != "uninstantiated" => &away.cites,
+                        _ => id,
+                    };
                     self.differ(
                         format!("{word} {at}"),
                         MARK,
@@ -268,7 +301,7 @@ impl Compare<'_> {
         for (id, detail) in boundary {
             self.differ(format!("module {id}"), MODULE, detail);
         }
-        let made: BTreeSet<&str> = self.map.values().map(String::as_str).collect();
+        let made = made_for_the_sample(self.map);
         let extra: Vec<(String, String)> = self
             .rv
             .nodes
@@ -597,7 +630,7 @@ impl Compare<'_> {
             }
             self.description(&id, &r);
         }
-        let made: BTreeSet<&str> = self.map.values().map(String::as_str).collect();
+        let made = made_for_the_sample(self.map);
         let extra: Vec<String> = argument_packages(self.rebuilt)
             .iter()
             .chain(contract_modules(self.rebuilt).iter())
@@ -711,5 +744,82 @@ impl Compare<'_> {
         }
         let b_id = b.id().as_str().to_owned();
         self.description(&id, &b_id);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::HashMap;
+
+    use super::{EXTRA, compare, reverse};
+
+    fn map(pairs: &[(&str, &str)]) -> HashMap<String, String> {
+        pairs
+            .iter()
+            .map(|(was, is)| ((*was).to_owned(), (*is).to_owned()))
+            .collect()
+    }
+
+    #[test]
+    fn a_rebuilt_id_is_named_by_the_same_sample_id_in_every_run() {
+        // Each HashMap iterates in its own order: a fresh one each time.
+        for _ in 0..32 {
+            let back = reverse(&map(&[
+                ("rebuild:goal", "claim_1"),
+                ("G1", "claim_1"),
+                ("rebuild:module", "package_1"),
+                ("rebuild:case", "case_1"),
+                ("pkg", "package_1"),
+                ("R2", "inference_1"),
+                ("R1", "inference_1"),
+            ]));
+            assert_eq!(back.get("claim_1").map(String::as_str), Some("G1"));
+            assert_eq!(back.get("package_1").map(String::as_str), Some("pkg"));
+            assert_eq!(back.get("inference_1").map(String::as_str), Some("R1"));
+            assert_eq!(back.get("case_1"), None);
+        }
+    }
+
+    /// Each element of `document` mapped to itself, as a rebuild that made
+    /// all of it would map it.
+    fn identity(document: &sacm::model::Document) -> HashMap<String, String> {
+        document
+            .elements()
+            .map(|element| {
+                let id = element.id().as_str().to_owned();
+                (id.clone(), id)
+            })
+            .collect()
+    }
+
+    #[test]
+    fn the_new_cases_goal_and_module_not_adopted_are_extra() {
+        let document = crate::editor_made::contract_module();
+        let view = af_gsn::view::view(&document, "en");
+        let goal = view
+            .nodes
+            .iter()
+            .find(|node| node.identifier == "BG1")
+            .map(|node| node.id.clone())
+            .unwrap_or_else(|| panic!("setup: no BG1"));
+        let module = view
+            .nodes
+            .iter()
+            .find(|node| node.id == goal)
+            .and_then(|node| node.module.clone())
+            .unwrap_or_else(|| panic!("setup: BG1 in no module"));
+        let mut map = identity(&document);
+        map.remove(&goal);
+        map.remove(&module);
+        map.insert("rebuild:goal".to_owned(), goal.clone());
+        map.insert("rebuild:module".to_owned(), module);
+        let found = compare(&document, &document, &map);
+        let extra: Vec<&str> = found
+            .iter()
+            .filter(|difference| difference.code == EXTRA)
+            .map(|difference| difference.construct.as_str())
+            .collect();
+        assert!(extra.contains(&"extra Goal BG1"), "{found:?}");
+        assert!(extra.contains(&"extra module Braking"), "{found:?}");
     }
 }

@@ -30,35 +30,23 @@ pub fn name(element: SacmElement<'_>) -> Option<(String, String)> {
 /// them all, so a second value in one language is not lost unseen.
 pub type Texts = BTreeMap<String, Vec<String>>;
 
-/// How many descriptions `element` holds that hold a text: the view reads
-/// the first (T3), and an edit writes one.
+/// How many descriptions `element` holds, empty or not: the view reads the
+/// first (T3), and an edit writes one.
 pub fn descriptions(element: SacmElement<'_>) -> usize {
-    element
-        .descriptions()
-        .filter(|description| {
-            description.content().is_some_and(|content| {
-                content
-                    .values()
-                    .iter()
-                    .any(|value| value.content().is_some_and(|text| !text.is_empty()))
-            })
-        })
-        .count()
+    element.descriptions().count()
 }
 
-/// The statement of `element`, its first description's values (T3), by the
-/// language each is read as; an empty value is none.
+/// The statement of `element`, its first description's values (T3), even
+/// when that description holds no text, by the language each is read as;
+/// an empty value is none, and so is a value naming a term, which
+/// [`names_a_term`] reports.
 pub fn statement(element: SacmElement<'_>) -> Texts {
     let mut texts = Texts::new();
-    let first = element.descriptions().find(|description| {
-        description.content().is_some_and(|content| {
-            content
-                .values()
-                .iter()
-                .any(|value| value.content().is_some_and(|text| !text.is_empty()))
-        })
-    });
-    if let Some(content) = first.and_then(|description| description.content()) {
+    if let Some(content) = element
+        .descriptions()
+        .next()
+        .and_then(|description| description.content())
+    {
         for value in content.values() {
             if let Some(text) = value.content().filter(|text| !text.is_empty()) {
                 texts
@@ -69,6 +57,46 @@ pub fn statement(element: SacmElement<'_>) -> Texts {
         }
     }
     texts
+}
+
+/// Whether a text of `element` the view reads names a term (an
+/// `ExpressionLangString`, read as the term's value, L8): its name, or a
+/// value of its first description. The rebuild does not make terms yet,
+/// so such a text is a construct of its own, never compared as empty.
+pub fn names_a_term(element: SacmElement<'_>) -> bool {
+    element
+        .name()
+        .is_some_and(|name| name.expression().is_some())
+        || description_names_a_term(element)
+}
+
+/// Whether a value of the first description of `element` names a term
+/// (L8), which [`statement`] leaves out.
+pub fn description_names_a_term(element: SacmElement<'_>) -> bool {
+    element
+        .descriptions()
+        .next()
+        .and_then(|description| description.content())
+        .is_some_and(|content| {
+            content
+                .values()
+                .iter()
+                .any(|value| value.expression().is_some())
+        })
+}
+
+/// Whether the location of the `Resource` `id` has a value naming a term
+/// (L8), which [`location`] leaves out.
+pub fn location_names_a_term(document: &Document, id: &str) -> bool {
+    document
+        .get(id)
+        .and_then(|element| element.location())
+        .is_some_and(|location| {
+            location
+                .values()
+                .iter()
+                .any(|value| value.expression().is_some())
+        })
 }
 
 /// [`name`] and [`statement`] of the element `id` of `document`.

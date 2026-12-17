@@ -161,9 +161,10 @@ pub fn cited_through(document: &Document, id: &str) -> String {
     at
 }
 
-/// A description's text, when it holds one: what no command sets.
+/// A description's text, when it holds one, a term's included (L8): what no
+/// command sets.
 fn described(element: SacmElement<'_>) -> bool {
-    !texts::statement(element).is_empty()
+    !texts::statement(element).is_empty() || texts::description_names_a_term(element)
 }
 
 struct Planner<'a> {
@@ -463,6 +464,17 @@ impl Planner<'_> {
                 format!("descriptions {id}"),
                 Why::NoCommand,
                 "a node with more than one description: the view reads the first (T3), and an edit writes one",
+            );
+        }
+        if self
+            .document
+            .get(id.as_str())
+            .is_some_and(texts::names_a_term)
+        {
+            self.unplanned(
+                format!("term text {id}"),
+                Why::NotPlanned,
+                "a name or statement that is a term (an ExpressionLangString, L8): terms are not rebuilt yet",
             );
         }
         let (name, statement) = texts::of(self.document, &id);
@@ -1008,6 +1020,25 @@ impl Planner<'_> {
                 );
             }
         }
+        // An away element shows the marks of what it cites (MX3, MX4, DF7),
+        // set there, but its uninstantiated mark is its own (R13, R19).
+        let away: Vec<String> = self
+            .view
+            .nodes
+            .iter()
+            .filter(|node| node.away.is_some() && node.uninstantiated)
+            .map(|node| node.id.clone())
+            .collect();
+        for id in away {
+            self.step(
+                format!("uninstantiated {id}"),
+                Command::SetUninstantiated {
+                    element: id.clone(),
+                    uninstantiated: true,
+                },
+                Made::Nothing,
+            );
+        }
         let mut defeated: HashSet<String> = HashSet::new();
         let edges = self.view.edges.clone();
         for edge in &edges {
@@ -1136,6 +1167,13 @@ impl Planner<'_> {
                         ),
                     );
                     continue;
+                }
+                if texts::location_names_a_term(self.document, &location.resource) {
+                    self.unplanned(
+                        format!("term location {} {}", piece.id, location.resource),
+                        Why::NotPlanned,
+                        "a location that is a term (an ExpressionLangString, L8): terms are not rebuilt yet",
+                    );
                 }
                 let texts = texts::location(self.document, &location.resource);
                 let mut first = true;

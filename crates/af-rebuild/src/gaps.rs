@@ -103,8 +103,9 @@ pub fn read(text: &str) -> Result<Vec<Gap>, Vec<String>> {
 }
 
 /// What does not agree between `report`, the rebuild of `sample`, and
-/// `gaps`: each construct found that is not listed, and each listed for
-/// `sample` that no longer occurs.
+/// `gaps`: each construct found that is not listed, each listed for
+/// `sample` that no longer occurs, and each step not run for a cause that
+/// is no construct found, which would otherwise pass unseen.
 pub fn check(sample: &str, report: &Report, gaps: &[Gap]) -> Vec<String> {
     let found = report.keys();
     let listed: BTreeSet<(String, String)> = gaps
@@ -124,6 +125,23 @@ pub fn check(sample: &str, report: &Report, gaps: &[Gap]) -> Vec<String> {
             ));
         }
     }
+    // A step is not run for want of what an issue left unmade; a cause that
+    // is no issue (a line not found again, an id never mapped) is reported
+    // here, since the step's own difference is folded into it.
+    let reported: BTreeSet<&str> = report
+        .issues
+        .iter()
+        .map(|issue| issue.construct.as_str())
+        .collect();
+    let mut causes = BTreeSet::new();
+    for blocked in &report.blocked {
+        if !reported.contains(blocked.by.as_str()) && causes.insert(blocked.by.as_str()) {
+            problems.push(format!(
+                "{sample}: `{}` was not run, by `{}`, which is no construct found: what it names was not found in the case rebuilt",
+                blocked.construct, blocked.by
+            ));
+        }
+    }
     for (construct, code) in listed.difference(&found) {
         problems.push(format!(
             "{sample}: `{construct}` {code} is in gaps.toml and no longer occurs: take it off"
@@ -134,7 +152,37 @@ pub fn check(sample: &str, report: &Report, gaps: &[Gap]) -> Vec<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::read;
+    use super::{check, read};
+    use crate::{Blocked, Issue, Kind, Report};
+
+    #[test]
+    fn a_step_not_run_for_a_cause_no_issue_names_fails_the_check() {
+        let mut report = Report {
+            steps: 2,
+            ran: 1,
+            nodes: 1,
+            made: 1,
+            issues: Vec::new(),
+            blocked: vec![Blocked {
+                construct: "defeated R2".to_owned(),
+                by: "line R2 G1>R1".to_owned(),
+            }],
+            commands: Vec::new(),
+        };
+        let problems = check("a.sacm.xmi", &report, &[]);
+        assert_eq!(problems.len(), 1, "{problems:?}");
+        assert!(problems[0].contains("`defeated R2` was not run, by `line R2 G1>R1`"));
+        // Blocked by an issue found: that issue is what gaps.toml lists.
+        report.issues.push(Issue {
+            construct: "line R2 G1>R1".to_owned(),
+            code: "AF-EDIT-000".to_owned(),
+            kind: Kind::Refused,
+            detail: String::new(),
+        });
+        let problems = check("a.sacm.xmi", &report, &[]);
+        assert_eq!(problems.len(), 1, "{problems:?}");
+        assert!(problems[0].contains("is not in gaps.toml"));
+    }
 
     const ENTRY: &str = "[[gap]]\nsample = \"a.sacm.xmi\"\nconstruct = \"node G1\"\ncode = \"REBUILD-NO-COMMAND\"\n";
 
