@@ -2411,6 +2411,17 @@ export function App({
   if (joinAsk && (!moving || joinAsk.current.targets.revision !== shownRevision)) setJoinAsk(null);
   // The same chosen from a list (#1324): open while the connection is.
   const [connectAsk, setConnectAsk] = useState<ConnectAsk | null>(null);
+  // A connection made from the list: the focus goes to the canvas that shows it, not the banner gone.
+  const connectMade = useRef(false);
+  /**
+   * The focus to the canvas once a menu has closed, where it had nowhere to
+   * go back to: the kind question opens after the menu it came from (#1324).
+   */
+  const canvasIfLost = useCallback(() => {
+    requestAnimationFrame(() => {
+      if (document.activeElement === null || document.activeElement === document.body) document.querySelector<HTMLElement>('canvas.af-canvas')?.focus();
+    });
+  }, []);
   if (connectAsk && (!moving?.connect || connectAsk.revision !== shownRevision)) setConnectAsk(null);
   /**
    * Makes the connection `current` is choosing to the node `to`, by the
@@ -2471,7 +2482,7 @@ export function App({
         // Either line allowed there: asked at the element, the choice kept until answered.
         if (joinAsked(current.connecting?.nodes.find((target) => target.id === to))) {
           const box = drawnAt(to);
-          const at = box ? { x: box.x + box.width / 2, y: box.y + box.height } : (addMenu?.at ?? { x: window.innerWidth / 2, y: window.innerHeight / 2 });
+          const at = box ? { x: box.x, y: box.y + box.height + 4 } : (addMenu?.at ?? { x: window.innerWidth / 2, y: window.innerHeight / 2 });
           setJoinAsk({ current, to, at, source });
           return;
         }
@@ -2618,6 +2629,7 @@ export function App({
   /** Opens the list of what the connection being chosen may be made to (#1324). */
   const chooseConnectFromList = useCallback(() => {
     if (!moving?.connect) return;
+    connectMade.current = false;
     setConnectAsk({
       mode: moving.connect,
       source: moving.targets.id,
@@ -4912,7 +4924,8 @@ export function App({
                   />
                 )}
                 {moving && !moving.dragged && (
-                  <div className="af-move-banner" role="status">
+                  // Said by the region below, which is there before it (WCAG 4.1.3).
+                  <div className="af-move-banner">
                     <span className="af-move-prompt">
                       {t(moving.connect ? CONNECT_PROMPTS[moving.connect] : 'movePrompt', { kind: kindName(moving.kind, t), identifier: moving.identifier })}
                     </span>
@@ -5981,8 +5994,10 @@ export function App({
             ask={connectAsk}
             t={t}
             onCancel={() => setConnectAsk(null)}
+            focusAfter={() => (connectMade.current ? document.querySelector<HTMLElement>('canvas.af-canvas') : null)}
             onDone={async (ask, to, asContext) => {
               if (!moving?.connect || moving.targets.revision !== ask.revision) return refusalText('AF-EDIT-009', ask.about, t);
+              connectMade.current = true;
               finishConnect(moving, to, asContext);
               return null;
             }}
@@ -6003,14 +6018,20 @@ export function App({
             anchor={joinAsk ? document.querySelector('canvas.af-canvas') : null}
             openedBy={joinAsk?.source}
             onOpenChange={(open) => {
-              if (!open) setJoinAsk(null);
+              if (open) return;
+              setJoinAsk(null);
+              canvasIfLost();
             }}
             onAction={(id) => {
               if (joinAsk) finishConnect(joinAsk.current, joinAsk.to, id === JOIN_CONTEXT);
+              canvasIfLost();
             }}
           >
-            <MenuItem id={JOIN_SUPPORT}>{t('referenceInSupport')}</MenuItem>
-            <MenuItem id={JOIN_CONTEXT}>{t('referenceAsContext')}</MenuItem>
+            {/* The question, seen as well as heard. */}
+            <MenuSection title={t('referenceJoin')} label={t('referenceJoin')}>
+              <MenuItem id={JOIN_SUPPORT}>{t('referenceInSupport')}</MenuItem>
+              <MenuItem id={JOIN_CONTEXT}>{t('referenceAsContext')}</MenuItem>
+            </MenuSection>
           </ContextMenu>
         )}
         {hasFile && (
@@ -6166,6 +6187,10 @@ export function App({
           )}
         </StatusBarMessage>
         {/* The open's start and its end, said politely (P7). */}
+        {/* What a move or a connection asks, said as it starts: the banner itself comes with its text (#1324). */}
+        <span className="af-visually-hidden" aria-live="polite" data-testid="move-announced">
+          {moving && !moving.dragged ? t(moving.connect ? CONNECT_PROMPTS[moving.connect] : 'movePrompt', { kind: kindName(moving.kind, t), identifier: moving.identifier }) : ''}
+        </span>
         <span className="af-visually-hidden" aria-live="polite" data-testid="open-announced">
           {openAnnounced}
         </span>

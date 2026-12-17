@@ -6,7 +6,7 @@
 // each time, with neither chosen first. A refusal is shown and the dialog
 // stays.
 
-import { useMemo, useRef, useState, type ReactNode } from 'react';
+import { useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { ConnectTarget, NodeKind } from './core/Core';
 import { caseText } from './caseText';
 import { Button, Dialog, Field, SegmentedControl, Table, type TableColumn } from './design';
@@ -100,7 +100,7 @@ function columnsOf(t: T, modules: boolean): TableColumn<ConnectRow>[] {
     },
     ...(modules ? [{ id: 'module', header: t('awayModule'), share: 2, minWidth: '6rem', cell: (row: ConnectRow) => row.module ?? '', truncate: true }] : []),
     { id: 'kind', header: t('connectKind'), share: 2, minWidth: '6rem', cell: (row) => row.kind, truncate: true },
-    { id: 'line', header: t('referenceJoin'), share: 2, minWidth: '6rem', cell: (row) => t(lineOf(row.target)), truncate: true },
+    { id: 'line', header: t('referenceJoin'), share: 2, minWidth: '6rem', cell: (row) => t(lineOf(row.target)) },
     { id: 'name', header: t('awayName'), share: 2, minWidth: '6rem', cell: name, truncate: true },
     { id: 'statement', header: t('awayStatement'), share: 5, minWidth: '12rem', cell: statement },
   ];
@@ -110,6 +110,8 @@ export function ConnectDialog(props: {
   ask: ConnectAsk | null;
   t: T;
   onCancel: () => void;
+  /** Where the focus goes as it closes, else back where it was: the canvas once connected. */
+  focusAfter?: () => HTMLElement | null;
   /** Connects it; answers why it was not, in words, or null. */
   onDone: (ask: ConnectAsk, to: string, asContext: boolean | null) => Promise<string | null>;
 }) {
@@ -123,11 +125,13 @@ function ConnectDialogBody({
   ask,
   t,
   onCancel,
+  focusAfter,
   onDone,
 }: {
   ask: ConnectAsk | null;
   t: T;
   onCancel: () => void;
+  focusAfter?: () => HTMLElement | null;
   onDone: (ask: ConnectAsk, to: string, asContext: boolean | null) => Promise<string | null>;
 }) {
   const all = useMemo(() => ask?.rows ?? [], [ask]);
@@ -138,6 +142,10 @@ function ConnectDialogBody({
   // The line, where it is asked: none until the user answers.
   const [join, setJoin] = useState<ReferenceJoin | null>(null);
   const asked = joinAsked(chosen?.target);
+  // Kept on screen while any row may ask, so the dialog does not change size as rows are chosen.
+  const shownJoin = all.some((row) => joinAsked(row.target));
+  const joinGroup = useRef<HTMLFieldSetElement>(null);
+  const about = useId();
   const action = useRef<HTMLButtonElement>(null);
   const [refusal, setRefusal] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -146,15 +154,20 @@ function ConnectDialogBody({
   const missing = chosen === null || (asked && join === null);
   const why = chosen === null ? (text.trim() ? t('awayNoMatch', { text: text.trim() }) : t('connectNone')) : t('connectJoinNeeded');
 
+  // Another row chosen: its line, where asked, is asked again (#1324).
+  const choose = (id: string) => {
+    if (id !== rowId) setJoin(null);
+    setRowId(id);
+  };
   const keepOrFirst = (next: readonly ConnectRow[]) => {
-    if (next.length > 0 && !next.some((row) => row.id === rowId)) setRowId(next[0]!.id);
+    if (next.length > 0 && !next.some((row) => row.id === rowId)) choose(next[0]!.id);
   };
   const connect = (row: ConnectRow | null) => {
     if (!ask || !row || busy) return;
     if (joinAsked(row.target) && (row.id !== chosen?.id || join === null)) {
-      // Enter on a row that asks the line: the line is answered first.
-      setRowId(row.id);
-      action.current?.focus();
+      // Enter on a row that asks the line: the line is answered first, where it is asked.
+      choose(row.id);
+      requestAnimationFrame(() => joinGroup.current?.querySelector<HTMLInputElement>('input')?.focus());
       return;
     }
     setBusy(true);
@@ -166,6 +179,7 @@ function ConnectDialogBody({
   return (
     <Dialog
       className="af-away-dialog"
+      focusAfter={focusAfter}
       title={ask ? t(TITLES[ask.mode], { identifier: ask.sourceIdentifier }) : ''}
       open={ask !== null}
       onOpenChange={(next) => {
@@ -181,7 +195,7 @@ function ConnectDialogBody({
       )}
     >
       {/* Enter in the filter connects the element chosen. */}
-      <DialogForm action={action} missing={missing} className="af-away-add" onDone={() => connect(chosen)} data-testid="connect-dialog">
+      <DialogForm action={action} missing={chosen === null} className="af-away-add" onDone={() => connect(chosen)} data-testid="connect-dialog">
         <Field
           label={t('awayFilter')}
           placeholder={t('awayFilterHint')}
@@ -204,7 +218,7 @@ function ConnectDialogBody({
             getRowId={(row) => row.id}
             selected={chosen?.id ?? null}
             onSelect={(id) => {
-              setRowId(id);
+              choose(id);
               setRefusal(null);
             }}
             onAction={(id) => connect(rows.find((row) => row.id === id) ?? null)}
@@ -215,19 +229,25 @@ function ConnectDialogBody({
         <p className="datum-meta af-away-count" role="status" data-testid="connect-count">
           {text.trim() ? t('connectShown', { shown: rows.length, count: all.length }) : t('connectCount', { count: all.length })}
         </p>
-        {/* Either line is allowed there: asked each time (#1324), neither chosen first. */}
-        {asked && (
+        {/* Either line is allowed there: asked each time (#1324), neither chosen first.
+            A row that takes one line shows it, the other unavailable. */}
+        {shownJoin && (
           <div data-testid="connect-join">
+            <span id={about} className="af-visually-hidden">
+              {chosen ? t('connectJoinAbout', { identifier: chosen.identifier }) : ''}
+            </span>
             <SegmentedControl<ReferenceJoin>
+              ref={joinGroup}
               legend={t('referenceJoin')}
               showLegend
-              required
+              required={asked}
+              aria-describedby={about}
               name="connect-join"
               options={[
-                { value: 'support', label: t('referenceInSupport') },
-                { value: 'context', label: t('referenceAsContext') },
+                { value: 'support', label: t('referenceInSupport'), unavailable: chosen && !chosen.target.support ? t('connectLineOther') : undefined },
+                { value: 'context', label: t('referenceAsContext'), unavailable: chosen && !chosen.target.context ? t('connectLineOther') : undefined },
               ]}
-              value={join}
+              value={asked ? join : chosen ? (chosen.target.context ? 'context' : 'support') : null}
               onChange={(next) => {
                 setJoin(next);
                 setRefusal(null);

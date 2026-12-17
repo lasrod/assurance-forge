@@ -173,6 +173,8 @@ test('Connect to Parent… on an away goal joined to nothing asks the line, and 
   await menu.getByRole('menuitem', { name: /^Connect .* here$/ }).click();
   await page.getByRole('menu', { name: /to G1$/ }).getByRole('menuitem', { name: 'As context' }).click();
   await expect.poll(() => revision(page)).toBe(3);
+  // The question came after the menu it was asked from: the focus is the canvas's, not lost.
+  await expect(canvas(page)).toBeFocused();
   expect(await linesUnder(page, 'G1')).toContain('away_steering:inContextOf');
 
   // Taken back: the warning's repair removes the away element.
@@ -198,19 +200,22 @@ test('Choose from list… connects with the keyboard, the line asked where eithe
   // Only what may go under it: no unpublished context.
   await expect(rows.filter({ hasText: 'BC1' })).toHaveCount(0);
 
-  // SG1 asks the line: Enter goes to the action until it is answered.
+  // SG1 asks the line: Enter goes to the question until it is answered.
   await page.keyboard.type('SteeringSafe');
   await expect(rows).toHaveCount(1);
   await expect(rows.first()).toContainText('SG1');
   await expect(dialog(page).getByTestId('connect-join')).toBeVisible();
+  await expect(dialog(page).getByRole('radio', { checked: true })).toHaveCount(0);
   await page.keyboard.press('Enter');
-  await expect(dialog(page).getByTestId('connect-confirm')).toBeFocused();
+  await expect(dialog(page).getByRole('radio', { name: 'In support' })).toBeFocused();
   expect(await revision(page)).toBe(1);
-  await dialog(page).getByRole('radio', { name: 'In support' }).check();
+  await page.keyboard.press('Space');
   await dialog(page).getByTestId('connect-confirm').click();
   await expect.poll(() => revision(page)).toBe(2);
   await expect(dialog(page)).toBeHidden();
   await expect(banner(page)).toBeHidden();
+  // The focus goes to the canvas that shows what was made, not where the banner was.
+  await expect(canvas(page)).toBeFocused();
   const made = (await hook(page)).selected!;
   expect(await linesUnder(page, 'G1')).toContain(`${made}:supportedBy`);
   expect(await awaysOf(page, 'SG1')).toHaveLength(2);
@@ -219,6 +224,8 @@ test('Choose from list… connects with the keyboard, the line asked where eithe
   await startConnectChild(page, 'G1');
   await banner(page).getByRole('button', { name: 'Choose from list…' }).click();
   await page.keyboard.type('SSn1');
+  // A solution's line is shown, the other unavailable: nothing to ask.
+  await expect(dialog(page).getByRole('radio', { name: 'In support' })).toBeChecked();
   await page.keyboard.press('Enter');
   await expect.poll(() => revision(page)).toBe(3);
   await expect(status(page)).toHaveText(/^Away Solution SSn1 of module Steering added\./);
