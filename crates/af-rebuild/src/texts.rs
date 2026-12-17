@@ -79,22 +79,47 @@ pub fn descriptions(element: SacmElement<'_>) -> usize {
 /// an empty value is none, and so is a value naming a term, which
 /// [`names_a_term`] reports.
 pub fn statement(element: SacmElement<'_>) -> Texts {
-    let mut texts = Texts::new();
-    if let Some(content) = element
-        .descriptions()
+    every_description(element)
+        .into_iter()
         .next()
-        .and_then(|description| description.content())
-    {
-        for value in content.values() {
-            if let Some(text) = value.content().filter(|text| !text.is_empty()) {
-                texts
-                    .entry(language_of(value))
-                    .or_default()
-                    .push(text.to_owned());
+        .unwrap_or_default()
+}
+
+/// The texts of each description of `element`, in the file's order, as
+/// [`statement`] reads the first: a second description is compared, not
+/// lost unseen, though the view reads only the first (T3).
+pub fn every_description(element: SacmElement<'_>) -> Vec<Texts> {
+    element
+        .descriptions()
+        .map(|description| {
+            let mut texts = Texts::new();
+            for value in description
+                .content()
+                .map(|content| content.values())
+                .unwrap_or_default()
+            {
+                if let Some(text) = value.content().filter(|text| !text.is_empty()) {
+                    texts
+                        .entry(language_of(value))
+                        .or_default()
+                        .push(text.to_owned());
+                }
             }
-        }
-    }
-    texts
+            texts
+        })
+        .collect()
+}
+
+/// Whether a value of any description of `element` names a term (L8).
+pub fn any_description_names_a_term(element: SacmElement<'_>) -> bool {
+    element.descriptions().any(|description| {
+        description.content().is_some_and(|content| {
+            content
+                .values()
+                .iter()
+                .any(|value| value.expression().is_some())
+        })
+    })
 }
 
 /// Whether a text of `element` the view reads names a term (an

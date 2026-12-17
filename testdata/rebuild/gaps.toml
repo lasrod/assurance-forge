@@ -12,10 +12,11 @@
 # the user rules. Every ruling below was decided by the maintainer on
 # 17 December 2026 (#1328): each as proposed, but a node with more than one
 # description, a gap to show and edit, and an away solution under an away
-# goal of a contract module, deliberate (#1363).
+# goal of a contract module, deliberate (#1363). The glossary's terms no term
+# context names, found later in the review of #1345, are proposed, not ruled.
 #
 # REBUILD-NO-COMMAND: no command the interface issues makes it.
-# REBUILD-NOT-PLANNED: the harness does not plan it yet (none listed now).
+# REBUILD-NOT-PLANNED: the harness does not plan it yet.
 # REBUILD-MODULE, REBUILD-LINE, ...: the case rebuilt differs here.
 #
 # The test (crates/af-rebuild/tests/samples.rs) fails on a construct found
@@ -1028,7 +1029,7 @@ why = "A node with more than one description: T3 shows the first, which an edit 
 
 [[gap]]
 sample = "oasc-ja.sacm.xmi"
-construct = "artifact EV_13"
+construct = "artifact EV_13 ART_Assessment_13"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
 issue = 1362
@@ -1036,7 +1037,7 @@ why = "A Solution citing an Artifact with no version or date: an Artifact is mad
 
 [[gap]]
 sample = "oasc-ja.sacm.xmi"
-construct = "artifact EV_14"
+construct = "artifact EV_14 ART_Assessment_14"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
 issue = 1362
@@ -1044,7 +1045,7 @@ why = "A Solution citing an Artifact with no version or date: an Artifact is mad
 
 [[gap]]
 sample = "oasc-ja.sacm.xmi"
-construct = "artifact EV_27"
+construct = "artifact EV_27 ART_Assessment_27"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
 issue = 1362
@@ -1052,7 +1053,7 @@ why = "A Solution citing an Artifact with no version or date: an Artifact is mad
 
 [[gap]]
 sample = "oasc-ja.sacm.xmi"
-construct = "artifact EV_28"
+construct = "artifact EV_28 ART_Assessment_28"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
 issue = 1362
@@ -1060,7 +1061,7 @@ why = "A Solution citing an Artifact with no version or date: an Artifact is mad
 
 [[gap]]
 sample = "oasc-ja.sacm.xmi"
-construct = "artifact EV_29"
+construct = "artifact EV_29 ART_Assessment_29"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
 issue = 1362
@@ -1068,7 +1069,7 @@ why = "A Solution citing an Artifact with no version or date: an Artifact is mad
 
 [[gap]]
 sample = "oasc-ja.sacm.xmi"
-construct = "artifact EV_30"
+construct = "artifact EV_30 ART_Assessment_30"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
 issue = 1362
@@ -1076,7 +1077,7 @@ why = "A Solution citing an Artifact with no version or date: an Artifact is mad
 
 [[gap]]
 sample = "oasc-ja.sacm.xmi"
-construct = "artifact EV_31"
+construct = "artifact EV_31 ART_Assessment_31"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
 issue = 1362
@@ -1084,7 +1085,7 @@ why = "A Solution citing an Artifact with no version or date: an Artifact is mad
 
 [[gap]]
 sample = "oasc-ja.sacm.xmi"
-construct = "artifact EV_32"
+construct = "artifact EV_32 ART_Assessment_32"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
 issue = 1362
@@ -1092,7 +1093,7 @@ why = "A Solution citing an Artifact with no version or date: an Artifact is mad
 
 [[gap]]
 sample = "oasc-ja.sacm.xmi"
-construct = "artifact EV_61"
+construct = "artifact EV_61 ART_Assessment_61"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
 issue = 1362
@@ -1100,7 +1101,7 @@ why = "A Solution citing an Artifact with no version or date: an Artifact is mad
 
 [[gap]]
 sample = "oasc-ja.sacm.xmi"
-construct = "artifact EV_62"
+construct = "artifact EV_62 ART_Assessment_62"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
 issue = 1362
@@ -1108,7 +1109,7 @@ why = "A Solution citing an Artifact with no version or date: an Artifact is mad
 
 [[gap]]
 sample = "oasc-ja.sacm.xmi"
-construct = "artifact EV_63"
+construct = "artifact EV_63 ART_Assessment_63"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
 issue = 1362
@@ -1116,7 +1117,7 @@ why = "A Solution citing an Artifact with no version or date: an Artifact is mad
 
 [[gap]]
 sample = "oasc-ja.sacm.xmi"
-construct = "artifact EV_64"
+construct = "artifact EV_64 ART_Assessment_64"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
 issue = 1362
@@ -1124,7 +1125,7 @@ why = "A Solution citing an Artifact with no version or date: an Artifact is mad
 
 [[gap]]
 sample = "oasc-ja.sacm.xmi"
-construct = "artifact EV_65"
+construct = "artifact EV_65 ART_Assessment_65"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
 issue = 1362
@@ -1132,7 +1133,7 @@ why = "A Solution citing an Artifact with no version or date: an Artifact is mad
 
 [[gap]]
 sample = "oasc-ja.sacm.xmi"
-construct = "artifact EV_66"
+construct = "artifact EV_66 ART_Assessment_66"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
 issue = 1362
@@ -1140,7 +1141,7 @@ why = "A Solution citing an Artifact with no version or date: an Artifact is mad
 
 [[gap]]
 sample = "oasc-ja.sacm.xmi"
-construct = "artifact EV_67"
+construct = "artifact EV_67 ART_Assessment_67"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
 issue = 1362
@@ -1148,7 +1149,7 @@ why = "A Solution citing an Artifact with no version or date: an Artifact is mad
 
 [[gap]]
 sample = "oasc-ja.sacm.xmi"
-construct = "artifact EV_68"
+construct = "artifact EV_68 ART_Assessment_68"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
 issue = 1362
@@ -1156,7 +1157,7 @@ why = "A Solution citing an Artifact with no version or date: an Artifact is mad
 
 [[gap]]
 sample = "oasc-ja.sacm.xmi"
-construct = "artifact EV_80"
+construct = "artifact EV_80 ART_Assessment_80"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
 issue = 1362
@@ -1164,7 +1165,7 @@ why = "A Solution citing an Artifact with no version or date: an Artifact is mad
 
 [[gap]]
 sample = "oasc-ja.sacm.xmi"
-construct = "artifact EV_81"
+construct = "artifact EV_81 ART_Assessment_81"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
 issue = 1362
@@ -1172,7 +1173,7 @@ why = "A Solution citing an Artifact with no version or date: an Artifact is mad
 
 [[gap]]
 sample = "oasc-ja.sacm.xmi"
-construct = "artifact EV_82"
+construct = "artifact EV_82 ART_Assessment_82"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
 issue = 1362
@@ -1180,7 +1181,7 @@ why = "A Solution citing an Artifact with no version or date: an Artifact is mad
 
 [[gap]]
 sample = "oasc-ja.sacm.xmi"
-construct = "artifact EV_83"
+construct = "artifact EV_83 ART_Assessment_83"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
 issue = 1362
@@ -1188,7 +1189,7 @@ why = "A Solution citing an Artifact with no version or date: an Artifact is mad
 
 [[gap]]
 sample = "oasc-ja.sacm.xmi"
-construct = "artifact EV_84"
+construct = "artifact EV_84 ART_Assessment_84"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
 issue = 1362
@@ -1196,7 +1197,7 @@ why = "A Solution citing an Artifact with no version or date: an Artifact is mad
 
 [[gap]]
 sample = "oasc-ja.sacm.xmi"
-construct = "artifact EV_85"
+construct = "artifact EV_85 ART_Assessment_85"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
 issue = 1362
@@ -1204,7 +1205,7 @@ why = "A Solution citing an Artifact with no version or date: an Artifact is mad
 
 [[gap]]
 sample = "oasc-ja.sacm.xmi"
-construct = "artifact EV_86"
+construct = "artifact EV_86 ART_Assessment_86"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
 issue = 1362
@@ -1289,6 +1290,139 @@ code = "REBUILD-MODULE"
 ruling = "gap"
 issue = 1359
 why = "A node reached only from another module (a line between packages, MX12): added under its parent, it is made in the parent's module (W1), and no command moves it into its own"
+
+[[gap]]
+sample = "oasc-ja.sacm.xmi"
+construct = "term TERM_UL4600"
+code = "REBUILD-NOT-PLANNED"
+ruling = "proposed-gap"
+why = "Proposed on 17 December 2026 (#1345, fourth review), not ruled: a term of the glossary no term context names is not rebuilt, for the harness does not plan the glossary yet (T4); whether the interface's glossary commands make it is not tested until it does"
+
+[[gap]]
+sample = "oasc-ja.sacm.xmi"
+construct = "term TERM_ISO26262"
+code = "REBUILD-NOT-PLANNED"
+ruling = "proposed-gap"
+why = "Proposed on 17 December 2026 (#1345, fourth review), not ruled: a term of the glossary no term context names is not rebuilt, for the harness does not plan the glossary yet (T4); whether the interface's glossary commands make it is not tested until it does"
+
+[[gap]]
+sample = "oasc-ja.sacm.xmi"
+construct = "term TERM_ISO21448"
+code = "REBUILD-NOT-PLANNED"
+ruling = "proposed-gap"
+why = "Proposed on 17 December 2026 (#1345, fourth review), not ruled: a term of the glossary no term context names is not rebuilt, for the harness does not plan the glossary yet (T4); whether the interface's glossary commands make it is not tested until it does"
+
+[[gap]]
+sample = "oasc-ja.sacm.xmi"
+construct = "term TERM_ISO21434"
+code = "REBUILD-NOT-PLANNED"
+ruling = "proposed-gap"
+why = "Proposed on 17 December 2026 (#1345, fourth review), not ruled: a term of the glossary no term context names is not rebuilt, for the harness does not plan the glossary yet (T4); whether the interface's glossary commands make it is not tested until it does"
+
+[[gap]]
+sample = "oasc-ja.sacm.xmi"
+construct = "term TERM_ISO10007"
+code = "REBUILD-NOT-PLANNED"
+ruling = "proposed-gap"
+why = "Proposed on 17 December 2026 (#1345, fourth review), not ruled: a term of the glossary no term context names is not rebuilt, for the harness does not plan the glossary yet (T4); whether the interface's glossary commands make it is not tested until it does"
+
+[[gap]]
+sample = "oasc-ja.sacm.xmi"
+construct = "term TERM_ISOPAS8800"
+code = "REBUILD-NOT-PLANNED"
+ruling = "proposed-gap"
+why = "Proposed on 17 December 2026 (#1345, fourth review), not ruled: a term of the glossary no term context names is not rebuilt, for the harness does not plan the glossary yet (T4); whether the interface's glossary commands make it is not tested until it does"
+
+[[gap]]
+sample = "oasc-ja.sacm.xmi"
+construct = "term TERM_FMVSS"
+code = "REBUILD-NOT-PLANNED"
+ruling = "proposed-gap"
+why = "Proposed on 17 December 2026 (#1345, fourth review), not ruled: a term of the glossary no term context names is not rebuilt, for the harness does not plan the glossary yet (T4); whether the interface's glossary commands make it is not tested until it does"
+
+[[gap]]
+sample = "oasc-ja.sacm.xmi"
+construct = "term TERM_SAE_J3307"
+code = "REBUILD-NOT-PLANNED"
+ruling = "proposed-gap"
+why = "Proposed on 17 December 2026 (#1345, fourth review), not ruled: a term of the glossary no term context names is not rebuilt, for the harness does not plan the glossary yet (T4); whether the interface's glossary commands make it is not tested until it does"
+
+[[gap]]
+sample = "oasc-ja.sacm.xmi"
+construct = "term TERM_SAE_AVSC00003"
+code = "REBUILD-NOT-PLANNED"
+ruling = "proposed-gap"
+why = "Proposed on 17 December 2026 (#1345, fourth review), not ruled: a term of the glossary no term context names is not rebuilt, for the harness does not plan the glossary yet (T4); whether the interface's glossary commands make it is not tested until it does"
+
+[[gap]]
+sample = "oasc-ja.sacm.xmi"
+construct = "term TERM_SAE_AVSC00004"
+code = "REBUILD-NOT-PLANNED"
+ruling = "proposed-gap"
+why = "Proposed on 17 December 2026 (#1345, fourth review), not ruled: a term of the glossary no term context names is not rebuilt, for the harness does not plan the glossary yet (T4); whether the interface's glossary commands make it is not tested until it does"
+
+[[gap]]
+sample = "oasc-ja.sacm.xmi"
+construct = "term TERM_SAE_AVSC00006"
+code = "REBUILD-NOT-PLANNED"
+ruling = "proposed-gap"
+why = "Proposed on 17 December 2026 (#1345, fourth review), not ruled: a term of the glossary no term context names is not rebuilt, for the harness does not plan the glossary yet (T4); whether the interface's glossary commands make it is not tested until it does"
+
+[[gap]]
+sample = "oasc-ja.sacm.xmi"
+construct = "term TERM_SAE_AVSCI01"
+code = "REBUILD-NOT-PLANNED"
+ruling = "proposed-gap"
+why = "Proposed on 17 December 2026 (#1345, fourth review), not ruled: a term of the glossary no term context names is not rebuilt, for the harness does not plan the glossary yet (T4); whether the interface's glossary commands make it is not tested until it does"
+
+[[gap]]
+sample = "oasc-ja.sacm.xmi"
+construct = "term TERM_SAE_AVSCI04"
+code = "REBUILD-NOT-PLANNED"
+ruling = "proposed-gap"
+why = "Proposed on 17 December 2026 (#1345, fourth review), not ruled: a term of the glossary no term context names is not rebuilt, for the harness does not plan the glossary yet (T4); whether the interface's glossary commands make it is not tested until it does"
+
+[[gap]]
+sample = "oasc-ja.sacm.xmi"
+construct = "term TERM_SAE_AVSCI05"
+code = "REBUILD-NOT-PLANNED"
+ruling = "proposed-gap"
+why = "Proposed on 17 December 2026 (#1345, fourth review), not ruled: a term of the glossary no term context names is not rebuilt, for the harness does not plan the glossary yet (T4); whether the interface's glossary commands make it is not tested until it does"
+
+[[gap]]
+sample = "oasc-ja.sacm.xmi"
+construct = "term TERM_SAE_AVSCD03"
+code = "REBUILD-NOT-PLANNED"
+ruling = "proposed-gap"
+why = "Proposed on 17 December 2026 (#1345, fourth review), not ruled: a term of the glossary no term context names is not rebuilt, for the harness does not plan the glossary yet (T4); whether the interface's glossary commands make it is not tested until it does"
+
+[[gap]]
+sample = "oasc-ja.sacm.xmi"
+construct = "term TERM_14CFR5"
+code = "REBUILD-NOT-PLANNED"
+ruling = "proposed-gap"
+why = "Proposed on 17 December 2026 (#1345, fourth review), not ruled: a term of the glossary no term context names is not rebuilt, for the harness does not plan the glossary yet (T4); whether the interface's glossary commands make it is not tested until it does"
+
+[[gap]]
+sample = "oasc-ja.sacm.xmi"
+construct = "term TERM_IATF16949"
+code = "REBUILD-NOT-PLANNED"
+ruling = "proposed-gap"
+why = "Proposed on 17 December 2026 (#1345, fourth review), not ruled: a term of the glossary no term context names is not rebuilt, for the harness does not plan the glossary yet (T4); whether the interface's glossary commands make it is not tested until it does"
+
+[[gap]]
+sample = "oasc-ja.sacm.xmi"
+construct = "term TERM_GermanEthics"
+code = "REBUILD-NOT-PLANNED"
+ruling = "proposed-gap"
+why = "Proposed on 17 December 2026 (#1345, fourth review), not ruled: a term of the glossary no term context names is not rebuilt, for the harness does not plan the glossary yet (T4); whether the interface's glossary commands make it is not tested until it does"
+
+[[gap]]
+sample = "oasc-ja.sacm.xmi"
+construct = "term TERM_SMS"
+code = "REBUILD-NOT-PLANNED"
+ruling = "proposed-gap"
+why = "Proposed on 17 December 2026 (#1345, fourth review), not ruled: a term of the glossary no term context names is not rebuilt, for the harness does not plan the glossary yet (T4); whether the interface's glossary commands make it is not tested until it does"
 
 # safety-case-sanitized-strict.sacm.xmi
 
@@ -2750,7 +2884,7 @@ why = "A node with more than one description: T3 shows the first, which an edit 
 
 [[gap]]
 sample = "safety-case-sanitized-strict.sacm.xmi"
-construct = "artifact REF_001"
+construct = "artifact REF_001 ART_001"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
 issue = 1362
@@ -2758,7 +2892,7 @@ why = "A Solution citing an Artifact with no version or date: an Artifact is mad
 
 [[gap]]
 sample = "safety-case-sanitized-strict.sacm.xmi"
-construct = "artifact REF_011"
+construct = "artifact REF_011 ART_011"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
 issue = 1362
@@ -2766,7 +2900,7 @@ why = "A Solution citing an Artifact with no version or date: an Artifact is mad
 
 [[gap]]
 sample = "safety-case-sanitized-strict.sacm.xmi"
-construct = "artifact REF_015"
+construct = "artifact REF_015 ART_015"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
 issue = 1362
@@ -2774,7 +2908,7 @@ why = "A Solution citing an Artifact with no version or date: an Artifact is mad
 
 [[gap]]
 sample = "safety-case-sanitized-strict.sacm.xmi"
-construct = "artifact REF_018"
+construct = "artifact REF_018 ART_018"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
 issue = 1362
@@ -2782,7 +2916,7 @@ why = "A Solution citing an Artifact with no version or date: an Artifact is mad
 
 [[gap]]
 sample = "safety-case-sanitized-strict.sacm.xmi"
-construct = "artifact REF_019"
+construct = "artifact REF_019 ART_018"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
 issue = 1362
@@ -2790,7 +2924,7 @@ why = "A Solution citing an Artifact with no version or date: an Artifact is mad
 
 [[gap]]
 sample = "safety-case-sanitized-strict.sacm.xmi"
-construct = "artifact REF_020"
+construct = "artifact REF_020 ART_018"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
 issue = 1362
@@ -2798,7 +2932,7 @@ why = "A Solution citing an Artifact with no version or date: an Artifact is mad
 
 [[gap]]
 sample = "safety-case-sanitized-strict.sacm.xmi"
-construct = "artifact REF_023"
+construct = "artifact REF_023 ART_018"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
 issue = 1362
@@ -2806,7 +2940,7 @@ why = "A Solution citing an Artifact with no version or date: an Artifact is mad
 
 [[gap]]
 sample = "safety-case-sanitized-strict.sacm.xmi"
-construct = "artifact REF_026"
+construct = "artifact REF_026 ART_019"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
 issue = 1362
@@ -2814,7 +2948,7 @@ why = "A Solution citing an Artifact with no version or date: an Artifact is mad
 
 [[gap]]
 sample = "safety-case-sanitized-strict.sacm.xmi"
-construct = "artifact REF_044"
+construct = "artifact REF_044 ART_036"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
 issue = 1362
@@ -2822,7 +2956,7 @@ why = "A Solution citing an Artifact with no version or date: an Artifact is mad
 
 [[gap]]
 sample = "safety-case-sanitized-strict.sacm.xmi"
-construct = "artifact REF_045"
+construct = "artifact REF_045 ART_037"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
 issue = 1362
@@ -2830,7 +2964,7 @@ why = "A Solution citing an Artifact with no version or date: an Artifact is mad
 
 [[gap]]
 sample = "safety-case-sanitized-strict.sacm.xmi"
-construct = "artifact REF_048"
+construct = "artifact REF_048 ART_037"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
 issue = 1362
@@ -2838,7 +2972,7 @@ why = "A Solution citing an Artifact with no version or date: an Artifact is mad
 
 [[gap]]
 sample = "safety-case-sanitized-strict.sacm.xmi"
-construct = "artifact REF_049"
+construct = "artifact REF_049 ART_036"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
 issue = 1362
@@ -2846,7 +2980,7 @@ why = "A Solution citing an Artifact with no version or date: an Artifact is mad
 
 [[gap]]
 sample = "safety-case-sanitized-strict.sacm.xmi"
-construct = "artifact REF_050"
+construct = "artifact REF_050 ART_040"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
 issue = 1362
@@ -2854,7 +2988,7 @@ why = "A Solution citing an Artifact with no version or date: an Artifact is mad
 
 [[gap]]
 sample = "safety-case-sanitized-strict.sacm.xmi"
-construct = "artifact REF_051"
+construct = "artifact REF_051 ART_036"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
 issue = 1362
@@ -2862,7 +2996,7 @@ why = "A Solution citing an Artifact with no version or date: an Artifact is mad
 
 [[gap]]
 sample = "safety-case-sanitized-strict.sacm.xmi"
-construct = "artifact REF_052"
+construct = "artifact REF_052 ART_041"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
 issue = 1362
@@ -2870,7 +3004,7 @@ why = "A Solution citing an Artifact with no version or date: an Artifact is mad
 
 [[gap]]
 sample = "safety-case-sanitized-strict.sacm.xmi"
-construct = "artifact REF_053"
+construct = "artifact REF_053 ART_037"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
 issue = 1362
@@ -2878,7 +3012,7 @@ why = "A Solution citing an Artifact with no version or date: an Artifact is mad
 
 [[gap]]
 sample = "safety-case-sanitized-strict.sacm.xmi"
-construct = "artifact REF_054"
+construct = "artifact REF_054 ART_036"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
 issue = 1362
@@ -2886,7 +3020,7 @@ why = "A Solution citing an Artifact with no version or date: an Artifact is mad
 
 [[gap]]
 sample = "safety-case-sanitized-strict.sacm.xmi"
-construct = "artifact REF_058"
+construct = "artifact REF_058 ART_045"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
 issue = 1362
@@ -2894,7 +3028,7 @@ why = "A Solution citing an Artifact with no version or date: an Artifact is mad
 
 [[gap]]
 sample = "safety-case-sanitized-strict.sacm.xmi"
-construct = "artifact REF_061"
+construct = "artifact REF_061 ART_036"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
 issue = 1362
@@ -2902,7 +3036,7 @@ why = "A Solution citing an Artifact with no version or date: an Artifact is mad
 
 [[gap]]
 sample = "safety-case-sanitized-strict.sacm.xmi"
-construct = "artifact REF_062"
+construct = "artifact REF_062 ART_046"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
 issue = 1362
@@ -2910,7 +3044,7 @@ why = "A Solution citing an Artifact with no version or date: an Artifact is mad
 
 [[gap]]
 sample = "safety-case-sanitized-strict.sacm.xmi"
-construct = "artifact REF_063"
+construct = "artifact REF_063 ART_047"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
 issue = 1362
@@ -2918,7 +3052,7 @@ why = "A Solution citing an Artifact with no version or date: an Artifact is mad
 
 [[gap]]
 sample = "safety-case-sanitized-strict.sacm.xmi"
-construct = "artifact REF_064"
+construct = "artifact REF_064 ART_048"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
 issue = 1362
@@ -2926,7 +3060,7 @@ why = "A Solution citing an Artifact with no version or date: an Artifact is mad
 
 [[gap]]
 sample = "safety-case-sanitized-strict.sacm.xmi"
-construct = "artifact REF_065"
+construct = "artifact REF_065 ART_048"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
 issue = 1362
@@ -2934,7 +3068,7 @@ why = "A Solution citing an Artifact with no version or date: an Artifact is mad
 
 [[gap]]
 sample = "safety-case-sanitized-strict.sacm.xmi"
-construct = "artifact REF_066"
+construct = "artifact REF_066 ART_048"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
 issue = 1362
@@ -2942,7 +3076,7 @@ why = "A Solution citing an Artifact with no version or date: an Artifact is mad
 
 [[gap]]
 sample = "safety-case-sanitized-strict.sacm.xmi"
-construct = "artifact REF_067"
+construct = "artifact REF_067 ART_048"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
 issue = 1362
@@ -2950,7 +3084,7 @@ why = "A Solution citing an Artifact with no version or date: an Artifact is mad
 
 [[gap]]
 sample = "safety-case-sanitized-strict.sacm.xmi"
-construct = "artifact REF_068"
+construct = "artifact REF_068 ART_046"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
 issue = 1362
@@ -2958,7 +3092,7 @@ why = "A Solution citing an Artifact with no version or date: an Artifact is mad
 
 [[gap]]
 sample = "safety-case-sanitized-strict.sacm.xmi"
-construct = "artifact REF_069"
+construct = "artifact REF_069 ART_049"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
 issue = 1362
@@ -2966,7 +3100,7 @@ why = "A Solution citing an Artifact with no version or date: an Artifact is mad
 
 [[gap]]
 sample = "safety-case-sanitized-strict.sacm.xmi"
-construct = "artifact REF_070"
+construct = "artifact REF_070 ART_011"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
 issue = 1362
@@ -2974,7 +3108,7 @@ why = "A Solution citing an Artifact with no version or date: an Artifact is mad
 
 [[gap]]
 sample = "safety-case-sanitized-strict.sacm.xmi"
-construct = "artifact REF_071"
+construct = "artifact REF_071 ART_049"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
 issue = 1362
@@ -2982,7 +3116,7 @@ why = "A Solution citing an Artifact with no version or date: an Artifact is mad
 
 [[gap]]
 sample = "safety-case-sanitized-strict.sacm.xmi"
-construct = "artifact REF_072"
+construct = "artifact REF_072 ART_014"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
 issue = 1362
@@ -2990,7 +3124,7 @@ why = "A Solution citing an Artifact with no version or date: an Artifact is mad
 
 [[gap]]
 sample = "safety-case-sanitized-strict.sacm.xmi"
-construct = "artifact REF_073"
+construct = "artifact REF_073 ART_014"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
 issue = 1362
@@ -2998,7 +3132,7 @@ why = "A Solution citing an Artifact with no version or date: an Artifact is mad
 
 [[gap]]
 sample = "safety-case-sanitized-strict.sacm.xmi"
-construct = "artifact REF_074"
+construct = "artifact REF_074 ART_014"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
 issue = 1362
@@ -3006,7 +3140,7 @@ why = "A Solution citing an Artifact with no version or date: an Artifact is mad
 
 [[gap]]
 sample = "safety-case-sanitized-strict.sacm.xmi"
-construct = "artifact REF_075"
+construct = "artifact REF_075 ART_050"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
 issue = 1362
@@ -3014,7 +3148,7 @@ why = "A Solution citing an Artifact with no version or date: an Artifact is mad
 
 [[gap]]
 sample = "safety-case-sanitized-strict.sacm.xmi"
-construct = "artifact REF_076"
+construct = "artifact REF_076 ART_050"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
 issue = 1362
@@ -3022,7 +3156,7 @@ why = "A Solution citing an Artifact with no version or date: an Artifact is mad
 
 [[gap]]
 sample = "safety-case-sanitized-strict.sacm.xmi"
-construct = "artifact REF_077"
+construct = "artifact REF_077 ART_050"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
 issue = 1362
@@ -3030,7 +3164,7 @@ why = "A Solution citing an Artifact with no version or date: an Artifact is mad
 
 [[gap]]
 sample = "safety-case-sanitized-strict.sacm.xmi"
-construct = "artifact REF_078"
+construct = "artifact REF_078 ART_050"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
 issue = 1362
@@ -3038,7 +3172,7 @@ why = "A Solution citing an Artifact with no version or date: an Artifact is mad
 
 [[gap]]
 sample = "safety-case-sanitized-strict.sacm.xmi"
-construct = "artifact REF_079"
+construct = "artifact REF_079 ART_050"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
 issue = 1362
@@ -3046,7 +3180,7 @@ why = "A Solution citing an Artifact with no version or date: an Artifact is mad
 
 [[gap]]
 sample = "safety-case-sanitized-strict.sacm.xmi"
-construct = "artifact REF_080"
+construct = "artifact REF_080 ART_014"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
 issue = 1362
@@ -3054,7 +3188,7 @@ why = "A Solution citing an Artifact with no version or date: an Artifact is mad
 
 [[gap]]
 sample = "safety-case-sanitized-strict.sacm.xmi"
-construct = "artifact REF_081"
+construct = "artifact REF_081 ART_050"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
 issue = 1362
@@ -3062,7 +3196,7 @@ why = "A Solution citing an Artifact with no version or date: an Artifact is mad
 
 [[gap]]
 sample = "safety-case-sanitized-strict.sacm.xmi"
-construct = "artifact REF_082"
+construct = "artifact REF_082 ART_014"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
 issue = 1362
@@ -3070,7 +3204,7 @@ why = "A Solution citing an Artifact with no version or date: an Artifact is mad
 
 [[gap]]
 sample = "safety-case-sanitized-strict.sacm.xmi"
-construct = "artifact REF_083"
+construct = "artifact REF_083 ART_050"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
 issue = 1362
@@ -3078,7 +3212,7 @@ why = "A Solution citing an Artifact with no version or date: an Artifact is mad
 
 [[gap]]
 sample = "safety-case-sanitized-strict.sacm.xmi"
-construct = "artifact REF_084"
+construct = "artifact REF_084 ART_014"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
 issue = 1362
@@ -3086,7 +3220,7 @@ why = "A Solution citing an Artifact with no version or date: an Artifact is mad
 
 [[gap]]
 sample = "safety-case-sanitized-strict.sacm.xmi"
-construct = "artifact REF_085"
+construct = "artifact REF_085 ART_050"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
 issue = 1362
@@ -3094,7 +3228,7 @@ why = "A Solution citing an Artifact with no version or date: an Artifact is mad
 
 [[gap]]
 sample = "safety-case-sanitized-strict.sacm.xmi"
-construct = "artifact REF_086"
+construct = "artifact REF_086 ART_014"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
 issue = 1362
@@ -3102,7 +3236,7 @@ why = "A Solution citing an Artifact with no version or date: an Artifact is mad
 
 [[gap]]
 sample = "safety-case-sanitized-strict.sacm.xmi"
-construct = "artifact REF_087"
+construct = "artifact REF_087 ART_050"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
 issue = 1362
@@ -3110,7 +3244,7 @@ why = "A Solution citing an Artifact with no version or date: an Artifact is mad
 
 [[gap]]
 sample = "safety-case-sanitized-strict.sacm.xmi"
-construct = "artifact REF_088"
+construct = "artifact REF_088 ART_014"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
 issue = 1362
@@ -3118,7 +3252,7 @@ why = "A Solution citing an Artifact with no version or date: an Artifact is mad
 
 [[gap]]
 sample = "safety-case-sanitized-strict.sacm.xmi"
-construct = "artifact REF_089"
+construct = "artifact REF_089 ART_050"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
 issue = 1362
@@ -3126,7 +3260,7 @@ why = "A Solution citing an Artifact with no version or date: an Artifact is mad
 
 [[gap]]
 sample = "safety-case-sanitized-strict.sacm.xmi"
-construct = "artifact REF_090"
+construct = "artifact REF_090 ART_014"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
 issue = 1362
@@ -3134,7 +3268,7 @@ why = "A Solution citing an Artifact with no version or date: an Artifact is mad
 
 [[gap]]
 sample = "safety-case-sanitized-strict.sacm.xmi"
-construct = "artifact REF_092"
+construct = "artifact REF_092 ART_052"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
 issue = 1362
@@ -3142,7 +3276,7 @@ why = "A Solution citing an Artifact with no version or date: an Artifact is mad
 
 [[gap]]
 sample = "safety-case-sanitized-strict.sacm.xmi"
-construct = "artifact REF_093"
+construct = "artifact REF_093 ART_012"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
 issue = 1362
@@ -3150,7 +3284,7 @@ why = "A Solution citing an Artifact with no version or date: an Artifact is mad
 
 [[gap]]
 sample = "safety-case-sanitized-strict.sacm.xmi"
-construct = "artifact REF_094"
+construct = "artifact REF_094 ART_012"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
 issue = 1362
@@ -3158,7 +3292,7 @@ why = "A Solution citing an Artifact with no version or date: an Artifact is mad
 
 [[gap]]
 sample = "safety-case-sanitized-strict.sacm.xmi"
-construct = "artifact REF_095"
+construct = "artifact REF_095 ART_012"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
 issue = 1362
@@ -3166,7 +3300,7 @@ why = "A Solution citing an Artifact with no version or date: an Artifact is mad
 
 [[gap]]
 sample = "safety-case-sanitized-strict.sacm.xmi"
-construct = "artifact REF_096"
+construct = "artifact REF_096 ART_012"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
 issue = 1362
@@ -3174,7 +3308,7 @@ why = "A Solution citing an Artifact with no version or date: an Artifact is mad
 
 [[gap]]
 sample = "safety-case-sanitized-strict.sacm.xmi"
-construct = "artifact REF_097"
+construct = "artifact REF_097 ART_012"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
 issue = 1362
@@ -3182,7 +3316,7 @@ why = "A Solution citing an Artifact with no version or date: an Artifact is mad
 
 [[gap]]
 sample = "safety-case-sanitized-strict.sacm.xmi"
-construct = "artifact REF_098"
+construct = "artifact REF_098 ART_018"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
 issue = 1362
@@ -3190,7 +3324,7 @@ why = "A Solution citing an Artifact with no version or date: an Artifact is mad
 
 [[gap]]
 sample = "safety-case-sanitized-strict.sacm.xmi"
-construct = "artifact REF_099"
+construct = "artifact REF_099 ART_011"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
 issue = 1362
@@ -3198,7 +3332,7 @@ why = "A Solution citing an Artifact with no version or date: an Artifact is mad
 
 [[gap]]
 sample = "safety-case-sanitized-strict.sacm.xmi"
-construct = "artifact REF_100"
+construct = "artifact REF_100 ART_011"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
 issue = 1362
@@ -3206,7 +3340,7 @@ why = "A Solution citing an Artifact with no version or date: an Artifact is mad
 
 [[gap]]
 sample = "safety-case-sanitized-strict.sacm.xmi"
-construct = "artifact REF_101"
+construct = "artifact REF_101 ART_011"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
 issue = 1362
@@ -3214,7 +3348,7 @@ why = "A Solution citing an Artifact with no version or date: an Artifact is mad
 
 [[gap]]
 sample = "safety-case-sanitized-strict.sacm.xmi"
-construct = "artifact REF_102"
+construct = "artifact REF_102 ART_011"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
 issue = 1362
@@ -3222,7 +3356,7 @@ why = "A Solution citing an Artifact with no version or date: an Artifact is mad
 
 [[gap]]
 sample = "safety-case-sanitized-strict.sacm.xmi"
-construct = "artifact REF_103"
+construct = "artifact REF_103 ART_011"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
 issue = 1362
@@ -3230,7 +3364,7 @@ why = "A Solution citing an Artifact with no version or date: an Artifact is mad
 
 [[gap]]
 sample = "safety-case-sanitized-strict.sacm.xmi"
-construct = "artifact REF_104"
+construct = "artifact REF_104 ART_011"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
 issue = 1362
@@ -3238,7 +3372,7 @@ why = "A Solution citing an Artifact with no version or date: an Artifact is mad
 
 [[gap]]
 sample = "safety-case-sanitized-strict.sacm.xmi"
-construct = "artifact REF_106"
+construct = "artifact REF_106 ART_054"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
 issue = 1362
@@ -3246,7 +3380,7 @@ why = "A Solution citing an Artifact with no version or date: an Artifact is mad
 
 [[gap]]
 sample = "safety-case-sanitized-strict.sacm.xmi"
-construct = "artifact REF_107"
+construct = "artifact REF_107 ART_049"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
 issue = 1362
@@ -3254,7 +3388,7 @@ why = "A Solution citing an Artifact with no version or date: an Artifact is mad
 
 [[gap]]
 sample = "safety-case-sanitized-strict.sacm.xmi"
-construct = "artifact REF_108"
+construct = "artifact REF_108 ART_055"
 code = "REBUILD-NO-COMMAND"
 ruling = "gap"
 issue = 1362

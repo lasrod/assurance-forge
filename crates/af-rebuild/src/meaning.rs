@@ -8,7 +8,7 @@
 use std::collections::{BTreeSet, HashMap};
 
 use af_gsn::view::{self, Edge, EdgeKind, Node, View};
-use sacm::model::{Document, ElementKind as SacmKind};
+use sacm::model::{Document, ElementKind as SacmKind, SacmElement};
 
 use crate::plan::{self, argument_packages, cited_through, contract_modules, participant_package};
 use crate::texts::{self, ENGLISH};
@@ -657,27 +657,38 @@ impl Compare<'_> {
     }
 
     fn description(&mut self, id: &str, rebuilt: &str) {
-        let a = self
-            .sample
-            .get(id)
-            .map(texts::statement)
-            .map(texts::alike)
-            .unwrap_or_default();
-        let b = self
-            .rebuilt
-            .get(rebuilt)
-            .map(texts::statement)
-            .map(texts::alike)
-            .unwrap_or_default();
-        if a != b {
+        let every = |element: Option<SacmElement<'_>>| -> Vec<texts::Texts> {
+            element
+                .map(texts::every_description)
+                .unwrap_or_default()
+                .into_iter()
+                .map(texts::alike)
+                .collect()
+        };
+        let mut a = every(self.sample.get(id)).into_iter();
+        let mut b = every(self.rebuilt.get(rebuilt)).into_iter();
+        let (first_a, first_b) = (a.next().unwrap_or_default(), b.next().unwrap_or_default());
+        if first_a != first_b {
             self.differ(
                 format!("description {id}"),
                 TEXT,
-                format!("description {a:?} rebuilt as {b:?}"),
+                format!("description {first_a:?} rebuilt as {first_b:?}"),
+            );
+        }
+        // Every description after the first, as the plan names them.
+        let (further_a, further_b): (Vec<_>, Vec<_>) = (a.collect(), b.collect());
+        if further_a != further_b {
+            self.differ(
+                format!("descriptions {id}"),
+                TEXT,
+                format!("further descriptions {further_a:?} rebuilt as {further_b:?}"),
             );
         }
     }
 
+    /// Each location and each Artifact a piece of evidence cites, by the
+    /// Resource or the Artifact: `location <piece> <resource>`, `artifact
+    /// <piece> <artifact>`, as the plan names what it does not make.
     fn evidence(&mut self) {
         let s = af_registers::evidence::evidence(self.sample, &self.sv, ENGLISH);
         let r = af_registers::evidence::evidence(self.rebuilt, &self.rv, ENGLISH);
@@ -688,43 +699,93 @@ impl Compare<'_> {
             let Some(other) = mapped(self.map, &piece.id).and_then(|id| rebuilt.get(id)) else {
                 continue;
             };
-            let locations = |document: &Document, piece: &af_registers::evidence::Evidence| {
-                piece
-                    .locations
-                    .iter()
-                    // Its texts, and what other evidence cites it too (EV8).
-                    .map(|location| {
-                        (
-                            texts::alike(texts::location(document, &location.resource)),
-                            location.shared_with.clone(),
-                        )
-                    })
-                    .collect::<BTreeSet<_>>()
+            // Its texts; what other evidence cites it too (EV8) is compared
+            // apart, as `citers`, for a citation another piece's step did
+            // not make changes that alone.
+            let location = |document: &Document, location: &af_registers::evidence::Location| {
+                texts::alike(texts::location(document, &location.resource))
             };
-            let (a, b) = (
-                locations(self.sample, piece),
-                locations(self.rebuilt, other),
-            );
-            if a != b {
+            let mut paired = BTreeSet::new();
+            for at in &piece.locations {
+                let a = location(self.sample, at);
+                let b = mapped(self.map, &at.resource).and_then(|resource| {
+                    other
+                        .locations
+                        .iter()
+                        .find(|location| location.resource == resource)
+                });
+                if let Some(b) = b {
+                    paired.insert(b.resource.clone());
+                    let mut citers = (at.shared_with.clone(), b.shared_with.clone());
+                    citers.0.sort_unstable();
+                    citers.1.sort_unstable();
+                    if citers.0 != citers.1 {
+                        found.push(Difference {
+                            construct: format!("citers {} {}", piece.id, at.resource),
+                            code: EVIDENCE,
+                            detail: format!(
+                                "the other evidence citing it {:?} rebuilt as {:?}",
+                                citers.0, citers.1
+                            ),
+                        });
+                    }
+                }
+                let b = b.map(|b| location(self.rebuilt, b));
+                if Some(&a) != b.as_ref() {
+                    found.push(Difference {
+                        construct: format!("location {} {}", piece.id, at.resource),
+                        code: EVIDENCE,
+                        detail: format!("location {a:?} rebuilt as {b:?}"),
+                    });
+                }
+            }
+            for extra in other
+                .locations
+                .iter()
+                .filter(|location| !paired.contains(&location.resource))
+            {
                 found.push(Difference {
-                    construct: format!("location {}", piece.id),
-                    code: EVIDENCE,
-                    detail: format!("locations {a:?} rebuilt as {b:?}"),
+                    construct: format!("extra location {} {}", piece.id, extra.resource),
+                    code: EXTRA,
+                    detail: format!(
+                        "the rebuilt case's evidence cites a location {:?} the sample's does not",
+                        extra.text
+                    ),
                 });
             }
-            let dates = |piece: &af_registers::evidence::Evidence| {
-                piece
-                    .artifacts
-                    .iter()
-                    .map(|artifact| (artifact.version.clone(), artifact.date.clone()))
-                    .collect::<BTreeSet<_>>()
-            };
-            let (a, b) = (dates(piece), dates(other));
-            if a != b {
+            let mut paired = BTreeSet::new();
+            for at in &piece.artifacts {
+                let a = (at.version.clone(), at.date.clone());
+                let b = mapped(self.map, &at.artifact).and_then(|artifact| {
+                    other
+                        .artifacts
+                        .iter()
+                        .find(|cited| cited.artifact == artifact)
+                });
+                if let Some(b) = b {
+                    paired.insert(b.artifact.clone());
+                }
+                let b = b.map(|b| (b.version.clone(), b.date.clone()));
+                if Some(&a) != b.as_ref() {
+                    found.push(Difference {
+                        construct: format!("artifact {} {}", piece.id, at.artifact),
+                        code: EVIDENCE,
+                        detail: format!("version and date {a:?} rebuilt as {b:?}"),
+                    });
+                }
+            }
+            for extra in other
+                .artifacts
+                .iter()
+                .filter(|cited| !paired.contains(&cited.artifact))
+            {
                 found.push(Difference {
-                    construct: format!("artifact {}", piece.id),
-                    code: EVIDENCE,
-                    detail: format!("versions and dates {a:?} rebuilt as {b:?}"),
+                    construct: format!("extra artifact {} {}", piece.id, extra.artifact),
+                    code: EXTRA,
+                    detail: format!(
+                        "the rebuilt case's evidence cites an Artifact ({:?}, {:?}) the sample's does not",
+                        extra.version, extra.date
+                    ),
                 });
             }
         }

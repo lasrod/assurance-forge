@@ -199,6 +199,20 @@ fn consequence(construct: &str, failed: &HashMap<String, String>) -> bool {
     if construct.starts_with("extra ") {
         return false;
     }
+    // `citers P R`: what else cites the Resource R, which differs when
+    // another piece's citation of R was not made.
+    if let Some(resource) = construct
+        .strip_prefix("citers ")
+        .and_then(|rest| rest.split_whitespace().nth(1))
+    {
+        let other = format!(" {resource}");
+        if failed
+            .keys()
+            .any(|key| key.starts_with("location ") && key.ends_with(&other))
+        {
+            return true;
+        }
+    }
     let mut words = construct.split_whitespace().skip(1).peekable();
     // `line R a>b`, `multiplicity R a>b`: the line itself.
     let rest: Vec<&str> = construct.split_whitespace().skip(1).collect();
@@ -239,6 +253,24 @@ struct Replay {
     blocked: Vec<Blocked>,
     ran: usize,
     commands: std::collections::BTreeMap<String, usize>,
+    /// The first line of each relationship of the sample, by its ends: the
+    /// line a challenge of the relationship points at (E5).
+    first_lines: HashMap<String, (String, String)>,
+    /// The rebuilt relationship of each line of the sample found again, by
+    /// [`line_key`]: the lines of one inference are each their own in the
+    /// case rebuilt (W24), so the relationship's id alone does not say which.
+    lines: HashMap<String, String>,
+}
+
+/// The first line of each relationship `view` draws, by its ends.
+fn first_lines(view: &View) -> HashMap<String, (String, String)> {
+    let mut first = HashMap::new();
+    for edge in &view.edges {
+        first
+            .entry(edge.relationship.clone())
+            .or_insert_with(|| (edge.from.clone(), edge.to.clone()));
+    }
+    first
 }
 
 /// Rebuilds `sample` from an empty case by the interface's commands and
@@ -298,6 +330,8 @@ fn rebuild_with(sample: &Document) -> Report {
         blocked: Vec::new(),
         ran: 0,
         commands: std::collections::BTreeMap::new(),
+        first_lines: first_lines(&sample_view),
+        lines: HashMap::new(),
     };
     for unplanned in &plan.unplanned {
         replay.issues.push(Issue {
@@ -313,7 +347,17 @@ fn rebuild_with(sample: &Document) -> Report {
             replay
                 .failed
                 .insert(id.to_owned(), unplanned.construct.clone());
+        } else if unplanned.construct.starts_with("location ") {
+            // A citation of a Resource not made: what else cites it
+            // differs for it (`citers`).
+            replay
+                .failed
+                .insert(unplanned.construct.clone(), unplanned.construct.clone());
         }
+    }
+    // What is below an element not planned: not made for want of it.
+    for (id, construct) in &plan.consequences {
+        replay.failed.insert(id.clone(), construct.clone());
     }
     // The interface writes in English and the case's second language,
     // shown in it (LG4): the one the sample holds.
@@ -407,6 +451,13 @@ impl Replay {
         // draw several (an inference with several sources), each its own in
         // the case rebuilt (W24).
         let (relationship, from, to) = line;
+        // A line pointing at a line (E5) points at that relationship's first
+        // line: its rebuilt relationship is the one found for that line, not
+        // whichever line of the relationship was found last. Given to `to`
+        // for the step, whose command names it too.
+        if let Some(target) = self.target(to) {
+            self.map.insert(to.clone(), target);
+        }
         let (Some(from), Some(to)) = (self.map.get(from), self.map.get(to)) else {
             return Err(self.blocker(if self.map.contains_key(from) {
                 to
@@ -427,6 +478,8 @@ impl Replay {
             .map(|edge| edge.relationship.clone());
         match found {
             Some(rebuilt) => {
+                self.lines
+                    .insert(line_key(relationship, &line.1, &line.2), rebuilt.clone());
                 self.map.insert(relationship.clone(), rebuilt);
                 Ok(())
             }
@@ -436,6 +489,13 @@ impl Replay {
                 .cloned()
                 .unwrap_or_else(|| format!("line {relationship} {}>{}", line.1, line.2))),
         }
+    }
+
+    /// For `to`, a relationship of the sample, the rebuilt relationship of
+    /// its first line, once found again; `None` for a node.
+    fn target(&self, to: &str) -> Option<String> {
+        let (from, first_to) = self.first_lines.get(to)?;
+        self.lines.get(&line_key(to, from, first_to)).cloned()
     }
 
     fn fail(&mut self, step: &Step, construct: &str) {
@@ -609,7 +669,90 @@ mod tests {
     use af_gsn::view::NodeKind;
     use af_session::{Command, Session};
 
-    use super::{Made, Replay, Step, consequence, node_made};
+    use super::{Made, Replay, Step, consequence, node_made, view};
+
+    /// The node of the view drawn last that `session` did not draw before
+    /// `command` ran.
+    fn run(session: &mut Session, command: &Command) -> String {
+        let before: Vec<String> = view::view(session.document(), "en")
+            .nodes
+            .into_iter()
+            .map(|node| node.id)
+            .collect();
+        if let Err(error) = session.run(command, "en") {
+            panic!("setup: {command:?}: {error:?}");
+        }
+        view::view(session.document(), "en")
+            .nodes
+            .into_iter()
+            .map(|node| node.id)
+            .find(|id| !before.contains(id))
+            .unwrap_or_default()
+    }
+
+    fn line(session: &Session, from: &str, to: &str) -> String {
+        view::view(session.document(), "en")
+            .edges
+            .into_iter()
+            .find(|edge| edge.from == from && edge.to == to)
+            .map(|edge| edge.relationship)
+            .unwrap_or_else(|| panic!("setup: no line {from}>{to}"))
+    }
+
+    #[test]
+    fn a_line_pointing_at_a_line_finds_the_line_its_challenge_points_at() {
+        // The sample's I1 joins G2 and G3 under G1, CG1 challenging I1 (its
+        // first line, G1>G2). Rebuilt, each line is its own relationship
+        // (W24); after the line G1>G3 is found, the challenge's line CG1>I1
+        // is still the one pointing at G1>G2's relationship.
+        let new = match af_gsn::commands::new_case("Case", "Module") {
+            Ok(new) => new,
+            Err(error) => panic!("setup: {error}"),
+        };
+        let g1 = new.goal.clone();
+        let mut session = Session::unbounded(new.document, 1);
+        let add = |parent: &str, kind| Command::Add {
+            parent: Some(parent.to_owned()),
+            kind,
+            package: None,
+        };
+        let g2 = run(&mut session, &add(&g1, ElementKind::Goal));
+        let g3 = run(&mut session, &add(&g1, ElementKind::Goal));
+        let r2 = line(&session, &g1, &g2);
+        let cg1 = run(
+            &mut session,
+            &Command::Challenge {
+                at: r2,
+                line: Some((g1.clone(), g2.clone())),
+                kind: ElementKind::Goal,
+            },
+        );
+        let mut replay = Replay {
+            session,
+            map: HashMap::from([
+                ("G1".to_owned(), g1),
+                ("G2".to_owned(), g2),
+                ("G3".to_owned(), g3),
+                ("CG1".to_owned(), cg1),
+            ]),
+            failed: HashMap::new(),
+            issues: Vec::new(),
+            blocked: Vec::new(),
+            ran: 0,
+            commands: std::collections::BTreeMap::new(),
+            first_lines: HashMap::from([
+                ("I1".to_owned(), ("G1".to_owned(), "G2".to_owned())),
+                ("K1".to_owned(), ("CG1".to_owned(), "I1".to_owned())),
+            ]),
+            lines: HashMap::new(),
+        };
+        let line = |relationship: &str, from: &str, to: &str| {
+            (relationship.to_owned(), from.to_owned(), to.to_owned())
+        };
+        assert_eq!(replay.resolve(&line("I1", "G1", "G2")), Ok(()));
+        assert_eq!(replay.resolve(&line("I1", "G1", "G3")), Ok(()));
+        assert_eq!(replay.resolve(&line("K1", "CG1", "I1")), Ok(()));
+    }
 
     #[test]
     fn one_line_of_an_inference_not_made_hides_none_of_its_others() {
@@ -627,6 +770,8 @@ mod tests {
             blocked: Vec::new(),
             ran: 0,
             commands: std::collections::BTreeMap::new(),
+            first_lines: HashMap::new(),
+            lines: HashMap::new(),
         };
         let step = Step {
             construct: "node Sn3".to_owned(),

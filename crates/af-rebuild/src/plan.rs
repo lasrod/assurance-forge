@@ -98,6 +98,9 @@ pub struct Plan {
     pub adopted: Option<String>,
     pub steps: Vec<Step>,
     pub unplanned: Vec<Unplanned>,
+    /// The nodes below an element not planned, each with that element's
+    /// construct: not planned for want of it, and reported there.
+    pub consequences: Vec<(String, String)>,
     /// The sample's languages: English and its second, then any others,
     /// which no edit writes (LG2).
     pub second: Option<String>,
@@ -163,8 +166,13 @@ pub fn cited_through(document: &Document, id: &str) -> String {
 
 /// A description's text, when it holds one, a term's included (L8): what no
 /// command sets.
+/// Whether any description of `element` holds a text, or names a term:
+/// a second description, after an empty first, is a description too.
 fn described(element: SacmElement<'_>) -> bool {
-    !texts::statement(element).is_empty() || texts::description_names_a_term(element)
+    texts::every_description(element)
+        .iter()
+        .any(|texts| !texts.is_empty())
+        || texts::any_description_names_a_term(element)
 }
 
 struct Planner<'a> {
@@ -180,6 +188,8 @@ struct Planner<'a> {
     /// The nodes made public so far, and the interfaces their marks made.
     made_public: HashSet<String>,
     interfaces_made: HashSet<String>,
+    /// The contract modules waiting for a participant's interface.
+    deferred: Vec<String>,
 }
 
 /// The plan that makes `document` (RB3).
@@ -195,6 +205,7 @@ pub fn plan(document: &Document) -> Plan {
         placed: std::collections::HashMap::new(),
         made_public: HashSet::new(),
         interfaces_made: HashSet::new(),
+        deferred: Vec::new(),
     };
     planner.languages();
     planner.modules();
@@ -204,11 +215,18 @@ pub fn plan(document: &Document) -> Plan {
     planner.away_and_challenges();
     // What the away elements and the challenges made: public once made.
     planner.public_marks();
+    // A contract module relating a module whose interface only those made
+    // public, and what its away elements cite.
+    planner.deferred_contracts();
+    planner.away_and_challenges();
+    planner.public_marks();
+    planner.unreached();
     planner.late_lines();
     planner.marks();
     planner.acps();
     planner.evidence();
     planner.case();
+    planner.glossary_and_patterns();
     planner.plan
 }
 
@@ -324,6 +342,7 @@ impl Planner<'_> {
                     "the description of an argument package",
                 );
             }
+            self.further_descriptions(package, &id);
         }
     }
 
@@ -424,8 +443,7 @@ impl Planner<'_> {
     /// them, down the support and context lines and through what
     /// challenges a node so reached.
     fn waiting(&self) -> HashSet<String> {
-        let mut waiting: HashSet<String> = HashSet::new();
-        let mut next: VecDeque<String> = self
+        let sources: Vec<String> = self
             .view
             .nodes
             .iter()
@@ -439,6 +457,14 @@ impl Planner<'_> {
             })
             .map(|node| node.id.clone())
             .collect();
+        self.below(sources)
+    }
+
+    /// `starts`, and what is below them: down the support and context lines
+    /// and through what challenges a node so reached.
+    fn below(&self, starts: Vec<String>) -> HashSet<String> {
+        let mut waiting: HashSet<String> = HashSet::new();
+        let mut next: VecDeque<String> = starts.into();
         while let Some(id) = next.pop_front() {
             if !waiting.insert(id.clone()) {
                 continue;
@@ -455,6 +481,22 @@ impl Planner<'_> {
             }
         }
         waiting
+    }
+
+    /// What is below `id`, an element not planned, which would have been
+    /// planned from it: planned as its consequence, reported at it.
+    fn skip_below(&mut self, id: &str) {
+        let construct = format!("node {id}");
+        let mut below: Vec<String> = self
+            .below(vec![id.to_owned()])
+            .into_iter()
+            .filter(|below| below != id && !self.planned.contains(below))
+            .collect();
+        below.sort();
+        for node in below {
+            self.planned.insert(node.clone());
+            self.plan.consequences.push((node, construct.clone()));
+        }
     }
 
     fn root(&mut self, id: &str, package: &str) {
@@ -486,6 +528,18 @@ impl Planner<'_> {
         );
         self.texts(&node);
         self.visit(&node);
+    }
+
+    /// A module's, a contract module's or the case's descriptions after the
+    /// first, which no command makes, as a node's (#1364).
+    fn further_descriptions(&mut self, element: SacmElement<'_>, id: &str) {
+        if texts::descriptions(element) > 1 {
+            self.unplanned(
+                format!("descriptions {id}"),
+                Why::NoCommand,
+                "more than one description: the view reads the first (T3), and an edit writes one",
+            );
+        }
     }
 
     /// The node's own texts, set as a user types them: its identifier, its
@@ -700,6 +754,7 @@ impl Planner<'_> {
                     Why::NotPlanned,
                     "a challenge from what the view draws as no node",
                 );
+                self.skip_below(&edge.from);
             }
             return;
         };
@@ -719,6 +774,7 @@ impl Planner<'_> {
                 Why::NotPlanned,
                 format!("a {:?} that challenges", challenger.kind),
             );
+            self.skip_below(&challenger.id);
             return;
         };
         self.plan.steps.push(Step {
@@ -736,6 +792,56 @@ impl Planner<'_> {
         self.visit(&challenger);
     }
 
+    /// What the plan does not rebuild yet and no node names: each pattern
+    /// package (TP14), and each term, expression or category of the
+    /// glossary no term context names (T4); a term context names its term
+    /// as its own construct.
+    fn glossary_and_patterns(&mut self) {
+        for package in af_terms::scope::pattern_packages(self.document) {
+            self.unplanned(
+                format!("pattern {}", package.id().as_str()),
+                Why::NotPlanned,
+                "a pattern package (TP14): patterns are not rebuilt yet",
+            );
+        }
+        let named: HashSet<&str> = self
+            .view
+            .nodes
+            .iter()
+            .filter_map(|node| node.term.as_ref())
+            .map(|context| context.term.as_str())
+            .collect();
+        let left: Vec<(String, &'static str)> = self
+            .document
+            .elements()
+            .filter(|element| {
+                matches!(
+                    element.kind(),
+                    SacmKind::Term | SacmKind::Expression | SacmKind::Category
+                )
+            })
+            .filter(|element| !named.contains(element.id().as_str()))
+            .filter(|element| {
+                af_terms::scope::pattern_package_of(self.document, *element).is_none()
+            })
+            .map(|element| {
+                let what = if element.kind() == SacmKind::Category {
+                    "category"
+                } else {
+                    "term"
+                };
+                (element.id().as_str().to_owned(), what)
+            })
+            .collect();
+        for (id, what) in left {
+            self.unplanned(
+                format!("{what} {id}"),
+                Why::NotPlanned,
+                format!("a {what} of the glossary no term context names (T4): the glossary is not rebuilt yet"),
+            );
+        }
+    }
+
     fn public(&mut self) {
         self.public_marks();
         self.promotions();
@@ -745,12 +851,27 @@ impl Planner<'_> {
     /// arguments' before the away elements that cite what an interface
     /// publishes (W60, W66), and what those and the challenges made after.
     fn public_marks(&mut self) {
+        // Planned and not made: below an element not made, or not made
+        // itself.
+        let not_made: HashSet<&str> = self
+            .plan
+            .consequences
+            .iter()
+            .map(|(id, _)| id.as_str())
+            .chain(
+                self.plan
+                    .unplanned
+                    .iter()
+                    .filter_map(|unplanned| unplanned.construct.strip_prefix("node ")),
+            )
+            .collect();
         let nodes: Vec<Node> = self
             .view
             .nodes
             .iter()
             .filter(|node| node.public && node.away.is_none())
             .filter(|node| self.planned.contains(&node.id) && !self.made_public.contains(&node.id))
+            .filter(|node| !not_made.contains(node.id.as_str()))
             // Made in another module (W1): public there, it would be what
             // that module publishes; the comparison reports its module.
             .filter(|node| {
@@ -851,49 +972,83 @@ impl Planner<'_> {
 
     fn contracts(&mut self) {
         for binding in contract_modules(self.document) {
-            let id = binding.id().as_str().to_owned();
-            let name = binding
-                .name()
-                .and_then(|name| name.content())
-                .unwrap_or_default()
-                .to_owned();
-            let participants = binding
-                .participant_packages()
-                .iter()
-                .map(|participant| participant_package(self.document, participant.as_str()))
-                .collect();
-            self.step(
-                format!("contract module {id}"),
-                Command::AddContractModule { name, participants },
-                Made::Module(id.clone()),
-            );
-            if described(binding) {
-                self.unplanned(
-                    format!("description {id}"),
-                    Why::NoCommand,
-                    "the description of a contract module",
-                );
+            // A participant's interface made only as a node made later is
+            // marked public (AF-EDIT-083): the contract module waits.
+            if !self.interfaces_ready(binding) {
+                self.deferred.push(binding.id().as_str().to_owned());
+                continue;
             }
-            // Its top away goals, on its canvas (W72).
-            let tops: Vec<Node> = self
-                .view
-                .nodes
-                .iter()
-                .filter(|node| node.contract.as_deref() == Some(id.as_str()))
-                .filter(|node| {
-                    !self.view.edges.iter().any(|edge| {
-                        edge.to == node.id
-                            && matches!(edge.kind, EdgeKind::SupportedBy | EdgeKind::InContextOf)
-                            && self
-                                .node(&edge.from)
-                                .is_some_and(|parent| parent.module == node.module)
-                    })
+            self.contract(binding);
+        }
+    }
+
+    fn deferred_contracts(&mut self) {
+        for id in std::mem::take(&mut self.deferred) {
+            if let Some(binding) = self.document.get(id.as_str()) {
+                self.contract(binding);
+            }
+        }
+    }
+
+    /// Whether the interface of each module `binding` relates, where the
+    /// file has one, is made so far.
+    fn interfaces_ready(&self, binding: SacmElement<'_>) -> bool {
+        binding.participant_packages().iter().all(|participant| {
+            let package = participant_package(self.document, participant.as_str());
+            self.document
+                .elements()
+                .filter(|element| element.kind() == SacmKind::ArgumentPackageInterface)
+                .filter(|element| {
+                    element.implements().map(|p| p.as_str()) == Some(package.as_str())
                 })
-                .cloned()
-                .collect();
-            for top in tops {
-                self.away(&id, &top, false, None);
-            }
+                .all(|interface| self.interfaces_made.contains(interface.id().as_str()))
+        })
+    }
+
+    fn contract(&mut self, binding: SacmElement<'_>) {
+        let id = binding.id().as_str().to_owned();
+        let name = binding
+            .name()
+            .and_then(|name| name.content())
+            .unwrap_or_default()
+            .to_owned();
+        let participants = binding
+            .participant_packages()
+            .iter()
+            .map(|participant| participant_package(self.document, participant.as_str()))
+            .collect();
+        self.step(
+            format!("contract module {id}"),
+            Command::AddContractModule { name, participants },
+            Made::Module(id.clone()),
+        );
+        if described(binding) {
+            self.unplanned(
+                format!("description {id}"),
+                Why::NoCommand,
+                "the description of a contract module",
+            );
+        }
+        self.further_descriptions(binding, &id);
+        // Its top away goals, on its canvas (W72).
+        let tops: Vec<Node> = self
+            .view
+            .nodes
+            .iter()
+            .filter(|node| node.contract.as_deref() == Some(id.as_str()))
+            .filter(|node| {
+                !self.view.edges.iter().any(|edge| {
+                    edge.to == node.id
+                        && matches!(edge.kind, EdgeKind::SupportedBy | EdgeKind::InContextOf)
+                        && self
+                            .node(&edge.from)
+                            .is_some_and(|parent| parent.module == node.module)
+                })
+            })
+            .cloned()
+            .collect();
+        for top in tops {
+            self.away(&id, &top, false, None);
         }
     }
 
@@ -905,6 +1060,7 @@ impl Planner<'_> {
                 Why::NoCommand,
                 "an element of a contract module's own, not an away element (R31)",
             );
+            self.skip_below(&node.id);
             return;
         };
         if away.file.is_some() {
@@ -913,6 +1069,7 @@ impl Planner<'_> {
                 Why::NotPlanned,
                 "an away element citing another file (SF3): linked files are not opened",
             );
+            self.skip_below(&node.id);
             return;
         }
         let Some(kind) = node.kind.element_kind() else {
@@ -921,8 +1078,12 @@ impl Planner<'_> {
                 Why::NotPlanned,
                 format!("an away {:?}", node.kind),
             );
+            self.skip_below(&node.id);
             return;
         };
+        // What it cites is public before it is (AF-EDIT-073): a node
+        // planned since the last public marks, as a challenge's, too.
+        self.public_marks();
         if let Some(edge) = edge {
             self.drawn.insert(edge_key(edge));
         }
@@ -1002,7 +1163,10 @@ impl Planner<'_> {
                 }
             }
         }
-        // An away element no line reaches, outside a contract module.
+    }
+
+    /// An away element no line reaches, outside a contract module.
+    fn unreached(&mut self) {
         let left: Vec<String> = self
             .view
             .nodes
@@ -1241,7 +1405,7 @@ impl Planner<'_> {
             for location in &piece.locations {
                 if !made.insert(location.resource.clone()) {
                     self.unplanned(
-                        format!("location {}", piece.id),
+                        format!("location {} {}", piece.id, location.resource),
                         Why::NoCommand,
                         format!(
                             "the Resource {} another piece of evidence cites: a location set makes one of the evidence's own (W45)",
@@ -1284,24 +1448,18 @@ impl Planner<'_> {
                     first = false;
                 }
             }
-            if piece
-                .artifacts
-                .iter()
-                .any(|artifact| artifact.version.is_none() && artifact.date.is_none())
-            {
-                self.unplanned(
-                    format!("artifact {}", piece.id),
-                    Why::NoCommand,
-                    "a citation of an Artifact with no version or date: one is made only as a version or a date is set (W53)",
-                );
-            }
             for artifact in &piece.artifacts {
                 if artifact.version.is_none() && artifact.date.is_none() {
+                    self.unplanned(
+                        format!("artifact {} {}", piece.id, artifact.artifact),
+                        Why::NoCommand,
+                        "a citation of an Artifact with no version or date: one is made only as a version or a date is set (W53)",
+                    );
                     continue;
                 }
                 if !made.insert(artifact.artifact.clone()) {
                     self.unplanned(
-                        format!("artifact {}", piece.id),
+                        format!("artifact {} {}", piece.id, artifact.artifact),
                         Why::NoCommand,
                         format!(
                             "the Artifact {} another piece of evidence cites: a version or date set makes one of the evidence's own (W53)",
@@ -1367,6 +1525,7 @@ impl Planner<'_> {
                 "the description of the case",
             );
         }
+        self.further_descriptions(root, &id);
     }
 }
 
@@ -1420,6 +1579,7 @@ mod tests {
                 placed: HashMap::new(),
                 made_public: HashSet::new(),
                 interfaces_made: HashSet::new(),
+                deferred: Vec::new(),
             };
             planner.away_and_challenges();
             let unplanned: Vec<String> = planner
