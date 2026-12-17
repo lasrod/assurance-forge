@@ -427,7 +427,7 @@ tests = [
 ]
 
 [[capability]]
-id = "AF-ENG-113"
+id = "AF-ENG-114"
 title = "A node's further descriptions"
 description = "The descriptions of a node after its statement, which the diagram does not draw, are shown in Element Properties in their languages, and added, edited and removed there, each change one undo step; an agent can propose the same."
 status = "available"
