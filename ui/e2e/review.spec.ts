@@ -188,7 +188,7 @@ test('a finding whose node changed is stale until it still applies; one filed by
   await file(page, 'CL.1', 'Vague.');
   const statement = page.getByTestId('element-statement');
   await statement.fill('Unintended braking is detected within 50 ms.');
-  await page.locator('canvas.af-canvas').focus();
+  await page.locator('.af-canvas-host').focus();
   await expect.poll(async () => (await hook(page))?.revision).toBe(2);
   await expect(page.getByTestId('element-finding-status')).toBeVisible();
   await reviewTab(page);
@@ -517,7 +517,7 @@ test('a finding whose node is gone counts apart, and says why it cannot be edite
   await opened(page);
   await select(page, /\bG3( ?[,、]|$)/, 'G3');
   await file(page, 'CL.1', 'Vague.');
-  await page.locator('canvas.af-canvas').focus();
+  await page.locator('.af-canvas-host').focus();
   await page.keyboard.press('Delete');
   await expect.poll(async () => (await hook(page))?.revision).toBe(2);
   await reviewTab(page);
@@ -532,7 +532,7 @@ test('a finding whose node is gone counts apart, and says why it cannot be edite
   await expect(detail(page).getByRole('alert')).toHaveText('Its node is gone, or has no review profile now: the finding can be resolved or removed.');
   await expect(page.getByRole('dialog')).toHaveCount(0);
   // Undo brings the node back, and the finding with it.
-  await page.locator('canvas.af-canvas').focus();
+  await page.locator('.af-canvas-host').focus();
   await page.keyboard.press('Control+z');
   await expect(page.getByRole('tab', { name: 'Review (1)' })).toBeVisible();
 });

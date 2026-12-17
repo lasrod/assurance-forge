@@ -110,7 +110,7 @@ test('the menu of a place connects the node there; Cancel and Escape give it up'
   await expect(banner(page)).toBeHidden();
 
   await startConnect(page, 'ev_2');
-  await canvas(page).focus();
+  await page.locator('.af-canvas-host').focus();
   await page.keyboard.press('Escape');
   await expect(banner(page)).toBeHidden();
 

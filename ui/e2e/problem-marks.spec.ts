@@ -137,7 +137,7 @@ test('the marks follow the filters: a kind turned off takes its marks away', asy
 
 test('the marks shrink zoomed far out, and follow an edit', async ({ page }) => {
   await opened(page);
-  await canvas(page).focus();
+  await page.locator('.af-canvas-host').focus();
   for (let step = 0; step < 6; step += 1) await page.keyboard.press('-');
   await expect.poll(async () => (await hook(page)).viewport!.scale).toBeLessThan(0.25);
   // 8 px across: red within 3 px of its centre, and none 6 px out.
@@ -249,7 +249,7 @@ test('a public node keeps its decorator clear of its mark, near and far, on a bo
   await opened(page, '&lang=en&theme=light', 'public-problems.sacm.xmi');
   // Wide enough for the whole argument at 100%.
   await page.setViewportSize({ width: 1800, height: 900 });
-  await canvas(page).focus();
+  await page.locator('.af-canvas-host').focus();
   await page.keyboard.press('Shift+Digit0');
   await expect.poll(async () => (await hook(page)).viewport!.scale).toBeCloseTo(1, 3);
   for (const [zoom, presses] of [

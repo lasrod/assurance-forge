@@ -6,7 +6,7 @@ async function opened(page: Page, query = '') {
   await expect.poll(() => page.evaluate(() => window.__assuranceForge?.drawn)).toEqual({ nodes: 8, edges: 7 });
 }
 
-const canvas = (page: Page) => page.getByRole('img', { name: 'GSN diagram' });
+const canvas = (page: Page) => page.locator('canvas.af-canvas');
 // The bottom dock's views are tabs: Problems, with its count, and the Glossary.
 const problemsTab = (page: Page) => page.getByRole('tabpanel', { name: /^Problems/ });
 

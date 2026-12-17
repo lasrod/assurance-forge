@@ -10,8 +10,11 @@ export interface ArgumentNavigatorProps {
   nodes: ReadonlyArray<TreeNode<string>>;
   /** The selected node, whose own row is the selected one. */
   selected: string | null;
-  /** A row chosen, by the node it is of: a reference row's is the node it refers to. */
-  onSelect: (node: string) => void;
+  /**
+   * A row chosen, by the node it is of: a reference row's is the node it
+   * refers to; and by its tree value, which the canvas's row keys are.
+   */
+  onSelect: (node: string, row: string) => void;
   expanded: ReadonlySet<string>;
   onExpandedChange: (expanded: Set<string>) => void;
   /**
@@ -75,7 +78,7 @@ export function ArgumentNavigator({ label, nodes, selected, onSelect, expanded, 
     const node = nodeOf(value);
     // The node selected already: no selection comes for the choice to hold.
     chosen.current = node === selected ? null : node;
-    onSelect(node);
+    onSelect(node, value);
   };
   return (
     <div

@@ -17,11 +17,11 @@ import { kitReadme, kitUnopened } from './export/kitReadme';
 import { asked as readingAsked, loadReading, saveReading } from './exportReading';
 import { ExportSvgDialog, moduleFiles, shownModuleLanguage } from './ExportSvgDialog';
 import { NO_SPLIT, caseKey, loadSplit, saveSplit, splitRequest, viewKey, type KeptSplit } from './exportSplit';
-import { DiagramCanvas, ZOOM_STEP, type LinkPointed, type ProblemPointed, type TermPointed } from './canvas/DiagramCanvas';
+import { DiagramCanvas, useKept, ZOOM_STEP, type LinkPointed, type ProblemPointed, type TermPointed } from './canvas/DiagramCanvas';
 import type { DragEnd } from './canvas/drag';
 import { useViewport } from './canvas/useViewport';
 import type { TextOutcome } from './textDraft';
-import type { AcceptedSaved, AcpChoice, AcpGoal, AcpKind, AcpMark, AddChoice, AwayChoices, LinkedFile, LinkResult, BallGone, Core, DiagramEdge, DiagramNode, EditLanguages, EditResult, ElementKind, LineEnds, MoveTargets, MultiplicityChoices, MultiplicityKind, NodeKind, Package, PacketResult, Problem, ReviewResult, TextField, TextStyle } from './core/Core';
+import type { AcceptedSaved, AcpChoice, AcpGoal, AcpKind, AcpMark, AddChoice, AwayChoices, LinkedFile, LinkResult, BallGone, Core, DiagramEdge, DiagramNode, EditLanguages, EditResult, ElementKind, LineEnds, MoveTargets, MultiplicityChoices, MultiplicityKind, NodeKind, OutlineRow, Package, PacketResult, Problem, ReviewResult, TextField, TextStyle } from './core/Core';
 import { acpGoalItems, acpItems, addItems, awayItems, challengeItems, citerNames, contractOffered, heldAddItems, heldLineName, heldText, kindName, reasonPhrase, publicOffered, refusalText, type ContractOffer, type PublicOffer } from './addMenu';
 import { AwayDialog, type AwayAsk } from './AwayDialog';
 import { ReferenceDialog, referenceOffered, type ReferenceAsk } from './ReferenceDialog';
@@ -37,6 +37,7 @@ import { secondRefusal, undoOf as secondUndoOf, type SecondRefusal } from './sec
 import { PATTERN_UNREADABLE } from './patternUse';
 import { PatternDialog, patternFileName, patternIdentifier, type PatternAsked } from './PatternDialog';
 import { ProblemsPanel, problemElementName, problemName, problemNameLanguage, shown } from './ProblemsPanel';
+import { focusDetailsField } from './detailsField';
 import { wordProblemQuoting } from './i18n/problems';
 import { problemWords } from './problemWords';
 import { CsePanel } from './CsePanel';
@@ -123,7 +124,7 @@ import { ReviewStatus, reviewStatusText } from './ReviewStatus';
 import { ReviewRequestStrip } from './ReviewRequestStrip';
 import { editShortcut, isNewCaseShortcut, isOpenShortcut, saveShortcutOf } from './shortcuts';
 import { MenuBar } from './MenuBar';
-import { ancestors, explorerTree, opensOnModules, outlineTree, saidBeside, type ProblemCount } from './outline';
+import { ancestors, explorerTree, opensOnModules, outlineTree, drawnName, rowName, saidBeside, type ProblemCount } from './outline';
 import { UsePatternDialog, type UsePatternAsk } from './UsePatternDialog';
 import { INSTANTIATE_UNREAD, instantiateOffered } from './instantiate';
 import { PatternsPanel } from './PatternsPanel';
@@ -334,9 +335,9 @@ function typeIntoSoon(field: TypedField, frames = 10) {
   else requestAnimationFrame(() => typeIntoSoon(field, frames - 1));
 }
 
-/** Focuses the diagram's canvas. */
+/** Focuses the diagram's canvas: its host, which takes its focus (#1293). */
 function focusCanvas() {
-  document.querySelector<HTMLCanvasElement>('canvas.af-canvas')?.focus({ preventScroll: true });
+  document.querySelector<HTMLElement>('.af-canvas-host')?.focus({ preventScroll: true });
 }
 
 /** Why a review report was not saved or opened, in words: its code's, with its arguments. */
@@ -866,7 +867,14 @@ export function App({
   const view = useViewport(diagram, opened);
   const { viewport, selected, setSelected, centreSize, moveView, onCentreSize, fitAll, zoomBy, selectAndShow, refitIfFitted, followEdit } =
     view;
-  const details = useDetails(core, selected, diagram);
+  // While a key moves the selection on the canvas, what is read for it
+  // waits for the key to rest (#1293): the selection follows at once.
+  const [keysMoving, setKeysMoving] = useState(false);
+  // The row last chosen in the Navigator, for the canvas's active row: a
+  // node's own row and its copies under second parents select one node.
+  const [navigatorRow, setNavigatorRow] = useState<{ key: string } | null>(null);
+  const restingSelected = useKept(selected, keysMoving);
+  const details = useDetails(core, restingSelected, diagram);
   // The case's two languages, which every text edited is written in (LG2, LG4).
   const [editLanguages, takeEditLanguages] = useEditLanguages(core, diagram);
   // The Glossary tab: the case's terms, and which is chosen there.
@@ -2781,14 +2789,19 @@ export function App({
    * where the node was drawn, or at `at`, the point its menu opened at (UT3).
    */
   const askRemove = useCallback(
-    (id: string, at: AnchorRect | null = null) => {
+    (id: string, at: AnchorRect | null = null, under: string | null = null) => {
       void removal(id).then((answer) => {
         if (!answer) return;
         const more =
           answer.nodes.length > 1 || answer.acps.length > 0 || answer.publications.length > 0 || answer.sharedAgain.length > 0 || answer.described.length > 0;
         const where = drawnAt(id) ?? at;
         const shownIn = diagram?.package ?? null;
-        removeWith(answer, followEdit, more ? (made) => setCanvasSaid({ made, node: null, at: where, package: shownIn }) : undefined);
+        // Removed from the canvas's row under `under` (a second parent's
+        // row, #1293): that parent is selected after, where the user was,
+        // in place of the first parent a removal selects.
+        const shown: EditShown = (before, next, anchor, added) =>
+          followEdit(before, next, anchor, under !== null && next.diagram.nodes.some((node) => node.id === under) ? under : added);
+        removeWith(answer, shown, more ? (made) => setCanvasSaid({ made, node: null, at: where, package: shownIn }) : undefined);
       });
     },
     [removal, removeWith, followEdit, drawnAt, diagram],
@@ -2836,7 +2849,7 @@ export function App({
   );
   /** Delete on the canvas: a node, the ACP whose description is selected, or a line. */
   const removeSelected = useCallback(
-    (id: string) => {
+    (id: string, under: string | null = null) => {
       const lines = diagram?.diagram.nodes.some((node) => node.id === id)
         ? []
         : (diagram?.diagram.edges.filter((edge) => edge.acps.some((acp) => acp.claim === id)) ?? []);
@@ -2851,7 +2864,7 @@ export function App({
       // A choice is removed as Remove choice removes it (W85), its
       // alternatives kept: the generic removal refuses it (AF-EDIT-114).
       else if (choice && diagram) void removeChoiceWith(id, diagram.revision, followEdit);
-      else askRemove(id);
+      else askRemove(id, null, under);
     },
     [diagram, askRemove, askRemoveAcp, askRemoveLine, moveRefused, removeChoiceWith, followEdit],
   );
@@ -2894,6 +2907,43 @@ export function App({
     showPanelRef.current('elementProperties');
     typeIntoSoon(wanted.field);
   }, [details]);
+  // Enter on the canvas (#1293): the first field of the active node's
+  // details takes the focus, once they are the node's. Element Properties is
+  // turned on if it is off and shown if its dock is closed.
+  const detailsFocus = useRef<string | null>(null);
+  // Counts the asks, so that an ask once the details are already the
+  // node's, which changes nothing else, still moves the focus.
+  const [detailsAsked, setDetailsAsked] = useState(0);
+  const focusDetails = useCallback(() => {
+    if (!selected) return;
+    detailsFocus.current = selected;
+    setKeysMoving(false);
+    setDetailsAsked((asked) => asked + 1);
+    showPanelRef.current('elementProperties');
+  }, [selected]);
+  useEffect(() => {
+    if (detailsFocus.current !== null && selected !== detailsFocus.current) detailsFocus.current = null;
+  }, [selected]);
+  useEffect(() => {
+    const wanted = detailsFocus.current;
+    if (wanted === null || !details) return;
+    const of = details.type === 'element' ? details.element.id : edgeKey({ relationship: details.relationship.id, from: details.edge.from, to: details.edge.to });
+    if (of !== wanted) return;
+    // Tried at the next frames, until the panel shows them.
+    let frames = 10;
+    let frame = 0;
+    const attempt = () => {
+      if (detailsFocus.current !== wanted) return;
+      if (focusDetailsField() || frames <= 0) {
+        detailsFocus.current = null;
+        return;
+      }
+      frames -= 1;
+      frame = requestAnimationFrame(attempt);
+    };
+    frame = requestAnimationFrame(attempt);
+    return () => cancelAnimationFrame(frame);
+  }, [details, detailsAsked]);
   // Use pattern… (W80, W81): a pattern file chosen, by the desktop's open
   // dialog or the browser's file input, read by the core, and its dialog
   // opened for the Goal `goal`, or for a new top-level Goal.
@@ -3340,6 +3390,9 @@ export function App({
     return counts;
   }, [countedProblems, problemFilters]);
   const argument = useMemo(() => outlineTree(outline, t, rowProblems), [outline, t, rowProblems]);
+  // The canvas's items say what the Navigator's rows say (#1293).
+  const nameOfRow = useCallback((row: OutlineRow) => rowName(row, t, rowProblems?.get(row.id)), [t, rowProblems]);
+  const nameOfNode = useCallback((node: DiagramNode) => drawnName(node, t), [t]);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   // A new file's tree starts open, as the C++ application's does. The same
   // file in another language, or at a new revision, keeps the branches the
@@ -4074,7 +4127,7 @@ export function App({
     // is drawn, unless another dialog has it by then.
     requestAnimationFrame(() =>
       setTimeout(() => {
-        if (!document.activeElement?.closest('[role="dialog"], [role="alertdialog"]')) document.querySelector<HTMLElement>('canvas.af-canvas')?.focus();
+        if (!document.activeElement?.closest('[role="dialog"], [role="alertdialog"]')) document.querySelector<HTMLElement>('.af-canvas-host')?.focus();
       }, 0),
     );
   }, []);
@@ -4862,7 +4915,10 @@ export function App({
                         label={t('argumentNavigator')}
                         nodes={argument.nodes}
                         selected={selected}
-                        onSelect={showNode}
+                        onSelect={(node, row) => {
+                          setNavigatorRow({ key: row });
+                          showNode(node);
+                        }}
                         expanded={expanded}
                         onExpandedChange={setExpanded}
                         hold={addMenu !== null || (menuSelected !== null && menuSelected === selected) || explorerMenu.menuProps.open}
@@ -5234,6 +5290,7 @@ export function App({
               viewport={viewport}
               onViewport={moveView}
               selected={selected}
+              chosenRow={navigatorRow}
               // A selection on the canvas, or Escape's, ends an interface's row's marks (#1309).
               onSelect={(id) => {
                 setChosenInterface(null);
@@ -5269,6 +5326,11 @@ export function App({
               chosen={interfaceMarks}
               onProblemHover={setProblemPointed}
               onProblemClick={clickProblemMark}
+              outline={outline}
+              nameOf={nameOfRow}
+              nameOfNode={nameOfNode}
+              onDetails={focusDetails}
+              onKeysMoving={setKeysMoving}
             />
             {tableShown && (
               <ContractTableView

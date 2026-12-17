@@ -90,7 +90,7 @@ test('a node: Clear Defeat and Mark Defeated from its menu, each one undo step',
   expect(await crossedNodes(page)).toContain('G2');
 
   // Each undo takes one back.
-  await canvas(page).focus();
+  await page.locator('.af-canvas-host').focus();
   await page.keyboard.press('ControlOrMeta+z');
   await expect.poll(() => revision(page)).toBe(4);
   expect(await crossedNodes(page)).not.toContain('G2');
@@ -154,7 +154,7 @@ test('a line: Clear Defeat and Mark Defeated from its menu, and why not where it
   await expect.poll(() => revision(page)).toBe(3);
   await expect(status(page)).toContainText('Line from G1 to G4 marked defeated.');
   expect(await crossedLines(page)).toContain('I2');
-  await canvas(page).focus();
+  await page.locator('.af-canvas-host').focus();
   await page.keyboard.press('ControlOrMeta+z');
   await expect.poll(() => revision(page)).toBe(4);
   expect(await crossedLines(page)).not.toContain('I2');

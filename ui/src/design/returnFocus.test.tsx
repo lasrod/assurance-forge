@@ -36,7 +36,7 @@ beforeEach(() => {
       made(
         'div',
         { class: 'datum-workspace' },
-        made('section', {}, button('first', 'Zoom in'), made('canvas', { class: 'af-canvas', tabindex: '0' })),
+        made('section', {}, button('first', 'Zoom in'), made('div', { class: 'af-canvas-host', tabindex: '0' })),
         made(
           'section',
           { id: 'panel' },
@@ -59,7 +59,7 @@ afterEach(() => {
 });
 
 const at = (id: string) => document.getElementById(id)!;
-const canvas = () => document.querySelector<HTMLElement>('canvas.af-canvas')!;
+const canvas = () => document.querySelector<HTMLElement>('.af-canvas-host')!;
 const focused = () => document.activeElement;
 
 /** Draws the dialogs named, each with a button of its name; none is every one closed. Each is made anew, as the application's are. */

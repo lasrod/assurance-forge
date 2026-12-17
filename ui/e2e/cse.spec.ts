@@ -14,7 +14,7 @@ const rows = (page: Page, name?: string) => table(page, name).locator('tbody tr[
 const row = (page: Page, id: string, name?: string) => table(page, name).locator(`tbody tr[data-id="${id}"]`);
 const cells = (page: Page, id: string, name?: string) => row(page, id, name).locator('td, th');
 const ids = (page: Page) => rows(page).evaluateAll((each) => each.map((element) => element.getAttribute('data-id')));
-const canvas = (page: Page) => page.getByRole('img', { name: 'GSN diagram' });
+const canvas = (page: Page) => page.locator('canvas.af-canvas');
 
 // A row's id is its line (relationship, from, to), then its claim.
 const SN1 = 'AE1 G2 Sn1 G2';

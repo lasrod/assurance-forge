@@ -13,7 +13,7 @@ async function opened(page: Page, query = '') {
   await expect.poll(() => page.evaluate(() => window.__assuranceForge?.drawn)).toEqual({ nodes: 8, edges: 7 });
 }
 
-const canvas = (page: Page) => page.getByRole('img', { name: 'GSN diagram' });
+const canvas = (page: Page) => page.locator('canvas.af-canvas');
 
 async function hook(page: Page) {
   const state = await page.evaluate(() => window.__assuranceForge);
@@ -124,7 +124,7 @@ test('Zoom: Ctrl and the wheel zoom about the pointer, + and − about the centr
   expect(after.y).toBeCloseTo(under.y, 3);
 
   // + and − zoom about the centre, a step of 1.25.
-  await canvas(page).focus();
+  await page.locator('.af-canvas-host').focus();
   const centre = await canvasCentre(page);
   const middle = await diagramAt(page, centre.x, centre.y);
   const stepped = (await viewport(page)).scale;
@@ -265,7 +265,7 @@ test('Fit: the diagram is fitted on open, and again by Shift+1 and by the toolba
   await opened(page);
   expectViewport(await viewport(page), await fitted(page));
 
-  await canvas(page).focus();
+  await page.locator('.af-canvas-host').focus();
   await page.keyboard.press('+');
   await page.mouse.wheel(40, 40);
   await page.keyboard.press('Shift+Digit1');
@@ -278,7 +278,7 @@ test('Fit: the diagram is fitted on open, and again by Shift+1 and by the toolba
 
 test('Fit selection: Shift+2 fits the selected node, and does nothing with nothing selected', async ({ page }) => {
   await opened(page);
-  await canvas(page).focus();
+  await page.locator('.af-canvas-host').focus();
   // Away from the fit, so a Shift+2 that fitted all would show.
   await page.keyboard.press('+');
   await page.mouse.wheel(30, 30);
@@ -301,7 +301,7 @@ test('Fit selection: Shift+2 fits the selected node, and does nothing with nothi
 
 test('Actual size: Shift+0 returns to 100% about the centre', async ({ page }) => {
   await opened(page);
-  await canvas(page).focus();
+  await page.locator('.af-canvas-host').focus();
   await page.keyboard.press('-');
   const centre = await canvasCentre(page);
   const middle = await diagramAt(page, centre.x, centre.y);
@@ -434,7 +434,7 @@ test('Keys: a click gives the canvas focus without a ring, so its keys work; Tab
   await opened(page);
   const node = await nodeCentre(page, 'cl_top');
   await page.mouse.click(node.x, node.y);
-  const focus = () => canvas(page).evaluate((element) => ({ focused: document.activeElement === element, ring: element.matches(':focus-visible') }));
+  const focus = () => page.locator('.af-canvas-host').evaluate((element) => ({ focused: document.activeElement === element, ring: element.matches(':focus-visible') }));
   expect(await focus()).toEqual({ focused: true, ring: false });
 
   await page.keyboard.press('Shift+Tab');

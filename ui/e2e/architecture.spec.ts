@@ -55,7 +55,7 @@ test('the case’s row shows the whole case’s architecture view, read-only, an
   await row(page, 'Architecture Assurance case').click();
   expect(await shown(page)).toEqual({ package: null, architecture: true });
   expect(await ids(page)).toEqual(['pkg_vehicle', 'pkg_steering', 'pkg_environment', 'pkg_platform', 'pkg_braking', 'contract_braking', 'pkg_confidence']);
-  await expect(canvas(page)).toHaveAttribute('aria-label', 'GSN architecture view');
+  await expect(page.locator('.af-canvas-host')).toHaveAttribute('aria-label', 'GSN architecture view');
   await expect(row(page, 'Architecture Assurance case')).toHaveAttribute('aria-selected', 'true');
 
   // Nothing is edited in it (CA13): no menu on a symbol or on the canvas.
@@ -81,7 +81,7 @@ test('the case’s row shows the whole case’s architecture view, read-only, an
   await page.mouse.click(compute.x, compute.y);
   await relaid(page, layout);
   expect(await shown(page)).toEqual({ package: 'pkg_compute', architecture: false });
-  await expect(canvas(page)).toHaveAttribute('aria-label', 'GSN diagram');
+  await expect(page.locator('.af-canvas-host')).toHaveAttribute('aria-label', 'GSN diagram');
 
   // The platform's row opens its architecture view, having no argument (MX21 a).
   layout = (await hook(page)).diagram!.layout;
@@ -166,7 +166,7 @@ test('in Japanese: the menu item and the canvas’s name', async ({ page }) => {
   const layout = (await hook(page)).diagram!.layout;
   await item.click();
   await relaid(page, layout);
-  await expect(canvas(page)).toHaveAttribute('aria-label', 'GSN アーキテクチャビュー');
+  await expect(page.locator('.af-canvas-host')).toHaveAttribute('aria-label', 'GSN アーキテクチャビュー');
 });
 
 test('a move chosen in an argument view ends when the architecture view is shown', async ({ page }) => {

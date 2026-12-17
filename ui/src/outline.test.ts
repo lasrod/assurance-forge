@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { OutlineRow } from './core/Core';
 import { translate, type MessageKey } from './i18n/messages';
-import { ancestors, bareIdentifier, nest, nodeOf, opensOnModules, outlineLabel, outlineTree, packageTree, saidBeside, type ProblemCount } from './outline';
+import { ancestors, bareIdentifier, drawnName, drawnText, nest, nodeOf, opensOnModules, outlineLabel, outlineTree, packageTree, rowName, saidBeside, type ProblemCount } from './outline';
 
 /** A node's parts drawn into the document by React, each in an element of its own. */
 const parsed = (node: { label: ReactNode; meta?: ReactNode } | undefined) =>
@@ -375,5 +375,62 @@ describe('a row says what the diagram draws (#1294)', () => {
     expect(top?.textValue).toBe('TopClaim');
     expect(top?.children?.[1]?.textValue).toBe('S1');
     expect(top?.children?.[1]?.children?.[0]?.textValue).toBe('BrakeFMEA');
+  });
+});
+
+describe('rowName', () => {
+  /** Every node of a tree, depth first. */
+  const flat = <N extends { children?: readonly N[] }>(nodes: readonly N[]): N[] => nodes.flatMap((node) => [node, ...flat(node.children ?? [])]);
+  /** What a screen reader reads of a row: what is hidden from it left out, spaces run together. */
+  const heard = (node: { label: ReactNode; meta?: ReactNode } | undefined) =>
+    parsed(node)
+      .map((part) => {
+        part.querySelectorAll('[aria-hidden="true"]').forEach((hidden) => hidden.remove());
+        return part.textContent ?? '';
+      })
+      .join('')
+      .replaceAll(NBSP, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  const say = (language: 'en' | 'ja') => (key: MessageKey, values?: Record<string, string | number>) => translate(language, key, values);
+
+  it('says what the Navigator\'s row is read as, so the canvas\'s item and the row agree (#1293)', () => {
+    const rows: OutlineRow[] = [
+      row('g1', 1),
+      row('c1', 2, { kind: 'context', relation: 'inContextOf', name: null, statement: 'Operating context' }),
+      row('s1', 2, { kind: 'strategy', relation: 'supports', undeveloped: true }),
+      row('g2', 3, { relation: 'supports', name: 'G2', statement: null }),
+      row('g3', 3, { relation: 'supports', away: 'Braking', public: true }),
+      row('g2', 3, { relation: 'supports', reference: true, name: 'G2' }),
+      row('g3', 3, { relation: 'supports', reference: true }),
+      row('ch', 2, { kind: 'choice', identifier: '', name: null, statement: '1 of 2', relation: 'supports', lineDefeated: true }),
+      row('cg', 2, { relation: 'challengesLine', defeated: true }),
+    ];
+    const problems = new Map<string, ProblemCount>([['s1', { errors: 1, warnings: 2 }]]);
+    for (const language of ['en', 'ja'] as const) {
+      const tree = flat(outlineTree(rows, say(language), problems).nodes);
+      expect(tree).toHaveLength(rows.length);
+      rows.forEach((each, index) => {
+        expect(rowName(each, say(language), problems.get(each.id))).toBe(heard(tree[index]));
+      });
+    }
+  });
+
+  it('names a row by its text, kind and identifier, then its marks', () => {
+    expect(rowName(row('g1', 2, { undeveloped: true, relation: 'inContextOf' }), undefined, { errors: 0, warnings: 1 })).toBe(
+      'Name of g1, Goal G1, undeveloped, in context of its parent, 1 warning',
+    );
+    expect(rowName(row('g1', 2, { reference: true }))).toBe('Name of g1 (also here), Goal G1');
+    expect(rowName(row('g1', 1, { name: 'G1' }))).toBe('Goal G1');
+  });
+});
+
+describe('drawnName (#1293)', () => {
+  const line = (text: string) => ({ text, role: 'module' as const, x: 0, baseline: 0, width: 0, size: 12, weight: 600 });
+  it('says a node the outline does not list by the text it is drawn with, then its kind', () => {
+    expect(drawnText({ text: [line(' Vehicle '), line('braking')] })).toBe('Vehicle braking');
+    expect(drawnName({ id: 'pkg_vehicle', kind: 'module', text: [line('Vehicle')] })).toBe('Vehicle, Module');
+    // Its id only where nothing is drawn.
+    expect(drawnName({ id: 'pkg_x', kind: 'module', text: [] })).toBe('Module pkg_x');
   });
 });

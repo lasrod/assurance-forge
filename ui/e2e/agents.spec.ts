@@ -443,7 +443,7 @@ test('what an agent files or saves leaves the Undo of the user’s last edit', a
   const statement = page.getByTestId('element-statement');
   const before = await statement.inputValue();
   await statement.fill('The driver is warned within 1 s.');
-  await page.locator('canvas.af-canvas').focus();
+  await page.locator('.af-canvas-host').focus();
   await expect.poll(async () => (await hook(page))?.revision).toBe(2);
   const undo = page.getByTestId('status-undo');
   await expect(undo).toBeVisible();
@@ -511,7 +511,7 @@ async function keptProposal(page: Page) {
   await page.getByTestId('element-review-propose').click();
   await expect(page.getByTestId('proposal-banner')).toContainText('Previewing P1');
   await page.getByTestId('element-statement').fill('Unintended braking is detected within 50 ms.');
-  await page.locator('canvas.af-canvas').focus();
+  await page.locator('.af-canvas-host').focus();
   await expect(page.getByTestId('proposal-commands')).toHaveText('Changes: 1');
   await page.getByTestId('proposal-close').click();
   await expect(page.getByTestId('proposal-banner')).toHaveCount(0);
@@ -620,7 +620,7 @@ test('a proposal shown from Element Properties leaves the selection where the us
   await page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem', { name: /\bG5( ?[,、]|$)/ }).first().click();
   await expect.poll(async () => (await hook(page)).selected).toBe('G5');
   await page.getByTestId('element-statement').fill('The driver is warned within 1 s.');
-  await page.locator('canvas.af-canvas').focus();
+  await page.locator('.af-canvas-host').focus();
   await page.getByTestId('proposal-close').click();
   await expect(page.getByTestId('proposal-banner')).toHaveCount(0);
   await page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem', { name: /\bG3( ?[,、]|$)/ }).first().click();
@@ -673,7 +673,7 @@ test('the notice takes no focus, F6 goes to its actions and back, and Escape the
   const live = page.locator('.datum-notice [role="status"][aria-live="polite"]');
   await expect(live).toBeAttached();
   await expect(live).toBeEmpty();
-  const canvas = page.locator('canvas.af-canvas');
+  const canvas = page.locator('.af-canvas-host');
   await canvas.focus();
   await page.evaluate(() => window.__assuranceForgeAgents!.filed({ client: 'Claude Code', kind: 'finding', id: 'F1', node: 'G3' }));
   const notice = agentNotice(page);

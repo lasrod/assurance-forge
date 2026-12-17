@@ -13,7 +13,6 @@ import { wholeCase } from './wholeCase';
 const CORE = 'sacm_example_core_argument.sacm.xmi';
 
 const hook = (page: Page) => page.evaluate(() => window.__assuranceForge!);
-const canvas = (page: Page) => page.locator('canvas.af-canvas');
 const status = (page: Page) => page.getByTestId('status');
 const menu = (page: Page) => page.getByRole('menu');
 
@@ -79,7 +78,7 @@ test('Delete removes the selected line', async ({ page }) => {
   const at = await onLine(page, 'inf_2', 'cl_assumption_1');
   await page.mouse.click(at.x, at.y);
   await expect.poll(async () => (await hook(page)).selected).toBe('inf_2 cl_sub_1 cl_assumption_1');
-  await canvas(page).focus();
+  await page.locator('.af-canvas-host').focus();
   await page.keyboard.press('Delete');
   await expect(status(page)).toHaveText('Line from cl_sub_1 to cl_assumption_1 removed.');
   await expect.poll(() => drawn(page, 'inf_2', 'cl_assumption_1')).toBe(false);

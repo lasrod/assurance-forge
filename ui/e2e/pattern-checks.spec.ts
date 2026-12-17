@@ -17,7 +17,6 @@ const PATTERN = 'pattern.sacm.xmi';
 const OTHER_TOOL = 'multiplicity.sacm.xmi';
 
 const hook = (page: Page) => page.evaluate(() => window.__assuranceForge!);
-const canvas = (page: Page) => page.locator('canvas.af-canvas');
 const status = (page: Page) => page.getByTestId('status');
 const rows = (page: Page) => page.getByRole('listbox', { name: 'Problems' }).getByRole('option');
 const offered = (page: Page) => page.getByTestId('problem-repair');
@@ -86,7 +85,7 @@ test('in a case, a ball on a node that is not uninstantiated is a warning, repai
   expect(await ball(page, 'Concrete')).toBeNull();
   expect(await marked(page, 'Concrete')).toBe(false);
   await expect(rows(page).filter({ hasText: 'AF-GSN-012' })).toHaveCount(0);
-  await canvas(page).focus();
+  await page.locator('.af-canvas-host').focus();
   await page.keyboard.press('ControlOrMeta+z');
   await expect(rows(page).filter({ hasText: 'AF-GSN-012' })).toHaveCount(1);
 });
@@ -127,7 +126,7 @@ test('in a pattern file, a ball on a node that is not uninstantiated is a warnin
   await expect(status(page)).toHaveText('Concrete marked as uninstantiated.');
   expect(await marked(page, 'Concrete')).toBe(true);
   await expect(rows(page).filter({ hasText: 'AF-GSN-012' })).toHaveCount(0);
-  await canvas(page).focus();
+  await page.locator('.af-canvas-host').focus();
   await page.keyboard.press('ControlOrMeta+z');
   await expect(rows(page).filter({ hasText: 'AF-GSN-012' })).toHaveCount(1);
 });
@@ -174,7 +173,7 @@ test('a line removed takes its ball, and the status says so; undo puts it back',
   // No tag is left behind that the view cannot draw (AF-VIEW-016).
   await problemsPanel(page);
   await expect(rows(page).filter({ hasText: 'AF-VIEW-016' })).toHaveCount(0);
-  await canvas(page).focus();
+  await page.locator('.af-canvas-host').focus();
   await page.keyboard.press('ControlOrMeta+z');
   await expect.poll(() => ball(page, 'G4')).toEqual({ kind: 'optional', label: null });
 });

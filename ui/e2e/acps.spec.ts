@@ -77,7 +77,7 @@ test('a line takes an ACP with a description, whose text is ready to type, and U
   const description = page.getByTestId('element-statement');
   await expect(description).toBeFocused();
   await page.keyboard.type('The test rig was calibrated before each run.');
-  await canvas(page).focus();
+  await page.locator('.af-canvas-host').focus();
   await expect.poll(async () => (await hook(page))?.revision).toBe(3);
   // The description stays selected: its text is kept in view.
   const claim = (await hook(page)).selected;
@@ -179,7 +179,7 @@ test('an ACP with a description is removed from its line’s menu, or by Delete 
   const again = await onAcp(page, 'ACP1');
   await page.mouse.click(again.x, again.y);
   await expect.poll(async () => (await hook(page)).selected).toBe('ACP1');
-  await canvas(page).focus();
+  await page.locator('.af-canvas-host').focus();
   await page.keyboard.press('Delete');
   await expect(status(page)).toHaveText('ACP1 removed.');
   await expect.poll(async () => acpsOn(page, 'I1')).toEqual([]);
@@ -241,7 +241,7 @@ test('an ACP shared with another line, or tied to it, is removed alone', async (
   const square = await onAcp(page, 'ACP1');
   await page.mouse.click(square.x, square.y);
   await expect.poll(async () => (await hook(page)).selected).toBe('ACP1');
-  await canvas(page).focus();
+  await page.locator('.af-canvas-host').focus();
   await page.keyboard.press('Delete');
   await expect(status(page)).toHaveText('Nothing changed. The ACPs of several lines show this description. Remove one from its line’s menu.');
   await expect.poll(async () => acpsOn(page, 'I1')).toEqual(['ACP1']);
@@ -328,7 +328,7 @@ test('a goal in this module is a top goal beside the argument, its name ready to
   await expect(page.getByTestId('element-name')).toBeFocused();
 
   await page.keyboard.press('Escape');
-  await canvas(page).focus();
+  await page.locator('.af-canvas-host').focus();
   await page.keyboard.press('ControlOrMeta+z');
   await expect.poll(async () => acpsOn(page, 'E2')).toEqual([]);
   await expect.poll(() => drawn(page, goal)).toBe(false);

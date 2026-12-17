@@ -342,7 +342,7 @@ async function paintInterval(page: Page, zoom: boolean) {
 
 /** The case fitted to the canvas (Shift+1), once the view has settled there. */
 async function fitView(page: Page) {
-  await canvas(page).focus();
+  await page.locator('.af-canvas-host').focus();
   await page.keyboard.press('Shift+Digit1');
   const viewport = async () => JSON.stringify(await field(page, 'viewport'));
   let last = '';
@@ -435,7 +435,7 @@ for (const entry of CASE_LIST) {
     }
 
     // The sequence, at 100% in the middle of the case: Shift+1 fits, Shift+0 is 100% about the middle.
-    await canvas(page).focus();
+    await page.locator('.af-canvas-host').focus();
     await page.keyboard.press('Shift+Digit1');
     await page.keyboard.press('Shift+Digit0');
     await expect.poll(async () => (await field(page, 'viewport'))?.scale, { timeout: 30_000 }).toBe(1);
@@ -456,7 +456,7 @@ for (const entry of CASE_LIST) {
       await page.mouse.move(pointed.x - 200, pointed.y - 200);
       hover.push(await timed(page, { on: ['pointermove'], until: { shown: { kind: 'hovered', id: other } } }, () => page.mouse.move(pointed.x, pointed.y)));
       // Nothing selected first, so the click's selection is a change to show.
-      await canvas(page).focus();
+      await page.locator('.af-canvas-host').focus();
       await page.keyboard.press('Escape');
       await expect.poll(() => field(page, 'selected'), { timeout: 30_000 }).toBeNull();
       let at = await inView(page, goal);
@@ -468,7 +468,7 @@ for (const entry of CASE_LIST) {
       const added = await field(page, 'selected');
       if (!added || added === goal) throw new Error('the Solution added is not selected');
       // Removed with Delete (a leaf), then Undo and Redo of that.
-      await canvas(page).focus();
+      await page.locator('.af-canvas-host').focus();
       edits.remove.push(await timed(page, { on: ['keydown'], key: 'Delete', until: edit }, () => page.keyboard.press('Delete')));
       edits.undo.push(await timed(page, { on: ['keydown'], key: 'z', until: edit }, () => page.keyboard.press('ControlOrMeta+z')));
       // Ctrl+Shift+Z, or Shift+Cmd+Z on macOS: redo on every platform (ui/src/shortcuts.ts).
@@ -504,7 +504,7 @@ for (const entry of CASE_LIST) {
       await menu.waitFor({ timeout: 30_000 });
       edits['remove a branch'].push(await timed(page, { on: ['click'], until: edit }, () => menu.getByRole('menuitem', { name: 'Remove', exact: true }).click()));
       // Taken back, not timed: the Goal and what is under it are needed again.
-      await canvas(page).focus();
+      await page.locator('.af-canvas-host').focus();
       await timed(page, { on: ['keydown'], key: 'z', until: edit }, () => page.keyboard.press('ControlOrMeta+z'));
       // The line into the child, on the canvas: the child brought into view if it is not.
       await inView(page, goal);
@@ -521,7 +521,7 @@ for (const entry of CASE_LIST) {
       await menu.waitFor({ state: 'hidden', timeout: 30_000 });
 
       // Save: in the browser a download; done when the case is no longer marked as changed.
-      await canvas(page).focus();
+      await page.locator('.af-canvas-host').focus();
       save.push(await timed(page, { on: ['keydown'], key: 's', until: { saved: { kind: 'gone', selector: '[data-testid="modified"]' } } }, () => page.keyboard.press('ControlOrMeta+s')));
     }
     const of = (list: Timed[], key: string) => list.map((run) => run.ms[key]);

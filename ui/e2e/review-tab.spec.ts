@@ -55,12 +55,12 @@ async function filled(page: Page) {
   await expect(banner(page)).toContainText('Previewing P1 · for finding F1');
   await select(page, /\bG3( ?[,、]|$)/, 'G3');
   await page.getByTestId('element-statement').fill(PROPOSED);
-  await page.locator('canvas.af-canvas').focus();
+  await page.locator('.af-canvas-host').focus();
   await page.getByTestId('proposal-close').click();
   await page.getByTestId('review-propose-new').click();
   await select(page, /\bG1( ?[,、]|$)/, 'G1');
   await page.getByTestId('element-statement').fill('The brake is acceptably safe.');
-  await page.locator('canvas.af-canvas').focus();
+  await page.locator('.af-canvas-host').focus();
   await page.getByTestId('proposal-close').click();
   await expect(banner(page)).toHaveCount(0);
 }
@@ -141,7 +141,7 @@ test('while the list follows the selection, choosing a row leaves the selection 
   await page.getByTestId('review-propose').click();
   await select(page, /\bG5( ?[,、]|$)/, 'G5');
   await page.getByTestId('element-statement').fill('The driver is warned within 1 s.');
-  await page.locator('canvas.af-canvas').focus();
+  await page.locator('.af-canvas-host').focus();
   await page.getByTestId('proposal-close').click();
   await select(page, /\bG2( ?[,、]|$)/, 'G2');
   await viewOption(page, /^Selected element only/);

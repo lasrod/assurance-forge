@@ -109,7 +109,7 @@ test("a person's proposal, previewed and closed, leaves the case as it was, and 
   await page.getByTestId('element-review-propose').click();
   await expect(banner(page)).toContainText('Previewing P1');
   await statement(page).fill(PROPOSED);
-  await page.locator('canvas.af-canvas').focus();
+  await page.locator('.af-canvas-host').focus();
   await expect(page.getByTestId('proposal-commands')).toHaveText('Changes: 1');
   await expect.poll(async () => (await hook(page)).proposed?.changed).toEqual(['G3']);
   // Previewed, the page shows the proposal; the case is not changed.

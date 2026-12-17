@@ -227,7 +227,7 @@ test('the copy in view is the one shown: Fit selection, the Navigator, a narrowe
   await expect.poll(() => inView(last)).toBe(true);
   expect(await inView(first)).toBe(false);
   // The menu key opens the menu at the copy in view.
-  await page.locator('canvas.af-canvas').focus();
+  await page.locator('.af-canvas-host').focus();
   await page.keyboard.press('ContextMenu');
   const menu = page.getByRole('menu');
   await expect(menu).toBeVisible();

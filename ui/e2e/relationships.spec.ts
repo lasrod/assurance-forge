@@ -15,7 +15,7 @@ async function opened(page: Page, query = '') {
   await expect.poll(() => page.evaluate(() => window.__assuranceForge?.drawn)).toEqual({ nodes: 16, edges: 15 });
 }
 
-const canvas = (page: Page) => page.getByRole('img', { name: 'GSN diagram' });
+const canvas = (page: Page) => page.locator('canvas.af-canvas');
 
 async function hook(page: Page) {
   const state = await page.evaluate(() => window.__assuranceForge);

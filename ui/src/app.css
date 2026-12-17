@@ -82,6 +82,9 @@
        too, told from a proposal's marks by its round corners and its tick,
        and never shown with them. */
     --af-diagram-requested: var(--datum-status-info);
+    /* The keyboard's active node or line (#1293, #1291): DATUM's focus
+       ring, drawn around it, since the focus is on the canvas's host. */
+    --af-diagram-focus: var(--datum-focus-ring);
   }
 
   @media (prefers-color-scheme: dark) {
@@ -2547,7 +2550,12 @@
   .af-canvas-host {
     position: absolute;
     inset: 0;
+    /* Clip, not hidden: a hidden overflow can still be scrolled, by
+       scrollIntoView or assistive technology reaching an item out of view,
+       which would move the canvas away from where a click lands. Hidden
+       first, for WebKit before Safari 16, which does not read clip. */
     overflow: hidden;
+    overflow: clip;
     background: var(--af-diagram-ground);
     --datum-type-control-size: 0.875rem;
     --datum-type-control-line-height: 1.25rem;
@@ -2564,15 +2572,33 @@
     touch-action: none;
   }
 
-  /* The canvas is one Tab stop: DATUM's focus ring when the keyboard reached
-     it, none after a click. */
-  .af-canvas:focus {
+  /* The canvas is one Tab stop, its host, which is the tree of its rows
+     (#1293). After a key, DATUM's focus ring is drawn around the active
+     node or line while it is in view (data-ring="item"), else at the
+     canvas's edge (data-ring="edge"); after a click, none. */
+  .af-canvas-host:focus {
     outline: none;
   }
 
-  .af-canvas:focus-visible {
+  .af-canvas-host[data-ring='edge']:focus {
     outline: var(--datum-focus-width) solid var(--datum-focus-ring);
     outline-offset: calc(-1 * var(--datum-focus-width));
+  }
+
+  /* The rows' items: over their nodes, moved with the view, drawing nothing
+     and taking no pointer, so a screen reader reads them and a magnifier
+     follows the active one. */
+  .af-canvas-items {
+    /* Physical, as the diagram's coordinates are. */
+    position: absolute;
+    top: 0;
+    left: 0;
+    transform-origin: 0 0;
+    pointer-events: none;
+  }
+
+  .af-canvas-item {
+    position: absolute;
   }
 
   /* The problem list: a severity mark in DATUM's status colours, which the

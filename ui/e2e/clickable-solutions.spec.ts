@@ -55,7 +55,7 @@ async function select(page: Page, id: string) {
 /** The middle of the first line of the address drawn in `id`, on the page. */
 async function addressOn(page: Page, id: string) {
   // Close enough to read and click.
-  await canvas(page).focus();
+  await page.locator('.af-canvas-host').focus();
   const node = (await hook(page)).diagram!.diagram.nodes.find((each) => each.id === id)!;
   const mark = node.links[0];
   expect(mark, `${id} draws an address`).toBeDefined();
@@ -64,7 +64,7 @@ async function addressOn(page: Page, id: string) {
 
 /** Zooms until the drawn text is readable, so its links are live. */
 async function readable(page: Page) {
-  await canvas(page).focus();
+  await page.locator('.af-canvas-host').focus();
   for (let step = 0; step < 6 && (await hook(page)).viewport!.scale < 1; step += 1) await page.keyboard.press('+');
 }
 

@@ -103,7 +103,7 @@ test('references are drawn with their tabs; a module reference opens its module,
   await page.getByTestId('element-reference-open').click();
   await expect.poll(() => shown(page)).toBe('pkg_braking');
   // The focus is on the canvas, not left on the page (#877).
-  await expect(page.locator('canvas.af-canvas')).toBeFocused();
+  await expect(page.locator('.af-canvas-host')).toBeFocused();
 
   // Back to the whole case: the tab opens the module too.
   // The file's row shows the modules (#1304): the whole case from its menu.
@@ -199,13 +199,13 @@ test('Open module then another module from the Case Explorer: the focus stays in
   const point = await pointOf(page, 'ref_braking', centre);
   await page.mouse.click(point.x, point.y);
   await expect(page.getByTestId('element-reference-open')).toBeVisible();
-  const canvas = page.locator('canvas.af-canvas');
+  const canvas = page.locator('.af-canvas-host');
   const row = (name: string) => explorer(page).getByRole('treeitem', { name: `${name} Argument`, exact: true });
   await expect(row('Steering')).toBeVisible();
   // Open module (Braking), and at once Steering from the Explorer: both asked
   // before either diagram comes.
   await page.evaluate(() => {
-    const steering = [...document.querySelectorAll<HTMLElement>('[role="tree"] [role="treeitem"]')].find((item) => item.getAttribute('aria-label')?.startsWith('Steering') || item.textContent?.startsWith('SteeringArgument'))!;
+    const steering = [...document.querySelectorAll<HTMLElement>('.af-explorer [role="tree"] [role="treeitem"]')].find((item) => item.getAttribute('aria-label')?.startsWith('Steering') || item.textContent?.startsWith('SteeringArgument'))!;
     document.querySelector<HTMLElement>('[data-testid="element-reference-open"]')!.click();
     steering.focus();
     steering.click();

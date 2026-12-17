@@ -262,7 +262,7 @@ test('Shift+F10 opens the selected node’s menu from the keyboard, and Enter ad
   await expect.poll(() => counts(page)).toEqual({ nodes: 9, edges: 8 });
   await expect(status(page)).toHaveText('Goal G1 added.');
   // Escape returned focus to the canvas: its keys work again.
-  await expect(canvas(page)).toBeFocused();
+  await expect(page.locator('.af-canvas-host')).toBeFocused();
 });
 
 test('the context-menu key opens the selected node’s menu, and the browser’s own menu stays off it', async ({ page }) => {
@@ -314,7 +314,7 @@ test('Ctrl+Z held down undoes every add and ends on Undone, not on a refusal', a
     await menu.getByRole('menuitem', { name: 'Add Goal' }).click();
     await expect.poll(async () => (await hook(page))?.revision).toBe(1 + added);
   }
-  await canvas(page).focus();
+  await page.locator('.af-canvas-host').focus();
   // Repeats of a key held down: more than there are adds to undo.
   await page.keyboard.down('Control');
   for (let repeat = 0; repeat < 8; repeat += 1) await page.keyboard.down('z');

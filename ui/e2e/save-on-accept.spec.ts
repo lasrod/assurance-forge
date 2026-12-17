@@ -48,7 +48,7 @@ test('a setting kept as on saves nothing on accept in the browser', async ({ pag
   await page.getByTestId('review-propose-new').click();
   await expect(page.getByTestId('proposal-banner')).toContainText('Previewing P1');
   await page.getByTestId('element-statement').fill(PROPOSED);
-  await page.locator('canvas.af-canvas').focus();
+  await page.locator('.af-canvas-host').focus();
   await reviewTab(page);
   await page.getByTestId('review-proposal-accept').click();
   await page.getByTestId('proposal-accept-confirm').click();

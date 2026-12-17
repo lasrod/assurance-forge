@@ -1,0 +1,160 @@
+import { describe, expect, it } from 'vitest';
+import type { Diagram, DiagramNode, OutlineRow } from '../core/Core';
+import { activeRow, canvasRows, moveRow, rowMove, rowShape, rowsInView, shapesOf, typeahead, typedCharacter } from './rows';
+
+const row = (id: string, level: number, more: Partial<OutlineRow> = {}): OutlineRow => ({
+  id,
+  level,
+  kind: 'goal',
+  undeveloped: false,
+  identifier: id.toUpperCase(),
+  name: null,
+  statement: null,
+  nameLanguage: null,
+  statementLanguage: null,
+  reference: false,
+  module: null,
+  defeated: false,
+  supportedByContract: false,
+  uninstantiated: false,
+  public: false,
+  away: null,
+  relation: level === 1 ? null : 'supports',
+  lineDefeated: false,
+  ...more,
+});
+
+const node = (id: string, x: number, y: number, copyUnder: string | null = null): DiagramNode => ({
+  id,
+  copyUnder,
+  package: null,
+  kind: 'goal',
+  shape: { type: 'rectangle', rect: { x, y, width: 100, height: 50 } },
+  text: [],
+  terms: [],
+  links: [],
+  decorators: [],
+  away: null,
+  opensModule: null,
+  opensArchitecture: false,
+  bounds: { x, y, width: 100, height: 50 },
+});
+
+const diagram = (nodes: DiagramNode[]): Diagram => ({ nodes, edges: [], bounds: { x: 0, y: 0, width: 1000, height: 1000 } });
+
+// G1 with context C1 beside it, then S1 below it; S1 supports G2 and G3; G3
+// is also under G2 (a reference row: the node again under its second parent).
+const OUTLINE = [
+  row('g1', 1),
+  row('c1', 2, { kind: 'context', relation: 'inContextOf' }),
+  row('s1', 2, { kind: 'strategy' }),
+  row('g2', 3),
+  row('g3', 4, { reference: true }),
+  row('g3', 3),
+];
+const DRAWN = diagram([node('g1', 0, 0), node('c1', 200, 0), node('s1', 0, 100), node('g2', 0, 200), node('g3', 200, 300, 's1'), node('g3', 0, 300, 'g2')]);
+
+describe('the canvas rows (#1293)', () => {
+  it('are the outline rows the diagram draws, each with its parent, level and place among its siblings', () => {
+    const rows = canvasRows(OUTLINE, DRAWN);
+    expect(rows.map((each) => [each.key, each.level, each.parent, each.position, each.siblings, each.branch])).toEqual([
+      ['g1', 1, null, 1, 1, true],
+      ['c1', 2, 0, 1, 2, false],
+      ['s1', 2, 0, 2, 2, true],
+      ['g2', 3, 2, 1, 2, true],
+      [' g2 g3', 4, 3, 1, 1, false],
+      ['g3', 3, 2, 2, 2, false],
+    ]);
+  });
+
+  it('leave out a row the diagram does not draw, with its rows, and list a node no row lists', () => {
+    const rows = canvasRows(OUTLINE, diagram([node('g1', 0, 0), node('c1', 200, 0), node('m1', 0, 400)]));
+    expect(rows.map((each) => each.key)).toEqual(['g1', 'c1', 'm1']);
+    expect(rows[2]).toMatchObject({ level: 1, parent: null, row: null });
+    expect(canvasRows(OUTLINE, null)).toEqual([]);
+  });
+
+  it('keep the reference row active while its node is selected, else the node’s own row', () => {
+    const rows = canvasRows(OUTLINE, DRAWN);
+    expect(activeRow(rows, 'g3', ' g2 g3')).toBe(4);
+    expect(activeRow(rows, 'g3', null)).toBe(5);
+    expect(activeRow(rows, 'g3', 'g2')).toBe(5);
+    expect(activeRow(rows, null, ' g2 g3')).toBeNull();
+    // A line selected has no row in the base (#1291 gives it its row's).
+    expect(activeRow(rows, 'rel g1 s1', null)).toBeNull();
+  });
+
+  it('move as DATUM’s Tree does: ↓ ↑ to the next and previous row, → to the first child, ← to the parent, Home and End', () => {
+    const rows = canvasRows(OUTLINE, DRAWN);
+    // From G1, ↓ goes to its context first, then to what is below it.
+    expect(moveRow(rows, 0, 'next')).toBe(1);
+    expect(moveRow(rows, 1, 'next')).toBe(2);
+    expect(moveRow(rows, 5, 'next')).toBeNull();
+    expect(moveRow(rows, 0, 'previous')).toBeNull();
+    expect(moveRow(rows, 2, 'child')).toBe(3);
+    expect(moveRow(rows, 1, 'child')).toBeNull();
+    // A reference row's parent is the second parent it is listed under.
+    expect(moveRow(rows, 4, 'parent')).toBe(3);
+    expect(moveRow(rows, 0, 'parent')).toBeNull();
+    expect(moveRow(rows, 3, 'first')).toBe(0);
+    expect(moveRow(rows, 0, 'last')).toBe(5);
+    // With none active, the first row; End, the last.
+    expect(moveRow(rows, null, 'next')).toBe(0);
+    expect(moveRow(rows, null, 'last')).toBe(5);
+    expect(moveRow([], null, 'next')).toBeNull();
+  });
+
+  it('take the Tree’s keys without modifiers, so Alt and Shift with an arrow are left to others', () => {
+    const key = (key: string, more: Partial<KeyboardEvent> = {}) => rowMove({ key, shiftKey: false, ctrlKey: false, metaKey: false, altKey: false, ...more });
+    expect(['ArrowDown', 'ArrowUp', 'ArrowRight', 'ArrowLeft', 'Home', 'End'].map((each) => key(each))).toEqual(['next', 'previous', 'child', 'parent', 'first', 'last']);
+    expect(key('ArrowUp', { altKey: true })).toBeNull();
+    expect(key('ArrowDown', { shiftKey: true })).toBeNull();
+    expect(key('Enter')).toBeNull();
+  });
+
+  it('find a row by the start of its text or identifier, from the row after the active one, round to the start', () => {
+    const rows = canvasRows(
+      [row('g1', 1, { name: 'Braking' }), row('g2', 2, { name: 'Steering' }), row('g3', 2, { name: 'brakes' })],
+      diagram([node('g1', 0, 0), node('g2', 0, 100), node('g3', 0, 200)]),
+    );
+    const text = (each: (typeof rows)[number]) => [each.row?.name ?? '', each.row?.identifier ?? ''];
+    expect(typeahead(rows, 0, 'b', text)).toBe(2);
+    expect(typeahead(rows, 2, 'b', text)).toBe(0);
+    // Longer, it may stay where it is.
+    expect(typeahead(rows, 0, 'bra', text)).toBe(0);
+    expect(typeahead(rows, 0, 'G2', text)).toBe(1);
+    expect(typeahead(rows, 0, 'x', text)).toBeNull();
+  });
+
+  it('take letters and digits for the typeahead, never + − or Space, nor with Ctrl, ⌘ or Alt', () => {
+    const typed = (key: string, more: Partial<KeyboardEvent> = {}) => typedCharacter({ key, ctrlKey: false, metaKey: false, altKey: false, ...more });
+    expect(['a', 'Z', '7', 'ゴ'].map((each) => typed(each))).toEqual(['a', 'Z', '7', 'ゴ']);
+    expect(['+', '-', ' ', 'ArrowDown', 'Enter'].map((each) => typed(each))).toEqual([null, null, null, null, null]);
+    expect(typed('a', { ctrlKey: true })).toBeNull();
+    expect(typed('a', { altKey: true })).toBeNull();
+  });
+
+  it('put a row’s item over the copy under its parent, else over the node', () => {
+    const rows = canvasRows(OUTLINE, DRAWN);
+    const shapes = shapesOf(DRAWN);
+    expect(rowShape(shapes, rows[4]!)?.copyUnder).toBe('g2');
+    expect(rowShape(shapes, rows[5]!)?.copyUnder).toBe('s1');
+    expect(rowShape(shapes, rows[0]!)?.id).toBe('g1');
+  });
+
+  it('put in the page the items in view and the active one; with more in view than allowed, those nearest the middle', () => {
+    const rows = canvasRows(OUTLINE, DRAWN);
+    const shapes = shapesOf(DRAWN);
+    // 250 × 150 px at 100%: G1, C1 and S1.
+    const view = { scale: 1, offsetX: 0, offsetY: 0 };
+    expect(rowsInView(shapes, rows, view, { width: 250, height: 150 }, null)).toEqual([0, 1, 2]);
+    expect(rowsInView(shapes, rows, view, { width: 250, height: 150 }, 5)).toEqual([0, 1, 2, 5]);
+    // More in view than allowed: the two nearest the view's middle (500, 500), G3's copies, and the active one.
+    expect(rowsInView(shapes, rows, view, { width: 1000, height: 1000 }, 3, 2)).toEqual([3, 4, 5]);
+    // Nothing selected: still never an empty tree.
+    expect(rowsInView(shapes, rows, view, { width: 1000, height: 1000 }, null, 2)).toEqual([4, 5]);
+    // Nothing in view, far below: the row nearest it, G3's copy on the left.
+    expect(rowsInView(shapes, rows, { scale: 1, offsetX: 0, offsetY: -2000 }, { width: 250, height: 150 }, null)).toEqual([4]);
+    expect(rowsInView(shapes, rows, null, { width: 1000, height: 1000 }, null)).toEqual([]);
+  });
+});

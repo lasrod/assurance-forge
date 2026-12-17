@@ -425,7 +425,7 @@ const state = await page.evaluate(() => {
   for (const node of nodes) kinds[node.kind ?? node.type ?? '?'] = (kinds[node.kind ?? node.type ?? '?'] ?? 0) + 1;
   return { revision: hook?.revision, nodes: nodes.length, edges: hook?.diagram?.diagram.edges.length, kinds };
 });
-await page.locator('canvas.af-canvas').focus().catch(() => undefined);
+await page.locator('.af-canvas-host').focus().catch(() => undefined);
 await page.keyboard.press('Shift+1').catch(() => undefined);
 await wait(800);
 await shot('case-built');

@@ -69,7 +69,7 @@ test('a node is challenged by a Goal from its menu, and Undo takes it back', asy
   expect(node.text.find((line) => line.role === 'identifier')?.text).toBe('CG1');
   await expect(status(page)).toHaveText('Counter goal CG1 added.');
 
-  await canvas(page).focus();
+  await page.locator('.af-canvas-host').focus();
   await page.keyboard.press('ControlOrMeta+z');
   await expect.poll(async () => (await hook(page))?.revision).toBe(3);
   expect(await challenges(page)).toEqual([]);
@@ -104,7 +104,7 @@ test('a line is challenged by a Solution from its menu, by a right-click or the 
   expect(drawn.edges.some((candidate) => candidate.kind === 'challenge' && candidate.from === challenger && candidate.to === edge.relationship && candidate.toRelationship)).toBe(true);
 
   // The menu key opens the selected line's menu.
-  await canvas(page).focus();
+  await page.locator('.af-canvas-host').focus();
   await page.keyboard.press('Shift+1');
   const again = await onLineTo(page, 'ev_2');
   await page.mouse.click(again.at.x, again.at.y);
@@ -190,7 +190,7 @@ test.describe('moving a challenge by dragging its challenger', () => {
     const nodes = (await hook(page)).diagram!.diagram.nodes;
     expect(nodes.find((node) => node.id === challenger)!.kind).toBe('goal');
 
-    await canvas(page).focus();
+    await page.locator('.af-canvas-host').focus();
     await page.keyboard.press('ControlOrMeta+z');
     await expect.poll(async () => (await hook(page))?.revision).toBe(4);
     expect(await challenges(page)).toEqual([{ from: challenger, to: 'cl_sub_1' }]);

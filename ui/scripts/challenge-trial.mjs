@@ -911,7 +911,7 @@ async function buildCase(log, setting, to, alongside) {
   sessions.push(...(await beside));
   const rows = await user.rows();
   const count = (pattern) => rows.filter((row) => pattern.test(row.status)).length;
-  await app.page.locator('canvas.af-canvas').focus().catch(() => undefined);
+  await app.page.locator('.af-canvas-host').focus().catch(() => undefined);
   await app.page.keyboard.press('Shift+1').catch(() => undefined);
   await wait(800);
   await app.shot('case-built');
@@ -1018,7 +1018,7 @@ async function stagePlant() {
 /** Selects the top goal and asks for a challenge of it and everything under it. */
 async function askChallenge(app, top, log) {
   const { page } = app;
-  await page.locator('canvas.af-canvas').focus();
+  await page.locator('.af-canvas-host').focus();
   await page.keyboard.press('Shift+1');
   await wait(800);
   const centre = await page.evaluate((id) => {

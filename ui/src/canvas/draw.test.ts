@@ -13,6 +13,9 @@ import {
   reveal,
   draw,
   fitIdentifier,
+  focusRings,
+  ringBeyond,
+  outsetPolygon,
   EDGE_REACH,
   edgeDistance,
   edgeKey,
@@ -1347,5 +1350,48 @@ describe('links', () => {
       [70, 1],
       [470, 2],
     ]);
+  });
+});
+
+describe('the focus ring (#1293, #1291)', () => {
+  it('is one 2px ring 3px clear of the shape, or in forced colours two 1px rings 3px and 6px out', () => {
+    expect(focusRings(false)).toEqual([[3, 5]]);
+    expect(focusRings(true)).toEqual([
+      [3, 4],
+      [6, 7],
+    ]);
+  });
+
+  it('starts clear of a proposal’s or a review request’s outline, where the node has one', () => {
+    const none = { selected: null, hovered: null };
+    expect(ringBeyond('g1', none, false)).toBe(0);
+    const proposed = { ...none, proposed: { added: new Set(['g1']), changed: new Set<string>() } };
+    // The proposal's 2px outline is centred 5px out: its outer edge is 6px out.
+    expect(ringBeyond('g1', proposed, false)).toBe(6);
+    expect(ringBeyond('g2', proposed, false)).toBe(0);
+    const requested = { ...none, requested: { nodes: new Set(['g1']), checked: new Set<string>() } };
+    expect(ringBeyond('g1', requested, false)).toBe(7);
+    // While a move is chosen, neither mark is drawn.
+    expect(ringBeyond('g1', requested, true)).toBe(0);
+  });
+
+  it('follows a slanted or pointed shape: each side moved out by the same distance', () => {
+    // A parallelogram, a Strategy's shape.
+    const corners = [
+      { x: 10, y: 0 },
+      { x: 110, y: 0 },
+      { x: 100, y: 40 },
+      { x: 0, y: 40 },
+    ];
+    for (const points of [corners, [...corners].reverse()]) {
+      const moved = outsetPolygon(points, 4);
+      // The top side moved up by 4, the bottom down by 4.
+      expect(Math.min(...moved.map((point) => point.y))).toBeCloseTo(-4);
+      expect(Math.max(...moved.map((point) => point.y))).toBeCloseTo(44);
+      // Each corner is 4 from the two sides it joins: the left side's line, x = 10 − y / 4.
+      const left = moved.reduce((a, b) => (a.x + a.y / 4 < b.x + b.y / 4 ? a : b));
+      const distance = Math.abs(left.x - (10 - left.y / 4)) / Math.hypot(1, 1 / 4);
+      expect(distance).toBeCloseTo(4);
+    }
   });
 });

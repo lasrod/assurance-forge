@@ -81,7 +81,7 @@ test('a stale mark is cleared in Element Properties, and a supported goal then h
   await expect(page.getByTestId('element-properties')).not.toContainText('A supported Goal is not undeveloped.');
 
   // One undo step, and the row is back to clear it.
-  await canvas(page).focus();
+  await page.locator('.af-canvas-host').focus();
   await page.keyboard.press('ControlOrMeta+z');
   await expect.poll(async () => (await hook(page))?.revision).toBe(3);
   expect(await marked(page, 'cl_sub_2')).toBe(true);
@@ -150,7 +150,7 @@ test('the problem of an assumption joined by a support line offers its repair, w
   await expect(page.getByTestId('problem-repair')).toHaveCount(0);
   expect((await hook(page)).selected).toBe('cl_assumption_1');
 
-  await canvas(page).focus();
+  await page.locator('.af-canvas-host').focus();
   await page.keyboard.press('ControlOrMeta+z');
   await expect.poll(async () => (await hook(page))?.revision).toBe(3);
   expect(await line(page, 'cl_sub_1', 'cl_assumption_1')).toBe('supportedBy');

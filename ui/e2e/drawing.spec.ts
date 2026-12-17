@@ -69,14 +69,14 @@ for (const theme of ['light', 'dark']) {
     test.skip(browserName !== 'chromium', 'screenshots are compared in one browser');
     await page.setViewportSize({ width: 1280, height: 800 });
     await opened(page, 'sacm_example_core_argument.sacm.xmi', `&theme=${theme}&lang=en`);
-    await expect(page.getByRole('img', { name: 'GSN diagram' })).toHaveScreenshot(`core-${theme}.png`, { maxDiffPixels: 20 });
+    await expect(page.locator('canvas.af-canvas')).toHaveScreenshot(`core-${theme}.png`, { maxDiffPixels: 20 });
   });
 }
 
 test('switching the theme draws the canvas again in its colours', async ({ page }) => {
   await opened(page, 'sacm_example_core_argument.sacm.xmi', '&theme=light');
   const ground = () =>
-    page.getByRole('img', { name: 'GSN diagram' }).evaluate((canvas: HTMLCanvasElement) => {
+    page.locator('canvas.af-canvas').evaluate((canvas: HTMLCanvasElement) => {
       const pixel = canvas.getContext('2d')!.getImageData(2, 2, 1, 1).data;
       return pixel[0] + pixel[1] + pixel[2];
     });

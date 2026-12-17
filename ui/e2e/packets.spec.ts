@@ -211,7 +211,7 @@ test('a mark is stale when its node changes; a profile without passes is marked 
   await close(page);
   await expect(page.getByTestId('element-review-pass-standing')).toHaveText('Nothing found');
   await page.getByTestId('element-statement').fill('Validation report VR-04, section 6.4.');
-  await page.locator('canvas.af-canvas').focus();
+  await page.locator('.af-canvas-host').focus();
   await expect(page.getByTestId('element-review-pass-standing')).toHaveText('Nothing found (node changed since)');
   // Marked again, against the node as it is now.
   await page.getByTestId('element-review-packet').click();
@@ -260,7 +260,7 @@ test('the history shows a proposal’s commands whole, and nodes by identifier',
   await select(page, /\bG2( ?[,、]|$)/, 'G2');
   await page.getByTestId('element-review-propose').click();
   await page.getByTestId('element-statement').fill('Unintended braking is prevented.');
-  await page.locator('canvas.af-canvas').focus();
+  await page.locator('.af-canvas-host').focus();
   await expect(page.getByTestId('proposal-commands')).toHaveText('Changes: 1');
   await page.getByTestId('proposal-close').click();
   await expect(page.getByTestId('proposal-banner')).toHaveCount(0);
