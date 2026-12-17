@@ -150,23 +150,30 @@ test('the node’s menu offers Select Line with Alt+↑ in its shortcut slot, bu
   await expect.poll(async () => (await hook(page)).focus).toBe(sub);
 });
 
+/**
+ * Opens a case of two modules: in A, G1 supports G0 by i1; in B, G3 and
+ * the lines `lines` from it, each `[id, target]`, to A's nodes.
+ */
+async function openAcross(page: Page, lines: readonly (readonly [string, string])[]) {
+  const ns = 'xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001"';
+  const claim = (id: string) => `<argumentElement xmi:type="sacm:Claim" xmi:id="${id}"><name content="${id.toUpperCase()}"/></argumentElement>`;
+  const inference = (id: string, source: string, target: string) => `<argumentElement xmi:type="sacm:AssertedInference" xmi:id="${id}" source="${source}" target="${target}"/>`;
+  const across = `<?xml version="1.0" encoding="UTF-8"?><sacm:AssuranceCasePackage ${ns} xmi:id="case"><name content="Across"/>
+    <argumentPackage xmi:id="pa"><name content="A"/>${claim('g0')}${claim('g1')}${inference('i1', 'g1', 'g0')}</argumentPackage>
+    <argumentPackage xmi:id="pb"><name content="B"/>${claim('g3')}${lines.map(([id, target]) => inference(id, 'g3', target)).join('')}</argumentPackage>
+  </sacm:AssuranceCasePackage>`;
+  await page.getByTestId('open-file').setInputFiles({ name: 'across.sacm.xmi', mimeType: 'application/xml', buffer: Buffer.from(across) });
+  const explorer = page.getByRole('tree', { name: 'Case Explorer' });
+  await expect(explorer.getByRole('treeitem', { name: /^Across/ })).toBeVisible();
+  return explorer;
+}
+
 test('in a module’s diagram, a node drawn without its parent is a root there: its menu has no Select Line', async ({ page }) => {
   await opened(page);
   // G1 supports G0 in module A; G3, in module B, supports G1. B's diagram
   // draws G1, the end of G3's line, but not G0: G1's line in the case's
   // outline is not drawn there, and the canvas lists G1 as a root.
-  const ns = 'xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001"';
-  const claim = (id: string) => `<argumentElement xmi:type="sacm:Claim" xmi:id="${id}"><name content="${id.toUpperCase()}"/></argumentElement>`;
-  const across = `<?xml version="1.0" encoding="UTF-8"?><sacm:AssuranceCasePackage ${ns} xmi:id="case"><name content="Across"/>
-    <argumentPackage xmi:id="pa"><name content="A"/>${claim('g0')}${claim('g1')}
-      <argumentElement xmi:type="sacm:AssertedInference" xmi:id="i1" source="g1" target="g0"/>
-    </argumentPackage>
-    <argumentPackage xmi:id="pb"><name content="B"/>${claim('g3')}
-      <argumentElement xmi:type="sacm:AssertedInference" xmi:id="i3" source="g3" target="g1"/>
-    </argumentPackage>
-  </sacm:AssuranceCasePackage>`;
-  await page.getByTestId('open-file').setInputFiles({ name: 'across.sacm.xmi', mimeType: 'application/xml', buffer: Buffer.from(across) });
-  const explorer = page.getByRole('tree', { name: 'Case Explorer' });
+  const explorer = await openAcross(page, [['i3', 'g1']]);
   const selectLine = () => menu(page).getByRole('menuitem', { name: 'Select Line' });
   const move = () => menu(page).getByRole('menuitem', { name: 'Move…', exact: true });
   // Module A: G1 is under G0 there, so its menu has Select Line.
@@ -198,6 +205,35 @@ test('in a module’s diagram, a node drawn without its parent is a root there: 
   await page.keyboard.press('Shift+F10');
   await expect(move()).toBeVisible();
   await expect(selectLine()).toHaveCount(0);
+});
+
+test('in a module’s diagram, a line of another module between two nodes drawn there is not selected: it is not drawn', async ({ page }) => {
+  await opened(page);
+  // G3, in module B, supports G1 and G0, of module A: B's diagram draws all
+  // three, and G3's lines, but not A's line from G0 to G1.
+  const explorer = await openAcross(page, [
+    ['i3', 'g1'],
+    ['i4', 'g0'],
+  ]);
+  await explorer.getByRole('treeitem', { name: /^B\b/ }).click();
+  await expect.poll(async () => (await hook(page)).diagram?.package ?? null).toBe('pb');
+  const drawn = (await hook(page)).diagram!.diagram;
+  expect(drawn.nodes.map((each) => each.id).sort(), 'setup').toEqual(['g0', 'g1', 'g3']);
+  expect(drawn.edges.map((each) => each.relationship).sort(), 'setup').toEqual(['i3', 'i4']);
+  // G1's row is under G0, by a line not drawn here: Alt+↑ stays on G1.
+  await walkTo(page, 'g1');
+  await page.keyboard.press('Alt+ArrowUp');
+  await page.waitForTimeout(100);
+  expect((await hook(page)).selected).toBe('g1');
+  await rightClickNode(page, 'g1');
+  await expect(menu(page).getByRole('menuitem', { name: 'Move…', exact: true })).toBeVisible();
+  await expect(menu(page).getByRole('menuitem', { name: 'Select Line' })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(menu(page)).toHaveCount(0);
+  // G3's lines are drawn: Alt+↑ selects the one of its row.
+  await walkTo(page, 'g3');
+  await page.keyboard.press('Alt+ArrowUp');
+  await expect.poll(async () => (await hook(page)).selected).toMatch(/^i[34] g[01] g3$/);
 });
 
 test('on a line, Shift+F10 opens the line’s menu and Delete removes it, the node it placed then selected', async ({ page }) => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Diagram, DiagramNode, OutlineRow } from '../core/Core';
+import type { Diagram, DiagramEdge, DiagramNode, OutlineRow } from '../core/Core';
 import { activeRow, canvasRows, lineMove, lineRow, moveRow, rowLine, rowMove, rowShape, rowsInView, shapesOf, typeahead, typedCharacter } from './rows';
 
 const row = (id: string, level: number, more: Partial<OutlineRow> = {}): OutlineRow => ({
@@ -41,7 +41,10 @@ const node = (id: string, x: number, y: number, copyUnder: string | null = null)
   bounds: { x, y, width: 100, height: 50 },
 });
 
-const diagram = (nodes: DiagramNode[]): Diagram => ({ nodes, edges: [], bounds: { x: 0, y: 0, width: 1000, height: 1000 } });
+const diagram = (nodes: DiagramNode[], edges: DiagramEdge[] = []): Diagram => ({ nodes, edges, bounds: { x: 0, y: 0, width: 1000, height: 1000 } });
+
+/** A line drawn: what the rows read of it. */
+const edge = (relationship: string, from: string, to: string): DiagramEdge => ({ relationship, from, to }) as unknown as DiagramEdge;
 
 // G1 with context C1 beside it, then S1 below it; S1 supports G2 and G3; G3
 // is also under G2 (a reference row: the node again under its second parent).
@@ -168,11 +171,18 @@ describe('a row’s line (#1291)', () => {
     row('g2', 3, { line: placed('r2', 's1', 'g2') }),
     row('g2', 2, { reference: true, line: placed('r3', 'g1', 'g2') }),
   ];
-  const DRAWN_LINES = diagram([node('g1', 0, 0), node('s1', 0, 100), node('g2', 0, 200)]);
+  const DRAWN_LINES = diagram([node('g1', 0, 0), node('s1', 0, 100), node('g2', 0, 200)], [edge('r1', 'g1', 's1'), edge('r2', 's1', 'g2'), edge('r3', 'g1', 'g2')]);
 
   it('is each row’s, by the key the canvas selects a line by; a root has none', () => {
     const rows = canvasRows(OUTLINE_LINES, DRAWN_LINES);
     expect(rows.map((each) => each.line)).toEqual([null, 'r1 g1 s1', 'r2 s1 g2', 'r3 g1 g2']);
+  });
+
+  it('is a row’s only where the diagram draws it: a module’s diagram may draw both ends of another module’s line without it', () => {
+    const rows = canvasRows(OUTLINE_LINES, diagram([node('g1', 0, 0), node('s1', 0, 100), node('g2', 0, 200)], [edge('r2', 's1', 'g2'), edge('r3', 'g1', 'g2')]));
+    expect(rows.map((each) => each.line)).toEqual([null, null, 'r2 s1 g2', 'r3 g1 g2']);
+    expect(lineRow(rows, 'r1 g1 s1')).toBeNull();
+    expect(rowLine(rows, 's1', null)).toBeNull();
   });
 
   it('makes the row it places active when it is selected', () => {

@@ -53,6 +53,9 @@ const referenceKey = (parent: string, relationship: string, id: string) => ` ${p
 export function canvasRows(outline: readonly OutlineRow[], diagram: Diagram | null): CanvasRow[] {
   if (!diagram) return [];
   const drawn = new Set(diagram.nodes.map((node) => node.id));
+  // A row's line only where this diagram draws it: a module's diagram may
+  // draw both ends of another module's line, and not the line (#1291).
+  const lines = new Set(diagram.edges.map(edgeKey));
   const rows: CanvasRow[] = [];
   // The open ancestors of the row being read, by index, outermost first.
   const path: number[] = [];
@@ -82,7 +85,7 @@ export function canvasRows(outline: readonly OutlineRow[], diagram: Diagram | nu
       siblings: 0,
       branch: false,
       reference: row.reference,
-      line: row.line ? edgeKey(row.line) : null,
+      line: row.line && lines.has(edgeKey(row.line)) ? edgeKey(row.line) : null,
       row,
     });
     if (parent !== null) rows[parent]!.branch = true;
