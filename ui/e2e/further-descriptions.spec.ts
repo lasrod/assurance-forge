@@ -9,6 +9,7 @@
 
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
+import { wait } from './waits';
 
 const SAMPLE = 'oasc-ja.sacm.xmi';
 const SECOND_EN = 'Top-level safety claim for the autonomous vehicle deployment';
@@ -283,4 +284,58 @@ test('a set typed in while an undo brings a description back keeps its text for 
   await page.getByTestId('element-description-5').blur();
   await expect(page.getByTestId('element-description-new')).toHaveCount(0);
   expect(descriptionsOfG1(await saved(page)).slice(2).map((values) => values.join(' '))).toEqual(['en:Third', 'en:Fourth', 'en:Scope']);
+});
+
+test('a description typed in as an undo brings back one before it keeps what is typed, and the one brought back its own', async ({ page }) => {
+  await holding(page, 'undo');
+  await opened(page);
+  await selectG1(page);
+  // G1: Description 2 from the file, then 3 and 4 in English alone.
+  for (const [at, text] of [[3, 'Third'], [4, 'Fourth']] as const) {
+    await page.getByTestId('element-description-add').click();
+    await page.getByTestId(`element-description-${at}`).fill(text);
+    await page.keyboard.press('Tab');
+    await expect.poll(() => revision(page)).toBe(at - 1);
+  }
+  // Description 3 removed, Fourth in its place; its Undo asked, and held.
+  await page.getByTestId('element-description-3-menu').click();
+  await page.getByRole('menuitem', { name: 'Remove description 3', exact: true }).click();
+  await expect.poll(() => revision(page)).toBe(4);
+  await expect(page.getByTestId('element-description-3')).toHaveValue('Fourth');
+  await undo(page);
+  await expect.poll(() => page.evaluate(() => window.__heldCalls!.count())).toBe(1);
+  // Fourth typed in, not applied, the focus kept in its field as the undo
+  // is answered (as the desktop's own menu leaves it).
+  const fourth = page.getByTestId('element-description-3');
+  await fourth.fill('Fourth, typed');
+  await page.evaluate(() => window.__heldCalls!.release(false));
+  await expect.poll(() => revision(page)).toBe(5);
+  await expect(page.getByTestId('element-description-3')).toHaveValue('Third');
+  await expect(page.getByTestId('element-description-4')).toHaveValue('Fourth, typed');
+  await expect(page.getByTestId('element-description-4')).toBeFocused();
+  await page.getByTestId('element-description-4').blur();
+  await expect.poll(() => revision(page)).toBe(6);
+  expect(descriptionsOfG1(await saved(page)).slice(2).map((values) => values.join(' '))).toEqual(['en:Third', 'en:Fourth, typed']);
+});
+
+test('a save asked while a set’s add is on its way holds the second language too', async ({ page }) => {
+  await holding(page, 'addDescription');
+  await opened(page);
+  await selectG1(page);
+  await page.getByTestId('element-description-add').click();
+  await page.getByTestId('element-description-3').fill('Scope');
+  await page.keyboard.press('Tab');
+  await expect.poll(() => page.evaluate(() => window.__heldCalls!.count())).toBe(1);
+  await page.getByTestId('element-description-3-second').fill('範囲');
+  // Saved from the Japanese field, before the add is answered.
+  const download = page.waitForEvent('download', { timeout: wait(15_000) }).catch(() => null);
+  await page.keyboard.press('Control+s');
+  await page.waitForTimeout(300);
+  await page.evaluate(() => window.__heldCalls!.release(false));
+  // Saved once both are made: never "the case changed while it was being saved".
+  await expect(status(page)).toContainText('Downloaded oasc-ja.sacm.xmi.');
+  const file = readFileSync((await (await download)!.path())!, 'utf8');
+  expect(descriptionsOfG1(file).at(-1)).toEqual(['en:Scope', 'ja:範囲']);
+  await expect.poll(() => revision(page)).toBe(3);
+  await expect(page.getByTestId('modified')).toHaveCount(0);
 });

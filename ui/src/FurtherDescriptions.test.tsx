@@ -34,6 +34,7 @@ function details(further: LangText[], more: Partial<ElementDetails> = {}): Eleme
     kind: 'goal',
     statementTexts: { values: [{ lang: 'en', text: 'The vehicle is safe.' }], shown: 0 },
     furtherDescriptions: further,
+    furtherDescriptionKeys: further.map((_, at) => `D${at + 2}`),
     descriptionsRefusal: null,
     ...more,
   } as unknown as ElementDetails;
@@ -130,6 +131,27 @@ describe('further descriptions in Element Properties (#1364)', () => {
     await type(second!, '最上位の主張');
     await leave(second!);
     expect(edits.set).toHaveBeenCalledWith('G1', 'goal', 1, '最上位の主張', 'ja', 1);
+  });
+
+  it('keeps what is typed in a description with it when an undo brings back one before it, focus still in its field', async () => {
+    const text = (en: string): LangText => ({ values: [{ lang: 'en', text: en }], shown: null });
+    const [a, b, c] = [text('Alpha'), text('Bravo'), text('Charlie')];
+    // Description 2 is A, 3 is B; B's field is typed in and not left.
+    show(details([a, b], { furtherDescriptionKeys: ['A', 'B'] }));
+    const bravo = field('element-description-3')!;
+    bravo.focus();
+    await type(bravo, 'Bravo, typed');
+    // An undo from the desktop's own menu, which leaves the focus where it
+    // is, brings back C before A: B is Description 4 now.
+    show(details([c, a, b], { furtherDescriptionKeys: ['C', 'A', 'B'] }), { revision: 2 });
+    expect(field('element-description-2')?.value).toBe('Charlie');
+    expect(field('element-description-3')?.value).toBe('Alpha');
+    expect(field('element-description-4')?.value).toBe('Bravo, typed');
+    expect(document.activeElement).toBe(field('element-description-4'));
+    // Applied, the text is B's, at its place now, read among three.
+    await leave(field('element-description-4')!);
+    expect(edits.set).toHaveBeenCalledTimes(1);
+    expect(edits.set).toHaveBeenCalledWith('G1', 'goal', 3, 'Bravo, typed', 'en', 3);
   });
 
   it('adds one from an empty set, focused on the interface language, as the next description', async () => {

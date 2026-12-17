@@ -2255,7 +2255,7 @@ export function App({
   const furtherDescriptions = useMemo<FurtherDescriptionEdits>(
     () => ({
       add: (id, about, text, language, place) => furtherDescriptionWith(id, { kind: 'add', text, language, place }, about, followEdit),
-      set: (id, about, index, text, language, held) => furtherDescriptionWith(id, { kind: 'set', index, text, language, held }, about, followEdit),
+      set: (id, about, index, text, language, held, after) => furtherDescriptionWith(id, { kind: 'set', index, text, language, held, after }, about, followEdit),
       remove: (id, about, index, held) => furtherDescriptionWith(id, { kind: 'remove', index, held }, about, followEdit),
     }),
     [furtherDescriptionWith, followEdit],

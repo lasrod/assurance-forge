@@ -616,6 +616,14 @@ statementTexts: LangText,
  */
 furtherDescriptions: Array<LangText>, 
 /**
+ * What names each of `further_descriptions`, in the same order,
+ * whatever its place: the description's SACM id (review of #1376).
+ * Element Properties keys its fields by it, so what is typed in one is
+ * never written into another that an edit or an undo has moved into
+ * its place. Not the case's text, and never shown.
+ */
+furtherDescriptionKeys: Array<string>, 
+/**
  * Why its further descriptions cannot be added, edited or removed, or
  * null when they can (W97 to W99): `AF-EDIT-114` for a choice, whose
  * one text is its label; `AF-EDIT-067` for an away element, whose

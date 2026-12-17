@@ -157,8 +157,8 @@ pub use declaration::{
 pub(crate) use defeat::challenged_targets;
 pub use defeat::{defeat_change, set_defeated};
 pub use descriptions::{
-    add_description, descriptions_refusal, further_descriptions, remove_description,
-    set_description_text,
+    add_description, descriptions_refusal, further_description_ids, further_descriptions,
+    remove_description, set_description_text,
 };
 pub use fold::{Fold, Folded, fold_strategy, strategy_fold};
 pub use instantiate::{Instantiation, branch_pattern, instantiate, instantiate_top};

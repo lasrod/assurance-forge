@@ -385,3 +385,34 @@ fn issue_1364_a_place_read_before_a_description_went_is_refused() {
         .collect();
     assert_eq!(texts, ["Third"]);
 }
+
+/// Each further description keeps its key, its SACM id, whatever its place:
+/// removed, those after it keep theirs at their new places; an undo brings
+/// it back with its own; one cleared and brought back by an undo is the
+/// same one; an added one has a key none of the others has. Element
+/// Properties keys its fields by it, so what is typed in one is never
+/// written into another (review of #1376).
+#[test]
+fn issue_1364_each_further_description_keeps_its_key_wherever_it_moves() {
+    let keys = |core: &Core| core.element("G1").expect("a node").further_description_keys;
+    let mut core = three_further();
+    let three = keys(&core);
+    assert_eq!(three.len(), 3, "{three:?}");
+    assert!(
+        three[0] != three[1] && three[1] != three[2] && three[0] != three[2],
+        "{three:?}"
+    );
+    applied(core.remove_description("G1", 1, 3));
+    assert_eq!(keys(&core), three[1..]);
+    applied(core.undo());
+    assert_eq!(keys(&core), three);
+    // Cleared in its one language, the second is removed; undone, it is back.
+    applied(core.set_description_text("G1", 2, "", "en", 3));
+    assert_eq!(keys(&core), [three[0].clone(), three[2].clone()]);
+    applied(core.undo());
+    assert_eq!(keys(&core), three);
+    applied(core.add_description("G1", "Fifth", "en"));
+    let four = keys(&core);
+    assert_eq!(four[..3], three[..]);
+    assert!(!three.contains(&four[3]), "{four:?}");
+}

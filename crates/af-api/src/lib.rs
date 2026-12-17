@@ -1290,6 +1290,10 @@ impl Core {
                 .iter()
                 .map(|values| convert::lang_text(open.session.document(), values, &self.language))
                 .collect(),
+            further_description_keys: commands::further_description_ids(
+                open.session.document(),
+                texts_of,
+            ),
             descriptions_refusal: refused(commands::descriptions_refusal(
                 open.session.document(),
                 view,

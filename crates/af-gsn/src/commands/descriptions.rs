@@ -40,6 +40,25 @@ pub fn further_descriptions(document: &Document, id: &str) -> Vec<Vec<LangString
         .unwrap_or_default()
 }
 
+/// The SACM id of each description of the element `id` after the first,
+/// in the file's order, as [`further_descriptions`] gives their values:
+/// what names a description whatever its place, so a field of one is never
+/// another's when an edit or an undo moves them (review of #1376). An id is
+/// the file's `xmi:id`, or the one libSACM generates for a description
+/// with none, which the document keeps and writes, and an undo restores.
+pub fn further_description_ids(document: &Document, id: &str) -> Vec<String> {
+    document
+        .get(id)
+        .map(|element| {
+            element
+                .descriptions()
+                .skip(1)
+                .map(|description| description.id().as_str().to_owned())
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
 /// Why the further descriptions of the node `id` cannot be added, edited
 /// or removed, or `None` when they can: what `set_text` refuses a
 /// statement for. [`Refusal::NotANode`] for no node of the view (nor a

@@ -31,11 +31,14 @@ type T = (key: MessageKey, values?: Record<string, string | number>) => string;
  * the second; `place` the number its label shows, `index + 1`; `held` how
  * many further descriptions the node had where the place was read, so an
  * edit that moved them meanwhile has the core refuse it (AF-EDIT-009)
- * rather than make it on another description.
+ * rather than make it on another description. A set's `after` is the
+ * answer of the add that makes the description it sets: it is sent at once,
+ * among the edits a save waits for, and made once that add is; refused,
+ * this text is added instead.
  */
 export interface FurtherDescriptionEdits {
   add: (id: string, about: NodeKind, text: string, language: string, place: number) => Promise<TextOutcome>;
-  set: (id: string, about: NodeKind, index: number, text: string, language: string, held: number) => Promise<TextOutcome>;
+  set: (id: string, about: NodeKind, index: number, text: string, language: string, held: number, after?: Promise<TextOutcome>) => Promise<TextOutcome>;
   remove: (id: string, about: NodeKind, index: number, held: number) => Promise<TextOutcome>;
 }
 
@@ -76,6 +79,10 @@ export function FurtherDescriptions({
   edits?: FurtherDescriptionEdits;
 }) {
   const further = details.furtherDescriptions ?? [];
+  // What names each, wherever it moves (its SACM id): its fields are keyed
+  // by it, so what is typed in one never lands on another that an undo or
+  // an edit has moved into its place. An older core gives none: its place.
+  const keyOf = (at: number) => details.furtherDescriptionKeys?.[at] ?? `at ${at + 1}`;
   // An older core gives no refusal field: nothing is offered that it lacks.
   const editable = !!edits && details.descriptionsRefusal === null;
   const count = further.length;
@@ -92,20 +99,20 @@ export function FurtherDescriptions({
   // applied before it is answered writes that description's language, not
   // another description.
   const adding = useRef<{ answer: Promise<TextOutcome>; count: number } | null>(null);
-  // The description the set's own add made, the last, keyed as the set
-  // was, so its fields stay with their focus and draft; until the number
-  // of descriptions changes again.
-  const [adopted, setAdopted] = useState<{ index: number; key: string } | null>(null);
+  // The description the set's own add made, the last, by what names it,
+  // keyed as the set was, so its fields stay with their focus and draft
+  // wherever it moves after.
+  const [adopted, setAdopted] = useState<{ of: string; key: string } | null>(null);
   const newKey = `new${setKey}`;
   const made = pending && adding.current !== null && count === adding.current.count + 1;
-  const kept = made ? { index: count, key: newKey } : adopted !== null && adopted.index === count ? adopted : null;
+  const kept = made ? { of: keyOf(count - 1), key: newKey } : adopted;
+  const madeOf = made ? keyOf(count - 1) : null;
   useEffect(() => {
-    if (made) {
-      setAdopted({ index: count, key: newKey });
-      setPending(false);
-      adding.current = null;
-    } else if (adopted !== null && adopted.index !== count) setAdopted(null);
-  }, [made, count, newKey, adopted]);
+    if (madeOf === null) return;
+    setAdopted({ of: madeOf, key: newKey });
+    setPending(false);
+    adding.current = null;
+  }, [madeOf, newKey]);
   useLayoutEffect(() => {
     if (focusAfter === null || focusAfter.count !== count) return;
     const target = box.current?.querySelector<HTMLElement>(`[data-testid="${focusAfter.testId}"]`);
@@ -183,17 +190,17 @@ export function FurtherDescriptions({
       {[
         ...further.map((texts, at) => {
           const index = at + 1;
-          const own = kept !== null && kept.index === index ? kept.key : null;
+          const own = kept !== null && kept.of === keyOf(at) ? kept.key : `d ${keyOf(at)}`;
           return (
-            // Keyed by its place, but the one the set made, keyed as the set.
-            <div className="af-further-description" key={own ?? `d${index}`}>
+            // Keyed by what names it, the one the set made keyed as the set.
+            <div className="af-further-description" key={own}>
               <TextInLanguages
                 label={label(index + 1)}
                 texts={unshown(texts)}
                 languages={languages}
                 t={t}
                 of={revision}
-                holds={`${details.id} description ${own ?? index}`}
+                holds={`${details.id} description ${own}`}
                 waiting={behind}
                 onCommit={(text, language) => edits.set(details.id, details.kind, index, text, language, count)}
                 hint={hint}
@@ -224,11 +231,10 @@ export function FurtherDescriptions({
                 const sent = adding.current;
                 if (sent) {
                   // The description the add makes is the last, after those
-                  // there were when it was sent.
+                  // there were when it was sent: set there once it is made,
+                  // sent now, so a save waits for it.
                   const at = sent.count + 1;
-                  return sent.answer.then((outcome) =>
-                    outcome === 'applied' ? edits.set(details.id, details.kind, at, text, language, at) : edits.add(details.id, details.kind, text, language, place),
-                  );
+                  return edits.set(details.id, details.kind, at, text, language, at, sent.answer);
                 }
                 const add = edits.add(details.id, details.kind, text, language, place);
                 const mine = { answer: add, count };

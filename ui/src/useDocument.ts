@@ -2276,28 +2276,38 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       id: string,
       change:
         | { kind: 'add'; text: string; language: string; place: number }
-        | { kind: 'set'; index: number; text: string; language: string; held: number }
+        | { kind: 'set'; index: number; text: string; language: string; held: number; after?: Promise<TextOutcome> }
         | { kind: 'remove'; index: number; held: number },
       about: NodeKind | null,
       onShown: EditShown,
-    ) =>
-      edit(
-        async (on) =>
-          change.kind === 'add'
-            ? on.addDescription(id, change.text, change.language)
-            : change.kind === 'set'
-              ? on.setDescriptionText(id, change.index, change.text, change.language, await placedAfterEdits(change.held))
-              : on.removeDescription(id, change.index, await placedAfterEdits(change.held)),
+    ) => {
+      const said: DocumentState = {
+        kind: 'furtherDescription',
+        action: change.kind === 'add' ? 'added' : change.kind === 'set' ? 'changed' : 'removed',
+        place: change.kind === 'add' ? change.place : change.index + 1,
+      };
+      return edit(
+        async (on) => {
+          if (change.kind === 'add') return on.addDescription(id, change.text, change.language);
+          if (change.kind === 'remove') return on.removeDescription(id, change.index, await placedAfterEdits(change.held));
+          // After the edits on their way now, the add among them: asked
+          // before this edit is among them, so it never waits for itself.
+          const held = placedAfterEdits(change.held);
+          // The add that makes it refused: this text is added instead, as it
+          // would have been had it been applied first.
+          if (change.after && (await change.after) !== 'applied') {
+            if (said.kind === 'furtherDescription') said.action = 'added';
+            return on.addDescription(id, change.text, change.language);
+          }
+          return on.setDescriptionText(id, change.index, change.text, change.language, await held);
+        },
         'mark',
         id,
         about,
         onShown,
-        {
-          kind: 'furtherDescription',
-          action: change.kind === 'add' ? 'added' : change.kind === 'set' ? 'changed' : 'removed',
-          place: change.kind === 'add' ? change.place : change.index + 1,
-        },
-      ),
+        said,
+      );
+    },
     [edit, placedAfterEdits],
   );
   /**
