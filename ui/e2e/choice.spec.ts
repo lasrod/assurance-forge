@@ -6,7 +6,7 @@
 
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
-import { toPage } from './canvasPoint';
+import { toPage, zoomInOn } from './canvasPoint';
 
 const SAMPLE = 'pattern-choice.sacm.xmi';
 
@@ -302,3 +302,81 @@ test('a label on the ball before an unmarked choice says no mark, and the choice
   expect(await ballInto(page, 'Ch1')).toEqual({ kind: 'many', label: 'one per hazard' });
   await expect(status(page)).toHaveText('Multiplicity label changed.');
 });
+
+/** The colour the canvas painted at a diagram point, as [r, g, b]. */
+async function paintedAt(page: Page, point: { x: number; y: number }) {
+  return canvas(page).evaluate((element: HTMLCanvasElement, at) => {
+    const view = window.__assuranceForge!.viewport!;
+    const ratio = element.width / element.getBoundingClientRect().width;
+    const x = Math.round((at.x * view.scale + view.offsetX) * ratio);
+    const y = Math.round((at.y * view.scale + view.offsetY) * ratio);
+    return [...element.getContext('2d')!.getImageData(x, y, 1, 1).data.slice(0, 3)];
+  }, point);
+}
+
+const apart = (a: number[], b: number[]) => Math.max(...a.map((value, at) => Math.abs(value - b[at])));
+
+for (const theme of ['light', 'dark'] as const) {
+  test(`a selected choice is ringed with the selected outline, the ground between, not marked by colour alone, ${theme} (WCAG 1.4.1, #1353)`, async ({ page, browserName }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto(`/?theme=${theme}&lang=en`);
+    await page.getByTestId('open-file').setInputFiles({ name: SAMPLE, mimeType: 'application/xml', buffer: readFileSync(`../testdata/sacm/${SAMPLE}`) });
+    await expect.poll(() => revision(page)).toBe(1);
+    await expect.poll(async () => (await hook(page)).viewport?.scale ?? null).not.toBeNull();
+    const rect = (await hook(page)).diagram!.diagram.nodes.find((node) => node.id === 'Ch1')!.shape.rect;
+    await zoomInOn(page, rect, 48);
+    const scale = (await hook(page)).viewport!.scale;
+    // Off the diamond's top-right side, at its middle, along its outward
+    // normal: the ring 4 CSS px out (3 to 5), the ground 1.75 px out.
+    const a = rect.width / 2;
+    const b = rect.height / 2;
+    const side = Math.hypot(a, b);
+    const middle = { x: rect.x + a + a / 2, y: rect.y + b / 2 };
+    const out = (px: number) => ({ x: middle.x + ((b / side) * px) / scale, y: middle.y - ((a / side) * px) / scale });
+    const ground = await paintedAt(page, out(20));
+    const away = async () => {
+      const box = (await canvas(page).boundingBox())!;
+      await page.mouse.move(box.x + 4, box.y + 4);
+    };
+    await away();
+    // Unselected: ground where the ring would be.
+    expect(apart(await paintedAt(page, out(4)), ground)).toBeLessThan(8);
+
+    const centre = await toPage(page, { x: rect.x + a, y: rect.y + b });
+    await page.mouse.click(centre.x, centre.y);
+    await expect.poll(async () => (await hook(page)).selected).toBe('Ch1');
+    await away();
+    // Selected: the ring, and the ground still between it and the diamond.
+    await expect.poll(async () => apart(await paintedAt(page, out(4)), ground)).toBeGreaterThan(60);
+    expect(apart(await paintedAt(page, out(1.75)), ground)).toBeLessThan(24);
+
+    if (browserName === 'chromium') {
+      const box = (await canvas(page).boundingBox())!;
+      const view = (await hook(page)).viewport!;
+      const clip = {
+        x: box.x + (rect.x - rect.width) * view.scale + view.offsetX,
+        y: box.y + (rect.y - rect.height * 2) * view.scale + view.offsetY,
+        width: rect.width * 4 * view.scale,
+        height: rect.height * 5 * view.scale,
+      };
+      await page.screenshot({ path: `test-results/choice-selected/choice-selected-${theme}.png`, clip });
+      await page.screenshot({ path: `test-results/choice-selected/choice-selected-${theme}-page.png` });
+      // Back near 100%, as a diagram is mostly read.
+      for (let step = 0; step < 20 && (await hook(page)).viewport!.scale > 1.1; step += 1) {
+        const at = await toPage(page, { x: rect.x + a, y: rect.y + b });
+        await page.mouse.move(at.x, at.y);
+        await page.keyboard.down('Control');
+        await page.mouse.wheel(0, 50);
+        await page.keyboard.up('Control');
+      }
+      await away();
+      const near = (await hook(page)).viewport!;
+      const nearClip = { x: box.x + (rect.x - 60) * near.scale + near.offsetX, y: box.y + (rect.y - 60) * near.scale + near.offsetY, width: 200 * near.scale, height: 140 * near.scale };
+      await page.screenshot({ path: `test-results/choice-selected/choice-selected-${theme}-100.png`, clip: nearClip });
+      // And unselected, to compare.
+      await page.keyboard.press('Escape');
+      await expect.poll(async () => (await hook(page)).selected).toBeNull();
+      await page.screenshot({ path: `test-results/choice-selected/choice-unselected-${theme}-100.png`, clip: nearClip });
+    }
+  });
+}

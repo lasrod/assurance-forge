@@ -9,13 +9,13 @@ OpenSSF silver's `accessibility_best_practices`
 part of #1019.
 
 This is a self-assessment, not a conformance claim. The interface does not
-conform to Level AA yet: three criteria are supported in part, and each
+conform to Level AA yet: two criteria are supported in part, and each
 gap has an issue.
 
 | Verdict | Criteria |
 |---|---|
-| Supports | 40 |
-| Partially supports | 3 |
+| Supports | 41 |
+| Partially supports | 2 |
 | Does not support | 0 |
 | Not applicable | 12 |
 
@@ -212,7 +212,7 @@ and in Firefox with NVDA when items are drawn again.
 | 1.3.3 Sensory Characteristics | A | Supports | No instruction relies on shape, position or sound. |
 | 1.3.4 Orientation | AA | Supports | No orientation is locked (CSS and code read). It works at 320×256. Portrait was not emulated. |
 | 1.3.5 Identify Input Purpose | AA | Supports | The one field that asks for the user's own information, Edit ▸ Your name for reviews…, sets `autocomplete="name"` (`ui/src/ReviewerDialog.tsx`; #1297, `review.spec.ts`). |
-| 1.4.1 Use of Color | A | Partially supports | Error and warning marks differ by shape as well as colour. The status bar has a glyph and words ("1 error, 1 warning"). Problems rows begin with "Error" or "Warning". Links are underlined. A selected Navigator row has an edge bar. On the canvas a selected node's outline is 2px against an unselected node's 1px, in the light and dark themes as in forced colours, besides its colour and fill (#1296, measured from screenshots at 100% and 200%); the outline keeps the node's shape and place, so it adds no GSN mark and moves nothing. While a move is chosen, the node moved keeps the 1px outline, so the places it may go (2px, 3px under the pointer) stay the heavier, and the rest of the diagram is faint. A selected line is 2.5px against a plain line's 1px, and keeps its dashes and arrowhead. **Gap:** a choice node, GSN pattern notation, is a solid diamond in its outline's colour, on which a heavier outline would not show; selected, it differs by colour only, 1.69:1 (light) or 1.19:1 (dark) against the line colour (#1353). Before #1296 a selected node differed by colour only: its fill was 1.24:1 against the unselected fill, and its outline 1.69:1 (light) or 1.19:1 (dark) against a normal line. In the tests: `draw.test.ts`, "outline the selected node heavier in normal colours too, not by its colour alone (WCAG 1.4.1, #1296)" and "marks the selected line by colour and weight, and the hovered one by weight". Not checked: proposed and requested marks, a selected choice on screen. |
+| 1.4.1 Use of Color | A | Supports | Error and warning marks differ by shape as well as colour. The status bar has a glyph and words ("1 error, 1 warning"). Problems rows begin with "Error" or "Warning". Links are underlined. A selected Navigator row has an edge bar. On the canvas a selected node's outline is 2px against an unselected node's 1px, in the light and dark themes as in forced colours, besides its colour and fill (#1296, measured from screenshots at 100% and 200%); the outline keeps the node's shape and place, so it adds no GSN mark and moves nothing. While a move is chosen, the node moved keeps the 1px outline, so the places it may go (2px, 3px under the pointer) stay the heavier, and the rest of the diagram is faint. A selected line is 2.5px against a plain line's 1px, and keeps its dashes and arrowhead. A choice node, GSN pattern notation, is a solid diamond in its outline's colour, on which a heavier outline would not show: selected, it is ringed instead by the 2px selected outline, a diamond 2px of ground away from it, in every colour scheme, clipped clear of its "1 of 3" label (#1353, seen in screenshots at about 80% and 355%, light and dark). The ring is drawn only while the choice is selected and never exported, so it is no GSN mark; it is not a hollow diamond, GSN's undeveloped decorator, which is a separate small mark below a node. Before #1296 a selected node differed by colour only: its fill was 1.24:1 against the unselected fill, and its outline 1.69:1 (light) or 1.19:1 (dark) against a normal line. In the tests: `draw.test.ts`, "outline the selected node heavier in normal colours too, not by its colour alone (WCAG 1.4.1, #1296)" and "marks the selected line by colour and weight, and the hovered one by weight"; `draw.test.ts`, "rings it with the selected outline, 2px, the ground between…" and `choice.spec.ts`, "a selected choice is ringed with the selected outline…" (#1353). Not checked: proposed and requested marks. |
 | 1.4.2 Audio Control | A | Not applicable | No audio. |
 | 1.4.3 Contrast (Minimum) | AA | Supports | axe's `color-contrast` passed in every state of the axe table, in the themes it lists for each. Canvas text, from its palette: <ul><li>node text 17.2:1 light and 14.1:1 dark;</li><li>identifiers 7.0:1 and 7.5:1;</li><li>secondary text 5.8:1 and 9.2:1;</li><li>text on the selected fill 13.8:1 and 11.4:1.</li></ul> In the tests: `checking-note.spec.ts`, what is being checked can be read in each theme (WCAG 1.4.3). Not checked: every hover and pressed state, Japanese text on the canvas in the dark theme. |
 | 1.4.4 Resize Text | AA | Supports | At 640×512, which is 200% of 1280×1024, the side panels become tabs below the canvas and nothing is lost. With the root text at 200% at 1440×900 the panels reflow and nothing is clipped. The canvas zooms from 10% to 400%. The browser's own text-only zoom was not tried. |
@@ -278,14 +278,13 @@ and in Firefox with NVDA when items are drawn again.
 |---|---|---|---|
 | #1295 Panels are sized with a pointer only by dragging, on splitters that meet | 2.5.7, 2.5.8 | After 1.0 | Assurance Forge |
 | #1299 The keyboard routes are hard to find | 3.3.2, 2.1.1 | After 1.0 | Assurance Forge |
-| #1353 A selected choice node differs only by colour | 1.4.1 | After 1.0 | Assurance Forge |
 | lasrod/datum-ui#241 A menu item's shortcut is outside its name, not in `aria-keyshortcuts` | 2.5.3 (axe) | — | DATUM |
 | lasrod/datum-ui#242 `QuantityField` takes no toggletip, so a second label is added | 1.3.1 (axe) | — | DATUM |
 | lasrod/datum-ui#246 A segment is 1px short of its box, so a wrapped choice fails | 2.5.8 | — | DATUM |
 | lasrod/datum-ui#247 `SegmentedControl` takes no toggletip; the (?)'s hang over a control assumes a 16px line | 2.5.8 (stand-ins) | — | DATUM |
 | lasrod/datum-ui#257 A Tree row's line cannot be selected, so the Navigator does not reach lines | 2.1.1 (a second route) | — | DATUM |
 
-#1295 and #1353 are the gaps of the three criteria not
+#1295 is the gap of the two criteria not
 fully supported, with lasrod/datum-ui#246 for 2.5.8. #1299 improves a
 criterion that is supported, 3.3.2, and makes 2.1.1's keyboard routes
 easier to find; #1300, which did the same for 3.3.1, is fixed. lasrod/datum-ui#241 and lasrod/datum-ui#242

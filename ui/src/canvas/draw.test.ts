@@ -89,6 +89,10 @@ function recorder() {
   const arcs: { x: number; y: number; radius: number; start: number; end: number }[] = [];
   /** The global alpha at each fill. */
   const alphas: number[] = [];
+  /** Where each outline stroked as a rectangle is. */
+  const framed: { x: number; y: number; width: number; height: number }[] = [];
+  /** The points of each path, as begun, moved to and drawn to. */
+  const shapes: { x: number; y: number }[][] = [];
   let alpha = 1;
   let dash: number[] = [];
   let lineWidth = 1;
@@ -121,7 +125,13 @@ function recorder() {
             dashes.push(pattern);
             dash = pattern;
           };
-        if (name === 'strokeRect') return () => outlines.push({ style: strokeStyle, dash });
+        if (name === 'beginPath') return () => shapes.push([]);
+        if (name === 'moveTo' || name === 'lineTo') return (x: number, y: number) => shapes.at(-1)?.push({ x, y });
+        if (name === 'strokeRect')
+          return (x: number, y: number, width: number, height: number) => {
+            outlines.push({ style: strokeStyle, dash });
+            framed.push({ x, y, width, height });
+          };
         if (name === 'rect') return (x: number, y: number, width: number, height: number) => paths.push({ x, y, width, height });
         if (name === 'arc') return (x: number, y: number, radius: number, start: number, end: number) => arcs.push({ x, y, radius, start, end });
         if (name === 'fillRect') return (x: number, y: number, width: number, height: number) => rects.push({ style: fillStyle, x, y, width, height });
@@ -137,7 +147,7 @@ function recorder() {
       },
     },
   ) as unknown as CanvasRenderingContext2D;
-  return { context, texts, fonts, fills, strokes, widths, dashes, rects, paths, outlines, arcs, alphas };
+  return { context, texts, fonts, fills, strokes, widths, dashes, rects, paths, outlines, arcs, alphas, shapes, framed };
 }
 
 const palette: Palette = {
@@ -497,7 +507,8 @@ describe('selected and hovered', () => {
     draw(drawn.context, both, zoomed, palette, families, size, moving);
     expect(drawn.widths[1] * zoomed.scale).toBe(2);
     // A choice's solid diamond would not show a heavier outline: selected,
-    // it keeps the plain one, and the heavier still says hovered (#1353).
+    // it keeps the plain one, ringed instead (below), and the heavier still
+    // says hovered (#1353).
     const rect = { x: 82, y: 100, width: 36, height: 20 };
     const choice = { nodes: [{ ...node('ch', 0), kind: 'choice', shape: { type: 'diamond', rect }, text: [], bounds: rect }], edges: [], bounds: rect } as Diagram;
     expect(outline({ selected: 'ch', hovered: null }, palette, choice)).toBe(1);
@@ -855,6 +866,77 @@ describe('a choice (E14)', () => {
     const far = recorder();
     draw(far.context, { nodes: [choice], edges: [], bounds: choice.bounds }, { scale: 0.3, offsetX: 0, offsetY: 0 }, palette, families, at);
     expect(far.texts).toEqual([]);
+  });
+
+  it('rings it with the selected outline, 2px, the ground between, as it does not show on the solid diamond (WCAG 1.4.1, #1353)', () => {
+    const diagram = { nodes: [choice], edges: [], bounds: choice.bounds };
+    for (const scale of [1, 2]) {
+      const view = { ...unit, scale };
+      const plain = recorder();
+      draw(plain.context, diagram, view, palette, families, at, { selected: null, hovered: null });
+      const selected = recorder();
+      draw(selected.context, diagram, view, palette, families, at, { selected: 'ch', hovered: null });
+      // One stroke more: the ring, after the diamond, in the selection's
+      // colour and 2px on screen; the diamond keeps its 1px.
+      expect(selected.strokes.length).toBe(plain.strokes.length + 1);
+      expect(selected.strokes.slice(-1)).toEqual([palette.selectedLine]);
+      expect(selected.widths.slice(-2).map((width) => width * scale)).toEqual([1, 2]);
+      // A diamond about the same centre, each side 1px + 2px + 1px (half
+      // the diamond's outline at its heaviest, the gap, half the ring) out
+      // from the diamond's on screen: 2px of ground or more at every zoom.
+      const ring = selected.shapes.filter((points) => points.length === 4).at(-1)!;
+      const [top, right, bottom, left] = ring;
+      const centre = { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
+      expect(top.x).toBeCloseTo(centre.x);
+      expect(right.y).toBeCloseTo(centre.y);
+      expect(bottom.y - centre.y).toBeCloseTo(centre.y - top.y);
+      expect(right.x - centre.x).toBeCloseTo(centre.x - left.x);
+      // The distance from the diamond's top-right side to the ring's.
+      const a = rect.width / 2;
+      const b = rect.height / 2;
+      const side = Math.hypot(a, b);
+      const across = (((right.x - centre.x) * b) / side - a * (b / side)) * scale;
+      expect(across).toBeCloseTo(4);
+      expect((((centre.y - top.y) * a) / side - b * (a / side)) * scale).toBeCloseTo(4);
+    }
+    // Its label kept clear: the ring is cut 2px short of it, open there.
+    const labelled = recorder();
+    draw(labelled.context, diagram, unit, palette, families, at, { selected: 'ch', hovered: null });
+    const room = rect.width + rect.height;
+    expect(labelled.paths).toContainEqual({ x: rect.x - room, y: rect.y - room, width: 124 - 2 - (rect.x - room), height: rect.height + 2 * room });
+    // The focus ring goes outside the ring, 3px of ground after it, as
+    // after a shape; a proposal's outline 2px outside its furthest point.
+    const marks = { selected: 'ch', hovered: null };
+    expect(ringBeyond('ch', marks, false, choice)).toBe(5);
+    expect(ringBeyond('ch', { selected: null, hovered: null }, false, choice)).toBe(0);
+    expect(ringBeyond('ch', marks, true, choice)).toBe(0);
+    const proposedOn = { ...marks, proposed: { added: new Set(['ch']), changed: new Set<string>() } };
+    const past = (5 * Math.hypot(36, 20)) / 20;
+    expect(ringBeyond('ch', proposedOn, false, choice)).toBeCloseTo(5 + past + 2 + 1);
+    const outlined = recorder();
+    draw(outlined.context, diagram, unit, palette, families, at, proposedOn);
+    const plainProposal = recorder();
+    draw(plainProposal.context, diagram, unit, palette, families, at, { ...proposedOn, selected: null });
+    expect(plainProposal.framed).toEqual([{ x: rect.x - 5, y: rect.y - 5, width: rect.width + 10, height: rect.height + 10 }]);
+    const pushed = 5 + past + 2;
+    expect(outlined.framed[0].x).toBeCloseTo(rect.x - pushed);
+    expect(outlined.framed[0].width).toBeCloseTo(rect.width + 2 * pushed);
+    // Hovered alone, no ring: the heavier outline still says hovered.
+    const hovered = recorder();
+    draw(hovered.context, diagram, unit, palette, families, at, { selected: null, hovered: 'ch' });
+    expect(hovered.strokes).not.toContain(palette.selectedLine);
+    // In forced colours too, where the system's colours are as close.
+    const forced = recorder();
+    draw(forced.context, diagram, unit, { ...palette, forced: true }, families, at, { selected: 'ch', hovered: null });
+    expect(forced.widths.at(-1)).toBe(2);
+    expect(forced.strokes.at(-1)).toBe(palette.selectedLine);
+    // While it is the node a move is chosen for, the places it may go are
+    // the marked ones: no ring.
+    const moving = recorder();
+    draw(moving.context, diagram, unit, palette, families, at, { selected: 'ch', hovered: null, move: { source: 'ch', allowed: new Set<string>() } });
+    const unmarked = recorder();
+    draw(unmarked.context, diagram, unit, palette, families, at, { selected: null, hovered: null });
+    expect(moving.strokes.length).toBe(unmarked.strokes.length);
   });
 
   it('draws no arrowhead on the line into it', () => {
