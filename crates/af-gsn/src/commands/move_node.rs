@@ -754,6 +754,51 @@ impl<'a> Under<'a> {
 /// relationship's line hangs from (W22). What challenges a node, or a line
 /// under it, counts as under it, as a removal counts it.
 pub(crate) fn below<'a>(view: &'a View, id: &'a str) -> Below<'a> {
+    let (below, hangs) = drawn_under(view);
+    let mut under: HashSet<&str> = HashSet::from([id]);
+    let mut queue: Vec<&str> = vec![id];
+    while let Some(node) = queue.pop() {
+        for child in below.get(node).into_iter().flatten() {
+            if under.insert(child) {
+                queue.push(child);
+            }
+        }
+    }
+    Below {
+        nodes: under,
+        hangs,
+    }
+}
+
+/// The node `id` and every node it is drawn under, as [`below`] draws one
+/// under another: the nodes `id` is in [`below`] of, found once for all of
+/// them (W96, #1324), so a parent's children are answered without asking
+/// what is below each.
+pub(crate) fn above_drawn<'a>(view: &'a View, id: &'a str) -> HashSet<&'a str> {
+    let (below, _) = drawn_under(view);
+    let mut parents: HashMap<&str, Vec<&str>> = HashMap::new();
+    for (parent, children) in &below {
+        for child in children {
+            parents.entry(child).or_default().push(parent);
+        }
+    }
+    let mut above: HashSet<&str> = HashSet::from([id]);
+    let mut queue: Vec<&str> = vec![id];
+    while let Some(node) = queue.pop() {
+        for parent in parents.get(node).into_iter().flatten() {
+            if above.insert(parent) {
+                queue.push(parent);
+            }
+        }
+    }
+    above
+}
+
+/// The nodes drawn directly under each node, a challenger under what it
+/// challenges and under the node a challenged line hangs from, and the node
+/// each relationship's line hangs from: what [`below`] follows.
+#[allow(clippy::type_complexity)]
+fn drawn_under(view: &View) -> (HashMap<&str, Vec<&str>>, HashMap<&str, Vec<&str>>) {
     let mut below: HashMap<&str, Vec<&str>> = HashMap::new();
     // The node each relationship's line hangs from: a line is drawn
     // under its conclusion, a challenge under what it challenges.
@@ -795,19 +840,7 @@ pub(crate) fn below<'a>(view: &'a View, id: &'a str) -> Below<'a> {
             }
         }
     }
-    let mut under: HashSet<&str> = HashSet::from([id]);
-    let mut queue: Vec<&str> = vec![id];
-    while let Some(node) = queue.pop() {
-        for child in below.get(node).into_iter().flatten() {
-            if under.insert(child) {
-                queue.push(child);
-            }
-        }
-    }
-    Below {
-        nodes: under,
-        hangs,
-    }
+    (below, hangs)
 }
 
 #[cfg(test)]

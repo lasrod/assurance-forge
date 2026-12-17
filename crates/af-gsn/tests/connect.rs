@@ -219,9 +219,10 @@ fn w47_which_nodes_are_connected() {
     // A Strategy, and a counter goal.
     assert_eq!(whole("s"), Some(Refusal::NotConnectable));
     assert_eq!(whole("k"), Some(Refusal::NotConnectable));
-    // Under no node: moved, not connected.
-    assert_eq!(whole("g"), Some(Refusal::UnderNone));
-    assert_eq!(whole("todo"), Some(Refusal::UnderNone));
+    // Under no node: connected too since #1324 (W47), as a move would
+    // join it.
+    assert_eq!(whole("g"), None);
+    assert_eq!(whole("todo"), None);
     // An Assumption joined by a support line is not copied.
     assert_eq!(whole("mis"), Some(Refusal::JoinNotMoved));
     // Context, a Goal (under a Goal, under a Strategy, under two), evidence.
@@ -418,7 +419,8 @@ fn w50_an_inference_something_makes_a_claim_about_gains_no_premise() {
 fn refusals_leave_the_document_as_it_was() {
     let mut document = argument();
     assert_eq!(refused(&mut document, "s", "g2"), Refusal::NotConnectable);
-    assert_eq!(refused(&mut document, "g", "g2"), Refusal::UnderNone);
+    // `g` is joined to nothing, and `a` is under it.
+    assert_eq!(refused(&mut document, "g", "a"), Refusal::UnderItself);
     assert_eq!(refused(&mut document, "mis", "g"), Refusal::JoinNotMoved);
     assert_eq!(refused(&mut document, "d", "shared"), Refusal::UnderItself);
     assert_eq!(refused(&mut document, "c", "g"), Refusal::AlreadyThere);

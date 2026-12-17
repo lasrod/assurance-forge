@@ -4,8 +4,9 @@
 //! leaves the file valid.
 
 use af_gsn::commands::{
-    AddError, Line, Refusal, Repair, TextField, clear_away_text, fold_strategy, remove_line,
-    renumber, repair_join, repairs, set_ball, set_text, set_undeveloped, set_uninstantiated,
+    AddError, Line, Refusal, Repair, TextField, clear_away_text, fold_strategy, remove,
+    remove_line, renumber, repair_join, repairs, set_ball, set_text, set_undeveloped,
+    set_uninstantiated,
 };
 use af_gsn::view::{MultiplicityKind, view};
 use af_gsn::wellformed::{Finding, Rule, check};
@@ -165,6 +166,10 @@ fn make(document: &mut Document, repair: &Repair) {
             None,
         )
         .map(|_| ()),
+        Repair::RemoveAway {
+            element,
+            refusal: None,
+        } => remove(document, &now, element).map(|_| ()),
         Repair::ClearLabel {
             element,
             refusal: None,
@@ -745,6 +750,7 @@ fn every_repair_offered_on_the_samples_clears_its_problem() {
                     | Repair::RemoveBall { refusal, .. }
                     | Repair::ClearLabel { refusal, .. }
                     | Repair::ClearAwayText { refusal, .. }
+                    | Repair::RemoveAway { refusal, .. }
                     | Repair::DeclareParameter { refusal, .. } => refusal.is_none(),
                     Repair::RemoveParameter { refusal, .. } => refusal.is_none(),
                     Repair::MakeContext { .. } => true,

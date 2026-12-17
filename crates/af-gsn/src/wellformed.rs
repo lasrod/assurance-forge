@@ -50,6 +50,11 @@
 //! argument of an ACP's Claim holds the line, below it or through a chain of
 //! ACPs, as W36 refuses a link (AF-EDIT-034). GSN v3 §1:5 is silent on
 //! circular confidence, so it is a warning.
+//!
+//! AF-GSN-036 (#1324) is an away element, outside a contract module, that no
+//! line reaches: the last line to it removed leaves it repeating an element
+//! of another module where nothing uses it. A warning: it stays, to be
+//! connected again (W96) or removed.
 
 use std::collections::{HashMap, HashSet};
 
@@ -177,6 +182,14 @@ pub enum Rule {
     /// (AF-EDIT-122); a file from another tool may hold one. GSN v3 §1:5
     /// does not say whether confidence may be circular.
     CircularConfidence,
+    /// AF-GSN-036: an away element, outside a contract module, that no line
+    /// reaches: joined to nothing, it repeats an element of another module
+    /// where nothing uses it, as the last line to it removed leaves it
+    /// (#1324). A warning: it stays, and is connected again (W96) or
+    /// removed. Table 1:4-1 defines each away element as a reference to an
+    /// element used in this module. In a contract module, the top away goal
+    /// is joined to nothing by design (W72).
+    AwayUnjoined,
 }
 
 /// How much a [`Finding`] of a [`Rule`] matters.
@@ -192,7 +205,7 @@ pub enum Severity {
 
 impl Rule {
     /// Every rule, in the order of their codes.
-    pub const ALL: [Rule; 28] = [
+    pub const ALL: [Rule; 29] = [
         Rule::Cycle,
         Rule::LeafSupported,
         Rule::LeafHasContext,
@@ -221,6 +234,7 @@ impl Rule {
         Rule::ContractTopSupported,
         Rule::DefeatUnchallenged,
         Rule::CircularConfidence,
+        Rule::AwayUnjoined,
     ];
 
     /// The code, such as `AF-GSN-001`.
@@ -254,6 +268,7 @@ impl Rule {
             Rule::ContractTopSupported => "AF-GSN-026",
             Rule::DefeatUnchallenged => "AF-GSN-034",
             Rule::CircularConfidence => "AF-GSN-035",
+            Rule::AwayUnjoined => "AF-GSN-036",
         }
     }
 
@@ -285,7 +300,8 @@ impl Rule {
             Rule::AwayDeveloped
             | Rule::AwayTextDiffers
             | Rule::AwayNotPublished
-            | Rule::AwayOutsideContract => "GSN3-MOD-003",
+            | Rule::AwayOutsideContract
+            | Rule::AwayUnjoined => "GSN3-MOD-003",
             // Table 1:4-1 defines the module reference (GSN3-MOD-008) and
             // the contract reference (GSN3-MOD-009); a line from one names
             // its kind's ([`Finding::requirement`]).
@@ -327,7 +343,8 @@ impl Rule {
             | Rule::AwayNotPublished
             | Rule::AwayOutsideContract
             | Rule::DefeatUnchallenged
-            | Rule::CircularConfidence => Severity::Warning,
+            | Rule::CircularConfidence
+            | Rule::AwayUnjoined => Severity::Warning,
             Rule::PatternNotation => Severity::Info,
             _ => Severity::Error,
         }
@@ -382,6 +399,7 @@ impl Finding {
                 | Rule::AwayTextDiffers
                 | Rule::AwayNotPublished
                 | Rule::AwayOutsideContract
+                | Rule::AwayUnjoined
         ) {
             return self.rule.requirement();
         }
@@ -668,6 +686,29 @@ fn check_in(document: &Document, view: &View, notation: bool, whole: bool) -> Ve
         if !differing_texts(document, node).is_empty() {
             findings.push(Finding {
                 rule: Rule::AwayTextDiffers,
+                nodes: vec![node.id.clone()],
+                relationship: None,
+            });
+        }
+    }
+
+    // AF-GSN-036: once per away element outside a contract module that no
+    // line reaches (#1324); a contract module's top away goal is joined to
+    // nothing by design (W72).
+    let reached: HashSet<&str> = view
+        .edges
+        .iter()
+        .filter(|edge| edge.kind != EdgeKind::Challenge && !edge.to_relationship)
+        .map(|edge| edge.to.as_str())
+        .collect();
+    for node in view
+        .nodes
+        .iter()
+        .filter(|node| node.away.is_some() && node.contract.is_none())
+    {
+        if !reached.contains(node.id.as_str()) {
+            findings.push(Finding {
+                rule: Rule::AwayUnjoined,
                 nodes: vec![node.id.clone()],
                 relationship: None,
             });

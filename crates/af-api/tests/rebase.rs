@@ -372,7 +372,7 @@ fn au2_a_second_parent_the_proposal_gives_stays_current_when_its_line_gets_anoth
     let mut core = opened();
     // Sn1 given G3 as a second parent: a relationship the proposal makes.
     let id = proposal(&mut core, |core| {
-        applied(&core.connect_node("Sn1", "G3", core.revision()));
+        applied(&core.connect_node("Sn1", "G3", None, core.revision()));
     });
     // A Solution added elsewhere takes the relationship's id.
     added(core.add(Some("G5"), ElementKind::Solution, core.revision()));

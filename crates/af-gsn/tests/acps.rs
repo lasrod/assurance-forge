@@ -1680,10 +1680,10 @@ fn w48_a_node_is_not_connected_under_the_confidence_argument_of_a_line_under_it(
         other => panic!("{other:?}"),
     }
     assert_eq!(edited, document);
-    // What is drawn under G3 is still AF-EDIT-018's, as before.
+    // What is drawn under G1, joined to nothing, is still AF-EDIT-018's.
     let mut edited = document.clone();
     match af_gsn::commands::connect_node(&mut edited, &shown, "G1", "G3") {
-        Err(AddError::Refused(refusal)) => assert_eq!(refusal, Refusal::UnderNone),
+        Err(AddError::Refused(refusal)) => assert_eq!(refusal, Refusal::UnderItself),
         other => panic!("{other:?}"),
     }
 }

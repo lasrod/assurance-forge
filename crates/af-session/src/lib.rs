@@ -29,8 +29,8 @@
 
 use af_gsn::ElementKind;
 use af_gsn::commands::{
-    self, AcpKind, AddError, Added, Challenged, Connected, Line, Moved, Removed, Repaired, Target,
-    TextField, TextSet,
+    self, AcpKind, AddError, Added, Challenged, ChildConnected, Connected, Line, Moved, Removed,
+    Repaired, Target, TextField, TextSet,
 };
 /// The topic `Command::SetPatternText` sets (W77).
 pub use af_gsn::pattern::PatternTopic;
@@ -468,8 +468,36 @@ pub enum Command {
     /// Move the node `element`, with what is under it, under the node `to`,
     /// or to the top level when it is null.
     Move { element: String, to: Option<String> },
-    /// Give the node `element` another parent, the node `to` (W47 to W50).
-    Connect { element: String, to: String },
+    /// Give the node `element` another parent, the node `to`, or its first
+    /// when it is joined to nothing (W47 to W50): by the line its kind or
+    /// its lines take. `asContext` says the line where the node takes
+    /// either, an away goal or a module reference joined to nothing: true
+    /// for context, false for support (refused with AF-EDIT-049 when
+    /// absent there); it is read there alone, and recorded only where read.
+    Connect {
+        element: String,
+        to: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[schemars(with = "bool")]
+        as_context: Option<bool>,
+    },
+    /// Connect the node `child` under the node `parent`, from the parent
+    /// (W96): a node of the parent's module as `connect` connects it; an
+    /// element of another module, `child` naming the element itself, by an
+    /// away element of the parent's module citing it: the first there that
+    /// is joined to nothing, else a new one, as `addAway` adds it (never a
+    /// second away element for it while one there is unused). `asContext`
+    /// says the line where the child takes either: an away goal or a module
+    /// reference joined to nothing, or a goal of another module; true for
+    /// context, false for support. It is read there alone, and recorded only
+    /// where read.
+    ConnectChild {
+        parent: String,
+        child: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[schemars(with = "bool")]
+        as_context: Option<bool>,
+    },
     /// Move the challenge the node `element` makes onto the line from `from`
     /// to `to` of `relationship`.
     MoveToLine {
@@ -982,7 +1010,8 @@ impl Command {
             Command::AddModuleInside { inside, .. } => vec![inside],
             Command::AddContractModule { participants, .. } => participants.iter_mut().collect(),
             Command::Move { element, to } => std::iter::once(element).chain(to).collect(),
-            Command::Connect { element, to } => vec![element, to],
+            Command::Connect { element, to, .. } => vec![element, to],
+            Command::ConnectChild { parent, child, .. } => vec![parent, child],
             Command::MoveToLine {
                 element,
                 relationship,
@@ -1376,7 +1405,16 @@ impl Session {
             } => Some(gsn(self.instantiate(&view, element, values, balls, choices, read_in))?.1),
             Command::Remove { element } => Some(gsn(self.remove(&view, element))?.1),
             Command::Move { element, to } => Some(gsn(self.move_node(&view, element, node(to)))?.1),
-            Command::Connect { element, to } => Some(gsn(self.connect_node(&view, element, to))?.1),
+            Command::Connect {
+                element,
+                to,
+                as_context,
+            } => Some(gsn(self.connect_node_as(&view, element, to, *as_context))?.1),
+            Command::ConnectChild {
+                parent,
+                child,
+                as_context,
+            } => Some(gsn(self.connect_child(&view, parent, child, *as_context))?.1),
             Command::MoveToLine {
                 element,
                 relationship,
@@ -2311,11 +2349,58 @@ impl Session {
         element: &str,
         to: &str,
     ) -> Result<(Connected, ChangeRecord), AddError> {
+        self.connect_node_as(view, element, to, None)
+    }
+
+    /// [`Session::connect_node`], as context or by support as `as_context`
+    /// says, where the node takes either line (W47, #1324).
+    ///
+    /// # Errors
+    ///
+    /// What [`commands::connect_node_as`] refuses; the document and the
+    /// revision are then unchanged.
+    pub fn connect_node_as(
+        &mut self,
+        view: &View,
+        element: &str,
+        to: &str,
+        as_context: Option<bool>,
+    ) -> Result<(Connected, ChangeRecord), AddError> {
         let before = self.document.clone();
-        let connected = commands::connect_node(&mut self.document, view, element, to)?;
+        let connected =
+            commands::connect_node_as(&mut self.document, view, element, to, as_context)?;
         let command = Command::Connect {
             element: element.to_owned(),
             to: to.to_owned(),
+            as_context: connected.as_context,
+        };
+        let record = self.made(before, command, &connected.mutation)?;
+        Ok((connected, record))
+    }
+
+    /// Connects the node `child` under the node `parent`, from the parent
+    /// (W96), as one command: by itself, or by an away element of the
+    /// parent's module citing it, reused or made. `view` is the whole
+    /// case's view of the document as it is now.
+    ///
+    /// # Errors
+    ///
+    /// What [`commands::connect_child`] refuses; the document and the
+    /// revision are then unchanged.
+    pub fn connect_child(
+        &mut self,
+        view: &View,
+        parent: &str,
+        child: &str,
+        as_context: Option<bool>,
+    ) -> Result<(ChildConnected, ChangeRecord), AddError> {
+        let before = self.document.clone();
+        let connected =
+            commands::connect_child(&mut self.document, view, parent, child, as_context)?;
+        let command = Command::ConnectChild {
+            parent: parent.to_owned(),
+            child: child.to_owned(),
+            as_context: connected.as_context,
         };
         let record = self.made(before, command, &connected.mutation)?;
         Ok((connected, record))

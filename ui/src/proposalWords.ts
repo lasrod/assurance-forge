@@ -119,8 +119,11 @@ function wordsWith(change: ProposalChange, t: T, termName: TermName, node: NodeW
     case 'move':
       return b ? t('proposalChangeMove', { node: node(a), to: node(b) }) : t('proposalChangeMoveTop', { node: node(a) });
     case 'connect':
-      // The node, and the node it is now also under.
-      return t('proposalChangeConnect', { node: node(a), to: node(b) });
+      // The node, and the node it is now also under; as context, its first (W47; #1324).
+      return t(change.asContext ? 'proposalChangeConnectContext' : 'proposalChangeConnect', { node: node(a), to: node(b) });
+    case 'connectChild':
+      // The parent, then what is connected under it (W96; #1324).
+      return t(change.asContext ? 'proposalChangeConnectChildContext' : 'proposalChangeConnectChild', { node: node(b), to: node(a) });
     case 'moveToLine':
       // The element, the line's relationship, and the nodes it runs from and to.
       return t('proposalChangeMoveToLine', { node: node(a), from: node(c), to: node(d) });

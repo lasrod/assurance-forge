@@ -346,6 +346,8 @@ fn propose_takes_the_editors_commands_as_their_types_describe_them() {
         {
             Some("usePattern") => &["pattern", "copy"],
             Some("setCategoryName" | "setCaseName") => &["language"],
+            // The line, said only where the node takes either (#1324).
+            Some("connect" | "connectChild") => &["asContext"],
             _ => &[],
         };
         for field in left_out {
@@ -353,7 +355,12 @@ fn propose_takes_the_editors_commands_as_their_types_describe_them() {
             assert!(!required.contains(&serde_json::json!(field)), "{variant}");
             // Left out, never null, which is refused (AF-MCP-011).
             let of = &variant["properties"][field]["type"];
-            assert_eq!(of, "string", "{variant}");
+            let expected = if *field == "asContext" {
+                "boolean"
+            } else {
+                "string"
+            };
+            assert_eq!(of, expected, "{variant}");
         }
         assert_eq!(
             required.len() + 2 + left_out.len(),
@@ -412,6 +419,13 @@ fn propose_takes_the_module_and_away_commands_with_their_descriptions() {
         ),
         // An away element's own text cleared, AF-GSN-015's repair (#742).
         ("clearAwayText", &["element"][..], "AF-GSN-015"),
+        // A child connected from its parent, another module's by an away
+        // element (#1324).
+        (
+            "connectChild",
+            &["parent", "child"][..],
+            "joined to nothing",
+        ),
         ("removeModule", &["element"][..], "holds nothing"),
         ("removePattern", &["element"][..], "abstractForm"),
         (

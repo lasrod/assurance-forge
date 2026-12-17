@@ -357,6 +357,9 @@ fn changed(command: &af_session::Command) -> Vec<Changed<'_>> {
             parent: element, ..
         }
         | C::Connect { to: element, .. }
+        | C::ConnectChild {
+            parent: element, ..
+        }
         | C::RepairJoin {
             relationship: element,
             ..

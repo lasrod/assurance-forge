@@ -45,6 +45,8 @@ import type {
   Problems,
   RecentFile,
   MoveTargets,
+  ConnectTarget,
+  ConnectTargets,
   MultiplicityChoices,
   AwayChoices,
   ContractParticipants,
@@ -180,8 +182,8 @@ type Said =
   | { kind: 'removed'; removed: NodeKind; identifier: string; more: number; acps: string[]; publications: string[]; sharedAgain: string[]; described: string[] }
   /** A node moved; to the top level (`to` null), the ball on its line went with the line (W21, W55). */
   | { kind: 'moved'; moved: NodeKind; identifier: string; to: string | null; ball: BallGone | null; described: string[] }
-  /** A node given another parent: the identifiers of both. */
-  | { kind: 'connected'; connected: NodeKind; identifier: string; to: string; described: string[] }
+  /** A node given another parent, or its first (`first`, #1324): the identifiers of both. */
+  | { kind: 'connected'; connected: NodeKind; identifier: string; to: string; described: string[]; first?: boolean }
   /** A counter goal or counter evidence moved: what it challenges now. */
   | { kind: 'challengeMoved'; identifier: string; to: string }
   /**
@@ -366,6 +368,13 @@ type Said =
  * and the element to select: the one added, or the node a removed one was
  * under (null for undo and redo).
  */
+/**
+ * Where a connection may be made (W47 to W50, W96; #1324): a move's places,
+ * each node with the lines it may take there. `id` is the node connected,
+ * or, from the parent's side, the parent.
+ */
+export type Connecting = Omit<MoveTargets, 'nodes'> & { nodes: ConnectTarget[] };
+
 export type EditShown = (before: DiagramAt | null, next: DiagramAt, anchor: string | null, added: string | null) => void;
 
 /**
@@ -1893,48 +1902,99 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     [edit],
   );
   /**
-   * Where the node `id` may be given another parent, in the shape of a
-   * move's places (no top level, no lines), with the revision it is of; null
-   * if the document changed before it came, or if the node cannot be
-   * connected, which the status then says.
+   * The core's answer of where a connection may be made (W47 to W50, W96),
+   * in the shape of a move's places (no top level, no lines), with the
+   * revision it is of; null if the document changed before it came, or if
+   * nothing can be connected, which the status then says.
    */
-  const connectTargets = useCallback(async (id: string): Promise<MoveTargets | null> => {
-    const on = coreRef.current;
-    const asked = shown.current;
-    if (!on || asked === null) return null;
-    const request = latest.current;
-    const revision = await followingEdits(asked);
-    try {
-      const answer = await on.connectTargets(id);
-      if (!answer || request !== latest.current) return null;
-      if (answer.revision !== revision || shown.current !== revision) {
-        setState({ kind: 'editRefused', code: 'AF-EDIT-009', about: null });
+  const connecting = useCallback(
+    async (ask: (on: Core) => Promise<ConnectTargets | null>): Promise<Connecting | null> => {
+      const on = coreRef.current;
+      const asked = shown.current;
+      if (!on || asked === null) return null;
+      const request = latest.current;
+      const revision = await followingEdits(asked);
+      try {
+        const answer = await ask(on);
+        if (!answer || request !== latest.current) return null;
+        if (answer.revision !== revision || shown.current !== revision) {
+          setState({ kind: 'editRefused', code: 'AF-EDIT-009', about: null });
+          return null;
+        }
+        if (answer.refusal !== null) {
+          setState({ kind: 'editRefused', code: answer.refusal, about: null });
+          return null;
+        }
+        // A connection goes under a node: never to the top level.
+        return { ...answer, canvas: 'AF-EDIT-011', canvasBall: null, canvasDescribed: [], canvasHeld: null, lines: [] };
+      } catch {
         return null;
       }
-      if (answer.refusal !== null) {
-        setState({ kind: 'editRefused', code: answer.refusal, about: null });
-        return null;
-      }
-      // A connection goes under a node: never to the top level.
-      return { ...answer, canvas: 'AF-EDIT-049', canvasBall: null, canvasDescribed: [], canvasHeld: null, lines: [] };
-    } catch {
-      return null;
-    }
-  }, [followingEdits]);
+    },
+    [followingEdits],
+  );
+  /** Where the node `id` may be given another parent, or its first (W47; #1324). */
+  const connectTargets = useCallback((id: string) => connecting((on) => on.connectTargets(id)), [connecting]);
+  /** What may be connected under the node `parent` (W96; #1324). */
+  const connectChildren = useCallback((parent: string) => connecting((on) => on.connectChildren(parent)), [connecting]);
   /**
-   * Gives the node `targets` is of another parent, the node `to`, as the
-   * core said at its revision. The new parent is kept where it is.
+   * Gives the node `targets` is of another parent, or its first, the node
+   * `to`, as the core said at its revision, by the line `asContext` chose
+   * where both were allowed. The new parent is kept where it is.
    */
   const connect = useCallback(
-    (targets: MoveTargets, to: string, connected: { kind: NodeKind; identifier: string }, toIdentifier: string, onShown: EditShown) =>
-      void edit((on) => on.connectNode(targets.id, to, targets.revision), 'move', to, connected.kind, onShown, {
+    (
+      targets: Connecting,
+      to: string,
+      connected: { kind: NodeKind; identifier: string },
+      toIdentifier: string,
+      onShown: EditShown,
+      asContext: boolean | null = null,
+      first = false,
+    ) =>
+      void edit((on) => on.connectNode(targets.id, to, asContext, targets.revision), 'move', to, connected.kind, onShown, {
         kind: 'connected',
         connected: connected.kind,
         identifier: connected.identifier,
         to: toIdentifier,
         // The line it joins as a premise keeps its description (#937).
-        described: targets.nodes.find((target) => target.id === to)?.described ?? [],
+        described: asContext ? [] : (targets.nodes.find((target) => target.id === to)?.described ?? []),
+        first,
       }),
+    [edit],
+  );
+  /**
+   * Connects the node `child` under the node `targets` is of (W96), as the
+   * core said at its revision, by the line `asContext` chose where both were
+   * allowed. An element of another module is cited by an away element: a
+   * new one is said as an away element added; one reused, as connected.
+   * The parent is kept where it is.
+   */
+  const connectChild = useCallback(
+    (
+      targets: Connecting,
+      child: string,
+      parent: { kind: NodeKind; identifier: string },
+      connected: { kind: NodeKind; identifier: string; first: boolean },
+      onShown: EditShown,
+      asContext: boolean | null = null,
+    ) => {
+      const target = targets.nodes.find((node) => node.id === child);
+      const run = (on: Core) => on.connectChild(targets.id, child, asContext, targets.revision);
+      const described = asContext ? [] : (target?.described ?? []);
+      if (target?.cites) {
+        void edit(run, 'add', targets.id, parent.kind, onShown, undefined, described);
+        return;
+      }
+      void edit(run, 'move', targets.id, parent.kind, onShown, {
+        kind: 'connected',
+        connected: connected.kind,
+        identifier: connected.identifier,
+        to: parent.identifier,
+        described,
+        first: connected.first,
+      });
+    },
     [edit],
   );
   /**
@@ -3160,6 +3220,8 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     linkAcp,
     moveTargets,
     connectTargets,
+    connectChildren,
+    connectChild,
     connect,
     move,
     moveRefused,

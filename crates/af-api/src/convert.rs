@@ -816,6 +816,10 @@ pub(crate) fn repair(
                 refusal: code(refusal),
             }
         }
+        Repair::RemoveAway { element, refusal } => crate::contract::ProblemRepair::RemoveAway {
+            element,
+            refusal: code(refusal),
+        },
         Repair::DeclareParameter { token, refusal } => {
             crate::contract::ProblemRepair::DeclareParameter {
                 token,
@@ -1340,6 +1344,12 @@ pub(crate) fn proposal(
                         ..
                     } | Command::AddModuleReference {
                         as_context: true,
+                        ..
+                    } | Command::Connect {
+                        as_context: Some(true),
+                        ..
+                    } | Command::ConnectChild {
+                        as_context: Some(true),
                         ..
                     }
                 ),

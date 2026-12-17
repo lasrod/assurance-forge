@@ -2165,23 +2165,69 @@ pub struct MoveTarget {
     pub held: Option<HeldLine>,
 }
 
-/// Where the node `id` may be given another parent, at `revision` (W47 to
-/// W50). Each node's `refusal` is one of `AF-EDIT-001`, `AF-EDIT-003`,
-/// `AF-EDIT-004`, `AF-EDIT-011`, `AF-EDIT-015`, `AF-EDIT-018` to
-/// `AF-EDIT-020`, `AF-EDIT-122`, or null when the node can take it.
+/// Whether one node can take a connected one, or, from the parent's side
+/// (`Core::connect_children`, W96), whether one node can be connected under
+/// it (#1324).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct ConnectTarget {
+    /// The module identifier (MX5) of the module that holds the node, where
+    /// the connection may be made there, for the list it is chosen from
+    /// (#1324); null where it may not, or where the node is in no module.
+    pub module: Option<String>,
+    /// The SACM id of the node.
+    pub id: String,
+    /// Why the connection cannot be made there by any line, or null when it
+    /// can. The frontend words it.
+    pub refusal: Option<String>,
+    /// Connecting there by support also clears the parent's undeveloped
+    /// decorator.
+    pub develops: bool,
+    /// The relationships that gain the node as a premise there and keep
+    /// their description (W25, #937), as a move's place's.
+    pub described: Vec<String>,
+    /// With `AF-EDIT-015`, the line it is refused for when that is what the
+    /// line holds (#940); null otherwise.
+    pub held: Option<HeldLine>,
+    /// It may be connected there by a support line.
+    pub support: bool,
+    /// It may be connected there by a context line. With `support` too, the
+    /// user is asked which (an away goal or a module reference joined to
+    /// nothing, or a goal of another module cited by a new away goal).
+    pub context: bool,
+    /// From the parent's side, for an element of another module: the SACM id
+    /// of the away element of the parent's module that cites it and is
+    /// joined to nothing, connected in its place; null otherwise.
+    pub reuses: Option<String>,
+    /// From the parent's side, for an element of another module: a new away
+    /// element citing it is made in the parent's module (W60, W66).
+    pub cites: bool,
+}
+
+/// Where the node `id` may be given another parent, or its first, at
+/// `revision` (W47 to W50); or, from `Core::connect_children`, what may be
+/// connected under the node `id` (W96). Each node's `refusal` is one of
+/// `AF-EDIT-001`, `AF-EDIT-003`, `AF-EDIT-004`, `AF-EDIT-011`,
+/// `AF-EDIT-015`, `AF-EDIT-018` to `AF-EDIT-020`, `AF-EDIT-122`, and from
+/// the parent's side also a node's own (`AF-EDIT-017`, `AF-EDIT-048`,
+/// `AF-EDIT-055`) or an away element's (`AF-EDIT-064`, `AF-EDIT-065`,
+/// `AF-EDIT-073`), or null when the node can take it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "typescript", derive(TS))]
 #[serde(rename_all = "camelCase")]
 pub struct ConnectTargets {
     pub revision: u32,
-    /// The SACM id of the node to connect.
+    /// The SACM id of the node to connect, or of the parent.
     pub id: String,
     /// Why the node cannot be connected at all (`AF-EDIT-002`, `AF-EDIT-005`,
-    /// `AF-EDIT-011`, `AF-EDIT-017`, `AF-EDIT-048`, `AF-EDIT-049`), or null
+    /// `AF-EDIT-011`, `AF-EDIT-017`, `AF-EDIT-048`), or nothing connected
+    /// under the parent (`AF-EDIT-001`, `AF-EDIT-002`, `AF-EDIT-005`,
+    /// `AF-EDIT-011`, `AF-EDIT-066`, `AF-EDIT-074`, `AF-EDIT-079`, `AF-EDIT-114`), or null
     /// when it can. `nodes` is then empty.
     pub refusal: Option<String>,
     /// Every node of the diagram, in its order.
-    pub nodes: Vec<MoveTarget>,
+    pub nodes: Vec<ConnectTarget>,
 }
 
 /// Whether one line can take a moved challenge.
@@ -2979,6 +3025,13 @@ pub enum ProblemRepair {
     /// remain: `Core::clear_away_text` (W95). AF-GSN-015's repair (#742).
     #[serde(rename_all = "camelCase")]
     ClearAwayText {
+        element: String,
+        refusal: Option<String>,
+    },
+    /// Remove the away element `element`, which no line reaches, as a node
+    /// is removed: `Core::remove` (W18). AF-GSN-036's repair (#1324).
+    #[serde(rename_all = "camelCase")]
+    RemoveAway {
         element: String,
         refusal: Option<String>,
     },
@@ -5212,6 +5265,7 @@ pub fn typescript() -> String {
         MoveTarget::decl(&cfg),
         MoveLine::decl(&cfg),
         MoveTargets::decl(&cfg),
+        ConnectTarget::decl(&cfg),
         ConnectTargets::decl(&cfg),
         RenumberedNode::decl(&cfg),
         Glossary::decl(&cfg),

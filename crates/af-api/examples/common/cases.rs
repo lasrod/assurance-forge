@@ -540,7 +540,7 @@ pub fn second_parents(xmi: &str, count: usize, far: bool) -> Result<String, Stri
         let done = (0..goals.len()).any(|offset| {
             let goal = &goals[(start + offset) % goals.len()];
             matches!(
-                core.connect_node(solution, goal, core.revision()),
+                core.connect_node(solution, goal, None, core.revision()),
                 EditResult::Applied { .. }
             )
         });

@@ -1,0 +1,482 @@
+//! Connecting a child from its parent (W96 of
+//! `docs/standards/sacm-gsn-mapping.md`, #1324), a node joined to nothing
+//! connected (W47 as changed for #1324), and the warning on an away element
+//! joined to nothing (AF-GSN-036). A node of the parent's module gets the
+//! line `connect_node` gives it (W49); an element of another module, which
+//! the whole case draws, is cited by an away element of the parent's module
+//! (W60, W66): the one there that cites it and is joined to nothing, else a
+//! new one. Each write reads back strictly with no diagnostic; each refusal
+//! leaves the document as it was.
+
+use af_gsn::commands::{
+    AddError, Line, Refusal, Repair, connect_child, connect_children, connect_node,
+    connect_node_as, connect_targets, remove, remove_line, repairs,
+};
+use af_gsn::view::{EdgeKind, View, view};
+use af_gsn::wellformed::{Rule, check};
+use sacm::model::{AssertionDeclaration, Document, ReferenceEnd};
+use sacm::xmi::{self, Mode, ReadOptions, WriteOptions};
+
+fn strict(bytes: &[u8]) -> sacm::xmi::ReadOutput {
+    xmi::read(bytes, &ReadOptions::default().with_mode(Mode::Strict))
+        .unwrap_or_else(|error| panic!("a strict read refused it: {error:?}"))
+}
+
+fn sample(name: &str) -> Document {
+    let path = format!("{}/../../testdata/sacm/{name}", env!("CARGO_MANIFEST_DIR"));
+    let bytes = std::fs::read(&path).unwrap_or_else(|error| panic!("setup: {path}: {error}"));
+    strict(&bytes).document().clone()
+}
+
+fn bytes(document: &Document) -> String {
+    xmi::write(document, &WriteOptions::default()).expect("written")
+}
+
+/// Written and read back strictly: no diagnostic, the same document, and
+/// the same bytes written again.
+fn reads_back(document: &Document) {
+    let written = bytes(document);
+    let read = strict(written.as_bytes());
+    assert!(read.diagnostics().is_empty(), "{:?}", read.diagnostics());
+    assert_eq!(read.document(), document, "reads back as written");
+    assert_eq!(bytes(read.document()), written);
+}
+
+fn element(kind: &str, id: &str, attributes: &str) -> String {
+    format!(
+        r#"<argumentElement xmi:type="sacm:{kind}" xmi:id="{id}"{attributes}><name content="{id}"/></argumentElement>"#
+    )
+}
+
+/// One module: `g` supported by `a`, which has the evidence `sn`; `g2` with
+/// nothing under it; `top`, a Goal joined to nothing; `free`, an Assumption
+/// joined to nothing; `c`, context of `g`.
+fn one_module() -> Document {
+    let body = [
+        element("Claim", "g", ""),
+        element("Claim", "g2", ""),
+        element("Claim", "a", ""),
+        element("Claim", "top", ""),
+        element("Claim", "free", r#" assertionDeclaration="assumed""#),
+        element("ArtifactReference", "sn", ""),
+        element("ArtifactReference", "c", ""),
+        element("AssertedInference", "i1", r#" source="a" target="g""#),
+        element("AssertedEvidence", "e1", r#" source="sn" target="a""#),
+        element("AssertedContext", "x1", r#" source="c" target="g""#),
+    ]
+    .concat();
+    let text = format!(
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
+  <name content="Case"/>
+  <argumentPackage xmi:id="p"><name content="P"/>
+    {body}
+  </argumentPackage>
+</sacm:AssuranceCasePackage>"#
+    );
+    strict(text.as_bytes()).document().clone()
+}
+
+fn has_line(view: &View, from: &str, to: &str, kind: EdgeKind) -> bool {
+    view.edges
+        .iter()
+        .any(|edge| edge.from == from && edge.to == to && edge.kind == kind)
+}
+
+fn refused<T: std::fmt::Debug>(result: Result<T, AddError>) -> Refusal {
+    match result {
+        Err(AddError::Refused(refusal)) => refusal,
+        other => panic!("not refused: {other:?}"),
+    }
+}
+
+fn target<'t>(
+    targets: &'t af_gsn::commands::ConnectTargets,
+    id: &str,
+) -> &'t af_gsn::commands::ConnectTarget {
+    targets
+        .nodes
+        .iter()
+        .find(|target| target.node == id)
+        .unwrap_or_else(|| panic!("{id} is listed"))
+}
+
+fn unjoined(document: &Document) -> Vec<String> {
+    let shown = view(document, "en");
+    check(document, &shown)
+        .into_iter()
+        .filter(|finding| finding.rule == Rule::AwayUnjoined)
+        .flat_map(|finding| finding.nodes)
+        .collect()
+}
+
+#[test]
+fn w96_a_child_of_the_module_gets_the_line_connect_gives_it() {
+    // From the parent, the same change as from the child (W49): `sn`, a
+    // Solution under `a`, becomes evidence of `g2` too, and `c`, context
+    // of `g`, context of `g2` too.
+    let original = one_module();
+    let shown = view(&original, "en");
+    let children = connect_children(&original, &shown, "g2").expect("g2 takes children");
+    for (id, support, context) in [
+        ("sn", true, false),
+        ("c", false, true),
+        ("top", true, false),
+    ] {
+        let child = target(&children, id);
+        assert_eq!(child.refusal, None, "{id}");
+        assert_eq!((child.support, child.context), (support, context), "{id}");
+        assert!(child.reuses.is_none() && !child.cites, "{id}");
+    }
+    // `g2` itself, and what it is under: nothing; `g` is above nothing of
+    // `g2`'s, so it may go under it.
+    assert_eq!(target(&children, "g2").refusal, Some(Refusal::UnderItself));
+    for (id, kind) in [("sn", EdgeKind::SupportedBy), ("c", EdgeKind::InContextOf)] {
+        let mut from_parent = original.clone();
+        let made = connect_child(&mut from_parent, &shown, "g2", id, None)
+            .unwrap_or_else(|error| panic!("{id}: {error}"));
+        assert_eq!(made.element, id);
+        assert_eq!(made.as_context, None, "{id}: its kind said its line");
+        let mut from_child = original.clone();
+        connect_node(&mut from_child, &shown, id, "g2").unwrap_or_else(|error| panic!("{error}"));
+        assert_eq!(from_parent, from_child, "{id}: the same change");
+        let after = view(&from_parent, "en");
+        assert!(has_line(&after, "g2", id, kind), "{id}");
+        reads_back(&from_parent);
+    }
+    // The parent is not its own child.
+    let mut document = original.clone();
+    assert_eq!(
+        refused(connect_child(&mut document, &shown, "g", "g", None)),
+        Refusal::UnderItself
+    );
+    assert_eq!(document, original);
+}
+
+#[test]
+fn w47_a_node_joined_to_nothing_gets_the_line_its_kind_takes() {
+    // #1324: AF-EDIT-049 no longer refuses it. A Goal joined to nothing is
+    // supported, an Assumption joined to nothing is context, as a move
+    // joins them (W22); one is still not connected under what is under it.
+    let original = one_module();
+    let shown = view(&original, "en");
+    assert!(connect_targets(&original, &shown, "top").is_ok());
+    let mut document = original.clone();
+    let made = connect_node(&mut document, &shown, "top", "g2").expect("connected");
+    assert_eq!(made.as_context, None);
+    let after = view(&document, "en");
+    assert!(has_line(&after, "g2", "top", EdgeKind::SupportedBy));
+    reads_back(&document);
+    let mut document = original.clone();
+    connect_node(&mut document, &shown, "free", "g2").expect("connected");
+    assert!(has_line(
+        &view(&document, "en"),
+        "g2",
+        "free",
+        EdgeKind::InContextOf
+    ));
+    reads_back(&document);
+    // `g` is joined to nothing, and `a` is under it.
+    let mut document = original.clone();
+    assert_eq!(
+        refused(connect_node(&mut document, &shown, "g", "a")),
+        Refusal::UnderItself
+    );
+    assert_eq!(document, original);
+    // A join asked for is not read where the kind says it.
+    let mut document = original.clone();
+    let made = connect_node_as(&mut document, &shown, "top", "g2", Some(true)).expect("connected");
+    assert_eq!(made.as_context, None);
+    assert!(has_line(
+        &view(&document, "en"),
+        "g2",
+        "top",
+        EdgeKind::SupportedBy
+    ));
+}
+
+#[test]
+fn w96_an_element_of_another_module_is_cited_by_a_new_away_element() {
+    // Whole case: G1 in Vehicle; SG1 a goal of Steering (no interface),
+    // SSn1 its evidence; BC1 a context Braking's interface does not
+    // publish; BG1 a goal Braking publishes.
+    let original = sample("modular-public.sacm.xmi");
+    let shown = view(&original, "en");
+    let children = connect_children(&original, &shown, "G1").expect("G1 takes children");
+    let sg1 = target(&children, "SG1");
+    assert_eq!(sg1.refusal, None);
+    assert!(sg1.cites && sg1.reuses.is_none());
+    assert!(
+        sg1.support && sg1.context,
+        "an away goal takes either: asked"
+    );
+    let ssn1 = target(&children, "SSn1");
+    assert!(ssn1.cites && ssn1.support && !ssn1.context);
+    assert_eq!(
+        target(&children, "BC1").refusal,
+        Some(Refusal::AwayNotPublished)
+    );
+    // Nor a goal it does not publish.
+    assert_eq!(
+        target(&children, "BG2").refusal,
+        Some(Refusal::AwayNotPublished)
+    );
+
+    // An away goal's line is asked: none given, nothing changes.
+    let mut document = original.clone();
+    assert_eq!(
+        refused(connect_child(&mut document, &shown, "G1", "SG1", None)),
+        Refusal::JoinUnsaid
+    );
+    assert_eq!(document, original);
+
+    // As context: a Claim of Vehicle citing SG1, declared asCited.
+    let mut document = original.clone();
+    let made = connect_child(&mut document, &shown, "G1", "SG1", Some(true)).expect("connected");
+    assert_eq!(made.as_context, Some(true));
+    let away = document.get(&made.element).expect("made");
+    assert!(away.is_citation());
+    assert_eq!(
+        away.references(ReferenceEnd::CitedElement)
+            .iter()
+            .map(|id| id.as_str())
+            .collect::<Vec<_>>(),
+        ["SG1"]
+    );
+    assert_eq!(
+        away.assertion_declaration(),
+        Some(AssertionDeclaration::AsCited)
+    );
+    assert_eq!(
+        away.parent()
+            .map(|package| package.id().as_str().to_owned()),
+        Some("pkg_vehicle".to_owned())
+    );
+    let after = view(&document, "en");
+    assert!(has_line(&after, "G1", &made.element, EdgeKind::InContextOf));
+    reads_back(&document);
+    assert!(unjoined(&document).is_empty());
+
+    // Evidence of another module: an away solution, with no question.
+    let mut document = original.clone();
+    let made = connect_child(&mut document, &shown, "G1", "SSn1", None).expect("connected");
+    assert_eq!(made.as_context, None);
+    assert!(has_line(
+        &view(&document, "en"),
+        "G1",
+        &made.element,
+        EdgeKind::SupportedBy
+    ));
+    reads_back(&document);
+
+    // What its module does not publish is refused, as Add Away refuses it.
+    let mut document = original.clone();
+    assert_eq!(
+        refused(connect_child(&mut document, &shown, "G1", "BC1", None)),
+        Refusal::AwayNotPublished
+    );
+    assert_eq!(document, original);
+}
+
+#[test]
+fn w96_an_away_element_joined_to_nothing_is_reused_and_warned_of() {
+    // The last line to away_steering removed: it stays, and AF-GSN-036
+    // says it is joined to nothing.
+    let original = sample("modular-public.sacm.xmi");
+    assert!(unjoined(&original).is_empty(), "setup: none at first");
+    let mut document = original.clone();
+    let shown = view(&document, "en");
+    remove_line(
+        &mut document,
+        &shown,
+        Line {
+            relationship: "inf_vehicle",
+            from: "G1",
+            to: "away_steering",
+        },
+    )
+    .expect("the line removed");
+    assert!(
+        document.get("away_steering").is_some(),
+        "the away element stays"
+    );
+    assert_eq!(unjoined(&document), ["away_steering"]);
+    let removed = document.clone();
+    let shown = view(&removed, "en");
+
+    // Its repair removes it, as a node is removed.
+    let finding = check(&removed, &shown)
+        .into_iter()
+        .find(|finding| finding.rule == Rule::AwayUnjoined)
+        .expect("reported");
+    let offered = repairs(&removed, &shown, &finding);
+    assert_eq!(
+        offered,
+        [Repair::RemoveAway {
+            element: "away_steering".to_owned(),
+            refusal: None
+        }]
+    );
+    let mut repaired = removed.clone();
+    remove(&mut repaired, &shown, "away_steering").expect("removed");
+    assert!(unjoined(&repaired).is_empty());
+
+    // Connecting SG1 under G1 again reuses it: no second away element.
+    let children = connect_children(&removed, &shown, "G1").expect("G1 takes children");
+    let sg1 = target(&children, "SG1");
+    assert_eq!(sg1.reuses.as_deref(), Some("away_steering"));
+    assert!(!sg1.cites && sg1.support && sg1.context);
+    let mut document = removed.clone();
+    let made = connect_child(&mut document, &shown, "G1", "SG1", Some(false)).expect("connected");
+    assert_eq!(made.element, "away_steering");
+    assert_eq!(made.as_context, Some(false));
+    assert!(
+        made.mutation.created_ids().iter().all(|id| document
+            .get(id.as_str())
+            .is_some_and(|created| !created.is_citation())),
+        "nothing cited anew"
+    );
+    let after = view(&document, "en");
+    assert!(has_line(
+        &after,
+        "G1",
+        "away_steering",
+        EdgeKind::SupportedBy
+    ));
+    assert!(unjoined(&document).is_empty(), "the warning is gone");
+    reads_back(&document);
+
+    // From the away element itself, Connect to Parent… asks its line too.
+    let mut document = removed.clone();
+    assert_eq!(
+        refused(connect_node(&mut document, &shown, "away_steering", "G1")),
+        Refusal::JoinUnsaid
+    );
+    assert_eq!(document, removed);
+    let places = connect_targets(&removed, &shown, "away_steering").expect("connectable");
+    let g1 = target(&places, "G1");
+    assert!(g1.refusal.is_none() && g1.support && g1.context);
+    let made = connect_node_as(&mut document, &shown, "away_steering", "G1", Some(true))
+        .expect("connected");
+    assert_eq!(made.as_context, Some(true));
+    assert!(has_line(
+        &view(&document, "en"),
+        "G1",
+        "away_steering",
+        EdgeKind::InContextOf
+    ));
+    reads_back(&document);
+}
+
+#[test]
+fn w96_nothing_is_connected_under_a_leaf_an_away_element_or_a_strategy_s_own_kind() {
+    let original = sample("modular-public.sacm.xmi");
+    let shown = view(&original, "en");
+    assert_eq!(
+        connect_children(&original, &shown, "SSn1").err(),
+        Some(Refusal::Leaf)
+    );
+    assert_eq!(
+        connect_children(&original, &shown, "away_published").err(),
+        Some(Refusal::UnderAway)
+    );
+    assert_eq!(
+        connect_children(&original, &shown, "nothing").err(),
+        Some(Refusal::NotANode)
+    );
+    let mut document = original.clone();
+    assert_eq!(
+        refused(connect_child(
+            &mut document,
+            &shown,
+            "SSn1",
+            "SG1",
+            Some(false)
+        )),
+        Refusal::Leaf
+    );
+    assert_eq!(document, original);
+}
+
+#[test]
+fn w96_what_is_offered_from_the_parent_is_what_is_made() {
+    // On the modular samples, whole case: every child offered under every
+    // Goal and Strategy is connected by each line offered, and reads back;
+    // one refused is refused by the command too, with the same code.
+    let mut made = 0;
+    let mut cited = 0;
+    for name in [
+        "modular-public.sacm.xmi",
+        "modular.sacm.xmi",
+        "modular-references.sacm.xmi",
+        "modular-contract.sacm.xmi",
+        "nested-modules.sacm.xmi",
+        "cross-module-checks.sacm.xmi",
+    ] {
+        let original = sample(name);
+        let shown = view(&original, "en");
+        for parent in &shown.nodes {
+            let Ok(children) = connect_children(&original, &shown, &parent.id) else {
+                continue;
+            };
+            for child in &children.nodes {
+                let what = format!("{name}: {} under {}", child.node, parent.id);
+                if let Some(refusal) = child.refusal {
+                    for join in [Some(false), Some(true)] {
+                        let mut document = original.clone();
+                        match connect_child(&mut document, &shown, &parent.id, &child.node, join) {
+                            Err(AddError::Refused(_)) => {}
+                            other => panic!("{what}: offered as {refusal:?}, made {other:?}"),
+                        }
+                        assert_eq!(document, original, "{what}");
+                    }
+                    let mut document = original.clone();
+                    let join = Some(!child.support && child.context);
+                    assert_eq!(
+                        refused(connect_child(
+                            &mut document,
+                            &shown,
+                            &parent.id,
+                            &child.node,
+                            join
+                        )),
+                        refusal,
+                        "{what}"
+                    );
+                    continue;
+                }
+                for (allowed, as_context, kind) in [
+                    (child.support, false, EdgeKind::SupportedBy),
+                    (child.context, true, EdgeKind::InContextOf),
+                ] {
+                    if !allowed {
+                        continue;
+                    }
+                    let mut document = original.clone();
+                    let connected = connect_child(
+                        &mut document,
+                        &shown,
+                        &parent.id,
+                        &child.node,
+                        Some(as_context),
+                    )
+                    .unwrap_or_else(|error| panic!("{what}: {error}"));
+                    if child.cites {
+                        cited += 1;
+                        assert_ne!(connected.element, child.node, "{what}");
+                    } else if let Some(reused) = &child.reuses {
+                        assert_eq!(&connected.element, reused, "{what}");
+                    }
+                    let after = view(&document, "en");
+                    assert!(
+                        has_line(&after, &parent.id, &connected.element, kind),
+                        "{what}: {kind:?}"
+                    );
+                    reads_back(&document);
+                    made += 1;
+                }
+            }
+        }
+    }
+    assert!(made > 20 && cited > 5, "made {made}, cited {cited}");
+}

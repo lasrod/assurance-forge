@@ -987,3 +987,94 @@ fn linked_modules(linked: &Linked<'_>, above: &HashSet<&str>) -> Vec<AwayModule>
     }
     found
 }
+
+/// What [`add_away`] would make under one parent, asked for many elements
+/// at once (W96, #1324): an element of another module connected as a child
+/// is cited by a new away element, as Add Away does. Each question is
+/// answered as [`add_away`] refuses it, in its order, with what does not
+/// change from one element to the next found once: where each kind and join
+/// goes, and what the parent stands under (H4).
+pub(super) struct AwayPlanner<'v> {
+    above: HashSet<&'v str>,
+    places: Vec<(ElementKind, bool, Result<Plan, Refusal>)>,
+    contract: bool,
+    interfaced: Interfaced,
+}
+
+impl<'v> AwayPlanner<'v> {
+    pub(super) fn new(document: &Document, view: &'v View, parent: &'v str) -> Self {
+        let mut places = Vec::new();
+        let mut contract = false;
+        for kind in AWAY_KINDS {
+            for as_context in [false, true] {
+                let plan = place(document, view, parent, kind, join(kind, as_context));
+                if let Ok(plan) = &plan {
+                    contract |= document
+                        .get(plan.package.as_str())
+                        .is_some_and(|package| package.kind() == SacmKind::ArgumentPackageBinding);
+                }
+                places.push((kind, as_context, plan));
+            }
+        }
+        AwayPlanner {
+            above: above(view, parent),
+            places,
+            contract,
+            interfaced: Interfaced::of(document),
+        }
+    }
+
+    /// Whether an away element of `kind` citing `cites`, joined as context
+    /// when `as_context`, may be added under the parent, as [`add_away`]
+    /// answers it: the plan it would be made by, or why not.
+    pub(super) fn check(
+        &self,
+        document: &Document,
+        view: &View,
+        nodes: &super::Nodes<'_>,
+        kind: ElementKind,
+        cites: &str,
+        as_context: bool,
+    ) -> Result<&Plan, Refusal> {
+        // `add_away` reads `as_context` for an away goal alone.
+        let as_context = kind == ElementKind::Goal && as_context;
+        let plan = self
+            .places
+            .iter()
+            .find(|(k, context, _)| *k == kind && *context == as_context)
+            .map(|(_, _, plan)| plan.as_ref().map_err(|refusal| *refusal))
+            .ok_or(Refusal::AwayNotOfKind)??;
+        if self.contract {
+            participant_citation(document, view, &plan.package, cites, kind)?;
+        } else {
+            let element = document.get(cites).ok_or(Refusal::AwayNotOfKind)?;
+            match argument_package(element) {
+                Some(package) if package != plan.package => {}
+                _ => return Err(Refusal::AwayNotElsewhere),
+            }
+            let node = nodes.get(cites).ok_or(Refusal::AwayNotOfKind)?;
+            if !repeatable(view, element, node) || node.kind.element_kind() != Some(kind) {
+                return Err(Refusal::AwayNotOfKind);
+            }
+            if !node.public && self.interfaced.holds(document, cites) {
+                return Err(Refusal::AwayNotPublished);
+            }
+        }
+        if self.above.contains(cites) {
+            return Err(Refusal::UnderItself);
+        }
+        Ok(plan)
+    }
+}
+
+/// W96: whether a connection under `parent` of an element of another module,
+/// `cites`, of `kind`, reads a join: an away goal is joined by support or
+/// as context (§1:4.3.8); an away solution is evidence and the others are
+/// context, whatever is asked (Table 1:4-2).
+pub(super) fn away_join(kind: ElementKind, as_context: Option<bool>) -> Result<bool, Refusal> {
+    match kind {
+        ElementKind::Goal => as_context.ok_or(Refusal::JoinUnsaid),
+        ElementKind::Solution => Ok(false),
+        _ => Ok(true),
+    }
+}

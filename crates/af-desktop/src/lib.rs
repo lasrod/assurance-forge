@@ -3099,10 +3099,34 @@ fn connect_targets(
 fn connect_node(
     id: String,
     to: String,
+    as_context: Option<bool>,
     revision: u32,
     state: Shared<'_>,
 ) -> Result<af_api::contract::EditResult, String> {
-    Ok(lock(&state)?.core.connect_node(&id, &to, revision))
+    Ok(lock(&state)?
+        .core
+        .connect_node(&id, &to, as_context, revision))
+}
+
+#[tauri::command]
+fn connect_children(
+    parent: String,
+    state: Shared<'_>,
+) -> Result<Option<af_api::contract::ConnectTargets>, String> {
+    Ok(lock(&state)?.core.connect_children(&parent))
+}
+
+#[tauri::command]
+fn connect_child(
+    parent: String,
+    child: String,
+    as_context: Option<bool>,
+    revision: u32,
+    state: Shared<'_>,
+) -> Result<af_api::contract::EditResult, String> {
+    Ok(lock(&state)?
+        .core
+        .connect_child(&parent, &child, as_context, revision))
 }
 
 #[tauri::command]
@@ -4615,6 +4639,8 @@ pub fn run(args: Args) -> i32 {
             export_page,
             connect_targets,
             connect_node,
+            connect_children,
+            connect_child,
             set_undeveloped,
             set_uninstantiated,
             set_public,

@@ -530,6 +530,8 @@ function repairPlain(repair: Exclude<ProblemRepair, { kind: 'renumber' }>, named
       return t('repairClearLabel', { identifier: named(repair.element) });
     case 'clearAwayText':
       return t('repairClearAwayText', { identifier: named(repair.element) });
+    case 'removeAway':
+      return t('repairRemoveAway', { identifier: named(repair.element) });
     case 'foldStrategy':
       return t('repairFoldStrategy', { strategy: named(repair.strategy), goal: repair.goalIdentifier ?? named(repair.goal ?? '') });
     case 'removeResource':

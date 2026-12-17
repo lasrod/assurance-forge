@@ -1067,7 +1067,7 @@ fn a_connection_says_where_a_node_may_go_and_undo_takes_it_back() {
     let mut core = core("en");
     assert!(core.connect_targets("ev_2").is_none(), "nothing open");
     assert!(matches!(
-        core.connect_node("ev_2", "cl_sub_1", 0),
+        core.connect_node("ev_2", "cl_sub_1", None, 0),
         EditResult::Refused { ref code } if code == "AF-EDIT-007"
     ));
     core.open(&testdata("sacm/sacm_example_core_argument.sacm.xmi"));
@@ -1098,7 +1098,8 @@ fn a_connection_says_where_a_node_may_go_and_undo_takes_it_back() {
     assert_eq!(refusal("ev_2"), Some("AF-EDIT-018"));
     assert_eq!(refusal("ar_1"), Some("AF-EDIT-003"));
     assert_eq!(refusal("ev_1"), Some("AF-EDIT-001"));
-    // A Strategy, and the top claim, are not connected.
+    // A Strategy is not connected. The top claim, under nothing, may be
+    // given its first parent (#1324): here every node is under it.
     let strategy = core
         .connect_targets("ar_1")
         .unwrap_or_else(|| panic!("open"));
@@ -1107,14 +1108,22 @@ fn a_connection_says_where_a_node_may_go_and_undo_takes_it_back() {
     let top = core
         .connect_targets("cl_top")
         .unwrap_or_else(|| panic!("open"));
-    assert_eq!(top.refusal.as_deref(), Some("AF-EDIT-049"));
+    assert_eq!(top.refusal, None);
+    assert!(top.nodes.iter().all(|target| target.refusal.is_some()));
+    // A node of this case's own module takes the line its kind takes.
+    let place = targets
+        .nodes
+        .iter()
+        .find(|target| target.id == "cl_sub_1")
+        .unwrap_or_else(|| panic!("cl_sub_1"));
+    assert!(place.support && !place.context && !place.cites && place.reuses.is_none());
 
     assert!(matches!(
-        core.connect_node("ev_2", "cl_sub_1", 0),
+        core.connect_node("ev_2", "cl_sub_1", None, 0),
         EditResult::Refused { ref code } if code == "AF-EDIT-009"
     ));
     assert!(matches!(
-        core.connect_node("ev_2", "ar_1", 1),
+        core.connect_node("ev_2", "ar_1", None, 1),
         EditResult::Refused { ref code } if code == "AF-EDIT-003"
     ));
     let EditResult::Applied {
@@ -1123,7 +1132,7 @@ fn a_connection_says_where_a_node_may_go_and_undo_takes_it_back() {
         created,
         deleted,
         ..
-    } = core.connect_node("ev_2", "cl_sub_1", 1)
+    } = core.connect_node("ev_2", "cl_sub_1", None, 1)
     else {
         panic!("not connected");
     };
@@ -1136,6 +1145,77 @@ fn a_connection_says_where_a_node_may_go_and_undo_takes_it_back() {
 
     assert!(matches!(core.undo(), EditResult::Applied { .. }));
     assert!(under(&mut core, "cl_sub_2") && !under(&mut core, "cl_sub_1"));
+}
+
+#[test]
+fn a_child_is_connected_from_its_parent_citing_another_module_and_undo_takes_it_back() {
+    use af_api::contract::EditResult;
+    let mut core = core("en");
+    assert!(core.connect_children("G1").is_none(), "nothing open");
+    assert!(matches!(
+        core.connect_child("G1", "SSn1", None, 0),
+        EditResult::Refused { ref code } if code == "AF-EDIT-007"
+    ));
+    core.open(&testdata("sacm/modular-public.sacm.xmi"));
+    let children = core
+        .connect_children("G1")
+        .unwrap_or_else(|| panic!("open"));
+    assert_eq!((children.revision, children.refusal.as_deref()), (1, None));
+    let target = |id: &str| {
+        children
+            .nodes
+            .iter()
+            .find(|target| target.id == id)
+            .unwrap_or_else(|| panic!("{id}"))
+            .clone()
+    };
+    // Another module's solution: cited by a new away solution, in support.
+    let solution = target("SSn1");
+    assert_eq!(solution.refusal, None);
+    assert!(solution.cites && solution.support && !solution.context);
+    // Another module's goal: either line, asked.
+    let goal = target("SG1");
+    assert!(goal.cites && goal.support && goal.context);
+    // Unpublished by its module's interface (MX6).
+    assert_eq!(target("BC1").refusal.as_deref(), Some("AF-EDIT-073"));
+    // A leaf takes nothing under it.
+    let leaf = core
+        .connect_children("SSn1")
+        .unwrap_or_else(|| panic!("open"));
+    assert!(leaf.refusal.is_some() && leaf.nodes.is_empty());
+
+    assert!(matches!(
+        core.connect_child("G1", "SSn1", None, 0),
+        EditResult::Refused { ref code } if code == "AF-EDIT-009"
+    ));
+    // The goal's line is not said: refused, nothing made.
+    assert!(matches!(
+        core.connect_child("G1", "SG1", None, 1),
+        EditResult::Refused { ref code } if code == "AF-EDIT-049"
+    ));
+    let EditResult::Applied {
+        revision, element, ..
+    } = core.connect_child("G1", "SG1", Some(true), 1)
+    else {
+        panic!("not connected");
+    };
+    assert_eq!(revision, 2);
+    // The away goal made is selected, as context of G1.
+    let made = element.unwrap_or_else(|| panic!("an element"));
+    let diagram = core.diagram().unwrap_or_else(|| panic!("diagram")).diagram;
+    assert!(
+        diagram
+            .nodes
+            .iter()
+            .any(|node| node.id == made && node.away.is_some())
+    );
+    assert!(diagram.edges.iter().any(|edge| edge.from == "G1"
+        && edge.to == made
+        && edge.kind == af_api::contract::EdgeKind::InContextOf));
+
+    assert!(matches!(core.undo(), EditResult::Applied { .. }));
+    let diagram = core.diagram().unwrap_or_else(|| panic!("diagram")).diagram;
+    assert!(!diagram.nodes.iter().any(|node| node.id == made));
 }
 
 #[test]

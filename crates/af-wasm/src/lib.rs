@@ -1418,11 +1418,43 @@ impl WasmCore {
             .transpose()
     }
 
-    /// Gives the node `id` another parent, the node `to`, as the targets of
-    /// `revision` said. `EditResult` as JSON.
+    /// Gives the node `id` another parent, or its first, the node `to`, as
+    /// the targets of `revision` said: as context when `as_context` is
+    /// true, by support when false, where the node takes either line.
+    /// `EditResult` as JSON.
     #[wasm_bindgen(js_name = connectNode)]
-    pub fn connect_node(&mut self, id: &str, to: &str, revision: u32) -> Result<String, JsError> {
-        json(&self.core.connect_node(id, to, revision))
+    pub fn connect_node(
+        &mut self,
+        id: &str,
+        to: &str,
+        as_context: Option<bool>,
+        revision: u32,
+    ) -> Result<String, JsError> {
+        json(&self.core.connect_node(id, to, as_context, revision))
+    }
+
+    /// `ConnectTargets` as JSON for the parent `parent`: what may be
+    /// connected under it (W96); `None` when nothing is open.
+    #[wasm_bindgen(js_name = connectChildren)]
+    pub fn connect_children(&self, parent: &str) -> Result<Option<String>, JsError> {
+        self.core
+            .connect_children(parent)
+            .map(|targets| json(&targets))
+            .transpose()
+    }
+
+    /// Connects the node `child` under the node `parent`, from the parent
+    /// (W96), as the answer of `revision` said; `as_context` as
+    /// `connectNode`'s. `EditResult` as JSON.
+    #[wasm_bindgen(js_name = connectChild)]
+    pub fn connect_child(
+        &mut self,
+        parent: &str,
+        child: &str,
+        as_context: Option<bool>,
+        revision: u32,
+    ) -> Result<String, JsError> {
+        json(&self.core.connect_child(parent, child, as_context, revision))
     }
 
     /// `MultiplicityChoices` as JSON for the line from `from` to `to` of

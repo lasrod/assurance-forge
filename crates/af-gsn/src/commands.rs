@@ -14,8 +14,10 @@
 //! [`remove`] answer what removing a node deletes and remove it (W18 to W20);
 //! [`acp_removal`] and [`remove_acp`] do the same for an ACP (W35), and
 //! [`line_removal`] and [`remove_line`] for one line (W37).
-//! [`connect_targets`] and [`connect_node`] give a node another parent
-//! (W47 to W50). [`new_case`] makes the document of a new case (W51).
+//! [`connect_targets`] and [`connect_node`] give a node another parent, or
+//! its first (W47 to W50); [`connect_children`] and [`connect_child`] do it
+//! from the parent, citing an element of another module by an away element
+//! (W96). [`new_case`] makes the document of a new case (W51).
 //! [`new_pattern`] makes the document of a new pattern (W64).
 //! [`set_uninstantiated`] sets or clears a node's uninstantiated mark (W54).
 //! [`choice_addable`] and [`add_choice`] add a choice below a Goal over its
@@ -138,7 +140,10 @@ pub use challenge::{
     CHALLENGERS, Challenged, LineTarget, challenge, challenge_choices, move_challenge,
 };
 pub use choice::{ChoicePlan, add_choice, choice_addable, choice_removable, remove_choice};
-pub use connect::{ConnectTarget, ConnectTargets, Connected, connect_node, connect_targets};
+pub use connect::{
+    ChildConnected, ConnectTarget, ConnectTargets, Connected, connect_child, connect_children,
+    connect_node, connect_node_as, connect_targets,
+};
 pub use contract::{set_supported_by_contract, supported_by_contract_change};
 pub use contract_module::{Participant, add_contract_module, contract_participants};
 pub use declaration::{
@@ -311,9 +316,10 @@ pub enum Refusal {
     /// AF-EDIT-048: a Strategy, a counter goal or counter evidence is not
     /// given another parent (W47).
     NotConnectable,
-    /// AF-EDIT-049: the node is under no node: it is moved, not connected
-    /// (W47).
-    UnderNone,
+    /// AF-EDIT-049: the node is joined to nothing and its kind takes either
+    /// line, support or context (an away goal, a module reference), and the
+    /// connection does not say which (W47, W96; #1324).
+    JoinUnsaid,
     /// AF-EDIT-050: the element has an implementation constraint, which
     /// only an abstract element has (SACM 2.3 §8.6), so its uninstantiated
     /// mark is not cleared (W54).
@@ -702,7 +708,7 @@ impl Refusal {
             Refusal::NotATerm => "AF-EDIT-046",
             Refusal::AlreadyTermContext => "AF-EDIT-047",
             Refusal::NotConnectable => "AF-EDIT-048",
-            Refusal::UnderNone => "AF-EDIT-049",
+            Refusal::JoinUnsaid => "AF-EDIT-049",
             Refusal::ConstraintNeedsMark => "AF-EDIT-050",
             Refusal::PatternOfInstance => "AF-EDIT-051",
             Refusal::InstanceOfPattern => "AF-EDIT-052",

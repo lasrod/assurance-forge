@@ -2873,51 +2873,91 @@ impl Core {
         }
     }
 
-    /// Where the node with SACM id `id` may be given another parent (W47 to
-    /// W50), for the interface to show while the user chooses. `None` when
-    /// nothing is open.
+    /// Where the node with SACM id `id` may be given another parent, or its
+    /// first (W47 to W50), for the interface to show while the user chooses.
+    /// `None` when nothing is open.
     pub fn connect_targets(&self, id: &str) -> Option<contract::ConnectTargets> {
         let open = self.open.as_ref()?;
+        let answer = commands::connect_targets(open.session.document(), &open.view, id);
+        Some(self.connect_answer(open, id, answer))
+    }
+
+    /// What may be connected under the node with SACM id `parent`, from the
+    /// parent (W96, #1324): every node of the view, an element of another
+    /// module by an away element citing it. `None` when nothing is open.
+    pub fn connect_children(&self, parent: &str) -> Option<contract::ConnectTargets> {
+        let open = self.open.as_ref()?;
+        let answer = commands::connect_children(open.session.document(), &open.view, parent);
+        Some(self.connect_answer(open, parent, answer))
+    }
+
+    fn connect_answer(
+        &self,
+        open: &Open,
+        id: &str,
+        answer: Result<commands::ConnectTargets, commands::Refusal>,
+    ) -> contract::ConnectTargets {
         let code = |refusal: commands::Refusal| refusal.code().to_owned();
+        let document = open.session.document();
         let mut names = DescribedNames::default();
-        let (refusal, nodes) =
-            match commands::connect_targets(open.session.document(), &open.view, id) {
-                Ok(targets) => (
-                    None,
-                    targets
-                        .nodes
-                        .into_iter()
-                        .map(|target| MoveTarget {
-                            described: names.of(
-                                open.session.document(),
-                                &open.view,
-                                &target.described,
-                            ),
-                            held: convert::held_line(
-                                open.session.document(),
-                                &open.view,
-                                target.held,
-                            ),
-                            id: target.node,
-                            refusal: target.refusal.map(code),
-                            develops: target.develops,
-                        })
-                        .collect(),
-                ),
-                Err(refusal) => (Some(code(refusal)), Vec::new()),
-            };
-        Some(contract::ConnectTargets {
+        // The module of each node the list offers, its identifier found
+        // once per module (MX5, H4).
+        let mut modules: std::collections::HashMap<String, Option<String>> =
+            std::collections::HashMap::new();
+        let mut module_of = |node: &str| {
+            let package = af_gsn::view::argument_package_of(document, node)?;
+            modules
+                .entry(package)
+                .or_insert_with_key(|package| af_gsn::view::module_identifier(document, package))
+                .clone()
+        };
+        let (refusal, nodes) = match answer {
+            Ok(targets) => (
+                None,
+                targets
+                    .nodes
+                    .into_iter()
+                    .map(|target| contract::ConnectTarget {
+                        module: if target.refusal.is_none() {
+                            module_of(&target.node)
+                        } else {
+                            None
+                        },
+                        described: names.of(document, &open.view, &target.described),
+                        held: convert::held_line(document, &open.view, target.held),
+                        id: target.node,
+                        refusal: target.refusal.map(code),
+                        develops: target.develops,
+                        support: target.support,
+                        context: target.context,
+                        reuses: target.reuses,
+                        cites: target.cites,
+                    })
+                    .collect(),
+            ),
+            Err(refusal) => (Some(code(refusal)), Vec::new()),
+        };
+        contract::ConnectTargets {
             revision: self.revision,
             id: id.to_owned(),
             refusal,
             nodes,
-        })
+        }
     }
 
-    /// Gives the node with SACM id `id` another parent, the node `to`, as
-    /// [`Core::connect_targets`] said at `revision`: one asked for at another
-    /// revision is refused (AF-EDIT-009). The node connected is selected.
-    pub fn connect_node(&mut self, id: &str, to: &str, revision: u32) -> EditResult {
+    /// Gives the node with SACM id `id` another parent, or its first, the
+    /// node `to`, as [`Core::connect_targets`] said at `revision`: one asked
+    /// for at another revision is refused (AF-EDIT-009). `as_context` says
+    /// the line where the node takes either (an away goal or a module
+    /// reference joined to nothing): true for context, false for support;
+    /// read there alone. The node connected is selected.
+    pub fn connect_node(
+        &mut self,
+        id: &str,
+        to: &str,
+        as_context: Option<bool>,
+        revision: u32,
+    ) -> EditResult {
         if let Some(refused) = self.read_only_refusal() {
             return refused;
         }
@@ -2927,8 +2967,41 @@ impl Core {
         if revision != self.revision {
             return refused(OUT_OF_DATE);
         }
-        match open.session.connect_node(&open.view, id, to) {
+        match open.session.connect_node_as(&open.view, id, to, as_context) {
             Ok((_, record)) => self.changed(&record, Some(id.to_owned())),
+            Err(commands::AddError::Refused(refusal)) => refused(refusal.code()),
+            Err(commands::AddError::Edit(error)) => not_made(&error),
+        }
+    }
+
+    /// Connects the node `child` under the node `parent`, from the parent
+    /// (W96), as [`Core::connect_children`] said at `revision`: one asked for
+    /// at another revision is refused (AF-EDIT-009). An element of another
+    /// module is connected by an away element of the parent's module citing
+    /// it, the one there joined to nothing or a new one. `as_context` says
+    /// the line where the child takes either. The node connected, the child
+    /// or its away element, is selected.
+    pub fn connect_child(
+        &mut self,
+        parent: &str,
+        child: &str,
+        as_context: Option<bool>,
+        revision: u32,
+    ) -> EditResult {
+        if let Some(refused) = self.read_only_refusal() {
+            return refused;
+        }
+        let Some(open) = self.open.as_mut() else {
+            return refused(NOTHING_OPEN);
+        };
+        if revision != self.revision {
+            return refused(OUT_OF_DATE);
+        }
+        match open
+            .session
+            .connect_child(&open.view, parent, child, as_context)
+        {
+            Ok((connected, record)) => self.changed(&record, Some(connected.element)),
             Err(commands::AddError::Refused(refusal)) => refused(refusal.code()),
             Err(commands::AddError::Edit(error)) => not_made(&error),
         }
