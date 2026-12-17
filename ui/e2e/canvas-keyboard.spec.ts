@@ -67,7 +67,7 @@ test('the canvas is a tree of the argument’s rows, its active node named as th
   await expect(host(page)).toHaveAttribute('role', 'tree');
   await expect(host(page)).toHaveAccessibleName('GSN diagram');
   await expect(page.locator('canvas.af-canvas')).toHaveAttribute('aria-hidden', 'true');
-  await expect(host(page)).toHaveAttribute('aria-keyshortcuts', /ArrowDown.*Home End Enter/);
+  await expect(host(page)).toHaveAttribute('aria-keyshortcuts', 'Enter Plus - Shift+1 Shift+2 Shift+0 Escape Shift+F10 ContextMenu Delete Backspace');
   await host(page).focus();
   // Nothing selected: no active item yet; ↓ goes to the first row.
   await expect(host(page)).not.toHaveAttribute('aria-activedescendant');
@@ -146,10 +146,10 @@ test('the active node’s focus ring shows after a key, not after a click alone'
   await opened(page);
   await clickNode(page, 'cl_sub_1');
   expect((await hook(page)).focus).toBeNull();
-  await expect(host(page)).not.toHaveAttribute('data-keyboard');
+  await expect(host(page)).not.toHaveAttribute('data-ring');
   await page.keyboard.press('ArrowDown');
   await expect.poll(async () => (await hook(page)).focus).toBe((await hook(page)).selected);
-  await expect(host(page)).toHaveAttribute('data-keyboard', '');
+  await expect(host(page)).toHaveAttribute('data-ring', 'item');
   // A click takes the ring away; the focus leaving takes it too.
   await clickNode(page, 'cl_top');
   await expect.poll(async () => (await hook(page)).focus).toBeNull();
@@ -159,17 +159,52 @@ test('the active node’s focus ring shows after a key, not after a click alone'
   await expect.poll(async () => (await hook(page)).focus).toBeNull();
 });
 
+test('with the active node out of view, the ring is at the canvas’s edge, so the focus is never unseen', async ({ page }) => {
+  await opened(page);
+  await host(page).focus();
+  await page.keyboard.press('Home');
+  await page.keyboard.press('End');
+  await expect(host(page)).toHaveAttribute('data-ring', 'item');
+  const outline = () => host(page).evaluate((element) => getComputedStyle(element).outlineStyle);
+  expect(await outline()).toBe('none');
+  // + zooms about the centre until the last node has left the view.
+  for (let step = 0; step < 12 && (await host(page).getAttribute('data-ring')) === 'item'; step += 1) await page.keyboard.press('+');
+  await expect(host(page)).toHaveAttribute('data-ring', 'edge');
+  expect(await outline()).toBe('solid');
+  // ↓ brings a node back into view, and the ring to it.
+  await page.keyboard.press('Home');
+  await expect(host(page)).toHaveAttribute('data-ring', 'item');
+});
+
 test('Enter takes the focus to the first field of the active node’s Element Properties', async ({ page }) => {
   await opened(page);
   await host(page).focus();
   await page.keyboard.press('Home');
   await page.keyboard.press('ArrowDown');
   const selected = (await hook(page)).selected!;
+  // Pressed straight away, while the selection's details are still read.
   await page.keyboard.press('Enter');
   const panel = page.getByTestId('element-properties');
   const first = panel.locator('input:not([disabled]):not([type="hidden"]), textarea:not([disabled]), select:not([disabled])').first();
   await expect(first).toBeFocused();
   await expect(page.getByTestId('element-identifier')).toHaveValue(selected);
+  // And once they are shown: after a pause, and again on the same node.
+  await host(page).focus();
+  await page.keyboard.press('ArrowDown');
+  const next = (await hook(page)).selected!;
+  await expect(page.getByTestId('element-identifier')).toHaveValue(next);
+  await page.waitForTimeout(300);
+  await page.keyboard.press('Enter');
+  await expect(first).toBeFocused();
+  await host(page).focus();
+  await page.keyboard.press('Enter');
+  await expect(first).toBeFocused();
+  // After a click.
+  await clickNode(page, 'cl_top');
+  await expect(page.getByTestId('element-identifier')).toHaveValue('cl_top');
+  await page.waitForTimeout(300);
+  await page.keyboard.press('Enter');
+  await expect(first).toBeFocused();
 });
 
 test('holding ↓ moves the selection at each step; Element Properties reads the node once the key has rested', async ({ page }) => {
@@ -210,6 +245,9 @@ test('Delete on a reference row removes the node, as from its own row (#1293)', 
   await page.keyboard.press('Delete');
   await expect.poll(async () => (await hook(page)).revision).toBe(2);
   expect((await hook(page)).diagram!.diagram.nodes.some((node) => node.id === 'C2')).toBe(false);
+  // The parent the row was under is selected, where the user was.
+  const under = reference.value.trim().split(' ')[0]!;
+  await expect.poll(async () => (await hook(page)).selected).toBe(under);
   // The focus stays on the canvas.
   await expect(host(page)).toBeFocused();
 });

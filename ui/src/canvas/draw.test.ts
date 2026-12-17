@@ -14,6 +14,7 @@ import {
   draw,
   fitIdentifier,
   focusRings,
+  ringBeyond,
   outsetPolygon,
   EDGE_REACH,
   edgeDistance,
@@ -1359,6 +1360,19 @@ describe('the focus ring (#1293, #1291)', () => {
       [3, 4],
       [6, 7],
     ]);
+  });
+
+  it('starts clear of a proposal’s or a review request’s outline, where the node has one', () => {
+    const none = { selected: null, hovered: null };
+    expect(ringBeyond('g1', none, false)).toBe(0);
+    const proposed = { ...none, proposed: { added: new Set(['g1']), changed: new Set<string>() } };
+    // The proposal's 2px outline is centred 5px out: its outer edge is 6px out.
+    expect(ringBeyond('g1', proposed, false)).toBe(6);
+    expect(ringBeyond('g2', proposed, false)).toBe(0);
+    const requested = { ...none, requested: { nodes: new Set(['g1']), checked: new Set<string>() } };
+    expect(ringBeyond('g1', requested, false)).toBe(7);
+    // While a move is chosen, neither mark is drawn.
+    expect(ringBeyond('g1', requested, true)).toBe(0);
   });
 
   it('follows a slanted or pointed shape: each side moved out by the same distance', () => {

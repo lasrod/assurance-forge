@@ -38,6 +38,7 @@ import {
   hitProblemMark,
   hitTerm,
   hitTest,
+  overlaps,
   pan,
   reveal,
   problemMarkCentre,
@@ -56,6 +57,7 @@ import {
   openLinks,
   type LinkHit,
   type OpenLink,
+  visibleArea,
 } from './draw';
 
 /** A use of a term the pointer is on (L5), with its stretch of the line in client px. */
@@ -108,7 +110,7 @@ export function palette(element: Element, style: CanvasStyle): Palette {
     onWarning: color('on-warning', 'MarkText'),
     proposed: color('proposed', 'Highlight'),
     requested: color('requested', 'Highlight'),
-    focus: color('focus', 'Highlight'),
+    focus: color('focus', 'CanvasText'),
   };
 }
 
@@ -153,8 +155,12 @@ export function useKept<T>(value: T, hold: boolean): T {
 /** The text a row shows, which the typeahead matches, with its identifier. */
 const rowText = (row: OutlineRow) => (row.kind === 'choice' ? (row.statement ?? '') : saidBeside(bareIdentifier(row), row.name, row.statement));
 
-/** The keys the canvas answers, for `aria-keyshortcuts`. */
-const KEYS = 'ArrowUp ArrowDown ArrowLeft ArrowRight Home End Enter + - Shift+1 Shift+2 Shift+0 Escape Shift+F10 ContextMenu Delete';
+/**
+ * The keys the canvas answers beyond a tree's own (the arrows, Home, End and
+ * typing), for `aria-keyshortcuts`: the plus key is `Plus`, since `+` joins
+ * a key to its modifiers; Backspace is macOS's Delete.
+ */
+const KEYS = 'Enter Plus - Shift+1 Shift+2 Shift+0 Escape Shift+F10 ContextMenu Delete Backspace';
 
 /**
  * One row's item (#1293): a treeitem over its node, or the copy under the
@@ -307,7 +313,7 @@ export function DiagramCanvas({
   onContextMenu: (id: string | null, at: { x: number; y: number }, source: ContextMenuSource) => void;
   /** The menu of a line: it is selected, and the menu asked for at `at`. */
   onLineMenu?: (edge: DiagramEdge, at: { x: number; y: number }, source: ContextMenuSource) => void;
-  onRemove: (id: string) => void;
+  onRemove: (id: string, under: string | null) => void;
   move?: MoveMarks | null;
   /** A node was clicked while a move is chosen: one it may go under, or not. */
   onMoveTo?: (id: string) => void;
@@ -382,6 +388,11 @@ export function DiagramCanvas({
   const [keyboard, setKeyboard] = useState(false);
   const activeShape = active !== null && diagram ? rowShape(shapes, rows[active]!) : undefined;
   const focus = keyboard && activeShape ? drawnKey(activeShape) : null;
+  // Where the ring shows: around the active item while it is in view, else
+  // at the canvas's edge, so the focus is never unseen (WCAG 2.4.7); none
+  // after a click.
+  const ringed = focus !== null && activeShape && viewport ? overlaps(activeShape.bounds, visibleArea(viewport, size.width, size.height)) : false;
+  const ring = !keyboard ? undefined : ringed ? 'item' : 'edge';
   const [style, setStyle] = useState<CanvasStyle | null>(null);
   // Read once for each style: a new one comes with each change of theme.
   // The canvas is there by the time a style is: the style is read from it.
@@ -1048,7 +1059,8 @@ export function DiagramCanvas({
         (line !== null && (line.kind === 'supportedBy' || line.kind === 'inContextOf'));
       if (!move && selected && removable) {
         event.preventDefault();
-        onRemove(selected);
+        // From a node's row, the node it is listed under, selected after.
+        onRemove(selected, active !== null && rows[active]!.node === selected ? rows[active]!.under : null);
       }
       return;
     }
@@ -1130,7 +1142,7 @@ export function DiagramCanvas({
       aria-activedescendant={tree ? activeId : undefined}
       aria-keyshortcuts={KEYS}
       tabIndex={0}
-      data-keyboard={focus !== null ? '' : undefined}
+      data-ring={ring}
       onKeyDown={onKeyDown}
       onKeyUp={onKeyUp}
       onFocus={(event) => {

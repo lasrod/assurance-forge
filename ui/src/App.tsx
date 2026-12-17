@@ -2801,17 +2801,23 @@ export function App({
    * where the node was drawn, or at `at`, the point its menu opened at (UT3).
    */
   const askRemove = useCallback(
-    (id: string, at: AnchorRect | null = null) => {
+    (id: string, at: AnchorRect | null = null, under: string | null = null) => {
       void removal(id).then((answer) => {
         if (!answer) return;
         const more =
           answer.nodes.length > 1 || answer.acps.length > 0 || answer.publications.length > 0 || answer.sharedAgain.length > 0 || answer.described.length > 0;
         const where = drawnAt(id) ?? at;
         const shownIn = diagram?.package ?? null;
-        removeWith(answer, followEdit, more ? (made) => setCanvasSaid({ made, node: null, at: where, package: shownIn }) : undefined);
+        // Removed from the canvas's row under `under` (a second parent's
+        // row, #1293): that parent is selected after, where the user was.
+        const shown: EditShown = (before, next, anchor, added) => {
+          followEdit(before, next, anchor, added);
+          if (under !== null && next.diagram.nodes.some((node) => node.id === under)) setSelected(under);
+        };
+        removeWith(answer, shown, more ? (made) => setCanvasSaid({ made, node: null, at: where, package: shownIn }) : undefined);
       });
     },
-    [removal, removeWith, followEdit, drawnAt, diagram],
+    [removal, removeWith, followEdit, drawnAt, diagram, setSelected],
   );
   /**
    * Removes the ACP that `relationship` carries for `claim` (W35), with its
@@ -2856,7 +2862,7 @@ export function App({
   );
   /** Delete on the canvas: a node, the ACP whose description is selected, or a line. */
   const removeSelected = useCallback(
-    (id: string) => {
+    (id: string, under: string | null = null) => {
       const lines = diagram?.diagram.nodes.some((node) => node.id === id)
         ? []
         : (diagram?.diagram.edges.filter((edge) => edge.acps.some((acp) => acp.claim === id)) ?? []);
@@ -2871,7 +2877,7 @@ export function App({
       // A choice is removed as Remove choice removes it (W85), its
       // alternatives kept: the generic removal refuses it (AF-EDIT-114).
       else if (choice && diagram) void removeChoiceWith(id, diagram.revision, followEdit);
-      else askRemove(id);
+      else askRemove(id, null, under);
     },
     [diagram, askRemove, askRemoveAcp, askRemoveLine, moveRefused, removeChoiceWith, followEdit],
   );
@@ -2918,10 +2924,14 @@ export function App({
   // details takes the focus, once they are the node's. Element Properties is
   // turned on if it is off and shown if its dock is closed.
   const detailsFocus = useRef<string | null>(null);
+  // Counts the asks, so that an ask once the details are already the
+  // node's, which changes nothing else, still moves the focus.
+  const [detailsAsked, setDetailsAsked] = useState(0);
   const focusDetails = useCallback(() => {
     if (!selected) return;
     detailsFocus.current = selected;
     setKeysMoving(false);
+    setDetailsAsked((asked) => asked + 1);
     showPanelRef.current('elementProperties');
   }, [selected]);
   useEffect(() => {
@@ -2946,7 +2956,7 @@ export function App({
     };
     frame = requestAnimationFrame(attempt);
     return () => cancelAnimationFrame(frame);
-  }, [details]);
+  }, [details, detailsAsked]);
   // Use pattern… (W80, W81): a pattern file chosen, by the desktop's open
   // dialog or the browser's file input, read by the core, and its dialog
   // opened for the Goal `goal`, or for a new top-level Goal.

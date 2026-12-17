@@ -2568,14 +2568,14 @@
   }
 
   /* The canvas is one Tab stop, its host, which is the tree of its rows
-     (#1293): DATUM's focus ring at its edge when the keyboard reached it
-     with nothing active, none after a click. With a node or a line active,
-     the canvas draws the ring around that instead (data-keyboard). */
+     (#1293). After a key, DATUM's focus ring is drawn around the active
+     node or line while it is in view (data-ring="item"), else at the
+     canvas's edge (data-ring="edge"); after a click, none. */
   .af-canvas-host:focus {
     outline: none;
   }
 
-  .af-canvas-host:focus-visible:not([data-keyboard]) {
+  .af-canvas-host[data-ring='edge']:focus {
     outline: var(--datum-focus-width) solid var(--datum-focus-ring);
     outline-offset: calc(-1 * var(--datum-focus-width));
   }

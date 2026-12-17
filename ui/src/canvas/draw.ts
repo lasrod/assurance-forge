@@ -722,7 +722,8 @@ export function visibleArea(viewport: Viewport, width: number, height: number): 
   };
 }
 
-function overlaps(a: Rect, b: Rect): boolean {
+/** Whether two rectangles share some area. */
+export function overlaps(a: Rect, b: Rect): boolean {
   return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
 }
 
@@ -765,6 +766,11 @@ export function draw(
   // labels stay over it.
   const focusedLine = marks.focus ? diagram.edges.find((edge) => edgeKey(edge) === marks.focus) : undefined;
   if (focusedLine && overlaps(focusedLine.bounds, visible)) drawLineRing(context, focusedLine, palette, scale);
+  // The active node's ring, outside its shape and beneath the lines, so
+  // the arrowheads that reach it stay whole; outside a proposal's or a
+  // review request's outline, where it has one.
+  const focusedNode = marks.focus && !focusedLine ? diagram.nodes.find((node) => drawnKey(node) === marks.focus) : undefined;
+  if (focusedNode && overlaps(focusedNode.bounds, visible)) drawNodeRing(context, focusedNode, palette, scale, ringBeyond(focusedNode.id, marks, move !== null));
   // The nodes a Case Explorer row names, and the lines between them, in full (#1309).
   const chosen = !move && marks.chosen && marks.chosen.size > 0 ? marks.chosen : null;
   if (move) context.globalAlpha = FAINT;
@@ -790,9 +796,6 @@ export function draw(
     drawn.nodes += 1;
   }
   context.globalAlpha = 1;
-  // The active node's ring, outside its shape, over what is beside it.
-  const focusedNode = marks.focus && !focusedLine ? diagram.nodes.find((node) => drawnKey(node) === marks.focus) : undefined;
-  if (focusedNode && overlaps(focusedNode.bounds, visible)) drawNodeRing(context, focusedNode, palette, scale);
   if (marks.requested && !marks.proposed && !move) drawRequestedMarks(context, diagram, viewport, palette, marks.requested, size, visible);
   if (marks.proposed && !move) drawProposedMarks(context, diagram, palette, marks.proposed, scale, visible);
   if (marks.problems && marks.problems.size > 0 && !move) drawProblemMarks(context, diagram, viewport, palette, marks.problems, size);
@@ -1314,8 +1317,21 @@ export function focusRings(forced: boolean): Array<[number, number]> {
     : [[3, 5]];
 }
 
-/** The focus ring's colour: DATUM's `focus.ring`, the system's highlight in forced colours. */
-const ringColour = (palette: Palette) => (palette.forced ? 'Highlight' : (palette.focus ?? palette.selectedLine));
+/**
+ * How much further out than its shape the active node's ring starts, in CSS
+ * px: from the outer edge of a proposal's outline (2px about `PROPOSED_GAP`)
+ * or a review request's (2px about `REQUESTED_GAP`), where the node has the
+ * one drawn, so the ring is clear of it as of the shape; else 0.
+ */
+export function ringBeyond(id: string, marks: Marks, moving: boolean): number {
+  if (moving) return 0;
+  const proposed = marks.proposed;
+  if (proposed) return proposed.added.has(id) || proposed.changed.has(id) || proposed.theirs?.has(id) ? PROPOSED_GAP + 1 : 0;
+  return marks.requested?.nodes.has(id) ? REQUESTED_GAP + 1 : 0;
+}
+
+/** The focus ring's colour: DATUM's `focus.ring`; `CanvasText` in forced colours, as DATUM's workbench draws it, so it differs from the selection's `Highlight`. */
+const ringColour = (palette: Palette) => (palette.forced ? 'CanvasText' : (palette.focus ?? 'CanvasText'));
 
 /**
  * The keyboard's active node's ring (#1293): its shape grown by each ring's
@@ -1323,12 +1339,12 @@ const ringColour = (palette: Palette) => (palette.forced ? 'Highlight' : (palett
  * zoom. A module or contract reference's rectangles are each ringed, each
  * where the others are not.
  */
-function drawNodeRing(context: CanvasRenderingContext2D, node: DiagramNode, palette: Palette, scale: number) {
+function drawNodeRing(context: CanvasRenderingContext2D, node: DiagramNode, palette: Palette, scale: number, beyond = 0) {
   context.save();
   context.strokeStyle = ringColour(palette);
   context.setLineDash([]);
   for (const [from, to] of focusRings(palette.forced)) {
-    const out = (from + to) / 2 / scale;
+    const out = (beyond + (from + to) / 2) / scale;
     context.lineWidth = (to - from) / scale;
     const parts = [node.shape.rect, ...referenceTabs(node)];
     if (parts.length > 1) {
