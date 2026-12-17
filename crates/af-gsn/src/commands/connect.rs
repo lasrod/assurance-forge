@@ -439,11 +439,13 @@ fn unjoined_away<'v>(
     for node in &view.nodes {
         let Some(away) = &node.away else { continue };
         let id = node.id.as_str();
-        // A challenge joins it too, at either end (W32).
+        // A challenge joins it too, at either end (W32), and an ACP that
+        // names it as its confidence Claim (E11).
         if away.file.is_some()
             || lines.above.contains_key(id)
             || lines.challenged.contains(id)
             || lines.challengers.contains(id)
+            || view.acps.iter().any(|acp| acp.claim == id)
         {
             continue;
         }

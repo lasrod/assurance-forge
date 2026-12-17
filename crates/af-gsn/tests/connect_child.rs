@@ -792,3 +792,36 @@ fn w47_w96_either_line_where_one_may_go_takes_that_one() {
     );
     assert_eq!(document, original);
 }
+
+#[test]
+fn w96_an_away_goal_an_acp_names_is_joined_and_not_reused() {
+    // `away_steering` is no premise of G1 here, but the confidence Claim of
+    // an ACP on G1's context line: the ACP joins it, so AF-GSN-036 does not
+    // offer to remove it, and Connect Child… does not reuse it.
+    let path = format!(
+        "{}/../../testdata/sacm/modular-public.sacm.xmi",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let text = std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("setup: {error}"));
+    let premise = r#"source="away_published away_unpublished away_steering" target="G1""#;
+    let context = r#"xmi:id="ctx_vehicle" source="away_through" target="G1""#;
+    assert!(text.contains(premise) && text.contains(context), "setup");
+    let text = text
+        .replace(
+            premise,
+            r#"source="away_published away_unpublished" target="G1""#,
+        )
+        .replace(
+            context,
+            r#"xmi:id="ctx_vehicle" source="away_through" target="G1" metaClaim="away_steering""#,
+        );
+    let document = strict(text.as_bytes()).document().clone();
+    let shown = view(&document, "en");
+    assert!(
+        shown.acps.iter().any(|acp| acp.claim == "away_steering"),
+        "setup: the ACP names it"
+    );
+    assert!(unjoined(&document).is_empty());
+    let children = connect_children(&document, &shown, "G1").expect("G1 takes children");
+    assert_eq!(target(&children, "SG1").reuses, None);
+}

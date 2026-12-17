@@ -696,7 +696,8 @@ fn check_in(document: &Document, view: &View, notation: bool, whole: bool) -> Ve
     // line reaches (#1324); a contract module's top away goal is joined to
     // nothing by design (W72). A challenge joins both its ends: the away
     // element a counter goal or counter evidence challenges, and an away
-    // element that is itself the counter (W32).
+    // element that is itself the counter (W32). An ACP joins the
+    // confidence Claim it names, which no line reaches (E11).
     let mut reached: HashSet<&str> = HashSet::new();
     for edge in &view.edges {
         if !edge.to_relationship {
@@ -705,6 +706,9 @@ fn check_in(document: &Document, view: &View, notation: bool, whole: bool) -> Ve
         if edge.kind == EdgeKind::Challenge {
             reached.insert(edge.from.as_str());
         }
+    }
+    for acp in &view.acps {
+        reached.insert(acp.claim.as_str());
     }
     for node in view
         .nodes

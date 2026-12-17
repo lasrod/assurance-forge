@@ -671,7 +671,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     // An away element joined to nothing (#1324).
     (
         "AF-GSN-036",
-        "The away element is joined to nothing: no line reaches it, so it repeats an element of another module where nothing uses it, as removing the last line to it leaves it (outside a contract module, whose top away goal is joined to nothing by design). A warning: connect it under a goal or strategy of its module (connect, or connectChild from the parent), or remove it (remove), the repair offered.",
+        "The away element is joined to nothing: no line reaches it, no challenge joins it and no assurance claim point (ACP) names it as its confidence Claim, so it repeats an element of another module where nothing uses it, as removing the last line to it leaves it (outside a contract module, whose top away goal is joined to nothing by design). A warning: connect it under a goal or strategy of its module (connect, or connectChild from the parent), or remove it (remove), the repair offered.",
     ),
     // A pattern file's own checks (pattern templates plan, TP8; T3).
     (
