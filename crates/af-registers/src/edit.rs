@@ -64,10 +64,11 @@ pub enum Refusal {
     /// that a use made, which no edit changes (pattern templates plan,
     /// TP14).
     InPatternPackage,
-    /// A name written where there was none, with no language named: it
-    /// would be tagged English whatever it is written in (#1362), so the
-    /// language is the caller's to say. A name that has text keeps its own
-    /// language without one.
+    /// A name written where there was none, or into one cleared, with no
+    /// language named or an empty one: it would be tagged English, or the
+    /// cleared one's language, or none, whatever it is written in (#1362),
+    /// so the language is the caller's to say. A name that has text keeps
+    /// its own language without one.
     NameLanguage,
 }
 
@@ -571,8 +572,8 @@ pub struct Dated {
 /// an `Artifact` it does not cite; AF-EVID-009 for none named when it cites
 /// several; AF-EVID-003 for a name held as an `ExpressionLangString`, whose
 /// text is its term's (L8); AF-EVID-010 for a name written where there was
-/// none, on a new `Artifact` or one whose name has no text or language,
-/// with no `language` named; and libSACM's refusal of a character a file
+/// none, on a new `Artifact` or one whose name has no text, with no
+/// `language` named or an empty one; and libSACM's refusal of a character a file
 /// cannot hold.
 pub fn set_artifact(
     document: &mut Document,
@@ -592,7 +593,7 @@ pub fn set_artifact(
         (None, [only]) => only.as_str(),
         (None, []) if text.is_empty() => return Ok(None),
         (None, []) => {
-            if field == ArtifactField::Name && language.is_none() {
+            if field == ArtifactField::Name && language.is_none_or(str::is_empty) {
                 return Err(Refusal::NameLanguage.into());
             }
             let first = First {
@@ -615,12 +616,14 @@ pub fn set_artifact(
             if name.is_expression_lang_string() {
                 return Err(Refusal::IsExpression.into());
             }
-            // A name written where there was none needs its language: with
-            // none named it would be tagged English (#1362).
-            if language.is_none()
+            // A name written where there was none, or where one was
+            // cleared, needs its language: with none named it would be
+            // tagged English, or the language the cleared one had, and with
+            // an empty one it would have none, whatever it is written in
+            // (#1362).
+            if language.is_none_or(str::is_empty)
                 && !text.is_empty()
-                && name.lang().is_none()
-                && name.content().unwrap_or_default().is_empty()
+                && name.content().unwrap_or_default().trim().is_empty()
             {
                 return Err(Refusal::NameLanguage.into());
             }

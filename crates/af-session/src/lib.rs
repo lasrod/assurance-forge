@@ -776,12 +776,13 @@ pub enum Command {
         /// (`2026-12-03` is usual).
         text: String,
         /// For the name: the language it is written in (LG6), English, the
-        /// case's second language, or the one the name has (empty for a
-        /// name with none); any other is refused (AF-EDIT-127). The name
-        /// takes it. Absent, a name that has text keeps the language it has
-        /// (W16), and a name written where there was none, a new
-        /// Artifact's or one with no text, is refused (AF-EVID-010): give
-        /// the language it is written in. Not used for a version or a date.
+        /// case's second language, or the one a name with text has; any
+        /// other is refused (AF-EDIT-127). The name takes it. Absent, a name
+        /// that has text keeps the language it has (W16). A name written
+        /// where there was none, a new Artifact's or one with no text, is
+        /// refused without a language or with an empty one (AF-EVID-010):
+        /// give the language it is written in. Not used for a version or a
+        /// date.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[schemars(with = "String")]
         language: Option<String>,

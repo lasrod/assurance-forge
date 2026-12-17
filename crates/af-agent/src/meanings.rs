@@ -1234,7 +1234,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-EVID-010",
-        "setEvidenceArtifact with field Name gives a name where there was none, a new Artifact's or one whose name holds no text, and names no language. Give language: the one the name is written in, English or the case's second language (case_overview's edit_languages); never guess it. A name that has text keeps its own language when none is given.",
+        "setEvidenceArtifact with field Name gives a name where there was none, a new Artifact's or one whose name holds no text, and names no language, or an empty one. Give language: the one the name is written in, English or the case's second language (case_overview's edit_languages); never guess it. A name that has text keeps its own language when none is given.",
     ),
     // The glossary.
     (

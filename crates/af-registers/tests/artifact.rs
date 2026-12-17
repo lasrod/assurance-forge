@@ -465,9 +465,8 @@ fn issue_1362_a_name_makes_the_artifact_holding_it_alone_in_the_language_chosen(
 
 #[test]
 fn issue_1362_a_name_is_written_as_a_nodes_is() {
-    // A name written where there was none takes the language chosen; with
-    // an empty one, it has none.
-    for (language, lang) in [(Some(""), None), (Some("en"), some("en"))] {
+    // A name written where there was none takes the language chosen.
+    for (language, lang) in [(Some("en"), some("en")), (Some("ja"), some("ja"))] {
         let mut document = sample();
         let first = made(named(
             &mut document,
@@ -503,6 +502,18 @@ fn issue_1362_a_name_written_where_there_was_none_needs_its_language() {
     ));
     assert_eq!(refused, Refusal::NameLanguage);
     assert_eq!(refused.code(), "AF-EVID-010");
+    // An empty language is none: the name would have no language at all.
+    assert_eq!(
+        refusal(named(
+            &mut document,
+            "Sn2",
+            None,
+            ArtifactField::Name,
+            "独立評価13",
+            Some(""),
+        )),
+        Refusal::NameLanguage
+    );
     assert_eq!(document, before);
     let version = made(set(&mut document, "Sn2", None, ArtifactField::Version, "1"));
     assert_eq!(
@@ -515,6 +526,54 @@ fn issue_1362_a_name_written_where_there_was_none_needs_its_language() {
         )),
         Refusal::NameLanguage
     );
+    // A name cleared keeps its language with no text: written again with
+    // none named, or an empty one, it would be tagged as the cleared one
+    // was, whatever it is in, so it is refused too.
+    made(named(
+        &mut document,
+        "Sn2",
+        Some(&version.artifact),
+        ArtifactField::Name,
+        "Assessment 13",
+        Some("en"),
+    ));
+    made(set(
+        &mut document,
+        "Sn2",
+        Some(&version.artifact),
+        ArtifactField::Name,
+        "",
+    ));
+    assert_eq!(held_name(&document, &version.artifact).1, some("en"));
+    assert!(
+        held_name(&document, &version.artifact)
+            .0
+            .unwrap_or_default()
+            .is_empty()
+    );
+    for language in [None, Some("")] {
+        assert_eq!(
+            refusal(named(
+                &mut document,
+                "Sn2",
+                Some(&version.artifact),
+                ArtifactField::Name,
+                "独立評価13",
+                language,
+            )),
+            Refusal::NameLanguage,
+            "{language:?}"
+        );
+    }
+    made(named(
+        &mut document,
+        "Sn2",
+        Some(&version.artifact),
+        ArtifactField::Name,
+        "独立評価13",
+        Some("ja"),
+    ));
+    assert_eq!(names(&document, "Sn2"), [(some("独立評価13"), some("ja"))]);
     strict(&document);
 }
 

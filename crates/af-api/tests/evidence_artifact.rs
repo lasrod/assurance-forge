@@ -473,6 +473,42 @@ fn issue_1362_a_new_artifact_name_with_no_language_is_refused() {
         .unwrap_or_else(|| panic!("proposed"));
     assert_eq!(refused.code, "AF-REVIEW-028");
     assert_eq!(refused.arguments[..2], ["1", "AF-EVID-010"]);
+    // An empty language is no way past it: a new Artifact has no name
+    // whose language it could be, and the name would have none.
+    assert!(matches!(
+        core.set_evidence_artifact("Sn3", None, "Evidence", ArtifactField::Name, "報告書", Some("")),
+        EditResult::Refused { ref code } if code == "AF-EVID-010"
+    ));
+    let Ok(Answer::Overview(overview)) = core.answer(Request::CaseOverview, context()) else {
+        panic!("overview");
+    };
+    let refused = core
+        .answer(
+            Request::Propose(ProposeRequest {
+                commands: vec![ProposedCommand(
+                    serde_json::json!({
+                        "command": "setEvidenceArtifact", "evidence": "Sn3", "artifact": null,
+                        "newPackageName": "Evidence", "field": "Name", "text": "報告書", "language": ""
+                    })
+                    .as_object()
+                    .cloned()
+                    .unwrap_or_default(),
+                )],
+                answers: None,
+                state: overview.of.state,
+                preview: Some(false),
+                reviewer: None,
+                after: None,
+                new_pattern: None,
+                why: None,
+            }),
+            context(),
+        )
+        .err()
+        .unwrap_or_else(|| panic!("proposed"));
+    assert_eq!(refused.code, "AF-REVIEW-028");
+    assert_eq!(refused.arguments[..2], ["1", "AF-EVID-010"]);
+    assert_eq!(written(&mut core), before);
     // A version needs none, and the Artifact it makes has no name to tag.
     applied(core.set_evidence_artifact("Sn3", None, "Evidence", ArtifactField::Version, "1", None));
     // Its name, still without text, is refused without a language too.

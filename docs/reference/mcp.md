@@ -2020,7 +2020,7 @@ Set the name, the version or the date of the `Artifact` `artifact` the evidence 
 - `as` (string, optional): A local name for the first element this command creates (the node an add adds), within this proposal: a later command of it names that element by the name after a `$` (`$g1` for an `as` of `g1`), wherever it takes an element's id, with no preview needed. A name is given once, before it is used, and only on a command that creates something. The answer's `named` gives the id each stands for.
 - `evidence` (string, required): named in the description above.
 - `field` ([`ArtifactField`](#artifactfield-type), required)
-- `language` (string, optional): For the name: the language it is written in (LG6), English, the case's second language, or the one the name has (empty for a name with none); any other is refused (AF-EDIT-127). The name takes it. Absent, a name that has text keeps the language it has (W16), and a name written where there was none, a new Artifact's or one with no text, is refused (AF-EVID-010): give the language it is written in. Not used for a version or a date.
+- `language` (string, optional): For the name: the language it is written in (LG6), English, the case's second language, or the one a name with text has; any other is refused (AF-EDIT-127). The name takes it. Absent, a name that has text keeps the language it has (W16). A name written where there was none, a new Artifact's or one with no text, is refused without a language or with an empty one (AF-EVID-010): give the language it is written in. Not used for a version or a date.
 - `newPackageName` (string, required): The name of the `ArtifactPackage` made when the file has none.
 - `text` (string, required): As typed, without the space around it: a date has no form (`2026-12-03` is usual).
 
@@ -2636,7 +2636,7 @@ The 368 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside
 | AF-EVID-007 | Something in the case refers to the resource, or to something it holds, so it is not removed: remove what refers to it first. Or XMI metadata in the file names one of them, which no command changes: the resource then stays. |
 | AF-EVID-008 | The artifact named is not one the Solution cites directly, so its name, version and date are not changed here. |
 | AF-EVID-009 | The Solution cites several artifacts: name the one whose name, version or date is set. |
-| AF-EVID-010 | setEvidenceArtifact with field Name gives a name where there was none, a new Artifact's or one whose name holds no text, and names no language. Give language: the one the name is written in, English or the case's second language (case\_overview's edit\_languages); never guess it. A name that has text keeps its own language when none is given. |
+| AF-EVID-010 | setEvidenceArtifact with field Name gives a name where there was none, a new Artifact's or one whose name holds no text, and names no language, or an empty one. Give language: the one the name is written in, English or the case's second language (case\_overview's edit\_languages); never guess it. A name that has text keeps its own language when none is given. |
 
 ### AF-GLOS (3)
 
