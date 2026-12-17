@@ -132,7 +132,7 @@ pub use away::{
     AWAY_KINDS, AwayChoice, AwayChoices, AwayModule, add_away, add_away_linked, add_away_recorded,
     away_choices, away_choices_linked, linked_cite_refused,
 };
-pub use away_text::{away_text_clearing, clear_away_text};
+pub use away_text::{away_text_clearing, clear_away_text, clear_away_text_recorded};
 pub use case_name::{is_the_case, set_case_name};
 pub use challenge::{
     CHALLENGERS, Challenged, LineTarget, challenge, challenge_choices, move_challenge,

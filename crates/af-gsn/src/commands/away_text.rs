@@ -11,9 +11,16 @@
 //! descriptions deleted and its name emptied, one `sacm::edit::batch`, one
 //! undo step. Nothing drawn changes: the diagram showed the cited element's
 //! texts before and shows them after.
+//!
+//! Made again from its record, as an agent's proposal is, the session has
+//! no linked file read, so an away element citing into one (R21) is drawn
+//! neutral there: [`clear_away_text_recorded`] takes such a citation too,
+//! as `add_away_recorded` cites into a file without it (SF4). Whether it
+//! is an away element is asked where the files are read, as the proposal
+//! is made.
 
 use sacm::edit::{self, BatchError, DeleteElement, Operation, SetName};
-use sacm::model::{Document, LangString};
+use sacm::model::{Document, LangString, ReferenceEnd};
 
 use super::{AddError, GSN_IDENTIFIER_KEY, Refusal, TextSet};
 use crate::view::View;
@@ -42,14 +49,28 @@ pub fn away_text_clearing(
     view: &View,
     id: &str,
 ) -> Result<Vec<Operation>, Refusal> {
+    clearing(document, view, id, false)
+}
+
+/// [`away_text_clearing`], where `recorded` also takes a node the view
+/// draws whose element is a citation by `href` into another file (R21),
+/// which a view with no linked file read draws neutral.
+fn clearing(
+    document: &Document,
+    view: &View,
+    id: &str,
+    recorded: bool,
+) -> Result<Vec<Operation>, Refusal> {
+    let element = document.get(id).ok_or(Refusal::NotANode)?;
+    let into_a_file =
+        || element.is_citation() && !element.hrefs(ReferenceEnd::CitedElement).is_empty();
     if !view
         .nodes
         .iter()
-        .any(|node| node.id == id && node.away.is_some())
+        .any(|node| node.id == id && (node.away.is_some() || (recorded && into_a_file())))
     {
         return Err(Refusal::NotANode);
     }
-    let element = document.get(id).ok_or(Refusal::NotANode)?;
     let mut operations: Vec<Operation> = element
         .descriptions()
         .map(|description| DeleteElement::new(description.id().clone()).into())
@@ -90,7 +111,32 @@ pub fn clear_away_text(
     view: &View,
     id: &str,
 ) -> Result<TextSet, AddError> {
-    let operations = away_text_clearing(document, view, id).map_err(AddError::Refused)?;
+    cleared(document, view, id, false)
+}
+
+/// [`clear_away_text`] made again from its record (a proposal accepted, a
+/// redo), with `view` read with no linked file: an element citing by
+/// `href` into another file (R21) is taken as the away element it is where
+/// that file is read.
+///
+/// # Errors
+///
+/// As [`clear_away_text`].
+pub fn clear_away_text_recorded(
+    document: &mut Document,
+    view: &View,
+    id: &str,
+) -> Result<TextSet, AddError> {
+    cleared(document, view, id, true)
+}
+
+fn cleared(
+    document: &mut Document,
+    view: &View,
+    id: &str,
+    recorded: bool,
+) -> Result<TextSet, AddError> {
+    let operations = clearing(document, view, id, recorded).map_err(AddError::Refused)?;
     if operations.is_empty() {
         return Ok(TextSet::Unchanged);
     }

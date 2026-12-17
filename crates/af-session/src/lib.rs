@@ -1326,7 +1326,11 @@ impl Session {
             Command::RemoveStatementText { element, language } => {
                 gsn(self.remove_statement_text(&view, element, language))?
             }
-            Command::ClearAwayText { element } => gsn(self.clear_away_text(&view, element))?,
+            // Made again with no linked file read: an away element citing
+            // into one is taken as the one the proposal was made on (R21).
+            Command::ClearAwayText { element } => {
+                gsn(self.cleared_away_text(&view, element, true))?
+            }
             Command::SetPatternText {
                 topic,
                 text,
@@ -1998,8 +2002,23 @@ impl Session {
         view: &View,
         element: &str,
     ) -> Result<Option<ChangeRecord>, AddError> {
+        self.cleared_away_text(view, element, false)
+    }
+
+    /// [`Session::clear_away_text`], `recorded` as
+    /// [`commands::clear_away_text_recorded`] takes it.
+    fn cleared_away_text(
+        &mut self,
+        view: &View,
+        element: &str,
+        recorded: bool,
+    ) -> Result<Option<ChangeRecord>, AddError> {
         let before = self.document.clone();
-        let set = commands::clear_away_text(&mut self.document, view, element)?;
+        let set = if recorded {
+            commands::clear_away_text_recorded(&mut self.document, view, element)?
+        } else {
+            commands::clear_away_text(&mut self.document, view, element)?
+        };
         let TextSet::Changed(mutation) = set else {
             return Ok(None);
         };

@@ -1499,6 +1499,20 @@ impl Core {
                         vec![(index + 1).to_string(), refusal.code().to_owned()],
                     ));
                 }
+                // W95 (#742): an element of the case is cleared only where
+                // the view with the linked files read draws it away, as
+                // the Problems panel offers it; made again from its record,
+                // the files are not read again.
+                if let af_session::Command::ClearAwayText { element } = &step.command
+                    && case.get(element).is_some()
+                    && let Err(refusal) =
+                        af_gsn::commands::away_text_clearing(case, &open.view, element)
+                {
+                    return Err(Refusal::new(
+                        af_review::COMMAND_REFUSED,
+                        vec![(index + 1).to_string(), refusal.code().to_owned()],
+                    ));
+                }
             }
             drop(linked);
             let (made, base, created) = match then {

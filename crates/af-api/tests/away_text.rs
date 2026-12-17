@@ -135,21 +135,18 @@ fn context() -> AgentContext<'static> {
     }
 }
 
-/// An agent proposes `clearAwayText`; accepted, it is applied as the
-/// Problems panel's repair is.
-#[test]
-fn issue_742_an_agent_proposes_clear_away_text() {
-    let mut core = sample();
+/// An agent's proposal of `clearAwayText` on `element`, filed.
+fn proposed(core: &mut Core, element: &str) -> Result<Answer, af_agent::Refusal> {
     let state = match core.answer(Request::CaseOverview, context()) {
         Ok(Answer::Overview(overview)) => overview.of.state,
         other => panic!("{other:?}"),
     };
-    let commands = [serde_json::json!({ "command": "clearAwayText", "element": AWAY })]
+    let commands = [serde_json::json!({ "command": "clearAwayText", "element": element })]
         .iter()
         .filter_map(|command| command.as_object().cloned())
         .map(af_agent::ProposedCommand)
         .collect();
-    let answer = core.answer(
+    core.answer(
         Request::Propose(af_agent::ProposeRequest {
             commands,
             answers: None,
@@ -161,11 +158,78 @@ fn issue_742_an_agent_proposes_clear_away_text() {
             why: None,
         }),
         context(),
-    );
+    )
+}
+
+/// An agent proposes `clearAwayText`; accepted, it is applied as the
+/// Problems panel's repair is.
+#[test]
+fn issue_742_an_agent_proposes_clear_away_text() {
+    let mut core = sample();
+    let answer = proposed(&mut core, AWAY);
     let Ok(Answer::Proposed(filed)) = answer else {
         panic!("{answer:?}");
     };
     let id = filed.proposal.expect("filed");
     applied(core.accept_proposal(&id, None, None, 1_764_000_000_001.0));
     assert!(!codes(&mut core).iter().any(|code| code == "AF-GSN-015"));
+    // Of no away element, it is refused as the proposal is made.
+    match proposed(&mut core, "G1") {
+        Err(refusal) => assert_eq!(refusal.arguments, ["1", "AF-EDIT-011"]),
+        other => panic!("not refused: {other:?}"),
+    }
+}
+
+/// An away element read through to a linked file (R21, SF3): its own text
+/// is AF-GSN-015 once the file is read, repaired from the Problems panel or
+/// by an agent's proposal, which is made again with no linked file read.
+/// Before the file is read it is drawn neutral, and the proposal is refused.
+#[test]
+fn issue_742_an_away_element_of_a_linked_file_is_cleared_by_an_agent() {
+    let read = |name: &str| {
+        let path = format!("{}/../../testdata/sacm/{name}", env!("CARGO_MANIFEST_DIR"));
+        std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("setup: {path}: {error}"))
+    };
+    let case = read("linked-case.sacm.xmi").replace(
+        "<name content=\"\" />\n      <citedElement href=\"linked-steering.sacm.xmi#SG1\" />",
+        "<name content=\"BrakesSafe\" />\n      <citedElement href=\"linked-steering.sacm.xmi#SG1\" />",
+    );
+    assert!(case.contains("BrakesSafe"), "setup");
+    let mut core = Core::without_fonts(Style::default(), "en");
+    assert!(
+        matches!(core.open(case.as_bytes()), OpenResult::Opened { .. }),
+        "setup"
+    );
+    match proposed(&mut core, "away_SG1") {
+        Err(refusal) => assert_eq!(refusal.arguments, ["1", "AF-EDIT-011"]),
+        other => panic!("not refused while unread: {other:?}"),
+    }
+    let steering = read("linked-steering.sacm.xmi");
+    assert!(matches!(
+        core.link_file("linked-steering.sacm.xmi", steering.as_bytes()),
+        af_api::contract::LinkResult::Read { .. }
+    ));
+    let offered: Vec<ProblemRepair> = core
+        .problems()
+        .expect("open")
+        .problems
+        .into_iter()
+        .filter(|problem| problem.code == "AF-GSN-015")
+        .flat_map(|problem| problem.repairs)
+        .collect();
+    assert_eq!(
+        offered,
+        [ProblemRepair::ClearAwayText {
+            element: "away_SG1".to_owned(),
+            refusal: None,
+        }]
+    );
+    let answer = proposed(&mut core, "away_SG1");
+    let Ok(Answer::Proposed(filed)) = answer else {
+        panic!("{answer:?}");
+    };
+    let id = filed.proposal.expect("filed");
+    applied(core.accept_proposal(&id, None, None, 1_764_000_000_001.0));
+    assert!(!codes(&mut core).iter().any(|code| code == "AF-GSN-015"));
+    assert!(!written(&mut core).contains("BrakesSafe"));
 }
