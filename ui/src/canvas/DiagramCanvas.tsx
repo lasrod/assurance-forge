@@ -15,6 +15,7 @@ import {
   lineRow,
   moveRow,
   rowMove,
+  rowLine,
   rowShape,
   rowsInView,
   shapesOf,
@@ -262,10 +263,11 @@ type Gesture = {
  * resolve to, for the layout. `onContextMenu` asks for the add menu of a
  * node, or of the empty canvas (`null`), at a point in client coordinates:
  * from a right-click, or from the context-menu key or Shift+F10 on the
- * selected node. `onRemove` asks to remove the selected node, the ACP
- * whose description is selected, or the selected support or context line,
- * by its `edgeKey`: Delete, or Backspace, which is the key macOS calls
- * delete. A right-click on an ACP opens its line's menu.
+ * selected node, with the line of the node's row there, which its Select
+ * Line selects (#1291), null for a root. `onRemove` asks to remove the
+ * selected node, the ACP whose description is selected, or the selected
+ * support or context line, by its `edgeKey`: Delete, or Backspace, which is
+ * the key macOS calls delete. A right-click on an ACP opens its line's menu.
  *
  * While a move is being chosen (`move`), the canvas draws where the node may
  * go; a click on a node says so (`onMoveTo`) in place of selecting it, and
@@ -318,7 +320,6 @@ export function DiagramCanvas({
   nameOfLine,
   onDetails,
   onKeysMoving,
-  onActiveRow,
 }: {
   diagram: DiagramAt | null;
   label: string;
@@ -339,7 +340,7 @@ export function DiagramCanvas({
   chosenRow?: { key: string } | null;
   onSelect: (id: string | null) => void;
   onTextStyle: (style: TextStyle) => void;
-  onContextMenu: (id: string | null, at: { x: number; y: number }, source: ContextMenuSource) => void;
+  onContextMenu: (id: string | null, at: { x: number; y: number }, source: ContextMenuSource, line: string | null) => void;
   /** The menu of a line: it is selected, and the menu asked for at `at`. */
   onLineMenu?: (edge: DiagramEdge, at: { x: number; y: number }, source: ContextMenuSource) => void;
   onRemove: (id: string, under: string | null) => void;
@@ -400,8 +401,6 @@ export function DiagramCanvas({
   nameOfLine?: (edge: DiagramEdge, row: OutlineRow | null) => string;
   /** Enter: the active node's details are to take the focus. */
   onDetails?: () => void;
-  /** The active row changed: its node and the line that places it, for the node's Select Line (#1291); null with none active. */
-  onActiveRow?: (row: { node: string; line: string | null } | null) => void;
   /**
    * A key that moves the selection is down, or has rested (#1293): the
    * selection follows each press, and what is read for it waits for rest.
@@ -451,12 +450,6 @@ export function DiagramCanvas({
   const focusBounds = activeLine ? activeLine.bounds : activeShape?.bounds;
   const ringed = focus !== null && focusBounds && viewport ? overlaps(focusBounds, visibleArea(viewport, size.width, size.height)) : false;
   const ring = !keyboard ? undefined : ringed ? 'item' : 'edge';
-  const tellActive = useRef(onActiveRow);
-  tellActive.current = onActiveRow;
-  const activeNode = nodeActive !== null ? rows[nodeActive]! : null;
-  useEffect(() => {
-    tellActive.current?.(activeNode ? { node: activeNode.node, line: activeNode.line } : null);
-  }, [activeNode]);
   const [style, setStyle] = useState<CanvasStyle | null>(null);
   // Read once for each style: a new one comes with each change of theme.
   // The canvas is there by the time a style is: the style is read from it.
@@ -1000,9 +993,11 @@ export function DiagramCanvas({
     host.current?.focus();
     const point = local(event);
     const node = hitTest(diagram.diagram, viewport, point.x, point.y);
+    // The row of the copy pointed at, else the node's own.
+    const key = node ? (rows.find((row) => row.node === node.id && row.under === node.copyUnder && node.copyUnder !== null)?.key ?? null) : null;
     if (node) {
       pointedCopy.current = node.copyUnder;
-      setActiveKey(rows.find((row) => row.node === node.id && row.under === node.copyUnder && node.copyUnder !== null)?.key ?? null);
+      setActiveKey(key);
     }
     // A line's menu challenges it: on a trunk several lines share, it is not
     // said which, and no menu opens.
@@ -1016,7 +1011,7 @@ export function DiagramCanvas({
       onLineMenu?.(line, { x: event.clientX, y: event.clientY }, 'pointer');
       return;
     }
-    onContextMenu(node?.id ?? null, { x: event.clientX, y: event.clientY }, 'pointer');
+    onContextMenu(node?.id ?? null, { x: event.clientX, y: event.clientY }, 'pointer', node ? rowLine(rows, node.id, key) : null);
   };
 
   // A key that moves the selection is down; the timer that ends it without its release.
@@ -1126,7 +1121,7 @@ export function DiagramCanvas({
             y: (node.bounds.y + node.bounds.height / 2) * viewport.scale + viewport.offsetY,
           }
         : { x: size.width / 2, y: size.height / 2 };
-      onContextMenu(node?.id ?? null, { x: rect.left + centre.x, y: rect.top + centre.y }, 'keyboard');
+      onContextMenu(node?.id ?? null, { x: rect.left + centre.x, y: rect.top + centre.y }, 'keyboard', node ? rowLine(rows, node.id, activeKey) : null);
       return;
     }
     const plain = !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Diagram, DiagramNode, OutlineRow } from '../core/Core';
-import { activeRow, canvasRows, lineMove, lineRow, moveRow, rowMove, rowShape, rowsInView, shapesOf, typeahead, typedCharacter } from './rows';
+import { activeRow, canvasRows, lineMove, lineRow, moveRow, rowLine, rowMove, rowShape, rowsInView, shapesOf, typeahead, typedCharacter } from './rows';
 
 const row = (id: string, level: number, more: Partial<OutlineRow> = {}): OutlineRow => ({
   id,
@@ -181,6 +181,21 @@ describe('a row’s line (#1291)', () => {
     expect(lineRow(rows, 'r1 g1 s1')).toBe(1);
     expect(lineRow(rows, 'g2')).toBeNull();
     expect(lineRow(rows, null)).toBeNull();
+  });
+
+  it('is what a node’s menu offers to select: its row’s there, the active row’s or its own', () => {
+    const rows = canvasRows(OUTLINE_LINES, DRAWN_LINES);
+    expect(rowLine(rows, 'g2', null)).toBe('r2 s1 g2');
+    expect(rowLine(rows, 'g2', rows[3]!.key)).toBe('r3 g1 g2');
+    // A key of another node's row is not this node's.
+    expect(rowLine(rows, 'g2', 's1')).toBe('r2 s1 g2');
+    expect(rowLine(rows, 'g1', null)).toBeNull();
+    expect(rowLine(rows, 'nowhere', null)).toBeNull();
+    // A module's diagram that does not draw G1: S1 is a root there, with no
+    // line to select, though the outline's row has one.
+    const module = canvasRows(OUTLINE_LINES, diagram([node('s1', 0, 100), node('g2', 0, 200)]));
+    expect(rowLine(module, 's1', null)).toBeNull();
+    expect(rowLine(module, 'g2', null)).toBeNull();
   });
 
   it('is reached by Alt+↑ and left by Alt+↓, with no other modifier', () => {

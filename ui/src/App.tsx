@@ -2328,6 +2328,11 @@ export function App({
     removable?: boolean;
     /** A support or context line's balls (W55), each with why it cannot be chosen. */
     multiplicity?: MultiplicityChoices | null;
+    /**
+     * A node's menu: the line of the canvas's row it was asked from, which
+     * Select Line selects (#1291), as the canvas gave it; none for a root.
+     */
+    rowLine?: string | null;
   } | null>(null);
   // The node a menu asked for on the canvas selected, while its menu is
   // asked for and open: the Argument Navigator brings its row in once the
@@ -2737,7 +2742,7 @@ export function App({
     };
   }, [tableShown, shownPackage, contractTableOf, diagram?.revision, language]);
   const openAddMenu = useCallback(
-    (parent: string | null, at: { x: number; y: number }, source: ContextMenuSource) => {
+    (parent: string | null, at: { x: number; y: number }, source: ContextMenuSource, rowLine: string | null = null) => {
       const request = ++menuRequest.current;
       // A node's menu also challenges it.
       const challengers = parent && !moving ? challengeChoices(parent, null) : Promise.resolve(null);
@@ -2786,6 +2791,7 @@ export function App({
           away: away && away.revision === answer.revision ? away : null,
           awayParent,
           acpNode: about === 'solution' || about === 'context',
+          rowLine: parent ? rowLine : null,
         };
         if (!parent || about === null || about === 'neutral' || !core) {
           setAddMenu(menu);
@@ -3172,7 +3178,7 @@ export function App({
   // changed: a node's menu opens what its text holds (#1038, CS5), and in a
   // read-only file asks an agent to review or challenge it, where one can
   // be reached. It opens on nothing else, and not at all with nothing to offer.
-  const openReviewMenu = (parent: string | null, at: { x: number; y: number }, source: ContextMenuSource) => {
+  const openReviewMenu = (parent: string | null, at: { x: number; y: number }, source: ContextMenuSource, rowLine: string | null = null) => {
     const node = parent ? diagram?.diagram.nodes.find((each) => each.id === parent) : undefined;
     if (!parent || !node || !diagram || proposalOpen) return;
     const askable = agentsReach && fileReadOnly !== null && shownCopy === null && node.kind !== 'neutral' && node.kind !== 'choice';
@@ -3181,7 +3187,7 @@ export function App({
     menuRequest.current += 1;
     setSelected(parent);
     setMenuSelected(parent);
-    setAddMenu({ revision: diagram.revision, parent, about: node.kind, at, source, choices: [], reviewOnly: true, askable });
+    setAddMenu({ revision: diagram.revision, parent, about: node.kind, at, source, choices: [], reviewOnly: true, askable, rowLine });
   };
   const patternOffered = () => hasFile && !isPattern && !readOnlyView && proposalOpen === null;
   // Edit ▸ Use pattern… builds under the Goal selected, or a new Goal on the
@@ -3299,8 +3305,7 @@ export function App({
     }
     // The line that places the node's row, as Alt+↑ selects it (#1291).
     if (id === SELECT_LINE) {
-      const line = menu.parent ? lineOfNode(menu.parent) : null;
-      if (line) setSelected(line);
+      if (menu.rowLine) setSelected(menu.rowLine);
       return;
     }
     if (id === ASK_REVIEW) {
@@ -3558,17 +3563,6 @@ export function App({
       ),
     [ownRows, diagram, t],
   );
-  // The canvas's active row: its node and the line that places it, which
-  // the node's Select Line selects (#1291). Else the node's own row's line.
-  const canvasRow = useRef<{ node: string; line: string | null } | null>(null);
-  const onActiveRow = useCallback((row: { node: string; line: string | null } | null) => {
-    canvasRow.current = row;
-  }, []);
-  const lineOfNode = (id: string): string | null => {
-    if (canvasRow.current?.node === id) return canvasRow.current.line;
-    const own = ownRows.get(id)?.line;
-    return own ? edgeKey(own) : null;
-  };
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   // A new file's tree starts open, as the C++ application's does. The same
   // file in another language, or at a new revision, keeps the branches the
@@ -5517,7 +5511,6 @@ export function App({
               onDetails={focusDetails}
               onKeysMoving={setKeysMoving}
               nameOfLine={nameOfLine}
-              onActiveRow={onActiveRow}
             />
             {tableShown && (
               <ContractTableView
@@ -5741,9 +5734,9 @@ export function App({
                 the marks before it. */}
             {addMenu?.parent &&
               !moving &&
-              lineOfNode(addMenu.parent) !== null &&
+              Boolean(addMenu.rowLine) &&
               (addMenu.undeveloped || addMenu.contract || addMenu.uninstantiated || addMenu.public || addMenu.choice) && <MenuSeparator />}
-            {addMenu?.parent && !moving && lineOfNode(addMenu.parent) !== null && (
+            {addMenu?.parent && !moving && Boolean(addMenu.rowLine) && (
               <MenuItem id={SELECT_LINE} shortcut={selectLineShortcut()}>
                 {t('selectLine')}
               </MenuItem>

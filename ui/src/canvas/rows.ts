@@ -128,6 +128,17 @@ export function activeRow(rows: readonly CanvasRow[], selected: string | null, a
   return own;
 }
 
+/**
+ * The line a node's menu offers to select (#1291), as Alt+↑ would: that of
+ * the row `active` names while it is the node's, else of the node's own
+ * row. Null for a root, among them a node whose parent this diagram does
+ * not draw, as in a module's diagram.
+ */
+export function rowLine(rows: readonly CanvasRow[], node: string, active: string | null): string | null {
+  const index = activeRow(rows, node, active);
+  return index === null ? null : rows[index]!.line;
+}
+
 /** The row whose line is selected (#1291), or null: a line is one row's, so selecting it makes that row active. */
 export function lineRow(rows: readonly CanvasRow[], selected: string | null): number | null {
   if (selected === null) return null;
