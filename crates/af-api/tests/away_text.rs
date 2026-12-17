@@ -742,7 +742,10 @@ fn issue_1366_make_again_asks_w62_of_the_case_while_another_proposal_is_open() {
         None,
     ));
     let shown = core.open_proposal(&removing);
-    assert!(matches!(shown, EditResult::Shown { .. }), "setup: {shown:?}");
+    assert!(
+        matches!(shown, EditResult::Shown { .. }),
+        "setup: {shown:?}"
+    );
     match core.remake_proposal(&named, 1_764_000_000_001.0) {
         af_api::contract::ReviewResult::Refused { arguments, .. } => {
             assert_eq!(arguments, [named.as_str(), "1", "AF-EDIT-067"]);
