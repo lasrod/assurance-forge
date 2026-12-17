@@ -68,15 +68,19 @@ test('Alt+↑ goes from the active node to the line that places its row, named, 
   await expect(host(page)).toHaveAttribute('aria-keyshortcuts', /Alt\+ArrowUp Alt\+ArrowDown/);
   await walkTo(page, 'ar_1');
   const node = await activeItem(page);
+  const nodeId = await host(page).getAttribute('aria-activedescendant');
   const line = await lineInto(page, 'ar_1');
   await page.keyboard.press('Alt+ArrowUp');
   await expect.poll(async () => (await hook(page)).selected).toBe(line);
+  // The active descendant changes, so a screen reader is told the line.
+  await expect(host(page)).not.toHaveAttribute('aria-activedescendant', nodeId!);
   // The line is the active descendant, at its node's level, and says what it joins.
   const item = await activeItem(page);
   expect(item).toMatchObject({ role: 'treeitem', level: node!.level, selected: 'true', expanded: null, line: '' });
   expect(item!.name).toBe('Supported by line, Goal cl_top to Strategy ar_1');
   // The ring is on the line, and the host stays focused.
   await expect.poll(async () => (await hook(page)).focus).toBe(line);
+  await expect(host(page)).toHaveAttribute('data-ring', 'item');
   await expect(host(page)).toBeFocused();
   // Alt+↑ again: nothing further.
   await page.keyboard.press('Alt+ArrowUp');
@@ -85,6 +89,7 @@ test('Alt+↑ goes from the active node to the line that places its row, named, 
   await page.keyboard.press('Alt+ArrowDown');
   await expect.poll(async () => (await hook(page)).selected).toBe('ar_1');
   await expect.poll(async () => (await hook(page)).focus).toBe('ar_1');
+  await expect(host(page)).toHaveAttribute('aria-activedescendant', nodeId!);
   await page.keyboard.press('Alt+ArrowUp');
   await expect.poll(async () => (await hook(page)).selected).toBe(line);
   await page.keyboard.press('ArrowDown');
@@ -136,9 +141,13 @@ test('the node’s menu offers Select Line with Alt+↑ in its shortcut slot, bu
   await walkTo(page, 'cl_sub_1');
   await page.keyboard.press('Shift+F10');
   await expect(menu(page)).toBeVisible();
-  await menu(page).getByRole('menuitem', { name: 'Select Line' }).click();
+  // Chosen by keyboard: ↓ to it, then Enter.
+  const choice = menu(page).getByRole('menuitem', { name: 'Select Line' });
+  for (let step = 0; step < 20 && !(await choice.evaluate((element) => element === document.activeElement)); step += 1) await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
   const sub = await lineInto(page, 'cl_sub_1');
   await expect.poll(async () => (await hook(page)).selected).toBe(sub);
+  await expect.poll(async () => (await hook(page)).focus).toBe(sub);
 });
 
 test('on a line, Shift+F10 opens the line’s menu and Delete removes it, the node it placed then selected', async ({ page }) => {

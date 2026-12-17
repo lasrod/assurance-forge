@@ -5736,7 +5736,13 @@ export function App({
                 {t('addChoice')}
               </MenuItem>
             )}
-            {/* The line that places the node's row, with its key (#1291); a root has none. */}
+            {/* The line that places the node's row, with its key (#1291); a root has none.
+                It starts the group of the node's place under its parent, apart from
+                the marks before it. */}
+            {addMenu?.parent &&
+              !moving &&
+              lineOfNode(addMenu.parent) !== null &&
+              (addMenu.undeveloped || addMenu.contract || addMenu.uninstantiated || addMenu.public || addMenu.choice) && <MenuSeparator />}
             {addMenu?.parent && !moving && lineOfNode(addMenu.parent) !== null && (
               <MenuItem id={SELECT_LINE} shortcut={selectLineShortcut()}>
                 {t('selectLine')}

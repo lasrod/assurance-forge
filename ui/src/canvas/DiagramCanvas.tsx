@@ -1247,7 +1247,7 @@ export function DiagramCanvas({
     [diagram, shapes, rows, viewport, size, active],
   );
   const tree = rows.length > 0;
-  const activeId = active !== null ? `${itemId}-${active}` : undefined;
+  const activeId = active !== null ? `${itemId}-${active}${activeLine ? '-line' : ''}` : undefined;
 
   return (
     <div
@@ -1317,7 +1317,9 @@ export function DiagramCanvas({
               return (
                 <Item
                   key={`${row.key} line`}
-                  id={`${itemId}-${index}`}
+                  // Its own id, so the active descendant changes on Alt+↑ and a
+                  // screen reader is told the line.
+                  id={`${itemId}-${index}-line`}
                   row={row}
                   shape={activeLine.bounds}
                   name={nameOfLine ? nameOfLine(activeLine, row.row) : edgeKey(activeLine)}
