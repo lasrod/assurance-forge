@@ -548,7 +548,7 @@ export function DiagramCanvas({
       return;
     }
     const rect = canvas.current?.getBoundingClientRect();
-    const centre = problemMarkCentre(shape, viewport);
+    const centre = problemMarkCentre(shape, viewport, diagram.diagram.edges);
     const mark = problemMarkSize(viewport.scale);
     const half = mark / 2;
     onProblemHover?.({ node: shape.id, box: { x: centre.x - half + (rect?.left ?? 0), y: centre.y - half + (rect?.top ?? 0), width: mark, height: mark } });

@@ -217,9 +217,9 @@ function markMeets(at: Point, half: number, part: Rect): boolean {
  * of context arrives; on any other shape, or further down than that, it
  * rises until it is above the decorator. A defeated node's cross reaches
  * its corners too, and the mark gives way to it as well (#1035,
- * `crossedMarkCentre`).
+ * `crossedMarkCentre`), and to the diagram's `edges` that meet the node.
  */
-export function problemMarkCentre(node: DiagramNode, viewport: Viewport): Point {
+export function problemMarkCentre(node: DiagramNode, viewport: Viewport, edges: readonly DiagramEdge[]): Point {
   const { rect } = node.shape;
   const { scale, offsetX, offsetY } = viewport;
   const round = node.shape.type === 'ellipse' || node.shape.type === 'circle';
@@ -232,7 +232,7 @@ export function problemMarkCentre(node: DiagramNode, viewport: Viewport): Point 
       : round
         ? { x: rect.x + (rect.width / 2) * (1 + Math.SQRT1_2), y: rect.y + (rect.height / 2) * (1 - Math.SQRT1_2) }
         : { x: rect.x + rect.width, y: rect.y };
-  if (node.decorators.some((decorator) => decorator.type === 'defeated')) return crossedMarkCentre(node, corner, viewport);
+  if (node.decorators.some((decorator) => decorator.type === 'defeated')) return crossedMarkCentre(node, corner, viewport, edges);
   const centre = { x: corner.x * scale + offsetX, y: corner.y * scale + offsetY };
   if (!node.decorators.some((decorator) => decorator.type === 'public')) return centre;
   // The public decorator's tab and symbol on screen.
@@ -266,19 +266,32 @@ const MARK_RISE_STEPS = 1000;
  * GSN's cross spans the whole shape, from corner to corner (DF3, Table
  * 1:6-1), and is never shortened: the mark, which is not notation, gives
  * way. Its ink keeps `PROBLEM_MARK_CLEAR` from each stroke's ink, from a
- * public decorator as any mark does, from an away element's letter and
- * from where a line of context arrives: at `corner` (in diagram units) if
+ * public decorator as any mark does, from an away element's letter, from
+ * the middle of the right side, where a line of context arrives, and from
+ * each line of `edges` that arrives at the node or leaves it, as the
+ * layout draws it (a node in the context of several has their lines
+ * arriving beside the middle of its side, at af-layout's ports): at
+ * `corner` (in diagram units) if
  * that is clear; else at the first place down the outline from there that
  * is, the curve of an ellipse or a circle, the right side of any other
  * shape, above the middle of the side, where a line of context arrives;
  * else straight up from `corner` until it is clear. Worked out with the
  * node's diagram origin at the canvas's, so a pan moves it exactly.
  */
-function crossedMarkCentre(node: DiagramNode, corner: Point, viewport: Viewport): Point {
+function crossedMarkCentre(node: DiagramNode, corner: Point, viewport: Viewport, edges: readonly DiagramEdge[]): Point {
   const { rect } = node.shape;
   const { scale, offsetX, offsetY } = viewport;
   const on = (p: Point): Point => ({ x: p.x * scale, y: p.y * scale });
   const strokes = node.decorators.flatMap((decorator) => (decorator.type === 'defeated' ? decorator.cross.strokes.map(([a, b]) => [on(a), on(b)] as const) : []));
+  // The lines that meet the node: each piece of their line, and the sides
+  // of an arrowhead whose tip is on it.
+  const lines = edges.flatMap((edge) => {
+    const arrives = !edge.toRelationship && edge.to === node.id;
+    if (!arrives && edge.from !== node.id) return [];
+    const pieces = edge.points.slice(1).map((point, index) => [on(edge.points[index]!), on(point)] as const);
+    const head = arrives ? edge.head.map((point, index) => [on(point), on(edge.head[(index + 1) % edge.head.length]!)] as const) : [];
+    return [...pieces, ...head];
+  });
   // What else it keeps clear of: a public decorator; an away element's
   // letter, in the box af-layout keeps for it; and the middle of the right
   // side, where a line of context arrives.
@@ -293,9 +306,14 @@ function crossedMarkCentre(node: DiagramNode, corner: Point, viewport: Viewport)
     { x: rect.x + rect.width, y: rect.y + rect.height / 2, width: 0, height: 0 },
   ].map((part) => ({ x: part.x * scale, y: part.y * scale, width: part.width * scale, height: part.height * scale }));
   const half = problemMarkSize(scale) / 2;
-  // The stroke's ink is half its width either side of its line.
+  // A stroke's ink is half its width either side of its line; a line's, at
+  // most half a selected line's.
   const reach = PROBLEM_MARK_CLEAR + CROSS_WIDTH / 2;
-  const clear = (at: Point) => strokes.every(([a, b]) => strokeToMark(a, b, at, half) >= reach) && !parts.some((part) => markMeets(at, half, part));
+  const lineReach = PROBLEM_MARK_CLEAR + EDGE_WIDTH.selected / 2;
+  const clear = (at: Point) =>
+    strokes.every(([a, b]) => strokeToMark(a, b, at, half) >= reach) &&
+    lines.every(([a, b]) => strokeToMark(a, b, at, half) >= lineReach) &&
+    !parts.some((part) => markMeets(at, half, part));
   const placed = (at: Point): Point => ({ x: at.x + offsetX, y: at.y + offsetY });
   const start = on(corner);
   if (clear(start)) return placed(start);
@@ -367,7 +385,7 @@ export function hitProblemMark(
   // The last drawn is on top: asked first.
   for (const node of [...diagram.nodes].reverse()) {
     if (!problems.has(node.id)) continue;
-    const centre = problemMarkCentre(node, viewport);
+    const centre = problemMarkCentre(node, viewport, diagram.edges);
     if (Math.abs(x - centre.x) <= reach && Math.abs(y - centre.y) <= reach) return node;
   }
   return null;
@@ -1115,7 +1133,7 @@ function drawProblemMarks(
   for (const node of diagram.nodes) {
     const severity = problems.get(node.id);
     if (!severity) continue;
-    const { x, y } = problemMarkCentre(node, viewport);
+    const { x, y } = problemMarkCentre(node, viewport, diagram.edges);
     if (x < -half || y < -half || x > size.width + half || y > size.height + half) continue;
     context.lineCap = 'round';
     // Forced colours: an outline of the shape, since the fills are the system's.

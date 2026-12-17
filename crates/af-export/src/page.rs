@@ -297,8 +297,9 @@ struct OnNodes {
 /// while it stays above the middle of the side, where a line of context
 /// arrives; on any other shape, or further down than that, it rises until
 /// it is above the decorator. A defeated node's cross reaches its corners
-/// too, and the mark gives way to it as well (#1035, `clear_of_cross`).
-fn mark_point(drawn: &af_layout::DiagramNode) -> Value {
+/// too, and the mark gives way to it as well (#1035, `clear_of_cross`), and
+/// to the diagram's `edges` that meet the node.
+fn mark_point(drawn: &af_layout::DiagramNode, edges: &[af_layout::DiagramEdge]) -> Value {
     let r = drawn.shape.rect;
     let round_shape = matches!(
         drawn.shape.kind,
@@ -337,7 +338,7 @@ fn mark_point(drawn: &af_layout::DiagramNode) -> Value {
         })
         .collect();
     if !strokes.is_empty() {
-        return point(clear_of_cross(drawn, at, &strokes, &parts));
+        return point(clear_of_cross(drawn, at, &strokes, &parts, edges));
     }
     if !meets(at) {
         return point(at);
@@ -373,8 +374,12 @@ fn mark_point(drawn: &af_layout::DiagramNode) -> Value {
 /// shape, from corner to corner (DF3, Table 1:6-1), and is never shortened;
 /// the mark, which is not notation, gives way. Its ink keeps `MARK_CLEAR`
 /// from each stroke's ink, from a public decorator's `parts` as any mark
-/// does, from an away element's letter and from where a line of context
-/// arrives: at `corner` if that is clear; else at the first place down the
+/// does, from an away element's letter, from the middle of the right side,
+/// where a line of context arrives, and from each line of `edges` that
+/// arrives at the node or leaves it, as the layout draws it (a node in the
+/// context of several has their lines arriving beside the middle of its
+/// side, at af-layout's ports): at `corner` if that is clear; else at the
+/// first place down the
 /// outline from there that is, the curve of an ellipse or a circle, the
 /// right side of any other shape, above the middle of the side, where a
 /// line of context arrives; else straight up from `corner` until it is
@@ -385,8 +390,25 @@ fn clear_of_cross(
     corner: af_layout::Point,
     strokes: &[[af_layout::Point; 2]],
     parts: &[af_layout::Rect],
+    edges: &[af_layout::DiagramEdge],
 ) -> af_layout::Point {
     let r = drawn.shape.rect;
+    // The lines that meet the node: each piece of their line, and the sides
+    // of an arrowhead whose tip is on it.
+    let lines: Vec<[af_layout::Point; 2]> = edges
+        .iter()
+        .flat_map(|edge| {
+            let arrives = !edge.to_relationship && edge.to == drawn.id;
+            let mut pieces: Vec<[af_layout::Point; 2]> = Vec::new();
+            if arrives || edge.from == drawn.id {
+                pieces.extend(edge.points.windows(2).map(|pair| [pair[0], pair[1]]));
+            }
+            if arrives {
+                pieces.extend((0..3).map(|index| [edge.head[index], edge.head[(index + 1) % 3]]));
+            }
+            pieces
+        })
+        .collect();
     let (a, b) = (r.width / 2.0, r.height / 2.0);
     let middle = r.y + b;
     // An away element's letter, in the box af-layout keeps for it, and the
@@ -413,10 +435,14 @@ fn clear_of_cross(
         }])
         .collect();
     let reach = MARK_CLEAR + CROSS_WIDTH / 2.0;
+    let line_reach = MARK_CLEAR + LINE_WIDTH / 2.0;
     let clear = |at: af_layout::Point| {
         strokes
             .iter()
             .all(|&[a, b]| stroke_to_mark(a, b, at) >= reach)
+            && lines
+                .iter()
+                .all(|&[a, b]| stroke_to_mark(a, b, at) >= line_reach)
             && !parts.iter().chain(&others).any(|part| mark_meets(at, part))
     };
     if clear(corner) {
@@ -545,6 +571,9 @@ const MARK_DOWN: f32 = 7.0;
 const MARK_CLEAR: f32 = 2.0;
 /// The defeated cross's stroke width (`.af-cross` in af-diagram-1.css).
 const CROSS_WIDTH: f32 = 1.5;
+/// The widest a line is drawn, as the canvas keeps the mark from it: a
+/// selected line's.
+const LINE_WIDTH: f32 = 2.5;
 /// How far a mark moves at a time while it looks for a clear place.
 const MARK_STEP: f32 = 0.5;
 /// The most steps it rises: far beyond any decorator, and an end with data
@@ -722,7 +751,7 @@ fn view_data(
             entry.insert("findings".into(), json!(found));
         }
         if on_nodes.problems.contains_key(&node.id) || on_nodes.findings.contains_key(&node.id) {
-            entry.insert("mark".into(), mark_point(drawn));
+            entry.insert("mark".into(), mark_point(drawn, &diagram.edges));
         }
         nodes.push(Value::Object(entry));
     }

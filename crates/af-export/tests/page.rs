@@ -1874,10 +1874,12 @@ fn issue_1035_a_defeated_nodes_mark_keeps_clear_of_its_cross() {
     assert!(moves.contains("Ellipse slides"), "{moves:?}");
 }
 
-/// The fixture of #1035 laid out, with `change` made to its diagram, and
-/// the page's data with a warning on each of `ids`.
+/// The fixture of #1035 laid out, each shared leaf `once` or copied under
+/// each node that uses it, with `change` made to its diagram, and the
+/// page's data with a warning on each of `ids`.
 fn defeated_page_data(
     ids: &[&str],
+    once: bool,
     change: impl FnOnce(&mut Diagram),
 ) -> (Diagram, Result<Value, String>) {
     let bytes = testdata("sacm/defeated-problems.sacm.xmi");
@@ -1885,6 +1887,9 @@ fn defeated_page_data(
         .unwrap_or_else(|error| panic!("setup: {}", error.code().as_str()));
     let view = af_gsn::view::view(read.document(), "en");
     let mut engine = engine();
+    if once {
+        engine.set_shared_leaves(af_layout::SharedLeaves::Once);
+    }
     let mut diagram = engine.layout(&view);
     change(&mut diagram);
     let shown = Shown {
@@ -1931,7 +1936,7 @@ fn defeated_page_data(
 fn issue_1035_a_mark_on_a_node_that_is_not_a_number_is_placed_without_end() {
     // A node whose place is not a number: the mark's search ends (it once
     // slid down the side for ever, never past a middle that is no number).
-    let (_, data) = defeated_page_data(&["G2"], |diagram| {
+    let (_, data) = defeated_page_data(&["G2"], false, |diagram| {
         let node = diagram
             .nodes
             .iter_mut()
@@ -1973,29 +1978,8 @@ fn issue_1035_a_defeated_away_elements_mark_keeps_clear_of_its_letter_and_its_co
             width: 12.0 * size,
             height: 15.0 * size,
         };
-        // The cross as af-layout draws it, along the box's diagonals,
-        // each stroke as long either side of the centre.
-        let centre = shape.rect.centre();
-        let stroke = |dx: f32, dy: f32| {
-            let (dx, dy) = (dx * shape.rect.width, dy * shape.rect.height);
-            let reach = |point: af_layout::Point| (point.x - centre.x).hypot(point.y - centre.y);
-            let r = reach(shape.outline_point(dx, dy)).min(reach(shape.outline_point(-dx, -dy)));
-            let (ux, uy) = (dx / dx.hypot(dy) * r, dy / dx.hypot(dy) * r);
-            [
-                af_layout::Point {
-                    x: centre.x - ux,
-                    y: centre.y - uy,
-                },
-                af_layout::Point {
-                    x: centre.x + ux,
-                    y: centre.y + uy,
-                },
-            ]
-        };
-        let cross = af_layout::Cross {
-            strokes: [stroke(1.0, 1.0), stroke(-1.0, 1.0)],
-        };
-        let (_, data) = defeated_page_data(&["A1"], |diagram| {
+        let cross = cross_of(shape);
+        let (_, data) = defeated_page_data(&["A1"], false, |diagram| {
             let node = diagram
                 .nodes
                 .iter_mut()
@@ -2051,6 +2035,197 @@ fn issue_1035_a_defeated_away_elements_mark_keeps_clear_of_its_letter_and_its_co
             assert!(nearest >= 2.75 - 0.01, "the stroke {label}: {nearest}");
         }
     }
+}
+
+#[test]
+fn issue_1035_a_defeated_context_of_two_keeps_its_mark_off_each_line_that_arrives() {
+    // A3 is in the context of G1 and G3: drawn once, both lines arrive at
+    // it. Its ink keeps 2 from every piece of each line that meets it and
+    // from the sides of each arrowhead, the line as wide as a selected one,
+    // 2.5, and from its cross.
+    let (diagram, data) = defeated_page_data(&["A3"], true, |_| {});
+    let data = data.unwrap_or_else(|refusal| panic!("refused: {refusal}"));
+    let drawn: Vec<&af_layout::DiagramNode> = diagram
+        .nodes
+        .iter()
+        .filter(|node| node.id == "A3")
+        .collect();
+    assert_eq!(drawn.len(), 1, "setup: A3 drawn once");
+    let arriving = diagram
+        .edges
+        .iter()
+        .filter(|edge| edge.to == "A3" && !edge.to_relationship)
+        .count();
+    assert_eq!(arriving, 2, "setup: two lines arrive at A3");
+    let (x, y) = mark_of(&data, "A3");
+    for (relationship, [a, b]) in lines_meeting(&diagram, "A3") {
+        let nearest = mark_to_segment(x, y, a, b);
+        assert!(
+            nearest >= 2.0 + 1.25 - 0.01,
+            "A3's mark at {x}, {y} is {nearest} from {relationship}'s line {a:?} {b:?}"
+        );
+    }
+    let Some(cross) = drawn[0]
+        .decorators
+        .iter()
+        .find_map(|decorator| match decorator {
+            af_layout::Decorator::Defeated { cross } => Some(*cross),
+            _ => None,
+        })
+    else {
+        panic!("setup: A3 drawn defeated");
+    };
+    for [a, b] in cross.strokes {
+        assert!(mark_to_segment(x, y, a, b) >= 2.75 - 0.01, "A3's cross");
+    }
+}
+
+#[test]
+fn issue_1035_a_defeated_context_keeps_its_mark_off_a_line_beside_the_middle_of_its_side() {
+    // A defeated assumption, an ellipse 120 by 60, in the context of two
+    // goals to its right: the second line arrives at af-layout's next port
+    // up its right side (`ports`: a fifth of the side, at least 14 and at
+    // most 42% of it, above the middle), where the mark would slide to.
+    let (diagram, data) = defeated_page_data(&["A3"], true, |diagram| {
+        let place = diagram
+            .nodes
+            .iter()
+            .find(|node| node.id == "A3")
+            .unwrap_or_else(|| panic!("setup: A3 drawn"))
+            .shape
+            .rect;
+        let shape = af_layout::Shape {
+            kind: af_layout::ShapeKind::Ellipse,
+            rect: af_layout::Rect {
+                x: place.x,
+                y: place.y,
+                width: 120.0,
+                height: 60.0,
+            },
+        };
+        let near = (0.2_f32 * 60.0).clamp(14.0, 0.42 * 60.0);
+        let centre = shape.rect.centre();
+        let arrive = |offset: f32| {
+            let y = centre.y + offset;
+            let tip = af_layout::Point {
+                x: centre.x + 60.0 * (1.0 - (offset / 30.0).powi(2)).sqrt(),
+                y,
+            };
+            let base = af_layout::Point { x: tip.x + 10.0, y };
+            (
+                vec![af_layout::Point { x: tip.x + 80.0, y }, base],
+                [
+                    tip,
+                    af_layout::Point {
+                        x: base.x,
+                        y: y - 4.0,
+                    },
+                    af_layout::Point {
+                        x: base.x,
+                        y: y + 4.0,
+                    },
+                ],
+            )
+        };
+        for node in diagram.nodes.iter_mut().filter(|node| node.id == "A3") {
+            node.shape = shape;
+            node.decorators = vec![af_layout::Decorator::Defeated {
+                cross: cross_of(shape),
+            }];
+        }
+        let mut arriving = diagram
+            .edges
+            .iter_mut()
+            .filter(|edge| edge.to == "A3" && !edge.to_relationship);
+        for offset in [0.0, -near] {
+            let edge = arriving
+                .next()
+                .unwrap_or_else(|| panic!("setup: two lines arrive at A3"));
+            (edge.points, edge.head) = arrive(offset);
+        }
+    });
+    let data = data.unwrap_or_else(|refusal| panic!("refused: {refusal}"));
+    let (x, y) = mark_of(&data, "A3");
+    for (relationship, [a, b]) in lines_meeting(&diagram, "A3") {
+        let nearest = mark_to_segment(x, y, a, b);
+        assert!(
+            nearest >= 2.0 + 1.25 - 0.01,
+            "A3's mark at {x}, {y} is {nearest} from {relationship}'s line {a:?} {b:?}"
+        );
+    }
+}
+
+/// GSN's cross over `shape` as af-layout draws it: along the diagonals of
+/// its box, each stroke as long either side of the centre, ending on the
+/// outline where it meets it nearer.
+fn cross_of(shape: af_layout::Shape) -> af_layout::Cross {
+    let centre = shape.rect.centre();
+    let stroke = |dx: f32, dy: f32| {
+        let (dx, dy) = (dx * shape.rect.width, dy * shape.rect.height);
+        let reach = |point: af_layout::Point| (point.x - centre.x).hypot(point.y - centre.y);
+        let r = reach(shape.outline_point(dx, dy)).min(reach(shape.outline_point(-dx, -dy)));
+        let (ux, uy) = (dx / dx.hypot(dy) * r, dy / dx.hypot(dy) * r);
+        [
+            af_layout::Point {
+                x: centre.x - ux,
+                y: centre.y - uy,
+            },
+            af_layout::Point {
+                x: centre.x + ux,
+                y: centre.y + uy,
+            },
+        ]
+    };
+    af_layout::Cross {
+        strokes: [stroke(1.0, 1.0), stroke(-1.0, 1.0)],
+    }
+}
+
+/// The nearest the viewer's mark at `x`, `y` comes to the segment `a`-`b`,
+/// every twentieth of a unit along it.
+fn mark_to_segment(x: f32, y: f32, a: af_layout::Point, b: af_layout::Point) -> f32 {
+    let steps = ((b.x - a.x).hypot(b.y - a.y) / 0.05).ceil().max(1.0) as u32;
+    (0..=steps)
+        .map(|step| {
+            let t = step as f32 / steps as f32;
+            viewer_mark_to(x, y, a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t)
+        })
+        .fold(f32::INFINITY, f32::min)
+}
+
+/// The pieces of each line that meets `id` in `diagram`, and the sides of
+/// each arrowhead whose tip is on it.
+fn lines_meeting(diagram: &Diagram, id: &str) -> Vec<(String, [af_layout::Point; 2])> {
+    diagram
+        .edges
+        .iter()
+        .filter(|edge| edge.from == id || (edge.to == id && !edge.to_relationship))
+        .flat_map(|edge| {
+            let mut pieces: Vec<[af_layout::Point; 2]> = edge
+                .points
+                .windows(2)
+                .map(|pair| [pair[0], pair[1]])
+                .collect();
+            if edge.to == id {
+                pieces.extend((0..3).map(|index| [edge.head[index], edge.head[(index + 1) % 3]]));
+            }
+            pieces
+                .into_iter()
+                .map(|piece| (edge.relationship.clone(), piece))
+        })
+        .collect()
+}
+
+/// The mark of `id` in the page's `data`.
+fn mark_of(data: &Value, id: &str) -> (f32, f32) {
+    let node = data["nodes"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|node| node["id"] == id)
+        .unwrap_or_else(|| panic!("{id}"));
+    let [x, y] = [0, 1].map(|at| node["mark"][at].as_f64().unwrap_or(f64::NAN) as f32);
+    (x, y)
 }
 
 /// How far the point `px`, `py` is from the ink of the viewer's mark at
