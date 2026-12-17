@@ -809,3 +809,38 @@ fn issue_1362_an_artifact_holding_only_a_name_is_rebuilt_and_its_name_compared()
     }
     assert!(af_rebuild::meaning::compare(&document, &document, &map).is_empty());
 }
+
+/// #1362 review: a name of spaces alone is no name to set, as the edit
+/// trims what it is given: the Artifact is made by its version, and the
+/// name set after it names it, not a Name step that made nothing.
+#[test]
+fn issue_1362_an_artifact_name_of_spaces_alone_is_no_step() {
+    let document = case(&format!(
+        r#"  <argumentPackage xmi:id="pkg_1">
+    <name content="One" />
+{}
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn1" referencedArtifactElement="A1"><description xmi:id="d_Sn1"><content><value lang="en" content="Report one." /></content></description></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="e1" source="Sn1" target="G1" />
+  </argumentPackage>
+  <artifactPackage xmi:id="art_1">
+    <artifactElement xmi:type="sacm:Artifact" xmi:id="A1" version=" 3 " date="2026-12-01"><name lang="en" content="   " /></artifactElement>
+  </artifactPackage>"#,
+        element("Claim", "G1"),
+    ));
+    let report = af_rebuild::rebuild(&document);
+    let refused: Vec<&af_rebuild::Issue> = report
+        .issues
+        .iter()
+        .filter(|issue| issue.kind != af_rebuild::Kind::Different)
+        .collect();
+    assert!(refused.is_empty(), "{:?}", report.issues);
+    assert_eq!(report.ran, report.steps, "{:?}", report.blocked);
+    let plan = af_rebuild::plan::plan(&document);
+    let steps: Vec<&str> = plan
+        .steps
+        .iter()
+        .filter(|step| step.construct.starts_with("artifact "))
+        .map(|step| step.construct.as_str())
+        .collect();
+    assert_eq!(steps, ["artifact version Sn1 A1", "artifact date Sn1 A1"]);
+}

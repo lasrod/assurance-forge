@@ -1572,21 +1572,24 @@ impl Planner<'_> {
                 }
                 // Its name in the language it is read as, as a node's
                 // (#1362); then its version and its date, in no language.
+                // Each as the edit holds it, without the space around it: a
+                // field of spaces alone is none, as typed it sets nothing.
                 let name = element.and_then(texts::name);
+                let trimmed = |text: String| text.trim().to_owned();
                 let fields = [
                     (
                         ArtifactField::Name,
-                        name.map(|(language, text)| (text, Some(language))),
+                        name.map(|(language, text)| (trimmed(text), Some(language))),
                         "name",
                     ),
                     (
                         ArtifactField::Version,
-                        artifact.version.clone().map(|text| (text, None)),
+                        artifact.version.clone().map(|text| (trimmed(text), None)),
                         "version",
                     ),
                     (
                         ArtifactField::Date,
-                        artifact.date.clone().map(|text| (text, None)),
+                        artifact.date.clone().map(|text| (trimmed(text), None)),
                         "date",
                     ),
                 ];
