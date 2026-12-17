@@ -28,7 +28,6 @@ pub const TEXT: &str = "REBUILD-TEXT";
 pub const MARK: &str = "REBUILD-MARK";
 pub const LINE: &str = "REBUILD-LINE";
 pub const AWAY: &str = "REBUILD-AWAY";
-pub const AWAY_FORM: &str = "REBUILD-AWAY-FORM";
 pub const REFERENCE: &str = "REBUILD-REFERENCE";
 pub const ACP: &str = "REBUILD-ACP";
 pub const MODULE: &str = "REBUILD-MODULE";
@@ -221,29 +220,10 @@ impl Compare<'_> {
                             ),
                         );
                     }
-                    // Through an interface, or the element itself (R20).
-                    let s_through = a.module != a.package;
-                    let r_through = b.module != b.package;
-                    if s_through != r_through {
-                        self.differ(
-                            format!("away form {id}"),
-                            AWAY_FORM,
-                            format!(
-                                "cites {} through {}, rebuilt citing {}",
-                                if s_through {
-                                    "an interface's citation"
-                                } else {
-                                    "the element"
-                                },
-                                a.module_name,
-                                if r_through {
-                                    "an interface's citation"
-                                } else {
-                                    "the element itself"
-                                },
-                            ),
-                        );
-                    }
+                    // Through an interface's citation or citing the element
+                    // itself: one meaning with two forms (R20 of the mapping
+                    // record, decided on 17 December 2026), so the form is
+                    // not compared.
                 }
                 _ => self.differ(
                     format!("away {id}"),

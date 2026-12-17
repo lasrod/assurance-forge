@@ -2,8 +2,9 @@
 //! sample, the construct and the code of the refusal or the difference, and
 //! the user's ruling: `deliberate` with its decision, or `gap` with its
 //! issue. Until the user rules, a gap found is listed `proposed-deliberate`
-//! or `proposed-gap` with the reason. A rebuild fails on a gap not listed,
-//! and on a listed one that no longer occurs.
+//! or `proposed-gap` with the reason (a sample added later; the seven of
+//! [`crate::SAMPLES`] were ruled on 17 December 2026). A rebuild fails on a
+//! gap not listed, and on a listed one that no longer occurs.
 
 use std::collections::BTreeSet;
 
@@ -57,7 +58,8 @@ struct File {
 }
 
 /// The gaps of `text`, a `gaps.toml`, each checked: a ruling of
-/// [`RULINGS`], a decision for `deliberate`, and no gap listed twice.
+/// [`RULINGS`], a decision for `deliberate`, an issue for `gap` (RB7), and
+/// no gap listed twice.
 ///
 /// # Errors
 ///
@@ -83,6 +85,12 @@ pub fn read(text: &str) -> Result<Vec<Gap>, Vec<String>> {
         if gap.ruling == "deliberate" && gap.decision.is_none() {
             problems.push(format!(
                 "{} `{}` {}: deliberate, with no decision",
+                gap.sample, gap.construct, gap.code
+            ));
+        }
+        if gap.ruling == "gap" && gap.issue.is_none() {
+            problems.push(format!(
+                "{} `{}` {}: gap, with no issue",
                 gap.sample, gap.construct, gap.code
             ));
         }
@@ -122,4 +130,33 @@ pub fn check(sample: &str, report: &Report, gaps: &[Gap]) -> Vec<String> {
         ));
     }
     problems
+}
+
+#[cfg(test)]
+mod tests {
+    use super::read;
+
+    const ENTRY: &str = "[[gap]]\nsample = \"a.sacm.xmi\"\nconstruct = \"node G1\"\ncode = \"REBUILD-NO-COMMAND\"\n";
+
+    #[test]
+    fn a_decided_ruling_says_where_it_was_decided() {
+        assert!(read(&format!("{ENTRY}ruling = \"gap\"\nissue = 1\n")).is_ok());
+        assert!(
+            read(&format!(
+                "{ENTRY}ruling = \"deliberate\"\ndecision = \"d\"\n"
+            ))
+            .is_ok()
+        );
+        let problems = read(&format!("{ENTRY}ruling = \"gap\"\n")).unwrap_err();
+        assert_eq!(
+            problems,
+            ["a.sacm.xmi `node G1` REBUILD-NO-COMMAND: gap, with no issue"]
+        );
+        let problems = read(&format!("{ENTRY}ruling = \"deliberate\"\n")).unwrap_err();
+        assert_eq!(
+            problems,
+            ["a.sacm.xmi `node G1` REBUILD-NO-COMMAND: deliberate, with no decision"]
+        );
+        assert!(read(&format!("{ENTRY}ruling = \"ruled\"\n")).is_err());
+    }
 }

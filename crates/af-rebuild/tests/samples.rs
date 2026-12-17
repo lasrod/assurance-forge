@@ -53,3 +53,56 @@ fn rb6_each_sample_holds_the_gaps_listed_and_no_other() {
         problems.join("\n")
     );
 }
+
+/// The ids of the away elements of `document` that cite an interface's
+/// citation, not the element itself (R20).
+fn away_through_an_interface(document: &sacm::model::Document) -> Vec<String> {
+    af_gsn::view::view(document, "en")
+        .nodes
+        .iter()
+        .filter(|node| {
+            node.away
+                .as_ref()
+                .is_some_and(|away| away.module != away.package)
+        })
+        .map(|node| node.id.clone())
+        .collect()
+}
+
+#[test]
+fn rb5_an_away_element_citing_an_interfaces_citation_means_what_one_citing_the_element_means() {
+    // A sample's away elements citing interfaces' citations are rebuilt
+    // citing the element itself, as Add Away does in a module (W60), with no
+    // difference: the two forms are one meaning (R20, decided on
+    // 17 December 2026).
+    let mut through = 0;
+    for sample in [
+        "architecture.sacm.xmi",
+        "modular-large.sacm.xmi",
+        "contract-table.sacm.xmi",
+    ] {
+        let path = root().join("testdata/sacm").join(sample);
+        let bytes = std::fs::read(&path)
+            .unwrap_or_else(|error| panic!("setup: {}: {error}", path.display()));
+        let document = af_rebuild::read(&bytes).unwrap_or_else(|error| panic!("{sample}: {error}"));
+        let away = away_through_an_interface(&document);
+        through += away.len();
+        let report = af_rebuild::rebuild(&document);
+        let named: Vec<String> = report
+            .issues
+            .iter()
+            .filter(|issue| {
+                issue.construct.starts_with("away ")
+                    && away
+                        .iter()
+                        .any(|id| issue.construct.split_whitespace().last() == Some(id))
+            })
+            .map(|issue| format!("{} {}: {}", issue.construct, issue.code, issue.detail))
+            .collect();
+        assert!(named.is_empty(), "{sample}: {}", named.join("\n"));
+    }
+    assert!(
+        through >= 8,
+        "setup: {through} away elements citing an interface's citation"
+    );
+}
