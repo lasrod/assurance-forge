@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case_defeated_problems">
+  <!-- Each defeated node is challenged by nothing (AF-GSN-034, a warning); G3 also shares its gid with Sn1 (SACM-ID-003, an error). G4 and A2 are published by the interface as well, for the public decorator (#1022). A3 is in the context of G1 and G3: drawn once (View > Draw shared elements once), two lines arrive at it. -->
+  <name content="DefeatedProblems" />
+  <description xmi:id="d_case"><content><value lang="en" content="Defeated nodes with problems (#1035): a goal, an assumption and a justification, each defeated and challenged by nothing, a warning; a defeated goal that shares its gid with a solution, an error; a public defeated goal and assumption; and a defeated assumption in the context of two goals, so that each has GSN's defeated cross and a problem mark at its top right." /></content></description>
+  <argumentPackage xmi:id="pkg_braking">
+    <name content="Braking" />
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G1">
+      <name content="BrakingSafe" />
+      <description xmi:id="d_G1"><content><value lang="en" content="The braking system is acceptably safe." /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G2" assertionDeclaration="defeated">
+      <name content="ServiceBrakeSafe" />
+      <taggedValue xmi:id="tv_G2"><key><value content="assuranceForge.gsn.declaration" /></key><content><value content="asserted" /></content></taggedValue>
+      <description xmi:id="d_G2"><content><value lang="en" content="The service brake stops the vehicle within the required distance." /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G3" gid="braking-9" assertionDeclaration="defeated">
+      <name content="ParkingBrakeSafe" />
+      <taggedValue xmi:id="tv_G3"><key><value content="assuranceForge.gsn.declaration" /></key><content><value content="asserted" /></content></taggedValue>
+      <description xmi:id="d_G3"><content><value lang="en" content="The parking brake holds the vehicle on a 20 % slope." /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G4" assertionDeclaration="defeated">
+      <name content="HillHoldSafe" />
+      <taggedValue xmi:id="tv_G4"><key><value content="assuranceForge.gsn.declaration" /></key><content><value content="asserted" /></content></taggedValue>
+      <description xmi:id="d_G4"><content><value lang="en" content="Hill hold releases only when the driver pulls away." /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="A1" assertionDeclaration="defeated">
+      <name content="DriversAttentive" />
+      <taggedValue xmi:id="tv_A1"><key><value content="assuranceForge.gsn.declaration" /></key><content><value content="assumed" /></content></taggedValue>
+      <description xmi:id="d_A1"><content><value lang="en" content="Drivers keep their attention on the road." /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="A2" assertionDeclaration="defeated">
+      <name content="RoadsMaintained" />
+      <taggedValue xmi:id="tv_A2"><key><value content="assuranceForge.gsn.declaration" /></key><content><value content="assumed" /></content></taggedValue>
+      <description xmi:id="d_A2"><content><value lang="en" content="Roads are kept clear of ice." /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="A3" assertionDeclaration="defeated">
+      <name content="LoadsWithinRating" />
+      <taggedValue xmi:id="tv_A3"><key><value content="assuranceForge.gsn.declaration" /></key><content><value content="assumed" /></content></taggedValue>
+      <description xmi:id="d_A3"><content><value lang="en" content="Loads stay within the vehicle's rating." /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="J1" assertionDeclaration="defeated">
+      <name content="TrialsRepresentative" />
+      <taggedValue xmi:id="tv_J1"><key><value content="assuranceForge.gsn.declaration" /></key><content><value content="axiomatic" /></content></taggedValue>
+      <description xmi:id="d_J1"><content><value lang="en" content="The stopping trials cover the vehicle's load range." /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn1" gid="braking-9">
+      <name content="SlopeTest" />
+      <description xmi:id="d_Sn1"><content><value lang="en" content="Slope test." /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="X1" source="A1" target="G1">
+      <name content="X1" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="X2" source="J1" target="G2">
+      <name content="X2" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="X3" source="A2" target="G4">
+      <name content="X3" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="X4" source="A3" target="G1">
+      <name content="X4" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="X5" source="A3" target="G3">
+      <name content="X5" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I1" source="G2 G3 G4" target="G1">
+      <name content="I1" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="E1" source="Sn1" target="G3">
+      <name content="E1" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArgumentPackageInterface" xmi:id="api_braking" implements="pkg_braking">
+      <name content="BrakingInterface" />
+      <argumentElement xmi:type="sacm:Claim" xmi:id="api_G4" isCitation="true" citedElement="G4" assertionDeclaration="asCited">
+        <name content="" />
+      </argumentElement>
+      <argumentElement xmi:type="sacm:Claim" xmi:id="api_A2" isCitation="true" citedElement="A2" assertionDeclaration="asCited">
+        <name content="" />
+      </argumentElement>
+    </argumentElement>
+  </argumentPackage>
+</sacm:AssuranceCasePackage>

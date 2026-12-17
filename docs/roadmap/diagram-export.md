@@ -882,7 +882,8 @@ As decided:
       under the severity's word, in the app's own words for the code, with
       the code and the requirement; and its open findings, each with its
       guidelines, its problem and its suggested fix. A node with either is
-      marked at its top right corner as the app marks it (PL4), the worse of
+      marked at its top right corner as the app marks it (PL4, clear of a
+      public decorator and of a defeated cross), the worse of
       the two, and its row in the Argument Navigator says so to a screen
       reader. The browser tests open the exported files from disk in
       Chromium, Firefox and WebKit: each option on and off, the links and
