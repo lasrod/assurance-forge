@@ -738,7 +738,20 @@ impl Review {
         steps: &[Step],
         language: &str,
     ) -> Result<(Session, Vec<Vec<String>>), Refusal> {
-        Self::made_kept(case, steps, language).map(|(session, created, _)| (session, created))
+        Self::made_kept(case, steps, language).map(|(session, created, _, _)| (session, created))
+    }
+
+    /// As [`Review::made`], with each command that changed the case as it
+    /// ran, by the place, from 0, of its step: the ids it names those the
+    /// case and the steps before it gave, as `made` paired them. What a
+    /// check of the steps asks of the elements they name (#1366).
+    ///
+    /// # Errors
+    ///
+    /// As [`Review::made`].
+    pub fn made_run(case: &Document, steps: &[Step], language: &str) -> Result<Made, Refusal> {
+        Self::made_kept(case, steps, language)
+            .map(|(session, created, _, run)| (session, created, run))
     }
 
     /// `steps` with their local names resolved (#999): `names` gives, for
@@ -883,6 +896,7 @@ impl Review {
         let mut given: std::collections::HashSet<&str> = std::collections::HashSet::new();
         let mut created = Vec::with_capacity(steps.len());
         let mut kept = Vec::with_capacity(steps.len());
+        let mut ran = Vec::with_capacity(steps.len());
         for (index, step) in steps.iter().enumerate() {
             if !step.command.runnable() {
                 return Err(refused(index, None));
@@ -950,6 +964,7 @@ impl Review {
             })?;
             if record.is_some() {
                 kept.push(index);
+                ran.push((index, command.clone()));
             }
             given.extend(step.created.iter().map(String::as_str));
             if !step.created.is_empty() {
@@ -979,7 +994,7 @@ impl Review {
         if session.document() == case {
             return Err(Refusal::new(PROPOSAL_EMPTY, Vec::new()));
         }
-        Ok((session, created, kept))
+        Ok((session, created, kept, ran))
     }
 
     /// Files a proposal whole against `case`, from `made`, the session
@@ -2301,6 +2316,7 @@ impl Review {
                 renamed,
                 then,
                 now,
+                ..
             }) => {
                 let ids: Vec<(String, String)> = renamed
                     .iter()
@@ -2745,7 +2761,7 @@ impl Review {
             None => (None, HashMap::new()),
         };
         let base_then = on.as_ref().map_or(then, |(left, _)| left);
-        let (made_then, created_then, kept) =
+        let (made_then, created_then, kept, _) =
             Review::made_kept(base_then, steps, language).map_err(NotSince::Refused)?;
         let was_view = af_gsn::view::view(then, language);
         let case_view = af_gsn::view::view(case, language);
@@ -2798,10 +2814,18 @@ impl Review {
                     .collect()
             })
             .collect();
+        // Each command as it ran on the case now, by its step's place: the
+        // ids it names those the case and what `after` leaves give now.
+        let run = kept
+            .iter()
+            .zip(again.run)
+            .filter_map(|(index, command)| Some((*index, command?)))
+            .collect();
         Ok(Since {
             made: again.now,
             on: on.map(|(_, now)| now),
             created,
+            run,
         })
     }
 
@@ -2897,8 +2921,18 @@ impl Review {
 }
 
 /// What [`Review::made`] gives, with the place, from 0, of each command
-/// the session kept a step of.
-type Kept = (Session, Vec<Vec<String>>, Vec<usize>);
+/// the session kept a step of, and each such command as it ran.
+type Kept = (
+    Session,
+    Vec<Vec<String>>,
+    Vec<usize>,
+    Vec<(usize, af_session::Command)>,
+);
+
+/// What [`Review::made_run`] gives: the session, the ids each command
+/// created, and each command that changed the case as it ran, by the
+/// place, from 0, of its step.
+pub type Made = (Session, Vec<Vec<String>>, Vec<(usize, af_session::Command)>);
 
 /// Commands made on an earlier state of the case, made against it now
 /// ([`Review::made_since`], AU6).
@@ -2910,6 +2944,10 @@ pub struct Since {
     pub on: Option<Document>,
     /// The ids each command created, in their order, as they are now.
     pub created: Vec<Vec<String>>,
+    /// Each command that changed the case as it ran on the case now, by
+    /// the place, from 0, of the command given: the ids it names those it
+    /// has now, renamed as the rebase renames them (#1366).
+    pub run: Vec<(usize, af_session::Command)>,
 }
 
 /// Why commands made on an earlier state of the case are not made against
@@ -2931,6 +2969,8 @@ struct Again {
     renamed: Vec<Renamed>,
     then: Document,
     now: Session,
+    /// Each step's command as it ran now, if it changed the case.
+    run: Vec<Option<af_session::Command>>,
 }
 
 /// What a proposal made again in a rebase left in its last run and leaves
@@ -3053,11 +3093,16 @@ fn made_again(
         return Err(held(PROPOSAL_CONFLICT, named(met, view)));
     }
     let renamed = renames(steps, &now_records, Some(&last_view), &now_view);
+    let run = now_records
+        .iter()
+        .map(|record| record.as_ref().map(|record| record.command.clone()))
+        .collect();
     Ok(Again {
         steps: now.steps(),
         renamed,
         then: last.document().clone(),
         now,
+        run,
     })
 }
 

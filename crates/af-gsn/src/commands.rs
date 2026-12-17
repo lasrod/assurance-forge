@@ -917,6 +917,21 @@ pub enum TextSet {
     Unchanged,
 }
 
+/// W62 (MX4): [`Refusal::AwayRepeats`] when `view` draws the node `id`
+/// as an away element, whose identifier, name and statement, and further
+/// descriptions, are the cited element's, read at every revision and
+/// changed there; `None` otherwise. What [`set_text`] refuses a text for,
+/// and the statement's and further descriptions' commands too, asked of a
+/// view with the linked files read where the commands are made on one
+/// without them, as an agent's proposal is (#1366).
+#[must_use]
+pub fn away_text_refused(view: &View, id: &str) -> Option<Refusal> {
+    view.nodes
+        .iter()
+        .any(|node| node.id == id && node.away.is_some())
+        .then_some(Refusal::AwayRepeats)
+}
+
 /// Sets the identifier, name or statement of the node `id` to `text`, where
 /// `view` is the view of `document` as it is, made for `language`. The text
 /// then reads back as `text` by T1 to T3, but for an emptied statement, which
@@ -969,12 +984,8 @@ pub fn set_text(
     }
     // W62 (MX4): an away element's texts are the cited element's, read at
     // every revision; they are changed there.
-    if view
-        .nodes
-        .iter()
-        .any(|node| node.id == id && node.away.is_some())
-    {
-        return Err(AddError::Refused(Refusal::AwayRepeats));
+    if let Some(refusal) = away_text_refused(view, id) {
+        return Err(AddError::Refused(refusal));
     }
     // W69 (Table 1:4-1): a reference's identifier is its module's; its own
     // name and statement, its module description (§2:5.2.6), are its own.

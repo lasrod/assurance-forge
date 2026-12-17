@@ -1505,7 +1505,7 @@ impl Core {
                 }
             }
             drop(linked);
-            let (made, base, created) = match then {
+            let (made, base, created, run) = match then {
                 Some(then) => {
                     let since = open
                         .review
@@ -1522,7 +1522,7 @@ impl Core {
                                 refused(codes::STATE_CHANGED, arguments)
                             }
                         })?;
-                    (since.made, since.on, since.created)
+                    (since.made, since.on, since.created, since.run)
                 }
                 None => {
                     let base = match asked.after.as_deref() {
@@ -1534,10 +1534,13 @@ impl Core {
                             .map(|(_, document)| document),
                         None => None,
                     };
-                    let (made, created) =
-                        af_review::Review::made(base.as_ref().unwrap_or(case), &steps, &writing)
-                            .map_err(review_refusal)?;
-                    (made, base, created)
+                    let (made, created, run) = af_review::Review::made_run(
+                        base.as_ref().unwrap_or(case),
+                        &steps,
+                        &writing,
+                    )
+                    .map_err(review_refusal)?;
+                    (made, base, created, run)
                 }
             };
             let on = base.as_ref().unwrap_or(case);
@@ -1559,6 +1562,24 @@ impl Core {
                         vec![(index + 1).to_string(), refusal.code().to_owned()],
                     ));
                 }
+            }
+            // W62 (#1366): the steps were made on a view without the
+            // linked files, which draws an away element of one neutral
+            // (AF-VIEW-020), so a text of its own was not refused there. Each
+            // text a step writes is checked against the view with the files
+            // read, as the user's own edit is: of the node on the case, or
+            // on what the proposal it is built on leaves, and of the node
+            // the proposal leaves, an away element it adds among them, each
+            // as its command ran, by the ids `made` or `made_since` gave it.
+            // Only where a file is read: without one, the two views draw the
+            // same away elements.
+            if open.linked.any_read()
+                && let Some((index, code)) = crate::own_text_refused(on, on_view, &shown_view, &run)
+            {
+                return Err(Refusal::new(
+                    af_review::COMMAND_REFUSED,
+                    vec![(index + 1).to_string(), code.to_owned()],
+                ));
             }
             let (added, changed, removed) =
                 crate::proposal_changes(on, made.document(), &shown_view, on_view);
