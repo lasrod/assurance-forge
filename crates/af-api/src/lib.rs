@@ -6516,14 +6516,18 @@ impl Core {
         }
     }
 
-    /// W95 (#742): why accepting `ids`, one proposal or a chain, is
-    /// refused when one of them clears the own text of an element that the
-    /// view with the linked files read no longer draws away on what it is
-    /// made on: the case for the first, and what the one before leaves for
-    /// each after it (AU4). `None` when nothing of theirs clears.
+    /// W95 (#742), W62 (#1366): why accepting `ids`, one proposal or a
+    /// chain, is refused when one of them clears the own text of an element
+    /// that the view with the linked files read no longer draws away, or
+    /// writes the own text of one it draws away, on what it is made on: the
+    /// case for the first, and what the one before leaves for each after it
+    /// (AU4). `None` when nothing of theirs clears or writes such a text.
     fn away_text_refused(&self, ids: &[String]) -> Option<&'static str> {
         let open = self.open.as_ref()?;
-        if ids.iter().all(|id| clears_away_text(open, id).is_empty()) {
+        if ids
+            .iter()
+            .all(|id| clears_away_text(open, id).is_empty() && writes_own_text(open, id).is_empty())
+        {
             return None;
         }
         let case = open.case().document();
@@ -6551,8 +6555,9 @@ impl Core {
         })
     }
 
-    /// W95 (#742): why proposal `id`, made on `on`, may not clear the own
-    /// text it clears, with the place of the step that clears it, from 0. An agent's `clearAwayText` was checked against the
+    /// W95 (#742), W62 (#1366): why proposal `id`, made on `on`, may not
+    /// clear the own text it clears, or write the own text it writes, with
+    /// the place of that step, from 0. An agent's `clearAwayText` was checked against the
     /// view with the linked files read when it was filed, and is made again
     /// from its record without them (`clear_away_text_recorded`); a linked
     /// file changed or not read since leaves the node drawn with its own
@@ -6564,16 +6569,41 @@ impl Core {
         on: &sacm::model::Document,
     ) -> Option<(usize, &'static str)> {
         let elements = clears_away_text(open, id);
-        if elements.is_empty() {
+        let texts = writes_own_text(open, id);
+        if elements.is_empty() && texts.is_empty() {
             return None;
         }
         let view = open.linked.view(on, &self.language);
-        elements.into_iter().find_map(|(index, element)| {
+        let cleared = elements.into_iter().find_map(|(index, element)| {
             on.get(element).and_then(|_| {
                 af_gsn::commands::away_text_clearing(on, &view, element)
                     .err()
                     .map(|refusal| (index, refusal.code()))
             })
+        });
+        if cleared.is_some() || texts.is_empty() {
+            return cleared;
+        }
+        // W62 (#1366): its steps are made again without the linked files,
+        // which draw an away element of one neutral (AF-VIEW-020), so a
+        // text of its own is checked here, as `agent_propose` checks it: of
+        // the node on what it is made on, and of the node it leaves, an
+        // away element it adds among them. One the steps no longer make is
+        // refused as the accept refuses it.
+        let before = texts.iter().find_map(|(index, element)| {
+            on.get(element)?;
+            af_gsn::commands::away_text_refused(&view, element)
+                .map(|refusal| (*index, refusal.code()))
+        });
+        if before.is_some() {
+            return before;
+        }
+        let steps = &open.review.proposal(id)?.steps;
+        let (made, _) = af_review::Review::made(on, steps, &self.fallback()).ok()?;
+        let left = open.linked.view(made.document(), &self.language);
+        texts.into_iter().find_map(|(index, element)| {
+            af_gsn::commands::away_text_refused(&left, element)
+                .map(|refusal| (index, refusal.code()))
         })
     }
 
@@ -6606,6 +6636,7 @@ impl Core {
         let language = self.fallback();
         // W95 (#742): made again, it clears only an element still drawn
         // away; otherwise it stays stale, its linked file changed (SF6).
+        // W62 (#1366): nor writes the own text of one drawn away.
         if let Some(open) = self.open.as_ref() {
             let case = open.session.document();
             let on = match open.review.proposal(id).and_then(|p| p.after.as_deref()) {
@@ -8520,6 +8551,22 @@ fn citers(
             })
         })
         .collect()
+}
+
+/// The nodes whose own text proposal `id` writes (W62, #1366), each with
+/// the place of its step, from 0 (`Command::own_text_of`).
+fn writes_own_text<'o>(open: &'o Open, id: &str) -> Vec<(usize, &'o str)> {
+    open.review
+        .proposal(id)
+        .map(|proposal| {
+            proposal
+                .steps
+                .iter()
+                .enumerate()
+                .filter_map(|(index, step)| Some((index, step.command.own_text_of()?)))
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 /// The elements whose own text proposal `id` clears (W95, #742), each with

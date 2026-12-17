@@ -472,3 +472,68 @@ fn named_in_the_review_file(core: &mut Core, id: &str, element: &str, name: &str
         "setup: {opened:?}"
     );
 }
+
+/// #1366: a proposal filed while the linked file was not read, which drew
+/// `away_SG2` neutral (AF-VIEW-020) and so let its name be set, is
+/// refused on accept once the file is read: W62 is asked again of the
+/// view with the files read, as for `clearAwayText`.
+#[test]
+fn issue_1366_a_text_filed_before_the_file_was_read_is_refused_on_accept() {
+    let mut core = Core::without_fonts(Style::default(), "en");
+    let case = testdata("linked-case.sacm.xmi");
+    assert!(
+        matches!(core.open(case.as_bytes()), OpenResult::Opened { .. }),
+        "setup"
+    );
+    let id = filed(proposed_with(
+        &mut core,
+        &[
+            serde_json::json!({ "command": "setText", "element": "away_SG2", "field": "Name",
+            "text": "LaneKept", "language": "en" }),
+        ],
+        None,
+    ));
+    link_steering(&mut core, &testdata("linked-steering.sacm.xmi"));
+    let before = written(&mut core);
+    let accepted = core.accept_proposal(&id, None, None, 1_764_000_000_001.0);
+    assert_eq!(refusal_code(&accepted), Some("AF-EDIT-067"), "{accepted:?}");
+    let chained = core.accept_chain(
+        std::slice::from_ref(&id),
+        &[None],
+        None,
+        1_764_000_000_001.0,
+    );
+    assert_eq!(refusal_code(&chained), Some("AF-EDIT-067"), "{chained:?}");
+    match core.remake_proposal(&id, 1_764_000_000_001.0) {
+        af_api::contract::ReviewResult::Refused { arguments, .. } => {
+            assert_eq!(arguments, [id.as_str(), "1", "AF-EDIT-067"]);
+        }
+        other => panic!("made again: {other:?}"),
+    }
+    assert_eq!(written(&mut core), before, "nothing made");
+}
+
+/// #1366: a review file's proposal that adds an away goal of the linked
+/// file and names it is refused on accept, the step that names it said.
+#[test]
+fn issue_1366_a_review_files_text_of_an_away_element_is_refused_on_accept() {
+    let mut core = linked_case_read();
+    let answer = proposed_with(
+        &mut core,
+        &[
+            serde_json::json!({ "command": "addAway", "parent": "S1", "kind": "Goal",
+                "cites": "linked-steering.sacm.xmi#SG2", "asContext": false }),
+        ],
+        None,
+    );
+    let Ok(Answer::Proposed(other)) = answer else {
+        panic!("setup: {answer:?}");
+    };
+    let id = other.proposal.expect("filed");
+    let created = other.created[0][0].clone();
+    named_in_the_review_file(&mut core, &id, &created, "LaneKept");
+    let before = written(&mut core);
+    let accepted = core.accept_proposal(&id, None, None, 1_764_000_000_001.0);
+    assert_eq!(refusal_code(&accepted), Some("AF-EDIT-067"), "{accepted:?}");
+    assert_eq!(written(&mut core), before, "nothing made");
+}
