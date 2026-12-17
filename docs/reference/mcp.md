@@ -2020,7 +2020,7 @@ Set the name, the version or the date of the `Artifact` `artifact` the evidence 
 - `as` (string, optional): A local name for the first element this command creates (the node an add adds), within this proposal: a later command of it names that element by the name after a `$` (`$g1` for an `as` of `g1`), wherever it takes an element's id, with no preview needed. A name is given once, before it is used, and only on a command that creates something. The answer's `named` gives the id each stands for.
 - `evidence` (string, required): named in the description above.
 - `field` ([`ArtifactField`](#artifactfield-type), required)
-- `language` (string, required): For the name: the language it is written in (LG6), English, the case's second language, or the one the name has (empty for a name with none); any other is refused (AF-EDIT-127). The name takes it. Absent, the name keeps the language it has, and a new one is English (W16). Not used for a version or a date.
+- `language` (string, optional): For the name: the language it is written in (LG6), English, the case's second language, or the one the name has (empty for a name with none); any other is refused (AF-EDIT-127). The name takes it. Absent, the name keeps the language it has, and a new one is English (W16). Not used for a version or a date.
 - `newPackageName` (string, required): The name of the `ArtifactPackage` made when the file has none.
 - `text` (string, required): As typed, without the space around it: a date has no form (`2026-12-03` is usual).
 

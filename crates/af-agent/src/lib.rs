@@ -924,8 +924,9 @@ impl JsonSchema for ProposedCommand {
 
 /// The fields of a command that are left out when not given, each a
 /// command's and a field's name: `usePattern` takes a pattern's file text
-/// or a copy the case holds, one or the other (T8; TP15); a category's name
-/// and the case's keep their language when none is named (W42, W93; LG6);
+/// or a copy the case holds, one or the other (T8; TP15); a category's name,
+/// the case's and an Artifact's keep their language when none is named
+/// (W42, W93, W100; LG6), and an Artifact's version and date take none;
 /// a connection says its line only where the node takes either (W47, W96;
 /// #1324).
 const LEFT_OUT: &[(&str, &str)] = &[
@@ -933,6 +934,8 @@ const LEFT_OUT: &[(&str, &str)] = &[
     ("usePattern", "copy"),
     ("setCategoryName", "language"),
     ("setCaseName", "language"),
+    // A version or a date is in no language: the name alone takes one (#1362).
+    ("setEvidenceArtifact", "language"),
     ("connect", "asContext"),
     ("connectChild", "asContext"),
 ];
