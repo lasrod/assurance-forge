@@ -497,6 +497,14 @@ interface KeptName {
   draft: ChoiceFieldValue<string> | undefined;
   sent: readonly SentName[];
   held: HeldName | null;
+  /** A name refused and kept, marked, with why (#1300). */
+  kept: RefusedName | null;
+}
+
+/** A name refused and kept in its field until it is changed, with why (#1300). */
+interface RefusedName {
+  next: ChoiceFieldValue<string>;
+  reason: string;
 }
 
 /**
@@ -601,17 +609,21 @@ export function NameInLanguages({
   // or Escape puts the name back (#1300). Held here as well as by DATUM's
   // field, which drops a draft whose value changes while it does not have
   // the focus, as this one's does when the name sent and shown is refused.
-  const [kept, setKept] = useState<{ next: ChoiceFieldValue<string>; reason: string } | null>(null);
+  const [kept, setKept] = useState<RefusedName | null>(null);
   const keptNow = useRef(kept);
   keptNow.current = kept;
   const sameName = (a: ChoiceFieldValue<string> | undefined, b: ChoiceFieldValue<string>) => a !== undefined && a.text === b.text && a.choice === b.choice;
   // Answers why the name was refused, when the core said: DATUM's field
   // keeps the draft, marked, and says the reason under it (#1300).
   const commit = async (next: ChoiceFieldValue<string>): Promise<string | void> => {
-    // The name kept, sent again unchanged, as DATUM's field does as it is
-    // left: refused again for the same reason, and not sent to the core.
+    // The name kept, sent again unchanged as the field is left, as DATUM's
+    // field does: refused again for the same reason, and not sent to the
+    // core, as a single line left with a text refused sends nothing. Enter
+    // sends it again, which can now be taken: DATUM's field commits on
+    // Enter with the focus in it, and as it is left without (#1300).
     const refused = keptNow.current;
-    if (refused && sameName(refused.next, next)) return refused.reason;
+    const focused = fieldRef.current?.contains(document.activeElement) ?? false;
+    if (refused && sameName(refused.next, next) && !focused) return refused.reason;
     const text = next.text.trim();
     // Against the name as it will stand: the one before, typed back while another is on its way, is sent too.
     const standing = sent.current.at(-1)?.value ?? applied;
@@ -648,7 +660,11 @@ export function NameInLanguages({
     // Rejected, it throws, and DATUM's field keeps the draft, not applied.
     const answered = await answer;
     if (answered === 'applied' && on.made !== null && nameReplaced(before, next.choice)) setSaid({ made: on.made, before });
-    if (typeof answered === 'string' || !keepable()) return;
+    if (typeof answered === 'string' || !keepable()) {
+      // Sent again with Enter and taken, or refused with nothing said: no longer marked.
+      if (keptNow.current && sameName(keptNow.current.next, next)) setKept(null);
+      return;
+    }
     setKept({ next, reason: answered.reason });
     if (answered.said === false) return;
     // Said at the field: DATUM's field keeps its draft, marked, and says the
@@ -683,18 +699,21 @@ export function NameInLanguages({
       const on = sent.current;
       const draft = on.some((each) => each.next === newest.current) ? undefined : newest.current;
       const shown = held && held.of === revision ? held : null;
-      return draft || on.length > 0 || shown ? { draft, sent: on, held: shown } : undefined;
+      const refused = keptNow.current;
+      return draft || on.length > 0 || shown || refused ? { draft, sent: on, held: shown, kept: refused } : undefined;
     },
     apply: (left) => {
+      // A name refused and kept is not sent again: it is held, marked, for the field drawn later in its place.
+      if (left.kept && (!left.draft || sameName(left.draft, left.kept.next))) return { now: left };
       if (left.draft) void commit(left.draft);
       const on = sent.current;
       if (on.length === 0) return undefined;
       // Once all are answered, the last applied is held until its revision is shown, as a field on the page holds it.
       const then = Promise.all(on.map((each) => each.answer)).then((): KeptName | undefined => {
         const last = [...on].reverse().find((each) => each.outcome === 'applied');
-        return last ? { draft: undefined, sent: [], held: { of: shownAt.current, value: last.value } } : undefined;
+        return last ? { draft: undefined, sent: [], held: { of: shownAt.current, value: last.value }, kept: null } : undefined;
       });
-      return { now: { draft: undefined, sent: on, held: left.held }, then };
+      return { now: { draft: undefined, sent: on, held: left.held, kept: null }, then };
     },
     take: (left) => {
       // A name refused meanwhile is not shown, not even for a moment.
@@ -703,7 +722,9 @@ export function NameInLanguages({
       if (left.held) setHeld(left.held);
       for (const each of on) follow(each);
       if (left.draft) setDraft(left.draft);
-      const text = left.draft?.text ?? shown?.value.text;
+      // A name refused and kept stays so, marked, with why.
+      if (left.kept) setKept(left.kept);
+      const text = left.draft?.text ?? left.kept?.next.text ?? shown?.value.text;
       if (text !== undefined) showAtOnce(input(), text);
     },
   });

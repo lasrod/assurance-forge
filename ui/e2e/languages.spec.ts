@@ -230,6 +230,54 @@ test('a name with its language refused as the field is left stays, marked, and t
   await expect.poll(() => nothingChanged(page)).toEqual([`Nothing changed. ${UNHELD_REASON}`]);
 });
 
+test('a name with its language refused and kept stays marked when the panel is drawn anew, and leaving it sends nothing again (#1300)', async ({ page }) => {
+  await opened(page, SEVERAL);
+  await listenToStatus(page);
+  await select(page, 'G1');
+  const name = page.getByTestId('element-name');
+  await name.fill(UNHELD);
+  await name.press('Enter');
+  await expect(name).toHaveAttribute('aria-invalid', 'true');
+  // A narrower tier: DATUM's Workspace draws the panel anew (#1251).
+  await name.evaluate((element) => element.setAttribute('data-before', ''));
+  await page.setViewportSize({ width: 1000, height: 900 });
+  await expect(page.locator('[data-before]')).toHaveCount(0);
+  await expect(name).toHaveValue(UNHELD);
+  await expect(name).toHaveAttribute('aria-invalid', 'true');
+  await expect(name).toHaveAccessibleDescription(new RegExp(`Error: ${UNHELD_REASON.replace(/\./g, '\\.')}`));
+  await name.focus();
+  await name.press('Tab');
+  await expect(name).not.toBeFocused();
+  await expect(name).toHaveValue(UNHELD);
+  expect(await nothingChanged(page)).toEqual([]);
+  await expect.poll(() => revision(page)).toBe(1);
+});
+
+test('Enter sends a name with its language refused and kept again, and it can then be taken (#1300)', async ({ page }) => {
+  // The first name sent goes to an element the core has not, which it refuses; the next goes as asked.
+  await page.addInitScript(() => {
+    let first = true;
+    const send = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function (this: Worker, ...args: unknown[]) {
+      const message = args[0] as { method?: string; args?: unknown[] } | null;
+      if (message?.method !== 'setText' || message.args?.[1] !== 'name' || !first) return Reflect.apply(send, this, args);
+      first = false;
+      return Reflect.apply(send, this, [{ ...message, args: ['no-such-element', ...message.args.slice(1)] }, ...args.slice(1)]);
+    } as typeof send;
+  });
+  await opened(page, SEVERAL);
+  await select(page, 'G1');
+  const name = page.getByTestId('element-name');
+  await name.fill('Braking is safe');
+  await name.press('Enter');
+  await expect(name).toHaveAttribute('aria-invalid', 'true');
+  await expect(name).toHaveValue('Braking is safe');
+  await name.press('Enter');
+  await expect.poll(() => revision(page)).toBe(2);
+  await expect(name).toHaveValue('Braking is safe');
+  await expect(name).not.toHaveAttribute('aria-invalid');
+});
+
 test('a name refused after more was typed keeps what was typed since, and the status line says the refusal (#1300)', async ({ page }) => {
   // The answer comes after the typing.
   await page.setViewportSize({ width: 1280, height: 900 });
