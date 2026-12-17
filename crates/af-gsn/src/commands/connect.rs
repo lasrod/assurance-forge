@@ -395,7 +395,13 @@ fn unjoined_away<'v>(
     let mut found: HashMap<&'v str, &'v str> = HashMap::new();
     for node in &view.nodes {
         let Some(away) = &node.away else { continue };
-        if away.file.is_some() || lines.above.contains_key(node.id.as_str()) {
+        let id = node.id.as_str();
+        // A challenge joins it too, at either end (W32).
+        if away.file.is_some()
+            || lines.above.contains_key(id)
+            || lines.challenged.contains(id)
+            || lines.challengers.contains(id)
+        {
             continue;
         }
         let here = document
@@ -547,22 +553,35 @@ fn answer(
 /// challenge something, found once (H4).
 struct Lines<'v> {
     /// The lines other than challenges to each node, from another node.
+    /// A challenge says nothing of the line a node takes under a parent,
+    /// so it is kept apart.
     above: HashMap<&'v str, Vec<&'v Edge>>,
+    /// The counter goals and counter evidence.
     challengers: HashSet<&'v str>,
+    /// The nodes a counter goal or counter evidence challenges.
+    challenged: HashSet<&'v str>,
 }
 
 impl<'v> Lines<'v> {
     fn of(view: &'v View) -> Self {
         let mut above: HashMap<&'v str, Vec<&'v Edge>> = HashMap::new();
         let mut challengers = HashSet::new();
+        let mut challenged = HashSet::new();
         for edge in &view.edges {
             if edge.kind == EdgeKind::Challenge {
                 challengers.insert(edge.from.as_str());
+                if !edge.to_relationship {
+                    challenged.insert(edge.to.as_str());
+                }
             } else if edge.to != edge.from {
                 above.entry(edge.to.as_str()).or_default().push(edge);
             }
         }
-        Lines { above, challengers }
+        Lines {
+            above,
+            challengers,
+            challenged,
+        }
     }
 }
 

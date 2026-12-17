@@ -605,3 +605,93 @@ fn w96_reusing_an_away_element_refuses_a_circle_as_add_away_does() {
     ));
     reads_back(&document);
 }
+
+/// Module A: `ag1` supported by `away_b`, which cites B's `bg1`; `ag2`, a
+/// goal joined to nothing; `t` and `k`, away goals citing `bg1`. With
+/// `challenges`, the counter goal `cg` challenges `t`, and `k` is itself a
+/// counter goal challenging `ag1` (W32); without, both are joined to
+/// nothing.
+fn challenged_away(challenges: bool) -> Document {
+    let cites_bg1 = r#" isCitation="true" citedElement="bg1" assertionDeclaration="asCited""#;
+    let mut a = vec![
+        element("Claim", "ag1", ""),
+        element("Claim", "ag2", ""),
+        element("Claim", "away_b", cites_bg1),
+        element("Claim", "t", cites_bg1),
+        element("Claim", "k", cites_bg1),
+        element(
+            "AssertedInference",
+            "inf_a",
+            r#" source="away_b" target="ag1""#,
+        ),
+    ];
+    if challenges {
+        a.extend([
+            element("Claim", "cg", ""),
+            element(
+                "AssertedInference",
+                "ch_t",
+                r#" source="cg" target="t" isCounter="true""#,
+            ),
+            element(
+                "AssertedInference",
+                "ch_k",
+                r#" source="k" target="ag1" isCounter="true""#,
+            ),
+        ]);
+    }
+    let a = a.concat();
+    let b = element("Claim", "bg1", "");
+    let text = format!(
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
+  <name content="Case"/>
+  <argumentPackage xmi:id="pa"><name content="A"/>
+    {a}
+  </argumentPackage>
+  <argumentPackage xmi:id="pb"><name content="B"/>
+    {b}
+  </argumentPackage>
+</sacm:AssuranceCasePackage>"#
+    );
+    strict(text.as_bytes()).document().clone()
+}
+
+#[test]
+fn w96_a_challenge_joins_an_away_element() {
+    // Setup: with no challenge, `t` and `k` are joined to nothing, warned
+    // of, and one of them is reused for `bg1`.
+    let open = challenged_away(false);
+    let mut warned = unjoined(&open);
+    warned.sort();
+    assert_eq!(warned, ["k", "t"], "setup");
+    let shown = view(&open, "en");
+    let children = connect_children(&open, &shown, "ag2").expect("ag2 takes children");
+    assert!(target(&children, "bg1").reuses.is_some(), "setup");
+
+    // Challenged, or a counter goal itself: joined, so neither warned of
+    // nor reused; `bg1` under `ag2` is cited by a new away goal.
+    let original = challenged_away(true);
+    assert!(unjoined(&original).is_empty(), "{:?}", unjoined(&original));
+    let shown = view(&original, "en");
+    let children = connect_children(&original, &shown, "ag2").expect("ag2 takes children");
+    let bg1 = target(&children, "bg1");
+    assert_eq!(bg1.refusal, None);
+    assert!(bg1.cites && bg1.reuses.is_none(), "{:?}", bg1.reuses);
+    let mut document = original.clone();
+    let made = connect_child(&mut document, &shown, "ag2", "bg1", Some(false)).expect("connected");
+    assert!(!["t", "k", "away_b"].contains(&made.element.as_str()));
+    let after = view(&document, "en");
+    assert!(has_line(
+        &after,
+        "ag2",
+        &made.element,
+        EdgeKind::SupportedBy
+    ));
+    assert!(
+        has_line(&after, "cg", "t", EdgeKind::Challenge),
+        "the challenge stays"
+    );
+    assert!(unjoined(&document).is_empty());
+    reads_back(&document);
+}

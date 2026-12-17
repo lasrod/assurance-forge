@@ -694,13 +694,18 @@ fn check_in(document: &Document, view: &View, notation: bool, whole: bool) -> Ve
 
     // AF-GSN-036: once per away element outside a contract module that no
     // line reaches (#1324); a contract module's top away goal is joined to
-    // nothing by design (W72).
-    let reached: HashSet<&str> = view
-        .edges
-        .iter()
-        .filter(|edge| edge.kind != EdgeKind::Challenge && !edge.to_relationship)
-        .map(|edge| edge.to.as_str())
-        .collect();
+    // nothing by design (W72). A challenge joins both its ends: the away
+    // element a counter goal or counter evidence challenges, and an away
+    // element that is itself the counter (W32).
+    let mut reached: HashSet<&str> = HashSet::new();
+    for edge in &view.edges {
+        if !edge.to_relationship {
+            reached.insert(edge.to.as_str());
+        }
+        if edge.kind == EdgeKind::Challenge {
+            reached.insert(edge.from.as_str());
+        }
+    }
     for node in view
         .nodes
         .iter()
