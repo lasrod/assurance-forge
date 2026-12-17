@@ -450,6 +450,7 @@ export function createWasmCalls(
     setUndeveloped: async (id, undeveloped, revision) => answered<EditResult>(core.setUndeveloped(id, undeveloped, revision)),
     setUninstantiated: async (id, uninstantiated, revision) => answered<EditResult>(core.setUninstantiated(id, uninstantiated, revision)),
     setPublic: async (id, isPublic, revision) => answered<EditResult>(core.setPublic(id, isPublic, revision)),
+    clearAwayText: async (id, revision) => answered<EditResult>(core.clearAwayText(id, revision)),
     setSupportedByContract: async (id, supportedByContract, revision) =>
       answered<EditResult>(core.setSupportedByContract(id, supportedByContract, revision)),
     addTermContext: async (node, term, revision) => answered<EditResult>(core.addTermContext(node, term, revision)),

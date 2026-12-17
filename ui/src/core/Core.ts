@@ -864,6 +864,8 @@ export interface Core {
   setUninstantiated(id: string, uninstantiated: boolean, revision: number): Promise<EditResult>;
   /** Makes the node public, or clears the mark: a citation of it in its module's interface (W67; modular plan MX16). */
   setPublic(id: string, isPublic: boolean, revision: number): Promise<EditResult>;
+  /** Clears the away element `id`'s own identifier, name and statement (W95, AF-GSN-015's repair; #742), as asked at `revision`. */
+  clearAwayText(id: string, revision: number): Promise<EditResult>;
   /**
    * Marks the Goal with this SACM id to be supported by contract, or clears
    * the mark (W70; modular plan MX18). `unchanged` when it was that

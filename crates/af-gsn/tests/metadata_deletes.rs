@@ -985,3 +985,30 @@ fn w85_w91_a_choice_whose_ball_label_metadata_names_is_not_removed() {
         |document, at| af_gsn::commands::remove_choice(document, at, "Ch1").map(|_| ()),
     );
 }
+
+/// W95 (#742): clearing an away element's own text deletes its
+/// descriptions and its identifier tags; while metadata names one, it is
+/// refused, and AF-GSN-015's repair says so, as for any element a change
+/// deletes.
+#[test]
+fn w95_an_away_text_metadata_names_is_not_cleared() {
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../testdata/sacm/modular-checks.sacm.xmi"
+    );
+    let text = std::fs::read_to_string(path).unwrap_or_else(|error| panic!("setup: {error}"));
+    let base = read(&text);
+    for named in ["d_away_solution", "tv_away_solution"] {
+        refused_for_metadata(
+            &base,
+            named,
+            "d_away_context",
+            |document, at| {
+                af_gsn::commands::away_text_clearing(document, at, "away_solution").map(|_| ())
+            },
+            |document, at| {
+                af_gsn::commands::clear_away_text(document, at, "away_solution").map(|_| ())
+            },
+        );
+    }
+}

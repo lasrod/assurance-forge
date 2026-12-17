@@ -2,7 +2,8 @@
 // docs/roadmap/modular-extension.md): a line from an away goal is an error
 // under the away goal's requirement, repaired by removing the line; an away
 // element's own text that differs from what it cites is a warning under its
-// kind's requirement, with no repair; and the Claims and evidence tab pairs
+// kind's requirement, repaired by clearing that text (W95, #742); and the
+// Claims and evidence tab pairs
 // the evidence an away solution cites with the claim of its module, on the
 // away solution's line, marked as away (MX20).
 
@@ -54,7 +55,7 @@ test('a line from an away goal is an error under GSN3-MOD-003, repaired by remov
   await expect(status(page)).not.toHaveText(/AF-/);
 });
 
-test('an away solution whose own text differs is a warning under GSN3-MOD-004, with no repair, in either language', async ({ page }) => {
+test('an away solution whose own text differs is a warning under GSN3-MOD-004, repaired by clearing that text, in either language', async ({ page }) => {
   await opened(page, CHECKS, '&lang=en');
   await problemsPanel(page);
   const stale = problems(page).filter({ hasText: 'AF-GSN-015' });
@@ -63,16 +64,29 @@ test('an away solution whose own text differs is a warning under GSN3-MOD-004, w
     'Solution BSn1 is an away element whose own text in the file does not match the element it cites (ID, description). The diagram draws what it cites.',
   );
   await expect(stale).toContainText('AF-GSN-015 · GSN3-MOD-004');
-  await stale.click();
-  await expect.poll(() => selected(page)).toBe('away_solution');
-  await expect(offered(page)).toHaveCount(0);
   // The away context repeats its context exactly: no problem.
   await expect(problems(page).filter({ hasText: /AF-GSN-01[45]/ }).filter({ hasText: 'Context BC1' })).toHaveCount(0);
+  await stale.click();
+  await expect.poll(() => selected(page)).toBe('away_solution');
+  // W95 (#742): its own text cleared, one undo step; the diagram draws what it drew.
+  await expect(offered(page)).toHaveCount(1);
+  await expect(offered(page).getByRole('button')).toHaveText('Clear the own text of BSn1 in the file, keeping what it cites');
+  const drawn = (await hook(page)).drawn;
+  await offered(page).getByRole('button').click();
+  await expect.poll(() => revision(page)).toBe(2);
+  await expect(problems(page).filter({ hasText: 'AF-GSN-015' })).toHaveCount(0);
+  await expect(status(page)).toHaveText('Own text of BSn1 in the file cleared: it repeats what it cites.');
+  expect((await hook(page)).drawn).toEqual(drawn);
+  await canvas(page).focus();
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(problems(page).filter({ hasText: 'AF-GSN-015' })).toHaveCount(1);
 
   await opened(page, CHECKS, '&lang=ja');
   await problemsPanel(page);
   const japanese = problems(page, '問題').filter({ hasText: 'AF-GSN-015' });
   await expect(japanese).toContainText('ソリューション BSn1 は外部要素ですが、ファイル内の自身の文が引用先の要素と一致しません（ID、説明）。');
+  await japanese.click();
+  await expect(offered(page).getByRole('button')).toHaveText('BSn1 のファイル内の自身の文を削除し、引用先の文を残す');
   await expect(problems(page, '問題').filter({ hasText: 'AF-GSN-014' }).first()).toContainText('ゴール BG1 は外部要素ですが、ゴール G2 への線が出ています。');
 });
 

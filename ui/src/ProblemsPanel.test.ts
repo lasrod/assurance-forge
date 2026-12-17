@@ -92,6 +92,12 @@ describe('the repair of a resource nothing cites (W52)', () => {
     expect(repairText(label, named, ja)).toBe('G4 のラベルを削除し、丸は残す');
   });
 
+  it('words the repair of an away element’s own text in both languages (W95, #742)', () => {
+    const cleared = { kind: 'clearAwayText', element: 'Sn1', refusal: null } as const;
+    expect(repairText(cleared, named, en)).toBe('Clear the own text of Sn1 in the file, keeping what it cites');
+    expect(repairText(cleared, named, ja)).toBe('Sn1 のファイル内の自身の文を削除し、引用先の文を残す');
+  });
+
   it('words every repair as its button: a phrase, with no full stop, in both languages (R8)', () => {
     const repairs = [
       { kind: 'makeContext', element: 'C1', relationship: 'I1', described: [] },
@@ -104,6 +110,7 @@ describe('the repair of a resource nothing cites (W52)', () => {
       { kind: 'renumber', nodes: ['a', 'b'], given: [{ element: 'b', name: 'b', nameLanguage: 'en', identifier: 'G2' }], refusal: null },
       { kind: 'foldStrategy', strategy: 'S1', goal: 'G1', goalIdentifier: null, refusal: null },
       { kind: 'removeResource', resource: 'RES_old', refusal: null },
+      { kind: 'clearAwayText', element: 'Sn1', refusal: null },
     ] satisfies ProblemRepair[];
     for (const repair of repairs) {
       for (const t of [en, ja]) {

@@ -608,7 +608,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-GSN-015",
-        "The away element gives an identifier, name or statement of its own that differs from the element it cites: GSN repeats the cited element's exactly (GSN v3 Table 1:4-1). The diagram draws the cited element's; another tool may show the away element's own. The argument differs names which, among identifier, name and statement, separated by spaces. No command changes an away element's own text: removing it and adding it again from the cited element writes none.",
+        "The away element gives an identifier, name or statement of its own that differs from the element it cites: GSN repeats the cited element's exactly (GSN v3 Table 1:4-1). The diagram draws the cited element's; another tool may show the away element's own. The argument differs names which, among identifier, name and statement, separated by spaces. Repaired by clearing the away element's own text, which leaves the cited element's as the only one: propose clearAwayText naming the away element. What the diagram draws does not change.",
     ),
     (
         "AF-GSN-016",

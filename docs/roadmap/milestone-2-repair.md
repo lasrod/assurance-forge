@@ -100,7 +100,7 @@ rows each repair writes are recorded with their evidence in
 | AF-GSN-012 | A ball is on a line to a node that is not uninstantiated | Mark the node uninstantiated (W54; PT6) |
 | AF-GSN-013 | A hollow ball has a label | Set the hollow ball again, which removes the label (W55) |
 | AF-GSN-014 | A line leaves an away element | Remove the line (F2), as for AF-GSN-002 |
-| AF-GSN-015 | An away element's own text differs from the cited element's | None: no command changes an away element's own text (W62) |
+| AF-GSN-015 | An away element's own text differs from the cited element's | Clear the away element's own identifier, name and statement, so that only the cited element's remain (W95, #742); W62 still sets none of them |
 | AF-GSN-016 | An away element cites what its module's interface does not publish | None: the module's author makes the element public (W67), or the citing argument cites something published |
 | AF-GSN-017 | A line leaves a module or contract reference | Remove the line (F2), as for AF-GSN-002 |
 | AF-GSN-018 | A contract reference is given as context | Remove the line (F2) |

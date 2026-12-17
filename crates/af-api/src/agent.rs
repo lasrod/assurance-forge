@@ -321,6 +321,7 @@ fn changed(command: &af_session::Command) -> Vec<Changed<'_>> {
         C::SetText { element, .. }
         | C::SetStatementLanguage { element, .. }
         | C::RemoveStatementText { element, .. }
+        | C::ClearAwayText { element }
         | C::Remove { element }
         | C::SetUndeveloped { element, .. }
         | C::SetUninstantiated { element, .. }

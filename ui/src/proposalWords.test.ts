@@ -102,6 +102,13 @@ describe('a proposal’s changes in words (PP10)', () => {
     expect(proposalLines(proposal('P1', [change('setStatementLanguage', at, { texts: ['en', 'de', 'swap'] })]), en, noTerms)[0].quotes).toEqual([]);
   });
 
+  it('says an away element’s own text is cleared, quoting nothing (W95, #742)', () => {
+    const at = [node('Sn1')];
+    expect(changeWords(change('clearAwayText', at), en, noTerms)).toBe('Clears the own text of Sn1 in the file, keeping what it cites');
+    expect(changeWords(change('clearAwayText', at), ja, noTerms)).toBe('Sn1のファイル内の自身の文を削除し、引用先の文を残す');
+    expect(proposalLines(proposal('P1', [change('clearAwayText', at)]), en, noTerms)[0].quotes).toEqual([]);
+  });
+
   it('says which ball a line is given, or that it loses it, and a label set (W55, W56)', () => {
     const line = [node('I2', null), node('S1'), node('G2')];
     expect(changeWords(change('setMultiplicity', line, { multiplicity: 'many' }), en, noTerms)).toBe('Puts a solid ball (many) on the line from S1 to G2');

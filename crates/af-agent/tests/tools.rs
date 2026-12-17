@@ -410,6 +410,8 @@ fn propose_takes_the_module_and_away_commands_with_their_descriptions() {
             &["element", "language"][..],
             "other languages kept",
         ),
+        // An away element's own text cleared, AF-GSN-015's repair (#742).
+        ("clearAwayText", &["element"][..], "AF-GSN-015"),
         ("removeModule", &["element"][..], "holds nothing"),
         ("removePattern", &["element"][..], "abstractForm"),
         (

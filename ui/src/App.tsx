@@ -548,6 +548,8 @@ function message(state: DocumentState, t: T, language: Language): StatusWords {
       return { text: t(state.defeated ? 'markedDefeated' : 'clearedDefeat', { identifier: state.identifier }) };
     case 'uninstantiatedSet':
       return { text: t(state.uninstantiated ? 'markedUninstantiated' : 'clearedUninstantiated', { identifier: state.identifier }) };
+    case 'awayTextCleared':
+      return { text: t('awayTextCleared', { identifier: state.identifier }) };
     case 'publicSet':
       if (state.module !== undefined && state.isPublic && state.cited)
         return { text: t('madePublicNarrowedCited', { identifier: state.identifier, module: state.module, names: state.cited }) };
@@ -2106,7 +2108,7 @@ export function App({
   // Edit ▸ Undo and Redo, with the view following each.
   const { undo: undoWith, redo: redoWith, addChoices, add, removal, remove: removeWith, setText: setTextWith } = doc;
   const { awayChoices, addAway: addAwayWith, addModuleReference: addReferenceWith } = doc;
-  const { moveTargets, move: moveWith, moveRefused, setUndeveloped: setUndevelopedWith, setUninstantiated: setUninstantiatedWith, setPublic: setPublicWith, repair: repairWith, renumber: renumberWith } = doc;
+  const { moveTargets, move: moveWith, moveRefused, setUndeveloped: setUndevelopedWith, setUninstantiated: setUninstantiatedWith, setPublic: setPublicWith, clearAwayText: clearAwayTextWith, repair: repairWith, renumber: renumberWith } = doc;
   const { setSupportedByContract: setSupportedByContractWith } = doc;
   const { connectTargets, connect: connectWith } = doc;
   const { foldStrategy: foldStrategyWith, removeResource: removeResourceWith, addChoice: addChoiceWith, removeChoice: removeChoiceWith } = doc;
@@ -5033,6 +5035,8 @@ export function App({
                           // An empty label removes it whole, in every language (W65): written as English, one of the two.
                           return setTextWith(repair.element, 'multiplicityLabel', '', element?.kind ?? null, followEdit, undefined, editLanguages?.english ?? 'en');
                         }
+                        // W95 (#742): an away element's own text cleared; it repeats what it cites.
+                        if (repair.kind === 'clearAwayText') return clearAwayTextWith(repair.element, revision, identifier, element?.kind ?? null, followEdit);
                         // PT6: the node below a ball is uninstantiated.
                         if (repair.kind === 'markUninstantiated') return setUninstantiatedWith(repair.element, true, revision, identifier, element?.kind ?? null, followEdit);
                         return repairWith(repair, revision, { kind: element?.kind ?? null, identifier }, followEdit);

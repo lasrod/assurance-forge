@@ -3777,6 +3777,30 @@ impl Core {
         }
     }
 
+    /// Clears the away element `id`'s own identifier, name and statement
+    /// (W95, #742), as the problem list of `revision` offered AF-GSN-015's
+    /// repair: asked at another revision, it is refused (AF-EDIT-009). What
+    /// the diagram draws, the cited element's text, stays; one undo step.
+    /// `AF-EDIT-011` for anything but an away element; `Unchanged` when it
+    /// gives none.
+    pub fn clear_away_text(&mut self, id: &str, revision: u32) -> EditResult {
+        if let Some(refused) = self.read_only_refusal() {
+            return refused;
+        }
+        let Some(open) = self.open.as_mut() else {
+            return refused(NOTHING_OPEN);
+        };
+        if revision != self.revision {
+            return refused(OUT_OF_DATE);
+        }
+        match open.session.clear_away_text(&open.view, id) {
+            Ok(Some(record)) => self.changed(&record, None),
+            Ok(None) => EditResult::Unchanged,
+            Err(commands::AddError::Refused(refusal)) => refused(refusal.code()),
+            Err(commands::AddError::Edit(error)) => not_made(&error),
+        }
+    }
+
     /// Joins the node `id` by context in place of the support line that
     /// `relationship` draws (W27), as the problem list of `revision` offered:
     /// a repair asked for at another revision is refused (AF-EDIT-009).

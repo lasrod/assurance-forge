@@ -191,6 +191,8 @@ type Said =
   | { kind: 'undevelopedSet'; undeveloped: boolean; identifier: string; wasContract?: boolean }
   /** A node's uninstantiated mark set or cleared (W54): its identifier. */
   | { kind: 'uninstantiatedSet'; uninstantiated: boolean; identifier: string }
+  /** An away element's own text cleared (W95, #742): the identifier it repeats. */
+  | { kind: 'awayTextCleared'; identifier: string }
   /**
    * A node's public mark set or cleared (W67): with `module`, the module that
    * now shares only its public elements, or everything again (MX16); with
@@ -1996,6 +1998,17 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     [edit, followingEdits],
   );
   /**
+   * Clears the away element `id`'s own identifier, name and statement (W95,
+   * AF-GSN-015's repair; #742), as asked at `revision`; what the diagram
+   * draws, the cited element's text, stays. The core refuses it if the
+   * revision is not current.
+   */
+  const clearAwayText = useCallback(
+    (id: string, revision: number, identifier: string, about: NodeKind | null, onShown: EditShown) =>
+      edit(async (on) => on.clearAwayText(id, await followingEdits(revision)), 'mark', id, about, onShown, { kind: 'awayTextCleared', identifier }),
+    [edit, followingEdits],
+  );
+  /**
    * Makes the node `id` public, or private (W67, MX16): a citation of it in
    * its module's interface added, or those that publish it removed, as
    * asked at `revision`; the view keeps the node in place.
@@ -3141,6 +3154,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     setUndeveloped,
     setUninstantiated,
     setPublic,
+    clearAwayText,
     setSupportedByContract,
     addTermContext,
     repair,
