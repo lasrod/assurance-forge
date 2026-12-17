@@ -341,15 +341,16 @@ function focusCanvas() {
 
 /**
  * Focuses the first field of Element Properties (#1293, Enter on the
- * canvas), else what in it takes the focus first; false while the panel is
+ * canvas), else what in it takes the focus first, as for a line; false while the panel is
  * not there, or still shows another element's details (inert).
  */
 function focusDetailsField(): boolean {
-  const panel = document.querySelector<HTMLElement>('[data-testid="element-properties"]');
+  // An element's details, or a line's, which have no fields of their own.
+  const panel = document.querySelector<HTMLElement>('[data-testid="element-properties"], [data-testid="relationship-properties"]');
   if (!panel || panel.inert) return false;
   const field =
     panel.querySelector<HTMLElement>('input:not([disabled]):not([type="hidden"]), textarea:not([disabled]), select:not([disabled])') ??
-    panel.querySelector<HTMLElement>('button:not([disabled]), a[href], [tabindex="0"]');
+    panel.querySelector<HTMLElement>('button:not([disabled]), a[href], summary, [tabindex="0"]');
   if (!field) return false;
   field.focus();
   return true;
