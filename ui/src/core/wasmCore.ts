@@ -25,10 +25,15 @@ let lastDownload = Number.NEGATIVE_INFINITY;
  */
 export const DOWNLOAD_GAP_MS = 250;
 
-/** Waits until `DOWNLOAD_GAP_MS` have passed since the last download. */
+/**
+ * Waits until `DOWNLOAD_GAP_MS` have passed since the last download. A timer
+ * may fire a little early (Node's reads a clock cached at the start of its
+ * loop), so the time left is read again after each wait (#1377).
+ */
 export async function spacedFromLastDownload(): Promise<void> {
-  const wait = lastDownload + DOWNLOAD_GAP_MS - performance.now();
-  if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
+  for (let wait = lastDownload + DOWNLOAD_GAP_MS - performance.now(); wait > 0; wait = lastDownload + DOWNLOAD_GAP_MS - performance.now()) {
+    await new Promise((resolve) => setTimeout(resolve, Math.ceil(wait)));
+  }
 }
 
 /** A Markdown file's type: a download sent as XML may be named for XML by the browser or the system's save dialog (#1342). */
