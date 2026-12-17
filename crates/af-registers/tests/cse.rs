@@ -351,6 +351,7 @@ fn ca2_a_row_is_a_claim_with_all_of_its_evidence() {
             relationship: "AE1".to_owned(),
             by: vec![reference("Sn1"), reference("Sn2")],
             defeated: false,
+            context: false,
             challenge: false,
         })
     );
@@ -464,11 +465,13 @@ fn rows_of(rows: &[Claim], pairing: &Pairing) -> usize {
         .count()
 }
 
-/// CA-2 (#1330): no piece of evidence is left out of the register. Every
-/// pairing is a piece of exactly one row, in every file here, so the tab,
-/// its counts and the CSV hold each.
+/// CA-2 (#1330): no piece of evidence is left out of the register, in
+/// every file here. A pairing whose claim is a node is a piece of that
+/// node's row; a challenge of a line is a piece of each row whose claim
+/// rests on the line, and so may be in several, as the tab and the CSV list
+/// it; the bar counts it once.
 #[test]
-fn ca2_every_pairing_is_a_piece_of_exactly_one_row_in_every_sample() {
+fn ca2_every_pairing_is_a_piece_of_each_row_that_rests_on_it_in_every_sample() {
     let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/sacm");
     let mut paired = 0;
     let mut challenged = 0;
@@ -485,17 +488,33 @@ fn ca2_every_pairing_is_a_piece_of_exactly_one_row_in_every_sample() {
         let found = pairings(&document, &drawn);
         let rows = claims(&document, &drawn, "en");
         for pairing in &found {
-            assert_eq!(
-                rows_of(&rows, pairing),
-                1,
-                "{}: {} on {}",
+            let listed = rows_of(&rows, pairing);
+            let expected = match &pairing.claim {
+                Target::Node(_) => listed == 1,
+                _ => listed >= 1,
+            };
+            assert!(
+                expected,
+                "{}: {} on {} in {listed} rows",
                 path.display(),
                 pairing.evidence.identifier,
                 pairing.line.relationship
             );
         }
-        let pieces: usize = rows.iter().map(|claim| claim.evidence.len()).sum();
-        assert_eq!(pieces, found.len(), "{}", path.display());
+        // Each piece is a pairing: none made up.
+        let mut distinct: Vec<String> = rows
+            .iter()
+            .flat_map(|claim| &claim.evidence)
+            .map(|piece| {
+                format!(
+                    "{:?} {} {:?} {}",
+                    piece.line, piece.evidence.id, piece.away, piece.counter
+                )
+            })
+            .collect();
+        distinct.sort();
+        distinct.dedup();
+        assert_eq!(distinct.len(), found.len(), "{}", path.display());
         // A challenge of a support's line is in the rows that list that
         // support, so the two are read together.
         for pairing in found.iter().filter(|pairing| pairing.counter) {
@@ -610,6 +629,7 @@ fn ca2_a_challenge_of_a_challenge_counters_it() {
             relationship: "K2".to_owned(),
             by: vec![reference("CE2")],
             defeated: false,
+            context: false,
             challenge: true,
         })
     );
@@ -695,4 +715,114 @@ fn ca2_a_support_and_its_challenge_under_chained_strategies_share_a_row() {
         .filter(|(_, pieces)| pieces.contains(&"Sn4") || pieces.contains(&"CE1"))
         .collect();
     assert_eq!(listed, [("G1", vec!["Sn4", "CE1"])]);
+}
+
+/// #1330: a challenge of a context line is said to be one, not a challenge
+/// of a support (GSN v3 Table 1:6-2: a challenge may be of an InContextOf
+/// relationship). In the challenges sample, ce_audit is made to challenge
+/// the line that puts c_definition in g_top's context.
+#[test]
+fn ca2_a_challenge_of_a_context_line_says_so() {
+    let path = format!(
+        "{}/../../testdata/sacm/challenges.sacm.xmi",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let text = std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("{error}"));
+    let from = r#"xmi:id="k_audit" source="ce_audit" target="c_definition""#;
+    assert!(text.contains(from), "setup");
+    let text = text.replacen(
+        from,
+        r#"xmi:id="k_audit" source="ce_audit" target="x_definition""#,
+        1,
+    );
+    let document = match xmi::read(text.as_bytes(), &ReadOptions::default()) {
+        Ok(output) => output.into_document(),
+        Err(error) => panic!("setup: {error:?}"),
+    };
+    let drawn = view(&document, "en");
+    let rows = claims(&document, &drawn, "en");
+    let against: Vec<(&str, &str, bool, Vec<&str>)> = rows
+        .iter()
+        .flat_map(|claim| claim.evidence.iter().map(move |piece| (claim, piece)))
+        .filter(|(_, piece)| piece.evidence.id == "ce_audit")
+        .filter_map(|(claim, piece)| {
+            piece.against.as_ref().map(|against| {
+                (
+                    claim.node.id.as_str(),
+                    against.relationship.as_str(),
+                    against.context,
+                    against.by.iter().map(|node| node.id.as_str()).collect(),
+                )
+            })
+        })
+        .collect();
+    assert_eq!(
+        against,
+        [("g_top", "x_definition", true, vec!["c_definition"])]
+    );
+    // A challenge of a support is not one of a context.
+    let sample = claimed();
+    assert!(
+        sample
+            .iter()
+            .flat_map(|claim| &claim.evidence)
+            .filter_map(|piece| piece.against.as_ref())
+            .all(|against| !against.context)
+    );
+}
+
+/// #1330: a Strategy under two Goals, of two inferences with one reasoning
+/// (GSN v3 §1:2.2.2 allows a second parent): each Goal rests on its own
+/// inference's lines, and a challenge of one inference is in its Goal's row
+/// alone. G9 is added under S1 by I9, and CE2 made to challenge I1.
+#[test]
+fn ca2_a_strategy_under_two_goals_gives_each_its_own_inference() {
+    let text = std::fs::read_to_string(format!(
+        "{}/../../testdata/sacm/cse.sacm.xmi",
+        env!("CARGO_MANIFEST_DIR")
+    ))
+    .unwrap_or_else(|error| panic!("{error}"));
+    let text = text
+        .replacen(
+            r#"<argumentElement xmi:type="sacm:Claim" xmi:id="G2">"#,
+            r#"<argumentElement xmi:type="sacm:Claim" xmi:id="G9"><name content="G9" /></argumentElement><argumentElement xmi:type="sacm:Claim" xmi:id="G2">"#,
+            1,
+        )
+        .replacen(
+            r#"<argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="AE1""#,
+            r#"<argumentElement xmi:type="sacm:AssertedInference" xmi:id="I9" source="G2 G3 Sn4" target="G9" reasoning="S1"><name content="I9" /></argumentElement><argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="AE1""#,
+            1,
+        )
+        .replacen(
+            r#"xmi:id="K2" source="CE2" target="AE1""#,
+            r#"xmi:id="K2" source="CE2" target="I1""#,
+            1,
+        );
+    let document = match xmi::read(text.as_bytes(), &ReadOptions::default()) {
+        Ok(output) => output.into_document(),
+        Err(error) => panic!("setup: {error:?}"),
+    };
+    let drawn = view(&document, "en");
+    let rows = claims(&document, &drawn, "en");
+    let listed: Vec<(&str, Vec<(&str, &str)>)> = rows
+        .iter()
+        .filter(|claim| claim.node.id == "G1" || claim.node.id == "G9")
+        .map(|claim| {
+            (
+                claim.node.id.as_str(),
+                claim
+                    .evidence
+                    .iter()
+                    .map(|piece| (piece.evidence.id.as_str(), piece.line.relationship.as_str()))
+                    .collect::<Vec<_>>(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        listed,
+        [
+            ("G1", vec![("Sn4", "I1"), ("CE2", "K2")]),
+            ("G9", vec![("Sn4", "I9")]),
+        ]
+    );
 }

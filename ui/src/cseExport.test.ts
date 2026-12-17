@@ -34,7 +34,7 @@ function piece(evidence: string, relationship: string, fields: Partial<CsePiece>
 
 const sn1 = piece('Sn1', 'AE1', { locations: ['reports/fi.pdf#4.2', 'https://example.org/fi'] });
 const sn4 = piece('Sn4', 'I1', { via: ref('S1'), away: { id: 'away', module: 'Braking' }, defeated: true });
-const ce2 = piece('CE2', 'K2', { counter: true, against: { relationship: 'AE1', by: [ref('Sn1'), ref('Sn2')], defeated: false, challenge: false } });
+const ce2 = piece('CE2', 'K2', { counter: true, against: { relationship: 'AE1', by: [ref('Sn1'), ref('Sn2')], defeated: false, context: false, challenge: false } });
 const ce1 = piece('CE1', 'K1', { counter: true, evidence: side('CE1', '=HYPERLINK("http://x")') });
 const g2: CseClaim = {
   node: side('G2', 'Loss of steering assist is mitigated.'),
@@ -90,9 +90,15 @@ describe('the Claims and evidence CSV (CA-5)', () => {
     expect(cseCsvCells(g2, ce1, t)[10]).toBe('G2');
     expect(cseCsvCells(g2, ce2, t).slice(9, 11)).toEqual(['Challenges', 'the support by Sn1, Sn2']);
     // A challenge of CE2's challenge counters it (GSN v3 §1:6.3.14): neither supports nor challenges G2.
-    const ce3 = piece('CE3', 'K3', { counter: true, against: { relationship: 'K2', by: [ref('CE2')], defeated: false, challenge: true } });
+    const ce3 = piece('CE3', 'K3', { counter: true, against: { relationship: 'K2', by: [ref('CE2')], defeated: false, context: false, challenge: true } });
     expect(cseCsvCells(g2, ce3, t).slice(9, 11)).toEqual(['Counters a challenge', 'the challenge by CE2']);
     expect(cseCsvCells(g2, ce3, words('ja')).slice(9, 11)).toEqual(['異議への反論', 'CE2 による異議']);
+  });
+
+  it('says a challenge of a context line is against that context', () => {
+    const audit = piece('CE9', 'K9', { counter: true, against: { relationship: 'AC1', by: [ref('C1')], defeated: false, context: true, challenge: false } });
+    expect(cseCsvCells(g2, audit, t).slice(9, 11)).toEqual(['Challenges', 'the context C1']);
+    expect(cseCsvCells(g2, audit, words('ja')).slice(9, 11)).toEqual(['異議', 'コンテキスト C1']);
   });
 
   it('names a row of a relationship as one', () => {

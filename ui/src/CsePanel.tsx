@@ -68,6 +68,17 @@ export function counts(claim: CseClaim): { for: number; against: number } {
 }
 
 /**
+ * Where a row's selections are shown in a case with modules (CA-4): its
+ * claim's module, or, for a row with none (a row of a relationship, or a
+ * claim drawn in no module), the module of its first piece's evidence
+ * that is not cited from another; null when there is none, and then
+ * something is selected only where it is drawn, never the whole case shown.
+ */
+export function rowModule(claim: CseClaim): string | null {
+  return claim.module ?? claim.evidence.find((piece) => piece.away === null && piece.package !== null)?.package ?? null;
+}
+
+/**
  * What choosing a row selects: its claim; for a row of a relationship, which
  * no node of the diagram is, its first piece's line.
  */
@@ -122,11 +133,12 @@ export function pieceNote(claim: CseClaim, piece: CsePiece, t: T): string {
   if (piece.counter) {
     const challenge = counters(piece);
     if (!piece.against) notes.push(t('cseAgainstClaim', { claim: claim.node.identifier }));
-    else if (piece.against.by.length === 0) notes.push(t(challenge ? 'cseAgainstUndrawnChallenge' : 'cseAgainstUndrawn'));
-    else {
+    else if (piece.against.by.length === 0) {
+      notes.push(t(challenge ? 'cseAgainstUndrawnChallenge' : piece.against.context ? 'cseAgainstUndrawnContext' : 'cseAgainstUndrawn'));
+    } else {
       // No identifier starts a wrapped line, where it would read as another piece (until lasrod/datum-ui#261).
       const by = piece.against.by.map((node) => node.identifier).join(t('listSeparator').replace(/ /g, '\u00a0'));
-      notes.push(t(challenge ? 'cseAgainstChallenge' : 'cseAgainstSupport', { by }));
+      notes.push(t(challenge ? 'cseAgainstChallenge' : piece.against.context ? 'cseAgainstContext' : 'cseAgainstSupport', { by }));
     }
   }
   return notes.join(t('listSeparator'));
@@ -150,9 +162,18 @@ export function argumentText(claim: CseClaim, t: T): string {
   ].join(t('listSeparator'));
 }
 
-/** The count of claims and pieces of evidence the bar says. */
+/** A piece as one line of the diagram: the same in every row whose claim rests on it. */
+function pieceKey(piece: CsePiece): string {
+  return `${edgeKey(piece.line)} ${piece.evidence.id} ${piece.away?.id ?? ''}`;
+}
+
+/**
+ * The count of claims and pieces of evidence the bar says. A piece in
+ * several rows, as the challenge of a line that several claims rest on, is
+ * one line, counted once.
+ */
 export function countText(rows: readonly CseClaim[], t: T): string {
-  const pieces = rows.reduce((sum, claim) => sum + claim.evidence.length, 0);
+  const pieces = new Set(rows.flatMap((claim) => claim.evidence.map(pieceKey))).size;
   return t('cseCount', { claims: t('cseCountClaims', { count: rows.length }), pieces: t('cseCountPieces', { count: pieces }) });
 }
 

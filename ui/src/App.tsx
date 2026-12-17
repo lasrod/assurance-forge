@@ -41,7 +41,7 @@ import { ProblemsPanel, problemElementName, problemName, problemNameLanguage, sh
 import { focusDetailsField } from './detailsField';
 import { wordProblemQuoting } from './i18n/problems';
 import { problemWords } from './problemWords';
-import { CsePanel, claimTarget, type CseActions } from './CsePanel';
+import { CsePanel, claimTarget, rowModule, type CseActions } from './CsePanel';
 import { cseCsv } from './cseExport';
 import { LegendPanel, useLegend } from './LegendPanel';
 import { EvidencePanel } from './EvidencePanel';
@@ -4387,8 +4387,15 @@ export function App({
   // the module that draws its claim, never the whole case; a case with one
   // module shows it where it is shown.
   const cseShow = (id: string, claim: CseClaim) => {
-    if (cse?.modular && claim.module) void showIn(id, claim.module);
-    else showNode(id);
+    if (!cse?.modular) {
+      showNode(id);
+      return;
+    }
+    // Never the whole case (CA-4): a row with no module of its own shows its
+    // evidence's, and with none, selects only what the diagram draws.
+    const module = rowModule(claim);
+    if (module !== null) void showIn(id, module);
+    else if (diagram && (boundsOf(diagram.diagram, id) !== null || diagram.diagram.edges.some((edge) => edgeKey(edge) === id))) selectAndShow(id);
   };
   const cseActions: CseActions = {
     claim: (claim) => cseShow(claimTarget(claim), claim),

@@ -5431,6 +5431,7 @@ impl Core {
                             relationship: against.relationship,
                             by: against.by.into_iter().map(node).collect(),
                             defeated: against.defeated,
+                            context: against.context,
                             challenge: against.challenge,
                         }),
                         via: piece.via.map(node),

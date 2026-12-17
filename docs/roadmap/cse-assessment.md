@@ -96,6 +96,14 @@ review on 17 December 2026; what they found that DATUM's cell would settle
 (the list's semantics, a hanging indent, an item's selected look) is on
 #261.
 
+How CA-2 and CA-5 read where a piece is in more than one row: a piece that
+several claims rest on, such as a challenge of a line under a Strategy that
+several claims are above, is a piece of each of their rows (V35), and the
+tab's bar counts it once, as one line of the diagram. The CSV has a line for
+it in each row, since each line names its claim. A defeated line is listed
+and counted neither for nor against, and a challenge of a challenge counts
+in neither, as the PR for #1330 records.
+
 ## Stage 2, once asked for
 
 Built from CA-7 to CA-9 and these questions, answered first:

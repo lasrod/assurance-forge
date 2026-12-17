@@ -2,7 +2,7 @@ import { createElement, Fragment, type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { CseClaim, CsePiece, CseSide } from './core/Core';
-import { acpNote, afterSelection, argumentText, chosenClaim, claimShown, claimTarget, claimText, countText, counts, justificationNote, names, pieceNote, sortedClaims } from './CsePanel';
+import { acpNote, afterSelection, argumentText, chosenClaim, claimShown, claimTarget, claimText, countText, counts, justificationNote, names, pieceNote, rowModule, sortedClaims } from './CsePanel';
 import { translate, type Language, type MessageKey } from './i18n/messages';
 
 const words = (language: Language) => (key: MessageKey, values?: Record<string, string | number>) => translate(language, key, values);
@@ -54,7 +54,7 @@ function claim(identifier: string, evidence: CsePiece[], fields: Partial<CseClai
 const sn1 = piece('Sn1', ['AE1', 'G2', 'Sn1']);
 const sn2 = piece('Sn2', ['AE1', 'G2', 'Sn2']);
 const ce1 = piece('CE1', ['K1', 'CE1', 'G2'], { counter: true });
-const ce2 = piece('CE2', ['K2', 'CE2', 'AE1'], { counter: true, against: { relationship: 'AE1', by: [ref('Sn1'), ref('Sn2')], defeated: false, challenge: false } });
+const ce2 = piece('CE2', ['K2', 'CE2', 'AE1'], { counter: true, against: { relationship: 'AE1', by: [ref('Sn1'), ref('Sn2')], defeated: false, context: false, challenge: false } });
 const sn4 = piece('Sn4', ['I1', 'S1', 'Sn4'], { via: ref('S1') });
 const g1 = claim('G1', [sn4], { justifications: [{ node: side('J2'), on: ref('S1') }] });
 const g2 = claim('G2', [sn1, sn2, ce1, ce2], {
@@ -94,7 +94,7 @@ describe('a row is a claim with its evidence (CA-2)', () => {
     expect(pieceNote(g1, away, t)).toBe('away, from Braking');
     expect(pieceNote(g2, ce2, ja)).toBe('Sn1、Sn2 による支持への異議');
     // A relationship the diagram does not draw has no pieces to name.
-    const undrawn = { ...ce2, against: { relationship: 'R9', by: [], defeated: false, challenge: false } };
+    const undrawn = { ...ce2, against: { relationship: 'R9', by: [], defeated: false, context: false, challenge: false } };
     expect(pieceNote(g2, undrawn, t)).toBe('against a support the diagram does not draw');
   });
 
@@ -104,6 +104,39 @@ describe('a row is a claim with its evidence (CA-2)', () => {
     // #1190: what it says in its own language; the identifier in the interface's.
     const german = claim('G3', [], { node: side('G3', { statement: 'Auf nasser Straße', statementLanguage: 'de' }) });
     expect(html(claimShown(german, t))).toBe('<span class="datum-mono">G3</span> <span lang="de">Auf nasser Straße</span>');
+  });
+});
+
+describe('a challenge of a context line (GSN v3 Table 1:6-2)', () => {
+  it('says it is against a context, not a support', () => {
+    const audit = piece('CE9', ['K9', 'CE9', 'AC1'], { counter: true, against: { relationship: 'AC1', by: [ref('C1')], defeated: false, context: true, challenge: false } });
+    expect(pieceNote(g1, audit, t)).toBe('against the context\u00a0C1');
+    expect(pieceNote(g1, audit, ja)).toBe('コンテキスト C1 への異議');
+    const undrawn = { ...audit, against: { ...audit.against!, by: [] } };
+    expect(pieceNote(g1, undrawn, t)).toBe('against a context the diagram does not draw');
+    expect(counts(claim('G1', [sn4, audit]))).toEqual({ for: 1, against: 1 });
+  });
+});
+
+describe('a line several claims rest on', () => {
+  it('is a piece of each of their rows, and the bar counts it once', () => {
+    // A challenge of a line through a Strategy under a Strategy under two Goals.
+    const ce = piece('CE9', ['K9', 'CE9', 'I2'], { counter: true, against: { relationship: 'I2', by: [ref('Sn4')], defeated: false, context: false, challenge: false } });
+    const left = claim('G1', [sn4, ce]);
+    const right = claim('G9', [ce]);
+    expect(countText([left, right], t)).toBe('2 claims, 2 pieces of evidence');
+    expect(counts(right)).toEqual({ for: 0, against: 1 });
+  });
+});
+
+describe('where a row is shown in a case with modules (CA-4)', () => {
+  it('is its claim\'s module, else its evidence\'s, never the whole case', () => {
+    expect(rowModule(g2)).toBe('pkg');
+    const own = piece('CE1', ['K8', 'CE1', 'K9'], { counter: true, package: 'pkg_braking' });
+    const away = piece('BSn1', ['K7', 'away', 'K9'], { counter: true, package: 'pkg_vehicle', away: { id: 'away', module: 'Vehicle' } });
+    const relationshipRow = claim('K9', [away, own], { ofRelationship: true, module: null, moduleName: null });
+    expect(rowModule(relationshipRow)).toBe('pkg_braking');
+    expect(rowModule(claim('K9', [away], { ofRelationship: true, module: null }))).toBeNull();
   });
 });
 
@@ -126,7 +159,7 @@ describe('a defeated line (DF4, DF10)', () => {
 
 describe('a challenge of a challenge (GSN v3 §1:6.3.14)', () => {
   // CE3 challenges K2, CE2's challenge of the support by Sn1 and Sn2.
-  const ce3 = piece('CE3', ['K3', 'CE3', 'K2'], { counter: true, against: { relationship: 'K2', by: [ref('CE2')], defeated: false, challenge: true } });
+  const ce3 = piece('CE3', ['K3', 'CE3', 'K2'], { counter: true, against: { relationship: 'K2', by: [ref('CE2')], defeated: false, context: false, challenge: true } });
   const countered = claim('G2', [sn1, sn2, ce1, ce2, ce3]);
 
   it('counters it, and so is counted neither for nor against the claim', () => {
@@ -137,14 +170,14 @@ describe('a challenge of a challenge (GSN v3 §1:6.3.14)', () => {
   it('says which challenge it counters', () => {
     expect(pieceNote(countered, ce3, t)).toBe('against the challenge by\u00a0CE2');
     expect(pieceNote(countered, ce3, ja)).toBe('CE2 による異議への反論');
-    const undrawn = { ...ce3, against: { relationship: 'K9', by: [], defeated: false, challenge: true } };
+    const undrawn = { ...ce3, against: { relationship: 'K9', by: [], defeated: false, context: false, challenge: true } };
     expect(pieceNote(countered, undrawn, t)).toBe('against a challenge the diagram does not draw');
   });
 });
 
 describe('a row of a relationship (#1330)', () => {
   // Counter evidence in a chain of challenges that comes back on itself: no node is its claim.
-  const circle = claim('K9', [piece('CE1', ['K8', 'CE1', 'K9'], { counter: true, against: { relationship: 'K9', by: [ref('Sn9')], defeated: false, challenge: true } })], {
+  const circle = claim('K9', [piece('CE1', ['K8', 'CE1', 'K9'], { counter: true, against: { relationship: 'K9', by: [ref('Sn9')], defeated: false, context: false, challenge: true } })], {
     node: side('K9', { statement: null, statementLanguage: null }),
     ofRelationship: true,
     module: null,

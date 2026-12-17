@@ -3342,6 +3342,8 @@ pub struct CseAgainst {
     pub by: Vec<EvidenceNode>,
     /// The support is defeated (DF4, DF10): a challenge of it succeeded.
     pub defeated: bool,
+    /// What is challenged is a context line (InContextOf), not a support.
+    pub context: bool,
     /// What is challenged is itself a challenge: the piece counters it
     /// (GSN v3 §1:6.3.14), and so is neither for nor against the claim.
     pub challenge: bool,

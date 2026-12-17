@@ -343,6 +343,9 @@ pub struct Against {
     /// The support is defeated (DF4, DF10): a challenge of it succeeded,
     /// and the diagram crosses its first line.
     pub defeated: bool,
+    /// What is challenged is a context line (an `AssertedContext`, E2): a
+    /// challenge of a context the claim is set in, not of a support.
+    pub context: bool,
     /// What is challenged is itself a challenge (a relationship with
     /// `isCounter` set, E5): the piece counters it, and so stands for the
     /// claim the challenge is against rather than against it (GSN v3
@@ -387,13 +390,16 @@ pub struct ClaimAcp {
 /// Counter evidence of a node is a piece of that node's row. Counter
 /// evidence of a line or a relationship is a piece of the row of each claim
 /// that relationship supports: the node its lines leave, or, from a
-/// Strategy, the claims above the Strategy, through chained Strategies, or
-/// the topmost Strategy where none is drawn above; a challenge of a
-/// challenge, of the claim the challenge's own target supports. Counter
-/// evidence of a relationship the view draws no line for is a piece of a row
-/// of that relationship (`of_relationship`), as is counter evidence in a chain
-/// of challenges that comes back on itself. So every pairing is a piece of a
-/// row.
+/// Strategy, the claim of the relationship's own line into the Strategy,
+/// else the claims above the Strategy, through chained Strategies, or the
+/// topmost Strategy where none is drawn above; a challenge of a challenge,
+/// of the claim the challenge's own target supports; a challenge of a
+/// context line, of the node set in that context. Counter evidence of a
+/// relationship the view draws no line for is a piece of a row of that
+/// relationship (`of_relationship`), as is counter evidence in a chain of
+/// challenges that comes back on itself. So every pairing is a piece of a
+/// row, and one that several claims rest on is a piece of each of their
+/// rows.
 pub fn claims(document: &Document, view: &View, language: &str) -> Vec<Claim> {
     let nodes: HashMap<&str, &Node> = view
         .nodes
@@ -478,9 +484,11 @@ pub fn claims(document: &Document, view: &View, language: &str) -> Vec<Claim> {
             Target::Node(node) => (vec![node.id.clone()], None),
             Target::Line { relationship, .. } | Target::Relationship { relationship } => {
                 let claims = supported(relationship, &lines_of, &above, &is_strategy, 0);
-                let challenge = document
-                    .get(relationship.as_str())
-                    .is_some_and(|element| element.is_counter());
+                let element = document.get(relationship.as_str());
+                let challenge = element.is_some_and(|element| element.is_counter());
+                let context = element.is_some_and(|element| {
+                    element.kind() == sacm::model::ElementKind::AssertedContext
+                });
                 let by = support_by(relationship, &lines_of, &is_strategy)
                     .into_iter()
                     .map(|id| node_ref(&id))
@@ -491,6 +499,7 @@ pub fn claims(document: &Document, view: &View, language: &str) -> Vec<Claim> {
                         relationship: relationship.clone(),
                         by,
                         defeated: pairing.claim_defeated,
+                        context,
                         challenge,
                     }),
                 )
@@ -676,12 +685,25 @@ fn supported(
                 }
             }
             EdgeKind::Challenge => push(&edge.to),
+            // A line from a Strategy: the inference's own line into the
+            // Strategy names its claim, so a Strategy under two Goals, of
+            // two inferences, gives each its own; with none, as under
+            // another Strategy, the claims above it.
             _ if is_strategy(&edge.from) => {
-                for claim in above_strategy(&edge.from, above, is_strategy) {
+                let into_it = lines
+                    .iter()
+                    .any(|line| line.kind != EdgeKind::Challenge && line.to == edge.from);
+                if !into_it {
+                    for claim in above_strategy(&edge.from, above, is_strategy) {
+                        push(&claim);
+                    }
+                }
+            }
+            _ => {
+                for claim in support_rows(&edge.from, above, is_strategy) {
                     push(&claim);
                 }
             }
-            _ => push(&edge.from),
         }
     }
     found

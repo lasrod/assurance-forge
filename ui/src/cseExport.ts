@@ -46,13 +46,13 @@ function line(identifier: string, said: string): string {
   return said ? `${identifier} ${said}` : identifier;
 }
 
-/** What a counter piece challenges: the claim, the support by its pieces, or the challenge by a piece it counters. */
+/** What a counter piece challenges: the claim, the support by its pieces, a context, or the challenge by a piece it counters. */
 export function againstWhat(claim: CseClaim, piece: CsePiece, t: T): string {
   if (!piece.counter) return '';
   if (!piece.against) return claim.node.identifier;
   if (piece.against.by.length === 0) return piece.against.relationship;
   const by = piece.against.by.map((node) => node.identifier).join(t('listSeparator'));
-  return t(counters(piece) ? 'cseChallengeBy' : 'cseSupportBy', { by });
+  return t(counters(piece) ? 'cseChallengeBy' : piece.against.context ? 'cseContextBy' : 'cseSupportBy', { by });
 }
 
 /** For, against, or countering a challenge (GSN v3 §1:6.3.14). */

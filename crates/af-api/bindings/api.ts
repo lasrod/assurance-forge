@@ -2380,6 +2380,10 @@ by: Array<EvidenceNode>,
  */
 defeated: boolean, 
 /**
+ * What is challenged is a context line (InContextOf), not a support.
+ */
+context: boolean, 
+/**
  * What is challenged is itself a challenge: the piece counters it
  * (GSN v3 §1:6.3.14), and so is neither for nor against the claim.
  */
