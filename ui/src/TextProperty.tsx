@@ -97,11 +97,15 @@ function putBack(field: HTMLInputElement | HTMLTextAreaElement, text: string) {
 
 /**
  * Whether a field is seen, so that a live region beside it is heard: not in
- * a closed section or a hidden panel (#1300).
+ * a closed section or a hidden panel (#1300). A closed DATUM section's body
+ * is `hidden` ("until-found"), which WebKit's checkVisibility reads as
+ * visible: the attribute is looked for itself, and inert or aria-hidden
+ * around it, which take the region out of the accessibility tree too.
  */
 export function shown(field: Element | null | undefined): boolean {
-  if (!field) return false;
-  return typeof field.checkVisibility === 'function' ? field.checkVisibility() : true;
+  if (!field?.isConnected) return false;
+  if (field.closest('[hidden], [inert], [aria-hidden="true"]') !== null) return false;
+  return typeof field.checkVisibility === 'function' ? field.checkVisibility({ visibilityProperty: true, contentVisibilityAuto: true }) : true;
 }
 
 /** A text sent to the core, and its answer. */

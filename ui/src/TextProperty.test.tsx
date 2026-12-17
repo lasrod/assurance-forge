@@ -11,7 +11,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { isMac } from './shortcuts';
 import type { TextAnswer, TextOutcome } from './textDraft';
-import { TextProperty } from './TextProperty';
+import { TextProperty, shown } from './TextProperty';
 import { FIELDS_OF, fileShown } from './keptDraft';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -726,5 +726,20 @@ describe('a single line refused with a reason (#1300)', () => {
     await press(field, 'Enter');
     expect(field.value).toBe('G1');
     expect(field.hasAttribute('aria-invalid')).toBe(false);
+  });
+});
+
+describe('a field seen, for a refusal said beside it (#1300)', () => {
+  it('is not seen in a closed section, an inert or aria-hidden part, or off the page', () => {
+    for (const around of ['hidden="until-found"', 'hidden', 'inert', 'aria-hidden="true"']) {
+      host.innerHTML = `<div ${around}><div><input id="in"></div></div>`;
+      expect(shown(host.querySelector('#in')), around).toBe(false);
+    }
+    host.innerHTML = '<div><input id="in"></div>';
+    expect(shown(host.querySelector('#in'))).toBe(true);
+    const gone = document.createElement('input');
+    expect(shown(gone)).toBe(false);
+    expect(shown(null)).toBe(false);
+    host.innerHTML = '';
   });
 });

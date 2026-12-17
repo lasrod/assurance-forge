@@ -185,6 +185,8 @@ test('the same text with the other language re-tags the name; Escape puts back b
 const UNHELD = `Braking${String.fromCharCode(0xffff)} is safe`;
 const UNHELD_REASON = 'The text holds a character a file cannot hold, such as a control character. Remove it and try again.';
 const nothingChanged = async (page: Page) => (await statusHeard(page)).filter((text) => text.startsWith('Nothing changed'));
+/** What the field's live region said of the refusal. */
+const errorsHeard = async (page: Page) => (await statusHeard(page)).filter((text) => text.startsWith('Error:'));
 
 test('a name with its language refused on Enter stays, marked, with the reason beside it, said once; leaving it sends nothing again; Escape puts it back (#1300)', async ({ page }) => {
   await opened(page, SEVERAL);
@@ -202,12 +204,18 @@ test('a name with its language refused on Enter stays, marked, with the reason b
   await expect(name).toBeFocused();
   // DATUM's field says it; the status line shows it, quiet.
   expect((await statusHeard(page)).filter((text) => text.includes('character'))).toEqual([`Error: ${UNHELD_REASON}`]);
-  // Left, the name refused stays, marked, and is not sent to the core again.
-  await name.press('Tab');
-  await expect(name).not.toBeFocused();
-  await expect(name).toHaveValue(UNHELD);
-  await expect(name).toHaveAttribute('aria-invalid', 'true');
+  // Left, the name refused stays, marked, and is not sent to the core
+  // again, nor said again; nor when it is left again.
+  for (let leave = 0; leave < 2; leave += 1) {
+    await name.focus();
+    await name.press('Tab');
+    await expect(name).not.toBeFocused();
+    await expect(name).toHaveValue(UNHELD);
+    await expect(name).toHaveAttribute('aria-invalid', 'true');
+    await expect(name).toHaveAccessibleDescription(new RegExp(`Error: ${UNHELD_REASON.replace(/\./g, '\\.')}`));
+  }
   expect(await nothingChanged(page)).toEqual([]);
+  expect(await errorsHeard(page)).toEqual([`Error: ${UNHELD_REASON}`]);
   await name.focus();
   await name.press('Escape');
   await expect(name).toHaveValue(stored);
@@ -249,7 +257,10 @@ test('a name with its language refused and kept stays marked when the panel is d
   await name.press('Tab');
   await expect(name).not.toBeFocused();
   await expect(name).toHaveValue(UNHELD);
+  await expect(name).toHaveAttribute('aria-invalid', 'true');
   expect(await nothingChanged(page)).toEqual([]);
+  // Said once, as it was refused: not as the panel was drawn anew, nor as it was left.
+  expect(await errorsHeard(page)).toEqual([`Error: ${UNHELD_REASON}`]);
   await expect.poll(() => revision(page)).toBe(1);
 });
 

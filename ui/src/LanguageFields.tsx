@@ -617,13 +617,15 @@ export function NameInLanguages({
   // keeps the draft, marked, and says the reason under it (#1300).
   const commit = async (next: ChoiceFieldValue<string>): Promise<string | void> => {
     // The name kept, sent again unchanged as the field is left, as DATUM's
-    // field does: refused again for the same reason, and not sent to the
-    // core, as a single line left with a text refused sends nothing. Enter
-    // sends it again, which can now be taken: DATUM's field commits on
+    // field does: not sent to the core, as a single line left with a text
+    // refused sends nothing, and not said again. DATUM's field, answered
+    // nothing, lets its draft and its mark go, but the name kept is still
+    // its draft and its error (`kept`), which say nothing as they are given.
+    // Enter sends it again, which can now be taken: DATUM's field commits on
     // Enter with the focus in it, and as it is left without (#1300).
     const refused = keptNow.current;
     const focused = fieldRef.current?.contains(document.activeElement) ?? false;
-    if (refused && sameName(refused.next, next) && !focused) return refused.reason;
+    if (refused && sameName(refused.next, next) && !focused) return;
     const text = next.text.trim();
     // Against the name as it will stand: the one before, typed back while another is on its way, is sent too.
     const standing = sent.current.at(-1)?.value ?? applied;
