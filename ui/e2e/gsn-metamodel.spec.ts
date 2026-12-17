@@ -92,7 +92,8 @@ for (const language of ['en', 'ja'] as const) {
     await page.keyboard.press('Escape');
     await expect(page.getByRole('menu')).toHaveCount(0);
 
-    // A right-click on a node offers nothing to add, and Delete removes nothing.
+    // A right-click on a node offers nothing to add, only Select Line, which
+    // changes nothing (#1291); and Delete removes nothing.
     const box = (await canvas(page).boundingBox())!;
     const bounds = state.diagram!.diagram.nodes.find((node) => node.id === 'G3')!.bounds;
     const view = (await hook(page)).viewport!;
@@ -101,6 +102,8 @@ for (const language of ['en', 'ja'] as const) {
       y: box.y + (bounds.y + bounds.height / 2) * view.scale + view.offsetY,
     };
     await page.mouse.click(at.x, at.y, { button: 'right' });
+    await expect(page.getByRole('menu').getByRole('menuitem')).toHaveCount(1);
+    await page.keyboard.press('Escape');
     await expect(page.getByRole('menu')).toHaveCount(0);
     await page.mouse.click(at.x, at.y);
     await expect.poll(async () => (await hook(page)).selected).toBe('G3');
@@ -175,15 +178,18 @@ test('a node of a read-only file asks an agent to review it, and nothing else', 
   };
   await rightClick('G3');
   const menu = page.getByRole('menu');
-  await expect(menu.getByRole('menuitem')).toHaveText(['Ask an agent to review…', 'Ask an agent to challenge…']);
+  // Select Line changes nothing, so a read-only file offers it too (#1291).
+  await expect(menu.getByRole('menuitem')).toHaveText([/^Select Line/, 'Ask an agent to review…', 'Ask an agent to challenge…']);
   await expect.poll(async () => (await hook(page)).selected).toBe('G3');
   await page.screenshot({ path: `${SHOTS}/gsn-metamodel-review-menu.png` });
   await menu.getByRole('menuitem', { name: 'Ask an agent to review…' }).click();
   await expect(page.getByTestId('ask-review-ask')).toBeVisible();
   await page.keyboard.press('Escape');
-  // A neutral node, a Context of the file, opens none.
+  // A neutral node, a Context of the file, is not asked about: its menu
+  // has Select Line alone (#1291).
   await rightClick('C1');
-  await expect(page.getByRole('menu')).toHaveCount(0);
+  await expect(page.getByRole('menu').getByRole('menuitem')).toHaveText([/^Select Line/]);
+  await page.keyboard.press('Escape');
   expect((await hook(page))?.revision).toBe(1);
 });
 
@@ -203,6 +209,30 @@ const GLOSSARY = `  <terminologyPackage xmi:id="tp1">
 `;
 const SHOTS_972 = 'test-results/972';
 const EDIT_126 = /This GSN Metamodel file is open read-only\. Nothing in it is changed\./;
+
+// #1291: with no agent reached, a node with nothing to open still offers
+// Select Line, which changes nothing: from the pointer and from the keyboard.
+test('a node of a read-only file with nothing to open or ask offers Select Line', async ({ page }) => {
+  await opened(page, 'en');
+  const state = await hook(page);
+  const g3 = state.diagram!.diagram.nodes.find((node) => node.id === 'G3')!;
+  expect(g3.links, 'setup').toEqual([]);
+  const line = state.diagram!.diagram.edges.find((edge) => edge.to === 'G3')!;
+  const box = (await canvas(page).boundingBox())!;
+  const view = state.viewport!;
+  await page.mouse.click(box.x + (g3.bounds.x + g3.bounds.width / 2) * view.scale + view.offsetX, box.y + (g3.bounds.y + g3.bounds.height / 2) * view.scale + view.offsetY, {
+    button: 'right',
+  });
+  const menu = page.getByRole('menu');
+  await expect(menu.getByRole('menuitem')).toHaveText([/^Select Line/]);
+  await page.keyboard.press('Escape');
+  await expect(menu).toHaveCount(0);
+  await expect.poll(async () => (await hook(page)).selected).toBe('G3');
+  await page.locator('.af-canvas-host').focus();
+  await page.keyboard.press('Shift+F10');
+  await menu.getByRole('menuitem', { name: 'Select Line' }).click();
+  await expect.poll(async () => (await hook(page)).selected).toBe(`${line.relationship} ${line.from} G3`);
+});
 
 test('the Glossary and the Evidence register of a read-only file offer no edit', async ({ page }) => {
   await openedAs(page, SAMPLE, (text) => text.replace('  <argumentPackage xsi:type="gsn_:Module"', `${GLOSSARY}  <argumentPackage xsi:type="gsn_:Module"`));

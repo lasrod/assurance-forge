@@ -5,7 +5,7 @@ import { createElement, Fragment, type ReactNode } from 'react';
 
 import { kindName } from './addMenu';
 import { langOf } from './caseText';
-import type { DiagramNode, OutlineRelation, OutlineRow, Package } from './core/Core';
+import type { DiagramEdge, DiagramNode, EdgeKind, NodeKind, OutlineRelation, OutlineRow, Package } from './core/Core';
 import { X, type TreeNode } from './design';
 import { translate, type MessageKey } from './i18n/messages';
 
@@ -190,14 +190,14 @@ const unseen = (text: string): ReactNode => (text === '' ? null : createElement(
  */
 export function outlineTree(rows: readonly OutlineRow[], say: Say = english, problems?: ReadonlyMap<string, ProblemCount>): Built {
   // A reference row (SP8) is the node again under another parent: its tree
-  // value is its own, made of the parent's id and the node's, which stay as
+  // value is its own, made of the parent's id, its line's and the node's, which stay as
   // they are while rows come and go around it; nodeOf gives the node. A
   // parent is a node's own row, since a reference is a leaf.
   const path: string[] = [];
   const valued = rows.map((row) => {
     path.length = row.level - 1;
     path.push(row.id);
-    return row.reference ? { ...row, id: referenceValue(path[row.level - 2] ?? '', row.id) } : row;
+    return row.reference ? { ...row, id: referenceValue(path[row.level - 2] ?? '', row.line?.relationship ?? '', row.id) } : row;
   });
   return nest(valued, (row) => {
     const own = ownRow(row, say, rowStatus(row, say, problems?.get(nodeOf(row.id))));
@@ -240,6 +240,54 @@ export function drawnText(node: Pick<DiagramNode, 'text'>): string {
     .map((line) => line.text.trim())
     .filter((line) => line !== '')
     .join(' ');
+}
+
+/** One end of a line, as `lineName` says it: its node's kind and identifier. */
+export interface LineEnd {
+  kind: NodeKind;
+  identifier: string;
+}
+
+/** A line's kind in the Legend's words. */
+const LINE_KINDS: Record<EdgeKind, MessageKey> = {
+  supportedBy: 'legendSupportedBy',
+  inContextOf: 'legendInContextOf',
+  challenge: 'legendChallenge',
+  neutral: 'canvasLineNeutral',
+};
+
+/**
+ * What a screen reader is told of a line the canvas has active (#1291): its
+ * kind in the Legend's words, its two ends by kind and identifier, the line
+ * a challenge of a line points at, whether it is defeated, then its ACPs by
+ * label and its ball. `end` gives a node's end, null where the outline does
+ * not list it (its id is said); `challenged` the line a relationship is
+ * drawn as, for a challenge of it.
+ */
+export function lineName(
+  edge: Pick<DiagramEdge, 'kind' | 'from' | 'to' | 'toRelationship' | 'acps' | 'multiplicity'>,
+  end: (id: string) => LineEnd | null,
+  challenged: (relationship: string) => Pick<DiagramEdge, 'from' | 'to'> | null,
+  defeated: boolean,
+  say: Say = english,
+): string {
+  const named = (id: string) => {
+    const found = end(id);
+    return found ? `${kindName(found.kind, say)} ${found.identifier}` : id;
+  };
+  const kind = say(LINE_KINDS[edge.kind]);
+  const line = edge.toRelationship ? challenged(edge.to) : null;
+  const said = [
+    line
+      ? say('canvasLineToLine', { kind, from: named(edge.from), lineFrom: named(line.from), lineTo: named(line.to) })
+      : say('canvasLine', { kind, from: named(edge.from), to: named(edge.to) }),
+  ];
+  if (defeated) said.push(say('outlineDefeated'));
+  for (const acp of edge.acps) said.push(say('canvasLineAcp', { label: acp.label.text }));
+  const ball = edge.multiplicity;
+  if (ball?.kind === 'optional') said.push(say('canvasLineOptional'));
+  else if (ball) said.push(ball.label ? say('canvasLineManyLabelled', { label: ball.label.text }) : say('canvasLineMany'));
+  return said.join(say('outlineSeparator'));
 }
 
 /** A row's own part of its tree node, before a defeat is marked; `status`, what `rowStatus` says of it. */
@@ -287,12 +335,14 @@ function ownRow(row: OutlineRow, say: Say, status: readonly string[]): Omit<Tree
 }
 
 /**
- * A reference row's tree value: a space, its parent's id, a space and the
- * node's id. An id is an xmi:id, an XML name, which holds no space: no
- * node's own value is one, and the last space parts the two ids.
+ * A reference row's tree value: its parent's id, the relationship of the
+ * line it is listed by, and the node's id, each after a space. The line
+ * tells apart two rows of one node under one parent (#1291). An id is an
+ * xmi:id, an XML name, which holds no space: no node's own value is one,
+ * and the last space parts off the node's id.
  */
-function referenceValue(parent: string, id: string): string {
-  return ` ${parent} ${id}`;
+function referenceValue(parent: string, relationship: string, id: string): string {
+  return ` ${parent} ${relationship} ${id}`;
 }
 
 /** The node a tree value is of: a reference row's is the node it repeats. */

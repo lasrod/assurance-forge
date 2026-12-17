@@ -118,6 +118,7 @@ test('a leaf offers nothing to add, only its counters, an ACP, Move and Remove',
     /^Add Counter Evidence/,
     /^Mark Defeated/,
     /^Add ACP$/,
+    /^Select Line/,
     /^Move…/,
     /^Connect to another parent…/,
     /^Remove/,
@@ -153,6 +154,7 @@ test('a Strategy is added alone, takes only Goals under it, and develops an unde
     /^Add Counter Goal/,
     /^Add Counter Evidence/,
     /^Mark Defeated/,
+    /^Select Line/,
     /^Move…/,
     /^Connect Child…/,
     /^Remove/,
@@ -384,7 +386,7 @@ test('a new element’s ID is in the Argument Navigator’s ID column, not where
 test('the menu and the edits are worded in Japanese', async ({ page }) => {
   await opened(page, '&lang=ja');
   const menu = await menuOf(page, 'ev_1');
-  await expect(menu.getByRole('menuitem')).toHaveText([/^反論ゴールを追加/, /^反証を追加/, /^反駁済みにする/, /^ACP を追加$/, /^移動…/, /^別の親にもつなぐ…/, /^削除/]);
+  await expect(menu.getByRole('menuitem')).toHaveText([/^反論ゴールを追加/, /^反証を追加/, /^反駁済みにする/, /^ACP を追加$/, /^線を選択/, /^移動…/, /^別の親にもつなぐ…/, /^削除/]);
   await page.keyboard.press('Escape');
   await (await menuOf(page, 'cl_top')).getByRole('menuitem', { name: '仮定を追加' }).click();
   await expect(status(page)).toHaveText('仮定 A1 を追加しました。');

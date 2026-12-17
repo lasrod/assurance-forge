@@ -10,6 +10,7 @@ import {
   redoShortcut,
   saveAsShortcut,
   saveShortcut,
+  selectLineShortcut,
   saveShortcutOf,
   undoShortcut,
 } from './shortcuts';
@@ -114,5 +115,12 @@ describe('the save shortcuts', () => {
     expect(saveShortcutOf(key({ ctrlKey: true, key: 'ы', code: 'KeyS' }), false)).toBe('save');
     expect(saveShortcutOf(key({ ctrlKey: true, key: 's', code: 'KeyS', repeat: true }), false)).toBe('save');
     expect(saveShortcutOf(key({ ctrlKey: true, key: 's', code: 'KeyS', isComposing: true }), false)).toBeNull();
+  });
+});
+
+describe('selectLineShortcut (#1291)', () => {
+  it('is Alt+↑, or ⌥↑ on macOS', () => {
+    expect(selectLineShortcut(false)).toBe('Alt+↑');
+    expect(selectLineShortcut(true)).toBe('⌥↑');
   });
 });

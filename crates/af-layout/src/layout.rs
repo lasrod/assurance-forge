@@ -1718,42 +1718,87 @@ pub struct OutlineRow {
     pub reference: bool,
     /// The index in [`View::edges`] of the line that puts it under the row
     /// above: the line the diagram places it by, or, for a reference, the
-    /// support or context line from its other parent. `None` for a root.
+    /// other line it is listed by. `None` for a root. Every line drawn is
+    /// one row's (#1291).
     pub edge: Option<usize>,
+}
+
+/// For each of an outline's rows, given as its node, level and whether it is
+/// a reference, whether it is a reference that lists nothing a reader of the
+/// argument needs: a node under itself, or a node again under a parent that
+/// lists it already. The outline has these so that every line drawn is a
+/// row's (#1291); a list of the argument for a reader (an agent's tree, the
+/// exported page) leaves them out, as the outline did before.
+pub fn repeated<K: Eq + std::hash::Hash + Clone>(
+    rows: impl IntoIterator<Item = (K, usize, bool)>,
+) -> Vec<bool> {
+    // Each row's node and the node of the row it is listed under.
+    let mut stack: Vec<(usize, K)> = Vec::new();
+    let mut listed: Vec<(K, Option<K>, bool)> = Vec::new();
+    for (node, level, reference) in rows {
+        while stack.last().is_some_and(|(above, _)| *above >= level) {
+            stack.pop();
+        }
+        let under = stack.last().map(|(_, parent)| parent.clone());
+        stack.push((level, node.clone()));
+        listed.push((node, under, reference));
+    }
+    let mut pairs: HashSet<(K, K)> = listed
+        .iter()
+        .filter(|(_, _, reference)| !reference)
+        .filter_map(|(node, under, _)| Some((node.clone(), under.clone()?)))
+        .collect();
+    listed
+        .into_iter()
+        .map(|(node, under, reference)| {
+            reference && under.is_none_or(|under| under == node || !pairs.insert((node, under)))
+        })
+        .collect()
 }
 
 /// The argument as a tree, depth first: the tree the diagram is laid out
 /// from, so the outline and the picture agree. Under each node come the
 /// nodes placed beside it (its context, and what challenges it), then the
-/// nodes below it, each in edge order. A node it is also a parent of, by a
-/// support or context line, that the diagram places under another, is
-/// listed again as a reference (SP8): one by context after what is beside
-/// it, one by support after what is below it. Every node has exactly one row
-/// that is not a reference.
+/// nodes below it, each in edge order. A node it is also joined to by a
+/// line that did not place it is listed again as a reference (SP8): a second
+/// parent's premise or context, a challenger's second target, a second line
+/// between the same two nodes. One by context or challenge after what is
+/// beside it, one by support after what is below it. Every node has exactly
+/// one row that is not a reference, and every line drawn is exactly one
+/// row's (#1291).
 pub fn outline(view: &View) -> Vec<OutlineRow> {
     let links = links(view);
     let tree = Tree::new(view, &links, view.nodes.len());
-    // The nodes each node is also a parent of, in edge order: by a support
-    // or context line that did not place them. Context, then support.
+    // Every line the diagram draws is one row's (#1291): the line that placed
+    // a node is its own row's, and any other gives the node at its lower end
+    // a reference row under the node at its upper end. For a support,
+    // context or neutral line, its premise or context under the node it
+    // leaves; for a challenge, the challenger under what it challenges, or,
+    // for a challenge of a line, under the node that line places, beside
+    // which the challenger is drawn. By context and by challenge after what
+    // is beside the node, by support after what is below it; each in edge
+    // order.
     let mut also: Vec<[Vec<(usize, usize)>; 2]> = vec![[Vec::new(), Vec::new()]; view.nodes.len()];
     for (index, link) in links.iter().enumerate() {
-        let Target::Node(child) = link.to else {
-            continue;
-        };
-        let side = match view.edges[link.edge].kind {
-            EdgeKind::InContextOf => 0,
-            EdgeKind::SupportedBy => 1,
+        let (child, parent, side) = match (view.edges[link.edge].kind, link.to) {
+            (EdgeKind::InContextOf, Target::Node(to)) => (to, link.from, 0),
+            (EdgeKind::SupportedBy | EdgeKind::Neutral, Target::Node(to)) => (to, link.from, 1),
+            (EdgeKind::Challenge, Target::Node(to)) => (link.from, to, 0),
+            (EdgeKind::Challenge, Target::Link(target)) => {
+                let challenged = &links[target];
+                let anchor = match (view.edges[challenged.edge].kind, challenged.to) {
+                    (EdgeKind::Challenge, _) => challenged.from,
+                    (_, Target::Node(node)) => node,
+                    (_, Target::Link(_)) => continue,
+                };
+                (link.from, anchor, 0)
+            }
             _ => continue,
         };
-        let placed_by =
-            tree.parent[child].is_some_and(|(parent, by, _)| parent == link.from || by == index);
-        if child == link.from
-            || placed_by
-            || also[link.from].iter().flatten().any(|&(n, _)| n == child)
-        {
+        if tree.parent[child].is_some_and(|(_, by, _)| by == index) {
             continue;
         }
-        also[link.from][side].push((child, link.edge));
+        also[parent][side].push((child, link.edge));
     }
     // The line each node's own row is placed by.
     let placed =

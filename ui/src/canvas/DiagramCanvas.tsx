@@ -11,8 +11,12 @@ import { wheelAction, wheelDevice, wheelSeen, type WheelSeen } from './wheel';
 import {
   activeRow,
   canvasRows,
+  lineMove,
+  keyKept,
+  lineRow,
   moveRow,
   rowMove,
+  rowLine,
   rowShape,
   rowsInView,
   shapesOf,
@@ -173,7 +177,7 @@ const rowText = (row: OutlineRow) => (row.kind === 'choice' ? (row.statement ?? 
  * typing), for `aria-keyshortcuts`: the plus key is `Plus`, since `+` joins
  * a key to its modifiers; Backspace is macOS's Delete.
  */
-const KEYS = 'Enter Plus - Shift+1 Shift+2 Shift+0 Escape Shift+F10 ContextMenu Delete Backspace';
+const KEYS = 'Alt+ArrowUp Alt+ArrowDown Enter Plus - Shift+1 Shift+2 Shift+0 Escape Shift+F10 ContextMenu Delete Backspace';
 
 /**
  * One row's item (#1293): a treeitem over its node, or the copy under the
@@ -186,12 +190,15 @@ const Item = memo(function Item({
   shape,
   name,
   active,
+  line = false,
 }: {
   id: string;
   row: CanvasRow;
   shape: DiagramNode['bounds'];
   name: string;
   active: boolean;
+  /** The item stands for the row's line, not its node (#1291). */
+  line?: boolean;
 }) {
   return (
     <div
@@ -203,8 +210,9 @@ const Item = memo(function Item({
       aria-posinset={row.position}
       aria-setsize={row.siblings}
       aria-selected={active}
-      aria-expanded={row.branch ? true : undefined}
+      aria-expanded={row.branch && !line ? true : undefined}
       data-key={row.key}
+      data-line={line ? '' : undefined}
       style={{ left: shape.x, top: shape.y, width: shape.width, height: shape.height }}
     />
   );
@@ -256,10 +264,11 @@ type Gesture = {
  * resolve to, for the layout. `onContextMenu` asks for the add menu of a
  * node, or of the empty canvas (`null`), at a point in client coordinates:
  * from a right-click, or from the context-menu key or Shift+F10 on the
- * selected node. `onRemove` asks to remove the selected node, the ACP
- * whose description is selected, or the selected support or context line,
- * by its `edgeKey`: Delete, or Backspace, which is the key macOS calls
- * delete. A right-click on an ACP opens its line's menu.
+ * selected node, with the line of the node's row there, which its Select
+ * Line selects (#1291), null for a root. `onRemove` asks to remove the
+ * selected node, the ACP whose description is selected, or the selected
+ * support or context line, by its `edgeKey`: Delete, or Backspace, which is
+ * the key macOS calls delete. A right-click on an ACP opens its line's menu.
  *
  * While a move is being chosen (`move`), the canvas draws where the node may
  * go; a click on a node says so (`onMoveTo`) in place of selecting it, and
@@ -309,6 +318,7 @@ export function DiagramCanvas({
   outline = EMPTY_OUTLINE,
   nameOf,
   nameOfNode,
+  nameOfLine,
   onDetails,
   onKeysMoving,
 }: {
@@ -331,7 +341,7 @@ export function DiagramCanvas({
   chosenRow?: { key: string } | null;
   onSelect: (id: string | null) => void;
   onTextStyle: (style: TextStyle) => void;
-  onContextMenu: (id: string | null, at: { x: number; y: number }, source: ContextMenuSource) => void;
+  onContextMenu: (id: string | null, at: { x: number; y: number }, source: ContextMenuSource, line: string | null) => void;
   /** The menu of a line: it is selected, and the menu asked for at `at`. */
   onLineMenu?: (edge: DiagramEdge, at: { x: number; y: number }, source: ContextMenuSource) => void;
   onRemove: (id: string, under: string | null) => void;
@@ -388,6 +398,8 @@ export function DiagramCanvas({
   nameOf?: (row: OutlineRow) => string;
   /** What a screen reader is told of a node the outline does not list, as the architecture view's symbols: `drawnName`. */
   nameOfNode?: (node: DiagramNode) => string;
+  /** What a screen reader is told of a line the canvas has active (#1291): `lineName`'s words; `row` is the row it places. */
+  nameOfLine?: (edge: DiagramEdge, row: OutlineRow | null) => string;
   /** Enter: the active node's details are to take the focus. */
   onDetails?: () => void;
   /**
@@ -408,11 +420,11 @@ export function DiagramCanvas({
   // A selection made elsewhere (the Navigator, Problems) ends the row the
   // canvas chose: a later selection of that node starts at its own row, not
   // at a copy chosen before. The canvas sets its key with its selection, so
-  // its own choice is kept.
+  // its own choice is kept, as is the row whose line is now selected (#1291).
   const [keyFor, setKeyFor] = useState(selected);
   if (keyFor !== selected) {
     setKeyFor(selected);
-    if (activeKey !== null && rows.find((row) => row.key === activeKey)?.node !== selected) setActiveKey(null);
+    if (activeKey !== null && !keyKept(rows, activeKey, selected)) setActiveKey(null);
   }
   // A row chosen in the Navigator is the active row, even when its node is
   // the one selected already: its own row after a copy, or a copy after it.
@@ -421,16 +433,22 @@ export function DiagramCanvas({
     setChosenFor(chosenRow);
     if (chosenRow) setActiveKey(rows.some((row) => row.key === chosenRow.key) ? chosenRow.key : null);
   }
-  const active = activeRow(rows, selected, activeKey);
+  // A node's row, or, with a line selected, the row it places (#1291).
+  const nodeActive = activeRow(rows, selected, activeKey);
+  const lineActive = nodeActive === null ? lineRow(rows, selected) : null;
+  const active = nodeActive ?? lineActive;
+  const activeLine = lineActive !== null && diagram && selected ? findEdge(diagram.diagram, selected) : null;
   // The focus ring shows while the host has the focus and the last input
   // was a key; a click alone does not show it.
   const [keyboard, setKeyboard] = useState(false);
-  const activeShape = active !== null && diagram ? rowShape(shapes, rows[active]!) : undefined;
-  const focus = keyboard && activeShape ? drawnKey(activeShape) : null;
-  // Where the ring shows: around the active item while it is in view, else
-  // at the canvas's edge, so the focus is never unseen (WCAG 2.4.7); none
-  // after a click.
-  const ringed = focus !== null && activeShape && viewport ? overlaps(activeShape.bounds, visibleArea(viewport, size.width, size.height)) : false;
+  // The active node's shape; none while a line is active.
+  const activeShape = nodeActive !== null && diagram ? rowShape(shapes, rows[nodeActive]!) : undefined;
+  const focus = !keyboard ? null : activeLine ? edgeKey(activeLine) : activeShape ? drawnKey(activeShape) : null;
+  // Where the ring shows: around the active node or line while it is in
+  // view, else at the canvas's edge, so the focus is never unseen (WCAG
+  // 2.4.7); none after a click.
+  const focusBounds = activeLine ? activeLine.bounds : activeShape?.bounds;
+  const ringed = focus !== null && focusBounds && viewport ? overlaps(focusBounds, visibleArea(viewport, size.width, size.height)) : false;
   const ring = !keyboard ? undefined : ringed ? 'item' : 'edge';
   const [style, setStyle] = useState<CanvasStyle | null>(null);
   // Read once for each style: a new one comes with each change of theme.
@@ -975,7 +993,12 @@ export function DiagramCanvas({
     host.current?.focus();
     const point = local(event);
     const node = hitTest(diagram.diagram, viewport, point.x, point.y);
-    if (node) pointedCopy.current = node.copyUnder;
+    // The row of the copy pointed at, else the node's own.
+    const key = node ? (rows.find((row) => row.node === node.id && row.under === node.copyUnder && node.copyUnder !== null)?.key ?? null) : null;
+    if (node) {
+      pointedCopy.current = node.copyUnder;
+      setActiveKey(key);
+    }
     // A line's menu challenges it: on a trunk several lines share, it is not
     // said which, and no menu opens.
     // An ACP, square or label, is of its line: the line's menu opens.
@@ -988,7 +1011,7 @@ export function DiagramCanvas({
       onLineMenu?.(line, { x: event.clientX, y: event.clientY }, 'pointer');
       return;
     }
-    onContextMenu(node?.id ?? null, { x: event.clientX, y: event.clientY }, 'pointer');
+    onContextMenu(node?.id ?? null, { x: event.clientX, y: event.clientY }, 'pointer', node ? rowLine(rows, node.id, key) : null);
   };
 
   // A key that moves the selection is down; the timer that ends it without its release.
@@ -1098,7 +1121,7 @@ export function DiagramCanvas({
             y: (node.bounds.y + node.bounds.height / 2) * viewport.scale + viewport.offsetY,
           }
         : { x: size.width / 2, y: size.height / 2 };
-      onContextMenu(node?.id ?? null, { x: rect.left + centre.x, y: rect.top + centre.y }, 'keyboard');
+      onContextMenu(node?.id ?? null, { x: rect.left + centre.x, y: rect.top + centre.y }, 'keyboard', node ? rowLine(rows, node.id, activeKey) : null);
       return;
     }
     const plain = !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey;
@@ -1134,6 +1157,25 @@ export function DiagramCanvas({
       return;
     }
     if (event.nativeEvent.isComposing) return;
+    // Alt+↑ from the active node to the line that places its row, Alt+↓
+    // back (#1291). A root has no line.
+    const toLine = move ? null : lineMove(event);
+    if (toLine && diagram && viewport) {
+      event.preventDefault();
+      const row = active !== null ? rows[active]! : null;
+      if (toLine === 'line' && row && nodeActive !== null && row.line) {
+        const edge = findEdge(diagram.diagram, row.line);
+        if (edge) {
+          setActiveKey(row.key);
+          const shown = reveal(viewport, edge.bounds, size.width, size.height);
+          if (shown !== viewport) onViewport(shown);
+          onSelect(row.line);
+        }
+      } else if (toLine === 'node' && lineActive !== null) {
+        goTo(lineActive);
+      }
+      return;
+    }
     // The Tree's keys over the rows (DATUM decision 0023, point 7). Not
     // while a move is being chosen, which a click or Escape ends.
     const step = move ? null : rowMove(event);
@@ -1200,7 +1242,7 @@ export function DiagramCanvas({
     [diagram, shapes, rows, viewport, size, active],
   );
   const tree = rows.length > 0;
-  const activeId = active !== null ? `${itemId}-${active}` : undefined;
+  const activeId = active !== null ? `${itemId}-${active}${activeLine ? '-line' : ''}` : undefined;
 
   return (
     <div
@@ -1264,6 +1306,23 @@ export function DiagramCanvas({
         >
           {inView.map((index) => {
             const row = rows[index]!;
+            // The active line is a part of its row: its item takes the
+            // row's place, level and count, over the line (#1291).
+            if (index === active && activeLine) {
+              return (
+                <Item
+                  key={`${row.key} line`}
+                  // Its own id, so the active descendant changes on Alt+↑ and a
+                  // screen reader is told the line.
+                  id={`${itemId}-${index}-line`}
+                  row={row}
+                  shape={activeLine.bounds}
+                  name={nameOfLine ? nameOfLine(activeLine, row.row) : edgeKey(activeLine)}
+                  active
+                  line
+                />
+              );
+            }
             const shape = rowShape(shapes, row);
             if (!shape) return null;
             return (

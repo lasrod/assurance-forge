@@ -50,10 +50,10 @@ use sacm::xmi::{self, Mode, ReadOptions, WriteOptions};
 pub use af_agent::ChallengeSetting;
 use contract::{
     AcpChoice, AcpChoices, AcpGoal, AcpKind, AcpRemoval, AddChoice, AddChoices, ArgumentValue,
-    ConfidenceArgument, DefeatChoice, DiagnosticCounts, DiagramAt, DiagramAtRef, EditResult,
-    ElementDetails, ElementKind, History, LineRemoval, MessageArgument, MoveTarget, MoveTargets,
-    OpenResult, Outline, OutlineRelation, OutlineRow, Package, Refusal, RelationshipDetails,
-    RelationshipEnd, Removal, RemovalNode, ViewCode, WriteResult,
+    ConfidenceArgument, CseLine, DefeatChoice, DiagnosticCounts, DiagramAt, DiagramAtRef,
+    EditResult, ElementDetails, ElementKind, History, LineRemoval, MessageArgument, MoveTarget,
+    MoveTargets, OpenResult, Outline, OutlineRelation, OutlineRow, Package, Refusal,
+    RelationshipDetails, RelationshipEnd, Removal, RemovalNode, ViewCode, WriteResult,
 };
 pub use contract::{FoundRecovery, KeepResult, RecoveryCopy};
 
@@ -1555,6 +1555,14 @@ impl Core {
                         }
                     }),
                     line_defeated: row.edge.is_some_and(|edge| view.edges[edge].defeated),
+                    line: row.edge.map(|edge| {
+                        let edge = &view.edges[edge];
+                        CseLine {
+                            relationship: edge.relationship.clone(),
+                            from: edge.from.clone(),
+                            to: edge.to.clone(),
+                        }
+                    }),
                 }
             })
             .collect();

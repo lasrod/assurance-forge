@@ -123,9 +123,9 @@ import {
 import { activityOf, checkingNode, holdsNotices, nodesUnder, pickedUp, requestNodes, requestProgress, requestState, requestWhat, wholeCase } from './reviewRequest';
 import { ReviewStatus, reviewStatusText } from './ReviewStatus';
 import { ReviewRequestStrip } from './ReviewRequestStrip';
-import { editShortcut, isNewCaseShortcut, isOpenShortcut, saveShortcutOf } from './shortcuts';
+import { editShortcut, isNewCaseShortcut, isOpenShortcut, saveShortcutOf, selectLineShortcut } from './shortcuts';
 import { MenuBar } from './MenuBar';
-import { ancestors, explorerTree, opensOnModules, outlineTree, drawnName, rowName, saidBeside, type ProblemCount } from './outline';
+import { ancestors, drawnName, explorerTree, lineName, opensOnModules, outlineTree, rowName, saidBeside, type LineEnd, type ProblemCount } from './outline';
 import { UsePatternDialog, type UsePatternAsk } from './UsePatternDialog';
 import { INSTANTIATE_UNREAD, instantiateOffered } from './instantiate';
 import { PatternsPanel } from './PatternsPanel';
@@ -200,6 +200,8 @@ const CONNECT_CHILD = 'connectChild';
 /** The kind question's items, where either line is allowed (#1324). */
 const JOIN_SUPPORT = 'joinSupport';
 const JOIN_CONTEXT = 'joinContext';
+/** The node's menu item that selects the line that places its row (#1291): Alt+↑'s. */
+const SELECT_LINE = 'selectLine';
 /** Each panel's name, in View ▸ Panels and its dock's name, and inside a sentence. */
 const PANEL_WORDS: Record<PanelId, [MessageKey, MessageKey]> = {
   caseExplorer: ['caseExplorer', 'caseExplorerInText'],
@@ -2326,6 +2328,11 @@ export function App({
     removable?: boolean;
     /** A support or context line's balls (W55), each with why it cannot be chosen. */
     multiplicity?: MultiplicityChoices | null;
+    /**
+     * A node's menu: the line of the canvas's row it was asked from, which
+     * Select Line selects (#1291), as the canvas gave it; none for a root.
+     */
+    rowLine?: string | null;
   } | null>(null);
   // The node a menu asked for on the canvas selected, while its menu is
   // asked for and open: the Argument Navigator brings its row in once the
@@ -2735,7 +2742,7 @@ export function App({
     };
   }, [tableShown, shownPackage, contractTableOf, diagram?.revision, language]);
   const openAddMenu = useCallback(
-    (parent: string | null, at: { x: number; y: number }, source: ContextMenuSource) => {
+    (parent: string | null, at: { x: number; y: number }, source: ContextMenuSource, rowLine: string | null = null) => {
       const request = ++menuRequest.current;
       // A node's menu also challenges it.
       const challengers = parent && !moving ? challengeChoices(parent, null) : Promise.resolve(null);
@@ -2784,6 +2791,7 @@ export function App({
           away: away && away.revision === answer.revision ? away : null,
           awayParent,
           acpNode: about === 'solution' || about === 'context',
+          rowLine: parent ? rowLine : null,
         };
         if (!parent || about === null || about === 'neutral' || !core) {
           setAddMenu(menu);
@@ -2959,6 +2967,13 @@ export function App({
       const identifier = (id: string) => outline.find((row) => row.id === id)?.identifier ?? id;
       const named = { from: identifier(line.from), to: identifier(line.to) };
       const { relationship, ...ends } = line;
+      // The line selected: once it is gone, the node it placed is (#1291),
+      // so the focus never falls to nothing.
+      const wasSelected = selected === edgeKey(line);
+      const shown: EditShown = (before, next, anchor, added) => {
+        followEdit(before, next, anchor, added);
+        if (wasSelected && next.diagram.nodes.some((node) => node.id === line.to)) setSelected(line.to);
+      };
       return lineRemoval(relationship, ends).then((answer) => {
         if (!answer) return undefined;
         const where = at ?? drawnAt(edgeKey(line));
@@ -2969,12 +2984,12 @@ export function App({
           ends,
           answer,
           named,
-          followEdit,
+          shown,
           answer.acps.length > 0 ? (made) => setCanvasSaid({ made, node: null, at: where, package: shownIn }) : undefined,
         );
       });
     },
-    [outline, lineRemoval, removeLineWith, followEdit, drawnAt, diagram],
+    [outline, lineRemoval, removeLineWith, followEdit, drawnAt, diagram, selected, setSelected],
   );
   /** Delete on the canvas: a node, the ACP whose description is selected, or a line. */
   const removeSelected = useCallback(
@@ -3162,17 +3177,18 @@ export function App({
   // A file open read-only (GF-1) and a pattern's copy (TP14) are read, not
   // changed: a node's menu opens what its text holds (#1038, CS5), and in a
   // read-only file asks an agent to review or challenge it, where one can
-  // be reached. It opens on nothing else, and not at all with nothing to offer.
-  const openReviewMenu = (parent: string | null, at: { x: number; y: number }, source: ContextMenuSource) => {
+  // be reached, and offers Select Line, which changes nothing (#1291). It
+  // opens on nothing else, and not at all with nothing to offer.
+  const openReviewMenu = (parent: string | null, at: { x: number; y: number }, source: ContextMenuSource, rowLine: string | null = null) => {
     const node = parent ? diagram?.diagram.nodes.find((each) => each.id === parent) : undefined;
     if (!parent || !node || !diagram || proposalOpen) return;
     const askable = agentsReach && fileReadOnly !== null && shownCopy === null && node.kind !== 'neutral' && node.kind !== 'choice';
     const opens = openItems(node, evidence?.rows.find((row) => row.id === parent), hrefOf, t);
-    if (!askable && opens.items.length === 0 && opens.none === null) return;
+    if (!askable && rowLine === null && opens.items.length === 0 && opens.none === null) return;
     menuRequest.current += 1;
     setSelected(parent);
     setMenuSelected(parent);
-    setAddMenu({ revision: diagram.revision, parent, about: node.kind, at, source, choices: [], reviewOnly: true, askable });
+    setAddMenu({ revision: diagram.revision, parent, about: node.kind, at, source, choices: [], reviewOnly: true, askable, rowLine });
   };
   const patternOffered = () => hasFile && !isPattern && !readOnlyView && proposalOpen === null;
   // Edit ▸ Use pattern… builds under the Goal selected, or a new Goal on the
@@ -3286,6 +3302,11 @@ export function App({
     }
     if (id === CONNECT_CHILD) {
       if (menu.parent) void startConnect(menu.parent, 'child');
+      return;
+    }
+    // The line that places the node's row, as Alt+↑ selects it (#1291).
+    if (id === SELECT_LINE) {
+      if (menu.rowLine) setSelected(menu.rowLine);
       return;
     }
     if (id === ASK_REVIEW) {
@@ -3527,6 +3548,22 @@ export function App({
   // The canvas's items say what the Navigator's rows say (#1293).
   const nameOfRow = useCallback((row: OutlineRow) => rowName(row, t, rowProblems?.get(row.id)), [t, rowProblems]);
   const nameOfNode = useCallback((node: DiagramNode) => drawnName(node, t), [t]);
+  // And a line, by its ends' kinds and identifiers (#1291).
+  const ownRows = useMemo(() => new Map(outline.filter((row) => !row.reference).map((row) => [row.id, row])), [outline]);
+  const nameOfLine = useCallback(
+    (edge: DiagramEdge, row: OutlineRow | null) =>
+      lineName(
+        edge,
+        (id): LineEnd | null => {
+          const end = ownRows.get(id);
+          return end ? { kind: end.kind, identifier: end.identifier } : null;
+        },
+        (relationship) => diagram?.diagram.edges.find((each) => each.relationship === relationship) ?? null,
+        row?.lineDefeated ?? false,
+        t,
+      ),
+    [ownRows, diagram, t],
+  );
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   // A new file's tree starts open, as the C++ application's does. The same
   // file in another language, or at a new revision, keeps the branches the
@@ -5474,6 +5511,7 @@ export function App({
               nameOfNode={nameOfNode}
               onDetails={focusDetails}
               onKeysMoving={setKeysMoving}
+              nameOfLine={nameOfLine}
             />
             {tableShown && (
               <ContractTableView
@@ -5690,6 +5728,18 @@ export function App({
                 reason={addMenu.choice.refusal ? reasonPhrase(addMenu.choice.refusal, addMenu.about, t) : undefined}
               >
                 {t('addChoice')}
+              </MenuItem>
+            )}
+            {/* The line that places the node's row, with its key (#1291); a root has none.
+                It starts the group of the node's place under its parent, apart from
+                the marks before it. */}
+            {addMenu?.parent &&
+              !moving &&
+              Boolean(addMenu.rowLine) &&
+              (addMenu.undeveloped || addMenu.contract || addMenu.uninstantiated || addMenu.public || addMenu.choice) && <MenuSeparator />}
+            {addMenu?.parent && !moving && Boolean(addMenu.rowLine) && (
+              <MenuItem id={SELECT_LINE} shortcut={selectLineShortcut()}>
+                {t('selectLine')}
               </MenuItem>
             )}
             {/* A choice is not moved, connected or reviewed: it is the

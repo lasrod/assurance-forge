@@ -9,7 +9,7 @@ use af_layout::{
     Placement, Point, SharedLeaves, Style, TextRole, Weight, check,
 };
 use sacm::xmi::{self, Mode, ReadOptions};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 const SAMPLES: [&str; 27] = [
     "challenges.sacm.xmi",
@@ -4330,4 +4330,153 @@ fn e11_no_room_is_made_for_labels_too_wide_to_fit_between_the_lines() {
     // Setup: with their own labels, room is made.
     assert_ne!(engine.layout(&marked).nodes, engine.layout(&plain).nodes);
     assert_eq!(engine.layout(&wide).nodes, engine.layout(&plain).nodes);
+}
+
+#[test]
+fn every_line_drawn_is_the_line_of_exactly_one_row() {
+    // The canvas reaches a line from the row it places (#1291): a second
+    // parent's line, a challenger's second target and a second line between
+    // the same two nodes each have a reference row of their own.
+    let directory = format!("{}/../../testdata/sacm", env!("CARGO_MANIFEST_DIR"));
+    let mut read = 0;
+    let mut entries: Vec<_> = std::fs::read_dir(&directory)
+        .unwrap_or_else(|error| panic!("setup: {directory}: {error}"))
+        .filter_map(Result::ok)
+        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+        .filter(|name| name.ends_with(".sacm.xmi"))
+        .collect();
+    entries.sort();
+    let mut engine = engine();
+    for name in entries {
+        let bytes = testdata(&format!("sacm/{name}"));
+        let Ok(output) = xmi::read(&bytes, &ReadOptions::default()) else {
+            continue;
+        };
+        read += 1;
+        let view = view(output.document(), "en");
+        let diagram = engine.layout(&view);
+        let rows = af_layout::outline(&view);
+        let mut counts: HashMap<(String, String, String), usize> = HashMap::new();
+        for row in &rows {
+            if let Some(edge) = row.edge {
+                let edge = &view.edges[edge];
+                *counts
+                    .entry((
+                        edge.relationship.clone(),
+                        edge.from.clone(),
+                        edge.to.clone(),
+                    ))
+                    .or_default() += 1;
+            }
+        }
+        for edge in &diagram.edges {
+            let key = (
+                edge.relationship.clone(),
+                edge.from.clone(),
+                edge.to.clone(),
+            );
+            assert_eq!(
+                counts.get(&key).copied().unwrap_or(0),
+                1,
+                "{name}: the line {key:?}"
+            );
+        }
+        // Every node still has one row of its own.
+        for (index, node) in view.nodes.iter().enumerate() {
+            let own = rows
+                .iter()
+                .filter(|row| row.node == index && !row.reference)
+                .count();
+            assert_eq!(own, 1, "{name}: {}", node.id);
+        }
+        // Every row has its own key, as the canvas and the Navigator make it.
+        let keys = row_keys(&view, &rows);
+        let unique: HashSet<&String> = keys.iter().collect();
+        assert_eq!(
+            unique.len(),
+            keys.len(),
+            "{name}: two rows share a key: {keys:?}"
+        );
+    }
+    assert!(read > 20, "only {read} samples read");
+}
+
+/// Each row's key, as the canvas (`rows.ts`) and the Navigator (`outline.ts`)
+/// make it (#1291): a node's own row by its id, a reference row by its
+/// parent's id, its line's relationship and its node's id.
+fn row_keys(view: &af_gsn::view::View, rows: &[af_layout::OutlineRow]) -> Vec<String> {
+    let mut path: Vec<usize> = Vec::new();
+    rows.iter()
+        .map(|row| {
+            path.truncate(row.level - 1);
+            let key = if row.reference {
+                let parent = path.last().map_or("", |&node| view.nodes[node].id.as_str());
+                let relationship = row
+                    .edge
+                    .map_or("", |edge| view.edges[edge].relationship.as_str());
+                format!(" {parent} {relationship} {}", view.nodes[row.node].id)
+            } else {
+                view.nodes[row.node].id.clone()
+            };
+            path.push(row.node);
+            key
+        })
+        .collect()
+}
+
+#[test]
+fn a_challenger_of_a_node_and_of_the_line_into_it_has_two_rows_under_it_each_its_own_key() {
+    // X is placed beside M, which it challenges first; it also challenges N
+    // and the line into N, so it is listed twice under N, once by each line.
+    let text = r#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
+  <name content="Case"/>
+  <argumentPackage xmi:id="p"><name content="P"/>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="top"><name content="top"/></argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="m"><name content="m"/></argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="n"><name content="n"/></argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="x"><name content="x"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="i1" source="m" target="top"><name content="i1"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="i2" source="n" target="top"><name content="i2"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="k1" source="x" target="m" isCounter="true"><name content="k1"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="k2" source="x" target="n" isCounter="true"><name content="k2"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="k3" source="x" target="i2" isCounter="true"><name content="k3"/></argumentElement>
+  </argumentPackage>
+</sacm:AssuranceCasePackage>"#;
+    let document = xmi::read(
+        text.as_bytes(),
+        &ReadOptions::default().with_mode(Mode::Strict),
+    )
+    .unwrap_or_else(|error| panic!("{error:?}"));
+    let view = view(document.document(), "en");
+    let rows = af_layout::outline(&view);
+    let keys = row_keys(&view, &rows);
+    let under_n: Vec<&String> = keys
+        .iter()
+        .filter(|key| key.starts_with(" n ") && key.ends_with(" x"))
+        .collect();
+    assert_eq!(under_n.len(), 2, "{keys:?}");
+    let unique: HashSet<&String> = keys.iter().collect();
+    assert_eq!(unique.len(), keys.len(), "{keys:?}");
+}
+
+/// #1291: `repeated` marks a reference row under its own node, or under a
+/// parent that lists its node already, and no other row.
+#[test]
+fn repeated_marks_a_node_under_itself_and_again_under_the_same_parent() {
+    // top; m under top, again under top; n under top, again under itself;
+    // s under m, again under n (a second parent: kept).
+    let rows = [
+        ("top", 1, false),
+        ("m", 2, false),
+        ("s", 3, false),
+        ("m", 2, true),
+        ("n", 2, false),
+        ("n", 3, true),
+        ("s", 3, true),
+    ];
+    assert_eq!(
+        af_layout::repeated(rows),
+        vec![false, false, false, true, false, true, false]
+    );
 }

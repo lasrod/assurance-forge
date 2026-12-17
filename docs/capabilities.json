@@ -158,7 +158,9 @@
         "ui/e2e/interaction.spec.ts::Pan: a drag on empty canvas, a middle-button drag and the wheel move the view, and select nothing; a drag on a node does not pan",
         "ui/e2e/interaction.spec.ts::Zoom: Ctrl and the wheel zoom about the pointer, + and − about the centre, from 10% to 400%, shown in the status bar",
         "ui/e2e/interaction.spec.ts::Select: a click outlines the node, and Element Properties shows what it is",
-        "ui/e2e/relationships.spec.ts::a click on a line selects that line, and Element Properties shows it and its relationship"
+        "ui/e2e/relationships.spec.ts::a click on a line selects that line, and Element Properties shows it and its relationship",
+        "ui/e2e/canvas-keyboard.spec.ts::the arrow keys walk the rows in the Navigator’s order, ← to the parent, → to the first child, Home and End",
+        "ui/e2e/canvas-lines.spec.ts::Alt+↑ goes from the active node to the line that places its row, named, with the ring; Alt+↓ goes back"
       ],
       "docs": []
     },

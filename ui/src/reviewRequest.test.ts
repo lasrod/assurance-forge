@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { translate, type MessageKey } from './i18n/messages';
-import type { Review } from './core/Core';
+import type { OutlineRelation, Review } from './core/Core';
 import { activityOf, checkingNode, holdsNotices, nodeChecks, nodesUnder, pickedUp, QUIET_AFTER, requestNodes, requestProgress, requestState, requestWhat, wholeCase, type AgentsLinkState, type RequestState } from './reviewRequest';
 import { reviewStatusText } from './ReviewStatus';
 
-const row = (id: string, level: number, reference = false) => ({ id, level, reference });
+const row = (id: string, level: number, reference = false, relation: OutlineRelation | null = reference ? 'supports' : null) => ({ id, level, reference, relation });
 
 // G1 ─ S1 ─ G2 ─ Sn1
 //           │    └ C1 (its own row; also under G3, as a reference)
@@ -19,7 +19,7 @@ const ROWS = [
   row('C1', 4),
   row('G3', 3),
   row('Sn2', 4),
-  row('C1', 4, true),
+  row('C1', 4, true, 'inContextOf'),
   row('G9', 1),
 ];
 
@@ -38,6 +38,25 @@ describe('which nodes a review request covers (DL16)', () => {
     expect(nodesUnder(ROWS, 'G3')).toEqual(['C1', 'Sn2']);
     const shared = [row('G1', 1), row('G2', 2), row('S2', 3), row('Sn1', 4), row('G3', 2), row('S2', 3, true)];
     expect(nodesUnder(shared, 'G3')).toEqual(['S2', 'Sn1']);
+  });
+
+  it('not a challenger, or a node joined by a neutral line, listed under it only so that its line has a row (#1291)', () => {
+    // CG challenges G2 and G5 and is drawn beside G2, with its counter evidence; N is joined to G5 by a neutral line.
+    const rows = [
+      row('G1', 1),
+      row('G2', 2),
+      row('CG', 3, false, 'challenges'),
+      row('CE', 4),
+      row('G5', 2),
+      row('Sn5', 3),
+      row('CG', 3, true, 'challenges'),
+      row('CG', 3, true, 'challengesLine'),
+      row('N', 3, true, 'neutral'),
+      row('N', 1),
+    ];
+    expect(nodesUnder(rows, 'G5')).toEqual(['Sn5']);
+    // Where it is drawn, it is part of the branch, as before.
+    expect(nodesUnder(rows, 'G2')).toEqual(['CG', 'CE']);
   });
 
   it('the element first, then what the scope adds', () => {
