@@ -2550,7 +2550,10 @@
   .af-canvas-host {
     position: absolute;
     inset: 0;
-    overflow: hidden;
+    /* Clip, not hidden: a hidden overflow can still be scrolled, by
+       scrollIntoView or assistive technology reaching an item out of view,
+       which would move the canvas away from where a click lands. */
+    overflow: clip;
     background: var(--af-diagram-ground);
     --datum-type-control-size: 0.875rem;
     --datum-type-control-line-height: 1.25rem;

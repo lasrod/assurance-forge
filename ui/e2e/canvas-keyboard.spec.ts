@@ -171,6 +171,14 @@ test('with the active node out of view, the ring is at the canvas’s edge, so t
   for (let step = 0; step < 12 && (await host(page).getAttribute('data-ring')) === 'item'; step += 1) await page.keyboard.press('+');
   await expect(host(page)).toHaveAttribute('data-ring', 'edge');
   expect(await outline()).toBe('solid');
+  // The active item, out of view, scrolls nothing: the canvas stays where clicks land.
+  const scrolled = await host(page).evaluate((element) => {
+    document.getElementById(element.getAttribute('aria-activedescendant')!)!.scrollIntoView();
+    element.scrollTop = 500;
+    element.scrollLeft = 500;
+    return { top: element.scrollTop, left: element.scrollLeft };
+  });
+  expect(scrolled).toEqual({ top: 0, left: 0 });
   // ↓ brings a node back into view, and the ring to it.
   await page.keyboard.press('Home');
   await expect(host(page)).toHaveAttribute('data-ring', 'item');
