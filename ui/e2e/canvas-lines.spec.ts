@@ -205,6 +205,19 @@ test('in a module’s diagram, a node drawn without its parent is a root there: 
   await page.keyboard.press('Shift+F10');
   await expect(move()).toBeVisible();
   await expect(selectLine()).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(menu(page)).toHaveCount(0);
+  // G3's line from G1 is drawn: its row is under G1's, so Alt+↑ reaches the
+  // line, and its menu offers it.
+  await walkTo(page, 'g3');
+  expect((await activeItem(page))!.level).toBe(2);
+  await page.keyboard.press('Alt+ArrowUp');
+  await expect.poll(async () => (await hook(page)).selected).toBe('i3 g1 g3');
+  await page.keyboard.press('Alt+ArrowDown');
+  await expect.poll(async () => (await hook(page)).selected).toBe('g3');
+  await page.keyboard.press('Shift+F10');
+  await selectLine().click();
+  await expect.poll(async () => (await hook(page)).selected).toBe('i3 g1 g3');
 });
 
 test('in a module’s diagram, a line of another module between two nodes drawn there is not selected: it is not drawn', async ({ page }) => {

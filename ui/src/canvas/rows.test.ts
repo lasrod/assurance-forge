@@ -71,11 +71,38 @@ describe('the canvas rows (#1293)', () => {
     ]);
   });
 
-  it('leave out a row the diagram does not draw, with its rows, and list a node no row lists', () => {
+  it('leave out a row the diagram does not draw, and list a node no row lists', () => {
     const rows = canvasRows(OUTLINE, diagram([node('g1', 0, 0), node('c1', 200, 0), node('m1', 0, 400)]));
     expect(rows.map((each) => each.key)).toEqual(['g1', 'c1', 'm1']);
     expect(rows[2]).toMatchObject({ level: 1, parent: null, row: null });
     expect(canvasRows(OUTLINE, null)).toEqual([]);
+  });
+
+  it('keep the rows under one the diagram does not draw: a module’s diagram may draw a node without its parent, and the lines below it (#1291)', () => {
+    const placed = (relationship: string, from: string, to: string) => ({ relationship, from, to });
+    // G1 under G0, G3 under G1 and again under G0; G0 not drawn, as in a
+    // module's diagram that draws G1 only as the end of G3's line.
+    const outline = [
+      row('g0', 1),
+      row('g1', 2, { line: placed('i1', 'g0', 'g1') }),
+      row('g3', 3, { line: placed('i3', 'g1', 'g3') }),
+      row('g3', 2, { reference: true, line: placed('i4', 'g0', 'g3') }),
+    ];
+    const rows = canvasRows(outline, diagram([node('g1', 0, 0), node('g3', 0, 100)], [edge('i3', 'g1', 'g3')]));
+    // G1 a root, with no line; G3 under it with its own, which Alt+↑ reaches;
+    // G3's row under G0, there only for a line not drawn, left out.
+    expect(rows.map((each) => [each.key, each.level, each.parent, each.line])).toEqual([
+      ['g1', 1, null, null],
+      ['g3', 2, 0, 'i3 g1 g3'],
+    ]);
+    expect(lineRow(rows, 'i3 g1 g3')).toBe(1);
+    expect(rowLine(rows, 'g3', null)).toBe('i3 g1 g3');
+    // A row not drawn between two that are: the lower is a root, not under the upper.
+    const between = canvasRows([row('a', 1), row('x', 2, { line: placed('ax', 'a', 'x') }), row('d', 3, { line: placed('xd', 'x', 'd') })], diagram([node('a', 0, 0), node('d', 0, 200)]));
+    expect(between.map((each) => [each.key, each.level, each.parent, each.line])).toEqual([
+      ['a', 1, null, null],
+      ['d', 1, null, null],
+    ]);
   });
 
   it('keep the reference row active while its node is selected, else the node’s own row', () => {
@@ -202,10 +229,11 @@ describe('a row’s line (#1291)', () => {
     expect(rowLine(rows, 'g1', null)).toBeNull();
     expect(rowLine(rows, 'nowhere', null)).toBeNull();
     // A module's diagram that does not draw G1: S1 is a root there, with no
-    // line to select, though the outline's row has one.
-    const module = canvasRows(OUTLINE_LINES, diagram([node('s1', 0, 100), node('g2', 0, 200)]));
+    // line to select, though the outline's row has one; G2 keeps its line
+    // from S1, which is drawn.
+    const module = canvasRows(OUTLINE_LINES, diagram([node('s1', 0, 100), node('g2', 0, 200)], [edge('r2', 's1', 'g2')]));
     expect(rowLine(module, 's1', null)).toBeNull();
-    expect(rowLine(module, 'g2', null)).toBeNull();
+    expect(rowLine(module, 'g2', null)).toBe('r2 s1 g2');
   });
 
   it('is reached by Alt+↑ and left by Alt+↓, with no other modifier', () => {
