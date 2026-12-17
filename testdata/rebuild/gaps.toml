@@ -11,7 +11,8 @@
 # `proposed-deliberate` or `proposed-gap`, with `why` it is proposed, until
 # the user rules. Every ruling below was decided by the maintainer on
 # 17 December 2026 (#1328): each as proposed, but a node with more than one
-# description, a gap to show and edit.
+# description, a gap to show and edit, and an away solution under an away
+# goal of a contract module, deliberate (#1363).
 #
 # REBUILD-NO-COMMAND: no command the interface issues makes it.
 # REBUILD-NOT-PLANNED: the harness does not plan it yet (none listed now).
@@ -239,9 +240,9 @@ why = "W60, W66: an away element cites only what the module publishes (AF-EDIT-0
 sample = "contract-table.sacm.xmi"
 construct = "node away_b_Sn1"
 code = "AF-EDIT-066"
-ruling = "gap"
-issue = 1363
-why = "An away solution under an away goal of a contract module, as evidence the participant publishes (CA4): Add Away refuses a node under an away element (AF-EDIT-066). W72 refuses it as GSN v3 Table 1:4-2 lists no away_goal-to-away_solution in a contract module, so #1363 asks whether it stays a gap"
+ruling = "deliberate"
+decision = "Decided by the maintainer on 17 December 2026 (#1363): GSN v3 Table 1:4-2 and W72 refuse an away solution in a contract module"
+why = "An away solution under an away goal of a contract module, as evidence the participant publishes (CA4): Add Away refuses a node under an away element (AF-EDIT-066), as W72 does, since GSN v3 Table 1:4-2 lists no away_goal-to-away_solution in a contract module"
 
 # multiplicity.sacm.xmi
 
