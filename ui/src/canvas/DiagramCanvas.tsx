@@ -4,7 +4,7 @@ import type {
 import type { ContextMenuSource } from '../design';
 import { measuredFamilies, watchCanvasStyle, type CanvasStyle } from '../design';
 import { hrefOf } from '../addresses';
-import { bareIdentifier, saidBeside } from '../outline';
+import { bareIdentifier, drawnName, drawnText, saidBeside } from '../outline';
 import { report } from '../testHook';
 import { badgeLabel, comesWith, edgePan, HOLD_MS, readableAt, type DragEnd } from './drag';
 import { wheelAction, wheelDevice, wheelSeen, type WheelSeen } from './wheel';
@@ -307,6 +307,7 @@ export function DiagramCanvas({
   onProblemClick,
   outline = EMPTY_OUTLINE,
   nameOf,
+  nameOfNode,
   onDetails,
   onKeysMoving,
 }: {
@@ -378,6 +379,8 @@ export function DiagramCanvas({
   outline?: readonly OutlineRow[];
   /** What a screen reader is told of a row: the Navigator's words (`rowName`). */
   nameOf?: (row: OutlineRow) => string;
+  /** What a screen reader is told of a node the outline does not list, as the architecture view's symbols: `drawnName`. */
+  nameOfNode?: (node: DiagramNode) => string;
   /** Enter: the active node's details are to take the focus. */
   onDetails?: () => void;
   /**
@@ -1107,7 +1110,12 @@ export function DiagramCanvas({
       const now = event.timeStamp;
       const text = now - typed.current.at > TYPEAHEAD_MS ? letter : typed.current.text + letter;
       typed.current = { text, at: now };
-      const to = typeahead(rows, active, text, (row) => (row.row ? [rowText(row.row), row.row.identifier] : [row.node]));
+      // A node the outline does not list, by the text it is drawn with.
+      const to = typeahead(rows, active, text, (row) => {
+        if (row.row) return [rowText(row.row), row.row.identifier];
+        const shape = rowShape(shapes, row);
+        return shape ? [drawnText(shape)] : [];
+      });
       if (to !== null) {
         moved(event.code || event.key);
         goTo(to);
@@ -1219,7 +1227,7 @@ export function DiagramCanvas({
                 id={`${itemId}-${index}`}
                 row={row}
                 shape={shape.bounds}
-                name={row.row && nameOf ? nameOf(row.row) : (row.row?.identifier ?? row.node)}
+                name={row.row ? (nameOf ? nameOf(row.row) : row.row.identifier) : nameOfNode ? nameOfNode(shape) : drawnName(shape)}
                 active={index === active}
               />
             );

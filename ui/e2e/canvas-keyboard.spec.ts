@@ -260,6 +260,29 @@ test('Delete on a reference row removes the node, as from its own row (#1293)', 
   await expect(host(page)).toBeFocused();
 });
 
+test('in the architecture view a module’s symbol is named and typed to by its drawn name, not its SACM id', async ({ page }) => {
+  // A case of several modules opens on its architecture view (#1304).
+  await opened(page, 'architecture.sacm.xmi');
+  await expect(host(page)).toHaveAttribute('aria-label', 'GSN architecture view');
+  const drawn = (id: string) =>
+    hook(page).then((state) =>
+      state.diagram!.diagram.nodes.find((node) => node.id === id)!.text.map((line) => line.text.trim()).filter((line) => line !== '').join(' '),
+    );
+  const vehicle = await drawn('pkg_vehicle');
+  expect(vehicle).not.toBe('');
+  await host(page).focus();
+  await page.keyboard.press('Home');
+  await expect.poll(async () => (await hook(page)).active).toBe('pkg_vehicle');
+  const name = (await activeItem(page))!.name!;
+  expect(name.startsWith(`${vehicle}, `)).toBe(true);
+  expect(name).not.toContain('pkg_vehicle');
+  // Typing the start of another symbol's drawn name goes to it.
+  const braking = await drawn('pkg_braking');
+  await page.waitForTimeout(600);
+  await page.keyboard.type(braking.slice(0, 4));
+  await expect.poll(async () => (await hook(page)).active).toBe('pkg_braking');
+});
+
 test('axe finds nothing on the canvas with a node active', async ({ page }) => {
   await opened(page);
   await host(page).focus();

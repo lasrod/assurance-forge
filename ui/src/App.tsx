@@ -123,7 +123,7 @@ import { ReviewStatus, reviewStatusText } from './ReviewStatus';
 import { ReviewRequestStrip } from './ReviewRequestStrip';
 import { editShortcut, isNewCaseShortcut, isOpenShortcut, saveShortcutOf } from './shortcuts';
 import { MenuBar } from './MenuBar';
-import { ancestors, explorerTree, opensOnModules, outlineTree, rowName, saidBeside, type ProblemCount } from './outline';
+import { ancestors, explorerTree, opensOnModules, outlineTree, drawnName, rowName, saidBeside, type ProblemCount } from './outline';
 import { UsePatternDialog, type UsePatternAsk } from './UsePatternDialog';
 import { INSTANTIATE_UNREAD, instantiateOffered } from './instantiate';
 import { PatternsPanel } from './PatternsPanel';
@@ -3406,6 +3406,7 @@ export function App({
   const argument = useMemo(() => outlineTree(outline, t, rowProblems), [outline, t, rowProblems]);
   // The canvas's items say what the Navigator's rows say (#1293).
   const nameOfRow = useCallback((row: OutlineRow) => rowName(row, t, rowProblems?.get(row.id)), [t, rowProblems]);
+  const nameOfNode = useCallback((node: DiagramNode) => drawnName(node, t), [t]);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   // A new file's tree starts open, as the C++ application's does. The same
   // file in another language, or at a new revision, keeps the branches the
@@ -5337,6 +5338,7 @@ export function App({
               onProblemClick={clickProblemMark}
               outline={outline}
               nameOf={nameOfRow}
+              nameOfNode={nameOfNode}
               onDetails={focusDetails}
               onKeysMoving={setKeysMoving}
             />

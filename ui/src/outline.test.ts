@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { OutlineRow } from './core/Core';
 import { translate, type MessageKey } from './i18n/messages';
-import { ancestors, bareIdentifier, nest, nodeOf, opensOnModules, outlineLabel, outlineTree, packageTree, rowName, saidBeside, type ProblemCount } from './outline';
+import { ancestors, bareIdentifier, drawnName, drawnText, nest, nodeOf, opensOnModules, outlineLabel, outlineTree, packageTree, rowName, saidBeside, type ProblemCount } from './outline';
 
 /** A node's parts drawn into the document by React, each in an element of its own. */
 const parsed = (node: { label: ReactNode; meta?: ReactNode } | undefined) =>
@@ -422,5 +422,15 @@ describe('rowName', () => {
     );
     expect(rowName(row('g1', 2, { reference: true }))).toBe('Name of g1 (also here), Goal G1');
     expect(rowName(row('g1', 1, { name: 'G1' }))).toBe('Goal G1');
+  });
+});
+
+describe('drawnName (#1293)', () => {
+  const line = (text: string) => ({ text, role: 'module' as const, x: 0, baseline: 0, width: 0, size: 12, weight: 600 });
+  it('says a node the outline does not list by the text it is drawn with, then its kind', () => {
+    expect(drawnText({ text: [line(' Vehicle '), line('braking')] })).toBe('Vehicle braking');
+    expect(drawnName({ id: 'pkg_vehicle', kind: 'module', text: [line('Vehicle')] })).toBe('Vehicle, Module');
+    // Its id only where nothing is drawn.
+    expect(drawnName({ id: 'pkg_x', kind: 'module', text: [] })).toBe('Module pkg_x');
   });
 });

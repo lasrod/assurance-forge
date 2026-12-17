@@ -5,7 +5,7 @@ import { createElement, Fragment, type ReactNode } from 'react';
 
 import { kindName } from './addMenu';
 import { langOf } from './caseText';
-import type { OutlineRelation, OutlineRow, Package } from './core/Core';
+import type { DiagramNode, OutlineRelation, OutlineRow, Package } from './core/Core';
 import { X, type TreeNode } from './design';
 import { translate, type MessageKey } from './i18n/messages';
 
@@ -222,6 +222,24 @@ export function rowName(row: OutlineRow, say: Say = english, problems?: ProblemC
   const reference = row.reference ? `${label ? ' ' : ''}(${say('outlineReference')})` : '';
   const before = label || reference ? `${label}${reference}${separator}` : '';
   return `${before}${kindName(row.kind, say)} ${row.identifier}${after}`;
+}
+
+/**
+ * What a screen reader is told of a node the outline does not list, as the
+ * architecture view's module symbols (#1293): the text it is drawn with,
+ * not its SACM id, then its kind. Its id only where it is drawn with no text.
+ */
+export function drawnName(node: Pick<DiagramNode, 'id' | 'kind' | 'text'>, say: Say = english): string {
+  const text = drawnText(node);
+  return text ? `${text}${say('outlineSeparator')}${kindName(node.kind, say)}` : `${kindName(node.kind, say)} ${node.id}`;
+}
+
+/** The text a node is drawn with, its lines joined; the typeahead matches it. */
+export function drawnText(node: Pick<DiagramNode, 'text'>): string {
+  return node.text
+    .map((line) => line.text.trim())
+    .filter((line) => line !== '')
+    .join(' ');
 }
 
 /** A row's own part of its tree node, before a defeat is marked; `status`, what `rowStatus` says of it. */
