@@ -1475,8 +1475,9 @@ impl Planner<'_> {
     fn evidence(&mut self) {
         let evidence = af_registers::evidence::evidence(self.document, &self.view, ENGLISH);
         // A Resource or an Artifact another piece of evidence cites, made
-        // by its first: a location or a version set makes one for the
-        // evidence it is set on (W45, W53), and no command cites one made.
+        // by its first: a location, or an Artifact's name, version or date
+        // set makes one for the evidence it is set on (W45, W53), and no
+        // command cites one made (#1380).
         let mut made: HashSet<String> = HashSet::new();
         for piece in evidence {
             if self
@@ -1531,12 +1532,19 @@ impl Planner<'_> {
                     first = false;
                 }
             }
+            // An Artifact is made only for evidence that cites none (W53):
+            // a second one the evidence cites is not, and setting it with
+            // none named would set the first.
+            let mut cites_one = false;
             for artifact in &piece.artifacts {
-                if artifact.version.is_none() && artifact.date.is_none() {
+                if cites_one {
                     self.unplanned(
                         format!("artifact {} {}", piece.id, artifact.artifact),
                         Why::NoCommand,
-                        "a citation of an Artifact with no version or date: one is made only as a version or a date is set (W53)",
+                        format!(
+                            "a second Artifact the evidence cites, {}: an Artifact is made only for evidence that cites none (W53)",
+                            artifact.artifact
+                        ),
                     );
                     continue;
                 }
@@ -1545,18 +1553,61 @@ impl Planner<'_> {
                         format!("artifact {} {}", piece.id, artifact.artifact),
                         Why::NoCommand,
                         format!(
-                            "the Artifact {} another piece of evidence cites: a version or date set makes one of the evidence's own (W53)",
+                            "the Artifact {} another piece of evidence cites: its name, version or date set makes one of the evidence's own (W53), and no command cites one made (#1380)",
                             artifact.artifact
                         ),
                     );
                     continue;
                 }
+                let element = self.document.get(&artifact.artifact);
+                if element
+                    .and_then(|element| element.name())
+                    .is_some_and(|name| name.is_expression_lang_string())
+                {
+                    self.unplanned(
+                        format!("term name {} {}", piece.id, artifact.artifact),
+                        Why::NotPlanned,
+                        "an Artifact's name that is a term (an ExpressionLangString, L8): terms are not rebuilt yet",
+                    );
+                }
+                // Its name in the language it is read as, as a node's
+                // (#1362); then its version and its date, in no language.
+                // Each as the edit holds it, without the space around it: a
+                // field of spaces alone is none, as typed it sets nothing.
+                let name = element.and_then(texts::name);
+                let trimmed = |text: String| text.trim().to_owned();
+                let fields = [
+                    (
+                        ArtifactField::Name,
+                        name.map(|(language, text)| (trimmed(text), Some(language))),
+                        "name",
+                    ),
+                    (
+                        ArtifactField::Version,
+                        artifact.version.clone().map(|text| (trimmed(text), None)),
+                        "version",
+                    ),
+                    (
+                        ArtifactField::Date,
+                        artifact.date.clone().map(|text| (trimmed(text), None)),
+                        "date",
+                    ),
+                ];
+                if fields
+                    .iter()
+                    .all(|(_, text, _)| text.as_ref().is_none_or(|(text, _)| text.is_empty()))
+                {
+                    self.unplanned(
+                        format!("artifact {} {}", piece.id, artifact.artifact),
+                        Why::NoCommand,
+                        "a citation of an Artifact with no name, version or date: one is made only as one of them is set (W53)",
+                    );
+                    continue;
+                }
+                cites_one = true;
                 let mut first = true;
-                for (field, text, word) in [
-                    (ArtifactField::Version, &artifact.version, "version"),
-                    (ArtifactField::Date, &artifact.date, "date"),
-                ] {
-                    let Some(text) = text.clone().filter(|text| !text.is_empty()) else {
+                for (field, text, word) in fields {
+                    let Some((text, language)) = text.filter(|(text, _)| !text.is_empty()) else {
                         continue;
                     };
                     self.step(
@@ -1567,6 +1618,7 @@ impl Planner<'_> {
                             new_package_name: EVIDENCE_PACKAGE.to_owned(),
                             field,
                             text,
+                            language,
                         },
                         if first {
                             Made::Artifact(artifact.artifact.clone())

@@ -1,6 +1,6 @@
-//! Giving evidence a version and a date, against
+//! Giving evidence an Artifact's name, version and date, against
 //! `testdata/sacm/evidence.sacm.xmi`: W53 of
-//! `docs/standards/sacm-gsn-mapping.md` (issue #671). Each change is checked
+//! `docs/standards/sacm-gsn-mapping.md` (issues #671 and #1362). Each change is checked
 //! to write strictly, read back as made and leave the file valid, and the
 //! register to read it back.
 
@@ -53,12 +53,24 @@ fn set(
     field: ArtifactField,
     text: &str,
 ) -> Result<Option<Dated>, LocationError> {
+    named(document, evidence, artifact, field, text, None)
+}
+
+/// [`set`], with the language a name is written in (LG6).
+fn named(
+    document: &mut Document,
+    evidence: &str,
+    artifact: Option<&str>,
+    field: ArtifactField,
+    text: &str,
+    language: Option<&str>,
+) -> Result<Option<Dated>, LocationError> {
     let drawn = view(document, "en");
     let place = ArtifactPlace {
         artifact,
         new_package_name: "Evidence",
     };
-    set_artifact(document, &drawn, evidence, place, field, text)
+    set_artifact(document, &drawn, evidence, place, field, text, language)
 }
 
 fn made(result: Result<Option<Dated>, LocationError>) -> Dated {
@@ -75,8 +87,9 @@ fn refusal(result: Result<Option<Dated>, LocationError>) -> Refusal {
     }
 }
 
-/// The Artifacts the row of `id` lists, with their versions and dates.
-fn dates(document: &Document, id: &str) -> Vec<ArtifactDates> {
+/// The Artifacts the row of `id` lists, with their names, versions and
+/// dates.
+fn cited(document: &Document, id: &str) -> Vec<ArtifactDates> {
     let drawn = view(document, "en");
     evidence(document, &drawn, "en")
         .into_iter()
@@ -85,12 +98,66 @@ fn dates(document: &Document, id: &str) -> Vec<ArtifactDates> {
         .artifacts
 }
 
+/// [`cited`], with their versions and dates alone.
+fn dates(document: &Document, id: &str) -> Vec<ArtifactDates> {
+    cited(document, id)
+        .into_iter()
+        .map(|artifact| ArtifactDates {
+            name: None,
+            name_language: None,
+            ..artifact
+        })
+        .collect()
+}
+
+/// The names the row of `id` reads, each with its language (`None` for
+/// none).
+fn names(document: &Document, id: &str) -> Vec<(Option<String>, Option<String>)> {
+    cited(document, id)
+        .into_iter()
+        .map(|artifact| (artifact.name, artifact.name_language))
+        .collect()
+}
+
 fn dated(artifact: &str, version: Option<&str>, date: Option<&str>) -> ArtifactDates {
     ArtifactDates {
         artifact: artifact.to_owned(),
+        name: None,
+        name_language: None,
         version: version.map(str::to_owned),
         date: date.map(str::to_owned),
     }
+}
+
+/// The name an element holds: its text and its `lang`.
+fn held_name(document: &Document, id: &str) -> (Option<String>, Option<String>) {
+    let name = document.get(id).and_then(|element| element.name().cloned());
+    (
+        name.as_ref()
+            .and_then(|name| name.content())
+            .map(str::to_owned),
+        name.as_ref()
+            .and_then(|name| name.lang())
+            .map(str::to_owned),
+    )
+}
+
+/// What the reference `id` cites, in order.
+fn cites(document: &Document, id: &str) -> Vec<String> {
+    document
+        .get(id)
+        .map(|reference| {
+            reference
+                .references(ReferenceEnd::ReferencedArtifactElement)
+                .iter()
+                .map(|id| id.as_str().to_owned())
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn some(text: &str) -> Option<String> {
+    Some(text.to_owned())
 }
 
 #[test]
@@ -340,6 +407,365 @@ fn a_character_a_file_cannot_hold_is_refused_and_changes_nothing() {
     let mut document = sample();
     let before = document.clone();
     let result = set(&mut document, "Sn1", None, ArtifactField::Version, "v\u{1}");
+    assert!(matches!(result, Err(LocationError::Edit(_))), "{result:?}");
+    assert!(document == before, "the document changed");
+}
+
+#[test]
+fn issue_1362_a_name_makes_the_artifact_holding_it_alone_in_the_language_chosen() {
+    let mut document = sample();
+    // Sn2, named "HilResults", cites only RES_relative, in arp_evidence.
+    let first = made(named(
+        &mut document,
+        "Sn2",
+        None,
+        ArtifactField::Name,
+        "  独立評価13  ",
+        Some("ja"),
+    ));
+    let artifact = first.artifact.clone();
+    let element = document
+        .get(&artifact)
+        .unwrap_or_else(|| panic!("no {artifact}"));
+    assert_eq!(element.kind(), ElementKind::Artifact);
+    assert_eq!(
+        element
+            .parent()
+            .map(|parent| parent.id().as_str().to_owned()),
+        Some("arp_evidence".to_owned())
+    );
+    // The name typed, in the language chosen, never the Solution's, and
+    // nothing else: no version, no date, no description.
+    assert_eq!(
+        held_name(&document, &artifact),
+        (some("独立評価13"), some("ja"))
+    );
+    assert_eq!(element.version(), None);
+    assert_eq!(element.date(), None);
+    assert_eq!(element.descriptions().count(), 0);
+    assert_eq!(
+        cites(&document, "Sn2"),
+        ["RES_relative".to_owned(), artifact.clone()]
+    );
+    assert_eq!(names(&document, "Sn2"), [(some("独立評価13"), some("ja"))]);
+    assert_eq!(dates(&document, "Sn2"), [dated(&artifact, None, None)]);
+    strict(&document);
+    // A version then goes to it: the only one cited.
+    let version = made(set(
+        &mut document,
+        "Sn2",
+        None,
+        ArtifactField::Version,
+        "2.1",
+    ));
+    assert_eq!(version.artifact, artifact);
+    assert_eq!(names(&document, "Sn2"), [(some("独立評価13"), some("ja"))]);
+    strict(&document);
+}
+
+#[test]
+fn issue_1362_a_name_is_written_as_a_nodes_is() {
+    // A name written where there was none takes the language chosen.
+    for (language, lang) in [(Some("en"), some("en")), (Some("ja"), some("ja"))] {
+        let mut document = sample();
+        let first = made(named(
+            &mut document,
+            "Sn2",
+            None,
+            ArtifactField::Name,
+            "Independent Assessment 13",
+            language,
+        ));
+        assert_eq!(
+            held_name(&document, &first.artifact),
+            (some("Independent Assessment 13"), lang.clone()),
+            "{language:?}"
+        );
+        strict(&document);
+    }
+}
+
+/// #1362 review: with no language chosen, a name written where there was
+/// none would be tagged English whatever it is written in, so it is
+/// refused (AF-EVID-010), on a new Artifact and on one whose name has no
+/// text; a version needs none.
+#[test]
+fn issue_1362_a_name_written_where_there_was_none_needs_its_language() {
+    let mut document = sample();
+    let before = document.clone();
+    let refused = refusal(set(
+        &mut document,
+        "Sn2",
+        None,
+        ArtifactField::Name,
+        "独立評価13",
+    ));
+    assert_eq!(refused, Refusal::NameLanguage);
+    assert_eq!(refused.code(), "AF-EVID-010");
+    // An empty language is none: the name would have no language at all.
+    assert_eq!(
+        refusal(named(
+            &mut document,
+            "Sn2",
+            None,
+            ArtifactField::Name,
+            "独立評価13",
+            Some(""),
+        )),
+        Refusal::NameLanguage
+    );
+    assert_eq!(document, before);
+    let version = made(set(&mut document, "Sn2", None, ArtifactField::Version, "1"));
+    assert_eq!(
+        refusal(set(
+            &mut document,
+            "Sn2",
+            Some(&version.artifact),
+            ArtifactField::Name,
+            "独立評価13",
+        )),
+        Refusal::NameLanguage
+    );
+    // A name cleared keeps its language with no text: written again with
+    // none named, or an empty one, it would be tagged as the cleared one
+    // was, whatever it is in, so it is refused too.
+    made(named(
+        &mut document,
+        "Sn2",
+        Some(&version.artifact),
+        ArtifactField::Name,
+        "Assessment 13",
+        Some("en"),
+    ));
+    made(set(
+        &mut document,
+        "Sn2",
+        Some(&version.artifact),
+        ArtifactField::Name,
+        "",
+    ));
+    assert_eq!(held_name(&document, &version.artifact).1, some("en"));
+    assert!(
+        held_name(&document, &version.artifact)
+            .0
+            .unwrap_or_default()
+            .is_empty()
+    );
+    for language in [None, Some("")] {
+        assert_eq!(
+            refusal(named(
+                &mut document,
+                "Sn2",
+                Some(&version.artifact),
+                ArtifactField::Name,
+                "独立評価13",
+                language,
+            )),
+            Refusal::NameLanguage,
+            "{language:?}"
+        );
+    }
+    made(named(
+        &mut document,
+        "Sn2",
+        Some(&version.artifact),
+        ArtifactField::Name,
+        "独立評価13",
+        Some("ja"),
+    ));
+    assert_eq!(names(&document, "Sn2"), [(some("独立評価13"), some("ja"))]);
+    strict(&document);
+}
+
+#[test]
+fn issue_1362_the_name_is_changed_and_cleared_and_the_artifact_stays() {
+    let mut document = sample();
+    // ART_report holds a name with no language.
+    assert_eq!(
+        held_name(&document, "ART_report"),
+        (some("Brake test report, issue 3"), None)
+    );
+    // With none chosen, its own is kept (W16).
+    made(set(
+        &mut document,
+        "Sn1",
+        None,
+        ArtifactField::Name,
+        "Brake test report, issue 4",
+    ));
+    assert_eq!(
+        held_name(&document, "ART_report"),
+        (some("Brake test report, issue 4"), None)
+    );
+    // In a language chosen the name takes it; the same text and language
+    // again change nothing, another re-tags it (LG6).
+    let id = made(named(
+        &mut document,
+        "Sn1",
+        Some("ART_report"),
+        ArtifactField::Name,
+        "Brake test report, issue 4",
+        Some("en"),
+    ));
+    assert_eq!(id.artifact, "ART_report");
+    assert!(id.mutation.created_ids().is_empty());
+    assert_eq!(
+        held_name(&document, "ART_report"),
+        (some("Brake test report, issue 4"), some("en"))
+    );
+    assert!(matches!(
+        named(
+            &mut document,
+            "Sn1",
+            None,
+            ArtifactField::Name,
+            "Brake test report, issue 4",
+            Some("en-GB")
+        ),
+        Ok(None)
+    ));
+    // Cleared: the Artifact stays, cited, with an empty name and its
+    // version (EV9).
+    made(set(&mut document, "Sn1", None, ArtifactField::Version, "4"));
+    made(named(
+        &mut document,
+        "Sn1",
+        None,
+        ArtifactField::Name,
+        " ",
+        Some("en"),
+    ));
+    assert!(document.contains("ART_report"));
+    assert_eq!(
+        cites(&document, "Sn1"),
+        ["ART_report".to_owned(), "RES_report".to_owned()]
+    );
+    assert_eq!(names(&document, "Sn1"), [(None, None)]);
+    assert_eq!(
+        held_name(&document, "ART_report")
+            .0
+            .as_deref()
+            .unwrap_or_default(),
+        ""
+    );
+    assert_eq!(
+        dates(&document, "Sn1"),
+        [dated("ART_report", Some("4"), None)]
+    );
+    // Nothing left to clear: no change.
+    assert!(matches!(
+        named(
+            &mut document,
+            "Sn1",
+            None,
+            ArtifactField::Name,
+            "",
+            Some("en")
+        ),
+        Ok(None)
+    ));
+    strict(&document);
+}
+
+#[test]
+fn issue_1362_a_shared_artifact_is_renamed_for_all_that_cite_it() {
+    let mut document = sample();
+    let cited = edit::apply(
+        &mut document,
+        AddReference::new("Sn2", ReferenceEnd::ReferencedArtifactElement, "ART_report"),
+    );
+    assert!(cited.is_ok(), "setup: {cited:?}");
+    made(named(
+        &mut document,
+        "Sn2",
+        None,
+        ArtifactField::Name,
+        "Shared report",
+        Some("en"),
+    ));
+    for row in ["Sn1", "Sn2"] {
+        assert_eq!(
+            names(&document, row),
+            [(some("Shared report"), some("en"))],
+            "{row}"
+        );
+    }
+    strict(&document);
+}
+
+#[test]
+fn issue_1362_nothing_typed_makes_no_artifact() {
+    let mut document = sample();
+    let before = document.clone();
+    for language in [None, Some("en")] {
+        assert!(matches!(
+            named(
+                &mut document,
+                "Sn2",
+                None,
+                ArtifactField::Name,
+                "  ",
+                language
+            ),
+            Ok(None)
+        ));
+    }
+    assert!(document == before);
+}
+
+#[test]
+fn af_evid_003_a_name_that_is_a_term_is_not_changed() {
+    // ART_rig's name is an ExpressionLangString: its text is the term's (L8).
+    let mut document = sample();
+    let before = document.clone();
+    assert_eq!(
+        refusal(named(
+            &mut document,
+            "CE2",
+            None,
+            ArtifactField::Name,
+            "Rig",
+            Some("en")
+        )),
+        Refusal::IsExpression
+    );
+    assert!(document == before, "the document changed");
+}
+
+#[test]
+fn a_name_the_evidence_cannot_set_is_refused_as_a_version_is() {
+    let mut document = sample();
+    let before = document.clone();
+    assert_eq!(
+        refusal(named(
+            &mut document,
+            "G1",
+            None,
+            ArtifactField::Name,
+            "A",
+            Some("en")
+        )),
+        Refusal::NotEvidence
+    );
+    assert_eq!(
+        refusal(named(
+            &mut document,
+            "Sn1",
+            Some("ART_audit"),
+            ArtifactField::Name,
+            "A",
+            Some("en")
+        )),
+        Refusal::ArtifactNotCited
+    );
+    let result = named(
+        &mut document,
+        "Sn1",
+        None,
+        ArtifactField::Name,
+        "v\u{1}",
+        Some("en"),
+    );
     assert!(matches!(result, Err(LocationError::Edit(_))), "{result:?}");
     assert!(document == before, "the document changed");
 }

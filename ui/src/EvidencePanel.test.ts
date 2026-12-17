@@ -162,19 +162,19 @@ describe('the location fields of Element Properties (EV7, EV8, EV10)', () => {
     expect(locationFields(row('Sn7'), [])).toEqual([{ resource: null, text: '', texts: NO_TEXTS, sharedWith: [] }]);
   });
 
-  it('has a version and a date for each Artifact cited, in order, and one pair for a new one where none is (W53)', () => {
+  it('has a name, a version and a date for each Artifact cited, in order, and three empty for a new one where none is (W53, #1362)', () => {
     const sn1 = row('Sn1', {
       artifacts: [
-        { artifact: 'a1', version: 'abc1234', date: null },
-        { artifact: 'a2', version: null, date: 'spring 2026' },
+        { artifact: 'a1', name: '独立評価13', nameLanguage: 'ja', version: 'abc1234', date: null },
+        { artifact: 'a2', name: null, nameLanguage: null, version: null, date: 'spring 2026' },
       ],
     });
-    const x1 = row('X1', { artifacts: [{ artifact: 'a2', version: null, date: 'spring 2026' }] });
+    const x1 = row('X1', { artifacts: [{ artifact: 'a2', name: null, nameLanguage: null, version: null, date: 'spring 2026' }] });
     expect(artifactFields(sn1, [sn1, x1])).toEqual([
-      { artifact: 'a1', version: 'abc1234', date: '', sharedWith: [] },
-      { artifact: 'a2', version: '', date: 'spring 2026', sharedWith: ['X1'] },
+      { artifact: 'a1', name: '独立評価13', nameLanguage: 'ja', version: 'abc1234', date: '', sharedWith: [] },
+      { artifact: 'a2', name: null, nameLanguage: null, version: '', date: 'spring 2026', sharedWith: ['X1'] },
     ]);
-    expect(artifactFields(row('Sn7'), [])).toEqual([{ artifact: null, version: '', date: '', sharedWith: [] }]);
+    expect(artifactFields(row('Sn7'), [])).toEqual([{ artifact: null, name: null, nameLanguage: null, version: '', date: '', sharedWith: [] }]);
   });
 });
 

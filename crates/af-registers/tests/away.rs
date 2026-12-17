@@ -365,14 +365,18 @@ fn af_evid_001_an_away_solution_s_location_version_and_date_are_the_cited_one_s(
             ),
             "{id}"
         );
-        for field in [ArtifactField::Version, ArtifactField::Date] {
+        for field in [
+            ArtifactField::Name,
+            ArtifactField::Version,
+            ArtifactField::Date,
+        ] {
             let place = ArtifactPlace {
                 artifact: None,
                 new_package_name: "Evidence",
             };
             assert!(
                 matches!(
-                    set_artifact(&mut document, &shown, id, place, field, "1"),
+                    set_artifact(&mut document, &shown, id, place, field, "1", Some("en")),
                     Err(LocationError::Refused(Refusal::NotEvidence))
                 ),
                 "{id} {field:?}"

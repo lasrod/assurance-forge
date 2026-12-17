@@ -1,7 +1,8 @@
 //! RB4: the rebuilt case compared with the sample by meaning. Element kinds,
 //! texts by language, the marks, the lines the view draws, what each away
 //! element and reference stands for, ACPs, the modules, their interfaces and
-//! names, the contract modules, the evidence's locations and versions. Not
+//! names, the contract modules, the evidence's locations and its Artifacts' names,
+//! versions and dates. Not
 //! the SACM ids, the order, or the form of a relationship: nodes are paired
 //! by the step that made each, so the ids never meet.
 
@@ -754,8 +755,14 @@ impl Compare<'_> {
                 });
             }
             let mut paired = BTreeSet::new();
+            // Its name by the language it is read as (#1362), its version
+            // and its date.
             for at in &piece.artifacts {
-                let a = (at.version.clone(), at.date.clone());
+                let a = (
+                    Self::name_of(self.sample, &at.artifact),
+                    at.version.clone(),
+                    at.date.clone(),
+                );
                 let b = mapped(self.map, &at.artifact).and_then(|artifact| {
                     other
                         .artifacts
@@ -765,12 +772,18 @@ impl Compare<'_> {
                 if let Some(b) = b {
                     paired.insert(b.artifact.clone());
                 }
-                let b = b.map(|b| (b.version.clone(), b.date.clone()));
+                let b = b.map(|b| {
+                    (
+                        Self::name_of(self.rebuilt, &b.artifact),
+                        b.version.clone(),
+                        b.date.clone(),
+                    )
+                });
                 if Some(&a) != b.as_ref() {
                     found.push(Difference {
                         construct: format!("artifact {} {}", piece.id, at.artifact),
                         code: EVIDENCE,
-                        detail: format!("version and date {a:?} rebuilt as {b:?}"),
+                        detail: format!("name, version and date {a:?} rebuilt as {b:?}"),
                     });
                 }
             }
@@ -783,8 +796,8 @@ impl Compare<'_> {
                     construct: format!("extra artifact {} {}", piece.id, extra.artifact),
                     code: EXTRA,
                     detail: format!(
-                        "the rebuilt case's evidence cites an Artifact ({:?}, {:?}) the sample's does not",
-                        extra.version, extra.date
+                        "the rebuilt case's evidence cites an Artifact ({:?}, {:?}, {:?}) the sample's does not",
+                        extra.name, extra.version, extra.date
                     ),
                 });
             }

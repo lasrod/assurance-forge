@@ -3255,24 +3255,30 @@ pub struct EvidenceLocation {
     pub shared_with: Vec<String>,
 }
 
-/// An `Artifact` a piece of evidence cites, with its version and date as
-/// written (§12.7, W53): SACM gives a date no form.
+/// An `Artifact` a piece of evidence cites, with its name (§8.6), version
+/// and date as written (§12.7, W53): SACM gives a date no form.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "typescript", derive(TS))]
 #[serde(rename_all = "camelCase")]
 pub struct EvidenceArtifact {
     /// The SACM id of the `Artifact`.
     pub artifact: String,
+    /// Its name as T2 reads it; null when it has none or an empty one
+    /// (W12).
+    pub name: Option<String>,
+    /// The `lang` of its name; null when it has none (LG8).
+    pub name_language: Option<String>,
     pub version: Option<String>,
     pub date: Option<String>,
 }
 
 /// An attribute of the `Artifact` a piece of evidence cites that Element
-/// Properties sets (W53).
+/// Properties sets (W53; the name, #1362).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(TS))]
 #[serde(rename_all = "camelCase")]
 pub enum ArtifactField {
+    Name,
     Version,
     Date,
 }
@@ -4441,7 +4447,8 @@ pub struct ProposalChange {
     /// The topic of the pattern's description a `setPatternText` sets
     /// (W77).
     pub pattern_topic: Option<PatternTopic>,
-    /// What a `setEvidenceArtifact` sets: the version or the date (W53).
+    /// What a `setEvidenceArtifact` sets: the name, the version or the
+    /// date (W53).
     pub artifact_field: Option<ArtifactField>,
     /// The ball a `setMultiplicity` sets; null for one it removes (W55).
     pub multiplicity: Option<MultiplicityKind>,

@@ -48,7 +48,7 @@ pub struct Evidence {
     /// once, in the order first cited (V4).
     pub locations: Vec<Location>,
     /// Each `Artifact` it cites directly, once, in the order first cited,
-    /// with its version and date as written (§12.7, W53).
+    /// with its name, version and date as written (§8.6, §12.7, W53).
     pub artifacts: Vec<ArtifactDates>,
 }
 
@@ -64,12 +64,17 @@ pub struct ThroughAway {
     pub module: String,
 }
 
-/// An `Artifact` a piece of evidence cites, with its version and date
-/// (§12.7), as written: SACM gives a date no form (D-DATE).
+/// An `Artifact` a piece of evidence cites, with its name (§8.6), version
+/// and date (§12.7), as written: SACM gives a date no form (D-DATE).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ArtifactDates {
     /// The SACM id of the `Artifact`.
     pub artifact: String,
+    /// Its name as T2 reads it, as [`Cited::name`]; `None` when it has none
+    /// or an empty one (W12).
+    pub name: Option<String>,
+    /// The `lang` of its name, as [`Cited::name_language`].
+    pub name_language: Option<String>,
     pub version: Option<String>,
     pub date: Option<String>,
 }
@@ -325,7 +330,7 @@ pub fn evidence(document: &Document, view: &View, language: &str) -> Vec<Evidenc
 }
 
 /// Each `Artifact` `reference` cites directly, once, in the order first
-/// cited, with its version and date (W53).
+/// cited, with its name, version and date (W53).
 fn artifacts(document: &Document, reference: Option<SacmElement<'_>>) -> Vec<ArtifactDates> {
     let mut seen = HashSet::new();
     reference
@@ -337,6 +342,8 @@ fn artifacts(document: &Document, reference: Option<SacmElement<'_>>) -> Vec<Art
         .filter(|cited| cited.kind() == SacmKind::Artifact)
         .map(|artifact| ArtifactDates {
             artifact: artifact.id().as_str().to_owned(),
+            name: name(document, artifact),
+            name_language: name_language(document, artifact),
             version: artifact.version().map(str::to_owned),
             date: artifact.date().map(str::to_owned),
         })

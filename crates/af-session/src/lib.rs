@@ -760,9 +760,12 @@ pub enum Command {
     /// Remove the `Resource` `resource`, which nothing cites, with what it
     /// holds (W52).
     RemoveResource { resource: String },
-    /// Set the version or the date of the `Artifact` `artifact` the evidence
-    /// `evidence` cites, or of the only one it cites, or of a new one when
-    /// it cites none; an empty text clears it (W53).
+    /// Set the name, the version or the date of the `Artifact` `artifact`
+    /// the evidence `evidence` cites, or of the only one it cites, or of a
+    /// new one when it cites none, which then holds that alone; an empty
+    /// text clears it, and never removes the `Artifact` (W53). The name
+    /// says which document is cited ("Brake test report"), and is never
+    /// the Solution's own name copied.
     SetEvidenceArtifact {
         evidence: String,
         artifact: Option<String>,
@@ -772,6 +775,17 @@ pub enum Command {
         /// As typed, without the space around it: a date has no form
         /// (`2026-12-03` is usual).
         text: String,
+        /// For the name: the language it is written in (LG6), English, the
+        /// case's second language, or the one a name with text has; any
+        /// other is refused (AF-EDIT-127). The name takes it. Absent, a name
+        /// that has text keeps the language it has (W16). A name written
+        /// where there was none, a new Artifact's or one with no text, is
+        /// refused without a language or with an empty one (AF-EVID-010):
+        /// give the language it is written in. Not used for a version or a
+        /// date.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[schemars(with = "String")]
+        language: Option<String>,
     },
     /// Add an empty argument package named `name` beside the argument
     /// package `beside`, or where W57 puts one when it is null.
@@ -926,6 +940,11 @@ impl Command {
             // A further description's text (#1364), as a statement's.
             Command::AddDescription { language, .. }
             | Command::SetDescriptionText { language, .. } => Some(language),
+            Command::SetEvidenceArtifact {
+                field: registers::ArtifactField::Name,
+                language: Some(language),
+                ..
+            } => Some(language),
             // The language a text is said to be in (#1307): one of the two.
             Command::SetStatementLanguage { to, .. } => Some(to),
             Command::SetCategoryName {
@@ -962,6 +981,13 @@ impl Command {
                 topic: PatternTopic::Name,
                 ..
             } => document.roots().next(),
+            // The Artifact's the name is set in: none for a new one.
+            Command::SetEvidenceArtifact {
+                evidence,
+                artifact,
+                field: registers::ArtifactField::Name,
+                ..
+            } => registers::artifact_set(document, evidence, artifact.as_deref()),
             _ => return None,
         };
         Some(element.and_then(|element| element.name()?.lang().map(str::to_owned)))
@@ -1668,13 +1694,21 @@ impl Session {
                 new_package_name,
                 field,
                 text,
+                language,
             } => {
                 let place = registers::ArtifactPlace {
                     artifact: artifact.as_deref(),
                     new_package_name,
                 };
-                self.set_evidence_artifact(&view, evidence, place, *field, text)
-                    .map_err(location)?
+                self.set_evidence_artifact(
+                    &view,
+                    evidence,
+                    place,
+                    *field,
+                    text,
+                    language.as_deref(),
+                )
+                .map_err(location)?
             }
             Command::AddModule { beside, name } => {
                 Some(gsn(self.add_module(beside.as_deref(), name))?.1)
@@ -3678,9 +3712,9 @@ impl Session {
             .transpose()?)
     }
 
-    /// Sets the version or the date of the `Artifact` the evidence
-    /// `evidence` cites (W53). `None` when it was that already: nothing is
-    /// recorded.
+    /// Sets the name, the version or the date of the `Artifact` the
+    /// evidence `evidence` cites (W53), a name in `language` (LG6). `None`
+    /// when it was that already: nothing is recorded.
     ///
     /// # Errors
     ///
@@ -3693,15 +3727,27 @@ impl Session {
         place: registers::ArtifactPlace<'_>,
         field: registers::ArtifactField,
         text: &str,
+        language: Option<&str>,
     ) -> Result<Option<ChangeRecord>, LocationError> {
         let before = self.document.clone();
-        let set = registers::set_artifact(&mut self.document, view, evidence, place, field, text)?;
+        // A version or a date is in no language.
+        let language = language.filter(|_| field == registers::ArtifactField::Name);
+        let set = registers::set_artifact(
+            &mut self.document,
+            view,
+            evidence,
+            place,
+            field,
+            text,
+            language,
+        )?;
         let command = Command::SetEvidenceArtifact {
             evidence: evidence.to_owned(),
             artifact: place.artifact.map(str::to_owned),
             new_package_name: place.new_package_name.to_owned(),
             field,
             text: text.to_owned(),
+            language: language.map(str::to_owned),
         };
         Ok(set
             .map(|dated| self.made(before, command, &dated.mutation))

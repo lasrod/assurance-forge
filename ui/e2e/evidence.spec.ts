@@ -245,7 +245,7 @@ test('a location that is a term of the glossary is not changed as text, and says
   await expect(location(page)).toHaveValue('rigs/hil-04');
   await location(page).fill('rigs/hil-05');
   await location(page).press('Enter');
-  await expect(status(page)).toContainText('The location is a term of the glossary');
+  await expect(status(page)).toContainText('This text is a term of the glossary');
   expect(await revision(page)).toBe(1);
   await expect(cells(page, 'Sn8').nth(3)).toHaveText('rigs/hil-04');
 });
@@ -390,4 +390,67 @@ test('in Japanese, the version is labelled and said in Japanese', async ({ page 
   await expect.poll(() => revision(page)).toBe(2);
   await expect(status(page)).toHaveText('版を変更しました。');
   await expect(version(page)).toHaveValue('第3版');
+});
+
+// The name of what the evidence cites (#1362): the Artifact's own, which a
+// name typed makes as a version does (W53), read back in what it cites.
+const artifactName = (page: Page) => page.getByTestId('element-artifact-name');
+
+test('evidence citing no artifact is given one by its name, which it then cites by name, and clearing the name keeps it', async ({ page }) => {
+  await opened(page);
+  await choose(page, 'Sn7');
+  await expect(page.getByTestId('element-cites')).toHaveText('Cites nothing');
+  await expect(artifactName(page)).toHaveValue('');
+  await expect(page.getByTestId('element-artifact-name-tip')).toHaveCount(1);
+  await artifactName(page).fill('Independent Assessment 13');
+  // Leaving the name for the version sets it, making the Artifact; the
+  // version typed meanwhile goes to that Artifact.
+  await version(page).click();
+  await expect.poll(() => revision(page)).toBe(2);
+  await expect(status(page)).toHaveText('Artifact name changed.');
+  await expect(page.getByTestId('element-cites')).toHaveText('Artifact “Independent Assessment 13”');
+  await expect(cells(page, 'Sn7').nth(2)).toHaveText('Artifact “Independent Assessment 13”');
+  await expect(version(page)).toBeFocused();
+  await page.keyboard.type('2.1');
+  await page.keyboard.press('Enter');
+  await expect.poll(() => revision(page)).toBe(3);
+  await expect(artifactName(page)).toHaveCount(1);
+  await expect(artifactName(page)).toHaveValue('Independent Assessment 13');
+  await expect(version(page)).toHaveValue('2.1');
+  // Cleared, the Artifact stays cited, with its version (EV9).
+  await artifactName(page).fill('');
+  await artifactName(page).press('Enter');
+  await expect.poll(() => revision(page)).toBe(4);
+  await expect(artifactName(page)).toHaveValue('');
+  await expect(version(page)).toHaveValue('2.1');
+  await expect(cells(page, 'Sn7').nth(2)).toHaveText('Artifact');
+});
+
+test('the artifact the evidence cites is renamed, read back as cited, and Undo takes it back', async ({ page }) => {
+  await opened(page);
+  await choose(page, 'Sn1');
+  // Its own name, not the Solution's ("BrakeTestReport").
+  await expect(artifactName(page)).toHaveValue('Brake test report, issue 3');
+  await artifactName(page).fill('Brake test report, issue 4');
+  await artifactName(page).press('Enter');
+  await expect.poll(() => revision(page)).toBe(2);
+  await expect(page.getByTestId('element-cites')).toHaveText('Artifact “Brake test report, issue 4”; Resource “Report file”');
+  await expect(page.getByTestId('element-name')).toHaveValue('BrakeTestReport');
+  await page.locator('.af-canvas-host').focus();
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect.poll(() => revision(page)).toBe(3);
+  await expect(artifactName(page)).toHaveValue('Brake test report, issue 3');
+  await expect(page.getByTestId('element-cites')).toHaveText('Artifact “Brake test report, issue 3”; Resource “Report file”');
+});
+
+test('in Japanese, the artifact name is labelled and said in Japanese', async ({ page }) => {
+  await opened(page, 'evidence.sacm.xmi', '&lang=ja', '証拠');
+  await table(page, '証拠').locator('tbody tr[data-id="Sn7"]').evaluate((element) => element.scrollIntoView({ block: 'center' }));
+  await table(page, '証拠').locator('tbody tr[data-id="Sn7"]').click();
+  await expect(page.getByText('成果物名', { exact: true })).toBeVisible();
+  await artifactName(page).fill('独立評価13');
+  await artifactName(page).press('Enter');
+  await expect.poll(() => revision(page)).toBe(2);
+  await expect(status(page)).toHaveText('成果物名を変更しました。');
+  await expect(page.getByTestId('element-cites')).toHaveText('成果物「独立評価13」');
 });

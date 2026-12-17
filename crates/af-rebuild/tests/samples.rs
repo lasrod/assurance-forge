@@ -742,3 +742,105 @@ fn rb3_a_pattern_package_and_a_term_no_node_names_are_reported() {
         plan.unplanned
     );
 }
+
+#[test]
+fn issue_1362_an_artifact_holding_only_a_name_is_rebuilt_and_its_name_compared() {
+    // A1 holds a Japanese name and a version, A2 a name with no language
+    // and nothing else, A3 an English name and a date: each is made by its
+    // name, version and date set (W53), so nothing is left but A4, a second
+    // Artifact Sn1 cites, which no command makes: with none named, a set
+    // would change A1.
+    let artifacts = r#"  <artifactPackage xmi:id="art_1">
+    <artifactElement xmi:type="sacm:Artifact" xmi:id="A1" version="3"><name lang="ja" content="独立評価13" /></artifactElement>
+    <artifactElement xmi:type="sacm:Artifact" xmi:id="A2"><name content="ART_002" /></artifactElement>
+    <artifactElement xmi:type="sacm:Artifact" xmi:id="A3" date="2026-12-01"><name lang="en" content="Test plan" /></artifactElement>
+    <artifactElement xmi:type="sacm:Artifact" xmi:id="A4"><name lang="en" content="Second" /></artifactElement>
+  </artifactPackage>"#;
+    let body = |artifacts: &str| {
+        format!(
+            r#"  <argumentPackage xmi:id="pkg_1">
+    <name content="One" />
+{}
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn1" referencedArtifactElement="A1 A4"><description xmi:id="d_Sn1"><content><value lang="en" content="Report one." /></content></description></argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn2" referencedArtifactElement="A3"><description xmi:id="d_Sn2"><content><value lang="en" content="Report two." /></content></description></argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn3" referencedArtifactElement="A2"><description xmi:id="d_Sn3"><content><value lang="en" content="Report three." /></content></description></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="e1" source="Sn1 Sn2 Sn3" target="G1" />
+  </argumentPackage>
+{artifacts}"#,
+            element("Claim", "G1"),
+        )
+    };
+    let document = case(&body(artifacts));
+    let report = af_rebuild::rebuild(&document);
+    let issues: Vec<(&str, af_rebuild::Kind)> = report
+        .issues
+        .iter()
+        .map(|issue| (issue.construct.as_str(), issue.kind))
+        .collect();
+    assert_eq!(
+        issues,
+        [("artifact Sn1 A4", af_rebuild::Kind::NoCommand)],
+        "{:?}",
+        report.issues
+    );
+
+    // The comparison reads the name, in its language: a name changed, or
+    // the same text in another language, is a difference of its own.
+    let map: std::collections::HashMap<String, String> = document
+        .elements()
+        .map(|element| {
+            let id = element.id().as_str().to_owned();
+            (id.clone(), id)
+        })
+        .collect();
+    for (changed, construct) in [
+        (artifacts.replace("ART_002", "ART_003"), "artifact Sn3 A2"),
+        (
+            artifacts.replace(r#"lang="ja""#, r#"lang="en""#),
+            "artifact Sn1 A1",
+        ),
+    ] {
+        let rebuilt = case(&body(&changed));
+        let found: Vec<String> = af_rebuild::meaning::compare(&document, &rebuilt, &map)
+            .into_iter()
+            .map(|difference| difference.construct)
+            .collect();
+        assert_eq!(found, [construct.to_owned()], "{changed}");
+    }
+    assert!(af_rebuild::meaning::compare(&document, &document, &map).is_empty());
+}
+
+/// #1362 review: a name of spaces alone is no name to set, as the edit
+/// trims what it is given: the Artifact is made by its version, and the
+/// name set after it names it, not a Name step that made nothing.
+#[test]
+fn issue_1362_an_artifact_name_of_spaces_alone_is_no_step() {
+    let document = case(&format!(
+        r#"  <argumentPackage xmi:id="pkg_1">
+    <name content="One" />
+{}
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn1" referencedArtifactElement="A1"><description xmi:id="d_Sn1"><content><value lang="en" content="Report one." /></content></description></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="e1" source="Sn1" target="G1" />
+  </argumentPackage>
+  <artifactPackage xmi:id="art_1">
+    <artifactElement xmi:type="sacm:Artifact" xmi:id="A1" version=" 3 " date="2026-12-01"><name lang="en" content="   " /></artifactElement>
+  </artifactPackage>"#,
+        element("Claim", "G1"),
+    ));
+    let report = af_rebuild::rebuild(&document);
+    let refused: Vec<&af_rebuild::Issue> = report
+        .issues
+        .iter()
+        .filter(|issue| issue.kind != af_rebuild::Kind::Different)
+        .collect();
+    assert!(refused.is_empty(), "{:?}", report.issues);
+    assert_eq!(report.ran, report.steps, "{:?}", report.blocked);
+    let plan = af_rebuild::plan::plan(&document);
+    let steps: Vec<&str> = plan
+        .steps
+        .iter()
+        .filter(|step| step.construct.starts_with("artifact "))
+        .map(|step| step.construct.as_str())
+        .collect();
+    assert_eq!(steps, ["artifact version Sn1 A1", "artifact date Sn1 A1"]);
+}

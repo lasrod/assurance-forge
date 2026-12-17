@@ -858,14 +858,16 @@ docs = ["docs/roadmap/milestone-3-evidence.md"]
 [[capability]]
 id = "AF-ENG-107"
 title = "Evidence locations, versions and dates"
-description = "Where a piece of evidence is, and the version and date of what it cites, are given, changed and cleared in Element Properties."
+description = "Where a piece of evidence is, and the name, version and date of what it cites, are given, changed and cleared in Element Properties."
 status = "available"
 milestone = 3
 tests = [
   "crates/af-registers/tests/edit.rs::w45_a_location_is_changed_in_its_resource_keeping_its_ids",
   "crates/af-registers/tests/artifact.rs::w53_the_artifact_cited_is_given_a_version_and_a_date_each_cleared_alone",
+  "crates/af-registers/tests/artifact.rs::issue_1362_a_name_makes_the_artifact_holding_it_alone_in_the_language_chosen",
   "ui/e2e/evidence.spec.ts::a location is changed in Element Properties, the row follows, and Undo takes it back",
   "ui/e2e/evidence.spec.ts::a version and a date are given to the artifact the evidence cites, and Undo takes one back",
+  "ui/e2e/evidence.spec.ts::evidence citing no artifact is given one by its name, which it then cites by name, and clearing the name keeps it",
 ]
 
 [[capability]]

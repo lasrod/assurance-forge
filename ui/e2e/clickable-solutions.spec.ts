@@ -157,7 +157,11 @@ test.describe('Element Properties, where the links start (#1272)', () => {
     const links = page.getByTestId('location-links');
     const gaps = await links.evaluate((list) => {
       const box = list.getBoundingClientRect();
-      return { above: box.top - list.previousElementSibling!.getBoundingClientRect().bottom, below: list.nextElementSibling!.getBoundingClientRect().top - box.bottom };
+      // The row below: a text drawn in a wrapper of no box of its own, as the
+      // Artifact's name is (#1362), by its first row.
+      const next = list.nextElementSibling!;
+      const below = getComputedStyle(next).display === 'contents' ? next.firstElementChild! : next;
+      return { above: box.top - list.previousElementSibling!.getBoundingClientRect().bottom, below: below.getBoundingClientRect().top - box.bottom };
     });
     // 8px under the location's fields, as one text's languages are; 16px to the next text, as after a group.
     expect(Math.abs(gaps.above - 8), JSON.stringify(gaps)).toBeLessThan(1);

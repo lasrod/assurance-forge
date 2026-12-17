@@ -5347,6 +5347,8 @@ impl Core {
                         .into_iter()
                         .map(|artifact| contract::EvidenceArtifact {
                             artifact: artifact.artifact,
+                            name: artifact.name,
+                            name_language: artifact.name_language,
                             version: artifact.version,
                             date: artifact.date,
                         })
@@ -5433,11 +5435,18 @@ impl Core {
         }
     }
 
-    /// Sets `field`, the version or the date, of the `Artifact` `artifact`
-    /// the evidence `evidence` cites, or with none named of the only one it
-    /// cites, or of a new one, placed in an artifact package named
-    /// `new_package_name` when the file has none (W53). An empty text clears
-    /// it. `Unchanged` when it was that already.
+    /// Sets `field`, the name, the version or the date, of the `Artifact`
+    /// `artifact` the evidence `evidence` cites, or with none named of the
+    /// only one it cites, or of a new one, which holds that alone, placed in
+    /// an artifact package named `new_package_name` when the file has none
+    /// (W53). An empty text clears it, and never removes the `Artifact`.
+    /// `Unchanged` when it was that already.
+    ///
+    /// A name is written in `language`, checked as a node's name is
+    /// (LG6; else `AF-EDIT-127`): one of the case's two, or the one the
+    /// name has. With none, the name keeps its own, and a new one is
+    /// English, as the page writes until it offers the two (LG2). A
+    /// version or a date is in no language, and `language` is not used.
     pub fn set_evidence_artifact(
         &mut self,
         evidence: &str,
@@ -5445,10 +5454,29 @@ impl Core {
         new_package_name: &str,
         field: contract::ArtifactField,
         text: &str,
+        language: Option<&str>,
     ) -> EditResult {
         if let Some(refused) = self.read_only_refusal() {
             return refused;
         }
+        let field = match field {
+            contract::ArtifactField::Name => af_registers::edit::ArtifactField::Name,
+            contract::ArtifactField::Version => af_registers::edit::ArtifactField::Version,
+            contract::ArtifactField::Date => af_registers::edit::ArtifactField::Date,
+        };
+        let language = match (field, language) {
+            (af_registers::edit::ArtifactField::Name, Some(asked)) => {
+                let held = self.open.as_ref().and_then(|open| {
+                    af_registers::edit::artifact_set(open.session.document(), evidence, artifact)
+                        .and_then(|element| element.name()?.lang().map(str::to_owned))
+                });
+                match self.name_written_in(held, asked) {
+                    Ok(language) => Some(language),
+                    Err(refusal) => return refusal,
+                }
+            }
+            _ => None,
+        };
         let Some(open) = self.open.as_mut() else {
             return refused(NOTHING_OPEN);
         };
@@ -5456,14 +5484,14 @@ impl Core {
             artifact,
             new_package_name,
         };
-        let field = match field {
-            contract::ArtifactField::Version => af_registers::edit::ArtifactField::Version,
-            contract::ArtifactField::Date => af_registers::edit::ArtifactField::Date,
-        };
-        match open
-            .session
-            .set_evidence_artifact(&open.view, evidence, place, field, text)
-        {
+        match open.session.set_evidence_artifact(
+            &open.view,
+            evidence,
+            place,
+            field,
+            text,
+            language.as_deref(),
+        ) {
             Ok(Some(record)) => self.changed(&record, None),
             Ok(None) => EditResult::Unchanged,
             Err(af_registers::edit::LocationError::Refused(refusal)) => refused(refusal.code()),

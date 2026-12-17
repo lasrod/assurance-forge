@@ -491,30 +491,39 @@ export interface EvidenceShown {
    * Resource too: every evidence whose location it is, said with the change (EV8).
    */
   onLocation: (evidence: string, resource: string | null, text: string, shared?: string[], language?: string) => Promise<TextOutcome>;
-  /** Sets the version or the date of the Artifact `artifact`, or of a new one (W53), as `onLocation` the location. */
-  onArtifact: (evidence: string, artifact: string | null, field: ArtifactField, text: string, shared?: string[]) => Promise<TextOutcome>;
+  /**
+   * Sets the name, the version or the date of the Artifact `artifact`, or of
+   * a new one (W53), as `onLocation` the location: a name in `language`
+   * (LG6), `onMade` hearing the revision it made, for Undo.
+   */
+  onArtifact: (evidence: string, artifact: string | null, field: ArtifactField, text: string, shared?: string[], language?: string, onMade?: (revision: number) => void) => Promise<TextOutcome>;
   /** Opens a web address a location holds (#1038, CS7). */
   opener: AddressOpener;
 }
 
-/** The version and date of an Artifact the evidence cites (null for a first one, made by the first set), and the others citing it. */
+/** The name, version and date of an Artifact the evidence cites (null for a first one, made by the first set), and the others citing it. */
 export interface ArtifactFields {
   artifact: string | null;
+  /** Its name (null for none or an empty one) and the name's `lang` (null for none), as a node's (LG6). */
+  name: string | null;
+  nameLanguage: string | null;
   version: string;
   date: string;
   sharedWith: string[];
 }
 
 /**
- * The version and date of each `Artifact` a row cites, in the order cited,
- * each set in its own `Artifact` (W53); with none cited, one empty pair,
- * which gives a new one. Under each, the identifiers of the other rows
- * citing that `Artifact` (EV8).
+ * The name, version and date of each `Artifact` a row cites, in the order
+ * cited, each set in its own `Artifact` (W53; the name, #1362); with none
+ * cited, the three empty, any of which gives a new one. Under each, the
+ * identifiers of the other rows citing that `Artifact` (EV8).
  */
 export function artifactFields(row: EvidenceRow, rows: readonly EvidenceRow[]): ArtifactFields[] {
-  if (row.artifacts.length === 0) return [{ artifact: null, version: '', date: '', sharedWith: [] }];
+  if (row.artifacts.length === 0) return [{ artifact: null, name: null, nameLanguage: null, version: '', date: '', sharedWith: [] }];
   return row.artifacts.map((artifact) => ({
     artifact: artifact.artifact,
+    name: artifact.name,
+    nameLanguage: artifact.nameLanguage,
     version: artifact.version ?? '',
     date: artifact.date ?? '',
     sharedWith: rows
@@ -563,6 +572,7 @@ function EvidenceSection({
   revision,
   onLocation,
   onArtifact,
+  onUndo,
   opener,
   waiting,
   languages,
@@ -573,6 +583,7 @@ function EvidenceSection({
   revision: number | null;
   onLocation: EvidenceShown['onLocation'];
   onArtifact: EvidenceShown['onArtifact'];
+  onUndo: OnUndo;
   opener: AddressOpener;
   /** Another element is selected, whose details are still being read: nothing is typed in. */
   waiting: boolean;
@@ -583,9 +594,9 @@ function EvidenceSection({
   const dated = artifactFields(row, rows);
   // What a change to a shared field changes too, said when it is made (EV8).
   const shared = (others: string[]) => (others.length > 0 ? [row.identifier, ...others] : undefined);
-  // As a location's: the pair of evidence that cites no Artifact is keyed
-  // "new", and so is the Artifact its first set makes, so the date field
-  // keeps what is typed in it while the version makes the Artifact.
+  // As a location's: the fields of evidence that cites no Artifact are keyed
+  // "new", and so is the Artifact the first set makes, so the others keep
+  // what is typed in them while the name, version or date makes it.
   // Only the first Artifact to appear after it is keyed so: another cited
   // later keeps its own key.
   const madeArtifact = useRef<{ row: string; before: Set<string>; made: string | null } | null>(null);
@@ -593,10 +604,12 @@ function EvidenceSection({
   const making = madeArtifact.current;
   if (making && making.made === null) making.made = dated.find((pair) => pair.artifact !== null && !making.before.has(pair.artifact))?.artifact ?? null;
   const artifactKey = (pair: ArtifactFields) => (pair.artifact === null || pair.artifact === making?.made ? 'new' : pair.artifact);
-  const setArtifact = (pair: ArtifactFields, field: ArtifactField) => (text: string) => {
-    if (pair.artifact === null) madeArtifact.current = { row: row.id, before: new Set(dated.flatMap((each) => (each.artifact ? [each.artifact] : []))), made: null };
-    return onArtifact(row.id, pair.artifact, field, text, shared(pair.sharedWith));
-  };
+  const setArtifact =
+    (pair: ArtifactFields, field: ArtifactField) =>
+    (text: string, language?: string, onMade?: (revision: number) => void) => {
+      if (pair.artifact === null) madeArtifact.current = { row: row.id, before: new Set(dated.flatMap((each) => (each.artifact ? [each.artifact] : []))), made: null };
+      return onArtifact(row.id, pair.artifact, field, text, shared(pair.sharedWith), language, onMade);
+    };
   // Each field is keyed by its Resource, so a draft never moves to another
   // Resource when one before it changes. The empty field of evidence that
   // cites none is keyed "new", and so is the Resource it then makes, which
@@ -654,13 +667,29 @@ function EvidenceSection({
         })}
         {dated.map((pair, index) => (
           <Fragment key={`artifact-${artifactKey(pair)}`}>
+            {/* The Artifact's own name (SACM 2.3 §8.6), the document cited,
+                never the Solution's: in a language as a node's name (W16, LG6). */}
+            <NameInLanguages
+              label={dated.length > 1 ? t('artifactNameNumbered', { n: index + 1 }) : t('artifactName')}
+              name={pair.name}
+              nameLanguage={pair.nameLanguage}
+              languages={languages}
+              t={t}
+              revision={revision}
+              waiting={waiting}
+              onCommit={(text, language, onMade) => setArtifact(pair, 'name')(text, language, onMade)}
+              onUndo={onUndo}
+              hint={t('fieldHint')}
+              help={index === 0 ? <HelpTip label={t('artifactNameAbout')} text={t('artifactNameIs')} data-testid="element-artifact-name-tip" /> : undefined}
+              data-testid="element-artifact-name"
+            />
             <TextProperty
               label={dated.length > 1 ? t('versionNumbered', { n: index + 1 }) : t('propertyVersion')}
               value={pair.version}
               of={revision}
               holds={pair.artifact ?? ''}
               waiting={waiting}
-              onCommit={setArtifact(pair, 'version')}
+              onCommit={(text) => setArtifact(pair, 'version')(text)}
               hint={`${t('fieldHint')} ${t('versionHint')}`}
               mono
               data-testid="element-version"
@@ -671,7 +700,7 @@ function EvidenceSection({
               of={revision}
               holds={pair.artifact ?? ''}
               waiting={waiting}
-              onCommit={setArtifact(pair, 'date')}
+              onCommit={(text) => setArtifact(pair, 'date')(text)}
               hint={`${t('fieldHint')} ${t('dateHint')}`}
               placeholder={t('datePlaceholder')}
               mono
@@ -2004,7 +2033,7 @@ function ElementSection({
           )}
         </div>
       </Section>
-      {!readOnly && evidence.row && evidence.row.id === details.id && <EvidenceSection row={evidence.row} rows={evidence.rows} revision={evidence.revision} onLocation={evidence.onLocation} onArtifact={evidence.onArtifact} opener={evidence.opener} waiting={behind} languages={languages} t={t} />}
+      {!readOnly && evidence.row && evidence.row.id === details.id && <EvidenceSection row={evidence.row} rows={evidence.rows} revision={evidence.revision} onLocation={evidence.onLocation} onArtifact={evidence.onArtifact} onUndo={onUndo} opener={evidence.opener} waiting={behind} languages={languages} t={t} />}
       {terms.terms && terms.terms.length > 0 && <TermsSection {...terms} terms={terms.terms} details={details} behind={behind} t={t} />}
       {(!readOnly || fileReadOnly) && (
         <ReviewSection details={details} guidelines={guidelines} t={t} language={language} proposeReason={fileReadOnly ? t('AF-EDIT-126') : undefined} />

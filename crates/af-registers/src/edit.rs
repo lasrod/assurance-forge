@@ -12,9 +12,10 @@
 //! A `Resource` nothing refers to (AF-REG-003) is removed, with what it
 //! holds, as its own edit (W52).
 //!
-//! A version and a date are an `Artifact`'s (§12.7): set, changed or
-//! cleared in the one the evidence cites, or given to a new one it cites,
-//! and never removed with it (W53).
+//! A name, a version and a date are an `Artifact`'s (§8.6, §12.7): set,
+//! changed or cleared in the one the evidence cites, or given to a new one
+//! it cites, and never removed with it (W53, the name W53 as #1362 extends
+//! it).
 
 use std::fmt;
 
@@ -24,7 +25,7 @@ use af_terms::text::{self, DEFAULT_LANGUAGE, Written};
 use sacm::edit::{
     self, AddReference, BatchError, BatchMutation, CreateArtifact, CreateArtifactPackage,
     CreateResource, DeleteElement, EditError, Operation, PackageDeletePolicy, SetDate, SetLocation,
-    SetVersion,
+    SetName, SetVersion,
 };
 use sacm::model::{
     Document, ElementId, ElementKind as SacmKind, LangString, MultiLangString, ReferenceEnd,
@@ -63,6 +64,12 @@ pub enum Refusal {
     /// that a use made, which no edit changes (pattern templates plan,
     /// TP14).
     InPatternPackage,
+    /// A name written where there was none, or into one cleared, with no
+    /// language named or an empty one: it would be tagged English, or the
+    /// cleared one's language, or none, whatever it is written in (#1362),
+    /// so the language is the caller's to say. A name that has text keeps
+    /// its own language without one.
+    NameLanguage,
 }
 
 impl Refusal {
@@ -78,6 +85,7 @@ impl Refusal {
             Refusal::ResourceCited => "AF-EVID-007",
             Refusal::ArtifactNotCited => "AF-EVID-008",
             Refusal::ChooseArtifact => "AF-EVID-009",
+            Refusal::NameLanguage => "AF-EVID-010",
             // One rule for every edit, whichever command made it.
             Refusal::InPatternPackage => "AF-EDIT-103",
         }
@@ -491,7 +499,7 @@ fn cites(error: &EditError) -> bool {
 }
 
 /// An attribute of an `Artifact` that a piece of evidence gives it (W53,
-/// SACM 2.3 §12.7).
+/// SACM 2.3 §8.6, §12.7).
 #[derive(
     Clone,
     Copy,
@@ -504,6 +512,9 @@ fn cites(error: &EditError) -> bool {
     schemars::JsonSchema,
 )]
 pub enum ArtifactField {
+    /// `name: LangString[1]` (§8.6), in a language as a node's name is
+    /// (W16, LG6; #1362).
+    Name,
     /// `version: String[0..1]`, "the version of the artifact".
     Version,
     /// `date: date[0..1]`, "the date on which the artifact was created".
@@ -533,17 +544,23 @@ pub struct Dated {
 /// W53: sets `field` of the `Artifact` the evidence `evidence` cites to
 /// `text`, without the space around it and otherwise as typed: SACM 2.3
 /// gives `date` no lexical form, and libSACM holds any string (D-DATE).
+/// A name is written in `language` as W16 writes a node's (LG6,
+/// [`af_terms::text::renamed`]): with one given the name takes it (empty
+/// for none), with none it keeps its own, and a name written where there
+/// was none is refused with none (AF-EVID-010). `language` is not used for a version or a
+/// date, which are in no language (§12.7: `String`).
 ///
 /// - **An `Artifact` named** (`place.artifact`), or none named and the
-///   evidence cites exactly one: `SetVersion` or `SetDate`; an empty text
-///   removes the attribute. The `Artifact` stays, cited, whatever is
-///   cleared (EV9), and one several pieces of evidence cite is changed for
-///   all of them (EV8).
-/// - **None named**, and the evidence cites none: a new `Artifact` with no
-///   name (W12) and that one attribute, in the `ArtifactPackage` holding the
-///   first `Resource` the reference cites, else the file's first
-///   `ArtifactPackage`, else a new one named `place.new_package_name`, as
-///   W45 makes one; the reference cites it after what it cites already.
+///   evidence cites exactly one: `SetName`, `SetVersion` or `SetDate`; an
+///   empty text removes the version or the date, and leaves the name with
+///   no text. The `Artifact` stays, cited, whatever is cleared (EV9), and
+///   one several pieces of evidence cite is changed for all of them (EV8).
+/// - **None named**, and the evidence cites none: a new `Artifact` holding
+///   that one attribute, its name empty (W12) unless the name is what is
+///   set, in the `ArtifactPackage` holding the first `Resource` the
+///   reference cites, else the file's first `ArtifactPackage`, else a new
+///   one named `place.new_package_name`, as W45 makes one; the reference
+///   cites it after what it cites already.
 ///
 /// `None` when the attribute was that already, or an empty text clears
 /// nothing.
@@ -553,7 +570,11 @@ pub struct Dated {
 /// AF-EVID-001 when `evidence` is no Solution of `view`, or an away one
 /// (V1); AF-EVID-008 for
 /// an `Artifact` it does not cite; AF-EVID-009 for none named when it cites
-/// several; and libSACM's refusal of a character a file cannot hold.
+/// several; AF-EVID-003 for a name held as an `ExpressionLangString`, whose
+/// text is its term's (L8); AF-EVID-010 for a name written where there was
+/// none, on a new `Artifact` or one whose name has no text, with no
+/// `language` named or an empty one; and libSACM's refusal of a character a file
+/// cannot hold.
 pub fn set_artifact(
     document: &mut Document,
     view: &View,
@@ -561,6 +582,7 @@ pub fn set_artifact(
     place: ArtifactPlace<'_>,
     field: ArtifactField,
     text: &str,
+    language: Option<&str>,
 ) -> Result<Option<Dated>, LocationError> {
     let text = text.trim();
     let reference = solution(document, view, evidence)?;
@@ -571,28 +593,60 @@ pub fn set_artifact(
         (None, [only]) => only.as_str(),
         (None, []) if text.is_empty() => return Ok(None),
         (None, []) => {
-            return first_artifact(document, evidence, field, text, place.new_package_name)
-                .map(Some);
+            if field == ArtifactField::Name && language.is_none_or(str::is_empty) {
+                return Err(Refusal::NameLanguage.into());
+            }
+            let first = First {
+                field,
+                text,
+                language,
+            };
+            return first_artifact(document, evidence, first, place.new_package_name).map(Some);
         }
         (None, _) => return Err(Refusal::ChooseArtifact.into()),
     };
     let Some(element) = document.get(artifact) else {
         return Err(Refusal::ArtifactNotCited.into());
     };
-    let now = match field {
-        ArtifactField::Version => element.version(),
-        ArtifactField::Date => element.date(),
-    };
-    let wanted = (!text.is_empty()).then_some(text);
-    if now == wanted {
-        return Ok(None);
-    }
     let id = element.id().clone();
-    let operation: Operation = match (field, wanted) {
-        (ArtifactField::Version, Some(text)) => SetVersion::new(id.clone(), text).into(),
-        (ArtifactField::Version, None) => SetVersion::remove(id.clone()).into(),
-        (ArtifactField::Date, Some(text)) => SetDate::new(id.clone(), text).into(),
-        (ArtifactField::Date, None) => SetDate::remove(id.clone()).into(),
+    let wanted = (!text.is_empty()).then_some(text);
+    let operation: Operation = match field {
+        ArtifactField::Name => {
+            let name = element.name().cloned().unwrap_or_default();
+            if name.is_expression_lang_string() {
+                return Err(Refusal::IsExpression.into());
+            }
+            // A name written where there was none, or where one was
+            // cleared, needs its language: with none named it would be
+            // tagged English, or the language the cleared one had, and with
+            // an empty one it would have none, whatever it is written in
+            // (#1362).
+            if language.is_none_or(str::is_empty)
+                && !text.is_empty()
+                && name.content().unwrap_or_default().trim().is_empty()
+            {
+                return Err(Refusal::NameLanguage.into());
+            }
+            let Some(name) = text::renamed(&name, text, language) else {
+                return Ok(None);
+            };
+            SetName::new(id.clone(), name).into()
+        }
+        ArtifactField::Version | ArtifactField::Date => {
+            let now = match field {
+                ArtifactField::Date => element.date(),
+                _ => element.version(),
+            };
+            if now == wanted {
+                return Ok(None);
+            }
+            match (field, wanted) {
+                (ArtifactField::Date, Some(text)) => SetDate::new(id.clone(), text).into(),
+                (ArtifactField::Date, None) => SetDate::remove(id.clone()).into(),
+                (_, Some(text)) => SetVersion::new(id.clone(), text).into(),
+                (_, None) => SetVersion::remove(id.clone()).into(),
+            }
+        }
     };
     let mutation = edit::batch(document, |tx| -> Result<(), BatchError> {
         tx.apply(operation)?;
@@ -639,14 +693,51 @@ fn cited_of_kind(
     found
 }
 
+/// What a new `Artifact` is made holding: the one attribute set.
+struct First<'a> {
+    field: ArtifactField,
+    text: &'a str,
+    language: Option<&'a str>,
+}
+
+/// The `Artifact` the evidence `evidence` would set with `artifact` named:
+/// that one, when the evidence cites it directly, or with none named the
+/// only one it cites; `None` for a new one, or when it is refused. For the
+/// language a name is now in (LG6), which may be written again in it.
+pub fn artifact_set<'d>(
+    document: &'d Document,
+    evidence: &str,
+    artifact: Option<&str>,
+) -> Option<SacmElement<'d>> {
+    let reference = document
+        .get(evidence)
+        .filter(|element| element.kind() == SacmKind::ArtifactReference)?;
+    let cited = cited_of_kind(document, reference, SacmKind::Artifact);
+    let id = match (artifact, cited.as_slice()) {
+        (Some(artifact), _) => cited.iter().find(|id| id.as_str() == artifact)?,
+        (None, [only]) => only,
+        (None, _) => return None,
+    };
+    document.get(id.as_str())
+}
+
 /// W53 with no `Artifact`: a new one, cited by the reference `evidence`.
 fn first_artifact(
     document: &mut Document,
     evidence: &str,
-    field: ArtifactField,
-    text: &str,
+    first: First<'_>,
     new_package_name: &str,
 ) -> Result<Dated, LocationError> {
+    let First {
+        field,
+        text,
+        language,
+    } = first;
+    // A name is written as W16 writes one where there was none (W12).
+    let name = match field {
+        ArtifactField::Name => text::renamed(&LangString::default(), text, language),
+        ArtifactField::Version | ArtifactField::Date => None,
+    };
     let package = package_beside(document, evidence, SacmKind::Resource);
     let mut made = None;
     let mutation = edit::batch(document, |tx| -> Result<(), BatchError> {
@@ -654,8 +745,9 @@ fn first_artifact(
             Some(package) => package.clone(),
             None => make_package(tx, new_package_name)?,
         };
-        let create = CreateArtifact::new(package, LangString::default());
+        let create = CreateArtifact::new(package, name.clone().unwrap_or_default());
         let create = match field {
+            ArtifactField::Name => create,
             ArtifactField::Version => create.with_version(text),
             ArtifactField::Date => create.with_date(text),
         };

@@ -345,7 +345,7 @@ fn propose_takes_the_editors_commands_as_their_types_describe_them() {
             .and_then(serde_json::Value::as_str)
         {
             Some("usePattern") => &["pattern", "copy"],
-            Some("setCategoryName" | "setCaseName") => &["language"],
+            Some("setCategoryName" | "setCaseName" | "setEvidenceArtifact") => &["language"],
             // The line, said only where the node takes either (#1324).
             Some("connect" | "connectChild") => &["asContext"],
             _ => &[],

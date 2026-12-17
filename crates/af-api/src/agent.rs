@@ -2464,6 +2464,7 @@ impl Core {
                     .into_iter()
                     .map(|artifact| af_agent::CitedArtifact {
                         id: artifact.artifact,
+                        name: artifact.name,
                         version: artifact.version,
                         date: artifact.date,
                     })

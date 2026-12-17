@@ -3950,9 +3950,10 @@ const ENTRIES: &[Entry] = &[
             "findings.*.client",
             "marks.*.node.identifier",
             "marks.*.client",
-            // A Solution's evidence (W45, W53): where it is, and the
-            // version and date of what it cites, as the case gives them.
+            // A Solution's evidence (W45, W53, W100): where it is, and the
+            // name, version and date of what it cites, as the case gives them.
             "evidence.resources.*.location",
+            "evidence.artifacts.*.name",
             "evidence.artifacts.*.version",
             "evidence.artifacts.*.date",
             // An away element's module, by its name (MX5, MX19).

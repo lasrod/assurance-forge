@@ -1090,10 +1090,11 @@ impl WasmCore {
         })
     }
 
-    /// Sets the version or the date (`field`) of the `Artifact` `artifact`
-    /// the evidence `evidence` cites, or of the only one, or of a new one; an
-    /// artifact package made for it is named `new_package_name` (W53).
-    /// `EditResult` as JSON.
+    /// Sets the name, the version or the date (`field`) of the `Artifact`
+    /// `artifact` the evidence `evidence` cites, or of the only one, or of a
+    /// new one; an artifact package made for it is named `new_package_name`
+    /// (W53). A name is written in `language`, checked as a node's name is
+    /// (LG6), or without it keeps its own (#1362). `EditResult` as JSON.
     #[wasm_bindgen(js_name = setEvidenceArtifact)]
     pub fn set_evidence_artifact(
         &mut self,
@@ -1102,6 +1103,7 @@ impl WasmCore {
         new_package_name: &str,
         field: &str,
         text: &str,
+        language: Option<String>,
     ) -> Result<String, JsError> {
         let field: af_api::contract::ArtifactField =
             serde_json::from_value(serde_json::Value::String(field.to_owned()))
@@ -1112,6 +1114,7 @@ impl WasmCore {
             new_package_name,
             field,
             text,
+            language.as_deref(),
         ))
     }
 

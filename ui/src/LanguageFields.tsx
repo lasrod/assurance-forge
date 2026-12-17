@@ -563,6 +563,8 @@ export interface NameInLanguagesProps {
   placeholder?: string;
   waiting?: boolean;
   readOnly?: boolean;
+  /** What the name is, behind a (?) after the label (an Artifact's, #1362). */
+  help?: ReactNode;
   'data-testid': string;
 }
 
@@ -586,6 +588,7 @@ export function NameInLanguages({
   placeholder,
   waiting = false,
   readOnly = false,
+  help,
   'data-testid': testId,
 }: NameInLanguagesProps) {
   const id = useId();
@@ -800,6 +803,7 @@ export function NameInLanguages({
           errorLabel={t('severityError')}
           hint={hint}
           placeholder={placeholder}
+          help={help}
           data-testid={testId}
         />
       </div>
@@ -809,7 +813,7 @@ export function NameInLanguages({
   return (
     <div className="af-contents" ref={wrapRef}>
       <div className="af-text-property af-name-property" data-testid={`${testId}-row`}>
-        <FieldLabel htmlFor={id} className="af-field-label-row">
+        <FieldLabel htmlFor={id} className="af-field-label-row" toggletip={help}>
           {label}
         </FieldLabel>
         <div className="af-name-field" ref={fieldRef}>
