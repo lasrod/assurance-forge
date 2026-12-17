@@ -170,8 +170,8 @@ To a screen reader the canvas's host is a `tree` named "GSN diagram",
 whose active descendant is the active node's `treeitem`, with its level,
 position, count, selected and expanded states and the name its Navigator
 row has. The items lie over their nodes, so a magnifier can follow the
-active one; only those in view, at most 300, and the active one are in the
-page.
+active one; only those in view, at most 300, the nearest the middle when
+more are, and the active one are in the page, so the tree is never empty.
 
 The canvas falls short in one way:
 - **Lines.** A line can be selected only with a pointer, except a claim and

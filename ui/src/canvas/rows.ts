@@ -219,15 +219,16 @@ export function rowShape(shapes: Shapes, row: CanvasRow): DiagramNode | undefine
   return copies.find((node) => node.copyUnder === row.under) ?? copies.find((node) => node.copyUnder === null) ?? copies[0];
 }
 
-/** The most items the canvas puts in the page at once, besides the active one: far out, only the active one is. */
+/** The most items the canvas puts in the page at once, besides the active one. */
 export const MOST_ITEMS = 300;
 
 /**
  * The rows whose item is in the page (windowing, DATUM decision 0043): those
- * drawn in view, at most `most`, and the active row always. Each has its
- * level, place and count, so a screen reader reads a part of the tree
- * right. With more in view than `most`, as when zoomed far out, only the
- * active row.
+ * drawn in view, at most `most`, the nearest the view's centre where more
+ * are in view, as when zoomed far out; with none in view, the one nearest
+ * it; and the active row always. So the tree is never empty while it has
+ * rows, and each item has its level, place and count, so a screen reader
+ * reads a part of the tree right.
  */
 export function rowsInView(
   shapes: Shapes,
@@ -237,23 +238,29 @@ export function rowsInView(
   active: number | null,
   most = MOST_ITEMS,
 ): number[] {
-  const shown: number[] = [];
+  let shown: number[] = [];
   if (viewport && size.width > 0 && size.height > 0) {
     const left = -viewport.offsetX / viewport.scale;
     const top = -viewport.offsetY / viewport.scale;
     const right = left + size.width / viewport.scale;
     const bottom = top + size.height / viewport.scale;
+    const middle = { x: (left + right) / 2, y: (top + bottom) / 2 };
+    const inView: Array<{ index: number; distance: number }> = [];
+    let nearest: { index: number; distance: number } | null = null;
     for (let index = 0; index < rows.length; index += 1) {
       const shape = rowShape(shapes, rows[index]!);
       if (!shape) continue;
       const { x, y, width, height } = shape.bounds;
-      if (x + width < left || x > right || y + height < top || y > bottom) continue;
-      shown.push(index);
-      if (shown.length > most) {
-        shown.length = 0;
-        break;
+      const distance = Math.hypot(x + width / 2 - middle.x, y + height / 2 - middle.y);
+      if (x + width < left || x > right || y + height < top || y > bottom) {
+        if (!nearest || distance < nearest.distance) nearest = { index, distance };
+        continue;
       }
+      inView.push({ index, distance });
     }
+    const kept = inView.length > most ? [...inView].sort((a, b) => a.distance - b.distance).slice(0, most) : inView;
+    shown = kept.length > 0 ? kept.map((each) => each.index) : nearest ? [nearest.index] : [];
+    shown.sort((a, b) => a - b);
   }
   if (active !== null && !shown.includes(active)) {
     shown.push(active);

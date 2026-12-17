@@ -142,15 +142,19 @@ describe('the canvas rows (#1293)', () => {
     expect(rowShape(shapes, rows[0]!)?.id).toBe('g1');
   });
 
-  it('put in the page the items in view and the active one; far out, only the active one', () => {
+  it('put in the page the items in view and the active one; with more in view than allowed, those nearest the middle', () => {
     const rows = canvasRows(OUTLINE, DRAWN);
     const shapes = shapesOf(DRAWN);
     // 250 × 150 px at 100%: G1, C1 and S1.
     const view = { scale: 1, offsetX: 0, offsetY: 0 };
     expect(rowsInView(shapes, rows, view, { width: 250, height: 150 }, null)).toEqual([0, 1, 2]);
     expect(rowsInView(shapes, rows, view, { width: 250, height: 150 }, 5)).toEqual([0, 1, 2, 5]);
-    // More in view than allowed: the active one alone.
-    expect(rowsInView(shapes, rows, view, { width: 1000, height: 1000 }, 3, 2)).toEqual([3]);
+    // More in view than allowed: the two nearest the view's middle (500, 500), G3's copies, and the active one.
+    expect(rowsInView(shapes, rows, view, { width: 1000, height: 1000 }, 3, 2)).toEqual([3, 4, 5]);
+    // Nothing selected: still never an empty tree.
+    expect(rowsInView(shapes, rows, view, { width: 1000, height: 1000 }, null, 2)).toEqual([4, 5]);
+    // Nothing in view, far below: the row nearest it, G3's copy on the left.
+    expect(rowsInView(shapes, rows, { scale: 1, offsetX: 0, offsetY: -2000 }, { width: 250, height: 150 }, null)).toEqual([4]);
     expect(rowsInView(shapes, rows, null, { width: 1000, height: 1000 }, null)).toEqual([]);
   });
 });
