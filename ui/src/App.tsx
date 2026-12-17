@@ -24,6 +24,7 @@ import type { TextOutcome } from './textDraft';
 import type { AcceptedSaved, AcpChoice, AcpGoal, AcpKind, AcpMark, AddChoice, AwayChoices, LinkedFile, LinkResult, BallGone, Core, DiagramEdge, DiagramNode, EditLanguages, EditResult, ElementKind, LineEnds, MoveTargets, MultiplicityChoices, MultiplicityKind, NodeKind, OutlineRow, Package, PacketResult, Problem, ReviewResult, TextField, TextStyle } from './core/Core';
 import { acpGoalItems, acpItems, addItems, awayItems, challengeItems, citerNames, contractOffered, heldAddItems, heldLineName, heldText, kindName, reasonPhrase, publicOffered, refusalText, type ContractOffer, type PublicOffer } from './addMenu';
 import { AwayDialog, type AwayAsk } from './AwayDialog';
+import { ConnectDialog, joinAsked, oneLine, type ConnectAsk, type ConnectMode, type ConnectRow } from './ConnectDialog';
 import { ReferenceDialog, referenceOffered, type ReferenceAsk } from './ReferenceDialog';
 import { boundsOf, copyToShow, edgeKey, findEdge, type ProblemMarkSeverity, type ProposedMarks, type RequestedMarks } from './canvas/draw';
 import { behindSelection, declarationWords, ElementProperties, SECOND_FIELD, type EvidenceShown, type MarkOutcome, type MarksShown } from './ElementProperties';
@@ -133,7 +134,7 @@ import { packageKind } from './i18n/packages';
 import { report, reportReads } from './testHook';
 import { useFreshness } from './checking';
 import { ballsOffered, choiceOffered, choiceRemovalOffered, markOffered, PATTERN_TOPICS } from './patternEditor';
-import { UNTAGGED_UNCHANGED, useCse, useDetails, useDocument, useEditLanguages, useEvidence, useGlossary, useGuidelines, useProposing, useReview, useTermUses, type DocumentState, type EditShown } from './useDocument';
+import { UNTAGGED_UNCHANGED, useCse, useDetails, useDocument, useEditLanguages, useEvidence, useGlossary, useGuidelines, useProposing, useReview, useTermUses, type Connecting, type DocumentState, type EditShown } from './useDocument';
 import { addressOpener } from './openAddress';
 import { openItems } from './openItems';
 import { hrefOf } from './addresses';
@@ -192,6 +193,13 @@ const MOVE_HERE = 'moveHere';
 const MOVE_CANCEL = 'moveCancel';
 /** The menu item that gives a node another parent (W47): chosen as a move is. */
 const CONNECT = 'connect';
+/** What the banner says while a connection is chosen, by its side. */
+const CONNECT_PROMPTS: Record<ConnectMode, MessageKey> = { other: 'connectPrompt', first: 'connectFirstPrompt', child: 'connectChildPrompt' };
+/** The menu item that connects an element under the node (W96; #1324): chosen as a move is. */
+const CONNECT_CHILD = 'connectChild';
+/** The kind question's items, where either line is allowed (#1324). */
+const JOIN_SUPPORT = 'joinSupport';
+const JOIN_CONTEXT = 'joinContext';
 /** Each panel's name, in View ▸ Panels and its dock's name, and inside a sentence. */
 const PANEL_WORDS: Record<PanelId, [MessageKey, MessageKey]> = {
   caseExplorer: ['caseExplorer', 'caseExplorerInText'],
@@ -263,9 +271,12 @@ type T = (key: MessageKey, values?: Record<string, string | number>) => string;
  * A move being chosen: the node's places at a revision, its kind and
  * identifier for the status, and whether it is dragged (no prompt is shown,
  * and the choice ends with the drop). `connect`: the node is given another
- * parent there, and keeps the one it has (W47 to W50).
+ * parent there, and keeps the one it has (W47 to W50), or its first
+ * (`first`); or, from the parent's side (`child`), the node is the parent
+ * and what is chosen is connected under it (W96; #1324). `connecting`: the
+ * same targets, with the lines each place takes.
  */
-type Moving = { targets: MoveTargets; kind: NodeKind; identifier: string; dragged: boolean; connect?: boolean };
+type Moving = { targets: MoveTargets; kind: NodeKind; identifier: string; dragged: boolean; connect?: ConnectMode; connecting?: Connecting };
 
 /** A text of an element, as Element Properties labels it. */
 const TEXT_FIELDS: Record<TextField, MessageKey> = {
@@ -520,7 +531,7 @@ function message(state: DocumentState, t: T, language: Language): StatusWords {
       return { text: said.join(t('sentenceJoin')) };
     }
     case 'connected': {
-      const said = [t('connected', { kind: kindName(state.connected, t), identifier: state.identifier, to: state.to })];
+      const said = [t(state.first ? 'connectedFirst' : 'connected', { kind: kindName(state.connected, t), identifier: state.identifier, to: state.to })];
       if (state.described.length > 0) said.push(t('premisesKeptDescription', { identifiers: state.described.join(t('listSeparator')) }));
       return { text: said.join(t('sentenceJoin')) };
     }
@@ -2118,7 +2129,7 @@ export function App({
   const { awayChoices, addAway: addAwayWith, addModuleReference: addReferenceWith } = doc;
   const { moveTargets, move: moveWith, moveRefused, setUndeveloped: setUndevelopedWith, setUninstantiated: setUninstantiatedWith, setPublic: setPublicWith, clearAwayText: clearAwayTextWith, repair: repairWith, renumber: renumberWith } = doc;
   const { setSupportedByContract: setSupportedByContractWith } = doc;
-  const { connectTargets, connect: connectWith } = doc;
+  const { connectTargets, connect: connectWith, connectChildren, connectChild: connectChildWith } = doc;
   const { foldStrategy: foldStrategyWith, removeResource: removeResourceWith, addChoice: addChoiceWith, removeChoice: removeChoiceWith } = doc;
   const { acpChoices, addAcp: addAcpWith, acpRemoval, removeAcp: removeAcpWith, linkAcp: linkAcpWith } = doc;
   const { lineRemoval, removeLine: removeLineWith } = doc;
@@ -2361,21 +2372,84 @@ export function App({
   // Nothing moves or connects in the architecture view (CA13): a Move or
   // Connect chosen before it is shown ends, and a click opens a symbol.
   if (moving && diagram?.architecture === true) setMoving(null);
+  /** Whether the node `id` is drawn under another node (a challenge is not). */
+  const drawnUnder = useCallback(
+    (id: string) => diagram?.diagram.edges.some((edge) => edge.to === id && edge.from !== id && edge.kind !== 'challenge') ?? false,
+    [diagram],
+  );
   /**
-   * Whether the node `id` may be given another parent at all (W47), as the
-   * diagram draws it: a node of a known kind other than a Strategy, under at
-   * least one node, that challenges nothing. Where it goes is the core's.
+   * Whether the node `id` may be given a parent at all (W47), as the diagram
+   * draws it: a node of a known kind other than a Strategy that challenges
+   * nothing; `other` under at least one node, `first` under none (#1324).
+   * Where it goes is the core's.
    */
   const connectable = useCallback(
-    (id: string) => {
+    (id: string): 'other' | 'first' | null => {
       const drawn = diagram?.diagram;
       const node = drawn?.nodes.find((candidate) => candidate.id === id);
-      if (!drawn || !node || node.kind === 'strategy' || node.kind === 'neutral') return false;
-      const under = drawn.edges.some((edge) => edge.to === id && edge.from !== id && edge.kind !== 'challenge');
-      const challenges = drawn.edges.some((edge) => edge.from === id && edge.kind === 'challenge');
-      return under && !challenges;
+      if (!drawn || !node || node.kind === 'strategy' || node.kind === 'neutral' || node.kind === 'module' || node.kind === 'contract') return null;
+      if (drawn.edges.some((edge) => edge.from === id && edge.kind === 'challenge')) return null;
+      return drawnUnder(id) ? 'other' : 'first';
+    },
+    [diagram, drawnUnder],
+  );
+  /**
+   * Whether an element may be connected under the node `id` (W96): a Goal
+   * or a Strategy of this case, not an away goal. What goes under it is the
+   * core's, which says why when nothing can.
+   */
+  const childConnectable = useCallback(
+    (id: string) => {
+      const node = diagram?.diagram.nodes.find((candidate) => candidate.id === id);
+      return !!node && (node.kind === 'goal' || node.kind === 'strategy') && node.away === null;
     },
     [diagram],
+  );
+  // Either line allowed where the element was chosen: which, asked at the
+  // element (#1324). The connection stays chosen until it is answered.
+  const [joinAsk, setJoinAsk] = useState<{ current: Moving; to: string; at: { x: number; y: number }; source: ContextMenuSource } | null>(null);
+  if (joinAsk && (!moving || joinAsk.current.targets.revision !== shownRevision)) setJoinAsk(null);
+  // The same chosen from a list (#1324): open while the connection is.
+  const [connectAsk, setConnectAsk] = useState<ConnectAsk | null>(null);
+  // A connection made from the list: the focus goes to the canvas that shows it, not the banner gone.
+  const connectMade = useRef(false);
+  /**
+   * The focus to the canvas once a menu has closed, where it had nowhere to
+   * go back to: the kind question opens after the menu it came from (#1324).
+   */
+  const canvasIfLost = useCallback(() => {
+    requestAnimationFrame(() => {
+      if (document.activeElement === null || document.activeElement === document.body) document.querySelector<HTMLElement>('.af-canvas-host')?.focus();
+    });
+  }, []);
+  if (connectAsk && (!moving?.connect || connectAsk.revision !== shownRevision)) setConnectAsk(null);
+  /**
+   * Makes the connection `current` is choosing to the node `to`, by the
+   * line `asContext` chose where both were allowed: the node under `to`, or
+   * from the parent's side, `to` under the node (W96), an element of
+   * another module through an away element.
+   */
+  const finishConnect = useCallback(
+    (current: Moving, to: string, asContext: boolean | null) => {
+      const connecting = current.connecting;
+      if (!connecting) return;
+      const name = (id: string) => outline.find((row) => row.id === id)?.identifier ?? id;
+      setMoving(null);
+      setJoinAsk(null);
+      setConnectAsk(null);
+      const target = connecting.nodes.find((node) => node.id === to);
+      // Where only one line is allowed, that one: nothing was asked.
+      const said = asContext ?? oneLine(target);
+      if (current.connect === 'child') {
+        // A reused away element is what is connected, and what the status names.
+        const child = target?.reuses ?? to;
+        const kind = diagram?.diagram.nodes.find((node) => node.id === child)?.kind ?? 'goal';
+        connectChildWith(connecting, to, current, { kind, identifier: name(child), first: !drawnUnder(child) }, followEdit, said);
+        return;
+      }
+      connectWith(connecting, to, current, name(to), followEdit, said, current.connect === 'first');
+    },
+    [outline, diagram, drawnUnder, connectChildWith, connectWith, followEdit],
   );
   const moveMarks = useMemo(
     () =>
@@ -2392,7 +2466,7 @@ export function App({
   );
   /** Moves the node being moved under `to` (null: to the top level), or says why it cannot go there. */
   const moveTo = useCallback(
-    (to: string | null, current: Moving | null = moving) => {
+    (to: string | null, current: Moving | null = moving, source: ContextMenuSource = 'pointer') => {
       if (!current) return;
       const place = to === null ? null : current.targets.nodes.find((target) => target.id === to);
       const refusal = to === null ? current.targets.canvas : place ? place.refusal : 'AF-EDIT-011';
@@ -2405,17 +2479,25 @@ export function App({
         moveRefused(refusal, kind, line ? { line, change: { kind: current.connect ? 'connect' : 'move', identifier } } : undefined);
         return;
       }
-      const toIdentifier = to ? (outline.find((row) => row.id === to)?.identifier ?? to) : null;
-      setMoving(null);
       if (current.connect) {
-        if (to) connectWith(current.targets, to, current, toIdentifier ?? to, followEdit);
+        if (!to) return;
+        // Either line allowed there: asked at the element, the choice kept until answered.
+        if (joinAsked(current.connecting?.nodes.find((target) => target.id === to))) {
+          const box = drawnAt(to);
+          const at = box ? { x: box.x, y: box.y + box.height + 4 } : (addMenu?.at ?? { x: window.innerWidth / 2, y: window.innerHeight / 2 });
+          setJoinAsk({ current, to, at, source });
+          return;
+        }
+        finishConnect(current, to, null);
         return;
       }
+      const toIdentifier = to ? (outline.find((row) => row.id === to)?.identifier ?? to) : null;
+      setMoving(null);
       // A counter goal or counter evidence: its challenge is moved.
       if (to && current.targets.lines.length) moveChallengeWith(current.targets, to, current, toIdentifier ?? to, followEdit);
       else moveWith(current.targets, to, current, toIdentifier, followEdit);
     },
-    [moving, diagram, outline, moveRefused, moveWith, moveChallengeWith, connectWith, followEdit],
+    [moving, diagram, outline, moveRefused, moveWith, moveChallengeWith, finishConnect, drawnAt, addMenu, followEdit],
   );
   /** Moves the challenge being moved onto the line `edge`, or says why it cannot go there. */
   const moveToLine = useCallback(
@@ -2490,11 +2572,12 @@ export function App({
     [moveTargets, diagram, outline, setSelected, moveTo, moveToLine],
   );
   /**
-   * Starts choosing another parent for the node `id`, from the menu, as a
-   * move is chosen; the status says why when it cannot be connected.
+   * Starts choosing another parent for the node `id`, or its first, or from
+   * the parent's side an element to connect under it (`child`), from the
+   * menu, as a move is chosen; the status says why when nothing can be.
    */
   const startConnect = useCallback(
-    async (id: string) => {
+    async (id: string, mode: ConnectMode) => {
       menuRequest.current += 1;
       // A move, a drag or another connection begun after this one wins over
       // its answer.
@@ -2502,16 +2585,62 @@ export function App({
       dragged.current = null;
       dragMove.current = null;
       earlyDrop.current = null;
-      const targets = await connectTargets(id);
+      const targets = await (mode === 'child' ? connectChildren(id) : connectTargets(id));
       if (request !== choosing.current) return;
       const node = diagram?.diagram.nodes.find((candidate) => candidate.id === id);
       if (!targets || !node) return;
       const row = outline.find((candidate) => candidate.id === id);
       setSelected(id);
-      setMoving({ targets, kind: node.kind, identifier: row?.identifier ?? id, dragged: false, connect: true });
+      setMoving({ targets, kind: node.kind, identifier: row?.identifier ?? id, dragged: false, connect: mode, connecting: targets });
     },
-    [connectTargets, diagram, outline, setSelected],
+    [connectTargets, connectChildren, diagram, outline, setSelected],
   );
+  /**
+   * The rows of the list a connection is chosen from (#1324): each element
+   * the core allows, once, in the Navigator's order, with its module in the
+   * whole case.
+   */
+  const connectRows = useCallback(
+    (current: Moving): ConnectRow[] => {
+      const allowed = new Map((current.connecting?.nodes ?? []).filter((target) => target.refusal === null).map((target) => [target.id, target]));
+      const nodes = new Map((diagram?.diagram.nodes ?? []).map((node) => [node.id, node]));
+      const seen = new Set<string>();
+      return outline.flatMap((row) => {
+        const target = allowed.get(row.id);
+        if (row.reference || seen.has(row.id) || !target || row.id === current.targets.id) return [];
+        seen.add(row.id);
+        const node = nodes.get(row.id);
+        const kind = kindName(node?.kind ?? row.kind, t);
+        return [
+          {
+            id: row.id,
+            identifier: row.identifier,
+            module: target.module,
+            kind: node?.away ? t('connectAway', { kind }) : kind,
+            name: row.name,
+            nameLanguage: row.nameLanguage,
+            statement: row.statement,
+            statementLanguage: row.statementLanguage,
+            target,
+          },
+        ];
+      });
+    },
+    [diagram, outline, t],
+  );
+  /** Opens the list of what the connection being chosen may be made to (#1324). */
+  const chooseConnectFromList = useCallback(() => {
+    if (!moving?.connect) return;
+    connectMade.current = false;
+    setConnectAsk({
+      mode: moving.connect,
+      source: moving.targets.id,
+      sourceIdentifier: moving.identifier,
+      about: moving.kind,
+      revision: moving.targets.revision,
+      rows: connectRows(moving),
+    });
+  }, [moving, connectRows]);
   /**
    * A dragged node was dropped: on a place it may go, it moves there; on one
    * it may not, the status says why. A drop on nothing gives the drag up: a
@@ -3151,7 +3280,12 @@ export function App({
       return;
     }
     if (id === CONNECT) {
-      if (menu.parent) void startConnect(menu.parent);
+      const mode = menu.parent ? connectable(menu.parent) : null;
+      if (menu.parent && mode) void startConnect(menu.parent, mode);
+      return;
+    }
+    if (id === CONNECT_CHILD) {
+      if (menu.parent) void startConnect(menu.parent, 'child');
       return;
     }
     if (id === ASK_REVIEW) {
@@ -3172,7 +3306,7 @@ export function App({
     }
     if (id === MOVE_HERE) {
       if (menu.line) moveToLine(menu.line);
-      else moveTo(menu.parent);
+      else moveTo(menu.parent, moving, menu.source);
       return;
     }
     if (id === MOVE_CANCEL) {
@@ -4792,12 +4926,19 @@ export function App({
                   />
                 )}
                 {moving && !moving.dragged && (
-                  <div className="af-move-banner" role="status">
+                  // Said by the region below, which is there before it (WCAG 4.1.3).
+                  <div className="af-move-banner">
                     <span className="af-move-prompt">
-                      {t(moving.connect ? 'connectPrompt' : 'movePrompt', { kind: kindName(moving.kind, t), identifier: moving.identifier })}
+                      {t(moving.connect ? CONNECT_PROMPTS[moving.connect] : 'movePrompt', { kind: kindName(moving.kind, t), identifier: moving.identifier })}
                     </span>
                     {moving.targets.canvas === null && (
                       <Button onClick={() => moveTo(null)}>{t('moveToTop', { identifier: moving.identifier })}</Button>
+                    )}
+                    {/* The keyboard's way to what the canvas marks (#1324). */}
+                    {moving.connect && (
+                      <Button onClick={chooseConnectFromList} data-testid="connect-from-list">
+                        {t('connectFromList')}
+                      </Button>
                     )}
                     <Button onClick={() => setMoving(null)}>{t(moving.connect ? 'connectCancel' : 'moveCancel')}</Button>
                   </div>
@@ -5053,6 +5194,8 @@ export function App({
                         // AF-LANG-001 (#1307): the dialog that tags the texts with no language, in the language chosen there.
                         if (repair.kind === 'tagUntagged') return startUntagged();
                         if (repair.kind === 'removeLine') return askRemoveLine({ relationship: repair.relationship, from: repair.from, to: repair.to });
+                        // AF-GSN-036 (#1324): the away element joined to nothing removed, as Remove does.
+                        if (repair.kind === 'removeAway') return askRemove(repair.element);
                         if (repair.kind === 'foldStrategy') {
                           const name = (id: string) => outline.find((row) => row.id === id)?.identifier ?? id;
                           return foldStrategyWith(repair.strategy, revision, { strategy: name(repair.strategy), goal: repair.goalIdentifier ?? name(repair.goal ?? '') }, followEdit);
@@ -5553,8 +5696,13 @@ export function App({
                 reasoning of the lines below its Goal (AF-EDIT-114). */}
             {addMenu?.parent && !moving && !addMenu.reviewOnly && addMenu.about !== 'choice' && <MenuItem id={MOVE}>{t('move')}</MenuItem>}
             {/* Offered only where W47 may allow it: not on a Strategy, a
-                node of no known kind, a challenger, or a node under none. */}
-            {addMenu?.parent && !moving && !addMenu.reviewOnly && addMenu.about !== 'choice' && connectable(addMenu.parent) && <MenuItem id={CONNECT}>{t('connect')}</MenuItem>}
+                node of no known kind or a challenger; under none, its first
+                parent (#1324). */}
+            {addMenu?.parent && !moving && !addMenu.reviewOnly && addMenu.about !== 'choice' && connectable(addMenu.parent) && (
+              <MenuItem id={CONNECT}>{t(connectable(addMenu.parent) === 'first' ? 'connectParent' : 'connect')}</MenuItem>
+            )}
+            {/* From the parent's side (W96; #1324): a Goal or a Strategy of this case. */}
+            {addMenu?.parent && !moving && !addMenu.reviewOnly && childConnectable(addMenu.parent) && <MenuItem id={CONNECT_CHILD}>{t('connectChild')}</MenuItem>}
             {/* Offered while an agent can be reached (DL16), as the MCP menu is. */}
             {addMenu?.parent && !moving && (!addMenu.reviewOnly || addMenu.askable) && agentsReach && !proposalOpen && menuNode?.kind !== 'neutral' && menuNode?.kind !== 'choice' && (
               <MenuItem id={ASK_REVIEW} icon={<AgentIcon aria-hidden="true" />} textValue={t('askReview')}>
@@ -5592,7 +5740,7 @@ export function App({
                   ? moveMarks?.allowed.has(addMenu.parent)
                   : moving.targets.canvas === null) && (
               <MenuItem id={MOVE_HERE}>
-                {t(moving.connect ? 'connectHere' : addMenu.parent || addMenu.line ? 'moveHere' : 'moveToTop', { identifier: moving.identifier })}
+                {t(moving.connect === 'child' ? 'connectChildHere' : moving.connect ? 'connectHere' : addMenu.parent || addMenu.line ? 'moveHere' : 'moveToTop', { identifier: moving.identifier })}
               </MenuItem>
             )}
             {addMenu && moving && <MenuItem id={MOVE_CANCEL}>{t(moving.connect ? 'connectCancel' : 'moveCancel')}</MenuItem>}
@@ -5844,6 +5992,51 @@ export function App({
           />
         )}
         {hasFile && (
+          <ConnectDialog
+            ask={connectAsk}
+            t={t}
+            onCancel={() => setConnectAsk(null)}
+            focusAfter={() => (connectMade.current ? document.querySelector<HTMLElement>('.af-canvas-host') : null)}
+            onDone={async (ask, to, asContext) => {
+              if (!moving?.connect || moving.targets.revision !== ask.revision) return refusalText('AF-EDIT-009', ask.about, t);
+              connectMade.current = true;
+              finishConnect(moving, to, asContext);
+              return null;
+            }}
+          />
+        )}
+        {hasFile && (
+          // Either line allowed: which, asked at the element chosen (#1324).
+          <ContextMenu
+            label={
+              joinAsk
+                ? joinAsk.current.connect === 'child'
+                  ? t('connectJoinMenu', { identifier: outline.find((row) => row.id === joinAsk.to)?.identifier ?? joinAsk.to, to: joinAsk.current.identifier })
+                  : t('connectJoinMenu', { identifier: joinAsk.current.identifier, to: outline.find((row) => row.id === joinAsk.to)?.identifier ?? joinAsk.to })
+                : ''
+            }
+            open={joinAsk !== null}
+            position={joinAsk?.at ?? null}
+            anchor={joinAsk ? document.querySelector('canvas.af-canvas') : null}
+            openedBy={joinAsk?.source}
+            onOpenChange={(open) => {
+              if (open) return;
+              setJoinAsk(null);
+              canvasIfLost();
+            }}
+            onAction={(id) => {
+              if (joinAsk) finishConnect(joinAsk.current, joinAsk.to, id === JOIN_CONTEXT);
+              canvasIfLost();
+            }}
+          >
+            {/* The question, seen as well as heard. */}
+            <MenuSection title={t('referenceJoin')} label={t('referenceJoin')}>
+              <MenuItem id={JOIN_SUPPORT}>{t('referenceInSupport')}</MenuItem>
+              <MenuItem id={JOIN_CONTEXT}>{t('referenceAsContext')}</MenuItem>
+            </MenuSection>
+          </ContextMenu>
+        )}
+        {hasFile && (
           <ReferenceDialog
             ask={referenceAsk}
             t={t}
@@ -5996,6 +6189,10 @@ export function App({
           )}
         </StatusBarMessage>
         {/* The open's start and its end, said politely (P7). */}
+        {/* What a move or a connection asks, said as it starts: the banner itself comes with its text (#1324). */}
+        <span className="af-visually-hidden" aria-live="polite" data-testid="move-announced">
+          {moving && !moving.dragged ? t(moving.connect ? CONNECT_PROMPTS[moving.connect] : 'movePrompt', { kind: kindName(moving.kind, t), identifier: moving.identifier }) : ''}
+        </span>
         <span className="af-visually-hidden" aria-live="polite" data-testid="open-announced">
           {openAnnounced}
         </span>

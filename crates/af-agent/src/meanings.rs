@@ -668,6 +668,11 @@ pub const MEANINGS: &[(&str, &str)] = &[
         "AF-GSN-035",
         "The line from the second element to the third is part of its own confidence argument: the first element, the Claim of an assurance claim point (ACP) on that line, holds the line's upper end in its argument, below it by SupportedBy, InContextOf or neutral lines, or through the confidence argument of a line there in turn (a chain of ACPs). The confidence would then rest on what it is about. GSN v3 1:5 does not say whether confidence may be circular; the editor refuses to make it (AF-EDIT-034, AF-EDIT-122), and a file from another tool may hold it. A warning; no repair is offered: the author removes the ACP (removeAcp) or a line that closes the circle.",
     ),
+    // An away element joined to nothing (#1324).
+    (
+        "AF-GSN-036",
+        "The away element is joined to nothing: no line reaches it, no challenge joins it and no assurance claim point (ACP) names it as its confidence Claim, so it repeats an element of another module where nothing uses it, as removing the last line to it leaves it (outside a contract module, whose top away goal is joined to nothing by design). A warning: connect it under a goal or strategy of its module (connect, or connectChild from the parent), or remove it (remove), the repair offered.",
+    ),
     // A pattern file's own checks (pattern templates plan, TP8; T3).
     (
         "AF-GSN-027",
@@ -885,6 +890,11 @@ pub const MEANINGS: &[(&str, &str)] = &[
     (
         "AF-EDIT-129",
         "tagUntagged was given a language that would be the case's third: its own texts, not those inside a pattern's copy, already hold a second language besides English, and the language given is neither English nor that one, so no text was tagged. A third language's texts are read only in the editor. Give English or the case's second language (case_overview's edit_languages), whichever the user says the texts with no language are in.",
+    ),
+    // A connection that does not say its line (W47, W96; #1324).
+    (
+        "AF-EDIT-049",
+        "The element is joined to nothing and takes either line, support or context (an away goal, or a module reference), the parent allows both, and the command does not say which: give asContext, true for context and false for support. Where the parent allows only one, that one is drawn without it. A goal of another module connected with connectChild, cited by a new away goal, needs it too where the parent allows both.",
     ),
     (
         "AF-EDIT-020",

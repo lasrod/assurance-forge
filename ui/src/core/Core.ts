@@ -836,11 +836,28 @@ export interface Core {
    */
   connectTargets(id: string): Promise<ConnectTargets | null>;
   /**
-   * Gives the node with this SACM id another parent, the node `to`, as the
-   * targets of `revision` said: refused (AF-EDIT-009) when the document has
-   * changed since. `element` is the node connected.
+   * Gives the node with this SACM id another parent, or its first, the node
+   * `to`, as the targets of `revision` said: refused (AF-EDIT-009) when the
+   * document has changed since. `asContext` is the line chosen where the
+   * targets allowed both (an away goal or a module reference joined to
+   * nothing, W47; #1324), else null. `element` is the node connected.
    */
-  connectNode(id: string, to: string, revision: number): Promise<EditResult>;
+  connectNode(id: string, to: string, asContext: boolean | null, revision: number): Promise<EditResult>;
+  /**
+   * What may be connected under the node with this SACM id (W96; #1324):
+   * for every node of the diagram, the code of why not, or null, and the
+   * lines it may take; or the code of why nothing can be. An element of
+   * another module is cited by an away element of the parent's module, one
+   * joined to nothing reused. Null when nothing is open.
+   */
+  connectChildren(parent: string): Promise<ConnectTargets | null>;
+  /**
+   * Connects the node `child` under the node `parent`, as the targets of
+   * `revision` said, by the line `asContext` chooses where both were
+   * allowed, else null. `element` is the node connected under it: the away
+   * element made or reused for an element of another module.
+   */
+  connectChild(parent: string, child: string, asContext: boolean | null, revision: number): Promise<EditResult>;
   /** Shows the argument package `id` as the diagram, or the whole case for null. Whether it is shown. */
   showPackage(id: string | null): Promise<boolean>;
   /** Shows the architecture view of the module of modules `id`, or of the whole case for null (CA9). Whether it is shown. */

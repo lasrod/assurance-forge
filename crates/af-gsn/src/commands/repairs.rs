@@ -8,7 +8,8 @@
 //! relationship (W39), marking a node uninstantiated (W54) or removing a
 //! hollow ball's label (W55) in a pattern file, and in a case removing a
 //! ball (W55) or a label alone (W56), which add no notation (W65), and
-//! clearing an away element's own text (W95). [`repairs`] lists those a
+//! clearing an away element's own text (W95), and removing an away element
+//! joined to nothing (W18, #1324). [`repairs`] lists those a
 //! finding has, each with why it cannot be made here, so the problem list
 //! can offer those that can, and say why when none can. Nothing is changed.
 //!
@@ -116,6 +117,14 @@ pub enum Repair {
     /// statement, so that only the cited element's remain (W95), or why it
     /// cannot be: AF-GSN-015's repair (#742).
     ClearAwayText {
+        element: String,
+        refusal: Option<Refusal>,
+    },
+    /// Remove the away element `element`, joined to nothing, as a node is
+    /// removed (W18), or why it cannot be: AF-GSN-036's repair (#1324). Its
+    /// other repair, connecting it again (W96), is a choice of a parent,
+    /// which the canvas makes.
+    RemoveAway {
         element: String,
         refusal: Option<Refusal>,
     },
@@ -309,6 +318,17 @@ fn found<'v>(
             .map(|element| Repair::ClearAwayText {
                 element: element.clone(),
                 refusal: super::away_text_clearing(document, view, element).err(),
+            })
+            .into_iter()
+            .collect(),
+        // #1324: an away element joined to nothing is removed, as a node is
+        // (W18); connecting it again needs a parent, chosen on the canvas.
+        Rule::AwayUnjoined => finding
+            .nodes
+            .first()
+            .map(|element| Repair::RemoveAway {
+                element: element.clone(),
+                refusal: super::removal(document, view, element).err(),
             })
             .into_iter()
             .collect(),

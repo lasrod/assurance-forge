@@ -257,7 +257,9 @@ export async function createTauriCore(fonts: FontBytes, language: string): Promi
     moveTargets: (id) => invoke<MoveTargets | null>('move_targets', { id }),
     moveNode: (id, to, revision) => invoke<EditResult>('move_node', { id, to, revision }),
     connectTargets: (id) => invoke<ConnectTargets | null>('connect_targets', { id }),
-    connectNode: (id, to, revision) => invoke<EditResult>('connect_node', { id, to, revision }),
+    connectNode: (id, to, asContext, revision) => invoke<EditResult>('connect_node', { id, to, asContext, revision }),
+    connectChildren: (parent) => invoke<ConnectTargets | null>('connect_children', { parent }),
+    connectChild: (parent, child, asContext, revision) => invoke<EditResult>('connect_child', { parent, child, asContext, revision }),
     showPackage: (id) => invoke<boolean>('show_package', { package: id }),
     showArchitecture: (id) => invoke<boolean>('show_architecture', { of: id }),
     moveToLine: (id, line, revision) =>

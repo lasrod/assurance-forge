@@ -620,6 +620,9 @@ impl Planner<'_> {
             command: Command::Connect {
                 element: edge.to.clone(),
                 to: edge.from.clone(),
+                // The line drawn: read only where the node takes either
+                // (an away goal or a module reference joined to nothing, W47).
+                as_context: Some(edge.kind == EdgeKind::InContextOf),
             },
             makes: Made::Nothing,
             draws: Some(edge_key(edge)),

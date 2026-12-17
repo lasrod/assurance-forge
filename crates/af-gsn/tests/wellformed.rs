@@ -324,9 +324,10 @@ fn every_rule_has_a_code_a_requirement_and_a_severity() {
     let codes: Vec<&str> = Rule::ALL.iter().map(|rule| rule.code()).collect();
     // AF-GSN-027 to 033 are a pattern file's (`parameters`); 034 is the
     // Dialectic Extension's defeat (challenges plan G7); 035 the Confidence
-    // Argument Extension's circular confidence (#954).
+    // Argument Extension's circular confidence (#954); 036 the Modular
+    // Extension's away element joined to nothing (#1324).
     let expected: Vec<String> = (1..=26)
-        .chain([34, 35])
+        .chain([34, 35, 36])
         .map(|n| format!("AF-GSN-{n:03}"))
         .collect();
     assert_eq!(codes, expected);
@@ -335,7 +336,9 @@ fn every_rule_has_a_code_a_requirement_and_a_severity() {
         // Extension's (modular plan M5, M7 to M9; contracts plan K1, K4),
         // the Dialectic Extension's (challenges plan G7), and the
         // Confidence Argument Extension's (#954).
-        let family = if rule.code() > "AF-GSN-034" {
+        let family = if rule.code() == "AF-GSN-036" {
+            "GSN3-MOD-"
+        } else if rule.code() > "AF-GSN-034" {
             "GSN3-ACP-"
         } else if rule.code() > "AF-GSN-026" {
             "GSN3-DIA-"
@@ -368,6 +371,7 @@ fn every_rule_has_a_code_a_requirement_and_a_severity() {
             Rule::DefeatUnchallenged,
             // GSN v3 §1:5 is silent on circular confidence (#954).
             Rule::CircularConfidence,
+            Rule::AwayUnjoined,
         ]
     );
     // §1:3.1.3: a pattern is not wrong, only not yet delivered.

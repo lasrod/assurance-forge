@@ -164,6 +164,7 @@ pub fn new_case() -> Document {
     maker.run(Command::Connect {
         element: c1,
         to: g2,
+        as_context: None,
     });
     maker.run(Command::RenameModule {
         element: package,

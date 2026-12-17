@@ -463,6 +463,22 @@ tests = [
 ]
 
 [[capability]]
+id = "AF-ENG-112"
+title = "Connect an element that exists"
+description = "Connect Child… on a goal or strategy marks the elements that can go under it, and a click draws the line, its kind following from the child; Connect to Parent… does the same from an element joined to nothing. In the whole case an element of another module is cited by an away element of the parent's module, reused when one is joined to nothing. Where an away goal or module reference could be support or context, the line is asked each time; Choose from list… does it all from the keyboard. An away element left joined to nothing is a warning in Problems, repaired by removing it."
+status = "available"
+milestone = 2
+tests = [
+  "crates/af-gsn/tests/connect_child.rs::w96_a_child_of_the_module_gets_the_line_connect_gives_it",
+  "crates/af-gsn/tests/connect_child.rs::w96_an_element_of_another_module_is_cited_by_a_new_away_element",
+  "crates/af-gsn/tests/connect_child.rs::w96_an_away_element_joined_to_nothing_is_reused_and_warned_of",
+  "crates/af-gsn/tests/connect_child.rs::w47_a_node_joined_to_nothing_gets_the_line_its_kind_takes",
+  "ui/e2e/connect-child.spec.ts::Connect Child… marks what can go under a goal; a click on a solution of another module cites it by a new away solution",
+  "ui/e2e/connect-child.spec.ts::Choose from list… connects with the keyboard, the line asked where either is allowed",
+]
+docs = ["docs/standards/sacm-gsn-mapping.md"]
+
+[[capability]]
 id = "AF-ENG-110"
 title = "Shared evidence and context drawn under each goal"
 description = "A Solution, Context, Assumption or Justification that several goals use is drawn under each of them with the same identifier, so no line crosses the diagram to reach it; selecting one marks every copy, and they are one element. A shared goal with its own argument is drawn once. View, Draw shared elements once draws each once instead."

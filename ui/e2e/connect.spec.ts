@@ -62,8 +62,8 @@ test('Connect… then a click on a goal puts the node under it too, and Undo tak
   expect(await parents(page, 'ev_2')).toEqual(['cl_sub_2']);
   await startConnect(page, 'ev_2');
   await expect(banner(page)).toContainText('Connecting ev_2: click its other parent.');
-  // A connection goes under a node: no top level.
-  await expect(banner(page).getByRole('button')).toHaveText(['Cancel connecting']);
+  // A connection goes under a node: no top level; the list is the keyboard's way (#1324).
+  await expect(banner(page).getByRole('button')).toHaveText(['Choose from list…', 'Cancel connecting']);
 
   await click(page, 'cl_sub_1');
   await expect.poll(async () => (await hook(page))?.revision).toBe(2);
@@ -128,6 +128,8 @@ test('a Strategy, and a Goal under nothing, are not offered it; a node joined as
     const menu = await menuOf(page, id);
     await expect(menu.getByRole('menuitem', { name: 'Move…' })).toBeVisible();
     await expect(menu.getByRole('menuitem', { name: 'Connect to another parent…' })).toHaveCount(0);
+    // A Goal under nothing is offered its first parent instead (#1324); a Strategy is not.
+    await expect(menu.getByRole('menuitem', { name: 'Connect to Parent…' })).toHaveCount(id === 'cl_top' ? 1 : 0);
     await page.keyboard.press('Escape');
   }
   // An Assumption joined by a support line: its line is not copied.

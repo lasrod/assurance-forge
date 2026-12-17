@@ -786,6 +786,16 @@ fn citable(
 /// drawn as a Solution or a Context (R25). Not a counter goal or counter
 /// evidence, which challenges.
 pub(super) fn repeatable(view: &View, element: SacmElement<'_>, node: &Node) -> bool {
+    repeatable_kind(element, node)
+        && !view
+            .edges
+            .iter()
+            .any(|edge| edge.kind == EdgeKind::Challenge && edge.from == node.id)
+}
+
+/// [`repeatable`] but for the challenges, which a caller asking of many
+/// nodes looks up once.
+fn repeatable_kind(element: SacmElement<'_>, node: &Node) -> bool {
     let kind = match element.kind() {
         SacmKind::Claim => {
             matches!(
@@ -798,12 +808,7 @@ pub(super) fn repeatable(view: &View, element: SacmElement<'_>, node: &Node) -> 
         }
         _ => false,
     };
-    kind && !element.is_citation()
-        && node.away.is_none()
-        && !view
-            .edges
-            .iter()
-            .any(|edge| edge.kind == EdgeKind::Challenge && edge.from == node.id)
+    kind && !element.is_citation() && node.away.is_none()
 }
 
 /// The node `node` and what it is under, by support or context, where a
@@ -816,84 +821,135 @@ pub(super) fn repeatable(view: &View, element: SacmElement<'_>, node: &Node) -> 
 /// where each contract reference naming it stands, as EV.1 follows one
 /// (V16); `node` may be the contract module itself, for a top away goal
 /// added on its canvas (W72).
-fn above<'v>(view: &'v View, node: &'v str) -> HashSet<&'v str> {
-    let mut parents: HashMap<&str, Vec<&str>> = HashMap::new();
-    for edge in view.edges.iter().filter(|edge| {
-        !edge.to_relationship && matches!(edge.kind, EdgeKind::SupportedBy | EdgeKind::InContextOf)
-    }) {
-        parents
-            .entry(edge.to.as_str())
-            .or_default()
-            .push(edge.from.as_str());
-    }
-    // The contract references naming each contract module.
-    let mut naming: HashMap<&str, Vec<&str>> = HashMap::new();
-    for reference in &view.nodes {
-        if let Some(named) = &reference.reference {
-            naming
-                .entry(named.names.as_str())
-                .or_default()
-                .push(reference.id.as_str());
-        }
-    }
-    let contract_of: HashMap<&str, &str> = view
-        .nodes
-        .iter()
-        .filter_map(|node| Some((node.id.as_str(), node.contract.as_deref()?)))
-        .collect();
-    let supported_within: HashSet<&str> = view
-        .edges
-        .iter()
-        .filter(|edge| edge.kind == EdgeKind::SupportedBy)
-        .filter(|edge| {
-            contract_of
-                .get(edge.from.as_str())
-                .is_some_and(|from| contract_of.get(edge.to.as_str()) == Some(from))
-        })
-        .map(|edge| edge.to.as_str())
-        .collect();
-    for top in view
-        .nodes
-        .iter()
-        .filter(|node| node.kind == NodeKind::Goal && !supported_within.contains(node.id.as_str()))
-    {
-        if let Some(references) = top.contract.as_deref().and_then(|k| naming.get(k)) {
-            parents
-                .entry(top.id.as_str())
-                .or_default()
-                .extend(references.iter().copied());
-        }
-    }
-    if let Some(references) = naming.get(node) {
-        parents
-            .entry(node)
-            .or_default()
-            .extend(references.iter().copied());
-    }
-    let mut repeated: HashMap<&str, Vec<&str>> = HashMap::new();
-    let mut repeats: HashMap<&str, &str> = HashMap::new();
-    for repetition in &view.nodes {
-        if let Some(away) = &repetition.away {
-            repeated
-                .entry(away.cites.as_str())
-                .or_default()
-                .push(repetition.id.as_str());
-            repeats.insert(repetition.id.as_str(), away.cites.as_str());
-        }
-    }
+pub(super) fn above<'v>(view: &'v View, node: &'v str) -> HashSet<&'v str> {
+    let standing = Standing::of(view);
     let mut seen: HashSet<&str> = HashSet::new();
     let mut stack = vec![node];
+    // A contract module, for its top away goal, stands where each contract
+    // reference naming it stands (W72).
+    stack.extend(standing.naming.get(node).into_iter().flatten().copied());
+    let mut next = Vec::new();
     while let Some(id) = stack.pop() {
         if !seen.insert(id) {
             continue;
         }
-        stack.extend(repeats.get(id).copied());
-        let stands = std::iter::once(id).chain(repeated.get(id).into_iter().flatten().copied());
-        for at in stands {
-            stack.extend(parents.get(at).into_iter().flatten().copied());
+        standing.step(id, &mut next);
+        stack.append(&mut next);
+    }
+    seen
+}
+
+/// The nodes under which an away element repeating `cites` would argue in
+/// a circle (W60): every node whose [`above`] holds `cites`, found at once
+/// by following [`above`]'s steps down from it (#1324), for a connection
+/// of an away element, which reuses one joined to nothing.
+pub(super) fn under_cited<'v>(view: &'v View, cites: &'v str) -> HashSet<&'v str> {
+    let standing = Standing::of(view);
+    let mut down: HashMap<&str, Vec<&str>> = HashMap::new();
+    let mut next = Vec::new();
+    for node in &view.nodes {
+        standing.step(node.id.as_str(), &mut next);
+        for up in next.drain(..) {
+            down.entry(up).or_default().push(node.id.as_str());
+        }
+    }
+    let mut seen: HashSet<&str> = HashSet::new();
+    let mut stack = vec![cites];
+    while let Some(id) = stack.pop() {
+        if seen.insert(id) {
+            stack.extend(down.get(id).into_iter().flatten().copied());
         }
     }
     seen
+}
+
+/// What [`above`] follows up from a node: the lines it is drawn under, a
+/// contract module's top goals under the references naming it, and the
+/// repetitions an away element makes of what it cites.
+struct Standing<'v> {
+    parents: HashMap<&'v str, Vec<&'v str>>,
+    naming: HashMap<&'v str, Vec<&'v str>>,
+    repeated: HashMap<&'v str, Vec<&'v str>>,
+    repeats: HashMap<&'v str, &'v str>,
+}
+
+impl<'v> Standing<'v> {
+    fn of(view: &'v View) -> Self {
+        let mut parents: HashMap<&str, Vec<&str>> = HashMap::new();
+        for edge in view.edges.iter().filter(|edge| {
+            !edge.to_relationship
+                && matches!(edge.kind, EdgeKind::SupportedBy | EdgeKind::InContextOf)
+        }) {
+            parents
+                .entry(edge.to.as_str())
+                .or_default()
+                .push(edge.from.as_str());
+        }
+        // The contract references naming each contract module.
+        let mut naming: HashMap<&str, Vec<&str>> = HashMap::new();
+        for reference in &view.nodes {
+            if let Some(named) = &reference.reference {
+                naming
+                    .entry(named.names.as_str())
+                    .or_default()
+                    .push(reference.id.as_str());
+            }
+        }
+        let contract_of: HashMap<&str, &str> = view
+            .nodes
+            .iter()
+            .filter_map(|node| Some((node.id.as_str(), node.contract.as_deref()?)))
+            .collect();
+        let supported_within: HashSet<&str> = view
+            .edges
+            .iter()
+            .filter(|edge| edge.kind == EdgeKind::SupportedBy)
+            .filter(|edge| {
+                contract_of
+                    .get(edge.from.as_str())
+                    .is_some_and(|from| contract_of.get(edge.to.as_str()) == Some(from))
+            })
+            .map(|edge| edge.to.as_str())
+            .collect();
+        for top in view.nodes.iter().filter(|node| {
+            node.kind == NodeKind::Goal && !supported_within.contains(node.id.as_str())
+        }) {
+            if let Some(references) = top.contract.as_deref().and_then(|k| naming.get(k)) {
+                parents
+                    .entry(top.id.as_str())
+                    .or_default()
+                    .extend(references.iter().copied());
+            }
+        }
+        let mut repeated: HashMap<&str, Vec<&str>> = HashMap::new();
+        let mut repeats: HashMap<&str, &str> = HashMap::new();
+        for repetition in &view.nodes {
+            if let Some(away) = &repetition.away {
+                repeated
+                    .entry(away.cites.as_str())
+                    .or_default()
+                    .push(repetition.id.as_str());
+                repeats.insert(repetition.id.as_str(), away.cites.as_str());
+            }
+        }
+        Standing {
+            parents,
+            naming,
+            repeated,
+            repeats,
+        }
+    }
+
+    /// What `id` stands under, one step up: what it repeats, and the
+    /// parents of it and of each away element repeating it.
+    fn step(&self, id: &'v str, out: &mut Vec<&'v str>) {
+        out.extend(self.repeats.get(id).copied());
+        let stands =
+            std::iter::once(id).chain(self.repeated.get(id).into_iter().flatten().copied());
+        for at in stands {
+            out.extend(self.parents.get(at).into_iter().flatten().copied());
+        }
+    }
 }
 
 /// The argument packages of the case other than `home`, none in a
@@ -986,4 +1042,107 @@ fn linked_modules(linked: &Linked<'_>, above: &HashSet<&str>) -> Vec<AwayModule>
         }
     }
     found
+}
+
+/// What [`add_away`] would make under one parent, asked for many elements
+/// at once (W96, #1324): an element of another module connected as a child
+/// is cited by a new away element, as Add Away does. Each question is
+/// answered as [`add_away`] refuses it, in its order, with what does not
+/// change from one element to the next found once: where each kind and join
+/// goes, and what the parent stands under (H4).
+pub(super) struct AwayPlanner<'v> {
+    above: HashSet<&'v str>,
+    /// The counter goals and counter evidence, found once (H4): none is
+    /// repeated by an away element.
+    challengers: HashSet<&'v str>,
+    places: Vec<(ElementKind, bool, Result<Plan, Refusal>)>,
+    contract: bool,
+    interfaced: Interfaced,
+}
+
+impl<'v> AwayPlanner<'v> {
+    pub(super) fn new(document: &Document, view: &'v View, parent: &'v str) -> Self {
+        let mut places = Vec::new();
+        let mut contract = false;
+        for kind in AWAY_KINDS {
+            for as_context in [false, true] {
+                let plan = place(document, view, parent, kind, join(kind, as_context));
+                if let Ok(plan) = &plan {
+                    contract |= document
+                        .get(plan.package.as_str())
+                        .is_some_and(|package| package.kind() == SacmKind::ArgumentPackageBinding);
+                }
+                places.push((kind, as_context, plan));
+            }
+        }
+        AwayPlanner {
+            above: above(view, parent),
+            challengers: view
+                .edges
+                .iter()
+                .filter(|edge| edge.kind == EdgeKind::Challenge)
+                .map(|edge| edge.from.as_str())
+                .collect(),
+            places,
+            contract,
+            interfaced: Interfaced::of(document),
+        }
+    }
+
+    /// Whether an away element of `kind` citing `cites`, joined as context
+    /// when `as_context`, may be added under the parent, as [`add_away`]
+    /// answers it: the plan it would be made by, or why not.
+    pub(super) fn check(
+        &self,
+        document: &Document,
+        view: &View,
+        nodes: &super::Nodes<'_>,
+        kind: ElementKind,
+        cites: &str,
+        as_context: bool,
+    ) -> Result<&Plan, Refusal> {
+        // `add_away` reads `as_context` for an away goal alone.
+        let as_context = kind == ElementKind::Goal && as_context;
+        let plan = self
+            .places
+            .iter()
+            .find(|(k, context, _)| *k == kind && *context == as_context)
+            .map(|(_, _, plan)| plan.as_ref().map_err(|refusal| *refusal))
+            .ok_or(Refusal::AwayNotOfKind)??;
+        if self.contract {
+            participant_citation(document, view, &plan.package, cites, kind)?;
+        } else {
+            let element = document.get(cites).ok_or(Refusal::AwayNotOfKind)?;
+            match argument_package(element) {
+                Some(package) if package != plan.package => {}
+                _ => return Err(Refusal::AwayNotElsewhere),
+            }
+            let node = nodes.get(cites).ok_or(Refusal::AwayNotOfKind)?;
+            if !repeatable_kind(element, node)
+                || self.challengers.contains(cites)
+                || node.kind.element_kind() != Some(kind)
+            {
+                return Err(Refusal::AwayNotOfKind);
+            }
+            if !node.public && self.interfaced.holds(document, cites) {
+                return Err(Refusal::AwayNotPublished);
+            }
+        }
+        if self.above.contains(cites) {
+            return Err(Refusal::UnderItself);
+        }
+        Ok(plan)
+    }
+}
+
+/// W96: whether a connection under `parent` of an element of another module,
+/// `cites`, of `kind`, reads a join: an away goal is joined by support or
+/// as context (§1:4.3.8); an away solution is evidence and the others are
+/// context, whatever is asked (Table 1:4-2).
+pub(super) fn away_join(kind: ElementKind, as_context: Option<bool>) -> Result<bool, Refusal> {
+    match kind {
+        ElementKind::Goal => as_context.ok_or(Refusal::JoinUnsaid),
+        ElementKind::Solution => Ok(false),
+        _ => Ok(true),
+    }
 }

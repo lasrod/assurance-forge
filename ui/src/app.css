@@ -386,10 +386,13 @@
     min-inline-size: 0;
   }
 
+  /* It wraps rather than cut its instruction (#1324): with Choose from
+     list… it no longer fits beside its buttons in a narrow canvas. */
   .af-move-banner {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: var(--datum-space-8);
+    gap: var(--datum-space-4) var(--datum-space-8);
     min-inline-size: 0;
   }
 
@@ -448,9 +451,7 @@
 
   .af-move-prompt {
     min-inline-size: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    overflow-wrap: anywhere;
     font-weight: var(--datum-font-weight-semibold);
   }
 

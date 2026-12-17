@@ -2044,21 +2044,76 @@ nodes: Array<MoveTarget>,
  */
 lines: Array<MoveLine>, };
 
+export type ConnectTarget = { 
+/**
+ * The module identifier (MX5) of the module that holds the node, where
+ * the connection may be made there, for the list it is chosen from
+ * (#1324); null where it may not, or where the node is in no module.
+ */
+module: string | null, 
+/**
+ * The SACM id of the node.
+ */
+id: string, 
+/**
+ * Why the connection cannot be made there by any line, or null when it
+ * can. The frontend words it.
+ */
+refusal: string | null, 
+/**
+ * Connecting there by support also clears the parent's undeveloped
+ * decorator.
+ */
+develops: boolean, 
+/**
+ * The relationships that gain the node as a premise there and keep
+ * their description (W25, #937), as a move's place's.
+ */
+described: Array<string>, 
+/**
+ * With `AF-EDIT-015`, the line it is refused for when that is what the
+ * line holds (#940); null otherwise.
+ */
+held: HeldLine | null, 
+/**
+ * It may be connected there by a support line.
+ */
+support: boolean, 
+/**
+ * It may be connected there by a context line. With `support` too, the
+ * user is asked which (an away goal or a module reference joined to
+ * nothing, or a goal of another module cited by a new away goal).
+ */
+context: boolean, 
+/**
+ * From the parent's side, for an element of another module: the SACM id
+ * of the away element of the parent's module that cites it and is
+ * joined to nothing, connected in its place; null otherwise.
+ */
+reuses: string | null, 
+/**
+ * From the parent's side, for an element of another module: a new away
+ * element citing it is made in the parent's module (W60, W66).
+ */
+cites: boolean, };
+
 export type ConnectTargets = { revision: number, 
 /**
- * The SACM id of the node to connect.
+ * The SACM id of the node to connect, or of the parent.
  */
 id: string, 
 /**
  * Why the node cannot be connected at all (`AF-EDIT-002`, `AF-EDIT-005`,
- * `AF-EDIT-011`, `AF-EDIT-017`, `AF-EDIT-048`, `AF-EDIT-049`), or null
+ * `AF-EDIT-011`, `AF-EDIT-017`, `AF-EDIT-048`), or nothing connected
+ * under the parent (`AF-EDIT-001`, `AF-EDIT-002`, `AF-EDIT-005`,
+ * `AF-EDIT-011`, `AF-EDIT-066`, `AF-EDIT-074`, `AF-EDIT-079`, `AF-EDIT-114`), or null
  * when it can. `nodes` is then empty.
  */
 refusal: string | null, 
 /**
  * Every node of the diagram, in its order.
  */
-nodes: Array<MoveTarget>, };
+nodes: Array<ConnectTarget>, };
 
 export type RenumberedNode = { 
 /**
@@ -2436,7 +2491,7 @@ export type ProblemRepair = { "kind": "makeContext", element: string, relationsh
  * With `AF-EDIT-015`, the line it is refused for when that is
  * what the line holds (#940); null otherwise.
  */
-held: HeldLine | null, } | { "kind": "clearUndeveloped", element: string, refusal: string | null, } | { "kind": "markUninstantiated", element: string, refusal: string | null, } | { "kind": "removeLabel", relationship: string, from: string, to: string, marks: boolean, refusal: string | null, } | { "kind": "removeBall", relationship: string, from: string, to: string, labelled: boolean, unmarks: boolean, refusal: string | null, } | { "kind": "clearLabel", element: string, refusal: string | null, } | { "kind": "clearAwayText", element: string, refusal: string | null, } | { "kind": "renumber", nodes: Array<string>, given: Array<RenumberedNode>, refusal: string | null, } | { "kind": "foldStrategy", strategy: string, goal: string | null, 
+held: HeldLine | null, } | { "kind": "clearUndeveloped", element: string, refusal: string | null, } | { "kind": "markUninstantiated", element: string, refusal: string | null, } | { "kind": "removeLabel", relationship: string, from: string, to: string, marks: boolean, refusal: string | null, } | { "kind": "removeBall", relationship: string, from: string, to: string, labelled: boolean, unmarks: boolean, refusal: string | null, } | { "kind": "clearLabel", element: string, refusal: string | null, } | { "kind": "clearAwayText", element: string, refusal: string | null, } | { "kind": "removeAway", element: string, refusal: string | null, } | { "kind": "renumber", nodes: Array<string>, given: Array<RenumberedNode>, refusal: string | null, } | { "kind": "foldStrategy", strategy: string, goal: string | null, 
 /**
  * The Goal's identifier (T1), for the words: the problem names only
  * the Strategy.

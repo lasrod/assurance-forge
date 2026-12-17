@@ -3439,22 +3439,6 @@ why = "W8: a module's canvas adds a Goal only (AF-EDIT-006); a Strategy, context
 
 [[gap]]
 sample = "safety-case-sanitized-strict.sacm.xmi"
-construct = "line AI_012 ARGR_014>CLM_055"
-code = "AF-EDIT-049"
-ruling = "gap"
-issue = 1360
-why = "A line from a node of one module to a Goal of another: Connect refuses a node drawn under nothing in its own module (AF-EDIT-049), and a line between packages (Refusal::OtherPackage)"
-
-[[gap]]
-sample = "safety-case-sanitized-strict.sacm.xmi"
-construct = "line AI_012 ARGR_014>CLM_056"
-code = "AF-EDIT-049"
-ruling = "gap"
-issue = 1360
-why = "A line from a node of one module to a Goal of another: Connect refuses a node drawn under nothing in its own module (AF-EDIT-049), and a line between packages (Refusal::OtherPackage)"
-
-[[gap]]
-sample = "safety-case-sanitized-strict.sacm.xmi"
 construct = "node ARGR_011"
 code = "AF-EDIT-006"
 ruling = "deliberate"
@@ -3480,42 +3464,42 @@ why = "W8: a module's canvas adds a Goal only (AF-EDIT-006); a Strategy, context
 [[gap]]
 sample = "safety-case-sanitized-strict.sacm.xmi"
 construct = "line AI_010 CLM_017>CLM_057"
-code = "AF-EDIT-049"
+code = "AF-EDIT-020"
 ruling = "gap"
 issue = 1360
-why = "A line from a node of one module to a Goal of another: Connect refuses a node drawn under nothing in its own module (AF-EDIT-049), and a line between packages (Refusal::OtherPackage)"
+why = "A line from a node of one module to a Goal of another: Connect gives a node drawn under nothing its first parent (W47, #1324), but never by a line between packages (AF-EDIT-020, Refusal::OtherPackage); Connect Child… cites it by an away element instead (W96)"
 
 [[gap]]
 sample = "safety-case-sanitized-strict.sacm.xmi"
 construct = "line AI_010 CLM_017>CLM_060"
-code = "AF-EDIT-049"
+code = "AF-EDIT-020"
 ruling = "gap"
 issue = 1360
-why = "A line from a node of one module to a Goal of another: Connect refuses a node drawn under nothing in its own module (AF-EDIT-049), and a line between packages (Refusal::OtherPackage)"
+why = "A line from a node of one module to a Goal of another: Connect gives a node drawn under nothing its first parent (W47, #1324), but never by a line between packages (AF-EDIT-020, Refusal::OtherPackage); Connect Child… cites it by an away element instead (W96)"
 
 [[gap]]
 sample = "safety-case-sanitized-strict.sacm.xmi"
 construct = "line AI_010 CLM_017>CLM_061"
-code = "AF-EDIT-049"
+code = "AF-EDIT-020"
 ruling = "gap"
 issue = 1360
-why = "A line from a node of one module to a Goal of another: Connect refuses a node drawn under nothing in its own module (AF-EDIT-049), and a line between packages (Refusal::OtherPackage)"
+why = "A line from a node of one module to a Goal of another: Connect gives a node drawn under nothing its first parent (W47, #1324), but never by a line between packages (AF-EDIT-020, Refusal::OtherPackage); Connect Child… cites it by an away element instead (W96)"
 
 [[gap]]
 sample = "safety-case-sanitized-strict.sacm.xmi"
 construct = "line AI_010 CLM_017>CLM_058"
-code = "AF-EDIT-049"
+code = "AF-EDIT-020"
 ruling = "gap"
 issue = 1360
-why = "A line from a node of one module to a Goal of another: Connect refuses a node drawn under nothing in its own module (AF-EDIT-049), and a line between packages (Refusal::OtherPackage)"
+why = "A line from a node of one module to a Goal of another: Connect gives a node drawn under nothing its first parent (W47, #1324), but never by a line between packages (AF-EDIT-020, Refusal::OtherPackage); Connect Child… cites it by an away element instead (W96)"
 
 [[gap]]
 sample = "safety-case-sanitized-strict.sacm.xmi"
 construct = "line AI_010 CLM_017>CLM_059"
-code = "AF-EDIT-049"
+code = "AF-EDIT-020"
 ruling = "gap"
 issue = 1360
-why = "A line from a node of one module to a Goal of another: Connect refuses a node drawn under nothing in its own module (AF-EDIT-049), and a line between packages (Refusal::OtherPackage)"
+why = "A line from a node of one module to a Goal of another: Connect gives a node drawn under nothing its first parent (W47, #1324), but never by a line between packages (AF-EDIT-020, Refusal::OtherPackage); Connect Child… cites it by an away element instead (W96)"
 
 [[gap]]
 sample = "safety-case-sanitized-strict.sacm.xmi"

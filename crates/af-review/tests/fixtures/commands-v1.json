@@ -472,5 +472,14 @@
       "new50"
     ],
     "element": "G2"
+  },
+  {
+    "asContext": true,
+    "child": "BG1",
+    "command": "connectChild",
+    "created": [
+      "new51"
+    ],
+    "parent": "G1"
   }
 ]

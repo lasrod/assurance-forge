@@ -196,6 +196,13 @@ pub(crate) fn within<'v>(view: &'v View, id: &'v str) -> HashSet<&'v str> {
     reach(view, id, Toward::Down)
 }
 
+/// The nodes whose argument holds the node `id`, [`within`] each of them,
+/// found once for all of them (W96, #1324): `id` and every node reached
+/// from it upward by lines other than challenges and by ACPs.
+pub(crate) fn holding<'v>(view: &'v View, id: &'v str) -> HashSet<&'v str> {
+    reach(view, id, Toward::Up)
+}
+
 /// Which way [`reach`] follows lines and ACPs.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Toward {

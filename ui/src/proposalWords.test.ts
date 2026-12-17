@@ -59,6 +59,9 @@ describe('a proposal’s changes in words (PP10)', () => {
     expect(changeWords(change('move', [node('G4'), node('S1')]), en, noTerms)).toBe('Moves G4 under S1');
     expect(changeWords(change('move', [node('G4')]), en, noTerms)).toBe('Moves G4 to the top level');
     expect(changeWords(change('connect', [node('C2'), node('G7')]), en, noTerms)).toBe('Connects C2 also under G7');
+    expect(changeWords(change('connect', [node('G9'), node('G7')], { asContext: true }), en, noTerms)).toBe('Connects G9 under G7 as context');
+    expect(changeWords(change('connectChild', [node('G7'), node('Sn2')]), en, noTerms)).toBe('Connects Sn2 under G7');
+    expect(changeWords(change('connectChild', [node('G7'), node('G9')], { asContext: true }), ja, noTerms)).toBe('G9 を G7 のコンテキストとしてつなぐ');
     expect(changeWords(change('setSupportedByContract', [node('G2')]), en, noTerms)).toBe('Changes whether G2 is to be supported by contract');
     expect(changeWords(change('setSupportedByContract', [node('G2')]), ja, noTerms)).toBe('G2 の契約による支持予定の印を変更');
     expect(changeWords(change('setDefeated', [node('G2')]), en, noTerms)).toBe('Changes whether G2 is defeated');

@@ -219,7 +219,8 @@ fn a_connection_is_one_command_that_undo_takes_back_and_redo_brings_back() {
         record.command,
         Command::Connect {
             element: element.clone(),
-            to: to.clone()
+            to: to.clone(),
+            as_context: None,
         }
     );
     let connected = session.document().clone();
