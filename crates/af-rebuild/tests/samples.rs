@@ -274,3 +274,60 @@ fn rb3_a_line_between_modules_is_drawn_before_its_challenge() {
     };
     assert!(at("line i1 G1>G2") < at("node CG1"));
 }
+
+#[test]
+fn rb3_a_public_node_under_a_counter_goal_of_a_line_is_made_public_once_made() {
+    // G3, under CG1, which challenges the line G1>Sn1, is public: it is
+    // made with the challenges, and made public after it is made.
+    let document = case(&format!(
+        r#"  <argumentPackage xmi:id="pkg_1">
+    <name content="One" />
+{}
+{}
+{}
+{}
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="e1" source="Sn1" target="G1" />
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="k1" source="CG1" target="e1" isCounter="true" />
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="i3" source="G3" target="CG1" />
+    <argumentElement xmi:type="sacm:ArgumentPackageInterface" xmi:id="api_1" implements="pkg_1">
+      <argumentElement xmi:type="sacm:Claim" xmi:id="api_G3" isCitation="true" citedElement="G3" assertionDeclaration="asCited" />
+    </argumentElement>
+  </argumentPackage>
+  <argumentPackage xmi:id="pkg_2">
+    <name content="Two" />
+{}
+  </argumentPackage>"#,
+        element("Claim", "G1"),
+        element("ArtifactReference", "Sn1"),
+        element("Claim", "CG1"),
+        element("Claim", "G3"),
+        element("Claim", "G2"),
+    ));
+    let report = af_rebuild::rebuild(&document);
+    assert!(
+        report.issues.is_empty() && report.blocked.is_empty(),
+        "{}",
+        af_rebuild::markdown("public under a counter goal", &report, &[])
+    );
+}
+
+#[test]
+fn rb4_english_texts_tagged_otherwise_or_not_at_all_are_read_alike() {
+    // T3, RB5, #1307: `en-GB`, `EN` and no tag are one language. The
+    // interface writes each English text in the case's English tag (LG7),
+    // so each comes back tagged `en-GB`, with the same meaning.
+    let document = case(
+        r#"  <argumentPackage xmi:id="pkg_1">
+    <name content="One" />
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G1"><name lang="EN" content="Top" /><description xmi:id="d_G1"><content><value lang="en-GB" content="The colour is safe." /></content></description></argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G2"><description xmi:id="d_G2"><content><value content="The paint is safe." /></content></description></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="i1" source="G2" target="G1" />
+  </argumentPackage>"#,
+    );
+    let report = af_rebuild::rebuild(&document);
+    assert!(
+        report.issues.is_empty() && report.blocked.is_empty(),
+        "{}",
+        af_rebuild::markdown("English tagged otherwise", &report, &[])
+    );
+}

@@ -148,8 +148,8 @@ impl Compare<'_> {
         if s.away.is_some() || s.term.is_some() {
             return;
         }
-        let (s_name, s_statement) = texts::of(self.sample, &s.id);
-        let (r_name, r_statement) = texts::of(self.rebuilt, &r.id);
+        let (s_name, s_statement) = texts::of_alike(self.sample, &s.id);
+        let (r_name, r_statement) = texts::of_alike(self.rebuilt, &r.id);
         if s_name != r_name {
             self.differ(
                 format!("name {id}"),
@@ -462,7 +462,7 @@ impl Compare<'_> {
     /// The name of `id`, with the language it is read as (RB4: texts by
     /// language).
     fn name_of(document: &Document, id: &str) -> Option<(String, String)> {
-        document.get(id).and_then(texts::name)
+        texts::name_alike(document.get(id).and_then(texts::name))
     }
 
     /// What the interfaces of `package` publish, each read through to the
@@ -661,11 +661,13 @@ impl Compare<'_> {
             .sample
             .get(id)
             .map(texts::statement)
+            .map(texts::alike)
             .unwrap_or_default();
         let b = self
             .rebuilt
             .get(rebuilt)
             .map(texts::statement)
+            .map(texts::alike)
             .unwrap_or_default();
         if a != b {
             self.differ(
@@ -693,7 +695,7 @@ impl Compare<'_> {
                     // Its texts, and what other evidence cites it too (EV8).
                     .map(|location| {
                         (
-                            texts::location(document, &location.resource),
+                            texts::alike(texts::location(document, &location.resource)),
                             location.shared_with.clone(),
                         )
                     })
@@ -734,7 +736,10 @@ impl Compare<'_> {
             return;
         };
         let id = a.id().as_str().to_owned();
-        let (an, bn) = (texts::name(a), texts::name(b));
+        let (an, bn) = (
+            texts::name_alike(texts::name(a)),
+            texts::name_alike(texts::name(b)),
+        );
         if an != bn {
             self.differ(
                 format!("case name {id}"),

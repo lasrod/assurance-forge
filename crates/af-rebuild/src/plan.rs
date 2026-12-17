@@ -177,6 +177,9 @@ struct Planner<'a> {
     late: Vec<Edge>,
     /// The module each node added is made in: its parent's (W1).
     placed: std::collections::HashMap<String, Option<String>>,
+    /// The nodes made public so far, and the interfaces their marks made.
+    made_public: HashSet<String>,
+    interfaces_made: HashSet<String>,
 }
 
 /// The plan that makes `document` (RB3).
@@ -190,6 +193,8 @@ pub fn plan(document: &Document) -> Plan {
         aways: VecDeque::new(),
         late: Vec::new(),
         placed: std::collections::HashMap::new(),
+        made_public: HashSet::new(),
+        interfaces_made: HashSet::new(),
     };
     planner.languages();
     planner.modules();
@@ -197,6 +202,8 @@ pub fn plan(document: &Document) -> Plan {
     planner.public();
     planner.contracts();
     planner.away_and_challenges();
+    // What the away elements and the challenges made: public once made.
+    planner.public_marks();
     planner.late_lines();
     planner.marks();
     planner.acps();
@@ -537,7 +544,7 @@ impl Planner<'_> {
         for (language, mut values) in statement {
             let text = values.remove(0);
             self.step(
-                format!("statement@{language} {id}"),
+                format!("statement@{} {id}", texts::language_key(&language)),
                 Command::SetText {
                     element: id.clone(),
                     field: TextField::Statement,
@@ -730,12 +737,20 @@ impl Planner<'_> {
     }
 
     fn public(&mut self) {
-        let mut interfaces_made: HashSet<String> = HashSet::new();
+        self.public_marks();
+        self.promotions();
+    }
+
+    /// The public mark of each node planned so far and not yet marked: the
+    /// arguments' before the away elements that cite what an interface
+    /// publishes (W60, W66), and what those and the challenges made after.
+    fn public_marks(&mut self) {
         let nodes: Vec<Node> = self
             .view
             .nodes
             .iter()
             .filter(|node| node.public && node.away.is_none())
+            .filter(|node| self.planned.contains(&node.id) && !self.made_public.contains(&node.id))
             // Made in another module (W1): public there, it would be what
             // that module publishes; the comparison reports its module.
             .filter(|node| {
@@ -765,24 +780,22 @@ impl Planner<'_> {
                 .iter()
                 .find(|(_, implements, _)| *implements == package)
                 .map(|(id, _, _)| id.clone());
-            let makes = match interface {
-                Some(interface) if interfaces_made.insert(interface.clone()) => {
-                    Made::Interface(interface)
-                }
-                _ => Made::Nothing,
-            };
+            self.made_public.insert(node.id.clone());
+            let made = interface.filter(|interface| self.interfaces_made.insert(interface.clone()));
             self.step(
                 format!("public {}", node.id),
                 Command::SetPublic {
                     element: node.id.clone(),
                     public: true,
                 },
-                makes,
+                made.clone().map_or(Made::Nothing, Made::Interface),
             );
-        }
-        // An interface's name, given as a module's is (W58).
-        for (id, _, name) in &interfaces {
-            if interfaces_made.contains(id) && !name.is_empty() {
+            // An interface's name, given as a module's is (W58), once its
+            // first public mark has made it.
+            if let Some((id, _, name)) = made
+                .and_then(|made| interfaces.iter().find(|(id, _, _)| *id == made))
+                .filter(|(_, _, name)| !name.is_empty())
+            {
                 self.step(
                     format!("interface name {id}"),
                     Command::RenameModule {
@@ -793,6 +806,9 @@ impl Planner<'_> {
                 );
             }
         }
+    }
+
+    fn promotions(&mut self) {
         // A citation in an interface of what is not its own package's
         // element: a promotion through a module of modules (GSN v3 1:4.6.5),
         // or a citation of a citation. Make Public cites the node in its own
@@ -1246,7 +1262,12 @@ impl Planner<'_> {
                 for (language, mut values) in texts {
                     let text = values.remove(0);
                     self.step(
-                        format!("location@{language} {} {}", piece.id, location.resource),
+                        format!(
+                            "location@{} {} {}",
+                            texts::language_key(&language),
+                            piece.id,
+                            location.resource
+                        ),
                         Command::SetEvidenceLocation {
                             evidence: piece.id.clone(),
                             resource: (!first).then(|| location.resource.clone()),
@@ -1397,6 +1418,8 @@ mod tests {
                 aways: VecDeque::new(),
                 late: Vec::new(),
                 placed: HashMap::new(),
+                made_public: HashSet::new(),
+                interfaces_made: HashSet::new(),
             };
             planner.away_and_challenges();
             let unplanned: Vec<String> = planner

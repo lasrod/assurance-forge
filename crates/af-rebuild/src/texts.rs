@@ -17,6 +17,44 @@ pub fn language_of(value: &LangString) -> String {
     }
 }
 
+/// The language a text is compared in: the primary subtag of its tag, case
+/// ignored, and English for none (#1307), as the interface writes a text
+/// in a language (`EditLanguages::written_in`, LG7): `en`, `EN`, `en-GB`
+/// and no tag are one language, `ja` and `ja-JP` another (T3, RB5).
+pub fn language_key(tag: &str) -> String {
+    let primary = tag.split('-').next().unwrap_or_default();
+    if primary.is_empty() {
+        ENGLISH.to_owned()
+    } else {
+        primary.to_ascii_lowercase()
+    }
+}
+
+/// `texts` keyed by [`language_key`], every value of one language kept,
+/// in the order of its tags then of the file.
+pub fn alike(texts: Texts) -> Texts {
+    let mut merged = Texts::new();
+    for (language, values) in texts {
+        merged
+            .entry(language_key(&language))
+            .or_default()
+            .extend(values);
+    }
+    merged
+}
+
+/// A name with its language as [`language_key`] reads it.
+pub fn name_alike(name: Option<(String, String)>) -> Option<(String, String)> {
+    name.map(|(language, text)| (language_key(&language), text))
+}
+
+/// [`of`], each language as [`language_key`] reads it: what the comparison
+/// compares.
+pub fn of_alike(document: &Document, id: &str) -> (Option<(String, String)>, Texts) {
+    let (name, statement) = of(document, id);
+    (name_alike(name), alike(statement))
+}
+
 /// The name of `element`, with the language it is read as; `None` when it
 /// has none or an empty one.
 pub fn name(element: SacmElement<'_>) -> Option<(String, String)> {
