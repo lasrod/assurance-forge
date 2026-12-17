@@ -455,11 +455,23 @@ export function GlossaryPanel({
             <TermDetail term={term.term} pkg={term.pkg} packages={glossary?.packages ?? []} t={t} separator={separator} actions={actions} revision={glossary?.revision ?? 0} acting={acting} editable={editable} languages={langs} onUndo={onUndo} onManage={() => {
               onMode('categories');
               onSelect(term.pkg.id);
+            }} onCategory={(id) => {
+              onMode('categories');
+              onSelect(id);
             }} />
           ) : mode === 'categories' && category ? (
             <div className="af-text-properties" key={category.category.id} {...{ [FIELDS_OF]: category.category.id }}>
               {!editable ? (
-                <ValueRow label={t('glossaryName')} text={category.category.name ?? category.category.id} lang={category.category.name !== null ? langOf(category.category.nameLanguage) : undefined} data-testid="glossary-category-name" />
+                category.category.name !== null ? (
+                  <ValueRow label={t('glossaryName')} text={category.category.name} lang={langOf(category.category.nameLanguage)} data-testid="glossary-category-name" />
+                ) : (
+                  // No name: its identifier, said to be one, as Element Properties shows it.
+                  <LabelledRow label={t('propertyId')}>
+                    <p className="af-text-value" data-mono="" data-testid="glossary-category-id">
+                      {category.category.id}
+                    </p>
+                  </LabelledRow>
+                )
               ) : (
                 <NameInLanguages
                   label={t('glossaryName')}
@@ -533,6 +545,7 @@ function TermDetail({
   languages,
   onUndo,
   onManage,
+  onCategory,
 }: {
   term: GlossaryTerm;
   pkg: GlossaryPackage;
@@ -550,6 +563,8 @@ function TermDetail({
   languages: EditLanguages;
   onUndo: (revision: number) => unknown;
   onManage: () => void;
+  /** Opens one of the term's categories. */
+  onCategory: (id: string) => void;
 }) {
   // A text in no language (the term's text, its source) is written as English, which the core accepts.
   const set = (field: TermField) => (text: string, language: string = languages.english) => actions.setTermText(term.id, field, text, language);
@@ -570,8 +585,16 @@ function TermDetail({
         <TextInLanguages label={t('glossaryDefinition')} texts={term.definitionTexts} languages={languages} t={t} onCommit={set('definition')} hint="" multiline readOnly data-testid="glossary-definition" />
         {term.kind === 'term' && term.source && <ValueRow label={t('glossarySource')} text={term.source} lang={IN_NO_LANGUAGE} data-testid="glossary-source" />}
         <LabelledRow label={t('glossaryTermCategories')}>
+          {/* Nothing to change here, but each category can still be opened. */}
           <p className="af-text-value" data-testid="glossary-term-categories">
-            {categoriesText}
+            {term.categories.length === 0
+              ? categoriesText
+              : term.categories.map((each, index) => (
+                  <span key={each.id}>
+                    {index > 0 && separator}
+                    <ReferenceLink onClick={() => onCategory(each.id)}>{each.name}</ReferenceLink>
+                  </span>
+                ))}
           </p>
         </LabelledRow>
         {kind}

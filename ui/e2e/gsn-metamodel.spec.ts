@@ -232,10 +232,11 @@ test('the Glossary and the Evidence register of a read-only file offer no edit',
   // Delete on the list removes nothing.
   await glossary.getByTestId('glossary-list').getByRole('treeitem', { name: /^Operational design domain/ }).press('Delete');
   await page.screenshot({ path: `${SHOTS_972}/glossary-read-only.png` });
-  // A category likewise.
-  await glossary.getByRole('radio', { name: 'Categories' }).click();
+  // A category likewise, reached from the term: nothing to change, but it opens.
+  await detail.getByTestId('glossary-term-categories').getByRole('button', { name: 'Scope' }).click();
+  await expect(glossary.getByRole('radio', { name: 'Categories' })).toBeChecked();
+  await expect(glossary.getByTestId('glossary-list').getByRole('treeitem', { name: /^Scope/ })).toHaveAttribute('aria-selected', 'true');
   await unavailable('glossary-add');
-  await glossary.getByTestId('glossary-list').getByRole('treeitem', { name: /^Scope/ }).click();
   await unavailable('glossary-remove');
   await expect(detail.getByTestId('glossary-category-name')).toHaveText('Scope');
   await expect(detail.locator('input, textarea')).toHaveCount(0);
