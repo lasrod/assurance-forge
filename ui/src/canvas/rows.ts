@@ -4,7 +4,7 @@
 // (DATUM decision 0023, point 7: the Tree's keys over one item per node).
 
 import type { Diagram, DiagramNode, OutlineRow } from '../core/Core';
-import type { Viewport } from './draw';
+import { edgeKey, type Viewport } from './draw';
 
 /** One of the canvas's items: an outline row, with what the Tree's keys and a screen reader need of it. */
 export interface CanvasRow {
@@ -28,6 +28,11 @@ export interface CanvasRow {
   branch: boolean;
   /** The node again, under another of its parents (SP8). */
   reference: boolean;
+  /**
+   * The line that places the row under its parent, by `edgeKey`, or null
+   * for a root (#1291): Alt+↑ selects it. Every line drawn is one row's.
+   */
+  line: string | null;
   /** The outline's row, or null for a node drawn that the outline does not list (the architecture view's symbols). */
   row: OutlineRow | null;
 }
@@ -72,6 +77,7 @@ export function canvasRows(outline: readonly OutlineRow[], diagram: Diagram | nu
       siblings: 0,
       branch: false,
       reference: row.reference,
+      line: row.line ? edgeKey(row.line) : null,
       row,
     });
     if (parent !== null) rows[parent]!.branch = true;
@@ -81,7 +87,7 @@ export function canvasRows(outline: readonly OutlineRow[], diagram: Diagram | nu
   for (const node of diagram.nodes) {
     if (listed.has(node.id)) continue;
     listed.add(node.id);
-    rows.push({ node: node.id, key: node.id, level: 1, parent: null, under: null, position: 0, siblings: 0, branch: false, reference: false, row: null });
+    rows.push({ node: node.id, key: node.id, level: 1, parent: null, under: null, position: 0, siblings: 0, branch: false, reference: false, line: null, row: null });
   }
   // Each row's place among its siblings.
   const children = new Map<number | null, number[]>();
@@ -117,8 +123,24 @@ export function activeRow(rows: readonly CanvasRow[], selected: string | null, a
   return own;
 }
 
+/** The row whose line is selected (#1291), or null: a line is one row's, so selecting it makes that row active. */
+export function lineRow(rows: readonly CanvasRow[], selected: string | null): number | null {
+  if (selected === null) return null;
+  const index = rows.findIndex((row) => row.line === selected);
+  return index < 0 ? null : index;
+}
+
 /** What a key moves to among the rows. */
 export type RowMove = 'next' | 'previous' | 'child' | 'parent' | 'first' | 'last';
+
+/**
+ * Alt+↑ and Alt+↓ (#1291): from a row's node to the line that places it, and
+ * back; ⌥ with the arrow on macOS. Null for any other key.
+ */
+export function lineMove(event: Pick<KeyboardEvent, 'key' | 'shiftKey' | 'ctrlKey' | 'metaKey' | 'altKey'>): 'line' | 'node' | null {
+  if (!event.altKey || event.shiftKey || event.ctrlKey || event.metaKey) return null;
+  return event.key === 'ArrowUp' ? 'line' : event.key === 'ArrowDown' ? 'node' : null;
+}
 
 /** The Tree's key for each move, as DATUM's Tree and the contract's "Diagram canvas" row give them; null for any other key. */
 export function rowMove(event: Pick<KeyboardEvent, 'key' | 'shiftKey' | 'ctrlKey' | 'metaKey' | 'altKey'>): RowMove | null {

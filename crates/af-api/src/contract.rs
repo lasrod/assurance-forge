@@ -1088,6 +1088,11 @@ pub struct OutlineRow {
     /// The line in `relation` is declared defeated (GSN v3 Table 1:6-2;
     /// DF4): the diagram draws its cross on it. False for a root.
     pub line_defeated: bool,
+    /// The line in `relation`, as the diagram's edge names it: its
+    /// relationship and its two ends. The canvas selects it from the row
+    /// (Alt+Up, #1291); every line the diagram draws is one row's. Null for
+    /// a root.
+    pub line: Option<CseLine>,
 }
 
 /// What a row of the outline is to the row above it, by the line that puts

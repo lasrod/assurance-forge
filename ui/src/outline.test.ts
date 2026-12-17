@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { OutlineRow } from './core/Core';
 import { translate, type MessageKey } from './i18n/messages';
-import { ancestors, bareIdentifier, drawnName, drawnText, nest, nodeOf, opensOnModules, outlineLabel, outlineTree, packageTree, rowName, saidBeside, type ProblemCount } from './outline';
+import { ancestors, bareIdentifier, drawnName, drawnText, lineName, nest, nodeOf, opensOnModules, outlineLabel, outlineTree, packageTree, rowName, saidBeside, type ProblemCount } from './outline';
 
 /** A node's parts drawn into the document by React, each in an element of its own. */
 const parsed = (node: { label: ReactNode; meta?: ReactNode } | undefined) =>
@@ -54,6 +54,7 @@ const row = (id: string, level: number, more: Partial<OutlineRow> = {}): Outline
   away: null,
   relation: null,
   lineDefeated: false,
+  line: null,
   ...more,
 });
 
@@ -432,5 +433,45 @@ describe('drawnName (#1293)', () => {
     expect(drawnName({ id: 'pkg_vehicle', kind: 'module', text: [line('Vehicle')] })).toBe('Vehicle, Module');
     // Its id only where nothing is drawn.
     expect(drawnName({ id: 'pkg_x', kind: 'module', text: [] })).toBe('Module pkg_x');
+  });
+});
+
+describe('lineName (#1291)', () => {
+  const ends: Record<string, { kind: OutlineRow['kind']; identifier: string }> = {
+    g1: { kind: 'goal', identifier: 'G1' },
+    s1: { kind: 'strategy', identifier: 'S1' },
+    c1: { kind: 'context', identifier: 'C1' },
+    cg1: { kind: 'goal', identifier: 'CG1' },
+  };
+  const end = (id: string) => ends[id] ?? null;
+  const lines: Record<string, { from: string; to: string }> = { r1: { from: 'g1', to: 's1' } };
+  const challenged = (relationship: string) => lines[relationship] ?? null;
+  const edge = (more: Partial<Parameters<typeof lineName>[0]> = {}) => ({ kind: 'supportedBy' as const, from: 'g1', to: 's1', toRelationship: false, acps: [], multiplicity: null, ...more });
+  const label = (text: string) => ({ text, x: 0, baseline: 0, width: 0, size: 12, weight: 400, role: 'acp' as const });
+
+  it('says the kind in the Legend’s words and the two ends by kind and identifier', () => {
+    expect(lineName(edge(), end, challenged, false)).toBe('Supported by line, Goal G1 to Strategy S1');
+    expect(lineName(edge({ kind: 'inContextOf', to: 'c1' }), end, challenged, true)).toBe('In context of line, Goal G1 to Context C1, defeated');
+  });
+
+  it('says the line a challenge of a line points at', () => {
+    expect(lineName(edge({ kind: 'challenge', from: 'cg1', to: 'r1', toRelationship: true }), end, challenged, false)).toBe(
+      'Challenge line, Goal CG1 to the line from Goal G1 to Strategy S1',
+    );
+  });
+
+  it('then its ACPs by label and its ball', () => {
+    const acp = (text: string) => ({ claim: text, package: null, square: { x: 0, y: 0, width: 0, height: 0 }, label: label(text) });
+    const ball = (kind: 'many' | 'optional', text: string | null) => ({ kind, centre: { x: 0, y: 0 }, radius: 3, label: text === null ? null : label(text) });
+    expect(lineName(edge({ acps: [acp('A1'), acp('A2')], multiplicity: ball('optional', null) }), end, challenged, false)).toBe(
+      'Supported by line, Goal G1 to Strategy S1, ACP A1, ACP A2, optional',
+    );
+    expect(lineName(edge({ multiplicity: ball('many', '1..n') }), end, challenged, false)).toBe('Supported by line, Goal G1 to Strategy S1, multiplicity 1..n');
+  });
+
+  it('says an end the outline does not list by its id, and is worded in Japanese', () => {
+    expect(lineName(edge({ to: 'x9' }), end, challenged, false)).toBe('Supported by line, Goal G1 to x9');
+    const ja = (key: MessageKey, values?: Record<string, string | number>) => translate('ja', key, values);
+    expect(lineName(edge(), end, challenged, true, ja)).toBe('サポート関係の線、ゴール G1 から 戦略 S1 へ、反駁済み');
   });
 });

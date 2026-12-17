@@ -112,3 +112,11 @@ export function saveShortcutOf(event: KeyboardEvent, mac = MAC): 'save' | 'saveA
   if (!modifier || event.altKey || event.isComposing || !isLetter(event, 's')) return null;
   return event.shiftKey ? 'saveAs' : 'save';
 }
+
+/**
+ * Select Line's key (#1291), as the node's menu shows it: `⌥↑` on macOS,
+ * `Alt+↑` elsewhere. The canvas takes Alt, ⌥ on macOS, with ↑.
+ */
+export function selectLineShortcut(mac = MAC): string {
+  return mac ? '⌥↑' : 'Alt+↑';
+}

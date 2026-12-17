@@ -175,7 +175,8 @@ test('a node of a read-only file asks an agent to review it, and nothing else', 
   };
   await rightClick('G3');
   const menu = page.getByRole('menu');
-  await expect(menu.getByRole('menuitem')).toHaveText(['Ask an agent to review…', 'Ask an agent to challenge…']);
+  // Select Line changes nothing, so a read-only file offers it too (#1291).
+  await expect(menu.getByRole('menuitem')).toHaveText([/^Select Line/, 'Ask an agent to review…', 'Ask an agent to challenge…']);
   await expect.poll(async () => (await hook(page)).selected).toBe('G3');
   await page.screenshot({ path: `${SHOTS}/gsn-metamodel-review-menu.png` });
   await menu.getByRole('menuitem', { name: 'Ask an agent to review…' }).click();

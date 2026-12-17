@@ -123,9 +123,9 @@ import {
 import { activityOf, checkingNode, holdsNotices, nodesUnder, pickedUp, requestNodes, requestProgress, requestState, requestWhat, wholeCase } from './reviewRequest';
 import { ReviewStatus, reviewStatusText } from './ReviewStatus';
 import { ReviewRequestStrip } from './ReviewRequestStrip';
-import { editShortcut, isNewCaseShortcut, isOpenShortcut, saveShortcutOf } from './shortcuts';
+import { editShortcut, isNewCaseShortcut, isOpenShortcut, saveShortcutOf, selectLineShortcut } from './shortcuts';
 import { MenuBar } from './MenuBar';
-import { ancestors, explorerTree, opensOnModules, outlineTree, drawnName, rowName, saidBeside, type ProblemCount } from './outline';
+import { ancestors, drawnName, explorerTree, lineName, opensOnModules, outlineTree, rowName, saidBeside, type LineEnd, type ProblemCount } from './outline';
 import { UsePatternDialog, type UsePatternAsk } from './UsePatternDialog';
 import { INSTANTIATE_UNREAD, instantiateOffered } from './instantiate';
 import { PatternsPanel } from './PatternsPanel';
@@ -200,6 +200,8 @@ const CONNECT_CHILD = 'connectChild';
 /** The kind question's items, where either line is allowed (#1324). */
 const JOIN_SUPPORT = 'joinSupport';
 const JOIN_CONTEXT = 'joinContext';
+/** The node's menu item that selects the line that places its row (#1291): Alt+↑'s. */
+const SELECT_LINE = 'selectLine';
 /** Each panel's name, in View ▸ Panels and its dock's name, and inside a sentence. */
 const PANEL_WORDS: Record<PanelId, [MessageKey, MessageKey]> = {
   caseExplorer: ['caseExplorer', 'caseExplorerInText'],
@@ -2959,6 +2961,13 @@ export function App({
       const identifier = (id: string) => outline.find((row) => row.id === id)?.identifier ?? id;
       const named = { from: identifier(line.from), to: identifier(line.to) };
       const { relationship, ...ends } = line;
+      // The line selected: once it is gone, the node it placed is (#1291),
+      // so the focus never falls to nothing.
+      const wasSelected = selected === edgeKey(line);
+      const shown: EditShown = (before, next, anchor, added) => {
+        followEdit(before, next, anchor, added);
+        if (wasSelected && next.diagram.nodes.some((node) => node.id === line.to)) setSelected(line.to);
+      };
       return lineRemoval(relationship, ends).then((answer) => {
         if (!answer) return undefined;
         const where = at ?? drawnAt(edgeKey(line));
@@ -2969,12 +2978,12 @@ export function App({
           ends,
           answer,
           named,
-          followEdit,
+          shown,
           answer.acps.length > 0 ? (made) => setCanvasSaid({ made, node: null, at: where, package: shownIn }) : undefined,
         );
       });
     },
-    [outline, lineRemoval, removeLineWith, followEdit, drawnAt, diagram],
+    [outline, lineRemoval, removeLineWith, followEdit, drawnAt, diagram, selected, setSelected],
   );
   /** Delete on the canvas: a node, the ACP whose description is selected, or a line. */
   const removeSelected = useCallback(
@@ -3288,6 +3297,12 @@ export function App({
       if (menu.parent) void startConnect(menu.parent, 'child');
       return;
     }
+    // The line that places the node's row, as Alt+↑ selects it (#1291).
+    if (id === SELECT_LINE) {
+      const line = menu.parent ? lineOfNode(menu.parent) : null;
+      if (line) setSelected(line);
+      return;
+    }
     if (id === ASK_REVIEW) {
       if (menu.parent) startAskReview(menu.parent);
       return;
@@ -3527,6 +3542,33 @@ export function App({
   // The canvas's items say what the Navigator's rows say (#1293).
   const nameOfRow = useCallback((row: OutlineRow) => rowName(row, t, rowProblems?.get(row.id)), [t, rowProblems]);
   const nameOfNode = useCallback((node: DiagramNode) => drawnName(node, t), [t]);
+  // And a line, by its ends' kinds and identifiers (#1291).
+  const ownRows = useMemo(() => new Map(outline.filter((row) => !row.reference).map((row) => [row.id, row])), [outline]);
+  const nameOfLine = useCallback(
+    (edge: DiagramEdge, row: OutlineRow | null) =>
+      lineName(
+        edge,
+        (id): LineEnd | null => {
+          const end = ownRows.get(id);
+          return end ? { kind: end.kind, identifier: end.identifier } : null;
+        },
+        (relationship) => diagram?.diagram.edges.find((each) => each.relationship === relationship) ?? null,
+        row?.lineDefeated ?? false,
+        t,
+      ),
+    [ownRows, diagram, t],
+  );
+  // The canvas's active row: its node and the line that places it, which
+  // the node's Select Line selects (#1291). Else the node's own row's line.
+  const canvasRow = useRef<{ node: string; line: string | null } | null>(null);
+  const onActiveRow = useCallback((row: { node: string; line: string | null } | null) => {
+    canvasRow.current = row;
+  }, []);
+  const lineOfNode = (id: string): string | null => {
+    if (canvasRow.current?.node === id) return canvasRow.current.line;
+    const own = ownRows.get(id)?.line;
+    return own ? edgeKey(own) : null;
+  };
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   // A new file's tree starts open, as the C++ application's does. The same
   // file in another language, or at a new revision, keeps the branches the
@@ -5474,6 +5516,8 @@ export function App({
               nameOfNode={nameOfNode}
               onDetails={focusDetails}
               onKeysMoving={setKeysMoving}
+              nameOfLine={nameOfLine}
+              onActiveRow={onActiveRow}
             />
             {tableShown && (
               <ContractTableView
@@ -5690,6 +5734,12 @@ export function App({
                 reason={addMenu.choice.refusal ? reasonPhrase(addMenu.choice.refusal, addMenu.about, t) : undefined}
               >
                 {t('addChoice')}
+              </MenuItem>
+            )}
+            {/* The line that places the node's row, with its key (#1291); a root has none. */}
+            {addMenu?.parent && !moving && lineOfNode(addMenu.parent) !== null && (
+              <MenuItem id={SELECT_LINE} shortcut={selectLineShortcut()}>
+                {t('selectLine')}
               </MenuItem>
             )}
             {/* A choice is not moved, connected or reviewed: it is the

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Diagram, DiagramNode, OutlineRow } from '../core/Core';
-import { activeRow, canvasRows, moveRow, rowMove, rowShape, rowsInView, shapesOf, typeahead, typedCharacter } from './rows';
+import { activeRow, canvasRows, lineMove, lineRow, moveRow, rowMove, rowShape, rowsInView, shapesOf, typeahead, typedCharacter } from './rows';
 
 const row = (id: string, level: number, more: Partial<OutlineRow> = {}): OutlineRow => ({
   id,
@@ -21,6 +21,7 @@ const row = (id: string, level: number, more: Partial<OutlineRow> = {}): Outline
   away: null,
   relation: level === 1 ? null : 'supports',
   lineDefeated: false,
+  line: null,
   ...more,
 });
 
@@ -156,5 +157,39 @@ describe('the canvas rows (#1293)', () => {
     // Nothing in view, far below: the row nearest it, G3's copy on the left.
     expect(rowsInView(shapes, rows, { scale: 1, offsetX: 0, offsetY: -2000 }, { width: 250, height: 150 }, null)).toEqual([4]);
     expect(rowsInView(shapes, rows, null, { width: 1000, height: 1000 }, null)).toEqual([]);
+  });
+});
+
+describe('a row’s line (#1291)', () => {
+  const placed = (relationship: string, from: string, to: string) => ({ relationship, from, to });
+  const OUTLINE_LINES = [
+    row('g1', 1),
+    row('s1', 2, { kind: 'strategy', line: placed('r1', 'g1', 's1') }),
+    row('g2', 3, { line: placed('r2', 's1', 'g2') }),
+    row('g2', 2, { reference: true, line: placed('r3', 'g1', 'g2') }),
+  ];
+  const DRAWN_LINES = diagram([node('g1', 0, 0), node('s1', 0, 100), node('g2', 0, 200)]);
+
+  it('is each row’s, by the key the canvas selects a line by; a root has none', () => {
+    const rows = canvasRows(OUTLINE_LINES, DRAWN_LINES);
+    expect(rows.map((each) => each.line)).toEqual([null, 'r1 g1 s1', 'r2 s1 g2', 'r3 g1 g2']);
+  });
+
+  it('makes the row it places active when it is selected', () => {
+    const rows = canvasRows(OUTLINE_LINES, DRAWN_LINES);
+    expect(lineRow(rows, 'r3 g1 g2')).toBe(3);
+    expect(lineRow(rows, 'r1 g1 s1')).toBe(1);
+    expect(lineRow(rows, 'g2')).toBeNull();
+    expect(lineRow(rows, null)).toBeNull();
+  });
+
+  it('is reached by Alt+↑ and left by Alt+↓, with no other modifier', () => {
+    const key = (key: string, more: Partial<KeyboardEvent> = {}) => lineMove({ key, shiftKey: false, ctrlKey: false, metaKey: false, altKey: true, ...more });
+    expect(key('ArrowUp')).toBe('line');
+    expect(key('ArrowDown')).toBe('node');
+    expect(key('ArrowLeft')).toBeNull();
+    expect(key('ArrowUp', { altKey: false })).toBeNull();
+    expect(key('ArrowUp', { shiftKey: true })).toBeNull();
+    expect(key('ArrowUp', { ctrlKey: true })).toBeNull();
   });
 });

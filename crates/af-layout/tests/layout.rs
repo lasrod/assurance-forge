@@ -4331,3 +4331,64 @@ fn e11_no_room_is_made_for_labels_too_wide_to_fit_between_the_lines() {
     assert_ne!(engine.layout(&marked).nodes, engine.layout(&plain).nodes);
     assert_eq!(engine.layout(&wide).nodes, engine.layout(&plain).nodes);
 }
+
+#[test]
+fn every_line_drawn_is_the_line_of_exactly_one_row() {
+    // The canvas reaches a line from the row it places (#1291): a second
+    // parent's line, a challenger's second target and a second line between
+    // the same two nodes each have a reference row of their own.
+    let directory = format!("{}/../../testdata/sacm", env!("CARGO_MANIFEST_DIR"));
+    let mut read = 0;
+    let mut entries: Vec<_> = std::fs::read_dir(&directory)
+        .unwrap_or_else(|error| panic!("setup: {directory}: {error}"))
+        .filter_map(Result::ok)
+        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+        .filter(|name| name.ends_with(".sacm.xmi"))
+        .collect();
+    entries.sort();
+    let mut engine = engine();
+    for name in entries {
+        let bytes = testdata(&format!("sacm/{name}"));
+        let Ok(output) = xmi::read(&bytes, &ReadOptions::default()) else {
+            continue;
+        };
+        read += 1;
+        let view = view(output.document(), "en");
+        let diagram = engine.layout(&view);
+        let rows = af_layout::outline(&view);
+        let mut counts: HashMap<(String, String, String), usize> = HashMap::new();
+        for row in &rows {
+            if let Some(edge) = row.edge {
+                let edge = &view.edges[edge];
+                *counts
+                    .entry((
+                        edge.relationship.clone(),
+                        edge.from.clone(),
+                        edge.to.clone(),
+                    ))
+                    .or_default() += 1;
+            }
+        }
+        for edge in &diagram.edges {
+            let key = (
+                edge.relationship.clone(),
+                edge.from.clone(),
+                edge.to.clone(),
+            );
+            assert_eq!(
+                counts.get(&key).copied().unwrap_or(0),
+                1,
+                "{name}: the line {key:?}"
+            );
+        }
+        // Every node still has one row of its own.
+        for (index, node) in view.nodes.iter().enumerate() {
+            let own = rows
+                .iter()
+                .filter(|row| row.node == index && !row.reference)
+                .count();
+            assert_eq!(own, 1, "{name}: {}", node.id);
+        }
+    }
+    assert!(read > 20, "only {read} samples read");
+}

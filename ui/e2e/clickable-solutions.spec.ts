@@ -206,7 +206,7 @@ test.describe('the node menu', () => {
 test.describe('the node menu, read-only', () => {
   test('a file open read-only offers what a node opens, and nothing that changes it', async ({ page }) => {
     // A GSN Metamodel file opens read-only (GF-1); with no agent reached, its
-    // node menu has only what the node's text opens.
+    // node menu has only what the node's text opens, and Select Line.
     const text = readFileSync('../testdata/sacm/gsn-metamodel.xmi', 'utf8').replace(
       'Brake test report BTR-7.',
       'Brake test report at https://ex.org/btr-7 for the rig.',
@@ -222,7 +222,10 @@ test.describe('the node menu, read-only', () => {
     const menu = page.getByRole('menu');
     const item = menu.getByRole('menuitem', { name: /^Open (evidence|link)$/ });
     await expect(item).toContainText('https://ex.org/btr-7');
-    await expect(menu.getByRole('menuitem')).toHaveCount(1);
+    // And Select Line, which changes nothing (#1291).
+    await expect(menu.getByRole('menuitem')).toHaveCount(2);
+    await expect(menu.getByRole('menuitem', { name: 'Select Line' })).toHaveCount(1);
+    await expect(item).toBeFocused();
     expect(await opensTab(page, () => page.keyboard.press('Enter'))).toEqual({ url: 'https://ex.org/btr-7', opener: false });
   });
 });

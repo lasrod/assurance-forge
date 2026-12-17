@@ -67,7 +67,7 @@ test('the canvas is a tree of the argument’s rows, its active node named as th
   await expect(host(page)).toHaveAttribute('role', 'tree');
   await expect(host(page)).toHaveAccessibleName('GSN diagram');
   await expect(page.locator('canvas.af-canvas')).toHaveAttribute('aria-hidden', 'true');
-  await expect(host(page)).toHaveAttribute('aria-keyshortcuts', 'Enter Plus - Shift+1 Shift+2 Shift+0 Escape Shift+F10 ContextMenu Delete Backspace');
+  await expect(host(page)).toHaveAttribute('aria-keyshortcuts', 'Alt+ArrowUp Alt+ArrowDown Enter Plus - Shift+1 Shift+2 Shift+0 Escape Shift+F10 ContextMenu Delete Backspace');
   await host(page).focus();
   // Nothing selected: no active item yet; ↓ goes to the first row.
   await expect(host(page)).not.toHaveAttribute('aria-activedescendant');
