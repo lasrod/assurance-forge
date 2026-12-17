@@ -265,8 +265,9 @@ const MARK_RISE_STEPS = 1000;
  * Where a defeated node's problem mark is (#1035), in CSS px of the canvas.
  * GSN's cross spans the whole shape, from corner to corner (DF3, Table
  * 1:6-1), and is never shortened: the mark, which is not notation, gives
- * way. Its ink keeps `PROBLEM_MARK_CLEAR` from each stroke's ink, and from
- * a public decorator as any mark does: at `corner` (in diagram units) if
+ * way. Its ink keeps `PROBLEM_MARK_CLEAR` from each stroke's ink, from a
+ * public decorator as any mark does, from an away element's letter and
+ * from where a line of context arrives: at `corner` (in diagram units) if
  * that is clear; else at the first place down the outline from there that
  * is, the curve of an ellipse or a circle, the right side of any other
  * shape, above the middle of the side, where a line of context arrives;
@@ -278,9 +279,19 @@ function crossedMarkCentre(node: DiagramNode, corner: Point, viewport: Viewport)
   const { scale, offsetX, offsetY } = viewport;
   const on = (p: Point): Point => ({ x: p.x * scale, y: p.y * scale });
   const strokes = node.decorators.flatMap((decorator) => (decorator.type === 'defeated' ? decorator.cross.strokes.map(([a, b]) => [on(a), on(b)] as const) : []));
-  const parts = node.decorators
-    .flatMap((decorator) => (decorator.type === 'public' ? [decorator.tab, decorator.symbol] : []))
-    .map((part) => ({ x: part.x * scale, y: part.y * scale, width: part.width * scale, height: part.height * scale }));
+  // What else it keeps clear of: a public decorator; an away element's
+  // letter, in the box af-layout keeps for it; and the middle of the right
+  // side, where a line of context arrives.
+  const parts = [
+    ...node.decorators.flatMap((decorator) =>
+      decorator.type === 'public'
+        ? [decorator.tab, decorator.symbol]
+        : decorator.type === 'letter'
+          ? [{ x: decorator.x, y: decorator.baseline - decorator.size, width: decorator.size, height: decorator.size * 1.25 }]
+          : [],
+    ),
+    { x: rect.x + rect.width, y: rect.y + rect.height / 2, width: 0, height: 0 },
+  ].map((part) => ({ x: part.x * scale, y: part.y * scale, width: part.width * scale, height: part.height * scale }));
   const half = problemMarkSize(scale) / 2;
   // The stroke's ink is half its width either side of its line.
   const reach = PROBLEM_MARK_CLEAR + CROSS_WIDTH / 2;

@@ -1332,16 +1332,20 @@ describe('problem marks (PL4, PL5)', () => {
           }
           expect(nearest, `${label}: the cross`).toBeGreaterThanOrEqual(PROBLEM_MARK_CLEAR + 0.75 - 1e-6);
         }
-        // And clear of a public decorator, as #1022 keeps it.
+        // And clear of a public decorator, as #1022 keeps it; of an away
+        // element's letter, in the box af-layout keeps for it; and of where
+        // a line of context arrives, the middle of the right side.
+        const obstacles: [string, { x: number; y: number; width: number; height: number }][] = [['arrival', { x: rect.x + rect.width, y: rect.y + rect.height / 2, width: 0, height: 0 }]];
         for (const decorator of decorators) {
-          if (decorator.type !== 'public') continue;
-          for (const part of [decorator.tab, decorator.symbol]) {
-            const corner = on(part);
-            const far = on({ x: part.x + part.width, y: part.y + part.height });
-            const apart = at.x - half - PROBLEM_MARK_CLEAR >= far.x - 1e-6 || at.x + half + PROBLEM_MARK_CLEAR <= corner.x + 1e-6 || at.y - half - PROBLEM_MARK_CLEAR >= far.y - 1e-6 || at.y + half * 0.8 + PROBLEM_MARK_CLEAR <= corner.y + 1e-6;
-            const near = Math.hypot(clampTo(at.x, corner.x, far.x) - at.x, clampTo(at.y, corner.y, far.y) - at.y);
-            expect(apart && near >= half + PROBLEM_MARK_CLEAR - 1e-6, `${label}: the decorator`).toBe(true);
-          }
+          if (decorator.type === 'public') obstacles.push(['decorator', decorator.tab], ['decorator', decorator.symbol]);
+          if (decorator.type === 'letter') obstacles.push(['letter', { x: decorator.x, y: decorator.baseline - decorator.size, width: decorator.size, height: decorator.size * 1.25 }]);
+        }
+        for (const [what, part] of obstacles) {
+          const corner = on(part);
+          const far = on({ x: part.x + part.width, y: part.y + part.height });
+          const apart = at.x - half - PROBLEM_MARK_CLEAR >= far.x - 1e-6 || at.x + half + PROBLEM_MARK_CLEAR <= corner.x + 1e-6 || at.y - half - PROBLEM_MARK_CLEAR >= far.y - 1e-6 || at.y + half * 0.8 + PROBLEM_MARK_CLEAR <= corner.y + 1e-6;
+          const near = Math.hypot(clampTo(at.x, corner.x, far.x) - at.x, clampTo(at.y, corner.y, far.y) - at.y);
+          expect(apart && near >= half + PROBLEM_MARK_CLEAR - 1e-6, `${label}: the ${what}`).toBe(true);
         }
         // On the outline below its corner and above the middle of the side,
         // where a line of context arrives; or straight above the corner.

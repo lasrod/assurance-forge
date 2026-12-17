@@ -337,7 +337,7 @@ fn mark_point(drawn: &af_layout::DiagramNode) -> Value {
         })
         .collect();
     if !strokes.is_empty() {
-        return point(clear_of_cross(drawn, at, &strokes, &meets));
+        return point(clear_of_cross(drawn, at, &strokes, &parts));
     }
     if !meets(at) {
         return point(at);
@@ -372,8 +372,9 @@ fn mark_point(drawn: &af_layout::DiagramNode) -> Value {
 /// Where a defeated node's mark is (#1035): GSN's cross spans the whole
 /// shape, from corner to corner (DF3, Table 1:6-1), and is never shortened;
 /// the mark, which is not notation, gives way. Its ink keeps `MARK_CLEAR`
-/// from each stroke's ink, and from a public decorator (`meets`) as any mark
-/// does: at `corner` if that is clear; else at the first place down the
+/// from each stroke's ink, from a public decorator's `parts` as any mark
+/// does, from an away element's letter and from where a line of context
+/// arrives: at `corner` if that is clear; else at the first place down the
 /// outline from there that is, the curve of an ellipse or a circle, the
 /// right side of any other shape, above the middle of the side, where a
 /// line of context arrives; else straight up from `corner` until it is
@@ -383,29 +384,56 @@ fn clear_of_cross(
     drawn: &af_layout::DiagramNode,
     corner: af_layout::Point,
     strokes: &[[af_layout::Point; 2]],
-    meets: &dyn Fn(af_layout::Point) -> bool,
+    parts: &[af_layout::Rect],
 ) -> af_layout::Point {
+    let r = drawn.shape.rect;
+    let (a, b) = (r.width / 2.0, r.height / 2.0);
+    let middle = r.y + b;
+    // An away element's letter, in the box af-layout keeps for it, and the
+    // middle of the right side, where a line of context arrives.
+    let others: Vec<af_layout::Rect> = drawn
+        .decorators
+        .iter()
+        .filter_map(|decorator| match *decorator {
+            af_layout::Decorator::Letter {
+                x, baseline, size, ..
+            } => Some(af_layout::Rect {
+                x,
+                y: baseline - size,
+                width: size,
+                height: size * 1.25,
+            }),
+            _ => None,
+        })
+        .chain([af_layout::Rect {
+            x: r.right(),
+            y: middle,
+            width: 0.0,
+            height: 0.0,
+        }])
+        .collect();
     let reach = MARK_CLEAR + CROSS_WIDTH / 2.0;
     let clear = |at: af_layout::Point| {
         strokes
             .iter()
             .all(|&[a, b]| stroke_to_mark(a, b, at) >= reach)
-            && !meets(at)
+            && !parts.iter().chain(&others).any(|part| mark_meets(at, part))
     };
     if clear(corner) {
         return corner;
     }
-    let r = drawn.shape.rect;
     let round_shape = matches!(
         drawn.shape.kind,
         af_layout::ShapeKind::Ellipse | af_layout::ShapeKind::Circle
     );
-    let (a, b) = (r.width / 2.0, r.height / 2.0);
-    let middle = r.y + b;
-    let mut step = 1.0;
-    loop {
-        let y = corner.y + step * MARK_STEP;
-        if y + MARK_HALF + MARK_CLEAR > middle {
+    // Bounded, and ended by a value that is not a number as by one below
+    // the middle.
+    for step in 1..=MARK_SLIDE_STEPS {
+        let y = corner.y + f32::from(step) * MARK_STEP;
+        if matches!(
+            (y + MARK_HALF + MARK_CLEAR).partial_cmp(&middle),
+            None | Some(std::cmp::Ordering::Greater)
+        ) {
             break;
         }
         let x = if round_shape {
@@ -418,7 +446,6 @@ fn clear_of_cross(
         if clear(at) {
             return at;
         }
-        step += 1.0;
     }
     (1..=MARK_RISE_STEPS)
         .map(|step| af_layout::Point {
@@ -523,6 +550,8 @@ const MARK_STEP: f32 = 0.5;
 /// The most steps it rises: far beyond any decorator, and an end with data
 /// that is not a number.
 const MARK_RISE_STEPS: u16 = 1000;
+/// The most steps it slides down a side: past the middle of any node.
+const MARK_SLIDE_STEPS: u16 = 20000;
 
 /// The drawing, nodes and outline of `shown` drawn as `drawing` (DX11 b),
 /// with what `reading` chooses; `glossary` gives each term's index in the
