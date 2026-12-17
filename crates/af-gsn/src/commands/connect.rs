@@ -184,12 +184,38 @@ pub fn connect_node_as(
 ) -> Result<Connected, AddError> {
     let index = Nodes::of(view);
     let lines = Lines::of(view);
-    let connector =
-        Connector::of(document, &index, &lines, id, as_context).map_err(AddError::Refused)?;
     let under = under_connected(view, &index, id);
     let circular = Circular {
         drawn: under.drawn.contains(to),
         held: under.held.contains(to),
+    };
+    let connector = match Connector::of(document, &index, &lines, id, as_context) {
+        // A node that takes either line goes where only one may with that
+        // one; it is asked only where both may (#1324).
+        Err(Refusal::JoinUnsaid) => {
+            let mut either =
+                Connector::either(document, &index, &lines, id).map_err(AddError::Refused)?;
+            let target = answer(
+                document,
+                view,
+                &index,
+                &Strategies::of(document, view),
+                &Names::new(document),
+                &either,
+                to,
+                to,
+                circular,
+            );
+            match (target.support, target.context) {
+                (true, true) => return Err(AddError::Refused(Refusal::JoinUnsaid)),
+                (false, true) => either.pop(),
+                // Support alone, or neither: support, refused there with
+                // its reason, as the place is answered.
+                _ => either.into_iter().next(),
+            }
+            .ok_or(AddError::Refused(Refusal::JoinUnsaid))?
+        }
+        other => other.map_err(AddError::Refused)?,
     };
     connector.make(document, view, &index, to, circular)
 }
@@ -335,6 +361,23 @@ pub fn connect_child(
     if !super::AWAY_KINDS.contains(&kind) {
         return Err(AddError::Refused(Refusal::AwayNotOfKind));
     }
+    // A Goal cited where only one line may go is cited with that line; it
+    // is asked only where both may (#1324).
+    let as_context = as_context.or_else(|| {
+        (kind == super::ElementKind::Goal)
+            .then(|| {
+                let planner = AwayPlanner::new(document, view, parent);
+                let target = away_answer(document, view, &index, &planner, node);
+                match (target.support, target.context) {
+                    (true, true) => None,
+                    (false, true) => Some(true),
+                    // Support alone, or neither: support, refused with its
+                    // reason, as the place is answered.
+                    _ => Some(false),
+                }
+            })
+            .flatten()
+    });
     let joined_as_context = away_join(kind, as_context).map_err(AddError::Refused)?;
     let Added { element, mutation } =
         super::add_away(document, view, parent, kind, child, joined_as_context)?;

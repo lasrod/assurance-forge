@@ -695,3 +695,100 @@ fn w96_a_challenge_joins_an_away_element() {
     assert!(unjoined(&document).is_empty());
     reads_back(&document);
 }
+
+/// Module A: `ag1`, a Goal; `s1`, a Strategy that is the reasoning of no
+/// inference; `dg`, a defeated Goal with nothing under it; `mr`, a module
+/// reference to B joined to nothing. Module B: `bg1`, a Goal.
+fn one_line_places() -> Document {
+    let a = [
+        element("Claim", "ag1", ""),
+        element("ArgumentReasoning", "s1", ""),
+        r#"<argumentElement xmi:type="sacm:Claim" xmi:id="dg" assertionDeclaration="defeated"><name content="dg"/><taggedValue xmi:id="tv_dg"><key><value content="assuranceForge.gsn.declaration"/></key><content><value content="needsSupport"/></content></taggedValue></argumentElement>"#.to_owned(),
+        element(
+            "ArtifactReference",
+            "mr",
+            r#" referencedArtifactElement="pb""#,
+        ),
+    ]
+    .concat();
+    let b = element("Claim", "bg1", "");
+    let text = format!(
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
+  <name content="Case"/>
+  <argumentPackage xmi:id="pa"><name content="A"/>
+    {a}
+  </argumentPackage>
+  <argumentPackage xmi:id="pb"><name content="B"/>
+    {b}
+  </argumentPackage>
+</sacm:AssuranceCasePackage>"#
+    );
+    strict(text.as_bytes()).document().clone()
+}
+
+#[test]
+fn w47_w96_either_line_where_one_may_go_takes_that_one() {
+    // Where only context may go, an away goal or a module reference joined
+    // to nothing is joined as context unasked; asked only where both may.
+    let original = one_line_places();
+    let shown = view(&original, "en");
+
+    // A module reference under a Strategy with no single inference: context.
+    let places = connect_targets(&original, &shown, "mr").expect("mr is connectable");
+    let s1 = target(&places, "s1");
+    assert_eq!((s1.refusal, s1.support, s1.context), (None, false, true));
+    let mut document = original.clone();
+    let made = connect_node(&mut document, &shown, "mr", "s1").expect("connected unasked");
+    assert_eq!(made.as_context, Some(true));
+    assert!(has_line(
+        &view(&document, "en"),
+        "s1",
+        "mr",
+        EdgeKind::InContextOf
+    ));
+    reads_back(&document);
+    // Under a Goal it takes either: asked.
+    let ag1 = target(&places, "ag1");
+    assert!(ag1.support && ag1.context);
+    let mut document = original.clone();
+    assert_eq!(
+        refused(connect_node(&mut document, &shown, "mr", "ag1")),
+        Refusal::JoinUnsaid
+    );
+    assert_eq!(document, original);
+
+    // Another module's Goal under the Strategy, and under the defeated
+    // Goal, which nothing may develop (DF8): cited by an away goal as
+    // context, unasked.
+    for parent in ["s1", "dg"] {
+        let children = connect_children(&original, &shown, parent).expect("takes children");
+        let bg1 = target(&children, "bg1");
+        assert_eq!(
+            (bg1.refusal, bg1.support, bg1.context),
+            (None, false, true),
+            "{parent}"
+        );
+        let mut document = original.clone();
+        let made = connect_child(&mut document, &shown, parent, "bg1", None)
+            .unwrap_or_else(|error| panic!("{parent}: {error}"));
+        assert_eq!(made.as_context, Some(true), "{parent}");
+        assert!(
+            has_line(
+                &view(&document, "en"),
+                parent,
+                &made.element,
+                EdgeKind::InContextOf
+            ),
+            "{parent}"
+        );
+        reads_back(&document);
+    }
+    // Under the Goal, either: asked.
+    let mut document = original.clone();
+    assert_eq!(
+        refused(connect_child(&mut document, &shown, "ag1", "bg1", None)),
+        Refusal::JoinUnsaid
+    );
+    assert_eq!(document, original);
+}
