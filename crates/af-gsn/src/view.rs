@@ -2394,20 +2394,9 @@ fn node(
         // A defeated Claim with no tag declares nothing a recorded type
         // could disagree with: the defeat took the one slot (DF3).
         let unrecorded = defeated && replaced.is_none();
-        let recorded = match recorded_type(element) {
-            Recorded::None => None,
-            Recorded::Kind(kind)
-                if unrecorded
-                    && matches!(
-                        kind,
-                        ElementKind::Goal | ElementKind::Assumption | ElementKind::Justification
-                    ) =>
-            {
-                Some(kind)
-            }
-            Recorded::Kind(kind) if agrees_with(kind, element.kind(), declaration) => Some(kind),
-            Recorded::Declared(kind) if agrees_with_class(kind, element.kind()) => Some(kind),
-            Recorded::Kind(_) | Recorded::Declared(_) | Recorded::Unusable => {
+        let recorded = match recorded_kind(element, declaration, unrecorded) {
+            Ok(recorded) => recorded,
+            Err(()) => {
                 builder.finding(Code::RecordedTypeNotUsed, id, None);
                 None
             }
@@ -2745,6 +2734,47 @@ fn by_class(
             }
         },
     }
+}
+
+/// R1: the type an element's tags or GSN class record, where it is used:
+/// `Ok(None)` for none, `Err` for one that is not (AF-VIEW-001, said by
+/// [`node`]). `unrecorded`: a defeated Claim with no tag of the
+/// declaration it replaced (DF3).
+fn recorded_kind(
+    element: SacmElement<'_>,
+    declaration: Option<AssertionDeclaration>,
+    unrecorded: bool,
+) -> Result<Option<ElementKind>, ()> {
+    match recorded_type(element) {
+        Recorded::None => Ok(None),
+        Recorded::Kind(kind)
+            if unrecorded
+                && matches!(
+                    kind,
+                    ElementKind::Goal | ElementKind::Assumption | ElementKind::Justification
+                ) =>
+        {
+            Ok(Some(kind))
+        }
+        Recorded::Kind(kind) if agrees_with(kind, element.kind(), declaration) => Ok(Some(kind)),
+        Recorded::Declared(kind) if agrees_with_class(kind, element.kind()) => Ok(Some(kind)),
+        Recorded::Kind(_) | Recorded::Declared(_) | Recorded::Unusable => Err(()),
+    }
+}
+
+/// Whether the view draws `element` by the lines that reach it: an
+/// `ArtifactReference` that is no citation and records no type it uses
+/// (R1), drawn as a module or contract reference (R27, R28) or a
+/// Solution, a Context or neutral (R9 to R11) by how live relationships
+/// reach it, as [`node`] draws it. Any other element is drawn by its class,
+/// declaration, recorded type or citation, which no line changes (#1365).
+pub(crate) fn drawn_by_lines(element: SacmElement<'_>) -> bool {
+    element.kind() == SacmKind::ArtifactReference
+        && !element.is_citation()
+        && matches!(
+            recorded_kind(element, element.assertion_declaration(), false),
+            Ok(None) | Err(())
+        )
 }
 
 /// What an element's tagged values, or the GSN class it was read as,
@@ -3122,6 +3152,16 @@ pub(crate) fn is_placeholder(document: &Document, element: SacmElement<'_>) -> b
     referrer.end() == sacm::model::ReferenceEnd::Source
         && inference.sources().len() == 1
         && can_hold_placeholder(document, inference)
+}
+
+/// Whether `element` is a `Claim` tagged to hold a Strategy's place (R16)
+/// or to be an ACP's description (R17): one the view leaves undrawn or
+/// draws by what refers to it, so that removing a line that names it may
+/// draw it, or stop drawing it (#1365).
+pub(crate) fn drawn_by_referrers(element: SacmElement<'_>) -> bool {
+    element.kind() == SacmKind::Claim
+        && (tagged_value(element, PLACEHOLDER_KEY) == Some(PLACEHOLDER_VALUE)
+            || tagged_value(element, ACP_KEY) == Some(ACP_DESCRIPTION))
 }
 
 /// R16: whether `inference` is one whose one source R16 would leave undrawn

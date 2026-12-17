@@ -4,16 +4,16 @@
 //! leaves the file valid.
 
 use af_gsn::commands::{
-    AddError, Line, Refusal, Repair, TextField, clear_away_text, fold_strategy, remove,
-    remove_line, renumber, repair_join, repairs, set_ball, set_text, set_undeveloped,
-    set_uninstantiated,
+    AddError, Line, Refusal, Repair, TextField, clear_away_text, fold_strategy, line_removable,
+    line_removal, remove, remove_line, renumber, repair_join, repairs, set_ball, set_text,
+    set_undeveloped, set_uninstantiated,
 };
 use af_gsn::view::{MultiplicityKind, view};
 use af_gsn::wellformed::{Finding, Rule, check};
 use sacm::model::Document;
 use sacm::xmi::{self, Mode, ReadOptions, WriteOptions};
 
-const SAMPLES: [&str; 12] = [
+const SAMPLES: [&str; 13] = [
     "assurance-forge-example.sacm.xmi",
     "sacm_example_core_argument.sacm.xmi",
     "sample.sacm.xmi",
@@ -28,6 +28,8 @@ const SAMPLES: [&str; 12] = [
     // to 013).
     "pattern.sacm.xmi",
     "multiplicity.sacm.xmi",
+    // Away elements, modules and contracts (AF-GSN-014 to 019, #1365).
+    "modular-checks.sacm.xmi",
 ];
 
 fn read(bytes: &[u8]) -> Document {
@@ -729,6 +731,164 @@ fn a_strategy_with_no_goal_offers_no_repair() {
 
 /// Every finding of every sample: each repair offered clears it, adds no
 /// error, and leaves the file valid; one not offered says why.
+/// #1365: removing the line from the away goal to C1 would draw C1, an
+/// `ArtifactReference` that is a Context only by that line, as another
+/// kind (AF-EDIT-037). The repair is shown with that refusal, as the
+/// command gives it, not offered and then refused.
+#[test]
+fn issue_1365_a_line_removal_that_changes_a_kind_is_not_offered() {
+    let document = sample("modular-checks.sacm.xmi");
+    let drawn = view(&document, "en");
+    let finding = check(&document, &drawn)
+        .into_iter()
+        .find(|finding| {
+            finding.rule == Rule::AwayDeveloped
+                && finding.relationship.as_deref() == Some("ctx_developed")
+        })
+        .expect("setup: AF-GSN-014 at the line from away_goal to C1");
+    let offered = repairs(&document, &drawn, &finding);
+    let line = Line {
+        relationship: "ctx_developed",
+        from: "away_goal",
+        to: "C1",
+    };
+    let mut made = document.clone();
+    let command = remove_line(&mut made, &drawn, line).err();
+    assert!(
+        matches!(command, Some(AddError::Refused(Refusal::KindFromLine))),
+        "setup: the command refuses with AF-EDIT-037, {command:?}"
+    );
+    assert!(
+        offered.iter().any(|repair| matches!(
+            repair,
+            Repair::RemoveLine {
+                relationship,
+                refusal: Some(Refusal::KindFromLine),
+                ..
+            } if relationship == "ctx_developed"
+        )),
+        "the repair is shown refused as its command refuses it: {offered:?}"
+    );
+}
+
+/// A Claim tagged `key` = `value`, with no name: R16's placeholder or
+/// R17's description, as the editor makes them.
+fn tagged(id: &str, key: &str, value: &str, attributes: &str) -> String {
+    format!(
+        r#"<argumentElement xmi:type="sacm:Claim" xmi:id="{id}"{attributes}><taggedValue xmi:id="tv_{id}"><key><value content="{key}"/></key><content><value content="{value}"/></content></taggedValue></argumentElement>"#
+    )
+}
+
+/// R16 (#1365): taking G2 out of the inference leaves P, a placeholder, as
+/// its one source, which the view then no longer draws.
+fn placeholder_left() -> Document {
+    case(&[
+        goal("G1"),
+        element("ArgumentReasoning", "S1", ""),
+        goal("G2"),
+        tagged("P", "assuranceForge.gsn.placeholder", "subGoal", ""),
+        element(
+            "AssertedInference",
+            "I1",
+            r#" source="G2 P" target="G1" reasoning="S1""#,
+        ),
+    ])
+}
+
+/// R17 (#1365): D, tagged as an ACP's description, is the description of
+/// the ACP on I1 and supports G3 too, so it is drawn as a Goal; without
+/// the line to G3 it is a description only, not drawn.
+fn description_left() -> Document {
+    case(&[
+        goal("G1"),
+        element("ArgumentReasoning", "S1", ""),
+        goal("G2"),
+        goal("G3"),
+        tagged("D", "assuranceForge.gsn.acp", "description", ""),
+        element(
+            "AssertedInference",
+            "I1",
+            r#" source="G2" target="G1" reasoning="S1" metaClaim="D""#,
+        ),
+        element("AssertedInference", "I2", r#" source="D" target="G3""#),
+    ])
+}
+
+/// #1365: the offer's check (`line_removable`) refuses what the command
+/// refuses, a removal that would stop drawing a node (AF-EDIT-015) by
+/// R16 or R17, as for one that would draw it as another kind.
+#[test]
+fn issue_1365_a_line_removal_that_stops_drawing_a_node_is_not_offered() {
+    for (document, line) in [
+        (
+            placeholder_left(),
+            Line {
+                relationship: "I1",
+                from: "S1",
+                to: "G2",
+            },
+        ),
+        (
+            description_left(),
+            Line {
+                relationship: "I2",
+                from: "G3",
+                to: "D",
+            },
+        ),
+    ] {
+        let drawn = view(&document, "en");
+        assert!(
+            drawn.nodes.iter().any(|node| node.id == line.to)
+                && drawn
+                    .edges
+                    .iter()
+                    .any(|edge| edge.relationship == line.relationship),
+            "setup: {line:?} drawn"
+        );
+        assert_eq!(
+            line_removal(&document, &drawn, line).err(),
+            Some(Refusal::Entangled),
+            "setup: the command refuses {line:?}"
+        );
+        assert_eq!(
+            line_removable(&document, &drawn, line),
+            Err(Refusal::Entangled),
+            "{line:?}"
+        );
+    }
+}
+
+/// #1365: on every sample, and on the cases above, the offer's check and
+/// the command agree on every line the view draws.
+#[test]
+fn issue_1365_the_offer_and_the_command_agree_on_every_line() {
+    let mut documents: Vec<(String, Document)> = SAMPLES
+        .iter()
+        .map(|name| ((*name).to_owned(), sample(name)))
+        .collect();
+    documents.push(("placeholder_left".to_owned(), placeholder_left()));
+    documents.push(("description_left".to_owned(), description_left()));
+    let mut asked = 0;
+    for (name, document) in &documents {
+        let drawn = view(document, "en");
+        for edge in &drawn.edges {
+            let line = Line {
+                relationship: &edge.relationship,
+                from: &edge.from,
+                to: &edge.to,
+            };
+            assert_eq!(
+                line_removable(document, &drawn, line),
+                line_removal(document, &drawn, line).map(|_| ()),
+                "{name} {line:?}"
+            );
+            asked += 1;
+        }
+    }
+    assert!(asked > 100, "only {asked} lines");
+}
+
 #[test]
 fn every_repair_offered_on_the_samples_clears_its_problem() {
     let mut made = 0;
