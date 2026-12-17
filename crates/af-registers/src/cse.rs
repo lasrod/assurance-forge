@@ -16,7 +16,7 @@
 
 use std::collections::HashMap;
 
-use af_gsn::view::{Edge, EdgeKind, Node, NodeKind, View, argument_package_of};
+use af_gsn::view::{Edge, EdgeKind, Node, NodeKind, View, argument_package_of, module_identifier};
 use sacm::model::Document;
 
 use crate::evidence::{NodeRef, Target, line};
@@ -266,6 +266,382 @@ pub fn pairings(document: &Document, view: &View) -> Vec<Pairing> {
                 };
                 pair(edge, claim, true, None);
             }
+        }
+    }
+    found
+}
+
+/// A claim of the register (CA-2 of `docs/roadmap/cse-assessment.md`; V9 of
+/// the mapping record): a node a pairing names, with its evidence and the
+/// argument the case gives for it (CA-3). In a well-formed case it is drawn
+/// as a Goal.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Claim {
+    /// The node, with what it says.
+    pub node: Side,
+    /// It is defeated (DF10): drawn with GSN's cross.
+    pub defeated: bool,
+    /// The module that draws it, nearest first (`Node::module`): the SACM id
+    /// of an argument package or a contract module, which choosing the row
+    /// shows (CA-4); `None` for a node in no module.
+    pub module: Option<String>,
+    /// That module's identifier (MX5), as its compartment names it.
+    pub module_name: Option<String>,
+    /// Its evidence: the pieces that support it, then those that challenge
+    /// it or one of its supports, each in the pairings' order.
+    pub evidence: Vec<Piece>,
+    /// The Justifications in its context, then in the context of each
+    /// Strategy its evidence comes through, in that order (CA-3).
+    pub justifications: Vec<Justification>,
+    /// The assurance claim points on its evidence's relationships (CA-3,
+    /// E11), each once, in the order of the evidence.
+    pub acps: Vec<ClaimAcp>,
+}
+
+/// A piece of evidence of a claim: one of its pairings (V5), so a piece
+/// cited twice, as through two away solutions, is two.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Piece {
+    /// The line it is drawn as, which choosing it selects.
+    pub line: Line,
+    pub evidence: Side,
+    /// It challenges the claim, or one of its supports (CS2).
+    pub counter: bool,
+    /// What it challenges, when that is a support of the claim rather than
+    /// the claim itself: a line or a relationship (CE2 of the CSE sample).
+    pub against: Option<Against>,
+    /// The Strategy it supports the claim through (CS3).
+    pub via: Option<NodeRef>,
+    /// The away solution it is cited through (MX20).
+    pub away: Option<AwayLine>,
+    /// The SACM id of the argument package that holds the evidence.
+    pub package: Option<String>,
+    /// Its relationship is defeated (DF10).
+    pub defeated: bool,
+    /// The locations of the `Resource`s the evidence cites (V4), as the
+    /// evidence register reads them.
+    pub locations: Vec<String>,
+}
+
+/// A support of a claim that counter evidence challenges.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Against {
+    /// The SACM id of the relationship challenged.
+    pub relationship: String,
+    /// What it is by: the nodes its lines lead to, the Strategy left out,
+    /// or, for a challenge, the counter evidence it starts at. Empty for a
+    /// relationship the view draws no line for.
+    pub by: Vec<NodeRef>,
+    /// The support is defeated (DF4, DF10): a challenge of it succeeded,
+    /// and the diagram crosses its first line.
+    pub defeated: bool,
+}
+
+/// A Justification in the context of a claim or of its Strategy (CA-3).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Justification {
+    pub node: Side,
+    /// The node whose context it is in: the claim, or a Strategy.
+    pub on: NodeRef,
+}
+
+/// An assurance claim point on a relationship of a claim's evidence (CA-3).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ClaimAcp {
+    /// The SACM id of the confidence `Claim`.
+    pub claim: String,
+    /// Its label, as the diagram draws it.
+    pub label: String,
+    /// The package of its confidence argument, when it is another than the
+    /// relationship's: what the ACP opens.
+    pub package: Option<String>,
+    /// The SACM id of the relationship it is on.
+    pub relationship: String,
+    /// The claim's pieces of evidence on that relationship, each once.
+    pub on: Vec<NodeRef>,
+    /// What its confidence `Claim` says: a node's, or an ACP description's
+    /// (R17), and the `lang` of each.
+    pub name: Option<String>,
+    pub statement: Option<String>,
+    pub name_language: Option<String>,
+    pub statement_language: Option<String>,
+}
+
+/// The claims of `document`, as `view` (its view) draws them (CA-2, CA-3):
+/// each node a pairing names, in the view's order, with its pieces of
+/// evidence and its argument; locations read in `language` (T3).
+///
+/// Counter evidence of a node is a piece of that node's row. Counter
+/// evidence of a line or a relationship is a piece of the row of each claim
+/// that relationship supports: the node its lines leave, or, from a
+/// Strategy, the claims above the Strategy; a challenge of a challenge, of
+/// the claim the challenge's own target supports.
+pub fn claims(document: &Document, view: &View, language: &str) -> Vec<Claim> {
+    let nodes: HashMap<&str, &Node> = view
+        .nodes
+        .iter()
+        .map(|node| (node.id.as_str(), node))
+        .collect();
+    let node_ref = |id: &str| NodeRef {
+        id: id.to_owned(),
+        identifier: nodes
+            .get(id)
+            .map_or_else(|| id.to_owned(), |node| node.shown_identifier()),
+    };
+    let order: HashMap<&str, usize> = view
+        .nodes
+        .iter()
+        .enumerate()
+        .map(|(index, node)| (node.id.as_str(), index))
+        .collect();
+    let mut lines_of: HashMap<&str, Vec<&Edge>> = HashMap::new();
+    let mut above: HashMap<&str, Vec<&str>> = HashMap::new();
+    let mut context: HashMap<&str, Vec<&str>> = HashMap::new();
+    for edge in &view.edges {
+        lines_of
+            .entry(edge.relationship.as_str())
+            .or_default()
+            .push(edge);
+        match edge.kind {
+            EdgeKind::SupportedBy => above
+                .entry(edge.to.as_str())
+                .or_default()
+                .push(edge.from.as_str()),
+            EdgeKind::InContextOf => context
+                .entry(edge.from.as_str())
+                .or_default()
+                .push(edge.to.as_str()),
+            _ => {}
+        }
+    }
+    let is_strategy = |id: &str| {
+        nodes
+            .get(id)
+            .is_some_and(|node| node.kind == NodeKind::Strategy)
+    };
+    let locations: HashMap<String, Vec<String>> =
+        crate::evidence::evidence(document, view, language)
+            .into_iter()
+            .map(|evidence| {
+                let texts = evidence
+                    .locations
+                    .into_iter()
+                    .map(|location| location.text)
+                    .collect();
+                (evidence.id, texts)
+            })
+            .collect();
+
+    let mut rows: Vec<(String, Vec<Piece>)> = Vec::new();
+    let mut row_of: HashMap<String, usize> = HashMap::new();
+    let mut add = |claim: &str, piece: Piece| {
+        let at = *row_of.entry(claim.to_owned()).or_insert_with(|| {
+            rows.push((claim.to_owned(), Vec::new()));
+            rows.len() - 1
+        });
+        rows[at].1.push(piece);
+    };
+    for pairing in pairings(document, view) {
+        let (claims, against) = match &pairing.claim {
+            Target::Node(node) => (vec![node.id.clone()], None),
+            Target::Line { relationship, .. } | Target::Relationship { relationship } => {
+                let claims = supported(relationship, &lines_of, &above, &is_strategy, 0);
+                let by = support_by(relationship, &lines_of, &is_strategy)
+                    .into_iter()
+                    .map(|id| node_ref(&id))
+                    .collect();
+                (
+                    claims,
+                    Some(Against {
+                        relationship: relationship.clone(),
+                        by,
+                        defeated: pairing.claim_defeated,
+                    }),
+                )
+            }
+        };
+        let piece = Piece {
+            line: pairing.line,
+            locations: locations
+                .get(&pairing.evidence.id)
+                .cloned()
+                .unwrap_or_default(),
+            evidence: pairing.evidence,
+            counter: pairing.counter,
+            against,
+            via: pairing.via,
+            away: pairing.away,
+            package: pairing.package,
+            defeated: pairing.defeated,
+        };
+        for claim in claims {
+            add(&claim, piece.clone());
+        }
+    }
+    // Only nodes the view draws are claims; in the view's order.
+    rows.retain(|(id, _)| nodes.contains_key(id.as_str()));
+    rows.sort_by_key(|(id, _)| order.get(id.as_str()).copied().unwrap_or(usize::MAX));
+
+    let mut acps: HashMap<&str, Vec<&af_gsn::view::Acp>> = HashMap::new();
+    for acp in &view.acps {
+        acps.entry(acp.relationship.as_str()).or_default().push(acp);
+    }
+    let said = |id: &str| {
+        nodes
+            .get(id)
+            .copied()
+            .or_else(|| view.descriptions.iter().find(|node| node.id == id))
+    };
+    let mut module_names: HashMap<String, Option<String>> = HashMap::new();
+    rows.into_iter()
+        .filter_map(|(id, mut evidence)| {
+            let node = *nodes.get(id.as_str())?;
+            // Supporting pieces first, each in the pairings' order.
+            evidence.sort_by_key(|piece| piece.counter);
+            let mut justifications = Vec::new();
+            let mut seen = std::collections::HashSet::new();
+            let on = std::iter::once(id.clone()).chain(
+                evidence
+                    .iter()
+                    .filter_map(|piece| piece.via.as_ref().map(|via| via.id.clone())),
+            );
+            for on in on {
+                for justification in context.get(on.as_str()).into_iter().flatten() {
+                    let Some(drawn) = nodes.get(justification) else {
+                        continue;
+                    };
+                    if drawn.kind == NodeKind::Justification
+                        && seen.insert((justification.to_string(), on.clone()))
+                    {
+                        justifications.push(Justification {
+                            node: side_of(drawn),
+                            on: node_ref(&on),
+                        });
+                    }
+                }
+            }
+            let mut claim_acps: Vec<ClaimAcp> = Vec::new();
+            for piece in &evidence {
+                for acp in acps
+                    .get(piece.line.relationship.as_str())
+                    .into_iter()
+                    .flatten()
+                {
+                    let evidence_ref = NodeRef {
+                        id: piece.evidence.id.clone(),
+                        identifier: piece.evidence.identifier.clone(),
+                    };
+                    if let Some(known) = claim_acps.iter_mut().find(|known| {
+                        known.claim == acp.claim && known.relationship == acp.relationship
+                    }) {
+                        if !known.on.contains(&evidence_ref) {
+                            known.on.push(evidence_ref);
+                        }
+                        continue;
+                    }
+                    let text = said(&acp.claim);
+                    claim_acps.push(ClaimAcp {
+                        claim: acp.claim.clone(),
+                        label: acp.label.clone(),
+                        package: acp.package.clone(),
+                        relationship: acp.relationship.clone(),
+                        on: vec![evidence_ref],
+                        name: text.and_then(|node| node.name.clone()),
+                        statement: text.and_then(|node| node.statement.clone()),
+                        name_language: text.and_then(|node| node.name_language.clone()),
+                        statement_language: text.and_then(|node| node.statement_language.clone()),
+                    });
+                }
+            }
+            let module_name = node.module.as_ref().and_then(|module| {
+                module_names
+                    .entry(module.clone())
+                    .or_insert_with(|| module_identifier(document, module))
+                    .clone()
+            });
+            Some(Claim {
+                node: side_of(node),
+                defeated: node.defeated,
+                module: node.module.clone(),
+                module_name,
+                evidence,
+                justifications,
+                acps: claim_acps,
+            })
+        })
+        .collect()
+}
+
+/// A node, with what it says.
+fn side_of(node: &Node) -> Side {
+    Side {
+        id: node.id.clone(),
+        identifier: node.shown_identifier(),
+        name: node.name.clone(),
+        statement: node.statement.clone(),
+        name_language: node.name_language.clone(),
+        statement_language: node.statement_language.clone(),
+    }
+}
+
+/// The claims the relationship `relationship` supports, in the view's
+/// order of its lines: the node each of its lines leaves, or, for a line
+/// from a Strategy, the claims above the Strategy; for a challenge, the
+/// claims of what it challenges. Empty for one the view draws no line for.
+fn supported(
+    relationship: &str,
+    lines_of: &HashMap<&str, Vec<&Edge>>,
+    above: &HashMap<&str, Vec<&str>>,
+    is_strategy: &impl Fn(&str) -> bool,
+    depth: usize,
+) -> Vec<String> {
+    let mut found: Vec<String> = Vec::new();
+    let mut push = |id: &str| {
+        if !found.iter().any(|known| known == id) {
+            found.push(id.to_owned());
+        }
+    };
+    if depth > 16 {
+        return found;
+    }
+    for edge in lines_of.get(relationship).into_iter().flatten() {
+        match edge.kind {
+            EdgeKind::Challenge if edge.to_relationship => {
+                for claim in supported(&edge.to, lines_of, above, is_strategy, depth + 1) {
+                    push(&claim);
+                }
+            }
+            EdgeKind::Challenge => push(&edge.to),
+            _ if is_strategy(&edge.from) => {
+                for claim in above.get(edge.from.as_str()).into_iter().flatten() {
+                    if !is_strategy(claim) {
+                        push(claim);
+                    }
+                }
+            }
+            _ => push(&edge.from),
+        }
+    }
+    found
+}
+
+/// What the relationship `relationship` is by: the nodes its lines lead
+/// to, the Strategy left out, or the counter evidence a challenge starts
+/// at; in the view's order.
+fn support_by(
+    relationship: &str,
+    lines_of: &HashMap<&str, Vec<&Edge>>,
+    is_strategy: &impl Fn(&str) -> bool,
+) -> Vec<String> {
+    let mut found: Vec<String> = Vec::new();
+    for edge in lines_of.get(relationship).into_iter().flatten() {
+        let end = if edge.kind == EdgeKind::Challenge {
+            &edge.from
+        } else {
+            &edge.to
+        };
+        if !is_strategy(end) && !found.contains(end) {
+            found.push(end.clone());
         }
     }
     found

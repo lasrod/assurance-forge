@@ -5,7 +5,7 @@
 //! each is carried by; and its assurance claim points.
 
 use af_gsn::view::view;
-use af_registers::cse::{Acp, Line, Pairing, pairings};
+use af_registers::cse::{Acp, Against, Claim, Line, Pairing, claims, pairings};
 use af_registers::evidence::{NodeRef, Target};
 use sacm::model::Document;
 use sacm::xmi::{self, Mode, ReadOptions};
@@ -253,6 +253,25 @@ fn df10_a_pairing_says_whether_its_relationship_and_its_claim_are_defeated() {
             ("CSn1", "CH2", false, true),
         ]
     );
+    // As a claim's row (#1330): CSn1 is in the row of G1, which I2
+    // supports, and says the support it challenges is defeated.
+    let rows = claims(&document, &drawn, "en");
+    let g1 = rows
+        .iter()
+        .find(|claim| claim.node.identifier == "G1")
+        .unwrap_or_else(|| panic!("G1's row"));
+    let against = g1.evidence[0].against.as_ref().map(|against| {
+        (
+            against.relationship.as_str(),
+            against
+                .by
+                .iter()
+                .map(|node| node.identifier.as_str())
+                .collect::<Vec<_>>(),
+            against.defeated,
+        )
+    });
+    assert_eq!(against, Some(("I2", vec!["G4"], true)));
     // A claim node defeated: evidence supporting a defeated goal.
     let text = String::from_utf8(bytes).unwrap_or_default().replacen(
         r#"xmi:id="E1" source="Sn1" target="G6" assertionDeclaration="defeated""#,
@@ -279,4 +298,126 @@ fn df10_a_pairing_says_whether_its_relationship_and_its_claim_are_defeated() {
         ),
         ("E1", false, true)
     );
+}
+
+fn claimed() -> Vec<Claim> {
+    let document = sample();
+    let drawn = view(&document, "en");
+    claims(&document, &drawn, "en")
+}
+
+/// Each claim's pieces as evidence identifier and stance.
+fn pieces(claim: &Claim) -> Vec<(&str, bool)> {
+    claim
+        .evidence
+        .iter()
+        .map(|piece| (piece.evidence.identifier.as_str(), piece.counter))
+        .collect()
+}
+
+/// CA-2 (#1330): a row is a claim, its evidence listed in it, supporting
+/// pieces first; counter evidence of a line is in the row of the claim the
+/// line supports, and says which support it challenges.
+#[test]
+fn ca2_a_row_is_a_claim_with_all_of_its_evidence() {
+    let found = claimed();
+    let rows: Vec<(&str, Vec<(&str, bool)>)> = found
+        .iter()
+        .map(|claim| (claim.node.identifier.as_str(), pieces(claim)))
+        .collect();
+    assert_eq!(
+        rows,
+        [
+            // In the view's order: G1 through the Strategy.
+            ("G1", vec![("Sn4", false)]),
+            // One row for G2: both pieces of AE1, the challenge of G2 and
+            // the challenge of the line to Sn1.
+            (
+                "G2",
+                vec![("Sn1", false), ("Sn2", false), ("CE1", true), ("CE2", true)]
+            ),
+            ("G4", vec![("Sn3", false)]),
+        ]
+    );
+    let g2 = &found[1];
+    assert_eq!(
+        g2.node.statement.as_deref(),
+        Some("Loss of steering assist is mitigated.")
+    );
+    assert_eq!(g2.evidence[2].against, None, "CE1 challenges G2 itself");
+    assert_eq!(
+        g2.evidence[3].against,
+        Some(Against {
+            relationship: "AE1".to_owned(),
+            by: vec![reference("Sn1"), reference("Sn2")],
+            defeated: false,
+        })
+    );
+    // Each piece keeps its line, which choosing it selects, and its Strategy.
+    assert_eq!(
+        found[0].evidence[0].line,
+        Line {
+            relationship: "I1".to_owned(),
+            from: "S1".to_owned(),
+            to: "Sn4".to_owned(),
+        }
+    );
+    assert_eq!(found[0].evidence[0].via, Some(reference("S1")));
+    // Its module, which choosing the row shows (CA-4).
+    assert!(
+        found
+            .iter()
+            .all(|claim| claim.module.as_deref() == Some("pkg_cse"))
+    );
+    assert!(
+        found
+            .iter()
+            .all(|claim| claim.module_name.as_deref() == Some("CseArgument"))
+    );
+}
+
+/// CA-3 (#1330): a row gives the argument the case gives for it: the
+/// Justifications in the claim's context and its Strategy's, and the ACPs on
+/// its evidence lines, each once, with the pieces it is on and its text.
+#[test]
+fn ca3_a_row_shows_its_justifications_and_its_acps() {
+    let found = claimed();
+    let justified: Vec<(&str, Vec<(&str, &str)>)> = found
+        .iter()
+        .map(|claim| {
+            (
+                claim.node.identifier.as_str(),
+                claim
+                    .justifications
+                    .iter()
+                    .map(|each| (each.node.identifier.as_str(), each.on.identifier.as_str()))
+                    .collect(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        justified,
+        [
+            ("G1", vec![("J2", "S1")]),
+            ("G2", vec![("J1", "G2")]),
+            ("G4", vec![]),
+        ]
+    );
+    assert_eq!(
+        found[1].justifications[0].node.statement.as_deref(),
+        Some("Fault injection covers the assist's failure modes.")
+    );
+    let g2 = &found[1];
+    assert_eq!(g2.acps.len(), 1, "ACP1 once, on both pieces of AE1");
+    let acp = &g2.acps[0];
+    assert_eq!(
+        (acp.label.as_str(), acp.relationship.as_str()),
+        ("ACP1", "AE1")
+    );
+    assert_eq!(acp.on, [reference("Sn1"), reference("Sn2")]);
+    assert_eq!(
+        acp.statement.as_deref(),
+        Some("The tests cover every fault of the FMEA.")
+    );
+    assert!(found[0].acps.is_empty() && found[2].acps.is_empty());
 }

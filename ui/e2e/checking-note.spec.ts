@@ -113,7 +113,8 @@ for (const id of ['evidence', 'cse'] as const) {
   // its columns.
   test(`${id}: the note moves neither the table's head nor its rows, and stays in sight as the table scrolls`, async ({ page }) => {
     test.slow();
-    await opened(page, 1000);
+    // The register's columns fit 1000 pixels (#1330): it is made narrower.
+    await opened(page, id === 'cse' ? 800 : 1000);
     await selectG3(page);
     await shown(page, id);
     const panel = page.getByTestId(`${id}-panel`);
@@ -156,8 +157,16 @@ for (const id of ['evidence', 'cse'] as const) {
       await page.waitForTimeout(50);
     }
     expect(await scrolled()).toBeGreaterThan(0);
-    const row = await page.evaluate(() => document.activeElement!.getBoundingClientRect().bottom);
-    expect(row).toBeLessThanOrEqual((await inSight()).y + 1);
+    const row = await page.evaluate(() => {
+      const { top, bottom, height } = document.activeElement!.getBoundingClientRect();
+      return { top, bottom, height };
+    });
+    const strip = await inSight();
+    const head = (await panel.getByRole('columnheader').first().boundingBox())!;
+    // A row taller than the room between the heading and the note (a claim
+    // with many pieces, #1330) cannot clear the note whole: it starts under the heading.
+    if (row.height <= strip.y - (head.y + head.height)) expect(row.bottom).toBeLessThanOrEqual(strip.y + 1);
+    else expect(row.top).toBeGreaterThanOrEqual(head.y + head.height - 1);
     expect(await dockOf(panel, (element) => {
       element.scrollBy({ left: 400 });
       return element.scrollLeft;

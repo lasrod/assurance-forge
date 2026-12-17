@@ -308,23 +308,28 @@ fn issue_1190_every_view_gives_the_language_of_each_text_it_shows() {
     let some = |tag: &str| Some(tag.to_owned());
     let core = sample("languages.sacm.xmi", "en");
     let cse = core.cse().expect("cse");
-    let pairing = cse
+    let (claim, piece) = cse
         .rows
         .iter()
-        .find(|row| row.evidence.id == "Sn1")
-        .expect("Sn1's pairing");
+        .find_map(|row| {
+            row.evidence
+                .iter()
+                .find(|piece| piece.evidence.id == "Sn1")
+                .map(|piece| (row, piece))
+        })
+        .expect("Sn1's claim");
     assert_eq!(
         (
-            pairing.evidence.name_language.clone(),
-            pairing.evidence.statement_language.clone()
+            piece.evidence.name_language.clone(),
+            piece.evidence.statement_language.clone()
         ),
         (some("de"), some("de"))
     );
     // G3: an English name, its statement held in German alone (LG5).
     assert_eq!(
         (
-            pairing.claim_name_language.clone(),
-            pairing.claim_statement_language.clone()
+            claim.node.name_language.clone(),
+            claim.node.statement_language.clone()
         ),
         (some("en"), some("de"))
     );

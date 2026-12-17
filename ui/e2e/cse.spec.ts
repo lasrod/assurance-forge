@@ -1,28 +1,25 @@
-// The Claims and evidence tab (milestone 3, step 3, G2; CS1 to CS7, CS9,
-// CS11): the CSE register, off until the user turns it on from View ▸ Panels,
-// remembered for the user and never in the file. Each pairing of a
-// piece of evidence with a claim it supports or challenges is a row; choosing
-// one selects the line it is drawn as, and selecting a line chooses its row.
+// The Claims and evidence tab (milestone 3, step 3, G2; CS9, CS11; and #1330,
+// CA-2 to CA-6 of docs/roadmap/cse-assessment.md): the CSE register, off
+// until the user turns it on from View ▸ Panels, remembered for the user and
+// never in the file. A row is a claim, with its evidence for and against it
+// and the argument the case gives for it; choosing one selects the claim in
+// the module that draws it, a piece's button selects its line, and selecting
+// the claim or one of its lines on the diagram chooses its row. Its bar
+// exports the register as CSV.
 
+import { readFile } from 'node:fs/promises';
 import { expect, test, type Page } from '@playwright/test';
 
 const hook = (page: Page) => page.evaluate(() => window.__assuranceForge!);
 const revision = async (page: Page) => (await hook(page))?.revision;
 const selected = async (page: Page) => (await hook(page))?.selected ?? null;
+const shownPackage = async (page: Page) => (await hook(page))?.diagram?.package ?? null;
 const table = (page: Page, name = 'Claims and evidence') => page.getByRole('grid', { name });
 const rows = (page: Page, name?: string) => table(page, name).locator('tbody tr[data-id]');
 const row = (page: Page, id: string, name?: string) => table(page, name).locator(`tbody tr[data-id="${id}"]`);
 const cells = (page: Page, id: string, name?: string) => row(page, id, name).locator('td, th');
-const ids = (page: Page) => rows(page).evaluateAll((each) => each.map((element) => element.getAttribute('data-id')));
+const ids = (page: Page, name?: string) => rows(page, name).evaluateAll((each) => each.map((element) => element.getAttribute('data-id')));
 const canvas = (page: Page) => page.locator('canvas.af-canvas');
-
-// A row's id is its line (relationship, from, to), then its claim.
-const SN1 = 'AE1 G2 Sn1 G2';
-const SN2 = 'AE1 G2 Sn2 G2';
-const SN3 = 'AE2 G4 Sn3 G4';
-const SN4 = 'I1 S1 Sn4 G1';
-const CE1 = 'K1 CE1 G2 G2';
-const CE2 = 'K2 CE2 AE1 AE1';
 
 async function opened(page: Page, sample = 'cse.sacm.xmi', query = '') {
   await page.setViewportSize({ width: 1280, height: 900 });
@@ -48,10 +45,10 @@ async function turnedOn(page: Page, sample?: string, query?: string) {
   await expect(page.getByTestId('cse-panel')).toBeVisible();
 }
 
-/** Clicks a row brought into the middle of the dock first, as the Evidence tests do. */
-async function choose(page: Page, id: string) {
-  await row(page, id).evaluate((element) => element.scrollIntoView({ block: 'center' }));
-  await row(page, id).click();
+/** Clicks a row's claim cell, the row brought into the middle of the dock first, as the Evidence tests do. */
+async function choose(page: Page, id: string, name?: string) {
+  await row(page, id, name).evaluate((element) => element.scrollIntoView({ block: 'center' }));
+  await cells(page, id, name).first().click();
 }
 
 /** A point in the middle of a line's first segment, in page coordinates. */
@@ -84,7 +81,7 @@ test('it is off at first: no tab, no rail button, and View offers it unchecked',
 test('View turns it on and shows its tab; the choice is kept for the user, and turning it off takes the tab away', async ({ page }) => {
   await turnedOn(page);
   await expect(page.getByRole('tab', { name: 'Claims and evidence' })).toHaveAttribute('aria-selected', 'true');
-  await expect.poll(() => ids(page)).toEqual([SN1, SN2, SN3, SN4, CE1, CE2]);
+  await expect.poll(() => ids(page)).toEqual(['G1', 'G2', 'G4']);
   // Kept as the layout is, in the user's own settings.
   expect(await page.evaluate(() => localStorage.getItem('assurance-forge.panels.v1'))).toBe('{"cse":true}');
   await page.reload();
@@ -125,78 +122,120 @@ test('turning it on writes nothing to the file', async ({ page }) => {
   await expect(page).not.toHaveTitle(/^●/);
 });
 
-test('each pairing is a row: its claim, its evidence, for or against, its ACPs and the pairings it shares its relationship with', async ({ page }) => {
+test('a row is a claim: its evidence, one line per piece, its argument, and the count for and against it (CA-2, CA-3)', async ({ page }) => {
   await turnedOn(page);
-  await expect(table(page).getByRole('columnheader')).toHaveText(['Claim', 'Evidence', 'For or against', 'ACPs', 'Shares its relationship with']);
-  // One relationship, two pieces of evidence, and its ACP (CS4).
-  await expect(cells(page, SN1)).toHaveText(['G2 Loss of steering assist is mitigated.', 'Sn1 Fault injection results', 'Supports', 'ACP1', 'Sn2']);
-  await expect(cells(page, SN2).nth(4)).toHaveText('Sn1');
-  await expect(cells(page, SN3)).toHaveText(['G4 The torque sensor is diagnosed.', 'Sn3 Torque sensor FMEDA', 'Supports', 'None', 'None']);
-  // Through the Strategy: the Goal is the claim (CS3).
-  await expect(cells(page, SN4).nth(0)).toHaveText('G1 The steering function is acceptably safe.');
-  await expect(cells(page, SN4).nth(2)).toHaveText('Supports through S1');
-  // Counter evidence of a node and of a line, marked (CS2).
-  await expect(cells(page, CE1).nth(2)).toHaveText('Challenges');
-  await expect(row(page, CE1).getByRole('img', { name: 'Counter evidence' })).toBeVisible();
-  await expect(row(page, SN1).getByRole('img', { name: 'Counter evidence' })).toHaveCount(0);
-  await expect(cells(page, CE2).nth(0)).toHaveText('the line from G2 to Sn1');
-  // Linked to nothing (Sn9): no pairing.
-  expect((await ids(page)).some((id) => id?.includes('Sn9'))).toBe(false);
+  // One module: no Module column.
+  await expect(table(page).getByRole('columnheader')).toHaveText(['Claim', 'Evidence', 'Argument', 'For', 'Against']);
+  await expect(page.getByTestId('cse-count')).toHaveText('3 claims, 6 pieces of evidence');
+  // G2: both pieces of one relationship, then the counter evidence of G2 and of the line to Sn1.
+  await expect(cells(page, 'G2').first()).toHaveText('G2 Loss of steering assist is mitigated.');
+  await expect(row(page, 'G2').getByTestId('cse-piece')).toHaveText([
+    'Sn1 Fault injection results',
+    'Sn2 Vehicle test results',
+    'CE1 Field report of assist loss against G2',
+    'CE2 Rig not representative against the support by Sn1, Sn2',
+  ]);
+  await expect(row(page, 'G2').getByRole('img', { name: 'Counter evidence' })).toHaveCount(2);
+  await expect(row(page, 'G2').getByTestId('cse-justification')).toHaveText(['J1 on G2']);
+  await expect(row(page, 'G2').getByTestId('cse-acp')).toHaveText(['ACP1 on Sn1, Sn2']);
+  await expect(cells(page, 'G2').nth(3)).toHaveText('2');
+  await expect(cells(page, 'G2').nth(4)).toHaveText('2');
+  // Through the Strategy: the Goal is the claim, and the Strategy's Justification is its argument.
+  await expect(row(page, 'G1').getByTestId('cse-piece')).toHaveText(['Sn4 Hazard log through S1']);
+  await expect(row(page, 'G1').getByTestId('cse-justification')).toHaveText(['J2 on S1']);
+  // No argument beyond the link itself.
+  await expect(cells(page, 'G4').nth(2)).toHaveText('None');
+  // Each piece is a button that names it, described by its whole line (WCAG 1.3.1).
+  await expect(row(page, 'G2').getByRole('button', { name: 'CE2', exact: true })).toHaveAccessibleDescription(/^Counter evidence\s+CE2\sRig not representative against the support by\sSn1,\sSn2$/);
 });
 
 test('a heading sorts the rows, and again the other way', async ({ page }) => {
   await turnedOn(page);
-  const heading = table(page).getByRole('columnheader', { name: 'Evidence' });
+  const heading = table(page).getByRole('columnheader', { name: 'Against' });
   await heading.getByRole('button').click();
   await expect(heading).toHaveAttribute('aria-sort', 'ascending');
-  await expect.poll(() => ids(page)).toEqual([CE1, CE2, SN1, SN2, SN3, SN4]);
+  await expect.poll(() => ids(page)).toEqual(['G1', 'G4', 'G2']);
   await heading.getByRole('button').click();
-  await expect.poll(() => ids(page)).toEqual([SN4, SN3, SN2, SN1, CE2, CE1]);
-  // A row with no ACP goes last, whichever the direction.
-  const acps = table(page).getByRole('columnheader', { name: 'ACPs' });
-  await acps.getByRole('button').click();
-  await expect.poll(async () => (await ids(page)).slice(0, 2)).toEqual([SN1, SN2]);
-  await acps.getByRole('button').click();
-  await expect.poll(async () => (await ids(page)).slice(0, 2)).toEqual([SN1, SN2]);
+  await expect.poll(() => ids(page)).toEqual(['G2', 'G1', 'G4']);
+  // A claim with no argument goes last, whichever the direction.
+  const argument = table(page).getByRole('columnheader', { name: 'Argument' });
+  await argument.getByRole('button').click();
+  await expect.poll(() => ids(page)).toEqual(['G2', 'G1', 'G4']);
+  await argument.getByRole('button').click();
+  await expect.poll(() => ids(page)).toEqual(['G1', 'G2', 'G4']);
 });
 
-test('choosing a row selects its line, and selecting a line chooses its row', async ({ page }) => {
+test('choosing a row selects its claim; a piece selects its line and the row stays chosen; the diagram chooses the row back (CA-4)', async ({ page }) => {
   await turnedOn(page);
-  await choose(page, SN1);
-  await expect.poll(() => selected(page)).toBe('AE1 G2 Sn1');
-  await expect(row(page, SN1)).toHaveAttribute('aria-selected', 'true');
-  // Element Properties shows the line and its relationship.
-  await expect(page.getByRole('region', { name: 'Element Properties' })).toContainText('AE1');
-  // The arrows move the choice, and the selection with it.
+  await choose(page, 'G2');
+  await expect.poll(() => selected(page)).toBe('G2');
+  await expect(row(page, 'G2')).toHaveAttribute('aria-selected', 'true');
+  // The arrows move the choice, and the selection with it; the focus stays in the table.
   await page.keyboard.press('ArrowDown');
-  await expect.poll(() => selected(page)).toBe('AE1 G2 Sn2');
-  // The line from the Strategy, for a Solution under it (CS7).
-  await choose(page, SN4);
-  await expect.poll(() => selected(page)).toBe('I1 S1 Sn4');
-  // A line clicked on the diagram chooses its row.
+  await expect.poll(() => selected(page)).toBe('G4');
+  expect(await page.evaluate(() => document.activeElement?.closest('[role="grid"]') !== null)).toBe(true);
+  await expect(row(page, 'G4')).toHaveAttribute('aria-selected', 'true');
+  // A piece's button selects its line; the row it is in is chosen and stays so.
+  await row(page, 'G2').getByRole('button', { name: 'Sn1', exact: true }).click();
+  await expect.poll(() => selected(page)).toBe('AE1 G2 Sn1');
+  await expect(row(page, 'G2')).toHaveAttribute('aria-selected', 'true');
+  await row(page, 'G2').getByRole('button', { name: 'CE2', exact: true }).click();
+  await expect.poll(() => selected(page)).toBe('K2 CE2 AE1');
+  await expect(row(page, 'G2')).toHaveAttribute('aria-selected', 'true');
+  // A Justification: selected, Element Properties shows it, the row stays chosen.
+  await row(page, 'G2').getByRole('button', { name: 'J1', exact: true }).click();
+  await expect.poll(() => selected(page)).toBe('J1');
+  await expect(row(page, 'G2')).toHaveAttribute('aria-selected', 'true');
+  // A line clicked on the diagram chooses the row of the claim it supports.
+  await choose(page, 'G1');
+  await expect.poll(() => selected(page)).toBe('G1');
   const at = await onLine(page, 'K1', 'CE1', 'G2');
   await page.mouse.click(at.x, at.y);
   await expect.poll(() => selected(page)).toBe('K1 CE1 G2');
-  await expect(row(page, CE1)).toHaveAttribute('aria-selected', 'true');
-  await expect(row(page, SN4)).toHaveAttribute('aria-selected', 'false');
-  // A node is no row: none is chosen.
-  await page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem', { name: /\bSn1( ?[,、]|$)/ }).click();
-  await expect.poll(() => selected(page)).toBe('Sn1');
+  await expect(row(page, 'G2')).toHaveAttribute('aria-selected', 'true');
+  await expect(row(page, 'G1')).toHaveAttribute('aria-selected', 'false');
+  // A node the row does not name (the Context C1): none is chosen.
+  await page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem', { name: /\bC1( ?[,、]|$)/ }).click();
+  await expect.poll(() => selected(page)).toBe('C1');
   await expect(table(page).locator('tbody tr[aria-selected="true"]')).toHaveCount(0);
 });
 
-test('a row of a package not shown opens the whole case', async ({ page }) => {
-  await turnedOn(page, 'oasc-ja.sacm.xmi');
-  await page.getByRole('tree', { name: 'Case Explorer' }).getByRole('treeitem', { name: /Vehicle Safety/ }).click();
-  await expect.poll(async () => (await hook(page)).diagram?.package ?? null).toBe('ARG_VehicleSafety');
-  // A row whose line this package does not draw.
-  const drawn = new Set((await hook(page)).diagram!.diagram.edges.map((edge) => `${edge.relationship} ${edge.from} ${edge.to}`));
-  const other = (await ids(page)).find((id) => id !== null && !drawn.has(id.split(' ').slice(0, 3).join(' ')));
-  expect(other).toBeDefined();
-  await choose(page, other!);
-  await expect.poll(async () => (await hook(page)).diagram?.package ?? null).toBeNull();
-  await expect.poll(() => selected(page)).toBe(other!.split(' ').slice(0, 3).join(' '));
-  await expect(row(page, other!)).toHaveAttribute('aria-selected', 'true');
+test('in a case with modules, a row shows its module, and choosing it shows its claim in that module, never the whole case (CA-4)', async ({ page }) => {
+  await turnedOn(page, 'modular.sacm.xmi', '&lang=en');
+  await expect(table(page).getByRole('columnheader')).toHaveText(['Claim', 'Module', 'Evidence', 'Argument', 'For', 'Against']);
+  await expect.poll(() => ids(page)).toEqual(['G1', 'BG1']);
+  await expect(cells(page, 'G1').nth(1)).toHaveText('Vehicle');
+  // One piece cited through two away solutions: two lines, each marked as away.
+  await expect(row(page, 'G1').getByTestId('cse-piece')).toHaveText(['BSn1 BrakeTestReport away, from Braking', 'BSn1 BrakeTestReport away, from BrakingInterface']);
+  await expect(cells(page, 'G1').nth(4)).toHaveText('2');
+  await choose(page, 'BG1');
+  await expect.poll(() => shownPackage(page)).toBe('pkg_braking');
+  await expect.poll(() => selected(page)).toBe('BG1');
+  // ↑ moves to a claim of another module: that module is shown.
+  await page.keyboard.press('ArrowUp');
+  await expect.poll(() => shownPackage(page)).toBe('pkg_vehicle');
+  await expect.poll(() => selected(page)).toBe('G1');
+  // A piece through an away solution: its line, in the claim's module.
+  await row(page, 'G1').getByRole('button', { name: 'BSn1' }).nth(1).click();
+  await expect.poll(() => selected(page)).toBe('ev_vehicle G1 away_solution_interface');
+  expect(await shownPackage(page)).toBe('pkg_vehicle');
+});
+
+test('Export as CSV… downloads the register as the tab shows it, a line per claim and piece (CA-5)', async ({ page }) => {
+  await turnedOn(page);
+  const heading = table(page).getByRole('columnheader', { name: 'Against' });
+  await heading.getByRole('button').click();
+  await heading.getByRole('button').click();
+  await expect.poll(() => ids(page)).toEqual(['G2', 'G1', 'G4']);
+  const [download] = await Promise.all([page.waitForEvent('download'), page.getByTestId('cse-export').click()]);
+  expect(download.suggestedFilename()).toBe('cse.claims-and-evidence.csv');
+  const text = await readFile((await download.path())!, 'utf8');
+  expect(text.startsWith('\uFEFFClaim identifier,Claim,Claim SACM ID,Module,')).toBe(true);
+  const lines = text.slice(1).trimEnd().split('\r\n');
+  // The header, then G2's four pieces, G1's and G4's: in the order the table shows.
+  expect(lines.slice(1).map((line) => line.split(',')[0])).toEqual(['G2', 'G2', 'G2', 'G2', 'G1', 'G4']);
+  expect(lines[4]).toContain('CE2,Rig not representative,CE2,,Challenges,"the support by Sn1, Sn2"');
+  await expect(page.getByText('Downloaded cse.claims-and-evidence.csv.')).toBeVisible();
 });
 
 test('in Japanese: the menu, the tab, the headings and the words', async ({ page }) => {
@@ -204,15 +243,18 @@ test('in Japanese: the menu, the tab, the headings and the words', async ({ page
   await toggle(page, '表示', '主張と証拠');
   await expect(page.getByRole('tab', { name: '主張と証拠' })).toHaveAttribute('aria-selected', 'true');
   const name = '主張と証拠';
-  await expect(table(page, name).getByRole('columnheader')).toHaveText(['主張', '証拠', '支持・異議', 'ACP', '関係を共有する組']);
-  await expect(cells(page, SN4, name).nth(2)).toHaveText('S1 を通じて支持');
-  await expect(cells(page, CE1, name).nth(2)).toHaveText('異議');
-  await expect(cells(page, SN3, name).nth(3)).toHaveText('なし');
-  await expect(cells(page, CE2, name).nth(0)).toHaveText('G2 から Sn1 への線');
+  await expect(table(page, name).getByRole('columnheader')).toHaveText(['主張', '証拠', '論証', '支持', '異議']);
+  await expect(page.getByTestId('cse-count')).toHaveText('主張 3 件、証拠 6 件');
+  await expect(row(page, 'G1', name).getByTestId('cse-piece')).toHaveText(['Sn4 Hazard log S1 を通じて']);
+  await expect(row(page, 'G2', name).getByTestId('cse-piece').nth(3)).toHaveText('CE2 Rig not representative Sn1、Sn2 による支持への異議');
+  await expect(cells(page, 'G4', name).nth(2)).toHaveText('なし');
+  await expect(page.getByTestId('cse-export')).toHaveText('CSV として書き出し…');
 });
 
-test('a case with no evidence says so', async ({ page }) => {
+test('a case with no evidence says so, and has nothing to export', async ({ page }) => {
   await turnedOn(page, 'terms.sacm.xmi');
   await expect(rows(page)).toHaveCount(0);
   await expect(table(page)).toContainText('No claim has evidence.');
+  await expect(page.getByTestId('cse-count')).toHaveText('0 claims, 0 pieces of evidence');
+  await expect(page.getByTestId('cse-export')).toHaveAttribute('aria-disabled', 'true');
 });

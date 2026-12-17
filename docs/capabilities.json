@@ -962,15 +962,33 @@
     {
       "id": "AF-ENG-009",
       "title": "Claims and evidence (CSE) register",
-      "description": "The Claims and evidence tab lists, read-only, each pairing of a piece of evidence with a claim it supports or challenges.",
+      "description": "The Claims and evidence tab lists, read-only, each claim with all of its evidence, for and against it, and the argument the case gives for it, its Justifications and assurance claim points. Choosing a row shows the claim in the module that draws it.",
       "status": "available",
       "milestone": 3,
       "tests": [
         "crates/af-registers/tests/cse.rs::v5_a_pairing_is_each_support_or_challenge_line_of_a_solution",
-        "ui/e2e/cse.spec.ts::each pairing is a row: its claim, its evidence, for or against, its ACPs and the pairings it shares its relationship with"
+        "crates/af-registers/tests/cse.rs::ca2_a_row_is_a_claim_with_all_of_its_evidence",
+        "crates/af-registers/tests/cse.rs::ca3_a_row_shows_its_justifications_and_its_acps",
+        "ui/e2e/cse.spec.ts::a row is a claim: its evidence, one line per piece, its argument, and the count for and against it (CA-2, CA-3)",
+        "ui/e2e/cse.spec.ts::in a case with modules, a row shows its module, and choosing it shows its claim in that module, never the whole case (CA-4)"
       ],
       "docs": [
-        "docs/roadmap/milestone-3-cse.md"
+        "docs/roadmap/milestone-3-cse.md",
+        "docs/roadmap/cse-assessment.md"
+      ]
+    },
+    {
+      "id": "AF-ENG-113",
+      "title": "Claims and evidence exported as CSV",
+      "description": "Export as CSV… in the Claims and evidence tab writes the register as the tab shows it, a line per claim and piece of evidence, with each element's SACM id and the evidence's location, for an assessment kept in a spreadsheet: saved in the desktop, downloaded in the browser.",
+      "status": "available",
+      "milestone": 3,
+      "tests": [
+        "ui/src/cseExport.test.ts::has a line per claim and piece, the claim repeated on each, with the SACM ids",
+        "ui/e2e/cse.spec.ts::Export as CSV… downloads the register as the tab shows it, a line per claim and piece (CA-5)"
+      ],
+      "docs": [
+        "docs/roadmap/cse-assessment.md"
       ]
     },
     {

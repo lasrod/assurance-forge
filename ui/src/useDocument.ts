@@ -287,6 +287,8 @@ type Said =
   | { kind: 'reviewSaved'; name: string; downloaded: boolean; markdown: boolean }
   | { kind: 'findingsExported'; name: string; downloaded: boolean }
   | { kind: 'findingsExportRefused'; code: string }
+  | { kind: 'cseExported'; name: string; downloaded: boolean }
+  | { kind: 'cseExportRefused'; code: string }
   | { kind: 'reviewSaveRefused'; code: string }
   /** The diagram exported as SVG (X1 of the diagram export plan), as the interactive page (X3) or as the website kit (X5), `as` says: the file's name. */
   | { kind: 'svgExported'; name: string; downloaded: boolean; as: 'picture' | 'page' | 'kit' }
@@ -2768,6 +2770,23 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     },
     [fileName],
   );
+  /** Export as CSV… of the Claims and evidence tab (CA-5, #1330): `text`, the register as the tab shows it, saved or downloaded. */
+  const saveClaimsEvidence = useCallback(
+    async (text: string): Promise<void> => {
+      const on = coreRef.current;
+      if (!on || fileName === null) return;
+      let result: SaveResult;
+      try {
+        result = await on.saveClaimsEvidence(fileName, text);
+      } catch {
+        result = { result: 'refused', code: 'AF-SAVE-007' };
+      }
+      if (result.result === 'cancelled') return;
+      if (result.result === 'refused') setState({ kind: 'cseExportRefused', code: result.code });
+      else setState({ kind: 'cseExported', name: result.name, downloaded: on.saveReviewAs === null });
+    },
+    [fileName],
+  );
   /** An export the core makes, saved or downloaded by `make`, said in the status bar as what it is (`as`). */
   const exported = useCallback(
     async (make: (on: Core, file: string) => Promise<SaveResult>, as: 'picture' | 'page' | 'kit' = 'picture'): Promise<void> => {
@@ -3282,6 +3301,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     saveReview,
     saveReviewMarkdown,
     saveFindings,
+    saveClaimsEvidence,
     exportSvg,
     exportPage,
     openReview,

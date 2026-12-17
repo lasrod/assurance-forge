@@ -3257,8 +3257,9 @@ pub enum ArtifactField {
     Date,
 }
 
-/// The CSE register: each pairing of a piece of evidence with a claim it
-/// supports or challenges (V5), in document order. The frontend sorts it.
+/// The CSE register (CA-2, CA-3 of `docs/roadmap/cse-assessment.md`): each
+/// claim with the evidence that supports or challenges it, and the argument
+/// the case gives for it, in the view's order. The frontend sorts it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "typescript", derive(TS))]
 #[serde(rename_all = "camelCase")]
@@ -3266,53 +3267,89 @@ pub struct CseRegister {
     pub revision: u32,
     /// The interface language its texts are read in.
     pub language: String,
-    pub rows: Vec<CsePairing>,
+    /// The case has more than one module: the tab shows each claim's.
+    pub modular: bool,
+    pub rows: Vec<CseClaim>,
 }
 
-/// A pairing of a piece of evidence with a claim (V5 to V8).
+/// A claim: a node a pairing of evidence names (V5, V9), drawn as a Goal in
+/// a well-formed case.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "typescript", derive(TS))]
 #[serde(rename_all = "camelCase")]
-pub struct CsePairing {
-    /// The line it is drawn as, which choosing it selects (CS7), and the
-    /// relationship that carries it: pairings with the same one share it
-    /// (CS4).
+pub struct CseClaim {
+    /// The node and what it says (T1 to T3).
+    pub node: CseSide,
+    /// It is defeated (DF3, DF7, DF10): drawn with GSN's cross.
+    pub defeated: bool,
+    /// The SACM id of the module that draws it, which choosing its row
+    /// shows (CA-4); null for a node in no module.
+    pub module: Option<String>,
+    /// That module's identifier (MX5).
+    pub module_name: Option<String>,
+    /// Its evidence: the pieces that support it, then those that challenge
+    /// it or one of its supports.
+    pub evidence: Vec<CsePiece>,
+    /// The Justifications in its context, then in its Strategies'.
+    pub justifications: Vec<CseJustification>,
+    /// The assurance claim points on its evidence's relationships, each once.
+    pub acps: Vec<CseAcp>,
+}
+
+/// A piece of evidence of a claim: a pairing (V5), drawn as one line.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct CsePiece {
+    /// The line it is drawn as, which choosing it selects, and the
+    /// relationship that carries it.
     pub line: CseLine,
     /// The evidence: a node drawn as a Solution.
     pub evidence: CseSide,
-    /// What it supports or challenges: a node, a line, or a relationship
-    /// not drawn.
-    pub claim: EvidenceTarget,
-    /// The claim's name and statement, when it is a node (T2, T3).
-    pub claim_name: Option<String>,
-    pub claim_statement: Option<String>,
-    /// The `lang` of each, which the tab's text takes (WCAG 3.1.2,
-    /// #1190). Null for one in no language.
-    pub claim_name_language: Option<String>,
-    pub claim_statement_language: Option<String>,
-    /// It challenges its claim (CS2).
+    /// It challenges the claim, or one of its supports (CS2).
     pub counter: bool,
+    /// The support it challenges, when that is not the claim itself.
+    pub against: Option<CseAgainst>,
     /// The Strategy it supports its claim through (CS3).
     pub via: Option<EvidenceNode>,
-    /// The assurance claim points of its relationship (V8), drawn on its
-    /// first line.
-    pub acps: Vec<CseAcp>,
+    /// The away solution it is cited through (modular plan MX20): its line
+    /// is the one above, in the module that cites the evidence.
+    pub away: Option<CseAway>,
     /// The SACM id of the argument package that holds the evidence.
     pub package: Option<String>,
-    /// The away solution it is paired through (modular plan MX20): its
-    /// line is the one above, in the module that cites the evidence. Null
-    /// for the evidence's own lines.
-    pub away: Option<CseAway>,
-    /// Its relationship is defeated (GSN v3 Table 1:6-2; challenges plan
-    /// DF4, DF10): the diagram crosses its first line, and the evidence no
-    /// longer supports, or challenges, its claim while the defeat stands.
+    /// Its relationship is defeated (DF4, DF10): the diagram crosses its
+    /// first line.
     pub defeated: bool,
-    /// Its claim is defeated (DF3, DF7, DF10): a node drawn with the cross,
-    /// or a defeated line.
-    pub claim_defeated: bool,
+    /// The locations of the resources it cites (V4), as the Evidence tab
+    /// reads them.
+    pub locations: Vec<String>,
 }
 
-/// The away solution a pairing is made through (MX20).
+/// A support of a claim that counter evidence challenges.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct CseAgainst {
+    /// The SACM id of the relationship challenged.
+    pub relationship: String,
+    /// What it is by: the nodes its lines lead to, the Strategy left out.
+    /// Empty for a relationship the diagram draws no line for.
+    pub by: Vec<EvidenceNode>,
+    /// The support is defeated (DF4, DF10): a challenge of it succeeded.
+    pub defeated: bool,
+}
+
+/// A Justification in the context of a claim or of its Strategy (CA-3).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct CseJustification {
+    pub node: CseSide,
+    /// The claim or the Strategy whose context it is in.
+    pub on: EvidenceNode,
+}
+
+/// The away solution a piece is cited through (MX20).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "typescript", derive(TS))]
 #[serde(rename_all = "camelCase")]
@@ -3335,7 +3372,7 @@ pub struct CseLine {
     pub to: String,
 }
 
-/// A node of a pairing, with what it says (T1 to T3).
+/// A node of the register, with what it says (T1 to T3).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "typescript", derive(TS))]
 #[serde(rename_all = "camelCase")]
@@ -3349,13 +3386,26 @@ pub struct CseSide {
     pub statement_language: Option<String>,
 }
 
-/// An assurance claim point: its confidence `Claim` and its label (E11).
+/// An assurance claim point on a relationship of a claim's evidence (E11,
+/// CA-3): its confidence `Claim`, its label, and what it says.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "typescript", derive(TS))]
 #[serde(rename_all = "camelCase")]
 pub struct CseAcp {
     pub claim: String,
     pub label: String,
+    /// The package of its confidence argument when it is another than the
+    /// relationship's: what the ACP opens, as a click on it does.
+    pub package: Option<String>,
+    /// The SACM id of the relationship it is on.
+    pub relationship: String,
+    /// The claim's pieces of evidence on that relationship.
+    pub on: Vec<EvidenceNode>,
+    /// What its confidence `Claim` says, and the `lang` of each (#1190).
+    pub name: Option<String>,
+    pub statement: Option<String>,
+    pub name_language: Option<String>,
+    pub statement_language: Option<String>,
 }
 
 /// A terminology package and its terms and categories.
@@ -5282,7 +5332,10 @@ pub fn typescript() -> String {
         EvidenceArtifact::decl(&cfg),
         ArtifactField::decl(&cfg),
         CseRegister::decl(&cfg),
-        CsePairing::decl(&cfg),
+        CseClaim::decl(&cfg),
+        CsePiece::decl(&cfg),
+        CseAgainst::decl(&cfg),
+        CseJustification::decl(&cfg),
         CseLine::decl(&cfg),
         CseAway::decl(&cfg),
         CseSide::decl(&cfg),

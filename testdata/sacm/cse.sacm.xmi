@@ -69,6 +69,15 @@
       <taggedValue xmi:id="tv_ACP1"><key><value content="assuranceForge.gsn.acp" /></key><content><value content="description" /></content></taggedValue>
       <description xmi:id="d_ACP1"><content><value lang="en" content="The tests cover every fault of the FMEA." /></content></description>
     </argumentElement>
+    <!-- The argument for a claim (CA-3 of docs/roadmap/cse-assessment.md): a Justification in G2's context, and one in the Strategy's. -->
+    <argumentElement xmi:type="sacm:Claim" xmi:id="J1" assertionDeclaration="axiomatic">
+      <name content="J1" />
+      <description xmi:id="d_J1"><content><value lang="en" content="Fault injection covers the assist's failure modes." /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="J2" assertionDeclaration="axiomatic">
+      <name content="J2" />
+      <description xmi:id="d_J2"><content><value lang="en" content="The hazard log is the item's agreed list of hazards." /></content></description>
+    </argumentElement>
     <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I1" source="G2 G3 Sn4" target="G1" reasoning="S1"><name content="I1" /></argumentElement>
     <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="AE1" source="Sn1 Sn2" target="G2" metaClaim="ACP1"><name content="AE1" /></argumentElement>
     <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="AE2" source="Sn3" target="G4"><name content="AE2" /></argumentElement>
@@ -76,5 +85,7 @@
     <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="K1" source="CE1" target="G2" isCounter="true"><name content="K1" /></argumentElement>
     <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="K2" source="CE2" target="AE1" isCounter="true"><name content="K2" /></argumentElement>
     <argumentElement xmi:type="sacm:AssertedContext" xmi:id="AC1" source="C1" target="G1"><name content="AC1" /></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="AC2" source="J1" target="G2"><name content="AC2" /></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="AC3" source="J2" target="S1"><name content="AC3" /></argumentElement>
   </argumentPackage>
 </sacm:AssuranceCasePackage>

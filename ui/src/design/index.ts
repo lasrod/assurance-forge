@@ -64,6 +64,7 @@ export type {
   SelectItem,
   SelectOption,
   TableColumn,
+  TableHandle,
   TableSort,
   TableSortDirection,
   Theme,

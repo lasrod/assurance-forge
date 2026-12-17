@@ -2278,13 +2278,48 @@ export type CseRegister = { revision: number,
 /**
  * The interface language its texts are read in.
  */
-language: string, rows: Array<CsePairing>, };
-
-export type CsePairing = { 
+language: string, 
 /**
- * The line it is drawn as, which choosing it selects (CS7), and the
- * relationship that carries it: pairings with the same one share it
- * (CS4).
+ * The case has more than one module: the tab shows each claim's.
+ */
+modular: boolean, rows: Array<CseClaim>, };
+
+export type CseClaim = { 
+/**
+ * The node and what it says (T1 to T3).
+ */
+node: CseSide, 
+/**
+ * It is defeated (DF3, DF7, DF10): drawn with GSN's cross.
+ */
+defeated: boolean, 
+/**
+ * The SACM id of the module that draws it, which choosing its row
+ * shows (CA-4); null for a node in no module.
+ */
+module: string | null, 
+/**
+ * That module's identifier (MX5).
+ */
+moduleName: string | null, 
+/**
+ * Its evidence: the pieces that support it, then those that challenge
+ * it or one of its supports.
+ */
+evidence: Array<CsePiece>, 
+/**
+ * The Justifications in its context, then in its Strategies'.
+ */
+justifications: Array<CseJustification>, 
+/**
+ * The assurance claim points on its evidence's relationships, each once.
+ */
+acps: Array<CseAcp>, };
+
+export type CsePiece = { 
+/**
+ * The line it is drawn as, which choosing it selects, and the
+ * relationship that carries it.
  */
 line: CseLine, 
 /**
@@ -2292,53 +2327,57 @@ line: CseLine,
  */
 evidence: CseSide, 
 /**
- * What it supports or challenges: a node, a line, or a relationship
- * not drawn.
- */
-claim: EvidenceTarget, 
-/**
- * The claim's name and statement, when it is a node (T2, T3).
- */
-claimName: string | null, claimStatement: string | null, 
-/**
- * The `lang` of each, which the tab's text takes (WCAG 3.1.2,
- * #1190). Null for one in no language.
- */
-claimNameLanguage: string | null, claimStatementLanguage: string | null, 
-/**
- * It challenges its claim (CS2).
+ * It challenges the claim, or one of its supports (CS2).
  */
 counter: boolean, 
+/**
+ * The support it challenges, when that is not the claim itself.
+ */
+against: CseAgainst | null, 
 /**
  * The Strategy it supports its claim through (CS3).
  */
 via: EvidenceNode | null, 
 /**
- * The assurance claim points of its relationship (V8), drawn on its
- * first line.
+ * The away solution it is cited through (modular plan MX20): its line
+ * is the one above, in the module that cites the evidence.
  */
-acps: Array<CseAcp>, 
+away: CseAway | null, 
 /**
  * The SACM id of the argument package that holds the evidence.
  */
 package: string | null, 
 /**
- * The away solution it is paired through (modular plan MX20): its
- * line is the one above, in the module that cites the evidence. Null
- * for the evidence's own lines.
- */
-away: CseAway | null, 
-/**
- * Its relationship is defeated (GSN v3 Table 1:6-2; challenges plan
- * DF4, DF10): the diagram crosses its first line, and the evidence no
- * longer supports, or challenges, its claim while the defeat stands.
+ * Its relationship is defeated (DF4, DF10): the diagram crosses its
+ * first line.
  */
 defeated: boolean, 
 /**
- * Its claim is defeated (DF3, DF7, DF10): a node drawn with the cross,
- * or a defeated line.
+ * The locations of the resources it cites (V4), as the Evidence tab
+ * reads them.
  */
-claimDefeated: boolean, };
+locations: Array<string>, };
+
+export type CseAgainst = { 
+/**
+ * The SACM id of the relationship challenged.
+ */
+relationship: string, 
+/**
+ * What it is by: the nodes its lines lead to, the Strategy left out.
+ * Empty for a relationship the diagram draws no line for.
+ */
+by: Array<EvidenceNode>, 
+/**
+ * The support is defeated (DF4, DF10): a challenge of it succeeded.
+ */
+defeated: boolean, };
+
+export type CseJustification = { node: CseSide, 
+/**
+ * The claim or the Strategy whose context it is in.
+ */
+on: EvidenceNode, };
 
 export type CseLine = { relationship: string, from: string, to: string, };
 
@@ -2360,7 +2399,24 @@ export type CseSide = { id: string, identifier: string, name: string | null, sta
  */
 nameLanguage: string | null, statementLanguage: string | null, };
 
-export type CseAcp = { claim: string, label: string, };
+export type CseAcp = { claim: string, label: string, 
+/**
+ * The package of its confidence argument when it is another than the
+ * relationship's: what the ACP opens, as a click on it does.
+ */
+package: string | null, 
+/**
+ * The SACM id of the relationship it is on.
+ */
+relationship: string, 
+/**
+ * The claim's pieces of evidence on that relationship.
+ */
+on: Array<EvidenceNode>, 
+/**
+ * What its confidence `Claim` says, and the `lang` of each (#1190).
+ */
+name: string | null, statement: string | null, nameLanguage: string | null, statementLanguage: string | null, };
 
 export type GlossaryPackage = { 
 /**

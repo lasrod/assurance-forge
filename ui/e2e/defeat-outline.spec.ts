@@ -107,12 +107,13 @@ test('the Claims and evidence tab marks a defeated relationship and a defeated c
   const rows = table.locator('tbody tr[data-id]');
   await expect(rows).toHaveCount(2);
   // Sn1 supports G6 through E1, which is defeated; G6 is not.
-  const support = table.locator('tbody tr[data-id^="E1 "]');
+  const support = table.locator('tbody tr[data-id="G6"]');
   await expect(support.getByRole('img', { name: 'Relationship defeated' })).toHaveCount(1);
   await expect(support.getByRole('img', { name: 'Claim defeated' })).toHaveCount(0);
-  // CSn1 challenges the defeated inference I2: its claim is defeated.
-  const challenge = table.locator('tbody tr[data-id^="CH2 "]');
-  await expect(challenge.getByRole('img', { name: 'Claim defeated' })).toHaveCount(1);
+  // CSn1 challenges the inference I2, the support of G1 by G4, which is defeated: in G1's row (#1330).
+  const challenge = table.locator('tbody tr[data-id="G1"]');
+  await expect(challenge.getByTestId('cse-piece')).toHaveText(['CSn1 LatencyReport against the support by G4']);
+  await expect(challenge.getByRole('img', { name: 'Support defeated' })).toHaveCount(1);
   await expect(challenge.getByRole('img', { name: 'Relationship defeated' })).toHaveCount(0);
   if (browserName === 'chromium') {
     await page.getByTestId('cse-panel').screenshot({ path: 'test-results/defeat-g8/claims-and-evidence.png' });

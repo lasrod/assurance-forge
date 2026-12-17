@@ -410,7 +410,7 @@ test('the Claims and evidence tab and a proposal in the Review tab give each tex
   await expect(pairing.locator('[lang="en"]')).toHaveText(['Wet road']);
   // The identifiers keep the interface's language.
   await expect(pairing.locator('.datum-mono')).toHaveText(['G3', 'Sn1']);
-  await expect(pairing.locator('.datum-mono[lang]')).toHaveCount(0);
+  await expect(pairing.locator('.datum-mono[lang], .datum-mono [lang]')).toHaveCount(0);
 
   // A proposal writing G3's German statement: quoted in German.
   const navigator = page.getByRole('tree', { name: 'Argument Navigator' });

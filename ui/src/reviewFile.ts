@@ -15,6 +15,11 @@ export function findingsName(caseName: string, extension: 'md' | 'csv'): string 
   return `${stem(caseName)}.findings.${extension}`;
 }
 
+/** Export as CSV… of the Claims and evidence tab (#1330): `brake.sacm.xmi` gives `brake.claims-and-evidence.csv`. */
+export function claimsEvidenceName(caseName: string): string {
+  return `${stem(caseName)}.claims-and-evidence.csv`;
+}
+
 /** The case's file name without its SACM extension. */
 function stem(caseName: string): string {
   // The first extension it ends with; a name that is only the extension is kept whole.

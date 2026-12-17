@@ -85,6 +85,17 @@ section.
 
 Each with a changelog fragment, and `docs/capabilities.toml` updated.
 
+Step 1 was proposed on 16 December 2026 and its eight questions answered on
+17 December 2026, each as the designer recommended (#1330). Steps 2 to 4
+were built on 17 December 2026: `af-registers::cse::claims` (V35 of the
+mapping record), the tab in `ui/src/CsePanel.tsx` and the CSV in
+`ui/src/cseExport.ts`. The table cell that lists a row's items, one per
+line, is DATUM's to build (lasrod/datum-ui#261); until it is, the items are
+lines of one text box. Step 3 had its accessibility audit and design
+review on 17 December 2026; what they found that DATUM's cell would settle
+(the list's semantics, a hanging indent, an item's selected look) is on
+#261.
+
 ## Stage 2, once asked for
 
 Built from CA-7 to CA-9 and these questions, answered first:

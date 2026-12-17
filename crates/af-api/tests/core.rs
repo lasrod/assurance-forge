@@ -2878,50 +2878,104 @@ fn a_location_is_given_changed_and_cleared_each_one_undo_step_and_a_refusal_is_a
     assert!(sn7.is_some_and(|row| row.cites.is_empty()));
 }
 
+/// A claim's row: its identifier, and each piece as evidence, relationship and stance.
+type ClaimRow<'a> = (&'a str, Vec<(&'a str, &'a str, bool)>);
+
 #[test]
-fn the_cse_register_lists_each_pairing_with_its_relationship_line_and_acps() {
+fn the_cse_register_lists_each_claim_with_its_evidence_and_argument() {
     let mut core = core("en");
     assert!(core.cse().is_none());
     core.open(&testdata("sacm/cse.sacm.xmi"));
     let register = core.cse().unwrap_or_else(|| panic!("open"));
     assert_eq!((register.revision, register.language.as_str()), (1, "en"));
-    let rows: Vec<(&str, &str, bool)> = register
+    // One module: the tab names none (#1330).
+    assert!(!register.modular);
+    let rows: Vec<ClaimRow<'_>> = register
         .rows
         .iter()
         .map(|row| {
             (
-                row.evidence.identifier.as_str(),
-                row.line.relationship.as_str(),
-                row.counter,
+                row.node.identifier.as_str(),
+                row.evidence
+                    .iter()
+                    .map(|piece| {
+                        (
+                            piece.evidence.identifier.as_str(),
+                            piece.line.relationship.as_str(),
+                            piece.counter,
+                        )
+                    })
+                    .collect(),
             )
         })
         .collect();
     assert_eq!(
         rows,
         [
-            ("Sn1", "AE1", false),
-            ("Sn2", "AE1", false),
-            ("Sn3", "AE2", false),
-            ("Sn4", "I1", false),
-            ("CE1", "K1", true),
-            ("CE2", "K2", true),
+            ("G1", vec![("Sn4", "I1", false)]),
+            (
+                "G2",
+                vec![
+                    ("Sn1", "AE1", false),
+                    ("Sn2", "AE1", false),
+                    ("CE1", "K1", true),
+                    ("CE2", "K2", true),
+                ]
+            ),
+            ("G4", vec![("Sn3", "AE2", false)]),
         ]
     );
-    // As JSON: the claim as the evidence register gives a target, the line
-    // as the diagram keys an edge, the Strategy and the ACPs.
+    // As JSON: the claim's module, which its row shows it in (CA-4), the
+    // line as the diagram keys an edge, the Strategy, the support a piece
+    // challenges, the Justifications and the ACPs (CA-3).
     let json = serde_json::to_value(&register).unwrap_or_else(|error| panic!("{error}"));
-    assert_eq!(json["rows"][0]["claim"]["type"], "node");
-    assert_eq!(json["rows"][0]["claim"]["identifier"], "G2");
+    let g2 = &json["rows"][1];
     assert_eq!(
-        json["rows"][0]["claimStatement"],
+        g2["node"]["statement"],
         "Loss of steering assist is mitigated."
     );
-    assert_eq!(json["rows"][0]["line"]["from"], "G2");
-    assert_eq!(json["rows"][0]["acps"][0]["label"], "ACP1");
-    assert_eq!(json["rows"][3]["via"]["identifier"], "S1");
-    assert_eq!(json["rows"][3]["claim"]["identifier"], "G1");
-    assert_eq!(json["rows"][5]["claim"]["type"], "line");
-    assert_eq!(json["rows"][5]["line"]["to"], "AE1");
+    assert_eq!(g2["module"], "pkg_cse");
+    assert_eq!(g2["moduleName"], "CseArgument");
+    assert_eq!(g2["evidence"][0]["line"]["from"], "G2");
+    assert_eq!(g2["evidence"][3]["against"]["relationship"], "AE1");
+    assert_eq!(g2["evidence"][3]["against"]["by"][1]["identifier"], "Sn2");
+    assert_eq!(g2["justifications"][0]["node"]["identifier"], "J1");
+    assert_eq!(g2["acps"][0]["label"], "ACP1");
+    assert_eq!(g2["acps"][0]["on"][0]["identifier"], "Sn1");
+    assert_eq!(json["rows"][0]["evidence"][0]["via"]["identifier"], "S1");
+    assert_eq!(
+        json["rows"][0]["justifications"][0]["on"]["identifier"],
+        "S1"
+    );
+}
+
+/// CA-2, CA-5 (#1330): a case with modules says so, and a piece carries the
+/// locations of what it cites, as the Evidence tab reads them.
+#[test]
+fn the_cse_register_says_a_case_has_modules_and_gives_each_piece_its_locations() {
+    let mut core = core("en");
+    core.open(&testdata("sacm/modular.sacm.xmi"));
+    let register = core.cse().unwrap_or_else(|| panic!("open"));
+    assert!(register.modular);
+    core.open(&testdata("sacm/evidence.sacm.xmi"));
+    let register = core.cse().unwrap_or_else(|| panic!("open"));
+    let evidence = core.evidence().unwrap_or_else(|| panic!("open"));
+    let mut checked = 0;
+    for piece in register.rows.iter().flat_map(|row| &row.evidence) {
+        let row = evidence
+            .rows
+            .iter()
+            .find(|row| row.id == piece.evidence.id)
+            .unwrap_or_else(|| panic!("{} in the Evidence tab", piece.evidence.id));
+        let locations: Vec<&str> = row
+            .locations
+            .iter()
+            .map(|each| each.text.as_str())
+            .collect();
+        assert_eq!(piece.locations, locations);
+        checked += usize::from(!locations.is_empty());
+    }
+    assert!(checked > 0, "setup: a piece with a location");
 }
 
 #[test]

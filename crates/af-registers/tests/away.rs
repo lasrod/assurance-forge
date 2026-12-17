@@ -7,7 +7,7 @@
 //! its line, marked as away (MX20, M5).
 
 use af_gsn::view::{NodeKind, view};
-use af_registers::cse::{AwayLine, Line, pairings};
+use af_registers::cse::{AwayLine, Line, claims, pairings};
 use af_registers::edit::{
     ArtifactField, ArtifactPlace, LocationError, Place, Refusal, set_artifact, set_location,
 };
@@ -386,4 +386,44 @@ fn af_evid_001_an_away_solution_s_location_version_and_date_are_the_cited_one_s(
         new_package_name: "Evidence",
     };
     set_location(&mut document, &shown, "BSn1", place, "report.pdf", "en").expect("BSn1");
+}
+
+/// A claim's row as its identifier, its module and its pieces' away modules.
+type Row<'a> = (&'a str, Option<&'a str>, Vec<Option<&'a str>>);
+
+/// CA-2 and CA-4 (#1330): in a case with modules, a claim's row names the
+/// module that draws it, which choosing the row shows; a piece cited through
+/// two away solutions is two lines of that row, each marked as away.
+#[test]
+fn ca2_a_claim_of_a_modular_case_names_its_module_and_its_away_pieces() {
+    let document = sample();
+    let shown = view(&document, "en");
+    let found = claims(&document, &shown, "en");
+    let rows: Vec<Row<'_>> = found
+        .iter()
+        .map(|claim| {
+            (
+                claim.node.identifier.as_str(),
+                claim.module_name.as_deref(),
+                claim
+                    .evidence
+                    .iter()
+                    .map(|piece| piece.away.as_ref().map(|away| away.module_name.as_str()))
+                    .collect(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        rows,
+        [
+            (
+                "G1",
+                Some("Vehicle"),
+                vec![Some("Braking"), Some("BrakingInterface")]
+            ),
+            ("BG1", Some("Braking"), vec![None]),
+        ]
+    );
+    let modules: Vec<Option<&str>> = found.iter().map(|claim| claim.module.as_deref()).collect();
+    assert_eq!(modules, [Some("pkg_vehicle"), Some("pkg_braking")]);
 }

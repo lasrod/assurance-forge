@@ -5385,9 +5385,9 @@ impl Core {
         }
     }
 
-    /// The CSE register (V5 to V8): each pairing of a piece of evidence with
-    /// a claim it supports or challenges, in document order; texts in the
-    /// interface language. `None` when nothing is open.
+    /// The CSE register (CA-2, CA-3): each claim with its evidence and its
+    /// argument, in the view's order; texts in the interface language.
+    /// `None` when nothing is open.
     pub fn cse(&self) -> Option<contract::CseRegister> {
         let open = self.open.as_ref()?;
         kept(&open.kept.cse, || self.cse_made())
@@ -5404,45 +5404,79 @@ impl Core {
             name_language: side.name_language,
             statement_language: side.statement_language,
         };
-        let rows = af_registers::cse::pairings(open.session.document(), &open.view)
+        let node = |node: af_registers::evidence::NodeRef| contract::EvidenceNode {
+            id: node.id,
+            identifier: node.identifier,
+        };
+        let rows = af_registers::cse::claims(open.session.document(), &open.view, &self.language)
             .into_iter()
-            .map(|pairing| contract::CsePairing {
-                line: contract::CseLine {
-                    relationship: pairing.line.relationship,
-                    from: pairing.line.from,
-                    to: pairing.line.to,
-                },
-                evidence: side(pairing.evidence),
-                claim: evidence_target(pairing.claim),
-                claim_name: pairing.claim_name,
-                claim_statement: pairing.claim_statement,
-                claim_name_language: pairing.claim_name_language,
-                claim_statement_language: pairing.claim_statement_language,
-                counter: pairing.counter,
-                via: pairing.via.map(|via| contract::EvidenceNode {
-                    id: via.id,
-                    identifier: via.identifier,
-                }),
-                acps: pairing
+            .map(|claim| contract::CseClaim {
+                node: side(claim.node),
+                defeated: claim.defeated,
+                module: claim.module,
+                module_name: claim.module_name,
+                evidence: claim
+                    .evidence
+                    .into_iter()
+                    .map(|piece| contract::CsePiece {
+                        line: contract::CseLine {
+                            relationship: piece.line.relationship,
+                            from: piece.line.from,
+                            to: piece.line.to,
+                        },
+                        evidence: side(piece.evidence),
+                        counter: piece.counter,
+                        against: piece.against.map(|against| contract::CseAgainst {
+                            relationship: against.relationship,
+                            by: against.by.into_iter().map(node).collect(),
+                            defeated: against.defeated,
+                        }),
+                        via: piece.via.map(node),
+                        away: piece.away.map(|away| contract::CseAway {
+                            id: away.id,
+                            module: away.module_name,
+                        }),
+                        package: piece.package,
+                        defeated: piece.defeated,
+                        locations: piece.locations,
+                    })
+                    .collect(),
+                justifications: claim
+                    .justifications
+                    .into_iter()
+                    .map(|justification| contract::CseJustification {
+                        node: side(justification.node),
+                        on: node(justification.on),
+                    })
+                    .collect(),
+                acps: claim
                     .acps
                     .into_iter()
                     .map(|acp| contract::CseAcp {
                         claim: acp.claim,
                         label: acp.label,
+                        package: acp.package,
+                        relationship: acp.relationship,
+                        on: acp.on.into_iter().map(node).collect(),
+                        name: acp.name,
+                        statement: acp.statement,
+                        name_language: acp.name_language,
+                        statement_language: acp.statement_language,
                     })
                     .collect(),
-                package: pairing.package,
-                away: pairing.away.map(|away| contract::CseAway {
-                    id: away.id,
-                    module: away.module_name,
-                }),
-                defeated: pairing.defeated,
-                claim_defeated: pairing.claim_defeated,
             })
+            .collect();
+        // More than one module draws the case's nodes: each claim's is shown.
+        let modules: std::collections::HashSet<&str> = open
+            .view
+            .nodes
+            .iter()
+            .filter_map(|node| node.module.as_deref())
             .collect();
         Some(contract::CseRegister {
             revision: self.revision,
             language: self.language.clone(),
+            modular: modules.len() > 1,
             rows,
         })
     }
