@@ -1,9 +1,10 @@
 # Recommended review: what the application can tell needs a fresh look (plan)
 
-**Authority: plan, to decide.** This page sets out how a "recommended
-review" could work, and the decisions it needs. The maintainer asked for
-the plan on 17 December 2026 (#941); it is built after 1.0. Nothing here is
-decided until the maintainer rules on RW1 to RW8. Once built, what was decided
+**Authority: plan, decided.** This page sets out how a "recommended
+review" works. The maintainer asked for the plan on 17 December 2026
+(#941) and ruled on it the same day: RW1 to RW8 as proposed, the packet
+test of RW1 rather than a narrower one, nothing on the canvas, and Dismiss
+asks for no reason. It is built after 1.0. Once built, what was decided
 is folded into
 [`ARCHITECTURE.md`](https://github.com/lasrod/assurance-forge/blob/main/ARCHITECTURE.md)
 and this page is removed.
@@ -54,9 +55,9 @@ after its only evidence is removed.
 | A pattern changed since a copy of it was used | Not known today: a use copies the pattern into the case (TP14), and whether the case can tell the pattern changed is to be found out | The copy's top node |
 | An agent's proposal accepted beside a node | The review's accepted proposals (RR5) | The nodes the proposal changed |
 
-## Decisions to take
+## Decisions
 
-| | Question | Proposed | Why |
+| | Question | Decided | Why |
 |---|---|---|---|
 | RW1 | What makes a node "recommended for review"? | A node that has a review judgement (a finding, a "nothing found" mark or a challenge mark), and whose **review packet** has changed since that judgement, beyond its own text. Its own text changing already makes the judgement stale (FI4) | It reuses what the review already compares, and gives one rule for the second row of the table above. A node no one has reviewed is "Not reviewed" already, and needs no second word |
 | RW2 | Is it stored? | **No.** It is derived at each revision from the case and the review, like FI4. What is kept is a digest of the node's packet, with each mark and finding, in the review report (not in the SACM file) | "One model": the case holds the argument, not the review's bookkeeping. Derived, an undo clears it as it clears a stale finding |
@@ -92,12 +93,10 @@ after its only evidence is removed.
 Each step is a pull request of its own, with a changelog fragment where a
 user would notice.
 
-## Open questions for the maintainer
+## Answered by the maintainer (17 December 2026)
 
-1. RW1: is "the packet changed" the right test, or too wide? A packet holds
-   the node's surroundings, so a new context two levels up may count. The
-   alternative is a narrower list: what is directly under the node, and its
-   evidence.
-2. RW4: should a node with this state show anything on the canvas at all?
-   The proposal says no, following the 9 December ruling on new notation.
-3. RW6: should Dismiss ask for a reason, kept in the report?
+1. RW1: the packet changed is the test, a change higher up included; not
+   the narrower list of what is directly under the node and its evidence.
+2. RW4: nothing on the canvas.
+3. RW6: Dismiss asks for no reason. The report keeps that it was
+   dismissed, and against which packet.
