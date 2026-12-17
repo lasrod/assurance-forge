@@ -558,14 +558,13 @@ fn view_data(
     // and a second line between the same two nodes are listed again only so
     // that the application's canvas reaches their lines (#1291): the page's
     // outline lists a second parent's premise or context again, as it did,
-    // and these only where they are drawn.
-    let rows = af_layout::outline(view);
-    let repeated = af_layout::repeated(rows.iter().map(|row| (row.node, row.level, row.reference)));
-    let outline: Vec<Value> = rows
+    // and these only where they are drawn. The challengers' and neutral
+    // lines' rows are left out first, so that one of them does not take the
+    // place of a context's or a premise's between the same two nodes; a
+    // reference lists nothing under it, so leaving one out moves no other
+    // row.
+    let rows: Vec<_> = af_layout::outline(view)
         .into_iter()
-        .zip(repeated)
-        .filter(|(_, repeated)| !repeated)
-        .map(|(row, _)| row)
         .filter(|row| {
             !row.reference
                 || row.edge.is_some_and(|edge| {
@@ -575,6 +574,13 @@ fn view_data(
                     )
                 })
         })
+        .collect();
+    let repeated = af_layout::repeated(rows.iter().map(|row| (row.node, row.level, row.reference)));
+    let outline: Vec<Value> = rows
+        .into_iter()
+        .zip(repeated)
+        .filter(|(_, repeated)| !repeated)
+        .map(|(row, _)| row)
         .filter_map(|row| {
             let at = *index.get(view.nodes[row.node].id.as_str())?;
             Some(json!({ "node": at, "level": row.level, "reference": row.reference }))

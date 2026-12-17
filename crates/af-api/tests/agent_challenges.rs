@@ -10,7 +10,9 @@ use af_agent::{
     Answer, ChallengeSetting, Doubt, FileFinding, InApplication, MarkRequest, PacketRequest,
     ProposeRequest, ProposedCommand, Refusal, Request, ReviewRequest, WhichRequest,
 };
-use af_api::contract::{Doubt as PersonsDoubt, EditResult, OpenResult, RecordResult, ReviewScope};
+use af_api::contract::{
+    Doubt as PersonsDoubt, EditResult, OpenResult, OutlineRelation, RecordResult, ReviewScope,
+};
 use af_api::{AgentContext, Core};
 use af_layout::Style;
 
@@ -1205,4 +1207,77 @@ fn issue_1291_the_tree_lists_no_node_again_under_itself_or_the_same_parent() {
     };
     assert_eq!(in_tree("m"), vec![false]);
     assert_eq!(in_tree("n"), vec![false]);
+}
+
+/// #1291, review of #1368: a node that challenges another and is also its
+/// context, the challenge first in the document, is listed under it by its
+/// context, as before: the challenge's row, left out, does not take the
+/// place of the context's.
+#[test]
+fn issue_1291_the_tree_lists_a_context_that_also_challenges_under_its_node() {
+    let text = r#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
+  <name content="Case"/>
+  <argumentPackage xmi:id="p"><name content="P"/>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="top"><name content="top"/></argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="m"><name content="m"/></argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="n"><name content="n"/></argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="x"><name content="x"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="i1" source="m" target="top"><name content="i1"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="i2" source="n" target="top"><name content="i2"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="c1" source="x" target="m"><name content="c1"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="k" source="x" target="n" isCounter="true"><name content="k"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="c2" source="x" target="n"><name content="c2"/></argumentElement>
+  </argumentPackage>
+</sacm:AssuranceCasePackage>"#;
+    let mut core = Core::without_fonts(Style::default(), "en");
+    assert!(
+        matches!(core.open(text.as_bytes()), OpenResult::Opened { .. }),
+        "setup"
+    );
+    let outline = core
+        .outline()
+        .unwrap_or_else(|| panic!("setup: no outline"));
+    // X under M by its context, then under N by the challenge first and by
+    // its context after it.
+    let under_n: Vec<_> = outline
+        .rows
+        .iter()
+        .skip_while(|row| row.id != "n")
+        .skip(1)
+        .map(|row| (row.id.as_str(), row.reference, row.relation))
+        .collect();
+    assert_eq!(
+        under_n,
+        vec![
+            ("x", true, Some(OutlineRelation::Challenges)),
+            ("x", true, Some(OutlineRelation::InContextOf)),
+        ],
+        "setup"
+    );
+    let tree = match asked(
+        &mut core,
+        Request::ArgumentTree(af_agent::TreeRequest {
+            depth: Some(6),
+            ..Default::default()
+        }),
+    ) {
+        Ok(Answer::Tree(tree)) => tree,
+        other => panic!("{other:?}"),
+    };
+    let rows: Vec<(&str, u32, bool)> = tree
+        .rows
+        .iter()
+        .map(|row| (row.node.id.as_str(), row.level, row.reference))
+        .collect();
+    assert_eq!(
+        rows,
+        vec![
+            ("top", 1, false),
+            ("m", 2, false),
+            ("x", 3, false),
+            ("n", 2, false),
+            ("x", 3, true),
+        ]
+    );
 }

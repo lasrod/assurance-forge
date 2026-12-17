@@ -11,6 +11,7 @@
 //! (X7): in the schema, on the nodes they name, and escaped as any text.
 
 use af_export::page::{self, Reading, Shown, Viewer};
+use af_gsn::view::EdgeKind;
 use af_layout::{Diagram, Engine, Fonts, Style};
 use sacm::xmi::{self, Mode, ReadOptions};
 use serde_json::Value;
@@ -1817,4 +1818,82 @@ fn issue_1291_the_pages_outline_lists_no_node_again_under_itself_or_the_same_par
     };
     assert_eq!(listed("m"), vec![false]);
     assert_eq!(listed("n"), vec![false]);
+}
+
+/// #1291, review of #1368: a node that challenges another and is also its
+/// context, the challenge first in the document, is listed under it by its
+/// context, as before: the challenge's row, left out, does not take the
+/// place of the context's.
+#[test]
+fn issue_1291_the_pages_outline_lists_a_context_that_also_challenges_under_its_node() {
+    let text = r#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
+  <name content="Case"/>
+  <argumentPackage xmi:id="p"><name content="P"/>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="top"><name content="top"/></argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="m"><name content="m"/></argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="n"><name content="n"/></argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="x"><name content="x"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="i1" source="m" target="top"><name content="i1"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="i2" source="n" target="top"><name content="i2"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="c1" source="x" target="m"><name content="c1"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="k" source="x" target="n" isCounter="true"><name content="k"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="c2" source="x" target="n"><name content="c2"/></argumentElement>
+  </argumentPackage>
+</sacm:AssuranceCasePackage>"#;
+    let (engine, view, diagram) = read(text.as_bytes(), "en");
+    // X under M by its context, then under N by the challenge first and by
+    // its context after it.
+    let laid: Vec<(&str, usize, bool, Option<EdgeKind>)> = af_layout::outline(&view)
+        .iter()
+        .map(|row| {
+            (
+                view.nodes[row.node].id.as_str(),
+                row.level,
+                row.reference,
+                row.edge.map(|edge| view.edges[edge].kind),
+            )
+        })
+        .collect();
+    assert_eq!(
+        laid,
+        vec![
+            ("top", 1, false, None),
+            ("m", 2, false, Some(EdgeKind::SupportedBy)),
+            ("x", 3, false, Some(EdgeKind::InContextOf)),
+            ("n", 2, false, Some(EdgeKind::SupportedBy)),
+            ("x", 3, true, Some(EdgeKind::Challenge)),
+            ("x", 3, true, Some(EdgeKind::InContextOf)),
+        ],
+        "setup"
+    );
+    let page = page_of(&engine, &view, &diagram, "en");
+    let data = data_of(&engine, &page);
+    let nodes = data["nodes"].as_array().unwrap_or_else(|| panic!("nodes"));
+    let rows: Vec<(&str, u64, bool)> = data["outline"]
+        .as_array()
+        .unwrap_or_else(|| panic!("outline"))
+        .iter()
+        .map(|row| {
+            let at = row["node"].as_u64().unwrap_or(u64::MAX) as usize;
+            (
+                nodes
+                    .get(at)
+                    .and_then(|node| node["id"].as_str())
+                    .unwrap_or(""),
+                row["level"].as_u64().unwrap_or(0),
+                row["reference"].as_bool().unwrap_or(false),
+            )
+        })
+        .collect();
+    assert_eq!(
+        rows,
+        vec![
+            ("top", 1, false),
+            ("m", 2, false),
+            ("x", 3, false),
+            ("n", 2, false),
+            ("x", 3, true),
+        ]
+    );
 }

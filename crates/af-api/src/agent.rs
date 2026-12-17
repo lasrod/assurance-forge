@@ -2614,12 +2614,35 @@ impl Core {
             }
         }
         let waiting = Waiting::new(self.open.as_ref());
+        // A challenger, or a node joined by a neutral line, is listed again
+        // under what it points at only so that the canvas reaches its line
+        // (#1291): the tree lists a second parent's premise or context
+        // again, as it did, and these where they are drawn.
+        let drawn_only = |row: &contract::OutlineRow| {
+            row.reference
+                && !matches!(
+                    row.relation,
+                    Some(
+                        contract::OutlineRelation::Supports
+                            | contract::OutlineRelation::InContextOf
+                    )
+                )
+        };
         // A node under itself, or again under a parent that lists it, is in
-        // the outline only for the canvas (#1291): left out, as before.
-        let repeated = af_layout::repeated(
-            rows.iter()
-                .map(|row| (row.id.as_str(), row.level as usize, row.reference)),
-        );
+        // the outline only for the canvas too: left out, as before. Judged
+        // among the rows the tree may list, so that a challenge's row, left
+        // out, does not take the place of a context's between the same two
+        // nodes. A reference lists nothing under it, so leaving one out
+        // moves no other row.
+        let mut left_out: Vec<bool> = rows.iter().map(drawn_only).collect();
+        let kept: Vec<usize> = (0..rows.len()).filter(|&index| !left_out[index]).collect();
+        let again = af_layout::repeated(kept.iter().map(|&index| {
+            let row = &rows[index];
+            (row.id.as_str(), row.level as usize, row.reference)
+        }));
+        for (&index, again) in kept.iter().zip(again) {
+            left_out[index] = again;
+        }
         let mut chosen: Vec<TreeRow> = Vec::new();
         for (index, row) in rows.iter().enumerate().skip(start) {
             if index > start && asked.from.is_some() && row.level <= base + 1 {
@@ -2629,20 +2652,7 @@ impl Core {
             if row.level > base + 1 + depth {
                 continue;
             }
-            // A challenger, or a node joined by a neutral line, is listed
-            // again under what it points at only so that the canvas reaches
-            // its line (#1291): the tree lists a second parent's premise or
-            // context again, as it did, and these where they are drawn.
-            if repeated[index]
-                || row.reference
-                    && !matches!(
-                        row.relation,
-                        Some(
-                            contract::OutlineRelation::Supports
-                                | contract::OutlineRelation::InContextOf
-                        )
-                    )
-            {
+            if left_out[index] {
                 continue;
             }
             // The text as the navigator shows it, and the statement beside
