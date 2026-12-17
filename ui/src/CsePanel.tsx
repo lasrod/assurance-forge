@@ -43,10 +43,33 @@ export function claimId(claim: CseClaim): string {
   return claim.node.id;
 }
 
-/** The pieces that support a claim, and those that challenge it or a support of it: lines, as the rows list them. */
+/**
+ * A piece that challenges a challenge: it counters that challenge, and so
+ * is neither for nor against the claim (GSN v3 §1:6.3.14, #1330).
+ */
+export function counters(piece: CsePiece): boolean {
+  return piece.counter && (piece.against?.challenge ?? false);
+}
+
+/**
+ * The pieces that support a claim, and those that challenge it or a support
+ * of it: lines, as the rows list them. One that counters a challenge is
+ * counted in neither.
+ */
 export function counts(claim: CseClaim): { for: number; against: number } {
-  const against = claim.evidence.filter((piece) => piece.counter).length;
-  return { for: claim.evidence.length - against, against };
+  return {
+    for: claim.evidence.filter((piece) => !piece.counter).length,
+    against: claim.evidence.filter((piece) => piece.counter && !counters(piece)).length,
+  };
+}
+
+/**
+ * What choosing a row selects: its claim; for a row of a relationship, which
+ * no node of the diagram is, its first piece's line.
+ */
+export function claimTarget(claim: CseClaim): string {
+  const first = claim.evidence[0];
+  return claim.ofRelationship && first ? edgeKey(first.line) : claim.node.id;
 }
 
 /**
@@ -77,9 +100,14 @@ export function chosenClaim(rows: readonly CseClaim[], selected: string | null, 
   return own ? claimId(own) : null;
 }
 
+/** What a claim says; for a row of a relationship, that it is one, in the tab's words. */
+export function claimSays(claim: CseClaim, t: T): string {
+  return claim.ofRelationship ? t('cseRelationshipRow') : saidBeside(claim.node.identifier, claim.node.name, claim.node.statement);
+}
+
 /** The claim: its identifier and what it says. */
-export function claimText(claim: CseClaim): string {
-  return [claim.node.identifier, saidBeside(claim.node.identifier, claim.node.name, claim.node.statement)].filter(Boolean).join(' ');
+export function claimText(claim: CseClaim, t: T): string {
+  return [claim.node.identifier, claimSays(claim, t)].filter(Boolean).join(' ');
 }
 
 /** What a piece is beside its evidence, in the tab's words: its Strategy, where it is cited from, what it challenges. */
@@ -88,10 +116,14 @@ export function pieceNote(claim: CseClaim, piece: CsePiece, t: T): string {
   if (piece.via) notes.push(t('cseThrough', { strategy: piece.via.identifier }));
   if (piece.away) notes.push(t('cseAway', { module: piece.away.module }));
   if (piece.counter) {
+    const challenge = counters(piece);
     if (!piece.against) notes.push(t('cseAgainstClaim', { claim: claim.node.identifier }));
-    else if (piece.against.by.length === 0) notes.push(t('cseAgainstUndrawn'));
-    // No identifier starts a wrapped line, where it would read as another piece (until lasrod/datum-ui#261).
-    else notes.push(t('cseAgainstSupport', { by: piece.against.by.map((node) => node.identifier).join(t('listSeparator').replace(/ /g, '\u00a0')) }));
+    else if (piece.against.by.length === 0) notes.push(t(challenge ? 'cseAgainstUndrawnChallenge' : 'cseAgainstUndrawn'));
+    else {
+      // No identifier starts a wrapped line, where it would read as another piece (until lasrod/datum-ui#261).
+      const by = piece.against.by.map((node) => node.identifier).join(t('listSeparator').replace(/ /g, '\u00a0'));
+      notes.push(t(challenge ? 'cseAgainstChallenge' : 'cseAgainstSupport', { by }));
+    }
   }
   return notes.join(t('listSeparator'));
 }
@@ -125,7 +157,7 @@ type SortKey = (row: CseClaim) => string;
 
 export function cseSortKeys(t: T): Record<string, SortKey> {
   return {
-    claim: claimText,
+    claim: (row) => claimText(row, t),
     module: (row) => row.moduleName ?? '',
     argument: (row) => argumentText(row, t),
     for: (row) => String(counts(row).for),
@@ -145,7 +177,14 @@ function said(side: CseSide): ReactNode {
 }
 
 /** The claim as its cell shows it: its identifier, then what it says in its language (#1190). */
-export function claimShown(claim: CseClaim): ReactNode {
+export function claimShown(claim: CseClaim, t: T): ReactNode {
+  if (claim.ofRelationship) {
+    return (
+      <>
+        <span className="datum-mono">{claim.node.identifier}</span> <span className="datum-meta">{t('cseRelationshipRow')}</span>
+      </>
+    );
+  }
   const text = said(claim.node);
   return (
     <>
@@ -172,6 +211,17 @@ function lines(items: ReactNode[]): ReactNode {
       {item}
     </Fragment>
   ));
+}
+
+/**
+ * What a new selection does to what the tab last asked to select: one it
+ * asked for is in view already, so it is kept and not scrolled to; any
+ * other is brought into view, and the tab's own ask is forgotten, so that
+ * selecting the same again from elsewhere later scrolls to it too.
+ */
+export function afterSelection(asked: string | null, selected: string | null): { scroll: boolean; kept: string | null } {
+  if (selected !== null && selected === asked) return { scroll: false, kept: asked };
+  return { scroll: selected !== null, kept: null };
 }
 
 /** What the rows' buttons do: each selects what it names, in the claim's module. */
@@ -234,7 +284,7 @@ export function CsePanel({
       {
         id: 'claim',
         header: t('cseClaim'),
-        cell: (row) => claimShown(row),
+        cell: (row) => claimShown(row, t),
         share: 2.5,
         minWidth: '9rem',
         icon: (row) => (row.defeated ? defeatedMark(t('cseClaimDefeated'), 'cse-claim-defeated') : null),
@@ -262,9 +312,19 @@ export function CsePanel({
               const note = pieceNote(row, piece, t);
               const text = said(piece.evidence);
               return (
-                <span id={itemId(row, 'e', index)} data-testid="cse-piece" data-counter={piece.counter || undefined}>
+                <span
+                  id={itemId(row, 'e', index)}
+                  data-testid="cse-piece"
+                  data-counter={(piece.counter && !counters(piece)) || undefined}
+                  data-counters={counters(piece) || undefined}
+                >
                   {piece.counter && (
-                    <span className="af-evidence-counter" role="img" aria-label={t('evidenceCounter')} title={t('evidenceCounter')}>
+                    <span
+                      className="af-evidence-counter"
+                      role="img"
+                      aria-label={t(counters(piece) ? 'cseCountersMark' : 'evidenceCounter')}
+                      title={t(counters(piece) ? 'cseCountersMark' : 'evidenceCounter')}
+                    >
                       <CircleMinus aria-hidden size="1em" />
                     </span>
                   )}
@@ -335,7 +395,9 @@ export function CsePanel({
   // brought into view (D3 of the proposal). One this tab asked for is in
   // view already, where the table's keys or the pointer left it.
   useEffect(() => {
-    if (selected === null || selected === asked.current) return;
+    const { scroll, kept } = afterSelection(asked.current, selected);
+    asked.current = kept;
+    if (!scroll || selected === null) return;
     const row = chosenClaim(rows, selected, picked);
     if (row !== null) table.current?.scrollToRow(row);
     // Only when the selection changes.
@@ -347,7 +409,7 @@ export function CsePanel({
     setPicked(id);
     // A button of the row selected what it names: the row is chosen with it.
     if (byButton.current) return;
-    asked.current = row.node.id;
+    asked.current = claimTarget(row);
     act.current.claim(row);
   };
   // Not read yet: nothing is said, rather than that the case has no claim.

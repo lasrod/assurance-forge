@@ -200,6 +200,51 @@ test('choosing a row selects its claim; a piece selects its line and the row sta
   await expect(table(page).locator('tbody tr[aria-selected="true"]')).toHaveCount(0);
 });
 
+test('a challenge of a challenge counters it: neither for nor against the claim (GSN v3 §1:6.3.14)', async ({ page }) => {
+  await turnedOn(page, 'evidence.sacm.xmi', '&lang=en');
+  // CE3 challenges K2, CE2's challenge of the support by Sn2.
+  const pieces = row(page, 'G2').getByTestId('cse-piece');
+  const piece = (name: string) => pieces.filter({ has: page.getByRole('button', { name, exact: true }) });
+  await expect(piece('CE2')).toHaveText(/CE2 RigCalibrationExpired against the support by\sSn2$/);
+  await expect(piece('CE3')).toHaveText(/CE3 CalibrationRenewed against the challenge by\sCE2$/);
+  await expect(row(page, 'G2').getByRole('img', { name: 'Counter evidence countering a challenge' })).toHaveCount(1);
+  await expect(row(page, 'G2').getByRole('img', { name: 'Counter evidence', exact: true })).toHaveCount(1);
+  // Five pieces for G2, CE2 against it; CE3 in neither count.
+  await expect(cells(page, 'G2').nth(3)).toHaveText('5');
+  await expect(cells(page, 'G2').nth(4)).toHaveText('1');
+});
+
+test('a row chosen here, then another claim selected and the table scrolled away: selecting the first claim again brings its row back into view', async ({ page }) => {
+  await turnedOn(page, 'evidence.sacm.xmi', '&lang=en');
+  // The dock made short, so the table scrolls in it.
+  const scroller = row(page, 'G2').evaluateHandle((element) => {
+    let each = element.parentElement!;
+    while (getComputedStyle(each).overflowY !== 'auto') each = each.parentElement!;
+    return each;
+  });
+  await page.getByRole('separator', { name: /problems, glossary/i }).focus();
+  for (let step = 0; step < 30 && (await (await scroller).evaluate((element) => element.clientHeight)) > 160; step += 1) {
+    await page.keyboard.press('ArrowDown');
+  }
+  await choose(page, 'G2');
+  await expect.poll(() => selected(page)).toBe('G2');
+  const navigator = page.getByRole('tree', { name: 'Argument Navigator' });
+  await navigator.getByRole('treeitem', { name: /\bG3( ?[,、]|$)/ }).click();
+  await expect.poll(() => selected(page)).toBe('G3');
+  await expect(row(page, 'G3')).toBeInViewport();
+  // The table scrolled to its end: G2's row starts out of sight, above.
+  const top = () => row(page, 'G2').evaluate((element) => element.getBoundingClientRect().top);
+  const shown = async () => (await scroller).evaluate((element) => ({ top: element.getBoundingClientRect().top, scrolled: element.scrollTop }));
+  await (await scroller).evaluate((element) => element.scrollTo({ top: element.scrollHeight }));
+  const before = await shown();
+  expect(await top()).toBeLessThan(before.top);
+  await navigator.getByRole('treeitem', { name: /\bG2( ?[,、]|$)/ }).click();
+  await expect.poll(() => selected(page)).toBe('G2');
+  // Brought back: the table scrolled up to it, though the tab asked for G2 before.
+  await expect.poll(async () => (await shown()).scrolled).toBeLessThan(before.scrolled);
+  await expect(row(page, 'G2')).toBeInViewport();
+});
+
 test('in a case with modules, a row shows its module, and choosing it shows its claim in that module, never the whole case (CA-4)', async ({ page }) => {
   await turnedOn(page, 'modular.sacm.xmi', '&lang=en');
   await expect(table(page).getByRole('columnheader')).toHaveText(['Claim', 'Module', 'Evidence', 'Argument', 'For', 'Against']);

@@ -2,7 +2,7 @@ import { createElement, Fragment, type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { CseClaim, CsePiece, CseSide } from './core/Core';
-import { acpNote, argumentText, chosenClaim, claimShown, claimText, countText, counts, justificationNote, names, pieceNote, sortedClaims } from './CsePanel';
+import { acpNote, afterSelection, argumentText, chosenClaim, claimShown, claimTarget, claimText, countText, counts, justificationNote, names, pieceNote, sortedClaims } from './CsePanel';
 import { translate, type Language, type MessageKey } from './i18n/messages';
 
 const words = (language: Language) => (key: MessageKey, values?: Record<string, string | number>) => translate(language, key, values);
@@ -39,6 +39,7 @@ function piece(evidence: string, line: [string, string, string], fields: Partial
 function claim(identifier: string, evidence: CsePiece[], fields: Partial<CseClaim> = {}): CseClaim {
   return {
     node: side(identifier),
+    ofRelationship: false,
     defeated: false,
     module: 'pkg',
     moduleName: 'Argument',
@@ -53,7 +54,7 @@ function claim(identifier: string, evidence: CsePiece[], fields: Partial<CseClai
 const sn1 = piece('Sn1', ['AE1', 'G2', 'Sn1']);
 const sn2 = piece('Sn2', ['AE1', 'G2', 'Sn2']);
 const ce1 = piece('CE1', ['K1', 'CE1', 'G2'], { counter: true });
-const ce2 = piece('CE2', ['K2', 'CE2', 'AE1'], { counter: true, against: { relationship: 'AE1', by: [ref('Sn1'), ref('Sn2')], defeated: false } });
+const ce2 = piece('CE2', ['K2', 'CE2', 'AE1'], { counter: true, against: { relationship: 'AE1', by: [ref('Sn1'), ref('Sn2')], defeated: false, challenge: false } });
 const sn4 = piece('Sn4', ['I1', 'S1', 'Sn4'], { via: ref('S1') });
 const g1 = claim('G1', [sn4], { justifications: [{ node: side('J2'), on: ref('S1') }] });
 const g2 = claim('G2', [sn1, sn2, ce1, ce2], {
@@ -93,16 +94,51 @@ describe('a row is a claim with its evidence (CA-2)', () => {
     expect(pieceNote(g1, away, t)).toBe('away, from Braking');
     expect(pieceNote(g2, ce2, ja)).toBe('Sn1、Sn2 による支持への異議');
     // A relationship the diagram does not draw has no pieces to name.
-    const undrawn = { ...ce2, against: { relationship: 'R9', by: [], defeated: false } };
+    const undrawn = { ...ce2, against: { relationship: 'R9', by: [], defeated: false, challenge: false } };
     expect(pieceNote(g2, undrawn, t)).toBe('against a support the diagram does not draw');
   });
 
   it('names the claim by its identifier, then what it says', () => {
-    expect(claimText(g2)).toBe('G2 G2 says');
+    expect(claimText(g2, t)).toBe('G2 G2 says');
     const html = (node: ReactNode) => renderToStaticMarkup(createElement(Fragment, null, node));
     // #1190: what it says in its own language; the identifier in the interface's.
     const german = claim('G3', [], { node: side('G3', { statement: 'Auf nasser Straße', statementLanguage: 'de' }) });
-    expect(html(claimShown(german))).toBe('<span class="datum-mono">G3</span> <span lang="de">Auf nasser Straße</span>');
+    expect(html(claimShown(german, t))).toBe('<span class="datum-mono">G3</span> <span lang="de">Auf nasser Straße</span>');
+  });
+});
+
+describe('a challenge of a challenge (GSN v3 §1:6.3.14)', () => {
+  // CE3 challenges K2, CE2's challenge of the support by Sn1 and Sn2.
+  const ce3 = piece('CE3', ['K3', 'CE3', 'K2'], { counter: true, against: { relationship: 'K2', by: [ref('CE2')], defeated: false, challenge: true } });
+  const countered = claim('G2', [sn1, sn2, ce1, ce2, ce3]);
+
+  it('counters it, and so is counted neither for nor against the claim', () => {
+    expect(counts(countered)).toEqual({ for: 2, against: 2 });
+    expect(countText([countered], t)).toBe('1 claim, 5 pieces of evidence');
+  });
+
+  it('says which challenge it counters', () => {
+    expect(pieceNote(countered, ce3, t)).toBe('against the challenge by\u00a0CE2');
+    expect(pieceNote(countered, ce3, ja)).toBe('CE2 による異議への反論');
+    const undrawn = { ...ce3, against: { relationship: 'K9', by: [], defeated: false, challenge: true } };
+    expect(pieceNote(countered, undrawn, t)).toBe('against a challenge the diagram does not draw');
+  });
+});
+
+describe('a row of a relationship (#1330)', () => {
+  // Counter evidence in a chain of challenges that comes back on itself: no node is its claim.
+  const circle = claim('K9', [piece('CE1', ['K8', 'CE1', 'K9'], { counter: true, against: { relationship: 'K9', by: [ref('Sn9')], defeated: false, challenge: true } })], {
+    node: side('K9', { statement: null, statementLanguage: null }),
+    ofRelationship: true,
+    module: null,
+    moduleName: null,
+  });
+
+  it('says it is a relationship, and choosing it selects its first line', () => {
+    expect(claimText(circle, t)).toBe('K9 a relationship supporting no claim on the diagram');
+    expect(claimTarget(circle)).toBe('K8 CE1 K9');
+    expect(claimTarget(g2)).toBe('G2');
+    expect(chosenClaim([g2, circle], 'K8 CE1 K9', 'K9')).toBe('K9');
   });
 });
 
@@ -139,6 +175,19 @@ describe('choosing a row (CA-4)', () => {
     expect(chosenClaim([g1, g3], 'I1 S1 Sn4', 'G3')).toBe('G3');
     expect(chosenClaim([g3, g1], 'I1 S1 Sn4', 'G1')).toBe('G1');
     expect(chosenClaim([g1, g3], 'I1 S1 Sn4')).toBe('G1');
+  });
+});
+
+describe('bringing a row into view', () => {
+  it('does not scroll to what the tab asked for, and forgets the ask once anything else is selected', () => {
+    // G2's row chosen here: G2 selected, already in view.
+    expect(afterSelection('G2', 'G2')).toEqual({ scroll: false, kept: 'G2' });
+    // G4 selected on the diagram: its row is brought into view, and the ask is forgotten.
+    expect(afterSelection('G2', 'G4')).toEqual({ scroll: true, kept: null });
+    // G2 selected again from the Navigator, the table scrolled away since: brought into view.
+    expect(afterSelection(null, 'G2')).toEqual({ scroll: true, kept: null });
+    // Nothing selected: nothing to scroll to, nothing asked.
+    expect(afterSelection('G2', null)).toEqual({ scroll: false, kept: null });
   });
 });
 

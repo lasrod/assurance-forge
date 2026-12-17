@@ -34,10 +34,11 @@ function piece(evidence: string, relationship: string, fields: Partial<CsePiece>
 
 const sn1 = piece('Sn1', 'AE1', { locations: ['reports/fi.pdf#4.2', 'https://example.org/fi'] });
 const sn4 = piece('Sn4', 'I1', { via: ref('S1'), away: { id: 'away', module: 'Braking' }, defeated: true });
-const ce2 = piece('CE2', 'K2', { counter: true, against: { relationship: 'AE1', by: [ref('Sn1'), ref('Sn2')], defeated: false } });
+const ce2 = piece('CE2', 'K2', { counter: true, against: { relationship: 'AE1', by: [ref('Sn1'), ref('Sn2')], defeated: false, challenge: false } });
 const ce1 = piece('CE1', 'K1', { counter: true, evidence: side('CE1', '=HYPERLINK("http://x")') });
 const g2: CseClaim = {
   node: side('G2', 'Loss of steering assist is mitigated.'),
+  ofRelationship: false,
   defeated: true,
   module: 'pkg',
   moduleName: 'Steering',
@@ -88,6 +89,15 @@ describe('the Claims and evidence CSV (CA-5)', () => {
     // Counter evidence: of the claim, or of a support of it.
     expect(cseCsvCells(g2, ce1, t)[10]).toBe('G2');
     expect(cseCsvCells(g2, ce2, t).slice(9, 11)).toEqual(['Challenges', 'the support by Sn1, Sn2']);
+    // A challenge of CE2's challenge counters it (GSN v3 §1:6.3.14): neither supports nor challenges G2.
+    const ce3 = piece('CE3', 'K3', { counter: true, against: { relationship: 'K2', by: [ref('CE2')], defeated: false, challenge: true } });
+    expect(cseCsvCells(g2, ce3, t).slice(9, 11)).toEqual(['Counters a challenge', 'the challenge by CE2']);
+    expect(cseCsvCells(g2, ce3, words('ja')).slice(9, 11)).toEqual(['異議への反論', 'CE2 による異議']);
+  });
+
+  it('names a row of a relationship as one', () => {
+    const circle: CseClaim = { ...g2, node: side('K9', null), ofRelationship: true, defeated: false, module: null, moduleName: null, justifications: [], acps: [] };
+    expect(cseCsvCells(circle, ce2, t).slice(0, 4)).toEqual(['K9', 'a relationship supporting no claim on the diagram', 'id_K9', '']);
   });
 
   it('starts with a byte order mark and the headers in the interface language, ends lines CRLF, and keeps a formula as text', () => {

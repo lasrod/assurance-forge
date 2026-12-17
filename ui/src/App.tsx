@@ -41,7 +41,7 @@ import { ProblemsPanel, problemElementName, problemName, problemNameLanguage, sh
 import { focusDetailsField } from './detailsField';
 import { wordProblemQuoting } from './i18n/problems';
 import { problemWords } from './problemWords';
-import { CsePanel, type CseActions } from './CsePanel';
+import { CsePanel, claimTarget, type CseActions } from './CsePanel';
 import { cseCsv } from './cseExport';
 import { LegendPanel, useLegend } from './LegendPanel';
 import { EvidencePanel } from './EvidencePanel';
@@ -4391,7 +4391,7 @@ export function App({
     else showNode(id);
   };
   const cseActions: CseActions = {
-    claim: (claim) => cseShow(claim.node.id, claim),
+    claim: (claim) => cseShow(claimTarget(claim), claim),
     piece: (claim, piece) => cseShow(edgeKey(piece.line), claim),
     justification: (claim, each) => cseShow(each.node.id, claim),
     acp: (_claim, acp) => openAcp(acp),

@@ -9,6 +9,7 @@
 // (`csvCell`, OWASP, CSV injection).
 
 import type { CseClaim, CsePiece } from './core/Core';
+import { claimSays, counters } from './CsePanel';
 import { csvCell } from './findingsExport';
 import type { MessageKey } from './i18n/messages';
 import { saidBeside } from './outline';
@@ -45,12 +46,19 @@ function line(identifier: string, said: string): string {
   return said ? `${identifier} ${said}` : identifier;
 }
 
-/** What a counter piece challenges: the claim, or the support by its pieces. */
+/** What a counter piece challenges: the claim, the support by its pieces, or the challenge by a piece it counters. */
 export function againstWhat(claim: CseClaim, piece: CsePiece, t: T): string {
   if (!piece.counter) return '';
   if (!piece.against) return claim.node.identifier;
   if (piece.against.by.length === 0) return piece.against.relationship;
-  return t('cseSupportBy', { by: piece.against.by.map((node) => node.identifier).join(t('listSeparator')) });
+  const by = piece.against.by.map((node) => node.identifier).join(t('listSeparator'));
+  return t(counters(piece) ? 'cseChallengeBy' : 'cseSupportBy', { by });
+}
+
+/** For, against, or countering a challenge (GSN v3 §1:6.3.14). */
+function stance(piece: CsePiece): MessageKey {
+  if (!piece.counter) return 'cseSupports';
+  return counters(piece) ? 'cseCounters' : 'cseChallenges';
 }
 
 /** The cells of one line: a claim and one of its pieces. */
@@ -65,7 +73,7 @@ export function cseCsvCells(claim: CseClaim, piece: CsePiece, t: T): string[] {
     .map((each) => line(each.node.identifier, statementOf(each.node)));
   return [
     claim.node.identifier,
-    statementOf(claim.node),
+    claim.ofRelationship ? claimSays(claim, t) : statementOf(claim.node),
     claim.node.id,
     claim.moduleName ?? '',
     yes(claim.defeated),
@@ -73,7 +81,7 @@ export function cseCsvCells(claim: CseClaim, piece: CsePiece, t: T): string[] {
     saidBeside(piece.evidence.identifier, piece.evidence.name, piece.evidence.statement),
     piece.evidence.id,
     piece.locations.join('\n'),
-    t(piece.counter ? 'cseChallenges' : 'cseSupports'),
+    t(stance(piece)),
     againstWhat(claim, piece, t),
     piece.via?.identifier ?? '',
     piece.away?.module ?? '',

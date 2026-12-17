@@ -351,6 +351,7 @@ fn ca2_a_row_is_a_claim_with_all_of_its_evidence() {
             relationship: "AE1".to_owned(),
             by: vec![reference("Sn1"), reference("Sn2")],
             defeated: false,
+            challenge: false,
         })
     );
     // Each piece keeps its line, which choosing it selects, and its Strategy.
@@ -420,4 +421,165 @@ fn ca3_a_row_shows_its_justifications_and_its_acps() {
         Some("The tests cover every fault of the FMEA.")
     );
     assert!(found[0].acps.is_empty() && found[2].acps.is_empty());
+}
+
+/// A file of `testdata/sacm`, read as the application reads it.
+fn read(path: &std::path::Path) -> Option<Document> {
+    let bytes = std::fs::read(path).unwrap_or_else(|error| panic!("{error}"));
+    xmi::read(&bytes, &ReadOptions::default())
+        .ok()
+        .map(|output| output.into_document())
+}
+
+/// The CSE sample with `from` replaced by `to`, read strictly.
+fn changed(from: &str, to: &str) -> Document {
+    let path = format!(
+        "{}/../../testdata/sacm/cse.sacm.xmi",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let text = std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("{error}"));
+    assert!(text.contains(from), "setup: {from}");
+    let text = text.replacen(from, to, 1);
+    match xmi::read(text.as_bytes(), &ReadOptions::default()) {
+        Ok(output) => output.into_document(),
+        Err(error) => panic!("setup: {error:?}"),
+    }
+}
+
+/// How many pieces of `rows` are `pairing`: its line, evidence and away
+/// solution, in the row of its claim when that is a node.
+fn rows_of(rows: &[Claim], pairing: &Pairing) -> usize {
+    rows.iter()
+        .filter(|claim| match &pairing.claim {
+            Target::Node(node) => claim.node.id == node.id,
+            _ => true,
+        })
+        .flat_map(|claim| &claim.evidence)
+        .filter(|piece| {
+            piece.line == pairing.line
+                && piece.evidence.id == pairing.evidence.id
+                && piece.away == pairing.away
+                && piece.counter == pairing.counter
+        })
+        .count()
+}
+
+/// CA-2 (#1330): no piece of evidence is left out of the register. Every
+/// pairing is a piece of exactly one row, in every file here, so the tab,
+/// its counts and the CSV hold each.
+#[test]
+fn ca2_every_pairing_is_a_piece_of_exactly_one_row_in_every_sample() {
+    let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/sacm");
+    let mut paired = 0;
+    let entries = std::fs::read_dir(&folder).unwrap_or_else(|error| panic!("{error}"));
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if !path.to_string_lossy().ends_with(".sacm.xmi") {
+            continue;
+        }
+        let Some(document) = read(&path) else {
+            continue;
+        };
+        let drawn = view(&document, "en");
+        let found = pairings(&document, &drawn);
+        let rows = claims(&document, &drawn, "en");
+        for pairing in &found {
+            assert_eq!(
+                rows_of(&rows, pairing),
+                1,
+                "{}: {} on {}",
+                path.display(),
+                pairing.evidence.identifier,
+                pairing.line.relationship
+            );
+        }
+        let pieces: usize = rows.iter().map(|claim| claim.evidence.len()).sum();
+        assert_eq!(pieces, found.len(), "{}", path.display());
+        paired += found.len();
+    }
+    assert!(paired > 100, "{paired} pairings read");
+}
+
+/// CA-2 (#1330): counter evidence in a chain of challenges that comes back
+/// on itself supports no claim the view draws; it is kept, in a row of the
+/// relationship the chain ends at, rather than left out.
+#[test]
+fn ca2_counter_evidence_of_a_circle_of_challenges_is_a_row_of_its_relationship() {
+    let at = r#"<argumentElement xmi:type="sacm:AssertedContext" xmi:id="AC1""#;
+    let document = changed(
+        at,
+        &format!(
+            r#"<argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="K9" source="Sn9" target="K8" isCounter="true"><name content="K9" /></argumentElement><argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="K8" source="Sn4" target="K9" isCounter="true"><name content="K8" /></argumentElement>{at}"#
+        ),
+    );
+    let drawn = view(&document, "en");
+    let found = pairings(&document, &drawn);
+    let rows = claims(&document, &drawn, "en");
+    for pairing in found.iter().filter(|pairing| pairing.counter) {
+        assert_eq!(
+            rows_of(&rows, pairing),
+            1,
+            "{} on {}",
+            pairing.evidence.identifier,
+            pairing.line.relationship
+        );
+    }
+    let circle: Vec<(&str, Vec<&str>)> = rows
+        .iter()
+        .filter(|claim| claim.of_relationship)
+        .map(|claim| {
+            (
+                claim.node.id.as_str(),
+                claim
+                    .evidence
+                    .iter()
+                    .map(|piece| piece.evidence.identifier.as_str())
+                    .collect(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        circle.iter().map(|row| row.1.len()).sum::<usize>(),
+        2,
+        "{circle:?}"
+    );
+    assert!(
+        rows.iter()
+            .filter(|claim| claim.of_relationship)
+            .all(|claim| claim.module.is_none() && claim.node.name.is_none())
+    );
+}
+
+/// GSN v3 §1:6.3.13, §1:6.3.14 and §2:11.3.2 (#1330): a challenge of a
+/// challenge counters it, and so restores what that challenge is against.
+/// CE3 challenges K2, CE2's challenge of Sn2's support of G2: it is a piece
+/// of G2's row, marked as countering the challenge by CE2, not as against G2.
+#[test]
+fn ca2_a_challenge_of_a_challenge_counters_it() {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../testdata/sacm/evidence.sacm.xmi");
+    let document = read(&path).unwrap_or_else(|| panic!("setup: evidence.sacm.xmi"));
+    let drawn = view(&document, "en");
+    let rows = claims(&document, &drawn, "en");
+    let g2 = rows
+        .iter()
+        .find(|claim| claim.node.identifier == "G2")
+        .unwrap_or_else(|| panic!("G2's row"));
+    let against = |identifier: &str| {
+        g2.evidence
+            .iter()
+            .find(|piece| piece.evidence.identifier == identifier)
+            .and_then(|piece| piece.against.clone())
+    };
+    assert_eq!(
+        against("CE3"),
+        Some(Against {
+            relationship: "K2".to_owned(),
+            by: vec![reference("CE2")],
+            defeated: false,
+            challenge: true,
+        })
+    );
+    // CE2 challenges a support, not a challenge.
+    assert_eq!(against("CE2").map(|against| against.challenge), Some(false));
 }

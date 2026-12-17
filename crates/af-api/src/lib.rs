@@ -5412,6 +5412,7 @@ impl Core {
             .into_iter()
             .map(|claim| contract::CseClaim {
                 node: side(claim.node),
+                of_relationship: claim.of_relationship,
                 defeated: claim.defeated,
                 module: claim.module,
                 module_name: claim.module_name,
@@ -5430,6 +5431,7 @@ impl Core {
                             relationship: against.relationship,
                             by: against.by.into_iter().map(node).collect(),
                             defeated: against.defeated,
+                            challenge: against.challenge,
                         }),
                         via: piece.via.map(node),
                         away: piece.away.map(|away| contract::CseAway {

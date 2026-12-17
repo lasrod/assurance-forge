@@ -2286,9 +2286,16 @@ modular: boolean, rows: Array<CseClaim>, };
 
 export type CseClaim = { 
 /**
- * The node and what it says (T1 to T3).
+ * The node and what it says (T1 to T3); for a row of a relationship,
+ * the relationship's SACM id as its id and its identifier.
  */
 node: CseSide, 
+/**
+ * The row is of a relationship, not a node: one counter evidence
+ * challenges that the diagram draws no line for, or that a chain of
+ * challenges coming back on itself leads to. Its pieces are kept.
+ */
+ofRelationship: boolean, 
 /**
  * It is defeated (DF3, DF7, DF10): drawn with GSN's cross.
  */
@@ -2371,7 +2378,12 @@ by: Array<EvidenceNode>,
 /**
  * The support is defeated (DF4, DF10): a challenge of it succeeded.
  */
-defeated: boolean, };
+defeated: boolean, 
+/**
+ * What is challenged is itself a challenge: the piece counters it
+ * (GSN v3 §1:6.3.14), and so is neither for nor against the claim.
+ */
+challenge: boolean, };
 
 export type CseJustification = { node: CseSide, 
 /**

@@ -14,7 +14,7 @@
 //! where it is, with the claim, each pairing marked as away (MX20 of
 //! `docs/roadmap/modular-extension.md`).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet, VecDeque};
 
 use af_gsn::view::{Edge, EdgeKind, Node, NodeKind, View, argument_package_of, module_identifier};
 use sacm::model::Document;
@@ -277,8 +277,15 @@ pub fn pairings(document: &Document, view: &View) -> Vec<Pairing> {
 /// as a Goal.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Claim {
-    /// The node, with what it says.
+    /// The node, with what it says; for a row of a relationship
+    /// (`of_relationship`), the relationship's SACM id as its id and its
+    /// identifier, saying nothing.
     pub node: Side,
+    /// The row is of a relationship, not a node: one counter evidence
+    /// challenges that the view draws no line for, or that a chain of
+    /// challenges coming back on itself leads to. No node of the diagram is
+    /// its claim, and its pieces are kept rather than left out.
+    pub of_relationship: bool,
     /// It is defeated (DF10): drawn with GSN's cross.
     pub defeated: bool,
     /// The module that draws it, nearest first (`Node::module`): the SACM id
@@ -335,6 +342,11 @@ pub struct Against {
     /// The support is defeated (DF4, DF10): a challenge of it succeeded,
     /// and the diagram crosses its first line.
     pub defeated: bool,
+    /// What is challenged is itself a challenge (a relationship with
+    /// `isCounter` set, E5): the piece counters it, and so stands for the
+    /// claim the challenge is against rather than against it (GSN v3
+    /// §1:6.3.13, §1:6.3.14, §2:11.3.2).
+    pub challenge: bool,
 }
 
 /// A Justification in the context of a claim or of its Strategy (CA-3).
@@ -374,8 +386,13 @@ pub struct ClaimAcp {
 /// Counter evidence of a node is a piece of that node's row. Counter
 /// evidence of a line or a relationship is a piece of the row of each claim
 /// that relationship supports: the node its lines leave, or, from a
-/// Strategy, the claims above the Strategy; a challenge of a challenge, of
-/// the claim the challenge's own target supports.
+/// Strategy, the claims above the Strategy, through chained Strategies, or
+/// the topmost Strategy where none is drawn above; a challenge of a
+/// challenge, of the claim the challenge's own target supports. Counter
+/// evidence of a relationship the view draws no line for is a piece of a row
+/// of that relationship (`of_relationship`), as is counter evidence in a chain
+/// of challenges that comes back on itself. So every pairing is a piece of a
+/// row.
 pub fn claims(document: &Document, view: &View, language: &str) -> Vec<Claim> {
     let nodes: HashMap<&str, &Node> = view
         .nodes
@@ -446,6 +463,9 @@ pub fn claims(document: &Document, view: &View, language: &str) -> Vec<Claim> {
             Target::Node(node) => (vec![node.id.clone()], None),
             Target::Line { relationship, .. } | Target::Relationship { relationship } => {
                 let claims = supported(relationship, &lines_of, &above, &is_strategy, 0);
+                let challenge = document
+                    .get(relationship.as_str())
+                    .is_some_and(|element| element.is_counter());
                 let by = support_by(relationship, &lines_of, &is_strategy)
                     .into_iter()
                     .map(|id| node_ref(&id))
@@ -456,6 +476,7 @@ pub fn claims(document: &Document, view: &View, language: &str) -> Vec<Claim> {
                         relationship: relationship.clone(),
                         by,
                         defeated: pairing.claim_defeated,
+                        challenge,
                     }),
                 )
             }
@@ -478,8 +499,7 @@ pub fn claims(document: &Document, view: &View, language: &str) -> Vec<Claim> {
             add(&claim, piece.clone());
         }
     }
-    // Only nodes the view draws are claims; in the view's order.
-    rows.retain(|(id, _)| nodes.contains_key(id.as_str()));
+    // In the view's order; a row of a relationship last.
     rows.sort_by_key(|(id, _)| order.get(id.as_str()).copied().unwrap_or(usize::MAX));
 
     let mut acps: HashMap<&str, Vec<&af_gsn::view::Acp>> = HashMap::new();
@@ -494,8 +514,8 @@ pub fn claims(document: &Document, view: &View, language: &str) -> Vec<Claim> {
     };
     let mut module_names: HashMap<String, Option<String>> = HashMap::new();
     rows.into_iter()
-        .filter_map(|(id, mut evidence)| {
-            let node = *nodes.get(id.as_str())?;
+        .map(|(id, mut evidence)| {
+            let node = nodes.get(id.as_str()).copied();
             // Supporting pieces first, each in the pairings' order.
             evidence.sort_by_key(|piece| piece.counter);
             let mut justifications = Vec::new();
@@ -553,21 +573,41 @@ pub fn claims(document: &Document, view: &View, language: &str) -> Vec<Claim> {
                     });
                 }
             }
+            let Some(node) = node else {
+                return Claim {
+                    node: Side {
+                        id: id.clone(),
+                        identifier: id,
+                        name: None,
+                        statement: None,
+                        name_language: None,
+                        statement_language: None,
+                    },
+                    of_relationship: true,
+                    defeated: false,
+                    module: None,
+                    module_name: None,
+                    evidence,
+                    justifications,
+                    acps: claim_acps,
+                };
+            };
             let module_name = node.module.as_ref().and_then(|module| {
                 module_names
                     .entry(module.clone())
                     .or_insert_with(|| module_identifier(document, module))
                     .clone()
             });
-            Some(Claim {
+            Claim {
                 node: side_of(node),
+                of_relationship: false,
                 defeated: node.defeated,
                 module: node.module.clone(),
                 module_name,
                 evidence,
                 justifications,
                 acps: claim_acps,
-            })
+            }
         })
         .collect()
 }
@@ -584,10 +624,12 @@ fn side_of(node: &Node) -> Side {
     }
 }
 
-/// The claims the relationship `relationship` supports, in the view's
-/// order of its lines: the node each of its lines leaves, or, for a line
-/// from a Strategy, the claims above the Strategy; for a challenge, the
-/// claims of what it challenges. Empty for one the view draws no line for.
+/// The rows the relationship `relationship` supports, in the view's order
+/// of its lines: the node each of its lines leaves, or, for a line from a
+/// Strategy, the claims above the Strategy ([`above_strategy`]); for a
+/// challenge, the rows of what it challenges. Its own id where the view
+/// draws no line for it, or a chain of challenges comes back on itself: the
+/// counter evidence is never left out.
 fn supported(
     relationship: &str,
     lines_of: &HashMap<&str, Vec<&Edge>>,
@@ -601,10 +643,14 @@ fn supported(
             found.push(id.to_owned());
         }
     };
-    if depth > 16 {
+    let lines = lines_of
+        .get(relationship)
+        .filter(|lines| !lines.is_empty() && depth <= 16);
+    let Some(lines) = lines else {
+        push(relationship);
         return found;
-    }
-    for edge in lines_of.get(relationship).into_iter().flatten() {
+    };
+    for edge in lines {
         match edge.kind {
             EdgeKind::Challenge if edge.to_relationship => {
                 for claim in supported(&edge.to, lines_of, above, is_strategy, depth + 1) {
@@ -613,14 +659,51 @@ fn supported(
             }
             EdgeKind::Challenge => push(&edge.to),
             _ if is_strategy(&edge.from) => {
-                for claim in above.get(edge.from.as_str()).into_iter().flatten() {
-                    if !is_strategy(claim) {
-                        push(claim);
-                    }
+                for claim in above_strategy(&edge.from, above, is_strategy) {
+                    push(&claim);
                 }
             }
             _ => push(&edge.from),
         }
+    }
+    found
+}
+
+/// The claims above the Strategy `strategy`, in the view's order: the
+/// nodes its lines leave, climbing through each Strategy among them (a
+/// chain of Strategies); a Strategy with nothing drawn above it, itself.
+fn above_strategy(
+    strategy: &str,
+    above: &HashMap<&str, Vec<&str>>,
+    is_strategy: &impl Fn(&str) -> bool,
+) -> Vec<String> {
+    let mut found: Vec<String> = Vec::new();
+    let mut seen: HashSet<&str> = HashSet::new();
+    let mut next: VecDeque<&str> = VecDeque::from([strategy]);
+    while let Some(id) = next.pop_front() {
+        if !seen.insert(id) {
+            continue;
+        }
+        match above.get(id).filter(|over| !over.is_empty()) {
+            None => {
+                if !found.iter().any(|known| known == id) {
+                    found.push(id.to_owned());
+                }
+            }
+            Some(over) => {
+                for claim in over {
+                    if is_strategy(claim) {
+                        next.push_back(claim);
+                    } else if !found.iter().any(|known| known == claim) {
+                        found.push((*claim).to_owned());
+                    }
+                }
+            }
+        }
+    }
+    // Strategies drawn above one another in a circle: the Strategy itself.
+    if found.is_empty() {
+        found.push(strategy.to_owned());
     }
     found
 }
@@ -645,4 +728,30 @@ fn support_by(
         }
     }
     found
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::HashMap;
+
+    use super::above_strategy;
+
+    /// Counter evidence of an inference through a Strategy drawn under
+    /// another Strategy is of the claims above both (#1330); a Strategy with
+    /// nothing above it is its own row, as are Strategies drawn above one
+    /// another in a circle.
+    #[test]
+    fn the_claims_above_a_strategy_climb_chained_strategies() {
+        let strategy = |id: &str| id.starts_with('S');
+        let above: HashMap<&str, Vec<&str>> = HashMap::from([
+            ("S2", vec!["S1"]),
+            ("S1", vec!["G1", "S0"]),
+            ("S0", vec!["G0"]),
+        ]);
+        assert_eq!(above_strategy("S2", &above, &strategy), ["G1", "G0"]);
+        assert_eq!(above_strategy("S9", &above, &strategy), ["S9"]);
+        let circle: HashMap<&str, Vec<&str>> =
+            HashMap::from([("S1", vec!["S2"]), ("S2", vec!["S1"])]);
+        assert_eq!(above_strategy("S1", &circle, &strategy), ["S1"]);
+    }
 }
