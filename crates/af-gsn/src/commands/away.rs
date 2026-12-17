@@ -786,6 +786,16 @@ fn citable(
 /// drawn as a Solution or a Context (R25). Not a counter goal or counter
 /// evidence, which challenges.
 pub(super) fn repeatable(view: &View, element: SacmElement<'_>, node: &Node) -> bool {
+    repeatable_kind(element, node)
+        && !view
+            .edges
+            .iter()
+            .any(|edge| edge.kind == EdgeKind::Challenge && edge.from == node.id)
+}
+
+/// [`repeatable`] but for the challenges, which a caller asking of many
+/// nodes looks up once.
+fn repeatable_kind(element: SacmElement<'_>, node: &Node) -> bool {
     let kind = match element.kind() {
         SacmKind::Claim => {
             matches!(
@@ -798,12 +808,7 @@ pub(super) fn repeatable(view: &View, element: SacmElement<'_>, node: &Node) -> 
         }
         _ => false,
     };
-    kind && !element.is_citation()
-        && node.away.is_none()
-        && !view
-            .edges
-            .iter()
-            .any(|edge| edge.kind == EdgeKind::Challenge && edge.from == node.id)
+    kind && !element.is_citation() && node.away.is_none()
 }
 
 /// The node `node` and what it is under, by support or context, where a
@@ -1047,6 +1052,9 @@ fn linked_modules(linked: &Linked<'_>, above: &HashSet<&str>) -> Vec<AwayModule>
 /// goes, and what the parent stands under (H4).
 pub(super) struct AwayPlanner<'v> {
     above: HashSet<&'v str>,
+    /// The counter goals and counter evidence, found once (H4): none is
+    /// repeated by an away element.
+    challengers: HashSet<&'v str>,
     places: Vec<(ElementKind, bool, Result<Plan, Refusal>)>,
     contract: bool,
     interfaced: Interfaced,
@@ -1069,6 +1077,12 @@ impl<'v> AwayPlanner<'v> {
         }
         AwayPlanner {
             above: above(view, parent),
+            challengers: view
+                .edges
+                .iter()
+                .filter(|edge| edge.kind == EdgeKind::Challenge)
+                .map(|edge| edge.from.as_str())
+                .collect(),
             places,
             contract,
             interfaced: Interfaced::of(document),
@@ -1104,7 +1118,10 @@ impl<'v> AwayPlanner<'v> {
                 _ => return Err(Refusal::AwayNotElsewhere),
             }
             let node = nodes.get(cites).ok_or(Refusal::AwayNotOfKind)?;
-            if !repeatable(view, element, node) || node.kind.element_kind() != Some(kind) {
+            if !repeatable_kind(element, node)
+                || self.challengers.contains(cites)
+                || node.kind.element_kind() != Some(kind)
+            {
                 return Err(Refusal::AwayNotOfKind);
             }
             if !node.public && self.interfaced.holds(document, cites) {

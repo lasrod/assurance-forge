@@ -857,3 +857,43 @@ fn w96_an_element_an_away_element_under_the_parent_cites_is_already_there() {
     );
     assert_eq!(document, original);
 }
+
+#[test]
+fn w96_an_unjoined_away_element_is_not_reused_where_one_under_the_parent_cites_it() {
+    // A second away goal citing SG1, joined to nothing, beside away_steering
+    // under G1: SG1 is there already, so it is not reused under G1 either.
+    let path = format!(
+        "{}/../../testdata/sacm/modular-public.sacm.xmi",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let text = std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("setup: {error}"));
+    let first = r#"<argumentElement xmi:type="sacm:Claim" xmi:id="away_steering" isCitation="true" citedElement="SG1" assertionDeclaration="asCited">"#;
+    assert!(text.contains(first), "setup");
+    let text = text.replacen(
+        first,
+        &format!(
+            "{}\n{first}",
+            r#"<argumentElement xmi:type="sacm:Claim" xmi:id="away_again" isCitation="true" citedElement="SG1" assertionDeclaration="asCited"><name content="" /></argumentElement>"#
+        ),
+        1,
+    );
+    let original = strict(text.as_bytes()).document().clone();
+    let shown = view(&original, "en");
+    assert_eq!(unjoined(&original), ["away_again"], "setup");
+    let children = connect_children(&original, &shown, "G1").expect("G1 takes children");
+    let sg1 = target(&children, "SG1");
+    assert_eq!(sg1.refusal, Some(Refusal::AlreadyThere));
+    assert_eq!(sg1.reuses, None);
+    let mut document = original.clone();
+    assert_eq!(
+        refused(connect_child(
+            &mut document,
+            &shown,
+            "G1",
+            "SG1",
+            Some(false)
+        )),
+        Refusal::AlreadyThere
+    );
+    assert_eq!(document, original);
+}

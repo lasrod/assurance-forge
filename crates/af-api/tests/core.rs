@@ -1157,10 +1157,27 @@ fn a_child_is_connected_from_its_parent_citing_another_module_and_undo_takes_it_
         EditResult::Refused { ref code } if code == "AF-EDIT-007"
     ));
     core.open(&testdata("sacm/modular-public.sacm.xmi"));
+    // away_steering, under G1, cites SG1: SG1 is there already.
+    let first = core
+        .connect_children("G1")
+        .unwrap_or_else(|| panic!("open"));
+    assert_eq!(
+        first
+            .nodes
+            .iter()
+            .find(|target| target.id == "SG1")
+            .and_then(|target| target.refusal.as_deref()),
+        Some("AF-EDIT-019")
+    );
+    // Removed, SG1 is cited by a new away goal.
+    assert!(matches!(
+        core.remove("away_steering", 1),
+        EditResult::Applied { .. }
+    ));
     let children = core
         .connect_children("G1")
         .unwrap_or_else(|| panic!("open"));
-    assert_eq!((children.revision, children.refusal.as_deref()), (1, None));
+    assert_eq!((children.revision, children.refusal.as_deref()), (2, None));
     let target = |id: &str| {
         children
             .nodes
@@ -1190,16 +1207,16 @@ fn a_child_is_connected_from_its_parent_citing_another_module_and_undo_takes_it_
     ));
     // The goal's line is not said: refused, nothing made.
     assert!(matches!(
-        core.connect_child("G1", "SG1", None, 1),
+        core.connect_child("G1", "SG1", None, 2),
         EditResult::Refused { ref code } if code == "AF-EDIT-049"
     ));
     let EditResult::Applied {
         revision, element, ..
-    } = core.connect_child("G1", "SG1", Some(true), 1)
+    } = core.connect_child("G1", "SG1", Some(true), 2)
     else {
         panic!("not connected");
     };
-    assert_eq!(revision, 2);
+    assert_eq!(revision, 3);
     // The away goal made is selected, as context of G1.
     let made = element.unwrap_or_else(|| panic!("an element"));
     let diagram = core.diagram().unwrap_or_else(|| panic!("diagram")).diagram;

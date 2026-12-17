@@ -250,6 +250,8 @@ pub fn connect_children(
     let drawn = above_drawn(view, parent);
     let held = super::acp::holding(view, parent);
     let unjoined = unjoined_away(document, view, &lines, &home);
+    // What the away elements under the parent cite, found once (H4).
+    let cited = cited_under(view, &index, parent);
     let mut away: Option<AwayPlanner<'_>> = None;
     let mut cited_above: Option<HashSet<&str>> = None;
     let nodes = view
@@ -260,7 +262,8 @@ pub fn connect_children(
                 .get(&node.id)
                 .and_then(argument_package)
                 .is_some_and(|package| package == home);
-            let reused = (!in_home)
+            // Cited under the parent already: not reused, refused below.
+            let reused = (!in_home && !cited.contains(node.id.as_str()))
                 .then(|| unjoined.get(node.id.as_str()).copied())
                 .flatten();
             if in_home || reused.is_some() {
@@ -302,7 +305,7 @@ pub fn connect_children(
             // it could be cited.
             let planner = away.get_or_insert_with(|| AwayPlanner::new(document, view, parent));
             let target = away_answer(document, view, &index, planner, node);
-            if target.refusal.is_none() && cited_under(view, &index, parent, &node.id) {
+            if target.refusal.is_none() && cited.contains(node.id.as_str()) {
                 return refused(&node.id, Refusal::AlreadyThere, None);
             }
             target
@@ -343,7 +346,8 @@ pub fn connect_child(
         .get(child)
         .and_then(argument_package)
         .is_some_and(|package| package == home);
-    let reused = if in_home {
+    let cited = !in_home && cited_under(view, &index, parent).contains(child);
+    let reused = if in_home || cited {
         None
     } else {
         let lines = Lines::of(view);
@@ -362,7 +366,7 @@ pub fn connect_child(
     }
     // Cited under the parent already: what the menu says of it, its own
     // refusal first (W96).
-    if cited_under(view, &index, parent, child) {
+    if cited {
         let planner = AwayPlanner::new(document, view, parent);
         let target = away_answer(document, view, &index, &planner, node);
         return Err(AddError::Refused(
@@ -442,20 +446,19 @@ fn parent_package(
     package_of(document.get(parent).ok_or(Refusal::NotANode)?)
 }
 
-/// Whether an away element under the node `parent`, by a line other than a
-/// challenge, cites the element `cites` already: Connect Child… refuses a
-/// second (AF-EDIT-019), as it refuses a node of the parent's module that is
-/// under it already (W96).
-fn cited_under(view: &View, index: &Nodes<'_>, parent: &str, cites: &str) -> bool {
-    view.edges.iter().any(|edge| {
-        edge.kind != EdgeKind::Challenge
-            && !edge.to_relationship
-            && edge.from == parent
-            && index
-                .get(&edge.to)
-                .and_then(|node| node.away.as_ref())
-                .is_some_and(|away| away.cites == cites)
-    })
+/// What the away elements under the node `parent`, by a line other than a
+/// challenge, cite: Connect Child… refuses a second away element citing one
+/// of them (AF-EDIT-019), as it refuses a node of the parent's module that
+/// is under it already, and reuses none for it (W96).
+fn cited_under<'v>(view: &'v View, index: &Nodes<'v>, parent: &str) -> HashSet<&'v str> {
+    view.edges
+        .iter()
+        .filter(|edge| {
+            edge.kind != EdgeKind::Challenge && !edge.to_relationship && edge.from == parent
+        })
+        .filter_map(|edge| index.get(&edge.to)?.away.as_ref())
+        .map(|away| away.cites.as_str())
+        .collect()
 }
 
 /// The away elements of the package `home` that are joined to nothing,
