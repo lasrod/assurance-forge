@@ -20,7 +20,7 @@ use std::collections::HashMap;
 use sacm::edit::{
     self, AddReference, BatchError, BatchMutation, DeleteElement, EditError, RemoveReference,
 };
-use sacm::model::{AbstractClass, Document, ElementId, ReferenceEnd};
+use sacm::model::{AbstractClass, Document, ElementId, ElementKind as SacmKind, ReferenceEnd};
 
 use super::multiplicity::{BallGone, ball_going, going_with_line};
 use super::named::unnamed;
@@ -82,18 +82,36 @@ pub fn line_removal(
     }
 }
 
-/// Whether `line` can be removed by its plan alone: what [`line_removal`]
-/// refuses but for a node drawn as another kind (AF-EDIT-037) or no longer
-/// drawn, which only making the removal finds. Cheap enough to ask of every
-/// line a problem offers at every revision.
+/// Whether `line` can be removed: what [`line_removal`] refuses, cheap
+/// enough to ask of every line a problem offers at every revision.
+///
+/// The plan is worked out for every line. The removal is made on a copy,
+/// as [`remove_line`] checks it, only where it can draw a node as another
+/// kind (AF-EDIT-037) or no longer draw it: where an end of the line is an
+/// `ArtifactReference`, which the view draws as a Solution or a Context by
+/// the lines that reach it (R9 to R11). A `Claim` and an
+/// `ArgumentReasoning` are drawn by their class and declaration (R2 to R8),
+/// which no removal of a line changes (#1365).
 ///
 /// # Errors
 ///
-/// [`Refusal::NotARemovableLine`], [`Refusal::StrategyLine`],
-/// [`Refusal::LineChallenged`] and [`Refusal::Entangled`] (W37), and
-/// [`Refusal::NamedByMetadata`] (#799).
+/// What [`line_removal`] refuses.
 pub fn line_removable(document: &Document, view: &View, line: Line<'_>) -> Result<(), Refusal> {
-    Plan::of(document, view, line).map(|_| ())
+    let plan = Plan::of(document, view, line)?;
+    let drawn_by_lines = [line.from, line.to].iter().any(|end| {
+        document
+            .get(end)
+            .is_some_and(|element| element.kind() == SacmKind::ArtifactReference)
+    });
+    if !drawn_by_lines {
+        return Ok(());
+    }
+    match apply(&mut document.clone(), &plan) {
+        Ok(_) => Ok(()),
+        Err(AddError::Refused(refusal)) => Err(refusal),
+        // A fault in these rules: the command says so; the menu refuses.
+        Err(AddError::Edit(_)) => Err(Refusal::Entangled),
+    }
 }
 
 /// Removes `line` (W37), as [`line_removal`] says, where `view` is the view

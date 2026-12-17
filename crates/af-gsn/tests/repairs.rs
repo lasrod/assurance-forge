@@ -13,7 +13,7 @@ use af_gsn::wellformed::{Finding, Rule, check};
 use sacm::model::Document;
 use sacm::xmi::{self, Mode, ReadOptions, WriteOptions};
 
-const SAMPLES: [&str; 12] = [
+const SAMPLES: [&str; 13] = [
     "assurance-forge-example.sacm.xmi",
     "sacm_example_core_argument.sacm.xmi",
     "sample.sacm.xmi",
@@ -28,6 +28,8 @@ const SAMPLES: [&str; 12] = [
     // to 013).
     "pattern.sacm.xmi",
     "multiplicity.sacm.xmi",
+    // Away elements, modules and contracts (AF-GSN-014 to 019, #1365).
+    "modular-checks.sacm.xmi",
 ];
 
 fn read(bytes: &[u8]) -> Document {
@@ -729,6 +731,46 @@ fn a_strategy_with_no_goal_offers_no_repair() {
 
 /// Every finding of every sample: each repair offered clears it, adds no
 /// error, and leaves the file valid; one not offered says why.
+/// #1365: removing the line from the away goal to C1 would draw C1, an
+/// `ArtifactReference` that is a Context only by that line, as another
+/// kind (AF-EDIT-037). The repair is shown with that refusal, as the
+/// command gives it, not offered and then refused.
+#[test]
+fn issue_1365_a_line_removal_that_changes_a_kind_is_not_offered() {
+    let document = sample("modular-checks.sacm.xmi");
+    let drawn = view(&document, "en");
+    let finding = check(&document, &drawn)
+        .into_iter()
+        .find(|finding| {
+            finding.rule == Rule::AwayDeveloped
+                && finding.relationship.as_deref() == Some("ctx_developed")
+        })
+        .expect("setup: AF-GSN-014 at the line from away_goal to C1");
+    let offered = repairs(&document, &drawn, &finding);
+    let line = Line {
+        relationship: "ctx_developed",
+        from: "away_goal",
+        to: "C1",
+    };
+    let mut made = document.clone();
+    let command = remove_line(&mut made, &drawn, line).err();
+    assert!(
+        matches!(command, Some(AddError::Refused(Refusal::KindFromLine))),
+        "setup: the command refuses with AF-EDIT-037, {command:?}"
+    );
+    assert!(
+        offered.iter().any(|repair| matches!(
+            repair,
+            Repair::RemoveLine {
+                relationship,
+                refusal: Some(Refusal::KindFromLine),
+                ..
+            } if relationship == "ctx_developed"
+        )),
+        "the repair is shown refused as its command refuses it: {offered:?}"
+    );
+}
+
 #[test]
 fn every_repair_offered_on_the_samples_clears_its_problem() {
     let mut made = 0;
