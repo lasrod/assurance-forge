@@ -1560,6 +1560,29 @@ impl Core {
                     ));
                 }
             }
+            // W62 (#1366): the steps were made on a view without the
+            // linked files, which draws an away element of one neutral
+            // (AF-VIEW-020), so a text of its own was not refused there. Each
+            // text a step writes is checked against the view with the files
+            // read, as the user's own edit is: of the node on the case, or
+            // on what the proposal it is built on leaves, and of the node
+            // the proposal leaves, an away element it adds among them.
+            for (index, step) in steps.iter().enumerate() {
+                let Some(element) = step.command.own_text_of() else {
+                    continue;
+                };
+                let before = on
+                    .get(element)
+                    .and_then(|_| af_gsn::commands::away_text_refused(on_view, element));
+                if let Some(refusal) =
+                    before.or_else(|| af_gsn::commands::away_text_refused(&shown_view, element))
+                {
+                    return Err(Refusal::new(
+                        af_review::COMMAND_REFUSED,
+                        vec![(index + 1).to_string(), refusal.code().to_owned()],
+                    ));
+                }
+            }
             let (added, changed, removed) =
                 crate::proposal_changes(on, made.document(), &shown_view, on_view);
             // MX16: what a first public mark narrows, which the application

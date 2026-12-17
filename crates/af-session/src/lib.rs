@@ -895,6 +895,28 @@ impl Command {
             .collect()
     }
 
+    /// The node whose own identifier, name, statement or further
+    /// descriptions the command writes, which W62 refuses for an away
+    /// element (AF-EDIT-067): `setText` of those fields, the statement's
+    /// language and text, and the further descriptions' commands. `None`
+    /// for any other command, a ball's label and a participant text among
+    /// them (#1366).
+    pub fn own_text_of(&self) -> Option<&str> {
+        match self {
+            Command::SetText { element, field, .. } => matches!(
+                field,
+                TextField::Identifier | TextField::Name | TextField::Statement
+            )
+            .then_some(element.as_str()),
+            Command::SetStatementLanguage { element, .. }
+            | Command::RemoveStatementText { element, .. }
+            | Command::AddDescription { element, .. }
+            | Command::SetDescriptionText { element, .. }
+            | Command::RemoveDescription { element, .. } => Some(element),
+            _ => None,
+        }
+    }
+
     /// Whether the command names the element `id`.
     pub fn names(&self, id: &str) -> bool {
         self.ids().iter().any(|named| named == id)

@@ -344,16 +344,14 @@ fn issue_742_a_clear_is_not_accepted_once_its_away_element_is_drawn_neutral() {
 #[test]
 fn issue_742_a_clear_built_on_another_proposal_is_checked_on_what_that_one_leaves() {
     let mut core = linked_case_read();
-    // The other: an away goal with a name of its own. Its setText runs as
-    // the proposal is made, on the view without the file, which W62 should
-    // refuse (#1366); fixed, this setup needs another way to the text.
+    // The other: an away goal with a name of its own. W62 refuses an
+    // agent that name (#1366), so the review file gives it: the other's
+    // record with a step that sets it, as a file another tool wrote may.
     let answer = proposed_with(
         &mut core,
         &[
             serde_json::json!({ "command": "addAway", "parent": "S1", "kind": "Goal",
-                "cites": "linked-steering.sacm.xmi#SG2", "asContext": false, "as": "z" }),
-            serde_json::json!({ "command": "setText", "element": "$z", "field": "Name",
-                "text": "LaneKept", "language": "en" }),
+                "cites": "linked-steering.sacm.xmi#SG2", "asContext": false }),
         ],
         None,
     );
@@ -362,6 +360,7 @@ fn issue_742_a_clear_built_on_another_proposal_is_checked_on_what_that_one_leave
     };
     let first = other.proposal.expect("filed");
     let created = other.created[0][0].clone();
+    named_in_the_review_file(&mut core, &first, &created, "LaneKept");
     // The file read again without SG2, and the other made again on it.
     link_steering(&mut core, &steering_without("SG2"));
     assert!(matches!(
@@ -399,4 +398,77 @@ fn issue_742_a_clear_stays_stale_through_an_edit_of_the_case() {
     );
     let xmi = written(&mut core);
     assert!(xmi.contains("BrakesSafe") && xmi.contains("VehicleSafeEdited"));
+}
+
+/// #1366: W62 refuses an away element's own text. A proposal's steps are
+/// made on a view without the linked files, which draws an away element
+/// of a linked file neutral (AF-VIEW-020); its text commands are checked
+/// against the view with the files read, as the user's own edit is. So an
+/// away goal the proposal adds, or one the case holds, is not given a name
+/// the diagram never draws.
+#[test]
+fn issue_1366_an_agent_does_not_set_the_text_of_an_away_element_of_a_linked_file() {
+    let mut core = linked_case_read();
+    let before = written(&mut core);
+    let added = proposed_with(
+        &mut core,
+        &[
+            serde_json::json!({ "command": "addAway", "parent": "S1", "kind": "Goal",
+                "cites": "linked-steering.sacm.xmi#SG2", "asContext": false, "as": "z" }),
+            serde_json::json!({ "command": "setText", "element": "$z", "field": "Name",
+                "text": "LaneKept", "language": "en" }),
+        ],
+        None,
+    );
+    match added {
+        Err(refusal) => assert_eq!(refusal.arguments, ["2", "AF-EDIT-067"]),
+        other => panic!("filed with an away element's own name: {other:?}"),
+    }
+    for command in [
+        serde_json::json!({ "command": "setText", "element": "away_SG2", "field": "Statement",
+            "text": "Lanes are kept.", "language": "en" }),
+        serde_json::json!({ "command": "setText", "element": "away_SG2", "field": "Identifier",
+            "text": "SG2b", "language": "en" }),
+    ] {
+        match proposed_with(&mut core, std::slice::from_ref(&command), None) {
+            Err(refusal) => assert_eq!(refusal.arguments, ["1", "AF-EDIT-067"], "{command}"),
+            other => panic!("{command}: filed: {other:?}"),
+        }
+    }
+    // The case's own goal is still written as before.
+    filed(proposed_with(
+        &mut core,
+        &[
+            serde_json::json!({ "command": "setText", "element": "G1", "field": "Name",
+            "text": "VehicleSafeAgain", "language": "en" }),
+        ],
+        None,
+    ));
+    assert_eq!(written(&mut core), before, "nothing made until accepted");
+}
+
+/// The review written, with a step that names `element` `name` added to
+/// the proposal `id`'s record, and opened again: a text the agent's own
+/// proposal may not give an away element (#1366).
+fn named_in_the_review_file(core: &mut Core, id: &str, element: &str, name: &str) {
+    let af_api::contract::ReviewWrite::Written { json, .. } =
+        core.write_review("linked-case.sacm.xmi", 1_764_000_000_000.0)
+    else {
+        panic!("setup: not written");
+    };
+    let mut report: serde_json::Value = serde_json::from_str(&json).expect("setup: JSON");
+    let commands = report["proposals"]
+        .as_array_mut()
+        .and_then(|proposals| proposals.iter_mut().find(|proposal| proposal["id"] == id))
+        .and_then(|proposal| proposal["commands"].as_array_mut())
+        .expect("setup: the proposal's record");
+    commands.push(
+        serde_json::json!({ "command": "setText", "element": element,
+        "field": "Name", "text": name, "language": "en", "created": [] }),
+    );
+    let opened = core.open_review(report.to_string().as_bytes(), 1_764_000_000_000.0);
+    assert!(
+        matches!(opened, af_api::contract::ReviewOpened::Opened { .. }),
+        "setup: {opened:?}"
+    );
 }
