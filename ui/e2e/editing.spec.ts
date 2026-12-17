@@ -5,6 +5,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { consequence } from './patterns';
 import { listenToStatus, statusHeard } from './status-said';
+import { wait } from './waits';
 
 const SAMPLE = 'sacm_example_core_argument.sacm.xmi';
 const KINDS = ['Add Goal', 'Add Strategy', 'Add Solution', 'Add Context', 'Add Assumption', 'Add Justification'];
@@ -506,6 +507,35 @@ test('Element Properties changes an element’s ID, name and description; each i
   await page.getByRole('menuitem', { name: 'Edit', exact: true }).click();
   await expect(page.getByRole('menu', { name: 'Edit' }).getByRole('menuitem', { name: 'Undo' })).toHaveAttribute('aria-disabled', 'true');
 });
+
+// A refusal that comes once its field is gone, or out of sight, has no field
+// to say it: the status line says it, heard (#1300).
+for (const away of ['the Element section closed', 'Element Properties turned off'] as const) {
+  test(`a refused ID sent as ${away} is said by the status line`, async ({ page }) => {
+    // The answer comes after the field has gone.
+    await opened(page, '&slowTexts=1500');
+    const point = await nodeCentre(page, 'cl_top');
+    await page.mouse.click(point.x, point.y);
+    const id = page.getByTestId('element-identifier');
+    await expect(id).toHaveValue('cl_top');
+    await listenToStatus(page);
+    await id.fill('cl_sub_2');
+    if (away === 'the Element section closed') {
+      const section = page.getByTestId('element-properties').getByRole('button', { name: 'Element', exact: true });
+      await section.click();
+      await expect(section).toHaveAttribute('aria-expanded', 'false');
+    } else {
+      await page.getByRole('menuitem', { name: 'View', exact: true }).click();
+      await page.getByRole('menu', { name: 'View' }).getByRole('group', { name: 'Panels' }).getByRole('menuitemcheckbox', { name: 'Element Properties', exact: true }).click();
+      await page.keyboard.press('Escape');
+      await expect(id).toHaveCount(0);
+    }
+    const refused = 'Nothing changed. Another element of this module has that ID.';
+    await expect(status(page)).toHaveText(refused, { timeout: wait(10_000) });
+    await expect(status(page)).not.toHaveAttribute('aria-hidden', 'true');
+    await expect.poll(() => statusHeard(page)).toContain(refused);
+  });
+}
 
 test('a field left without typing changes nothing, even when the text has space around it; typing after Enter is kept', async ({ page }) => {
   await page.goto('/');

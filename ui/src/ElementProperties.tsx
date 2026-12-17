@@ -46,8 +46,8 @@ import { useFreshness } from './checking';
  * marks it uninstantiated: a solid ball's label on an element not yet
  * marked (PT6), which the status says. `language`, one of the case's two
  * (LG2, LG7), which a name takes (LG6); `onMade` hears the revision an
- * applied edit made, for its Undo; `onRefused`, the code of a refusal, which
- * the field then says (#1300).
+ * applied edit made, for its Undo; `onRefused`, the code of a refusal as it
+ * comes, answering whether the field says it (#1300): if not, the status line does.
  */
 export type OnText = (
   id: string,
@@ -57,7 +57,7 @@ export type OnText = (
   marks?: string,
   language?: string,
   onMade?: (revision: number) => void,
-  onRefused?: (code: string) => void,
+  onRefused?: (code: string) => boolean,
 ) => Promise<TextOutcome>;
 
 /** What the core made of a mark: applied, at the revision it made; or not. */
@@ -1340,18 +1340,24 @@ function ElementSection({
   const set = (field: TextField) => (text: string, language: string = languages.english) =>
     onText(details.id, field, text, details.kind, field === 'multiplicityLabel' && !details.uninstantiated && details.kind !== 'choice' && text.trim() !== '' ? details.identifier : undefined, language);
   // The ID and the name say a refusal at their field, which keeps what was
-  // typed until it is changed or Escape puts the text back (#1300).
-  const refusedAt = async (send: (onRefused: (code: string) => void) => Promise<TextOutcome>): Promise<TextAnswer> => {
+  // typed until it is changed or Escape puts the text back (#1300), when the
+  // field says, as the refusal comes, that it will (`takes`); otherwise the
+  // status line says it.
+  const refusedAt = async (send: (onRefused: (code: string) => boolean) => Promise<TextOutcome>, takes: () => boolean): Promise<TextAnswer> => {
     let code: string | null = null;
+    let taken = false;
     const outcome = await send((refused) => {
       code = refused;
+      taken = takes();
+      return taken;
     });
-    return outcome === 'refused' && code !== null ? { outcome, reason: refusalText(code, details.kind, t) } : outcome;
+    return outcome === 'refused' && code !== null ? { outcome, reason: refusalText(code, details.kind, t), said: taken } : outcome;
   };
-  const setIdentifier = (text: string) => refusedAt((onRefused) => onText(details.id, 'identifier', text, details.kind, undefined, languages.english, undefined, onRefused));
-  const setName = (text: string, language: string, onMade: (revision: number) => void, atField = true) =>
-    atField
-      ? refusedAt((onRefused) => onText(details.id, 'name', text, details.kind, undefined, language, onMade, onRefused))
+  const setIdentifier = (text: string, takes: () => boolean) =>
+    refusedAt((onRefused) => onText(details.id, 'identifier', text, details.kind, undefined, languages.english, undefined, onRefused), takes);
+  const setName = (text: string, language: string, onMade: (revision: number) => void, takes?: () => boolean) =>
+    takes
+      ? refusedAt((onRefused) => onText(details.id, 'name', text, details.kind, undefined, language, onMade, onRefused), takes)
       : onText(details.id, 'name', text, details.kind, undefined, language, onMade);
   // A term context's empty statement shows its term's definition, in the field's own language (T4).
   const definitionIn = (lang: string) => {

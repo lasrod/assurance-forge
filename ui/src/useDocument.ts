@@ -1157,8 +1157,8 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       said?: DocumentState,
       /** An add's: the relationship it joins as a premise that keeps its description (#944). */
       described: string[] = [],
-      /** The element whose field sent it and says a refusal too (#1300): the status line's is marked so. */
-      refusedAtField: string | null = null,
+      /** Asked as a refusal comes: the element whose field says it too, or null (#1300). The status line's is marked so. */
+      refusedAtField: () => string | null = () => null,
     ): Promise<TextOutcome> => {
       const on = coreRef.current;
       if (!on || shown.current === null) return 'refused';
@@ -1201,7 +1201,8 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
         // AF-EDIT-008 comes only from keys sent before an answer: the undos
         // the user wanted were made, and the status says so already.
         const raced = history && result.code === 'AF-EDIT-008';
-        if (request === latest.current && !raced) setState({ kind: 'editRefused', code: result.code, about, ...(refusedAtField !== null ? { atField: refusedAtField } : {}) });
+        const at = refusedAtField();
+        if (request === latest.current && !raced) setState({ kind: 'editRefused', code: result.code, about, ...(at !== null ? { atField: at } : {}) });
         return 'refused';
       }
       // A proposal opened or closed (PP3) shows another case: read again as
@@ -2137,7 +2138,8 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
    * in `language`, one of the case's two (LG2, LG7; a name takes it, LG6).
    * Answers what the core made of it: a refusal is also said in the status.
    * `onMade` hears the revision an applied edit made, for its Undo;
-   * `onRefused`, the code of a refusal, which the field then says (#1300).
+   * `onRefused`, the code of a refusal as it comes, answering whether the
+   * field says it, which then marks the status line's as said there (#1300).
    */
   const setText = useCallback(
     (
@@ -2149,13 +2151,14 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       marks?: string,
       language?: string,
       onMade?: (revision: number) => void,
-      onRefused?: (code: string) => void,
-    ) =>
-      edit(
+      onRefused?: (code: string) => boolean,
+    ) => {
+      let taken = false;
+      return edit(
         async (on) => {
           const result = await on.setText(id, field, text, language);
           if (result.result === 'applied') onMade?.(result.revision);
-          if (result.result === 'refused') onRefused?.(result.code);
+          if (result.result === 'refused') taken = onRefused?.(result.code) ?? false;
           return result;
         },
         field,
@@ -2164,8 +2167,9 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
         onShown,
         marks === undefined ? undefined : { kind: 'labelMarked', identifier: marks },
         [],
-        onRefused !== undefined ? id : null,
-      ),
+        () => (taken ? id : null),
+      );
+    },
     [edit],
   );
   /**

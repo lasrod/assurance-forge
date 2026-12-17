@@ -596,9 +596,11 @@ describe('a single line with two texts on their way', () => {
 
 describe('a single line refused with a reason (#1300)', () => {
   let answers: TextAnswer[];
-  const refusing = vi.fn(async (text: string): Promise<TextAnswer> => {
+  // As Element Properties answers: a reason only when the field takes it.
+  const refusing = vi.fn(async (text: string, takes: () => boolean): Promise<TextAnswer> => {
     commits.push(text);
-    return answers.shift() ?? 'applied';
+    const answer = answers.shift() ?? 'applied';
+    return typeof answer === 'string' || takes() ? answer : answer.outcome;
   });
 
   function showRefusing() {
@@ -653,6 +655,68 @@ describe('a single line refused with a reason (#1300)', () => {
     expect(commits).toEqual(['G2', 'G9']);
     expect(field.value).toBe('G9');
     expect(field.hasAttribute('aria-invalid')).toBe(false);
+  });
+
+  it('the same text sent again and applied, or answered unchanged, is no longer marked', async () => {
+    for (const then of ['applied', 'unchanged'] as const) {
+      answers = [{ outcome: 'refused', reason: 'Another element of this module has that ID.' }, then];
+      const field = showRefusing();
+      await type(field, 'G2');
+      await press(field, 'Enter');
+      expect(field.getAttribute('aria-invalid')).toBe('true');
+      // The other element renamed meanwhile: the same text, sent again, is taken.
+      await press(field, 'Enter');
+      expect(field.value).toBe('G2');
+      expect(field.hasAttribute('aria-invalid')).toBe(false);
+      expect(description(field)).not.toContain('Another element');
+      act(() => root.unmount());
+      root = createRoot(host);
+    }
+  });
+
+  it('the same text sent again and refused with nothing said shows the text again, no longer marked', async () => {
+    answers = [{ outcome: 'refused', reason: 'Another element of this module has that ID.' }, 'refused'];
+    const field = showRefusing();
+    await type(field, 'G2');
+    await press(field, 'Enter');
+    await press(field, 'Enter');
+    expect(field.value).toBe('G1');
+    expect(field.hasAttribute('aria-invalid')).toBe(false);
+    expect(description(field)).not.toContain('Another element');
+  });
+
+  it('takes no refusal once it has gone, nor one of a text typed over since', async () => {
+    const asked: boolean[] = [];
+    let release!: () => void;
+    const held = (text: string, takes: () => boolean) =>
+      new Promise<TextAnswer>((resolve) => {
+        commits.push(text);
+        release = () => {
+          asked.push(takes());
+          resolve('refused');
+        };
+      });
+    act(() => root.render(<TextProperty label="ID" value="G1" onCommit={held} errorLabel="Error" hint="" data-testid="field" />));
+    let field = host.querySelector('[data-testid="field"]') as HTMLInputElement;
+    field.focus();
+    await type(field, 'G2');
+    await press(field, 'Enter');
+    await type(field, 'G3');
+    await act(async () => release());
+    act(() => root.render(<TextProperty label="ID" value="G1" onCommit={held} errorLabel="Error" hint="" data-testid="field" />));
+    field = host.querySelector('[data-testid="field"]') as HTMLInputElement;
+    await press(field, 'Enter');
+    act(() => root.render(<></>));
+    await act(async () => release());
+    expect(commits).toEqual(['G2', 'G3']);
+    expect(asked).toEqual([false, false]);
+  });
+
+  it('draws no live region where it cannot be refused: read only', async () => {
+    act(() => root.render(<TextProperty label="ID" value="G1" onCommit={refusing} errorLabel="Error" hint="" readOnly data-testid="field" />));
+    expect(host.querySelector('[role="status"]')).toBeNull();
+    act(() => root.render(<TextProperty label="ID" value="G1" onCommit={refusing} errorLabel="Error" hint="" data-testid="field" />));
+    expect(host.querySelector('[role="status"]')).not.toBeNull();
   });
 
   it('refused without a reason, a single line shows its text again, as before', async () => {

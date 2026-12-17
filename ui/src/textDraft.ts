@@ -14,6 +14,12 @@ export type TextOutcome = 'applied' | 'unchanged' | 'refused';
 export interface TextRefusal {
   outcome: 'refused';
   reason: string;
+  /**
+   * Whether the field said it would say the reason, asked as the refusal
+   * came; false: the status line says it, and the field shows it only if it
+   * can keep the text all the same. Absent is true.
+   */
+  said?: boolean;
 }
 
 /** What a field hears of a text sent: its outcome, or a refusal it says. */

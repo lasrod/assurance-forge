@@ -543,7 +543,7 @@ function TermDetail({
         label={t('glossaryText')}
         value={term.value}
         of={revision}
-        onCommit={set('text')}
+        onCommit={(text) => set('text')(text)}
         hint={`${t('glossaryTextHint')} ${t('fieldHint')}`}
         data-testid="glossary-text"
       />
@@ -559,7 +559,7 @@ function TermDetail({
         data-testid="glossary-definition"
       />
       {term.kind === 'term' && (
-        <TextProperty label={t('glossarySource')} value={term.source ?? ''} of={revision} onCommit={set('source')} hint={t('fieldHint')} data-testid="glossary-source" />
+        <TextProperty label={t('glossarySource')} value={term.source ?? ''} of={revision} onCommit={(text) => set('source')(text)} hint={t('fieldHint')} data-testid="glossary-source" />
       )}
       <LabelledRow label={t('glossaryTermCategories')}>
         <span className="af-glossary-categories">

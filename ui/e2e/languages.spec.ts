@@ -15,6 +15,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { consequence } from './patterns';
 import { listenToStatus, statusHeard } from './status-said';
+import { wait } from './waits';
 
 const ENGLISH_ONLY = 'languages-en.sacm.xmi';
 const SEVERAL = 'languages.sacm.xmi';
@@ -181,28 +182,72 @@ test('the same text with the other language re-tags the name; Escape puts back b
   await expect(name).toHaveAttribute('lang', 'ja');
 });
 
-test('a name with its language refused on Enter stays, marked, with the reason beside it, said once; Escape puts it back (#1300)', async ({ page }) => {
+const UNHELD = `Braking${String.fromCharCode(0xffff)} is safe`;
+const UNHELD_REASON = 'The text holds a character a file cannot hold, such as a control character. Remove it and try again.';
+const nothingChanged = async (page: Page) => (await statusHeard(page)).filter((text) => text.startsWith('Nothing changed'));
+
+test('a name with its language refused on Enter stays, marked, with the reason beside it, said once; leaving it sends nothing again; Escape puts it back (#1300)', async ({ page }) => {
   await opened(page, SEVERAL);
   await listenToStatus(page);
   await select(page, 'G1');
   const name = page.getByTestId('element-name');
   const stored = await name.inputValue();
   // U+FFFF: a character a file cannot hold, refused for what it is.
-  const unheld = `Braking${String.fromCharCode(0xffff)} is safe`;
-  await name.fill(unheld);
+  await name.fill(UNHELD);
   await name.press('Enter');
-  const reason = 'The text holds a character a file cannot hold, such as a control character. Remove it and try again.';
-  await expect(status(page)).toHaveText(`Nothing changed. ${reason}`);
-  await expect(name).toHaveValue(unheld);
+  await expect(status(page)).toHaveText(`Nothing changed. ${UNHELD_REASON}`);
+  await expect(name).toHaveValue(UNHELD);
   await expect(name).toHaveAttribute('aria-invalid', 'true');
-  await expect(name).toHaveAccessibleDescription(new RegExp(`Error: ${reason.replace(/\./g, '\\.')}`));
+  await expect(name).toHaveAccessibleDescription(new RegExp(`Error: ${UNHELD_REASON.replace(/\./g, '\\.')}`));
   await expect(name).toBeFocused();
   // DATUM's field says it; the status line shows it, quiet.
-  expect((await statusHeard(page)).filter((text) => text.includes('character'))).toEqual([`Error: ${reason}`]);
+  expect((await statusHeard(page)).filter((text) => text.includes('character'))).toEqual([`Error: ${UNHELD_REASON}`]);
+  // Left, the name refused stays, marked, and is not sent to the core again.
+  await name.press('Tab');
+  await expect(name).not.toBeFocused();
+  await expect(name).toHaveValue(UNHELD);
+  await expect(name).toHaveAttribute('aria-invalid', 'true');
+  expect(await nothingChanged(page)).toEqual([]);
+  await name.focus();
   await name.press('Escape');
   await expect(name).toHaveValue(stored);
   await expect(name).not.toHaveAttribute('aria-invalid');
   await expect.poll(() => revision(page)).toBe(1);
+});
+
+test('a name with its language refused as the field is left stays, marked, and the status line says why (#1300)', async ({ page }) => {
+  await opened(page, SEVERAL);
+  await listenToStatus(page);
+  await select(page, 'G1');
+  const name = page.getByTestId('element-name');
+  await name.fill(UNHELD);
+  await name.press('Tab');
+  await expect(status(page)).toHaveText(`Nothing changed. ${UNHELD_REASON}`);
+  await expect(status(page)).not.toHaveAttribute('aria-hidden', 'true');
+  await expect(name).toHaveValue(UNHELD);
+  await expect(name).toHaveAttribute('aria-invalid', 'true');
+  await expect(name).toHaveAccessibleDescription(new RegExp(`Error: ${UNHELD_REASON.replace(/\./g, '\\.')}`));
+  await expect.poll(() => nothingChanged(page)).toEqual([`Nothing changed. ${UNHELD_REASON}`]);
+});
+
+test('a name refused after more was typed keeps what was typed since, and the status line says the refusal (#1300)', async ({ page }) => {
+  // The answer comes after the typing.
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto(`/?sample=${SEVERAL}&theme=light&lang=en&slowTexts=1500`);
+  await expect.poll(() => revision(page)).toBe(1);
+  await expect.poll(async () => (await hook(page)).viewport?.scale ?? null).not.toBeNull();
+  await select(page, 'G1');
+  await listenToStatus(page);
+  const name = page.getByTestId('element-name');
+  await name.fill(UNHELD);
+  await name.press('Enter');
+  await name.press('End');
+  await page.keyboard.type(' now');
+  await expect(status(page)).toHaveText(`Nothing changed. ${UNHELD_REASON}`, { timeout: wait(10_000) });
+  await expect(name).toHaveValue(`${UNHELD} now`);
+  await expect(name).not.toHaveAttribute('aria-invalid');
+  await expect(status(page)).not.toHaveAttribute('aria-hidden', 'true');
+  await expect.poll(() => nothingChanged(page)).toEqual([`Nothing changed. ${UNHELD_REASON}`]);
 });
 
 test('a case in English, German and French: German is the second language, French and the untagged value are shown read only and kept', async ({ page }) => {

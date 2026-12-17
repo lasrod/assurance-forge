@@ -35,7 +35,7 @@ import {
   type LanguageSource,
   type TextFields,
 } from './languages';
-import { TextProperty, type LanguageCopy } from './TextProperty';
+import { TextProperty, shown, type LanguageCopy } from './TextProperty';
 import type { TextAnswer, TextOutcome } from './textDraft';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
@@ -502,11 +502,11 @@ interface KeptName {
 /**
  * Applies a name and its language as one edit; `onMade` hears the revision
  * it made, for Undo. A refusal with its reason is said at the field, which
- * keeps the name typed (#1300); `atField` false, for a name sent as the
- * choice's field is left, which keeps no draft then, it is said in the
- * status line alone, as before.
+ * keeps the name typed (#1300), only when `takes`, asked as the refusal
+ * comes, says the field will; without it, or when it says no, the status
+ * line says it, as before.
  */
-export type OnNameIn = (text: string, language: string, onMade: (revision: number) => void, atField?: boolean) => Promise<TextAnswer>;
+export type OnNameIn = (text: string, language: string, onMade: (revision: number) => void, takes?: () => boolean) => Promise<TextAnswer>;
 
 export interface NameInLanguagesProps {
   label: string;
@@ -595,26 +595,47 @@ export function NameInLanguages({
     drawDraft(next);
   };
   const sent = useRef<readonly SentName[]>([]);
+  // How many names this field has sent: a refusal of one sent before the last is not said at the field.
+  const sends = useRef(0);
+  // A name refused, kept in the field, marked, with why, until it is changed
+  // or Escape puts the name back (#1300). Held here as well as by DATUM's
+  // field, which drops a draft whose value changes while it does not have
+  // the focus, as this one's does when the name sent and shown is refused.
+  const [kept, setKept] = useState<{ next: ChoiceFieldValue<string>; reason: string } | null>(null);
+  const keptNow = useRef(kept);
+  keptNow.current = kept;
+  const sameName = (a: ChoiceFieldValue<string> | undefined, b: ChoiceFieldValue<string>) => a !== undefined && a.text === b.text && a.choice === b.choice;
   // Answers why the name was refused, when the core said: DATUM's field
   // keeps the draft, marked, and says the reason under it (#1300).
   const commit = async (next: ChoiceFieldValue<string>): Promise<string | void> => {
+    // The name kept, sent again unchanged, as DATUM's field does as it is
+    // left: refused again for the same reason, and not sent to the core.
+    const refused = keptNow.current;
+    if (refused && sameName(refused.next, next)) return refused.reason;
     const text = next.text.trim();
     // Against the name as it will stand: the one before, typed back while another is on its way, is sent too.
     const standing = sent.current.at(-1)?.value ?? applied;
     if (text === standing.text.trim() && next.choice === standing.choice) return;
     const before = { text: name ?? '', lang: nameLanguage ?? null };
     const on: SentName = { next, value: { text, choice: next.choice }, of: revision, made: null, answer: Promise.resolve('refused') };
-    // DATUM's field drops a draft whose value changes while it does not
-    // have the focus, as this name's does when it is refused: a name sent
-    // as the field is left is refused in the status line, as before.
-    const focused = fieldRef.current?.contains(document.activeElement) ?? false;
+    // Whether a refusal can be kept: the field is on the page and seen, its
+    // draft is the name refused, or none, DATUM having let it go as the name
+    // sent was shown, and no name was sent after it. Asked as the refusal
+    // comes (`takes`), it is said by DATUM's field only while the field has
+    // the focus; otherwise by the status line, and the field still keeps it.
+    const order = (sends.current += 1);
+    const keepable = () => {
+      const now = newest.current;
+      return there.current && shown(input()) && sends.current === order && (now === undefined || sameName(now, next));
+    };
+    const takes = () => keepable() && (fieldRef.current?.contains(document.activeElement) ?? false);
     const answer = onCommit(
       text,
       next.choice,
       (revision) => {
         on.made = revision;
       },
-      focused,
+      takes,
     );
     on.answer = answer
       .then((answered): TextOutcome => (typeof answered === 'string' ? answered : answered.outcome))
@@ -627,11 +648,13 @@ export function NameInLanguages({
     // Rejected, it throws, and DATUM's field keeps the draft, not applied.
     const answered = await answer;
     if (answered === 'applied' && on.made !== null && nameReplaced(before, next.choice)) setSaid({ made: on.made, before });
-    if (typeof answered === 'string') return;
-    // Refused with a reason: DATUM's field keeps its draft, marked, and says
-    // the reason, if it holds the draft as it hears it. It let it go when the
+    if (typeof answered === 'string' || !keepable()) return;
+    setKept({ next, reason: answered.reason });
+    if (answered.said === false) return;
+    // Said at the field: DATUM's field keeps its draft, marked, and says the
+    // reason, if it holds the draft as it hears it. It let it go when the
     // name sent was shown as the one that will stand: it is given back first.
-    if (there.current) flushSync(() => setDraft(next));
+    flushSync(() => setDraft(next));
     return answered.reason;
   };
   // Shows a name on its way, sent by this field or the one it was drawn in the place of, until its answer.
@@ -719,7 +742,7 @@ export function NameInLanguages({
           of={revision}
           waiting={waiting}
           readOnly={readOnly}
-          onCommit={(text) => onCommit(text, choice.choice, () => {})}
+          onCommit={(text, takes) => onCommit(text, choice.choice, () => {}, takes)}
           errorLabel={t('severityError')}
           hint={hint}
           placeholder={placeholder}
@@ -741,11 +764,16 @@ export function NameInLanguages({
             choiceLegend={t('nameLanguage')}
             options={options}
             value={value}
-            draft={draft}
+            draft={draft ?? kept?.next}
             onDraftChange={(next) => {
               typed();
               setDraft(next);
+              // Changed, or put back by Escape, which needs the focus: the name
+              // kept goes. Let go as the value changed without the focus, it stays.
+              const focused = fieldRef.current?.contains(document.activeElement) ?? false;
+              if (kept && (next !== undefined ? !sameName(next, kept.next) : focused)) setKept(null);
             }}
+            error={kept?.reason}
             onCommit={(next) => (there.current ? commit(next) : undefined)}
             readOnly={readOnly || waiting}
             aria-describedby={`${id}-hint`}
