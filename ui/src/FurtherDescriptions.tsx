@@ -1,0 +1,232 @@
+// A node's further descriptions in Element Properties (#1364, decided by the
+// maintainer on 17 December 2026): the descriptions after the first, whose
+// text is the statement. The diagram draws the statement alone (T3); these
+// are shown here only, under it, "Description 2", "Description 3" and on,
+// each in its languages as the statement is (LG1 to LG7), never marked
+// "Shown". Each is added, edited and removed as one edit and one undo step
+// (W97 to W99).
+//
+// "Add a description" puts an empty set in its place, its fields this
+// component's own until a text is applied in one: that adds the
+// description, which takes the set's place, its draft and focus kept. Left
+// with every field empty, or Escape there, the set goes and nothing was
+// made. The "⋯" on a description's first field removes it whole, with no
+// confirmation (Undo brings it back); the focus goes to the next one, or to
+// the add button.
+
+import { useEffect, useLayoutEffect, useRef, useState, type FocusEvent, type KeyboardEvent } from 'react';
+import type { EditLanguages, ElementDetails, LangText, NodeKind } from './core/Core';
+import { Button, HelpTip } from './design';
+import { TextInLanguages } from './LanguageFields';
+import { languagesUnknown, primary } from './languages';
+import type { MessageKey } from './i18n/messages';
+import type { TextOutcome } from './textDraft';
+import { applyShortcut } from './shortcuts';
+
+type T = (key: MessageKey, values?: Record<string, string | number>) => string;
+
+/**
+ * The edits of a node's further descriptions, each answering what the core
+ * made of it. `index` is the description's place among the node's, 1 for
+ * the second; `place` the number its label shows, `index + 1`.
+ */
+export interface FurtherDescriptionEdits {
+  add: (id: string, about: NodeKind, text: string, language: string, place: number) => Promise<TextOutcome>;
+  set: (id: string, about: NodeKind, index: number, text: string, language: string) => Promise<TextOutcome>;
+  remove: (id: string, about: NodeKind, index: number) => Promise<TextOutcome>;
+}
+
+/** The test id of the first field of the description labelled `place` (2 for the second). */
+export function descriptionTestId(place: number): string {
+  return `element-description-${place}`;
+}
+
+export const ADD_DESCRIPTION = 'element-description-add';
+
+/** No value marked "Shown": nothing of a further description is drawn (T3). */
+function unshown(texts: LangText): LangText {
+  return { ...texts, shown: null };
+}
+
+const EMPTY: LangText = { values: [], shown: null };
+
+/**
+ * The further descriptions of `details`, under its statement. With `edits`
+ * absent, or a refusal of them (a choice, an away element, a pattern's
+ * copy, a file open read only), each is shown read only and none is added.
+ */
+export function FurtherDescriptions({
+  details,
+  revision,
+  languages,
+  t,
+  behind,
+  edits,
+}: {
+  details: ElementDetails;
+  /** The revision the details are of. */
+  revision: number;
+  languages: EditLanguages;
+  t: T;
+  /** Another element's details are being read: nothing new is typed. */
+  behind: boolean;
+  edits?: FurtherDescriptionEdits;
+}) {
+  const further = details.furtherDescriptions ?? [];
+  // An older core gives no refusal field: nothing is offered that it lacks.
+  const editable = !!edits && details.descriptionsRefusal === null;
+  const count = further.length;
+  const [pending, setPending] = useState(false);
+  // Where the focus goes once the details hold `count` descriptions.
+  const [focusAfter, setFocusAfter] = useState<{ count: number; testId: string } | null>(null);
+  const box = useRef<HTMLDivElement>(null);
+  // The set added is the description now: no longer this component's own.
+  const counted = useRef(count);
+  useEffect(() => {
+    if (count > counted.current) setPending(false);
+    counted.current = count;
+  }, [count]);
+  useLayoutEffect(() => {
+    if (focusAfter === null || focusAfter.count !== count) return;
+    const target = box.current?.querySelector<HTMLElement>(`[data-testid="${focusAfter.testId}"]`);
+    if (target) {
+      target.focus();
+      setFocusAfter(null);
+    }
+  }, [focusAfter, count]);
+  // The field the interface's language is written in, where it is one of
+  // the two; else the English one.
+  const firstField = (place: number) => {
+    const second = languages.second;
+    const id = descriptionTestId(place);
+    return second !== null && !languagesUnknown(languages) && primary(languages.interface) === primary(second) ? `${id}-second` : id;
+  };
+  const label = (place: number) => t('propertyDescriptionN', { n: place });
+  const hint = t('statementHint', { apply: applyShortcut() });
+  const help = <HelpTip label={t('furtherDescriptionsAbout')} text={t('furtherDescriptionsTip')} data-testid="element-description-tip" />;
+
+  if (!editable) {
+    if (count === 0) return null;
+    return (
+      <div className="af-further-descriptions" data-testid="element-descriptions">
+        {further.map((texts, at) => (
+          <div className="af-further-description" key={`d${at + 1}`}>
+            <TextInLanguages
+              label={label(at + 2)}
+              texts={unshown(texts)}
+              languages={languages}
+              t={t}
+              onCommit={() => Promise.resolve('unchanged')}
+              hint=""
+              help={at === 0 ? help : undefined}
+              multiline
+              readOnly
+              data-testid={descriptionTestId(at + 2)}
+            />
+          </div>
+        ))}
+      </div>
+    );
+  }
+
+  // Every field of the set is empty: leaving it, or Escape, takes it away.
+  const empty = (set: HTMLElement) => [...set.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input, textarea')].every((field) => field.value.trim() === '');
+  const leave = (event: FocusEvent<HTMLDivElement>) => {
+    const set = event.currentTarget;
+    if (event.relatedTarget instanceof Node && set.contains(event.relatedTarget)) return;
+    if (empty(set)) setPending(false);
+  };
+  const escape = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.key !== 'Escape' || !empty(event.currentTarget)) return;
+    setPending(false);
+    setFocusAfter({ count, testId: ADD_DESCRIPTION });
+  };
+  const remove = async (index: number) => {
+    if (behind) return;
+    const outcome = await edits.remove(details.id, details.kind, index);
+    if (outcome !== 'applied') return;
+    // The next one now has its place; after the last, the add button.
+    setFocusAfter({ count: count - 1, testId: index < count ? descriptionTestId(index + 1) : ADD_DESCRIPTION });
+  };
+  const place = count + 2;
+  // A description follows the statement: with none, the core refuses one
+  // (AF-EDIT-137), so it is not offered.
+  const addable = details.statementTexts.values.length > 0;
+  return (
+    <div className="af-further-descriptions" ref={box} data-testid="element-descriptions">
+      {/* One list, the set added last: keyed by its place, it becomes the
+          description it adds once made, its draft and focus kept. */}
+      {[
+        ...further.map((texts, at) => {
+          const index = at + 1;
+          return (
+            // Keyed by its place: the set added takes the place it was shown in.
+            <div className="af-further-description" key={`d${index}`}>
+              <TextInLanguages
+                label={label(index + 1)}
+                texts={unshown(texts)}
+                languages={languages}
+                t={t}
+                of={revision}
+                holds={`${details.id} description ${index}`}
+                waiting={behind}
+                onCommit={(text, language) => edits.set(details.id, details.kind, index, text, language)}
+                hint={hint}
+                help={at === 0 ? help : undefined}
+                multiline
+                removeMenu={{
+                  label: t('descriptionMenu', { field: label(index + 1) }),
+                  item: t('descriptionRemove', { n: index + 1 }),
+                  onRemove: () => void remove(index),
+                }}
+                data-testid={descriptionTestId(index + 1)}
+              />
+            </div>
+          );
+        }),
+        pending && (
+          <div className="af-further-description" key={`d${count + 1}`} onBlur={leave} onKeyDown={escape} data-testid="element-description-new">
+            <TextInLanguages
+              label={label(place)}
+              texts={EMPTY}
+              languages={languages}
+              t={t}
+              of={revision}
+              holds={`${details.id} description ${count + 1}`}
+              waiting={behind}
+              onCommit={(text, language) => (text.trim() === '' ? Promise.resolve('unchanged') : edits.add(details.id, details.kind, text, language, place))}
+              hint={hint}
+              help={count === 0 ? help : undefined}
+              multiline
+              // As a description's, so the set is the same fields once added;
+              // here it takes the set away, nothing having been made.
+              removeMenu={{
+                label: t('descriptionMenu', { field: label(place) }),
+                item: t('descriptionRemove', { n: place }),
+                onRemove: () => {
+                  setPending(false);
+                  setFocusAfter({ count, testId: ADD_DESCRIPTION });
+                },
+              }}
+              data-testid={descriptionTestId(place)}
+            />
+          </div>
+        ),
+      ]}
+      {!pending && addable && (
+        <div className="af-add-language">
+          <Button
+            onClick={() => {
+              if (behind) return;
+              setPending(true);
+              setFocusAfter({ count, testId: firstField(place) });
+            }}
+            data-testid={ADD_DESCRIPTION}
+          >
+            {t('descriptionAdd')}
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+}

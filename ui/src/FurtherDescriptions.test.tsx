@@ -1,0 +1,188 @@
+// @vitest-environment happy-dom
+//
+// A node's further descriptions in Element Properties (#1364): under the
+// statement, "Description 2" and on, each in its languages and never marked
+// "Shown"; added from an empty set that goes when left empty, edited per
+// language, and read only where they are not edited. The browser checks,
+// against the core, are in e2e/further-descriptions.spec.ts.
+
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { EditLanguages, ElementDetails, LangText } from './core/Core';
+import { translate, type MessageKey } from './i18n/messages';
+import { FurtherDescriptions, type FurtherDescriptionEdits } from './FurtherDescriptions';
+import { fileShown } from './keptDraft';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const tIn = (language: 'en' | 'ja') => (key: MessageKey, values?: Record<string, string | number>) => translate(language, key, values);
+const EN_JA: EditLanguages = { interface: 'en', english: 'en', second: 'ja', others: [] };
+const JA_JA: EditLanguages = { interface: 'ja', english: 'en', second: 'ja', others: [] };
+
+const SECOND: LangText = {
+  values: [
+    { lang: 'en', text: 'Top-level safety claim' },
+    { lang: 'ja', text: '最上位の安全主張' },
+  ],
+  shown: 0,
+};
+
+function details(further: LangText[], more: Partial<ElementDetails> = {}): ElementDetails {
+  return {
+    id: 'G1',
+    kind: 'goal',
+    statementTexts: { values: [{ lang: 'en', text: 'The vehicle is safe.' }], shown: 0 },
+    furtherDescriptions: further,
+    descriptionsRefusal: null,
+    ...more,
+  } as unknown as ElementDetails;
+}
+
+let host: HTMLElement;
+let root: Root;
+let edits: { [K in keyof FurtherDescriptionEdits]: ReturnType<typeof vi.fn> };
+
+function show(shown: ElementDetails, more: { languages?: EditLanguages; language?: 'en' | 'ja'; edited?: boolean; revision?: number } = {}) {
+  act(() =>
+    root.render(
+      <div className="af-text-properties">
+        <FurtherDescriptions
+          details={shown}
+          revision={more.revision ?? 1}
+          languages={more.languages ?? EN_JA}
+          t={tIn(more.language ?? 'en')}
+          behind={false}
+          edits={more.edited === false ? undefined : (edits as unknown as FurtherDescriptionEdits)}
+        />
+      </div>,
+    ),
+  );
+}
+
+const testid = (id: string) => host.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+const field = (id: string) => testid(id) as HTMLTextAreaElement | HTMLInputElement | null;
+
+async function type(target: HTMLElement, text: string) {
+  await act(async () => {
+    const proto = target instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+    Object.getOwnPropertyDescriptor(proto, 'value')?.set?.call(target, text);
+    target.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+}
+
+async function leave(target: HTMLElement, to: Element | null = null) {
+  await act(async () => {
+    target.dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: to }));
+    target.dispatchEvent(new FocusEvent('blur', { relatedTarget: to }));
+  });
+}
+
+async function press(button: HTMLElement) {
+  await act(async () => {
+    button.click();
+  });
+}
+
+beforeEach(() => {
+  fileShown();
+  host = document.createElement('div');
+  document.body.append(host);
+  root = createRoot(host);
+  edits = {
+    add: vi.fn(async () => 'applied' as const),
+    set: vi.fn(async () => 'applied' as const),
+    remove: vi.fn(async () => 'applied' as const),
+  };
+});
+
+afterEach(() => {
+  act(() => root.unmount());
+  host.remove();
+});
+
+describe('further descriptions in Element Properties (#1364)', () => {
+  it('shows each after the statement as Description 2 and on, in both languages, none marked Shown', () => {
+    show(details([SECOND, { values: [{ lang: 'en', text: 'A note' }], shown: 0 }]));
+    expect(field('element-description-2')?.value).toBe('Top-level safety claim');
+    expect(field('element-description-2-second')?.value).toBe('最上位の安全主張');
+    expect(field('element-description-3')?.value).toBe('A note');
+    expect(host.textContent).toContain('Description 2');
+    expect(host.textContent).toContain('Description 3');
+    expect(host.querySelector('[data-testid$="-shown"]')).toBeNull();
+    // The first has the (?) that says where they are shown; the others none.
+    expect(host.querySelectorAll('[data-testid="element-description-tip"]')).toHaveLength(1);
+    // Each removes from its own menu.
+    expect(testid('element-description-2-menu')?.getAttribute('aria-label')).toBe('Actions for Description 2');
+    expect(testid('element-description-3-menu')?.getAttribute('aria-label')).toBe('Actions for Description 3');
+  });
+
+  it('labels them in Japanese', () => {
+    show(details([SECOND]), { languages: JA_JA, language: 'ja' });
+    expect(host.textContent).toContain('説明 2');
+    expect(testid('element-description-add')?.textContent).toBe('説明を追加');
+  });
+
+  it('writes an edit of one language into its description, by its place', async () => {
+    show(details([SECOND]));
+    const second = field('element-description-2-second');
+    expect(second).not.toBeNull();
+    await type(second!, '最上位の主張');
+    await leave(second!);
+    expect(edits.set).toHaveBeenCalledWith('G1', 'goal', 1, '最上位の主張', 'ja');
+  });
+
+  it('adds one from an empty set, focused on the interface language, as the next description', async () => {
+    show(details([SECOND]), { languages: JA_JA, language: 'ja' });
+    await press(testid('element-description-add')!);
+    expect(testid('element-description-add')).toBeNull();
+    const japanese = field('element-description-3-second');
+    expect(japanese).not.toBeNull();
+    expect(document.activeElement).toBe(japanese);
+    await type(japanese!, '範囲：公道');
+    await leave(japanese!);
+    expect(edits.add).toHaveBeenCalledWith('G1', 'goal', '範囲：公道', 'ja', 3);
+    // Once the details hold it, it is the description's own, with its menu.
+    show(details([SECOND, { values: [{ lang: 'ja', text: '範囲：公道' }], shown: 0 }]), { languages: JA_JA, language: 'ja', revision: 2 });
+    expect(testid('element-description-new')).toBeNull();
+    expect(field('element-description-3-second')?.value).toBe('範囲：公道');
+    expect(testid('element-description-add')).not.toBeNull();
+  });
+
+  it('takes the empty set away when it is left, or on Escape, and nothing is made', async () => {
+    show(details([]));
+    await press(testid('element-description-add')!);
+    const english = field('element-description-2');
+    expect(document.activeElement).toBe(english);
+    await leave(english!, document.body);
+    expect(testid('element-description-new')).toBeNull();
+    expect(edits.add).not.toHaveBeenCalled();
+    await press(testid('element-description-add')!);
+    await act(async () => {
+      field('element-description-2')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    });
+    expect(testid('element-description-new')).toBeNull();
+    expect(document.activeElement).toBe(testid('element-description-add'));
+    expect(edits.add).not.toHaveBeenCalled();
+  });
+
+  it('offers no add where the node has no statement, which a description would become', () => {
+    show(details([], { statementTexts: { values: [], shown: null } }));
+    expect(testid('element-description-add')).toBeNull();
+  });
+
+  it('shows them read only, with no field, menu or add, where they are not edited', () => {
+    show(details([SECOND]), { edited: false });
+    expect(host.querySelector('input, textarea')).toBeNull();
+    expect(testid('element-description-2-menu')).toBeNull();
+    expect(testid('element-description-add')).toBeNull();
+    expect(host.textContent).toContain('Top-level safety claim');
+    expect(host.textContent).toContain('最上位の安全主張');
+    // Refused by the core (a choice, an away element): the same.
+    show(details([SECOND], { descriptionsRefusal: 'AF-EDIT-067' }));
+    expect(host.querySelector('input, textarea')).toBeNull();
+    // And with none, nothing at all.
+    show(details([]), { edited: false });
+    expect(testid('element-descriptions')).toBeNull();
+  });
+});

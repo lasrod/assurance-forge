@@ -170,6 +170,8 @@ type Said =
    * text at all, LG5).
    */
   | { kind: 'statementLanguage'; action: 'move' | 'swap' | 'replace' | 'remove'; from: string | null; to: string | null; shownNow?: string }
+  /** A further description added, changed or removed (#1364): the number its label shows, 2 for the second description. */
+  | { kind: 'furtherDescription'; action: 'added' | 'changed' | 'removed'; place: number }
   /** A topic of the pattern's description set in Pattern Properties (W77). */
   | { kind: 'patternTextChanged'; topic: PatternTopic }
   /** A solid ball's label set on a node it marked uninstantiated too (PT6): its identifier. */
@@ -2253,6 +2255,38 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     [edit],
   );
   /**
+   * A node's further description (#1364): one added holding `text` in
+   * `language`, one at `index` (1 for the second description) set in
+   * `language`, or one removed; one edit, one undo step, said with the
+   * number its label shows.
+   */
+  const furtherDescription = useCallback(
+    (
+      id: string,
+      change: { kind: 'add'; text: string; language: string; place: number } | { kind: 'set'; index: number; text: string; language: string } | { kind: 'remove'; index: number },
+      about: NodeKind | null,
+      onShown: EditShown,
+    ) =>
+      edit(
+        (on) =>
+          change.kind === 'add'
+            ? on.addDescription(id, change.text, change.language)
+            : change.kind === 'set'
+              ? on.setDescriptionText(id, change.index, change.text, change.language)
+              : on.removeDescription(id, change.index),
+        'mark',
+        id,
+        about,
+        onShown,
+        {
+          kind: 'furtherDescription',
+          action: change.kind === 'add' ? 'added' : change.kind === 'set' ? 'changed' : 'removed',
+          place: change.kind === 'add' ? change.place : change.index + 1,
+        },
+      ),
+    [edit],
+  );
+  /**
    * Sets the topic `topic` of the open pattern's description (W77), from
    * Pattern Properties. Answers what the core made of it: a refusal is also
    * said in the status.
@@ -3240,6 +3274,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     removeChoice,
     setText,
     setStatementLanguage,
+    furtherDescription,
     setPatternText,
     setLocation,
     setArtifact,

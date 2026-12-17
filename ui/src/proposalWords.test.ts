@@ -105,6 +105,17 @@ describe('a proposal’s changes in words (PP10)', () => {
     expect(proposalLines(proposal('P1', [change('setStatementLanguage', at, { texts: ['en', 'de', 'swap'] })]), en, noTerms)[0].quotes).toEqual([]);
   });
 
+  it('says a further description added, set or removed, numbered as Element Properties labels it, quoting its text alone (#1364)', () => {
+    const at = [node('G1')];
+    expect(changeWords(change('addDescription', at, { texts: ['Scope'] }), en, noTerms)).toBe('Adds a description to G1');
+    expect(changeWords(change('setDescriptionText', at, { texts: ['範囲', '1'] }), en, noTerms)).toBe('Sets description 2 of G1');
+    expect(changeWords(change('setDescriptionText', at, { texts: ['範囲', '1'] }), ja, noTerms)).toBe('G1の説明 2 を設定する');
+    expect(changeWords(change('removeDescription', at, { texts: ['2'] }), en, noTerms)).toBe('Removes description 3 of G1');
+    const set = proposal('P1', [change('setDescriptionText', at, { texts: ['範囲', '1'], textLanguages: ['ja', null] })]);
+    expect(proposalLines(set, en, noTerms)[0].quotes).toEqual([{ text: '範囲', language: 'ja' }]);
+    expect(proposalLines(proposal('P1', [change('removeDescription', at, { texts: ['1'] })]), en, noTerms)[0].quotes).toEqual([]);
+  });
+
   it('says an away element’s own text is cleared, quoting nothing (W95, #742)', () => {
     const at = [node('Sn1')];
     expect(changeWords(change('clearAwayText', at), en, noTerms)).toBe('Clears the own text of Sn1 in the file, keeping what it cites');

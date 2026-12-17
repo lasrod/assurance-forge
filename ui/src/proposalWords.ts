@@ -34,6 +34,12 @@ const SET_TEXT: Record<TextField, MessageKey> = {
   participant: 'proposalChangeSetParticipant',
 };
 
+/** The number a further description's label shows, from its place (1 for the second, "Description 2"; #1364). */
+function descriptionNumber(index: string | undefined): string {
+  const place = Number.parseInt(index ?? '', 10);
+  return Number.isFinite(place) ? String(place + 1) : '';
+}
+
 /** How a change names a node, in words. */
 type NodeWords = (element: ProblemElement | undefined) => string;
 
@@ -160,6 +166,14 @@ function wordsWith(change: ProposalChange, t: T, termName: TermName, node: NodeW
       if (!from) return t(whenHeld === 'replace' ? 'proposalChangeStatementLanguageNoneReplace' : 'proposalChangeStatementLanguageNone', values);
       return t(whenHeld === 'swap' ? 'proposalChangeStatementLanguageSwap' : whenHeld === 'replace' ? 'proposalChangeStatementLanguageReplace' : 'proposalChangeStatementLanguage', values);
     }
+    // A node's further descriptions (#1364): numbered as Element Properties
+    // labels them, the second description "Description 2".
+    case 'addDescription':
+      return t('proposalChangeAddDescription', { node: node(a) });
+    case 'setDescriptionText':
+      return t('proposalChangeSetDescriptionText', { node: node(a), n: descriptionNumber(change.texts[1]) });
+    case 'removeDescription':
+      return t('proposalChangeRemoveDescription', { node: node(a), n: descriptionNumber(change.texts[0]) });
     case 'removeStatementText': {
       const language = clean(change.texts[0] ?? '');
       return language
@@ -292,6 +306,12 @@ function quotesOf(change: ProposalChange, t: T): Quoted[] {
   // The tag a case's texts are given is named in the words, and is no text of it (#1195).
   // So are the languages a statement's text is moved between, and what happens to one there (#1307).
   if (change.command === 'removePattern' || change.command === 'tagUntagged' || change.command === 'setStatementLanguage' || change.command === 'removeStatementText') return [];
+  // A further description's place is in the words, not quoted (#1364).
+  if (change.command === 'removeDescription') return [];
+  if (change.command === 'setDescriptionText') {
+    const text = clean(change.texts[0] ?? '');
+    return text === '' ? [] : [{ text, language: textLanguage(change, 0) }];
+  }
   return change.texts.map((text, index) => ({ text: clean(text), language: textLanguage(change, index) })).filter(({ text }) => text !== '');
 }
 

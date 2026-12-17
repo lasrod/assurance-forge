@@ -2041,6 +2041,18 @@
     justify-self: start;
   }
 
+  /* A node's further descriptions (#1364), under its statement in the
+     same grid: each text's fields as the statement's, 16px apart, with no
+     rule or heading between them (.af-language-group). */
+  .af-further-descriptions,
+  .af-further-description {
+    display: contents;
+  }
+
+  .af-further-description > .af-language-group:not([data-single]) {
+    margin-block-start: var(--datum-space-12);
+  }
+
   /* A location's links and what else cites it belong to its fields: 8px
      under them, as one text's languages are; the next text is 16px under
      them, as it is under a group (#1272). */
