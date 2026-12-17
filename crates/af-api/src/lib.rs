@@ -3778,6 +3778,30 @@ impl Core {
         }
     }
 
+    /// Clears the away element `id`'s own identifier, name and statement
+    /// (W95, #742), as the problem list of `revision` offered AF-GSN-015's
+    /// repair: asked at another revision, it is refused (AF-EDIT-009). What
+    /// the diagram draws, the cited element's text, stays; one undo step.
+    /// `AF-EDIT-011` for anything but an away element; `Unchanged` when it
+    /// gives none.
+    pub fn clear_away_text(&mut self, id: &str, revision: u32) -> EditResult {
+        if let Some(refused) = self.read_only_refusal() {
+            return refused;
+        }
+        let Some(open) = self.open.as_mut() else {
+            return refused(NOTHING_OPEN);
+        };
+        if revision != self.revision {
+            return refused(OUT_OF_DATE);
+        }
+        match open.session.clear_away_text(&open.view, id) {
+            Ok(Some(record)) => self.changed(&record, None),
+            Ok(None) => EditResult::Unchanged,
+            Err(commands::AddError::Refused(refusal)) => refused(refusal.code()),
+            Err(commands::AddError::Edit(error)) => not_made(&error),
+        }
+    }
+
     /// Joins the node `id` by context in place of the support line that
     /// `relationship` draws (W27), as the problem list of `revision` offered:
     /// a repair asked for at another revision is refused (AF-EDIT-009).
@@ -6199,6 +6223,9 @@ impl Core {
         // Accept carries no revision: made again on the case first, if it
         // waits to be, and refused as stale if that holds it so (RS6).
         self.settle_proposal(id);
+        if let Some(code) = self.away_text_refused(&[id.to_owned()]) {
+            return refused(code);
+        }
         let Some(open) = self.open.as_ref() else {
             return refused(NOTHING_OPEN);
         };
@@ -6258,6 +6285,9 @@ impl Core {
         if let Err(refusal) = open.review.chain_acceptable(ids, open.case().document()) {
             return refused(refusal.code);
         }
+        if let Some(code) = self.away_text_refused(ids) {
+            return refused(code);
+        }
         let open_one = open
             .proposed
             .as_ref()
@@ -6281,6 +6311,67 @@ impl Core {
             }
             Err(refusal) => refused(refusal.code),
         }
+    }
+
+    /// W95 (#742): why accepting `ids`, one proposal or a chain, is
+    /// refused when one of them clears the own text of an element that the
+    /// view with the linked files read no longer draws away on what it is
+    /// made on: the case for the first, and what the one before leaves for
+    /// each after it (AU4). `None` when nothing of theirs clears.
+    fn away_text_refused(&self, ids: &[String]) -> Option<&'static str> {
+        let open = self.open.as_ref()?;
+        if ids.iter().all(|id| clears_away_text(open, id).is_empty()) {
+            return None;
+        }
+        let case = open.case().document();
+        // A stale one is refused as stale, which says why (SF6).
+        let stale = |id: &String| {
+            open.review.proposal(id).is_none_or(|proposal| {
+                open.review.proposal_state(proposal, case) == af_review::ProposalState::Stale
+            })
+        };
+        if ids.iter().any(stale) {
+            return None;
+        }
+        // What each of the chain leaves: one the accept refuses on its own.
+        let left = match ids {
+            [_, .., last] => open.review.leaves(last, case, &self.fallback()).ok()?,
+            _ => Vec::new(),
+        };
+        ids.iter().enumerate().find_map(|(index, id)| {
+            let on = match index {
+                0 => case,
+                _ => &left.get(index - 1)?.1,
+            };
+            self.away_text_refused_on(open, id, on)
+                .map(|(_, code)| code)
+        })
+    }
+
+    /// W95 (#742): why proposal `id`, made on `on`, may not clear the own
+    /// text it clears, with the place of the step that clears it, from 0. An agent's `clearAwayText` was checked against the
+    /// view with the linked files read when it was filed, and is made again
+    /// from its record without them (`clear_away_text_recorded`); a linked
+    /// file changed or not read since leaves the node drawn with its own
+    /// text (AF-VIEW-026, AF-VIEW-027), which the proposal would delete.
+    fn away_text_refused_on(
+        &self,
+        open: &Open,
+        id: &str,
+        on: &sacm::model::Document,
+    ) -> Option<(usize, &'static str)> {
+        let elements = clears_away_text(open, id);
+        if elements.is_empty() {
+            return None;
+        }
+        let view = open.linked.view(on, &self.language);
+        elements.into_iter().find_map(|(index, element)| {
+            on.get(element).and_then(|_| {
+                af_gsn::commands::away_text_clearing(on, &view, element)
+                    .err()
+                    .map(|refusal| (index, refusal.code()))
+            })
+        })
     }
 
     /// Rejects the proposal `id`, by `by`, with an optional note (PP6). The
@@ -6310,6 +6401,30 @@ impl Core {
         // again then refuses.
         self.settle_proposal(id);
         let language = self.fallback();
+        // W95 (#742): made again, it clears only an element still drawn
+        // away; otherwise it stays stale, its linked file changed (SF6).
+        if let Some(open) = self.open.as_ref() {
+            let case = open.session.document();
+            let on = match open.review.proposal(id).and_then(|p| p.after.as_deref()) {
+                Some(after) => open
+                    .review
+                    .leaves(after, case, &language)
+                    .ok()
+                    .and_then(|mut left| left.pop())
+                    .map(|(_, document)| document),
+                None => None,
+            };
+            // As a step not made again is said (PP7): the proposal, the
+            // step's place, and why.
+            if let Some((index, code)) =
+                self.away_text_refused_on(open, id, on.as_ref().unwrap_or(case))
+            {
+                return contract::ReviewResult::Refused {
+                    code: af_review::PROPOSAL_NOT_MADE.to_owned(),
+                    arguments: vec![id.to_owned(), (index + 1).to_string(), code.to_owned()],
+                };
+            }
+        }
         self.reviewed(|review, case| {
             review
                 .remake(id, case.document, &language, at)
@@ -8202,6 +8317,27 @@ fn citers(
             })
         })
         .collect()
+}
+
+/// The elements whose own text proposal `id` clears (W95, #742), each with
+/// the place of its step, from 0.
+fn clears_away_text<'o>(open: &'o Open, id: &str) -> Vec<(usize, &'o str)> {
+    open.review
+        .proposal(id)
+        .map(|proposal| {
+            proposal
+                .steps
+                .iter()
+                .enumerate()
+                .filter_map(|(index, step)| match &step.command {
+                    af_session::Command::ClearAwayText { element } => {
+                        Some((index, element.as_str()))
+                    }
+                    _ => None,
+                })
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 fn refused(code: &str) -> EditResult {

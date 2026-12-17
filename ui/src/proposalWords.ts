@@ -132,6 +132,9 @@ function wordsWith(change: ProposalChange, t: T, termName: TermName, node: NodeW
       return t('proposalChangePublic', { node: node(a) });
     case 'setSupportedByContract':
       return t('proposalChangeContract', { node: node(a) });
+    case 'clearAwayText':
+      // An away element's own text cleared (W95, #742): it then repeats what it cites.
+      return t('proposalChangeClearAwayText', { node: node(a) });
     case 'setDefeated':
       // A line is named by its relationship, then the nodes it runs from and to.
       return c ? t('proposalChangeDefeatedLine', { from: node(b), to: node(c) }) : t('proposalChangeDefeated', { node: node(a) });

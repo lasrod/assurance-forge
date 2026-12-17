@@ -366,6 +366,13 @@ pub enum Command {
     /// Refused when the statement holds no text in it (AF-EDIT-134). The
     /// last one removed leaves the node with no statement.
     RemoveStatementText { element: String, language: String },
+    /// Clear the away element `element`'s own identifier, name and
+    /// statement (W95, #742), which a file may give it and the diagram never
+    /// draws: what is drawn, the cited element's, stays, one undo step. The
+    /// repair of AF-GSN-015, which `problems` reports where they differ
+    /// from the cited element's. Refused for anything but an away element
+    /// (AF-EDIT-011); nothing changes where it gives none.
+    ClearAwayText { element: String },
     /// Set the topic `topic` of the open pattern's description to `text`
     /// (W77; pattern templates plan, TP4): its name, identifier, version,
     /// alias, intent, motivation, participants, collaboration,
@@ -922,6 +929,7 @@ impl Command {
             Command::SetText { element, .. }
             | Command::SetStatementLanguage { element, .. }
             | Command::RemoveStatementText { element, .. }
+            | Command::ClearAwayText { element }
             | Command::Remove { element }
             | Command::SetUndeveloped { element, .. }
             | Command::SetUninstantiated { element, .. }
@@ -1317,6 +1325,11 @@ impl Session {
             } => gsn(self.set_statement_language(&view, element, from, to, *when_held))?,
             Command::RemoveStatementText { element, language } => {
                 gsn(self.remove_statement_text(&view, element, language))?
+            }
+            // Made again with no linked file read: an away element citing
+            // into one is taken as the one the proposal was made on (R21).
+            Command::ClearAwayText { element } => {
+                gsn(self.cleared_away_text(&view, element, true))?
             }
             Command::SetPatternText {
                 topic,
@@ -1972,6 +1985,45 @@ impl Session {
         let command = Command::RemoveStatementText {
             element: element.to_owned(),
             language: language.to_owned(),
+        };
+        Ok(Some(self.made(before, command, &mutation)?))
+    }
+
+    /// Clears the away element `element`'s own identifier, name and
+    /// statement (W95, #742), one undo step. `None` when it gives none:
+    /// nothing is recorded.
+    ///
+    /// # Errors
+    ///
+    /// What [`commands::clear_away_text`] refuses; the document and the
+    /// revision are then unchanged.
+    pub fn clear_away_text(
+        &mut self,
+        view: &View,
+        element: &str,
+    ) -> Result<Option<ChangeRecord>, AddError> {
+        self.cleared_away_text(view, element, false)
+    }
+
+    /// [`Session::clear_away_text`], `recorded` as
+    /// [`commands::clear_away_text_recorded`] takes it.
+    fn cleared_away_text(
+        &mut self,
+        view: &View,
+        element: &str,
+        recorded: bool,
+    ) -> Result<Option<ChangeRecord>, AddError> {
+        let before = self.document.clone();
+        let set = if recorded {
+            commands::clear_away_text_recorded(&mut self.document, view, element)?
+        } else {
+            commands::clear_away_text(&mut self.document, view, element)?
+        };
+        let TextSet::Changed(mutation) = set else {
+            return Ok(None);
+        };
+        let command = Command::ClearAwayText {
+            element: element.to_owned(),
         };
         Ok(Some(self.made(before, command, &mutation)?))
     }

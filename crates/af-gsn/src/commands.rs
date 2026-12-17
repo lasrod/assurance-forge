@@ -40,7 +40,9 @@
 //! [`away_choices`] and [`add_away`] add an away goal, assumption,
 //! justification, solution or context citing an element of another module
 //! (W60 to W63, W66), only what an interface publishes when the module has
-//! one. [`set_public`] sets or clears a node's public mark (W67).
+//! one. [`clear_away_text`] clears an away element's own identifier, name
+//! and statement, which a file may give it (W95, AF-GSN-015's repair).
+//! [`set_public`] sets or clears a node's public mark (W67).
 //! [`add_module_reference`] adds a module reference naming another module
 //! (W68); [`AwayChoices::reference`] says where one can go.
 //! [`set_supported_by_contract`] sets or clears a Goal's
@@ -85,6 +87,7 @@ use crate::view::{Code, EdgeKind, NodeKind, PLACEHOLDER_KEY, PLACEHOLDER_VALUE, 
 
 mod acp;
 mod away;
+mod away_text;
 mod case_name;
 mod challenge;
 mod choice;
@@ -129,6 +132,7 @@ pub use away::{
     AWAY_KINDS, AwayChoice, AwayChoices, AwayModule, add_away, add_away_linked, add_away_recorded,
     away_choices, away_choices_linked, linked_cite_refused,
 };
+pub use away_text::{away_text_clearing, clear_away_text, clear_away_text_recorded};
 pub use case_name::{is_the_case, set_case_name};
 pub use challenge::{
     CHALLENGERS, Challenged, LineTarget, challenge, challenge_choices, move_challenge,

@@ -7,7 +7,8 @@
 //! identifier (W38), making a Strategy at an end the reasoning of its
 //! relationship (W39), marking a node uninstantiated (W54) or removing a
 //! hollow ball's label (W55) in a pattern file, and in a case removing a
-//! ball (W55) or a label alone (W56), which add no notation (W65). [`repairs`] lists those a
+//! ball (W55) or a label alone (W56), which add no notation (W65), and
+//! clearing an away element's own text (W95). [`repairs`] lists those a
 //! finding has, each with why it cannot be made here, so the problem list
 //! can offer those that can, and say why when none can. Nothing is changed.
 //!
@@ -111,6 +112,13 @@ pub enum Repair {
         element: String,
         refusal: Option<Refusal>,
     },
+    /// Clear the away element `element`'s own identifier, name and
+    /// statement, so that only the cited element's remain (W95), or why it
+    /// cannot be: AF-GSN-015's repair (#742).
+    ClearAwayText {
+        element: String,
+        refusal: Option<Refusal>,
+    },
     /// Declare `token` a parameter of the pattern (W79), or why it cannot
     /// be: AF-GSN-027's repair (TP5).
     DeclareParameter {
@@ -131,13 +139,14 @@ pub enum Repair {
 /// Empty for a Strategy with no Goal (AF-GSN-008), which has none: the file
 /// does not say which Goal it reasons for; and for pattern notation
 /// (AF-GSN-011), which instantiating would repair, and no command does yet
-/// (pattern plan PT13); and for an away element's own text (AF-GSN-015),
-/// which no command changes (W62); and for an away element citing what its
+/// (pattern plan PT13); and for an away element citing what its
 /// module does not publish (AF-GSN-016), which the author of that module
 /// decides (W67); and for a goal to be supported by contract that is
 /// supported (AF-GSN-020), where the author says which of the mark and the
 /// support goes (W70). A line from an away element (AF-GSN-014)
-/// is removed, as a line under a Solution is (AF-GSN-002). A ball on a concrete node (AF-GSN-012) and a label on
+/// is removed, as a line under a Solution is (AF-GSN-002). An away
+/// element's own text (AF-GSN-015) is cleared, which W62 does not change:
+/// only the cited element's text, drawn already, remains (W95, #742). A ball on a concrete node (AF-GSN-012) and a label on
 /// a hollow ball (AF-GSN-013) are repaired in a pattern file by adding the
 /// notation they lack, and in a case by removing what is wrong, the ball or
 /// the label alone, as a case adds no notation (W65, TP20).
@@ -292,11 +301,19 @@ fn found<'v>(
                 },
             })
             .collect(),
-        // An away element's own text: no command changes it (W62 refuses
-        // its texts, AF-EDIT-067), so none repairs it here.
+        // W95: an away element's own text cleared, which W62 refuses to set
+        // (AF-EDIT-067): what the diagram draws, the cited element's, stays.
+        Rule::AwayTextDiffers => finding
+            .nodes
+            .first()
+            .map(|element| Repair::ClearAwayText {
+                element: element.clone(),
+                refusal: super::away_text_clearing(document, view, element).err(),
+            })
+            .into_iter()
+            .collect(),
         Rule::StrategyUnsupported
         | Rule::PatternNotation
-        | Rule::AwayTextDiffers
         | Rule::AwayNotPublished
         | Rule::ReferenceToOwnModule
         | Rule::ContractGoalSupported

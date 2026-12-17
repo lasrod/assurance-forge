@@ -2974,6 +2974,14 @@ pub enum ProblemRepair {
         element: String,
         refusal: Option<String>,
     },
+    /// Clear the away element `element`'s own identifier, name and
+    /// statement, so that only the cited element's, which the diagram draws,
+    /// remain: `Core::clear_away_text` (W95). AF-GSN-015's repair (#742).
+    #[serde(rename_all = "camelCase")]
+    ClearAwayText {
+        element: String,
+        refusal: Option<String>,
+    },
     /// Renumber `nodes`, which share one identifier, the first keeping it:
     /// `Core::renumber` with `nodes` (W38). `given` is each other node with
     /// the identifier it would get.

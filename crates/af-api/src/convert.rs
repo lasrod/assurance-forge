@@ -810,6 +810,12 @@ pub(crate) fn repair(
             element,
             refusal: code(refusal),
         },
+        Repair::ClearAwayText { element, refusal } => {
+            crate::contract::ProblemRepair::ClearAwayText {
+                element,
+                refusal: code(refusal),
+            }
+        }
         Repair::DeclareParameter { token, refusal } => {
             crate::contract::ProblemRepair::DeclareParameter {
                 token,

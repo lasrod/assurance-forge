@@ -1571,6 +1571,14 @@ impl WasmCore {
         json(&self.core.set_public(id, public, revision))
     }
 
+    /// Clears the away element `id`'s own identifier, name and statement
+    /// (W95, AF-GSN-015's repair; #742), as asked at `revision`.
+    /// `EditResult` as JSON.
+    #[wasm_bindgen(js_name = clearAwayText)]
+    pub fn clear_away_text(&mut self, id: &str, revision: u32) -> Result<String, JsError> {
+        json(&self.core.clear_away_text(id, revision))
+    }
+
     /// Marks the Goal `id` to be supported by contract, or clears the mark
     /// (W70), as asked at `revision`. `EditResult` as JSON.
     #[wasm_bindgen(js_name = setSupportedByContract)]

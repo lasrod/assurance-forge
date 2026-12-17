@@ -404,3 +404,68 @@ fn sf4_an_element_of_a_linked_file_is_cited_by_href() {
     assert_eq!(away, self::away("SG2", "pkg_steering", "Steering"));
     assert!(codes(&drawn, &added.element).is_empty());
 }
+
+#[test]
+fn w95_an_away_elements_own_text_is_cleared_against_the_linked_file_and_from_its_record() {
+    // #742: AF-GSN-015 of an away element read through to a linked file is
+    // repaired as one of this file's is. Made again from its record (an
+    // agent's proposal accepted), no linked file is read and the element is
+    // drawn neutral (AF-VIEW-020): the recorded command takes it all the same.
+    use af_gsn::commands::{
+        AddError, Refusal, TextSet, away_text_clearing, clear_away_text, clear_away_text_recorded,
+    };
+    let text = std::fs::read_to_string(format!(
+        "{}/../../testdata/sacm/linked-case.sacm.xmi",
+        env!("CARGO_MANIFEST_DIR")
+    ))
+    .unwrap_or_default()
+    .replace(
+        "<name content=\"\" />\n      <citedElement href=\"linked-steering.sacm.xmi#SG1\" />",
+        "<name content=\"BrakesSafe\" />\n      <description xmi:id=\"d_away_SG1\"><content><value lang=\"en\" content=\"The brakes are safe.\" /></content></description>\n      <citedElement href=\"linked-steering.sacm.xmi#SG1\" />",
+    );
+    let case = match xmi::read(
+        text.as_bytes(),
+        &ReadOptions::default().with_mode(Mode::Strict),
+    ) {
+        Ok(output) => output.into_document(),
+        Err(error) => panic!("setup: {error:?}"),
+    };
+    let steering = sample(STEERING);
+    let steering_view = view(&steering, "en");
+    let mut linked = Linked::default();
+    linked.read(STEERING, &steering, &steering_view);
+    let drawn = view_linked(&case, "en", &linked);
+    assert!(away_text_clearing(&case, &drawn, "away_SG1").is_ok_and(|made| made.len() == 2));
+    let mut cleared = case.clone();
+    assert!(matches!(
+        clear_away_text(&mut cleared, &drawn, "away_SG1"),
+        Ok(TextSet::Changed(_))
+    ));
+    let after = view_linked(&cleared, "en", &linked);
+    assert!(
+        !wellformed::check(&cleared, &after)
+            .iter()
+            .any(|finding| finding.rule == wellformed::Rule::AwayTextDiffers)
+    );
+
+    // With no linked file read: neutral, refused as no away element, but
+    // taken from the record, to the same document.
+    let unread = view(&case, "en");
+    assert_eq!(codes(&unread, "away_SG1"), [Code::CitesAnotherFile]);
+    let mut strict = case.clone();
+    assert!(matches!(
+        clear_away_text(&mut strict, &unread, "away_SG1"),
+        Err(AddError::Refused(Refusal::NotANode))
+    ));
+    let mut recorded = case.clone();
+    assert!(matches!(
+        clear_away_text_recorded(&mut recorded, &unread, "away_SG1"),
+        Ok(TextSet::Changed(_))
+    ));
+    assert!(recorded == cleared);
+    // A node of this file that cites nothing is no away element either way.
+    assert!(matches!(
+        clear_away_text_recorded(&mut case.clone(), &unread, "G1"),
+        Err(AddError::Refused(Refusal::NotANode))
+    ));
+}

@@ -5,7 +5,7 @@
 //! statement that differs from the cited element's (Table 1:4-1, MX4), a
 //! warning. Each names the requirement of its element's kind.
 
-use af_gsn::commands::{Repair, repairs};
+use af_gsn::commands::{Repair, clear_away_text, repairs};
 use af_gsn::view::{NodeKind, View, view};
 use af_gsn::wellformed::{self, Finding, OwnText, Rule, Severity};
 use sacm::model::Document;
@@ -515,9 +515,26 @@ fn af_gsn_015_is_a_warning_naming_the_requirement_of_its_kind() {
             "{cites}"
         );
         assert_eq!(warned[0].requirement(&view), requirement, "{cites}");
-        // No command changes an away element's own text (W62), so none
-        // repairs it.
-        assert_eq!(repairs(&document, &view, &warned[0]), [], "{cites}");
+        // W62 sets none of an away element's own text; W95 clears it
+        // (#742), which repairs it.
+        assert_eq!(
+            repairs(&document, &view, &warned[0]),
+            [Repair::ClearAwayText {
+                element: "away".to_owned(),
+                refusal: None,
+            }],
+            "{cites}"
+        );
+        let mut cleared = document.clone();
+        clear_away_text(&mut cleared, &view, "away")
+            .unwrap_or_else(|error| panic!("{cites}: {error:?}"));
+        let after = af_gsn::view::view(&cleared, "en");
+        assert_eq!(after, view, "{cites}: drawn the same");
+        assert_eq!(
+            found(&cleared, &after, Rule::AwayTextDiffers),
+            [],
+            "{cites}"
+        );
     }
 }
 

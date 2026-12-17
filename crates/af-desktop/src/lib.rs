@@ -3139,6 +3139,17 @@ fn set_public(
     Ok(lock(&state)?.core.set_public(&id, public, revision))
 }
 
+/// Clears an away element's own identifier, name and statement (W95,
+/// AF-GSN-015's repair; #742).
+#[tauri::command]
+fn clear_away_text(
+    id: String,
+    revision: u32,
+    state: Shared<'_>,
+) -> Result<af_api::contract::EditResult, String> {
+    Ok(lock(&state)?.core.clear_away_text(&id, revision))
+}
+
 #[tauri::command]
 fn set_supported_by_contract(
     id: String,
@@ -4607,6 +4618,7 @@ pub fn run(args: Args) -> i32 {
             set_undeveloped,
             set_uninstantiated,
             set_public,
+            clear_away_text,
             set_supported_by_contract,
             add_term_context,
             repair_join,

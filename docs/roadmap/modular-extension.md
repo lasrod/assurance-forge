@@ -518,9 +518,10 @@ As decided:
       its statement in that value's language), trimmed, so it is the same
       in every interface language, with what the cited element draws (a
       term context's term's label and definition where it has none, T4),
-      and says which differ (`differs`); no
-      command changes an away element's own text (W62), so it has no
-      repair. The CSE register pairs the Solution an away solution cites
+      and says which differ (`differs`). W62 sets none of an away
+      element's own text; its repair, wanted in #742 and built on 17
+      December 2026, clears it, so that only the cited element's remains
+      (W95, `clearAwayText`). The CSE register pairs the Solution an away solution cites
       with the claim of the away solution's module, on the away solution's
       line, after that Solution's own pairings, marked "Away, from" the
       module its compartment names. The evidence register lists the

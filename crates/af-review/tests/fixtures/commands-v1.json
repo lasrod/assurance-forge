@@ -465,5 +465,12 @@
     ],
     "element": "G2",
     "language": "fr"
+  },
+  {
+    "command": "clearAwayText",
+    "created": [
+      "new50"
+    ],
+    "element": "G2"
   }
 ]
