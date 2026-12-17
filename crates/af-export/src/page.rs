@@ -296,7 +296,8 @@ struct OnNodes {
 /// ellipse or a circle goes down the curve until it is below the decorator,
 /// while it stays above the middle of the side, where a line of context
 /// arrives; on any other shape, or further down than that, it rises until
-/// it is above the decorator.
+/// it is above the decorator. A defeated node's cross reaches its corners
+/// too, and the mark gives way to it as well (#1035, `clear_of_cross`).
 fn mark_point(drawn: &af_layout::DiagramNode) -> Value {
     let r = drawn.shape.rect;
     let round_shape = matches!(
@@ -327,6 +328,17 @@ fn mark_point(drawn: &af_layout::DiagramNode) -> Value {
         .collect();
     let meets = |at: af_layout::Point| parts.iter().any(|part| mark_meets(at, part));
     let point = |at: af_layout::Point| json!([round(at.x), round(at.y)]);
+    let strokes: Vec<[af_layout::Point; 2]> = drawn
+        .decorators
+        .iter()
+        .flat_map(|decorator| match decorator {
+            af_layout::Decorator::Defeated { cross } => cross.strokes.to_vec(),
+            _ => Vec::new(),
+        })
+        .collect();
+    if !strokes.is_empty() {
+        return point(clear_of_cross(drawn, at, &strokes, &meets));
+    }
     if !meets(at) {
         return point(at);
     }
@@ -357,6 +369,130 @@ fn mark_point(drawn: &af_layout::DiagramNode) -> Value {
     })
 }
 
+/// Where a defeated node's mark is (#1035): GSN's cross spans the whole
+/// shape, from corner to corner (DF3, Table 1:6-1), and is never shortened;
+/// the mark, which is not notation, gives way. Its ink keeps `MARK_CLEAR`
+/// from each stroke's ink, and from a public decorator (`meets`) as any mark
+/// does: at `corner` if that is clear; else at the first place down the
+/// outline from there that is, the curve of an ellipse or a circle, the
+/// right side of any other shape, above the middle of the side, where a
+/// line of context arrives; else straight up from `corner` until it is
+/// clear. The canvas's rule (`problemMarkCentre`), in the diagram's units,
+/// in which the viewer's mark is drawn.
+fn clear_of_cross(
+    drawn: &af_layout::DiagramNode,
+    corner: af_layout::Point,
+    strokes: &[[af_layout::Point; 2]],
+    meets: &dyn Fn(af_layout::Point) -> bool,
+) -> af_layout::Point {
+    let reach = MARK_CLEAR + CROSS_WIDTH / 2.0;
+    let clear = |at: af_layout::Point| {
+        strokes
+            .iter()
+            .all(|&[a, b]| stroke_to_mark(a, b, at) >= reach)
+            && !meets(at)
+    };
+    if clear(corner) {
+        return corner;
+    }
+    let r = drawn.shape.rect;
+    let round_shape = matches!(
+        drawn.shape.kind,
+        af_layout::ShapeKind::Ellipse | af_layout::ShapeKind::Circle
+    );
+    let (a, b) = (r.width / 2.0, r.height / 2.0);
+    let middle = r.y + b;
+    let mut step = 1.0;
+    loop {
+        let y = corner.y + step * MARK_STEP;
+        if y + MARK_HALF + MARK_CLEAR > middle {
+            break;
+        }
+        let x = if round_shape {
+            let rise = (middle - y) / b;
+            r.x + a + a * (1.0 - rise * rise).max(0.0).sqrt()
+        } else {
+            r.right()
+        };
+        let at = af_layout::Point { x, y };
+        if clear(at) {
+            return at;
+        }
+        step += 1.0;
+    }
+    (1..=MARK_RISE_STEPS)
+        .map(|step| af_layout::Point {
+            x: corner.x,
+            y: corner.y - f32::from(step) * MARK_STEP,
+        })
+        .find(|&at| clear(at))
+        .unwrap_or(corner)
+}
+
+/// How far `p` is from the segment `a`-`b`.
+fn to_segment(p: af_layout::Point, a: af_layout::Point, b: af_layout::Point) -> f32 {
+    let (dx, dy) = (b.x - a.x, b.y - a.y);
+    let length = dx * dx + dy * dy;
+    let t = if length > 0.0 {
+        (((p.x - a.x) * dx + (p.y - a.y) * dy) / length).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    (a.x + t * dx - p.x).hypot(a.y + t * dy - p.y)
+}
+
+/// Which side of `o`-`p` the point `q` is on: the sign of their cross product.
+fn side(o: af_layout::Point, p: af_layout::Point, q: af_layout::Point) -> f32 {
+    (p.x - o.x) * (q.y - o.y) - (p.y - o.y) * (q.x - o.x)
+}
+
+/// How far the segment `a`-`b` is from the segment `c`-`d`, 0 where they meet.
+fn segments_apart(
+    a: af_layout::Point,
+    b: af_layout::Point,
+    c: af_layout::Point,
+    d: af_layout::Point,
+) -> f32 {
+    if side(a, b, c) * side(a, b, d) <= 0.0 && side(c, d, a) * side(c, d, b) <= 0.0 {
+        return 0.0;
+    }
+    to_segment(a, c, d)
+        .min(to_segment(b, c, d))
+        .min(to_segment(c, a, b))
+        .min(to_segment(d, a, b))
+}
+
+/// How far the segment `a`-`b` is from the ink of the viewer's mark centred
+/// at `at`, 0 where it crosses it: the nearer of an error's circle and a
+/// warning's triangle, so that one place serves either.
+fn stroke_to_mark(a: af_layout::Point, b: af_layout::Point, at: af_layout::Point) -> f32 {
+    let circle = (to_segment(at, a, b) - MARK_HALF).max(0.0);
+    let corners = [
+        af_layout::Point {
+            x: at.x,
+            y: at.y - MARK_HALF,
+        },
+        af_layout::Point {
+            x: at.x + MARK_HALF_WIDTH,
+            y: at.y + MARK_DOWN,
+        },
+        af_layout::Point {
+            x: at.x - MARK_HALF_WIDTH,
+            y: at.y + MARK_DOWN,
+        },
+    ];
+    let edges = [0, 1, 2].map(|index| (corners[index], corners[(index + 1) % 3]));
+    let sides = edges.map(|(c, d)| side(c, d, a));
+    if sides.iter().all(|&each| each >= 0.0) || sides.iter().all(|&each| each <= 0.0) {
+        return 0.0;
+    }
+    let triangle = edges
+        .iter()
+        .map(|&(c, d)| segments_apart(a, b, c, d))
+        .fold(f32::INFINITY, f32::min);
+    circle.min(triangle)
+}
+
 /// Whether the viewer's problem mark centred at `at` comes within
 /// `MARK_CLEAR` of `part`: its ink, an error's circle `MARK_HALF` in radius
 /// or a warning's triangle `MARK_HALF_WIDTH` to each side, `MARK_HALF` up
@@ -380,6 +516,13 @@ const MARK_DOWN: f32 = 7.0;
 /// Between the mark and the public decorator it keeps clear of: as far as
 /// the decorator keeps from a round outline (af-layout's `PUBLIC_GAP`).
 const MARK_CLEAR: f32 = 2.0;
+/// The defeated cross's stroke width (`.af-cross` in af-diagram-1.css).
+const CROSS_WIDTH: f32 = 1.5;
+/// How far a mark moves at a time while it looks for a clear place.
+const MARK_STEP: f32 = 0.5;
+/// The most steps it rises: far beyond any decorator, and an end with data
+/// that is not a number.
+const MARK_RISE_STEPS: u16 = 1000;
 
 /// The drawing, nodes and outline of `shown` drawn as `drawing` (DX11 b),
 /// with what `reading` chooses; `glossary` gives each term's index in the

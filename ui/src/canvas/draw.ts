@@ -215,7 +215,9 @@ function markMeets(at: Point, half: number, part: Rect): boolean {
  * the mark on an ellipse or a circle goes down the curve until it is below
  * the decorator, while it stays above the middle of the side, where a line
  * of context arrives; on any other shape, or further down than that, it
- * rises until it is above the decorator.
+ * rises until it is above the decorator. A defeated node's cross reaches
+ * its corners too, and the mark gives way to it as well (#1035,
+ * `crossedMarkCentre`).
  */
 export function problemMarkCentre(node: DiagramNode, viewport: Viewport): Point {
   const { rect } = node.shape;
@@ -230,6 +232,7 @@ export function problemMarkCentre(node: DiagramNode, viewport: Viewport): Point 
       : round
         ? { x: rect.x + (rect.width / 2) * (1 + Math.SQRT1_2), y: rect.y + (rect.height / 2) * (1 - Math.SQRT1_2) }
         : { x: rect.x + rect.width, y: rect.y };
+  if (node.decorators.some((decorator) => decorator.type === 'defeated')) return crossedMarkCentre(node, corner, viewport);
   const centre = { x: corner.x * scale + offsetX, y: corner.y * scale + offsetY };
   if (!node.decorators.some((decorator) => decorator.type === 'public')) return centre;
   // The public decorator's tab and symbol on screen.
@@ -251,6 +254,90 @@ export function problemMarkCentre(node: DiagramNode, viewport: Viewport): Point 
     }
   }
   return { x: centre.x, y: Math.min(...parts.map((part) => part.y)) - half - PROBLEM_MARK_CLEAR };
+}
+
+/** How far a mark moves at a time while it looks for a clear place, in CSS px. */
+const MARK_STEP = 0.5;
+/** The most steps it rises: far beyond any decorator, and an end with data that is not a number. */
+const MARK_RISE_STEPS = 1000;
+
+/**
+ * Where a defeated node's problem mark is (#1035), in CSS px of the canvas.
+ * GSN's cross spans the whole shape, from corner to corner (DF3, Table
+ * 1:6-1), and is never shortened: the mark, which is not notation, gives
+ * way. Its ink keeps `PROBLEM_MARK_CLEAR` from each stroke's ink, and from
+ * a public decorator as any mark does: at `corner` (in diagram units) if
+ * that is clear; else at the first place down the outline from there that
+ * is, the curve of an ellipse or a circle, the right side of any other
+ * shape, above the middle of the side, where a line of context arrives;
+ * else straight up from `corner` until it is clear. Worked out with the
+ * node's diagram origin at the canvas's, so a pan moves it exactly.
+ */
+function crossedMarkCentre(node: DiagramNode, corner: Point, viewport: Viewport): Point {
+  const { rect } = node.shape;
+  const { scale, offsetX, offsetY } = viewport;
+  const on = (p: Point): Point => ({ x: p.x * scale, y: p.y * scale });
+  const strokes = node.decorators.flatMap((decorator) => (decorator.type === 'defeated' ? decorator.cross.strokes.map(([a, b]) => [on(a), on(b)] as const) : []));
+  const parts = node.decorators
+    .flatMap((decorator) => (decorator.type === 'public' ? [decorator.tab, decorator.symbol] : []))
+    .map((part) => ({ x: part.x * scale, y: part.y * scale, width: part.width * scale, height: part.height * scale }));
+  const half = problemMarkSize(scale) / 2;
+  // The stroke's ink is half its width either side of its line.
+  const reach = PROBLEM_MARK_CLEAR + CROSS_WIDTH / 2;
+  const clear = (at: Point) => strokes.every(([a, b]) => strokeToMark(a, b, at, half) >= reach) && !parts.some((part) => markMeets(at, half, part));
+  const placed = (at: Point): Point => ({ x: at.x + offsetX, y: at.y + offsetY });
+  const start = on(corner);
+  if (clear(start)) return placed(start);
+  const round = node.shape.type === 'ellipse' || node.shape.type === 'circle';
+  const middle = (rect.y + rect.height / 2) * scale;
+  const a = (rect.width / 2) * scale;
+  const b = (rect.height / 2) * scale;
+  const centreX = (rect.x + rect.width / 2) * scale;
+  const right = (rect.x + rect.width) * scale;
+  for (let y = start.y + MARK_STEP; y + half + PROBLEM_MARK_CLEAR <= middle; y += MARK_STEP) {
+    const at = { x: round ? centreX + a * Math.sqrt(Math.max(0, 1 - ((middle - y) / b) ** 2)) : right, y };
+    if (clear(at)) return placed(at);
+  }
+  for (let step = 1; step <= MARK_RISE_STEPS; step += 1) {
+    const at = { x: start.x, y: start.y - step * MARK_STEP };
+    if (clear(at)) return placed(at);
+  }
+  return placed(start);
+}
+
+/** How far `p` is from the segment `a`–`b`. */
+function toSegment(p: Point, a: Point, b: Point): number {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const t = clamp(((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy || 1), 0, 1);
+  return Math.hypot(a.x + t * dx - p.x, a.y + t * dy - p.y);
+}
+
+/** How far the segment `a`–`b` is from the segment `c`–`d`, 0 where they meet. */
+function segmentsApart(a: Point, b: Point, c: Point, d: Point): number {
+  const side = (o: Point, p: Point, q: Point) => (p.x - o.x) * (q.y - o.y) - (p.y - o.y) * (q.x - o.x);
+  if (side(a, b, c) * side(a, b, d) <= 0 && side(c, d, a) * side(c, d, b) <= 0) return 0;
+  return Math.min(toSegment(a, c, d), toSegment(b, c, d), toSegment(c, a, b), toSegment(d, a, b));
+}
+
+/**
+ * How far the segment `a`–`b` is from the ink of a problem mark centred at
+ * `at`, `half` across, 0 where it crosses it: the nearer of an error's disc,
+ * `half` in radius, and a warning's triangle, `half` above, `half` to each
+ * side and 0.8 `half` below, so that one place serves either.
+ */
+function strokeToMark(a: Point, b: Point, at: Point, half: number): number {
+  const disc = Math.max(0, toSegment(at, a, b) - half);
+  const corners = [
+    { x: at.x, y: at.y - half },
+    { x: at.x + half, y: at.y + half * 0.8 },
+    { x: at.x - half, y: at.y + half * 0.8 },
+  ];
+  const side = (o: Point, p: Point, q: Point) => Math.sign((p.x - o.x) * (q.y - o.y) - (p.y - o.y) * (q.x - o.x));
+  const sides = corners.map((corner, index) => side(corner, corners[(index + 1) % 3]!, a));
+  if (sides.every((each) => each >= 0) || sides.every((each) => each <= 0)) return 0;
+  const triangle = Math.min(...corners.map((corner, index) => segmentsApart(a, b, corner, corners[(index + 1) % 3]!)));
+  return Math.min(disc, triangle);
 }
 
 /**

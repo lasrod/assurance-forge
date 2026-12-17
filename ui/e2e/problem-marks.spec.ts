@@ -50,6 +50,19 @@ async function colour(page: Page, at: { x: number; y: number }) {
   }, at);
 }
 
+/** The canvas's colours at page points, read at once. */
+async function colours(page: Page, at: { x: number; y: number }[]) {
+  return canvas(page).evaluate((element: HTMLCanvasElement, points) => {
+    const rect = element.getBoundingClientRect();
+    const scale = element.width / rect.width;
+    const context = element.getContext('2d')!;
+    return points.map((point) => {
+      const [r, g, b] = context.getImageData(Math.round((point.x - rect.x) * scale), Math.round((point.y - rect.y) * scale), 1, 1).data;
+      return { r, g, b };
+    });
+  }, at);
+}
+
 /** The most red, as red less green, of the points `offsets` away from `at` along each axis. */
 async function reddest(page: Page, at: { x: number; y: number }, offsets: number[]) {
   let most = -255;
@@ -291,6 +304,83 @@ test('a public node keeps its decorator clear of its mark, near and far, on a bo
         for (const point of points) {
           const { r, g } = await colour(page, point);
           expect(r - g, `${id} at ${zoom}`).toBeLessThan(40);
+        }
+      }
+    }
+  }
+});
+
+test("a defeated node's mark keeps clear of its cross, near and far, and the cross is whole (#1035)", async ({ page, browserName }) => {
+  // Each defeated node of the sample has a warning, G3 an error; G4 and A2
+  // are public as well. GSN's cross runs from corner to corner, where the
+  // mark would be.
+  await opened(page, '&lang=en&theme=light', 'defeated-problems.sacm.xmi');
+  // Wide enough for the whole argument at 100%.
+  await page.setViewportSize({ width: 2400, height: 900 });
+  await page.locator('.af-canvas-host').focus();
+  await page.keyboard.press('Shift+Digit0');
+  await expect.poll(async () => (await hook(page)).viewport!.scale).toBeCloseTo(1, 3);
+  for (const [zoom, presses] of [
+    ['100', 0],
+    ['51', 3],
+    ['far', 4],
+  ] as const) {
+    for (let step = 0; step < presses; step += 1) await page.keyboard.press('-');
+    const scale = zoom === '100' ? 1 : zoom === '51' ? 0.512 : 0.2097;
+    await expect.poll(async () => (await hook(page)).viewport!.scale).toBeCloseTo(scale, 3);
+    const state = await hook(page);
+    const view = state.viewport!;
+    const box = (await canvas(page).boundingBox())!;
+    const onPage = (x: number, y: number) => ({ x: box.x + x * view.scale + view.offsetX, y: box.y + y * view.scale + view.offsetY });
+    // For the pull request, looked at in one browser.
+    if (browserName === 'chromium') {
+      const { bounds } = state.diagram!.diagram;
+      const corner = onPage(bounds.x, bounds.y);
+      const clip = { x: corner.x - 24, y: corner.y - 24, width: bounds.width * view.scale + 48, height: bounds.height * view.scale + 48 };
+      await page.screenshot({ path: join(test.info().project.outputDir, '1035', `defeated-problems-${zoom}.png`), clip });
+    }
+    for (const id of ['G2', 'G3', 'G4', 'A1', 'A2', 'J1']) {
+      const node = state.diagram!.diagram.nodes.find((each) => each.id === id)!;
+      const defeated = node.decorators.find((each) => each.type === 'defeated');
+      if (defeated?.type !== 'defeated') throw new Error(`${id} is not drawn defeated`);
+      // The mark is drawn where the canvas says it is, in its colour: an
+      // error's red or a warning's amber, more red than blue.
+      const centre = problemMarkCentre(node, view);
+      const half = (zoom === 'far' ? 8 : 16) / 2;
+      let most = -255;
+      for (const [dx, dy] of [
+        [-0.3, 0.3],
+        [0.3, 0.3],
+        [-0.2, 0.6],
+        [0.2, 0.6],
+      ]) {
+        const { r, b } = await colour(page, { x: box.x + centre.x + dx * half, y: box.y + centre.y + dy * half });
+        most = Math.max(most, r - b);
+      }
+      expect(most, `${id}'s mark at ${zoom}`).toBeGreaterThan(60);
+      // No point of either stroke is under it: every page pixel along each
+      // is the line's colour or the node's, never the mark's.
+      for (const [from, to] of defeated.cross.strokes) {
+        const [a, b] = [onPage(from.x, from.y), onPage(to.x, to.y)];
+        const steps = Math.ceil(Math.hypot(b.x - a.x, b.y - a.y));
+        const along = Array.from({ length: steps + 1 }, (_, step) => ({ x: a.x + ((b.x - a.x) * step) / steps, y: a.y + ((b.y - a.y) * step) / steps }));
+        for (const end of [a, b]) {
+          expect(end.x > box.x && end.x < box.x + box.width && end.y > box.y && end.y < box.y + box.height, `${id}'s stroke in view at ${zoom}`).toBe(true);
+        }
+        const seen = await colours(page, along);
+        seen.forEach(({ r, b: blue }, index) => expect(r - blue, `${id}'s stroke at ${zoom}, ${along[index]!.x}, ${along[index]!.y}`).toBeLessThan(40));
+        // The cross is whole: drawn to its ends, 4 px in, where a stroke
+        // ended short of the mark would leave the node's fill. The darkest
+        // pixel within one of the point, for the stroke's antialiasing.
+        for (const [end, other] of [
+          [a, b],
+          [b, a],
+        ]) {
+          const length = Math.hypot(other.x - end.x, other.y - end.y);
+          const at = { x: end.x + ((other.x - end.x) / length) * 4, y: end.y + ((other.y - end.y) / length) * 4 };
+          const around = [-1, 0, 1].flatMap((dy) => [-1, 0, 1].map((dx) => ({ x: at.x + dx, y: at.y + dy })));
+          const darkest = Math.min(...(await colours(page, around)).map(({ r, g, b: blue }) => r + g + blue));
+          expect(darkest, `${id}'s stroke's end at ${zoom}, ${at.x}, ${at.y}`).toBeLessThan(3 * 200);
         }
       }
     }

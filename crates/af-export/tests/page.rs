@@ -1716,6 +1716,164 @@ fn x7_a_public_nodes_mark_keeps_clear_of_its_public_decorator() {
     );
 }
 
+#[test]
+fn issue_1035_a_defeated_nodes_mark_keeps_clear_of_its_cross() {
+    // Each node defeated and named by a problem: a goal, an assumption and
+    // a justification, and a public goal and assumption (#1022), each with
+    // GSN's cross from corner to corner, where the mark would be.
+    let bytes = testdata("sacm/defeated-problems.sacm.xmi");
+    let read = xmi::read(&bytes, &ReadOptions::default())
+        .unwrap_or_else(|error| panic!("setup: {}", error.code().as_str()));
+    let view = af_gsn::view::view(read.document(), "en");
+    let mut engine = engine();
+    let diagram = engine.layout(&view);
+    let ids = ["G2", "G3", "G4", "A1", "A2", "J1"];
+    let named = |id: &str| page::Named {
+        id: id.to_owned(),
+        identifier: Some(id.to_owned()),
+        kind: None,
+    };
+    let shown = Shown {
+        view: &view,
+        diagram: &diagram,
+        title: "Defeated",
+        title_parts: &[],
+        description: "Goals: 4.",
+        module: None,
+        architecture: false,
+    };
+    let reading = Reading {
+        problems: Some(vec![page::Problem {
+            code: "AF-GSN-034".to_owned(),
+            requirement: None,
+            severity: page::Severity::Warning,
+            arguments: Vec::new(),
+            elements: ids.iter().map(|id| named(id)).collect(),
+        }]),
+        ..Reading::default()
+    };
+    let page = page::page(
+        &engine,
+        &shown,
+        &[],
+        "en",
+        af_export::NOTICE,
+        &viewer(),
+        &reading,
+    )
+    .unwrap_or_else(|refusal| panic!("refused: {refusal:?}"));
+    let data = data_of(&engine, &page);
+    let mut moves = std::collections::BTreeSet::new();
+    let mut publics = 0;
+    for id in ids {
+        let drawn = diagram
+            .nodes
+            .iter()
+            .find(|node| node.id == id)
+            .unwrap_or_else(|| panic!("setup: {id} drawn"));
+        let Some(cross) = drawn
+            .decorators
+            .iter()
+            .find_map(|decorator| match decorator {
+                af_layout::Decorator::Defeated { cross } => Some(*cross),
+                _ => None,
+            })
+        else {
+            panic!("setup: {id} is drawn defeated");
+        };
+        let node = data["nodes"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .find(|node| node["id"] == id)
+            .unwrap_or_else(|| panic!("{id}"));
+        let [x, y] = [0, 1].map(|at| node["mark"][at].as_f64().unwrap_or(f64::NAN) as f32);
+        // The viewer's mark, an error's circle 8 in radius and a warning's
+        // triangle 8.5 to each side, 8 up and 7 down, and the cross's
+        // strokes, 1.5 wide: their ink apart by 2 at least, every twentieth
+        // of a unit along each stroke.
+        let to_ink = |px: f32, py: f32| {
+            let circle = (px - x).hypot(py - y) - 8.0;
+            let inside = py <= y + 7.0 && (px - x).abs() <= (py - (y - 8.0)) / 15.0 * 8.5;
+            let edge = |(cx, cy): (f32, f32), (dx, dy): (f32, f32)| {
+                let t = (((px - cx) * (dx - cx) + (py - cy) * (dy - cy))
+                    / ((dx - cx).powi(2) + (dy - cy).powi(2)))
+                .clamp(0.0, 1.0);
+                (cx + t * (dx - cx) - px).hypot(cy + t * (dy - cy) - py)
+            };
+            let (top, right, left) = ((x, y - 8.0), (x + 8.5, y + 7.0), (x - 8.5, y + 7.0));
+            let triangle = if inside {
+                0.0
+            } else {
+                edge(top, right).min(edge(right, left)).min(edge(left, top))
+            };
+            circle.min(triangle)
+        };
+        for [a, b] in cross.strokes {
+            let steps = ((b.x - a.x).hypot(b.y - a.y) / 0.05).ceil() as u32;
+            let nearest = (0..=steps)
+                .map(|step| {
+                    let t = step as f32 / steps as f32;
+                    to_ink(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t)
+                })
+                .fold(f32::INFINITY, f32::min);
+            assert!(
+                nearest >= 2.0 + 0.75 - 0.01,
+                "{id}: {x}, {y} is {nearest} from the stroke {a:?} {b:?}"
+            );
+        }
+        // Clear of a public decorator, as #1022 keeps it.
+        for decorator in &drawn.decorators {
+            if let af_layout::Decorator::Public { symbol, tab } = decorator {
+                publics += 1;
+                for part in [symbol, tab] {
+                    let near = (x.clamp(part.x, part.right()) - x)
+                        .hypot(y.clamp(part.y, part.bottom()) - y);
+                    let boxed = x - 8.5 - 2.0 >= part.right() - 0.01
+                        || x + 8.5 + 2.0 <= part.x + 0.01
+                        || y - 8.0 - 2.0 >= part.bottom() - 0.01
+                        || y + 7.0 + 2.0 <= part.y + 0.01;
+                    assert!(near >= 10.0 - 0.01 && boxed, "{id}: on its decorator");
+                }
+            }
+        }
+        // On the outline below its corner, above the middle of the side,
+        // where a line of context arrives; or straight above the corner.
+        let r = drawn.shape.rect;
+        let (a, b) = (r.width / 2.0, r.height / 2.0);
+        let round_shape = matches!(
+            drawn.shape.kind,
+            af_layout::ShapeKind::Ellipse | af_layout::ShapeKind::Circle
+        );
+        let corner = if round_shape {
+            (
+                round(r.x + a * (1.0 + std::f32::consts::FRAC_1_SQRT_2)),
+                round(r.y + b * (1.0 - std::f32::consts::FRAC_1_SQRT_2)),
+            )
+        } else {
+            (round(r.right()), round(r.y))
+        };
+        let on_outline = if round_shape {
+            (((x - r.x - a) / a).powi(2) + ((y - r.y - b) / b).powi(2) - 1.0).abs() < 0.01
+        } else {
+            (x - r.right()).abs() < 0.01
+        };
+        let slid = on_outline && y > corner.1 && y + 10.0 <= r.y + b + 0.01;
+        let rose = x == corner.0 && y < corner.1;
+        assert!(slid || rose, "{id}: {x}, {y} from {corner:?}");
+        moves.insert(format!(
+            "{:?} {}",
+            drawn.shape.kind,
+            if slid { "slides" } else { "rises" }
+        ));
+    }
+    assert_eq!(publics, 2, "setup: two public nodes");
+    // At the export's scale, a box's mark and an ellipse's go down their
+    // outline.
+    assert!(moves.contains("Rectangle slides"), "{moves:?}");
+    assert!(moves.contains("Ellipse slides"), "{moves:?}");
+}
+
 /// A mark's coordinate as the data rounds it.
 fn round(value: f32) -> f32 {
     ((f64::from(value) * 100.0).round() / 100.0) as f32

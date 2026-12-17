@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Diagram, DiagramEdge, DiagramNode } from '../core/Core';
+import type { Diagram, DiagramEdge, DiagramNode, Point } from '../core/Core';
 import {
   boundsOf,
   hitLink,
@@ -45,6 +45,8 @@ import {
   type Marks,
   type Palette,
 } from './draw';
+
+const clampTo = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
 
 describe('fit', () => {
   it('centres a small diagram at 100%', () => {
@@ -1226,6 +1228,158 @@ describe('problem marks (PL4, PL5)', () => {
     }
     // A node not public keeps its mark where it was: G1's corner.
     expect(problemMarkCentre(diagram.nodes[0], view)).toEqual({ x: 110, y: 20 });
+  });
+
+  it("keep clear of a defeated node's cross at every zoom, on every shape, public or not, and are hit where they are drawn (#1035)", () => {
+    // The cross as af-layout draws it (DF3): along the diagonals of the
+    // shape's box, each stroke as long either side of the centre, ending on
+    // the outline where it meets it nearer. Found here by walking out from
+    // the centre, apart from the layout's and the canvas's geometry.
+    type Shape = DiagramNode['shape'];
+    const inside = (shape: Shape, p: Point) => {
+      const { x, y, width, height } = shape.rect;
+      const [cx, cy] = [x + width / 2, y + height / 2];
+      const inBox = p.x >= x && p.x <= x + width && p.y >= y && p.y <= y + height;
+      if (shape.type === 'ellipse') return ((p.x - cx) / (width / 2)) ** 2 + ((p.y - cy) / (height / 2)) ** 2 <= 1;
+      if (shape.type === 'circle') return Math.hypot(p.x - cx, p.y - cy) <= Math.min(width, height) / 2;
+      if (shape.type === 'dome') return inBox && (p.y >= y + shape.dome || ((p.x - cx) / (width / 2)) ** 2 + ((p.y - y - shape.dome) / shape.dome) ** 2 <= 1);
+      if (shape.type === 'roundedRectangle') {
+        const r = shape.radius;
+        const nx = clampTo(p.x, x + r, x + width - r);
+        const ny = clampTo(p.y, y + r, y + height - r);
+        return inBox && Math.hypot(p.x - nx, p.y - ny) <= r;
+      }
+      return inBox;
+    };
+    const crossOf = (shape: Shape) => {
+      const { x, y, width, height } = shape.rect;
+      const centre = { x: x + width / 2, y: y + height / 2 };
+      const stroke = (dx: number, dy: number): [Point, Point] => {
+        const unit = { x: dx * width, y: dy * height };
+        const length = Math.hypot(unit.x, unit.y);
+        const out = (sign: number) => {
+          let t = 0;
+          while (inside(shape, { x: centre.x + (sign * unit.x * (t + 0.01)) / length, y: centre.y + (sign * unit.y * (t + 0.01)) / length })) t += 0.01;
+          return t;
+        };
+        const r = Math.min(out(1), out(-1));
+        return [
+          { x: centre.x - (unit.x / length) * r, y: centre.y - (unit.y / length) * r },
+          { x: centre.x + (unit.x / length) * r, y: centre.y + (unit.y / length) * r },
+        ];
+      };
+      return { type: 'defeated' as const, cross: { strokes: [stroke(1, 1), stroke(-1, 1)] as [[Point, Point], [Point, Point]] } };
+    };
+    const onCurve = (width: number, height: number) => ({ x: (width / 2) * (1 + Math.SQRT1_2), y: (height / 2) * (1 - Math.SQRT1_2) });
+    const publicAt = (left: number, top: number) => ({ type: 'public' as const, tab: { x: left, y: top, width: 6, height: 3 }, symbol: { x: left, y: top + 3, width: 14, height: 8 } });
+    const letter = { type: 'letter' as const, text: 'A', x: 86, baseline: 9, size: 12 };
+    const box: Shape = { type: 'rectangle', rect: { x: 0, y: 0, width: 200, height: 80 } };
+    const rounded: Shape = { type: 'roundedRectangle', rect: { x: 0, y: 0, width: 200, height: 80 }, radius: 24 };
+    const ellipse: Shape = { type: 'ellipse', rect: { x: 0, y: 0, width: 120, height: 60 } };
+    const circle: Shape = { type: 'circle', rect: { x: 0, y: 0, width: 50, height: 50 } };
+    const dome: Shape = { type: 'dome', rect: { x: 0, y: 0, width: 96, height: 80 }, dome: 24 };
+    const curveOfEllipse = onCurve(120, 60);
+    const curveOfCircle = onCurve(50, 50);
+    // Each shape plain and public, the decorator where af-layout puts it (as #1022's test above).
+    const shapes: [string, Shape, DiagramNode['decorators']][] = [
+      ['rectangle', box, []],
+      ['public rectangle', box, [publicAt(200 - 6 - 14, 6)]],
+      ['roundedRectangle', rounded, []],
+      ['public roundedRectangle', rounded, [publicAt(200 - 8.03 - 14, 8.03)]],
+      ['ellipse', ellipse, []],
+      ['public ellipse', ellipse, [publicAt(curveOfEllipse.x + 2, curveOfEllipse.y - 2 - 11)]],
+      ['circle', circle, []],
+      ['public circle', circle, [publicAt(curveOfCircle.x + 2, curveOfCircle.y - 2 - 11)]],
+      ['dome', dome, [letter]],
+      ['public dome', dome, [letter, publicAt(100, -2)]],
+    ];
+    // The mark's ink, an error's disc and a warning's triangle, from a point.
+    const toInk = (p: Point, at: Point, half: number) => {
+      const disc = Math.hypot(p.x - at.x, p.y - at.y) - half;
+      const corners = [
+        { x: at.x, y: at.y - half },
+        { x: at.x + half, y: at.y + half * 0.8 },
+        { x: at.x - half, y: at.y + half * 0.8 },
+      ];
+      const inTriangle = p.y <= at.y + half * 0.8 && Math.abs(p.x - at.x) <= ((p.y - (at.y - half)) / (1.8 * half)) * half;
+      const edge = (c: Point, d: Point) => {
+        const t = clampTo(((p.x - c.x) * (d.x - c.x) + (p.y - c.y) * (d.y - c.y)) / ((d.x - c.x) ** 2 + (d.y - c.y) ** 2), 0, 1);
+        return Math.hypot(c.x + t * (d.x - c.x) - p.x, c.y + t * (d.y - c.y) - p.y);
+      };
+      const triangle = inTriangle ? 0 : Math.min(edge(corners[0]!, corners[1]!), edge(corners[1]!, corners[2]!), edge(corners[2]!, corners[0]!));
+      return Math.min(disc, triangle);
+    };
+    const moves = new Set<string>();
+    for (const [name, shape, decorators] of shapes) {
+      const defeat = crossOf(shape);
+      const defeated: DiagramNode = { ...diagram.nodes[0]!, shape, decorators: [...decorators, defeat] };
+      const bare: DiagramNode = { ...diagram.nodes[0]!, shape, decorators: decorators.filter((decorator) => decorator.type === 'letter') };
+      const { rect } = shape;
+      for (const scale of [0.1, 0.15, 0.2, 0.25, 0.3, 0.375, 0.5, 0.51, 0.75, 1, 1.5, 2, 3, 4]) {
+        const view = { scale, offsetX: 7, offsetY: 300 };
+        const on = (p: Point) => ({ x: p.x * scale + 7, y: p.y * scale + 300 });
+        const at = problemMarkCentre(defeated, view);
+        const half = problemMarkSize(scale) / 2;
+        const label = `${name} at ${scale}`;
+        // The ink at least 2 px from each stroke's ink, 1.5 px wide: every
+        // tenth of a pixel along it.
+        for (const [from, to] of defeat.cross.strokes) {
+          const [a, b] = [on(from), on(to)];
+          const steps = Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 0.1);
+          let nearest = Infinity;
+          for (let step = 0; step <= steps; step += 1) {
+            nearest = Math.min(nearest, toInk({ x: a.x + ((b.x - a.x) * step) / steps, y: a.y + ((b.y - a.y) * step) / steps }, at, half));
+          }
+          expect(nearest, `${label}: the cross`).toBeGreaterThanOrEqual(PROBLEM_MARK_CLEAR + 0.75 - 1e-6);
+        }
+        // And clear of a public decorator, as #1022 keeps it.
+        for (const decorator of decorators) {
+          if (decorator.type !== 'public') continue;
+          for (const part of [decorator.tab, decorator.symbol]) {
+            const corner = on(part);
+            const far = on({ x: part.x + part.width, y: part.y + part.height });
+            const apart = at.x - half - PROBLEM_MARK_CLEAR >= far.x - 1e-6 || at.x + half + PROBLEM_MARK_CLEAR <= corner.x + 1e-6 || at.y - half - PROBLEM_MARK_CLEAR >= far.y - 1e-6 || at.y + half * 0.8 + PROBLEM_MARK_CLEAR <= corner.y + 1e-6;
+            const near = Math.hypot(clampTo(at.x, corner.x, far.x) - at.x, clampTo(at.y, corner.y, far.y) - at.y);
+            expect(apart && near >= half + PROBLEM_MARK_CLEAR - 1e-6, `${label}: the decorator`).toBe(true);
+          }
+        }
+        // On the outline below its corner and above the middle of the side,
+        // where a line of context arrives; or straight above the corner.
+        const corner = problemMarkCentre(bare, view);
+        const round = shape.type === 'ellipse' || shape.type === 'circle';
+        const local = { x: (at.x - 7) / scale, y: (at.y - 300) / scale };
+        const outline = round
+          ? Math.abs(((local.x - rect.x - rect.width / 2) / (rect.width / 2)) ** 2 + ((local.y - rect.y - rect.height / 2) / (rect.height / 2)) ** 2 - 1) < 1e-6
+          : Math.abs(local.x - rect.x - rect.width) < 1e-9;
+        const slid = outline && at.y > corner.y + 1e-9 && at.y + half + PROBLEM_MARK_CLEAR <= (rect.y + rect.height / 2) * scale + 300 + 1e-6;
+        const rose = Math.abs(at.x - corner.x) < 1e-9 && at.y < corner.y - 1e-9;
+        const stayed = Math.abs(at.x - corner.x) < 1e-9 && Math.abs(at.y - corner.y) < 1e-9;
+        expect(slid || rose || stayed, `${label}: ${at.x}, ${at.y} from ${corner.x}, ${corner.y}`).toBe(true);
+        moves.add(`${name} ${slid ? 'slides' : rose ? 'rises' : 'stays'}`);
+        // Drawn there, an error's disc, and hit there.
+        const marked: Diagram = { nodes: [defeated], edges: [], bounds: rect };
+        const one = new Map([['G1', 'error' as const]]);
+        const drawn = recorder();
+        draw(drawn.context, marked, view, palette, families, { width: 4000, height: 4000, dpr: 1 }, { selected: null, hovered: null, problems: one });
+        const disc = drawn.arcs.find((arc) => arc.radius === half && Math.abs(arc.x - at.x) < 1e-9 && Math.abs(arc.y - at.y) < 1e-9);
+        expect(disc, `${label}: drawn`).toBeDefined();
+        expect(hitProblemMark(marked, view, at.x, at.y, one)?.id, `${label}: hit`).toBe('G1');
+      }
+    }
+    // Near, a box's mark goes down its right side and a round node's down
+    // its curve; far out, where there is no room, each rises.
+    for (const move of ['rectangle slides', 'rectangle rises', 'public rectangle slides', 'public rectangle rises', 'ellipse slides', 'ellipse rises', 'circle slides', 'circle rises']) {
+      expect(moves, move).toContain(move);
+    }
+    // A pan moves it with the node exactly.
+    const panned: DiagramNode = { ...diagram.nodes[0]!, shape: box, decorators: [crossOf(box)] };
+    const first = problemMarkCentre(panned, { scale: 0.8, offsetX: 0, offsetY: 0 });
+    expect(first.y).toBeGreaterThan(0);
+    for (let step = 0; step < 2000; step += 1) {
+      const offsetY = step / 10;
+      const at = problemMarkCentre(panned, { scale: 0.8, offsetX: 3, offsetY });
+      if (Math.abs(at.x - 3 - first.x) > 1e-9 || Math.abs(at.y - offsetY - first.y) > 1e-9) throw new Error(`moved at ${offsetY}: ${at.x}, ${at.y - offsetY}`);
+    }
   });
 
   it('are hit within their size and a margin, and only on a node that has one', () => {
