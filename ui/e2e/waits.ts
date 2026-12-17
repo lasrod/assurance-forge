@@ -2,12 +2,14 @@
 //
 // The nightly run (docs/testing/nightly.md) sets AF_E2E_EXPECT_TIMEOUT and
 // AF_E2E_TEST_TIMEOUT above Playwright's 5 s and 30 s, as it shares the
-// machine and has no retries (#1183). playwright.config.ts takes them for
-// the waits a test does not set; a wait a test sets itself, `{ timeout: … }`
-// or `test.setTimeout(…)`, is written as `wait(…)` or `testTime(…)`, which
-// lengthen it by the same ratio (#1207), or as `exactly(…)` where the time
-// is what the test asserts; the lint rule in eslint.config.js flags one
-// written bare. Unset, as in CI, each is the value written.
+// machine and has no retries (#1183), and so does CI, whose runner's browser
+// at times stops answering for ten seconds or more (#1377).
+// playwright.config.ts takes them for the waits a test does not set; a wait
+// a test sets itself, `{ timeout: … }` or `test.setTimeout(…)`, is written
+// as `wait(…)` or `testTime(…)`, which lengthen it by the same ratio
+// (#1207), or as `exactly(…)` where the time is what the test asserts; the
+// lint rule in eslint.config.js flags one written bare. Unset, as on a
+// developer's machine, each is the value written.
 
 /** Playwright's own wait for an expectation, and its time for a test. */
 export const DEFAULT_EXPECT_TIMEOUT = 5_000;

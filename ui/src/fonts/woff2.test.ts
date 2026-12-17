@@ -49,7 +49,10 @@ describe('a face as WOFF2 (#1124)', () => {
     expect(woff2.byteLength % 4).toBe(0);
     const original = tables(face).tables;
     expect(entries.map((entry) => entry.tag).sort()).toEqual(original.map((table) => table.tag).sort());
-    for (const table of original) expect(data.get(table.tag)).toEqual(table.data);
+    // Byte for byte, compared as bytes: `toEqual` walks a typed array
+    // element by element, over a second on the 700 KB face and over the
+    // test's 5 s under coverage on a busy runner (#1377).
+    for (const table of original) expect(Buffer.compare(data.get(table.tag) ?? new Uint8Array(), table.data), table.tag).toBe(0);
     // glyf and loca with their null transform, loca straight after glyf; every other table at 0.
     const glyf = entries.findIndex((entry) => entry.tag === 'glyf');
     expect(entries[glyf + 1].tag).toBe('loca');

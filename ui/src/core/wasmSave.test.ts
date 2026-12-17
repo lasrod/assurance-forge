@@ -91,7 +91,27 @@ describe('File ▸ Save in the browser (SG5 of the agent save plan)', () => {
     const core = await createWasmCore(fonts, 'en', worker.port);
     await core.save('case.sacm', 3, 7);
     expect(times).toHaveLength(2);
-    expect(times[1]! - times[0]!).toBeGreaterThanOrEqual(DOWNLOAD_GAP_MS - 5);
+    expect(times[1]! - times[0]!).toBeGreaterThanOrEqual(DOWNLOAD_GAP_MS);
+  });
+
+  it('keeps the whole gap when a timer fires early, as a Node timer may on a busy machine (#1377)', async () => {
+    const early = globalThis.setTimeout;
+    vi.spyOn(globalThis, 'setTimeout').mockImplementation(((run: () => void, ms?: number) => early(run, Math.max(0, (ms ?? 0) - 20))) as typeof setTimeout);
+    const times: number[] = [];
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:test');
+    vi.spyOn(URL, 'revokeObjectURL').mockReturnValue(undefined);
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => void times.push(performance.now()));
+    const worker = answering({
+      write: written('case.sacm'),
+      saved: () => ({ result: 'saved', revision: 3, name: 'case.sacm' }),
+      history: () => ({ revision: 3, reviewModified: true }),
+      writeReview: written('case.review.json'),
+      reviewSaved: () => ({ result: 'saved', revision: 7, name: 'case.review.json' }),
+    });
+    const core = await createWasmCore(fonts, 'en', worker.port);
+    await core.save('case.sacm', 3, 7);
+    expect(times).toHaveLength(2);
+    expect(times[1]! - times[0]!).toBeGreaterThanOrEqual(DOWNLOAD_GAP_MS);
   });
 
   it('leaves the case downloaded and says the review was not, with its code, when the report is refused', async () => {
