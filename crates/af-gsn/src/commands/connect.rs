@@ -266,6 +266,16 @@ pub fn connect_children(
             let reused = (!in_home && !cited.contains(node.id.as_str()))
                 .then(|| unjoined.get(node.id.as_str()).copied())
                 .flatten();
+            // Reused, the element is cited as a new away element would cite
+            // it: what Add Away refuses of it is refused (MX6, W60, W66).
+            if reused.is_some() {
+                let planner = away.get_or_insert_with(|| AwayPlanner::new(document, view, parent));
+                let mut target = away_answer(document, view, &index, planner, node);
+                if target.refusal.is_some() {
+                    target.reuses = reused.map(str::to_owned);
+                    return target;
+                }
+            }
             if in_home || reused.is_some() {
                 let child = reused.unwrap_or(node.id.as_str());
                 let circular = Circular {
@@ -355,6 +365,14 @@ pub fn connect_child(
             .get(child)
             .map(|away| (*away).to_owned())
     };
+    // Reused, the element is cited as a new away element would cite it:
+    // what Add Away refuses of it is refused (MX6, W60, W66).
+    if reused.is_some() {
+        let planner = AwayPlanner::new(document, view, parent);
+        if let Some(refusal) = away_answer(document, view, &index, &planner, node).refusal {
+            return Err(AddError::Refused(refusal));
+        }
+    }
     if in_home || reused.is_some() {
         let element = reused.unwrap_or_else(|| child.to_owned());
         let connected = connect_node_as(document, view, &element, parent, as_context)?;

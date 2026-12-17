@@ -2413,6 +2413,11 @@ impl Session {
             .chain(record.given.iter().filter(|id| **id != element).cloned())
             .collect();
         record.given.clone_from(&given);
+        // Each copy the command keeps: its record, and undo's, which a
+        // proposal's steps and redo read.
+        if let Some(kept) = self.undo.last_mut() {
+            kept.record.given.clone_from(&given);
+        }
         if let Some(kept) = self.records.last_mut() {
             kept.given = given;
         }

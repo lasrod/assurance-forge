@@ -57,4 +57,13 @@ fn w96_the_away_element_connected_is_given_first_made_or_reused() {
         Some("away_steering")
     );
     assert_eq!(again_record.given.len(), record.given.len());
+    // As a proposal's steps keep it.
+    assert_eq!(
+        reused.steps().last().map(|step| step.created.clone()),
+        Some(again_record.given.clone())
+    );
+    assert_eq!(
+        made.steps().last().map(|step| step.created.clone()),
+        Some(record.given.clone())
+    );
 }

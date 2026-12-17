@@ -897,3 +897,38 @@ fn w96_an_unjoined_away_element_is_not_reused_where_one_under_the_parent_cites_i
     );
     assert_eq!(document, original);
 }
+
+#[test]
+fn w96_reusing_an_away_element_refuses_what_its_module_does_not_publish() {
+    // An away element of Vehicle citing BC1, joined to nothing: BC1 is not
+    // published by Braking's interface, so it is refused as Add Away
+    // refuses it (MX6), reused or not.
+    let path = format!(
+        "{}/../../testdata/sacm/modular-public.sacm.xmi",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let text = std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("setup: {error}"));
+    let first = r#"<argumentElement xmi:type="sacm:Claim" xmi:id="away_steering" isCitation="true" citedElement="SG1" assertionDeclaration="asCited">"#;
+    assert!(text.contains(first), "setup");
+    let text = text.replacen(
+        first,
+        &format!(
+            "{}\n{first}",
+            r#"<argumentElement xmi:type="sacm:ArtifactReference" xmi:id="away_bc1" isCitation="true" citedElement="BC1"><name content="" /></argumentElement>"#
+        ),
+        1,
+    );
+    let original = strict(text.as_bytes()).document().clone();
+    let shown = view(&original, "en");
+    assert_eq!(unjoined(&original), ["away_bc1"], "setup");
+    let children = connect_children(&original, &shown, "G1").expect("G1 takes children");
+    let bc1 = target(&children, "BC1");
+    assert_eq!(bc1.refusal, Some(Refusal::AwayNotPublished));
+    assert_eq!(bc1.reuses.as_deref(), Some("away_bc1"));
+    let mut document = original.clone();
+    assert_eq!(
+        refused(connect_child(&mut document, &shown, "G1", "BC1", None)),
+        Refusal::AwayNotPublished
+    );
+    assert_eq!(document, original);
+}
