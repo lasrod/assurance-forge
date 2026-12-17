@@ -64,6 +64,7 @@ test('G1’s second description is shown under its statement in both languages, 
   await expect(page.getByTestId('element-statement')).toHaveValue('The autonomous vehicle is safe enough to deploy.');
   await expect(page.getByTestId('element-description-2')).toHaveValue(SECOND_EN);
   await expect(page.getByTestId('element-description-2-second')).toHaveValue(SECOND_JA);
+  await expect(page.getByTestId('element-descriptions')).toContainText('Description 2');
   await expect(page.getByTestId('element-description-2-shown')).toHaveCount(0);
   await expect(page.getByTestId('element-description-tip')).toHaveCount(1);
   await expect(page.getByTestId('element-description-add')).toHaveText('Add a description');
