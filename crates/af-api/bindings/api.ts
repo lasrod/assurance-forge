@@ -2296,9 +2296,18 @@ export type EvidenceArtifact = {
 /**
  * The SACM id of the `Artifact`.
  */
-artifact: string, version: string | null, date: string | null, };
+artifact: string, 
+/**
+ * Its name as T2 reads it; null when it has none or an empty one
+ * (W12).
+ */
+name: string | null, 
+/**
+ * The `lang` of its name; null when it has none (LG8).
+ */
+nameLanguage: string | null, version: string | null, date: string | null, };
 
-export type ArtifactField = "version" | "date";
+export type ArtifactField = "name" | "version" | "date";
 
 export type CseRegister = { revision: number, 
 /**
@@ -3304,7 +3313,8 @@ field: TextField | null,
  */
 patternTopic: PatternTopic | null, 
 /**
- * What a `setEvidenceArtifact` sets: the version or the date (W53).
+ * What a `setEvidenceArtifact` sets: the name, the version or the
+ * date (W53).
  */
 artifactField: ArtifactField | null, 
 /**

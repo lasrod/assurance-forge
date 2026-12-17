@@ -1895,11 +1895,15 @@ pub struct CitedResource {
     pub location: String,
 }
 
-/// An `Artifact` a piece of evidence cites, with its version and date.
+/// An `Artifact` a piece of evidence cites, with its name, version and
+/// date.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct CitedArtifact {
     /// The SACM id of the `Artifact`.
     pub id: String,
+    /// Its name, the document it is, as the case holds it; null when it has
+    /// none or an empty one.
+    pub name: Option<String>,
     /// Its version, as the case holds it; null when it has none.
     pub version: Option<String>,
     /// Its date, as the case holds it, in no set form (SACM gives a date
@@ -2977,7 +2981,7 @@ goal with its context and strategy first, then a goal with its evidence in each 
 most: each a piece the user can judge. Give why: what it answers, the reports it rests on by identifier, issue \
 and date, and what was left out and why. Put a Solution under a Goal, never a Strategy (Table 1:2-2), and \
 connect a Solution already in the case with connect rather than add it again (2:3.7.6); give it the report's path as its location \
-(setEvidenceLocation) and its issue and date (setEvidenceArtifact). Name what an add creates with as and \
+(setEvidenceLocation) and its title, issue and date (setEvidenceArtifact). Name what an add creates with as and \
 $name. Propose the next piece without waiting: one that adds under a node of a proposal not yet accepted is \
 built on it with after. Call review once before the first proposal for its since; then call review_changes \
 with that since, waiting up to 50 seconds, each answer giving the since for the next, and answer a \

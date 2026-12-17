@@ -1298,6 +1298,33 @@ pub(crate) fn proposal(
                         None,
                     ]
                 }
+                // A name as a node's is written (LG6), in the Artifact named
+                // or the only one cited, or a new one; a version and a date
+                // in none.
+                Command::SetEvidenceArtifact {
+                    evidence,
+                    artifact,
+                    field: af_session::ArtifactField::Name,
+                    text,
+                    language,
+                    ..
+                } => {
+                    let id = artifact.clone().or_else(|| {
+                        af_registers::edit::artifact_set(made_on, evidence, None)
+                            .map(|artifact| artifact.id().as_str().to_owned())
+                    });
+                    vec![match id {
+                        Some(id) => renamed_language(&id, text, language.as_deref()),
+                        None => af_terms::text::renamed(
+                            &sacm::model::LangString::default(),
+                            text,
+                            language.as_deref(),
+                        )
+                        .and_then(|name| {
+                            name.lang().filter(|tag| !tag.is_empty()).map(str::to_owned)
+                        }),
+                    }]
+                }
                 Command::SetEvidenceArtifact { .. } => vec![None],
                 Command::AddTerm { .. } => vec![en(), None],
                 // Its token is a term's text, in no language (LG7).
@@ -1353,6 +1380,7 @@ pub(crate) fn proposal(
             }
             let artifact_field = match &step.command {
                 Command::SetEvidenceArtifact { field, .. } => Some(match field {
+                    af_session::ArtifactField::Name => crate::contract::ArtifactField::Name,
                     af_session::ArtifactField::Version => crate::contract::ArtifactField::Version,
                     af_session::ArtifactField::Date => crate::contract::ArtifactField::Date,
                 }),

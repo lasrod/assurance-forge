@@ -559,11 +559,17 @@ fn a_version_given_is_one_command_that_undo_restores_exactly() {
         new_package_name: "Evidence",
     };
     // Sn7 cites nothing: a new Artifact, and the reference citing it.
-    let record =
-        match session.set_evidence_artifact(&now, "Sn7", place, ArtifactField::Version, "v1") {
-            Ok(Some(record)) => record,
-            other => panic!("{other:?}"),
-        };
+    let record = match session.set_evidence_artifact(
+        &now,
+        "Sn7",
+        place,
+        ArtifactField::Version,
+        "v1",
+        Some("ja"),
+    ) {
+        Ok(Some(record)) => record,
+        other => panic!("{other:?}"),
+    };
     assert_eq!(session.revision(), 2);
     assert_eq!(record.created.len(), 1);
     assert!(record.changed.iter().any(|id| id == "Sn7"));
@@ -575,6 +581,8 @@ fn a_version_given_is_one_command_that_undo_restores_exactly() {
             new_package_name: "Evidence".to_owned(),
             field: ArtifactField::Version,
             text: "v1".to_owned(),
+            // A version is in no language: none is recorded.
+            language: None,
         }
     );
     let after = session.document().clone();
@@ -589,10 +597,76 @@ fn a_version_given_is_one_command_that_undo_restores_exactly() {
     let now = view(session.document(), "en");
     assert!(
         session
-            .set_evidence_artifact(&now, "G1", place, ArtifactField::Date, "x")
+            .set_evidence_artifact(&now, "G1", place, ArtifactField::Date, "x", None)
             .is_err()
     );
     assert_eq!(session.records().len(), records);
+}
+
+#[test]
+fn issue_1362_an_artifact_name_is_one_command_in_its_language_that_undo_restores() {
+    use af_registers::edit::ArtifactPlace;
+    use af_session::ArtifactField;
+    let original = evidence_sample();
+    let mut session = Session::new(original.clone(), 1);
+    let now = view(session.document(), "en");
+    let place = ArtifactPlace {
+        artifact: None,
+        new_package_name: "Evidence",
+    };
+    // Sn7 cites nothing: a new Artifact holding the name alone.
+    let record = match session.set_evidence_artifact(
+        &now,
+        "Sn7",
+        place,
+        ArtifactField::Name,
+        "Rig log",
+        Some("en"),
+    ) {
+        Ok(Some(record)) => record,
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(record.created.len(), 1);
+    let artifact = |artifact: Option<String>, field: ArtifactField, language: &str| {
+        Command::SetEvidenceArtifact {
+            evidence: "Sn7".to_owned(),
+            artifact,
+            new_package_name: "Evidence".to_owned(),
+            field,
+            text: "Rig log".to_owned(),
+            language: Some(language.to_owned()),
+        }
+    };
+    let command = artifact(None, ArtifactField::Name, "en");
+    assert_eq!(record.command, command);
+    // The name is a text in a language (LG6): the one it is written in.
+    let two = af_terms::text::EditLanguages::of(&original, "en");
+    assert_eq!(
+        command.edit_language(&original, &two),
+        Ok(Some("en".to_owned()))
+    );
+    let third = artifact(None, ArtifactField::Name, "de");
+    assert_eq!(third.edit_language(&original, &two), Err("de".to_owned()));
+    // A version's language is not one asked.
+    let version = artifact(None, ArtifactField::Version, "de");
+    assert_eq!(version.edit_language(&original, &two), Ok(None));
+    let after = session.document().clone();
+    assert!(session.undo().is_some());
+    assert!(*session.document() == original, "undo did not restore it");
+    let ran = session.run(&record.command, "en");
+    assert!(matches!(ran, Ok(Some(_))), "{ran:?}");
+    assert!(*session.document() == after);
+    // The name it has now may be written again in its own language.
+    let named = after
+        .elements()
+        .find(|element| {
+            element.kind() == sacm::model::ElementKind::Artifact
+                && element.name().and_then(|name| name.content()) == Some("Rig log")
+        })
+        .map(|element| element.id().as_str().to_owned())
+        .expect("the Artifact made");
+    let held = artifact(Some(named), ArtifactField::Name, "en");
+    assert_eq!(held.held_name_language(&after), Some(Some("en".to_owned())));
 }
 
 #[test]

@@ -441,6 +441,7 @@ fn every_command() -> Vec<Command> {
             new_package_name: s("Artifacts"),
             field: af_session::ArtifactField::Version,
             text: s("abc1234"),
+            language: None,
         },
         Command::SetUninstantiated {
             element: s("G2"),

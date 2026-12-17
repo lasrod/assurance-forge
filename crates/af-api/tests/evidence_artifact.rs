@@ -1,5 +1,5 @@
-//! A piece of evidence's `Artifact` given a version and a date (W53; issue
-//! #671): the register reads them back, SCCG's pre-checks EV.7 and EV.8
+//! A piece of evidence's `Artifact` given a name, a version and a date (W53;
+//! issues #671 and #1362): the register reads them back, SCCG's pre-checks EV.7 and EV.8
 //! clear once a version is given, undo takes each back, the file writes
 //! strictly, and an agent proposes it.
 
@@ -62,11 +62,20 @@ fn ev7_clears_once_the_artifact_cited_has_a_version_and_undo_brings_it_back() {
     let before = written(&mut core);
     // Sn2 cites ART_plain, with no version, date or location.
     assert!(candidates(&mut core, "Sn2").contains(&"check-evidence-control-attributes".to_owned()));
-    applied(core.set_evidence_artifact("Sn2", None, "Evidence", ArtifactField::Version, "rev C"));
+    applied(core.set_evidence_artifact(
+        "Sn2",
+        None,
+        "Evidence",
+        ArtifactField::Version,
+        "rev C",
+        None,
+    ));
     assert_eq!(
         artifacts(&core, "Sn2"),
         [EvidenceArtifact {
             artifact: "ART_plain".to_owned(),
+            name: Some("Validation report".to_owned()),
+            name_language: None,
             version: Some("rev C".to_owned()),
             date: None,
         }]
@@ -77,7 +86,14 @@ fn ev7_clears_once_the_artifact_cited_has_a_version_and_undo_brings_it_back() {
     );
     // The same again: nothing to do.
     assert!(matches!(
-        core.set_evidence_artifact("Sn2", None, "Evidence", ArtifactField::Version, "rev C"),
+        core.set_evidence_artifact(
+            "Sn2",
+            None,
+            "Evidence",
+            ArtifactField::Version,
+            "rev C",
+            None
+        ),
         EditResult::Unchanged
     ));
     applied(core.set_evidence_artifact(
@@ -86,6 +102,7 @@ fn ev7_clears_once_the_artifact_cited_has_a_version_and_undo_brings_it_back() {
         "Evidence",
         ArtifactField::Date,
         "2026-12-03",
+        None,
     ));
     // The file writes strictly and reads back with both.
     let xmi = written(&mut core);
@@ -113,9 +130,14 @@ fn ev8_clears_once_a_mutable_source_is_given_a_version_in_a_new_artifact() {
     let mut core = opened();
     // Sn3 cites only a wiki page: no Artifact, so a new one is made.
     assert!(candidates(&mut core, "Sn3").contains(&"check-evidence-state-fixed".to_owned()));
-    let EditResult::Applied { created, .. } =
-        core.set_evidence_artifact("Sn3", None, "Evidence", ArtifactField::Version, "page v42")
-    else {
+    let EditResult::Applied { created, .. } = core.set_evidence_artifact(
+        "Sn3",
+        None,
+        "Evidence",
+        ArtifactField::Version,
+        "page v42",
+        None,
+    ) else {
         panic!("not applied");
     };
     assert_eq!(created.len(), 1, "{created:?}");
@@ -134,7 +156,7 @@ fn the_refusals_are_codes() {
         other => panic!("{other:?}"),
     };
     assert_eq!(
-        code(core.set_evidence_artifact("G1", None, "Evidence", ArtifactField::Date, "x")),
+        code(core.set_evidence_artifact("G1", None, "Evidence", ArtifactField::Date, "x", None)),
         "AF-EVID-001"
     );
     assert_eq!(
@@ -143,7 +165,8 @@ fn the_refusals_are_codes() {
             Some("ART_vr"),
             "Evidence",
             ArtifactField::Date,
-            "x"
+            "x",
+            None
         )),
         "AF-EVID-008"
     );
@@ -241,6 +264,7 @@ fn an_agent_reads_the_ids_a_solution_cites_to_name_one() {
             }],
             artifacts: vec![af_agent::CitedArtifact {
                 id: "ART_report".to_owned(),
+                name: Some("Brake test report, issue 3".to_owned()),
                 version: None,
                 date: None,
             }],
@@ -255,4 +279,153 @@ fn an_agent_reads_the_ids_a_solution_cites_to_name_one() {
     );
     // No other node has it.
     assert_eq!(element("G1"), None);
+}
+
+#[test]
+fn issue_1362_a_name_makes_the_artifact_and_reads_back_as_cited() {
+    let mut core = opened();
+    let before = written(&mut core);
+    // Sn3 cites only a wiki page: the name makes the Artifact, holding it
+    // alone, in the language asked.
+    let EditResult::Applied { created, .. } = core.set_evidence_artifact(
+        "Sn3",
+        None,
+        "Evidence",
+        ArtifactField::Name,
+        "Independent Assessment 13",
+        Some("en"),
+    ) else {
+        panic!("not applied");
+    };
+    assert_eq!(created.len(), 1, "{created:?}");
+    assert_eq!(
+        artifacts(&core, "Sn3"),
+        [EvidenceArtifact {
+            artifact: created[0].clone(),
+            name: Some("Independent Assessment 13".to_owned()),
+            name_language: Some("en".to_owned()),
+            version: None,
+            date: None,
+        }]
+    );
+    // What it cites reads back with the name (Cites Artifact "...").
+    let row = core
+        .evidence()
+        .unwrap_or_else(|| panic!("evidence"))
+        .rows
+        .into_iter()
+        .find(|row| row.id == "Sn3")
+        .unwrap_or_else(|| panic!("no row"));
+    assert!(
+        row.cites
+            .iter()
+            .any(|cited| cited.class.as_deref() == Some("Artifact")
+                && cited.name.as_deref() == Some("Independent Assessment 13")),
+        "{:?}",
+        row.cites
+    );
+    // The same again: nothing to do. Cleared: the Artifact stays.
+    assert!(matches!(
+        core.set_evidence_artifact(
+            "Sn3",
+            None,
+            "Evidence",
+            ArtifactField::Name,
+            "Independent Assessment 13",
+            Some("en")
+        ),
+        EditResult::Unchanged
+    ));
+    applied(core.set_evidence_artifact(
+        "Sn3",
+        None,
+        "Evidence",
+        ArtifactField::Name,
+        "",
+        Some("en"),
+    ));
+    assert_eq!(artifacts(&core, "Sn3")[0].artifact, created[0]);
+    assert_eq!(artifacts(&core, "Sn3")[0].name, None);
+    // Each is one undo step.
+    applied(core.undo());
+    applied(core.undo());
+    assert_eq!(written(&mut core), before);
+}
+
+#[test]
+fn issue_1362_a_name_in_a_third_language_is_refused() {
+    let mut core = opened();
+    let before = written(&mut core);
+    // Neither English nor the case's second language, nor the name's own.
+    assert!(matches!(
+        core.set_evidence_artifact("Sn3", None, "Evidence", ArtifactField::Name, "Bericht", Some("de")),
+        EditResult::Refused { ref code } if code == "AF-EDIT-127"
+    ));
+    // A version takes no language: one given is not checked.
+    applied(core.set_evidence_artifact(
+        "Sn2",
+        None,
+        "Evidence",
+        ArtifactField::Version,
+        "1",
+        Some("de"),
+    ));
+    applied(core.undo());
+    assert_eq!(written(&mut core), before);
+}
+
+#[test]
+fn issue_1362_an_agent_proposes_an_artifact_name_and_the_user_accepts_it() {
+    let mut core = opened();
+    let before = written(&mut core);
+    let Ok(Answer::Overview(overview)) = core.answer(Request::CaseOverview, context()) else {
+        panic!("overview");
+    };
+    let command = |field: &str, text: &str| {
+        ProposedCommand(
+            serde_json::json!({
+                "command": "setEvidenceArtifact", "evidence": "Sn3", "artifact": null,
+                "newPackageName": "Evidence", "field": field, "text": text, "language": "en"
+            })
+            .as_object()
+            .cloned()
+            .unwrap_or_default(),
+        )
+    };
+    let filed = core
+        .answer(
+            Request::Propose(ProposeRequest {
+                commands: vec![
+                    command("Name", "Wiki export"),
+                    command("Version", "page v42"),
+                ],
+                answers: None,
+                state: overview.of.state,
+                preview: Some(false),
+                reviewer: None,
+                after: None,
+                new_pattern: None,
+                why: None,
+            }),
+            context(),
+        )
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    let Answer::Proposed(filed) = filed else {
+        panic!("not proposed");
+    };
+    assert_eq!(filed.created[0].len(), 1);
+    assert!(filed.created[1].is_empty());
+    let id = filed.proposal.unwrap_or_else(|| panic!("no proposal"));
+    applied(core.accept_proposal(&id, None, None, 1_764_000_000_001.0));
+    let made = &artifacts(&core, "Sn3")[0];
+    assert_eq!(
+        (
+            made.name.as_deref(),
+            made.name_language.as_deref(),
+            made.version.as_deref()
+        ),
+        (Some("Wiki export"), Some("en"), Some("page v42"))
+    );
+    applied(core.undo());
+    assert_eq!(written(&mut core), before);
 }

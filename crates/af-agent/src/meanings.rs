@@ -1198,7 +1198,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     // refusal names it.
     (
         "AF-EVID-001",
-        "The element is not a node drawn as a Solution, so it has no location, version or date; or it is an away solution, whose evidence is that of the solution it cites, given there.",
+        "The element is not a node drawn as a Solution, so it has no location, artifact name, version or date; or it is an away solution, whose evidence is that of the solution it cites, given there.",
     ),
     (
         "AF-EVID-002",
@@ -1206,7 +1206,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-EVID-003",
-        "The location's value is a term's expression, so it is not changed as text.",
+        "The location's value, or the artifact's name, is a term's expression, so it is not changed as text.",
     ),
     (
         "AF-EVID-004",
@@ -1226,11 +1226,11 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-EVID-008",
-        "The artifact named is not one the Solution cites directly, so its version and date are not changed here.",
+        "The artifact named is not one the Solution cites directly, so its name, version and date are not changed here.",
     ),
     (
         "AF-EVID-009",
-        "The Solution cites several artifacts: name the one whose version or date is set.",
+        "The Solution cites several artifacts: name the one whose name, version or date is set.",
     ),
     // The glossary.
     (

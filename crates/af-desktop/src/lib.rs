@@ -3949,6 +3949,9 @@ fn set_evidence_location(
     })
 }
 
+/// Sets an evidence's Artifact's name, version or date; a name in
+/// `language`, checked as a node's name is (LG6), or without it keeping its
+/// own (#1362).
 #[tauri::command]
 fn set_evidence_artifact(
     evidence: String,
@@ -3956,6 +3959,7 @@ fn set_evidence_artifact(
     new_package_name: String,
     field: af_api::contract::ArtifactField,
     text: String,
+    language: Option<String>,
     state: Shared<'_>,
 ) -> Result<af_api::contract::EditResult, String> {
     Ok(lock(&state)?.core.set_evidence_artifact(
@@ -3964,6 +3968,7 @@ fn set_evidence_artifact(
         &new_package_name,
         field,
         &text,
+        language.as_deref(),
     ))
 }
 
