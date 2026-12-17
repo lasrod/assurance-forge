@@ -279,6 +279,29 @@ test('a node selected elsewhere starts at its own row, not at a copy the canvas 
   expect((await activeItem(page))?.name).not.toContain('(also here)');
 });
 
+test('with a line selected, ↓ goes to its child and ↑ to its parent, not to the first row', async ({ page }) => {
+  await opened(page);
+  const state = await hook(page);
+  // A support line whose parent is not the first row, so a jump to the top would show.
+  const edges = state.diagram!.diagram.edges.filter((edge) => edge.kind === 'supportedBy');
+  const edge = edges[edges.length - 1]!;
+  const firstRow = (await navigatorRows(page))[0]!.value;
+  expect(edge.from).not.toBe(firstRow);
+  const select = async () => {
+    const box = (await page.locator('.af-canvas-host canvas').boundingBox())!;
+    const view = (await hook(page)).viewport!;
+    const [a, b] = edge.points;
+    await page.mouse.click(box.x + ((a!.x + b!.x) / 2) * view.scale + view.offsetX, box.y + ((a!.y + b!.y) / 2) * view.scale + view.offsetY);
+    await expect.poll(async () => (await hook(page)).selected).toBe(`${edge.relationship} ${edge.from} ${edge.to}`);
+  };
+  await select();
+  await page.keyboard.press('ArrowDown');
+  await expect.poll(async () => (await hook(page)).selected).toBe(edge.to);
+  await select();
+  await page.keyboard.press('ArrowUp');
+  await expect.poll(async () => (await hook(page)).selected).toBe(edge.from);
+});
+
 test('in the architecture view a module’s symbol is named and typed to by its drawn name, not its SACM id', async ({ page }) => {
   // A case of several modules opens on its architecture view (#1304).
   await opened(page, 'architecture.sacm.xmi');
