@@ -1028,13 +1028,15 @@ fn tag_name(name: &mut sacm::model::LangString, language: Option<&str>) {
 /// element its commands name is drawn from the first of `views` that has
 /// it as a node, or as an ACP's description (R17): the case shown, then the
 /// case itself. `made_on` is the case its first command runs on: the case,
-/// or what the proposal it is built on leaves (AU4).
+/// or what the proposal it is built on leaves (AU4). A use of a pattern is
+/// named from `pattern_names` (#885).
 pub(crate) fn proposal(
     proposal: &af_review::Proposal,
     state: af_review::ProposalState,
     views: &[&af_gsn::view::View],
     documents: &[&sacm::model::Document],
     made_on: &sacm::model::Document,
+    pattern_names: &mut PatternNames,
 ) -> crate::contract::ReviewProposal {
     use crate::contract::{
         ProblemElement, ProposalChange, ProposalState, ProposalStatus, ReviewProposal, TextField,
@@ -1135,7 +1137,7 @@ pub(crate) fn proposal(
                 Command::UsePattern {
                     pattern, language, ..
                 } => {
-                    let (names, name_language) = pattern_names(pattern, language);
+                    let (names, name_language) = pattern_names.names(pattern, language);
                     pattern_language = name_language;
                     names
                 }
@@ -1675,12 +1677,67 @@ fn value_given(value: &af_session::PatternValue) -> crate::contract::PatternValu
     }
 }
 
+/// What [`pattern_names`] reads of a pattern file: its names, and the
+/// name's language.
+type Named = (Vec<String>, Option<String>);
+
+/// The names of the patterns the review's proposed uses name (#885), each
+/// pattern file read once for its text and language, not again at every
+/// conversion of the review. What one conversion did not ask for, a text
+/// the review no longer holds, is dropped at its end ([`Self::settle`]).
+#[derive(Default)]
+pub(crate) struct PatternNames {
+    /// What the last conversion asked for, by language, then text.
+    kept: std::collections::HashMap<String, std::collections::HashMap<String, Named>>,
+    /// What this conversion has asked for so far, read or taken from `kept`.
+    asked: std::collections::HashMap<String, std::collections::HashMap<String, Named>>,
+}
+
+impl PatternNames {
+    /// [`pattern_names`] of `text` in `language`, read only if neither
+    /// this conversion nor the last asked for it.
+    pub(crate) fn names(&mut self, text: &str, language: &str) -> Named {
+        // As before: read at every conversion.
+        #[cfg(test)]
+        if crate::reference::searching() {
+            return pattern_names(text, language);
+        }
+        if let Some(named) = self.asked.get(language).and_then(|by| by.get(text)) {
+            return named.clone();
+        }
+        let (text, named) = self
+            .kept
+            .get_mut(language)
+            .and_then(|by| by.remove_entry(text))
+            .unwrap_or_else(|| (text.to_owned(), pattern_names(text, language)));
+        self.asked
+            .entry(language.to_owned())
+            .or_default()
+            .insert(text, named.clone());
+        named
+    }
+
+    /// Ends a conversion of the review: only what it asked for is kept.
+    pub(crate) fn settle(&mut self) {
+        self.kept = std::mem::take(&mut self.asked);
+    }
+}
+
+#[cfg(test)]
+thread_local! {
+    /// How many pattern files [`pattern_names`] has read on this thread.
+    pub(crate) static PATTERN_FILES_READ: std::cell::Cell<usize> =
+        const { std::cell::Cell::new(0) };
+}
+
 /// The name, identifier and version of the pattern whose file text is
 /// `text`, each empty where it has none or does not read; and the name's
 /// language, the value shown (#1190).
-fn pattern_names(text: &str, language: &str) -> (Vec<String>, Option<String>) {
+fn pattern_names(text: &str, language: &str) -> Named {
     use af_gsn::pattern::{PatternTopic, pattern_text};
     use sacm::xmi::{self, Mode, ReadOptions};
+    #[cfg(test)]
+    PATTERN_FILES_READ.with(|read| read.set(read.get() + 1));
     let read = xmi::read(
         text.as_bytes(),
         &ReadOptions::default().with_mode(Mode::Strict),
