@@ -76,7 +76,7 @@ test('an away solution whose own text differs is a warning under GSN3-MOD-004, r
   await expect(problems(page).filter({ hasText: 'AF-GSN-015' })).toHaveCount(0);
   await expect(status(page)).toHaveText('Own text of BSn1 in the file cleared: it repeats what it cites.');
   expect((await hook(page)).drawn).toEqual(drawn);
-  await canvas(page).focus();
+  await page.locator('.af-canvas-host').focus();
   await page.keyboard.press('ControlOrMeta+z');
   await expect(problems(page).filter({ hasText: 'AF-GSN-015' })).toHaveCount(1);
 
