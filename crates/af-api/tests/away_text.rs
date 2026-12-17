@@ -377,3 +377,26 @@ fn issue_742_a_clear_built_on_another_proposal_is_checked_on_what_that_one_leave
         other => panic!("filed on a node drawn neutral: {other:?}"),
     }
 }
+
+/// The rebase that follows an edit of the case (RS6) makes a proposal to
+/// clear `away_SG1` again from its record, the linked file not read. Once
+/// that file no longer holds what it cites, the proposal is stale by the
+/// file it was made with (SF6), which the rebase does not change: through
+/// an edit of the case it stays stale, and the name stays (#742, second
+/// review of #1357).
+#[test]
+fn issue_742_a_clear_stays_stale_through_an_edit_of_the_case() {
+    let mut core = linked_case_read();
+    let id = filed(proposed(&mut core, "away_SG1"));
+    link_steering(&mut core, &steering_without("SG1"));
+    applied(core.set_text("G1", af_api::contract::TextField::Name, "VehicleSafeEdited"));
+    core.settle_proposals();
+    let accepted = core.accept_proposal(&id, None, None, 1_764_000_000_001.0);
+    assert_eq!(
+        refusal_code(&accepted),
+        Some("AF-REVIEW-013"),
+        "{accepted:?}"
+    );
+    let xmi = written(&mut core);
+    assert!(xmi.contains("BrakesSafe") && xmi.contains("VehicleSafeEdited"));
+}
