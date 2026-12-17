@@ -886,7 +886,7 @@ export function draw(
   // the arrowheads that reach it stay whole; outside a proposal's or a
   // review request's outline, where it has one.
   const focusedNode = marks.focus && !focusedLine ? diagram.nodes.find((node) => drawnKey(node) === marks.focus) : undefined;
-  if (focusedNode && overlaps(focusedNode.bounds, visible)) drawNodeRing(context, focusedNode, palette, scale, ringBeyond(focusedNode.id, marks, move !== null));
+  if (focusedNode && overlaps(focusedNode.bounds, visible)) drawNodeRing(context, focusedNode, palette, scale, ringBeyond(focusedNode.id, marks, move !== null, focusedNode));
   // The nodes a Case Explorer row names, and the lines between them, in full (#1309).
   const chosen = !move && marks.chosen && marks.chosen.size > 0 ? marks.chosen : null;
   if (move) context.globalAlpha = FAINT;
@@ -912,8 +912,8 @@ export function draw(
     drawn.nodes += 1;
   }
   context.globalAlpha = 1;
-  if (marks.requested && !marks.proposed && !move) drawRequestedMarks(context, diagram, viewport, palette, marks.requested, size, visible);
-  if (marks.proposed && !move) drawProposedMarks(context, diagram, palette, marks.proposed, scale, visible);
+  if (marks.requested && !marks.proposed && !move) drawRequestedMarks(context, diagram, viewport, palette, marks.requested, size, visible, marks);
+  if (marks.proposed && !move) drawProposedMarks(context, diagram, palette, marks.proposed, scale, visible, marks);
   if (marks.problems && marks.problems.size > 0 && !move) drawProblemMarks(context, diagram, viewport, palette, marks.problems, size);
   if (cuts && !move) drawCutMarks(context, diagram, palette, cuts, scale, visible);
   if (marks.badge) drawBadge(context, marks.badge, palette, families, size.dpr);
@@ -932,6 +932,7 @@ function drawProposedMarks(
   proposed: ProposedMarks,
   scale: number,
   visible: Rect,
+  marks: Marks,
 ) {
   context.save();
   context.strokeStyle = palette.proposed;
@@ -942,8 +943,10 @@ function drawProposedMarks(
     if (!added && !proposed.changed.has(node.id)) continue;
     if (!overlaps(node.bounds, visible)) continue;
     const { rect } = node.shape;
+    // Outside a selected choice's ring (#1353).
+    const out = gap + ringRoom(node, marks).box / scale;
     context.setLineDash(added ? [] : [6 / scale, 4 / scale]);
-    context.strokeRect(rect.x - gap, rect.y - gap, rect.width + gap * 2, rect.height + gap * 2);
+    context.strokeRect(rect.x - out, rect.y - out, rect.width + out * 2, rect.height + out * 2);
   }
   // Those it is built on: their changes as theirs, dotted and fainter.
   if (proposed.theirs && proposed.theirs.size > 0) {
@@ -953,7 +956,8 @@ function drawProposedMarks(
       if (!proposed.theirs.has(node.id) || proposed.added.has(node.id) || proposed.changed.has(node.id)) continue;
       if (!overlaps(node.bounds, visible)) continue;
       const { rect } = node.shape;
-      context.strokeRect(rect.x - gap, rect.y - gap, rect.width + gap * 2, rect.height + gap * 2);
+      const out = gap + ringRoom(node, marks).box / scale;
+      context.strokeRect(rect.x - out, rect.y - out, rect.width + out * 2, rect.height + out * 2);
     }
   }
   context.restore();
@@ -977,6 +981,7 @@ function drawRequestedMarks(
   requested: RequestedMarks,
   size: { width: number; height: number; dpr: number },
   visible: Rect,
+  marks: Marks,
 ) {
   const { scale } = viewport;
   context.save();
@@ -993,8 +998,10 @@ function drawRequestedMarks(
   for (const node of diagram.nodes) {
     if (!requested.nodes.has(node.id) || !overlaps(node.bounds, near)) continue;
     const { rect } = node.shape;
+    // Outside a selected choice's ring (#1353), its mark on that corner.
+    const out = gap + ringRoom(node, marks).box / scale;
     context.beginPath();
-    context.roundRect(rect.x - gap, rect.y - gap, rect.width + gap * 2, rect.height + gap * 2, radius);
+    context.roundRect(rect.x - out, rect.y - out, rect.width + out * 2, rect.height + out * 2, radius);
     context.stroke();
     shown.push(node);
   }
@@ -1003,7 +1010,9 @@ function drawRequestedMarks(
   context.setTransform(size.dpr, 0, 0, size.dpr, 0, 0);
   const half = requestedMarkSize(scale) / 2;
   for (const node of shown) {
-    const { x, y } = requestedMarkCentre(node, viewport);
+    const centre = requestedMarkCentre(node, viewport);
+    const further = ringRoom(node, marks).box;
+    const [x, y] = [centre.x - further, centre.y - further];
     if (x < -half || y < -half || x > size.width + half || y > size.height + half) continue;
     const check: RequestedCheck = requested.checked.has(node.id) ? 'checked' : requested.being?.has(node.id) ? 'being' : 'toCheck';
     drawRequestedMark(context, palette, check, x, y, half);
@@ -1366,6 +1375,63 @@ function drawBallLabel(context: CanvasRenderingContext2D, edge: DiagramEdge, pal
   context.fillText(label.text, label.x, label.baseline);
 }
 
+/**
+ * A selected choice's ring, in CSS px: the ground between it and the
+ * diamond's edge at its heaviest (2px, hovered or in forced colours; 2.5px
+ * at the plain 1px), and the ring's own width (the selected outline's).
+ * Its centre line is `away` out from the diamond's path, its outer edge
+ * `reach`.
+ */
+export const CHOICE_RING = {
+  gap: 2,
+  width: NODE_OUTLINE.selected,
+  away: NODE_OUTLINE.selected / 2 + 2 + NODE_OUTLINE.selected / 2,
+  reach: NODE_OUTLINE.selected / 2 + 2 + NODE_OUTLINE.selected,
+} as const;
+
+/** Whether `node` is a choice drawn ringed, selected and no move chosen. */
+function ringed(node: DiagramNode, marks: Marks): boolean {
+  return node.shape.type === 'diamond' && !marks.move && marks.selected === node.id;
+}
+
+/**
+ * How much further out the marks about a node's shape go for a selected
+ * choice's ring, in CSS px, so 2px of ground stays between them and it:
+ * along the shape (`along`, as the focus ring follows it) and from its
+ * rectangle (`box`, as a proposal's or a review request's outline is
+ * drawn, which the ring's points reach past); else 0.
+ */
+export function ringRoom(node: DiagramNode, marks: Marks): { along: number; box: number } {
+  if (!ringed(node, marks)) return { along: 0, box: 0 };
+  const { width, height } = node.shape.rect;
+  const side = Math.hypot(width, height);
+  // The ring's point furthest past the rectangle, at its sharper corners.
+  const past = (CHOICE_RING.reach * side) / Math.min(width, height);
+  return { along: CHOICE_RING.reach, box: past + CHOICE_RING.gap };
+}
+
+/**
+ * The path of a selected choice's ring: a diamond about the same centre
+ * whose sides run parallel to the choice's, `CHOICE_RING.away` from its
+ * edge, on screen at every zoom.
+ */
+function choiceRing(context: CanvasRenderingContext2D, rect: Rect, scale: number) {
+  const a = rect.width / 2;
+  const b = rect.height / 2;
+  const cx = rect.x + a;
+  const cy = rect.y + b;
+  const away = CHOICE_RING.away / scale;
+  const side = Math.hypot(a, b);
+  const ra = a + (away * side) / b;
+  const rb = b + (away * side) / a;
+  context.beginPath();
+  context.moveTo(cx, cy - rb);
+  context.lineTo(cx + ra, cy);
+  context.lineTo(cx, cy + rb);
+  context.lineTo(cx - ra, cy);
+  context.closePath();
+}
+
 function shapePath(context: CanvasRenderingContext2D, node: DiagramNode) {
   const shape = node.shape;
   const { x, y, width, height } = shape.rect;
@@ -1439,11 +1505,13 @@ export function focusRings(forced: boolean): Array<[number, number]> {
  * or a review request's (2px about `REQUESTED_GAP`), where the node has the
  * one drawn, so the ring is clear of it as of the shape; else 0.
  */
-export function ringBeyond(id: string, marks: Marks, moving: boolean): number {
+export function ringBeyond(id: string, marks: Marks, moving: boolean, node?: DiagramNode): number {
   if (moving) return 0;
+  // A selected choice's ring (#1353): the focus ring outside it, as outside the shape.
+  const room = node ? ringRoom(node, marks) : { along: 0, box: 0 };
   const proposed = marks.proposed;
-  if (proposed) return proposed.added.has(id) || proposed.changed.has(id) || proposed.theirs?.has(id) ? PROPOSED_GAP + 1 : 0;
-  return marks.requested?.nodes.has(id) ? REQUESTED_GAP + 1 : 0;
+  if (proposed) return proposed.added.has(id) || proposed.changed.has(id) || proposed.theirs?.has(id) ? PROPOSED_GAP + room.box + 1 : room.along;
+  return marks.requested?.nodes.has(id) ? REQUESTED_GAP + room.box + 1 : room.along;
 }
 
 /** The focus ring's colour: DATUM's `focus.ring`; `CanvasText` in forced colours, as DATUM's workbench draws it, so it differs from the selection's `Highlight`. */
@@ -1669,6 +1737,29 @@ function drawNode(
   context.setLineDash(node.shape.type === 'neutral' ? [4 / scale, 3 / scale] : []);
   context.stroke();
   context.setLineDash([]);
+  // A selected choice takes the selected outline, 2px, around its diamond
+  // with the ground showing between, where it would not show on the solid
+  // diamond itself: the cue that is not colour (WCAG 1.4.1, #1353). Not
+  // GSN notation: drawn only while selected, never exported or saved.
+  if (ringed(node, marks)) {
+    context.save();
+    // Its label beside it is kept clear: zoomed out, the ring's side point
+    // would reach the label's first letter. The ring is open there, cut
+    // the gap short of the label.
+    const label = node.decorators.find((decorator) => decorator.type === 'choiceLabel')?.label;
+    if (label && !isFar(node, scale) && label.size * scale >= SMALLEST_TEXT_PX) {
+      const { rect } = node.shape;
+      const room = rect.width + rect.height;
+      context.beginPath();
+      context.rect(rect.x - room, rect.y - room, label.x - CHOICE_RING.gap / scale - (rect.x - room), rect.height + 2 * room);
+      context.clip();
+    }
+    choiceRing(context, node.shape.rect, scale);
+    context.strokeStyle = palette.selectedLine;
+    context.lineWidth = NODE_OUTLINE.selected / scale;
+    context.stroke();
+    context.restore();
+  }
   context.lineWidth = 1 / scale;
 
   // Zoomed far out the text is not drawn, the A and J included: only the
