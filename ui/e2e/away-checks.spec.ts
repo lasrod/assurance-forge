@@ -185,33 +185,22 @@ const cseIds = (page: Page, name = 'Claims and evidence') =>
     .locator('tbody tr[data-id]')
     .evaluateAll((each) => each.map((element) => element.getAttribute('data-id')));
 
-test('the Claims and evidence tab pairs the cited evidence with the local claim through each away solution, marked as away', async ({ page }) => {
+test('the Claims and evidence tab lists the cited evidence in the local claim\'s row, once per away solution, marked as away', async ({ page }) => {
   await opened(page, MODULAR, '&lang=en');
   await claimsAndEvidence(page);
-  const own = 'ev_braking BG1 BSn1 BG1';
-  const away = 'ev_vehicle G1 away_solution G1';
-  const through = 'ev_vehicle G1 away_solution_interface G1';
-  await expect.poll(() => cseIds(page)).toEqual([own, away, through]);
+  await expect.poll(() => cseIds(page)).toEqual(['G1', 'BG1']);
   // The evidence is the cited test report; the claim is the vehicle module's.
-  await expect(cseRow(page, own).locator('td, th')).toHaveText(['BG1 BrakingSafe', 'BSn1 BrakeTestReport', 'Supports', 'None', 'None']);
-  await expect(cseRow(page, away).locator('td, th')).toHaveText([
-    'G1 VehicleSafe',
-    'BSn1 BrakeTestReport Away, from Braking',
-    'Supports',
-    'None',
-    'BSn1 (away, from BrakingInterface)',
-  ]);
-  await expect(cseRow(page, through).getByTestId('cse-away')).toHaveText('Away, from BrakingInterface');
-  await expect(cseRow(page, own).getByTestId('cse-away')).toHaveCount(0);
-  // Choosing it selects the away solution's line, in the vehicle module.
-  await cseRow(page, through).click();
+  await expect(cseRow(page, 'BG1').getByTestId('cse-piece')).toHaveText(['BSn1 BrakeTestReport']);
+  await expect(cseRow(page, 'G1').getByTestId('cse-piece')).toHaveText(['BSn1 BrakeTestReport away, from Braking', 'BSn1 BrakeTestReport away, from BrakingInterface']);
+  // Its button selects the away solution's line, in the vehicle module.
+  await cseRow(page, 'G1').getByRole('button', { name: 'BSn1' }).nth(1).click();
   await expect.poll(() => selected(page)).toBe('ev_vehicle G1 away_solution_interface');
 
   // Kept on for the user: its tab, in Japanese.
   await opened(page, MODULAR, '&lang=ja');
   await page.getByRole('tab', { name: '主張と証拠' }).click();
   await expect(page.getByTestId('cse-panel')).toBeVisible();
-  await expect(cseRow(page, away, '主張と証拠').getByTestId('cse-away')).toHaveText('外部（Braking から）');
+  await expect(cseRow(page, 'G1', '主張と証拠').getByTestId('cse-piece').first()).toHaveText('BSn1 BrakeTestReport 外部（Braking から）');
 });
 
 test('the Evidence tab lists what the cited evidence supports through away solutions, marked as away, in either language', async ({ page }) => {

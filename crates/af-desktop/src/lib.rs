@@ -1126,6 +1126,15 @@ impl Desktop {
     /// The findings exported from the open case beside it,
     /// `<case>.findings.<extension>` (CR9 of the challenge round); `None`
     /// for a case with no path.
+    /// The Claims and evidence CSV beside the open case (#1330), named as
+    /// [`claims_evidence_name`] names it.
+    pub fn claims_evidence_beside(&self) -> Option<PathBuf> {
+        self.file.as_ref().map(|file| {
+            file.path
+                .with_file_name(claims_evidence_name(&file_name(&file.path)))
+        })
+    }
+
     pub fn findings_beside(&self, extension: &str) -> Option<PathBuf> {
         self.file.as_ref().map(|file| {
             file.path
@@ -2325,6 +2334,15 @@ pub fn findings_name(case: &str, extension: &str) -> String {
     format!("{stem}.findings.{extension}")
 }
 
+/// The Claims and evidence CSV of the case named `case` (#1330): its name
+/// without its SACM extension, then `.claims-and-evidence.csv`, as the page
+/// names it (`ui/src/reviewFile.ts`).
+pub fn claims_evidence_name(case: &str) -> String {
+    let beside = review_name(case, "csv");
+    let stem = beside.strip_suffix(".review.csv").unwrap_or(&beside);
+    format!("{stem}.claims-and-evidence.csv")
+}
+
 /// File ▸ Save of the document at `revision`: to the file it was read from
 /// or last saved to; Save As… when there is none (S6). `name` is the file
 /// name the page shows, which the save dialog then starts with. Then the
@@ -2533,6 +2551,38 @@ async fn save_findings(
     let start = lock(&state)?.findings_beside(extension);
     let name = format!("findings.{extension}");
     let Some(path) = choose_path(&app, &window, start, &name, (kind, &[extension])) else {
+        return Ok(SaveResult::Cancelled);
+    };
+    if write_whole(&path, text.as_bytes()).is_err() {
+        return Ok(save_refused(NOT_WRITABLE));
+    }
+    Ok(SaveResult::Saved {
+        revision: 0,
+        name: file_name(&path),
+        relinked: None,
+        review: None,
+    })
+}
+
+/// Export as CSV… of the Claims and evidence tab (CA-5 of
+/// `docs/roadmap/cse-assessment.md`, #1330): `text`, which the page made of
+/// the register as the tab shows it, to a file the user names, beside the
+/// case by default, whole or not at all.
+#[tauri::command]
+async fn save_claims_evidence(
+    app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
+    text: String,
+    state: Shared<'_>,
+) -> Result<SaveResult, String> {
+    let start = lock(&state)?.claims_evidence_beside();
+    let Some(path) = choose_path(
+        &app,
+        &window,
+        start,
+        "claims-and-evidence.csv",
+        ("CSV", &["csv"]),
+    ) else {
         return Ok(SaveResult::Cancelled);
     };
     if write_whole(&path, text.as_bytes()).is_err() {
@@ -4628,6 +4678,7 @@ pub fn run(args: Args) -> i32 {
             open_review_beside,
             save_review_markdown,
             save_findings,
+            save_claims_evidence,
             export_svg,
             export_page,
             connect_targets,

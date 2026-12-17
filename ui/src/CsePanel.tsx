@@ -1,23 +1,36 @@
-// The Claims and evidence tab of the bottom dock (milestone 3, step 3, G2):
-// the CSE register, each pairing of a piece of evidence with a claim it
-// supports or challenges (CS1 to CS5). It is optional and off until the user
-// turns it on from the View menu (CS11). It is read-only. The core sends the
-// pairings in document order and the table sorts them (CS6). A pairing is
-// drawn as a line: choosing a row selects that line, and a line selected on
-// the diagram is the row chosen here (CS7). A pairing through an away
-// solution pairs the evidence it cites with the claim of the away solution's
-// module, on the away solution's line, and says where the evidence is from
-// (modular plan MX20). A defeated claim, and a defeated relationship, are
-// marked with GSN's cross, each with its words as its name (challenges plan
-// DF10). What a node says is in a span of its own with its language (WCAG
-// 3.1.2, #1190): the identifier and the tab's words keep the interface's.
+// The Claims and evidence tab of the bottom dock (CA-2 to CA-6 of
+// docs/roadmap/cse-assessment.md, #1330): a register an assessment of claims
+// supported by evidence (AVSC-D-04-2025) can work from. A row is a claim:
+// its evidence for and against it, each piece on a line of its own with the
+// Strategy it comes through, where it is cited from, or what it challenges;
+// and the argument the case gives for it, its Justifications and the ACPs on
+// its evidence lines. It is optional and off until the user turns it on from
+// the View menu (CS11). It is read-only. The core sends the claims in the
+// view's order and the table sorts them.
+//
+// Choosing a row selects its claim in the module that draws it, shown if it
+// is not; never the whole case (CA-4). A piece, a Justification or an ACP is
+// a button in the row, which selects it without leaving the row: the row
+// stays chosen while what is selected is something it names. Selecting the
+// claim, or one of its evidence lines, on the diagram chooses its row.
+//
+// Its bar counts the claims and the pieces, and exports the register as the
+// tab shows it as CSV (CA-5, cseExport.ts). Its (?) names AVSC-D-04-2025 and
+// quotes none of it (CA-6).
+//
+// The Evidence and Argument cells list several items, one per line. DATUM has
+// no table cell that lists items yet (lasrod/datum-ui#261): until it has,
+// each item is a line of the cell's own text box, after a line break.
+//
+// What a node says is in a span of its own with its language (WCAG 3.1.2,
+// #1190): the identifiers and the tab's words keep the interface's.
 
-import { useMemo, useState, type ReactNode } from 'react';
+import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { edgeKey } from './canvas/draw';
-import type { CsePairing, CseRegister, CseSide, EvidenceTarget } from './core/Core';
-import { caseText, quoting, slot, type Quoted } from './caseText';
-import { CircleMinus, Table, X, type TableColumn, type TableSort } from './design';
-import { sortedRows, targetText } from './EvidencePanel';
+import type { CseAcp, CseClaim, CseJustification, CsePiece, CseRegister, CseSide } from './core/Core';
+import { caseText } from './caseText';
+import { Button, CircleMinus, FieldLabelRow, HelpTip, ReferenceLink, Table, X, type TableColumn, type TableHandle, type TableSort } from './design';
+import { sortedRows } from './EvidencePanel';
 import type { Language, MessageKey } from './i18n/messages';
 import { saidBeside, saidBesideLanguage } from './outline';
 import type { Freshness } from './checking';
@@ -25,87 +38,204 @@ import { CheckingSlot, checkingClass } from './CheckingNote';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 
-/** What a claim is, for a row's id: a node by its id, a line or a relationship by its relationship. */
-function targetId(target: EvidenceTarget): string {
-  return target.type === 'node' ? target.id : target.relationship;
+/** A row's id: its claim's SACM id. */
+export function claimId(claim: CseClaim): string {
+  return claim.node.id;
 }
 
 /**
- * A row's id: its line, then its claim. A Solution under a Strategy whose
- * inference has several targets is one line and several pairings (CS3).
+ * A piece that challenges a challenge: it counters that challenge, and so
+ * is neither for nor against the claim (GSN v3 §1:6.3.14, #1330).
  */
-export function pairingId(pairing: CsePairing): string {
-  return `${edgeKey(pairing.line)} ${targetId(pairing.claim)}`;
+export function counters(piece: CsePiece): boolean {
+  return piece.counter && (piece.against?.challenge ?? false);
 }
 
 /**
- * The row a selection chooses (CS7): the row the user picked here, while its
- * line is the one selected; else the first row drawn as the line selected,
- * if any. A line can be several pairings (CS3), and the one picked stays
- * chosen whichever way the rows are sorted.
+ * The pieces that support a claim, and those that challenge it or a support
+ * of it: lines, as the rows list them. One whose relationship is defeated
+ * supports or challenges nothing while the defeat stands (DF4, DF10; GSN v3
+ * §1:6.2.4), and one that counters a challenge is for neither: each is
+ * listed and marked, and counted in neither. A challenge that defeated the
+ * support it is against still counts against.
  */
-export function chosenPairing(rows: readonly CsePairing[], selected: string | null, picked: string | null = null): string | null {
+export function counts(claim: CseClaim): { for: number; against: number } {
+  const live = claim.evidence.filter((piece) => !piece.defeated);
+  return {
+    for: live.filter((piece) => !piece.counter).length,
+    against: live.filter((piece) => piece.counter && !counters(piece)).length,
+  };
+}
+
+/**
+ * Where a row's selections are shown in a case with modules (CA-4): its
+ * claim's module, or, for a row with none (a row of a relationship, or a
+ * claim drawn in no module), the module of its first piece's evidence
+ * that is not cited from another; null when there is none, and then
+ * something is selected only where it is drawn, never the whole case shown.
+ */
+export function rowModule(claim: CseClaim): string | null {
+  return claim.module ?? claim.evidence.find((piece) => piece.away === null && piece.package !== null)?.package ?? null;
+}
+
+/**
+ * The module an ACP of a row is opened in, in a case with modules (CA-4):
+ * none to show for one whose confidence argument is in a package of its
+ * own, which the ACP shows; else the row's (`rowModule`), shown first so
+ * that the ACP is opened where its line is drawn. Null: opened where it is.
+ */
+export function acpModule(claim: CseClaim, acp: CseAcp): string | null {
+  return acp.package ? null : rowModule(claim);
+}
+
+/**
+ * What choosing a row selects: its claim; for a row of a relationship, which
+ * no node of the diagram is, its first piece's line.
+ */
+export function claimTarget(claim: CseClaim): string {
+  const first = claim.evidence[0];
+  return claim.ofRelationship && first ? edgeKey(first.line) : claim.node.id;
+}
+
+/**
+ * Whether `selected` (a node's id or a line's key) is something the row
+ * names: its claim, a piece, its line, the away solution it is cited
+ * through, the Strategy it comes through, a Justification or an ACP.
+ */
+export function names(claim: CseClaim, selected: string): boolean {
+  if (claim.node.id === selected) return true;
+  if (claim.justifications.some((each) => each.node.id === selected)) return true;
+  if (claim.acps.some((acp) => acp.claim === selected)) return true;
+  return claim.evidence.some(
+    (piece) =>
+      edgeKey(piece.line) === selected ||
+      piece.evidence.id === selected ||
+      piece.away?.id === selected ||
+      piece.via?.id === selected ||
+      piece.through.some((strategy) => strategy.id === selected),
+  );
+}
+
+/**
+ * The row a selection chooses (CA-4): the row the user picked here, while
+ * the selection is something it names; else the row of the claim selected,
+ * or of the claim one of whose evidence lines is selected. A Solution alone
+ * chooses none: one can support several claims.
+ */
+export function chosenClaim(rows: readonly CseClaim[], selected: string | null, picked: string | null = null): string | null {
   if (selected === null) return null;
-  const mine = picked === null ? undefined : rows.find((pairing) => pairingId(pairing) === picked);
-  if (mine && edgeKey(mine.line) === selected) return picked;
-  const row = rows.find((pairing) => edgeKey(pairing.line) === selected);
-  return row ? pairingId(row) : null;
+  const mine = picked === null ? undefined : rows.find((claim) => claimId(claim) === picked);
+  if (mine && names(mine, selected)) return picked;
+  const own = rows.find((claim) => claim.node.id === selected) ?? rows.find((claim) => claim.evidence.some((piece) => edgeKey(piece.line) === selected));
+  return own ? claimId(own) : null;
 }
 
-
-/** The claim: its identifier and what it says, or the line it is (CS5). */
-export function claimText(pairing: CsePairing, t: T): string {
-  if (pairing.claim.type !== 'node') return targetText(pairing.claim, t);
-  return [pairing.claim.identifier, saidBeside(pairing.claim.identifier, pairing.claimName, pairing.claimStatement)].filter(Boolean).join(' ');
+/** What a claim says; for a row of a relationship, that it is one, in the tab's words. */
+export function claimSays(claim: CseClaim, t: T): string {
+  return claim.ofRelationship ? t('cseRelationshipRow') : saidBeside(claim.node.identifier, claim.node.name, claim.node.statement);
 }
 
-/** The language of what a claim that is a node says beside its identifier (#1190). */
-function claimLanguage(pairing: CsePairing): string | null | undefined {
-  return saidBesideLanguage(pairing.claim.type === 'node' ? pairing.claim.identifier : '', {
-    name: pairing.claimName,
-    nameLanguage: pairing.claimNameLanguage,
-    statementLanguage: pairing.claimStatementLanguage,
-  });
+/** The claim: its identifier and what it says. */
+export function claimText(claim: CseClaim, t: T): string {
+  return [claim.node.identifier, claimSays(claim, t)].filter(Boolean).join(' ');
+}
+
+/** What a piece is beside its evidence, in the tab's words: its Strategy, where it is cited from, what it challenges. */
+export function pieceNote(claim: CseClaim, piece: CsePiece, t: T): string {
+  const notes: string[] = [];
+  // Its Strategies, the uppermost first (a Strategy under another, which the view does not draw today).
+  if (piece.via) notes.push(t('cseThrough', { strategy: [...piece.through, piece.via].map((each) => each.identifier).join(t('listSeparator')) }));
+  if (piece.away) notes.push(t('cseAway', { module: piece.away.module }));
+  if (piece.counter) {
+    const challenge = counters(piece);
+    if (!piece.against) notes.push(t('cseAgainstClaim', { claim: claim.node.identifier }));
+    else if (piece.against.by.length === 0) {
+      notes.push(t(challenge ? 'cseAgainstUndrawnChallenge' : piece.against.context ? 'cseAgainstUndrawnContext' : 'cseAgainstUndrawn'));
+    } else {
+      // No identifier starts a wrapped line, where it would read as another piece (until lasrod/datum-ui#261).
+      const by = piece.against.by.map((node) => node.identifier).join(t('listSeparator').replace(/ /g, '\u00a0'));
+      notes.push(t(challenge ? 'cseAgainstChallenge' : piece.against.context ? 'cseAgainstContext' : 'cseAgainstSupport', { by }));
+    }
+  }
+  return notes.join(t('listSeparator'));
+}
+
+/** What a Justification is on: the claim or a Strategy. */
+export function justificationNote(each: CseJustification, t: T): string {
+  return t('cseOn', { target: each.on.identifier });
+}
+
+/** What an ACP is on: the pieces of the row its relationship carries. */
+export function acpNote(acp: CseAcp, t: T): string {
+  return t('cseOn', { target: acp.on.map((node) => node.identifier).join(t('listSeparator')) });
+}
+
+/** The argument as words, Justifications then ACPs; empty when the case gives none beyond the link itself. */
+export function argumentText(claim: CseClaim, t: T): string {
+  return [
+    ...claim.justifications.map((each) => `${each.node.identifier} ${justificationNote(each, t)}`),
+    ...claim.acps.map((acp) => `${acp.label} ${acpNote(acp, t)}`),
+  ].join(t('listSeparator'));
+}
+
+/** A piece as one line of the diagram: the same in every row whose claim rests on it. */
+function pieceKey(piece: CsePiece): string {
+  return `${edgeKey(piece.line)} ${piece.evidence.id} ${piece.away?.id ?? ''}`;
 }
 
 /**
- * The claim as `claimText` says it, what its node says held by the slot
- * `at`, for `quoting` (#1190); `quoted` empty when it says nothing of its
- * own.
+ * The count of claims and pieces of evidence the bar says. A piece in
+ * several rows, as the challenge of a line that several claims rest on, is
+ * one line, counted once.
  */
-function claimSlotted(pairing: CsePairing, t: T, at: number): { text: string; quoted: Quoted[] } {
-  if (pairing.claim.type !== 'node') return { text: targetText(pairing.claim, t), quoted: [] };
-  const said = saidBeside(pairing.claim.identifier, pairing.claimName, pairing.claimStatement);
-  if (!said) return { text: pairing.claim.identifier, quoted: [] };
-  return { text: `${pairing.claim.identifier} ${slot(at)}`, quoted: [{ text: said, language: claimLanguage(pairing) }] };
+export function countText(rows: readonly CseClaim[], t: T): string {
+  const pieces = new Set(rows.flatMap((claim) => claim.evidence.map(pieceKey))).size;
+  return t('cseCount', { claims: t('cseCountClaims', { count: rows.length }), pieces: t('cseCountPieces', { count: pieces }) });
 }
 
-/** The evidence: its identifier and what it says. */
-export function evidenceSideText(side: CseSide): string {
-  return [side.identifier, saidBeside(side.identifier, side.name, side.statement)].filter(Boolean).join(' ');
+/** The text a column sorts a row by: empty when the row has nothing there. */
+type SortKey = (row: CseClaim) => string;
+
+export function cseSortKeys(t: T): Record<string, SortKey> {
+  return {
+    claim: (row) => claimText(row, t),
+    module: (row) => row.moduleName ?? '',
+    argument: (row) => argumentText(row, t),
+    for: (row) => String(counts(row).for),
+    against: (row) => String(counts(row).against),
+  };
 }
 
-/**
- * A pairing made through an away solution (MX20): the evidence is of the
- * module its compartment names, the line of the module that cites it. Empty
- * for the evidence's own lines.
- */
-export function awayText(pairing: CsePairing, t: T): string {
-  return pairing.away ? t('cseAway', { module: pairing.away.module }) : '';
+/** The rows as the table shows them: in the view's order, or sorted by a column, as the Evidence tab sorts. */
+export function sortedClaims(rows: readonly CseClaim[], sort: TableSort | null, language: Language, t: T): readonly CseClaim[] {
+  return sortedRows(rows, sort, cseSortKeys(t), language);
 }
 
-/** The evidence as another row names it: its identifier, and where it is from when the row is away. */
-function evidenceLabel(pairing: CsePairing, t: T): string {
-  return pairing.away ? t('cseAwayEvidence', { evidence: pairing.evidence.identifier, module: pairing.away.module }) : pairing.evidence.identifier;
+/** What a node says beside its identifier, in its language (#1190); null when it says nothing more. */
+function said(side: CseSide): ReactNode {
+  const text = saidBeside(side.identifier, side.name, side.statement);
+  return text ? caseText(text, saidBesideLanguage(side.identifier, side)) : null;
 }
 
-/** For or against, and the Strategy it supports through (CS2, CS3). */
-export function stanceText(pairing: CsePairing, t: T): string {
-  if (pairing.counter) return t('cseChallenges');
-  return pairing.via ? t('cseSupportsVia', { strategy: pairing.via.identifier }) : t('cseSupports');
+/** The claim as its cell shows it: its identifier, then what it says in its language (#1190). */
+export function claimShown(claim: CseClaim, t: T): ReactNode {
+  if (claim.ofRelationship) {
+    return (
+      <>
+        <span className="datum-mono">{claim.node.identifier}</span> <span className="datum-meta">{t('cseRelationshipRow')}</span>
+      </>
+    );
+  }
+  const text = said(claim.node);
+  return (
+    <>
+      <span className="datum-mono">{claim.node.identifier}</span>
+      {text && <> {text}</>}
+    </>
+  );
 }
 
-/** GSN's cross on a cell (DF10), named by `words`: the cell's own words are left as they are. */
+/** GSN's cross (DF10), named by `words`. */
 function defeatedMark(words: string, testId: string) {
   return (
     <span className="af-cse-defeated" role="img" aria-label={words} title={words} data-testid={testId}>
@@ -114,90 +244,37 @@ function defeatedMark(words: string, testId: string) {
   );
 }
 
-/** The labels of its relationship's ACPs; empty when it has none. */
-export function acps(pairing: CsePairing, t: T): string {
-  return pairing.acps.map((acp) => acp.label).join(t('listSeparator'));
+/** Items one per line in a cell: a line break between them until DATUM has a list cell (lasrod/datum-ui#261). */
+function lines(items: ReactNode[]): ReactNode {
+  return items.map((item, index) => (
+    <Fragment key={index}>
+      {index > 0 && <br />}
+      {item}
+    </Fragment>
+  ));
 }
 
 /**
- * The other pairings its relationship carries (CS4), each by its evidence,
- * marked when it is through an away solution (MX20), or, when that is this
- * row's evidence too for another claim (a Strategy's inference with several
- * targets), by its evidence and its claim. Empty when there are none.
+ * What a new selection does to what the tab last asked to select: one it
+ * asked for is in view already, so it is kept and not scrolled to; any
+ * other is brought into view, and the tab's own ask is forgotten, so that
+ * selecting the same again from elsewhere later scrolls to it too.
  */
-export function shares(pairing: CsePairing, all: readonly CsePairing[], t: T): string {
-  return sharing(pairing, all, t)
-    .map((other) => other.text)
-    .join(t('listSeparator'));
+export function afterSelection(asked: string | null, selected: string | null): { scroll: boolean; kept: string | null } {
+  if (selected !== null && selected === asked) return { scroll: false, kept: asked };
+  return { scroll: selected !== null, kept: null };
 }
 
-/** The others `shares` names, each once: its words, and the pairing it names. */
-function sharing(pairing: CsePairing, all: readonly CsePairing[], t: T): Array<{ text: string; other: CsePairing; claimed: boolean }> {
-  const own = pairingId(pairing);
-  const seen = new Set<string>();
-  return all
-    .filter((other) => other.line.relationship === pairing.line.relationship && pairingId(other) !== own)
-    .map((other) => {
-      const claimed = other.evidence.id === pairing.evidence.id && targetId(other.claim) !== targetId(pairing.claim);
-      const text = claimed ? t('cseSharedFor', { evidence: evidenceLabel(other, t), claim: claimText(other, t) }) : evidenceLabel(other, t);
-      return { text, other, claimed };
-    })
-    .filter(({ text }) => !seen.has(text) && Boolean(seen.add(text)));
-}
-
-/** `shares` as the cell shows it: a claim's text in its own language (#1190). */
-export function sharesShown(pairing: CsePairing, all: readonly CsePairing[], t: T): ReactNode {
-  const quoted: Quoted[] = [];
-  const sentence = sharing(pairing, all, t)
-    .map(({ text, other, claimed }) => {
-      if (!claimed) return text;
-      const claim = claimSlotted(other, t, quoted.length);
-      quoted.push(...claim.quoted);
-      return t('cseSharedFor', { evidence: evidenceLabel(other, t), claim: claim.text });
-    })
-    .join(t('listSeparator'));
-  return quoting(sentence, quoted);
-}
-
-/** The text a column sorts a row by: empty when the row has nothing there. */
-type SortKey = (row: CsePairing) => string;
-
-export function cseSortKeys(all: readonly CsePairing[], t: T): Record<string, SortKey> {
-  return {
-    claim: (row) => claimText(row, t),
-    evidence: (row) => [evidenceSideText(row.evidence), awayText(row, t)].filter(Boolean).join(' '),
-    // A defeated relationship sorts after the live ones of its stance.
-    stance: (row) => [stanceText(row, t), row.defeated ? t('cseRelationshipDefeated') : ''].filter(Boolean).join(' '),
-    acps: (row) => acps(row, t),
-    shares: (row) => shares(row, all, t),
-  };
-}
-
-/** The rows as the table shows them: in document order, or sorted by a column, as the Evidence tab sorts. */
-export function sortedPairings(rows: readonly CsePairing[], sort: TableSort | null, language: Language, t: T): readonly CsePairing[] {
-  return sortedRows(rows, sort, cseSortKeys(rows, t), language);
-}
-
-/** An identifier, then what its node says in its language (#1190), as a cell shows it. */
-function named(identifier: string, text: string, language: string | null | undefined) {
-  return (
-    <>
-      <span className="datum-mono">{identifier}</span>
-      {text && <> {caseText(text, language)}</>}
-    </>
-  );
-}
-
-/** The claim as its cell shows it: what a node says in its language (#1190), or the line it is. */
-export function claimShown(row: CsePairing, t: T): ReactNode {
-  return row.claim.type === 'node'
-    ? named(row.claim.identifier, saidBeside(row.claim.identifier, row.claimName, row.claimStatement), claimLanguage(row))
-    : claimText(row, t);
-}
-
-/** The evidence as its cell shows it, what it says in its language (#1190). */
-export function evidenceShown(side: CseSide): ReactNode {
-  return named(side.identifier, saidBeside(side.identifier, side.name, side.statement), saidBesideLanguage(side.identifier, side));
+/** What the rows' buttons do: each selects what it names, in the claim's module. */
+export interface CseActions {
+  /** A row chosen: its claim, in its module (CA-4). */
+  claim: (claim: CseClaim) => void;
+  /** A piece: its line, in the claim's module. */
+  piece: (claim: CseClaim, piece: CsePiece) => void;
+  /** A Justification, in the claim's module. */
+  justification: (claim: CseClaim, each: CseJustification) => void;
+  /** An ACP, as a click on it on the diagram opens it. */
+  acp: (claim: CseClaim, acp: CseAcp) => void;
 }
 
 export function CsePanel({
@@ -205,7 +282,8 @@ export function CsePanel({
   language,
   t,
   selected,
-  onShow,
+  actions,
+  onExport,
   sort,
   onSort,
   freshness = 'current',
@@ -213,105 +291,201 @@ export function CsePanel({
   register: CseRegister | null;
   language: Language;
   t: T;
-  /** What is selected on the canvas: a line chooses its row. */
+  /** What is selected on the canvas: a claim or one of its lines chooses its row. */
   selected: string | null;
-  /** Select the line with this key and bring it into view. */
-  onShow: (key: string) => void;
+  actions: CseActions;
+  /** Export as CSV…: the rows as the table shows them. */
+  onExport: (rows: readonly CseClaim[]) => void;
   sort: TableSort | null;
   onSort: (sort: TableSort) => void;
   /** Whether the register is of the revision on screen: marked while it is made again (RS10). */
   freshness?: Freshness;
 }) {
-  const all = useMemo(() => register?.rows ?? [], [register]);
-  const columns = useMemo<TableColumn<CsePairing>[]>(
+  // The latest actions, for columns made once.
+  const act = useRef(actions);
+  act.current = actions;
+  // What this tab last asked to select, which needs no scrolling to.
+  const asked = useRef<string | null>(null);
+  // A button in a row was used: the row its click also chooses keeps what the button selected.
+  const byButton = useRef(false);
+  const pressed = (target: string, run: () => void) => () => {
+    asked.current = target;
+    byButton.current = true;
+    queueMicrotask(() => {
+      byButton.current = false;
+    });
+    run();
+  };
+  const modular = register?.modular ?? false;
+  // Each item's button is described by its whole line: its marks, its text and its note (WCAG 1.3.1).
+  const base = useId();
+  const itemId = useCallback((row: CseClaim, kind: string, index: number) => `${base}-${row.node.id}-${kind}${index}`, [base]);
+  const columns = useMemo<TableColumn<CseClaim>[]>(
     () => [
       {
         id: 'claim',
         header: t('cseClaim'),
         cell: (row) => claimShown(row, t),
         share: 2.5,
-        minWidth: '11rem',
-        icon: (row) => (row.claimDefeated ? defeatedMark(t('cseClaimDefeated'), 'cse-claim-defeated') : null),
+        minWidth: '9rem',
+        icon: (row) => (row.defeated ? defeatedMark(t('cseClaimDefeated'), 'cse-claim-defeated') : null),
         sortable: true,
         rowHeader: true,
       },
+      ...(modular
+        ? [
+            {
+              id: 'module',
+              header: t('cseModule'),
+              cell: (row: CseClaim) => row.moduleName ?? '',
+              share: 1,
+              minWidth: '6rem',
+              sortable: true,
+            },
+          ]
+        : []),
       {
         id: 'evidence',
         header: t('cseEvidence'),
-        cell: (row) => (
-          <>
-            {evidenceShown(row.evidence)}
-            {row.away && (
-              <>
-                {' '}
-                <span className="datum-meta" data-testid="cse-away">
-                  {awayText(row, t)}
+        cell: (row) =>
+          lines(
+            row.evidence.map((piece, index) => {
+              const note = pieceNote(row, piece, t);
+              const text = said(piece.evidence);
+              return (
+                <span
+                  id={itemId(row, 'e', index)}
+                  data-testid="cse-piece"
+                  data-counter={(piece.counter && !counters(piece)) || undefined}
+                  data-counters={counters(piece) || undefined}
+                >
+                  {piece.counter && (
+                    <span
+                      className="af-evidence-counter"
+                      role="img"
+                      aria-label={t(counters(piece) ? 'cseCountersMark' : 'evidenceCounter')}
+                      title={t(counters(piece) ? 'cseCountersMark' : 'evidenceCounter')}
+                    >
+                      <CircleMinus aria-hidden size="1em" />
+                    </span>
+                  )}
+                  {piece.defeated && defeatedMark(t('cseRelationshipDefeated'), 'cse-relationship-defeated')}
+                  {piece.against?.defeated && defeatedMark(t('cseSupportDefeated'), 'cse-support-defeated')}
+                  {(piece.counter || piece.defeated) && ' '}
+                  <ReferenceLink mono inline aria-describedby={itemId(row, 'e', index)} onClick={pressed(edgeKey(piece.line), () => act.current.piece(row, piece))}>
+                    {piece.evidence.identifier}
+                  </ReferenceLink>
+                  {text && <> {text}</>}
+                  {note && (
+                    <>
+                      {' '}
+                      <span className="datum-meta">{note}</span>
+                    </>
+                  )}
                 </span>
-              </>
-            )}
-          </>
-        ),
-        icon: (row) =>
-          row.counter ? (
-            <span className="af-evidence-counter" role="img" aria-label={t('evidenceCounter')} title={t('evidenceCounter')}>
-              <CircleMinus aria-hidden size="1em" />
-            </span>
-          ) : null,
-        share: 2.5,
-        minWidth: '11rem',
-        sortable: true,
+              );
+            }),
+          ),
+        share: 3.5,
+        minWidth: '12rem',
+        links: true,
       },
       {
-        id: 'stance',
-        header: t('cseStance'),
-        cell: (row) => stanceText(row, t),
-        icon: (row) => (row.defeated ? defeatedMark(t('cseRelationshipDefeated'), 'cse-relationship-defeated') : null),
-        share: 1.25,
+        id: 'argument',
+        header: t('cseArgument'),
+        cell: (row) =>
+          row.justifications.length + row.acps.length === 0 ? (
+            <span className="datum-meta">{t('cseNothing')}</span>
+          ) : (
+            lines([
+              ...row.justifications.map((each, index) => (
+                <span id={itemId(row, 'j', index)} data-testid="cse-justification">
+                  <ReferenceLink mono inline aria-describedby={itemId(row, 'j', index)} onClick={pressed(each.node.id, () => act.current.justification(row, each))}>
+                    {each.node.identifier}
+                  </ReferenceLink>{' '}
+                  <span className="datum-meta">{justificationNote(each, t)}</span>
+                </span>
+              )),
+              ...row.acps.map((acp, index) => (
+                <span id={itemId(row, 'a', index)} data-testid="cse-acp">
+                  <ReferenceLink mono inline aria-describedby={itemId(row, 'a', index)} onClick={pressed(acp.claim, () => act.current.acp(row, acp))}>
+                    {acp.label}
+                  </ReferenceLink>{' '}
+                  <span className="datum-meta">{acpNote(acp, t)}</span>
+                </span>
+              )),
+            ])
+          ),
+        share: 1.5,
         minWidth: '8rem',
         sortable: true,
+        links: true,
       },
-      {
-        id: 'acps',
-        header: t('cseAcps'),
-        cell: (row) => (row.acps.length > 0 ? <span className="datum-mono">{acps(row, t)}</span> : <span className="datum-meta">{t('cseNothing')}</span>),
-        width: '5rem',
-        sortable: true,
-      },
-      {
-        id: 'shares',
-        header: t('cseShares'),
-        cell: (row) => sharesShown(row, all, t) || <span className="datum-meta">{t('cseNothing')}</span>,
-        share: 1.25,
-        minWidth: '10rem',
-        sortable: true,
-      },
+      { id: 'for', header: t('cseFor'), cell: (row) => counts(row).for, width: '3.5rem', align: 'end', sortable: true },
+      { id: 'against', header: t('cseAgainst'), cell: (row) => counts(row).against, width: '4.5rem', align: 'end', sortable: true },
     ],
-    [t, all],
+    [t, modular, itemId],
   );
-  const rows = useMemo(() => sortedPairings(all, sort, language, t), [all, sort, language, t]);
-  // The row last picked here, which a line of several pairings keeps chosen.
+  const all = useMemo(() => register?.rows ?? [], [register]);
+  const rows = useMemo(() => sortedClaims(all, sort, language, t), [all, sort, language, t]);
+  // The row last picked here, which stays chosen while what is selected is something it names.
   const [picked, setPicked] = useState<string | null>(null);
-  const chosen = chosenPairing(rows, selected, picked);
+  const chosen = chosenClaim(rows, selected, picked);
+  const table = useRef<TableHandle<string>>(null);
+  // A row chosen by a selection made elsewhere, as on the diagram, is
+  // brought into view (D3 of the proposal). One this tab asked for is in
+  // view already, where the table's keys or the pointer left it.
+  useEffect(() => {
+    const { scroll, kept } = afterSelection(asked.current, selected);
+    asked.current = kept;
+    if (!scroll || selected === null) return;
+    const row = chosenClaim(rows, selected, picked);
+    if (row !== null) table.current?.scrollToRow(row);
+    // Only when the selection changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selected]);
   const choose = (id: string) => {
-    const row = rows.find((pairing) => pairingId(pairing) === id);
+    const row = rows.find((claim) => claimId(claim) === id);
     if (!row) return;
     setPicked(id);
-    onShow(edgeKey(row.line));
+    // A button of the row selected what it names: the row is chosen with it.
+    if (byButton.current) return;
+    asked.current = claimTarget(row);
+    act.current.claim(row);
   };
-  // Not read yet: nothing is said, rather than that the case has no pairing.
+  // Not read yet: nothing is said, rather than that the case has no claim.
   if (!register) return <div className="af-evidence" data-testid="cse-panel" />;
   return (
-    <div className="af-evidence" data-testid="cse-panel">
+    <div className="af-evidence af-cse" data-testid="cse-panel">
+      <div className="af-glossary-bar">
+        <FieldLabelRow>
+          <span className="datum-meta" data-testid="cse-count">
+            {countText(all, t)}
+          </span>
+          <HelpTip label={t('cseAbout')} text={t('cseAboutText')} data-testid="cse-about" />
+        </FieldLabelRow>
+        <Button
+          variant="ghost"
+          unavailable={rows.length === 0}
+          reason={rows.length === 0 ? t('cseNone') : undefined}
+          onClick={() => rows.length > 0 && onExport(rows)}
+          data-testid="cse-export"
+        >
+          {t('cseExport')}
+        </Button>
+      </div>
       <Table
+        ref={table}
         className={checkingClass(freshness)}
         label={t('cse')}
         columns={columns}
         rows={rows}
-        getRowId={pairingId}
+        getRowId={claimId}
         selected={chosen}
         onSelect={choose}
         sort={sort}
         onSortChange={onSort}
+        linksHint={t('cseLinksHint')}
         emptyLabel={t('cseNone')}
         sortedLabel={(column, direction) => t('evidenceSorted', { column, direction: t(direction === 'ascending' ? 'sortAscending' : 'sortDescending') })}
       />

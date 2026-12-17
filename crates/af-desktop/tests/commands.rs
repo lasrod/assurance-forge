@@ -174,6 +174,11 @@ const ALLOWED: &[(&str, &str, &str)] = &[
         "the findings written, where the save dialog chooses",
     ),
     (
+        "save_claims_evidence",
+        "text",
+        "the CSV written, where the save dialog chooses",
+    ),
+    (
         "save_findings",
         "format",
         "`md` or `csv`, the file's kind; any other is refused before the dialog",
@@ -713,5 +718,19 @@ fn findings_are_named_for_the_case() {
     assert_eq!(
         af_desktop::findings_name(".sacm", "md"),
         ".sacm.findings.md"
+    );
+}
+
+/// #1330: the Claims and evidence CSV is named for the case, as the page
+/// names it (`ui/src/reviewFile.ts`).
+#[test]
+fn the_claims_and_evidence_csv_is_named_for_the_case() {
+    assert_eq!(
+        af_desktop::claims_evidence_name("brake.sacm.xmi"),
+        "brake.claims-and-evidence.csv"
+    );
+    assert_eq!(
+        af_desktop::claims_evidence_name("brake.sacm"),
+        "brake.claims-and-evidence.csv"
     );
 }

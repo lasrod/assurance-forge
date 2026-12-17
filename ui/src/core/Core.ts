@@ -1088,6 +1088,13 @@ export interface Core {
    */
   saveFindings(caseName: string, text: string, format: 'md' | 'csv'): Promise<SaveResult>;
   /**
+   * Export as CSV… of the Claims and evidence tab (CA-5, #1330): `text`,
+   * which the page made of the register as the tab shows it, as
+   * `<case>.claims-and-evidence.csv`, saved where the user chooses in the
+   * desktop and downloaded in the browser.
+   */
+  saveClaimsEvidence(caseName: string, text: string): Promise<SaveResult>;
+  /**
    * File ▸ Export ▸ Diagram as SVG… (X1 of the diagram export plan): the
    * file the core makes for `request`, saved where the user chooses in the
    * desktop and downloaded in the browser. `saved` names it; nothing of the

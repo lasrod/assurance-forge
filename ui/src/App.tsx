@@ -21,7 +21,7 @@ import { DiagramCanvas, useKept, ZOOM_STEP, type LinkPointed, type ProblemPointe
 import type { DragEnd } from './canvas/drag';
 import { useViewport } from './canvas/useViewport';
 import type { TextOutcome } from './textDraft';
-import type { AcceptedSaved, AcpChoice, AcpGoal, AcpKind, AcpMark, AddChoice, AwayChoices, LinkedFile, LinkResult, BallGone, Core, DiagramEdge, DiagramNode, EditLanguages, EditResult, ElementKind, LineEnds, MoveTargets, MultiplicityChoices, MultiplicityKind, NodeKind, OutlineRow, Package, PacketResult, Problem, ReviewResult, TextField, TextStyle } from './core/Core';
+import type { AcceptedSaved, AcpChoice, AcpGoal, AcpKind, AcpMark, AddChoice, CseClaim, AwayChoices, LinkedFile, LinkResult, BallGone, Core, DiagramEdge, DiagramNode, EditLanguages, EditResult, ElementKind, LineEnds, MoveTargets, MultiplicityChoices, MultiplicityKind, NodeKind, OutlineRow, Package, PacketResult, Problem, ReviewResult, TextField, TextStyle } from './core/Core';
 import { acpGoalItems, acpItems, addItems, awayItems, challengeItems, citerNames, contractOffered, heldAddItems, heldLineName, heldText, kindName, reasonPhrase, publicOffered, refusalText, type ContractOffer, type PublicOffer } from './addMenu';
 import { AwayDialog, type AwayAsk } from './AwayDialog';
 import { ConnectDialog, joinAsked, oneLine, type ConnectAsk, type ConnectMode, type ConnectRow } from './ConnectDialog';
@@ -41,7 +41,8 @@ import { ProblemsPanel, problemElementName, problemName, problemNameLanguage, sh
 import { focusDetailsField } from './detailsField';
 import { wordProblemQuoting } from './i18n/problems';
 import { problemWords } from './problemWords';
-import { CsePanel } from './CsePanel';
+import { CsePanel, acpModule, claimTarget, rowModule, type CseActions } from './CsePanel';
+import { cseCsv } from './cseExport';
 import { LegendPanel, useLegend } from './LegendPanel';
 import { EvidencePanel } from './EvidencePanel';
 import { LinkedFilesDialog, LinkedSaveDialog, linkedFileName, linkedIsOwnFile, linkedReason } from './LinkedFilesDialog';
@@ -668,6 +669,10 @@ function message(state: DocumentState, t: T, language: Language): StatusWords {
       };
     case 'findingsExported':
       return { text: t(state.downloaded ? 'reviewExportDownloaded' : 'findingsExported', { name: state.name }) };
+    case 'cseExported':
+      return { text: t(state.downloaded ? 'reviewExportDownloaded' : 'cseExported', { name: state.name }) };
+    case 'cseExportRefused':
+      return { text: t('cseNotWritten', { reason: reportReason(state.code, [], t) }), tone: 'error' };
     case 'findingsExportRefused':
       return { text: t('findingsNotWritten', { reason: reportReason(state.code, [], t) }), tone: 'error' };
     case 'reviewSaveRefused':
@@ -3866,17 +3871,19 @@ export function App({
   // An element asked for in another diagram than the one shown: that
   // diagram is shown, and the element selected there, its name or text
   // ready to type when asked.
-  const wanted = useRef<{ id: string; package: string | null; field?: TypedField } | null>(null);
+  // `after`, when given, is done in place of selecting `id` once the package is shown.
+  const wanted = useRef<{ id: string; package: string | null; field?: TypedField; after?: () => void } | null>(null);
   /** Answers whether the package is shown: false at once when it is shown already, as no new diagram will come. */
-  const showIn = (id: string, pkg: string | null, field?: TypedField): Promise<boolean> => {
+  const showIn = (id: string, pkg: string | null, field?: TypedField, after?: () => void): Promise<boolean> => {
     // The package is shown already: no new diagram will come. Its
     // architecture view draws none of its elements: its argument is shown.
     if (pkg === shownPackage && !shownArchitecture) {
-      selectAndShow(id);
+      if (after) after();
+      else selectAndShow(id);
       if (field) typeAfter.current = { id, field };
       return Promise.resolve(false);
     }
-    wanted.current = { id, package: pkg, field };
+    wanted.current = { id, package: pkg, field, after };
     return showPackage(pkg).then((done) => {
       if (!done && wanted.current?.id === id) wanted.current = null;
       return done;
@@ -3960,7 +3967,8 @@ export function App({
     // The package asked for showed its architecture view, which draws none
     // of its elements: nothing is selected, then or later.
     if (shownArchitecture) return;
-    selectAndShow(asked.id);
+    if (asked.after) asked.after();
+    else selectAndShow(asked.id);
     if (asked.field) typeAfter.current = { id: asked.id, field: asked.field };
     // Only once the diagram asked for is the one shown.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -3986,7 +3994,7 @@ export function App({
     void core?.element(added).then((made) => made?.package && showInRef.current(added, made.package, 'name'));
   };
   /** A click on an ACP: its confidence argument, in its package, or its description, in Element Properties. */
-  const openAcp = (acp: AcpMark) => {
+  const openAcp = (acp: Pick<AcpMark, 'claim' | 'package'>) => {
     if (acp.package) void showIn(acp.claim, acp.package);
     else if (diagram?.diagram.nodes.some((node) => node.id === acp.claim)) selectAndShow(acp.claim);
     else {
@@ -4002,6 +4010,9 @@ export function App({
       });
     }
   };
+  // The latest, for an ACP opened once the module it is in is shown.
+  const openAcpLatest = useRef(openAcp);
+  openAcpLatest.current = openAcp;
 
   // The View menu's panels: each on or off for the user. A panel that is on
   // is one of the workspace's views, in its dock whether or not its tab is
@@ -4377,7 +4388,34 @@ export function App({
 
   // File ▸ Save Review, Save Review As… and Open Review… (RR6, RR7). A
   // review with changes not saved is asked about before another replaces it.
-  const { saveReview: saveReviewWith, openReview: openReviewWith, saveReviewMarkdown, saveFindings } = doc;
+  const { saveReview: saveReviewWith, openReview: openReviewWith, saveReviewMarkdown, saveFindings, saveClaimsEvidence } = doc;
+  // The Claims and evidence tab (CA-4, #1330): what a row names is shown in
+  // the module that draws its claim, never the whole case; a case with one
+  // module shows it where it is shown.
+  const cseShow = (id: string, claim: CseClaim) => {
+    if (!cse?.modular) {
+      showNode(id);
+      return;
+    }
+    // Never the whole case (CA-4): a row with no module of its own shows its
+    // evidence's, and with none, selects only what the diagram draws.
+    const module = rowModule(claim);
+    if (module !== null) void showIn(id, module);
+    else if (diagram && (boundsOf(diagram.diagram, id) !== null || diagram.diagram.edges.some((edge) => edgeKey(edge) === id))) selectAndShow(id);
+  };
+  const cseActions: CseActions = {
+    claim: (claim) => cseShow(claimTarget(claim), claim),
+    piece: (claim, piece) => cseShow(edgeKey(piece.line), claim),
+    justification: (claim, each) => cseShow(each.node.id, claim),
+    // In a case with modules, the row's module first (CA-4), then the ACP in it.
+    acp: (claim, acp) => {
+      const module = cse?.modular ? acpModule(claim, acp) : null;
+      if (module === null || (module === shownPackage && !shownArchitecture)) openAcp(acp);
+      else void showIn(acp.claim, module, undefined, () => openAcpLatest.current(acp));
+    },
+  };
+  // Export as CSV… (CA-5): the register as the tab shows it.
+  const exportCse = (rows: readonly CseClaim[]) => void saveClaimsEvidence(cseCsv(rows, t));
   const [replacing, setReplacing] = useState<(() => void) | null>(null);
   const openReview = useCallback(() => {
     const go = () => {
@@ -5450,7 +5488,19 @@ export function App({
                   id: 'cse',
                   label: t('cse'),
                   nameInText: t('cseInText'),
-                  content: <CsePanel register={cse} language={language} t={t} selected={selected} onShow={showNode} sort={cseSort} onSort={setCseSort} freshness={cseFreshness} />,
+                  content: (
+                    <CsePanel
+                      register={cse}
+                      language={language}
+                      t={t}
+                      selected={selected}
+                      actions={cseActions}
+                      onExport={exportCse}
+                      sort={cseSort}
+                      onSort={setCseSort}
+                      freshness={cseFreshness}
+                    />
+                  ),
                 },
               ],
             })}

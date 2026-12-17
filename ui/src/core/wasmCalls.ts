@@ -93,6 +93,7 @@ type OnThePage =
   | 'readLinkedFile'
   | 'saveReviewMarkdown'
   | 'saveFindings'
+  | 'saveClaimsEvidence'
   | 'exportSvg'
   | 'exportPage'
   | 'save'

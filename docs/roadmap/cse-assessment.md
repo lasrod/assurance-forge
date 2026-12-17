@@ -85,6 +85,25 @@ section.
 
 Each with a changelog fragment, and `docs/capabilities.toml` updated.
 
+Step 1 was proposed on 16 December 2026 and its eight questions answered on
+17 December 2026, each as the designer recommended (#1330). Steps 2 to 4
+were built on 17 December 2026: `af-registers::cse::claims` (V35 of the
+mapping record), the tab in `ui/src/CsePanel.tsx` and the CSV in
+`ui/src/cseExport.ts`. The table cell that lists a row's items, one per
+line, is DATUM's to build (lasrod/datum-ui#261); until it is, the items are
+lines of one text box. Step 3 had its accessibility audit and design
+review on 17 December 2026; what they found that DATUM's cell would settle
+(the list's semantics, a hanging indent, an item's selected look) is on
+#261.
+
+How CA-2 and CA-5 read where a piece is in more than one row: a piece that
+several claims rest on, such as a challenge of a line under a Strategy that
+several claims are above, is a piece of each of their rows (V35), and the
+tab's bar counts it once, as one line of the diagram. The CSV has a line for
+it in each row, since each line names its claim. A defeated line is listed
+and counted neither for nor against, and a challenge of a challenge counts
+in neither, as the PR for #1330 records.
+
 ## Stage 2, once asked for
 
 Built from CA-7 to CA-9 and these questions, answered first:
