@@ -29,7 +29,7 @@ use sacm::edit::{
 };
 use sacm::model::{AssertionDeclaration, Document, ElementId, LangString, ReferenceEnd};
 
-use super::away::{AwayPlanner, away_join};
+use super::away::{AwayPlanner, away_join, under_cited};
 use super::move_node::{Strategies, Under, above_drawn};
 use super::named::{Names, deleted_by, unnamed};
 use super::{
@@ -120,7 +120,7 @@ pub fn connect_targets(
     let index = Nodes::of(view);
     let lines = Lines::of(view);
     let connectors = Connector::either(document, &index, &lines, id)?;
-    let under = Under::of(view, id);
+    let under = under_connected(view, &index, id);
     let strategies = Strategies::of(document, view);
     let names = Names::new(document);
     let nodes = view
@@ -186,7 +186,7 @@ pub fn connect_node_as(
     let lines = Lines::of(view);
     let connector =
         Connector::of(document, &index, &lines, id, as_context).map_err(AddError::Refused)?;
-    let under = Under::of(view, id);
+    let under = under_connected(view, &index, id);
     let circular = Circular {
         drawn: under.drawn.contains(to),
         held: under.held.contains(to),
@@ -225,6 +225,7 @@ pub fn connect_children(
     let held = super::acp::holding(view, parent);
     let unjoined = unjoined_away(document, view, &lines, &home);
     let mut away: Option<AwayPlanner<'_>> = None;
+    let mut cited_above: Option<HashSet<&str>> = None;
     let nodes = view
         .nodes
         .iter()
@@ -239,7 +240,18 @@ pub fn connect_children(
             if in_home || reused.is_some() {
                 let child = reused.unwrap_or(node.id.as_str());
                 let circular = Circular {
-                    drawn: drawn.contains(child),
+                    // An away element, a reused one among them, is under
+                    // what the element it repeats stands above (W60), as a
+                    // new one would be.
+                    drawn: drawn.contains(child)
+                        || index
+                            .get(child)
+                            .and_then(|node| node.away.as_ref())
+                            .is_some_and(|away| {
+                                cited_above
+                                    .get_or_insert_with(|| super::away::above(view, parent))
+                                    .contains(away.cites.as_str())
+                            }),
                     held: held.contains(child),
                 };
                 let mut target = match Connector::either(document, &index, &lines, child) {
@@ -331,6 +343,18 @@ pub fn connect_child(
         as_context: (kind == super::ElementKind::Goal).then_some(joined_as_context),
         mutation,
     })
+}
+
+/// [`Under::of`] for a connection of the node `id`: an away element is also
+/// under every node the element it repeats stands above, where W60 refuses
+/// an away element repeating it (AF-EDIT-018): one joined to nothing,
+/// connected, would argue in a circle as a new one would (#1324).
+fn under_connected<'v>(view: &'v View, index: &Nodes<'v>, id: &'v str) -> Under<'v> {
+    let mut under = Under::of(view, id);
+    if let Some(away) = index.get(id).and_then(|node| node.away.as_ref()) {
+        under.drawn.extend(under_cited(view, &away.cites));
+    }
+    under
 }
 
 /// The argument package of the parent `parent`, under which something may

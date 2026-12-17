@@ -480,3 +480,128 @@ fn w96_what_is_offered_from_the_parent_is_what_is_made() {
     }
     assert!(made > 20 && cited > 5, "made {made}, cited {cited}");
 }
+
+/// Two modules with no interface: `ag1` of A is supported by `away_b`,
+/// which cites B's `bg1`; `bg2` is under `bg1`; `bg3` is a goal of B joined
+/// to nothing. With `unjoined`, B also holds `u`, an away goal citing `ag1`
+/// and joined to nothing.
+fn two_modules(unjoined: bool) -> Document {
+    let a = [
+        element("Claim", "ag1", ""),
+        element(
+            "Claim",
+            "away_b",
+            r#" isCitation="true" citedElement="bg1" assertionDeclaration="asCited""#,
+        ),
+        element(
+            "AssertedInference",
+            "inf_a",
+            r#" source="away_b" target="ag1""#,
+        ),
+    ]
+    .concat();
+    let mut b = vec![
+        element("Claim", "bg1", ""),
+        element("Claim", "bg2", ""),
+        element("Claim", "bg3", ""),
+        element(
+            "AssertedInference",
+            "inf_b",
+            r#" source="bg2" target="bg1""#,
+        ),
+    ];
+    if unjoined {
+        b.push(element(
+            "Claim",
+            "u",
+            r#" isCitation="true" citedElement="ag1" assertionDeclaration="asCited""#,
+        ));
+    }
+    let b = b.concat();
+    let text = format!(
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
+  <name content="Case"/>
+  <argumentPackage xmi:id="pa"><name content="A"/>
+    {a}
+  </argumentPackage>
+  <argumentPackage xmi:id="pb"><name content="B"/>
+    {b}
+  </argumentPackage>
+</sacm:AssuranceCasePackage>"#
+    );
+    strict(text.as_bytes()).document().clone()
+}
+
+#[test]
+fn w96_reusing_an_away_element_refuses_a_circle_as_add_away_does() {
+    // `bg2` is under `ag1` through `away_b`. Citing `ag1` under `bg2` would
+    // put `ag1` under itself: refused with a new away element (W60) and
+    // with the one of B joined to nothing alike, from the parent and from
+    // the away element.
+    let fresh = two_modules(false);
+    let shown = view(&fresh, "en");
+    let children = connect_children(&fresh, &shown, "bg2").expect("bg2 takes children");
+    let ag1 = target(&children, "ag1");
+    assert_eq!(ag1.refusal, Some(Refusal::UnderItself), "a new away goal");
+    assert!(ag1.reuses.is_none());
+
+    let original = two_modules(true);
+    assert_eq!(unjoined(&original), ["u"], "setup");
+    let shown = view(&original, "en");
+    for parent in ["bg1", "bg2"] {
+        let children = connect_children(&original, &shown, parent).expect("takes children");
+        let ag1 = target(&children, "ag1");
+        assert_eq!(ag1.reuses.as_deref(), Some("u"), "{parent}");
+        assert_eq!(ag1.refusal, Some(Refusal::UnderItself), "{parent}");
+        let mut document = original.clone();
+        assert_eq!(
+            refused(connect_child(
+                &mut document,
+                &shown,
+                parent,
+                "ag1",
+                Some(false)
+            )),
+            Refusal::UnderItself,
+            "{parent}"
+        );
+        assert_eq!(document, original, "{parent}");
+    }
+    // From `u` itself: under `bg1` or `bg2` is refused; under `bg3`,
+    // which `ag1` is not above, it is not.
+    let places = connect_targets(&original, &shown, "u").expect("u is joined to nothing");
+    for parent in ["bg1", "bg2"] {
+        assert_eq!(
+            target(&places, parent).refusal,
+            Some(Refusal::UnderItself),
+            "{parent}"
+        );
+        let mut document = original.clone();
+        assert_eq!(
+            refused(connect_node_as(
+                &mut document,
+                &shown,
+                "u",
+                parent,
+                Some(false)
+            )),
+            Refusal::UnderItself,
+            "{parent}"
+        );
+        assert_eq!(document, original, "{parent}");
+    }
+    assert_eq!(target(&places, "bg3").refusal, None);
+    let children = connect_children(&original, &shown, "bg3").expect("bg3 takes children");
+    assert_eq!(target(&children, "ag1").refusal, None);
+    let mut document = original.clone();
+    let made = connect_child(&mut document, &shown, "bg3", "ag1", Some(false)).expect("connected");
+    assert_eq!(made.element, "u", "reused");
+    assert!(has_line(
+        &view(&document, "en"),
+        "bg3",
+        "u",
+        EdgeKind::SupportedBy
+    ));
+    reads_back(&document);
+}
