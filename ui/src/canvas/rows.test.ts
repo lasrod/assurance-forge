@@ -50,7 +50,7 @@ const OUTLINE = [
   row('c1', 2, { kind: 'context', relation: 'inContextOf' }),
   row('s1', 2, { kind: 'strategy' }),
   row('g2', 3),
-  row('g3', 4, { reference: true }),
+  row('g3', 4, { reference: true, line: { relationship: 'r9', from: 'g2', to: 'g3' } }),
   row('g3', 3),
 ];
 const DRAWN = diagram([node('g1', 0, 0), node('c1', 200, 0), node('s1', 0, 100), node('g2', 0, 200), node('g3', 200, 300, 's1'), node('g3', 0, 300, 'g2')]);
@@ -63,7 +63,7 @@ describe('the canvas rows (#1293)', () => {
       ['c1', 2, 0, 1, 2, false],
       ['s1', 2, 0, 2, 2, true],
       ['g2', 3, 2, 1, 2, true],
-      [' g2 g3', 4, 3, 1, 1, false],
+      [' g2 r9 g3', 4, 3, 1, 1, false],
       ['g3', 3, 2, 2, 2, false],
     ]);
   });
@@ -77,10 +77,10 @@ describe('the canvas rows (#1293)', () => {
 
   it('keep the reference row active while its node is selected, else the node’s own row', () => {
     const rows = canvasRows(OUTLINE, DRAWN);
-    expect(activeRow(rows, 'g3', ' g2 g3')).toBe(4);
+    expect(activeRow(rows, 'g3', ' g2 r9 g3')).toBe(4);
     expect(activeRow(rows, 'g3', null)).toBe(5);
     expect(activeRow(rows, 'g3', 'g2')).toBe(5);
-    expect(activeRow(rows, null, ' g2 g3')).toBeNull();
+    expect(activeRow(rows, null, ' g2 r9 g3')).toBeNull();
     // A line selected has no row in the base (#1291 gives it its row's).
     expect(activeRow(rows, 'rel g1 s1', null)).toBeNull();
   });
@@ -191,5 +191,22 @@ describe('a row’s line (#1291)', () => {
     expect(key('ArrowUp', { altKey: false })).toBeNull();
     expect(key('ArrowUp', { shiftKey: true })).toBeNull();
     expect(key('ArrowUp', { ctrlKey: true })).toBeNull();
+  });
+});
+
+describe('two rows of one node under one parent (#1291)', () => {
+  it('have keys of their own, by their lines, so ↓ reaches both', () => {
+    const outline = [
+      row('n', 1),
+      row('x', 2, { reference: true, line: { relationship: 'k2', from: 'x', to: 'n' } }),
+      row('x', 2, { reference: true, line: { relationship: 'k3', from: 'x', to: 'i2' } }),
+      row('x', 1),
+    ];
+    const rows = canvasRows(outline, diagram([node('n', 0, 0), node('x', 200, 0)]));
+    expect(rows.map((each) => each.key)).toEqual(['n', ' n k2 x', ' n k3 x', 'x']);
+    // ↓ from the first reference row goes to the second, which stays active while X is selected.
+    const second = moveRow(rows, 1, 'next');
+    expect(second).toBe(2);
+    expect(activeRow(rows, 'x', rows[second!]!.key)).toBe(2);
   });
 });

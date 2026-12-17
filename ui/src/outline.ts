@@ -190,14 +190,14 @@ const unseen = (text: string): ReactNode => (text === '' ? null : createElement(
  */
 export function outlineTree(rows: readonly OutlineRow[], say: Say = english, problems?: ReadonlyMap<string, ProblemCount>): Built {
   // A reference row (SP8) is the node again under another parent: its tree
-  // value is its own, made of the parent's id and the node's, which stay as
+  // value is its own, made of the parent's id, its line's and the node's, which stay as
   // they are while rows come and go around it; nodeOf gives the node. A
   // parent is a node's own row, since a reference is a leaf.
   const path: string[] = [];
   const valued = rows.map((row) => {
     path.length = row.level - 1;
     path.push(row.id);
-    return row.reference ? { ...row, id: referenceValue(path[row.level - 2] ?? '', row.id) } : row;
+    return row.reference ? { ...row, id: referenceValue(path[row.level - 2] ?? '', row.line?.relationship ?? '', row.id) } : row;
   });
   return nest(valued, (row) => {
     const own = ownRow(row, say, rowStatus(row, say, problems?.get(nodeOf(row.id))));
@@ -335,12 +335,14 @@ function ownRow(row: OutlineRow, say: Say, status: readonly string[]): Omit<Tree
 }
 
 /**
- * A reference row's tree value: a space, its parent's id, a space and the
- * node's id. An id is an xmi:id, an XML name, which holds no space: no
- * node's own value is one, and the last space parts the two ids.
+ * A reference row's tree value: its parent's id, the relationship of the
+ * line it is listed by, and the node's id, each after a space. The line
+ * tells apart two rows of one node under one parent (#1291). An id is an
+ * xmi:id, an XML name, which holds no space: no node's own value is one,
+ * and the last space parts off the node's id.
  */
-function referenceValue(parent: string, id: string): string {
-  return ` ${parent} ${id}`;
+function referenceValue(parent: string, relationship: string, id: string): string {
+  return ` ${parent} ${relationship} ${id}`;
 }
 
 /** The node a tree value is of: a reference row's is the node it repeats. */

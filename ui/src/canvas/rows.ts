@@ -37,8 +37,13 @@ export interface CanvasRow {
   row: OutlineRow | null;
 }
 
-/** A reference row's key: a space, its parent's id, a space and the node's id, as `outline.ts` makes it. */
-const referenceKey = (parent: string, id: string) => ` ${parent} ${id}`;
+/**
+ * A reference row's key, as `outline.ts` makes its tree value: its parent's
+ * id, the relationship of the line it is listed by and the node's id, each
+ * after a space. The line tells apart two rows of one node under one parent
+ * (#1291: a challenger of a node and of the line into it).
+ */
+const referenceKey = (parent: string, relationship: string, id: string) => ` ${parent} ${relationship} ${id}`;
 
 /**
  * The canvas's rows: the outline's rows whose node the diagram draws, in
@@ -69,7 +74,7 @@ export function canvasRows(outline: readonly OutlineRow[], diagram: Diagram | nu
     const index = rows.length;
     rows.push({
       node: row.id,
-      key: row.reference && under !== null ? referenceKey(under, row.id) : row.id,
+      key: row.reference && under !== null ? referenceKey(under, row.line?.relationship ?? '', row.id) : row.id,
       level: parent === null ? 1 : rows[parent]!.level + 1,
       parent,
       under,
