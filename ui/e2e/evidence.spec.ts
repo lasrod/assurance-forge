@@ -252,6 +252,8 @@ test('a location that is a term of the glossary is not changed as text, and says
 
 test('Enter on a row puts the focus in its location, ready to type', async ({ page }) => {
   await opened(page);
+  // Said when the table is entered (not on a read-only file, #972).
+  await expect(table(page)).toHaveAccessibleDescription(/Enter edits the location in Element Properties\./);
   await choose(page, 'Sn3');
   await page.keyboard.press('Enter');
   await expect(location(page)).toBeFocused();

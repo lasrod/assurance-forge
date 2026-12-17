@@ -187,6 +187,73 @@ test('a node of a read-only file asks an agent to review it, and nothing else', 
   expect((await hook(page))?.revision).toBe(1);
 });
 
+// #972: the Glossary and the Evidence register of a read-only file offer
+// no edit. Adding and removing are unavailable with the reason, as Save and
+// the Case Explorer's commands are; a term or a category shows its values,
+// as Element Properties shows a node; a row of evidence has no location to
+// edit. The file is given a glossary, which the sample has not.
+const GLOSSARY = `  <terminologyPackage xmi:id="tp1">
+    <name content="Terms"/>
+    <terminologyElement xsi:type="sacm:Category" xmi:id="cat1"><name content="Scope"/></terminologyElement>
+    <terminologyElement xsi:type="sacm:Term" xmi:id="term1" value="ODD" category="cat1" externalReference="ISO 34503:2023">
+      <name content="Operational design domain"/>
+      <description><content><value lang="en" content="The conditions under which the system is designed to operate."/></content></description>
+    </terminologyElement>
+  </terminologyPackage>
+`;
+const SHOTS_972 = 'test-results/972';
+const EDIT_126 = /This GSN Metamodel file is open read-only\. Nothing in it is changed\./;
+
+test('the Glossary and the Evidence register of a read-only file offer no edit', async ({ page }) => {
+  await openedAs(page, SAMPLE, (text) => text.replace('  <argumentPackage xsi:type="gsn_:Module"', `${GLOSSARY}  <argumentPackage xsi:type="gsn_:Module"`));
+  await expect(page.getByTestId('read-only')).toHaveText('Read-only');
+  await wholeCase(page, { ifModules: true });
+  mkdirSync(SHOTS_972, { recursive: true });
+
+  await page.getByRole('button', { name: 'Glossary', exact: true }).click();
+  const glossary = page.getByTestId('glossary-panel');
+  await expect(glossary).toBeVisible();
+  const unavailable = async (testId: string) => {
+    await expect(glossary.getByTestId(testId)).toHaveAttribute('aria-disabled', 'true');
+    await expect(glossary.getByTestId(testId)).toHaveAccessibleDescription(EDIT_126);
+  };
+  await unavailable('glossary-add');
+  await glossary.getByTestId('glossary-list').getByRole('treeitem', { name: /^Operational design domain/ }).click();
+  await unavailable('glossary-remove');
+  // Its values, nothing to type in or choose.
+  const detail = glossary.getByTestId('glossary-detail');
+  await expect(detail.getByTestId('glossary-name')).toHaveText('Operational design domain');
+  await expect(detail.getByTestId('glossary-text')).toHaveText('ODD');
+  await expect(detail.getByTestId('glossary-definition')).toHaveText('The conditions under which the system is designed to operate.');
+  await expect(detail.getByTestId('glossary-source')).toHaveText('ISO 34503:2023');
+  await expect(detail.getByTestId('glossary-term-categories')).toHaveText('Scope');
+  await expect(detail.locator('input, textarea')).toHaveCount(0);
+  await expect(detail.getByTestId('glossary-categories-menu')).toHaveCount(0);
+  // Delete on the list removes nothing.
+  await glossary.getByTestId('glossary-list').getByRole('treeitem', { name: /^Operational design domain/ }).press('Delete');
+  await page.screenshot({ path: `${SHOTS_972}/glossary-read-only.png` });
+  // A category likewise.
+  await glossary.getByRole('radio', { name: 'Categories' }).click();
+  await unavailable('glossary-add');
+  await glossary.getByTestId('glossary-list').getByRole('treeitem', { name: /^Scope/ }).click();
+  await unavailable('glossary-remove');
+  await expect(detail.getByTestId('glossary-category-name')).toHaveText('Scope');
+  await expect(detail.locator('input, textarea')).toHaveCount(0);
+  await page.screenshot({ path: `${SHOTS_972}/glossary-categories-read-only.png` });
+
+  // The Evidence register: Enter on a row edits no location, and nothing says it does.
+  await page.getByRole('tab', { name: 'Evidence', exact: true }).click();
+  const register = page.getByRole('grid', { name: 'Evidence' });
+  await expect(register.locator('tbody tr[data-id="Sn1"]')).toBeVisible();
+  await expect(register).not.toHaveAccessibleDescription(/Enter edits the location/);
+  await register.locator('tbody tr[data-id="Sn1"]').click();
+  await expect.poll(async () => (await hook(page)).selected).toBe('Sn1');
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('element-location')).toHaveCount(0);
+  await page.screenshot({ path: `${SHOTS_972}/evidence-read-only.png` });
+  expect((await hook(page))?.revision).toBe(1);
+});
+
 /** The fixture `sample`, changed by `change`, opened from its bytes as a file is chosen. */
 async function openedAs(page: Page, sample: string, change: (text: string) => string) {
   const text = readFileSync(`../testdata/sacm/${sample}`, 'utf8');

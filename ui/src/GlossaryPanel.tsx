@@ -3,7 +3,10 @@
 // details beside them. Terms and categories are added, changed and removed
 // here, each one command. What is removed while something still uses it is
 // refused, and the refusal names what uses it (L9). The list and the detail
-// are side by side; in a narrow dock, one at a time.
+// are side by side; in a narrow dock, one at a time. In a file open
+// read-only (a GSN Metamodel file, GF-1), nothing is added, changed or
+// removed: the commands are unavailable with the reason, and the detail shows
+// the values (#972).
 
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { LabelledRow } from './LabelledRow';
@@ -24,7 +27,7 @@ import {
   type TreeNode,
 } from './design';
 import type { MessageKey } from './i18n/messages';
-import { IN_NO_LANGUAGE, caseText } from './caseText';
+import { IN_NO_LANGUAGE, caseText, langOf } from './caseText';
 import { applyShortcut } from './shortcuts';
 import { TextProperty } from './TextProperty';
 import { NameInLanguages, TextInLanguages } from './LanguageFields';
@@ -144,6 +147,7 @@ export function GlossaryPanel({
   freshness = 'current',
   languages,
   onUndo = () => {},
+  readOnly = null,
 }: {
   glossary: Glossary | null;
   t: T;
@@ -177,10 +181,20 @@ export function GlossaryPanel({
   languages?: EditLanguages | null;
   /** Takes back the edit that made `revision`: a name's language replaced says so with Undo. */
   onUndo?: (revision: number) => unknown;
+  /**
+   * Why nothing in the file is edited, when nothing is (a GSN Metamodel
+   * file, GF-1, #972): adding and removing are unavailable with it, and the
+   * detail shows its values, as Element Properties does.
+   */
+  readOnly?: string | null;
 }) {
   const langs = languages ?? LANGUAGES_UNKNOWN;
-  const acting = actionable(freshness);
+  const editable = readOnly === null;
+  const acting = actionable(freshness) && editable;
   const checking = freshness === 'checking';
+  // Unavailable while the glossary is checked, or in a file never edited; the reason the second.
+  const held = checking || !editable;
+  const heldReason = readOnly ?? t('checking');
   const packages = glossary?.packages ?? [];
   const terms = packages.flatMap((pkg) => pkg.terms.map((term) => ({ term, pkg })));
   const categories = packages.flatMap((pkg) => pkg.categories.map((category) => ({ category, pkg })));
@@ -329,14 +343,19 @@ export function GlossaryPanel({
 
   const onListKey = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.nativeEvent.isComposing || event.target instanceof HTMLInputElement) return;
-    if (event.key === 'Delete' && removable) {
+    if (event.key === 'Delete' && removable && editable) {
       event.preventDefault();
       remove();
     } else if ((event.key === 'Enter' || event.key === 'F2') && selected) {
       event.preventDefault();
       setPane('detail');
-      // After the detail is shown: its first field.
-      requestAnimationFrame(() => detail.current?.querySelector<HTMLElement>('input, textarea')?.focus());
+      // After the detail is shown: its first field; in a file open read-only, which has none, the way
+      // back to the list where the list is no longer shown (#972), else the focus stays in it.
+      requestAnimationFrame(() => {
+        const field = detail.current?.querySelector<HTMLElement>('input, textarea');
+        if (field) field.focus();
+        else if (list.current?.getClientRects().length === 0) detail.current?.querySelector<HTMLElement>('.af-glossary-back')?.focus();
+      });
     }
   };
 
@@ -364,27 +383,33 @@ export function GlossaryPanel({
         <CheckingSlot freshness={freshness} t={t} />
         <span className="af-glossary-actions">
           {mode === 'terms' ? (
-            <Button icon={<Plus />} onClick={onAddTerm} unavailable={checking} reason={t('checking')} data-testid="glossary-add">
+            <Button icon={<Plus />} onClick={onAddTerm} unavailable={held} reason={heldReason} data-testid="glossary-add">
               {t('glossaryAddTerm')}
             </Button>
           ) : places ? (
             <Menu label={t('glossaryChoosePackage')} trigger={
-                <Button icon={<Plus />} unavailable={checking} reason={t('checking')} data-testid="glossary-add">
+                <Button icon={<Plus />} unavailable={held} reason={heldReason} data-testid="glossary-add">
                   {t('glossaryAddCategory')}
                 </Button>
               } onAction={addCategory}>
               {places.map((entry) => (
-                <MenuItem key={entry.id} id={entry.id} textValue={entry.name ?? t('glossaryPackageUnnamed')} unavailable={checking} reason={t('checking')}>
+                <MenuItem key={entry.id} id={entry.id} textValue={entry.name ?? t('glossaryPackageUnnamed')} unavailable={held} reason={heldReason}>
                   {entry.name !== null ? caseText(entry.name, entry.nameLanguage) : t('glossaryPackageUnnamed')}
                 </MenuItem>
               ))}
             </Menu>
           ) : (
-            <Button icon={<Plus />} onClick={() => addCategory(place?.id ?? null)} unavailable={checking} reason={t('checking')} data-testid="glossary-add">
+            <Button icon={<Plus />} onClick={() => addCategory(place?.id ?? null)} unavailable={held} reason={heldReason} data-testid="glossary-add">
               {t('glossaryAddCategory')}
             </Button>
           )}
-          <Button icon={<Trash2 />} onClick={remove} unavailable={!removable || checking} reason={t(checking ? 'checking' : mode === 'terms' ? 'glossaryRemoveTermMissing' : 'glossaryRemoveCategoryMissing')} data-testid="glossary-remove">
+          <Button
+            icon={<Trash2 />}
+            onClick={remove}
+            unavailable={!removable || held}
+            reason={readOnly ?? t(checking ? 'checking' : mode === 'terms' ? 'glossaryRemoveTermMissing' : 'glossaryRemoveCategoryMissing')}
+            data-testid="glossary-remove"
+          >
             {t('remove')}
           </Button>
         </span>
@@ -427,24 +452,28 @@ export function GlossaryPanel({
             }
           }} />}
           {mode === 'terms' && term ? (
-            <TermDetail term={term.term} pkg={term.pkg} packages={glossary?.packages ?? []} t={t} separator={separator} actions={actions} revision={glossary?.revision ?? 0} acting={acting} languages={langs} onUndo={onUndo} onManage={() => {
+            <TermDetail term={term.term} pkg={term.pkg} packages={glossary?.packages ?? []} t={t} separator={separator} actions={actions} revision={glossary?.revision ?? 0} acting={acting} editable={editable} languages={langs} onUndo={onUndo} onManage={() => {
               onMode('categories');
               onSelect(term.pkg.id);
             }} />
           ) : mode === 'categories' && category ? (
             <div className="af-text-properties" key={category.category.id} {...{ [FIELDS_OF]: category.category.id }}>
-              <NameInLanguages
-                label={t('glossaryName')}
-                name={category.category.name}
-                nameLanguage={category.category.nameLanguage}
-                languages={langs}
-                t={t}
-                revision={glossary?.revision ?? 0}
-                onCommit={(text, language, onMade) => actions.setCategoryName(category.category.id, text, language, onMade)}
-                onUndo={onUndo}
-                hint={t('fieldHint')}
-                data-testid="glossary-category-name"
-              />
+              {!editable ? (
+                <ValueRow label={t('glossaryName')} text={category.category.name ?? category.category.id} lang={category.category.name !== null ? langOf(category.category.nameLanguage) : undefined} data-testid="glossary-category-name" />
+              ) : (
+                <NameInLanguages
+                  label={t('glossaryName')}
+                  name={category.category.name}
+                  nameLanguage={category.category.nameLanguage}
+                  languages={langs}
+                  t={t}
+                  revision={glossary?.revision ?? 0}
+                  onCommit={(text, language, onMade) => actions.setCategoryName(category.category.id, text, language, onMade)}
+                  onUndo={onUndo}
+                  hint={t('fieldHint')}
+                  data-testid="glossary-category-name"
+                />
+              )}
               <LabelledRow label={t('glossaryCategoryUses')}>
                 <p className="af-text-value" data-testid="glossary-category-uses">{category.category.uses}</p>
               </LabelledRow>
@@ -500,6 +529,7 @@ function TermDetail({
   actions,
   revision,
   acting,
+  editable,
   languages,
   onUndo,
   onManage,
@@ -515,12 +545,38 @@ function TermDetail({
   revision: number;
   /** Whether the glossary is current: its categories are chosen only then (RS10). */
   acting: boolean;
+  /** False in a file never edited (#972): each value shown, nothing to type in or choose. */
+  editable: boolean;
   languages: EditLanguages;
   onUndo: (revision: number) => unknown;
   onManage: () => void;
 }) {
   // A text in no language (the term's text, its source) is written as English, which the core accepts.
   const set = (field: TermField) => (text: string, language: string = languages.english) => actions.setTermText(term.id, field, text, language);
+  const categoriesText = term.categories.map((each) => each.name).join(separator) || t('glossaryNoCategory');
+  const kind = (
+    <LabelledRow label={t('glossaryKind')}>
+      <p className="af-text-value" data-testid="glossary-kind">
+        {t(term.parameter ? 'glossaryKindParameter' : term.kind === 'term' ? 'glossaryKindTerm' : 'glossaryKindExpression')}
+      </p>
+    </LabelledRow>
+  );
+  if (!editable)
+    return (
+      // As Element Properties shows a node of such a file: its values, each under its label.
+      <div className="af-text-properties" key={term.id}>
+        {term.name !== null && <ValueRow label={t('glossaryName')} text={term.name} lang={langOf(term.nameLanguage)} data-testid="glossary-name" />}
+        <ValueRow label={t('glossaryText')} text={term.value} lang={IN_NO_LANGUAGE} data-testid="glossary-text" />
+        <TextInLanguages label={t('glossaryDefinition')} texts={term.definitionTexts} languages={languages} t={t} onCommit={set('definition')} hint="" multiline readOnly data-testid="glossary-definition" />
+        {term.kind === 'term' && term.source && <ValueRow label={t('glossarySource')} text={term.source} lang={IN_NO_LANGUAGE} data-testid="glossary-source" />}
+        <LabelledRow label={t('glossaryTermCategories')}>
+          <p className="af-text-value" data-testid="glossary-term-categories">
+            {categoriesText}
+          </p>
+        </LabelledRow>
+        {kind}
+      </div>
+    );
   const named = term.categories.map((each) => each.id);
   // The package's categories, then any other the term names.
   const offered = categoryChoices(term, pkg, packages);
@@ -564,7 +620,7 @@ function TermDetail({
       <LabelledRow label={t('glossaryTermCategories')}>
         <span className="af-glossary-categories">
           <span className="af-text-value" data-testid="glossary-term-categories">
-            {term.categories.map((each) => each.name).join(separator) || t('glossaryNoCategory')}
+            {categoriesText}
           </span>
           <Menu
             label={t('glossaryTermCategories')}
@@ -597,11 +653,18 @@ function TermDetail({
           </Menu>
         </span>
       </LabelledRow>
-      <LabelledRow label={t('glossaryKind')}>
-        <p className="af-text-value" data-testid="glossary-kind">
-          {t(term.parameter ? 'glossaryKindParameter' : term.kind === 'term' ? 'glossaryKindTerm' : 'glossaryKindExpression')}
-        </p>
-      </LabelledRow>
+      {kind}
     </div>
+  );
+}
+
+/** A text shown, not edited, under its label: `lang` its language, none for a text in no language. */
+function ValueRow({ label, text, lang, 'data-testid': testId }: { label: string; text: string; lang?: string; 'data-testid': string }) {
+  return (
+    <LabelledRow label={label}>
+      <p className="af-text-value" lang={lang} data-testid={testId}>
+        {text}
+      </p>
+    </LabelledRow>
   );
 }

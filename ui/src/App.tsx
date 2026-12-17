@@ -5064,6 +5064,7 @@ export function App({
                       freshness={glossaryFreshness}
                       languages={editLanguages}
                       onUndo={undoOf}
+                      readOnly={editReadOnly ?? null}
                     />
                   ),
                 },
@@ -5078,7 +5079,8 @@ export function App({
                       t={t}
                       selected={selected}
                       onShow={showNode}
-                      onEdit={editLocation}
+                      // A file never edited offers no location to edit (#972).
+                      onEdit={fileReadOnly === null ? editLocation : undefined}
                       opener={opener}
                       sort={evidenceSort}
                       onSort={setEvidenceSort}
