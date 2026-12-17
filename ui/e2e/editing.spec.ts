@@ -4,6 +4,7 @@
 
 import { expect, test, type Page } from '@playwright/test';
 import { consequence } from './patterns';
+import { listenToStatus, statusHeard } from './status-said';
 
 const SAMPLE = 'sacm_example_core_argument.sacm.xmi';
 const KINDS = ['Add Goal', 'Add Strategy', 'Add Solution', 'Add Context', 'Add Assumption', 'Add Justification'];
@@ -424,23 +425,52 @@ test('Element Properties changes an element’s ID, name and description; each i
   // The element is the same one: the selection is by its SACM id, which stays.
   expect((await hook(page)).selected).toBe('cl_top');
 
-  // An empty ID, and another element's, are refused: the field shows the ID again.
+  // An empty ID, and another element's, are refused (#1300): the field
+  // keeps what was typed, marked invalid, with the reason beside it as its
+  // description, said once, by the field: the status line shows it, quiet.
+  await listenToStatus(page);
   await id.fill('');
   await id.press('Enter');
   await expect(status(page)).toHaveText('Nothing changed. An ID cannot be empty.');
+  await expect(id).toHaveValue('');
+  await expect(id).toHaveAttribute('aria-invalid', 'true');
+  await expect(id).toHaveAccessibleDescription(/Error: An ID cannot be empty\./);
+  // Escape puts the ID back, and the error goes.
+  await id.press('Escape');
   await expect(id).toHaveValue('G1');
+  await expect(id).not.toHaveAttribute('aria-invalid');
+  await expect(id).not.toHaveAccessibleDescription(/Error/);
   await id.fill('cl_sub_2');
   await id.press('Enter');
   await expect(status(page)).toHaveText('Nothing changed. Another element of this module has that ID.');
+  await expect(id).toHaveValue('cl_sub_2');
+  await expect(id).toHaveAttribute('aria-invalid', 'true');
+  await expect(id).toHaveAccessibleDescription(/Error: Another element of this module has that ID\./);
+  await expect(page.getByTestId('element-properties').locator('.datum-field-message[data-tone="error"]')).toHaveText('Error: Another element of this module has that ID.');
+  await expect(page.getByTestId('element-properties').locator('.datum-field-message[data-tone="error"]')).toBeVisible();
+  await expect(id).toBeFocused();
+  expect(await statusHeard(page)).toEqual(['Error: An ID cannot be empty.', 'Error: Another element of this module has that ID.']);
+  // Left, it is not sent again; Escape puts the ID back.
+  await statement.focus();
+  await id.focus();
+  await expect(id).toHaveValue('cl_sub_2');
+  await id.press('Escape');
   await expect(id).toHaveValue('G1');
-  // A character a file cannot hold is refused for what it is. U+FFFF: Firefox drops a control
-  // character from a field, so U+0001 would reach the core in two browsers only.
-  await name.fill(`Braking${String.fromCharCode(0xffff)} is safe`);
+  await expect(id).not.toHaveAttribute('aria-invalid');
+  // A character a file cannot hold is refused for what it is, and kept to be
+  // corrected. U+FFFF: Firefox drops a control character from a field, so
+  // U+0001 would reach the core in two browsers only.
+  const unheld = `Braking${String.fromCharCode(0xffff)} is safe`;
+  await name.fill(unheld);
   await name.press('Enter');
   await expect(status(page)).toHaveText(
     'Nothing changed. The text holds a character a file cannot hold, such as a control character. Remove it and try again.',
   );
+  await expect(name).toHaveValue(unheld);
+  await expect(name).toHaveAttribute('aria-invalid', 'true');
+  await name.press('Escape');
   await expect(name).toHaveValue('Braking is safe');
+  await expect(name).not.toHaveAttribute('aria-invalid');
   // Escape puts back what was there and keeps the focus in the field (#861),
   // and the same text again is no change.
   await name.fill('Not kept');

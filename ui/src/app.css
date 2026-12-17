@@ -2126,6 +2126,13 @@
     color: var(--datum-text-secondary);
   }
 
+  /* Why a single line's text was refused (#1300): under the field, in its
+     column, 4px under it as in DATUM's field. */
+  .af-text-property:not([data-multiline]) > .af-text-error {
+    grid-column: -2 / -1;
+    margin-block-start: var(--datum-space-4);
+  }
+
   /* A name and its language (LG6): the choice before the text while the
      text keeps 18em, at least its width at the dock's usual width, else the
      choice on a line of its own above it. The label is centred on the first line, the

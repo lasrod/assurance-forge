@@ -13,6 +13,7 @@
 // language, carries "Shown" (LG5); nothing is drawn on the canvas.
 
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { flushSync } from 'react-dom';
 import type { EditLanguages, LangText } from './core/Core';
 import { Button, ChoiceField, Consequence, Ellipsis, FieldLabel, HelpTip, Menu, MenuItem, MenuSeparator, ReadOnlyField, Status, languageName, type ChoiceFieldOption, type ChoiceFieldValue } from './design';
 import { LabelledRow } from './LabelledRow';
@@ -35,7 +36,7 @@ import {
   type TextFields,
 } from './languages';
 import { TextProperty, type LanguageCopy } from './TextProperty';
-import type { TextOutcome } from './textDraft';
+import type { TextAnswer, TextOutcome } from './textDraft';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 
@@ -498,8 +499,14 @@ interface KeptName {
   held: HeldName | null;
 }
 
-/** Applies a name and its language as one edit; `onMade` hears the revision it made, for Undo. */
-export type OnNameIn = (text: string, language: string, onMade: (revision: number) => void) => Promise<TextOutcome>;
+/**
+ * Applies a name and its language as one edit; `onMade` hears the revision
+ * it made, for Undo. A refusal with its reason is said at the field, which
+ * keeps the name typed (#1300); `atField` false, for a name sent as the
+ * choice's field is left, which keeps no draft then, it is said in the
+ * status line alone, as before.
+ */
+export type OnNameIn = (text: string, language: string, onMade: (revision: number) => void, atField?: boolean) => Promise<TextAnswer>;
 
 export interface NameInLanguagesProps {
   label: string;
@@ -588,24 +595,44 @@ export function NameInLanguages({
     drawDraft(next);
   };
   const sent = useRef<readonly SentName[]>([]);
-  const commit = async (next: ChoiceFieldValue<string>) => {
+  // Answers why the name was refused, when the core said: DATUM's field
+  // keeps the draft, marked, and says the reason under it (#1300).
+  const commit = async (next: ChoiceFieldValue<string>): Promise<string | void> => {
     const text = next.text.trim();
     // Against the name as it will stand: the one before, typed back while another is on its way, is sent too.
     const standing = sent.current.at(-1)?.value ?? applied;
     if (text === standing.text.trim() && next.choice === standing.choice) return;
     const before = { text: name ?? '', lang: nameLanguage ?? null };
     const on: SentName = { next, value: { text, choice: next.choice }, of: revision, made: null, answer: Promise.resolve('refused') };
-    const answer = onCommit(text, next.choice, (revision) => {
-      on.made = revision;
-    });
+    // DATUM's field drops a draft whose value changes while it does not
+    // have the focus, as this name's does when it is refused: a name sent
+    // as the field is left is refused in the status line, as before.
+    const focused = fieldRef.current?.contains(document.activeElement) ?? false;
+    const answer = onCommit(
+      text,
+      next.choice,
+      (revision) => {
+        on.made = revision;
+      },
+      focused,
+    );
     on.answer = answer
+      .then((answered): TextOutcome => (typeof answered === 'string' ? answered : answered.outcome))
       .catch(() => 'refused' as const)
       .then((outcome) => {
         on.outcome = outcome;
         return outcome;
       });
     follow(on);
-    if ((await answer) === 'applied' && on.made !== null && nameReplaced(before, next.choice)) setSaid({ made: on.made, before });
+    // Rejected, it throws, and DATUM's field keeps the draft, not applied.
+    const answered = await answer;
+    if (answered === 'applied' && on.made !== null && nameReplaced(before, next.choice)) setSaid({ made: on.made, before });
+    if (typeof answered === 'string') return;
+    // Refused with a reason: DATUM's field keeps its draft, marked, and says
+    // the reason, if it holds the draft as it hears it. It let it go when the
+    // name sent was shown as the one that will stand: it is given back first.
+    if (there.current) flushSync(() => setDraft(next));
+    return answered.reason;
   };
   // Shows a name on its way, sent by this field or the one it was drawn in the place of, until its answer.
   const follow = (on: SentName) => {
@@ -693,6 +720,7 @@ export function NameInLanguages({
           waiting={waiting}
           readOnly={readOnly}
           onCommit={(text) => onCommit(text, choice.choice, () => {})}
+          errorLabel={t('severityError')}
           hint={hint}
           placeholder={placeholder}
           data-testid={testId}
@@ -722,6 +750,7 @@ export function NameInLanguages({
             readOnly={readOnly || waiting}
             aria-describedby={`${id}-hint`}
             pendingLabel={t('notApplied')}
+            errorLabel={t('severityError')}
             className="af-name-choice"
             inputProps={{ 'data-testid': testId, placeholder }}
           />

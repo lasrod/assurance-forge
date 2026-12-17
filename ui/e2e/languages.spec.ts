@@ -14,6 +14,7 @@
 
 import { expect, test, type Page } from '@playwright/test';
 import { consequence } from './patterns';
+import { listenToStatus, statusHeard } from './status-said';
 
 const ENGLISH_ONLY = 'languages-en.sacm.xmi';
 const SEVERAL = 'languages.sacm.xmi';
@@ -178,6 +179,30 @@ test('the same text with the other language re-tags the name; Escape puts back b
   await expect.poll(() => revision(page)).toBe(2);
   await expect(name).toHaveValue('Stopping distance is met');
   await expect(name).toHaveAttribute('lang', 'ja');
+});
+
+test('a name with its language refused on Enter stays, marked, with the reason beside it, said once; Escape puts it back (#1300)', async ({ page }) => {
+  await opened(page, SEVERAL);
+  await listenToStatus(page);
+  await select(page, 'G1');
+  const name = page.getByTestId('element-name');
+  const stored = await name.inputValue();
+  // U+FFFF: a character a file cannot hold, refused for what it is.
+  const unheld = `Braking${String.fromCharCode(0xffff)} is safe`;
+  await name.fill(unheld);
+  await name.press('Enter');
+  const reason = 'The text holds a character a file cannot hold, such as a control character. Remove it and try again.';
+  await expect(status(page)).toHaveText(`Nothing changed. ${reason}`);
+  await expect(name).toHaveValue(unheld);
+  await expect(name).toHaveAttribute('aria-invalid', 'true');
+  await expect(name).toHaveAccessibleDescription(new RegExp(`Error: ${reason.replace(/\./g, '\\.')}`));
+  await expect(name).toBeFocused();
+  // DATUM's field says it; the status line shows it, quiet.
+  expect((await statusHeard(page)).filter((text) => text.includes('character'))).toEqual([`Error: ${reason}`]);
+  await name.press('Escape');
+  await expect(name).toHaveValue(stored);
+  await expect(name).not.toHaveAttribute('aria-invalid');
+  await expect.poll(() => revision(page)).toBe(1);
 });
 
 test('a case in English, German and French: German is the second language, French and the untagged value are shown read only and kept', async ({ page }) => {
