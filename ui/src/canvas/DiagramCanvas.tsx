@@ -153,10 +153,11 @@ export function useKept<T>(value: T, hold: boolean): T {
 }
 
 /**
- * The last kind of input anywhere in the page: a focus that comes back to
- * the canvas after a key, as from a menu item chosen by Enter, shows the
- * ring, which Firefox's `:focus-visible` does not tell for a focus moved by
- * script.
+ * The last kind of input anywhere in the page: a focus that comes to the
+ * canvas after a key shows the ring, after a press none. `:focus-visible`
+ * does not tell it the same in every browser for a focus moved by script:
+ * Firefox leaves it off after a menu item chosen by Enter, and Chromium
+ * keeps it on after a press that follows a key.
  */
 let lastInput: 'key' | 'pointer' = 'pointer';
 if (typeof window !== 'undefined') {
@@ -801,6 +802,14 @@ export function DiagramCanvas({
   };
 
   const onPointerUp = (event: PointerEvent<HTMLCanvasElement>) => {
+    // WebKit starts Tab and Shift+Tab from the node pressed, the <canvas>,
+    // before which the next focus back is its own host: Shift+Tab went
+    // nowhere. Focused again, the host is where they start.
+    const element = host.current;
+    if (element && document.activeElement === element) {
+      element.blur();
+      element.focus({ preventScroll: true });
+    }
     const current = gesture.current;
     pointers.current.delete(event.pointerId);
     afterPinch(current);
@@ -1158,7 +1167,7 @@ export function DiagramCanvas({
       onKeyDown={onKeyDown}
       onKeyUp={onKeyUp}
       onFocus={(event) => {
-        if (event.target === event.currentTarget && (event.currentTarget.matches(':focus-visible') || lastInput === 'key')) setKeyboard(true);
+        if (event.target === event.currentTarget && lastInput === 'key') setKeyboard(true);
       }}
       onBlur={(event) => {
         if (event.target !== event.currentTarget) return;
