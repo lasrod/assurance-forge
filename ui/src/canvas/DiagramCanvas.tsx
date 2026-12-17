@@ -398,6 +398,15 @@ export function DiagramCanvas({
   // Which of the selected node's rows is active, where it has two (SP8):
   // the row's key, while that node stays selected.
   const [activeKey, setActiveKey] = useState<string | null>(null);
+  // A selection made elsewhere (the Navigator, Problems) ends the row the
+  // canvas chose: a later selection of that node starts at its own row, not
+  // at a copy chosen before. The canvas sets its key with its selection, so
+  // its own choice is kept.
+  const [keyFor, setKeyFor] = useState(selected);
+  if (keyFor !== selected) {
+    setKeyFor(selected);
+    if (activeKey !== null && rows.find((row) => row.key === activeKey)?.node !== selected) setActiveKey(null);
+  }
   const active = activeRow(rows, selected, activeKey);
   // The focus ring shows while the host has the focus and the last input
   // was a key; a click alone does not show it.

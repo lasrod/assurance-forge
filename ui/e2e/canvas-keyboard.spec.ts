@@ -260,6 +260,25 @@ test('Delete on a reference row removes the node, as from its own row (#1293)', 
   await expect(host(page)).toBeFocused();
 });
 
+test('a node selected elsewhere starts at its own row, not at a copy the canvas chose before', async ({ page }) => {
+  // C2 is context of G2 and G3: its own row, and a reference row under G3.
+  await opened(page, 'review-packets.sacm.xmi');
+  const reference = (await navigatorRows(page)).find((row) => row.value.startsWith(' ') && row.value.endsWith(' C2'))!;
+  expect(reference).toBeDefined();
+  await host(page).focus();
+  await page.keyboard.press('Home');
+  for (let step = 0; step < 40 && (await hook(page)).active !== reference.value; step += 1) await page.keyboard.press('ArrowDown');
+  expect((await hook(page)).active).toBe(reference.value);
+  // Another node, then C2, chosen in the Navigator.
+  await navigator(page).locator('[data-value="G2"]').click();
+  await expect.poll(async () => (await hook(page)).selected).toBe('G2');
+  await navigator(page).locator('[data-value="C2"]').click();
+  await expect.poll(async () => (await hook(page)).selected).toBe('C2');
+  await host(page).focus();
+  expect((await hook(page)).active).toBe('C2');
+  expect((await activeItem(page))?.name).not.toContain('(also here)');
+});
+
 test('in the architecture view a module’s symbol is named and typed to by its drawn name, not its SACM id', async ({ page }) => {
   // A case of several modules opens on its architecture view (#1304).
   await opened(page, 'architecture.sacm.xmi');
