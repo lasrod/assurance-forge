@@ -3177,13 +3177,14 @@ export function App({
   // A file open read-only (GF-1) and a pattern's copy (TP14) are read, not
   // changed: a node's menu opens what its text holds (#1038, CS5), and in a
   // read-only file asks an agent to review or challenge it, where one can
-  // be reached. It opens on nothing else, and not at all with nothing to offer.
+  // be reached, and offers Select Line, which changes nothing (#1291). It
+  // opens on nothing else, and not at all with nothing to offer.
   const openReviewMenu = (parent: string | null, at: { x: number; y: number }, source: ContextMenuSource, rowLine: string | null = null) => {
     const node = parent ? diagram?.diagram.nodes.find((each) => each.id === parent) : undefined;
     if (!parent || !node || !diagram || proposalOpen) return;
     const askable = agentsReach && fileReadOnly !== null && shownCopy === null && node.kind !== 'neutral' && node.kind !== 'choice';
     const opens = openItems(node, evidence?.rows.find((row) => row.id === parent), hrefOf, t);
-    if (!askable && opens.items.length === 0 && opens.none === null) return;
+    if (!askable && rowLine === null && opens.items.length === 0 && opens.none === null) return;
     menuRequest.current += 1;
     setSelected(parent);
     setMenuSelected(parent);
