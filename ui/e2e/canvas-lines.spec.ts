@@ -171,6 +171,16 @@ test('on a line, Shift+F10 opens the line’s menu and Delete removes it, the no
   await expect(host(page)).toBeFocused();
 });
 
+test('Enter on a line goes into its relationship’s details', async ({ page }) => {
+  await opened(page);
+  await walkTo(page, 'ar_1');
+  await page.keyboard.press('Alt+ArrowUp');
+  await expect.poll(async () => (await hook(page)).selected).toBe(await lineInto(page, 'ar_1'));
+  await page.waitForTimeout(300);
+  await page.keyboard.press('Enter');
+  await expect.poll(() => page.evaluate(() => document.activeElement?.closest('[data-testid="relationship-properties"]') !== null)).toBe(true);
+});
+
 test('axe finds nothing on the canvas with a line active', async ({ page }) => {
   await opened(page);
   await walkTo(page, 'ar_1');
