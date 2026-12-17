@@ -894,7 +894,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     // A connection that does not say its line (W47, W96; #1324).
     (
         "AF-EDIT-049",
-        "The element is joined to nothing and takes either line, support or context (an away goal, or a module reference), and the command does not say which: give asContext, true for context and false for support. A goal of another module connected with connectChild, cited by a new away goal, needs it too.",
+        "The element is joined to nothing and takes either line, support or context (an away goal, or a module reference), the parent allows both, and the command does not say which: give asContext, true for context and false for support. Where the parent allows only one, that one is drawn without it. A goal of another module connected with connectChild, cited by a new away goal, needs it too where the parent allows both.",
     ),
     (
         "AF-EDIT-020",

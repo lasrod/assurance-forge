@@ -472,8 +472,9 @@ pub enum Command {
     /// when it is joined to nothing (W47 to W50): by the line its kind or
     /// its lines take. `asContext` says the line where the node takes
     /// either, an away goal or a module reference joined to nothing: true
-    /// for context, false for support (refused with AF-EDIT-049 when
-    /// absent there); it is read there alone, and recorded only where read.
+    /// for context, false for support, where `to` allows both (refused with
+    /// AF-EDIT-049 when absent there); where `to` allows one, that one. It
+    /// is read there alone, and recorded only where read.
     Connect {
         element: String,
         to: String,
@@ -489,8 +490,9 @@ pub enum Command {
     /// second away element for it while one there is unused). `asContext`
     /// says the line where the child takes either: an away goal or a module
     /// reference joined to nothing, or a goal of another module; true for
-    /// context, false for support. It is read there alone, and recorded only
-    /// where read.
+    /// context, false for support, where `parent` allows both (AF-EDIT-049
+    /// when absent there); where it allows one, that one. It is read there
+    /// alone, and recorded only where read.
     ConnectChild {
         parent: String,
         child: String,

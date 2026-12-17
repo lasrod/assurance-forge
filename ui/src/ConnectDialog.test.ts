@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ConnectTarget } from './core/Core';
-import { connectFilter, joinAsked, type ConnectRow } from './ConnectDialog';
+import { connectFilter, joinAsked, oneLine, type ConnectRow } from './ConnectDialog';
 
 const target = (id: string, support: boolean, context: boolean): ConnectTarget => ({
   id,
@@ -43,5 +43,10 @@ describe('the list a connection is chosen from (#1324)', () => {
     expect(joinAsked(target('g', true, false))).toBe(false);
     expect(joinAsked(target('c', false, true))).toBe(false);
     expect(joinAsked(null)).toBe(false);
+    // Where one line is allowed, it is sent: nothing is asked.
+    expect(oneLine(target('g', true, true))).toBe(null);
+    expect(oneLine(target('g', true, false))).toBe(false);
+    expect(oneLine(target('g', false, true))).toBe(true);
+    expect(oneLine(null)).toBe(null);
   });
 });

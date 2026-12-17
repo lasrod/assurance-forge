@@ -66,6 +66,15 @@ export function joinAsked(target: ConnectTarget | undefined | null): boolean {
   return target ? target.support && target.context : false;
 }
 
+/**
+ * The line where the place allows only one (true: context, false: support),
+ * sent as said; null where both are allowed, which is asked, or neither.
+ */
+export function oneLine(target: ConnectTarget | undefined | null): boolean | null {
+  if (!target || target.support === target.context) return null;
+  return target.context;
+}
+
 /** The line the row would get: support, context, or either, asked. */
 function lineOf(target: ConnectTarget): MessageKey {
   if (target.support && target.context) return 'connectEither';

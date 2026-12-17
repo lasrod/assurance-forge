@@ -20,9 +20,9 @@ const revision = async (page: Page) => (await hook(page))?.revision;
 const dialog = (page: Page) => page.getByRole('dialog');
 const problems = (page: Page) => page.getByRole('listbox', { name: 'Problems' }).getByRole('option');
 
-async function opened(page: Page) {
+async function opened(page: Page, sample = SAMPLE) {
   await page.setViewportSize({ width: 1280, height: 900 });
-  await page.goto(`/?sample=${SAMPLE}&lang=en`);
+  await page.goto(`/?sample=${sample}&lang=en`);
   await expect.poll(() => revision(page)).toBe(1);
   await expect.poll(async () => (await hook(page)).viewport?.scale ?? null).not.toBeNull();
   await wholeCase(page, { ifModules: true });
@@ -229,4 +229,18 @@ test('Choose from list… connects with the keyboard, the line asked where eithe
   await page.keyboard.press('Enter');
   await expect.poll(() => revision(page)).toBe(3);
   await expect(status(page)).toHaveText(/^Away Solution SSn1 of module Steering added\./);
+});
+
+test('where only one line is allowed, it is drawn with no question', async ({ page }) => {
+  // A module reference joined to nothing, under a Strategy: context is the one line a Strategy takes from it.
+  await opened(page, 'modular-references.sacm.xmi');
+  await removeLine(page, 'ctx_strategy', 'ref_braking_context');
+  const menu = await menuOf(page, 'ref_braking_context');
+  await menu.getByRole('menuitem', { name: 'Connect to Parent…' }).click();
+  await expect(banner(page)).toContainText('click its parent.');
+  await click(page, 'S1');
+  await expect.poll(() => revision(page)).toBe(3);
+  await expect(page.getByRole('menu')).toHaveCount(0);
+  await expect(status(page)).not.toContainText('AF-EDIT-049');
+  expect(await linesUnder(page, 'S1')).toContain('ref_braking_context:inContextOf');
 });

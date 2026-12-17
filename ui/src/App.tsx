@@ -24,7 +24,7 @@ import type { TextOutcome } from './textDraft';
 import type { AcceptedSaved, AcpChoice, AcpGoal, AcpKind, AcpMark, AddChoice, AwayChoices, LinkedFile, LinkResult, BallGone, Core, DiagramEdge, DiagramNode, EditLanguages, EditResult, ElementKind, LineEnds, MoveTargets, MultiplicityChoices, MultiplicityKind, NodeKind, OutlineRow, Package, PacketResult, Problem, ReviewResult, TextField, TextStyle } from './core/Core';
 import { acpGoalItems, acpItems, addItems, awayItems, challengeItems, citerNames, contractOffered, heldAddItems, heldLineName, heldText, kindName, reasonPhrase, publicOffered, refusalText, type ContractOffer, type PublicOffer } from './addMenu';
 import { AwayDialog, type AwayAsk } from './AwayDialog';
-import { ConnectDialog, joinAsked, type ConnectAsk, type ConnectMode, type ConnectRow } from './ConnectDialog';
+import { ConnectDialog, joinAsked, oneLine, type ConnectAsk, type ConnectMode, type ConnectRow } from './ConnectDialog';
 import { ReferenceDialog, referenceOffered, type ReferenceAsk } from './ReferenceDialog';
 import { boundsOf, copyToShow, edgeKey, findEdge, type ProblemMarkSeverity, type ProposedMarks, type RequestedMarks } from './canvas/draw';
 import { behindSelection, declarationWords, ElementProperties, SECOND_FIELD, type EvidenceShown, type MarkOutcome, type MarksShown } from './ElementProperties';
@@ -2437,15 +2437,17 @@ export function App({
       setMoving(null);
       setJoinAsk(null);
       setConnectAsk(null);
+      const target = connecting.nodes.find((node) => node.id === to);
+      // Where only one line is allowed, that one: nothing was asked.
+      const said = asContext ?? oneLine(target);
       if (current.connect === 'child') {
-        const target = connecting.nodes.find((node) => node.id === to);
         // A reused away element is what is connected, and what the status names.
         const child = target?.reuses ?? to;
         const kind = diagram?.diagram.nodes.find((node) => node.id === child)?.kind ?? 'goal';
-        connectChildWith(connecting, to, current, { kind, identifier: name(child), first: !drawnUnder(child) }, followEdit, asContext);
+        connectChildWith(connecting, to, current, { kind, identifier: name(child), first: !drawnUnder(child) }, followEdit, said);
         return;
       }
-      connectWith(connecting, to, current, name(to), followEdit, asContext, current.connect === 'first');
+      connectWith(connecting, to, current, name(to), followEdit, said, current.connect === 'first');
     },
     [outline, diagram, drawnUnder, connectChildWith, connectWith, followEdit],
   );

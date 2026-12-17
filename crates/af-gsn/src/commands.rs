@@ -317,8 +317,9 @@ pub enum Refusal {
     /// given another parent (W47).
     NotConnectable,
     /// AF-EDIT-049: the node is joined to nothing and its kind takes either
-    /// line, support or context (an away goal, a module reference), and the
-    /// connection does not say which (W47, W96; #1324).
+    /// line, support or context (an away goal, a module reference), the
+    /// place allows both, and the connection does not say which (W47, W96;
+    /// #1324). Where the place allows one, that one is drawn.
     JoinUnsaid,
     /// AF-EDIT-050: the element has an implementation constraint, which
     /// only an abstract element has (SACM 2.3 §8.6), so its uninstantiated
