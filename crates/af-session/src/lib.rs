@@ -778,8 +778,10 @@ pub enum Command {
         /// For the name: the language it is written in (LG6), English, the
         /// case's second language, or the one the name has (empty for a
         /// name with none); any other is refused (AF-EDIT-127). The name
-        /// takes it. Absent, the name keeps the language it has, and a new
-        /// one is English (W16). Not used for a version or a date.
+        /// takes it. Absent, a name that has text keeps the language it has
+        /// (W16), and a name written where there was none, a new
+        /// Artifact's or one with no text, is refused (AF-EVID-010): give
+        /// the language it is written in. Not used for a version or a date.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[schemars(with = "String")]
         language: Option<String>,

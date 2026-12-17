@@ -429,3 +429,81 @@ fn issue_1362_an_agent_proposes_an_artifact_name_and_the_user_accepts_it() {
     applied(core.undo());
     assert_eq!(written(&mut core), before);
 }
+
+/// #1362 review: a name written where there was none needs its language,
+/// or it would be tagged English whatever it is in (AF-EVID-010); the
+/// version and date need none, and a name that has text keeps its own.
+#[test]
+fn issue_1362_a_new_artifact_name_with_no_language_is_refused() {
+    let mut core = opened();
+    let before = written(&mut core);
+    // Sn3 cites no Artifact: a name with no language would make one.
+    assert!(matches!(
+        core.set_evidence_artifact("Sn3", None, "Evidence", ArtifactField::Name, "報告書", None),
+        EditResult::Refused { ref code } if code == "AF-EVID-010"
+    ));
+    assert_eq!(written(&mut core), before);
+    // So is an agent's proposal of it, which files nothing.
+    let Ok(Answer::Overview(overview)) = core.answer(Request::CaseOverview, context()) else {
+        panic!("overview");
+    };
+    let refused = core
+        .answer(
+            Request::Propose(ProposeRequest {
+                commands: vec![ProposedCommand(
+                    serde_json::json!({
+                        "command": "setEvidenceArtifact", "evidence": "Sn3", "artifact": null,
+                        "newPackageName": "Evidence", "field": "Name", "text": "報告書"
+                    })
+                    .as_object()
+                    .cloned()
+                    .unwrap_or_default(),
+                )],
+                answers: None,
+                state: overview.of.state,
+                preview: Some(false),
+                reviewer: None,
+                after: None,
+                new_pattern: None,
+                why: None,
+            }),
+            context(),
+        )
+        .err()
+        .unwrap_or_else(|| panic!("proposed"));
+    assert_eq!(refused.code, "AF-REVIEW-028");
+    assert_eq!(refused.arguments[..2], ["1", "AF-EVID-010"]);
+    // A version needs none, and the Artifact it makes has no name to tag.
+    applied(core.set_evidence_artifact("Sn3", None, "Evidence", ArtifactField::Version, "1", None));
+    // Its name, still without text, is refused without a language too.
+    assert!(matches!(
+        core.set_evidence_artifact("Sn3", None, "Evidence", ArtifactField::Name, "報告書", None),
+        EditResult::Refused { ref code } if code == "AF-EVID-010"
+    ));
+    // With one, it is written in it; renamed after with none, it keeps it.
+    applied(core.set_evidence_artifact(
+        "Sn3",
+        None,
+        "Evidence",
+        ArtifactField::Name,
+        "報告書",
+        Some("ja"),
+    ));
+    applied(core.set_evidence_artifact(
+        "Sn3",
+        None,
+        "Evidence",
+        ArtifactField::Name,
+        "報告書 第2版",
+        None,
+    ));
+    let made = &artifacts(&core, "Sn3")[0];
+    assert_eq!(
+        (made.name.as_deref(), made.name_language.as_deref()),
+        (Some("報告書 第2版"), Some("ja"))
+    );
+    for _ in 0..3 {
+        applied(core.undo());
+    }
+    assert_eq!(written(&mut core), before);
+}

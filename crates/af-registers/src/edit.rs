@@ -64,6 +64,11 @@ pub enum Refusal {
     /// that a use made, which no edit changes (pattern templates plan,
     /// TP14).
     InPatternPackage,
+    /// A name written where there was none, with no language named: it
+    /// would be tagged English whatever it is written in (#1362), so the
+    /// language is the caller's to say. A name that has text keeps its own
+    /// language without one.
+    NameLanguage,
 }
 
 impl Refusal {
@@ -79,6 +84,7 @@ impl Refusal {
             Refusal::ResourceCited => "AF-EVID-007",
             Refusal::ArtifactNotCited => "AF-EVID-008",
             Refusal::ChooseArtifact => "AF-EVID-009",
+            Refusal::NameLanguage => "AF-EVID-010",
             // One rule for every edit, whichever command made it.
             Refusal::InPatternPackage => "AF-EDIT-103",
         }
@@ -540,7 +546,7 @@ pub struct Dated {
 /// A name is written in `language` as W16 writes a node's (LG6,
 /// [`af_terms::text::renamed`]): with one given the name takes it (empty
 /// for none), with none it keeps its own, and a name written where there
-/// was none is tagged English. `language` is not used for a version or a
+/// was none is refused with none (AF-EVID-010). `language` is not used for a version or a
 /// date, which are in no language (§12.7: `String`).
 ///
 /// - **An `Artifact` named** (`place.artifact`), or none named and the
@@ -564,7 +570,9 @@ pub struct Dated {
 /// (V1); AF-EVID-008 for
 /// an `Artifact` it does not cite; AF-EVID-009 for none named when it cites
 /// several; AF-EVID-003 for a name held as an `ExpressionLangString`, whose
-/// text is its term's (L8); and libSACM's refusal of a character a file
+/// text is its term's (L8); AF-EVID-010 for a name written where there was
+/// none, on a new `Artifact` or one whose name has no text or language,
+/// with no `language` named; and libSACM's refusal of a character a file
 /// cannot hold.
 pub fn set_artifact(
     document: &mut Document,
@@ -584,6 +592,9 @@ pub fn set_artifact(
         (None, [only]) => only.as_str(),
         (None, []) if text.is_empty() => return Ok(None),
         (None, []) => {
+            if field == ArtifactField::Name && language.is_none() {
+                return Err(Refusal::NameLanguage.into());
+            }
             let first = First {
                 field,
                 text,
@@ -603,6 +614,15 @@ pub fn set_artifact(
             let name = element.name().cloned().unwrap_or_default();
             if name.is_expression_lang_string() {
                 return Err(Refusal::IsExpression.into());
+            }
+            // A name written where there was none needs its language: with
+            // none named it would be tagged English (#1362).
+            if language.is_none()
+                && !text.is_empty()
+                && name.lang().is_none()
+                && name.content().unwrap_or_default().is_empty()
+            {
+                return Err(Refusal::NameLanguage.into());
             }
             let Some(name) = text::renamed(&name, text, language) else {
                 return Ok(None);

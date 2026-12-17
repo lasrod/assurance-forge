@@ -926,7 +926,8 @@ impl JsonSchema for ProposedCommand {
 /// command's and a field's name: `usePattern` takes a pattern's file text
 /// or a copy the case holds, one or the other (T8; TP15); a category's name,
 /// the case's and an Artifact's keep their language when none is named
-/// (W42, W93, W100; LG6), and an Artifact's version and date take none;
+/// (W42, W93, W100; LG6), though a new Artifact's name needs one
+/// (AF-EVID-010), and an Artifact's version and date take none;
 /// a connection says its line only where the node takes either (W47, W96;
 /// #1324).
 const LEFT_OUT: &[(&str, &str)] = &[
@@ -934,7 +935,8 @@ const LEFT_OUT: &[(&str, &str)] = &[
     ("usePattern", "copy"),
     ("setCategoryName", "language"),
     ("setCaseName", "language"),
-    // A version or a date is in no language: the name alone takes one (#1362).
+    // A version or a date is in no language: the name alone takes one, and
+    // a new name is refused without it (AF-EVID-010, #1362).
     ("setEvidenceArtifact", "language"),
     ("connect", "asContext"),
     ("connectChild", "asContext"),
@@ -2984,7 +2986,8 @@ goal with its context and strategy first, then a goal with its evidence in each 
 most: each a piece the user can judge. Give why: what it answers, the reports it rests on by identifier, issue \
 and date, and what was left out and why. Put a Solution under a Goal, never a Strategy (Table 1:2-2), and \
 connect a Solution already in the case with connect rather than add it again (2:3.7.6); give it the report's path as its location \
-(setEvidenceLocation) and its title, issue and date (setEvidenceArtifact). Name what an add creates with as and \
+(setEvidenceLocation) and its title, issue and date (setEvidenceArtifact), the title with the language it is \
+written in. Name what an add creates with as and \
 $name. Propose the next piece without waiting: one that adds under a node of a proposal not yet accepted is \
 built on it with after. Call review once before the first proposal for its since; then call review_changes \
 with that since, waiting up to 50 seconds, each answer giving the since for the next, and answer a \

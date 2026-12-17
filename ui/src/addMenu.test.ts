@@ -42,7 +42,7 @@ describe('the add menu', () => {
       // AF-EDIT-099, a ball under a solid ball, retired by T7.
       ...Array.from({ length: 15 }, (_, n) => `AF-EDIT-${String(n + 94).padStart(3, '0')}`).filter((code) => code !== 'AF-EDIT-099'),
       ...Array.from({ length: 12 }, (_, n) => `AF-TERM-${String(n + 1).padStart(3, '0')}`),
-      ...Array.from({ length: 9 }, (_, n) => `AF-EVID-${String(n + 1).padStart(3, '0')}`),
+      ...Array.from({ length: 10 }, (_, n) => `AF-EVID-${String(n + 1).padStart(3, '0')}`),
     ];
     for (const code of codes) {
       expect(refusalText(code, 'goal', en)).not.toBe(code);
@@ -50,7 +50,7 @@ describe('the add menu', () => {
     }
     expect(refusalText('AF-EDIT-999', null, en)).toBe('AF-EDIT-999');
     expect(refusalText('AF-TERM-099', null, en)).toBe('AF-TERM-099');
-    expect(refusalText('AF-EVID-010', null, en)).toBe('AF-EVID-010');
+    expect(refusalText('AF-EVID-099', null, en)).toBe('AF-EVID-099');
     expect(addItems(choices(() => null), ja)[0].label).toBe('ゴールを追加');
   });
 

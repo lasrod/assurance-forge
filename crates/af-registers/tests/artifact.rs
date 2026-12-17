@@ -465,14 +465,9 @@ fn issue_1362_a_name_makes_the_artifact_holding_it_alone_in_the_language_chosen(
 
 #[test]
 fn issue_1362_a_name_is_written_as_a_nodes_is() {
-    // With no language chosen, a name written where there was none is
-    // tagged English (W16, as W12 leaves a new element); with an empty one
-    // chosen, it has none.
-    for (language, lang) in [
-        (None, some("en")),
-        (Some(""), None),
-        (Some("en"), some("en")),
-    ] {
+    // A name written where there was none takes the language chosen; with
+    // an empty one, it has none.
+    for (language, lang) in [(Some(""), None), (Some("en"), some("en"))] {
         let mut document = sample();
         let first = made(named(
             &mut document,
@@ -489,6 +484,38 @@ fn issue_1362_a_name_is_written_as_a_nodes_is() {
         );
         strict(&document);
     }
+}
+
+/// #1362 review: with no language chosen, a name written where there was
+/// none would be tagged English whatever it is written in, so it is
+/// refused (AF-EVID-010), on a new Artifact and on one whose name has no
+/// text; a version needs none.
+#[test]
+fn issue_1362_a_name_written_where_there_was_none_needs_its_language() {
+    let mut document = sample();
+    let before = document.clone();
+    let refused = refusal(set(
+        &mut document,
+        "Sn2",
+        None,
+        ArtifactField::Name,
+        "独立評価13",
+    ));
+    assert_eq!(refused, Refusal::NameLanguage);
+    assert_eq!(refused.code(), "AF-EVID-010");
+    assert_eq!(document, before);
+    let version = made(set(&mut document, "Sn2", None, ArtifactField::Version, "1"));
+    assert_eq!(
+        refusal(set(
+            &mut document,
+            "Sn2",
+            Some(&version.artifact),
+            ArtifactField::Name,
+            "独立評価13",
+        )),
+        Refusal::NameLanguage
+    );
+    strict(&document);
 }
 
 #[test]
