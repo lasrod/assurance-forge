@@ -60,6 +60,12 @@ fn further(core: &Core, id: &str) -> Vec<Vec<(Option<String>, String)>> {
         .collect()
 }
 
+/// The key, its SACM id, of `id`'s further description at `at` (0 for the
+/// second description), as the details give it.
+fn key(core: &Core, id: &str, at: usize) -> String {
+    core.element(id).expect("a node").further_description_keys[at].clone()
+}
+
 fn pairs(pairs: &[(Option<&str>, &str)]) -> Vec<(Option<String>, String)> {
     pairs
         .iter()
@@ -101,7 +107,8 @@ fn issue_1364_add_edit_and_remove_are_each_one_undo_step() {
     let before = written(&mut core);
     applied(core.add_description("G1", "Scope: public roads", "en"));
     let added = written(&mut core);
-    applied(core.set_description_text("G1", 2, "範囲：公道", "ja", 2));
+    let scope = key(&core, "G1", 1);
+    applied(core.set_description_text("G1", &scope, "範囲：公道", "ja"));
     assert_eq!(
         further(&core, "G1")[1],
         pairs(&[
@@ -113,36 +120,44 @@ fn issue_1364_add_edit_and_remove_are_each_one_undo_step() {
     assert_eq!(written(&mut core), added);
     applied(core.undo());
     assert_eq!(written(&mut core), before);
-    applied(core.set_description_text("G1", 1, "Top-level claim", "en", 1));
+    let second = key(&core, "G1", 0);
+    applied(core.set_description_text("G1", &second, "Top-level claim", "en"));
     assert_eq!(further(&core, "G1")[0][0].1, "Top-level claim");
     applied(core.undo());
     assert_eq!(written(&mut core), before);
-    applied(core.remove_description("G1", 1, 1));
+    applied(core.remove_description("G1", &second));
     assert!(further(&core, "G1").is_empty());
     assert!(!written(&mut core).contains("Top-level safety claim"));
     applied(core.undo());
     assert_eq!(written(&mut core), before);
 }
 
-/// A third language is refused, as a statement's is (LG7), and so are the
-/// statement's own place and a place past the last; nothing changes.
+/// A third language is refused, as a statement's is (LG7), and so is a key
+/// that is no further description of the node: none at all, or another
+/// node's; nothing changes.
 #[test]
-fn issue_1364_a_third_language_and_a_wrong_place_are_refused() {
+fn issue_1364_a_third_language_and_a_wrong_key_are_refused() {
     let mut core = sample("en");
     let before = written(&mut core);
     refused(
         core.add_description("G1", "Svensk text", "sv"),
         "AF-EDIT-127",
     );
+    let second = key(&core, "G1", 0);
     refused(
-        core.set_description_text("G1", 1, "Svensk text", "sv", 1),
+        core.set_description_text("G1", &second, "Svensk text", "sv"),
         "AF-EDIT-127",
     );
     refused(
-        core.set_description_text("G1", 0, "Over it", "en", 1),
+        core.set_description_text("G1", "no-such-description", "Over it", "en"),
         "AF-EDIT-136",
     );
-    refused(core.remove_description("G1", 2, 1), "AF-EDIT-136");
+    refused(
+        core.remove_description("G1", "no-such-description"),
+        "AF-EDIT-136",
+    );
+    // G1's description is none of G2's.
+    refused(core.remove_description("G2", &second), "AF-EDIT-136");
     assert_eq!(written(&mut core), before);
 }
 
@@ -303,7 +318,8 @@ fn issue_1364_a_proposal_on_a_description_moved_by_a_removal_is_not_made_on_anot
             panic!("{answer:?}");
         };
         let id = filed.proposal.expect("filed");
-        applied(core.remove_description("G1", 1, 3));
+        let second = key(&core, "G1", 0);
+        applied(core.remove_description("G1", &second));
         while core
             .rebase_next()
             .is_some_and(|rebasing| rebasing.waiting > 0)
@@ -342,7 +358,8 @@ fn issue_1364_a_proposal_on_a_description_moved_by_a_removal_is_not_made_on_anot
 fn issue_1364_a_proposal_from_before_a_removal_is_refused() {
     let mut core = three_further();
     let from = state(&mut core);
-    applied(core.remove_description("G1", 1, 3));
+    let second = key(&core, "G1", 0);
+    applied(core.remove_description("G1", &second));
     match propose(
         &mut core,
         serde_json::json!([{ "command": "setDescriptionText", "element": "G1", "index": 2,
@@ -359,31 +376,34 @@ fn issue_1364_a_proposal_from_before_a_removal_is_refused() {
     assert_eq!(texts, ["Third", "Fourth"]);
 }
 
-/// A place read among the descriptions the node had: once an edit made
-/// meanwhile removed one, the place names another, so the edit is refused
-/// as out of date and the case keeps it (review of #1376).
+/// A description is named by its key, wherever the edits made meanwhile
+/// have moved it: with Description 2 removed and another added, so that
+/// the node has three again, an edit of Fourth is made on Fourth, never on
+/// the one added at its old place; the add answers with the new one's key;
+/// and a removed one's key names nothing (review of #1376).
 #[test]
-fn issue_1364_a_place_read_before_a_description_went_is_refused() {
+fn issue_1364_a_description_is_named_by_its_key_whatever_moved_it() {
     let mut core = three_further();
-    // Read among three; the first then removed by an edit before it.
-    applied(core.remove_description("G1", 1, 3));
-    refused(core.remove_description("G1", 2, 3), "AF-EDIT-009");
+    let [second, _, fourth] = [0, 1, 2].map(|at| key(&core, "G1", at));
+    applied(core.remove_description("G1", &second));
+    let EditResult::Applied { created, .. } = core.add_description("G1", "X", "en") else {
+        panic!("not added");
+    };
+    let added = key(&core, "G1", 2);
+    assert_eq!(created, std::slice::from_ref(&added));
+    applied(core.set_description_text("G1", &fourth, "Fourth, changed", "en"));
+    let texts: Vec<String> = further(&core, "G1")
+        .into_iter()
+        .map(|values| values[0].1.clone())
+        .collect();
+    assert_eq!(texts, ["Third", "Fourth, changed", "X"]);
+    refused(core.remove_description("G1", &second), "AF-EDIT-136");
     refused(
-        core.set_description_text("G1", 2, "Changed", "en", 3),
-        "AF-EDIT-009",
+        core.set_description_text("G1", &second, "Gone", "en"),
+        "AF-EDIT-136",
     );
-    let texts: Vec<String> = further(&core, "G1")
-        .into_iter()
-        .map(|values| values[0].1.clone())
-        .collect();
-    assert_eq!(texts, ["Third", "Fourth"]);
-    // Read among the two it has now, it is made.
-    applied(core.remove_description("G1", 2, 2));
-    let texts: Vec<String> = further(&core, "G1")
-        .into_iter()
-        .map(|values| values[0].1.clone())
-        .collect();
-    assert_eq!(texts, ["Third"]);
+    applied(core.remove_description("G1", &added));
+    assert_eq!(further(&core, "G1").len(), 2);
 }
 
 /// Each further description keeps its key, its SACM id, whatever its place:
@@ -402,12 +422,12 @@ fn issue_1364_each_further_description_keeps_its_key_wherever_it_moves() {
         three[0] != three[1] && three[1] != three[2] && three[0] != three[2],
         "{three:?}"
     );
-    applied(core.remove_description("G1", 1, 3));
+    applied(core.remove_description("G1", &three[0]));
     assert_eq!(keys(&core), three[1..]);
     applied(core.undo());
     assert_eq!(keys(&core), three);
     // Cleared in its one language, the second is removed; undone, it is back.
-    applied(core.set_description_text("G1", 2, "", "en", 3));
+    applied(core.set_description_text("G1", &three[1], "", "en"));
     assert_eq!(keys(&core), [three[0].clone(), three[2].clone()]);
     applied(core.undo());
     assert_eq!(keys(&core), three);

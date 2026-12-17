@@ -618,9 +618,11 @@ furtherDescriptions: Array<LangText>,
 /**
  * What names each of `further_descriptions`, in the same order,
  * whatever its place: the description's SACM id (review of #1376).
- * Element Properties keys its fields by it, so what is typed in one is
- * never written into another that an edit or an undo has moved into
- * its place. Not the case's text, and never shown.
+ * `Core::set_description_text` and `Core::remove_description` take
+ * it, and an add answers with it (`created`). Element Properties keys
+ * its fields by it, so what is typed in one is never written into
+ * another that an edit or an undo has moved into its place. Not the
+ * case's text, and never shown.
  */
 furtherDescriptionKeys: Array<string>, 
 /**

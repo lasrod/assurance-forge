@@ -91,7 +91,11 @@ beforeEach(() => {
   document.body.append(host);
   root = createRoot(host);
   edits = {
-    add: vi.fn(async () => 'applied' as const),
+    // The add answers with the key of the description it made: the next.
+    add: vi.fn(async (_id: string, _about: string, _text: string, _language: string, place: number, made: (key: string) => void) => {
+      made(`D${place}`);
+      return 'applied' as const;
+    }),
     set: vi.fn(async () => 'applied' as const),
     remove: vi.fn(async () => 'applied' as const),
   };
@@ -130,7 +134,7 @@ describe('further descriptions in Element Properties (#1364)', () => {
     expect(second).not.toBeNull();
     await type(second!, '最上位の主張');
     await leave(second!);
-    expect(edits.set).toHaveBeenCalledWith('G1', 'goal', 1, '最上位の主張', 'ja', 1);
+    expect(edits.set).toHaveBeenCalledWith('G1', 'goal', 'D2', 2, '最上位の主張', 'ja');
   });
 
   it('keeps what is typed in a description with it when an undo brings back one before it, focus still in its field', async () => {
@@ -151,7 +155,7 @@ describe('further descriptions in Element Properties (#1364)', () => {
     // Applied, the text is B's, at its place now, read among three.
     await leave(field('element-description-4')!);
     expect(edits.set).toHaveBeenCalledTimes(1);
-    expect(edits.set).toHaveBeenCalledWith('G1', 'goal', 3, 'Bravo, typed', 'en', 3);
+    expect(edits.set).toHaveBeenCalledWith('G1', 'goal', 'B', 4, 'Bravo, typed', 'en');
   });
 
   it('adds one from an empty set, focused on the interface language, as the next description', async () => {
@@ -163,12 +167,32 @@ describe('further descriptions in Element Properties (#1364)', () => {
     expect(document.activeElement).toBe(japanese);
     await type(japanese!, '範囲：公道');
     await leave(japanese!);
-    expect(edits.add).toHaveBeenCalledWith('G1', 'goal', '範囲：公道', 'ja', 3);
+    expect(edits.add).toHaveBeenCalledWith('G1', 'goal', '範囲：公道', 'ja', 3, expect.any(Function));
     // Once the details hold it, it is the description's own, with its menu.
     show(details([SECOND, { values: [{ lang: 'ja', text: '範囲：公道' }], shown: 0 }]), { languages: JA_JA, language: 'ja', revision: 2 });
     expect(testid('element-description-new')).toBeNull();
     expect(field('element-description-3-second')?.value).toBe('範囲：公道');
     expect(testid('element-description-add')).not.toBeNull();
+  });
+
+  it('becomes the description its add made, by the key the add answers, when another came back meanwhile', async () => {
+    show(details([SECOND]));
+    await press(testid('element-description-add')!);
+    const set = field('element-description-3')!;
+    await type(set, 'Scope');
+    // Applied with Ctrl+Enter, the focus staying in the field.
+    await act(async () => {
+      set.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true }));
+    });
+    expect(edits.add).toHaveBeenCalledTimes(1);
+    // An undo brought one back before it as the add was made: two more.
+    const back: LangText = { values: [{ lang: 'en', text: 'Back' }], shown: null };
+    const scope: LangText = { values: [{ lang: 'en', text: 'Scope' }], shown: null };
+    show(details([back, SECOND, scope], { furtherDescriptionKeys: ['B', 'D2', 'D3'] }), { revision: 3 });
+    expect(testid('element-description-new')).toBeNull();
+    expect(field('element-description-4')?.value).toBe('Scope');
+    expect(document.activeElement).toBe(field('element-description-4'));
+    expect(field('element-description-2')?.value).toBe('Back');
   });
 
   it('takes the empty set away when it is left, or on Escape, and nothing is made', async () => {

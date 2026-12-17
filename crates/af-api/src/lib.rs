@@ -3421,21 +3421,20 @@ impl Core {
     }
 
     /// Sets the text in `language`, one of the case's two (else
-    /// `AF-EDIT-127`), of the node `id`'s further description at `index`
-    /// (1 for the second) to `text`, as a statement is written (W98,
-    /// #1364): one SACM edit and one undo step. An empty text removes that
-    /// language's, and the description with its last. `AF-EDIT-136` for no
-    /// further description at `index`. `held` is how many further
-    /// descriptions the node had where `index` was read: with another
-    /// number now, an edit made meanwhile moved them, and the place may name
-    /// another one, so it is refused as out of date (`AF-EDIT-009`).
+    /// `AF-EDIT-127`), of the node `id`'s further description `key` to
+    /// `text`, as a statement is written (W98, #1364): one SACM edit and
+    /// one undo step. An empty text removes that language's, and the
+    /// description with its last. `key` is the description's SACM id, as
+    /// the details give it (`further_description_keys`): it names the
+    /// description wherever an edit or an undo made meanwhile has moved
+    /// it, so the edit is never made on another (review of #1376).
+    /// `AF-EDIT-136` where `key` is no further description of the node now.
     pub fn set_description_text(
         &mut self,
         id: &str,
-        index: usize,
+        key: &str,
         text: &str,
         language: &str,
-        held: usize,
     ) -> EditResult {
         if let Some(refused) = self.read_only_refusal() {
             return refused;
@@ -3447,9 +3446,9 @@ impl Core {
         let Some(open) = self.open.as_mut() else {
             return refused(NOTHING_OPEN);
         };
-        if commands::further_descriptions(open.session.document(), id).len() != held {
-            return refused(OUT_OF_DATE);
-        }
+        let Some(index) = further_place(open.session.document(), id, key) else {
+            return refused(commands::Refusal::NoFurtherDescription.code());
+        };
         match open
             .session
             .set_description_text(&open.view, id, index, text, &language)
@@ -3461,21 +3460,20 @@ impl Core {
         }
     }
 
-    /// Removes the node `id`'s further description at `index` (1 for the
-    /// second), with every language it holds (W99, #1364): one SACM edit
-    /// and one undo step. `AF-EDIT-136` for no further description there;
-    /// `AF-EDIT-009` where the node no longer has `held`, as
-    /// [`Core::set_description_text`] says.
-    pub fn remove_description(&mut self, id: &str, index: usize, held: usize) -> EditResult {
+    /// Removes the node `id`'s further description `key`, its SACM id,
+    /// with every language it holds (W99, #1364): one SACM edit and one
+    /// undo step. `AF-EDIT-136` where `key` is no further description of
+    /// the node now, as [`Core::set_description_text`] says.
+    pub fn remove_description(&mut self, id: &str, key: &str) -> EditResult {
         if let Some(refused) = self.read_only_refusal() {
             return refused;
         }
         let Some(open) = self.open.as_mut() else {
             return refused(NOTHING_OPEN);
         };
-        if commands::further_descriptions(open.session.document(), id).len() != held {
-            return refused(OUT_OF_DATE);
-        }
+        let Some(index) = further_place(open.session.document(), id, key) else {
+            return refused(commands::Refusal::NoFurtherDescription.code());
+        };
         match open.session.remove_description(&open.view, id, index) {
             Ok(Some(record)) => self.changed(&record, None),
             Ok(None) => EditResult::Unchanged,
@@ -8821,6 +8819,16 @@ pub(crate) fn proposal_changes(
     }
     changed.retain(|id| !added.contains(id));
     (added, changed, removed)
+}
+
+/// The place among the node `id`'s descriptions (1 for the second) of its
+/// further description `key`, its SACM id, or `None` where `key` is none of
+/// them now (#1364).
+fn further_place(document: &sacm::model::Document, id: &str, key: &str) -> Option<usize> {
+    commands::further_description_ids(document, id)
+        .iter()
+        .position(|each| each == key)
+        .map(|at| at + 1)
 }
 
 #[cfg(test)]

@@ -1317,17 +1317,6 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     return shown.current ?? revision;
   }, []);
   /**
-   * `held`, the further descriptions a place was read among (#1364), once
-   * the edits on their way are answered: a place edit is sent after them,
-   * in order, and not followed as {@link followingEdits} follows them, so
-   * one that moved the descriptions has the core refuse it (AF-EDIT-009)
-   * instead of making it on the description that took the place.
-   */
-  const placedAfterEdits = useCallback(async (held: number): Promise<number> => {
-    if (inflight.current.size > 0) await Promise.allSettled([...inflight.current]);
-    return held;
-  }, []);
-  /**
    * The history once the edits on their way are answered: whether the case
    * and its review have changes not saved, as a question before replacing
    * the case must know it. The last answer shown can be older: a field left
@@ -2267,39 +2256,45 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
   );
   /**
    * A node's further description (#1364): one added holding `text` in
-   * `language`, one at `index` (1 for the second description) set in
-   * `language`, or one removed; one edit, one undo step, said with the
-   * number its label shows.
+   * `language`, its key (its SACM id) given to `made` once it is; one set
+   * in `language`, or removed, named by its key, which names it wherever
+   * the edits made meanwhile have moved it; one edit, one undo step, said
+   * with the number its label shows (`place`). A set's key may be on its
+   * way, an add's answer: the set is sent at once, among the edits a save
+   * waits for, and made once the key is known; with none (the add
+   * refused), its text is added instead, its key given to `made`.
    */
   const furtherDescription = useCallback(
     (
       id: string,
       change:
-        | { kind: 'add'; text: string; language: string; place: number }
-        | { kind: 'set'; index: number; text: string; language: string; held: number; after?: Promise<TextOutcome> }
-        | { kind: 'remove'; index: number; held: number },
+        | { kind: 'add'; text: string; language: string; place: number; made?: (key: string) => void }
+        | { kind: 'set'; key: string | Promise<string | null>; place: number; text: string; language: string; made?: (key: string) => void }
+        | { kind: 'remove'; key: string; place: number },
       about: NodeKind | null,
       onShown: EditShown,
     ) => {
       const said: DocumentState = {
         kind: 'furtherDescription',
         action: change.kind === 'add' ? 'added' : change.kind === 'set' ? 'changed' : 'removed',
-        place: change.kind === 'add' ? change.place : change.index + 1,
+        place: change.place,
+      };
+      const added = async (on: Core, text: string, language: string, made?: (key: string) => void) => {
+        const result = await on.addDescription(id, text, language);
+        const key = result.result === 'applied' ? result.created[0] : undefined;
+        if (key !== undefined) made?.(key);
+        return result;
       };
       return edit(
         async (on) => {
-          if (change.kind === 'add') return on.addDescription(id, change.text, change.language);
-          if (change.kind === 'remove') return on.removeDescription(id, change.index, await placedAfterEdits(change.held));
-          // After the edits on their way now, the add among them: asked
-          // before this edit is among them, so it never waits for itself.
-          const held = placedAfterEdits(change.held);
-          // The add that makes it refused: this text is added instead, as it
-          // would have been had it been applied first.
-          if (change.after && (await change.after) !== 'applied') {
+          if (change.kind === 'add') return added(on, change.text, change.language, change.made);
+          if (change.kind === 'remove') return on.removeDescription(id, change.key);
+          const key = await change.key;
+          if (key === null) {
             if (said.kind === 'furtherDescription') said.action = 'added';
-            return on.addDescription(id, change.text, change.language);
+            return added(on, change.text, change.language, change.made);
           }
-          return on.setDescriptionText(id, change.index, change.text, change.language, await held);
+          return on.setDescriptionText(id, key, change.text, change.language);
         },
         'mark',
         id,
@@ -2308,7 +2303,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
         said,
       );
     },
-    [edit, placedAfterEdits],
+    [edit],
   );
   /**
    * Sets the topic `topic` of the open pattern's description (W77), from

@@ -927,17 +927,16 @@ export interface Core {
    */
   addDescription(id: string, text: string, language: string): Promise<EditResult>;
   /**
-   * Sets the text in `language` of the node `id`'s further description at
-   * `index` (1 for the second description) to `text`, as a statement is
-   * written (W98, #1364); an empty text removes that language's, and the
-   * description with its last. AF-EDIT-136 for no further description there.
-   * `held` is how many further descriptions the node had where `index` was
-   * read: with another number now, an edit made meanwhile moved them, and
-   * it is refused as out of date (AF-EDIT-009).
+   * Sets the text in `language` of the node `id`'s further description
+   * `key`, its SACM id as the details give it (`furtherDescriptionKeys`),
+   * to `text`, as a statement is written (W98, #1364); an empty text
+   * removes that language's, and the description with its last. The key
+   * names it wherever an edit or an undo made meanwhile has moved it.
+   * AF-EDIT-136 where `key` is no further description of the node now.
    */
-  setDescriptionText(id: string, index: number, text: string, language: string, held: number): Promise<EditResult>;
-  /** Removes the node `id`'s further description at `index` (1 for the second), with every language it holds (W99, #1364), read among `held` (AF-EDIT-009 otherwise). */
-  removeDescription(id: string, index: number, held: number): Promise<EditResult>;
+  setDescriptionText(id: string, key: string, text: string, language: string): Promise<EditResult>;
+  /** Removes the node `id`'s further description `key`, its SACM id, with every language it holds (W99, #1364); AF-EDIT-136 where it is none now. */
+  removeDescription(id: string, key: string): Promise<EditResult>;
   /**
    * The two languages the open case's texts are written in, English and the
    * second (LG4), and the others it holds, read only; null when nothing is

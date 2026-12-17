@@ -1737,6 +1737,15 @@ element (AF-EDIT-067), as for W17; a read-only file offers none
 | W98 | One language's text of a further description | As W17 writes the first's, in the description at the place named: `SetContent` writing the value in the language chosen (AF-EDIT-127 for another), else a new value tagged with it, added after the others (LG1); every other value kept as it is. An empty text removes the value in the language, and the description where it was the last, with W94's rule for value ids and the refusal of what metadata or a part names (AF-EDIT-089, AF-EDIT-015). A term's text is refused (AF-EDIT-014). A place of 0 or past the last is refused (AF-EDIT-136) | Decided by the maintainer on 17 December 2026 (#1364) | W17, LG1 to LG7. `crates/af-gsn/tests/further_descriptions.rs` (the languages kept, a value cleared and the description removed with its last) |
 | W99 | A further description removed | `DeleteElement` of the description at the place named, with every language it holds; the others keep their order. Refused where metadata or a part names it (AF-EDIT-089, AF-EDIT-015), or at a place of 0 or past the last (AF-EDIT-136) | Decided by the maintainer on 17 December 2026 (#1364) | The round trip in `crates/af-gsn/tests/further_descriptions.rs` reads the remaining descriptions back in order and language |
 
+Element Properties names a further description by its SACM id, its key,
+which the details give (`further_description_keys`): W98 and W99 are made on
+the description with that id, wherever an edit or an undo made meanwhile
+has moved it, and an id that is no further description of the node now is
+refused (AF-EDIT-136). W97 answers with the id of the description it made
+(`created`). An agent names one by its place, as `element` lists them; a
+proposal on one that a change of the case has moved is held stale
+(AF-REVIEW-030, AU2).
+
 The rebuild (RB4 of [the rebuild plan](../roadmap/rebuild-testing.md))
 makes each further description of a node, in the file's order, with W97 in
 its first language and W98 for the others, English first, in English and the

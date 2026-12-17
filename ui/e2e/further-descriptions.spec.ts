@@ -180,9 +180,10 @@ declare global {
   }
 }
 
-/** Holds each call of `method` to the core until let go, as dialog-focus.spec.ts does. */
-async function holding(page: Page, method: string) {
+/** Holds each call of `method` (or of each of them) to the core until let go, in the order asked, as dialog-focus.spec.ts does. */
+async function holding(page: Page, method: string | string[]) {
   await page.addInitScript((method) => {
+    const held = Array.isArray(method) ? method : [method];
     const send = Worker.prototype.postMessage;
     let waiting: Array<() => void> = [];
     let count = 0;
@@ -196,7 +197,7 @@ async function holding(page: Page, method: string) {
     };
     Worker.prototype.postMessage = function (this: Worker, ...args: unknown[]) {
       const message = args[0] as { method?: string } | null;
-      if (message?.method !== method) return Reflect.apply(send, this, args);
+      if (!held.includes(message?.method ?? '')) return Reflect.apply(send, this, args);
       count += 1;
       waiting.push(() => Reflect.apply(send, this, args));
     } as typeof send;
@@ -225,7 +226,7 @@ test('a set’s second language applied before its add is answered is that descr
   expect(descriptionsOfG1(await saved(page)).at(-1)).toEqual(['en:Scope', 'ja:範囲']);
 });
 
-test('a description removed while a clear that moves the others is on its way is not another one', async ({ page }) => {
+test('a description removed while a clear that moves the others is on its way is the one asked', async ({ page }) => {
   await holding(page, 'setDescriptionText');
   await opened(page);
   await selectG1(page);
@@ -241,19 +242,46 @@ test('a description removed while a clear that moves the others is on its way is
   await page.getByTestId('element-description-3').fill('');
   await page.getByTestId('element-description-3').blur();
   await expect.poll(() => page.evaluate(() => window.__heldCalls!.count())).toBe(1);
-  // Description 4 removed from its menu before the clear is answered.
+  // Description 4 removed from its menu before the clear is answered: Fourth
+  // is named by its key, wherever the clear moves it.
   await page.getByTestId('element-description-4-menu').click();
   await page.getByRole('menuitem', { name: 'Remove description 4', exact: true }).click();
   await page.evaluate(() => window.__heldCalls!.release(false));
-  await expect.poll(() => revision(page)).toBe(5);
-  // The clear made, the remove refused as out of date: Fifth stays.
-  await expect(page.getByText('The argument changed in the meantime. Try again.').first()).toBeVisible();
-  expect(await revision(page)).toBe(5);
-  expect(descriptionsOfG1(await saved(page)).slice(1).map((values) => values.join(' '))).toEqual([
-    `en:${'Top-level safety claim for the autonomous vehicle deployment'} ja:${'自動運転車の導入に関する最上位の安全主張'}`,
-    'en:Fourth',
-    'en:Fifth',
-  ]);
+  await expect.poll(() => revision(page)).toBe(6);
+  expect(descriptionsOfG1(await saved(page)).slice(1).map((values) => values.join(' '))).toEqual([`en:${SECOND_EN} ja:${SECOND_JA}`, 'en:Fifth']);
+});
+
+test('an edit of a description sent after a remove and an add on their way is made on it, never on the one added', async ({ page }) => {
+  await holding(page, ['removeDescription', 'addDescription', 'setDescriptionText']);
+  await opened(page);
+  await selectG1(page);
+  // G1: Description 2 from the file, then 3 and 4 in English alone.
+  for (const [at, text] of [[3, 'Third'], [4, 'Fourth']] as const) {
+    await page.getByTestId('element-description-add').click();
+    await page.getByTestId(`element-description-${at}`).fill(text);
+    await page.keyboard.press('Tab');
+    await expect.poll(() => page.evaluate(() => window.__heldCalls!.count())).toBe(at - 2);
+    await page.evaluate(() => window.__heldCalls!.release(false));
+    await expect.poll(() => revision(page)).toBe(at - 1);
+  }
+  // Description 2 removed, its answer held: the page still shows three.
+  await page.getByTestId('element-description-2-menu').click();
+  await page.getByRole('menuitem', { name: 'Remove description 2', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => window.__heldCalls!.count())).toBe(3);
+  // A description added, X, and held: the node will have three again.
+  await page.getByTestId('element-description-add').click();
+  await page.getByTestId('element-description-5').fill('X');
+  await page.keyboard.press('Tab');
+  await expect.poll(() => page.evaluate(() => window.__heldCalls!.count())).toBe(4);
+  // Fourth, still Description 4 on the page, edited before either is answered.
+  await page.getByTestId('element-description-4').fill('Fourth, changed');
+  await page.getByTestId('element-description-4').blur();
+  // Sent at once, it is held behind them; let go, the three are made in turn.
+  await expect.poll(() => page.evaluate(() => window.__heldCalls!.count())).toBe(5);
+  await page.evaluate(() => window.__heldCalls!.release(false));
+  await expect.poll(() => revision(page)).toBe(6);
+  await expect(page.getByTestId('element-description-new')).toHaveCount(0);
+  expect(descriptionsOfG1(await saved(page)).slice(1).map((values) => values.join(' '))).toEqual(['en:Third', 'en:Fourth, changed', 'en:X']);
 });
 
 test('a set typed in while an undo brings a description back keeps its text for a new one, never over that one', async ({ page }) => {

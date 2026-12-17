@@ -4308,32 +4308,30 @@ fn add_description(
     Ok(lock(&state)?.core.add_description(&id, &text, &language))
 }
 
-/// Sets the text in `language` of a node's further description at `index`
-/// (1 for the second) (W98, #1364).
+/// Sets the text in `language` of a node's further description `key`, its
+/// SACM id (W98, #1364).
 #[tauri::command]
 fn set_description_text(
     id: String,
-    index: usize,
+    key: String,
     text: String,
     language: String,
-    held: usize,
     state: Shared<'_>,
 ) -> Result<af_api::contract::EditResult, String> {
     Ok(lock(&state)?
         .core
-        .set_description_text(&id, index, &text, &language, held))
+        .set_description_text(&id, &key, &text, &language))
 }
 
-/// Removes a node's further description at `index` (1 for the second),
-/// with every language it holds (W99, #1364).
+/// Removes a node's further description `key`, its SACM id, with every
+/// language it holds (W99, #1364).
 #[tauri::command]
 fn remove_description(
     id: String,
-    index: usize,
-    held: usize,
+    key: String,
     state: Shared<'_>,
 ) -> Result<af_api::contract::EditResult, String> {
-    Ok(lock(&state)?.core.remove_description(&id, index, held))
+    Ok(lock(&state)?.core.remove_description(&id, &key))
 }
 
 /// The two languages the open case's texts are written in, and the others
