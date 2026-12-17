@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Diagram, DiagramEdge, DiagramNode, Point } from '../core/Core';
+import type { Diagram, DiagramEdge, DiagramNode, Point, Rect } from '../core/Core';
 import {
   boundsOf,
   hitLink,
@@ -16,6 +16,8 @@ import {
   focusRings,
   ringBeyond,
   outsetPolygon,
+  snapper,
+  strokeRows,
   EDGE_REACH,
   edgeDistance,
   edgeKey,
@@ -93,6 +95,8 @@ function recorder() {
   const framed: { x: number; y: number; width: number; height: number }[] = [];
   /** The points of each path, as begun, moved to and drawn to. */
   const shapes: { x: number; y: number }[][] = [];
+  /** Each point a path moves or draws a line to, in order, across paths. */
+  const vertices: Point[] = [];
   let alpha = 1;
   let dash: number[] = [];
   let lineWidth = 1;
@@ -126,7 +130,11 @@ function recorder() {
             dash = pattern;
           };
         if (name === 'beginPath') return () => shapes.push([]);
-        if (name === 'moveTo' || name === 'lineTo') return (x: number, y: number) => shapes.at(-1)?.push({ x, y });
+        if (name === 'moveTo' || name === 'lineTo')
+          return (x: number, y: number) => {
+            shapes.at(-1)?.push({ x, y });
+            vertices.push({ x, y });
+          };
         if (name === 'strokeRect')
           return (x: number, y: number, width: number, height: number) => {
             outlines.push({ style: strokeStyle, dash });
@@ -147,7 +155,7 @@ function recorder() {
       },
     },
   ) as unknown as CanvasRenderingContext2D;
-  return { context, texts, fonts, fills, strokes, widths, dashes, rects, paths, outlines, arcs, alphas, shapes, framed };
+  return { context, texts, fonts, fills, strokes, widths, dashes, rects, paths, outlines, arcs, alphas, shapes, framed, vertices };
 }
 
 const palette: Palette = {
@@ -314,8 +322,9 @@ describe('draw', () => {
         height: 600,
         dpr: 1,
       });
-      // The shape's rectangle, then the decorator's parts.
-      expect(drawn.paths).toEqual([goal.bounds, tabs[0], tabs[1], symbol]);
+      // The shape's rectangle, then the decorator's parts, each on the device's pixels (#1090).
+      const snap = snapper({ scale, offsetX: 0, offsetY: 0, dpr: 1 });
+      expect(drawn.paths).toEqual([goal.bounds, tabs[0], tabs[1], symbol].map((part) => snap.rect(part, 1)));
       // The node's fill, then each part in the ground colour, outlined in the line colour.
       expect(drawn.fills.filter((style) => style === palette.ground)).toHaveLength(3);
       expect(drawn.strokes.filter((style) => style === palette.line)).toHaveLength(4);
@@ -725,15 +734,15 @@ describe('underline', () => {
   // DATUM's Diagram canvas: straight lines on whole device pixels (#1082).
   it('puts its top on a whole device pixel and makes it whole device pixels thick', () => {
     // dpr 1, scale 1.5, offset 0.3: (40 + 2) * 1.5 + 0.3 = 63.3 rounds to 63; 1px is one row.
-    const one = underline(40, 2, 1, { scale: 1.5, offsetY: 0.3, dpr: 1 });
+    const one = underline(40, 2, 1, { scale: 1.5, offsetX: 0, offsetY: 0.3, dpr: 1 });
     expect(one.y * 1.5 + 0.3).toBeCloseTo(63, 9);
     expect(one.height * 1.5).toBeCloseTo(1, 9);
     // dpr 1.25: 63.3 CSS px is device row 79.125, rounded to 79; 1px is 1.25 rows, rounded to 1.
-    const fractional = underline(40, 2, 1, { scale: 1.5, offsetY: 0.3, dpr: 1.25 });
+    const fractional = underline(40, 2, 1, { scale: 1.5, offsetX: 0, offsetY: 0.3, dpr: 1.25 });
     expect((fractional.y * 1.5 + 0.3) * 1.25).toBeCloseTo(79, 9);
     expect(fractional.height * 1.5 * 1.25).toBeCloseTo(1, 9);
     // dpr 2: 2px of the hovered line is four rows.
-    const hovered = underline(40, 2, 2, { scale: 1.5, offsetY: 0.3, dpr: 2 });
+    const hovered = underline(40, 2, 2, { scale: 1.5, offsetX: 0, offsetY: 0.3, dpr: 2 });
     expect((hovered.y * 1.5 + 0.3) * 2).toBeCloseTo(127, 9);
     expect(hovered.height * 1.5 * 2).toBeCloseTo(4, 9);
   });
@@ -742,7 +751,7 @@ describe('underline', () => {
   // the text, so the line neither cuts descenders zoomed in nor floats
   // below the text zoomed out (design review of #1089).
   it('keeps its gap below the baseline in proportion to the text', () => {
-    const gapAt = (scale: number) => underline(40, 2, 1, { scale, offsetY: 0, dpr: 1 }).y * scale - 40 * scale;
+    const gapAt = (scale: number) => underline(40, 2, 1, { scale, offsetX: 0, offsetY: 0, dpr: 1 }).y * scale - 40 * scale;
     expect(gapAt(4)).toBeCloseTo(8, 9);
     expect(gapAt(0.5)).toBeCloseTo(1, 9);
   });
@@ -751,14 +760,14 @@ describe('underline', () => {
   // rest: at 1.5 the rest line is 2 rows, the hovered one 4, not 3.
   it('keeps the hovered line twice as thick as the line at rest', () => {
     for (const dpr of [1, 1.25, 1.5, 2, 3]) {
-      const rest = underline(40, 2, 1, { scale: 1, offsetY: 0, dpr }).height * dpr;
-      const hovered = underline(40, 2, 2, { scale: 1, offsetY: 0, dpr }).height * dpr;
+      const rest = underline(40, 2, 1, { scale: 1, offsetX: 0, offsetY: 0, dpr }).height * dpr;
+      const hovered = underline(40, 2, 2, { scale: 1, offsetX: 0, offsetY: 0, dpr }).height * dpr;
       expect(hovered, `dpr ${dpr}`).toBeCloseTo(2 * rest, 9);
     }
   });
 
   it('is never thinner than one device pixel', () => {
-    const thin = underline(40, 2, 1, { scale: 1, offsetY: 0, dpr: 0.4 });
+    const thin = underline(40, 2, 1, { scale: 1, offsetX: 0, offsetY: 0, dpr: 0.4 });
     expect(thin.height * 0.4).toBeCloseTo(1, 9);
   });
 });
@@ -917,10 +926,20 @@ describe('a choice (E14)', () => {
     draw(outlined.context, diagram, unit, palette, families, at, proposedOn);
     const plainProposal = recorder();
     draw(plainProposal.context, diagram, unit, palette, families, at, { ...proposedOn, selected: null });
-    expect(plainProposal.framed).toEqual([{ x: rect.x - 5, y: rect.y - 5, width: rect.width + 10, height: rect.height + 10 }]);
+    // Each placed from the snapped outline on whole device pixels (#1090),
+    // within a device pixel of where it would be unsnapped.
+    const snap = snapper({ ...unit, dpr: 1 });
+    const near = (drawn: Rect, exact: Rect) => {
+      expect(Math.abs(drawn.x - exact.x)).toBeLessThanOrEqual(1);
+      expect(Math.abs(drawn.y - exact.y)).toBeLessThanOrEqual(1);
+      expect(Math.abs(drawn.x + drawn.width - (exact.x + exact.width))).toBeLessThanOrEqual(1);
+      expect(Math.abs(drawn.y + drawn.height - (exact.y + exact.height))).toBeLessThanOrEqual(1);
+    };
+    expect(plainProposal.framed).toEqual([snap.around(rect, 1, 5, 2)]);
+    near(plainProposal.framed[0], { x: rect.x - 5, y: rect.y - 5, width: rect.width + 10, height: rect.height + 10 });
     const pushed = 5 + past + 2;
-    expect(outlined.framed[0].x).toBeCloseTo(rect.x - pushed);
-    expect(outlined.framed[0].width).toBeCloseTo(rect.width + 2 * pushed);
+    expect(outlined.framed).toEqual([snap.around(rect, 1, pushed, 2)]);
+    near(outlined.framed[0], { x: rect.x - pushed, y: rect.y - pushed, width: rect.width + 2 * pushed, height: rect.height + 2 * pushed });
     // Hovered alone, no ring: the heavier outline still says hovered.
     const hovered = recorder();
     draw(hovered.context, diagram, unit, palette, families, at, { selected: null, hovered: 'ch' });
@@ -1017,11 +1036,13 @@ describe('the architecture view (CA9 to CA11)', () => {
   it('draws an interface connector: its square outlined and its identifier, which goes far out', () => {
     const near = recorder();
     draw(near.context, { nodes: [symbol], edges: [], bounds: symbol.bounds }, unit, palette, families, at);
-    expect(near.paths).toContainEqual({ x: 96, y: -4, width: 8, height: 8 });
+    // On the device's pixels (#1090).
+    const square = { x: 96, y: -4, width: 8, height: 8 };
+    expect(near.paths).toContainEqual(snapper({ ...unit, dpr: 1 }).rect(square, 1));
     expect(near.texts).toContain('VehicleInterface');
     const far = recorder();
     draw(far.context, { nodes: [symbol], edges: [], bounds: symbol.bounds }, { scale: 0.4, offsetX: 0, offsetY: 0 }, palette, families, at);
-    expect(far.paths).toContainEqual({ x: 96, y: -4, width: 8, height: 8 });
+    expect(far.paths).toContainEqual(snapper({ scale: 0.4, offsetX: 0, offsetY: 0, dpr: 1 }).rect(square, 1));
     expect(far.texts).not.toContain('VehicleInterface');
   });
 
@@ -1110,7 +1131,7 @@ describe('relationships', () => {
     draw(drawn.context, { ...two, nodes: [] }, unit, palette, families, { width: 800, height: 600, dpr: 1 }, { selected: 'i1 G1 G3', hovered: null });
     // The other line of i1 and its arrowhead stay plain; the selected one is drawn last.
     expect(drawn.strokes).toEqual(['#000', '#000', '#00f', '#00f']);
-    expect(drawn.widths).toEqual([1, 1, 2.5, 2.5]);
+    expect(drawn.widths).toEqual([1, 1, 3, 3]);
   });
 
   it('draws a challenge dashed and a neutral edge dotted', () => {
@@ -1133,7 +1154,7 @@ describe('relationships', () => {
     // The optional line first, the selected one last: each line, its
     // arrowhead, then its ball, stroked in the line's colour and weight.
     expect(drawn.strokes).toEqual(['#000', '#000', '#000', '#00f', '#00f', '#00f']);
-    expect(drawn.widths).toEqual([1, 1, 1, 2.5, 2.5, 2.5]);
+    expect(drawn.widths).toEqual([1, 1, 1, 3, 3, 3]);
     // Filled: the hollow ball with the ground, the solid one with the line.
     expect(drawn.fills).toEqual(['#000', '#fff', '#00f', '#00f']);
     // Only the solid ball's label, in the identifier family.
@@ -1154,11 +1175,198 @@ describe('relationships', () => {
     });
     // The hovered line and its arrowhead, then the selected ones, which are drawn last.
     expect(drawn.strokes).toEqual(['#000', '#000', '#00f', '#00f']);
-    expect(drawn.widths).toEqual([2, 2, 2.5, 2.5]);
+    expect(drawn.widths).toEqual([2, 2, 3, 3]);
 
     const plain = recorder();
     draw(plain.context, { ...withEdges, nodes: [] }, unit, palette, families, { width: 800, height: 600, dpr: 1 });
     expect(plain.widths).toEqual([1, 1, 1, 1]);
+  });
+});
+
+// DATUM's Diagram canvas: straight lines on whole device pixels (#1090).
+describe('lines on device pixels', () => {
+  const ratios = [1, 1.25, 1.5, 2, 3];
+  const zooms = [0.51, 1, 1.37, 2];
+  // Offsets and coordinates that are not whole, as panning and af-layout give.
+  const offsetX = 13.37;
+  const offsetY = 7.71;
+  /** Where a line's two sides are, in device px, at `value` with `rows` rows. */
+  const sides = (value: number, offset: number, scale: number, dpr: number, rows: number) => {
+    const middle = (value * scale + offset) * dpr;
+    return [middle - rows / 2, middle + rows / 2];
+  };
+  const whole = (value: number) => Math.abs(value - Math.round(value)) < 1e-6;
+
+  it('rounds a 1px line to whole rows, at least one, and an n px line to n times those rows', () => {
+    expect([0.4, 1, 1.25, 1.5, 1.75, 2, 3].map((dpr) => strokeRows(1, dpr))).toEqual([1, 1, 1, 2, 2, 2, 3]);
+    expect([1, 1.5, 2, 3].map((dpr) => strokeRows(2, dpr))).toEqual([2, 4, 4, 6]);
+    // A width that is not whole is rounded after the multiple: a selected line's 2.5.
+    expect([1, 1.5, 2].map((dpr) => strokeRows(2.5, dpr))).toEqual([3, 5, 5]);
+  });
+
+  it('puts both sides of a line on whole device pixels, never more than half a pixel from where it was', () => {
+    for (const dpr of ratios) {
+      for (const scale of zooms) {
+        const snap = snapper({ scale, offsetX, offsetY, dpr });
+        for (const css of [1, 2, 2.5, 3]) {
+          const rows = strokeRows(css, dpr);
+          expect(snap.width(css) * scale * dpr, `width ${css} at ${dpr}`).toBeCloseTo(rows, 9);
+          for (const value of [0, 10.3, 99.95, 417.123]) {
+            const at = `${css}px at ${value}, dpr ${dpr}, zoom ${scale}`;
+            for (const [snapped, offset] of [
+              [snap.x(value, css), offsetX],
+              [snap.y(value, css), offsetY],
+            ]) {
+              const [low, high] = sides(snapped, offset, scale, dpr, rows);
+              expect(whole(low) && whole(high), at).toBe(true);
+              expect(Math.abs((snapped - value) * scale * dpr), at).toBeLessThanOrEqual(0.5 + 1e-9);
+            }
+          }
+        }
+      }
+    }
+  });
+
+  it("draws a node's outline and a line's straight runs on whole device pixels", () => {
+    const curve = edge('i2', [{ x: 300.3, y: 10.1 }, { x: 320.7, y: 30.9 }, { x: 350.2, y: 40.4 }], { x: 352.1, y: 50.3 });
+    const placed: Diagram = {
+      nodes: [{ ...node('G1', 10.3), shape: { type: 'rectangle', rect: { x: 10.3, y: 0.45, width: 200.2, height: 80.6 } } }],
+      edges: [
+        edge('i1', [{ x: 110.45, y: 81.05 }, { x: 110.45, y: 140.7 }, { x: 260.15, y: 140.7 }, { x: 260.15, y: 189.6 }], { x: 260.15, y: 199.6 }),
+        curve,
+      ],
+      bounds: { x: 0, y: 0, width: 400, height: 300 },
+    };
+    for (const dpr of ratios) {
+      for (const scale of zooms) {
+        const drawn = recorder();
+        draw(drawn.context, placed, { scale, offsetX, offsetY }, palette, families, { width: 800, height: 600, dpr });
+        const at = `dpr ${dpr}, zoom ${scale}`;
+        // The line first: its width, then each run on whole pixels across it.
+        const rows = drawn.widths[0] * scale * dpr;
+        expect(rows, at).toBeCloseTo(strokeRows(1, dpr), 9);
+        const route = drawn.vertices.slice(0, 4);
+        const crisp = (value: number, offset: number) => sides(value, offset, scale, dpr, rows).every(whole);
+        for (const [index, axis] of [
+          [0, 'x'],
+          [1, 'x'],
+          [1, 'y'],
+          [2, 'y'],
+          [2, 'x'],
+          [3, 'x'],
+        ] as const) {
+          expect(crisp(route[index][axis], axis === 'x' ? offsetX : offsetY), `${at}: point ${index} ${axis}`).toBe(true);
+        }
+        // Its runs stay straight: a vertical run's two ends share an x.
+        expect(route[0].x).toBe(route[1].x);
+        expect(route[1].y).toBe(route[2].y);
+        expect(route[2].x).toBe(route[3].x);
+        // The arrowhead's tip is on the line, and the head is moved whole.
+        const head = drawn.vertices.slice(4, 7);
+        expect(head[0].x).toBe(route[3].x);
+        expect(head[1].x - head[0].x).toBeCloseTo(-5, 9);
+        expect(head[2].x - head[0].x).toBeCloseTo(5, 9);
+        expect(head[1].y - head[0].y).toBeCloseTo(-10, 9);
+        // A curve's points are left where they are, so it is not bent into steps.
+        expect(drawn.vertices.slice(7, 10)).toEqual(curve.points);
+        // The node's outline: its rectangle's four sides.
+        const outline = drawn.paths[0];
+        const width = drawn.widths[4] * scale * dpr;
+        expect(width, at).toBeCloseTo(strokeRows(1, dpr), 9);
+        for (const x of [outline.x, outline.x + outline.width]) expect(sides(x, offsetX, scale, dpr, width).every(whole), `${at}: x ${x}`).toBe(true);
+        for (const y of [outline.y, outline.y + outline.height]) expect(sides(y, offsetY, scale, dpr, width).every(whole), `${at}: y ${y}`).toBe(true);
+      }
+    }
+  });
+
+  it('keeps the focus ring and a proposal outline as far from the node outline on every side', () => {
+    // Sides at fractional device positions, which round apart one by one.
+    for (const rect of [
+      { x: 10.2, y: 10.7, width: 100.4, height: 100 },
+      { x: 10.7, y: 10.2, width: 100, height: 100.4 },
+    ]) {
+      const placed: Diagram = { ...diagram, nodes: [{ ...node('G1', 0), shape: { type: 'rectangle', rect }, bounds: rect }] };
+      for (const dpr of [1, 1.5, 2]) {
+        for (const selected of [null, 'G1']) {
+          const drawn = recorder();
+          const marks: Marks = { selected, hovered: null, focus: 'G1', proposed: { added: new Set(['G1']), changed: new Set() } };
+          draw(drawn.context, placed, { scale: 1, offsetX: 0, offsetY: 0 }, palette, families, { width: 800, height: 600, dpr }, marks);
+          // The ring first (beneath the diagram), then the outline; the proposal's last.
+          const [ring, outline] = drawn.paths;
+          const [ringRows, outlineRows] = [drawn.widths[0] * dpr, drawn.widths[1] * dpr];
+          const proposal = drawn.framed[0];
+          // strokeRect strokes no path the recorder sees: its width is a 2px line's.
+          const proposalRows = strokeRows(2, dpr);
+          /** The clear device px between the outline's outer sides and a ring's inner sides: left, top, right, bottom. */
+          const gaps = (around: { x: number; y: number; width: number; height: number }, rows: number) => [
+            outline.x * dpr - outlineRows / 2 - (around.x * dpr + rows / 2),
+            outline.y * dpr - outlineRows / 2 - (around.y * dpr + rows / 2),
+            (around.x + around.width) * dpr - rows / 2 - ((outline.x + outline.width) * dpr + outlineRows / 2),
+            (around.y + around.height) * dpr - rows / 2 - ((outline.y + outline.height) * dpr + outlineRows / 2),
+          ];
+          const at = `${JSON.stringify(rect)}, dpr ${dpr}, selected ${selected}`;
+          for (const [what, sides] of [
+            ['ring', gaps(ring, ringRows)],
+            ['proposal', gaps(proposal, proposalRows)],
+          ] as const) {
+            expect(sides.every((gap) => Math.abs(gap - sides[0]) < 1e-6), `${what} ${at}: ${sides.join(' ')}`).toBe(true);
+            expect(sides.every(whole) && sides[0] > 0, `${what} ${at}: ${sides.join(' ')}`).toBe(true);
+          }
+        }
+      }
+    }
+  });
+
+  it("keeps a line's focus ring as far from the line on both sides, plain or selected", () => {
+    for (const x of [100.3, 100.7]) {
+      const line = edge('i1', [{ x, y: 10.1 }, { x, y: 200.2 }], { x, y: 210.2 });
+      const key = edgeKey(line);
+      for (const dpr of [1, 1.5, 2]) {
+        for (const selected of [null, key]) {
+          const drawn = recorder();
+          draw(drawn.context, { nodes: [], edges: [line], bounds: line.bounds }, { scale: 1, offsetX: 0, offsetY: 0 }, palette, families, { width: 800, height: 600, dpr }, {
+            selected,
+            hovered: null,
+            focus: key,
+          });
+          // The ring's two strokes, the outer then the clear inner one, each on the route (three points); then the line.
+          const [outer, inner, width] = drawn.widths.slice(0, 3).map((each) => each * dpr);
+          const ring = drawn.vertices[0].x * dpr;
+          const drawnAt = drawn.vertices[6].x * dpr;
+          const sides = [drawnAt - width / 2 - (ring - inner / 2), ring + inner / 2 - (drawnAt + width / 2)];
+          const at = `x ${x}, dpr ${dpr}, selected ${selected}: ${sides.join(' ')}`;
+          expect(Math.abs(sides[0] - sides[1]) < 1e-6, at).toBe(true);
+          expect(sides.every(whole) && sides[0] > 0, at).toBe(true);
+          expect(whole((outer - inner) / 2), at).toBe(true);
+          expect(width, at).toBeCloseTo(strokeRows(selected ? 2.5 : 1, dpr), 9);
+        }
+      }
+    }
+  });
+
+  it('keeps every row of the plain outline under the selected one, so selecting only adds weight (#1296)', () => {
+    const placed: Diagram = { ...diagram, nodes: [{ ...node('G1', 10.3), shape: { type: 'rectangle', rect: { x: 10.3, y: 0.45, width: 200.2, height: 80.6 } } }] };
+    for (const dpr of ratios) {
+      for (const scale of zooms) {
+        const rows = (marks: Marks) => {
+          const drawn = recorder();
+          draw(drawn.context, placed, { scale, offsetX, offsetY }, palette, families, { width: 800, height: 600, dpr }, marks);
+          const width = drawn.widths[0] * scale * dpr;
+          const { x, y } = drawn.paths[0];
+          return { left: sides(x, offsetX, scale, dpr, width), top: sides(y, offsetY, scale, dpr, width) };
+        };
+        const plain = rows({ selected: null, hovered: null });
+        const selected = rows({ selected: 'G1', hovered: null });
+        const at = `dpr ${dpr}, zoom ${scale}`;
+        for (const side of ['left', 'top'] as const) {
+          // Both crisp: the heavier outline is on whole pixels too.
+          expect([...plain[side], ...selected[side]].every(whole), `${at}: ${side}`).toBe(true);
+          expect(selected[side][0], at).toBeLessThanOrEqual(plain[side][0] + 1e-6);
+          expect(selected[side][1], at).toBeGreaterThanOrEqual(plain[side][1] - 1e-6);
+          expect(selected[side][1] - selected[side][0], at).toBeCloseTo(2 * (plain[side][1] - plain[side][0]), 6);
+        }
+      }
+    }
   });
 });
 
