@@ -14,6 +14,7 @@
 //! they fit; it is a reference, not code that was ported.
 
 use std::borrow::Cow;
+use std::cell::{Cell, OnceCell};
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::f32::consts::{FRAC_1_SQRT_2, SQRT_2};
 
@@ -24,7 +25,7 @@ use crate::model::{
     AcpMark, Arrowhead, AwayMark, Cross, Decorator, Diagram, DiagramEdge, DiagramNode, LineStyle,
     MultiplicityMark, OffDiagram, Placement, Point, Rect, Shape, ShapeKind, TextLine, TextRole,
 };
-use crate::route::{self, Dir, Port, Runs, Zones};
+use crate::route::{self, Buckets, Dir, Port, Runs, Zones};
 use crate::text::{Font, Line, Shaper};
 use crate::{Cache, Style};
 
@@ -395,10 +396,14 @@ fn draw(
     // clear of a ball, and one moved for a clear place of where its label
     // may go, on either side.
     let balls = ball_places(view, links, &nodes, &diagram_edges, shaper, style);
+    // The lines and the nodes by where each is (#858), made for the first
+    // mark placed, the same for the points and the balls.
+    let around = OnceCell::new();
     let mut unplaced = place_acps(
         view,
         &nodes,
         &mut diagram_edges,
+        &around,
         &balls,
         stubs,
         shaper,
@@ -409,6 +414,7 @@ fn draw(
         links,
         &nodes,
         &mut diagram_edges,
+        &around,
         shaper,
         style,
     ));
@@ -3264,10 +3270,12 @@ const ACP_ALONE_STEPS: usize = 24;
 /// makes room for its label when no other place is clear (#818). Returns
 /// the indexes of the edges with a point whose label found no place clear
 /// of the lines.
+#[allow(clippy::too_many_arguments)]
 fn place_acps(
     view: &View,
     nodes: &[DiagramNode],
     edges: &mut [DiagramEdge],
+    around: &OnceCell<Around>,
     balls: &BallPlaces,
     stubs: bool,
     shaper: &Shaper<'_>,
@@ -3279,8 +3287,16 @@ fn place_acps(
     }
     let (reach_up, _) = acp_label_reach(shaper, style);
     let slot = acp_slot(shaper, style);
-    // Every line, as the check measures it: placing an ACP does not move one.
-    let lines: Vec<Vec<Point>> = edges.iter().map(crate::check::line).collect();
+    // Every line, as the check measures it: placing an ACP does not move
+    // one. What each place is tested against, by where it is (#858).
+    let around = around.get_or_init(|| Around::new(nodes, edges));
+    let lines = &around.lines;
+    let mut near = Nearby::new(around, edges, balls);
+    // Each node by its id: the first drawn with it.
+    let mut by_id: HashMap<&str, usize> = HashMap::new();
+    for (at, node) in nodes.iter().enumerate() {
+        by_id.entry(node.id.as_str()).or_insert(at);
+    }
     let (size, line_height, font) = role_style(TextRole::Acp, style);
     let (ascent, descent) = shaper.ascent_descent();
     // How many ACPs each line carries: they are centred on its midpoint.
@@ -3346,12 +3362,7 @@ fn place_acps(
             // Above the square, centred on it; a second ACP's label further
             // up. Between two nodes side by side, which a short line joins,
             // above both, which would cover it otherwise.
-            let shape = |id: &str| {
-                nodes
-                    .iter()
-                    .find(|node| node.id == id)
-                    .map(|node| node.shape.rect)
-            };
+            let shape = |id: &str| by_id.get(id).map(|&at| nodes[at].shape.rect);
             let side_by_side = match (shape(&edge.from), shape(&edge.to)) {
                 (Some(a), Some(b)) => a.y < b.y + b.height && b.y < a.y + a.height,
                 _ => false,
@@ -3472,8 +3483,9 @@ fn place_acps(
         let taken = Taken {
             nodes,
             edges,
-            lines: &lines,
+            lines,
             balls,
+            near: &near,
         };
         // A square another relationship's line crosses where it is drawn
         // is moved further than one moved only for its label (#809).
@@ -3533,7 +3545,7 @@ fn place_acps(
         if !found
             && (taken.crossed(&rough, None)
                 || taken.crossed_by_others(&square, index)
-                || nodes.iter().any(|node| node.covered_by(&rough))
+                || taken.covers_node(&rough)
                 || taken.over_mark(&rough, false))
         {
             unplaced.push(index);
@@ -3544,14 +3556,16 @@ fn place_acps(
             width,
             height: (ascent + descent) * size,
         };
-        let edge = &mut edges[index];
-        edge.bounds = edge.bounds.union(&square).union(&drawn);
-        edge.acps.push(AcpMark {
+        let mark = AcpMark {
             claim: acp.claim.clone(),
             package: acp.package.clone(),
             square,
             label,
-        });
+        };
+        near.placed(&mark);
+        let edge = &mut edges[index];
+        edge.bounds = edge.bounds.union(&square).union(&drawn);
+        edge.acps.push(mark);
     }
     unplaced
 }
@@ -3776,32 +3790,46 @@ struct Taken<'a> {
     edges: &'a [DiagramEdge],
     lines: &'a [Vec<Point>],
     balls: &'a BallPlaces,
+    /// All of them by where they are, the ACPs placed so far included.
+    near: &'a Nearby<'a>,
 }
 
 impl Taken<'_> {
     /// Whether `area` covers an ACP placed before or a ball; `elsewhere`
     /// than where it is drawn, also either place of a ball's label.
     fn over_mark(&self, area: &Rect, elsewhere: bool) -> bool {
-        self.balls.circles.iter().any(|ball| area.overlaps(ball))
-            || (elsewhere && self.balls.labels.iter().any(|label| area.overlaps(label)))
-            || self
-                .edges
-                .iter()
-                .flat_map(|edge| &edge.acps)
-                .any(|acp| area.overlaps(&acp.square) || area.overlaps(&acp.label.rough_box()))
+        #[cfg(test)]
+        if scan::on() {
+            return self.balls.circles.iter().any(|ball| area.overlaps(ball))
+                || (elsewhere && self.balls.labels.iter().any(|label| area.overlaps(label)))
+                || self.edges.iter().flat_map(|edge| &edge.acps).any(|acp| {
+                    area.overlaps(&acp.square) || area.overlaps(&acp.label.rough_box())
+                });
+        }
+        let near = self.near;
+        near.circles
+            .any(area, |at| area.overlaps(&self.balls.circles[at]))
+            || (elsewhere
+                && near
+                    .labels
+                    .any(area, |at| area.overlaps(&self.balls.labels[at])))
+            || near.acps.any(area, |at| area.overlaps(&near.acp_boxes[at]))
+    }
+
+    /// Whether `area` covers a node.
+    fn covers_node(&self, area: &Rect) -> bool {
+        self.near
+            .nodes
+            .any(area, |at| self.nodes[at].covered_by(area))
     }
 
     /// Whether a line runs inside `area`: of every edge but `except`.
     fn crossed(&self, area: &Rect, except: Option<usize>) -> bool {
-        self.edges
-            .iter()
-            .zip(self.lines)
-            .enumerate()
-            .any(|(index, (edge, line))| {
-                Some(index) != except
-                    && edge.bounds.overlaps(area)
-                    && crate::check::crosses(line, area)
-            })
+        self.near.lines.any(area, |index| {
+            Some(index) != except
+                && self.edges[index].bounds.overlaps(area)
+                && crate::check::crosses(&self.lines[index], area)
+        })
     }
 
     /// Whether a line runs inside `area` of another relationship than the
@@ -3809,10 +3837,11 @@ impl Taken<'_> {
     /// where they share a stem (#809).
     fn crossed_by_others(&self, area: &Rect, own: usize) -> bool {
         let relationship = &self.edges[own].relationship;
-        self.edges.iter().zip(self.lines).any(|(edge, line)| {
+        self.near.lines.any(area, |index| {
+            let edge = &self.edges[index];
             edge.relationship != *relationship
                 && edge.bounds.overlaps(area)
-                && crate::check::crosses(line, area)
+                && crate::check::crosses(&self.lines[index], area)
         })
     }
 
@@ -3830,7 +3859,7 @@ impl Taken<'_> {
         };
         // The points placed before on the label's own box: a second
         // point's label a line height below the first's is clear of it.
-        !self.nodes.iter().any(|node| node.covered_by(&area))
+        !self.covers_node(&area)
             && !self.over_mark(&rough, elsewhere)
             && !(clear_of_lines && self.crossed(&area, None))
     }
@@ -3842,7 +3871,7 @@ impl Taken<'_> {
     /// a stem, a square on it would mark them all (#809).
     fn square_clear(&self, square: &Rect, own: usize, moved: bool, lines: SquareLines) -> bool {
         !self.over_mark(square, moved)
-            && (!moved || !self.nodes.iter().any(|node| node.covered_by(square)))
+            && (!moved || !self.covers_node(square))
             && match lines {
                 SquareLines::Alone(margin) => {
                     let area = Rect {
@@ -3855,6 +3884,197 @@ impl Taken<'_> {
                 }
                 SquareLines::Moved => !moved || !self.crossed(square, Some(own)),
             }
+    }
+}
+
+/// Boxes filed by where they are, so that a test of an area reads only the
+/// items near it (#858). An item it does not give has a box that does not
+/// meet the area, and a test that holds only where its item's box meets the
+/// area does not hold for it: so a test over the items it gives answers as
+/// one over every item, and every mark is placed where it was.
+#[derive(Default)]
+struct Near {
+    index: Buckets,
+    /// How many items were filed: their ids are `0..count`.
+    count: usize,
+    /// The ids a query gives, kept for the next.
+    found: Cell<Vec<u32>>,
+}
+
+impl Near {
+    fn of(boxes: impl IntoIterator<Item = Rect>) -> Self {
+        let mut near = Near::default();
+        for rect in boxes {
+            near.push(route::corners(rect));
+        }
+        near
+    }
+
+    /// The next item, by its least and greatest corners.
+    fn push(&mut self, corners: (Point, Point)) {
+        self.index.insert(self.count, corners);
+        self.count += 1;
+    }
+
+    /// Whether `test` holds for an item, by its id, of those whose boxes
+    /// may meet `area`; in [`scan`], of every item.
+    fn any(&self, area: &Rect, test: impl FnMut(usize) -> bool) -> bool {
+        #[cfg(test)]
+        if scan::on() {
+            return (0..self.count).any(test);
+        }
+        let mut found = self.found.take();
+        self.index.query(route::corners(*area), &mut found);
+        let any = found.iter().map(|&id| id as usize).any(test);
+        self.found.set(found);
+        any
+    }
+}
+
+/// The nodes, each by a box holding all that [`DiagramNode::covered_by`]
+/// measures.
+fn near_nodes(nodes: &[DiagramNode]) -> Near {
+    Near::of(nodes.iter().map(|node| {
+        node.shape
+            .tabs()
+            .iter()
+            .fold(node.bounds.union(&node.shape.rect), |all, tab| {
+                all.union(tab)
+            })
+    }))
+}
+
+/// The lines, each straight run filed by its box: a line runs inside an
+/// area ([`crate::check::crosses`]) only where one of its runs' boxes meets
+/// it.
+struct NearLines {
+    runs: Near,
+    /// The line each run is of, in order.
+    line: Vec<usize>,
+    /// How many lines.
+    count: usize,
+}
+
+impl NearLines {
+    fn of<'p>(lines: impl IntoIterator<Item = &'p [Point]>) -> Self {
+        let mut near = NearLines {
+            runs: Near::default(),
+            line: Vec::new(),
+            count: 0,
+        };
+        for (index, line) in lines.into_iter().enumerate() {
+            for pair in line.windows(2) {
+                near.runs.push(route::bounds(pair[0], pair[1]));
+                near.line.push(index);
+            }
+            near.count = index + 1;
+        }
+        near
+    }
+
+    /// Whether `test` holds for a line, by its index, of those with a run
+    /// whose box may meet `area`, each once; in [`scan`], of every line.
+    fn any(&self, area: &Rect, mut test: impl FnMut(usize) -> bool) -> bool {
+        #[cfg(test)]
+        if scan::on() {
+            return (0..self.count).any(test);
+        }
+        // The runs come in order, so a line's are together.
+        let mut last = None;
+        self.runs.any(area, |run| {
+            let line = self.line[run];
+            last != Some(line) && {
+                last = Some(line);
+                test(line)
+            }
+        })
+    }
+}
+
+/// Every line, as [`crate::check`] measures it, and the lines and the
+/// nodes by where each is: what the marks are placed clear of (#858).
+struct Around {
+    lines: Vec<Vec<Point>>,
+    nodes: Near,
+    runs: NearLines,
+}
+
+impl Around {
+    fn new(nodes: &[DiagramNode], edges: &[DiagramEdge]) -> Self {
+        let lines: Vec<Vec<Point>> = edges.iter().map(crate::check::line).collect();
+        let runs = NearLines::of(lines.iter().map(Vec::as_slice));
+        Around {
+            lines,
+            nodes: near_nodes(nodes),
+            runs,
+        }
+    }
+}
+
+/// What an ACP's square and label are tested against ([`Taken`]), by where
+/// each is (#858).
+struct Nearby<'a> {
+    nodes: &'a Near,
+    lines: &'a NearLines,
+    circles: Near,
+    labels: Near,
+    /// The square and the label of each ACP placed.
+    acps: Near,
+    acp_boxes: Vec<Rect>,
+}
+
+impl<'a> Nearby<'a> {
+    fn new(around: &'a Around, edges: &[DiagramEdge], balls: &BallPlaces) -> Self {
+        let mut near = Nearby {
+            nodes: &around.nodes,
+            lines: &around.runs,
+            circles: Near::of(balls.circles.iter().copied()),
+            labels: Near::of(balls.labels.iter().copied()),
+            acps: Near::default(),
+            acp_boxes: Vec::new(),
+        };
+        for acp in edges.iter().flat_map(|edge| &edge.acps) {
+            near.placed(acp);
+        }
+        near
+    }
+
+    /// An ACP placed, which those placed after it keep clear of.
+    fn placed(&mut self, acp: &AcpMark) {
+        for rect in [acp.square, acp.label.rough_box()] {
+            self.acps.push(route::corners(rect));
+            self.acp_boxes.push(rect);
+        }
+    }
+}
+
+/// The marks placed as before #858, every item read for every place
+/// tried: the reference the index is compared with, the whole layout laid
+/// out both ways.
+#[cfg(test)]
+pub(crate) mod scan {
+    use std::cell::Cell;
+
+    thread_local! {
+        static ON: Cell<bool> = const { Cell::new(false) };
+    }
+
+    /// Whether every item is read.
+    pub(super) fn on() -> bool {
+        ON.with(Cell::get)
+    }
+
+    /// Runs `f` with every item read.
+    pub(crate) fn with<T>(f: impl FnOnce() -> T) -> T {
+        struct Off;
+        impl Drop for Off {
+            fn drop(&mut self) {
+                ON.with(|on| on.set(false));
+            }
+        }
+        ON.with(|on| on.set(true));
+        let _off = Off;
+        f()
     }
 }
 
@@ -3975,6 +4195,7 @@ fn place_balls(
     links: &[Link],
     nodes: &[DiagramNode],
     edges: &mut [DiagramEdge],
+    around: &OnceCell<Around>,
     shaper: &Shaper<'_>,
     style: Style,
 ) -> Vec<usize> {
@@ -3994,10 +4215,10 @@ fn place_balls(
         .flat_map(|edge| &edge.acps)
         .flat_map(|acp| [acp.square, acp.label.rough_box()])
         .collect();
-    let lines: Vec<(Rect, Vec<Point>)> = edges
-        .iter()
-        .map(|edge| (edge.bounds, crate::check::line(edge)))
-        .collect();
+    let around = around.get_or_init(|| Around::new(nodes, edges));
+    let bounds: Vec<Rect> = edges.iter().map(|edge| edge.bounds).collect();
+    // Each by where it is (#858).
+    let near_acps = Near::of(acps.iter().copied());
     for (index, (link, edge)) in links.iter().zip(edges.iter_mut()).enumerate() {
         let Some(ball) = &view.edges[link.edge].multiplicity else {
             continue;
@@ -4027,14 +4248,14 @@ fn place_balls(
             // before the balls), measured on the box the check measures.
             let clear = |rect: &Rect| {
                 let rough = label_at(rect).rough_box();
-                !nodes.iter().any(|node| node.covered_by(&rough))
-                    && !acps.iter().any(|acp| rough.overlaps(acp))
+                !around.nodes.any(&rough, |at| nodes[at].covered_by(&rough))
+                    && !near_acps.any(&rough, |at| rough.overlaps(&acps[at]))
             };
             // And under no line, its own included (#809).
             let uncrossed = |rect: &Rect| {
                 let rough = label_at(rect).rough_box();
-                !lines.iter().any(|(bounds, line)| {
-                    bounds.overlaps(&rough) && crate::check::crosses(line, &rough)
+                !around.runs.any(&rough, |at| {
+                    bounds[at].overlaps(&rough) && crate::check::crosses(&around.lines[at], &rough)
                 })
             };
             // #1193: on the line into a choice, a side beside the choice's
@@ -4217,6 +4438,9 @@ fn along(points: &[Point], from_middle: f32) -> (Point, bool) {
 mod label_room_tests;
 
 #[cfg(test)]
+mod marks_index_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::model::{Shape, ShapeKind};
@@ -4286,11 +4510,15 @@ mod tests {
                 height: 15.0,
             }],
         };
+        let around = Around::new(&[], &edges);
+        assert_eq!(around.lines, [points], "setup");
+        let near = Nearby::new(&around, &edges, &balls);
         let taken = Taken {
             nodes: &[],
             edges: &edges,
-            lines: &[points],
+            lines: &around.lines,
             balls: &balls,
+            near: &near,
         };
         // A second square where it is drawn, on the first: taken.
         assert!(!taken.square_clear(&square, 0, false, SquareLines::Alone(ACP_CLEAR)));
@@ -4374,11 +4602,14 @@ mod tests {
         };
         let balls = BallPlaces::default();
         let clear = |edges: &[DiagramEdge], lines: &[Vec<Point>], measured: SquareLines| {
+            let around = Around::new(&[], edges);
+            assert_eq!(around.lines, lines, "setup");
             Taken {
                 nodes: &[],
                 edges,
                 lines,
                 balls: &balls,
+                near: &Nearby::new(&around, edges, &balls),
             }
             .square_clear(&square, 0, false, measured)
         };

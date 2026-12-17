@@ -15,7 +15,7 @@ fn testdata(path: &str) -> Vec<u8> {
     std::fs::read(&path).unwrap_or_else(|error| panic!("setup: {path}: {error}"))
 }
 
-fn fonts() -> Fonts {
+pub(super) fn fonts() -> Fonts {
     match Fonts::new(
         testdata("fonts/IBMPlexSans-Regular.ttf"),
         testdata("fonts/IBMPlexSans-SemiBold.ttf"),
@@ -29,7 +29,7 @@ fn fonts() -> Fonts {
 }
 
 /// Every sample, in English and in Japanese.
-fn every_sample() -> Vec<(String, View)> {
+pub(super) fn every_sample() -> Vec<(String, View)> {
     let dir = format!("{}/../../testdata/sacm", env!("CARGO_MANIFEST_DIR"));
     let mut names: Vec<String> = std::fs::read_dir(&dir)
         .unwrap_or_else(|error| panic!("setup: {dir}: {error}"))
@@ -55,7 +55,7 @@ fn every_sample() -> Vec<(String, View)> {
 }
 
 /// An assurance claim point on every support line, each its own.
-fn with_points(mut view: View) -> View {
+pub(super) fn with_points(mut view: View) -> View {
     let lines: Vec<af_gsn::view::Edge> = view
         .edges
         .iter()
@@ -77,7 +77,7 @@ fn with_points(mut view: View) -> View {
 
 /// A labelled ball on every support line that is the one line reaching
 /// its element, where the view would draw one (R18).
-fn with_balls(mut view: View) -> View {
+pub(super) fn with_balls(mut view: View) -> View {
     let reaching = |edge: &af_gsn::view::Edge| {
         !edge.to_relationship && matches!(edge.kind, EdgeKind::SupportedBy | EdgeKind::InContextOf)
     };
