@@ -317,7 +317,7 @@ const CELL: f32 = 64.0;
 const MAX_CELLS: i64 = 4_096;
 
 /// The smallest box holding `a` and `b`, as its least and greatest corners.
-fn bounds(a: Point, b: Point) -> (Point, Point) {
+pub(crate) fn bounds(a: Point, b: Point) -> (Point, Point) {
     (
         Point {
             x: a.x.min(b.x),
@@ -331,7 +331,7 @@ fn bounds(a: Point, b: Point) -> (Point, Point) {
 }
 
 /// A rectangle as its least and greatest corners.
-fn corners(rect: Rect) -> (Point, Point) {
+pub(crate) fn corners(rect: Rect) -> (Point, Point) {
     (
         Point {
             x: rect.x,
@@ -395,8 +395,9 @@ fn within_cells(x0: i64, x1: i64, y0: i64, y1: i64) -> bool {
 /// by [`PAD`]. A query gives every id whose box meets the box asked about,
 /// and perhaps some more, in ascending order: the order the ids were given
 /// in, so that sums over them add in the same order as over the whole list.
+/// The layout files the marks' surroundings in it too (#858).
 #[derive(Default)]
-struct Buckets {
+pub(crate) struct Buckets {
     cells: HashMap<(i32, i32), Vec<u32>, BuildHasherDefault<CellHasher>>,
     /// Boxes too large, or not finite: read by every query.
     everywhere: Vec<u32>,
@@ -414,7 +415,7 @@ impl Buckets {
         index
     }
 
-    fn insert(&mut self, id: usize, (lo, hi): (Point, Point)) {
+    pub(crate) fn insert(&mut self, id: usize, (lo, hi): (Point, Point)) {
         self.count = self.count.max(id + 1);
         let id = id as u32;
         let range = cells(lo.x - PAD, hi.x + PAD).zip(cells(lo.y - PAD, hi.y + PAD));
@@ -432,7 +433,7 @@ impl Buckets {
 
     /// The ids whose boxes may meet the box from `lo` to `hi`, ascending,
     /// into `out`.
-    fn query(&self, (lo, hi): (Point, Point), out: &mut Vec<u32>) {
+    pub(crate) fn query(&self, (lo, hi): (Point, Point), out: &mut Vec<u32>) {
         out.clear();
         match cells(lo.x, hi.x).zip(cells(lo.y, hi.y)) {
             Some(((x0, x1), (y0, y1))) if within_cells(x0, x1, y0, y1) => {
