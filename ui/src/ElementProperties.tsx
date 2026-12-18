@@ -706,7 +706,7 @@ export function locationFields(row: EvidenceRow, rows: readonly EvidenceRow[]): 
  * under it each web address the stored location holds, a link that opens
  * it (#1038, CS7, replacing EV12); and what it cites.
  */
-function EvidenceSection({
+export function EvidenceSection({
   row,
   rows,
   revision,
@@ -780,6 +780,17 @@ function EvidenceSection({
   const section = useRef<HTMLDivElement>(null);
   const stopped = useRef<{ row: string; gone: string; next: string | null; publish: (() => void) | null; moved: boolean } | null>(null);
   const publishSoon = (publish: () => void) => requestAnimationFrame(() => publish());
+  // The section goes (another node selected) before the answer comes, or
+  // with it waiting for its fields: what it says is said now, and a later
+  // answer, finding none waiting, says it itself.
+  useEffect(
+    () => () => {
+      const after = stopped.current;
+      stopped.current = null;
+      if (after?.publish) after.publish();
+    },
+    [],
+  );
   useEffect(() => {
     const after = stopped.current;
     if (!after || after.moved) return;

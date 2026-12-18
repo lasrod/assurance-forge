@@ -107,7 +107,10 @@ export interface TextInLanguagesProps {
   /**
    * At the first field's label row's end, where it has no menu of its own:
    * a DATUM `FieldMenu` on what holds the text, such as Stop citing a
-   * Resource (W104, #1380).
+   * Resource (W104, #1380). A location is given neither `languageMenu` nor
+   * `removeMenu`, so its Stop citing is never left out; a text given one of
+   * them and this too would show only its own, so its commands go into
+   * that menu instead (ElementProperties.stopCiting.test.tsx).
    */
   labelAction?: ReactNode;
   'data-testid': string;
