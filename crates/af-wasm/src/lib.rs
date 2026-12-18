@@ -1455,6 +1455,29 @@ impl WasmCore {
         json(&self.core.move_node(id, to.as_deref(), revision))
     }
 
+    /// `ModuleTargets` as JSON for the node `id`: which modules it may be
+    /// moved into (W105, #1359); `None` when nothing is open.
+    #[wasm_bindgen(js_name = moduleTargets)]
+    pub fn module_targets(&self, id: &str) -> Result<Option<String>, JsError> {
+        self.core
+            .module_targets(id)
+            .map(|targets| json(&targets))
+            .transpose()
+    }
+
+    /// Moves the node `id`, with what is under it only through it, into
+    /// the module `module` (W105, #1359), as the targets of `revision`
+    /// said. `EditResult` as JSON.
+    #[wasm_bindgen(js_name = moveToModule)]
+    pub fn move_to_module(
+        &mut self,
+        id: &str,
+        module: &str,
+        revision: u32,
+    ) -> Result<String, JsError> {
+        json(&self.core.move_to_module(id, module, revision))
+    }
+
     /// `ConnectTargets` as JSON for the node `id`: where it may be given
     /// another parent; `None` when nothing is open.
     #[wasm_bindgen(js_name = connectTargets)]

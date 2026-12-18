@@ -2905,6 +2905,62 @@ impl Core {
         }
     }
 
+    /// Which modules the node with SACM id `id` may be moved into, with
+    /// what is under it only through it (W105, #1359), for Move to
+    /// Module…'s dialog. `None` when nothing is open.
+    pub fn module_targets(&self, id: &str) -> Option<contract::ModuleTargets> {
+        let open = self.open.as_ref()?;
+        let document = open.session.document();
+        let code = |refusal: commands::Refusal| refusal.code().to_owned();
+        Some(match commands::module_targets(document, &open.view, id) {
+            Ok(targets) => contract::ModuleTargets {
+                revision: self.revision,
+                id: id.to_owned(),
+                refusal: None,
+                from: Some(targets.from),
+                nodes: targets.nodes,
+                modules: targets
+                    .modules
+                    .into_iter()
+                    .map(|module| contract::ModuleTarget {
+                        package: module.package,
+                        identifier: module.identifier,
+                        refusal: module.refusal.map(code),
+                    })
+                    .collect(),
+            },
+            Err(refusal) => contract::ModuleTargets {
+                revision: self.revision,
+                id: id.to_owned(),
+                refusal: Some(code(refusal)),
+                from: None,
+                nodes: Vec::new(),
+                modules: Vec::new(),
+            },
+        })
+    }
+
+    /// Moves the node with SACM id `id`, with what is under it only through
+    /// it, into the module `module` (W105, #1359), as
+    /// [`Core::module_targets`] said at `revision`: one asked for at
+    /// another revision is refused (AF-EDIT-009). The node stays selected.
+    pub fn move_to_module(&mut self, id: &str, module: &str, revision: u32) -> EditResult {
+        if let Some(refused) = self.read_only_refusal() {
+            return refused;
+        }
+        let Some(open) = self.open.as_mut() else {
+            return refused(NOTHING_OPEN);
+        };
+        if revision != self.revision {
+            return refused(OUT_OF_DATE);
+        }
+        match open.session.move_to_module(&open.view, id, module) {
+            Ok((_, record)) => self.changed(&record, Some(id.to_owned())),
+            Err(commands::AddError::Refused(refusal)) => refused(refusal.code()),
+            Err(commands::AddError::Edit(error)) => not_made(&error),
+        }
+    }
+
     /// Where the node with SACM id `id` may be given another parent, or its
     /// first (W47 to W50), for the interface to show while the user chooses.
     /// `None` when nothing is open.

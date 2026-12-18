@@ -540,5 +540,13 @@
     ],
     "element": "RES_old",
     "evidence": "Sn1"
+  },
+  {
+    "command": "moveToModule",
+    "created": [
+      "new59"
+    ],
+    "element": "G2",
+    "module": "AP2"
   }
 ]

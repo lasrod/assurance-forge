@@ -2451,6 +2451,47 @@ pub struct MoveTargets {
     pub lines: Vec<MoveLine>,
 }
 
+/// One module of the case, and whether Move to Module… may put the node
+/// in it (W105, #1359).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct ModuleTarget {
+    /// Its SACM id: an argument package or a contract module.
+    pub package: String,
+    /// Its module identifier (MX5), as the Case Explorer names it.
+    pub identifier: String,
+    /// Why the node cannot be moved into it (`AF-EDIT-019` its own,
+    /// `AF-EDIT-080` a contract module, `AF-EDIT-086` a module of modules,
+    /// `AF-EDIT-103` a pattern's copy, `AF-EDIT-140` an identifier it
+    /// has, `AF-EDIT-142` an away element that would cite its own module,
+    /// `AF-EDIT-076` a module reference that would name its own module),
+    /// or null when it can.
+    pub refusal: Option<String>,
+}
+
+/// Which modules the node `id` may be moved into, at `revision` (W105,
+/// #1359).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct ModuleTargets {
+    pub revision: u32,
+    /// The SACM id of the node to move.
+    pub id: String,
+    /// Why the node cannot be moved into any module (`AF-EDIT-011`,
+    /// `AF-EDIT-079`, `AF-EDIT-103`, `AF-EDIT-005`, `AF-EDIT-141`), or
+    /// null when it can. `modules` is then empty.
+    pub refusal: Option<String>,
+    /// The SACM id of the module it is in; null when refused.
+    pub from: Option<String>,
+    /// The nodes that move: the node first, then what is under it only
+    /// through it.
+    pub nodes: Vec<String>,
+    /// Every module of the case, in document order.
+    pub modules: Vec<ModuleTarget>,
+}
+
 /// What a command gave.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "typescript", derive(TS))]
@@ -5421,6 +5462,8 @@ pub fn typescript() -> String {
         MoveTarget::decl(&cfg),
         MoveLine::decl(&cfg),
         MoveTargets::decl(&cfg),
+        ModuleTarget::decl(&cfg),
+        ModuleTargets::decl(&cfg),
         ConnectTarget::decl(&cfg),
         ConnectTargets::decl(&cfg),
         RenumberedNode::decl(&cfg),

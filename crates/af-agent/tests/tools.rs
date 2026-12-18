@@ -406,6 +406,8 @@ fn propose_takes_the_module_and_away_commands_with_their_descriptions() {
         ),
         ("renameModule", &["element", "name"][..], "argument package"),
         ("setCaseName", &["element", "name"][..], "case_overview"),
+        // A node moved into another module (W105, #1359).
+        ("moveToModule", &["element", "module"][..], "AF-EDIT-141"),
         // A module's, a contract module's or the case's description (#1358).
         (
             "setPackageDescription",

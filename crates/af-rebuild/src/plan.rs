@@ -800,7 +800,6 @@ impl Planner<'_> {
                     .get(&node.id)
                     .cloned()
                     .unwrap_or(node.module.clone());
-                self.placed.insert(child.id.clone(), placed);
                 self.drawn.insert(edge_key(&edge));
                 self.plan.steps.push(Step {
                     construct: format!("node {}", child.id),
@@ -813,6 +812,25 @@ impl Planner<'_> {
                     draws: Some(edge_key(&edge)),
                     line: None,
                 });
+                // A node reached only from another module (MX12): made in
+                // its parent's module (W1), then moved into its own by Move
+                // to Module… before anything is added under it, which then
+                // goes into its module (W105, #1359).
+                let placed = match &child.module {
+                    Some(module) if placed.as_ref() != Some(module) => {
+                        self.step(
+                            format!("module {}", child.id),
+                            Command::MoveToModule {
+                                element: child.id.clone(),
+                                module: module.clone(),
+                            },
+                            Made::Nothing,
+                        );
+                        child.module.clone()
+                    }
+                    _ => placed,
+                };
+                self.placed.insert(child.id.clone(), placed);
                 self.texts(&child);
                 self.visit(&child);
             } else {

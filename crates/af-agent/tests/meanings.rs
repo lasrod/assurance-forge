@@ -225,6 +225,10 @@ fn every_code_an_agent_can_meet_has_a_meaning() {
         "AF-EDIT-138",
         // A package's description refused (W102, #1358).
         "AF-EDIT-139",
+        // A node moved into another module refused (W105, #1359).
+        "AF-EDIT-140",
+        "AF-EDIT-141",
+        "AF-EDIT-142",
         // A GSN Metamodel file refused for a line that cannot be turned
         // round, which open_case's AF-MCP-003 names (#1027).
         "AF-OPEN-006",

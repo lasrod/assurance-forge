@@ -504,6 +504,17 @@ pub enum Command {
     /// Move the node `element`, with what is under it, under the node `to`,
     /// or to the top level when it is null.
     Move { element: String, to: Option<String> },
+    /// Move the node `element`, with what is drawn under it only through
+    /// it, into the module `module`, an argument package `case_overview`
+    /// lists (W105, #1359): every id, text and line kept, the line to its
+    /// parent then joining two modules, held by `module`. Refused for a
+    /// public node or one that moves with it (AF-EDIT-141), a module whose
+    /// away element cites what moves, or that what moves cites by an away
+    /// element (AF-EDIT-142), a module with a node of the identifier of
+    /// one that moves (AF-EDIT-140), a module of modules (AF-EDIT-086), a
+    /// contract module (AF-EDIT-080), a pattern's copy (AF-EDIT-103), and
+    /// the node's own module (AF-EDIT-019).
+    MoveToModule { element: String, module: String },
     /// Give the node `element` another parent, the node `to`, or its first
     /// when it is joined to nothing (W47 to W50): by the line its kind or
     /// its lines take. `asContext` says the line where the node takes
@@ -1148,6 +1159,7 @@ impl Command {
             Command::AddModuleInside { inside, .. } => vec![inside],
             Command::AddContractModule { participants, .. } => participants.iter_mut().collect(),
             Command::Move { element, to } => std::iter::once(element).chain(to).collect(),
+            Command::MoveToModule { element, module } => vec![element, module],
             Command::Connect { element, to, .. } => vec![element, to],
             Command::ConnectChild { parent, child, .. } => vec![parent, child],
             Command::MoveToLine {
@@ -1559,6 +1571,9 @@ impl Session {
             } => Some(gsn(self.instantiate(&view, element, values, balls, choices, read_in))?.1),
             Command::Remove { element } => Some(gsn(self.remove(&view, element))?.1),
             Command::Move { element, to } => Some(gsn(self.move_node(&view, element, node(to)))?.1),
+            Command::MoveToModule { element, module } => {
+                Some(gsn(self.move_to_module(&view, element, module))?.1)
+            }
             Command::Connect {
                 element,
                 to,
@@ -2599,6 +2614,30 @@ impl Session {
                 Target::Canvas => None,
                 Target::Node(id) => Some(id.to_owned()),
             },
+        };
+        let record = self.made(before, command, &moved.mutation)?;
+        Ok((moved, record))
+    }
+
+    /// Moves the node `element`, with what is under it only through it,
+    /// into the module `module` (W105, #1359), one undo step. `view` is the
+    /// whole case's view of the document as it is now.
+    ///
+    /// # Errors
+    ///
+    /// What [`commands::move_to_module`] refuses; the document and the
+    /// revision are then unchanged.
+    pub fn move_to_module(
+        &mut self,
+        view: &View,
+        element: &str,
+        module: &str,
+    ) -> Result<(commands::MovedToModule, ChangeRecord), AddError> {
+        let before = self.document.clone();
+        let moved = commands::move_to_module(&mut self.document, view, element, module)?;
+        let command = Command::MoveToModule {
+            element: element.to_owned(),
+            module: module.to_owned(),
         };
         let record = self.made(before, command, &moved.mutation)?;
         Ok((moved, record))
