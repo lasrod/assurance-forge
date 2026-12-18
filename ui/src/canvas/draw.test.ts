@@ -585,7 +585,7 @@ describe('selected and hovered', () => {
     expect(onScreen(drawnAs({ type: 'rectangle', rect: { ...rect, height: 8 } }), 1)).toEqual([2]);
     expect(onScreen(drawnAs({ type: 'rectangle', rect }, 'G1', 8 / 60), 8 / 60)).toEqual([2]);
     expect(onScreen(drawnAs({ type: 'ellipse', rect }, 'G1', 8 / 60), 8 / 60)).toEqual([2]);
-    expect(onScreen(drawnAs({ type: 'rectangle', rect }, 'G1', 9 / 60), 9 / 60)).toEqual([1, 1]);
+    expect(onScreen(drawnAs({ type: 'rectangle', rect: { ...rect, height: 9 } }), 1)).toEqual([1, 1]);
     // Unselected that small, the plain 1px.
     expect(onScreen(drawnAs({ type: 'rectangle', rect }, null, 8 / 60), 8 / 60)).toEqual([1]);
   });
@@ -1418,6 +1418,30 @@ describe('lines on device pixels', () => {
         }
       }
     }
+  });
+
+  it('keeps the line inside clear of the text: none while the text is drawn far, nor once the padding is thinner than the line and 1px (#1391)', () => {
+    const rect = { x: 10, y: 20, width: 120, height: 60 };
+    const widths = (texts: DiagramNode['text'], scale: number, dpr: number) => {
+      const drawn = recorder();
+      const shown: Diagram = { ...diagram, nodes: [{ ...node('G1', 0), shape: { type: 'rectangle', rect }, bounds: rect, text: texts }] };
+      draw(drawn.context, shown, { scale, offsetX: 0, offsetY: 0 }, palette, families, { width: 800, height: 600, dpr }, { selected: 'G1', hovered: null });
+      return drawn.widths.slice(0, 2).map((width) => Math.round(width * scale * 1000) / 1000);
+    };
+    const doubled = [1, 1];
+    // A node of 14px text is far below 50%, its identifier drawn across its middle: the heavy outline.
+    const plainText = node('G1', 0).text;
+    expect(widths(plainText, 0.5, 1)).toEqual(doubled);
+    expect(widths(plainText, 0.49, 1).slice(0, 1)).toEqual([2]);
+    // A goal of 18%, 120 by 60: far, heavy.
+    expect(widths(plainText, 0.18, 1).slice(0, 1)).toEqual([2]);
+    // Text large enough to be drawn as laid out: the padding (10 units) must hold the line's 2.5px and 1px of ground.
+    const large = plainText.map((line) => ({ ...line, size: 40 }));
+    expect(widths(large, 0.35, 1)).toEqual(doubled);
+    expect(widths(large, 0.34, 1).slice(0, 1)).toEqual([2]);
+    // At 1.5 the lines and the ground are 2 device rows each: 5 device px, 3.33px, so 4.33px of padding.
+    expect(widths(large, 0.434, 1.5)).toEqual([1.333, 1.333]);
+    expect(widths(large, 0.43, 1.5).slice(0, 1)).toEqual([2.667]);
   });
 
   it('doubles a selected outline as DATUM does: two lines of a 1px line\'s rows, as many between, inside the same outline, on whole pixels (#1391)', () => {

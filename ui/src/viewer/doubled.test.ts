@@ -1,4 +1,7 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { TEXT_PADDING } from '../canvas/outset';
 import { focusBox, inset, selectionMarks } from './doubled';
 
 const attributes = (values: Record<string, string>) => (name: string) => values[name] ?? null;
@@ -53,6 +56,23 @@ describe("the interactive page's selection (#1391)", () => {
     // Its middle 0.5 + 2 + 1 out from the diamond's side, along the side's normal.
     const side = Math.hypot(36, 10);
     expect(((100 - top[1]) * 36) / side).toBeCloseTo(3.5, 2);
+  });
+
+  it("takes its padding from af-layout's, so the two do not drift apart", () => {
+    const layout = readFileSync(resolve(__dirname, '../../../crates/af-layout/src/layout.rs'), 'utf-8');
+    expect(Number(/pub\(crate\) const PADDING: f32 = ([\d.]+);/.exec(layout)?.[1])).toBe(TEXT_PADDING);
+  });
+
+  it("keeps the line inside clear of the text: none once af-layout's 10 units of padding are thinner than the line and 1px", () => {
+    const rect = attributes({ x: '10', y: '20', width: '120', height: '60' });
+    // From the outline's middle: half the 1px outline, 1px of ground, the 1px line, then 1px before the text: 3.5px in 10 units.
+    expect(selectionMarks('rect', rect, 'af-shape', 0.35)).toHaveLength(2);
+    expect(selectionMarks('rect', rect, 'af-shape', 0.34)).toEqual([{ tag: 'rect', attributes: { x: '10', y: '20', width: '120', height: '60' }, heavy: true }]);
+    const ellipse = attributes({ cx: '70', cy: '50', rx: '60', ry: '30' });
+    expect(selectionMarks('ellipse', ellipse, 'af-shape', 0.35)).toHaveLength(2);
+    expect(selectionMarks('ellipse', ellipse, 'af-shape', 0.34)[0].heavy).toBe(true);
+    const dome = attributes({ d: 'M10,40A60,20 0 0 1 130,40L130,80L10,80Z' });
+    expect(selectionMarks('path', dome, 'af-shape', 0.34)).toEqual([{ tag: 'path', attributes: { d: 'M10,40A60,20 0 0 1 130,40L130,80L10,80Z' }, heavy: true }]);
   });
 
   it("opens a choice's ring short of its label, as the canvas does, so zoomed out it does not run into it (#1353)", () => {

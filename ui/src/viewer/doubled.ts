@@ -10,7 +10,7 @@
 // screen. The drawing's own outline is 1 unit wide, so wider than 1px above
 // 100%: the line inside keeps 1px of ground from its inner edge.
 
-import { outsetPolygon } from '../canvas/outset';
+import { clearOfText, outsetPolygon } from '../canvas/outset';
 
 /**
  * An SVG element to draw: its tag and attributes; whether it is a choice's
@@ -79,8 +79,14 @@ function cutBefore(points: readonly { x: number; y: number }[], limit: number): 
   return line;
 }
 
+/**
+ * Whether a shape `width` by `height` units has room at `scale` for the line
+ * inside its outline: more than `LEAST` px each way, and the line clear of
+ * the node's text (`clearOfText`, the canvas's rule): from the outline's
+ * middle, half the drawn outline, 1px of ground and the 1px line.
+ */
 function roomy(width: number, height: number, scale: number): boolean {
-  return width * scale > LEAST && height * scale > LEAST;
+  return width * scale > LEAST && height * scale > LEAST && clearOfText(Math.max(1, scale) / 2 + 1 + 1, scale);
 }
 
 /**

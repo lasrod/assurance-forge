@@ -1,7 +1,27 @@
-// A polygon grown or shrunk with its sides kept parallel: the focus ring's
-// and a selected node's line inside (#1391) on the canvas, and the
-// interactive page's selection (ui/src/viewer/doubled.ts), which shares it
-// and so imports nothing.
+// What the canvas and the interactive page (ui/src/viewer/doubled.ts) share
+// of a selected node's doubled outline (#1391), and so import nothing: a
+// polygon grown or shrunk with its sides kept parallel, the focus ring's and
+// the line inside's, and the one rule for when the line inside is drawn.
+
+/**
+ * The ground af-layout keeps between a node's outline and its text, in the
+ * drawing's units (`PADDING` in crates/af-layout/src/layout.rs).
+ */
+export const TEXT_PADDING = 10;
+/** The ground kept between the line inside an outline and the node's text, in CSS px. */
+const TEXT_CLEAR = 1;
+
+/**
+ * Whether the line inside a selected node's outline stays clear of its
+ * text at `scale` CSS px to a unit: `inner`, the CSS px from the outline's
+ * middle to the line's inner side, and 1px of ground, within the padding
+ * af-layout keeps. Zoomed out further, the padding is thinner on screen than
+ * the doubled line, which would run through the text: a heavy outline is
+ * drawn instead.
+ */
+export function clearOfText(inner: number, scale: number): boolean {
+  return inner + TEXT_CLEAR <= TEXT_PADDING * scale + 1e-9;
+}
 
 /** A point in the drawing's units. */
 interface Point {
