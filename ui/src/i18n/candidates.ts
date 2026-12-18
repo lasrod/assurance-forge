@@ -21,6 +21,7 @@ const en: Words = {
   'check-evidence-control-attributes': 'Gives no owner, version, status, date or location.',
   'check-evidence-state-fixed': 'Cites content that may change, with no fixed version or date.',
   'check-evidence-state-fixed-branch': 'Cites a location on the branch “{branch}”, which moves.',
+  'check-evidence-restated': 'Restates its work product, with identifiers, a file path or numbers, instead of naming and locating it.',
 };
 
 const ja: Words = {
@@ -30,6 +31,7 @@ const ja: Words = {
   'check-evidence-control-attributes': '所有者・版・状態・日付・場所のいずれも示していません。',
   'check-evidence-state-fixed': '版も日付も固定せずに、変わりうる内容を引用しています。',
   'check-evidence-state-fixed-branch': 'ブランチ「{branch}」上の場所を引用しており、その内容は固定されていません。',
+  'check-evidence-restated': '作業成果物を名指しして場所を示す代わりに、識別子・ファイルのパス・数値でその内容を書き写しています。',
 };
 
 /** The candidate in words, without its node or its guideline; a code with no such words, as the Problems panel words it. */

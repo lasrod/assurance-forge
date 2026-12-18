@@ -1,8 +1,7 @@
 //! SCCG's deterministic pre-checks (milestone 3, step 5, G4; SG6, SG7; V15
-//! to V19 of the mapping record), as SCCG 0.12.0 reads them: the five of
-//! [`IMPLEMENTED`]. Its sixth, `check-evidence-restated` (EV.10), is lane
-//! L3 of #1397; a pre-check the catalogue has and this does not run is
-//! reported `not_run`, never clear. Each result is a candidate, not a
+//! to V19 and V36 of the mapping record), as SCCG 0.12.0 reads them: the six
+//! of [`IMPLEMENTED`]. A pre-check a later catalogue has and this does not
+//! run is reported `not_run`, never clear. Each result is a candidate, not a
 //! finding: the catalogue's `interpretation` goes with it. Each check answers
 //! its `fires_when`, on the data the mapping record gives a carrier for, and
 //! reads every language's value of a text, so the result is the same in any
@@ -22,15 +21,17 @@ pub const EVIDENCE_TRACE: &str = "check-evidence-trace";
 pub const CITATION_PRECISION: &str = "check-evidence-citation-precision";
 pub const CONTROL_ATTRIBUTES: &str = "check-evidence-control-attributes";
 pub const STATE_FIXED: &str = "check-evidence-state-fixed";
+pub const RESTATED: &str = "check-evidence-restated";
 
 /// The pre-checks [`prechecks`] runs. One of the catalogue's that is not
 /// here has not run, and a packet says so (`not_run`), never `clear`.
-pub const IMPLEMENTED: [&str; 5] = [
+pub const IMPLEMENTED: [&str; 6] = [
     EXPLICIT_STRATEGY,
     EVIDENCE_TRACE,
     CITATION_PRECISION,
     CONTROL_ATTRIBUTES,
     STATE_FIXED,
+    RESTATED,
 ];
 
 /// The fields EV.7 names, in its order.
@@ -58,7 +59,7 @@ pub struct Moving {
 
 /// The candidates of `document`, whose view is `view`, for each node in the
 /// view's order: a claim's (AR.2, EV.1), then a piece of evidence's (EV.4,
-/// EV.7, EV.8).
+/// EV.7, EV.8, EV.10).
 pub fn prechecks(document: &Document, view: &View, catalogue: &Catalogue) -> Vec<Candidate> {
     let related = |check: &str| {
         catalogue
@@ -86,6 +87,7 @@ pub fn prechecks(document: &Document, view: &View, catalogue: &Catalogue) -> Vec
     let control = markers("EV.7", "control_attribute_marker");
     let mutable = markers("EV.8", "mutable_source_marker");
     let fixing = markers("EV.8", "fixing_marker");
+    let restated = Restated::of(catalogue);
 
     let mut found = Vec::new();
     let mut candidate =
@@ -144,6 +146,10 @@ pub fn prechecks(document: &Document, view: &View, catalogue: &Catalogue) -> Vec
                     && !item.pinned()
                 {
                     candidate(STATE_FIXED, &node.id, Vec::new(), None);
+                }
+                // EV.10: its text holds enough of the three signals.
+                if restated.is_some_and(|restated| item.restates(restated)) {
+                    candidate(RESTATED, &node.id, Vec::new(), None);
                 }
             }
             _ => {}
@@ -286,6 +292,11 @@ pub fn cited(document: &Document, node: &Node) -> Cited {
 struct EvidenceItem {
     /// Its name and statement, in lower case, each language's apart.
     text: String,
+    /// Its texts as written, one for each language of its statement, its
+    /// name (when it is not its identifier again) before each: EV.10 counts
+    /// in one language's text, so a statement given in two languages does
+    /// not count its numbers twice.
+    written: Vec<String>,
     locations: Vec<String>,
     /// Each cited `Resource` that has a location: its values. An `href`
     /// is not here: its fragment names an element, not a part of one.
@@ -299,6 +310,7 @@ struct EvidenceItem {
 impl EvidenceItem {
     fn read(document: &Document, node: &Node) -> Self {
         let mut texts: Vec<String> = Vec::new();
+        let mut written: Vec<String> = Vec::new();
         let mut locations: Vec<String> = Vec::new();
         let mut resources: Vec<Vec<String>> = Vec::new();
         let (mut version, mut date) = (false, false);
@@ -313,6 +325,7 @@ impl EvidenceItem {
             {
                 texts.push(name.to_owned());
             }
+            let name = texts.first().cloned();
             if let Some(content) = element
                 .descriptions()
                 .next()
@@ -326,6 +339,15 @@ impl EvidenceItem {
                         .map(str::to_owned),
                 );
             }
+            let statements = &texts[usize::from(name.is_some())..];
+            written = match (&name, statements.is_empty()) {
+                (Some(name), true) => vec![name.clone()],
+                (Some(name), false) => statements
+                    .iter()
+                    .map(|statement| format!("{name}\n{statement}"))
+                    .collect(),
+                (None, _) => statements.to_vec(),
+            };
             let hrefs = element.hrefs(ReferenceEnd::ReferencedArtifactElement);
             let cited = element.references(ReferenceEnd::ReferencedArtifactElement);
             locations.extend(hrefs.iter().map(|href| href.as_str().to_owned()));
@@ -369,6 +391,7 @@ impl EvidenceItem {
         }
         Self {
             text: texts.join("\n").to_lowercase(),
+            written,
             locations,
             resources,
             version,
@@ -400,6 +423,12 @@ impl EvidenceItem {
     /// supporting portion (`portion`).
     fn names_portion_in_text(&self) -> bool {
         text_paths(&self.text).any(portion)
+    }
+
+    /// Whether one of its texts as written holds at least `signal_count`
+    /// of EV.10's three signals (V36, `restated`).
+    fn restates(&self, thresholds: Restated) -> bool {
+        self.written.iter().any(|text| restated(text, thresholds))
     }
 
     /// Its first location on a branch of a hosted repository, as the URL
@@ -568,6 +597,180 @@ fn text_paths(text: &str) -> impl Iterator<Item = &str> {
             ])
         })
         .filter(|token| token.contains(['/', '\\']) && extension(token).is_some())
+}
+
+/// EV.10's thresholds (`tool.thresholds`), which `check-evidence-restated`
+/// reads (V36).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Restated {
+    /// `requirement_identifier_count`: distinct identifiers that are one
+    /// signal.
+    identifiers: usize,
+    /// `number_count`: numbers that are one signal.
+    numbers: usize,
+    /// `signal_count`: signals that make a candidate.
+    signals: usize,
+}
+
+impl Restated {
+    /// EV.10's thresholds in `catalogue`; none when one is not published,
+    /// and the check then finds nothing.
+    fn of(catalogue: &Catalogue) -> Option<Self> {
+        let guideline = catalogue.guideline("EV.10")?;
+        let value = |id: &str| {
+            guideline
+                .tool
+                .thresholds
+                .iter()
+                .find(|threshold| threshold.id == id)
+                .and_then(|threshold| usize::try_from(threshold.value).ok())
+        };
+        Some(Self {
+            identifiers: value("requirement_identifier_count")?,
+            numbers: value("number_count")?,
+            signals: value("signal_count")?,
+        })
+    }
+}
+
+/// Whether `text`, an evidence element's text as written, holds at least
+/// `signal_count` of EV.10's three signals (V36): at least
+/// `requirement_identifier_count` distinct requirement-style identifiers
+/// (`identifiers`), a file path (`text_paths`), and at least `number_count`
+/// numbers (`numbers`). An identifier is read outside the file paths, and a
+/// number outside both.
+fn restated(text: &str, thresholds: Restated) -> bool {
+    let mut rest = text.to_owned();
+    let mut path = false;
+    for found in text_paths(text) {
+        path = true;
+        rest = rest.replace(found, " ");
+    }
+    let found: Vec<String> = identifiers(&rest).into_iter().map(str::to_owned).collect();
+    for identifier in &found {
+        rest = without_identifier(&rest, identifier);
+    }
+    let signals = [
+        found.len() >= thresholds.identifiers,
+        path,
+        numbers(&rest) >= thresholds.numbers,
+    ];
+    signals.iter().filter(|signal| **signal).count() >= thresholds.signals
+}
+
+/// Whether a character joins an identifier or a number to what is beside
+/// it (EV.10): a letter, a digit or a hyphen. Letters are ASCII's, as
+/// SCCG's own oracle reads them (`tests/oracle.py`), so a digit beside a
+/// Japanese word is not joined to it.
+fn joining(c: char) -> bool {
+    c.is_ascii_alphanumeric() || c == '-'
+}
+
+/// The runs of `text` of joining characters, each a whole: an identifier
+/// or a number is not joined to a further letter, digit or hyphen.
+fn runs(text: &str) -> impl Iterator<Item = &str> {
+    text.split(|c: char| !joining(c))
+        .filter(|run| !run.is_empty())
+}
+
+/// The distinct requirement-style identifiers of `text` (EV.10), in the
+/// order first found: a run that is an upper-case letter followed by
+/// upper-case letters or digits, then one or more hyphen-joined parts of
+/// upper-case letters or digits of which the last is all digits (`ABC-12`,
+/// `LIB-SEC-006`; not `Sn-1`, `ABC-12A` or `ABC-12-`).
+fn identifiers(text: &str) -> Vec<&str> {
+    let mut found: Vec<&str> = Vec::new();
+    for run in runs(text) {
+        let parts: Vec<&str> = run.split('-').collect();
+        let upper = |part: &str| {
+            !part.is_empty()
+                && part
+                    .chars()
+                    .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit())
+        };
+        let identifier = parts.len() >= 2
+            && run.starts_with(|c: char| c.is_ascii_uppercase())
+            && parts.iter().all(|part| upper(part))
+            && parts
+                .last()
+                .is_some_and(|last| last.chars().all(|c| c.is_ascii_digit()));
+        if identifier && !found.contains(&run) {
+            found.push(run);
+        }
+    }
+    found
+}
+
+/// `text` with each whole run that is `identifier` made a space.
+fn without_identifier(text: &str, identifier: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut run = String::new();
+    let flush = |run: &mut String, out: &mut String| {
+        if run == identifier {
+            out.push(' ');
+        } else {
+            out.push_str(run);
+        }
+        run.clear();
+    };
+    for c in text.chars() {
+        if joining(c) {
+            run.push(c);
+        } else {
+            flush(&mut run, &mut out);
+            out.push(c);
+        }
+    }
+    flush(&mut run, &mut out);
+    out
+}
+
+/// How many numbers `text` holds (EV.10): runs of digits, with a comma or a
+/// full stop allowed between digits, not joined to a letter, digit or
+/// hyphen before or after (`joining`). So `1,017` and `1.0` are one number
+/// each, `1.0.` is one, the digits of `W3C`, `G6` or `x86-64` are none, and
+/// of `v1.2` only the `2` after the full stop is one, as SCCG's pattern
+/// finds them.
+fn numbers(text: &str) -> usize {
+    let chars: Vec<char> = text.chars().collect();
+    let digit = |at: usize| chars.get(at).is_some_and(char::is_ascii_digit);
+    let digits_from = |mut at: usize| {
+        while digit(at) {
+            at += 1;
+        }
+        at
+    };
+    let mut count = 0;
+    let mut at = 0;
+    while at < chars.len() {
+        let free = at == 0 || !joining(chars[at - 1]);
+        if !(digit(at) && free) {
+            at += 1;
+            continue;
+        }
+        // Every place the number could end: after its first digits, then
+        // after each further `,` or `.` and digits. It ends at the last of
+        // them that no letter, digit or hyphen follows.
+        let mut ends = vec![digits_from(at)];
+        while let Some(&end) = ends.last()
+            && matches!(chars.get(end), Some(',' | '.'))
+            && digit(end + 1)
+        {
+            ends.push(digits_from(end + 1));
+        }
+        match ends
+            .iter()
+            .rev()
+            .find(|end| !chars.get(**end).is_some_and(|c| joining(*c)))
+        {
+            Some(&end) => {
+                count += 1;
+                at = end;
+            }
+            None => at += 1,
+        }
+    }
+    count
 }
 
 /// Whether a cited location names a file that is itself the supporting
@@ -931,7 +1134,43 @@ fn contains_word(text: &str, term: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{Parts, Reference, contains_word, location_says, points_within, references};
+    use super::{
+        Parts, Reference, contains_word, identifiers, location_says, numbers, points_within,
+        references,
+    };
+
+    /// EV.10's numbers as SCCG's own oracle finds them (`tests/oracle.py`,
+    /// its `_NUMBER` pattern), each count checked against it.
+    #[test]
+    fn ev10_numbers_are_found_as_sccgs_pattern_finds_them() {
+        for (text, count) in [
+            ("v1.2", 1),
+            ("12.5a", 1),
+            ("1,017 and 1.0.", 2),
+            ("x86-64 W3C G6", 0),
+            ("3台のリグで120回", 2),
+            ("1..2", 2),
+            ("1,,2", 2),
+            ("a-1 1-a 7", 1),
+            ("2024-01-05", 0),
+            ("1.2.3.4", 1),
+            ("5.x 6", 2),
+        ] {
+            assert_eq!(numbers(text), count, "{text}");
+        }
+    }
+
+    #[test]
+    fn ev10_identifiers_are_whole_runs_each_once() {
+        assert_eq!(
+            identifiers("LIB-SEC-006, (SR-12) SR-12 X-1 Y2-3 HA-2024-01"),
+            ["LIB-SEC-006", "SR-12", "X-1", "Y2-3", "HA-2024-01"]
+        );
+        assert_eq!(
+            identifiers("Sn-1 ABC-12A ABC-12- -AB-1 ABC 2AB-1 AB-C"),
+            Vec::<&str>::new()
+        );
+    }
 
     #[test]
     fn a_marker_is_found_as_a_word_not_inside_one() {

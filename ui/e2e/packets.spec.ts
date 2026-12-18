@@ -71,7 +71,7 @@ test('the top claim’s packet: its profile, passes, packages and pre-checks', a
   await close(page);
 });
 
-test('several parents and strategies are listed, and a check not run says so', async ({ page }) => {
+test('several parents and strategies are listed, and every pre-check runs, EV.10’s included', async ({ page }) => {
   await opened(page);
   await packetOf(page, /\bG4( ?[,、]|$)/, 'G4');
   // SCCG 0.12.0 lists every parent, each with its relationship.
@@ -97,8 +97,8 @@ test('several parents and strategies are listed, and a check not run says so', a
   await packetOf(page, /\bSn2( ?[,、]|$)/, 'Sn2');
   await expect(dialog(page).locator('[data-testid="packet-precheck"][data-result="candidate"]')).toHaveCount(2);
   await expect(dialog(page).getByTestId('packet-prechecks')).toContainText('Missing: owner, version, status, date, location');
-  // EV.10's pre-check, which the application does not run yet: not run, never clear.
-  await expect(dialog(page).locator('[data-testid="packet-precheck"][data-result="not_run"]')).toHaveCount(1);
+  // Every pre-check runs, EV.10's included (#1397, L3): none is not run.
+  await expect(dialog(page).locator('[data-testid="packet-precheck"][data-result="not_run"]')).toHaveCount(0);
 });
 
 test('Copy as JSON copies the packet as built, with what to look at', async ({ page, context, browserName }) => {

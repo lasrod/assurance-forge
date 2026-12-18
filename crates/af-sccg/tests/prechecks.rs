@@ -1,10 +1,10 @@
-//! SCCG 0.12.0's pre-checks (SG6, SG7; V15 to V19 of the mapping record)
+//! SCCG 0.12.0's pre-checks (SG6, SG7; V15 to V19 and V36 of the mapping record)
 //! against `testdata/sacm/prechecks.sacm.xmi`: each fires where its
 //! `fires_when` says, and stays silent where it does not.
 
 use af_gsn::view::view;
 use af_sccg::built_in;
-use af_sccg::prechecks::{Candidate, EVIDENCE_TRACE, prechecks};
+use af_sccg::prechecks::{Candidate, EVIDENCE_TRACE, RESTATED, prechecks};
 use sacm::model::Document;
 use sacm::xmi::{self, Mode, ReadOptions};
 
@@ -1185,4 +1185,132 @@ fn ev_1_an_away_goal_into_a_linked_file_reaches_nothing() {
     assert_eq!(traced(&read), ["G0"]);
     // Not read: drawn neutral, so the trace cannot be completed.
     assert_eq!(traced(&view(&case, "en")), Vec::<String>::new());
+}
+
+/// One Solution per statement, given in each language with its value, and
+/// a claim with the first statement; the Solutions EV.10 fires on (V36).
+fn ev10_on(statements: &[&[(&str, &str)]]) -> Vec<String> {
+    let escaped = |text: &str| {
+        text.replace('&', "&amp;")
+            .replace('"', "&quot;")
+            .replace('<', "&lt;")
+    };
+    let mut nodes = String::new();
+    let mut sources = Vec::new();
+    for (at, values) in statements.iter().enumerate() {
+        let n = at + 1;
+        let values: String = values
+            .iter()
+            .map(|(lang, text)| format!(r#"<value lang="{lang}" content="{}"/>"#, escaped(text)))
+            .collect();
+        nodes.push_str(&format!(
+            r#"<argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn{n}"><name content="Sn{n}"/><description xmi:id="d{n}"><content>{values}</content></description></argumentElement>
+"#
+        ));
+        sources.push(format!("Sn{n}"));
+    }
+    let claim = statements
+        .first()
+        .and_then(|values| values.first())
+        .map(|(_, text)| escaped(text))
+        .unwrap_or_default();
+    let document = parse(&format!(
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
+  <name content="Case"/>
+  <argumentPackage xmi:id="p"><name content="P"/>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G1"><name content="G1"/><description xmi:id="dG1"><content><value lang="en" content="{claim}"/></content></description></argumentElement>
+    {nodes}
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="AE1" source="{}" target="G1"><name content="AE1"/></argumentElement>
+  </argumentPackage>
+</sacm:AssuranceCasePackage>"#,
+        sources.join(" ")
+    ));
+    candidates(&document)
+        .into_iter()
+        .filter(|(check, _)| check == RESTATED)
+        .map(|(_, element)| element)
+        .collect()
+}
+
+fn en(text: &str) -> [(&str, &str); 1] {
+    [("en", text)]
+}
+
+#[test]
+fn ev10_fires_on_two_of_its_three_signals_and_not_on_one() {
+    // V36: two distinct identifiers and a path; four numbers and two
+    // identifiers; a path and four numbers. Each is a candidate.
+    assert_eq!(
+        ev10_on(&[
+            &en("Tests of LIB-EDIT-002 and LIB-EDIT-003 (crates/sacm/tests/edit.rs)"),
+            &en("SR-12 and SR-14 verified on 3 rigs over 120 runs with 2 faults and 0 failures"),
+            &en("1,017 cases of XML 1.0, 484 excluded, 309 earlier (tests/w3c.rs)."),
+        ]),
+        ["Sn1", "Sn2", "Sn3"]
+    );
+    // One signal each, or none: a path; one identifier and a path; one
+    // identifier named twice; three numbers; identifiers in a path and
+    // digits in words.
+    assert_eq!(
+        ev10_on(&[
+            &en("W3C XML conformance tests (crates/sacm/tests/w3c_xml_conformance.rs)."),
+            &en("Tests of LIB-EDIT-002 (crates/sacm/tests/edit.rs)"),
+            &en("Tests of LIB-EDIT-002, the LIB-EDIT-002 regression (crates/sacm/tests/edit.rs)"),
+            &en("Rows 12, 14 and 15 of the hazard log, W3C cases for G6"),
+            &en("Tests of docs/HA-01.pdf and docs/HA-02.pdf, x86-64 and v2 builds"),
+        ]),
+        Vec::<String>::new()
+    );
+}
+
+#[test]
+fn ev10_reads_identifiers_and_numbers_as_sccg_defines_them() {
+    // An identifier: upper case, hyphen-joined, its last part all digits,
+    // not joined to a further letter, digit or hyphen. `Sn-1` (lower case),
+    // `ABC-12A` and `ABC-12-` (joined) and `ABC` (no part) are none, so two
+    // of them beside a path are one signal.
+    assert_eq!(
+        ev10_on(&[
+            &en("Sn-1 and ABC-12A, ABC-12- and ABC (tests/a.rs)"),
+            &en("X-1 and Y2-3 (tests/a.rs)"),
+        ]),
+        ["Sn2"]
+    );
+    // A number: digits with `,` or `.` between them count once, so
+    // `1,017.5` is one; a full stop ends a sentence after one. Four of them
+    // and a path fire; three and a path do not.
+    assert_eq!(
+        ev10_on(&[
+            &en("1,017.5 and 2.0 and 3 and 4. See tests/a.rs."),
+            &en("1,017.5 and 2.0 and 3. See tests/a.rs."),
+        ]),
+        ["Sn1"]
+    );
+}
+
+#[test]
+fn ev10_reads_evidence_only_and_each_language_on_its_own() {
+    // The claim G1 holds the same text as Sn1 and is left to the review.
+    let restated = "SR-12 and SR-14 verified on 3 rigs over 120 runs with 2 faults and 0 failures";
+    assert_eq!(ev10_on(&[&en(restated)]), ["Sn1"]);
+    // A statement in two languages: its numbers are counted in each
+    // language's text, not twice, so two numbers in each and a path are
+    // one signal; either language alone holding two signals fires.
+    assert_eq!(
+        ev10_on(&[
+            &[
+                ("en", "3 rigs, 120 runs (tests/rigs.rs)"),
+                ("ja", "3 台のリグで 120 回 (tests/rigs.rs)"),
+            ],
+            &[
+                ("en", "Rig tests (tests/rigs.rs)"),
+                (
+                    "ja",
+                    "3 台のリグで 120 回、2 件の故障と 0 件の失敗 (tests/rigs.rs)"
+                ),
+            ],
+        ]),
+        ["Sn2"]
+    );
 }

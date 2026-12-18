@@ -730,7 +730,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "check-evidence-restated",
-        "The evidence's text restates the evidence (requirement identifiers, a file path, numbers) instead of naming and locating it: a candidate finding under EV.10, for a reviewer to judge. Not run yet by this version of Assurance Forge, so a packet reports it not_run, never clear.",
+        "The evidence's text restates its work product's content instead of naming and locating it: it holds at least two of three signals, two or more distinct requirement-style identifiers (ABC-12), a file path, and four or more numbers. A candidate finding under EV.10, for a reviewer to judge.",
     ),
     // The evidence register.
     (

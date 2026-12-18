@@ -967,6 +967,7 @@ status = "available"
 milestone = 3
 tests = [
   "crates/af-sccg/tests/prechecks.rs::each_check_fires_where_it_says_and_nowhere_else",
+  "crates/af-sccg/tests/prechecks.rs::ev10_fires_on_two_of_its_three_signals_and_not_on_one",
   "ui/e2e/prechecks.spec.ts::the candidates are information, by check and guideline, each check a kind hidden on its own",
   "ui/e2e/findings.spec.ts::a candidate is filed as a finding with its guideline and words",
 ]

@@ -2659,7 +2659,7 @@ The 383 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside
 | check-evidence-citation-precision | The evidence cites a whole artifact: no section, table, figure or test identifier, no fragment, and no path of a file other than a document (pdf, doc, docx, odt, rtf, md, txt, html, htm, ppt or pptx). A candidate finding under EV.4, for a reviewer to judge. |
 | check-evidence-control-attributes | The evidence gives no owner, version, status, date or location: a candidate finding under EV.7, for a reviewer to judge. |
 | check-evidence-state-fixed | The evidence cites content that may change, with no fixed version or date: a candidate finding under EV.8, for a reviewer to judge. With the arguments branch and location: the location is a repository's URL on that reference, read as a branch (not a commit, nor a tag with a version number), which moves with it; a tag or a commit in the URL fixes it. |
-| check-evidence-restated | The evidence's text restates the evidence (requirement identifiers, a file path, numbers) instead of naming and locating it: a candidate finding under EV.10, for a reviewer to judge. Not run yet by this version of Assurance Forge, so a packet reports it not\_run, never clear. |
+| check-evidence-restated | The evidence's text restates its work product's content instead of naming and locating it: it holds at least two of three signals, two or more distinct requirement-style identifiers (ABC-12), a file path, and four or more numbers. A candidate finding under EV.10, for a reviewer to judge. |
 
 ### AF-REG (4)
 

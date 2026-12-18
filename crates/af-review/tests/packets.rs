@@ -537,7 +537,7 @@ fn pk4_the_prechecks_of_the_node_with_their_interpretation() {
             .collect()
     };
     let o = |id: &str, outcome| (id.to_owned(), outcome);
-    use PrecheckOutcome::{Candidate, Clear, NotRun};
+    use PrecheckOutcome::{Candidate, Clear};
     // A claim gets the claim checks; G7 is supported directly by a
     // sub-claim and reaches no evidence.
     assert_eq!(
@@ -562,23 +562,15 @@ fn pk4_the_prechecks_of_the_node_with_their_interpretation() {
             o("check-evidence-citation-precision", Candidate),
             o("check-evidence-control-attributes", Candidate),
             o("check-evidence-state-fixed", Clear),
-            // SCCG 0.12.0's EV.10 pre-check, which af-sccg does not run yet
-            // (#1397, L3): not run, never clear.
-            o("check-evidence-restated", NotRun),
+            // SCCG 0.12.0's EV.10 pre-check (#1397, L3).
+            o("check-evidence-restated", Clear),
         ]
     );
     assert_eq!(
         results("Sn3")[2],
         o("check-evidence-state-fixed", Candidate)
     );
-    assert!(results("Sn1").iter().all(|(id, outcome)| {
-        *outcome
-            == if af_sccg::prechecks::IMPLEMENTED.contains(&id.as_str()) {
-                Clear
-            } else {
-                NotRun
-            }
-    }));
+    assert!(results("Sn1").iter().all(|(_, outcome)| *outcome == Clear));
     let sn2 = held.built("Sn2");
     let control = &sn2.prechecks[1];
     assert_eq!(
@@ -1874,11 +1866,13 @@ fn df10_a_defeated_node_is_reviewed_and_its_packet_says_what_is_defeated() {
     assert!(entry(children, "AG2").get("away").is_some());
 }
 
-/// A pre-check the catalogue publishes that af-sccg does not run is
-/// `not_run` on every node it applies to, never `clear` (#1397, L1): a
-/// result nobody computed is not a clean one.
+/// A pre-check the catalogue publishes that af-sccg does not run would be
+/// `not_run` on every node it applies to, never `clear` (#1397, L1). Since
+/// L3 runs EV.10's, every pre-check of SCCG 0.12.0 runs, and none of the
+/// sample's results is `not_run`; a later catalogue's new pre-check fails
+/// here until it is implemented or this test says it is not.
 #[test]
-fn pk4_a_precheck_not_implemented_is_not_run_never_clear() {
+fn pk4_every_precheck_published_runs_and_none_is_not_run() {
     let held = Held::sample();
     let catalogue = catalogue();
     let unimplemented: Vec<&str> = catalogue
@@ -1887,18 +1881,16 @@ fn pk4_a_precheck_not_implemented_is_not_run_never_clear() {
         .map(|precheck| precheck.id.as_str())
         .filter(|id| !af_sccg::prechecks::IMPLEMENTED.contains(id))
         .collect();
-    assert_eq!(unimplemented, ["check-evidence-restated"]);
-    let mut seen = 0;
+    assert_eq!(unimplemented, Vec::<&str>::new());
+    let mut restated = 0;
     for node in NODES {
         for result in &held.built(node).prechecks {
-            if unimplemented.contains(&result.precheck_id.as_str()) {
-                seen += 1;
-                assert_eq!(result.result, PrecheckOutcome::NotRun, "{node}");
-            }
+            assert_ne!(result.result, PrecheckOutcome::NotRun, "{node}");
+            restated += usize::from(result.precheck_id == "check-evidence-restated");
         }
     }
-    // Run on the sample's Solutions: the check is not silent here.
-    assert!(seen >= 3, "{seen}");
+    // EV.10's is run on the sample's Solutions.
+    assert!(restated >= 3, "{restated}");
 }
 
 /// R1 of `docs/roadmap/sccg-0.12.md`: a nothing-found mark made against
