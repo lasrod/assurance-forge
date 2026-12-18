@@ -969,6 +969,10 @@ pub const MEANINGS: &[(&str, &str)] = &[
         "The node, or one that would move with it (what is drawn under it only through it), is public: its module's interface cites it, and would then publish an element of another module. Clear its public mark first (setPublic false), where no away element cites it, then move it.",
     ),
     (
+        "AF-EDIT-143",
+        "A module or contract reference names a module, with no interface, whose top goals the move would change: the node would become one of the chosen module's top goals, or stop being one of its own module's. The reference would then stand for other goals than it does, which its evidence trace and review packets follow. Choose another module, or change the reference first.",
+    ),
+    (
         "AF-EDIT-142",
         "After the move an away element would cite an element of its own module: an away element of the module chosen cites the node or one that moves with it, or one that moves is an away element citing an element of that module. An away element repeats an element of another module only. Remove that away element first, or choose another module.",
     ),

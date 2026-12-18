@@ -716,6 +716,11 @@ pub enum Refusal {
     /// that moves, or one that moves cites an element of that module
     /// (W105, #1359).
     AwayOwnModule,
+    /// AF-EDIT-143: a module or contract reference names a module whose
+    /// referenced goals the move would change (its top goals, with no
+    /// interface): the reference would then stand for other goals, which
+    /// the evidence trace and the review packets follow (V16; W105, #1359).
+    ReferencedGoalsChange,
 }
 
 impl Refusal {
@@ -851,6 +856,7 @@ impl Refusal {
             Refusal::ModuleIdentifierTaken => "AF-EDIT-140",
             Refusal::MovePublic => "AF-EDIT-141",
             Refusal::AwayOwnModule => "AF-EDIT-142",
+            Refusal::ReferencedGoalsChange => "AF-EDIT-143",
         }
     }
 }

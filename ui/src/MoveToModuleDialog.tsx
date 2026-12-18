@@ -41,6 +41,8 @@ export function moduleReason(module: ModuleTarget, about: NodeKind | null, t: T)
   if (module.refusal === null) return null;
   // The away element that would cite its own module, by its identifier.
   if (module.refusal === 'AF-EDIT-142' && module.away) return t('moveToModuleAwayNamed', { identifier: module.away });
+  // The module reference that would stand for other goals.
+  if (module.refusal === 'AF-EDIT-143' && module.reference) return t('moveToModuleReferenced', { identifier: module.reference });
   const short = REASONS[module.refusal];
   return short ? t(short) : refusalText(module.refusal, about, t);
 }

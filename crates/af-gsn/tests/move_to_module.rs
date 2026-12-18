@@ -514,3 +514,208 @@ fn a_node_drawn_neutral_is_refused_as_move_refuses_it() {
     );
     assert_eq!(bytes(&document), before);
 }
+
+/// Modules `p`, `q` and `r`, each with the body given, `p` holding at
+/// least `g1` supported by `g2` (the inference `i`).
+fn modules_with(p: &str, q: &str, r: &str) -> Document {
+    let p = [
+        element("Claim", "g1", ""),
+        element("Claim", "g2", ""),
+        element("AssertedInference", "i", r#" source="g2" target="g1""#),
+        p.to_owned(),
+    ]
+    .concat();
+    let text = format!(
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
+  <name content="Case"/>
+  <argumentPackage xmi:id="p"><name content="P"/>{p}</argumentPackage>
+  <argumentPackage xmi:id="q"><name content="Q"/>{q}</argumentPackage>
+  <argumentPackage xmi:id="r"><name content="R"/>{r}</argumentPackage>
+</sacm:AssuranceCasePackage>"#
+    );
+    strict(text.as_bytes()).document().clone()
+}
+
+/// A module reference `id` naming the package `names`.
+fn reference(id: &str, names: &str) -> String {
+    format!(
+        r#"<argumentElement xmi:type="sacm:ArtifactReference" xmi:id="{id}" referencedArtifactElement="{names}"><name content=""/></argumentElement>"#
+    )
+}
+
+#[test]
+fn an_acps_local_confidence_goal_goes_with_its_line() {
+    // A9: `acpg`, a goal of `p` made as the confidence argument of an ACP
+    // on the line `j` from `g3` to `g2`, with `acps` under it. `g2` moves,
+    // and so does `j`: the goal, and what is under it, go too, or the ACP
+    // would read as naming another module's argument.
+    let acp_tag = r#"<taggedValue xmi:id="acpt"><key><value content="assuranceForge.gsn.acp"/></key><content><value content="goal"/></content></taggedValue>"#;
+    let p = [
+        element("Claim", "g3", ""),
+        element(
+            "AssertedInference",
+            "j",
+            r#" source="g3" target="g2" metaClaim="acpg""#,
+        ),
+        format!(
+            r#"<argumentElement xmi:type="sacm:Claim" xmi:id="acpg"><name content="acpg"/>{acp_tag}</argumentElement>"#
+        ),
+        element("Claim", "acps", ""),
+        element("AssertedInference", "ia", r#" source="acps" target="acpg""#),
+    ]
+    .concat();
+    let mut document = modules_with(&p, &element("Claim", "h1", ""), "");
+    let shown = view(&document, "en");
+    let targets = module_targets(&document, &shown, "g2").expect("movable");
+    let moving: HashSet<&str> = targets.nodes.iter().map(String::as_str).collect();
+    assert_eq!(moving, HashSet::from(["g2", "g3", "acpg", "acps"]));
+    move_to_module(&mut document, &shown, "g2", "q").expect("moved");
+    for id in ["g2", "g3", "j", "acpg", "acps", "ia"] {
+        assert_eq!(module(&document, id), "q", "{id}");
+    }
+    reads_back(&document);
+}
+
+#[test]
+fn an_acps_confidence_goal_another_line_names_stays() {
+    // The same goal also names, by an ACP, the line `i` from `g2` to `g1`,
+    // which stays with `g1`: the goal stays too.
+    let acp_tag = r#"<taggedValue xmi:id="acpt"><key><value content="assuranceForge.gsn.acp"/></key><content><value content="goal"/></content></taggedValue>"#;
+    let p = [
+        element("Claim", "g3", ""),
+        element(
+            "AssertedInference",
+            "j",
+            r#" source="g3" target="g2" metaClaim="acpg""#,
+        ),
+        format!(
+            r#"<argumentElement xmi:type="sacm:Claim" xmi:id="acpg"><name content="acpg"/>{acp_tag}</argumentElement>"#
+        ),
+        element("Claim", "other", r#" metaClaim="acpg""#),
+    ]
+    .concat();
+    let document = modules_with(&p, &element("Claim", "h1", ""), "");
+    let shown = view(&document, "en");
+    let targets = module_targets(&document, &shown, "g2").expect("movable");
+    assert!(!targets.nodes.iter().any(|node| node == "acpg"));
+}
+
+#[test]
+fn a_line_of_the_module_from_another_module_goes_with_what_it_supports() {
+    // `x`, held in `p`, joins `rn` of `r` to `g2`: when `g2` goes to `q`,
+    // `x` goes too, so `p` holds no line between two modules it is not.
+    let p = element("AssertedInference", "x", r#" source="rn" target="g2""#);
+    let mut document = modules_with(&p, &element("Claim", "h1", ""), &element("Claim", "rn", ""));
+    let shown = view(&document, "en");
+    let targets = module_targets(&document, &shown, "g2").expect("movable");
+    assert!(!targets.nodes.iter().any(|node| node == "rn"), "rn is r's");
+    move_to_module(&mut document, &shown, "g2", "q").expect("moved");
+    assert_eq!(module(&document, "x"), "q");
+    assert_eq!(module(&document, "rn"), "r");
+    assert_eq!(module(&document, "i"), "q");
+    reads_back(&document);
+}
+
+#[test]
+fn a_moved_module_reference_that_would_name_its_own_argument_is_refused() {
+    // `mr`, under `g2`, names `r`, whose module reference `rq` names `q`:
+    // moved into `q`, `mr` would name an argument that leads back to its
+    // own module (AF-GSN-019).
+    let p = [
+        reference("mr", "r"),
+        element("AssertedEvidence", "e", r#" source="mr" target="g2""#),
+    ]
+    .concat();
+    let r = [
+        element("Claim", "r1", ""),
+        reference("rq", "q"),
+        element("AssertedEvidence", "er", r#" source="rq" target="r1""#),
+    ]
+    .concat();
+    let mut document = modules_with(&p, &element("Claim", "h1", ""), &r);
+    let shown = view(&document, "en");
+    let targets = module_targets(&document, &shown, "g2").expect("movable");
+    assert!(targets.nodes.iter().any(|node| node == "mr"));
+    let q = targets
+        .modules
+        .iter()
+        .find(|module| module.package == "q")
+        .expect("listed");
+    assert_eq!(q.refusal, Some(Refusal::ReferenceNotElsewhere));
+    let before = bytes(&document);
+    assert_eq!(
+        refused(move_to_module(&mut document, &shown, "g2", "q")),
+        Refusal::ReferenceNotElsewhere
+    );
+    assert_eq!(bytes(&document), before);
+}
+
+#[test]
+fn a_move_that_changes_what_a_module_reference_stands_for_is_refused() {
+    // `rq` in `r` names `q`, which has no interface: it stands for `q`'s
+    // top goals, `h1`. `g2` moved into `q` would be one too, so `rq` would
+    // stand for other goals: refused, naming it. `r`, which nothing names,
+    // takes it.
+    let r = [
+        element("Claim", "r1", ""),
+        reference("rq", "q"),
+        element("AssertedEvidence", "er", r#" source="rq" target="r1""#),
+    ]
+    .concat();
+    let mut document = modules_with("", &element("Claim", "h1", ""), &r);
+    let shown = view(&document, "en");
+    let targets = module_targets(&document, &shown, "g2").expect("movable");
+    let q = targets
+        .modules
+        .iter()
+        .find(|module| module.package == "q")
+        .expect("listed");
+    assert_eq!(q.refusal, Some(Refusal::ReferencedGoalsChange));
+    // Named as it is drawn: by the identifier of the module it names (MX5).
+    assert_eq!(q.reference.as_deref(), Some("Q"));
+    let r = targets
+        .modules
+        .iter()
+        .find(|module| module.package == "r")
+        .expect("listed");
+    assert_eq!(r.refusal, None);
+    let before = bytes(&document);
+    assert_eq!(
+        refused(move_to_module(&mut document, &shown, "g2", "q")),
+        Refusal::ReferencedGoalsChange
+    );
+    assert_eq!(bytes(&document), before);
+    assert_eq!(Refusal::ReferencedGoalsChange.code(), "AF-EDIT-143");
+    move_to_module(&mut document, &shown, "g2", "r").expect("r takes it");
+}
+
+#[test]
+fn a_move_of_a_top_goal_of_a_referenced_module_is_refused() {
+    // The source side: `rp` names `p`, whose top goal is `g1`. Moving `g1`
+    // (with `g2`) takes it from `p`'s top goals.
+    let r = [
+        element("Claim", "r1", ""),
+        reference("rp", "p"),
+        element("AssertedEvidence", "er", r#" source="rp" target="r1""#),
+    ]
+    .concat();
+    let document = modules_with(&element("Claim", "g0", ""), &element("Claim", "h1", ""), &r);
+    let shown = view(&document, "en");
+    let targets = module_targets(&document, &shown, "g1").expect("movable");
+    let q = targets
+        .modules
+        .iter()
+        .find(|module| module.package == "q")
+        .expect("listed");
+    assert_eq!(q.refusal, Some(Refusal::ReferencedGoalsChange));
+    assert_eq!(q.reference.as_deref(), Some("P"));
+    // `g2`, under `g1`, is no top goal: moving it changes nothing `rp` reads.
+    let targets = module_targets(&document, &shown, "g2").expect("movable");
+    let q = targets
+        .modules
+        .iter()
+        .find(|module| module.package == "q")
+        .expect("listed");
+    assert_eq!(q.refusal, None);
+}

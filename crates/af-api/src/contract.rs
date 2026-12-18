@@ -2465,12 +2465,16 @@ pub struct ModuleTarget {
     /// `AF-EDIT-080` a contract module, `AF-EDIT-086` a module of modules,
     /// `AF-EDIT-103` a pattern's copy, `AF-EDIT-140` an identifier it
     /// has, `AF-EDIT-142` an away element that would cite its own module,
+    /// `AF-EDIT-143` a module reference that would stand for other goals,
     /// `AF-EDIT-076` a module reference that would name its own module),
     /// or null when it can.
     pub refusal: Option<String>,
     /// With `AF-EDIT-142`: the identifier of an away element that would
     /// cite its own module, which the reason names; null otherwise.
     pub away: Option<String>,
+    /// With `AF-EDIT-143`: the identifier of a module reference that would
+    /// stand for other goals, which the reason names; null otherwise.
+    pub reference: Option<String>,
 }
 
 /// Which modules the node `id` may be moved into, at `revision` (W105,

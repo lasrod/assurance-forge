@@ -229,6 +229,7 @@ fn every_code_an_agent_can_meet_has_a_meaning() {
         "AF-EDIT-140",
         "AF-EDIT-141",
         "AF-EDIT-142",
+        "AF-EDIT-143",
         // A GSN Metamodel file refused for a line that cannot be turned
         // round, which open_case's AF-MCP-003 names (#1027).
         "AF-OPEN-006",

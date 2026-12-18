@@ -7,7 +7,7 @@ import { translate, type MessageKey } from './i18n/messages';
 const en = (key: MessageKey, values?: Record<string, string | number>) => translate('en', key, values);
 const ja = (key: MessageKey, values?: Record<string, string | number>) => translate('ja', key, values);
 
-const module = (pkg: string, refusal: string | null = null, away: string | null = null): ModuleTarget => ({ package: pkg, identifier: pkg.toUpperCase(), refusal, away });
+const module = (pkg: string, refusal: string | null = null, away: string | null = null): ModuleTarget => ({ package: pkg, identifier: pkg.toUpperCase(), refusal, away, reference: null });
 
 const targets = (nodes: string[], modules: ModuleTarget[]): ModuleTargets => ({ revision: 3, id: nodes[0] ?? 'G2', refusal: null, from: 'p', nodes, modules });
 
@@ -34,6 +34,8 @@ describe('Move to Module… (W105, #1359)', () => {
   it('names the away element that would cite its own module', () => {
     expect(moduleReason(module('v', 'AF-EDIT-142', 'BG2'), 'goal', en)).toBe('Away element BG2 would cite its own module');
     expect(moduleReason(module('v', 'AF-EDIT-142', 'BG2'), 'goal', ja)).toBe('外部要素 BG2 が自身のモジュールを引用することになります');
+    expect(moduleReason({ ...module('s', 'AF-EDIT-143'), reference: 'M1' }, 'goal', en)).toBe('Module reference M1 would stand for other goals');
+    expect(moduleReason({ ...module('s', 'AF-EDIT-143'), reference: 'M1' }, 'goal', ja)).toBe('モジュール参照 M1 が別のゴールを表すことになります');
   });
 
   it('lists every module, one that cannot take it unavailable with why', () => {

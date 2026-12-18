@@ -29,9 +29,10 @@ use sacm::model::{AbstractClass, Document, ElementId, ElementKind as SacmKind, R
 
 use super::{AddError, Refusal};
 use crate::view::{
-    Code, EdgeKind, ModuleNames, Node, NodeKind, View, holds_modules, in_hidden_holder,
-    is_contract_module,
+    ACP_GOAL, ACP_KEY, Code, EdgeKind, ModuleNames, Node, NodeKind, View, holds_modules,
+    in_hidden_holder, is_contract_module, referenced_goals, tagged_value,
 };
+use crate::wellformed::{refers_back, within};
 
 /// One module of the case, and whether it can take the node.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -45,6 +46,10 @@ pub struct ModuleTarget {
     pub away: Option<String>,
     /// Why the node cannot be moved into it, or `None` when it can.
     pub refusal: Option<Refusal>,
+    /// With [`Refusal::ReferencedGoalsChange`]: the identifier of a module
+    /// reference that would stand for other goals, for the reason to name
+    /// it.
+    pub reference: Option<String>,
 }
 
 /// Where a node may be moved.
@@ -90,18 +95,21 @@ pub fn module_targets(
     id: &str,
 ) -> Result<ModuleTargets, Refusal> {
     let plan = Plan::of(document, view, id)?;
-    let fit = Fit::of(&plan, view);
+    let fit = Fit::of(document, &plan, view);
     let names = ModuleNames::new(document);
     let modules = modules(document)
         .into_iter()
         .map(|package| {
-            let refusal = plan.takes(document, &fit, &package).err();
+            let refusal = plan.takes(document, view, &fit, &package).err();
             ModuleTarget {
                 identifier: document
                     .get(&package)
                     .map_or_else(|| package.clone(), |module| names.identifier(module)),
                 away: (refusal == Some(Refusal::AwayOwnModule))
                     .then(|| fit.own_citation.get(&package).cloned())
+                    .flatten(),
+                reference: (refusal == Some(Refusal::ReferencedGoalsChange))
+                    .then(|| fit.changed_reference(document, view, &plan, &package))
                     .flatten(),
                 refusal,
                 package,
@@ -142,7 +150,7 @@ pub fn move_to_module(
     if !modules(document).iter().any(|package| package == module) {
         return Err(AddError::Refused(Refusal::NotAModule));
     }
-    plan.takes(document, &Fit::of(&plan, view), module)
+    plan.takes(document, view, &Fit::of(document, &plan, view), module)
         .map_err(AddError::Refused)?;
     let elements = plan.elements(document);
     let target = ElementId::from(module);
@@ -260,6 +268,42 @@ impl Plan {
                 &placeholders,
                 &from,
             );
+            // A9: a goal of the module made as the confidence argument of an
+            // ACP on a line that moves goes with it, when only lines that
+            // move name it so and no line reaches it; what is under it then
+            // follows as under any node that moves.
+            for relationship in &grown {
+                let Some(element) = document.get(relationship.as_str()) else {
+                    continue;
+                };
+                for claim in element.references(ReferenceEnd::MetaClaim) {
+                    let claim = claim.as_str();
+                    let Some(goal) = by_id.get(claim) else {
+                        continue;
+                    };
+                    if moving.contains(claim)
+                        || !mine(claim)
+                        || goal.kind != NodeKind::Goal
+                        || parents.contains_key(claim)
+                        || document
+                            .get(claim)
+                            .and_then(|element| tagged_value(element, ACP_KEY))
+                            != Some(ACP_GOAL)
+                    {
+                        continue;
+                    }
+                    let only_moved = document.referrers(claim).iter().all(|referrer| {
+                        referrer.end() != ReferenceEnd::MetaClaim
+                            || relationships.contains(referrer.holder().id().as_str())
+                    });
+                    if only_moved {
+                        let claim = goal.id.as_str();
+                        nodes.push(claim);
+                        moving.insert(claim);
+                        queue.push(claim.to_owned());
+                    }
+                }
+            }
             queue.extend(grown);
             for candidate in children.get(next.as_str()).into_iter().flatten().copied() {
                 if moving.contains(candidate) || !mine(candidate) {
@@ -325,7 +369,13 @@ impl Plan {
 
     /// Whether the nodes may go into `module`, as [`move_to_module`] says,
     /// with `fit` worked out for this plan once for every module.
-    fn takes(&self, document: &Document, fit: &Fit, module: &str) -> Result<(), Refusal> {
+    fn takes(
+        &self,
+        document: &Document,
+        view: &View,
+        fit: &Fit,
+        module: &str,
+    ) -> Result<(), Refusal> {
         if module == self.from {
             return Err(Refusal::AlreadyThere);
         }
@@ -351,8 +401,21 @@ impl Plan {
         if fit.own_citation.contains_key(module) {
             return Err(Refusal::AwayOwnModule);
         }
-        if fit.own_reference.contains(module) {
+        // W68, as AF-GSN-019 reads it: a module reference that moves may
+        // not name an argument it would then be part of.
+        if fit.own_reference.contains(module)
+            || fit
+                .moving_references
+                .iter()
+                .any(|names| refers_back(document, module, names))
+        {
             return Err(Refusal::ReferenceNotElsewhere);
+        }
+        if fit
+            .changed_reference(document, view, self, module)
+            .is_some()
+        {
+            return Err(Refusal::ReferencedGoalsChange);
         }
         Ok(())
     }
@@ -403,10 +466,16 @@ struct Fit {
     /// W68: the modules a module reference that moves names, which it
     /// would then be in.
     own_reference: HashSet<String>,
+    /// The packages the module references that move name.
+    moving_references: Vec<String>,
+    /// Each module with no interface that a module reference names, with
+    /// the identifier of the first that does: what the reference stands
+    /// for is the module's top goals (V16), which a move may change.
+    referenced: Vec<(String, String)>,
 }
 
 impl Fit {
-    fn of(plan: &Plan, view: &View) -> Fit {
+    fn of(document: &Document, plan: &Plan, view: &View) -> Fit {
         let moving: HashSet<&str> = plan.nodes.iter().map(String::as_str).collect();
         let counted = |node: &Node| {
             !matches!(node.kind, NodeKind::Neutral | NodeKind::Choice)
@@ -418,7 +487,10 @@ impl Fit {
             moving_identifiers: Vec::new(),
             own_citation: HashMap::new(),
             own_reference: HashSet::new(),
+            moving_references: Vec::new(),
+            referenced: Vec::new(),
         };
+        let interfaced = crate::interfaces::Interfaced::of(document);
         for node in &view.nodes {
             let moves = moving.contains(node.id.as_str());
             if counted(node) {
@@ -446,12 +518,100 @@ impl Fit {
                         .or_insert_with(|| node.identifier.clone());
                 }
             }
-            if let Some(reference) = node.reference.as_ref().filter(|_| moves) {
-                fit.own_reference.insert(reference.names.clone());
+            if let Some(reference) = node.reference.as_ref() {
+                if moves {
+                    fit.own_reference.insert(reference.names.clone());
+                    fit.moving_references.push(reference.names.clone());
+                }
+                let named = reference.names.as_str();
+                let plain = document
+                    .get(named)
+                    .is_some_and(|package| !is_contract_module(package))
+                    && !interfaced.covers(document, named);
+                if plain && fit.referenced.iter().all(|(module, _)| module != named) {
+                    fit.referenced
+                        .push((named.to_owned(), node.identifier.clone()));
+                }
             }
         }
         fit
     }
+
+    /// The identifier of a module reference that would stand for other
+    /// goals were the plan's nodes moved into `module`: one naming a module
+    /// with no interface, the plan's own, the one chosen, or one holding
+    /// either, whose top goals the move changes.
+    fn changed_reference(
+        &self,
+        document: &Document,
+        view: &View,
+        plan: &Plan,
+        module: &str,
+    ) -> Option<String> {
+        let moving: HashSet<&str> = plan.nodes.iter().map(String::as_str).collect();
+        self.referenced.iter().find_map(|(named, identifier)| {
+            let touched = plan.from == *named
+                || module == named
+                || within(document, &plan.from, named)
+                || within(document, module, named);
+            if !touched {
+                return None;
+            }
+            let before: HashSet<&str> = referenced_goals(document, view, named)
+                .into_iter()
+                .collect();
+            let after = top_goals_after(document, view, named, &moving, module);
+            (before != after).then(|| identifier.clone())
+        })
+    }
+}
+
+/// The top goals of the module `named`, with no interface, as
+/// [`referenced_goals`] reads them, were the nodes `moving` held in
+/// `module`: the goals held in it at any depth, not counter goals nor a
+/// contract module's, that no `SupportedBy` line from another node held in
+/// it reaches.
+fn top_goals_after<'v>(
+    document: &Document,
+    view: &'v View,
+    named: &str,
+    moving: &HashSet<&str>,
+    module: &str,
+) -> HashSet<&'v str> {
+    let goes_in = module == named || within(document, module, named);
+    let held = |id: &str| {
+        if moving.contains(id) {
+            goes_in
+        } else {
+            within(document, id, named)
+        }
+    };
+    let counter: HashSet<&str> = view
+        .edges
+        .iter()
+        .filter(|edge| edge.kind == EdgeKind::Challenge)
+        .map(|edge| edge.from.as_str())
+        .collect();
+    let supported: HashSet<&str> = view
+        .edges
+        .iter()
+        .filter(|edge| edge.kind == EdgeKind::SupportedBy && held(&edge.from))
+        .map(|edge| edge.to.as_str())
+        .collect();
+    view.nodes
+        .iter()
+        .filter(|node| {
+            node.kind == NodeKind::Goal
+                && !counter.contains(node.id.as_str())
+                && node
+                    .contract
+                    .as_deref()
+                    .is_none_or(|contract| contract == named)
+                && held(&node.id)
+                && !supported.contains(node.id.as_str())
+        })
+        .map(|node| node.id.as_str())
+        .collect()
 }
 
 /// Whether the element `id` is held in the module `module`, nearest first.
@@ -495,10 +655,18 @@ fn grow_relationships(
                 Some(reasoning) => goes(reasoning),
                 None => {
                     let sources = relationship.sources();
-                    sources.iter().any(goes)
+                    // A line of the module from a node of another module
+                    // to one that moves goes with what it supports, or it
+                    // would join two modules it is in neither of.
+                    let from_elsewhere = relationship.target().is_some_and(goes)
                         && sources
                             .iter()
-                            .all(|source| goes(source) || placeholders.contains(source.as_str()))
+                            .all(|source| !in_module(document, source.as_str(), from));
+                    from_elsewhere
+                        || (sources.iter().any(goes)
+                            && sources.iter().all(|source| {
+                                goes(source) || placeholders.contains(source.as_str())
+                            }))
                 }
             };
             if takes {
