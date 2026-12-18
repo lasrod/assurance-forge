@@ -604,31 +604,46 @@ const TOKEN_EDGES: [char; 14] = [
 /// tokens, runs between spaces with the brackets, quotes, backticks,
 /// commas, semicolons and colons around them and a final full stop
 /// removed, that hold a `/` or a `\` and end in a file's extension
-/// (`extension`), each whole, as SCCG reads them (D5). The one addition is
-/// that a full-width bracket or ideographic punctuation (`TOKEN_ENDS`) ends
-/// a token as a space does, so `（tests/edit.rs）` and `、tests/edit.rs。`
-/// hold a path. Prose run into a path with no space
+/// (`extension`), each whole, as SCCG reads them (D5). Only a token that
+/// is no path so is then split at a full-width bracket or ideographic
+/// punctuation (`TOKEN_ENDS`), and each piece read the same way, so
+/// `試験（tests/edit.rs）` and `、tests/edit.rs。` hold a path while
+/// `資料/安全分析【第2版】.xlsx` stays one. So no path SCCG's reading finds
+/// is ever lost. Prose run into a path with no space
 /// (`試験はtests/edit.rsで確認`, `試験(tests/edit.rs)で確認`) makes the
 /// token no path: a known limit, raised with SCCG (issue #60 there).
 fn path_spans(text: &str) -> Vec<std::ops::Range<usize>> {
     let mut spans = Vec::new();
-    let mut at = 0;
-    for token in text.split(|c: char| c.is_whitespace() || TOKEN_ENDS.contains(&c)) {
-        let from = at;
-        at += token.len()
-            + text[at + token.len()..]
-                .chars()
-                .next()
-                .map_or(0, char::len_utf8);
-        let lead = token.len() - token.trim_start_matches(TOKEN_EDGES).len();
-        let trimmed = token.trim_matches(TOKEN_EDGES);
-        let trimmed = trimmed.strip_suffix('.').unwrap_or(trimmed);
-        let trimmed = trimmed.trim_end_matches(TOKEN_EDGES);
-        if trimmed.contains(['/', '\\']) && extension(trimmed).is_some() {
-            spans.push(from + lead..from + lead + trimmed.len());
+    for (from, token) in pieces(text, char::is_whitespace) {
+        if let Some(span) = token_path(token) {
+            spans.push(from + span.start..from + span.end);
+            continue;
+        }
+        for (within, piece) in pieces(token, |c| TOKEN_ENDS.contains(&c)) {
+            if let Some(span) = token_path(piece) {
+                spans.push(from + within + span.start..from + within + span.end);
+            }
         }
     }
     spans
+}
+
+/// The runs of `text` between characters that `ends`, each with its byte
+/// offset in `text`.
+fn pieces(text: &str, ends: fn(char) -> bool) -> impl Iterator<Item = (usize, &str)> {
+    text.split(ends)
+        .map(move |piece| (piece.as_ptr() as usize - text.as_ptr() as usize, piece))
+}
+
+/// The file path a token is, as EV.10 reads one (`path_spans`): the token
+/// without the punctuation at its edges, as a byte range of it.
+fn token_path(token: &str) -> Option<std::ops::Range<usize>> {
+    let lead = token.len() - token.trim_start_matches(TOKEN_EDGES).len();
+    let trimmed = token.trim_matches(TOKEN_EDGES);
+    let trimmed = trimmed.strip_suffix('.').unwrap_or(trimmed);
+    let trimmed = trimmed.trim_end_matches(TOKEN_EDGES);
+    (trimmed.contains(['/', '\\']) && extension(trimmed).is_some())
+        .then_some(lead..lead + trimmed.len())
 }
 
 /// EV.10's thresholds (`tool.thresholds`), which `check-evidence-restated`
@@ -1190,6 +1205,12 @@ mod tests {
                 vec!["tests/ブレーキ.rs", "data/données.csv"],
             ),
             ("（docs/設計・仕様.md）", vec!["docs/設計・仕様.md"]),
+            // A whole token SCCG reads as a path is never split.
+            (
+                "資料/安全分析【第2版】.xlsx",
+                vec!["資料/安全分析【第2版】.xlsx"],
+            ),
+            ("docs/（案）設計.md", vec!["docs/（案）設計.md"]),
             // A whole token, as SCCG reads it: what is run into it is its.
             ("SR-12とSR-14の資料/a.rs", vec!["SR-12とSR-14の資料/a.rs"]),
             // The known limit: prose run into the path with no space.
@@ -1205,7 +1226,27 @@ mod tests {
                 .map(|span| &text[span])
                 .collect();
             assert_eq!(found, expected, "{text}");
+            assert!(keeps_sccgs_paths(text), "{text}");
         }
+    }
+
+    /// SCCG's reading of a text's paths: its whitespace tokens, trimmed,
+    /// that hold a separator and end in an extension.
+    fn sccgs_paths(text: &str) -> Vec<&str> {
+        text.split_whitespace()
+            .map(|token| {
+                let token = token.trim_matches(TOKEN_EDGES);
+                let token = token.strip_suffix('.').unwrap_or(token);
+                token.trim_matches(TOKEN_EDGES)
+            })
+            .filter(|token| token.contains(['/', '\\']) && extension(token).is_some())
+            .collect()
+    }
+
+    /// Whether every path SCCG's reading finds in `text` is found.
+    fn keeps_sccgs_paths(text: &str) -> bool {
+        let found: Vec<&str> = text_paths(text).collect();
+        sccgs_paths(text).iter().all(|path| found.contains(path))
     }
 
     /// In ASCII text a path is a whole token between spaces, as EV.10
@@ -1216,15 +1257,7 @@ mod tests {
         let text = "W3C tests: every case (crates/sacm/tests/w3c.rs), see a/b.rs#L4; \
              c\\d.py. https://www.iso.org x/y.rs-old \"docs/HA-01.pdf\" [r/s.md] \
              index.html#/req/SR-12, spec.html#/req/x.";
-        let tokens: Vec<&str> = text
-            .split_whitespace()
-            .map(|token| {
-                let token = token.trim_matches(TOKEN_EDGES);
-                let token = token.strip_suffix('.').unwrap_or(token);
-                token.trim_matches(TOKEN_EDGES)
-            })
-            .filter(|token| token.contains(['/', '\\']) && extension(token).is_some())
-            .collect();
+        let tokens = sccgs_paths(text);
         assert_eq!(
             tokens,
             [
