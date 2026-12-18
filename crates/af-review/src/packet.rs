@@ -35,7 +35,10 @@ pub const NO_CARRIER: &str = "AF-REVIEW-020";
 pub const NO_PACKET: &str = "AF-REVIEW-021";
 /// The package of the user's intent, which no profile of 0.12.0 names.
 const INTENT: &str = "USER_REVIEW_INTENT";
-/// Of every packet, whether its profile names it or not (#1040).
+/// The package of a node's prior findings. Every profile of SCCG 0.12.0
+/// names it (#1040), as a packet needs it: a node's open prior findings are
+/// what an agent cites or says no longer apply, and a pass with one open is
+/// not marked nothing found (AF-REVIEW-022).
 const HISTORY: &str = "CHANGE_HISTORY";
 /// Filed from a packet: the finding's node is not the packet's (PK9).
 pub const NOT_THE_PACKETS_NODE: &str = "AF-REVIEW-024";
@@ -219,7 +222,7 @@ pub fn packet(
 ) -> Result<Packet, Refusal> {
     let at = case.node(node).ok_or_else(|| case.not_a_node(node))?;
     let (node_role, profile) = role(case.view, at)
-        .and_then(|found| Some((found, crate::review_profile(case.catalogue, found)?)))
+        .and_then(|found| Some((found, af_sccg::profile_of(case.catalogue, found)?)))
         .ok_or_else(|| {
             // An away element is reviewed where it belongs (V14): the
             // element it repeats follows, for the reviewer to go to.
@@ -236,9 +239,9 @@ pub fn packet(
         intent,
     };
     let acp_of = builder.acp_of();
-    let built = builder.packages(&profile, &acp_of);
+    let built = builder.packages(profile, &acp_of);
     let candidates = prechecks(case.document, case.view, catalogue);
-    let prechecks = precheck_results(catalogue, &profile, &built, &candidates, at);
+    let prechecks = precheck_results(catalogue, profile, &built, &candidates, at);
     Ok(Packet {
         sccg_version: catalogue.sccg_version.clone(),
         schema_version: catalogue.schema_version.clone(),
@@ -258,7 +261,7 @@ pub fn packet(
         when_partial: catalogue.when_partial.clone(),
         availability_states: catalogue.availability_states.clone(),
         review_pass_merge: catalogue.review_pass_merge.clone(),
-        passes: passes(&profile, catalogue.review_pass_instruction.as_deref()),
+        passes: passes(profile, catalogue.review_pass_instruction.as_deref()),
         guidelines: profile
             .guideline_ids
             .iter()
@@ -408,17 +411,6 @@ impl<'a> Builder<'a> {
             }
             let built = self.build(id);
             out.push(self.package(profile, id, required, built));
-        }
-        // Every packet carries the history (#1040): a node's open prior
-        // findings are what an agent cites or says no longer apply, and a
-        // pass with one open is not marked nothing found (AF-REVIEW-022).
-        // `context_review` names none, so it is sent after the profile's
-        // packages, as optional, as the intent is.
-        if !later.iter().any(|(id, _)| *id == HISTORY)
-            && self.case.catalogue.data_package(HISTORY).is_some()
-        {
-            out.push(placeholder(HISTORY, false));
-            later.push((HISTORY, false));
         }
         let mut named = named_elements(&self.node.id, &out);
         // The ends of the lines whose ACPs the packet names are its

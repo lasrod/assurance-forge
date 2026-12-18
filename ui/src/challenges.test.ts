@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { challengeable, sccgRole } from './challenges';
 
-// The profiles as the core gives them (#1024): SU.1 in a claim's, a
-// strategy's and evidence's, and added to an assumption's, a
+// The profiles as the core gives them, as SCCG 0.12.0 publishes them
+// (#1024): SU.1 in a claim's, a strategy's, evidence's, an assumption's, a
 // justification's and a context's; none in a challenge's.
 const PROFILES = [
   { roles: ['claim'], guidelineIds: ['CL.1', 'SU.1'] },

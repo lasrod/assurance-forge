@@ -3372,7 +3372,7 @@ fn filed(of: Of, result: contract::ReviewResult) -> Result<Answer, Refusal> {
 
 /// The resource at `uri` (MF11), as JSON text: the catalogue built in,
 /// whole as SCCG publishes it, or one guideline or review profile of it,
-/// each profile as the review reads it (#1024, [`reviewed_catalogue`]).
+/// as published ([`published_catalogue`]).
 /// Readable before anything is open; nothing of a case is in it.
 ///
 /// # Errors
@@ -3381,7 +3381,7 @@ fn filed(of: Of, result: contract::ReviewResult) -> Result<Answer, Refusal> {
 /// the catalogue has not; [`codes::ARGUMENT`] (`uri`) for another URI.
 pub fn resource(uri: &str) -> Result<String, Refusal> {
     if uri == "sccg://catalogue" {
-        return Ok(reviewed_catalogue()?.to_string());
+        return Ok(published_catalogue()?.to_string());
     }
     let (list, id, unknown) = if let Some(id) = uri.strip_prefix("sccg://guideline/") {
         ("guidelines", id, af_review::GUIDELINE_UNKNOWN)
@@ -3390,7 +3390,7 @@ pub fn resource(uri: &str) -> Result<String, Refusal> {
     } else {
         return Err(refused(codes::ARGUMENT, vec!["uri".to_owned()]));
     };
-    let catalogue = reviewed_catalogue()?;
+    let catalogue = published_catalogue()?;
     catalogue[list]
         .as_array()
         .and_then(|items| items.iter().find(|item| item["id"] == id))
@@ -3398,51 +3398,11 @@ pub fn resource(uri: &str) -> Result<String, Refusal> {
         .ok_or_else(|| refused(unknown, vec![id.to_owned()]))
 }
 
-/// The catalogue built in, as SCCG publishes it, each review profile as
-/// the review reads it (#1024): SU.1, and a pass for it where the profile
-/// has passes, in an Assumption's, a Justification's and a Context's that
-/// lack it, as their packets carry it. The one answer an agent gets, by
-/// resource as by tool.
-fn reviewed_catalogue() -> Result<Value, Refusal> {
-    let unavailable = || refused(crate::REVIEW_UNAVAILABLE, Vec::new());
-    let mut whole: Value =
-        serde_json::from_str(af_sccg::built_in_source()).map_err(|_| unavailable())?;
-    let catalogue = af_sccg::built_in().map_err(|_| unavailable())?;
-    for role in af_review::CHALLENGED_TOO {
-        let Some(std::borrow::Cow::Owned(profile)) = af_review::review_profile(catalogue, role)
-        else {
-            continue;
-        };
-        let Some(item) = whole["review_profiles"].as_array_mut().and_then(|items| {
-            items
-                .iter_mut()
-                .find(|item| item["id"] == profile.id.as_str())
-        }) else {
-            continue;
-        };
-        item["guideline_ids"] = serde_json::json!(profile.guideline_ids);
-        // Its own passes as SCCG publishes them; the one added after them.
-        for pass in &profile.review_passes {
-            let passes = &mut item["review_passes"];
-            let has = passes
-                .as_array()
-                .is_some_and(|passes| passes.iter().any(|each| each["id"] == pass.id.as_str()));
-            if !has {
-                if !passes.is_array() {
-                    *passes = Value::Array(Vec::new());
-                }
-                if let Some(passes) = passes.as_array_mut() {
-                    passes.push(serde_json::json!({
-                        "id": pass.id,
-                        "display_name": pass.display_name,
-                        "question": pass.question,
-                        "guideline_ids": pass.guideline_ids,
-                    }));
-                }
-            }
-        }
-    }
-    Ok(whole)
+/// The catalogue built in, whole as SCCG publishes it: the one answer an
+/// agent gets, by resource as by tool.
+fn published_catalogue() -> Result<Value, Refusal> {
+    serde_json::from_str(af_sccg::built_in_source())
+        .map_err(|_| refused(crate::REVIEW_UNAVAILABLE, Vec::new()))
 }
 
 /// What a packet asked for with `passes_only` keeps (#807): enough to start
@@ -3487,13 +3447,6 @@ fn agent_guidelines(asked: &af_agent::GuidelinesRequest) -> Result<Guidelines, R
             .iter()
             .find(|each| each.id == *profile)
             .ok_or_else(|| refused(af_review::NO_PROFILE, vec![profile.clone()]))?;
-        // As the packet gives it: SU.1 added where a challenge reaches a
-        // role its profile leaves it out of (#1024).
-        let found = af_review::CHALLENGED_TOO
-            .iter()
-            .filter_map(|role| af_review::review_profile(catalogue, *role))
-            .find(|each| each.id == found.id)
-            .unwrap_or(std::borrow::Cow::Borrowed(found));
         let ids = match &asked.pass {
             None => found.guideline_ids.clone(),
             Some(pass) => found

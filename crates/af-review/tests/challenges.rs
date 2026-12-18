@@ -251,8 +251,8 @@ fn cr6_a_node_challenged_with_nothing_found_is_marked_so() {
     let shown = view(session.document(), "en");
     let mut review = Review::new();
     let at = case(session.document(), &shown);
-    // Claims, strategies and evidence have SU.1; an assumption's profile
-    // is given it (#1024).
+    // Claims, strategies and evidence have SU.1; so, since SCCG 0.12.0,
+    // does an assumption's profile (#1024).
     for node in ["G1", "S1", "Sn1", "A1"] {
         ok(review.mark_challenged(at, node, Some("Ana"), 1.0));
     }
@@ -988,26 +988,19 @@ fn issue_1024_an_assumption_justification_and_context_are_challenged_and_recorde
     }
 }
 
-/// #1024: SU.1 is added to an Assumption's, a Justification's and a
-/// Context's profile only while SCCG leaves it out, never twice; in a
-/// profile with passes, none with SU.1, it is a pass of its own, named and
-/// asked by SU.1's own words. A counter goal's profile is SCCG's.
+/// #1024, from the catalogue: SCCG 0.12.0 gives an Assumption's, a
+/// Justification's and a Context's profile SU.1 itself, once, so they are
+/// challenged; a counter goal's has none. The application no longer adds
+/// it (#1397, G4): a catalogue whose profile lacks it leaves the role
+/// unchallenged, the profile as published.
 #[test]
-fn issue_1024_su1_is_added_where_the_profile_lacks_it_and_never_twice() {
-    use af_review::{CHALLENGE_PASS, challenged, review_profile};
-    use af_sccg::Role;
+fn issue_1024_su1_is_the_catalogues_in_the_profiles_a_challenge_reaches() {
+    use af_review::challenged;
+    use af_sccg::{Role, profile_of};
     let built_in = catalogue();
     for role in [Role::Assumption, Role::Justification, Role::Context] {
         assert!(challenged(built_in, role), "{role:?}");
-    }
-    assert!(!challenged(built_in, Role::Challenge));
-    let claim = review_profile(built_in, Role::Claim).unwrap_or_else(|| panic!("claim"));
-    assert!(matches!(claim, std::borrow::Cow::Borrowed(_)));
-    // SCCG 0.12.0 gives each of them SU.1 itself: the profile is SCCG's,
-    // with SU.1 once.
-    for role in [Role::Assumption, Role::Justification, Role::Context] {
-        let profile = review_profile(built_in, role).unwrap_or_else(|| panic!("{role:?}"));
-        assert!(matches!(profile, std::borrow::Cow::Borrowed(_)), "{role:?}");
+        let profile = profile_of(built_in, role).unwrap_or_else(|| panic!("{role:?}"));
         assert_eq!(
             profile
                 .guideline_ids
@@ -1018,53 +1011,10 @@ fn issue_1024_su1_is_added_where_the_profile_lacks_it_and_never_twice() {
             "{role:?}"
         );
     }
-    // A catalogue whose assumption profile has passes, none with SU.1, as
-    // 0.11.0's had no SU.1.
+    assert!(!challenged(built_in, Role::Challenge));
+    // A catalogue whose assumption profile leaves SU.1 out, as 0.11.0's did.
     let mut json: serde_json::Value =
         serde_json::from_str(af_sccg::built_in_source()).unwrap_or_else(|error| panic!("{error}"));
-    let profiles = json["review_profiles"]
-        .as_array_mut()
-        .unwrap_or_else(|| panic!("profiles"));
-    let assumption = profiles
-        .iter_mut()
-        .find(|profile| profile["id"] == "assumption_review")
-        .unwrap_or_else(|| panic!("assumption_review"));
-    if let Some(ids) = assumption["guideline_ids"].as_array_mut() {
-        ids.retain(|id| id != "SU.1");
-    }
-    let ids = assumption["guideline_ids"].clone();
-    assumption["review_passes"] = serde_json::json!([
-        { "id": "all", "display_name": "All", "question": "Is it sound?", "guideline_ids": ids }
-    ]);
-    let with_passes = af_sccg::read(&json.to_string()).unwrap_or_else(|error| panic!("{error:?}"));
-    let profile =
-        review_profile(&with_passes, Role::Assumption).unwrap_or_else(|| panic!("assumption"));
-    let su1 = with_passes
-        .guideline("SU.1")
-        .unwrap_or_else(|| panic!("SU.1"));
-    let passes: Vec<(&str, &str, &str, Vec<String>)> = profile
-        .review_passes
-        .iter()
-        .map(|pass| {
-            (
-                pass.id.as_str(),
-                pass.display_name.as_str(),
-                pass.question.as_str(),
-                pass.guideline_ids.clone(),
-            )
-        })
-        .collect();
-    assert_eq!(passes.len(), 2);
-    assert_eq!(
-        passes[1],
-        (
-            CHALLENGE_PASS,
-            su1.title.as_str(),
-            su1.statement.as_str(),
-            vec!["SU.1".to_owned()]
-        )
-    );
-    // And once SCCG gives it SU.1, the profile is SCCG's.
     let assumption = json["review_profiles"]
         .as_array_mut()
         .and_then(|profiles| {
@@ -1073,25 +1023,13 @@ fn issue_1024_su1_is_added_where_the_profile_lacks_it_and_never_twice() {
                 .find(|profile| profile["id"] == "assumption_review")
         })
         .unwrap_or_else(|| panic!("assumption_review"));
-    assumption["guideline_ids"]
-        .as_array_mut()
-        .unwrap_or_else(|| panic!("ids"))
-        .push(serde_json::json!("SU.1"));
-    assumption["review_passes"][0]["guideline_ids"]
-        .as_array_mut()
-        .unwrap_or_else(|| panic!("ids"))
-        .push(serde_json::json!("SU.1"));
-    let upstream = af_sccg::read(&json.to_string()).unwrap_or_else(|error| panic!("{error:?}"));
-    let profile =
-        review_profile(&upstream, Role::Assumption).unwrap_or_else(|| panic!("assumption"));
-    assert!(matches!(profile, std::borrow::Cow::Borrowed(_)));
-    assert_eq!(
-        profile
-            .guideline_ids
-            .iter()
-            .filter(|id| *id == "SU.1")
-            .count(),
-        1
-    );
-    assert_eq!(profile.review_passes.len(), 1);
+    if let Some(ids) = assumption["guideline_ids"].as_array_mut() {
+        ids.retain(|id| id != "SU.1");
+    }
+    let without = af_sccg::read(&json.to_string()).unwrap_or_else(|error| panic!("{error:?}"));
+    assert!(!challenged(&without, Role::Assumption));
+    assert!(challenged(&without, Role::Context));
+    let profile = profile_of(&without, Role::Assumption).unwrap_or_else(|| panic!("assumption"));
+    assert!(!profile.guideline_ids.iter().any(|id| id == "SU.1"));
+    assert!(profile.review_passes.is_empty());
 }

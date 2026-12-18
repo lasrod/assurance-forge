@@ -65,8 +65,8 @@ export function sccgRole(node: RoledNode, edges: readonly { from: string; kind: 
 
 /**
  * Whether an agent is asked to challenge `node` (CR6, #1024): the profile
- * of its role has SU.1, as the core gives the catalogue, its addition to
- * an assumption's, a justification's and a context's among them. A
+ * of its role has SU.1, as the core gives the catalogue: SCCG 0.12.0's
+ * profiles of an assumption, a justification and a context among them. A
  * counter goal's has not: the core would refuse it (AF-REVIEW-048).
  */
 export function challengeable(
