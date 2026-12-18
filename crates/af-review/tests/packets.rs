@@ -1957,6 +1957,28 @@ fn l1_a_confidence_claim_inherits_from_the_end_its_claim_point_leaves() {
     assert_eq!(item(items, "C1")["distance"], 3);
 }
 
+/// A node below a confidence claim inherits, past that claim, the
+/// context of what the confidence argument is about (SCCG 0.12.0).
+#[test]
+fn l1_a_node_below_a_confidence_claim_inherits_through_its_claim_point() {
+    // G9 between ACP4, the confidence claim of X1 into G1, and Sn4.
+    let text = ACPS.replace(
+        r#"<argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="E4" source="Sn4" target="ACP4">"#,
+        r#"<argumentElement xmi:type="sacm:Claim" xmi:id="G9"><name content="LogAudited" /><description xmi:id="d_G9"><content><value lang="en" content="The hazard log was audited." /></content></description></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I9" source="G9" target="ACP4"><name content="I9" /></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="E4" source="Sn4" target="G9">"#,
+    );
+    assert_ne!(text, ACPS);
+    let held = Held::new(parse(&text), "en");
+    // From G9 up to ACP4, then on through X1's `from` end, G1, to C1.
+    let g9 = held.built("G9");
+    assert_eq!(state(&g9, "INHERITED_CONTEXT"), Availability::Available);
+    let items = field(&g9, "INHERITED_CONTEXT", "ancestor_context");
+    assert_eq!(ids(items), ["C1"]);
+    assert_eq!(item(items, "C1")["distance"], 2);
+    assert_eq!(item(items, "C1")["through"], json!(["ACP4"]));
+}
+
 /// `proposal_history`'s items are `proposal`s, whose `summary` is
 /// required: what the proposal's maker said of it, or "" (D7).
 #[test]

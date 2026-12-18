@@ -569,6 +569,24 @@ impl<'a> Builder<'a> {
             .filter(|acp| acp.claim == self.node.id)
     }
 
+    /// The `from` ends, each once, of the assurance claim points whose
+    /// confidence claim is `claim`, on a line an ACP is drawn on (E11).
+    fn acp_froms(&self, claim: &str) -> Vec<String> {
+        let mut froms: Vec<String> = Vec::new();
+        for acp in self.case.view.acps.iter().filter(|acp| acp.claim == claim) {
+            let drawn = self.case.view.edges.iter().any(|edge| {
+                edge.relationship == acp.relationship
+                    && edge.from == acp.from
+                    && edge.to == acp.to
+                    && matches!(edge.kind, EdgeKind::SupportedBy | EdgeKind::InContextOf)
+            });
+            if drawn && !froms.iter().any(|had| had == &acp.from) {
+                froms.push(acp.from.clone());
+            }
+        }
+        froms
+    }
+
     /// Each assurance claim point that shows the node, with its line (V33).
     fn acp_of(&self) -> Vec<AcpOf> {
         self.acps()
@@ -861,7 +879,19 @@ impl<'a> Builder<'a> {
                     }
                 }
                 match parents(view, &at).as_slice() {
-                    [] => break,
+                    // A confidence claim above the node stands, as the
+                    // node itself does, on its claim points' `from` ends:
+                    // everything below a confidence argument reads the
+                    // scope of what it is about (SCCG 0.12.0).
+                    [] => match self.acp_froms(&at).as_slice() {
+                        [] => break,
+                        [from] => at = from.clone(),
+                        several => {
+                            let several: Vec<(String, &'static str)> =
+                                several.iter().map(|from| (from.clone(), "acp")).collect();
+                            return several_parents(&at, &several);
+                        }
+                    },
                     [(parent, _)] => at = parent.clone(),
                     several => return several_parents(&at, several),
                 }
