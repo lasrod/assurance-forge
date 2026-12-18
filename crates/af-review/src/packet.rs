@@ -576,6 +576,10 @@ impl<'a> Builder<'a> {
     /// element has no field for it (`selectable_elements` names no away
     /// element; SCCG issue #29), and a field under another name is not
     /// read by the review, so it is sent beside the three published ones.
+    /// Both it and a module or contract reference carry `cites` (SCCG
+    /// 0.12.0's `child_element` and `path_element`): the element it stands
+    /// for, or the module or contract module a reference names (its
+    /// argument package or binding).
     /// A defeated node, or an away element of one, is marked `defeated`
     /// the same way (DF3, DF7, DF10): the diagram draws GSN's cross on it.
     fn element(&self, node: &Node) -> Value {
@@ -589,6 +593,7 @@ impl<'a> Builder<'a> {
                 "element_id": node.id,
                 "element_type": self.node(&away.cites).map_or(Value::Null, |cited| self.type_of(cited)),
                 "text": text(node),
+                "cites": away.cites,
                 "away": {
                     "cites": away.cites,
                     "module": away.module,
@@ -596,6 +601,11 @@ impl<'a> Builder<'a> {
                 },
             }),
         };
+        if let Some(reference) = &node.reference
+            && let Some(map) = element.as_object_mut()
+        {
+            map.insert("cites".to_owned(), json!(reference.names));
+        }
         if node.defeated
             && let Some(map) = element.as_object_mut()
         {
@@ -616,17 +626,6 @@ impl<'a> Builder<'a> {
             map.insert("line_defeated".to_owned(), json!(true));
         }
         element
-    }
-
-    /// An element as a package's own fields give it (`PARENT`,
-    /// `STRATEGY`): the three SCCG publishes, without an away element's
-    /// mark or its defeat, which are no fields of the package (PK2). A
-    /// counter goal that challenges an away goal has it as its parent.
-    fn fields_of(&self, node: &Node) -> Map<String, Value> {
-        let mut map = self.element(node).as_object().cloned().unwrap_or_default();
-        map.remove("away");
-        map.remove("defeated");
-        map
     }
 
     fn type_of(&self, node: &Node) -> Value {
@@ -661,7 +660,13 @@ impl<'a> Builder<'a> {
     fn parent(&self) -> Built {
         let view = self.case.view;
         let modular = modular(view);
-        let elements: Vec<Value> = in_argument_order(view, parents(view, &self.node.id))
+        let found = in_argument_order(view, parents(view, &self.node.id));
+        // A parent the view draws no node for is not dropped: the list
+        // would claim fewer parents than the case has (PK2).
+        if found.iter().any(|(id, _)| self.node(id).is_none()) {
+            return no_carrier("PARENT");
+        }
+        let elements: Vec<Value> = found
             .into_iter()
             .filter_map(|(id, kind)| {
                 let parent = self.node(&id)?;
@@ -762,51 +767,82 @@ impl<'a> Builder<'a> {
     }
 
     /// The contexts and assumptions of each ancestor, nearest first, up a
-    /// chain of single parents (PK5).
+    /// chain of single parents (PK5), each an `inherited_element`: its
+    /// `distance`, the fewest links up to the ancestor it is attached to
+    /// (1 for the parent), and `through`, the parent whose way up reaches
+    /// it. At the top of a confidence argument, where the claim has no
+    /// parent, the walk starts at each assurance claim point's `from` end,
+    /// in `CONFIDENCE_OF`'s order, which stands in for the parent (SCCG
+    /// 0.12.0). Not implemented (`AF-REVIEW-019`) where the node or an
+    /// ancestor has several parents: that walk is lane L2's.
     fn inherited_context(&self) -> Built {
         let view = self.case.view;
-        let (mut contexts, mut assumptions) = (Vec::new(), Vec::new());
-        let mut seen: HashSet<&str> = HashSet::from([self.node.id.as_str()]);
-        let mut at = self.node.id.clone();
-        loop {
-            let up = parents(view, &at);
-            let parent = match up.as_slice() {
-                [] => break,
-                [(parent, _)] => parent.clone(),
-                several => {
-                    return Built::Not(Reason {
-                        code: SEVERAL,
-                        arguments: std::iter::once("INHERITED_CONTEXT".to_owned())
-                            .chain(std::iter::once(at.clone()))
-                            .chain(several.iter().map(|(id, _)| id.clone()))
-                            .collect(),
-                    });
-                }
-            };
-            let Some(ancestor) = self.node(&parent) else {
-                break;
-            };
-            if !seen.insert(ancestor.id.as_str()) {
-                // A cycle: each ancestor once.
-                break;
-            }
-            let (found, assumed, _) = self.context_of(&parent);
-            // Each once, at its nearest ancestor; never the node itself.
-            let selected = json!(self.node.id);
-            let pairs: [(&mut Vec<Value>, Vec<Value>); 2] =
-                [(&mut contexts, found), (&mut assumptions, assumed)];
-            for (list, more) in pairs {
-                for each in more {
-                    if each["element_id"] != selected
-                        && !list
-                            .iter()
-                            .any(|had| had["element_id"] == each["element_id"])
+        let up = parents(view, &self.node.id);
+        let starts: Vec<String> = match up.as_slice() {
+            [] => {
+                let mut froms: Vec<String> = Vec::new();
+                for acp in self.acp_of() {
+                    if let Some(from) = acp.from["element_id"].as_str()
+                        && !froms.iter().any(|had| had == from)
                     {
+                        froms.push(from.to_owned());
+                    }
+                }
+                froms
+            }
+            [(parent, _)] => vec![parent.clone()],
+            several => return several_parents(&self.node.id, several),
+        };
+        let selected = json!(self.node.id);
+        let (mut contexts, mut assumptions): (Vec<Value>, Vec<Value>) = (Vec::new(), Vec::new());
+        for start in &starts {
+            let mut seen: HashSet<&str> = HashSet::from([self.node.id.as_str()]);
+            let mut at = start.clone();
+            let mut distance: u64 = 1;
+            while let Some(ancestor) = self.node(&at) {
+                if !seen.insert(ancestor.id.as_str()) {
+                    // A cycle: each ancestor once.
+                    break;
+                }
+                let (found, assumed, _) = self.context_of(&at);
+                let pairs: [(&mut Vec<Value>, Vec<Value>); 2] =
+                    [(&mut contexts, found), (&mut assumptions, assumed)];
+                for (list, more) in pairs {
+                    for mut each in more {
+                        // Never the node itself.
+                        if each["element_id"] == selected {
+                            continue;
+                        }
+                        // Each once, at its nearest ancestor, through
+                        // every start whose way up reaches it.
+                        if let Some(had) = list
+                            .iter_mut()
+                            .find(|had| had["element_id"] == each["element_id"])
+                        {
+                            if had["distance"].as_u64().is_some_and(|d| d > distance) {
+                                had["distance"] = json!(distance);
+                            }
+                            if let Some(through) = had["through"].as_array_mut()
+                                && !through.contains(&json!(start))
+                            {
+                                through.push(json!(start));
+                            }
+                            continue;
+                        }
+                        if let Some(map) = each.as_object_mut() {
+                            map.insert("distance".to_owned(), json!(distance));
+                            map.insert("through".to_owned(), json!([start]));
+                        }
                         list.push(each);
                     }
                 }
+                match parents(view, &at).as_slice() {
+                    [] => break,
+                    [(parent, _)] => at = parent.clone(),
+                    several => return several_parents(&at, several),
+                }
+                distance += 1;
             }
-            at = parent;
         }
         fields([
             ("ancestor_context", Value::Array(contexts)),
@@ -817,19 +853,21 @@ impl<'a> Builder<'a> {
     /// For a claim, every Strategy its support lines reach; for any other
     /// node, every parent that is a Strategy (V25): `strategy_elements`, in
     /// argument order, each with its `strategy_context`, sent even when it
-    /// is empty.
+    /// is empty, and marked as `CHILDREN` and `PARENT` mark an element:
+    /// `defeated`, its `away` mark, and `line_defeated` where every line
+    /// between the node and the strategy is defeated (DF4, DF10).
     fn strategy(&self) -> Built {
         let view = self.case.view;
-        let found: Vec<(String, &'static str)> =
-            if matches!(self.role, Role::Claim | Role::Challenge) {
-                view.edges
-                    .iter()
-                    .filter(|edge| edge.kind == EdgeKind::SupportedBy && edge.from == self.node.id)
-                    .map(|edge| (edge.to.clone(), "SupportedBy"))
-                    .collect()
-            } else {
-                parents(view, &self.node.id)
-            };
+        let claim = matches!(self.role, Role::Claim | Role::Challenge);
+        let found: Vec<(String, &'static str)> = if claim {
+            view.edges
+                .iter()
+                .filter(|edge| edge.kind == EdgeKind::SupportedBy && edge.from == self.node.id)
+                .map(|edge| (edge.to.clone(), "SupportedBy"))
+                .collect()
+        } else {
+            parents(view, &self.node.id)
+        };
         let mut seen: HashSet<String> = HashSet::new();
         let found: Vec<(String, &'static str)> = found
             .into_iter()
@@ -840,7 +878,31 @@ impl<'a> Builder<'a> {
             .filter_map(|(id, _)| self.node(&id))
             .filter(|node| node.kind == NodeKind::Strategy)
             .map(|strategy| {
-                let mut map = self.fields_of(strategy);
+                let mut map = self
+                    .element(strategy)
+                    .as_object()
+                    .cloned()
+                    .unwrap_or_default();
+                // As CHILDREN and PARENT mark a line (DF4, DF10): every
+                // line between the node and the strategy is defeated.
+                let defeated = if claim {
+                    let lines: Vec<&Edge> = view
+                        .edges
+                        .iter()
+                        .filter(|edge| {
+                            edge.kind == EdgeKind::SupportedBy
+                                && edge.from == self.node.id
+                                && edge.to == strategy.id
+                                && !edge.to_relationship
+                        })
+                        .collect();
+                    !lines.is_empty() && lines.iter().all(|edge| edge.defeated)
+                } else {
+                    lines_to_parent_defeated(view, &self.node.id, &strategy.id)
+                };
+                if defeated {
+                    map.insert("line_defeated".to_owned(), json!(true));
+                }
                 let (contexts, assumptions, justifications) = self.context_of(&strategy.id);
                 let attached: Vec<Value> = contexts
                     .into_iter()
@@ -1042,11 +1104,23 @@ impl<'a> Builder<'a> {
             &mut path,
             &mut evidence,
         );
+        // Each a `path_element`: `cites` as every element has it, and the
+        // module it is in where the case has modules, as PARENT names it.
+        let modular = modular(view);
         let elements = |ids: &[&str]| -> Value {
             Value::Array(
                 ids.iter()
                     .filter_map(|id| self.node(id))
-                    .map(|node| self.element(node))
+                    .map(|node| {
+                        let mut element = self.element(node);
+                        if modular
+                            && let Some(module) = &node.module
+                            && let Some(map) = element.as_object_mut()
+                        {
+                            map.insert("module".to_owned(), json!(module));
+                        }
+                        element
+                    })
                     .collect(),
             )
         };
@@ -1181,6 +1255,9 @@ impl<'a> Builder<'a> {
                         crate::ProposalStatus::Rejected { .. } => "rejected",
                     },
                     "commands": commands,
+                    // What it proposed, as whoever proposed it wrote it
+                    // (D7); "" where nobody said.
+                    "summary": proposal.why.clone().unwrap_or_default(),
                 })
             })
             .collect();
@@ -1331,6 +1408,17 @@ fn fields<const N: usize>(pairs: [(&str, Value); N]) -> Built {
             .map(|(name, value)| (name.to_owned(), value))
             .collect(),
     )
+}
+
+/// `INHERITED_CONTEXT` not implemented: `at` has several parents (PK5).
+fn several_parents(at: &str, several: &[(String, &'static str)]) -> Built {
+    Built::Not(Reason {
+        code: SEVERAL,
+        arguments: std::iter::once("INHERITED_CONTEXT".to_owned())
+            .chain(std::iter::once(at.to_owned()))
+            .chain(several.iter().map(|(id, _)| id.clone()))
+            .collect(),
+    })
 }
 
 fn no_carrier(id: &str) -> Built {

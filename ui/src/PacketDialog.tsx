@@ -122,8 +122,10 @@ function Value({ value, t, identifierOf }: { value: unknown; t: T; identifierOf:
   }
   if (isElement(value)) {
     // An item's own fields beside the element's (contract 4.0.0): a
-    // parent's relationship_type and module, a strategy's strategy_context.
-    const shown = new Set(['element_id', 'element_type', 'text', 'away']);
+    // parent's relationship_type and module, a strategy's strategy_context,
+    // an inherited element's distance and through. An away element's cites
+    // is said by its away mark.
+    const shown = new Set(['element_id', 'element_type', 'text', 'away', ...(value.away ? ['cites'] : [])]);
     const more = Object.entries(value).filter(([key]) => !shown.has(key));
     return (
       <>

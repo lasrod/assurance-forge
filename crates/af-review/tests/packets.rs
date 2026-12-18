@@ -1876,3 +1876,213 @@ fn r1_the_pass_history_ends_at_the_built_in_catalogue_and_matches_it() {
         }
     }
 }
+
+/// An item of `INHERITED_CONTEXT` is an `inherited_element` (SCCG 0.12.0):
+/// the fewest links up to the ancestor it is attached to, 1 for the
+/// parent, and the parent whose way up reaches it (#1397, L1).
+#[test]
+fn l1_an_inherited_item_says_how_far_up_it_is_and_through_which_parent() {
+    let held = Held::sample();
+    let g2 = held.built("G2");
+    // G2 hangs from S1 (distance 1), S1 from G1 (distance 2), whose
+    // context C1 and assumption A1 G2 inherits.
+    for name in ["ancestor_context", "ancestor_assumptions"] {
+        let items = field(&g2, "INHERITED_CONTEXT", name);
+        let first = &items[0];
+        assert_eq!(first["distance"], 2, "{name}: {first}");
+        assert_eq!(first["through"], json!(["S1"]), "{name}: {first}");
+    }
+    // Inherited once, at its nearest ancestor.
+    let held = Held::new(
+        parse(
+            r#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
+  <name content="Case"/>
+  <argumentPackage xmi:id="p"><name content="P"/>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G1"><name content="G1"/></argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G2"><name content="G2"/></argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G3"><name content="G3"/></argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="C1"><name content="C1"/></argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="C2"><name content="C2"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I1" source="G2" target="G1"><name content="I1"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I2" source="G3" target="G2"><name content="I2"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="X1" source="C1" target="G1"><name content="X1"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="X2" source="C1" target="G2"><name content="X2"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="X3" source="C2" target="G1"><name content="X3"/></argumentElement>
+  </argumentPackage>
+</sacm:AssuranceCasePackage>"#,
+        ),
+        "en",
+    );
+    let g3 = held.built("G3");
+    let items = field(&g3, "INHERITED_CONTEXT", "ancestor_context");
+    assert_eq!(ids(items), ["C1", "C2"]);
+    assert_eq!(item(items, "C1")["distance"], 1);
+    assert_eq!(item(items, "C2")["distance"], 2);
+    for each in ["C1", "C2"] {
+        assert_eq!(item(items, each)["through"], json!(["G2"]), "{each}");
+    }
+    // Several parents: not built until L2, with its code, never empty.
+    let several = Held::sample();
+    let g4 = several.built("G4");
+    assert_eq!(
+        state(&g4, "INHERITED_CONTEXT"),
+        Availability::NotImplemented
+    );
+    assert_eq!(reason(&g4, "INHERITED_CONTEXT").0, "AF-REVIEW-019");
+}
+
+const ACPS: &str = include_str!("../../../testdata/sacm/acps.sacm.xmi");
+
+/// A confidence claim at the top of its confidence argument has no
+/// parent: its inherited context is walked up from each assurance claim
+/// point's `from` end, which stands in for the parent (SCCG 0.12.0's
+/// `through`), never sent empty (#1397, L1).
+#[test]
+fn l1_a_confidence_claim_inherits_from_the_end_its_claim_point_leaves() {
+    let held = Held::new(parse(ACPS), "en");
+    // ACP4 is of X1, G1 in the context of C1: from G1, whose context is C1.
+    let acp4 = held.built("ACP4");
+    assert!(parents(&acp4).is_empty());
+    assert_eq!(state(&acp4, "INHERITED_CONTEXT"), Availability::Available);
+    let items = field(&acp4, "INHERITED_CONTEXT", "ancestor_context");
+    assert_eq!(ids(items), ["C1"]);
+    assert_eq!(item(items, "C1")["distance"], 1);
+    assert_eq!(item(items, "C1")["through"], json!(["G1"]));
+    // ACP2 is of E1, Sn1 under G2: from G2, up through S1 to G1 and C1.
+    let acp2 = held.built("ACP2");
+    let items = field(&acp2, "INHERITED_CONTEXT", "ancestor_context");
+    assert_eq!(ids(items), ["C1"]);
+    assert_eq!(item(items, "C1")["through"], json!(["G2"]));
+    assert_eq!(item(items, "C1")["distance"], 3);
+}
+
+/// `proposal_history`'s items are `proposal`s, whose `summary` is
+/// required: what the proposal's maker said of it, or "" (D7).
+#[test]
+fn l1_a_proposal_in_the_history_has_its_summary() {
+    let held = Held::sample();
+    let mut review = Review::new();
+    let mut draft = Session::unbounded(held.document.clone(), 0);
+    let now = view(draft.document(), "en");
+    if let Err(error) = draft.set_text(&now, "G2", TextField::Statement, "Reworded.", "en") {
+        panic!("{error}");
+    }
+    for why in [Some("The hazard log names it."), None] {
+        review
+            .propose(
+                &held.document,
+                &draft,
+                None,
+                Some("Ada"),
+                None,
+                None,
+                why,
+                1.0,
+            )
+            .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    }
+    let built = held
+        .packet(&review, "G2", None)
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    let history = field(&built, "CHANGE_HISTORY", "proposal_history");
+    assert_eq!(history[0]["summary"], "The hazard log names it.");
+    assert_eq!(history[1]["summary"], "");
+}
+
+/// A strategy item is marked as CHILDREN and PARENT mark theirs: a
+/// strategy reached only by defeated lines is `line_defeated` (DF4).
+#[test]
+fn l1_a_strategy_under_a_defeated_line_is_marked() {
+    let case = |declaration: &str| {
+        Held::new(
+            parse(&format!(
+                r#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
+  <name content="Case"/>
+  <argumentPackage xmi:id="p"><name content="P"/>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G1"><name content="G1"/></argumentElement>
+    <argumentElement xmi:type="sacm:ArgumentReasoning" xmi:id="S1"><name content="S1"/></argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G2"><name content="G2"/></argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="J1" assertionDeclaration="axiomatic"><name content="J1"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I1" source="G2" target="G1" reasoning="S1"{declaration}><name content="I1"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="X1" source="J1" target="S1"{declaration}><name content="X1"/></argumentElement>
+  </argumentPackage>
+</sacm:AssuranceCasePackage>"#
+            )),
+            "en",
+        )
+    };
+    let marked = |held: &Held, node: &str| {
+        let built = held.built(node);
+        let strategies = field(&built, "STRATEGY", "strategy_elements");
+        assert_eq!(ids(strategies), ["S1"], "{node}");
+        strategies[0].get("line_defeated") == Some(&json!(true))
+    };
+    // A claim's strategy, below it; a justification's, above it.
+    let defeated = case(r#" assertionDeclaration="defeated""#);
+    assert!(marked(&defeated, "G1"));
+    assert!(marked(&defeated, "J1"));
+    let standing = case("");
+    assert!(!marked(&standing, "G1"));
+    assert!(!marked(&standing, "J1"));
+}
+
+/// A parent the view draws no node for is not dropped: PARENT is not
+/// implemented, with its code, rather than empty or short (PK2).
+#[test]
+fn l1_a_parent_with_no_node_leaves_parent_not_implemented() {
+    let mut held = Held::sample();
+    assert_eq!(state(&held.built("G2"), "PARENT"), Availability::Available);
+    held.view.nodes.retain(|node| node.id != "S1");
+    let g2 = held.built("G2");
+    assert_eq!(state(&g2, "PARENT"), Availability::NotImplemented);
+    assert_eq!(
+        reason(&g2, "PARENT"),
+        ("AF-REVIEW-020", vec!["PARENT".to_owned()])
+    );
+}
+
+/// An away element and a module or contract reference carry `cites`, the
+/// element or module they stand for, and an `EVIDENCE_PATH` item the
+/// module it is in, in a case of modules (`child_element`,
+/// `path_element`; #1397, L1).
+#[test]
+fn l1_an_away_element_and_a_reference_cite_what_they_stand_for() {
+    let held = Held::new(parse(MODULAR), "en");
+    let s1 = held.built("S1");
+    let children = field(&s1, "CHILDREN", "child_elements");
+    assert_eq!(item(children, "away_goal_cited")["cites"], "BG1");
+    assert_eq!(item(children, "away_goal_interface")["cites"], "BG2");
+    assert!(item(children, "declared_otherwise").get("cites").is_none());
+    let g1 = held.built("G1");
+    for name in ["path_elements", "evidence_items"] {
+        for each in field(&g1, "EVIDENCE_PATH", name)
+            .as_array()
+            .into_iter()
+            .flatten()
+        {
+            assert!(each["module"].is_string(), "{name}: {each}");
+        }
+    }
+    assert_eq!(
+        item(
+            field(&g1, "EVIDENCE_PATH", "evidence_items"),
+            "away_solution"
+        )["cites"],
+        "BSn1"
+    );
+    // A module reference cites the module it names.
+    let held = Held::new(parse(REFERENCES), "en");
+    let g1 = held.built("G1");
+    let reference = item(field(&g1, "EVIDENCE_PATH", "path_elements"), "ref_braking");
+    assert!(reference["cites"].is_string(), "{reference}");
+    assert!(reference.get("away").is_none(), "{reference}");
+    let children = field(&g1, "CHILDREN", "child_elements");
+    assert_eq!(item(children, "ref_braking")["cites"], reference["cites"]);
+    // A contract reference cites its contract module.
+    let held = Held::new(parse(CONTRACT), "en");
+    let g2 = held.built("G2");
+    let reference = item(field(&g2, "EVIDENCE_PATH", "path_elements"), "ref_contract");
+    assert!(reference["cites"].is_string(), "{reference}");
+}
