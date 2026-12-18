@@ -272,6 +272,9 @@ function wordsWith(change: ProposalChange, t: T, termName: TermName, node: NodeW
       const words = ARTIFACT_WORDS[change.artifactField ?? 'version'];
       return t(change.created.length > 0 ? words.made : words.set, { node: node(a) });
     }
+    case 'citeEvidence':
+      // The element cited is drawn by nothing: named by its id (W101).
+      return t('proposalChangeCite', { node: node(a), element: clean(change.elements[1]?.id ?? '') });
     case 'removeResource':
       // Nothing draws a resource: it is named by its id.
       return t('proposalChangeRemoveResource', { resource: clean(a?.id ?? '') });

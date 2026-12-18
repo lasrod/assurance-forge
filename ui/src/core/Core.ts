@@ -51,6 +51,7 @@ import type {
   LineRemoval,
   CseRegister,
   EvidenceRegister,
+  CitableEvidence,
   Glossary,
   GlossaryUses,
   Guidelines,
@@ -449,6 +450,18 @@ export interface Core {
    * (W52), as asked at `revision`: the repair of its AF-REG-003 problem.
    */
   removeResource(resource: string, revision: number): Promise<EditResult>;
+  /**
+   * What a piece of evidence may cite (W101, #1380): every Artifact and
+   * Resource of the open file, with the evidence citing each; null when
+   * nothing is open.
+   */
+  citableEvidence(): Promise<CitableEvidence | null>;
+  /**
+   * The evidence `evidence` cites the Artifact or Resource `element` the
+   * file holds already, after what it cites already (W101): nothing about
+   * the element changes.
+   */
+  citeEvidence(evidence: string, element: string): Promise<EditResult>;
   /** The CSE register: each pairing of a piece of evidence with a claim it supports or challenges; null when nothing is open. */
   cse(): Promise<CseRegister | null>;
   /** The case's glossary: every terminology package and its terms; null when nothing is open. */

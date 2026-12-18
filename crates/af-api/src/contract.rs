@@ -3272,6 +3272,43 @@ pub struct EvidenceArtifact {
     pub date: Option<String>,
 }
 
+/// What a piece of evidence may cite (W101, #1380): every `Artifact` and
+/// `Resource` of the open file, those nothing cites included, in document
+/// order. The frontend filters it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct CitableEvidence {
+    pub revision: u32,
+    /// The interface language its locations are read in.
+    pub language: String,
+    pub rows: Vec<CitableRow>,
+}
+
+/// An `Artifact` or a `Resource` a piece of evidence may cite (W101).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct CitableRow {
+    /// Its SACM id.
+    pub id: String,
+    /// `Artifact` or `Resource`, as SACM 2.3 spells it.
+    pub class: String,
+    /// Its name as T2 reads it; null when it has none or an empty one
+    /// (W12).
+    pub name: Option<String>,
+    /// The `lang` of its name; null when it has none (LG8).
+    pub name_language: Option<String>,
+    /// A `Resource`'s location in the interface language (V4); null for an
+    /// `Artifact`, and for none.
+    pub location: Option<String>,
+    /// An `Artifact`'s version and date, as written (§12.7).
+    pub version: Option<String>,
+    pub date: Option<String>,
+    /// The evidence that cites it directly, in the diagram's order (EV8).
+    pub cited_by: Vec<EvidenceNode>,
+}
+
 /// An attribute of the `Artifact` a piece of evidence cites that Element
 /// Properties sets (W53; the name, #1362).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -5373,6 +5410,8 @@ pub fn typescript() -> String {
         EvidenceCited::decl(&cfg),
         EvidenceLocation::decl(&cfg),
         EvidenceArtifact::decl(&cfg),
+        CitableEvidence::decl(&cfg),
+        CitableRow::decl(&cfg),
         ArtifactField::decl(&cfg),
         CseRegister::decl(&cfg),
         CseClaim::decl(&cfg),

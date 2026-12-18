@@ -133,6 +133,77 @@ pub struct Location {
     pub shared_with: Vec<String>,
 }
 
+/// An `Artifact` or a `Resource` of the file a piece of evidence may cite
+/// (W101, #1380), with what tells it apart and who cites it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Citable {
+    /// The SACM id of the element.
+    pub id: String,
+    /// `Artifact` or `Resource`, as SACM 2.3 spells it.
+    pub class: &'static str,
+    /// Its name as T2 reads it, as [`Cited::name`]; `None` for none or an
+    /// empty one (W12).
+    pub name: Option<String>,
+    /// The `lang` of its name, as [`Cited::name_language`].
+    pub name_language: Option<String>,
+    /// A `Resource`'s location, read as T3 reads a text, in the language
+    /// asked (V4); `None` for an `Artifact`, and for none.
+    pub location: Option<String>,
+    /// An `Artifact`'s version and date, as written (§12.7).
+    pub version: Option<String>,
+    pub date: Option<String>,
+    /// The pieces of evidence that cite it directly, in the view's order
+    /// (EV8): Solutions the view draws, away ones left out (V1).
+    pub cited_by: Vec<NodeRef>,
+}
+
+/// W101: every `Artifact` and `Resource` of `document` a piece of evidence
+/// may cite ([`crate::edit::citable`]), those nothing cites included, in
+/// document order, each with the evidence `view` draws that cites it;
+/// locations in `language` (T3).
+pub fn citable(document: &Document, view: &View, language: &str) -> Vec<Citable> {
+    let mut cited_by: HashMap<&str, Vec<NodeRef>> = HashMap::new();
+    for node in view
+        .nodes
+        .iter()
+        .filter(|node| node.kind == NodeKind::Solution && node.away.is_none())
+    {
+        let Some(reference) = document.get(&node.id) else {
+            continue;
+        };
+        let mut seen = HashSet::new();
+        for id in reference.references(ReferenceEnd::ReferencedArtifactElement) {
+            if seen.insert(id.as_str()) {
+                cited_by.entry(id.as_str()).or_default().push(NodeRef {
+                    id: node.id.clone(),
+                    identifier: node.shown_identifier(),
+                });
+            }
+        }
+    }
+    document
+        .elements()
+        .filter(|element| crate::edit::citable(document, element.id().as_str()))
+        .map(|element| {
+            let id = element.id().as_str();
+            Citable {
+                id: id.to_owned(),
+                class: element.kind().name(),
+                name: name(document, element),
+                name_language: name_language(document, element),
+                location: element.location().and_then(|values| {
+                    af_terms::text::in_language(document, values.values(), language)
+                        .filter(|text| !text.trim().is_empty())
+                        .map(str::to_owned)
+                }),
+                version: element.version().map(str::to_owned),
+                date: element.date().map(str::to_owned),
+                cited_by: cited_by.remove(id).unwrap_or_default(),
+            }
+        })
+        .collect()
+}
+
 /// How deep a chain of challenged lines is followed before it is named by
 /// its relationship alone: a chain of challenges may come back on itself.
 const DEPTH: usize = 16;

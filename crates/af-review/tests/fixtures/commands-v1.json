@@ -508,5 +508,13 @@
     ],
     "element": "G2",
     "index": 2
+  },
+  {
+    "command": "citeEvidence",
+    "created": [
+      "new55"
+    ],
+    "element": "RES_old",
+    "evidence": "Sn1"
   }
 ]

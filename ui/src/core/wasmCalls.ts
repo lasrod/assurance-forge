@@ -15,6 +15,7 @@ import type {
   LineRemoval,
   CseRegister,
   EvidenceRegister,
+  CitableEvidence,
   Glossary,
   Guidelines,
   Proposing,
@@ -441,6 +442,8 @@ export function createWasmCalls(
     setEvidenceArtifact: async (evidence, artifact, newPackageName, field, text, language) =>
       answered<EditResult>(core.setEvidenceArtifact(evidence, artifact ?? undefined, newPackageName, field, text, language)),
     removeResource: async (resource, revision) => answered<EditResult>(core.removeResource(resource, revision)),
+    citableEvidence: async () => checked(() => parse<CitableEvidence>(core.citableEvidence())),
+    citeEvidence: async (evidence, element) => answered<EditResult>(core.citeEvidence(evidence, element)),
     moveTargets: async (id) => parse<MoveTargets>(core.moveTargets(id)),
     moveNode: async (id, to, revision) => answered<EditResult>(core.moveNode(id, to ?? undefined, revision)),
     connectTargets: async (id) => parse<ConnectTargets>(core.connectTargets(id)),

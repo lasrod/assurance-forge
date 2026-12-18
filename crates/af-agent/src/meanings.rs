@@ -1236,6 +1236,14 @@ pub const MEANINGS: &[(&str, &str)] = &[
         "AF-EVID-010",
         "setEvidenceArtifact with field Name gives a name where there was none, a new Artifact's or one whose name holds no text, and names no language, or an empty one. Give language: the one the name is written in, English or the case's second language (case_overview's edit_languages); never guess it. A name that has text keeps its own language when none is given.",
     ),
+    (
+        "AF-EVID-011",
+        "citeEvidence names what is no Artifact or Resource of the open file, or one a pattern's copy holds: name an Artifact or a Resource the case holds, by its SACM id, such as one element tells another Solution cites.",
+    ),
+    (
+        "AF-EVID-012",
+        "The Solution cites that Artifact or Resource already: nothing is cited twice.",
+    ),
     // The glossary.
     (
         "AF-GLOS-001",

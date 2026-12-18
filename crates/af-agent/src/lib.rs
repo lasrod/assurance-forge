@@ -1809,7 +1809,8 @@ pub struct Element {
     pub marks: Vec<Mark>,
     /// For a node drawn as a Solution, what it cites directly, by SACM id:
     /// the ids `setEvidenceLocation` and `setEvidenceArtifact` name when it
-    /// cites several (AF-EVID-004, AF-EVID-009). Absent for any other node.
+    /// cites several (AF-EVID-004, AF-EVID-009), and `citeEvidence` names for
+    /// another Solution to cite the same (W101). Absent for any other node.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub evidence: Option<Cites>,
     /// For an away goal, assumption, justification, solution or context
@@ -2987,7 +2988,8 @@ most: each a piece the user can judge. Give why: what it answers, the reports it
 and date, and what was left out and why. Put a Solution under a Goal, never a Strategy (Table 1:2-2), and \
 connect a Solution already in the case with connect rather than add it again (2:3.7.6); give it the report's path as its location \
 (setEvidenceLocation) and its title, issue and date (setEvidenceArtifact), the title with the language it is \
-written in. Name what an add creates with as and \
+written in; a report another Solution cites already is cited as it is (citeEvidence, by the id element gives in \
+that Solution's evidence), not typed again. Name what an add creates with as and \
 $name. Propose the next piece without waiting: one that adds under a node of a proposal not yet accepted is \
 built on it with after. Call review once before the first proposal for its since; then call review_changes \
 with that since, waiting up to 50 seconds, each answer giving the since for the next, and answer a \

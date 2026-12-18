@@ -2,14 +2,14 @@
 //! `docs/roadmap/modular-extension.md`) is no evidence of its own module:
 //! V1 lists no citation, so the evidence register leaves it out, and its
 //! location, version and date are the cited solution's, refused on it
-//! (AF-EVID-001, W45, W53), the document unchanged. The CSE register pairs
+//! (AF-EVID-001, W45, W53, W101), the document unchanged. The CSE register pairs
 //! the cited evidence with the claim of the away solution's module through
 //! its line, marked as away (MX20, M5).
 
 use af_gsn::view::{NodeKind, view};
 use af_registers::cse::{AwayLine, Line, claims, pairings};
 use af_registers::edit::{
-    ArtifactField, ArtifactPlace, LocationError, Place, Refusal, set_artifact, set_location,
+    ArtifactField, ArtifactPlace, LocationError, Place, Refusal, cite, set_artifact, set_location,
 };
 use af_registers::evidence::evidence;
 use af_registers::evidence::{NodeRef, Target, ThroughAway};
@@ -382,6 +382,14 @@ fn af_evid_001_an_away_solution_s_location_version_and_date_are_the_cited_one_s(
                 "{id} {field:?}"
             );
         }
+        // Nor does it cite more: what it cites is the cited one's (W101).
+        assert!(
+            matches!(
+                cite(&mut document, &shown, id, "BSn1"),
+                Err(LocationError::Refused(Refusal::NotEvidence))
+            ),
+            "{id} cite"
+        );
         assert_eq!(written(&document), before, "{id}");
     }
     // The cited solution takes a location as any does.

@@ -84,6 +84,7 @@ pub const INTERFACE_COMMANDS: &[(&str, &str, &str)] = &[
         "setEvidenceArtifact",
         "set_evidence_artifact",
     ),
+    ("citeEvidence", "citeEvidence", "cite_evidence"),
 ];
 
 /// The samples rebuilt, in `testdata/sacm/`: those that between them hold

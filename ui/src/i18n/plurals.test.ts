@@ -25,6 +25,7 @@ const TABLES: Readonly<Record<string, Readonly<Record<string, string>>>> = {
  */
 const NO_SINGULAR: Readonly<Record<string, string>> = {
   glossaryInUseMore: '"and 1 more" reads as "and 2 more".',
+  sharedWithMore: '"and 1 more" reads as "and 2 more".',
   askReviewBranch: '"(1 more)" reads as "(2 more)".',
   reviewViewOn: '"View (1 on)": nothing agrees with the count.',
   agentNoticeMany: 'Only of two or more: one is agentNoticeFinding or agentNoticeProposal.',

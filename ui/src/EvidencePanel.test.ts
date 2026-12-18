@@ -151,14 +151,14 @@ describe('the location fields of Element Properties (EV7, EV8, EV10)', () => {
     const sn5 = row('Sn5', { cites: [resource('r2')] });
     expect(locationFields(sn6, [sn6, sn5])).toEqual([
       { resource: 'r1', text: '', texts: NO_TEXTS, sharedWith: [] },
-      { resource: 'r2', text: 'b.md', texts: NO_TEXTS, sharedWith: ['Sn5'] },
+      { resource: 'r2', text: 'b.md', texts: NO_TEXTS, sharedWith: [{ id: 'Sn5', identifier: 'Sn5' }] },
     ]);
   });
 
   it('names the others citing a Resource, located or not, and gives a new one where none is cited', () => {
     const sn4 = row('Sn4', { cites: [resource('shared')] });
     const sn5 = row('Sn5', { cites: [resource('shared')] });
-    expect(locationFields(sn4, [sn4, sn5])[0].sharedWith).toEqual(['Sn5']);
+    expect(locationFields(sn4, [sn4, sn5])[0].sharedWith).toEqual([{ id: 'Sn5', identifier: 'Sn5' }]);
     expect(locationFields(row('Sn7'), [])).toEqual([{ resource: null, text: '', texts: NO_TEXTS, sharedWith: [] }]);
   });
 
@@ -172,7 +172,7 @@ describe('the location fields of Element Properties (EV7, EV8, EV10)', () => {
     const x1 = row('X1', { artifacts: [{ artifact: 'a2', name: null, nameLanguage: null, version: null, date: 'spring 2026' }] });
     expect(artifactFields(sn1, [sn1, x1])).toEqual([
       { artifact: 'a1', name: '独立評価13', nameLanguage: 'ja', version: 'abc1234', date: '', sharedWith: [] },
-      { artifact: 'a2', name: null, nameLanguage: null, version: '', date: 'spring 2026', sharedWith: ['X1'] },
+      { artifact: 'a2', name: null, nameLanguage: null, version: '', date: 'spring 2026', sharedWith: [{ id: 'X1', identifier: 'X1' }] },
     ]);
     expect(artifactFields(row('Sn7'), [])).toEqual([{ artifact: null, name: null, nameLanguage: null, version: '', date: '', sharedWith: [] }]);
   });

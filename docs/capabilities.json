@@ -961,6 +961,21 @@
       "docs": []
     },
     {
+      "id": "AF-ENG-115",
+      "title": "Cite existing evidence",
+      "description": "A Solution cites an artifact or a resource the file holds already, chosen from a filtered list of every one with who cites it, from Element Properties, the node's menu or the evidence register; an agent proposes the same. Each citer of shared evidence is a link to it.",
+      "status": "available",
+      "milestone": 3,
+      "tests": [
+        "crates/af-registers/tests/cite.rs::w101_an_artifact_another_solution_cites_is_cited_after_what_it_cites",
+        "crates/af-api/tests/evidence_cite.rs::w101_an_agent_proposes_a_citation_and_the_user_accepts_it",
+        "ui/e2e/cite-evidence.spec.ts::a Solution cites an artifact another cites, from its Evidence section, and Undo takes it back"
+      ],
+      "docs": [
+        "docs/standards/sacm-gsn-mapping.md"
+      ]
+    },
+    {
       "id": "AF-ENG-111",
       "title": "Open a web address from the case",
       "description": "An http or https address in a Solution's location, or written in a node's name or statement, opens in a new tab or the system's browser from Element Properties, the node's menu, the canvas and the evidence register; the desktop opens only an address the open case holds, and anything else stays text.",

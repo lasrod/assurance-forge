@@ -604,6 +604,45 @@ fn a_version_given_is_one_command_that_undo_restores_exactly() {
 }
 
 #[test]
+fn w101_a_citation_is_one_command_that_undo_restores_exactly() {
+    let original = evidence_sample();
+    let mut session = Session::new(original.clone(), 1);
+    let now = view(session.document(), "en");
+    // Sn2 cites the Artifact Sn1 cites: only the reference changes.
+    let record = match session.cite_evidence(&now, "Sn2", "ART_report") {
+        Ok(record) => record,
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(session.revision(), 2);
+    assert!(record.created.is_empty());
+    assert_eq!(record.changed, ["Sn2"]);
+    assert_eq!(
+        record.command,
+        Command::CiteEvidence {
+            evidence: "Sn2".to_owned(),
+            element: "ART_report".to_owned(),
+        }
+    );
+    let after = session.document().clone();
+    assert!(session.undo().is_some());
+    assert!(*session.document() == original, "undo did not restore it");
+    // Run again from its record, as a proposal is: the same change.
+    let ran = session.run(&record.command, "en");
+    assert!(matches!(ran, Ok(Some(_))), "{ran:?}");
+    assert!(*session.document() == after);
+    // Cited again, it is refused (AF-EVID-012), and nothing is recorded.
+    let records = session.records().len();
+    let revision = session.revision();
+    let ran = session.run(&record.command, "en");
+    assert!(
+        matches!(ran, Err(af_session::RunError::Refused("AF-EVID-012"))),
+        "{ran:?}"
+    );
+    assert_eq!(session.records().len(), records);
+    assert_eq!(session.revision(), revision);
+}
+
+#[test]
 fn issue_1362_an_artifact_name_is_one_command_in_its_language_that_undo_restores() {
     use af_registers::edit::ArtifactPlace;
     use af_session::ArtifactField;

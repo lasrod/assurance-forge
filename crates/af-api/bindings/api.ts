@@ -2307,6 +2307,44 @@ name: string | null,
  */
 nameLanguage: string | null, version: string | null, date: string | null, };
 
+export type CitableEvidence = { revision: number, 
+/**
+ * The interface language its locations are read in.
+ */
+language: string, rows: Array<CitableRow>, };
+
+export type CitableRow = { 
+/**
+ * Its SACM id.
+ */
+id: string, 
+/**
+ * `Artifact` or `Resource`, as SACM 2.3 spells it.
+ */
+class: string, 
+/**
+ * Its name as T2 reads it; null when it has none or an empty one
+ * (W12).
+ */
+name: string | null, 
+/**
+ * The `lang` of its name; null when it has none (LG8).
+ */
+nameLanguage: string | null, 
+/**
+ * A `Resource`'s location in the interface language (V4); null for an
+ * `Artifact`, and for none.
+ */
+location: string | null, 
+/**
+ * An `Artifact`'s version and date, as written (§12.7).
+ */
+version: string | null, date: string | null, 
+/**
+ * The evidence that cites it directly, in the diagram's order (EV8).
+ */
+citedBy: Array<EvidenceNode>, };
+
 export type ArtifactField = "name" | "version" | "date";
 
 export type CseRegister = { revision: number, 

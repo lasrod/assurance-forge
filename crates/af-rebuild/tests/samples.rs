@@ -398,8 +398,9 @@ fn rb3_what_is_below_an_element_not_made_is_reported_there() {
 #[test]
 fn rb4_each_artifact_and_resource_of_a_piece_of_evidence_is_its_own_construct() {
     // Sn1 cites A1 (version 3), A2 (no version) and R1; Sn2 cites A1 and
-    // R1 too (EV8). Each is named by the Artifact or the Resource, so the
-    // three things no command makes are three constructs.
+    // R1 too (EV8). Each is named by the Artifact or the Resource. Sn2 cites
+    // A1 and R1 as Sn1 made them (W101, #1380), so the one thing no command
+    // makes is Sn1's second Artifact.
     let document = case(&format!(
         r#"  <argumentPackage xmi:id="pkg_1">
     <name content="One" />
@@ -422,9 +423,84 @@ fn rb4_each_artifact_and_resource_of_a_piece_of_evidence_is_its_own_construct() 
         .map(|issue| issue.construct.as_str())
         .collect();
     constructs.sort_unstable();
+    assert_eq!(constructs, ["artifact Sn1 A2"], "{:?}", report.issues);
+}
+
+#[test]
+fn rb4_a_piece_citing_a_shared_element_first_makes_its_own_before_citing() {
+    // Sn2 cites R1 and A1, which Sn1 made, before its own R2 and A2. Its
+    // own are set with none named, so they are made first and the shared
+    // ones cited after: cited first, R2's location would set R1 (W45) and
+    // A2 would be reported as a second Artifact (W53) (#1404 review).
+    let document = case(&format!(
+        r#"  <argumentPackage xmi:id="pkg_1">
+    <name content="One" />
+{}
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn1" referencedArtifactElement="R1 A1"><description xmi:id="d_Sn1"><content><value lang="en" content="Report one." /></content></description></argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn2" referencedArtifactElement="R1 R2 A1 A2"><description xmi:id="d_Sn2"><content><value lang="en" content="Report two." /></content></description></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="e1" source="Sn1 Sn2" target="G1" />
+  </argumentPackage>
+  <artifactPackage xmi:id="art_1">
+    <artifactElement xmi:type="sacm:Resource" xmi:id="R1"><location xmi:id="l_R1"><value lang="en" content="reports/one.pdf" /></location></artifactElement>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="R2"><location xmi:id="l_R2"><value lang="en" content="reports/two.pdf" /></location></artifactElement>
+    <artifactElement xmi:type="sacm:Artifact" xmi:id="A1" version="1" />
+    <artifactElement xmi:type="sacm:Artifact" xmi:id="A2" version="2" />
+  </artifactPackage>"#,
+        element("Claim", "G1"),
+    ));
+    let report = af_rebuild::rebuild(&document);
+    assert!(report.issues.is_empty(), "{:?}", report.issues);
+}
+
+#[test]
+fn rb4_a_shared_resource_no_step_makes_is_reported_for_each_citer_not_cited() {
+    // R1's location is a term (L8): Sn1's location set makes nothing, so
+    // Sn2 has nothing to cite, and says so rather than a citation the
+    // rebuilt file refuses (AF-EVID-011) (#1404 review).
+    let document = case(&format!(
+        r#"  <terminologyPackage xmi:id="tp_1">
+    <name content="Terms" />
+    <terminologyElement xmi:type="sacm:Term" xmi:id="term_rig" value="rigs/hil-04"><name content="HIL rig" /></terminologyElement>
+  </terminologyPackage>
+  <argumentPackage xmi:id="pkg_1">
+    <name content="One" />
+{}
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn1" referencedArtifactElement="R1"><description xmi:id="d_Sn1"><content><value lang="en" content="Report one." /></content></description></argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn2" referencedArtifactElement="R1"><description xmi:id="d_Sn2"><content><value lang="en" content="Report two." /></content></description></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="e1" source="Sn1 Sn2" target="G1" />
+  </argumentPackage>
+  <artifactPackage xmi:id="art_1">
+    <artifactElement xmi:type="sacm:Resource" xmi:id="R1"><location xmi:id="l_R1"><value xmi:type="sacm:ExpressionLangString" lang="en" expression="term_rig" /></location></artifactElement>
+  </artifactPackage>"#,
+        element("Claim", "G1"),
+    ));
+    let plan = af_rebuild::plan(&document);
+    assert!(
+        plan.steps
+            .iter()
+            .all(|step| !step.construct.starts_with("cite ")),
+        "{:?}",
+        plan.steps
+            .iter()
+            .map(|step| &step.construct)
+            .collect::<Vec<_>>()
+    );
+    let report = af_rebuild::rebuild(&document);
+    let mut issues: Vec<(&str, af_rebuild::Kind)> = report
+        .issues
+        .iter()
+        .map(|issue| (issue.construct.as_str(), issue.kind))
+        .filter(|(construct, _)| construct.contains("R1"))
+        .collect();
+    issues.sort_unstable_by_key(|(construct, _)| *construct);
     assert_eq!(
-        constructs,
-        ["artifact Sn1 A2", "artifact Sn2 A1", "location Sn2 R1"],
+        issues,
+        [
+            // Sn1's location, not made, differs as a term location does.
+            ("location Sn1 R1", af_rebuild::Kind::Different),
+            ("location Sn2 R1", af_rebuild::Kind::NoCommand),
+            ("term location Sn1 R1", af_rebuild::Kind::NotPlanned),
+        ],
         "{:?}",
         report.issues
     );
