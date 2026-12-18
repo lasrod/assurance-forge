@@ -1544,6 +1544,12 @@
     color: var(--datum-text-secondary);
   }
 
+  /* Split and Look share a line: space between them, so their segments'
+     boundaries do not meet and read as one control. */
+  .af-export-svg-split {
+    margin-inline-end: var(--datum-space-16);
+  }
+
   /* Diagram as SVG… split at nodes the user picks (X2): the picture of the
      diagram shown across the dialog, then the nodes to pick beside the
      files' names. Wide enough for both columns. */
