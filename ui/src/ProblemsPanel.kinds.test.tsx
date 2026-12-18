@@ -50,11 +50,11 @@ afterEach(() => {
   host.remove();
 });
 
-function show(filters: ProblemFilters) {
+function show(filters: ProblemFilters, list: Problem[] = LIST, revision = 1) {
   act(() =>
     root.render(
       <ProblemsPanel
-        problems={{ revision: 1, problems: LIST } as Problems}
+        problems={{ revision, problems: list } as Problems}
         language="en"
         t={t}
         onShow={() => {}}
@@ -94,5 +94,41 @@ describe('the Problems panel’s filters (PF1, PF3)', () => {
     expect(hiddenKinds()).toBeNull();
     show({ severities: [], kinds: ['AF-GSN-001'] });
     expect(line()).toBeNull();
+  });
+});
+
+// The code review of #1399: a menu open on a row acts on the kind it named,
+// never on whatever problem the list holds in that place after it changed.
+describe('a row’s menu when the list changes under it (PF2)', () => {
+  const frames = async () => {
+    for (let at = 0; at < 3; at += 1) await act(async () => new Promise((done) => requestAnimationFrame(() => done(undefined))));
+  };
+  const menuItem = () => document.querySelector<HTMLElement>('[role="menuitem"]');
+
+  it.each([
+    ['a problem added before it', 1],
+    ['a new revision', 2],
+  ])('goes with its row, %s, and hides nothing', async (_, revision) => {
+    show({ severities: [], kinds: [] });
+    // The information row, SACM-ID-004, chosen, and its ⋯ opened.
+    await act(async () => host.querySelectorAll<HTMLElement>('[role="option"]')[2]!.click());
+    const more = host.querySelector<HTMLButtonElement>('.datum-list-row-action:not([hidden])')!;
+    await act(async () => more.click());
+    expect(menuItem()?.textContent).toContain('SACM-ID-004');
+    // Another problem comes first: the row's place now holds SACM-MULT-001.
+    show({ severities: [], kinds: [] }, [problem('AF-GSN-001', 'error'), ...LIST], revision);
+    const item = menuItem();
+    if (item) await act(async () => item.click());
+    await frames();
+    expect(set.filter((each) => each.kinds.includes('SACM-MULT-001'))).toEqual([]);
+  });
+
+  it('hides the kind it named while the list is as it was', async () => {
+    show({ severities: [], kinds: [] });
+    await act(async () => host.querySelectorAll<HTMLElement>('[role="option"]')[2]!.click());
+    await act(async () => host.querySelector<HTMLButtonElement>('.datum-list-row-action:not([hidden])')!.click());
+    await act(async () => menuItem()!.click());
+    await frames();
+    expect(set).toEqual([{ severities: [], kinds: ['SACM-ID-004'] }]);
   });
 });
