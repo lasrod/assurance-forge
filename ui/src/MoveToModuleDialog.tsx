@@ -50,6 +50,22 @@ export function firstModule(modules: readonly ModuleTarget[]): string | null {
   return modules.find((module) => module.refusal === null)?.package ?? null;
 }
 
+/** Why the menu's Move to Module… is unavailable, in a menu's few words, by the core's code for the node. */
+const MENU_REASONS: Record<string, MessageKey> = {
+  'AF-EDIT-141': 'moveToModuleMenuPublic',
+  'AF-EDIT-079': 'moveToModuleMenuContract',
+  'AF-EDIT-103': 'moveToModulePattern',
+};
+
+/** The menu item's reason: checking, not checked, or why the node cannot be moved; null when it can. */
+export function moveMenuReason(state: ModuleTargets | 'checking' | 'failed', about: NodeKind | null, t: T, phrase: (code: string, kind: NodeKind | null, t: T) => string): string | null {
+  if (state === 'checking') return t('checking');
+  if (state === 'failed') return t('moveToModuleUnchecked');
+  if (state.refusal === null) return null;
+  const short = MENU_REASONS[state.refusal];
+  return short ? t(short) : phrase(state.refusal, about, t);
+}
+
 /** The select's entries: every module, one that cannot take the node unavailable with why. */
 export function moduleOptions(modules: readonly ModuleTarget[], about: NodeKind | null, t: T): SelectItem<string>[] {
   return modules.map((module) => {
@@ -138,21 +154,7 @@ function MoveToModuleDialogBody({
       )}
     >
       <DialogForm action={action} missing={chosen === null} className="af-move-module" onDone={move} data-testid="move-module-dialog">
-        {/* Enter on the closed select moves, as Enter in a field does the
-            dialog's action (#1244); with its list open, Enter chooses. */}
-        <div
-          ref={field}
-          className="af-move-module-field"
-          data-testid="move-module-select"
-          onKeyDownCapture={(event) => {
-            const target = event.target as HTMLElement;
-            if (event.key !== 'Enter' || event.nativeEvent.isComposing || !target.matches('button.datum-select[aria-expanded="false"]')) return;
-            event.preventDefault();
-            event.stopPropagation();
-            if (chosen) move();
-            else action.current?.focus();
-          }}
-        >
+        <div ref={field} className="af-move-module-field" data-testid="move-module-select">
           <Select
             label={t('moveToModuleModule')}
             options={moduleOptions(modules, about, t)}
@@ -161,12 +163,9 @@ function MoveToModuleDialogBody({
               setModuleId(id);
               setRefusal(null);
             }}
+            // What moves, under the field and its description, read with it.
+            hint={ask ? <span data-testid="move-module-count">{movingText(ask, t)}</span> : undefined}
           />
-          {ask && (
-            <p className="datum-meta" data-testid="move-module-count">
-              {movingText(ask, t)}
-            </p>
-          )}
         </div>
         {refusal && (
           <p className="af-away-refusal" role="alert" data-testid="move-module-refusal">

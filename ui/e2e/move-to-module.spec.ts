@@ -7,7 +7,10 @@
 // the module diagrams then name its new module.
 
 import { expect, test, type Page } from '@playwright/test';
+import { createRequire } from 'node:module';
 import { wholeCase } from './wholeCase';
+
+const AXE = createRequire(import.meta.url).resolve('axe-core/axe.min.js');
 
 const SAMPLE = 'modular-public.sacm.xmi';
 
@@ -73,6 +76,9 @@ test('the modules are listed, each that cannot take the node with its reason; th
   // The one that can take it is chosen first; what moves is named.
   await expect(moduleField(page)).toContainText('Steering');
   await expect(dialog(page).getByTestId('move-module-count')).toHaveText('BG2 and BSn1 are moved');
+  // Read with the field, not as a live region.
+  await expect(moduleField(page)).toHaveAccessibleDescription(/BG2 and BSn1 are moved/);
+  await expect(dialog(page).locator('[aria-live], [role="status"]').filter({ hasText: 'are moved' })).toHaveCount(0);
   // Vehicle cites it (R22), Braking holds it: neither can be chosen, each says why.
   await moduleField(page).click();
   expect(await optionStates(page)).toEqual([
@@ -126,13 +132,15 @@ test('from the keyboard: Shift+F10, arrows choose, Enter moves and the focus is 
   for (let step = 0; step < 30 && !(await item.evaluate((element) => element === document.activeElement)); step += 1) await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Enter');
   await expect(dialog(page)).toBeVisible();
-  // The select has the focus, on Steering. The arrows open its list and
-  // move through it: Braking, where it is, can be reached and read but not
-  // chosen; Enter chooses Steering, and Enter on the select then moves.
+  // The select has the focus, on Steering. Enter opens its list, as a
+  // select-only combobox does; the arrows move: Braking, where it is, can
+  // be reached and read but not chosen; Enter chooses Steering and closes
+  // the list; Tab reaches Move, and Enter moves.
   await expect(moduleField(page)).toBeFocused();
   await expect(moduleField(page)).toContainText('Steering');
-  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
   await expect(options(page)).toHaveCount(3);
+  expect(await revision(page)).toBe(1);
   await page.keyboard.press('ArrowUp');
   await expect(options(page).nth(1)).toBeFocused();
   await expect(options(page).nth(1)).toHaveAttribute('aria-disabled', 'true');
@@ -144,6 +152,12 @@ test('from the keyboard: Shift+F10, arrows choose, Enter moves and the focus is 
   await expect(options(page)).toHaveCount(0);
   await expect(moduleField(page)).toContainText('Steering');
   await expect(moduleField(page)).toBeFocused();
+  expect(await revision(page)).toBe(1);
+  // Tab goes on to Cancel, then Move.
+  await page.keyboard.press('Tab');
+  await expect(dialog(page).getByRole('button', { name: 'Cancel' })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(confirm(page)).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(dialog(page)).toBeHidden();
   await expect.poll(() => revision(page)).toBe(2);
@@ -166,8 +180,68 @@ test('a public node: the menu item is unavailable and says why', async ({ page }
   await opened(page);
   const item = (await menuOf(page, 'BG1')).getByRole('menuitem', { name: 'Move to Module…' });
   await expect(item).toHaveAttribute('aria-disabled', 'true');
-  await expect(item).toHaveAccessibleDescription(/public/);
+  await expect(item).toHaveAccessibleDescription('It, or an element under it, is public');
   await page.keyboard.press('Escape');
   await expect(dialog(page)).toHaveCount(0);
   expect(await revision(page)).toBe(1);
+});
+
+test('the item is unavailable, checking, until the core answers, then offered in place', async ({ page }) => {
+  // The core's answer of the module targets held back until released.
+  await page.addInitScript(() => {
+    const held: (() => void)[] = [];
+    const slow = window as unknown as { __hold?: boolean; __release?: () => void };
+    slow.__release = () => {
+      slow.__hold = false;
+      for (const run of held.splice(0)) run();
+    };
+    const described = Object.getOwnPropertyDescriptor(Worker.prototype, 'onmessage')!;
+    Object.defineProperty(Worker.prototype, 'onmessage', {
+      configurable: true,
+      get() {
+        return described.get!.call(this);
+      },
+      set(listener: ((event: MessageEvent) => void) | null) {
+        described.set!.call(
+          this,
+          listener &&
+            ((event: MessageEvent) => {
+              let text = '';
+              try {
+                text = JSON.stringify(event.data);
+              } catch {
+                text = '';
+              }
+              if (slow.__hold && text.includes('nodes') && text.includes('modules') && text.includes('from')) held.push(() => listener(event));
+              else listener(event);
+            }),
+        );
+      },
+    });
+  });
+  await opened(page);
+  await page.evaluate(() => {
+    (window as unknown as { __hold?: boolean }).__hold = true;
+  });
+  const item = (await menuOf(page, 'BG2')).getByRole('menuitem', { name: 'Move to Module…' });
+  await expect(item).toHaveAttribute('aria-disabled', 'true');
+  await expect(item).toHaveAccessibleDescription('Checking…');
+  await page.evaluate(() => (window as unknown as { __release: () => void }).__release());
+  await expect(item).not.toHaveAttribute('aria-disabled', 'true');
+  await item.click();
+  await expect(dialog(page)).toBeVisible();
+});
+
+test('the dialog, its list closed, has no WCAG violation axe finds', async ({ page }) => {
+  await opened(page);
+  await (await menuOf(page, 'BG2')).getByRole('menuitem', { name: 'Move to Module…' }).click();
+  await expect(dialog(page)).toBeVisible();
+  await expect(options(page)).toHaveCount(0);
+  await page.addScriptTag({ path: AXE });
+  const violations = await page.evaluate(async () => {
+    const axe = (window as unknown as { axe: { run: (context: string, options: object) => Promise<{ violations: { id: string; nodes: { target: string[] }[] }[] }> } }).axe;
+    const result = await axe.run('[role="dialog"]', { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] } });
+    return result.violations.map((violation) => ({ id: violation.id, targets: violation.nodes.map((node) => node.target.join(' ')) }));
+  });
+  expect(violations).toEqual([]);
 });

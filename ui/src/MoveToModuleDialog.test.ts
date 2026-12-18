@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ModuleTarget, ModuleTargets } from './core/Core';
-import { firstModule, moduleOptions, moduleReason, movingText } from './MoveToModuleDialog';
+import { firstModule, moduleOptions, moduleReason, moveMenuReason, movingText } from './MoveToModuleDialog';
+import { reasonPhrase } from './addMenu';
 import { translate, type MessageKey } from './i18n/messages';
 
 const en = (key: MessageKey, values?: Record<string, string | number>) => translate('en', key, values);
@@ -52,5 +53,15 @@ describe('Move to Module… (W105, #1359)', () => {
     expect(movingText(ask(['G2', 'Sn1', 'C1', 'A1']), en)).toBe('G2 and 3 elements under it are moved');
     // One with no identifier to name: counted, not named.
     expect(movingText(ask(['G2', 'Sn1'], ['G2']), en)).toBe('G2 and the element under it are moved');
+  });
+
+  it('gives the menu item a menu’s few words: checking, not checked, or why the node cannot move', () => {
+    const node = (refusal: string | null): ModuleTargets => ({ ...targets(['G2'], []), refusal });
+    expect(moveMenuReason('checking', 'goal', en, reasonPhrase)).toBe('Checking…');
+    expect(moveMenuReason('failed', 'goal', en, reasonPhrase)).toBe('Could not be checked');
+    expect(moveMenuReason(node(null), 'goal', en, reasonPhrase)).toBeNull();
+    expect(moveMenuReason(node('AF-EDIT-141'), 'goal', en, reasonPhrase)).toBe('It, or an element under it, is public');
+    expect(moveMenuReason(node('AF-EDIT-141'), 'goal', ja, reasonPhrase)).toBe('この要素、またはその下の要素が公開されています');
+    expect(moveMenuReason(node('AF-EDIT-079'), 'goal', en, reasonPhrase)).toBe('In a contract module');
   });
 });

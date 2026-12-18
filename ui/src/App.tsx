@@ -26,7 +26,7 @@ import { acpGoalItems, acpItems, addItems, awayItems, challengeItems, citerNames
 import { AwayDialog, type AwayAsk } from './AwayDialog';
 import { ConnectDialog, joinAsked, oneLine, type ConnectAsk, type ConnectMode, type ConnectRow } from './ConnectDialog';
 import { CiteEvidenceDialog, citableName, type CiteAsk } from './CiteEvidenceDialog';
-import { MoveToModuleDialog, type MoveToModuleAsk } from './MoveToModuleDialog';
+import { moveMenuReason, MoveToModuleDialog, type MoveToModuleAsk } from './MoveToModuleDialog';
 import { ReferenceDialog, referenceOffered, type ReferenceAsk } from './ReferenceDialog';
 import { boundsOf, copyToShow, edgeKey, findEdge, type ProblemMarkSeverity, type ProposedMarks, type RequestedMarks } from './canvas/draw';
 import { behindSelection, declarationWords, ElementProperties, SECOND_FIELD, type EvidenceShown, type MarkOutcome, type MarksShown } from './ElementProperties';
@@ -2445,9 +2445,9 @@ export function App({
      * In a case of more than one module, the modules the node may be moved
      * into (W105, #1359), or why it cannot be moved into any; 'checking'
      * while the core is asked, which does not hold the menu back; null when
-     * it did not answer.
+     * it did not answer, or answered of another revision.
      */
-    moduleMove?: ModuleTargets | 'checking' | null;
+    moduleMove?: ModuleTargets | 'checking' | 'failed';
     /** A support or context line's balls (W55), each with why it cannot be chosen. */
     multiplicity?: MultiplicityChoices | null;
     /**
@@ -2928,14 +2928,14 @@ export function App({
         // modules. Asked beside the menu, not before it: Move to Module…
         // is unavailable, checking, until the answer is in, which then
         // changes it in place.
-        let moduleMove: ModuleTargets | 'checking' | null | undefined;
+        let moduleMove: ModuleTargets | 'checking' | 'failed' | undefined;
         if (argumentPackages > 1 && about !== 'choice') {
           moduleMove = 'checking';
           void core
             .moduleTargets(parent)
             .catch(() => null)
             .then((targets) => {
-              moduleMove = targets && targets.revision === answer.revision ? targets : null;
+              moduleMove = targets && targets.revision === answer.revision ? targets : 'failed';
               const answered = moduleMove;
               if (request !== menuRequest.current) return;
               setAddMenu((open) => (open && open.parent === parent && open.revision === answer.revision && open.moduleMove === 'checking' ? { ...open, moduleMove: answered } : open));
@@ -3461,7 +3461,7 @@ export function App({
     }
     if (id === MOVE_TO_MODULE) {
       const targets = menu.moduleMove;
-      if (menu.parent && targets && targets !== 'checking' && targets.refusal === null) {
+      if (menu.parent && targets && targets !== 'checking' && targets !== 'failed' && targets.refusal === null) {
         const identifierOf = (id: string) => outline.find((row) => row.id === id && !row.reference)?.identifier ?? null;
         const identifier = identifierOf(menu.parent) ?? menu.parent;
         // What moves, by identifier, where the outline has each.
@@ -6027,14 +6027,8 @@ export function App({
             {addMenu?.parent && !moving && !addMenu.reviewOnly && addMenu.moduleMove && (
               <MenuItem
                 id={MOVE_TO_MODULE}
-                unavailable={addMenu.moduleMove === 'checking' || addMenu.moduleMove.refusal !== null}
-                reason={
-                  addMenu.moduleMove === 'checking'
-                    ? t('checking')
-                    : addMenu.moduleMove.refusal
-                      ? reasonPhrase(addMenu.moduleMove.refusal, addMenu.about, t)
-                      : undefined
-                }
+                unavailable={moveMenuReason(addMenu.moduleMove, addMenu.about, t, reasonPhrase) !== null}
+                reason={moveMenuReason(addMenu.moduleMove, addMenu.about, t, reasonPhrase) ?? undefined}
                 data-testid="move-to-module-item"
               >
                 {t('moveToModule')}
