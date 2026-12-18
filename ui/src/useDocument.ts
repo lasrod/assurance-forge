@@ -2411,10 +2411,13 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     [edit],
   );
   /**
-   * What a piece of evidence may cite (W101, #1380), at the revision shown;
-   * null when nothing is open or the document changed before it came.
+   * What a piece of evidence may cite (W101, #1380), at the revision shown
+   * once the edits on their way are answered: a field left by the click
+   * that asked sends its text just before. Null when nothing is open or the
+   * document changed before it came.
    */
   const citableEvidence = useCallback(async (): Promise<CitableEvidence | null> => {
+    await Promise.allSettled([...inflight.current]);
     const on = coreRef.current;
     const revision = shown.current;
     if (!on || revision === null) return null;

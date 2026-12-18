@@ -44,7 +44,8 @@ test('a Solution cites an artifact another cites, from its Evidence section, and
   await expect(page.getByTestId('cite-count')).toHaveText('10 artifacts and resources');
   await expect(listed(page).first()).toContainText(['Artifact']);
   const report = page.getByTestId('cite-elements').locator('tbody tr[data-id="ART_report"]');
-  await expect(report.locator('td, th')).toHaveText(['Artifact', 'Brake test report, issue 3', '', '', 'Sn1']);
+  // No version or date says so, as no citer does.
+  await expect(report.locator('td, th')).toHaveText(['Artifact', 'Brake test report, issue 3', 'none', 'none', 'Sn1']);
   const uncited = page.getByTestId('cite-elements').locator('tbody tr[data-id="RES_review"]');
   await expect(uncited.locator('td, th').nth(4)).toHaveText('Sn6');
   // Narrowed by the filter; Enter in it cites the row chosen.
@@ -59,10 +60,12 @@ test('a Solution cites an artifact another cites, from its Evidence section, and
   // Focus is back on the button, the new fields above it.
   await expect(button).toBeFocused();
   await expect(page.getByTestId('artifact-shared')).toHaveText('Shared with Sn1');
-  // The citer is a link that selects it.
+  // The citer is a link that selects it; the diagram, where it is shown selected, takes the focus.
   await page.getByTestId('artifact-shared').getByRole('button', { name: 'Sn1' }).click();
   await expect.poll(() => selected(page)).toBe('Sn1');
   await expect(page.getByTestId('artifact-shared')).toHaveText('Shared with Sn2');
+  await expect(page.locator('.af-canvas-host')).toBeFocused();
+  await expect(page.locator('.af-canvas-host')).toHaveAttribute('role', 'tree');
   // One undo step.
   await page.locator('.af-canvas-host').focus();
   await page.keyboard.press('ControlOrMeta+z');
@@ -75,15 +78,20 @@ test('what the Solution cites already is listed, unavailable, and Escape cites n
   await choose(page, 'Sn1');
   await page.getByTestId('cite-existing').click();
   await expect(page.getByTestId('cite-filter')).toBeFocused();
-  // The first row it may cite is chosen, not one it cites already.
+  // The first row it may cite is chosen, not one it cites already; those are last, saying so.
   await expect(page.getByTestId('cite-elements').locator('tbody tr[aria-selected="true"]')).toHaveAttribute('data-id', 'ART_audit');
-  // Into the table, one stop; the arrow keys choose the row it cites.
+  await expect(listed(page).last().locator('td, th').nth(4)).toContainText('this Solution');
+  await expect.poll(async () => (await listedIds(page)).slice(-2).sort()).toEqual(['ART_report', 'RES_report']);
+  // Narrowed to the one it cites; into the table, one stop, where it is chosen.
+  await page.getByTestId('cite-filter').fill('brake test');
   await page.keyboard.press('Tab');
-  await page.keyboard.press('ArrowUp');
   await expect(page.getByTestId('cite-elements').locator('tbody tr[aria-selected="true"]')).toHaveAttribute('data-id', 'ART_report');
   await expect(page.getByTestId('cite-confirm')).toHaveAttribute('aria-disabled', 'true');
+  // Enter says why, as a status, not an error.
   await page.keyboard.press('Enter');
-  await expect(page.getByTestId('cite-refusal')).toHaveText('Already cited by Sn1');
+  await expect(page.getByTestId('cite-unavailable')).toHaveText('Already cited by Sn1');
+  await expect(page.getByTestId('cite-unavailable')).toHaveAttribute('role', 'status');
+  await expect(page.getByTestId('cite-refusal')).toHaveCount(0);
   await expect.poll(() => revision(page)).toBe(1);
   await page.keyboard.press('Escape');
   await expect(dialog(page)).toHaveCount(0);
@@ -127,4 +135,43 @@ test('in Japanese, the dialog and what it says are in Japanese', async ({ page }
   await expect.poll(() => revision(page)).toBe(2);
   await expect(status(page)).toHaveText('Sn2 が成果物「Brake test report, issue 3」を引用しました。Sn1 と共有しています。');
   await expect(page.getByTestId('artifact-shared')).toHaveText('Sn1 と共有');
+});
+
+test('asked just after a field is typed in, it opens once the field’s edit is made', async ({ page }) => {
+  await opened(page);
+  await choose(page, 'Sn1');
+  // Across the section's grid, not in its label column.
+  const box = async (selector: string) => (await page.locator(selector).boundingBox())!;
+  const label = await box('[data-testid="element-evidence"] > :first-child');
+  const value = await box('[data-testid="element-cites"]');
+  const wrapper = await box('.af-cite-existing');
+  expect(Math.abs(wrapper.x - label.x)).toBeLessThan(1);
+  expect(wrapper.x + wrapper.width).toBeGreaterThan(value.x + 1);
+  // The version's edit is sent as the field is left, by the click.
+  await page.getByTestId('element-version').fill('7');
+  await page.getByTestId('cite-existing').click();
+  await expect(dialog(page)).toHaveAccessibleName('Cite existing evidence for Sn1');
+  await expect.poll(() => revision(page)).toBe(2);
+  await expect(page.getByTestId('cite-elements').locator('tbody tr[data-id="ART_report"] td').nth(1)).toHaveText('7');
+});
+
+test('"and N more" opens every citer, and choosing one selects it in the diagram', async ({ page }) => {
+  await opened(page);
+  // Eight Solutions cite the report, Sn1 first.
+  for (const id of ['Sn2', 'Sn3', 'Sn4', 'Sn5', 'Sn6', 'Sn7', 'Sn8']) {
+    await choose(page, id);
+    await page.getByTestId('cite-existing').click();
+    await page.getByTestId('cite-filter').fill('brake test');
+    await page.getByTestId('cite-filter').press('Enter');
+    await expect(dialog(page)).toHaveCount(0);
+  }
+  await choose(page, 'Sn8');
+  const shared = page.getByTestId('artifact-shared');
+  await expect(shared.getByTestId('shared-citer')).toHaveCount(5);
+  await shared.getByTestId('shared-more').click();
+  const all = page.getByTestId('shared-all');
+  await expect(all.getByRole('button')).toHaveText(['Sn1', 'Sn2', 'Sn3', 'Sn4', 'Sn5', 'Sn6', 'Sn7']);
+  await all.getByRole('button', { name: 'Sn6' }).click();
+  await expect.poll(() => selected(page)).toBe('Sn6');
+  await expect(page.locator('.af-canvas-host')).toBeFocused();
 });

@@ -517,18 +517,27 @@ export const SHARED_SHOWN = 5;
 /**
  * Under a shared Artifact's or Resource's fields (EV8): each other citer a
  * link that selects it, the first five, then "and N more", which opens the
- * whole list (#1380).
+ * whole list (#1380); never "and 1 more", where the one fits as well.
  */
 export function SharedWith({ citers, onShow, t, ...rest }: { citers: readonly Citer[]; onShow?: (id: string) => void; t: T; 'data-testid': string }) {
-  const link = (citer: Citer) =>
+  // In the popover, it closes first: the citer chosen is shown where the focus goes.
+  const link = (citer: Citer, close?: () => void) =>
     onShow ? (
-      <ReferenceLink mono inline onClick={() => onShow(citer.id)} data-testid="shared-citer">
+      <ReferenceLink
+        mono
+        inline
+        onClick={() => {
+          close?.();
+          onShow(citer.id);
+        }}
+        data-testid="shared-citer"
+      >
         {citer.identifier}
       </ReferenceLink>
     ) : (
       <span className="datum-mono">{citer.identifier}</span>
     );
-  const shown = citers.slice(0, SHARED_SHOWN);
+  const shown = citers.length > SHARED_SHOWN + 1 ? citers.slice(0, SHARED_SHOWN) : citers;
   const more = citers.length - shown.length;
   const list = (
     <>
@@ -540,20 +549,23 @@ export function SharedWith({ citers, onShow, t, ...rest }: { citers: readonly Ci
       ))}
       {more > 0 && (
         <>
-          {' '}
+          {t('sharedWithMoreBefore')}
           <Popover
             label={t('sharedWithAll')}
+            description={t('sharedWithAll')}
             trigger={
               <ReferenceLink inline data-testid="shared-more">
                 {t('sharedWithMore', { count: more })}
               </ReferenceLink>
             }
           >
-            <ul className="af-shared-all" data-testid="shared-all">
-              {citers.map((citer) => (
-                <li key={citer.id}>{link(citer)}</li>
-              ))}
-            </ul>
+            {(close) => (
+              <ul className="af-shared-all" data-testid="shared-all">
+                {citers.map((citer) => (
+                  <li key={citer.id}>{link(citer, close)}</li>
+                ))}
+              </ul>
+            )}
           </Popover>
         </>
       )}

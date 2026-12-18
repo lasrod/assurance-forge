@@ -257,7 +257,8 @@ export function EvidencePanel({
   const [menuRow, setMenuRow] = useState<EvidenceRow | null>(null);
   const rowMenu = useContextMenu({
     onOpen: (request) => {
-      if (!onCite) return false;
+      // Not while the register is being read again: the choice would be ignored.
+      if (!onCite || !actionable(freshness)) return false;
       const id = request.target.closest<HTMLElement>('[data-id]')?.dataset.id;
       const row = rows.find((each) => each.id === id);
       if (!row) return false;

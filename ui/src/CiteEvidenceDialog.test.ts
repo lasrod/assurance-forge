@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { CitableRow } from './core/Core';
-import { citableName, citedBy, citeFilter } from './CiteEvidenceDialog';
+import { citableName, citableOrder, citedBy, citedByText, citeFilter } from './CiteEvidenceDialog';
+import { translate, type MessageKey } from './i18n/messages';
+
+const en = (key: MessageKey, values?: Record<string, string | number>) => translate('en', key, values);
 
 const row = (id: string, fields: Partial<CitableRow> = {}): CitableRow => ({
   id,
@@ -34,6 +37,17 @@ describe('what Cite existing evidence… lists (#1380, W101)', () => {
   it('marks what the Solution cites already', () => {
     expect(citedBy(rows[0]!, 'Sn4')).toBe(true);
     expect(citedBy(rows[0]!, 'Sn1')).toBe(false);
+  });
+
+  it('lists what the Solution cites already last, the rest in the file\'s order', () => {
+    expect(citableOrder(rows, 'Sn4').map((each) => each.id)).toEqual(['ART_14', 'RES_13', 'ART_13']);
+    expect(citableOrder(rows, 'Sn1').map((each) => each.id)).toEqual(['ART_13', 'ART_14', 'RES_13']);
+  });
+
+  it('names three citers, then how many more, never "and 1 more"', () => {
+    const citers = (count: number) => Array.from({ length: count }, (_, index) => ({ id: `Sn${index + 1}`, identifier: `Sn${index + 1}` }));
+    expect(citedByText(row('A', { citedBy: citers(4) }), en)).toBe('Sn1, Sn2, Sn3, Sn4');
+    expect(citedByText(row('A', { citedBy: citers(8) }), en)).toBe('Sn1, Sn2, Sn3 and 5 more');
   });
 
   it('names a row by its name in its language, else its location, else its id', () => {

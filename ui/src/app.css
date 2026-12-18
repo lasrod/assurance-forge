@@ -223,6 +223,27 @@
     margin: 0;
   }
 
+  /* "and N more"'s whole list of citers (#1380): one a line, unmarked. */
+  .af-shared-all {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: var(--datum-space-4);
+  }
+
+  /* "this Solution" under a row's citers in Cite existing evidence… (#1380). */
+  .af-cite-own {
+    display: block;
+  }
+
+  /* Cite existing evidence… ends the Evidence section (#1380), across the
+     grid as the action that ends a list of descriptions is. */
+  .af-cite-existing {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
+
   /* Under a location, each web address it holds, a link out, one a line (#1038, CS7). */
   .af-location-links {
     /* At the field's text, nearer the field above than the row below: inset

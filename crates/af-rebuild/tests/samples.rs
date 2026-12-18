@@ -427,6 +427,32 @@ fn rb4_each_artifact_and_resource_of_a_piece_of_evidence_is_its_own_construct() 
 }
 
 #[test]
+fn rb4_a_piece_citing_a_shared_element_first_makes_its_own_before_citing() {
+    // Sn2 cites R1 and A1, which Sn1 made, before its own R2 and A2. Its
+    // own are set with none named, so they are made first and the shared
+    // ones cited after: cited first, R2's location would set R1 (W45) and
+    // A2 would be reported as a second Artifact (W53) (#1404 review).
+    let document = case(&format!(
+        r#"  <argumentPackage xmi:id="pkg_1">
+    <name content="One" />
+{}
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn1" referencedArtifactElement="R1 A1"><description xmi:id="d_Sn1"><content><value lang="en" content="Report one." /></content></description></argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn2" referencedArtifactElement="R1 R2 A1 A2"><description xmi:id="d_Sn2"><content><value lang="en" content="Report two." /></content></description></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="e1" source="Sn1 Sn2" target="G1" />
+  </argumentPackage>
+  <artifactPackage xmi:id="art_1">
+    <artifactElement xmi:type="sacm:Resource" xmi:id="R1"><location xmi:id="l_R1"><value lang="en" content="reports/one.pdf" /></location></artifactElement>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="R2"><location xmi:id="l_R2"><value lang="en" content="reports/two.pdf" /></location></artifactElement>
+    <artifactElement xmi:type="sacm:Artifact" xmi:id="A1" version="1" />
+    <artifactElement xmi:type="sacm:Artifact" xmi:id="A2" version="2" />
+  </artifactPackage>"#,
+        element("Claim", "G1"),
+    ));
+    let report = af_rebuild::rebuild(&document);
+    assert!(report.issues.is_empty(), "{:?}", report.issues);
+}
+
+#[test]
 fn rb4_a_modules_and_the_cases_second_description_is_reported() {
     // The module's first description empty, its second holding a text; the
     // case with two descriptions: both are described, and the descriptions

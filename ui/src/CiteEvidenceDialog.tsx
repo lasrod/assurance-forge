@@ -2,8 +2,9 @@
 // Resource the file holds already, chosen from a table filtered as the
 // connect and away dialogs' are. Every Artifact and Resource of the open file
 // is listed, those nothing cites included; one this Solution cites already
-// stays listed, and the Cite action is unavailable on it, saying who cites
-// it. A citation is one undo step; a refusal is shown and the dialog stays.
+// stays listed, last, and the Cite action is unavailable on it, saying who
+// cites it. A citation is one undo step; a refusal is shown and the dialog
+// stays.
 
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import type { CitableRow } from './core/Core';
@@ -49,7 +50,29 @@ export function citeFilter(rows: readonly CitableRow[], text: string): readonly 
   );
 }
 
-function columnsOf(t: T): TableColumn<CitableRow>[] {
+/** How many citers a row's Cited by names before "and N more", as "Shared with" does with more room. */
+export const CITED_BY_SHOWN = 3;
+
+/** The rows in the file's order, those the Solution `evidence` cites already last: what it may cite comes first. */
+export function citableOrder(rows: readonly CitableRow[], evidence: string): readonly CitableRow[] {
+  return [...rows.filter((row) => !citedBy(row, evidence)), ...rows.filter((row) => citedBy(row, evidence))];
+}
+
+/** A row's Cited by: the first citers' identifiers, then "and N more", never "and 1 more", or none. */
+export function citedByParts(row: CitableRow, t: T): { identifiers: string; more: string | null } {
+  const all = row.citedBy.map((node) => node.identifier);
+  const shown = all.length > CITED_BY_SHOWN + 1 ? all.slice(0, CITED_BY_SHOWN) : all;
+  const more = all.length - shown.length;
+  return { identifiers: shown.join(t('listSeparator')), more: more > 0 ? t('sharedWithMore', { count: more }) : null };
+}
+
+/** A row's Cited by as one text. */
+export function citedByText(row: CitableRow, t: T): string {
+  const { identifiers, more } = citedByParts(row, t);
+  return more === null ? identifiers : identifiers + t('sharedWithMoreBefore') + more;
+}
+
+function columnsOf(t: T, evidence: string): TableColumn<CitableRow>[] {
   const name = (row: CitableRow): ReactNode => {
     const text = row.name?.trim();
     if (text) return caseText(text, row.nameLanguage);
@@ -57,8 +80,19 @@ function columnsOf(t: T): TableColumn<CitableRow>[] {
     if (location) return <span className="datum-mono">{location}</span>;
     return <span className="af-away-none">{t(row.class === 'Resource' ? 'citeUnnamedResource' : 'citeUnnamedArtifact', { id: row.id })}</span>;
   };
-  const citers = (row: CitableRow): ReactNode =>
-    row.citedBy.length > 0 ? row.citedBy.map((node) => node.identifier).join(t('listSeparator')) : <span className="af-away-none">{t('citeCitedByNothing')}</span>;
+  const none = (key: MessageKey) => <span className="af-away-none">{t(key)}</span>;
+  // The identifiers in mono, the words not; one this Solution cites says so, under them.
+  const citers = (row: CitableRow): ReactNode => {
+    if (row.citedBy.length === 0) return none('citeCitedByNothing');
+    const { identifiers, more } = citedByParts(row, t);
+    return (
+      <>
+        <span className="datum-mono">{identifiers}</span>
+        {more !== null && t('sharedWithMoreBefore') + more}
+        {citedBy(row, evidence) && <span className="af-away-none af-cite-own">{t('citeThisSolution')}</span>}
+      </>
+    );
+  };
   return [
     {
       id: 'kind',
@@ -69,9 +103,9 @@ function columnsOf(t: T): TableColumn<CitableRow>[] {
       truncate: true,
     },
     { id: 'name', header: t('citeNameOrLocation'), share: 5, minWidth: '12rem', cell: name, rowHeader: true },
-    { id: 'version', header: t('propertyVersion'), share: 1, minWidth: '5rem', cell: (row) => row.version ?? '', className: 'datum-mono', truncate: true },
-    { id: 'date', header: t('propertyDate'), share: 1, minWidth: '6.5rem', cell: (row) => row.date ?? '', className: 'datum-mono', truncate: true },
-    { id: 'citers', header: t('citeCitedBy'), share: 2, minWidth: '6rem', cell: citers, className: 'datum-mono' },
+    { id: 'version', header: t('propertyVersion'), share: 1, minWidth: '5rem', cell: (row) => row.version?.trim() || none('citeNoValue'), className: 'datum-mono', truncate: true },
+    { id: 'date', header: t('propertyDate'), share: 1, minWidth: '6.5rem', cell: (row) => row.date?.trim() || none('citeNoValue'), className: 'datum-mono', truncate: true },
+    { id: 'citers', header: t('citeCitedBy'), share: 2, minWidth: '6rem', cell: citers },
   ];
 }
 
@@ -99,17 +133,23 @@ function CiteEvidenceDialogBody({
   onCancel: () => void;
   onDone: (ask: CiteAsk, row: CitableRow) => Promise<string | null>;
 }) {
-  const all = useMemo(() => ask?.rows ?? [], [ask]);
   const evidence = ask?.evidence ?? '';
+  const all = useMemo(() => citableOrder(ask?.rows ?? [], evidence), [ask, evidence]);
   const [text, setText] = useState('');
   const rows = useMemo(() => citeFilter(all, text), [all, text]);
   const firstFree = (of: readonly CitableRow[]) => (of.find((row) => !citedBy(row, evidence)) ?? of[0])?.id ?? null;
   const [rowId, setRowId] = useState<string | null>(() => firstFree(rows));
   const chosen = rows.find((row) => row.id === rowId) ?? null;
   const action = useRef<HTMLButtonElement>(null);
+  // The core's refusal, an error; apart from why the row chosen cannot be cited, which is no error.
   const [refusal, setRefusal] = useState<string | null>(null);
+  const [unavailable, setUnavailable] = useState<string | null>(null);
+  const clear = () => {
+    setRefusal(null);
+    setUnavailable(null);
+  };
   const [busy, setBusy] = useState(false);
-  const columns = useMemo(() => columnsOf(t), [t]);
+  const columns = useMemo(() => columnsOf(t, evidence), [t, evidence]);
   const cited = chosen !== null && citedBy(chosen, evidence);
   const missing = chosen === null || cited;
   const why =
@@ -126,9 +166,11 @@ function CiteEvidenceDialogBody({
     if (!ask || !row || busy) return;
     // One it cites already: said where the choice is, nothing sent.
     if (citedBy(row, evidence)) {
-      setRefusal(t('citeAlreadyCited', { identifier: ask.identifier }));
+      setRefusal(null);
+      setUnavailable(t('citeAlreadyCited', { identifier: ask.identifier }));
       return;
     }
+    setUnavailable(null);
     setBusy(true);
     void onDone(ask, row).then((reason) => {
       setBusy(false);
@@ -164,7 +206,7 @@ function CiteEvidenceDialogBody({
           onChange={(event) => {
             setText(event.target.value);
             keepOrFirst(citeFilter(all, event.target.value));
-            setRefusal(null);
+            clear();
           }}
           data-testid="cite-filter"
         />
@@ -177,7 +219,7 @@ function CiteEvidenceDialogBody({
             selected={chosen?.id ?? null}
             onSelect={(id) => {
               setRowId(id);
-              setRefusal(null);
+              clear();
             }}
             onAction={(id) => cite(rows.find((row) => row.id === id) ?? null)}
             actionHint={t('citeActionHint')}
@@ -187,6 +229,11 @@ function CiteEvidenceDialogBody({
         <p className="datum-meta af-away-count" role="status" data-testid="cite-count">
           {text.trim() ? t('citeShown', { shown: rows.length, count: all.length }) : t('citeCount', { count: all.length })}
         </p>
+        {unavailable && (
+          <p className="datum-meta" role="status" data-testid="cite-unavailable">
+            {unavailable}
+          </p>
+        )}
         {refusal && (
           <p className="af-away-refusal" role="alert" data-testid="cite-refusal">
             {refusal}

@@ -2107,7 +2107,7 @@ export function App({
     onLocation: (id, resource, text, shared, language) => doc.setLocation(id, resource, t('evidence'), text, followEdit, shared, language),
     onArtifact: (id, artifact, field, text, shared, language, onMade) => doc.setArtifact(id, artifact, t('evidence'), field, text, followEdit, shared, language, onMade),
     onCite: (id) => void openCite(id),
-    onShowEvidence: (id) => showNodeLatest.current(id),
+    onShowEvidence: (id) => showCiterLatest.current(id),
   };
   // Which panels are on, each the user's choice from View ▸ Panels, kept as
   // the layout is and never in a file. Claims and evidence is off until the
@@ -4023,6 +4023,23 @@ export function App({
   // The latest, for what is answered after the render that asked.
   const showNodeLatest = useRef(showNode);
   showNodeLatest.current = showNode;
+  /**
+   * A citer chosen in "Shared with" (#1380): selected where it is drawn, and
+   * the canvas takes the focus, which the panel's re-render would leave on
+   * the page (WCAG 2.4.3), as a link that shows a package does.
+   */
+  const showCiter = (id: string) => {
+    const drawn = diagram ? boundsOf(diagram.diagram, id) !== null : false;
+    if (drawn || (shownPackage === null && !shownArchitecture)) {
+      selectAndShow(id);
+      // After the frame: a popover the citer was chosen in gives the focus back to its trigger as it closes.
+      if (!tableShown) requestAnimationFrame(focusCanvas);
+      return;
+    }
+    focusWhenShown(null, showIn(id, null));
+  };
+  const showCiterLatest = useRef(showCiter);
+  showCiterLatest.current = showCiter;
   useEffect(() => {
     const asked = wanted.current;
     if (asked === null || shownPackage !== asked.package) return;
@@ -4779,6 +4796,8 @@ export function App({
   const connected = connectedAgent(agents, now);
   // The add menu is named after what it adds to: "Goal G3", or "Add" on the empty canvas.
   const menuNode = addMenu?.parent ? diagram?.diagram.nodes.find((node) => node.id === addMenu.parent) : undefined;
+  // Cite existing evidence… on a Solution of this case's menu (W101, #1380).
+  const citeOffered = !!addMenu?.parent && !moving && !addMenu.reviewOnly && menuNode?.kind === 'solution' && menuNode.away === null;
   const menuOutline = addMenu?.parent ? outline.find((row) => row.id === addMenu.parent) : undefined;
   // What the node's menu opens, first and apart from the edits (#1038, CS5).
   const menuOpen = addMenu?.parent && !moving && menuNode ? openItems(menuNode, evidence?.rows.find((row) => row.id === addMenu.parent), hrefOf, t) : null;
@@ -5421,7 +5440,8 @@ export function App({
                       onShow={showNode}
                       // A file never edited offers no location to edit (#972).
                       onEdit={fileReadOnly === null ? editLocation : undefined}
-                      onCite={fileReadOnly === null ? (id) => void openCite(id) : undefined}
+                      // As Element Properties: nothing cited in a read-only file, a pattern's copy or the architecture view.
+                      onCite={readOnlyView ? undefined : (id) => void openCite(id)}
                       opener={opener}
                       sort={evidenceSort}
                       onSort={setEvidenceSort}
@@ -5704,8 +5724,10 @@ export function App({
                 {menuOpen.noneLabel}
               </MenuItem>
             )}
+            {/* With what it opens, what a Solution of this case cites from the file (W101, #1380); an away one's evidence is the cited one's. */}
+            {citeOffered && <MenuItem id={CITE_EVIDENCE}>{t('citeEvidence')}</MenuItem>}
             {/* Apart from what follows; a read-only menu that asks nothing has nothing after. */}
-            {menuOpen && (menuOpen.items.length > 0 || menuOpen.none) && (!addMenu?.reviewOnly || addMenu.askable) && <MenuSeparator />}
+            {((menuOpen && (menuOpen.items.length > 0 || menuOpen.none)) || citeOffered) && (!addMenu?.reviewOnly || addMenu.askable) && <MenuSeparator />}
             {addMenu && addItems(addMenu.choices, t).map((item) => <MenuItem key={item.kind} id={item.kind}>{item.label}</MenuItem>)}
             {/* #940: a Goal a declared line refuses, offered unavailable with why. */}
             {addMenu &&
@@ -5863,10 +5885,6 @@ export function App({
             )}
             {/* From the parent's side (W96; #1324): a Goal or a Strategy of this case. */}
             {addMenu?.parent && !moving && !addMenu.reviewOnly && childConnectable(addMenu.parent) && <MenuItem id={CONNECT_CHILD}>{t('connectChild')}</MenuItem>}
-            {/* A Solution of this case cites what the file holds (W101, #1380); an away one's evidence is the cited one's. */}
-            {addMenu?.parent && !moving && !addMenu.reviewOnly && menuNode?.kind === 'solution' && menuNode.away === null && (
-              <MenuItem id={CITE_EVIDENCE}>{t('citeEvidence')}</MenuItem>
-            )}
             {/* Offered while an agent can be reached (DL16), as the MCP menu is. */}
             {addMenu?.parent && !moving && (!addMenu.reviewOnly || addMenu.askable) && agentsReach && !proposalOpen && menuNode?.kind !== 'neutral' && menuNode?.kind !== 'choice' && (
               <MenuItem id={ASK_REVIEW} icon={<AgentIcon aria-hidden="true" />} textValue={t('askReview')}>

@@ -1477,7 +1477,9 @@ impl Planner<'_> {
         // A Resource or an Artifact another piece of evidence cites is made
         // by its first: a location, or an Artifact's name, version or date
         // set makes one for the evidence it is set on (W45, W53). Each
-        // later one cites it as it is (W101, #1380).
+        // later one cites it as it is (W101, #1380), after the piece's own
+        // are made: a location or an Artifact set with none named sets the
+        // one the evidence cites, so a citation made first would be set.
         let mut made: HashSet<String> = HashSet::new();
         for piece in evidence {
             if self
@@ -1486,9 +1488,10 @@ impl Planner<'_> {
             {
                 continue;
             }
+            let mut cites: Vec<String> = Vec::new();
             for location in &piece.locations {
                 if !made.insert(location.resource.clone()) {
-                    self.cite(&piece.id, &location.resource);
+                    cites.push(location.resource.clone());
                     continue;
                 }
                 if texts::location_names_a_term(self.document, &location.resource) {
@@ -1531,10 +1534,7 @@ impl Planner<'_> {
             let mut cites_one = false;
             for artifact in &piece.artifacts {
                 if made.contains(&artifact.artifact) {
-                    // Cited, the evidence cites one: a later one made with
-                    // none named would set it instead.
-                    self.cite(&piece.id, &artifact.artifact);
-                    cites_one = true;
+                    cites.push(artifact.artifact.clone());
                     continue;
                 }
                 if cites_one {
@@ -1618,6 +1618,9 @@ impl Planner<'_> {
                     );
                     first = false;
                 }
+            }
+            for element in cites {
+                self.cite(&piece.id, &element);
             }
         }
     }

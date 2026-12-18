@@ -2,7 +2,7 @@
 //
 // "Shared with" under a shared Artifact's or Resource's fields (#1380, EV8):
 // each other citer a link that selects it, five at most, then "and N more",
-// which opens every one.
+// which opens every one; never "and 1 more".
 
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -49,8 +49,14 @@ describe('Shared with (#1380)', () => {
     expect(more?.textContent).toBe('and 2 more');
   });
 
+  it('names six, never "and 1 more"', () => {
+    act(() => root.render(<SharedWith citers={citers(6)} onShow={() => {}} t={en} data-testid="shared" />));
+    expect(host.querySelectorAll('[data-testid="shared-citer"]')).toHaveLength(6);
+    expect(host.querySelector('[data-testid="shared-more"]')).toBeNull();
+  });
+
   it('says it in Japanese, the list before its words', () => {
-    act(() => root.render(<SharedWith citers={citers(6)} onShow={() => {}} t={ja} data-testid="shared" />));
-    expect(host.textContent).toBe('Sn2、Sn3、Sn4、Sn5、Sn6 ほか 1 件 と共有');
+    act(() => root.render(<SharedWith citers={citers(7)} onShow={() => {}} t={ja} data-testid="shared" />));
+    expect(host.textContent).toBe('Sn2、Sn3、Sn4、Sn5、Sn6 ほか 2 件 と共有');
   });
 });
