@@ -137,7 +137,7 @@ const builds = { baseline: { sccgVersion: '0.11.0' }, candidate: { sccgVersion: 
 const expected = { baseline: '0.11.0', candidate: '0.12.0' };
 const model = 'claude-sonnet-5-5';
 const version = '2.1.322 (Claude Code)';
-const session = { model, claudeCodeVersion: '2.1.322' };
+const session = { model, claudeCodeVersion: '2.1.322', apiKeySource: 'none' };
 
 test('the pins hold when the versions, the model and Claude Code all match', () => {
   assert.deepEqual(pinFailures({ expected, builds, model, claudeVersions: [version, version], sessions: [session, session] }), []);
@@ -152,15 +152,15 @@ test('a commit reporting another SCCG is refused', () => {
 test('Claude Code changing over the run, or unknown, is refused', () => {
   assert.match(pinFailures({ expected, builds, model, claudeVersions: [version, '2.1.400 (Claude Code)'] })[0], /differs/);
   assert.match(pinFailures({ expected, builds, model, claudeVersions: [null] })[0], /unknown/);
-  assert.match(pinFailures({ expected, builds, model, claudeVersions: [version], sessions: [session, { model, claudeCodeVersion: '2.1.400' }] })[0], /several Claude Code versions/);
-  assert.match(pinFailures({ expected, builds, model, claudeVersions: [version], sessions: [{ model, claudeCodeVersion: '2.1.400' }] })[0], /but claude --version says/);
+  assert.match(pinFailures({ expected, builds, model, claudeVersions: [version], sessions: [session, { model, claudeCodeVersion: '2.1.400', apiKeySource: 'none' }] })[0], /several Claude Code versions/);
+  assert.match(pinFailures({ expected, builds, model, claudeVersions: [version], sessions: [{ model, claudeCodeVersion: '2.1.400', apiKeySource: 'none' }] })[0], /but claude --version says/);
 });
 
 test('a session on another model is refused', () => {
   const failures = pinFailures({ expected, builds, model, claudeVersions: [version], sessions: [session, { ...session, model: 'claude-opus-5-5' }] });
   assert.deepEqual(failures, ['a session ran on model "claude-opus-5-5", not "claude-sonnet-5-5"']);
   // A session with no init event says no model: that is refused too.
-  assert.equal(pinFailures({ expected, builds, model, claudeVersions: [version], sessions: [{ model: null, claudeCodeVersion: '2.1.322' }] }).length, 1);
+  assert.equal(pinFailures({ expected, builds, model, claudeVersions: [version], sessions: [{ model: null, claudeCodeVersion: '2.1.322', apiKeySource: 'none' }] }).length, 1);
   // A dry run's scripted sessions have none, and are not counted.
   assert.deepEqual(pinFailures({ expected, builds, model: null, claudeVersions: ['dry-run'], sessions: [{ dryRun: true }] }), []);
 });
@@ -403,7 +403,7 @@ test('a session stopped before its init event pins nothing, and is tried again',
   assert.ok(RETRIED_OUTCOMES.includes('not-started'));
   assert.ok(!RETRIED_OUTCOMES.includes('timed-out'));
   // One that started on another model still fails the pin.
-  assert.equal(pinFailures({ expected, builds, model, claudeVersions: [version], sessions: [{ model: 'claude-opus-5-5', claudeCodeVersion: null }] }).length, 1);
+  assert.equal(pinFailures({ expected, builds, model, claudeVersions: [version], sessions: [{ model: 'claude-opus-5-5', claudeCodeVersion: null, apiKeySource: 'none' }] }).length, 1);
 });
 
 test('a run going on keeps results, checks again what the harness failed to check, and reruns the rest', () => {
@@ -544,4 +544,26 @@ test('a tree answer without rows, or a row without its node or level, is refused
   await assert.rejects(allTreeRows(async () => ({ rows: [{ node: { id: 'a' } }] }), 6), /without a node id or level/);
   // No next, or a null one, is the last page.
   assert.equal((await allTreeRows(async () => ({ rows: [{ node: { id: 'a' }, level: 1 }], next: null }), 6)).length, 1);
+});
+
+test('a session billing an API account fails the pins; a dry run has none', () => {
+  const billed = { model, claudeCodeVersion: '2.1.322', apiKeySource: 'ANTHROPIC_API_KEY' };
+  const failures = pinFailures({ expected, builds, model, claudeVersions: [version], sessions: [session, billed, billed] });
+  assert.equal(failures.length, 1);
+  assert.match(failures[0], /apiKeySource "ANTHROPIC_API_KEY"/);
+  assert.equal(pinFailures({ expected, builds, model, claudeVersions: [version], sessions: [{ model, claudeCodeVersion: '2.1.322' }] }).length, 1);
+  assert.deepEqual(pinFailures({ expected, builds, model: null, claudeVersions: ['dry-run'], sessions: [{ dryRun: true, model: null, claudeCodeVersion: null, apiKeySource: null }] }), []);
+});
+
+// A case path named twice in --cases (#1415, sixth review): one case.
+test('a case named twice is one case with the nodes of both', () => {
+  const cases = (value) => parseArguments([...base, '--dry-run', '--cases', value]).cases;
+  assert.deepEqual(cases('a.xmi#G1,b.xmi,a.xmi#G2+G1'), [
+    { path: 'a.xmi', nodes: ['G1', 'G2'] },
+    { path: 'b.xmi', nodes: [] },
+  ]);
+  assert.deepEqual(cases('a.xmi,a.xmi'), [{ path: 'a.xmi', nodes: [] }]);
+  assert.deepEqual(cases('a.xmi#G1+G1'), [{ path: 'a.xmi', nodes: ['G1'] }]);
+  assert.throws(() => cases('a.xmi,a.xmi#G1'), /both whole and by node/);
+  assert.throws(() => cases('a.xmi#G1,a.xmi'), /both whole and by node/);
 });

@@ -4,6 +4,7 @@
 // distribution/. No I/O here, so node --test checks them alone.
 
 import { createHash } from 'node:crypto';
+import { billingFailure } from '../lib/claude-session.mjs';
 
 export const STAGES = ['build', 'run', 'report', 'all'];
 export const DEFAULT_CASES = ['testdata/sacm/sacm_example_core_argument.sacm.xmi'];
@@ -43,6 +44,24 @@ export function isFullModelId(model) {
 
 // `path` or `path#G1+G2`: a case, and the identifiers of the nodes to review
 // in it (every node with a review profile when none is named).
+// One case per path: `a.xmi#G1,a.xmi#G2` is a.xmi with G1 and G2, in the
+// order named, each once. A path named whole and by node too is refused:
+// which of the two was meant is not known.
+export function mergeCaseSpecs(specs) {
+  const byPath = new Map();
+  for (const spec of specs) {
+    const merged = byPath.get(spec.path);
+    if (!merged) {
+      byPath.set(spec.path, { path: spec.path, nodes: [...new Set(spec.nodes)] });
+      continue;
+    }
+    if ((merged.nodes.length === 0) !== (spec.nodes.length === 0)) throw new UsageError(`--cases names ${spec.path} both whole and by node`);
+    if (merged.nodes.length === 0) continue;
+    for (const node of spec.nodes) if (!merged.nodes.includes(node)) merged.nodes.push(node);
+  }
+  return [...byPath.values()];
+}
+
 export function parseCaseSpec(spec) {
   const at = spec.lastIndexOf('#');
   const path = at >= 0 ? spec.slice(0, at) : spec;
@@ -91,7 +110,7 @@ export function parseArguments(argv) {
         options.candidate = commitish(name, value);
         break;
       case '--cases':
-        options.cases = value.split(',').filter(Boolean).map(parseCaseSpec);
+        options.cases = mergeCaseSpecs(value.split(',').filter(Boolean).map(parseCaseSpec));
         if (options.cases.length === 0) throw new UsageError('--cases names no case');
         break;
       case '--runs':
@@ -167,6 +186,15 @@ export function pinFailures({ expected, builds, model, claudeVersions, sessions 
   for (const seen of models) {
     if (seen !== model) failures.push(`a session ran on model ${JSON.stringify(seen)}, not ${JSON.stringify(model)}`);
   }
+  // The Claude plan only: every session that reached its init event said
+  // apiKeySource none.
+  const billed = new Set();
+  for (const session of sessions) {
+    if (session.dryRun) continue;
+    const why = billingFailure(session);
+    if (why) billed.add(why);
+  }
+  failures.push(...billed);
   if (codeVersions.size > 1) failures.push(`the sessions ran on several Claude Code versions: ${JSON.stringify([...codeVersions])}`);
   if (codeVersions.size === 1 && versions.length === 1 && versions[0]) {
     const [only] = codeVersions;
@@ -418,7 +446,7 @@ export function pinDifferences(pinned, asked) {
 // failedPasses fills it in: a record lacking one is damaged, never read
 // with a default.
 export const PASS_FIELDS = [
-  'pass', 'outcome', 'seconds', 'turns', 'costUsd', 'model', 'modelsUsed', 'claudeCodeVersion', 'exitCode', 'timedOut', 'spawnError',
+  'pass', 'outcome', 'seconds', 'turns', 'costUsd', 'model', 'modelsUsed', 'claudeCodeVersion', 'apiKeySource', 'exitCode', 'timedOut', 'spawnError',
   'resultSubtype', 'caseChanged', 'toolsCalled', 'refusals', 'coverage', 'report', 'reportError', 'shape', 'findings', 'withdrawn', 'marks',
 ];
 
@@ -536,6 +564,7 @@ export function failedPasses(plannedPasses, recorded) {
         model: null,
         modelsUsed: [],
         claudeCodeVersion: null,
+        apiKeySource: null,
         exitCode: null,
         timedOut: false,
         spawnError: null,

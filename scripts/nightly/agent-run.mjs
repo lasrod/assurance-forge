@@ -27,7 +27,7 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { planOnlyEnv, mcpClient as scriptedClient, readTranscript, runClaude, summarizeTranscript } from '../lib/claude-session.mjs';
+import { billingFailure, planOnlyEnv, mcpClient as scriptedClient, readTranscript, runClaude, summarizeTranscript } from '../lib/claude-session.mjs';
 
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const args = process.argv.slice(2);
@@ -134,7 +134,8 @@ const seconds = Math.round(elapsed);
 
 // ===== What the transcript says =====
 
-const { final, toolsCalled, refusals } = summarizeTranscript(readTranscript(transcriptPath));
+const summary = summarizeTranscript(readTranscript(transcriptPath));
+const { final, toolsCalled, refusals } = summary;
 
 // ===== What af-mcp says, asked by a client of our own =====
 
@@ -188,6 +189,9 @@ for (const entry of perPass) {
 if (!readFileSync(scratchCase).equals(original)) failures.push('the case file was changed');
 
 if (spawnError) failures.push(`claude did not start: ${spawnError}`);
+// The Claude plan only: a session that bills an API account fails.
+const billing = billingFailure(summary);
+if (billing) failures.push(billing);
 if (timedOut) failures.push(`claude was stopped after ${timeoutMinutes} minutes`);
 else if (exitCode !== 0 && !spawnError) failures.push(`claude exited ${exitCode}`);
 if (!final) failures.push('the transcript has no result');
@@ -207,6 +211,7 @@ const result = {
   case: caseName,
   node,
   model,
+  apiKeySource: summary.apiKeySource,
   exitCode,
   timedOut,
   seconds,

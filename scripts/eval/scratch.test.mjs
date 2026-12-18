@@ -112,6 +112,9 @@ test('a JSON file is written whole, and one cut short reads as damaged and is se
     assert.deepEqual(readdirSync(join(root, 'run1')), ['record.json']);
     assert.deepEqual(readJsonSafe(path), { state: 'ok', value: { node: 'G1', passes: [] } });
     assert.deepEqual(readJsonSafe(join(root, 'none.json')), { state: 'missing' });
+    // A folder where the file should be is damaged, never a crash.
+    mkdirSync(join(root, 'folder.json'));
+    assert.equal(readJsonSafe(join(root, 'folder.json')).state, 'damaged');
     // Not what the reader accepts.
     assert.equal(readJsonSafe(path, (value) => Array.isArray(value)).state, 'damaged');
     // Cut short, as a kill during a plain write leaves it.

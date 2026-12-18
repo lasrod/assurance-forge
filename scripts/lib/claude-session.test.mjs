@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { isApiBillingVariable, mcpClient, planOnlyEnv, quoteForWindows, readTranscript, refusalCode, runClaude, summarizeTranscript } from './claude-session.mjs';
+import { billingFailure, isApiBillingVariable, killTree, mcpClient, planOnlyEnv, quoteForWindows, readTranscript, refusalCode, runClaude, summarizeTranscript } from './claude-session.mjs';
 
 test('an argument is quoted as Windows programs read it', () => {
   assert.equal(quoteForWindows('plain'), '"plain"');
@@ -176,6 +176,50 @@ createInterface({ input: process.stdin }).on('line', (line) => {
     for (const name of Object.keys(billing)) assert.ok(!names.some((seen) => seen.toUpperCase() === name.toUpperCase()), name);
   } finally {
     client.stop();
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
+
+// Billing is checked, not only claimed (#1415, sixth review): the init
+// event's apiKeySource must be the plan's `none`.
+test("a session's apiKeySource is read, and anything but none is a billing failure", () => {
+  const init = (extra) => [{ type: 'system', subtype: 'init', model: 'claude-sonnet-5-5', claude_code_version: '2.1.322', ...extra }];
+  assert.equal(summarizeTranscript(init({ apiKeySource: 'none' })).apiKeySource, 'none');
+  assert.equal(billingFailure(summarizeTranscript(init({ apiKeySource: 'none' }))), null);
+  assert.match(billingFailure(summarizeTranscript(init({ apiKeySource: 'ANTHROPIC_API_KEY' }))), /apiKeySource "ANTHROPIC_API_KEY", not "none"/);
+  // An init that does not say is not the plan either.
+  assert.equal(summarizeTranscript(init({})).apiKeySource, null);
+  assert.match(billingFailure(summarizeTranscript(init({}))), /apiKeySource null/);
+  // A session that never reached its init made no model call.
+  assert.equal(billingFailure(summarizeTranscript([])), null);
+});
+
+test('onInit sees the init event as it arrives, and can stop the session there', async () => {
+  const { folder, script } = fakeServer(`
+console.log(JSON.stringify({ type: 'system', subtype: 'init', model: 'claude-sonnet-5-5', apiKeySource: '/login managed key' }));
+setTimeout(() => console.log(JSON.stringify({ type: 'result', num_turns: 1 })), 30000);
+`);
+  try {
+    const seen = [];
+    const started = Date.now();
+    const ran = await runClaude({
+      claudeCommand: process.execPath,
+      args: [script],
+      prompt: 'unused',
+      cwd: folder,
+      transcriptPath: join(folder, 'transcript.jsonl'),
+      stderrPath: join(folder, 'stderr.log'),
+      timeoutMinutes: 1,
+      onInit: (init, child) => {
+        seen.push(init.apiKeySource);
+        killTree(child);
+      },
+    });
+    assert.deepEqual(seen, ['/login managed key']);
+    assert.ok(Date.now() - started < 20000, 'killed at its init, not after its result');
+    assert.notEqual(ran.exitCode, 0);
+    assert.equal(summarizeTranscript(readTranscript(join(folder, 'transcript.jsonl'))).final, null);
+  } finally {
     rmSync(folder, { recursive: true, force: true });
   }
 });

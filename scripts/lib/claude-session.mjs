@@ -75,7 +75,24 @@ export function claudeVersion(claudeCommand = 'claude', env = process.env) {
 // caller can kill every session still running before it exits. The
 // session never sees a variable that would bill the API (planOnlyEnv).
 // Resolves to { exitCode, timedOut, spawnError, seconds }.
-export async function runClaude({ claudeCommand = 'claude', args, prompt, cwd, env = process.env, transcriptPath, stderrPath, timeoutMinutes, onSpawn, onClose }) {
+// The account a session bills, as its init event's apiKeySource says it:
+// `none` is the Claude plan (a subscription login). Anything else (a
+// Console or API key login, an ANTHROPIC_API_KEY from wherever) bills per
+// token, which the eval and the nightly never do (RA1).
+export const PLAN_API_KEY_SOURCE = 'none';
+
+// Why a session's billing is not the plan, or null when it is or when the
+// session never reached its init event (then it made no model call).
+export function billingFailure(summary) {
+  if (summary.model === null && summary.claudeCodeVersion === null) return null;
+  if (summary.apiKeySource === PLAN_API_KEY_SOURCE) return null;
+  return `a session reported apiKeySource ${JSON.stringify(summary.apiKeySource)}, not ${JSON.stringify(PLAN_API_KEY_SOURCE)}: it bills an API account, not the Claude plan`;
+}
+
+// `onInit(init, child)` is called with the session's init event as soon as
+// it is read, before the model's first turn, so a caller can stop a
+// session that bills the wrong account at once.
+export async function runClaude({ claudeCommand = 'claude', args, prompt, cwd, env = process.env, transcriptPath, stderrPath, timeoutMinutes, onSpawn, onClose, onInit }) {
   const claudePath = resolveCommand(claudeCommand);
   const throughShell = runsThroughShell(claudePath);
   const started = Date.now();
@@ -119,6 +136,29 @@ export async function runClaude({ claudeCommand = 'claude', args, prompt, cwd, e
       done(null);
     });
     child.stdout.pipe(transcript);
+    if (onInit) {
+      let pending = '';
+      const watch = (chunk) => {
+        pending += chunk.toString('utf8');
+        let at;
+        while ((at = pending.indexOf('\n')) >= 0) {
+          const line = pending.slice(0, at);
+          pending = pending.slice(at + 1);
+          let event;
+          try {
+            event = JSON.parse(line);
+          } catch {
+            continue;
+          }
+          if (event?.type === 'system' && event.subtype === 'init') {
+            child.stdout.off('data', watch);
+            onInit(event, child);
+            return;
+          }
+        }
+      };
+      child.stdout.on('data', watch);
+    }
     child.stderr.pipe(stderrLog);
     const timer = setTimeout(
       () => {
@@ -204,6 +244,9 @@ export function summarizeTranscript(events) {
     // Every model the session used, background ones too.
     modelsUsed: final?.modelUsage ? Object.keys(final.modelUsage) : [],
     claudeCodeVersion: init?.claude_code_version ?? null,
+    // Null with no init event, or an init that does not say: either way
+    // not the plan's `none` (billingFailure).
+    apiKeySource: init === null ? null : (init.apiKeySource ?? null),
     final,
     turns: final?.num_turns ?? null,
     costUsd: final?.total_cost_usd ?? null,

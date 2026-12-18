@@ -44,7 +44,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, s
 import { homedir } from 'node:os';
 import { basename, dirname, join, parse, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { claudeVersion, killTree, mcpClient, planOnlyEnv, readTranscript, runClaude, summarizeTranscript } from '../lib/claude-session.mjs';
+import { billingFailure, claudeVersion, killTree, mcpClient, planOnlyEnv, readTranscript, runClaude, summarizeTranscript } from '../lib/claude-session.mjs';
 import { copyCaseFolder, folderDigest, freezeCase, readJsonSafe, readSavedReview, runPool, setAside, writeJsonAtomic, writeTextAtomic } from './scratch.mjs';
 import {
   allTreeRows,
@@ -114,7 +114,7 @@ const writeJson = writeJsonAtomic;
 const MANIFEST = join(out, 'manifest.json');
 const BUILDS = join(out, 'builds.json');
 const MANIFEST_FORMAT = 'assurance-forge-review-eval';
-const MANIFEST_VERSION = 2;
+const MANIFEST_VERSION = 3;
 
 // A stage that will not go on: said as `refused: ...`, exit 1.
 class Refusal extends Error {}
@@ -275,6 +275,17 @@ const killLive = () => {
   for (const child of live) killTree(child);
   live.clear();
 };
+// Why the run stops early, once something says it must: no unit starts
+// after it, no pass of a unit under way, and the sessions running are
+// killed at once.
+let stopReason = null;
+const stopRun = (why) => {
+  if (stopReason === null) {
+    stopReason = why;
+    console.error(`stopping the run: ${why}`);
+  }
+  killLive();
+};
 process.on('SIGINT', () => {
   killLive();
   process.exit(130);
@@ -336,7 +347,7 @@ async function dryPass(build, folder, instances, { caseName, sacmId, pass }) {
     timedOut: false,
     spawnError: null,
     seconds: (Date.now() - started) / 1000,
-    summary: { model: null, modelsUsed: [], claudeCodeVersion: null, final: null, turns: null, costUsd: null, toolsCalled, refusals: error ? [{ code: null, text: error }] : [] },
+    summary: { model: null, modelsUsed: [], claudeCodeVersion: null, apiKeySource: null, final: null, turns: null, costUsd: null, toolsCalled, refusals: error ? [{ code: null, text: error }] : [] },
   };
 }
 
@@ -389,6 +400,13 @@ async function claudePass(build, dir, folder, instances, prompt, agent, tools, e
     timeoutMinutes: options.timeoutMinutes,
     onSpawn: (child) => live.add(child),
     onClose: (child) => live.delete(child),
+    // A session billing an API account, or on another model, is stopped at
+    // its init event, before its first turn, and so is the whole run.
+    onInit: (init) => {
+      const billing = billingFailure({ model: init.model ?? null, claudeCodeVersion: init.claude_code_version ?? null, apiKeySource: init.apiKeySource ?? null });
+      if (billing) stopRun(billing);
+      else if (init.model !== options.model) stopRun(`a session ran on ${JSON.stringify(init.model)}, not ${options.model}`);
+    },
   });
   return { ...ran, summary: summarizeTranscript(readTranscript(transcriptPath)) };
 }
@@ -434,6 +452,7 @@ async function checkPass({ build, plan, node, pass, unitDir, dir, folder, ran })
     turns: summary.turns,
     costUsd: summary.costUsd,
     model: summary.model,
+    apiKeySource: summary.apiKeySource,
     modelsUsed: summary.modelsUsed,
     claudeCodeVersion: summary.claudeCodeVersion,
     exitCode: ran.exitCode,
@@ -463,7 +482,7 @@ function ranBefore(dir, before) {
   const transcript = join(dir, 'transcript.jsonl');
   const summary = existsSync(transcript)
     ? summarizeTranscript(readTranscript(transcript))
-    : { model: before.model, modelsUsed: before.modelsUsed, claudeCodeVersion: before.claudeCodeVersion, final: null, turns: before.turns, costUsd: before.costUsd, toolsCalled: before.toolsCalled, refusals: before.refusals };
+    : { model: before.model, modelsUsed: before.modelsUsed, claudeCodeVersion: before.claudeCodeVersion, apiKeySource: before.apiKeySource, final: null, turns: before.turns, costUsd: before.costUsd, toolsCalled: before.toolsCalled, refusals: before.refusals };
   return { exitCode: before.exitCode, timedOut: before.timedOut, spawnError: before.spawnError, seconds: before.seconds, summary };
 }
 
@@ -515,6 +534,9 @@ async function runUnit(unit, context) {
     writeJson(recordPath, record());
   };
   for (const pass of node.passes) {
+    // A run stopping starts no further session; the passes not run stay
+    // unrecorded, and a run going on runs them.
+    if (stopReason !== null) break;
     const dir = join(unitDir, `pass-${folderName(pass.id === null ? 'one' : pass.id)}`);
     const folder = join(dir, 'case');
     const instances = join(dir, 'instances');
@@ -646,7 +668,6 @@ async function runAll(manifest) {
 
   log(`${order.length} unit(s), ${order.reduce((sum, unit) => sum + unit.node.passes.length, 0)} session(s), ${pins.concurrency} at once, seed ${pins.seed}${options.dryRun ? ', dry run' : `, ${pins.model}`}`);
   const records = [];
-  let stop = null;
   const context = { agents, tools, env };
   const runOne = async (unit) => {
     let record;
@@ -661,18 +682,39 @@ async function runAll(manifest) {
     records.push(record);
     const line = record.passes.map((pass) => `${pass.pass === null ? 'one' : pass.pass} ${pass.outcome} ${pass.seconds}s ${pass.turns ?? '-'}t ${pass.costUsd ?? '-'}$`).join(', ');
     log(`${unit.key}: ${line}`);
-    // A session on another model than the one pinned stops the run.
-    const wrongModel = record.passes.find((pass) => !options.dryRun && pass.model !== null && pass.model !== pins.model);
-    if (wrongModel) stop = `a session ran on ${wrongModel.model}, not ${pins.model}`;
+    // A session on another model than the one pinned, or billing an API
+    // account, stops the run (onInit has already, for a live session).
+    for (const pass of record.passes) {
+      if (options.dryRun) break;
+      const billing = billingFailure(pass);
+      if (billing) stopRun(billing);
+      else if (pass.model !== null && pass.model !== pins.model) stopRun(`a session ran on ${pass.model}, not ${pins.model}`);
+    }
   };
-  await runPool(order, pins.concurrency, runOne, () => stop !== null);
+  const results = await runPool(order, pins.concurrency, runOne, () => stopReason !== null);
+  // A unit whose failure could not even be recorded: the stage fails, and
+  // a run going on runs it again (it has no record).
+  const unrecorded = results.filter((result) => result.error !== null);
+  for (const { item, error } of unrecorded) console.error(`${item.key}: no record written: ${error instanceof Error ? error.message : String(error)}`);
 
   const versionAfter = options.dryRun ? 'dry-run' : claudeVersion(options.claude, env);
   const sessions = records.flatMap((record) => record.passes.map((pass) => ({ ...pass, dryRun: record.dryRun })));
   manifest.modelSeen = [...new Set(sessions.map((session) => session.model).filter((model) => model !== null))];
   manifest.claudeCodeVersionAfter = versionAfter;
   manifest.pinFailures = pinFailures({ expected: pins.expectedSccg, builds: manifest.sides, model: pins.model, claudeVersions: [versionBefore, versionAfter], sessions });
-  if (stop) manifest.pinFailures.push(stop);
+  if (stopReason) manifest.pinFailures.push(stopReason);
+  if (unrecorded.length) manifest.pinFailures.push(`${unrecorded.length} unit(s) failed with no record written`);
+  if (stopReason === null && records.length !== order.length) manifest.pinFailures.push(`${order.length - records.length} of ${order.length} planned unit(s) have no record`);
+  // The billing line from what the sessions said, once none billed an API
+  // account; null (not known) otherwise, with the failure in pinFailures.
+  const reached = sessions.filter((session) => !session.dryRun && (session.model !== null || session.claudeCodeVersion !== null));
+  manifest.apiKeySourcesSeen = [...new Set(reached.map((session) => session.apiKeySource))];
+  const billed = reached.some((session) => billingFailure(session) !== null);
+  manifest.billing = options.dryRun
+    ? 'none: a dry run, with no model session'
+    : billed
+      ? null
+      : `the Claude plan: ${reached.length} session(s) reported apiKeySource "none", and none another`;
   manifest.finished = new Date().toISOString();
   writeJson(MANIFEST, manifest);
   const failedSessions = sessions.filter((session) => session.outcome !== 'completed').length;
@@ -872,7 +914,10 @@ function createManifest(asked) {
     // A seed not asked for is drawn once, and pinned.
     pins: { ...asked, seed: asked.seed ?? Math.floor(Math.random() * 2 ** 31) + 1 },
     autoUpdater: 'off (DISABLE_AUTOUPDATER=1)',
-    billing: 'the Claude plan; no API key or provider reaches a session',
+    // Written by the run stage from what the sessions report (apiKeySource),
+    // never claimed before.
+    billing: null,
+    apiKeySourcesSeen: null,
     // Each case as frozen in <out>/cases/: its file's hash and its whole
     // folder's (scratch.mjs folderDigest).
     cases,

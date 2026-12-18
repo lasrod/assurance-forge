@@ -121,6 +121,7 @@ export function readJsonSafe(path, valid = () => true) {
   if (!existsSync(path)) return { state: 'missing' };
   let value;
   try {
+    // A file that cannot be read (a folder in its place) is damaged too.
     value = JSON.parse(readFileSync(path, 'utf8'));
   } catch (error) {
     return { state: 'damaged', why: error.message };

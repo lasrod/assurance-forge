@@ -36,7 +36,9 @@ the run succeeded.
 - **`--cases`** takes paths from the repository root. Each path may name its
   nodes by identifier after a `#`, such as
   `testdata/sacm/sacm_example_core_argument.sacm.xmi#cl_top+ar_1+ev_1`.
-  Without a `#`, every node with a review profile is reviewed.
+  Without a `#`, every node with a review profile is reviewed. A path named
+  twice is one case with the nodes of both (`a.xmi#G1,a.xmi#G2`); named
+  whole and by node, it is refused.
 - **`--model`** must be a model's full id, as the stream-json `init` event
   gives it (`claude-sonnet-5-5` on 18 December 2026), never an alias such as
   `sonnet`. An alias can move to a newer model between two nights. Every
@@ -198,7 +200,18 @@ seed is in the manifest. `--concurrency` units run at once: 2 by default,
 - `claude --version` differs before and after the run;
 - a session's model, from its stream-json `init` event, is not the one
   asked for (the run stops at the first one);
-- the sessions ran on several Claude Code versions.
+- the sessions ran on several Claude Code versions;
+- a session's `apiKeySource`, from its `init` event, is not `none`. Removing
+  the variables does not stop a `claude` logged in to a Console or API
+  account from billing per token, so the account is checked, not only
+  claimed. A session that reports another source is killed at its `init`
+  event, before its first turn, and the run stops. The manifest's `billing`
+  line is written only after the check passes, from what the sessions
+  reported. The pilot's sessions all reported `none`. The nightly's agent
+  run records `apiKeySource` too, and fails on any other value.
+
+The run also fails when a planned unit ends with no record, for example
+when even its failure could not be written.
 
 The result's `modelUsage` also lists the small model Claude Code uses for
 its own background work (`claude-haiku-5-5`). The review is the main
@@ -238,6 +251,7 @@ by every stage):
 - the SCCG and Assurance Forge versions each af-mcp reported, and its hash;
 - the hash and tool list of each commit's `pass-reviewer.md`;
 - the model asked for and the models seen;
+- the billing observed (`billing`, `apiKeySourcesSeen`);
 - `claude --version` before and after the run;
 - the hash of the prompt template and of each case (the answer keys
   come with the seeded cases);
