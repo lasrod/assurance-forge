@@ -1327,7 +1327,7 @@ fn a_path_in_japanese_text_is_read_without_spaces_or_full_width_marks() {
     assert_eq!(
         ev10_on(&[
             &[("ja", "SR-12とSR-14の試験（tests/edit.rs）")],
-            &[("ja", "SR-12とSR-14の試験は、tests/edit.rsで確認。")],
+            &[("ja", "SR-12、SR-14の試験はtests/edit.rsで確認。")],
             &[("ja", "SR-12とSR-14の試験「tests/edit.rs」、")],
             // One identifier and the path: one signal.
             &[("ja", "SR-12の試験（tests/edit.rs）")],
@@ -1335,11 +1335,13 @@ fn a_path_in_japanese_text_is_read_without_spaces_or_full_width_marks() {
             &[("ja", "SR-12とSR-14の試験（tests/ブレーキ.rs）")],
             &[("en", "SR-12 and SR-14 (data/données.csv)")],
             &[("ja", "SR-12とSR-14の試験（資料/a.rs）")],
-            // Prose run into the path's start is part of its token, and
-            // its end is not its extension.
+            // Prose run into the path's start or end is not the path's.
             &[("ja", "SR-12とSR-14の、試験はtests/edit.rsを参照")],
+            // Only the path is blanked: the identifiers run into the prose
+            // before it are still counted.
+            &[("ja", "SR-12とSR-14の試験はtests/edit.rsで確認")],
         ]),
-        ["Sn1", "Sn2", "Sn3", "Sn5", "Sn6", "Sn7", "Sn8"]
+        ["Sn1", "Sn2", "Sn3", "Sn5", "Sn6", "Sn7", "Sn8", "Sn9"]
     );
     // EV.4: a test file named in 「」 is the portion cited; the same text
     // naming no file cites a whole artifact.
