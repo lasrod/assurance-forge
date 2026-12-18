@@ -1269,6 +1269,10 @@ pub const MEANINGS: &[(&str, &str)] = &[
         "AF-EVID-016",
         "The case names an element by an XPointer into this same file, which is not evaluated and may cite the resource, so it is not removed.",
     ),
+    (
+        "AF-EVID-017",
+        "stopCiting names an element the Solution does not cite directly, so there is no citation of it to stop: name an Artifact or a Resource from that Solution's evidence, by the id element gives.",
+    ),
     // The glossary.
     (
         "AF-GLOS-001",

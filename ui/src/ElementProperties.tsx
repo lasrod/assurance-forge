@@ -17,7 +17,7 @@ import { passStanding, standingText, type PassStanding } from './PacketDialog';
 import { citesCell } from './EvidencePanel';
 import { IN_NO_LANGUAGE, caseText, langOf, shownLanguage } from './caseText';
 import { distinctAddresses } from './AddressText';
-import { AgentIcon, Button, Checkbox, Consequence, ExternalLink, FieldAction, FieldLabelRow, HelpTip, Popover, PropertyGrid, PropertyRow, ReferenceLink, Section, SegmentedControl, languageName } from './design';
+import { AgentIcon, Button, Checkbox, CircleMinus, Consequence, ExternalLink, FieldAction, FieldLabelRow, HelpTip, Popover, PropertyGrid, PropertyRow, ReferenceLink, Section, SegmentedControl, Tooltip, languageName } from './design';
 import type { AddressOpener } from './openAddress';
 import { citerNames, heldLineName, publicOffered, reasonPhrase, refusalText } from './addMenu';
 import { definitionOf } from './terms';
@@ -504,6 +504,53 @@ export interface EvidenceShown {
   onCite?: (evidence: string) => void;
   /** Selects the evidence `id` another citer is, from "Shared with" (#1380). */
   onShowEvidence?: (id: string) => void;
+  /**
+   * The evidence `evidence` stops citing the Artifact or Resource `element`,
+   * which stays in the file (W104, #1380); `said` what the status says of
+   * it. None where nothing is edited.
+   */
+  onStopCiting?: (evidence: string, element: string, said: StopCitingSaid) => Promise<{ outcome: TextOutcome; code: string | null }>;
+}
+
+/** What the status says of a citation stopped (W104): who cites it still, and how it is named. */
+export interface StopCitingSaid {
+  kind: 'evidenceUncited';
+  identifier: string;
+  resource: boolean;
+  name: string;
+  language?: string | null;
+  still: readonly string[];
+}
+
+/**
+ * How a cited element is named on its Stop citing button and in the status
+ * (W104), as Cite existing evidence… names it: its name, in its language,
+ * else a Resource's location, else its id.
+ */
+export function citedName(row: EvidenceRow, element: string, resource: boolean): { text: string; language: string | null | undefined } {
+  if (resource) {
+    const cited = row.cites.find((each) => each.id === element);
+    const name = cited?.name?.trim();
+    if (name) return { text: name, language: cited?.nameLanguage };
+    const location = row.locations.find((each) => each.resource === element)?.text.trim();
+    if (location) return { text: location, language: undefined };
+    return { text: element, language: undefined };
+  }
+  const artifact = row.artifacts.find((each) => each.artifact === element);
+  const name = artifact?.name?.trim();
+  if (name) return { text: name, language: artifact?.nameLanguage };
+  return { text: element, language: undefined };
+}
+
+/**
+ * Which cited element's first field takes the focus once `gone` is no
+ * longer cited (W104): the next one shown, Resources first and then
+ * Artifacts as the section draws them; null for none after it, when
+ * Cite existing evidence… takes it.
+ */
+export function nextCited(order: readonly string[], gone: string): string | null {
+  const at = order.indexOf(gone);
+  return at < 0 ? null : (order[at + 1] ?? null);
 }
 
 /** A piece of evidence that shares what this one cites (EV8): its id, which selects it, and its identifier. */
@@ -666,6 +713,7 @@ function EvidenceSection({
   onArtifact,
   onCite,
   onShowEvidence,
+  onStopCiting,
   onUndo,
   opener,
   waiting,
@@ -679,6 +727,7 @@ function EvidenceSection({
   onArtifact: EvidenceShown['onArtifact'];
   onCite?: EvidenceShown['onCite'];
   onShowEvidence?: EvidenceShown['onShowEvidence'];
+  onStopCiting?: EvidenceShown['onStopCiting'];
   onUndo: OnUndo;
   opener: AddressOpener;
   /** Another element is selected, whose details are still being read: nothing is typed in. */
@@ -721,10 +770,71 @@ function EvidenceSection({
     if (field.resource === null) made.current = { row: row.id, before: new Set(fields.flatMap((each) => (each.resource ? [each.resource] : []))), made: null };
     return onLocation(row.id, field.resource, text, shared(field.sharedWith), language);
   };
+  // Stop citing (W104, #1380): the elements cited, in the order drawn, and
+  // where the focus goes once the one stopped is gone from them: the next
+  // one's first field, else Cite existing evidence…, which follows them.
+  const order = [...fields.flatMap((field) => (field.resource ? [field.resource] : [])), ...dated.flatMap((pair) => (pair.artifact ? [pair.artifact] : []))];
+  const section = useRef<HTMLDivElement>(null);
+  const stopped = useRef<{ row: string; gone: string; next: string | null } | null>(null);
+  useEffect(() => {
+    const after = stopped.current;
+    if (!after) return;
+    if (after.row !== row.id) {
+      stopped.current = null;
+      return;
+    }
+    if (order.includes(after.gone)) return;
+    stopped.current = null;
+    const here = section.current;
+    if (!here) return;
+    // Unless the person has moved on meanwhile, out of the section.
+    const at = document.activeElement;
+    if (at && at !== document.body && !here.contains(at)) return;
+    const resourceAt = after.next === null ? -1 : fields.findIndex((field) => field.resource === after.next);
+    const artifactAt = after.next === null ? -1 : dated.findIndex((pair) => pair.artifact === after.next);
+    const field =
+      resourceAt >= 0
+        ? here.querySelectorAll<HTMLElement>('[data-testid="element-location"]')[resourceAt]
+        : artifactAt >= 0
+          ? here.querySelectorAll<HTMLElement>('[data-testid="element-artifact-name"]')[artifactAt]
+          : undefined;
+    (field ?? here.querySelector<HTMLElement>('[data-testid="cite-existing"]'))?.focus();
+  });
+  const stopButton = (element: string, resource: boolean, still: readonly Citer[]) => {
+    if (!onStopCiting) return undefined;
+    const named = citedName(row, element, resource);
+    const label = t(resource ? 'stopCitingResource' : 'stopCitingArtifact', { name: named.text });
+    return (
+      <Tooltip text={label}>
+        <Button
+          variant="ghost"
+          iconOnly
+          icon={<CircleMinus aria-hidden size="1em" />}
+          aria-label={label}
+          data-testid="stop-citing"
+          data-cited={element}
+          onClick={() => {
+            stopped.current = { row: row.id, gone: element, next: nextCited(order, element) };
+            void onStopCiting(row.id, element, {
+              kind: 'evidenceUncited',
+              identifier: row.identifier,
+              resource,
+              name: named.text,
+              language: named.language,
+              still: still.map((other) => other.identifier),
+            }).then((answer) => {
+              // Refused, the button stays, and keeps the focus.
+              if (answer.outcome !== 'applied') stopped.current = null;
+            });
+          }}
+        />
+      </Tooltip>
+    );
+  };
   return (
     <Section title={t('sectionEvidence')}>
       {/* Keyed by the evidence, so a draft never moves to another. */}
-      <div className="af-text-properties" key={row.id} {...{ [FIELDS_OF]: row.id }} data-testid="element-evidence">
+      <div className="af-text-properties" key={row.id} ref={section} {...{ [FIELDS_OF]: row.id }} data-testid="element-evidence">
         {fields.map((field, index) => {
           const label = fields.length > 1 ? t('locationNumbered', { n: index + 1 }) : t('propertyLocation');
           // The stored location's addresses, which open: the field above is
@@ -745,6 +855,7 @@ function EvidenceSection({
               hint={`${t('fieldHint')} ${t('locationHint')}`}
               help={index === 0 ? <HelpTip label={t('locationAbout')} text={t('locationOpens')} data-testid="element-location-tip" /> : undefined}
               mono
+              labelAction={field.resource ? stopButton(field.resource, true, field.sharedWith) : undefined}
               data-testid="element-location"
             />
             {links.length > 0 && (
@@ -776,6 +887,7 @@ function EvidenceSection({
               onUndo={onUndo}
               hint={t('fieldHint')}
               help={index === 0 ? <HelpTip label={t('artifactNameAbout')} text={t('artifactNameIs')} data-testid="element-artifact-name-tip" /> : undefined}
+              labelAction={pair.artifact ? stopButton(pair.artifact, false, pair.sharedWith) : undefined}
               data-testid="element-artifact-name"
             />
             <TextProperty
@@ -2131,7 +2243,7 @@ function ElementSection({
           )}
         </div>
       </Section>
-      {!readOnly && evidence.row && evidence.row.id === details.id && <EvidenceSection row={evidence.row} rows={evidence.rows} revision={evidence.revision} onLocation={evidence.onLocation} onArtifact={evidence.onArtifact} onCite={evidence.onCite} onShowEvidence={evidence.onShowEvidence} onUndo={onUndo} opener={evidence.opener} waiting={behind} languages={languages} t={t} />}
+      {!readOnly && evidence.row && evidence.row.id === details.id && <EvidenceSection row={evidence.row} rows={evidence.rows} revision={evidence.revision} onLocation={evidence.onLocation} onArtifact={evidence.onArtifact} onCite={evidence.onCite} onShowEvidence={evidence.onShowEvidence} onStopCiting={evidence.onStopCiting} onUndo={onUndo} opener={evidence.opener} waiting={behind} languages={languages} t={t} />}
       {terms.terms && terms.terms.length > 0 && <TermsSection {...terms} terms={terms.terms} details={details} behind={behind} t={t} />}
       {(!readOnly || fileReadOnly) && (
         <ReviewSection details={details} guidelines={guidelines} t={t} language={language} proposeReason={fileReadOnly ? t('AF-EDIT-126') : undefined} />

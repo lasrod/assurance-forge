@@ -874,7 +874,7 @@ tests = [
 [[capability]]
 id = "AF-ENG-115"
 title = "Cite existing evidence"
-description = "A Solution cites an artifact or a resource the file holds already, chosen from a filtered list of every one with who cites it, from Element Properties, the node's menu or the evidence register; an agent proposes the same. Each citer of shared evidence is a link to it. Removing a Solution keeps what it cites: an artifact nothing in the file cites any more is a problem whose repair removes it, refused while anything still refers to it or the file is linked with others."
+description = "A Solution cites an artifact or a resource the file holds already, chosen from a filtered list of every one with who cites it, from Element Properties, the node's menu or the evidence register; an agent proposes the same. Each citer of shared evidence is a link to it. Stop citing, beside each element a Solution cites, ends that citation alone, the element kept for its other citers, and Undo restores it. Removing a Solution keeps what it cites: an artifact nothing in the file cites any more is a problem whose repair removes it, refused while anything still refers to it or the file is linked with others."
 status = "available"
 milestone = 3
 tests = [
@@ -884,6 +884,9 @@ tests = [
   "crates/af-registers/tests/remove_artifact.rs::w103_an_artifact_nothing_cites_is_removed_with_what_it_holds",
   "crates/af-api/tests/remove_artifact.rs::w103_a_removed_solution_leaves_its_artifact_which_its_problem_removes",
   "ui/e2e/repairs.spec.ts::a Solution removed leaves its artifact, which its problem removes, and undo brings it back (W103, #1380)",
+  "crates/af-registers/tests/stop_citing.rs::w104_a_shared_resource_is_no_longer_cited_and_kept_for_the_other",
+  "crates/af-api/tests/evidence_cite.rs::w104_an_agent_proposes_a_stopped_citation_and_the_user_accepts_it",
+  "ui/e2e/cite-evidence.spec.ts::a Solution stops citing a resource another cites: the other keeps it, and Undo takes it back",
 ]
 docs = ["docs/standards/sacm-gsn-mapping.md"]
 

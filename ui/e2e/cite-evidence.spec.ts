@@ -4,7 +4,7 @@
 // menu in the Evidence register. A citation is one undo step and the status
 // names who else cites it; what the Solution cites already is listed,
 // unavailable, saying so. "Shared with" names each other citer as a link
-// that selects it.
+// that selects it. Stop citing ends one citation, the element kept (W104).
 
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
@@ -218,4 +218,69 @@ test('a location typed on a Solution that cited nothing, then a Resource cited: 
   await expect.poll(() => revision(page)).toBe(5);
   await expect(fields.nth(own)).toHaveValue('reports/newer.pdf');
   await expect(fields.nth(cited)).toHaveValue('field/2026/changed.csv');
+});
+
+// Stop citing (#1380, W104): a button beside each cited element's first
+// field removes only this Solution's citation of it, never the element, as
+// one undo step; the status names who cites it still. The focus goes to the
+// next cited element's first field, else to Cite existing evidence….
+
+test('a Solution stops citing a resource another cites: the other keeps it, and Undo takes it back', async ({ page }) => {
+  await opened(page);
+  await choose(page, 'Sn4');
+  const stop = page.getByTestId('stop-citing');
+  await expect(stop).toHaveCount(1);
+  await expect(stop).toHaveAccessibleName('Stop citing resource “Field data”');
+  // One Tab stop, just before the field it is beside.
+  await page.getByTestId('element-location').focus();
+  await page.keyboard.press('Shift+Tab');
+  await expect(stop).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(page.getByTestId('element-location')).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Enter');
+  await expect.poll(() => revision(page)).toBe(2);
+  await expect(status(page)).toHaveText('Sn4 no longer cites resource “Field data”, still cited by Sn5.');
+  // Nothing is left cited: Cite existing evidence… takes the focus, the empty field above it.
+  await expect(page.getByTestId('cite-existing')).toBeFocused();
+  await expect(stop).toHaveCount(0);
+  await expect(page.getByTestId('element-location')).toHaveValue('');
+  // Sn5 still cites it, shared with no one now.
+  await choose(page, 'Sn5');
+  await expect(page.getByTestId('element-location')).toHaveValue('field/2026/braking-events.csv');
+  await expect(page.getByTestId('location-shared')).toHaveCount(0);
+  // One undo step.
+  await page.locator('.af-canvas-host').focus();
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect.poll(() => revision(page)).toBe(3);
+  await expect(page.getByTestId('location-shared')).toHaveText('Shared with Sn4');
+});
+
+test('stopping the first of two citations moves the focus to the next one’s field, and keeps the element, cited by nothing', async ({ page }) => {
+  await opened(page);
+  await choose(page, 'Sn1');
+  const stop = page.getByTestId('stop-citing');
+  await expect(stop).toHaveCount(2);
+  await expect(stop.nth(0)).toHaveAccessibleName('Stop citing resource “Report file”');
+  await expect(stop.nth(1)).toHaveAccessibleName('Stop citing artifact “Brake test report, issue 3”');
+  await stop.nth(0).click();
+  await expect.poll(() => revision(page)).toBe(2);
+  await expect(status(page)).toHaveText('Sn1 no longer cites resource “Report file”; no Solution in this file cites it now.');
+  await expect(page.getByTestId('element-artifact-name')).toBeFocused();
+  await expect(page.getByTestId('element-cites')).toHaveText('Artifact “Brake test report, issue 3”');
+  // Kept in the file: listed to cite again, cited by nothing.
+  await page.getByTestId('cite-existing').click();
+  const kept = page.getByTestId('cite-elements').locator('tbody tr[data-id="RES_report"]');
+  await expect(kept.locator('td, th').nth(4)).toHaveText('nothing');
+  await page.keyboard.press('Escape');
+});
+
+test('in Japanese, the button and what it says are in Japanese', async ({ page }) => {
+  await opened(page, '&lang=ja', '証拠');
+  await choose(page, 'Sn4', '証拠');
+  const stop = page.getByTestId('stop-citing');
+  await expect(stop).toHaveAccessibleName('リソース「Field data」の引用をやめる');
+  await stop.click();
+  await expect.poll(() => revision(page)).toBe(2);
+  await expect(status(page)).toHaveText('Sn4 はリソース「Field data」の引用をやめました。Sn5 は引き続き引用しています。');
 });

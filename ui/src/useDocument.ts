@@ -257,6 +257,12 @@ type Said =
    * `shared`, the other evidence citing it, which an edit of it changes too (EV8).
    */
   | { kind: 'evidenceCited'; identifier: string; resource: boolean; name: string; language?: string | null; shared: readonly string[] }
+  /**
+   * The evidence `identifier` no longer cites an Artifact or Resource (W104,
+   * #1380), which stays in the file: named as `evidenceCited` names it; with
+   * `still`, the other evidence citing it, none when no Solution does.
+   */
+  | { kind: 'evidenceUncited'; identifier: string; resource: boolean; name: string; language?: string | null; still: readonly string[] }
   /** A Resource nothing cited removed: its name, or null when it has none. */
   | { kind: 'resourceRemoved'; name: string | null; language?: string | null }
   /** An Artifact nothing cited removed (W103): its name, or null when it has none. */
@@ -2485,6 +2491,35 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     [edit],
   );
   /**
+   * The evidence `evidence` stops citing the Artifact or Resource `element`,
+   * which stays in the file (W104, #1380): one undo step, the canvas keeping
+   * its view and selection; `said` what the status says of it.
+   */
+  const stopCiting = useCallback(
+    async (
+      evidence: string,
+      element: string,
+      onShown: EditShown,
+      said: Extract<DocumentState, { kind: 'evidenceUncited' }>,
+    ): Promise<{ outcome: TextOutcome; code: string | null }> => {
+      let code: string | null = null;
+      const outcome = await edit(
+        async (on) => {
+          const result = await on.stopCiting(evidence, element);
+          if (result.result === 'refused') code = result.code;
+          return result;
+        },
+        'location',
+        evidence,
+        'solution',
+        onShown,
+        said,
+      );
+      return { outcome, code };
+    },
+    [edit],
+  );
+  /**
    * Removes the Resource `resource`, which nothing cites, with what it holds
    * (W52), as its problem of `revision` offered; `name` is its name, if it
    * has one, for the status, in `language`. The canvas keeps its view and
@@ -3410,6 +3445,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     setArtifact,
     citableEvidence,
     citeEvidence,
+    stopCiting,
     removeResource,
     removeArtifact,
     addTerm,

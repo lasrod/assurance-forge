@@ -280,6 +280,9 @@ function wordsWith(change: ProposalChange, t: T, termName: TermName, node: NodeW
     case 'citeEvidence':
       // The element cited is drawn by nothing: named by its id (W101).
       return t('proposalChangeCite', { node: node(a), element: clean(change.elements[1]?.id ?? '') });
+    case 'stopCiting':
+      // As a citation: the element is named by its id (W104).
+      return t('proposalChangeStopCiting', { node: node(a), element: clean(change.elements[1]?.id ?? '') });
     case 'removeResource':
       // Nothing draws a resource: it is named by its id.
       return t('proposalChangeRemoveResource', { resource: clean(a?.id ?? '') });

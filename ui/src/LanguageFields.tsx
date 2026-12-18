@@ -104,6 +104,11 @@ export interface TextInLanguagesProps {
    * Add a language… (#1322), described by the field's label (`labelId`).
    */
   after?: (labelId: string) => ReactNode;
+  /**
+   * At the first field's label row's end, after its menu: a command on what
+   * holds the text, such as Stop citing a Resource (W104, #1380).
+   */
+  labelAction?: ReactNode;
   'data-testid': string;
 }
 
@@ -141,6 +146,7 @@ export function TextInLanguages({
   languageMenu,
   removeMenu,
   after,
+  labelAction,
   'data-testid': testId,
 }: TextInLanguagesProps) {
   const fields = textFields(texts, languages);
@@ -178,6 +184,16 @@ export function TextInLanguages({
         <MenuItem id="remove">{removeMenu.item}</MenuItem>
       </FieldMenu>
     ) : null;
+  // The first field's own menu, then the command on what holds the text.
+  const withAction = (menu: ReactNode): ReactNode =>
+    labelAction && !readOnly ? (
+      <>
+        {menu}
+        {labelAction}
+      </>
+    ) : (
+      menu
+    );
   const menus = !!languageMenu && !readOnly && fields.tagged && !languagesUnknown(languages);
   const menuOn = (on: 'english' | 'second' | LanguageRow): ReactNode => {
     if (!languageMenu || !menus) return null;
@@ -290,7 +306,7 @@ export function TextInLanguages({
           describedBy={describedBy}
           mono={mono}
           status={unknown ? undefined : shown(english.shown)}
-          action={removing}
+          action={withAction(removing)}
           after={after}
           data-testid={testId}
         />
@@ -328,7 +344,7 @@ export function TextInLanguages({
         language={english.lang}
         languageCopy={copy}
         status={shown(english.shown)}
-        action={menuOn('english') ?? removing}
+        action={withAction(menuOn('english') ?? removing)}
         after={after}
         data-testid={testId}
       />
@@ -545,6 +561,8 @@ export interface NameInLanguagesProps {
   readOnly?: boolean;
   /** What the name is, behind a (?) after the label (an Artifact's, #1362). */
   help?: ReactNode;
+  /** At the label row's end: a command on what holds the name, such as Stop citing an Artifact (W104, #1380). */
+  labelAction?: ReactNode;
   'data-testid': string;
 }
 
@@ -569,6 +587,7 @@ export function NameInLanguages({
   waiting = false,
   readOnly = false,
   help,
+  labelAction,
   'data-testid': testId,
 }: NameInLanguagesProps) {
   const id = useId();
@@ -786,6 +805,7 @@ export function NameInLanguages({
           hint={hint}
           placeholder={placeholder}
           help={help}
+          action={readOnly ? undefined : labelAction}
           data-testid={testId}
         />
       </div>
@@ -795,7 +815,7 @@ export function NameInLanguages({
   return (
     <div className="af-contents" ref={wrapRef}>
       <div className="af-text-property af-name-property" data-testid={`${testId}-row`}>
-        <FieldLabel htmlFor={id} className="af-field-label-row" toggletip={help}>
+        <FieldLabel htmlFor={id} className="af-field-label-row" toggletip={help} action={readOnly ? undefined : labelAction}>
           {label}
         </FieldLabel>
         <div className="af-name-field" ref={fieldRef}>

@@ -781,6 +781,19 @@ fn a_node_of_the_copy_reads_its_properties_read_only() {
         assert!(details.sccg.is_none(), "{} is not reviewed", details.id);
         assert!(details.public_narrowing.is_none() && details.public_widening.is_none());
     }
+    // A Solution of the copy stops citing nothing (W104, AF-EDIT-103).
+    let solution = read
+        .iter()
+        .find(|details| details.kind == af_api::contract::NodeKind::Solution)
+        .expect("the copy's Sn1");
+    let before = core.revision();
+    let answer = core.stop_citing(&solution.id, "anything");
+    assert!(
+        matches!(&answer, EditResult::Refused { code } if code == "AF-EDIT-103"),
+        "{answer:?} {}",
+        solution.id
+    );
+    assert_eq!(core.revision(), before);
     // G2 as the pattern draws it: its statement with its token, its ball,
     // label and participant text.
     let g2 = read
