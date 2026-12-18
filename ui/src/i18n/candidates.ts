@@ -17,7 +17,7 @@ const en: Words = {
   'check-explicit-strategy': 'Supported directly by a sub-claim, with no strategy saying how.',
   'check-evidence-trace': 'Has no evidence below it and is not marked undeveloped or to be supported by contract.',
   'check-evidence-citation-precision':
-    'Cites a whole artifact: no section, table, figure, test identifier or fragment, and no non-document file path.',
+    'Cites a whole artifact, with no section, table, figure, test identifier or fragment, and no non-document file path.',
   'check-evidence-control-attributes': 'Gives no owner, version, status, date or location.',
   'check-evidence-state-fixed': 'Cites content that may change, with no fixed version or date.',
   'check-evidence-state-fixed-branch': 'Cites a location on the branch “{branch}”, which moves.',

@@ -33,7 +33,7 @@ describe('a pre-check candidate in words beside its node (#1119)', () => {
   it('says what is wrong, without the node or the guideline, where the Problems panel says both', () => {
     const whole = candidate('check-evidence-citation-precision');
     expect(wordCandidate(whole, 'en')).toBe(
-      'Cites a whole artifact: no section, table, figure, test identifier or fragment, and no non-document file path.',
+      'Cites a whole artifact, with no section, table, figure, test identifier or fragment, and no non-document file path.',
     );
     expect(wordProblem(whole, 'en')).toMatch(/^Solution Sn2 cites a whole artifact.*: a candidate for EV\.4\.$/);
     expect(wordCandidate(whole, 'ja')).toBe('節・表・図・試験 ID・フラグメントも、文書以外のファイルのパスも示さずに成果物全体を引用しています。');
