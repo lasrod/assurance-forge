@@ -285,23 +285,23 @@ fn af_evid_015_an_artifact_published_in_an_interface_is_neither_reported_nor_rem
     );
     let before = document.clone();
     assert!(document.contains("A_pub"), "setup");
-    // The interface makes the file one linked with others, so A_lone is not
-    // reported either.
-    assert_eq!(uncited(&document), Vec::<String>::new());
-    for id in ["A_pub", "A_lone"] {
-        assert_eq!(
-            artifact_removal(&document, id),
-            Some(Refusal::ArtifactShared),
-            "{id}"
-        );
-        assert_eq!(
-            refused(remove_artifact(&mut document, id)),
-            Refusal::ArtifactShared,
-            "{id}"
-        );
-    }
+    // The interface names no other file, so the file links none: A_lone,
+    // outside it, is still reported, and offered (#1407).
+    assert!(!af_registers::edit::linked_with_others(&document));
+    assert_eq!(uncited(&document), ["A_lone"]);
+    assert_eq!(artifact_removal(&document, "A_lone"), None);
+    assert_eq!(
+        artifact_removal(&document, "A_pub"),
+        Some(Refusal::ArtifactShared)
+    );
+    assert_eq!(
+        refused(remove_artifact(&mut document, "A_pub")),
+        Refusal::ArtifactShared
+    );
     assert_eq!(Refusal::ArtifactShared.code(), "AF-EVID-015");
     assert!(document == before, "the document changed");
+    remove_artifact(&mut document, "A_lone").unwrap_or_else(|error| panic!("{error:?}"));
+    assert!(!document.contains("A_lone") && document.contains("A_pub"));
 }
 
 #[test]
@@ -336,17 +336,45 @@ fn af_evid_015_no_artifact_of_a_file_linked_with_others_is_reported_or_removed()
 }
 
 #[test]
-fn af_evid_015_a_file_declaring_an_argument_interface_is_linked_with_others() {
+fn w102_a_one_file_modular_case_made_public_still_reports_and_removes_its_artifact() {
+    // Make Public writes an interface in the same file (W67), which names
+    // no other file: every citation is in this file, which the index sees,
+    // so the file links none and A_lone is reported and removed (#1407).
     let text = CASE.replace(
         r#"<argumentElement xmi:type="sacm:AssertedEvidence""#,
         r#"<argumentElement xmi:type="sacm:ArgumentPackageInterface" xmi:id="api_p" implements="p"><name content="P API"/></argumentElement>
+    <argumentElement xmi:type="sacm:ArgumentPackageBinding" xmi:id="bind" participantPackage="p a"><name content="B"/></argumentElement>
     <argumentElement xmi:type="sacm:AssertedEvidence""#,
     );
-    let document = read(text.as_bytes());
-    assert!(af_registers::edit::linked_with_others(&document));
-    assert_eq!(uncited(&document), Vec::<String>::new());
-    assert_eq!(
-        artifact_removal(&document, "A_lone"),
-        Some(Refusal::ArtifactShared)
+    let mut document = match xmi::read(text.as_bytes(), &ReadOptions::default()) {
+        Ok(output) => output.into_document(),
+        Err(error) => panic!("setup: {error:?}"),
+    };
+    assert!(!af_registers::edit::linked_with_others(&document));
+    assert_eq!(uncited(&document), ["A_lone"]);
+    assert_eq!(artifact_removal(&document, "A_lone"), None);
+    remove_artifact(&mut document, "A_lone").unwrap_or_else(|error| panic!("{error:?}"));
+    assert!(!document.contains("A_lone"));
+}
+
+#[test]
+fn w102_modular_public_sample_links_no_other_file() {
+    // The sample a user makes public in one file (W67): no href, so not
+    // linked, whatever interfaces it declares.
+    let path = format!(
+        "{}/../../testdata/sacm/modular-public.sacm.xmi",
+        env!("CARGO_MANIFEST_DIR")
     );
+    let bytes = std::fs::read(&path).unwrap_or_else(|error| panic!("{path}: {error}"));
+    let document = match xmi::read(&bytes, &ReadOptions::default()) {
+        Ok(output) => output.into_document(),
+        Err(error) => panic!("setup: {error:?}"),
+    };
+    assert!(
+        document
+            .elements()
+            .any(|element| element.kind() == sacm::model::ElementKind::ArgumentPackageInterface),
+        "setup: an interface"
+    );
+    assert!(!af_registers::edit::linked_with_others(&document));
 }

@@ -743,7 +743,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-REG-005",
-        "Nothing in this file cites the artifact: no Solution of it cites it, and nothing else in it refers to it, as removing the last Solution that cited it leaves it; its name, where it has one, is the argument. Another file may still cite it by reference, which is not read from here: removeArtifact removes it, and such a file then names nothing. Not reported in a case linked with other files (one that names an element of another file, or declares a package interface or binding).",
+        "Nothing in this file cites the artifact: no Solution of it cites it, and nothing else in it refers to it, as removing the last Solution that cited it leaves it; its name, where it has one, is the argument. Another file may still cite it by reference, which is not read from here: removeArtifact removes it, and such a file then names nothing. Not reported for one an artifact package interface publishes, nor in a case linked with other files, one that names an element of another file by reference.",
     ),
     // The uninstantiated mark refused (W54), as propose's refusal names it.
     (
@@ -1263,7 +1263,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-EVID-015",
-        "Another file may cite the artifact, which cannot be checked from this file, so it is not removed: it is in an artifact package interface, published to other modules, or the case is linked with other files (it names an element of another file, or declares a package interface or binding).",
+        "Another file may cite the artifact, which cannot be checked from this file, so it is not removed: it is in an artifact package interface, published to other modules, or the case is linked with other files: it names an element of another file by reference. An interface or binding that names no other file links none.",
     ),
     // The glossary.
     (

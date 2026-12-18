@@ -8271,8 +8271,12 @@ pub(crate) fn problem_list(
             }
             if let Some((element, artifact)) = uncited {
                 problem.repairs = vec![if artifact {
-                    let refusal = af_registers::edit::artifact_removal(document, &element)
-                        .map(|refusal| refusal.code().to_owned());
+                    // AF-REG-005 is raised only in a file linked with no
+                    // other, of this same document (`af_registers::problems`
+                    // asked it), so that is not read again here (#1407).
+                    let refusal =
+                        af_registers::edit::artifact_removal_with(document, &element, || false)
+                            .map(|refusal| refusal.code().to_owned());
                     contract::ProblemRepair::RemoveArtifact {
                         artifact: element,
                         refusal,

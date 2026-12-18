@@ -440,6 +440,18 @@ pub fn resource_removal(document: &Document, resource: &str) -> Option<Refusal> 
 /// AF-EVID-015 when another file may cite it ([`shared`]), which this file
 /// cannot show it does not.
 pub fn artifact_removal(document: &Document, artifact: &str) -> Option<Refusal> {
+    artifact_removal_with(document, artifact, || linked_with_others(document))
+}
+
+/// [`artifact_removal`], told whether the file is linked with others by
+/// `linked`, asked only when nothing here refers to the `Artifact` and it
+/// is not one an interface publishes: the problems list works it out once
+/// for the whole list ([`linked_with_others`] reads every element).
+pub fn artifact_removal_with(
+    document: &Document,
+    artifact: &str,
+    linked: impl FnOnce() -> bool,
+) -> Option<Refusal> {
     removal(
         document,
         artifact,
@@ -447,36 +459,37 @@ pub fn artifact_removal(document: &Document, artifact: &str) -> Option<Refusal> 
         Refusal::NotArtifact,
         Refusal::ArtifactCited,
     )
-    .or_else(|| shared(document).then_some(Refusal::ArtifactShared))
+    .or_else(|| (published(document, artifact) || linked()).then_some(Refusal::ArtifactShared))
 }
 
-/// Whether another file may cite an element of this one without this file
-/// knowing (W102; modular-files plan SF5): the file is linked with others
-/// ([`linked_with_others`]), which takes in an `Artifact` held in an
-/// `ArtifactPackageInterface`, published to other modules. A citation from
-/// another file is read nowhere here, so no element can be shown unused.
-pub fn shared(document: &Document) -> bool {
-    linked_with_others(document)
+/// How many times [`linked_with_others`] has read the file, for a test
+/// that the problems list asks it at most once (#1407).
+#[cfg(feature = "scan-count")]
+pub static SCANS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+/// Whether the element `id` is held in an `ArtifactPackageInterface`,
+/// which publishes it to other modules, so that another file may cite it
+/// without this file knowing (W102; modular-files plan SF5).
+pub fn published(document: &Document, id: &str) -> bool {
+    document.get(id).is_some_and(|element| {
+        element
+            .ancestors()
+            .any(|above| above.kind() == SacmKind::ArtifactPackageInterface)
+    })
 }
 
 /// Whether the file is one of several files of a case (modular-files plan
 /// SF1 b): it names an element of another file by an `href`, on any
-/// reference or as a proxy child, which that file may cite back; or it
-/// declares a package interface or binding, which publishes its elements
-/// to other modules or binds them.
+/// reference or as a proxy child, and that file may cite back, which is
+/// read nowhere here (SF5). A package interface or binding with no `href`
+/// links nothing: Make Public writes one in the same file (W67), where
+/// `Document::referrers` sees every citation. It reads every element, so
+/// a caller asks it once and only when an answer depends on it.
 pub fn linked_with_others(document: &Document) -> bool {
+    #[cfg(feature = "scan-count")]
+    SCANS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     document.elements().any(|element| {
-        matches!(
-            element.kind(),
-            SacmKind::AssuranceCasePackageInterface
-                | SacmKind::AssuranceCasePackageBinding
-                | SacmKind::TerminologyPackageInterface
-                | SacmKind::TerminologyPackageBinding
-                | SacmKind::ArgumentPackageInterface
-                | SacmKind::ArgumentPackageBinding
-                | SacmKind::ArtifactPackageInterface
-                | SacmKind::ArtifactPackageBinding
-        ) || element
+        element
             .proxies()
             .iter()
             .any(|proxy| !proxy.href().document().is_empty())

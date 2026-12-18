@@ -283,3 +283,29 @@ fn w102_an_agent_reads_that_nothing_in_this_file_cites_it_not_that_nothing_does(
     );
     assert!(!said.contains("cited by nothing"), "{said}");
 }
+
+#[test]
+fn w102_a_one_file_case_made_public_still_offers_the_removal() {
+    // Make Public writes an interface in this file (W67), which names no
+    // other: every citation is seen here, so the problem and its repair
+    // stay (#1407).
+    let mut core = opened();
+    let made = core.set_public("G1", true, core.revision());
+    assert!(matches!(made, EditResult::Applied { .. }), "{made:?}");
+    assert!(
+        written(&mut core).contains("ArgumentPackageInterface"),
+        "setup"
+    );
+    let problems = uncited(&mut core);
+    assert_eq!(named(&problems), ["A_lone"]);
+    assert_eq!(
+        problems[0].repairs,
+        [ProblemRepair::RemoveArtifact {
+            artifact: "A_lone".to_owned(),
+            refusal: None,
+        }]
+    );
+    let removed = core.remove_artifact("A_lone", core.revision());
+    assert!(matches!(removed, EditResult::Applied { .. }), "{removed:?}");
+    assert!(uncited(&mut core).is_empty());
+}

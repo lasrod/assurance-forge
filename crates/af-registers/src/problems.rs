@@ -11,7 +11,7 @@
 use std::collections::HashSet;
 
 use af_gsn::view::{NodeKind, View};
-use sacm::model::{Document, ElementKind as SacmKind, ReferenceEnd};
+use sacm::model::{Document, ElementKind as SacmKind, ReferenceEnd, SacmElement};
 
 use crate::evidence::evidence as evidence_rows;
 
@@ -29,10 +29,11 @@ pub enum Rule {
     ResourceUncited,
     /// AF-REG-005: an `Artifact` nothing in the file refers to: no
     /// evidence cites it, and no relationship or other element names it
-    /// (#1380); and that no other file may cite unseen: not one in an
-    /// `ArtifactPackageInterface`, and none in a file linked with others
-    /// (`edit::shared`, SF5). Removing a Solution never removes what it cited, so this
-    /// is what it leaves. AF-REG-004, retired (#1329), is not reused.
+    /// (#1380); and that no other file may cite unseen: not one an
+    /// `ArtifactPackageInterface` publishes (`edit::published`), and none
+    /// in a file that names another by `href` (`edit::linked_with_others`,
+    /// SF5). Removing a Solution never removes what it cited, so this is
+    /// what it leaves. AF-REG-004, retired (#1329), is not reused.
     ArtifactUncited,
 }
 
@@ -101,19 +102,30 @@ pub fn evidence(document: &Document, view: &View) -> Vec<Finding> {
             });
         }
     }
-    let shared = crate::edit::shared(document);
+    let uncited: Vec<(SacmElement<'_>, Rule)> = document
+        .elements()
+        .filter_map(|element| match element.kind() {
+            SacmKind::Resource => Some((element, Rule::ResourceUncited)),
+            SacmKind::Artifact => Some((element, Rule::ArtifactUncited)),
+            _ => None,
+        })
+        .filter(|(element, _)| document.referrers(element.id().as_str()).is_empty())
+        .collect();
+    // W102: an Artifact another file may cite is not shown unused, as this
+    // file cannot show it is (SF5): one an interface publishes, or any in a
+    // file linked with others. That reads every element, so it is asked
+    // once, and only when an Artifact here is cited by nothing.
+    let linked = uncited
+        .iter()
+        .any(|(_, rule)| *rule == Rule::ArtifactUncited)
+        && crate::edit::linked_with_others(document);
     found.extend(
-        document
-            .elements()
-            .filter_map(|element| match element.kind() {
-                SacmKind::Resource => Some((element, Rule::ResourceUncited)),
-                SacmKind::Artifact => Some((element, Rule::ArtifactUncited)),
-                _ => None,
+        uncited
+            .into_iter()
+            .filter(|(element, rule)| {
+                *rule != Rule::ArtifactUncited
+                    || !(linked || crate::edit::published(document, element.id().as_str()))
             })
-            .filter(|(element, _)| document.referrers(element.id().as_str()).is_empty())
-            // W102: an Artifact another file may cite is not shown unused
-            // when this file cannot show it is (SF5).
-            .filter(|(_, rule)| *rule != Rule::ArtifactUncited || !shared)
             .map(|(element, rule)| Finding {
                 rule,
                 element: element.id().as_str().to_owned(),
