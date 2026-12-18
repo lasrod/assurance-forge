@@ -64,6 +64,10 @@ function reasonText(packageShown: PacketPackageShown, t: T, identifierOf: Identi
       ? t('packetSeveralAncestors', { node: identifierOf(reason.arguments[1] ?? ''), ids: named(reason.arguments.slice(2)) })
       : t('packetSeveral', { ids: named(reason.arguments.slice(1)) });
   }
+  if (reason.code === 'AF-REVIEW-060') {
+    const [, field = '', items = '', most = ''] = reason.arguments;
+    return t('packetTooMany', { field, items, most });
+  }
   return reason.arguments.length > 1 ? t('packetMissingFields', { fields: reason.arguments.slice(1).join(t('listSeparator')) }) : t('packetNoCarrier');
 }
 

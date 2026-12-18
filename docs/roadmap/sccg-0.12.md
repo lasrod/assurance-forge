@@ -249,8 +249,12 @@ Each lane is one PR that leaves main green. Sizes include tests: S is under
      items carry `line_defeated`; `cites` on an away element and a module
      or contract reference, `module` on `EVIDENCE_PATH` items in a case of
      modules; a proposal's `summary` (D7); `PARENT` is `not_implemented`
-     (AF-REVIEW-020) when a parent has no node, never short.
-   - Unimplemented pre-checks reported `not_run`.
+     (AF-REVIEW-020) when a parent has no node, never short; a package
+     with a list over the catalogue's `max_items` is `not_implemented`
+     (AF-REVIEW-060), never sent whole as `available`.
+   - Unimplemented pre-checks reported `not_run`, and in the packet so are
+     the five whose `fires_when` 0.12.0 changed (`CHANGED_IN_0_12`): af-sccg
+     still runs 0.11.0's rules, which the Problems panel keeps showing.
    - A nothing-found mark whose pass's guidelines differ in the current
      catalogue is stale (R1).
    - The counts and fixtures the new content changes.
@@ -259,10 +263,14 @@ Each lane is one PR that leaves main green. Sizes include tests: S is under
      after the other:
      - L2a: INHERITED_CONTEXT over several parents (every path, so
        AF-REVIEW-019 leaves; L1 already sends `distance` and `through`
-       along one chain and from the ACP stand-in) and the size limits;
+       along one chain and from the ACP stand-in) and the size limits:
+       cut each list at its `max_items` and send `partial` with `omitted`,
+       so AF-REVIEW-060, L1's stopgap, leaves;
      - L2b: the field types and the schema check (L1 already sends
        `cites`, and `module` on `EVIDENCE_PATH`).
-   - **L3, pre-checks (M–L)**: G3.
+   - **L3, pre-checks (M–L)**: G3. It runs the five checks by 0.12.0's
+     rules and empties `af_sccg::prechecks::CHANGED_IN_0_12`, so the packet
+     reports their results again, and updates the Problems panel.
    - **L4, conformance harness (L)**: G6, starting with a full gaps list.
      It merges early, and L2 and L3 then remove entries.
    - **L5, stopgaps (S)**: G4. It merges before L2, since both touch

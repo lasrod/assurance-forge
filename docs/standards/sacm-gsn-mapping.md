@@ -973,7 +973,10 @@ What each of SCCG 0.11.0's pre-checks reads (milestone 3, step 5, G4;
 (`prechecks`) runs them on the view and the document; the fixture is
 `testdata/sacm/prechecks.sacm.xmi`, held by `crates/af-sccg/tests/prechecks.rs`.
 Every text is read in all its languages, so the result is the same in either
-interface language. Each result is a candidate, listed as information.
+interface language. Each result is a candidate, listed as information. The
+rows below are SCCG 0.11.0's readings: SCCG 0.12.0 changed the `fires_when`
+of all five, so until #1397's L3 a review packet reports each `not_run`
+(PK4), while the Problems panel still lists what these rows find.
 
 | Rule | Check | Read from | Status | Evidence |
 |---|---|---|---|---|

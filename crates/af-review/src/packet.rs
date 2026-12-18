@@ -31,6 +31,11 @@ use crate::{Case, Refusal, Review, Status};
 pub const SEVERAL: &str = "AF-REVIEW-019";
 /// Not implemented: the case has no carrier for the package (PK2).
 pub const NO_CARRIER: &str = "AF-REVIEW-020";
+/// Not implemented: a list of the package is longer than the catalogue's
+/// `max_items` for it, and Forge does not yet cut it and send the package
+/// `partial` (#1397, L2). Its arguments: the package, the field, the
+/// items, the most.
+pub const TOO_MANY: &str = "AF-REVIEW-060";
 /// No packet: the node has no profile (V14).
 pub const NO_PACKET: &str = "AF-REVIEW-021";
 /// The package of the user's intent, which no profile of 0.12.0 names.
@@ -450,7 +455,8 @@ impl<'a> Builder<'a> {
     }
 
     /// The package `id` in its state (PK3): available when every required
-    /// field is there and one field is populated, empty when none is.
+    /// field is there and one field is populated, empty when none is; not
+    /// implemented when a list is over its `max_items` (`AF-REVIEW-060`).
     fn package(&self, profile: &Profile, id: &str, required: bool, built: Built) -> PacketPackage {
         let definition = self.case.catalogue.data_package(id);
         let (state, data, reason) = match built {
@@ -466,7 +472,30 @@ impl<'a> Builder<'a> {
                             .collect()
                     })
                     .unwrap_or_default();
-                if missing.is_empty() {
+                // A list over its `max_items` is not sent whole as if it fit
+                // (contract 4.0.0): until L2 cuts it and says `partial`, the
+                // package is not implemented, with the field and its count.
+                let over = definition.and_then(|definition| {
+                    definition.max_items.iter().find_map(|(field, most)| {
+                        let items = fields.get(field)?.as_array()?.len();
+                        (items > *most as usize).then(|| (field.clone(), items, *most))
+                    })
+                });
+                if let Some((field, items, most)) = over {
+                    (
+                        Availability::NotImplemented,
+                        None,
+                        Some(Reason {
+                            code: TOO_MANY,
+                            arguments: vec![
+                                id.to_owned(),
+                                field,
+                                items.to_string(),
+                                most.to_string(),
+                            ],
+                        }),
+                    )
+                } else if missing.is_empty() {
                     let state = if fields.values().any(populated) {
                         Availability::Available
                     } else {
@@ -1457,9 +1486,11 @@ fn populated(value: &Value) -> bool {
 }
 
 /// Each pre-check run on the profile's selected element (PK4): not run when
-/// a package it expects is not implemented, or when `af-sccg` does not
-/// implement the pre-check itself ([`af_sccg::prechecks::IMPLEMENTED`]), so
-/// a check that never ran is never reported clear.
+/// a package it expects is not implemented, when `af-sccg` does not
+/// implement the pre-check itself ([`af_sccg::prechecks::IMPLEMENTED`]), or
+/// implements it by a rule SCCG 0.12.0 changed
+/// ([`af_sccg::prechecks::CHANGED_IN_0_12`]), so a check that never ran by
+/// the catalogue's rule is never reported clear.
 fn precheck_results(
     catalogue: &Catalogue,
     profile: &Profile,
@@ -1487,7 +1518,10 @@ fn precheck_results(
                 .any(|id| selected.contains(&id.as_str()))
         })
         .map(|precheck| {
-            let implemented = af_sccg::prechecks::IMPLEMENTED.contains(&precheck.id.as_str());
+            // Run as the catalogue reads it: implemented, and not one whose
+            // rule 0.12.0 changed (`CHANGED_IN_0_12`, until L3).
+            let implemented = af_sccg::prechecks::IMPLEMENTED.contains(&precheck.id.as_str())
+                && !af_sccg::prechecks::CHANGED_IN_0_12.contains(&precheck.id.as_str());
             let runnable = implemented
                 && precheck.expected_data.iter().all(|id| {
                     built

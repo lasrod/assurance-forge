@@ -33,6 +33,21 @@ pub const IMPLEMENTED: [&str; 5] = [
     STATE_FIXED,
 ];
 
+/// Of [`IMPLEMENTED`], the pre-checks whose `fires_when` SCCG 0.12.0
+/// changed (AR.2's counter claim, EV.1's unavailable module, EV.4's paths,
+/// EV.7's evidence citing nothing, EV.8's item date): run here as 0.11.0
+/// read them, so a packet reports them `not_run` against 0.12.0, never a
+/// result of a rule the catalogue no longer has. The Problems panel, Forge's
+/// own list, still shows them. Lane L3 of #1397 implements 0.12.0's
+/// readings and empties this list.
+pub const CHANGED_IN_0_12: [&str; 5] = [
+    EXPLICIT_STRATEGY,
+    EVIDENCE_TRACE,
+    CITATION_PRECISION,
+    CONTROL_ATTRIBUTES,
+    STATE_FIXED,
+];
+
 /// The fields EV.7 names, in its order.
 pub const CONTROL_FIELDS: [&str; 5] = ["owner", "version", "status", "date", "location"];
 

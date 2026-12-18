@@ -279,6 +279,10 @@ pub const MEANINGS: &[(&str, &str)] = &[
         "Not implemented: the case has no place that holds this package, so it is not built. It tells the review nothing about the case.",
     ),
     (
+        "AF-REVIEW-060",
+        "Not implemented: a list of this package (the field named) holds more items than SCCG's most for it, and cutting it is not built yet, so it is not sent. It tells the review nothing about the case.",
+    ),
+    (
         "AF-REVIEW-021",
         "The node has no SCCG review profile, so it has no review packet. When an id follows the node's, the node is an away element: it repeats that element, of another module, which is developed and reviewed there; call review_packet on that id.",
     ),

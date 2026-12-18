@@ -538,8 +538,13 @@ fn pk4_the_prechecks_of_the_node_with_their_interpretation() {
             .map(|result| (result.precheck_id.clone(), result.result))
             .collect()
     };
-    let o = |id: &str, outcome| (id.to_owned(), outcome);
     use PrecheckOutcome::{Candidate, Clear, NotRun};
+    // A check whose rule SCCG 0.12.0 changed is not run until L3 runs it by
+    // that rule (`CHANGED_IN_0_12`); the others give what is asserted.
+    let o = |id: &str, outcome| {
+        let ran = !af_sccg::prechecks::CHANGED_IN_0_12.contains(&id);
+        (id.to_owned(), if ran { outcome } else { NotRun })
+    };
     // A claim gets the claim checks; G7 is supported directly by a
     // sub-claim and reaches no evidence.
     assert_eq!(
@@ -575,7 +580,9 @@ fn pk4_the_prechecks_of_the_node_with_their_interpretation() {
     );
     assert!(results("Sn1").iter().all(|(id, outcome)| {
         *outcome
-            == if af_sccg::prechecks::IMPLEMENTED.contains(&id.as_str()) {
+            == if af_sccg::prechecks::IMPLEMENTED.contains(&id.as_str())
+                && !af_sccg::prechecks::CHANGED_IN_0_12.contains(&id.as_str())
+            {
                 Clear
             } else {
                 NotRun
@@ -583,10 +590,12 @@ fn pk4_the_prechecks_of_the_node_with_their_interpretation() {
     }));
     let sn2 = held.built("Sn2");
     let control = &sn2.prechecks[1];
-    assert_eq!(
-        control.missing_fields,
-        ["owner", "version", "status", "date", "location"]
-    );
+    let fields: &[&str] = if control.result == Candidate {
+        &["owner", "version", "status", "date", "location"]
+    } else {
+        &[]
+    };
+    assert_eq!(control.missing_fields, fields);
     let catalogue = catalogue();
     let published = catalogue
         .prechecks
@@ -2129,4 +2138,82 @@ fn l1_inherited_context_from_several_starts_is_nearest_first() {
     assert_eq!(item(items, "C9")["through"], json!(["G5"]));
     assert_eq!(item(items, "C1")["distance"], 3);
     assert_eq!(item(items, "C1")["through"], json!(["G2"]));
+}
+
+/// A pre-check whose `fires_when` SCCG 0.12.0 changed is reported
+/// `not_run` in the packet until L3 runs it by the new rule: a result of
+/// 0.11.0's rule is not one of the catalogue the packet names (#1397). The
+/// Problems panel, Forge's own list, still finds it.
+#[test]
+fn l1_a_precheck_whose_rule_changed_is_not_run_in_the_packet() {
+    let held = Held::sample();
+    let changed = af_sccg::prechecks::CHANGED_IN_0_12;
+    assert!(changed.contains(&"check-explicit-strategy"));
+    let mut seen = 0;
+    for node in NODES {
+        for result in &held.built(node).prechecks {
+            if changed.contains(&result.precheck_id.as_str()) {
+                seen += 1;
+                assert_eq!(result.result, PrecheckOutcome::NotRun, "{node}: {result:?}");
+                assert!(result.missing_fields.is_empty(), "{node}");
+            }
+        }
+    }
+    assert!(seen >= 10, "{seen}");
+    // G7 is supported directly by a sub-claim: Forge's own check still
+    // finds it.
+    let found = af_sccg::prechecks::prechecks(&held.document, &held.view, catalogue());
+    assert!(
+        found
+            .iter()
+            .any(|candidate| candidate.check == "check-explicit-strategy"
+                && candidate.element == "G7")
+    );
+}
+
+/// A list over the catalogue's `max_items` for it is not sent whole as if
+/// it fit: until L2 cuts it and sends the package `partial`, the package is
+/// `not_implemented`, `AF-REVIEW-060`, naming the field, its count and the
+/// most (#1397). The limit is the catalogue's.
+#[test]
+fn l1_a_list_over_its_max_items_leaves_the_package_not_implemented() {
+    let most = catalogue()
+        .data_package("CHILDREN")
+        .and_then(|package| package.max_items.get("child_elements").copied())
+        .unwrap_or_else(|| panic!("CHILDREN publishes no max_items"));
+    let case = |children: u32| {
+        let mut text = String::from(
+            r#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
+  <name content="Case"/>
+  <argumentPackage xmi:id="p"><name content="P"/>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G0"><name content="G0"/></argumentElement>
+"#,
+        );
+        for each in 1..=children {
+            text.push_str(&format!(
+                "    <argumentElement xmi:type=\"sacm:Claim\" xmi:id=\"G{each}\"><name content=\"G{each}\"/></argumentElement>\n    \
+                 <argumentElement xmi:type=\"sacm:AssertedInference\" xmi:id=\"I{each}\" source=\"G{each}\" target=\"G0\"><name content=\"I{each}\"/></argumentElement>\n"
+            ));
+        }
+        text.push_str("  </argumentPackage>\n</sacm:AssuranceCasePackage>");
+        Held::new(parse(&text), "en")
+    };
+    let at = case(most);
+    assert_eq!(state(&at.built("G0"), "CHILDREN"), Availability::Available);
+    let over = case(most + 1);
+    let g0 = over.built("G0");
+    assert_eq!(state(&g0, "CHILDREN"), Availability::NotImplemented);
+    assert_eq!(
+        reason(&g0, "CHILDREN"),
+        (
+            "AF-REVIEW-060",
+            vec![
+                "CHILDREN".to_owned(),
+                "child_elements".to_owned(),
+                (most + 1).to_string(),
+                most.to_string()
+            ]
+        )
+    );
 }
