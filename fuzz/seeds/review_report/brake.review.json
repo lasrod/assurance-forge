@@ -1,7 +1,7 @@
 {
   "format": "assurance-forge-review",
   "version": 5,
-  "sccgVersion": "0.11.0",
+  "sccgVersion": "0.12.0",
   "case": {
     "file": "brake.sacm.xmi",
     "digest": "sha256:c7a5436039882e08f364576c0ee933be210dfbf7345e609936ce58d1026bfb2e"
@@ -21,7 +21,7 @@
       "reviewer": null,
       "filedAt": 1.0,
       "editedAt": null,
-      "sccgVersion": "0.11.0",
+      "sccgVersion": "0.12.0",
       "filedAgainst": {
         "role": "claim",
         "identifier": "G2",
@@ -44,7 +44,7 @@
       "pass": "structure",
       "by": null,
       "at": 1.0,
-      "sccgVersion": "0.11.0",
+      "sccgVersion": "0.12.0",
       "filedAgainst": {
         "role": "claim",
         "identifier": "G2",
