@@ -930,3 +930,51 @@ fn issue_1362_an_artifact_name_of_spaces_alone_is_no_step() {
         .collect();
     assert_eq!(steps, ["artifact version Sn1 A1", "artifact date Sn1 A1"]);
 }
+
+#[test]
+fn rb4_a_modules_plain_description_is_made_beside_a_term() {
+    // pkg_1: a plain first description, a term in its second. The first is
+    // made, and only the second is reported, as a further description.
+    // pkg_2: a first description with English plain and a term beside it.
+    // The English is made, the term reported, as a node's statement is.
+    let document = case(&format!(
+        r#"  <argumentPackage xmi:id="pkg_1">
+    <name content="One" />
+    <description xmi:id="d_one"><content><value lang="en" content="One plain." /></content></description>
+    <description xmi:id="d_one2"><content><value xmi:type="sacm:ExpressionLangString" lang="en" expression="term_odd" /></content></description>
+{}
+  </argumentPackage>
+  <argumentPackage xmi:id="pkg_2">
+    <name content="Two" />
+    <description xmi:id="d_two"><content><value lang="en" content="Two plain." /><value xmi:type="sacm:ExpressionLangString" lang="ja" expression="term_odd" /></content></description>
+{}
+  </argumentPackage>"#,
+        element("Claim", "G1"),
+        element("Claim", "G2"),
+    ));
+    let plan = af_rebuild::plan(&document);
+    let made: Vec<String> = plan
+        .steps
+        .iter()
+        .filter(|step| af_rebuild::command_kind(&step.command) == "setPackageDescription")
+        .map(|step| step.construct.clone())
+        .collect();
+    assert_eq!(made, ["description@en pkg_1", "description@en pkg_2"]);
+    let report = af_rebuild::rebuild(&document);
+    let constructs: Vec<&str> = report
+        .issues
+        .iter()
+        .map(|issue| issue.construct.as_str())
+        .collect();
+    for (construct, count) in [
+        ("description pkg_1", 0),
+        ("descriptions pkg_1", 1),
+        ("description pkg_2", 1),
+    ] {
+        assert_eq!(
+            constructs.iter().filter(|c| **c == construct).count(),
+            count,
+            "{construct}: {constructs:?}"
+        );
+    }
+}

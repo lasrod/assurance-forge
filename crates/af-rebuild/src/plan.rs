@@ -522,13 +522,16 @@ impl Planner<'_> {
     /// other, which an edit refuses (LG2). One naming a term is not
     /// planned, as a node's is not.
     fn package_description(&mut self, element: SacmElement<'_>, id: &str) {
-        if texts::any_description_names_a_term(element) {
+        // A term in the first description, the one the view reads and an
+        // edit writes, is reported; its plain texts are still planned, as
+        // a node's statement's are. A later description is the further
+        // descriptions' report.
+        if texts::description_names_a_term(element) {
             self.unplanned(
                 format!("description {id}"),
                 Why::NotPlanned,
                 "a description that is a term (an ExpressionLangString, L8): terms are not rebuilt yet",
             );
-            return;
         }
         let mut described: Vec<(String, Vec<String>)> =
             texts::statement(element).into_iter().collect();

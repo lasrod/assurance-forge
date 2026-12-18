@@ -25,16 +25,18 @@ use sacm::edit::{self, BatchError};
 use sacm::model::{Document, ElementKind as SacmKind, LangString, SacmElement};
 
 use super::{AddError, Emptied, Refusal, TextSet, is_the_case};
-use crate::view::is_contract_module;
+use crate::view::{in_hidden_holder, is_contract_module};
 
 /// Whether `element` is a package whose description W102 sets: an
-/// argument package (a module, or a module of modules), a contract module
+/// argument package the view draws as a module (a module, or a module of
+/// modules; none R15 keeps out inside an interface or a case package's
+/// binding), a contract module
 /// the view draws, or the case's own package; none of a pattern file, and
 /// none a pattern's copy in a case holds (TP14).
 pub fn describable(document: &Document, element: SacmElement<'_>) -> bool {
     !is_pattern_file(document)
         && pattern_package_of(document, element).is_none()
-        && (element.kind() == SacmKind::ArgumentPackage
+        && ((element.kind() == SacmKind::ArgumentPackage && !in_hidden_holder(element))
             || is_contract_module(element)
             || is_the_case(element))
 }

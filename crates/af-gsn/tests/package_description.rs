@@ -264,3 +264,36 @@ fn w102_a_pattern_files_packages_are_refused() {
     }
     assert_eq!(written(&document), before);
 }
+
+/// R15: an argument package inside an assurance case package's interface or
+/// binding is kept out of the view, so it is no module to describe: refused
+/// with AF-EDIT-139, and nothing changes.
+#[test]
+fn w102_a_package_inside_a_case_packages_interface_or_binding_is_refused() {
+    let text = r#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
+  <name content="Brakes"/>
+  <argumentPackage xmi:id="vehicle"><name content="Vehicle"/>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G1"><name content="G1"/></argumentElement>
+  </argumentPackage>
+  <assuranceCasePackage xmi:type="sacm:AssuranceCasePackageInterface" xmi:id="aci" implements="other"><name content="CaseInterface"/>
+    <argumentPackage xmi:id="published"><name content="Published"/></argumentPackage>
+  </assuranceCasePackage>
+  <assuranceCasePackage xmi:id="other"><name content="Other"/></assuranceCasePackage>
+  <assuranceCasePackage xmi:type="sacm:AssuranceCasePackageBinding" xmi:id="acb" participantPackage="case other"><name content="ACB"/>
+    <argumentPackage xmi:id="bound"><name content="Bound"/></argumentPackage>
+  </assuranceCasePackage>
+</sacm:AssuranceCasePackage>"#;
+    let mut document = strict(text);
+    let before = written(&document);
+    for id in ["published", "bound"] {
+        let refusal = refused(set_package_description(&mut document, id, "Text.", "en"));
+        assert_eq!(refusal, Refusal::NotDescribable, "{id}");
+        assert_eq!(refusal.code(), "AF-EDIT-139");
+        assert_eq!(written(&document), before, "{id}");
+    }
+    assert!(describable(
+        &document,
+        document.get("vehicle").expect("vehicle")
+    ));
+}

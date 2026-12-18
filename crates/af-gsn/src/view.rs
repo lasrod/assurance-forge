@@ -3236,6 +3236,14 @@ pub(crate) fn is_hidden(element: SacmElement<'_>) -> bool {
     {
         return true;
     }
+    in_hidden_holder(element)
+}
+
+/// R15: whether `element` is held, at any depth, in an argument package's
+/// interface, or an assurance case package's interface or binding, whose
+/// contents are kept out of the view: an argument package there is no
+/// module the view draws.
+pub(crate) fn in_hidden_holder(element: SacmElement<'_>) -> bool {
     let mut parent = element.parent();
     while let Some(ancestor) = parent {
         if matches!(
