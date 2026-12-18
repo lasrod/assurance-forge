@@ -4,12 +4,11 @@
 // none, else swaps the two or moves replacing the other, which a popup says
 // with Undo; a row read only is made the English or the second text; each
 // removes its own. Each is one edit and one undo step. Clearing a field
-// removes its value: the saved file holds no empty one. Until DATUM's field
-// label can hold the menu (lasrod/datum-ui#250) it is a "⋯" button at the
-// end of the label row.
+// removes its value: the saved file holds no empty one. The menu is DATUM's
+// field menu, a "⋯" at the end of the label row (lasrod/datum-ui#250, #1393).
 
 import { readFileSync } from 'node:fs';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { consequence } from './patterns';
 
 const SEVERAL = 'languages.sacm.xmi';
@@ -22,6 +21,10 @@ const revision = async (page: Page) => (await hook(page))?.revision;
 const english = (page: Page) => page.getByTestId('element-statement');
 const german = (page: Page) => page.getByTestId('element-statement-second');
 const others = (page: Page) => page.getByTestId('element-statement-other');
+/** The language menu's trigger on the field `testId`, at its label row's end. */
+const fieldMenu = (page: Page, testId: string) => page.locator('.af-text-property', { has: page.getByTestId(testId) }).locator('.datum-field-label-action');
+/** The language menus of the rows read only. */
+const rowMenus = (page: Page) => others(page).locator('.datum-field-label-action');
 
 async function opened(page: Page, language: 'en' | 'ja' = 'en', sample = SEVERAL) {
   await page.setViewportSize({ width: 1280, height: 900 });
@@ -40,9 +43,9 @@ async function select(page: Page, id: string) {
   await expect(page.getByTestId('element-identifier')).toHaveValue(id);
 }
 
-/** Chooses `item` from the language menu `menu` (a test id), by the pointer. */
-async function choose(page: Page, menu: string, item: string) {
-  await page.getByTestId(menu).click();
+/** Chooses `item` from the language menu `menu`, by the pointer. */
+async function choose(page: Page, menu: Locator, item: string) {
+  await menu.click();
   await page.getByRole('menuitem', { name: item, exact: true }).click();
 }
 
@@ -69,8 +72,8 @@ test('the English text moved to German, where it holds none: one edit, one undo 
   await opened(page);
   await select(page, 'S1');
   // A field with no text has no menu.
-  await expect(page.getByTestId('element-statement-second-language')).toHaveCount(0);
-  const menu = page.getByTestId('element-statement-language');
+  await expect(fieldMenu(page, 'element-statement-second')).toHaveCount(0);
+  const menu = fieldMenu(page, 'element-statement');
   await expect(menu).toHaveAccessibleName('Language of Description, English');
   await menu.click();
   const items = page.getByRole('menu').getByRole('menuitem');
@@ -94,7 +97,7 @@ test('the English text moved to German, where it holds none: one edit, one undo 
 test('swapped with the German text: both kept, each in the other’s language, and the menu keeps the focus', async ({ page }) => {
   await opened(page);
   await select(page, 'G1');
-  const menu = page.getByTestId('element-statement-language');
+  const menu = fieldMenu(page, 'element-statement');
   await menu.click();
   await expect(page.getByRole('menu').getByRole('menuitem')).toHaveText(['Swap with the German text', 'Move to German, replacing its text', 'Remove the English text']);
   await page.getByRole('menuitem', { name: 'Swap with the German text' }).click();
@@ -112,7 +115,7 @@ test('swapped with the German text: both kept, each in the other’s language, a
 test('moved replacing the German text: a popup says so under the fields, covering none, and its Undo restores both', async ({ page }) => {
   await opened(page);
   await select(page, 'G1');
-  await choose(page, 'element-statement-language', 'Move to German, replacing its text');
+  await choose(page, fieldMenu(page, 'element-statement'), 'Move to German, replacing its text');
   await expect.poll(() => revision(page)).toBe(2);
   await expect(english(page)).toHaveValue('');
   await expect(german(page)).toHaveValue('The braking system stops the vehicle within the stated distance.');
@@ -135,7 +138,7 @@ test('a French row made the English text, replacing it, and the text in no langu
   await opened(page);
   await select(page, 'G2');
   await expect(others(page)).toHaveCount(2);
-  const rows = page.getByTestId('element-statement-other-language');
+  const rows = rowMenus(page);
   await expect(rows).toHaveCount(2);
   await expect(rows.nth(0)).toHaveAccessibleName('Language of Description, French');
   await expect(rows.nth(1)).toHaveAccessibleName('Language of Description, no language');
@@ -149,7 +152,7 @@ test('a French row made the English text, replacing it, and the text in no langu
   await expect(consequence(page)).toContainText('The English text was replaced.');
   await expect(others(page)).toHaveCount(1);
   await expect(others(page)).toContainText('Stops within the stated distance.');
-  await choose(page, 'element-statement-other-language', 'Remove the text in no language');
+  await choose(page, rowMenus(page), 'Remove the text in no language');
   await expect.poll(() => revision(page)).toBe(3);
   await expect(others(page)).toHaveCount(0);
   await expect(status(page)).toContainText('Removed the text in no language.');
@@ -160,7 +163,7 @@ test('a French row made the English text, replacing it, and the text in no langu
 test('removing the English text, or clearing a field, leaves no empty value in the saved file; a text with none left goes', async ({ page }) => {
   await opened(page);
   await select(page, 'G1');
-  await choose(page, 'element-statement-language', 'Remove the English text');
+  await choose(page, fieldMenu(page, 'element-statement'), 'Remove the English text');
   await expect.poll(() => revision(page)).toBe(2);
   await expect(english(page)).toHaveValue('');
   await expect(status(page)).toContainText('Removed the English text. The diagram now shows the German text.');
@@ -178,7 +181,7 @@ test('removing the English text, or clearing a field, leaves no empty value in t
 test('in the Japanese interface the menu and what it says are in Japanese', async ({ page }) => {
   await opened(page, 'ja');
   await select(page, 'G1');
-  const menu = page.getByTestId('element-statement-language');
+  const menu = fieldMenu(page, 'element-statement');
   await expect(menu).toHaveAccessibleName('説明（英語）の言語');
   await menu.click();
   await expect(page.getByRole('menu').getByRole('menuitem')).toHaveText(['ドイツ語のテキストと入れ替え', 'ドイツ語に移動して既存のテキストを置き換え', '英語のテキストを削除']);
@@ -191,7 +194,7 @@ test('in the Japanese interface the menu and what it says are in Japanese', asyn
 test('the menu is used by the keyboard: opened with Enter, an item chosen with the arrows, and the focus goes to the text', async ({ page }) => {
   await opened(page);
   await select(page, 'S1');
-  const menu = page.getByTestId('element-statement-language');
+  const menu = fieldMenu(page, 'element-statement');
   await menu.focus();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('menuitem', { name: 'Move to German' })).toBeFocused();
@@ -212,7 +215,7 @@ test('the menu is used by the keyboard: opened with Enter, an item chosen with t
 test('in a case in English alone, a row made the English text: one field is left, the popup says so with Undo, and the focus is on it', async ({ page }) => {
   await opened(page, 'en', UNTAGGED);
   await select(page, 'G2');
-  const row = page.getByTestId('element-statement-other-language');
+  const row = rowMenus(page);
   await expect(row).toHaveAccessibleName('Language of Description, no language');
   await row.focus();
   await page.keyboard.press('Enter');

@@ -74,6 +74,16 @@ export interface TextPropertyProps {
   languageCopy?: LanguageCopy;
   /** Something true of the value, at the label row's end: "Shown" (LG5). Its description, not its name. */
   status?: ReactNode;
+  /**
+   * A DATUM `FieldMenu` at the label row's end, after the (?) and the
+   * status: commands on this field (decisions/0066 of DATUM).
+   */
+  action?: ReactNode;
+  /**
+   * Under the field, after its message: a DATUM `FieldAction`, given the
+   * id of the field's label to be described by, as DATUM's field does.
+   */
+  after?: (labelId: string) => ReactNode;
   'data-testid'?: string;
 }
 
@@ -161,6 +171,8 @@ export function TextProperty({
   language,
   languageCopy,
   status,
+  action,
+  after,
   'data-testid': testId,
 }: TextPropertyProps) {
   const id = useId();
@@ -373,6 +385,7 @@ export function TextProperty({
   };
 
   const statusId = `${id}-status`;
+  const labelId = `${id}-label`;
   const messageId = `${id}-message`;
   const described = [`${id}-hint`, status ? statusId : null, describedBy, reason !== null ? messageId : null].filter(Boolean).join(' ');
   const shared = {
@@ -397,7 +410,7 @@ export function TextProperty({
   return (
     // Prose has its label above it, as in DATUM's field; a single line, beside it.
     <div className={multiline ? 'af-text-property datum-field' : 'af-text-property'} data-multiline={multiline ? '' : undefined} data-help={help ? '' : undefined}>
-      {help || status || language !== undefined ? (
+      {help || status || action || language !== undefined ? (
         // One item of the grid, so the (?) stays beside its word.
         <FieldLabel
           htmlFor={id}
@@ -405,6 +418,8 @@ export function TextProperty({
           toggletip={help}
           status={status}
           statusId={statusId}
+          labelId={labelId}
+          action={action}
           language={language}
           locale={languageCopy?.locale}
           languageLabel={languageCopy?.spoken}
@@ -413,7 +428,7 @@ export function TextProperty({
           {label}
         </FieldLabel>
       ) : (
-        <label className="af-text-label" htmlFor={id}>
+        <label id={labelId} className="af-text-label" htmlFor={id}>
           {label}
         </label>
       )}
@@ -444,6 +459,7 @@ export function TextProperty({
           ) : null}
         </span>
       )}
+      {after?.(labelId)}
     </div>
   );
 }

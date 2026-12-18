@@ -18,6 +18,9 @@ const SECOND_JA = '自動運転車の導入に関する最上位の安全主張'
 const hook = (page: Page) => page.evaluate(() => window.__assuranceForge!);
 const revision = async (page: Page) => (await hook(page))?.revision;
 const status = (page: Page) => page.getByTestId('status');
+/** The "⋯" that removes description `place`, DATUM's field menu at its first field's label row's end. */
+const removeMenu = (page: Page, place: number) =>
+  page.locator('.af-text-property', { has: page.getByTestId(`element-description-${place}`) }).locator('.datum-field-label-action');
 
 async function opened(page: Page, language: 'en' | 'ja' = 'en') {
   await page.setViewportSize({ width: 1280, height: 900 });
@@ -119,7 +122,7 @@ test('an empty set left makes nothing, and Escape takes it away back to the butt
   await expect(page.getByTestId('element-description-add')).toBeFocused();
   // Its menu opens on the set, which stays while it is open, and takes it away.
   await page.getByTestId('element-description-add').click();
-  await page.getByTestId('element-description-3-menu').click();
+  await removeMenu(page, 3).click();
   await expect(page.getByRole('menuitem', { name: 'Remove description 3', exact: true })).toBeVisible();
   await expect(page.getByTestId('element-description-new')).toHaveCount(1);
   await page.getByRole('menuitem', { name: 'Remove description 3', exact: true }).click();
@@ -131,7 +134,7 @@ test('an empty set left makes nothing, and Escape takes it away back to the butt
 test('a description removed whole from its menu: one undo step, the focus on the add button after the last', async ({ page }) => {
   await opened(page);
   await selectG1(page);
-  const menu = page.getByTestId('element-description-2-menu');
+  const menu = removeMenu(page, 2);
   await expect(menu).toHaveAccessibleName('Actions for Description 2, all its languages');
   await menu.click();
   await page.getByRole('menuitem', { name: 'Remove description 2', exact: true }).click();
@@ -244,7 +247,7 @@ test('a description removed while a clear that moves the others is on its way is
   await expect.poll(() => page.evaluate(() => window.__heldCalls!.count())).toBe(1);
   // Description 4 removed from its menu before the clear is answered: Fourth
   // is named by its key, wherever the clear moves it.
-  await page.getByTestId('element-description-4-menu').click();
+  await removeMenu(page, 4).click();
   await page.getByRole('menuitem', { name: 'Remove description 4', exact: true }).click();
   await page.evaluate(() => window.__heldCalls!.release(false));
   await expect.poll(() => revision(page)).toBe(6);
@@ -265,7 +268,7 @@ test('an edit of a description sent after a remove and an add on their way is ma
     await expect.poll(() => revision(page)).toBe(at - 1);
   }
   // Description 2 removed, its answer held: the page still shows three.
-  await page.getByTestId('element-description-2-menu').click();
+  await removeMenu(page, 2).click();
   await page.getByRole('menuitem', { name: 'Remove description 2', exact: true }).click();
   await expect.poll(() => page.evaluate(() => window.__heldCalls!.count())).toBe(3);
   // A description added, X, and held: the node will have three again.
@@ -296,7 +299,7 @@ test('a set typed in while an undo brings a description back keeps its text for 
     await expect.poll(() => revision(page)).toBe(at - 1);
   }
   // Description 4 removed; its Undo asked, and held.
-  await page.getByTestId('element-description-4-menu').click();
+  await removeMenu(page, 4).click();
   await page.getByRole('menuitem', { name: 'Remove description 4', exact: true }).click();
   await expect.poll(() => revision(page)).toBe(4);
   await undo(page);
@@ -326,7 +329,7 @@ test('a description typed in as an undo brings back one before it keeps what is 
     await expect.poll(() => revision(page)).toBe(at - 1);
   }
   // Description 3 removed, Fourth in its place; its Undo asked, and held.
-  await page.getByTestId('element-description-3-menu').click();
+  await removeMenu(page, 3).click();
   await page.getByRole('menuitem', { name: 'Remove description 3', exact: true }).click();
   await expect.poll(() => revision(page)).toBe(4);
   await expect(page.getByTestId('element-description-3')).toHaveValue('Fourth');
@@ -382,7 +385,7 @@ test('a set whose add is answered after an undo brought a description back becom
     await expect.poll(() => revision(page)).toBe(at - 1);
   }
   // Description 4 removed: the set opens in its place.
-  await page.getByTestId('element-description-4-menu').click();
+  await removeMenu(page, 4).click();
   await page.getByRole('menuitem', { name: 'Remove description 4', exact: true }).click();
   await expect.poll(() => revision(page)).toBe(4);
   await page.getByTestId('element-description-add').click();

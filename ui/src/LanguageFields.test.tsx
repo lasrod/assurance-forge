@@ -603,9 +603,16 @@ describe('a statement’s language menu (#1307)', () => {
 
   it('is on each field and row that holds text, named for the text and its language', () => {
     GERMAN_MENU();
-    expect(testid('statement-language')?.getAttribute('aria-label')).toBe('Language of Description, English');
-    expect(testid('statement-second-language')).toBeNull();
-    expect(testid('statement-other-language')?.getAttribute('aria-label')).toBe('Language of Description, French');
+    // DATUM's field menus (decisions/0066), at the end of each label row: the
+    // English field's and the French row's, none on the empty German field.
+    const triggers = [...host.querySelectorAll<HTMLElement>('.datum-field-label-row > .datum-field-label-action')];
+    expect(triggers.map((trigger) => trigger.getAttribute('aria-label'))).toEqual(['Language of Description, English', 'Language of Description, French']);
+    expect(triggers[0].closest('.af-text-property')?.querySelector('[data-testid="statement"]')).not.toBeNull();
+    expect(triggers[1].closest('[data-testid="statement-other"]')).not.toBeNull();
+    // The row's (?) before its menu, the order seen; and the English field's menu before its control.
+    const tip = testid('statement-other-tip')!;
+    expect(tip.compareDocumentPosition(triggers[1]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(triggers[0].compareDocumentPosition(testid('statement')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it('is on no field read only', () => {
@@ -625,6 +632,6 @@ describe('a statement’s language menu (#1307)', () => {
         />,
       ),
     );
-    expect(testid('statement-language')).toBeNull();
+    expect(host.querySelector('.datum-field-label-action')).toBeNull();
   });
 });
