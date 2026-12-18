@@ -163,7 +163,9 @@ test('the arrow keys pass options without marking them: the choice is made where
   expect(await revision(page)).toBe(6);
   expect(await marks(page, 'G3')).toEqual(['contract']);
   // Leaving for the (?) in the legend, inside the group, makes the choice at
-  // once too, before the keys' rest would at 800 ms (#1395).
+  // once too, before the keys' rest would at 800 ms (#1395). Focused first:
+  // a press leaves the focus nowhere in WebKit.
+  await option(page, 'By contract').focus();
   await page.keyboard.press('ArrowLeft');
   await page.keyboard.press('Shift+Tab');
   await expect(page.getByTestId('element-support-tip').getByRole('button')).toBeFocused();
