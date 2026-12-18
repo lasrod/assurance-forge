@@ -341,3 +341,55 @@ fn w52_the_check_agrees_with_the_delete_for_every_resource_in_testdata() {
         "{checked} {cited}"
     );
 }
+
+/// `CASE` with Sn9 holding `href`, read tolerantly: libSACM holds an href
+/// and never resolves it, so `Document::referrers` does not show what it
+/// names (#1407, #1409).
+fn with_href(href: &str) -> Document {
+    let text = CASE.replace(
+        r#"<argumentElement xmi:type="sacm:AssertedEvidence""#,
+        &format!(
+            r##"<argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn9"><name content="Old"/><referencedArtifactElement href="{href}"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence""##
+        ),
+    );
+    let output = xmi::read(text.as_bytes(), &ReadOptions::default())
+        .unwrap_or_else(|error| panic!("a tolerant read refused it: {error:?}"));
+    output.into_document()
+}
+
+#[test]
+fn af_evid_016_a_resource_an_xpointer_here_may_cite_is_neither_reported_nor_removed() {
+    let mut document = with_href("#xpointer(id('R_lone'))");
+    assert!(document.referrers("R_lone").is_empty(), "setup");
+    let before = document.clone();
+    assert!(af_registers::edit::hrefs(&document).xpointer);
+    assert_eq!(uncited(&document), Vec::<String>::new());
+    assert_eq!(
+        resource_removal(&document, "R_lone"),
+        Some(Refusal::ResourceXPointer)
+    );
+    assert_eq!(
+        refused(remove_resource(&mut document, "R_lone")),
+        Refusal::ResourceXPointer
+    );
+    assert_eq!(Refusal::ResourceXPointer.code(), "AF-EVID-016");
+    assert!(document == before, "Sn9 was left citing nothing");
+    // One something here refers to says so first.
+    assert_eq!(
+        resource_removal(&document, "R_cited"),
+        Some(Refusal::ResourceCited)
+    );
+}
+
+#[test]
+fn w52_an_href_into_another_file_still_offers_the_resource() {
+    // What another file may cite of this one is #1409's, not this rule's:
+    // an href into another file is no XPointer into this one.
+    let mut document = with_href("standards.sacm.xmi#iso26262");
+    let hrefs = af_registers::edit::hrefs(&document);
+    assert!(hrefs.any && !hrefs.xpointer);
+    assert_eq!(uncited(&document), ["R_lone"]);
+    assert_eq!(resource_removal(&document, "R_lone"), None);
+    remove_resource(&mut document, "R_lone").unwrap_or_else(|error| panic!("{error:?}"));
+}

@@ -10,7 +10,7 @@
 //! cites (EV7). Clearing removes a value, never the `Resource` (EV9).
 //!
 //! A `Resource` nothing refers to (AF-REG-003) is removed, with what it
-//! holds, as its own edit (W52); so is an `Artifact` (AF-REG-005, W102).
+//! holds, as its own edit (W52); so is an `Artifact` (AF-REG-005, W103).
 //!
 //! A name, a version and a date are an `Artifact`'s (§8.6, §12.7): set,
 //! changed or cleared in the one the evidence cites, or given to a new one
@@ -79,17 +79,22 @@ pub enum Refusal {
     NotCitable,
     /// The evidence cites the element already (W101, #1380).
     AlreadyCited,
-    /// The id is of no `Artifact` (W102, #1380).
+    /// The id is of no `Artifact` (W103, #1380).
     NotArtifact,
     /// Something in the file refers to the `Artifact`, or to something it
     /// holds, so removing it would change what that says; or XMI metadata
-    /// names one of them, which would then name nothing (W102, #1380).
+    /// names one of them, which would then name nothing (W103, #1380).
     ArtifactCited,
     /// Another file may cite the `Artifact`, which cannot be checked from
     /// here (modular-files plan SF5): it is in an `ArtifactPackageInterface`,
-    /// published to other modules, or the file is linked with others
-    /// ([`linked_with_others`]) (W102, #1380).
+    /// published to other modules, or the file names something by an
+    /// `href`, which libSACM never resolves ([`Hrefs::any`]) (W103,
+    /// #1380).
     ArtifactShared,
+    /// The file names something by an `XPointer` into itself, which
+    /// libSACM never evaluates, so it may cite the `Resource` or what it
+    /// holds unseen ([`Hrefs::xpointer`]) (W52, #1407).
+    ResourceXPointer,
 }
 
 impl Refusal {
@@ -111,6 +116,7 @@ impl Refusal {
             Refusal::NotArtifact => "AF-EVID-013",
             Refusal::ArtifactCited => "AF-EVID-014",
             Refusal::ArtifactShared => "AF-EVID-015",
+            Refusal::ResourceXPointer => "AF-EVID-016",
             // One rule for every edit, whichever command made it.
             Refusal::InPatternPackage => "AF-EDIT-103",
         }
@@ -423,7 +429,21 @@ fn make_package(tx: &mut edit::Batch<'_>, name: &str) -> Result<ElementId, Batch
 /// `Resource` holds and the file's metadata, not what the file holds. The
 /// problems list asks it of every `Resource` nothing cites, each time it
 /// is rebuilt.
+///
+/// AF-EVID-016 when the file names something by an `XPointer` into itself
+/// ([`Hrefs::xpointer`]), which may cite it unseen. An `href` into another
+/// file is not asked here: what another file may cite of this one is #1409.
 pub fn resource_removal(document: &Document, resource: &str) -> Option<Refusal> {
+    resource_removal_with(document, resource, || hrefs(document).xpointer)
+}
+
+/// [`resource_removal`], told whether the file holds an `XPointer` into
+/// itself by `xpointer`, as [`artifact_removal_with`] is told of hrefs.
+pub fn resource_removal_with(
+    document: &Document,
+    resource: &str,
+    xpointer: impl FnOnce() -> bool,
+) -> Option<Refusal> {
     removal(
         document,
         resource,
@@ -431,26 +451,29 @@ pub fn resource_removal(document: &Document, resource: &str) -> Option<Refusal> 
         Refusal::NotResource,
         Refusal::ResourceCited,
     )
+    .or_else(|| xpointer().then_some(Refusal::ResourceXPointer))
 }
 
-/// Why the `Artifact` `artifact` cannot be removed (W102, #1380), or `None`
+/// Why the `Artifact` `artifact` cannot be removed (W103, #1380), or `None`
 /// when it can: AF-EVID-013 when it is no `Artifact`; AF-EVID-014 when
 /// anything outside it refers to it or to what it holds, or XMI metadata
 /// names one of those ids, as [`resource_removal`] asks of a `Resource`;
-/// AF-EVID-015 when another file may cite it ([`shared`]), which this file
-/// cannot show it does not.
+/// AF-EVID-015 when something this file cannot read may cite it, which
+/// this file cannot show it does not: an interface publishes it
+/// ([`published`]), or the file names something by an `href`
+/// ([`Hrefs::any`]).
 pub fn artifact_removal(document: &Document, artifact: &str) -> Option<Refusal> {
-    artifact_removal_with(document, artifact, || linked_with_others(document))
+    artifact_removal_with(document, artifact, || hrefs(document).any)
 }
 
-/// [`artifact_removal`], told whether the file is linked with others by
-/// `linked`, asked only when nothing here refers to the `Artifact` and it
-/// is not one an interface publishes: the problems list works it out once
-/// for the whole list ([`linked_with_others`] reads every element).
+/// [`artifact_removal`], told whether the file names something by an
+/// `href` by `hrefs`, asked only when nothing here refers to the `Artifact`
+/// and it is not one an interface publishes: the problems list works it
+/// out once for the whole list ([`hrefs`] reads every element).
 pub fn artifact_removal_with(
     document: &Document,
     artifact: &str,
-    linked: impl FnOnce() -> bool,
+    hrefs: impl FnOnce() -> bool,
 ) -> Option<Refusal> {
     removal(
         document,
@@ -459,17 +482,17 @@ pub fn artifact_removal_with(
         Refusal::NotArtifact,
         Refusal::ArtifactCited,
     )
-    .or_else(|| (published(document, artifact) || linked()).then_some(Refusal::ArtifactShared))
+    .or_else(|| (published(document, artifact) || hrefs()).then_some(Refusal::ArtifactShared))
 }
 
-/// How many times [`linked_with_others`] has read the file, for a test
+/// How many times [`hrefs`] has read the file, for a test
 /// that the problems list asks it at most once (#1407).
 #[cfg(feature = "scan-count")]
 pub static SCANS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
 /// Whether the element `id` is held in an `ArtifactPackageInterface`,
 /// which publishes it to other modules, so that another file may cite it
-/// without this file knowing (W102; modular-files plan SF5).
+/// without this file knowing (W103; modular-files plan SF5).
 pub fn published(document: &Document, id: &str) -> bool {
     document.get(id).is_some_and(|element| {
         element
@@ -478,28 +501,45 @@ pub fn published(document: &Document, id: &str) -> bool {
     })
 }
 
-/// Whether the file is one of several files of a case (modular-files plan
-/// SF1 b): it names an element of another file by an `href`, on any
-/// reference or as a proxy child, and that file may cite back, which is
-/// read nowhere here (SF5). A package interface or binding with no `href`
-/// links nothing: Make Public writes one in the same file (W67), where
-/// `Document::referrers` sees every citation. It reads every element, so
-/// a caller asks it once and only when an answer depends on it.
-pub fn linked_with_others(document: &Document) -> bool {
+/// What the file names by an `href`, on any reference end or as a proxy
+/// child ([`hrefs`]). libSACM holds an `href` and never resolves it, so
+/// `Document::referrers` does not see what it names (SACM23-XMI-029).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Hrefs {
+    /// It names something by any `href`: into another file, which makes
+    /// it one of several files of a case (modular-files plan SF1 b) that
+    /// may cite back, read nowhere here (SF5); or an `XPointer` into itself.
+    pub any: bool,
+    /// It names something by an `href` with no document part: an
+    /// `XPointer` into this same file, such as `#xpointer(id('A1'))`, which
+    /// libSACM never evaluates, so it may cite an element here unseen.
+    pub xpointer: bool,
+}
+
+/// What the file names by an `href` ([`Hrefs`]). A package interface or
+/// binding with no `href` names nothing unread: Make Public writes one in
+/// the same file (W67), where `Document::referrers` sees every citation.
+/// It reads every element, so a caller asks it once and only when an
+/// answer depends on it.
+pub fn hrefs(document: &Document) -> Hrefs {
     #[cfg(feature = "scan-count")]
     SCANS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    document.elements().any(|element| {
-        element
-            .proxies()
-            .iter()
-            .any(|proxy| !proxy.href().document().is_empty())
-            || ReferenceEnd::ALL.iter().any(|&end| {
-                element
-                    .hrefs(end)
-                    .iter()
-                    .any(|href| !href.document().is_empty())
-            })
-    })
+    let mut found = Hrefs::default();
+    for element in document.elements() {
+        let named = element.proxies().iter().map(|proxy| proxy.href()).chain(
+            ReferenceEnd::ALL
+                .iter()
+                .flat_map(|&end| element.hrefs(end).iter()),
+        );
+        for href in named {
+            found.any = true;
+            found.xpointer |= href.document().is_empty();
+            if found.xpointer {
+                return found;
+            }
+        }
+    }
+    found
 }
 
 /// Why the element `id`, which must be a `kind`, cannot be removed with
@@ -576,7 +616,7 @@ pub fn remove_resource(
     removed(document, resource, Refusal::ResourceCited)
 }
 
-/// W102 (#1380): removes the `Artifact` `artifact`, which nothing cites,
+/// W103 (#1380): removes the `Artifact` `artifact`, which nothing cites,
 /// with what it holds: its name, version, date, descriptions, notes,
 /// constraints, tagged values and properties. The package it is in stays,
 /// empty or not, and nothing else changes.
@@ -615,7 +655,7 @@ fn removed(
     })
 }
 
-/// The delete of W52 and W102: the element with all it holds, refused
+/// The delete of W52 and W103: the element with all it holds, refused
 /// while anything outside refers to it (libSACM's default reference
 /// policy).
 fn deletion(id: &str) -> DeleteElement {

@@ -1,4 +1,4 @@
-//! An `Artifact` nothing cites, removed (W102; issue #1380): removing a
+//! An `Artifact` nothing cites, removed (W103; issue #1380): removing a
 //! Solution leaves what it cited, which becomes an AF-REG-005 problem whose
 //! repair removes it, at the revision it was offered at, in one step undo
 //! takes back; refused while anything refers to it; and proposed by an
@@ -62,7 +62,7 @@ fn written(core: &mut Core) -> String {
 }
 
 #[test]
-fn w102_a_removed_solution_leaves_its_artifact_which_its_problem_removes() {
+fn w103_a_removed_solution_leaves_its_artifact_which_its_problem_removes() {
     let mut core = opened();
     // Only the one nothing cites: not the cited ones, nor those a
     // relationship names.
@@ -120,7 +120,7 @@ fn w102_a_removed_solution_leaves_its_artifact_which_its_problem_removes() {
 }
 
 #[test]
-fn w102_an_artifact_with_no_name_is_named_by_nothing_and_still_offered() {
+fn w103_an_artifact_with_no_name_is_named_by_nothing_and_still_offered() {
     let mut core = opened();
     let problems = uncited(&mut core);
     assert_eq!(named(&problems), ["A_lone"]);
@@ -140,7 +140,7 @@ fn w102_an_artifact_with_no_name_is_named_by_nothing_and_still_offered() {
 }
 
 #[test]
-fn w102_metadata_naming_it_offers_the_removal_refused() {
+fn w103_metadata_naming_it_offers_the_removal_refused() {
     let body = CASE
         .find("?>")
         .map_or(CASE, |at| &CASE[at + 2..])
@@ -210,7 +210,7 @@ fn propose(
 }
 
 #[test]
-fn w102_an_agent_proposes_removing_an_artifact_and_the_user_accepts_it() {
+fn w103_an_agent_proposes_removing_an_artifact_and_the_user_accepts_it() {
     let mut core = opened();
     let before = written(&mut core);
     let remove = serde_json::json!({ "command": "removeArtifact", "artifact": "A_lone" });
@@ -245,7 +245,7 @@ fn w102_an_agent_proposes_removing_an_artifact_and_the_user_accepts_it() {
 }
 
 #[test]
-fn w102_a_case_linked_with_another_file_reports_no_artifact_and_refuses_the_removal() {
+fn w103_a_case_linked_with_another_file_reports_no_artifact_and_refuses_the_removal() {
     // Sn3 cites a report in another file, which may cite this case's
     // artifacts back by href, read or not: nothing here can show it does
     // not (SF5).
@@ -269,7 +269,7 @@ fn w102_a_case_linked_with_another_file_reports_no_artifact_and_refuses_the_remo
 }
 
 #[test]
-fn w102_an_agent_reads_that_nothing_in_this_file_cites_it_not_that_nothing_does() {
+fn w103_an_agent_reads_that_nothing_in_this_file_cites_it_not_that_nothing_does() {
     // A file others cite by reference but that links none itself reads as
     // alone: the words say only what this file knows (#1407).
     let said = af_agent::meanings::meaning("AF-REG-005").unwrap_or_default();
@@ -285,7 +285,7 @@ fn w102_an_agent_reads_that_nothing_in_this_file_cites_it_not_that_nothing_does(
 }
 
 #[test]
-fn w102_a_one_file_case_made_public_still_offers_the_removal() {
+fn w103_a_one_file_case_made_public_still_offers_the_removal() {
     // Make Public writes an interface in this file (W67), which names no
     // other: every citation is seen here, so the problem and its repair
     // stay (#1407).
@@ -308,4 +308,50 @@ fn w102_a_one_file_case_made_public_still_offers_the_removal() {
     let removed = core.remove_artifact("A_lone", core.revision());
     assert!(matches!(removed, EditResult::Applied { .. }), "{removed:?}");
     assert!(uncited(&mut core).is_empty());
+}
+
+#[test]
+fn w103_w52_an_xpointer_into_the_file_keeps_its_artifacts_and_resources_unreported() {
+    // Sn3 cites by an XPointer into this same file, which libSACM holds
+    // and never evaluates: it may name A_lone or R_lone, which the index of
+    // references does not show, so neither is reported or removed (#1407).
+    let pointed = CASE
+        .replace(
+            r#"<argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="AE1""#,
+            r##"<argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn3"><name content="Sn3"/><referencedArtifactElement href="#xpointer(id('A_lone'))"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="AE1""##,
+        )
+        .replace(
+            r#"<artifactElement xmi:type="sacm:Artifact" xmi:id="A_from">"#,
+            r#"<artifactElement xmi:type="sacm:Resource" xmi:id="R_lone"><name lang="en" content="Old log"/></artifactElement>
+    <artifactElement xmi:type="sacm:Artifact" xmi:id="A_from">"#,
+        );
+    let mut core = Core::without_fonts(Style::default(), "en");
+    assert!(matches!(
+        core.open(pointed.as_bytes()),
+        OpenResult::Opened { .. }
+    ));
+    let codes: Vec<String> = core
+        .problems()
+        .unwrap_or_else(|| panic!("problems"))
+        .problems
+        .into_iter()
+        .map(|problem| problem.code)
+        .collect();
+    assert!(
+        !codes
+            .iter()
+            .any(|code| code == "AF-REG-005" || code == "AF-REG-003"),
+        "{codes:?}"
+    );
+    let revision = core.revision();
+    assert!(matches!(
+        core.remove_artifact("A_lone", revision),
+        EditResult::Refused { code } if code == "AF-EVID-015"
+    ));
+    assert!(matches!(
+        core.remove_resource("R_lone", revision),
+        EditResult::Refused { code } if code == "AF-EVID-016"
+    ));
+    assert_eq!(core.revision(), revision);
 }

@@ -1143,7 +1143,7 @@ impl WasmCore {
     }
 
     /// Removes the `Artifact` `artifact`, which nothing cites, as asked at
-    /// `revision` (W102, #1380). `EditResult` as JSON.
+    /// `revision` (W103, #1380). `EditResult` as JSON.
     #[wasm_bindgen(js_name = removeArtifact)]
     pub fn remove_artifact(&mut self, artifact: &str, revision: u32) -> Result<String, JsError> {
         json(&self.core.remove_artifact(artifact, revision))

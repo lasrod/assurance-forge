@@ -739,11 +739,11 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-REG-003",
-        "A resource is cited by nothing; its name, where it has one, is the argument.",
+        "A resource is cited by nothing; its name, where it has one, is the argument. Not reported in a case that names an element by an XPointer into this same file, which is not evaluated and may cite it.",
     ),
     (
         "AF-REG-005",
-        "Nothing in this file cites the artifact: no Solution of it cites it, and nothing else in it refers to it, as removing the last Solution that cited it leaves it; its name, where it has one, is the argument. Another file may still cite it by reference, which is not read from here: removeArtifact removes it, and such a file then names nothing. Not reported for one an artifact package interface publishes, nor in a case linked with other files, one that names an element of another file by reference.",
+        "Nothing in this file cites the artifact: no Solution of it cites it, and nothing else in it refers to it, as removing the last Solution that cited it leaves it; its name, where it has one, is the argument. Another file may still cite it by reference, which is not read from here: removeArtifact removes it, and such a file then names nothing. Not reported for one an artifact package interface publishes, nor in a case that names an element by an href, which is never resolved: of another file, which may cite it back, or an XPointer into this file, which may cite it.",
     ),
     // The uninstantiated mark refused (W54), as propose's refusal names it.
     (
@@ -1203,7 +1203,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
         "AF-EDIT-108",
         "The pattern package holds a link to an element of another file, or content Assurance Forge does not read, so it is not removed: that would be lost unseen.",
     ),
-    // A command of the evidence refused (W45, W46, W52, W53, W101, W102),
+    // A command of the evidence refused (W45, W46, W52, W53, W101, W103),
     // as propose's refusal names it.
     (
         "AF-EVID-001",
@@ -1263,7 +1263,11 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-EVID-015",
-        "Another file may cite the artifact, which cannot be checked from this file, so it is not removed: it is in an artifact package interface, published to other modules, or the case is linked with other files: it names an element of another file by reference. An interface or binding that names no other file links none.",
+        "Something this file does not read may cite the artifact, so it is not removed: it is in an artifact package interface, published to other modules; or the case names an element by an href, which is never resolved: one of another file, which may cite it back, or an XPointer into this file, which may cite it and is not evaluated. An interface or binding that names nothing by an href links none.",
+    ),
+    (
+        "AF-EVID-016",
+        "The case names an element by an XPointer into this same file, which is not evaluated and may cite the resource, so it is not removed.",
     ),
     // The glossary.
     (

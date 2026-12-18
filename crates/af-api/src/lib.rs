@@ -5589,7 +5589,7 @@ impl Core {
     }
 
     /// Removes the `Artifact` `artifact`, which nothing cites, with what it
-    /// holds (W102, #1380), as asked at `revision`: asked at another, it is
+    /// holds (W103, #1380), as asked at `revision`: asked at another, it is
     /// refused (AF-EDIT-009). The repair of its AF-REG-005 problem.
     pub fn remove_artifact(&mut self, artifact: &str, revision: u32) -> EditResult {
         if let Some(refused) = self.read_only_refusal() {
@@ -8237,7 +8237,7 @@ pub(crate) fn problem_list(
                         }
                     }),
                 });
-            // W52, W102: a Resource or an Artifact nothing cites is removed.
+            // W52, W103: a Resource or an Artifact nothing cites is removed.
             let uncited = (problem.source == af_problems::Source::Evidence && !read_only)
                 .then(|| {
                     use af_registers::problems::Rule;
@@ -8271,9 +8271,11 @@ pub(crate) fn problem_list(
             }
             if let Some((element, artifact)) = uncited {
                 problem.repairs = vec![if artifact {
-                    // AF-REG-005 is raised only in a file linked with no
-                    // other, of this same document (`af_registers::problems`
-                    // asked it), so that is not read again here (#1407).
+                    // AF-REG-005 is raised only in a file that names
+                    // nothing by an href, and AF-REG-003 only in one with
+                    // no XPointer into itself: `af_registers::problems`
+                    // asked it of this same document, so the hrefs are not
+                    // read again here (#1407).
                     let refusal =
                         af_registers::edit::artifact_removal_with(document, &element, || false)
                             .map(|refusal| refusal.code().to_owned());
@@ -8282,8 +8284,9 @@ pub(crate) fn problem_list(
                         refusal,
                     }
                 } else {
-                    let refusal = af_registers::edit::resource_removal(document, &element)
-                        .map(|refusal| refusal.code().to_owned());
+                    let refusal =
+                        af_registers::edit::resource_removal_with(document, &element, || false)
+                            .map(|refusal| refusal.code().to_owned());
                     contract::ProblemRepair::RemoveResource {
                         resource: element,
                         refusal,

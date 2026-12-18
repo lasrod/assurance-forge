@@ -881,9 +881,9 @@ tests = [
   "crates/af-registers/tests/cite.rs::w101_an_artifact_another_solution_cites_is_cited_after_what_it_cites",
   "crates/af-api/tests/evidence_cite.rs::w101_an_agent_proposes_a_citation_and_the_user_accepts_it",
   "ui/e2e/cite-evidence.spec.ts::a Solution cites an artifact another cites, from its Evidence section, and Undo takes it back",
-  "crates/af-registers/tests/remove_artifact.rs::w102_an_artifact_nothing_cites_is_removed_with_what_it_holds",
-  "crates/af-api/tests/remove_artifact.rs::w102_a_removed_solution_leaves_its_artifact_which_its_problem_removes",
-  "ui/e2e/repairs.spec.ts::a Solution removed leaves its artifact, which its problem removes, and undo brings it back (W102, #1380)",
+  "crates/af-registers/tests/remove_artifact.rs::w103_an_artifact_nothing_cites_is_removed_with_what_it_holds",
+  "crates/af-api/tests/remove_artifact.rs::w103_a_removed_solution_leaves_its_artifact_which_its_problem_removes",
+  "ui/e2e/repairs.spec.ts::a Solution removed leaves its artifact, which its problem removes, and undo brings it back (W103, #1380)",
 ]
 docs = ["docs/standards/sacm-gsn-mapping.md"]
 

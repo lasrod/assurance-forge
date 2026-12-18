@@ -284,7 +284,7 @@ function wordsWith(change: ProposalChange, t: T, termName: TermName, node: NodeW
       // Nothing draws a resource: it is named by its id.
       return t('proposalChangeRemoveResource', { resource: clean(a?.id ?? '') });
     case 'removeArtifact':
-      // Nor an artifact (W102, #1380).
+      // Nor an artifact (W103, #1380).
       return t('proposalChangeRemoveArtifact', { artifact: clean(a?.id ?? '') });
     default:
       return t('proposalChangeOther');

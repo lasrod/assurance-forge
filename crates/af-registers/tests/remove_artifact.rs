@@ -1,4 +1,4 @@
-//! An `Artifact` nothing cites (AF-REG-005; W102 of
+//! An `Artifact` nothing cites (AF-REG-005; W103 of
 //! `docs/standards/sacm-gsn-mapping.md`; issue #1380): removing a Solution
 //! never removes what it cites, so the `Artifact` it leaves is a problem,
 //! whose repair removes it with what it holds, the package staying, and is
@@ -110,7 +110,7 @@ fn af_reg_005_follows_a_removed_citation() {
 }
 
 #[test]
-fn w102_an_artifact_nothing_cites_is_removed_with_what_it_holds() {
+fn w103_an_artifact_nothing_cites_is_removed_with_what_it_holds() {
     let mut document = case();
     assert_eq!(artifact_removal(&document, "A_lone"), None);
     let mutation = remove_artifact(&mut document, "A_lone")
@@ -228,7 +228,7 @@ fn af_evid_013_only_an_artifact_is_removed_as_one() {
 }
 
 #[test]
-fn w102_the_check_agrees_with_the_delete_for_every_artifact_in_testdata() {
+fn w103_the_check_agrees_with_the_delete_for_every_artifact_in_testdata() {
     let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/sacm");
     let mut checked = 0;
     let mut cited = 0;
@@ -287,7 +287,7 @@ fn af_evid_015_an_artifact_published_in_an_interface_is_neither_reported_nor_rem
     assert!(document.contains("A_pub"), "setup");
     // The interface names no other file, so the file links none: A_lone,
     // outside it, is still reported, and offered (#1407).
-    assert!(!af_registers::edit::linked_with_others(&document));
+    assert!(!af_registers::edit::hrefs(&document).any);
     assert_eq!(uncited(&document), ["A_lone"]);
     assert_eq!(artifact_removal(&document, "A_lone"), None);
     assert_eq!(
@@ -315,7 +315,7 @@ fn af_evid_015_no_artifact_of_a_file_linked_with_others_is_reported_or_removed()
     );
     let mut document = read(text.as_bytes());
     let before = document.clone();
-    assert!(af_registers::edit::linked_with_others(&document));
+    assert!(af_registers::edit::hrefs(&document).any);
     assert_eq!(uncited(&document), Vec::<String>::new());
     assert_eq!(
         artifact_removal(&document, "A_lone"),
@@ -332,11 +332,11 @@ fn af_evid_015_no_artifact_of_a_file_linked_with_others_is_reported_or_removed()
         Some(Refusal::ArtifactCited)
     );
     // The file alone links nothing, and offers it.
-    assert!(!af_registers::edit::linked_with_others(&case()));
+    assert!(!af_registers::edit::hrefs(&case()).any);
 }
 
 #[test]
-fn w102_a_one_file_modular_case_made_public_still_reports_and_removes_its_artifact() {
+fn w103_a_one_file_modular_case_made_public_still_reports_and_removes_its_artifact() {
     // Make Public writes an interface in the same file (W67), which names
     // no other file: every citation is in this file, which the index sees,
     // so the file links none and A_lone is reported and removed (#1407).
@@ -350,7 +350,7 @@ fn w102_a_one_file_modular_case_made_public_still_reports_and_removes_its_artifa
         Ok(output) => output.into_document(),
         Err(error) => panic!("setup: {error:?}"),
     };
-    assert!(!af_registers::edit::linked_with_others(&document));
+    assert!(!af_registers::edit::hrefs(&document).any);
     assert_eq!(uncited(&document), ["A_lone"]);
     assert_eq!(artifact_removal(&document, "A_lone"), None);
     remove_artifact(&mut document, "A_lone").unwrap_or_else(|error| panic!("{error:?}"));
@@ -358,7 +358,7 @@ fn w102_a_one_file_modular_case_made_public_still_reports_and_removes_its_artifa
 }
 
 #[test]
-fn w102_modular_public_sample_links_no_other_file() {
+fn w103_modular_public_sample_links_no_other_file() {
     // The sample a user makes public in one file (W67): no href, so not
     // linked, whatever interfaces it declares.
     let path = format!(
@@ -376,5 +376,49 @@ fn w102_modular_public_sample_links_no_other_file() {
             .any(|element| element.kind() == sacm::model::ElementKind::ArgumentPackageInterface),
         "setup: an interface"
     );
-    assert!(!af_registers::edit::linked_with_others(&document));
+    assert!(!af_registers::edit::hrefs(&document).any);
+}
+
+/// `CASE` with Sn9, which cites `target` by an XPointer into this same
+/// file, read tolerantly: libSACM holds the href and never evaluates it, so
+/// `Document::referrers` does not show what it names (#1407).
+fn xpointer(case: &str, target: &str) -> Document {
+    let text = case.replace(
+        r#"<argumentElement xmi:type="sacm:AssertedEvidence""#,
+        &format!(
+            r##"<argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn9"><name content="Old"/><referencedArtifactElement href="#xpointer(id('{target}'))"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence""##
+        ),
+    );
+    let output = xmi::read(text.as_bytes(), &ReadOptions::default())
+        .unwrap_or_else(|error| panic!("a tolerant read refused it: {error:?}"));
+    output.into_document()
+}
+
+#[test]
+fn af_evid_015_an_artifact_an_xpointer_here_may_cite_is_neither_reported_nor_removed() {
+    let mut document = xpointer(CASE, "A_lone");
+    let href = document
+        .get("Sn9")
+        .map(|sn9| sn9.hrefs(ReferenceEnd::ReferencedArtifactElement).to_vec())
+        .unwrap_or_default();
+    assert!(
+        href.len() == 1 && href[0].document().is_empty() && href[0].is_xpointer(),
+        "setup: {href:?}"
+    );
+    // The index does not see it: only the href says A_lone may be cited.
+    assert!(document.referrers("A_lone").is_empty(), "setup");
+    let before = document.clone();
+    let hrefs = af_registers::edit::hrefs(&document);
+    assert!(hrefs.any && hrefs.xpointer);
+    assert_eq!(uncited(&document), Vec::<String>::new());
+    assert_eq!(
+        artifact_removal(&document, "A_lone"),
+        Some(Refusal::ArtifactShared)
+    );
+    assert_eq!(
+        refused(remove_artifact(&mut document, "A_lone")),
+        Refusal::ArtifactShared
+    );
+    assert!(document == before, "Sn9 was left citing nothing");
 }

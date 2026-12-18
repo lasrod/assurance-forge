@@ -41,7 +41,7 @@ how many:
 - a Solution's location (`setEvidenceLocation`, W45);
 - the version or the date of what a Solution cites (`setEvidenceArtifact`, W53);
 - a `Resource` nothing cites removed (`removeResource`, W52), and an
-  `Artifact` (`removeArtifact`, W102).
+  `Artifact` (`removeArtifact`, W103).
 
 **Assurance claim points are covered**: `addAcp` of either kind, a
 description or a confidence argument in a new argument package

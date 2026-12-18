@@ -761,7 +761,7 @@ pub enum Command {
     /// holds (W52).
     RemoveResource { resource: String },
     /// Remove the `Artifact` `artifact`, which nothing cites, with what it
-    /// holds (W102, #1380).
+    /// holds (W103, #1380).
     RemoveArtifact { artifact: String },
     /// Set the name, the version or the date of the `Artifact` `artifact`
     /// the evidence `evidence` cites, or of the only one it cites, or of a
@@ -3891,7 +3891,7 @@ impl Session {
     }
 
     /// Removes the `Artifact` `artifact`, which nothing cites, with what it
-    /// holds (W102, #1380).
+    /// holds (W103, #1380).
     ///
     /// # Errors
     ///

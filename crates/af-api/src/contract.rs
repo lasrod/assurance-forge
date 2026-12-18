@@ -3096,7 +3096,7 @@ pub enum ProblemRepair {
         refusal: Option<String>,
     },
     /// Remove the `Artifact` `artifact`, which nothing cites, with what it
-    /// holds: `Core::remove_artifact` (W102, #1380).
+    /// holds: `Core::remove_artifact` (W103, #1380).
     #[serde(rename_all = "camelCase")]
     RemoveArtifact {
         artifact: String,

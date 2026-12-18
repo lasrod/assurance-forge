@@ -740,7 +740,7 @@ function repairPlain(repair: Exclude<ProblemRepair, { kind: 'renumber' }>, named
       // Nothing draws a resource: it is named as its problem names it.
       return t('repairRemoveResource');
     case 'removeArtifact':
-      // Nor an artifact (W102, #1380).
+      // Nor an artifact (W103, #1380).
       return t('repairRemoveArtifact');
     case 'declareParameter':
       return t('repairDeclareParameter', { token: repair.token });

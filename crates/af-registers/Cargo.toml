@@ -17,7 +17,7 @@ schemars = "1.2.3"
 serde = { version = "1.0.229", features = ["derive"] }
 
 [features]
-# Counts the reads of `edit::linked_with_others`, for af-api's test that the
+# Counts the reads of `edit::hrefs`, for af-api's test that the
 # problems list asks it at most once (#1407). Tests only.
 scan-count = []
 

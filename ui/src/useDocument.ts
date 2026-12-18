@@ -259,7 +259,7 @@ type Said =
   | { kind: 'evidenceCited'; identifier: string; resource: boolean; name: string; language?: string | null; shared: readonly string[] }
   /** A Resource nothing cited removed: its name, or null when it has none. */
   | { kind: 'resourceRemoved'; name: string | null; language?: string | null }
-  /** An Artifact nothing cited removed (W102): its name, or null when it has none. */
+  /** An Artifact nothing cited removed (W103): its name, or null when it has none. */
   | { kind: 'artifactRemoved'; name: string | null; language?: string | null }
   /**
    * A module added, renamed or removed (W57 to W59): its name, the new one
@@ -2498,7 +2498,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
   );
   /**
    * Removes the Artifact `artifact`, which nothing cites, with what it holds
-   * (W102, #1380), as its problem of `revision` offered; `name` is its name,
+   * (W103, #1380), as its problem of `revision` offered; `name` is its name,
    * if it has one, for the status, in `language`. The canvas keeps its view
    * and selection.
    */

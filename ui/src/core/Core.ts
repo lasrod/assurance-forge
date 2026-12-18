@@ -452,7 +452,7 @@ export interface Core {
   removeResource(resource: string, revision: number): Promise<EditResult>;
   /**
    * Removes the Artifact `artifact`, which nothing cites, with what it holds
-   * (W102, #1380), as asked at `revision`: the repair of its AF-REG-005 problem.
+   * (W103, #1380), as asked at `revision`: the repair of its AF-REG-005 problem.
    */
   removeArtifact(artifact: string, revision: number): Promise<EditResult>;
   /**

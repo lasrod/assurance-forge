@@ -1,6 +1,6 @@
-//! Whether the file links others (`af_registers::edit::linked_with_others`)
+//! Whether the file names anything by an href (`af_registers::edit::hrefs`)
 //! reads every element, so the problems list asks it at most once, and not
-//! at all in a file with no Artifact nothing cites (#1407). Alone in its
+//! at all in a file with no Artifact or Resource nothing cites (#1407). Alone in its
 //! test binary: the count is shared by every test that runs beside it.
 
 use std::sync::atomic::Ordering;
@@ -54,7 +54,7 @@ fn scans(text: &str) -> (usize, usize) {
 }
 
 #[test]
-fn the_problems_list_reads_whether_the_file_links_others_at_most_once() {
+fn the_problems_list_reads_whether_the_file_names_anything_by_href_at_most_once() {
     // Fifty Artifacts nothing cites, each with its problem and its repair:
     // one read for the whole list, not one each.
     assert_eq!(scans(&case(51)), (1, 50));

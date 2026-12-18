@@ -260,8 +260,8 @@ test('a resource nothing cites is removed in Japanese too', async ({ page }) => 
   await expect(unnamed).toHaveCount(0);
 });
 
-test('a Solution removed leaves its artifact, which its problem removes, and undo brings it back (W102, #1380)', async ({ page }) => {
-  // A file linked with no other (W102): evidence.sacm.xmi cites another file, so none of its artifacts is shown unused.
+test('a Solution removed leaves its artifact, which its problem removes, and undo brings it back (W103, #1380)', async ({ page }) => {
+  // A file linked with no other (W103): evidence.sacm.xmi cites another file, so none of its artifacts is shown unused.
   await opened(page, 'review-packets.sacm.xmi');
   const audit = rows(page).filter({ hasText: 'Nothing in this file cites the artifact “Sensor test report”.' });
   await expect(audit).toHaveCount(0);

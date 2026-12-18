@@ -68,7 +68,7 @@ describe('the repair of a resource nothing cites (W52)', () => {
     expect(repairText(repair, named, ja)).toBe('リソースを削除');
   });
 
-  it('words the removal of an artifact nothing cites in both languages (W102, #1380)', () => {
+  it('words the removal of an artifact nothing cites in both languages (W103, #1380)', () => {
     const repair = { kind: 'removeArtifact', artifact: 'ART_old', refusal: null } as const;
     expect(repairText(repair, named, en)).toBe('Remove the artifact');
     expect(repairText(repair, named, ja)).toBe('成果物を削除');

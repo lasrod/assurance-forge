@@ -25,14 +25,18 @@ pub enum Rule {
     /// AF-REG-002: a piece of evidence has no location: it cites no
     /// `Resource` with one, and no other document.
     NoLocation,
-    /// AF-REG-003: a `Resource` nothing in the file refers to.
+    /// AF-REG-003: a `Resource` nothing in the file refers to, in a file
+    /// that names nothing by an `XPointer` into itself, which libSACM never
+    /// evaluates (`edit::Hrefs::xpointer`, #1407). What another file may
+    /// cite is #1409.
     ResourceUncited,
     /// AF-REG-005: an `Artifact` nothing in the file refers to: no
     /// evidence cites it, and no relationship or other element names it
     /// (#1380); and that no other file may cite unseen: not one an
     /// `ArtifactPackageInterface` publishes (`edit::published`), and none
-    /// in a file that names another by `href` (`edit::linked_with_others`,
-    /// SF5). Removing a Solution never removes what it cited, so this is
+    /// in a file that names anything by an `href` (`edit::Hrefs::any`):
+    /// another file (SF5), or an `XPointer` into this one, which libSACM
+    /// never evaluates. Removing a Solution never removes what it cited, so this is
     /// what it leaves. AF-REG-004, retired (#1329), is not reused.
     ArtifactUncited,
 }
@@ -111,20 +115,25 @@ pub fn evidence(document: &Document, view: &View) -> Vec<Finding> {
         })
         .filter(|(element, _)| document.referrers(element.id().as_str()).is_empty())
         .collect();
-    // W102: an Artifact another file may cite is not shown unused, as this
-    // file cannot show it is (SF5): one an interface publishes, or any in a
-    // file linked with others. That reads every element, so it is asked
-    // once, and only when an Artifact here is cited by nothing.
-    let linked = uncited
-        .iter()
-        .any(|(_, rule)| *rule == Rule::ArtifactUncited)
-        && crate::edit::linked_with_others(document);
+    // W103: an Artifact something unread may cite is not shown unused, as
+    // this file cannot show it is: one an interface publishes, or any in a
+    // file that names something by an href, into another file (SF5) or an
+    // XPointer into this one. W52: nor a Resource in a file with such an
+    // XPointer. That reads every element, so it is asked once, and only
+    // when something here is cited by nothing.
+    let hrefs = if uncited.is_empty() {
+        crate::edit::Hrefs::default()
+    } else {
+        crate::edit::hrefs(document)
+    };
     found.extend(
         uncited
             .into_iter()
-            .filter(|(element, rule)| {
-                *rule != Rule::ArtifactUncited
-                    || !(linked || crate::edit::published(document, element.id().as_str()))
+            .filter(|(element, rule)| match rule {
+                Rule::ArtifactUncited => {
+                    !(hrefs.any || crate::edit::published(document, element.id().as_str()))
+                }
+                _ => !hrefs.xpointer,
             })
             .map(|(element, rule)| Finding {
                 rule,
