@@ -525,7 +525,12 @@ const DOCUMENTS: [&str; 11] = [
 /// after the last `/` or `\`, before any fragment after a `#`, a full stop
 /// followed by a letter and up to four further letters or digits. A URL's
 /// host is no file (`https://www.iso.org`), nor is a name with no separator
-/// that is one (`host_name`: `intranet.example.com`).
+/// that is one (`host_name`: `intranet.example.com`). Japanese prose run
+/// into a path's end is not part of its extension: the extension is the
+/// run of ASCII letters and digits after the last full stop, up to the
+/// first character other than ASCII (`tests/edit.rsを参照` is `rs`). An
+/// ASCII character after it still makes it no extension (`a.rs-old`), as
+/// SCCG reads a path that does not end in one.
 fn extension(path: &str) -> Option<&str> {
     let before = path.split('#').next().unwrap_or_default();
     let before = match before.split_once("://") {
@@ -536,7 +541,14 @@ fn extension(path: &str) -> Option<&str> {
     if !before.contains(['/', '\\']) && host_name(last) {
         return None;
     }
-    let (_, extension) = last.rsplit_once('.')?;
+    let (_, after) = last.rsplit_once('.')?;
+    let end = after
+        .find(|c: char| !c.is_ascii_alphanumeric())
+        .unwrap_or(after.len());
+    let (extension, rest) = after.split_at(end);
+    if rest.starts_with(|c: char| c.is_ascii()) {
+        return None;
+    }
     let mut chars = extension.chars();
     let first = chars.next()?;
     (first.is_ascii_alphabetic()
@@ -586,13 +598,11 @@ fn portion_at(path: &str, location: &str) -> bool {
 /// colons around it and a final full stop removed, that holds a `/` or a
 /// `\` and ends in a file's extension (`extension`). Japanese writes no
 /// space around a path: a full-width bracket or ideographic punctuation
-/// (`（`, `「`, `。`, `、`) ends a token as a space does, and so does the
-/// place where text other than ASCII meets a path's ASCII, so
-/// `試験（tests/edit.rs）` and `試験tests/edit.rsで確認` hold `tests/edit.rs`
-/// (`tokens`).
+/// (`（`, `「`, `。`, `、`) ends a token as a space does (`tokens`), and prose
+/// run into a path's end is not read as its extension, so
+/// `試験（tests/edit.rs）` and `試験はtests/edit.rsを参照` hold a path.
 fn text_paths(text: &str) -> impl Iterator<Item = &str> {
     tokens(text)
-        .into_iter()
         .map(|token| {
             let token = token.trim_matches([
                 '(', ')', '[', ']', '{', '}', '<', '>', '"', '\'', '`', ',', ';', ':',
@@ -605,37 +615,15 @@ fn text_paths(text: &str) -> impl Iterator<Item = &str> {
         .filter(|token| token.contains(['/', '\\']) && extension(token).is_some())
 }
 
-/// The runs of `text` that `text_paths` reads as tokens: split at a space,
-/// at a character other than ASCII that is no letter or digit (full-width
-/// brackets and ideographic punctuation, which are left out), and where an
-/// ASCII character meets one that is not. In ASCII text, these are the runs
-/// between spaces, as EV.10 defines a token.
-fn tokens(text: &str) -> Vec<&str> {
-    let mut found = Vec::new();
-    let mut start: Option<usize> = None;
-    let mut ascii = true;
-    for (at, c) in text.char_indices() {
-        let separator = c.is_whitespace() || (!c.is_ascii() && !c.is_alphanumeric());
-        if separator {
-            if let Some(from) = start.take() {
-                found.push(&text[from..at]);
-            }
-            continue;
-        }
-        match start {
-            Some(from) if c.is_ascii() != ascii => {
-                found.push(&text[from..at]);
-                start = Some(at);
-            }
-            Some(_) => {}
-            None => start = Some(at),
-        }
-        ascii = c.is_ascii();
-    }
-    if let Some(from) = start {
-        found.push(&text[from..]);
-    }
-    found
+/// The runs of `text` that `text_paths` reads as tokens: split at a space
+/// and at a character other than ASCII that is no letter or digit
+/// (full-width brackets and ideographic punctuation, left out). Letters and
+/// digits of any script stay together, so `tests/ブレーキ.rs` is one token.
+/// In ASCII text, these are the runs between spaces, as EV.10 defines a
+/// token.
+fn tokens(text: &str) -> impl Iterator<Item = &str> {
+    text.split(|c: char| c.is_whitespace() || (!c.is_ascii() && !c.is_alphanumeric()))
+        .filter(|token| !token.is_empty())
 }
 
 /// EV.10's thresholds (`tool.thresholds`), which `check-evidence-restated`
@@ -1175,8 +1163,41 @@ fn contains_word(text: &str, term: &str) -> bool {
 mod tests {
     use super::{
         Parts, Reference, contains_word, identifiers, location_says, numbers, points_within,
-        references,
+        references, text_paths, tokens,
     };
+
+    /// ASCII text is split as EV.10 defines a token: at spaces alone.
+    #[test]
+    fn ascii_text_gives_the_runs_between_spaces() {
+        for text in [
+            "W3C XML conformance tests: every case is refused (crates/sacm/tests/w3c.rs).",
+            "Tests of LIB-EDIT-002,\tthe  regression\n(see a/b.rs#L4; c\\d.py)",
+            "",
+            "   ",
+        ] {
+            assert_eq!(
+                tokens(text).collect::<Vec<_>>(),
+                text.split_whitespace().collect::<Vec<_>>(),
+                "{text:?}"
+            );
+        }
+    }
+
+    /// A name in any script stays whole; prose run in is no extension.
+    #[test]
+    fn a_name_in_any_script_is_one_path() {
+        fn paths(text: &str) -> Vec<&str> {
+            text_paths(text).collect()
+        }
+        assert_eq!(paths("試験（tests/ブレーキ.rs）"), ["tests/ブレーキ.rs"]);
+        assert_eq!(paths("see data/données.csv."), ["data/données.csv"]);
+        assert_eq!(paths("「資料/a.rs」"), ["資料/a.rs"]);
+        assert_eq!(
+            paths("試験はtests/edit.rsを参照"),
+            ["試験はtests/edit.rsを参照"]
+        );
+        assert_eq!(paths("tests/a.rs-old x/y.pdfs2345"), Vec::<&str>::new());
+    }
 
     /// EV.10's numbers as SCCG's own oracle finds them (`tests/oracle.py`,
     /// its `_NUMBER` pattern), each count checked against it.
