@@ -5,6 +5,9 @@
 
 import type {
   AcpMark, Cross, Diagram, DiagramEdge, DiagramNode, LinkMark, Point, Rect, TermMark } from '../core/Core';
+import { clearOfText, insideClearance, outsetPolygon } from './outset';
+
+export { outsetPolygon };
 
 /**
  * The diagram's own colours (`--af-diagram-*` in app.css): a ground apart
@@ -891,7 +894,7 @@ export function draw(
   // review request's outline, where it has one.
   const focusedNode = marks.focus && !focusedLine ? diagram.nodes.find((node) => drawnKey(node) === marks.focus) : undefined;
   if (focusedNode && overlaps(focusedNode.bounds, visible))
-    drawNodeRing(context, focusedNode, palette, snap, scale, outlineWidth(focusedNode, palette, marks), ringBeyond(focusedNode.id, marks, move !== null, focusedNode));
+    drawNodeRing(context, focusedNode, palette, snap, scale, outlineWidth(focusedNode, palette, marks, scale, snap.dpr), ringBeyond(focusedNode.id, marks, move !== null, focusedNode));
   // The nodes a Case Explorer row names, and the lines between them, in full (#1309).
   const chosen = !move && marks.chosen && marks.chosen.size > 0 ? marks.chosen : null;
   if (move) context.globalAlpha = FAINT;
@@ -945,7 +948,7 @@ function drawProposedMarks(
   context.lineWidth = snap.width(2);
   // Placed from the node's snapped outline, as far from it on every side
   // (#1090), and outside a selected choice's ring (#1353).
-  const around = (node: DiagramNode) => snap.around(node.shape.rect, outlineWidth(node, palette, marks), PROPOSED_GAP + ringRoom(node, marks).box, 2);
+  const around = (node: DiagramNode) => snap.around(node.shape.rect, outlineWidth(node, palette, marks, scale, snap.dpr), PROPOSED_GAP + ringRoom(node, marks).box, 2);
   for (const node of diagram.nodes) {
     const added = proposed.added.has(node.id);
     if (!added && !proposed.changed.has(node.id)) continue;
@@ -1005,7 +1008,7 @@ function drawRequestedMarks(
     // Placed from the node's snapped outline, as far from it on every side
     // (#1090), and outside a selected choice's ring (#1353), its mark on that corner.
     const out = REQUESTED_GAP + ringRoom(node, marks).box;
-    const { x, y, width, height } = snap.around(node.shape.rect, outlineWidth(node, palette, marks), out, 2);
+    const { x, y, width, height } = snap.around(node.shape.rect, outlineWidth(node, palette, marks, scale, snap.dpr), out, 2);
     context.beginPath();
     context.roundRect(x, y, width, height, radius);
     context.stroke();
@@ -1095,7 +1098,7 @@ function drawCutMarks(
   for (const node of diagram.nodes) {
     if (!cuts.chosen.has(node.id) || !overlaps(node.bounds, visible)) continue;
     // Placed from the node's snapped outline, as far from it on every side (#1090).
-    const ring = snap.around(node.shape.rect, outlineWidth(node, palette, marks), REQUESTED_GAP, 2);
+    const ring = snap.around(node.shape.rect, outlineWidth(node, palette, marks, scale, snap.dpr), REQUESTED_GAP, 2);
     context.beginPath();
     context.roundRect(ring.x, ring.y, ring.width, ring.height, REQUESTED_RADIUS / scale);
     context.stroke();
@@ -1298,11 +1301,28 @@ function polyline(context: CanvasRenderingContext2D, points: Point[]) {
 /** The dashes of each line style, in CSS px: a challenge is dashed, a neutral edge dotted. */
 const DASHES = { solid: [], dashed: [6, 4], dotted: [1.5, 3.5] } as const;
 /**
- * A node's outline in CSS px: plain, and selected. Selected is heavier in
- * every colour scheme, the cue that is not colour (WCAG 1.4.1, #1296).
+ * A node's outline in CSS px: plain, and heavy, which a place a move may go
+ * to, a hovered choice and a selected choice in forced colours take.
  */
-export const NODE_OUTLINE = { plain: 1, selected: 2 } as const;
-/** A line's width in CSS px: plain, under the pointer, and selected. */
+export const NODE_OUTLINE = { plain: 1, heavy: 2 } as const;
+/**
+ * A selected node's outline doubled (DATUM decisions/0023 point 3,
+ * datum-ui#256; #1391): a second line, `line` CSS px, `gap` px inside the
+ * outline, each rounded to whole device rows as a 1px line is, so the two
+ * lines and the ground between are as wide. Selection differs by pattern,
+ * not by colour alone (WCAG 1.4.1, #1296), every line stays 1px and the
+ * node's footprint does not change.
+ */
+export const DOUBLED = { line: 1, gap: 1 } as const;
+/** The least a shape is on screen, each way, to be drawn doubled: smaller, its outline is heavy instead. */
+const DOUBLED_LEAST = 8;
+/**
+ * A line's width in CSS px: plain, under the pointer, and selected. Heavier
+ * than DATUM's 1px (decisions/0023 point 4), a departure recorded with DATUM
+ * (datum-ui#290, #1391): a line has no inside to double, and at 1px a
+ * selected or hovered line would differ from the rest by colour alone (WCAG
+ * 1.4.1).
+ */
 const EDGE_WIDTH = { plain: 1, hovered: 2, selected: 2.5, dropOn: 4 } as const;
 /**
  * GSN's defeated cross, in CSS px: a little heavier than a plain line, so it
@@ -1434,15 +1454,15 @@ function drawBallLabel(context: CanvasRenderingContext2D, edge: DiagramEdge, pal
 /**
  * A selected choice's ring, in CSS px: the ground between it and the
  * diamond's edge at its heaviest (2px, hovered or in forced colours; 2.5px
- * at the plain 1px), and the ring's own width (the selected outline's).
+ * at the plain 1px), and the ring's own width (the heavy outline's).
  * Its centre line is `away` out from the diamond's path, its outer edge
  * `reach`.
  */
 export const CHOICE_RING = {
   gap: 2,
-  width: NODE_OUTLINE.selected,
-  away: NODE_OUTLINE.selected / 2 + 2 + NODE_OUTLINE.selected / 2,
-  reach: NODE_OUTLINE.selected / 2 + 2 + NODE_OUTLINE.selected,
+  width: NODE_OUTLINE.heavy,
+  away: NODE_OUTLINE.heavy / 2 + 2 + NODE_OUTLINE.heavy / 2,
+  reach: NODE_OUTLINE.heavy / 2 + 2 + NODE_OUTLINE.heavy,
 } as const;
 
 /** Whether `node` is a choice drawn ringed, selected and no move chosen. */
@@ -1662,36 +1682,6 @@ function drawLineRing(context: CanvasRenderingContext2D, edge: DiagramEdge, pale
   context.restore();
 }
 
-/** A convex polygon's corners moved out by `out`, each side kept parallel. */
-export function outsetPolygon(points: readonly Point[], out: number): Point[] {
-  const count = points.length;
-  // Clockwise on the screen, whose y runs down, when the signed area is positive.
-  let area = 0;
-  for (let index = 0; index < count; index += 1) {
-    const a = points[index];
-    const b = points[(index + 1) % count];
-    area += a.x * b.y - b.x * a.y;
-  }
-  const sign = area >= 0 ? 1 : -1;
-  // Each side's line moved out along its normal.
-  const sides = points.map((a, index) => {
-    const b = points[(index + 1) % count];
-    const length = Math.hypot(b.x - a.x, b.y - a.y) || 1;
-    const normal = { x: ((b.y - a.y) / length) * sign, y: (-(b.x - a.x) / length) * sign };
-    return { a: { x: a.x + normal.x * out, y: a.y + normal.y * out }, b: { x: b.x + normal.x * out, y: b.y + normal.y * out } };
-  });
-  // Each corner where the lines of its two sides meet.
-  return sides.map((side, index) => {
-    const before = sides[(index + count - 1) % count];
-    const d1 = { x: before.b.x - before.a.x, y: before.b.y - before.a.y };
-    const d2 = { x: side.b.x - side.a.x, y: side.b.y - side.a.y };
-    const cross = d1.x * d2.y - d1.y * d2.x;
-    if (Math.abs(cross) < 1e-9) return side.a;
-    const t = ((side.a.x - before.a.x) * d2.y - (side.a.y - before.a.y) * d2.x) / cross;
-    return { x: before.a.x + d1.x * t, y: before.a.y + d1.y * t };
-  });
-}
-
 /**
  * A node's shape grown by `out` on every side, as a path: the focus ring's.
  * `grown`, its rectangle grown and snapped to the device's pixels, places
@@ -1797,18 +1787,122 @@ function drawAway(context: CanvasRenderingContext2D, node: DiagramNode, palette:
 }
 
 /**
- * A node's outline's width in CSS px. A choice's diamond is solid, in its
- * outline's colour: selected, the selection's, and the heavier outline says
- * hovered. A heavier outline would not show on it, so it keeps the plain one
- * selected (#1353). The marks about a node are placed from it (#1090).
+ * A node's outline's width in CSS px. A selected node keeps the plain one,
+ * doubled inside (`doubled`), so its footprint does not change. A choice's
+ * diamond is solid, in its outline's colour: selected, the selection's, and
+ * the heavier outline says hovered. Neither a heavier outline nor a line
+ * inside would show on it, so selected it keeps the plain one and is ringed
+ * (#1353), not knocked out as DATUM's solid shape is: on a small diamond a
+ * line knocked out would read as GSN's hollow undeveloped decorator, a
+ * departure recorded with DATUM (datum-ui#290). In forced colours, the
+ * heavy one as well. A node to be doubled that is too small on screen at
+ * `scale` to hold a line inside (`roomForDoubled`) takes the heavy outline
+ * instead, so its selection is still not told by colour alone (WCAG 1.4.1).
+ * The marks about a node are placed from it (#1090).
  */
-function outlineWidth(node: DiagramNode, palette: Palette, marks: Marks): number {
+function outlineWidth(node: DiagramNode, palette: Palette, marks: Marks, scale: number, dpr: number): number {
   const target = marks.move?.allowed.has(node.id) ?? false;
   const selected = marks.move ? marks.move.source === node.id : marks.selected === node.id;
   const hovered = marks.hovered === node.id && (!marks.move || target);
   const solid = node.shape.type === 'diamond';
-  const heavier = selected && (palette.forced || (!marks.move && !solid));
-  return target ? (hovered ? 3 : 2) : heavier ? NODE_OUTLINE.selected : solid && hovered ? 2 : NODE_OUTLINE.plain;
+  const heavier = (selected && solid && palette.forced) || (doubled(node, palette, marks) && !roomForDoubled(node, scale, dpr));
+  return target ? (hovered ? 3 : 2) : heavier || (solid && hovered) ? NODE_OUTLINE.heavy : NODE_OUTLINE.plain;
+}
+
+/**
+ * Whether a node has room on screen at `scale` and `dpr` for the line inside
+ * its outline: more than `DOUBLED_LEAST` px each way, its text drawn as laid
+ * out (not far, where its identifier is drawn across its middle), and the
+ * line clear of that text and of what else is inside the node
+ * (`insideClearance`, `clearOfText`), by the device rows it takes.
+ */
+function roomForDoubled(node: DiagramNode, scale: number, dpr: number): boolean {
+  const { width, height } = node.shape.rect;
+  if (width * scale <= DOUBLED_LEAST || height * scale <= DOUBLED_LEAST || isFar(node, scale)) return false;
+  // From the outline's middle to the line's inner side, in CSS px.
+  const inner = (strokeRows(NODE_OUTLINE.plain, dpr) / 2 + strokeRows(DOUBLED.gap, dpr) + strokeRows(DOUBLED.line, dpr)) / dpr;
+  const shape = node.shape.type;
+  const clearance = insideClearance({
+    rounded: shape === 'roundedRectangle' || shape === 'roundedTop',
+    away: node.away !== null,
+    public: (shape === 'rectangle' || shape === 'neutral' || shape === 'roundedRectangle' || shape === 'roundedTop') && node.decorators.some((decorator) => decorator.type === 'public'),
+    connector: node.decorators.some((decorator) => decorator.type === 'connector'),
+  });
+  return clearOfText(inner, scale, clearance);
+}
+
+/**
+ * Whether a node is drawn with its outline doubled (#1391): selected, and
+ * not a choice's solid diamond. While a move is chosen the node moved keeps
+ * the plain outline, so the places it may go are the marked ones; in forced
+ * colours, where those places differ only by weight from it, it stays
+ * doubled, as it was drawn heavier before.
+ */
+function doubled(node: DiagramNode, palette: Palette, marks: Marks): boolean {
+  const selected = marks.move ? marks.move.source === node.id : marks.selected === node.id;
+  return selected && node.shape.type !== 'diamond' && (palette.forced || !marks.move);
+}
+
+/**
+ * The path of a selected node's second line (#1391): its shape drawn
+ * `DOUBLED.gap` px inside the outline, placed from the snapped outline by
+ * whole device rows (`Snap.inside`), so its straight sides are on whole
+ * pixels and as far in on each. A reference's line is inside its rectangle
+ * alone, as its tabs are small. False, and no path, for a choice's diamond
+ * and for a shape too small on screen to hold it, which takes the heavy
+ * outline instead (`outlineWidth`).
+ */
+function doubledPath(context: CanvasRenderingContext2D, node: DiagramNode, snap: Snap, scale: number, outline: number): boolean {
+  const shape = node.shape;
+  if (shape.type === 'diamond') return false;
+  if (!roomForDoubled(node, scale, snap.dpr)) return false;
+  const outer = snap.rect(shape.rect, outline);
+  const { x, y, width, height } = snap.inside(shape.rect, outline, DOUBLED.gap, DOUBLED.line);
+  // From the outline's middle to the line's, in diagram units.
+  const inset = x - outer.x;
+  context.beginPath();
+  switch (shape.type) {
+    case 'rectangle':
+    case 'neutral':
+    case 'moduleReference':
+    case 'contractReference':
+      context.rect(x, y, width, height);
+      break;
+    case 'parallelogram': {
+      const points = outsetPolygon(
+        [
+          { x: outer.x + shape.skew, y: outer.y },
+          { x: outer.x + outer.width, y: outer.y },
+          { x: outer.x + outer.width - shape.skew, y: outer.y + outer.height },
+          { x: outer.x, y: outer.y + outer.height },
+        ],
+        -inset,
+      );
+      points.forEach((point, index) => (index === 0 ? context.moveTo(point.x, point.y) : context.lineTo(point.x, point.y)));
+      context.closePath();
+      break;
+    }
+    case 'roundedRectangle':
+      context.roundRect(x, y, width, height, Math.max(0, shape.radius - inset));
+      break;
+    case 'roundedTop': {
+      const radius = Math.max(0, shape.radius - inset);
+      context.roundRect(x, y, width, height, [radius, radius, 0, 0]);
+      break;
+    }
+    case 'ellipse':
+    case 'circle':
+      context.ellipse(x + width / 2, y + height / 2, width / 2, height / 2, 0, 0, Math.PI * 2);
+      break;
+    case 'dome':
+      // The semi-ellipse about the outline's centre, each radius as far in.
+      context.ellipse(x + width / 2, outer.y + shape.dome, width / 2, Math.max(0, shape.dome - inset), 0, Math.PI, Math.PI * 2);
+      context.lineTo(x + width, y + height);
+      context.lineTo(x, y + height);
+      context.closePath();
+      break;
+  }
+  return true;
 }
 
 function drawNode(
@@ -1823,9 +1917,10 @@ function drawNode(
 ) {
   // Selected and hovered are told apart by fill and outline, never by the
   // outline's colour alone (DATUM's list treatment). The selected outline is
-  // heavier as well, in normal colours as in forced ones, so the selection is
-  // seen without its colour (WCAG 1.4.1, #1296): the same shape, centred on
-  // the same edge, so nothing moves and no GSN mark is added.
+  // doubled as well, in normal colours as in forced ones, so the selection
+  // is seen without its colour (WCAG 1.4.1, #1296; DATUM decisions/0023
+  // point 3, #1391): a second 1px line 1px inside the same 1px outline, so
+  // nothing moves and no GSN mark is added.
   // While a move is chosen the node moved is the marked one, and a place it
   // may go has the heavier outline: by weight, not by colour alone. The
   // node moved keeps the plain outline then, so the places stay the heavier
@@ -1834,10 +1929,8 @@ function drawNode(
   const selected = marks.move ? marks.move.source === node.id : marks.selected === node.id;
   const hovered = marks.hovered === node.id && (!marks.move || target);
   const solid = node.shape.type === 'diamond';
-  const outline = outlineWidth(node, palette, marks);
-  // Its sides on the device's pixels for the outline's width (#1090): a
-  // heavier outline covers every row of the plain one, so the selection
-  // still only adds weight.
+  const outline = outlineWidth(node, palette, marks, scale, snap.dpr);
+  // Its sides on the device's pixels for the outline's width (#1090).
   shapePath(context, node, snap, outline);
   context.fillStyle = solid ? (selected ? palette.selectedLine : palette.line) : selected ? palette.selectedFill : hovered ? palette.hover : palette.fill;
   context.fill();
@@ -1845,6 +1938,11 @@ function drawNode(
   context.lineWidth = snap.width(outline);
   context.setLineDash(node.shape.type === 'neutral' ? [4 / scale, 3 / scale] : []);
   context.stroke();
+  // Selected, the second line inside it, in the same colour, width and dashes (#1391).
+  if (doubled(node, palette, marks) && doubledPath(context, node, snap, scale, outline)) {
+    context.lineWidth = snap.width(DOUBLED.line);
+    context.stroke();
+  }
   context.setLineDash([]);
   // A selected choice takes the selected outline, 2px, around its diamond
   // with the ground showing between, where it would not show on the solid
@@ -1865,7 +1963,7 @@ function drawNode(
     }
     choiceRing(context, node.shape.rect, scale);
     context.strokeStyle = palette.selectedLine;
-    context.lineWidth = NODE_OUTLINE.selected / scale;
+    context.lineWidth = NODE_OUTLINE.heavy / scale;
     context.stroke();
     context.restore();
   }
@@ -2045,6 +2143,13 @@ export interface Snap {
    * every side and its own sides are on whole pixels.
    */
   around(rect: Rect, outline: number, out: number, ring: number): Rect;
+  /**
+   * The path of a line `line` px wide inside a rectangle outlined `outline`
+   * px wide, `gap` px of ground between them: placed from the snapped
+   * outline's sides by whole device rows, the gap `strokeRows(gap)` rows,
+   * the same on all four, so the line's sides are on whole pixels (#1391).
+   */
+  inside(rect: Rect, outline: number, gap: number, line: number): Rect;
 }
 
 /** The `Snap` of a view on a device. */
@@ -2057,6 +2162,16 @@ export function snapper(pixels: Pixels): Snap {
   };
   const x = (value: number, css: number) => along(value, offsetX, css);
   const y = (value: number, css: number) => along(value, offsetY, css);
+  /** `rect` outlined `outline` px wide, snapped, each side moved out `step` device px (in, when negative). */
+  const grown = (rect: Rect, outline: number, step: number): Rect => {
+    const device = (value: number, offset: number) => (value * scale + offset) * dpr;
+    const back = (value: number, offset: number) => (value / dpr - offset) / scale;
+    const left = back(device(x(rect.x, outline), offsetX) - step, offsetX);
+    const top = back(device(y(rect.y, outline), offsetY) - step, offsetY);
+    const right = back(device(x(rect.x + rect.width, outline), offsetX) + step, offsetX);
+    const bottom = back(device(y(rect.y + rect.height, outline), offsetY) + step, offsetY);
+    return { x: left, y: top, width: right - left, height: bottom - top };
+  };
   return {
     width: (css) => strokeRows(css, dpr) / dpr / scale,
     rowsOf: (css) => strokeRows(css, dpr),
@@ -2078,15 +2193,9 @@ export function snapper(pixels: Pixels): Snap {
       // choice's ring, #1353) keeps its ground.
       const gap = Math.max(0, Math.ceil(out * dpr - inner / 2 - band / 2 - 1e-9));
       // From the outline's middle to the ring's, in device px.
-      const step = inner / 2 + gap + band / 2;
-      const device = (value: number, offset: number) => (value * scale + offset) * dpr;
-      const back = (value: number, offset: number) => (value / dpr - offset) / scale;
-      const left = back(device(x(rect.x, outline), offsetX) - step, offsetX);
-      const top = back(device(y(rect.y, outline), offsetY) - step, offsetY);
-      const right = back(device(x(rect.x + rect.width, outline), offsetX) + step, offsetX);
-      const bottom = back(device(y(rect.y + rect.height, outline), offsetY) + step, offsetY);
-      return { x: left, y: top, width: right - left, height: bottom - top };
+      return grown(rect, outline, inner / 2 + gap + band / 2);
     },
+    inside: (rect, outline, gap, line) => grown(rect, outline, -(strokeRows(outline, dpr) / 2 + strokeRows(gap, dpr) + strokeRows(line, dpr) / 2)),
   };
 }
 

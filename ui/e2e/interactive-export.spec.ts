@@ -264,10 +264,21 @@ test('the Argument Navigator and the drawing share the selection, and a link ope
   await expect(row(0)).toHaveAttribute('aria-selected', 'true');
   await expect(row(deep)).toHaveAttribute('aria-selected', 'false');
   await expect(reader.locator('#case .afv-details').getByRole('heading')).toContainText(top.identifier);
+  // Its outline doubled (#1391): the outline again, and a line inside it.
   const mark = reader.locator('#case .afv-selection');
-  await expect(mark).toBeVisible();
-  expect(Number(await mark.getAttribute('x'))).toBeCloseTo(top.bounds[0] - 3, 1);
-  expect(Number(await mark.getAttribute('y'))).toBeCloseTo(top.bounds[1] - 3, 1);
+  await expect(mark).toHaveCount(2);
+  await expect(mark.first()).toBeVisible();
+  const [outer, inner] = await mark.evaluateAll((marks) =>
+    marks.map((each) => {
+      const { x, y, width, height } = (each as SVGGraphicsElement).getBBox();
+      return { x, y, width, height };
+    }),
+  );
+  expect(inner.x).toBeGreaterThan(outer.x);
+  expect(inner.y).toBeGreaterThan(outer.y);
+  expect(inner.x + inner.width).toBeLessThan(outer.x + outer.width);
+  expect(outer.x).toBeGreaterThanOrEqual(top.bounds[0] - 0.01);
+  expect(outer.y).toBeGreaterThanOrEqual(top.bounds[1] - 0.01);
   await expect
     .poll(async () => {
       const [x, y, width, height] = await viewBox(reader);
@@ -597,4 +608,76 @@ test('a Japanese name is drawn in one face whatever its language, not one the br
     return fonts.map((font) => `${font.familyName}${font.isCustomFont ? '' : ', installed'}: ${font.glyphCount}`);
   };
   for (const name of names) await expect.poll(() => drawn(name), name).toEqual([`IBM Plex Sans JP: ${name.length}`]);
+});
+
+test("a selected choice is ringed, the ring open short of its label at every zoom, as the canvas draws it (#1391, #1353)", async ({ page, context }, info) => {
+  // The pattern with a choice, opened as a case.
+  const text = readFileSync('../testdata/sacm/pattern-choice.sacm.xmi', 'utf8').replace(' isAbstract="true"', '');
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto('/?lang=en');
+  await page.getByTestId('open-file').setInputFiles({ name: 'pattern-choice.sacm.xmi', mimeType: 'application/xml', buffer: Buffer.from(text) });
+  await expect.poll(async () => (await hook(page))?.revision).toBe(1);
+  const file = await exported(page, info);
+  const reader = await context.newPage();
+  await reader.setViewportSize({ width: 1280, height: 800 });
+  await openedFromDisk(reader, file.path);
+  const choice = reader.locator('#case [data-node]').filter({ has: reader.locator('.af-choice') }).first();
+  await choice.locator('.af-choice').click();
+  const ring = reader.locator('#case .afv-selection');
+  await expect(ring).toHaveCount(1);
+  const label = Number(await choice.locator('text.af-meta').getAttribute('x'));
+  expect(Number.isFinite(label)).toBe(true);
+  /** The furthest right the ring's middle goes, and how many CSS px one unit of the drawing is. */
+  const reach = () =>
+    ring.evaluate((element) => {
+      const svg = (element as SVGGraphicsElement).ownerSVGElement!;
+      const box = (element as SVGGraphicsElement).getBBox();
+      return { right: box.x + box.width, scale: svg.getScreenCTM()!.a };
+    });
+  // Zoomed out until the ring would reach the label, it stops 2px of ground and half its 2px short of it.
+  const tools = reader.getByRole('group', { name: 'Diagram controls' });
+  for (let step = 0; step < 8; step += 1) {
+    await tools.getByRole('button', { name: 'Zoom out' }).click();
+    const { right, scale } = await reach();
+    expect(right, `step ${step}, zoom ${scale}`).toBeLessThanOrEqual(label - 3 / scale + 0.01);
+  }
+  expect(await ring.evaluate((element) => element.tagName)).toBe('path');
+
+  // From the Navigator, keys on it: the focus ring placed outside the choice's ring once the choice is
+  // selected, and round the node alone once the selection is gone.
+  await tools.getByRole('button', { name: 'Fit to view' }).click();
+  const data = dataOf(file.html);
+  const index = Number(await choice.getAttribute('data-node'));
+  const own = data.outline.findIndex((each) => each.node === index && !each.reference);
+  expect(own).toBeGreaterThan(0);
+  const row = (at: number) => reader.locator(`#case [role=treeitem][data-row="${at}"]`);
+  await row(own - 1).click();
+  await expect(ring).toHaveCount(2);
+  await reader.keyboard.press('ArrowDown');
+  await expect(row(own)).toBeFocused();
+  await reader.keyboard.press('Enter');
+  await expect(row(own)).toHaveAttribute('aria-selected', 'true');
+  await expect(ring).toHaveCount(1);
+  /** The clear CSS px between the focus ring's inner side and what is drawn round the node, on each side. */
+  const clear = () =>
+    reader.evaluate(() => {
+      const svg = document.querySelector('#case .afv-stage svg') as SVGSVGElement;
+      const scale = svg.getScreenCTM()!.a;
+      const box = (selector: string) => (svg.querySelector(selector) as SVGGraphicsElement).getBBox();
+      const focus = box('.afv-ring');
+      const marked = svg.querySelector('.afv-selection') ? box('.afv-selection') : null;
+      return { focus: { x: focus.x, y: focus.y, width: focus.width, height: focus.height }, marked: marked && { x: marked.x, y: marked.y, width: marked.width, height: marked.height }, scale };
+    });
+  const selected = await clear();
+  // The ring's inner side (1px in from its middle) at least 3px plus half the choice's 2px ring from the ring's middle.
+  expect((selected.marked!.y - selected.focus.y) * selected.scale).toBeGreaterThanOrEqual(1 + 3 + 1 - 0.01);
+  expect((selected.marked!.x - selected.focus.x) * selected.scale).toBeGreaterThanOrEqual(1 + 3 + 1 - 0.01);
+  // Another row selected by keys: the choice's ring gone, and the focus ring round its node at the plain distance.
+  await reader.keyboard.press('ArrowUp');
+  await reader.keyboard.press('Enter');
+  await expect(row(own - 1)).toHaveAttribute('aria-selected', 'true');
+  await reader.keyboard.press('ArrowDown');
+  const after = await clear();
+  const bounds = data.nodes[index].bounds;
+  expect(after.focus.y).toBeCloseTo(bounds[1] - (Math.max(1, after.scale) / 2 + 3 + 1) / after.scale, 3);
 });

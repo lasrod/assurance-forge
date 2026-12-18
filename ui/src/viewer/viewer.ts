@@ -50,6 +50,7 @@ import {
 } from './data';
 import { linksOf } from './links';
 import { locationElement } from './locations';
+import { focusBox, selectionMarks, type Mark } from './doubled';
 import { copiesOf, nameOf, nodeNamed, shownCopy, shownEdges, shownNodes, shownRows } from './subset';
 import { hasChildren, isTreeKey, placeOf, reachable, rowOfNode, step, toggle } from './tree';
 import { fit, panBy, PAN_STEP, reveal, viewBox, zoomAt, ZOOM_STEP, type Box, type Size, type View } from './view';
@@ -538,8 +539,8 @@ function mountView(
   const copyMarks = document.createElementNS(SVG, 'g');
   copyMarks.setAttribute('aria-hidden', 'true');
   marks.append(copyMarks);
-  const selectionMark = document.createElementNS(SVG, 'rect');
-  selectionMark.setAttribute('class', 'afv-selection afv-hide');
+  // The node selected, its outline doubled (#1391).
+  const selectionMark = document.createElementNS(SVG, 'g');
   const ring = document.createElementNS(SVG, 'rect');
   ring.setAttribute('class', 'afv-ring afv-hide');
   marks.append(selectionMark, ring);
@@ -646,6 +647,7 @@ function mountView(
 
   const apply = () => {
     svg.setAttribute('viewBox', viewBox(view, size));
+    markSelection();
     zoomLevel.textContent = fill(words.zoomLevel, { percent: Math.round(view.scale * 100) });
   };
   const moveTo = (next: View, keepFit = false) => {
@@ -656,17 +658,44 @@ function mountView(
     apply();
   };
   const boxOf = (index: number): Box => nodes[index].bounds;
-  /** The other copies of the node at `index`, each marked as it is (#996); none for null. */
-  const markCopies = (index: number | null) => {
+  /** The node selected, whose other copies shown are marked as it is (#996); null for none. */
+  let marked: number | null = null;
+  /** The selection's marks on the node at `index` at the zoom now: its outline doubled, or a choice ringed (#1391). */
+  const marksOf = (index: number): Mark[] => {
+    const shape = elements[index]?.querySelector('.af-shape');
+    if (!shape) return [];
+    // A choice's label beside its diamond, "1 of 3", which its ring stays clear of (#1353).
+    const label = shape.classList.contains('af-choice') ? Number(elements[index]?.querySelector('text.af-meta')?.getAttribute('x') ?? 'NaN') : NaN;
+    // What the node holds inside its outline besides its text, which the line inside keeps clear of.
+    const element = elements[index];
+    const holds = { away: nodes[index].away !== undefined, public: element?.querySelector('.af-public') != null, connector: element?.querySelector('.af-connector') != null };
+    return selectionMarks(shape.tagName.toLowerCase(), (name) => shape.getAttribute(name), shape.getAttribute('class') ?? '', view.scale, Number.isFinite(label) ? label : null, holds);
+  };
+  /** The selection's marks on the node at `index`, into `into`. */
+  const markNode = (into: SVGGElement, index: number) => {
+    for (const mark of marksOf(index)) {
+      const element = document.createElementNS(SVG, mark.tag);
+      for (const [name, value] of Object.entries(mark.attributes)) element.setAttribute(name, value);
+      const kinds = [mark.ring || mark.heavy ? 'afv-selection-heavy' : null, mark.dashed ? 'afv-selection-dashed' : null].filter(Boolean);
+      element.setAttribute('class', ['afv-selection', ...kinds].join(' '));
+      into.append(element);
+    }
+  };
+  /**
+   * The selection's marks again: after a selection or its clearing, and as the zoom changes, since its lines
+   * are 1px on the screen; then the focus ring, which is placed outside a choice's ring.
+   */
+  const markSelection = () => {
+    selectionMark.replaceChildren();
     copyMarks.replaceChildren();
-    if (index === null) return;
-    nodes.forEach((node, other) => {
-      if (other === index || node.id !== nodes[index].id || !visible[other]) return;
-      const mark = document.createElementNS(SVG, 'rect');
-      mark.setAttribute('class', 'afv-selection');
-      setRect(mark, node.bounds, 3);
-      copyMarks.append(mark);
-    });
+    if (marked !== null) {
+      const index = marked;
+      markNode(selectionMark, index);
+      nodes.forEach((node, other) => {
+        if (other !== index && node.id === nodes[index].id && visible[other]) markNode(copyMarks, other);
+      });
+    }
+    placeRing();
   };
 
   /** The rows as they are: those under a collapsed row hidden, each branch saying whether it is expanded, the tab stop on `at`, and the ring in the drawing round its node while the tree has the focus. */
@@ -677,8 +706,21 @@ function mountView(
       if (hasChildren(rows, index)) item.setAttribute('aria-expanded', String(!folded.has(index)));
       item.tabIndex = index === at ? 0 : -1;
     });
-    setRect(ring, treeFocused && at >= 0 ? boxOf(rows[at].node) : null, 5);
+    placeRing();
   };
+  /**
+   * The ring in the drawing round the row's node while the tree has the focus: 3px clear of the node's outline,
+   * or of its selection's ring, at every zoom (#1391).
+   */
+  function placeRing() {
+    if (!treeFocused || at < 0) {
+      setRect(ring, null, 0);
+      return;
+    }
+    const node = rows[at].node;
+    const marks = nodes[node].id === (marked === null ? null : nodes[marked].id) ? marksOf(node) : [];
+    setRect(ring, focusBox(boxOf(node), marks, view.scale), 0);
+  }
   /** The row `row` scrolled into the Navigator's view, the page left where it is. */
   const scrollToRow = (row: number) => {
     const item = items[row];
@@ -898,8 +940,8 @@ function mountView(
     items.forEach((item, row) => item.setAttribute('aria-selected', String(row === own?.row)));
     showTree();
     if (own) scrollToRow(own.row);
-    setRect(selectionMark, boxOf(index), 3);
-    markCopies(index);
+    marked = index;
+    markSelection();
     showDetails(index);
     status.textContent = '';
     // A node no link names alone leaves the address naming none, not another.
@@ -1269,8 +1311,8 @@ function mountView(
     clear: () => {
       kept.selected = null;
       items.forEach((item) => item.setAttribute('aria-selected', 'false'));
-      setRect(selectionMark, null, 3);
-      markCopies(null);
+      marked = null;
+      markSelection();
       closeDetails(false);
     },
   };

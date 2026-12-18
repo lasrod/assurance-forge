@@ -378,6 +378,8 @@ describe('DATUM stays out (DX20)', () => {
   const SHARED = '../i18n/problems';
   /** The canvas's rule for the wheel (#1318), which the viewer shares so a gesture does the same in both. */
   const WHEEL = '../canvas/wheel';
+  /** The canvas's polygon grown or shrunk, which the selection's line inside a node shares with the canvas (#1391). */
+  const OUTSET = '../canvas/outset';
 
   /** What a source imports: `from`, a bare import, a dynamic import and a style's `@import`. */
   const importsOf = (text: string) =>
@@ -385,13 +387,13 @@ describe('DATUM stays out (DX20)', () => {
       (match) => match[1] ?? match[2] ?? match[3] ?? match[4],
     );
 
-  it('the viewer imports nothing but its own modules, the app’s words for problems and its rule for the wheel', () => {
+  it('the viewer imports nothing but its own modules, the app’s words for problems, its rule for the wheel and its polygon grown', () => {
     expect(sources.length).toBeGreaterThan(4);
     for (const name of sources) {
       const text = readFileSync(resolve(folder, name), 'utf-8');
       const imported = importsOf(text);
-      for (const specifier of imported) expect(specifier, `${name}: ${specifier}`).toMatch(/^(\.\/[\w.]+|\.\.\/i18n\/problems|\.\.\/canvas\/wheel)$/);
-      expect(text.replaceAll(`'${SHARED}'`, '').replaceAll(`'${WHEEL}'`, ''), name).not.toMatch(/@assurance-forge|datum-|--datum|\/design\b|\.\.\//i);
+      for (const specifier of imported) expect(specifier, `${name}: ${specifier}`).toMatch(/^(\.\/[\w.]+|\.\.\/i18n\/problems|\.\.\/canvas\/wheel|\.\.\/canvas\/outset)$/);
+      expect(text.replaceAll(`'${SHARED}'`, '').replaceAll(`'${WHEEL}'`, '').replaceAll(`'${OUTSET}'`, ''), name).not.toMatch(/@assurance-forge|datum-|--datum|\/design\b|\.\.\//i);
     }
   });
 
@@ -414,12 +416,14 @@ describe('DATUM stays out (DX20)', () => {
     }
   });
 
-  it('the canvas’s rule for the wheel, which the viewer shares (#1318), imports nothing', () => {
-    const text = readFileSync(resolve(folder, `${WHEEL}.ts`), 'utf-8');
-    expect(importsOf(text)).toEqual([]);
-    // Its code: its comments say why the rule is as it is.
-    const code = text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
-    expect(code).not.toMatch(/\bimport\b|\brequire\s*\(|@assurance-forge|datum-|--datum|react/i);
+  it('the canvas’s rule for the wheel (#1318) and its polygon grown (#1391), which the viewer shares, import nothing', () => {
+    for (const shared of [WHEEL, OUTSET]) {
+      const text = readFileSync(resolve(folder, `${shared}.ts`), 'utf-8');
+      expect(importsOf(text), shared).toEqual([]);
+      // Its code: its comments say why it is as it is.
+      const code = text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+      expect(code, shared).not.toMatch(/\bimport\b|\brequire\s*\(|@assurance-forge|datum-|--datum|react/i);
+    }
   });
 
   it('the built viewer is one script the page can hold, with nothing of DATUM or React in it', async () => {
