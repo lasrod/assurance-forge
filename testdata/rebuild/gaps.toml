@@ -27,54 +27,6 @@
 
 [[gap]]
 sample = "architecture.sacm.xmi"
-construct = "description pkg_vehicle"
-code = "REBUILD-NO-COMMAND"
-ruling = "gap"
-issue = 1358
-why = "No command sets the description of an argument package, a contract module or the case, which the file holds in each language"
-
-[[gap]]
-sample = "architecture.sacm.xmi"
-construct = "description pkg_steering"
-code = "REBUILD-NO-COMMAND"
-ruling = "gap"
-issue = 1358
-why = "No command sets the description of an argument package, a contract module or the case, which the file holds in each language"
-
-[[gap]]
-sample = "architecture.sacm.xmi"
-construct = "description pkg_environment"
-code = "REBUILD-NO-COMMAND"
-ruling = "gap"
-issue = 1358
-why = "No command sets the description of an argument package, a contract module or the case, which the file holds in each language"
-
-[[gap]]
-sample = "architecture.sacm.xmi"
-construct = "description pkg_platform"
-code = "REBUILD-NO-COMMAND"
-ruling = "gap"
-issue = 1358
-why = "No command sets the description of an argument package, a contract module or the case, which the file holds in each language"
-
-[[gap]]
-sample = "architecture.sacm.xmi"
-construct = "description pkg_braking"
-code = "REBUILD-NO-COMMAND"
-ruling = "gap"
-issue = 1358
-why = "No command sets the description of an argument package, a contract module or the case, which the file holds in each language"
-
-[[gap]]
-sample = "architecture.sacm.xmi"
-construct = "description pkg_confidence"
-code = "REBUILD-NO-COMMAND"
-ruling = "gap"
-issue = 1358
-why = "No command sets the description of an argument package, a contract module or the case, which the file holds in each language"
-
-[[gap]]
-sample = "architecture.sacm.xmi"
 construct = "node ref_contract"
 code = "REBUILD-NO-COMMAND"
 ruling = "deliberate"
@@ -88,22 +40,6 @@ code = "REBUILD-NO-COMMAND"
 ruling = "gap"
 issue = 1361
 why = "A module of modules promoting an inner module's public element through its own interface (GSN v3 1:4.6.5): Make Public (W67) cites only the node's own package"
-
-[[gap]]
-sample = "architecture.sacm.xmi"
-construct = "description contract_braking"
-code = "REBUILD-NO-COMMAND"
-ruling = "gap"
-issue = 1358
-why = "No command sets the description of an argument package, a contract module or the case, which the file holds in each language"
-
-[[gap]]
-sample = "architecture.sacm.xmi"
-construct = "description case_architecture"
-code = "REBUILD-NO-COMMAND"
-ruling = "gap"
-issue = 1358
-why = "No command sets the description of an argument package, a contract module or the case, which the file holds in each language"
 
 [[gap]]
 sample = "architecture.sacm.xmi"
@@ -188,22 +124,6 @@ code = "REBUILD-NO-COMMAND"
 ruling = "deliberate"
 decision = "Decided by the maintainer on 17 December 2026 (#1328), as proposed"
 why = "Left out on purpose: commands/module_reference.rs leaves contract references to the files that hold them (R28)"
-
-[[gap]]
-sample = "contract-table.sacm.xmi"
-construct = "description contract_vehicle"
-code = "REBUILD-NO-COMMAND"
-ruling = "gap"
-issue = 1358
-why = "No command sets the description of an argument package, a contract module or the case, which the file holds in each language"
-
-[[gap]]
-sample = "contract-table.sacm.xmi"
-construct = "description case_contract_table"
-code = "REBUILD-NO-COMMAND"
-ruling = "gap"
-issue = 1358
-why = "No command sets the description of an argument package, a contract module or the case, which the file holds in each language"
 
 [[gap]]
 sample = "contract-table.sacm.xmi"
@@ -475,14 +395,6 @@ why = "A neutral shape is what a file leaves undecided (R11, AF-VIEW codes); eve
 
 [[gap]]
 sample = "defeat.sacm.xmi"
-construct = "description case_defeat"
-code = "REBUILD-NO-COMMAND"
-ruling = "gap"
-issue = 1358
-why = "No command sets the description of an argument package, a contract module or the case, which the file holds in each language"
-
-[[gap]]
-sample = "defeat.sacm.xmi"
 construct = "defeated A1"
 code = "AF-EDIT-118"
 ruling = "deliberate"
@@ -538,14 +450,6 @@ decision = "Decided by the maintainer on 17 December 2026 (#1328), as proposed"
 why = "DF6: only what a challenge targets is marked defeated (AF-EDIT-118); a defeat with no challenge of it is not made"
 
 # oasc-ja.sacm.xmi
-
-[[gap]]
-sample = "oasc-ja.sacm.xmi"
-construct = "description OASC"
-code = "REBUILD-NO-COMMAND"
-ruling = "gap"
-issue = 1358
-why = "No command sets the description of an argument package, a contract module or the case, which the file holds in each language"
 
 [[gap]]
 sample = "oasc-ja.sacm.xmi"
@@ -932,14 +836,6 @@ code = "REBUILD-NO-COMMAND"
 ruling = "deliberate"
 decision = "Decided by the maintainer on 17 December 2026 (#1328), as proposed"
 why = "A neutral shape is what a file leaves undecided (R11, AF-VIEW codes); every add makes one of GSN's six kinds"
-
-[[gap]]
-sample = "safety-case-sanitized-strict.sacm.xmi"
-construct = "description ACP_SANITIZED"
-code = "REBUILD-NO-COMMAND"
-ruling = "gap"
-issue = 1358
-why = "No command sets the description of an argument package, a contract module or the case, which the file holds in each language"
 
 [[gap]]
 sample = "safety-case-sanitized-strict.sacm.xmi"

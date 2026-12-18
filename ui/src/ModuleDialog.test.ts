@@ -5,7 +5,7 @@ import type { Package } from './core/Core';
 import { translate } from './i18n/messages';
 import { freshModuleName, moduleDialogTitle } from './ModuleDialog';
 
-const pkg = (id: string, kind: string, name: string | null): Package => ({ id, level: 2, kind, name, elements: 0, removalRefusal: null, opens: kind === 'ArgumentPackage', architecture: false, holdsModules: false, insideRefusal: null, confidence: false, pattern: false, patternVersion: null, theCase: false, caseModule: false, implements: null, publishes: [], nameLanguage: null });
+const pkg = (id: string, kind: string, name: string | null): Package => ({ id, level: 2, kind, name, elements: 0, removalRefusal: null, opens: kind === 'ArgumentPackage', architecture: false, holdsModules: false, insideRefusal: null, confidence: false, pattern: false, patternVersion: null, theCase: false, caseModule: false, implements: null, publishes: [], nameLanguage: null, description: null });
 
 describe('a new module’s name (W57)', () => {
   it('is the base, or the next number no module has as its name or id', () => {

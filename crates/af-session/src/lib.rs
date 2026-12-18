@@ -837,6 +837,26 @@ pub enum Command {
         #[schemars(with = "String")]
         language: Option<String>,
     },
+    /// Set the description of the module, contract module or case
+    /// `element` in `language` (W102, #1358), as `setText` writes a
+    /// statement: the text in that language written, or added beside the
+    /// others, every other language kept; with no description, one is
+    /// made. An empty text removes that language's text, and the
+    /// description with its last. `case_overview` gives the packages' ids.
+    /// The diagram draws a module's and a contract module's on its symbol
+    /// in the architecture view, and the case's nowhere; the user sees each
+    /// in Element Properties with nothing selected. An interface, a
+    /// pattern's copy and a pattern file's packages are refused
+    /// (AF-EDIT-139): a pattern's description is `setPatternText`'s.
+    SetPackageDescription {
+        element: String,
+        /// The description's text in `language`, as the user writes it; an
+        /// empty one removes that language's text.
+        text: String,
+        /// The language the text is written in: English or the case's
+        /// second language, as `setText`'s (AF-EDIT-127).
+        language: String,
+    },
     /// Remove the argument package or contract module `element`, which
     /// holds nothing and which nothing refers to or into (W59, W73).
     RemoveModule { element: String },
@@ -970,7 +990,9 @@ impl Command {
             Command::SetEvidenceLocation { language, .. } => Some(language),
             // A further description's text (#1364), as a statement's.
             Command::AddDescription { language, .. }
-            | Command::SetDescriptionText { language, .. } => Some(language),
+            | Command::SetDescriptionText { language, .. }
+            // A package's description (W102), as a statement.
+            | Command::SetPackageDescription { language, .. } => Some(language),
             Command::SetEvidenceArtifact {
                 field: registers::ArtifactField::Name,
                 language: Some(language),
@@ -1077,6 +1099,7 @@ impl Command {
             | Command::RemoveResource { resource: element }
             | Command::RenameModule { element, .. }
             | Command::SetCaseName { element, .. }
+            | Command::SetPackageDescription { element, .. }
             | Command::RemoveModule { element }
             | Command::RemovePattern { element } => vec![element],
             // Its answers name the case's own elements, the branch's
@@ -1758,6 +1781,11 @@ impl Session {
                 name,
                 language,
             } => gsn(self.set_case_name(element, name, language.as_deref()))?,
+            Command::SetPackageDescription {
+                element,
+                text,
+                language,
+            } => gsn(self.set_package_description(element, text, language))?,
             Command::RemoveModule { element } => Some(gsn(self.remove_module(element))?),
             Command::RemovePattern { element } => Some(gsn(self.remove_pattern(element))?),
             Command::AddContractModule { name, participants } => {
@@ -3535,6 +3563,33 @@ impl Session {
             element: element.to_owned(),
             name: name.trim().to_owned(),
             language: language.map(str::to_owned),
+        };
+        Ok(Some(self.made(before, command, &mutation)?))
+    }
+
+    /// Sets the description of the module, contract module or case
+    /// `element` to `text` in `language` (W102, #1358), one undo step.
+    /// `None` when it said that already: nothing is recorded.
+    ///
+    /// # Errors
+    ///
+    /// What [`commands::set_package_description`] refuses; the document
+    /// and the revision are then unchanged.
+    pub fn set_package_description(
+        &mut self,
+        element: &str,
+        text: &str,
+        language: &str,
+    ) -> Result<Option<ChangeRecord>, AddError> {
+        let before = self.document.clone();
+        let set = commands::set_package_description(&mut self.document, element, text, language)?;
+        let TextSet::Changed(mutation) = set else {
+            return Ok(None);
+        };
+        let command = Command::SetPackageDescription {
+            element: element.to_owned(),
+            text: text.to_owned(),
+            language: language.to_owned(),
         };
         Ok(Some(self.made(before, command, &mutation)?))
     }

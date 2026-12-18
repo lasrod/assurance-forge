@@ -58,6 +58,8 @@
 //! [`declaration_change`] and [`clear_declaration`] set a line's
 //! declaration back to `asserted` (W89, #940); [`held_by`] names the line
 //! a change of premises was refused for (AF-EDIT-015).
+//! [`set_package_description`] sets the description of a module, a contract
+//! module or the case, as a statement is written (W102, #1358).
 //! [`set_pattern_text`] sets a topic of a pattern's description (W77), and
 //! [`set_text`] with [`TextField::Participant`] an element's participant
 //! text (W78): only in a pattern file ([`description_refusal`], AF-EDIT-090).
@@ -114,6 +116,7 @@ mod move_node;
 mod multiplicity;
 pub(crate) mod named;
 mod new_case;
+mod package_description;
 mod parameters;
 mod pattern_text;
 mod public;
@@ -168,6 +171,7 @@ pub use move_node::{MoveTarget, MoveTargets, Moved, move_node, move_targets};
 pub use multiplicity::{BALLS, BallGone, Balls, balls, label_removal, label_settable, set_ball};
 pub use named::{Named, named};
 pub use new_case::{NewCase, PatternNamed, new_case, new_pattern};
+pub use package_description::{describable, package_description_values, set_package_description};
 pub use parameters::{Declared, declaration_refusal, declare_parameter, pattern_repairs};
 pub use pattern_text::{description_refusal, set_pattern_text};
 pub use public::{
@@ -686,6 +690,11 @@ pub enum Refusal {
     /// would become the statement the diagram draws, so the change is
     /// refused (W17, W94; review of #1376).
     DescriptionsFollow,
+    /// AF-EDIT-139: the element is no module, contract module or case
+    /// whose description is set (W102, #1358): an interface, a pattern's
+    /// copy or what it holds, an element of a pattern file, whose root's
+    /// description is the pattern's (W77), or no package.
+    NotDescribable,
 }
 
 impl Refusal {
@@ -817,6 +826,7 @@ impl Refusal {
             Refusal::NoFurtherDescription => "AF-EDIT-136",
             Refusal::NoStatement => "AF-EDIT-137",
             Refusal::DescriptionsFollow => "AF-EDIT-138",
+            Refusal::NotDescribable => "AF-EDIT-139",
         }
     }
 }

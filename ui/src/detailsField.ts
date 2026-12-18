@@ -8,8 +8,9 @@ import { shown } from './TextProperty';
  * not there, or still shows another element's details (inert).
  */
 export function focusDetailsField(): boolean {
-  // An element's details, or a line's, which have no fields of their own.
-  const panel = document.querySelector<HTMLElement>('[data-testid="element-properties"], [data-testid="relationship-properties"]');
+  // An element's details, or a line's, which have no fields of their own;
+  // with nothing selected, the package open's (#1358).
+  const panel = document.querySelector<HTMLElement>('[data-testid="element-properties"], [data-testid="relationship-properties"], [data-testid="package-properties"]');
   if (!panel || panel.inert) return false;
   // The first field that takes the focus: one in a closed section, or
   // hidden, is passed over, and one the focus did not reach.

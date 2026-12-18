@@ -46,6 +46,11 @@ pub const INTERFACE_COMMANDS: &[(&str, &str, &str)] = &[
     ("addModuleInside", "addModuleInside", "add_module_inside"),
     ("renameModule", "renameModule", "rename_module"),
     ("setCaseName", "setCaseName", "set_case_name"),
+    (
+        "setPackageDescription",
+        "setPackageDescription",
+        "set_package_description",
+    ),
     ("setPublic", "setPublic", "set_public"),
     (
         "addContractModule",

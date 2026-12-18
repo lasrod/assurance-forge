@@ -944,7 +944,12 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-EDIT-138",
-        "The statement's last text is not cleared or removed while the node has further descriptions: its description would go, and the next would become the statement the diagram draws. Remove the further descriptions first, or write the statement's text instead.",
+        "The statement's last text is not cleared or removed while the node has further descriptions: its description would go, and the next would become the statement the diagram draws. Remove the further descriptions first, or write the statement's text instead. The same holds for the description of a module, a contract module or the case (setPackageDescription) where the file gives it more than one.",
+    ),
+    // A package's description set (W102, #1358).
+    (
+        "AF-EDIT-139",
+        "setPackageDescription sets the description of a module (an argument package, a module of modules among them), a contract module or the case's own package, which case_overview gives with their ids, and the element named is none of these: an interface, a pattern's copy or what it holds, a node, or a package of a pattern file, whose description is the pattern's, set with setPatternText (topic Intent).",
     ),
     (
         "AF-EDIT-061",

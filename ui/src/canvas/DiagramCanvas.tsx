@@ -1125,9 +1125,10 @@ export function DiagramCanvas({
       return;
     }
     const plain = !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey;
-    // Enter: the active node's details take the focus.
+    // Enter: the active node's details take the focus; with nothing
+    // selected, those of the module, contract module or case open (#1358).
     if (event.key === 'Enter' && plain && !event.nativeEvent.isComposing) {
-      if (selected && !move && onDetails) {
+      if (!move && onDetails) {
         event.preventDefault();
         rested();
         onDetails();

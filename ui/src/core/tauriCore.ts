@@ -208,6 +208,7 @@ export async function createTauriCore(fonts: FontBytes, language: string): Promi
     addContractModule: (name, participants) => invoke<EditResult>('add_contract_module', { name, participants }),
     renameModule: (id, name) => invoke<EditResult>('rename_module', { id, name }),
     setCaseName: (id, name, language, revision) => invoke<EditResult>('set_case_name', { id, name, language, revision }),
+    setPackageDescription: (id, text, language) => invoke<EditResult>('set_package_description', { id, text, language }),
     removeModule: (id, revision) => invoke<EditResult>('remove_module', { id, revision }),
     removePattern: (id, revision) => invoke<EditResult>('remove_pattern', { id, revision }),
     problems: () => invoke<Problems | null>('problems'),

@@ -1091,6 +1091,15 @@ patternVersion: string | null,
  */
 theCase: boolean, 
 /**
+ * For a module, a contract module or the case's own package, its
+ * description in each language it holds (W102, #1358), which Element
+ * Properties shows and sets with nothing selected: empty when it has
+ * none. Null for every other package, an interface, a pattern's copy
+ * and what it holds, and every package of a pattern file, whose
+ * root's description is the pattern's (W77).
+ */
+description: LangText | null, 
+/**
  * Whether the whole case's architecture view draws it (CA9): a module
  * or contract module held in no module, no pattern's. With more than
  * one such, the file's row and a file opened show that view (#1304).
@@ -3364,6 +3373,13 @@ multiplicity: MultiplicityKind | null,
  * (W60; GSN v3 §1:4.3.8). False for every other change.
  */
 asContext: boolean, 
+/**
+ * A `setPackageDescription` sets the case's own description (W102),
+ * as the case the proposal runs on holds it; false for a module or a
+ * contract module, one an earlier change makes included, and for
+ * every other change.
+ */
+theCase: boolean, 
 /**
  * The words it writes, for the change in words to quote, in the order
  * of the command's fields: a node's or a term's text set, a term's name

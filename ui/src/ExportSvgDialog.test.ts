@@ -27,6 +27,7 @@ const pkg = (id: string, kind: string, opens: boolean, architecture = false, hol
   caseModule: false,
   implements: null,
   publishes: [],
+  description: null,
 });
 
 describe('every module, one .zip (X2, R12 of the UI text plan)', () => {

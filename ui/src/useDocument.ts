@@ -175,6 +175,8 @@ type Said =
   | { kind: 'furtherDescription'; action: 'added' | 'changed' | 'removed'; place: number }
   /** A topic of the pattern's description set in Pattern Properties (W77). */
   | { kind: 'patternTextChanged'; topic: PatternTopic }
+  /** The description of the module, contract module or case shown set in Element Properties (W102). */
+  | { kind: 'packageDescriptionChanged' }
   /** A solid ball's label set on a node it marked uninstantiated too (PT6): its identifier. */
   | { kind: 'labelMarked'; identifier: string }
   /**
@@ -2314,6 +2316,28 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     [edit],
   );
   /**
+   * Sets the description of the module, contract module or case `id` in
+   * `language` (W102, #1358), from Element Properties with nothing selected:
+   * one edit, one undo step. `onMade` hears the revision an applied edit
+   * made.
+   */
+  const setPackageDescription = useCallback(
+    (id: string, text: string, language: string, onShown: EditShown, onMade?: (revision: number) => void) =>
+      edit(
+        async (on) => {
+          const result = await on.setPackageDescription(id, text, language);
+          if (result.result === 'applied') onMade?.(result.revision);
+          return result;
+        },
+        'mark',
+        null,
+        null,
+        onShown,
+        { kind: 'packageDescriptionChanged' },
+      ),
+    [edit],
+  );
+  /**
    * Sets the topic `topic` of the open pattern's description (W77), from
    * Pattern Properties. Answers what the core made of it: a refusal is also
    * said in the status.
@@ -3391,6 +3415,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     contractTable,
     renameModule,
     setCaseName,
+    setPackageDescription,
     removeModule,
     removePattern,
     glossaryUses,

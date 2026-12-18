@@ -644,6 +644,14 @@ export interface Core {
    */
   setCaseName(id: string, name: string, language: string | undefined, revision: number): Promise<EditResult>;
   /**
+   * Sets the description of the module, contract module or case `id` to
+   * `text` in `language`, one of `editLanguages`, as a statement is written
+   * (W102, #1358): one edit, one undo step. An empty text removes that
+   * language's, and the description with its last. AF-EDIT-139 for any
+   * other package.
+   */
+  setPackageDescription(id: string, text: string, language: string): Promise<EditResult>;
+  /**
    * Removes the argument package `id`, which holds nothing and which nothing
    * refers to or into (W59), as the Case Explorer of `revision` offered it.
    */

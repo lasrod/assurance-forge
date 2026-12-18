@@ -134,6 +134,7 @@ import { INSTANTIATE_UNREAD, instantiateOffered } from './instantiate';
 import { PatternsPanel } from './PatternsPanel';
 import { usePatternLibrary, type LibraryEntry } from './patternLibrary';
 import { packageKind } from './i18n/packages';
+import type { PackageShown } from './PackageProperties';
 import { report, reportReads } from './testHook';
 import { useFreshness } from './checking';
 import { ballsOffered, choiceOffered, choiceRemovalOffered, markOffered, PATTERN_TOPICS } from './patternEditor';
@@ -492,6 +493,8 @@ function message(state: DocumentState, t: T, language: Language): StatusWords {
       return { text: t('textChanged', { field: t(TEXT_FIELDS[state.field]) }) };
     case 'patternTextChanged':
       return { text: t('textChanged', { field: t(PATTERN_TOPICS[state.topic].label) }) };
+    case 'packageDescriptionChanged':
+      return { text: t('textChanged', { field: t('propertyStatement') }) };
     case 'furtherDescription':
       return {
         text: t(state.action === 'added' ? 'furtherDescriptionAdded' : state.action === 'changed' ? 'furtherDescriptionChanged' : 'furtherDescriptionRemoved', { n: state.place }),
@@ -3123,8 +3126,25 @@ export function App({
   // Counts the asks, so that an ask once the details are already the
   // node's, which changes nothing else, still moves the focus.
   const [detailsAsked, setDetailsAsked] = useState(0);
+  // Whether Element Properties shows what is open when nothing is
+  // selected (#1358), and the frame that waits to focus its description.
+  const packageShownRef = useRef(false);
+  const packageFocusFrame = useRef(0);
   const focusDetails = useCallback(() => {
-    if (!selected) return;
+    if (!selected) {
+      // Nothing selected (#1358): the description of what is open, once
+      // the panel shows it. Where nothing is shown (a pattern file, a
+      // pattern's copy), a hidden panel stays hidden.
+      if (!packageShownRef.current) return;
+      showPanelRef.current('elementProperties');
+      cancelAnimationFrame(packageFocusFrame.current);
+      let frames = 10;
+      const attempt = () => {
+        if (!focusDetailsField() && --frames > 0) packageFocusFrame.current = requestAnimationFrame(attempt);
+      };
+      packageFocusFrame.current = requestAnimationFrame(attempt);
+      return;
+    }
     detailsFocus.current = selected;
     setKeysMoving(false);
     setDetailsAsked((asked) => asked + 1);
@@ -3133,6 +3153,8 @@ export function App({
   useEffect(() => {
     if (detailsFocus.current !== null && selected !== detailsFocus.current) detailsFocus.current = null;
   }, [selected]);
+  // A selection made while the description waits: the focus is not put there.
+  useEffect(() => () => cancelAnimationFrame(packageFocusFrame.current), [selected]);
   useEffect(() => {
     const wanted = detailsFocus.current;
     if (wanted === null || !details) return;
@@ -3936,6 +3958,32 @@ export function App({
     if (ask.mode === 'add' && answer.element) void showPackage(answer.element);
     return null;
   };
+  // Element Properties with nothing selected (#1358): the module, contract
+  // module or case whose diagram is open, the case in the whole case's
+  // views; none in a pattern file, whose description is Pattern
+  // Properties' (W77), nor for a pattern's copy or an interface, which
+  // have none to set.
+  const openRow = doc.pattern
+    ? null
+    : shownPackage !== null
+      ? (packages.find((item) => item.id === shownPackage) ?? null)
+      : (packages.find((item) => item.theCase && (caseRow === null || item.id === caseRow)) ?? null);
+  const openShown: PackageShown | null =
+    openRow && openRow.description
+      ? {
+          package: openRow,
+          revision: history?.revision ?? null,
+          readOnly: fileReadOnly !== null,
+          onDescription: (text, language) => doc.setPackageDescription(openRow.id, text, language, followEdit),
+          onRename: () =>
+            setModuleAsk(
+              openRow.theCase
+                ? { mode: 'case', id: openRow.id, name: openRow.name ?? '', language: openRow.nameLanguage }
+                : { mode: 'rename', id: openRow.id, name: openRow.name ?? '', contract: openRow.kind === 'ArgumentPackageBinding' },
+            ),
+        }
+      : null;
+  packageShownRef.current = openShown !== null;
   // An element asked for in another diagram than the one shown: that
   // diagram is shown, and the element selected there, its name or text
   // ready to type when asked.
@@ -5267,6 +5315,7 @@ export function App({
                       languages={editLanguages}
                       onStatementLanguage={readOnlyView ? undefined : statementLanguage}
                       furtherDescriptions={readOnlyView ? undefined : furtherDescriptions}
+                      shownPackage={openShown}
                       second={
                         readOnlyView
                           ? undefined

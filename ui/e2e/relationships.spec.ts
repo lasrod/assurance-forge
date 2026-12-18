@@ -57,7 +57,8 @@ async function pixel(page: Page, at: { x: number; y: number }) {
 test('a click on a line selects that line, and Element Properties shows it and its relationship', async ({ page }, testInfo) => {
   await opened(page, '&lang=en&theme=light');
   const properties = page.getByRole('region', { name: 'Element Properties' });
-  await expect(properties).toContainText('Nothing is selected.');
+  // Nothing selected: the case open (#1358).
+  await expect(properties.getByTestId('package-type')).toHaveText('Assurance case');
 
   // The evidence under g_trap: a line of support.
   const support = await onLine(page, 'e_trials');
@@ -130,7 +131,8 @@ test('Esc clears a selected relationship', async ({ page }) => {
   await expect.poll(async () => (await hook(page)).selected).toBe('k_audit ce_audit c_definition');
   await page.keyboard.press('Escape');
   await expect.poll(async () => (await hook(page)).selected).toBeNull();
-  await expect(page.getByRole('region', { name: 'Element Properties' })).toContainText('Nothing is selected.');
+  // Nothing selected: the case open (#1358).
+  await expect(page.getByRole('region', { name: 'Element Properties' }).getByTestId('package-type')).toHaveText('Assurance case');
 });
 
 test('a line under the pointer is marked, a node over it wins, and a click beside it clears', async ({ page }) => {
