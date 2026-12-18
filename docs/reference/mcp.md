@@ -2041,7 +2041,7 @@ The evidence `evidence` cites the `Artifact` or `Resource` `element`, which the 
 
 ### `stopCiting`
 
-The evidence `evidence` stops citing the `Artifact` or `Resource` `element` (W104): only its reference to it goes, never the element, which stays in the file as it is, still cited by every other piece of evidence citing it. One nothing in the file cites any more is then a problem (AF-REG-003, AF-REG-005) whose repair removes it. Refused for what is no Solution or is an away one (AF-EVID-001), for an element it does not cite directly (AF-EVID-017), and inside a pattern's copy (AF-EDIT-103).
+The evidence `evidence` stops citing the `Artifact` or `Resource` `element` (W104): only its reference to it goes, never the element, which stays in the file as it is, still cited by every other piece of evidence citing it. One nothing in the file cites any more is then a problem (AF-REG-003, AF-REG-005) whose repair removes it. Refused for what is no Solution or is an away one (AF-EVID-001), for an element it does not cite directly (AF-EVID-017), for one that is no `Artifact` or `Resource` of the file, such as a `Technique` it cites (AF-EVID-018), and inside a pattern's copy (AF-EDIT-103).
 
 - `as` (string, optional): A local name for the first element this command creates (the node an add adds), within this proposal: a later command of it names that element by the name after a `$` (`$g1` for an `as` of `g1`), wherever it takes an element's id, with no preview needed. A name is given once, before it is used, and only on a command that creates something. The answer's `named` gives the id each stands for.
 - `element` (string, required): named in the description above.
@@ -2323,7 +2323,7 @@ Resource templates, read by id:
 
 ## 6. Every code an agent can meet
 
-The 377 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside it (MF15): af-mcp's own, the review's, the problems' and the editor's that `propose` can meet, by family. The core sends codes only; af-mcp adds the meaning, and a libSACM problem's meaning goes on with its template's words. AF-MCP-020, AF-MCP-021, AF-MCP-022 are said between af-mcp and the web page as it connects, and refuse no tool (WL5, WL6). AF-MCP-015 is no longer sent, kept with its meaning for an answer of an earlier build.
+The 378 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside it (MF15): af-mcp's own, the review's, the problems' and the editor's that `propose` can meet, by family. The core sends codes only; af-mcp adds the meaning, and a libSACM problem's meaning goes on with its template's words. AF-MCP-020, AF-MCP-021, AF-MCP-022 are said between af-mcp and the web page as it connects, and refuse no tool (WL5, WL6). AF-MCP-015 is no longer sent, kept with its meaning for an answer of an earlier build.
 
 ### AF-MCP (49)
 
@@ -2657,7 +2657,7 @@ The 377 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside
 | AF-REG-003 | A resource is cited by nothing; its name, where it has one, is the argument. Not reported in a case that names an element by an XPointer into this same file, which is not evaluated and may cite it. |
 | AF-REG-005 | Nothing in this file cites the artifact: no Solution of it cites it, and nothing else in it refers to it, as removing the last Solution that cited it leaves it; its name, where it has one, is the argument. Another file may still cite it by reference, which is not read from here: removeArtifact removes it, and such a file then names nothing. Reported only for an artifact of a plain artifact package: not a citation, not in a package interface or binding, nor in a package one names; and not in a case that names an element by an href, which is never resolved: of another file, which may cite it back, or an XPointer into this file, which may cite it. |
 
-### AF-EVID (17)
+### AF-EVID (18)
 
 | Code | Meaning |
 |---|---|
@@ -2678,6 +2678,7 @@ The 377 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside
 | AF-EVID-015 | The artifact may take part in how modules link, or something this file does not read may cite it, so it is not removed: it is a citation; or it is held, at any depth, in a package interface or binding; or its package is one an interface or binding names, as it implements or joins it; or the case names an element by an href, which is never resolved: of another file, which may cite it back, or an XPointer into this file, which may cite it and is not evaluated. Only an artifact of a plain artifact package, in a case that names nothing by an href, is removed as one nothing cites. |
 | AF-EVID-016 | The case names an element by an XPointer into this same file, which is not evaluated and may cite the resource, so it is not removed. |
 | AF-EVID-017 | stopCiting names an element the Solution does not cite directly, so there is no citation of it to stop: name an Artifact or a Resource from that Solution's evidence, by the id element gives. |
+| AF-EVID-018 | stopCiting names what the Solution cites but is no Artifact or Resource of the open file, such as an Activity, Event, Participant or Technique, or an id that names nothing: only a citation of an Artifact or a Resource is stopped. |
 
 ### AF-GLOS (3)
 

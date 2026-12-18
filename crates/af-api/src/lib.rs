@@ -5572,8 +5572,8 @@ impl Core {
     /// `element` (W104, #1380): only the citation goes, never the element,
     /// and every other piece of evidence citing it still does. Refused for
     /// what is no Solution or an away one (AF-EVID-001), an element it does
-    /// not cite directly (AF-EVID-017), and inside a pattern's copy
-    /// (AF-EDIT-103).
+    /// not cite directly (AF-EVID-017), one that is no `Artifact` or
+    /// `Resource` (AF-EVID-018), and inside a pattern's copy (AF-EDIT-103).
     pub fn stop_citing(&mut self, evidence: &str, element: &str) -> EditResult {
         if let Some(refused) = self.read_only_refusal() {
             return refused;

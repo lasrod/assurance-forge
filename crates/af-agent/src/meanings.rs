@@ -1273,6 +1273,10 @@ pub const MEANINGS: &[(&str, &str)] = &[
         "AF-EVID-017",
         "stopCiting names an element the Solution does not cite directly, so there is no citation of it to stop: name an Artifact or a Resource from that Solution's evidence, by the id element gives.",
     ),
+    (
+        "AF-EVID-018",
+        "stopCiting names what the Solution cites but is no Artifact or Resource of the open file, such as an Activity, Event, Participant or Technique, or an id that names nothing: only a citation of an Artifact or a Resource is stopped.",
+    ),
     // The glossary.
     (
         "AF-GLOS-001",

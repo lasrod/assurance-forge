@@ -99,6 +99,11 @@ pub enum Refusal {
     /// The element named is not one the evidence cites directly, so there
     /// is no citation of it to stop (W104, #1380).
     NotCitedBy,
+    /// The element the evidence cites is no `Artifact` or `Resource` of
+    /// the file, such as an `Activity`, `Event`, `Participant` or
+    /// `Technique`, or names nothing: only a citation of an `Artifact` or a
+    /// `Resource` is stopped (W104, #1380).
+    NotEvidenceCited,
 }
 
 impl Refusal {
@@ -122,6 +127,7 @@ impl Refusal {
             Refusal::ArtifactShared => "AF-EVID-015",
             Refusal::ResourceXPointer => "AF-EVID-016",
             Refusal::NotCitedBy => "AF-EVID-017",
+            Refusal::NotEvidenceCited => "AF-EVID-018",
             // One rule for every edit, whichever command made it.
             Refusal::InPatternPackage => "AF-EDIT-103",
         }
@@ -1093,7 +1099,8 @@ pub struct Uncited {
 /// AF-EDIT-103 when a pattern's copy holds `evidence` (TP14), which no
 /// edit of the case changes; AF-EVID-001 when it is no Solution of `view`,
 /// or an away one (V1: its evidence is the cited one's); AF-EVID-017 when
-/// it does not cite `element` directly.
+/// it does not cite `element` directly; AF-EVID-018 when `element` is no
+/// `Artifact` or `Resource` of the file, such as a `Technique` it cites.
 pub fn stop_citing(
     document: &mut Document,
     view: &View,
@@ -1113,6 +1120,14 @@ pub fn stop_citing(
         .any(|cited| cited.as_str() == element)
     {
         return Err(Refusal::NotCitedBy.into());
+    }
+    // `referencedArtifactElement` may name any `ArtifactElement`: an
+    // `Activity`, `Event`, `Participant` or `Technique` too (§11.9).
+    if !document
+        .get(element)
+        .is_some_and(|found| matches!(found.kind(), SacmKind::Artifact | SacmKind::Resource))
+    {
+        return Err(Refusal::NotEvidenceCited.into());
     }
     let mutation = edit::batch(document, |tx| -> Result<(), BatchError> {
         tx.apply(RemoveReference::new(

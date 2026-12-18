@@ -805,8 +805,9 @@ pub enum Command {
     /// evidence citing it. One nothing in the file cites any more is then a
     /// problem (AF-REG-003, AF-REG-005) whose repair removes it. Refused for
     /// what is no Solution or is an away one (AF-EVID-001), for an element it
-    /// does not cite directly (AF-EVID-017), and inside a pattern's copy
-    /// (AF-EDIT-103).
+    /// does not cite directly (AF-EVID-017), for one that is no `Artifact` or
+    /// `Resource` of the file, such as a `Technique` it cites (AF-EVID-018),
+    /// and inside a pattern's copy (AF-EDIT-103).
     StopCiting { evidence: String, element: String },
     /// Add an empty argument package named `name` beside the argument
     /// package `beside`, or where W57 puts one when it is null.

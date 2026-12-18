@@ -234,3 +234,32 @@ fn af_edit_103_a_solution_a_patterns_copy_holds_does_not_stop_citing() {
     assert_eq!(Refusal::InPatternPackage.code(), "AF-EDIT-103");
     assert!(document == before, "the document changed");
 }
+
+#[test]
+fn af_evid_018_a_cited_element_that_is_no_artifact_or_resource_is_not_stopped() {
+    let path = format!(
+        "{}/../../testdata/sacm/evidence.sacm.xmi",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let text = std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("setup: {error}"));
+    // §11.9 lets a reference cite any ArtifactElement: Sn7 cites a Technique.
+    let text = text
+        .replace(
+            r#"<argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn7">"#,
+            r#"<argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn7" referencedArtifactElement="TECH_fmea">"#,
+        )
+        .replace(
+            r#"<artifactElement xmi:type="sacm:Resource" xmi:id="RES_shared">"#,
+            r#"<artifactElement xmi:type="sacm:Technique" xmi:id="TECH_fmea"><name content="FMEA" /></artifactElement>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="RES_shared">"#,
+        );
+    let mut document = read(text.as_bytes());
+    assert_eq!(cites(&document, "Sn7"), ["TECH_fmea"], "setup");
+    let before = document.clone();
+    assert_eq!(
+        refusal(stopped(&mut document, "Sn7", "TECH_fmea")),
+        Refusal::NotEvidenceCited
+    );
+    assert_eq!(Refusal::NotEvidenceCited.code(), "AF-EVID-018");
+    assert!(document == before, "the document changed");
+}
