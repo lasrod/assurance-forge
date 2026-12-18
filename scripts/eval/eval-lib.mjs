@@ -382,3 +382,51 @@ export function sameRunSettings(previous, next) {
     });
   return pinned(previous) === pinned(next);
 }
+
+const samePassId = (a, b) => (a ?? null) === (b ?? null);
+
+// Whether a unit is done: every pass it plans has a result that a run going
+// on keeps. A record written part way through (after each pass) is not.
+export function unitDone(plannedPasses, record) {
+  if (!record) return false;
+  return plannedPasses.every((pass) => {
+    const entry = record.passes.find((recorded) => samePassId(recorded.pass, pass.id));
+    return entry !== undefined && resumeAction(entry) === 'keep';
+  });
+}
+
+// A unit's passes as recorded so far: the passes finished in this attempt,
+// then for each other planned pass what an earlier attempt recorded, in the
+// planned order. A pass with neither is left out, and a run going on runs it.
+export function mergedPasses(plannedPasses, finished, earlier = []) {
+  const merged = [];
+  for (const pass of plannedPasses) {
+    const entry = finished.find((done) => samePassId(done.pass, pass.id)) ?? earlier.find((done) => samePassId(done.pass, pass.id));
+    if (entry) merged.push(entry);
+  }
+  return merged;
+}
+
+// The passes of a unit the harness failed part way through: those it
+// finished kept as they are, and each other an `error`, which a run going
+// on runs again.
+export function failedPasses(plannedPasses, recorded = []) {
+  return plannedPasses.map(
+    (pass) =>
+      recorded.find((done) => samePassId(done.pass, pass.id)) ?? {
+        pass: pass.id,
+        outcome: 'error',
+        seconds: null,
+        turns: null,
+        costUsd: null,
+        model: null,
+        modelsUsed: [],
+        claudeCodeVersion: null,
+        toolsCalled: {},
+        refusals: [],
+        coverage: null,
+        findings: [],
+        marks: [],
+      },
+  );
+}

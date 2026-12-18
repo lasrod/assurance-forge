@@ -1,10 +1,10 @@
 // node --test scripts/eval/scratch.test.mjs
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { copyCaseFolder, readSavedReview, runPool } from './scratch.mjs';
+import { copyCaseFolder, folderDigest, freezeCase, readSavedReview, runPool } from './scratch.mjs';
 
 const scratch = () => mkdtempSync(join(tmpdir(), 'review-eval-test-'));
 
@@ -67,4 +67,52 @@ test('the pool starts nothing more once stopped', async () => {
   const started = [];
   await runPool([1, 2, 3, 4], 1, async (item) => started.push(item), () => started.length >= 2);
   assert.deepEqual(started, [1, 2]);
+});
+
+test("a case is frozen once: later edits to the checkout reach no pass, and a changed copy is refused", () => {
+  const root = scratch();
+  try {
+    const live = join(root, 'live');
+    mkdirSync(join(live, 'evidence'), { recursive: true });
+    writeFileSync(join(live, 'c.sacm.xmi'), 'version 1');
+    writeFileSync(join(live, 'evidence', 'r.md'), 'cited');
+    writeFileSync(join(live, 'c.review.json'), '{}');
+    const into = join(root, 'out', 'cases', 'c');
+    const first = freezeCase(join(live, 'c.sacm.xmi'), into);
+    assert.equal(first.source, join(into, 'c.sacm.xmi'));
+    assert.ok(!existsSync(join(into, 'c.review.json')));
+    // A branch switch or an edit in the checkout during the night.
+    writeFileSync(join(live, 'c.sacm.xmi'), 'version 2');
+    const again = freezeCase(join(live, 'c.sacm.xmi'), into, first.digest);
+    assert.equal(again.digest, first.digest);
+    assert.equal(readFileSync(again.source, 'utf8'), 'version 1');
+    // The copy itself changed: refused.
+    writeFileSync(join(into, 'evidence', 'r.md'), 'edited');
+    assert.throws(() => freezeCase(join(live, 'c.sacm.xmi'), into, first.digest), /not the case folder the run began with/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("a folder's digest changes with any file added, renamed or changed, and only then", () => {
+  const root = scratch();
+  try {
+    mkdirSync(join(root, 'sub'));
+    writeFileSync(join(root, 'a'), 'x');
+    writeFileSync(join(root, 'sub', 'b'), 'y');
+    const digest = folderDigest(root);
+    assert.equal(folderDigest(root), digest);
+    writeFileSync(join(root, 'sub', 'b'), 'z');
+    const changed = folderDigest(root);
+    assert.notEqual(changed, digest);
+    writeFileSync(join(root, 'c'), '');
+    assert.notEqual(folderDigest(root), changed);
+    rmSync(join(root, 'c'));
+    assert.equal(folderDigest(root), changed);
+    rmSync(join(root, 'sub', 'b'));
+    writeFileSync(join(root, 'sub', 'b2'), 'z');
+    assert.notEqual(folderDigest(root), changed);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });

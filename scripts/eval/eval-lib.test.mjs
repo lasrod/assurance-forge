@@ -4,7 +4,9 @@ import { test } from 'node:test';
 import {
   allTreeRows,
   expectedSccg,
+  failedPasses,
   folderName,
+  mergedPasses,
   isFullModelId,
   parseAgentDefinition,
   parseArguments,
@@ -19,6 +21,7 @@ import {
   sameRunSettings,
   schedule,
   sessionTools,
+  unitDone,
   UsageError,
 } from './eval-lib.mjs';
 
@@ -345,4 +348,45 @@ test('every node of a tree deeper than argument_tree lists is found, in order an
   // Asked at depth 3, as before this fix, the deep nodes were missing.
   const shallow = (await tree({ depth: 3 })).rows.length;
   assert.ok(shallow < outline.length);
+});
+
+const planned = [{ id: 'wording' }, { id: 'structure' }, { id: 'sufficiency' }];
+const done = (pass, outcome = 'completed') => ({ pass, outcome, findings: [] });
+
+test('a unit is done only when every planned pass has a kept result', () => {
+  assert.equal(unitDone(planned, null), false);
+  // Written after its second pass, then interrupted.
+  assert.equal(unitDone(planned, { passes: [done('wording'), done('structure')] }), false);
+  assert.equal(unitDone(planned, { passes: [done('wording'), done('structure'), done('sufficiency', 'error')] }), false);
+  assert.equal(unitDone(planned, { passes: [done('wording'), done('structure'), done('sufficiency', 'incomplete')] }), true);
+  assert.equal(unitDone([{ id: null }], { passes: [done(null)] }), true);
+});
+
+test("a unit's record keeps the passes finished before, in the planned order", () => {
+  const earlier = [done('wording'), done('structure', 'error')];
+  const now = [done('structure')];
+  assert.deepEqual(mergedPasses(planned, now, earlier), [done('wording'), done('structure')]);
+  assert.deepEqual(mergedPasses(planned, [done('sufficiency'), done('wording', 'incomplete')]), [done('wording', 'incomplete'), done('sufficiency')]);
+  assert.deepEqual(mergedPasses(planned, []), []);
+});
+
+test('a unit the harness failed keeps its finished passes, and marks only the others as errors', () => {
+  const passes = failedPasses(planned, [done('wording'), done('structure', 'incomplete')]);
+  assert.deepEqual(
+    passes.map((pass) => [pass.pass, pass.outcome]),
+    [
+      ['wording', 'completed'],
+      ['structure', 'incomplete'],
+      ['sufficiency', 'error'],
+    ],
+  );
+  assert.deepEqual(
+    failedPasses(planned).map((pass) => pass.outcome),
+    ['error', 'error', 'error'],
+  );
+  // A run going on keeps the finished two, and runs the third again.
+  assert.deepEqual(
+    passes.map((pass) => resumeAction(pass)),
+    ['keep', 'keep', 'run'],
+  );
 });

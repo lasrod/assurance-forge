@@ -2,7 +2,8 @@
 // touch the disk or run concurrently, apart from the stages, so node --test
 // checks them without af-mcp or a model.
 
-import { cpSync, existsSync, readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { cpSync, existsSync, readdirSync, readFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 
 // The case's folder, copied whole, so the files its Solutions and Contexts
@@ -52,4 +53,40 @@ export async function runPool(items, concurrency, work, stopped = () => false) {
   };
   await Promise.all(Array.from({ length: Math.max(1, Math.min(concurrency, items.length)) }, worker));
   return results;
+}
+
+// A folder's SHA-256 over every file in it, by its path inside the folder
+// and its bytes, in path order: any file added, removed, renamed or changed
+// changes it.
+export function folderDigest(folder) {
+  const hash = createHash('sha256');
+  const files = [];
+  const walk = (at, prefix) => {
+    for (const entry of readdirSync(at, { withFileTypes: true })) {
+      const path = join(at, entry.name);
+      const name = prefix ? `${prefix}/${entry.name}` : entry.name;
+      if (entry.isDirectory()) walk(path, name);
+      else files.push([name, path]);
+    }
+  };
+  walk(folder, '');
+  files.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  for (const [name, path] of files) {
+    const bytes = readFileSync(path);
+    hash.update(`${name}\0${bytes.length}\0`);
+    hash.update(bytes);
+  }
+  return hash.digest('hex');
+}
+
+// The case's folder frozen once for the whole run, into `into`, with no
+// saved review: every pass copies its case from there, never from the
+// checkout, so a branch switch or an edit during a night changes nothing.
+// Made when missing; kept when there. Its digest must be `expected` when
+// one is given (a run going on), or it is refused.
+export function freezeCase(source, into, expected = null) {
+  if (!existsSync(into)) copyCaseFolder(source, into);
+  const digest = folderDigest(into);
+  if (expected && digest !== expected) throw new Error(`${into} is not the case folder the run began with (its SHA-256 is ${digest}, not ${expected}); use a new output folder`);
+  return { source: join(into, basename(source)), digest };
 }

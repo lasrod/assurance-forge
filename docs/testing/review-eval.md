@@ -46,6 +46,11 @@ The stages can also run one at a time: `build`, then `run`, then `report`.
   instructions.
 - **Stopping and going on.** A unit whose `record.json` exists is not run
   again, so a run stopped part way goes on where it stopped.
+  - A unit's `record.json` is written after each pass, so an interruption
+    loses at most the pass under way. A unit folder is never deleted: a
+    finished pass is kept as recorded, and an unfinished one is set aside.
+    A unit the harness fails part way through keeps the passes it
+    finished, and the others are recorded as `error`.
   - A pass's session is run again when it did not start, was stopped
     before its first event (both `not-started`), or ended in an error of
     claude's own (`no-result`, `error`: the plan's limit, the network).
@@ -86,6 +91,14 @@ When the two commits are the same (the self-comparison), both must report
 0.11.0. `--expect-sccg` overrides the versions expected.
 
 ### run
+
+**The cases, frozen.** Before anything is planned, each case's folder is
+copied once into `<out>/cases/`, without any saved review, and hashed
+(file by file, with their paths). Every pass copies its case from there,
+and the check that a session left the case unchanged compares against it.
+A branch switch or an edit in the checkout during the night therefore
+changes nothing. A run going on must find the copy with the hash the
+manifest recorded, or it refuses.
 
 **The plan.** A scripted client of each commit opens the case and lists
 every node of its tree. `argument_tree` lists at most six levels below its

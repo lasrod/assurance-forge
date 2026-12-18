@@ -30,16 +30,18 @@
 
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, join, parse, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { claudeVersion, killTree, mcpClient, planOnlyEnv, readTranscript, runClaude, summarizeTranscript } from '../lib/claude-session.mjs';
-import { copyCaseFolder, readSavedReview, runPool } from './scratch.mjs';
+import { copyCaseFolder, freezeCase, readSavedReview, runPool } from './scratch.mjs';
 import {
   allTreeRows,
   expectedSccg,
+  failedPasses,
   folderName,
+  mergedPasses,
   parseAgentDefinition,
   parseArguments,
   passOutcome,
@@ -52,6 +54,7 @@ import {
   schedule,
   sameRunSettings,
   sessionTools,
+  unitDone,
   USAGE,
   UsageError,
 } from './eval-lib.mjs';
@@ -237,11 +240,9 @@ async function savedReviewName(build, folder, instances, caseName) {
 
 // One case on one commit: its nodes to review, by identifier and SACM id,
 // and each one's passes as that commit's packet gives them.
-async function planCase(build, spec, scratch) {
-  const source = resolve(repo, spec.path);
+async function planCase(build, spec, source, scratch) {
   const caseName = basename(source);
   const folder = join(scratch, 'case');
-  if (folderSize(dirname(source)) > CASE_FOLDER_MAX) throw new Error(`${dirname(source)} is over 64 MB; put the case in a folder of its own`);
   copyCase(source, folder);
   return withClient(build, folder, join(scratch, 'instances'), async (mcp) => {
     await mcp.tool('open_case', { path: caseName });
@@ -265,7 +266,7 @@ async function planCase(build, spec, scratch) {
         skipped.push({ identifier, why: error.code });
       }
     }
-    return { caseName, source, folderName: folderName(spec.path), rows: rows.length, nodes, skipped };
+    return { caseName, source, casePath: spec.path, folderName: folderName(spec.path), rows: rows.length, nodes, skipped };
   });
 }
 
@@ -428,9 +429,29 @@ async function runUnit(unit, context) {
   const unitDir = join(out, unit.dir);
   const recordPath = join(unitDir, 'record.json');
   const previous = existsSync(recordPath) ? readJson(recordPath) : null;
-  if (previous && previous.passes.every((pass) => resumeAction(pass) === 'keep')) return previous;
-  if (!previous) rmSync(unitDir, { recursive: true, force: true });
+  if (unitDone(node.passes, previous)) return previous;
+  // Never deleted: a pass finished before is kept as recorded, and one
+  // left unfinished is set aside below.
   const passes = [];
+  const record = () => ({
+    case: plan.caseName,
+    casePath: plan.casePath,
+    node: node.identifier,
+    sacmId: node.sacmId,
+    side: unit.side,
+    sha: build.sha,
+    sccgVersion: build.sccgVersion,
+    run: unit.run,
+    dryRun: options.dryRun,
+    finishedAt: new Date().toISOString(),
+    passes: mergedPasses(node.passes, passes, previous?.passes),
+  });
+  // Written after each pass, so an interruption loses at most the pass
+  // under way.
+  const pushPass = (entry) => {
+    passes.push(entry);
+    writeJson(recordPath, record());
+  };
   for (const pass of node.passes) {
     const dir = join(unitDir, `pass-${folderName(pass.id ?? 'one')}`);
     const folder = join(dir, 'case');
@@ -446,7 +467,7 @@ async function runUnit(unit, context) {
       // Gone, the saved review cannot be checked: the session runs again.
       if (checked.outcome !== 'not-saved') {
         log(`${unit.key} ${pass.id ?? 'one'}: checked again, ${checked.outcome}`);
-        passes.push(checked);
+        pushPass(checked);
         continue;
       }
     }
@@ -461,29 +482,22 @@ async function runUnit(unit, context) {
     const ran = options.dryRun
       ? await dryPass(build, folder, instances, { caseName: plan.caseName, sacmId: node.sacmId, pass: pass.id })
       : await claudePass(build, dir, folder, instances, prompt, context.agents[unit.side], context.tools[unit.side], context.env);
-    passes.push(await checkPass({ build, plan, node, pass, unitDir, dir, folder, ran }));
+    pushPass(await checkPass({ build, plan, node, pass, unitDir, dir, folder, ran }));
   }
-  const record = {
-    case: plan.caseName,
-    casePath: relative(repo, plan.source).replaceAll('\\', '/'),
-    node: node.identifier,
-    sacmId: node.sacmId,
-    side: unit.side,
-    sha: build.sha,
-    sccgVersion: build.sccgVersion,
-    run: unit.run,
-    dryRun: options.dryRun,
-    finishedAt: new Date().toISOString(),
-    passes,
-  };
-  writeJson(recordPath, record);
-  return record;
+  const done = record();
+  writeJson(recordPath, done);
+  return done;
 }
 
+// A unit the harness failed part way through: the passes it finished, as
+// recorded after each, kept; each other pass an error, run again by a run
+// going on.
 function failedUnitRecord(unit, error) {
+  const recordPath = join(out, unit.dir, 'record.json');
+  const recorded = existsSync(recordPath) ? readJson(recordPath) : null;
   return {
     case: unit.plan.caseName,
-    casePath: relative(repo, unit.plan.source).replaceAll('\\', '/'),
+    casePath: unit.plan.casePath,
     node: unit.node.identifier,
     sacmId: unit.node.sacmId,
     side: unit.side,
@@ -493,21 +507,7 @@ function failedUnitRecord(unit, error) {
     dryRun: options.dryRun,
     finishedAt: new Date().toISOString(),
     error: String(error?.message ?? error),
-    passes: unit.node.passes.map((pass) => ({
-      pass: pass.id,
-      outcome: 'error',
-      seconds: null,
-      turns: null,
-      costUsd: null,
-      model: null,
-      modelsUsed: [],
-      claudeCodeVersion: null,
-      toolsCalled: {},
-      refusals: [],
-      coverage: null,
-      findings: [],
-      marks: [],
-    })),
+    passes: failedPasses(unit.node.passes, recorded?.passes),
   };
 }
 
@@ -539,11 +539,24 @@ async function runAll() {
     tools[side] = sessionTools(agents[side], SERVER);
   }
 
+  // Each case's folder frozen once, into <out>/cases/, and hashed: every
+  // pass copies its case from there, never from the checkout. A run going
+  // on must find the copy it began with.
+  const manifestBefore = existsSync(join(out, 'manifest.json')) ? readJson(join(out, 'manifest.json')) : null;
+  const frozen = [];
+  for (const spec of options.cases) {
+    const source = resolve(repo, spec.path);
+    const into = join(out, 'cases', folderName(spec.path));
+    if (!existsSync(into) && folderSize(dirname(source)) > CASE_FOLDER_MAX) throw new Error(`${dirname(source)} is over 64 MB; put the case in a folder of its own`);
+    const expectedDigest = manifestBefore?.cases?.find((entry) => entry.path === spec.path)?.folderSha256 ?? null;
+    frozen.push({ spec, ...freezeCase(source, into, expectedDigest) });
+  }
+
   // The plan: each case's nodes and passes, as each commit gives them.
   const plans = [];
   for (const [at, spec] of options.cases.entries()) {
     for (const side of SIDES) {
-      const plan = await planCase(builds[side], spec, join(out, 'plan', `${at}-${side}`));
+      const plan = await planCase(builds[side], spec, frozen[at].source, join(out, 'plan', `${at}-${side}`));
       plans.push({ side, spec, plan });
       log(`${side}: ${spec.path}, ${plan.rows} row(s) in its tree, ${plan.nodes.length} node(s) planned, ${plan.nodes.reduce((sum, node) => sum + node.passes.length, 0)} pass(es)${plan.skipped.length ? `, ${plan.skipped.length} without a review` : ''}`);
     }
@@ -608,10 +621,9 @@ async function runAll() {
       ]),
     ),
     promptTemplateSha256: sha256(PROMPT_TEMPLATE),
-    cases: options.cases.map((spec) => {
-      const source = resolve(repo, spec.path);
-      return { path: spec.path, nodes: spec.nodes, sha256: sha256File(source) };
-    }),
+    // Each case as frozen in <out>/cases/: its file's hash and its whole
+    // folder's (scratch.mjs folderDigest).
+    cases: frozen.map(({ spec, source, digest }) => ({ path: spec.path, nodes: spec.nodes, copy: relative(out, dirname(source)).replaceAll('\\', '/'), sha256: sha256File(source), folderSha256: digest })),
     // The answer keys come with the seeded cases (L9's second PR).
     keys: [],
     plan: plans.map(({ side, spec, plan }) => ({ side, case: spec.path, nodes: plan.nodes, skipped: plan.skipped })),
@@ -730,6 +742,13 @@ function report() {
     };
   }
   if (missing) failures.push(`${missing} of ${manifest.units.length} planned unit(s) have no record`);
+  // A record written part way through a unit lacks the passes not yet run.
+  let missingPasses = 0;
+  for (const record of records) {
+    const planned = manifest.plan.find((entry) => entry.side === record.side && entry.case === record.casePath)?.nodes.find((node) => node.identifier === record.node)?.passes.length ?? 0;
+    missingPasses += Math.max(0, planned - record.passes.length);
+  }
+  if (missingPasses) failures.push(`${missingPasses} planned pass(es) of recorded units have no result`);
   const notCompleted = sessions.filter((session) => session.outcome !== 'completed').length;
   const result = {
     comparable: failures.length === 0,
