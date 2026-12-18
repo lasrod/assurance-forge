@@ -8,7 +8,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { translate, type MessageKey } from './i18n/messages';
-import { SharedWith, type Citer } from './ElementProperties';
+import { fieldKey, firstMade, SharedWith, type Citer } from './ElementProperties';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -58,5 +58,19 @@ describe('Shared with (#1380)', () => {
   it('says it in Japanese, the list before its words', () => {
     act(() => root.render(<SharedWith citers={citers(7)} onShow={() => {}} t={ja} data-testid="shared" />));
     expect(host.textContent).toBe('Sn2、Sn3、Sn4、Sn5、Sn6 ほか 2 件 と共有');
+  });
+});
+
+describe('the Evidence section’s field keys (#1380)', () => {
+  it('keys "new" only the Resource the first set made, not one cited after it', () => {
+    const before = new Set<string>();
+    // The set made R_new: it keeps the empty field's key.
+    const made = firstMade(['R_new'], before);
+    expect(made).toBe('R_new');
+    // RES_shared, cited after with the Solution still selected, keeps its own: no two fields share one.
+    const keys = ['RES_shared', 'R_new'].map((held) => fieldKey(held, made));
+    expect(keys).toEqual(['RES_shared', 'new']);
+    expect(fieldKey(null, null)).toBe('new');
+    expect(firstMade([null], before)).toBeNull();
   });
 });

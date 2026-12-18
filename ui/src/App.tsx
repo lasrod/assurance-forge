@@ -2098,6 +2098,11 @@ export function App({
   );
   // What the dialog lists is of its revision: another edit closes it.
   if (citeAsk && diagram && citeAsk.revision !== diagram.revision) setCiteAsk(null);
+  // Another file, even at the same revision: closed, and a list still being read for this one dropped.
+  useEffect(() => {
+    citeRequest.current += 1;
+    setCiteAsk(null);
+  }, [opened]);
   // The selected Solution's row, whose locations Element Properties edits (EV10).
   const selectedEvidence: EvidenceShown = {
     opener,

@@ -6,6 +6,7 @@
 // unavailable, saying so. "Shared with" names each other citer as a link
 // that selects it.
 
+import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 
 const hook = (page: Page) => page.evaluate(() => window.__assuranceForge!);
@@ -174,4 +175,47 @@ test('"and N more" opens every citer, and choosing one selects it in the diagram
   await all.getByRole('button', { name: 'Sn6' }).click();
   await expect.poll(() => selected(page)).toBe('Sn6');
   await expect(page.locator('.af-canvas-host')).toBeFocused();
+});
+
+test('another file opened while the dialog is open takes the dialog with it', async ({ page }) => {
+  await opened(page);
+  await choose(page, 'Sn2');
+  await page.getByTestId('cite-existing').click();
+  await expect(dialog(page)).toBeVisible();
+  // Its elements have the first's ids: a citation meant for the first must not reach it.
+  const other = readFileSync('../testdata/sacm/evidence.sacm.xmi', 'utf8').replaceAll('content="EvidenceCase"', 'content="SecondCase"');
+  await page.getByTestId('open-file').setInputFiles({ name: 'second.sacm', mimeType: 'application/xml', buffer: Buffer.from(other) });
+  await expect(page.getByText('SecondCase').first()).toBeVisible();
+  await expect(dialog(page)).toHaveCount(0);
+});
+
+test('a location typed on a Solution that cited nothing, then a Resource cited: each field keeps its own text', async ({ page }) => {
+  await opened(page);
+  await choose(page, 'Sn9');
+  const fields = page.getByTestId('element-location');
+  await expect(fields).toHaveCount(1);
+  await fields.first().fill('reports/new.pdf');
+  await fields.first().press('Enter');
+  await expect.poll(() => revision(page)).toBe(2);
+  // Cited with the Solution still selected.
+  await page.getByTestId('cite-existing').click();
+  await page.getByTestId('cite-filter').fill('Field data');
+  await page.getByTestId('cite-filter').press('Enter');
+  await expect.poll(() => revision(page)).toBe(3);
+  await expect(fields).toHaveCount(2);
+  const values = () => fields.evaluateAll((each) => each.map((field) => (field as HTMLInputElement).value));
+  await expect.poll(values).toEqual(expect.arrayContaining(['reports/new.pdf', 'field/2026/braking-events.csv']));
+  const cited = (await values()).indexOf('field/2026/braking-events.csv');
+  const own = 1 - cited;
+  await fields.nth(cited).fill('field/2026/changed.csv');
+  await fields.nth(cited).press('Enter');
+  await expect.poll(() => revision(page)).toBe(4);
+  await expect(fields.nth(own)).toHaveValue('reports/new.pdf');
+  await expect(fields.nth(cited)).toHaveValue('field/2026/changed.csv');
+  // A draft in one stays in it.
+  await fields.nth(own).fill('reports/newer.pdf');
+  await fields.nth(cited).focus();
+  await expect.poll(() => revision(page)).toBe(5);
+  await expect(fields.nth(own)).toHaveValue('reports/newer.pdf');
+  await expect(fields.nth(cited)).toHaveValue('field/2026/changed.csv');
 });

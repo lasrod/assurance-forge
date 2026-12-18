@@ -582,6 +582,16 @@ export function SharedWith({ citers, onShow, t, ...rest }: { citers: readonly Ci
   );
 }
 
+/** The first of `held` not in `before`: the one a set with none named made (W45, W53); null while none has appeared. */
+export function firstMade(held: readonly (string | null)[], before: ReadonlySet<string>): string | null {
+  return held.find((each): each is string => each !== null && !before.has(each)) ?? null;
+}
+
+/** A field's key: "new" for the empty field and for the one its set made, so it stays; its element's id for every other (#1380). */
+export function fieldKey(held: string | null, made: string | null): string {
+  return held === null || held === made ? 'new' : held;
+}
+
 /** The name, version and date of an Artifact the evidence cites (null for a first one, made by the first set), and the others citing it. */
 export interface ArtifactFields {
   artifact: string | null;
@@ -699,12 +709,15 @@ function EvidenceSection({
   // Resource when one before it changes. The empty field of evidence that
   // cites none is keyed "new", and so is the Resource it then makes, which
   // was not cited before: the field stays, and keeps its focus.
-  const made = useRef<{ row: string; before: Set<string> } | null>(null);
+  // Only the first Resource to appear after it is keyed so: another, cited
+  // later with the Solution still selected, keeps its own key (#1380).
+  const made = useRef<{ row: string; before: Set<string>; made: string | null } | null>(null);
   if (made.current && made.current.row !== row.id) made.current = null;
-  const key = (field: LocationField) =>
-    field.resource === null || (made.current !== null && !made.current.before.has(field.resource)) ? 'new' : field.resource;
+  const makingResource = made.current;
+  if (makingResource && makingResource.made === null) makingResource.made = firstMade(fields.map((field) => field.resource), makingResource.before);
+  const key = (field: LocationField) => fieldKey(field.resource, makingResource?.made ?? null);
   const commit = (field: LocationField) => (text: string, language: string) => {
-    if (field.resource === null) made.current = { row: row.id, before: new Set(fields.flatMap((each) => (each.resource ? [each.resource] : []))) };
+    if (field.resource === null) made.current = { row: row.id, before: new Set(fields.flatMap((each) => (each.resource ? [each.resource] : []))), made: null };
     return onLocation(row.id, field.resource, text, shared(field.sharedWith), language);
   };
   return (
