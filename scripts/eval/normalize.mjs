@@ -12,7 +12,10 @@
 // READERS, and nothing else changes. Each finding comes out with
 // `guidelines` (always a list) and `guideline` (its one guideline, or null
 // when it cites several, as a finding from before 0.12 may: D2); coverage
-// comes out as one entry per pass or per guideline assessed.
+// comes out as one entry per pass or per guideline assessed. A finding its
+// reviewer withdrew (state `withdrawn`, report version 11 on; #997) stays in
+// the report, but is not a finding: it is in `withdrawn`, never in
+// `findings`, and covers no pass.
 
 const ASSESSMENTS = new Set(['finding', 'no_finding', 'not_applicable', 'cannot_judge']);
 
@@ -94,6 +97,8 @@ const perGuideline = {
   },
 };
 
+export const isWithdrawn = (entry) => entry.state === 'withdrawn';
+
 // The newest first: the first that reads a report reads it.
 export const READERS = [perGuideline, passMarks];
 
@@ -103,23 +108,24 @@ export function normalizeReport(report, readers = READERS) {
   }
   const reader = readers.find((candidate) => candidate.reads(report));
   if (!reader) throw new Error(`no reader for review report version ${report.version}`);
-  const { findings, coverage } = reader.read(report);
+  const { findings: all, coverage } = reader.read(report);
   return {
     shape: reader.shape,
     version: report.version ?? null,
     sccgVersion: report.sccgVersion ?? null,
-    findings,
+    findings: all.filter((entry) => !isWithdrawn(entry)),
+    withdrawn: all.filter(isWithdrawn),
     coverage,
   };
 }
 
-// What one node's review holds in one pass: its findings (open ones; a
-// finding the reviewer withdrew is gone from the report) and whether the
+// What one node's review holds in one pass: its findings (not those its
+// reviewer withdrew, which stay in the report as withdrawn) and whether the
 // pass is covered, by a finding, a mark, or an assessment of every
 // guideline the pass names when `guidelines` is given.
 export function passCoverage(normalized, { node, pass, guidelines = null }) {
   const samePass = (entry) => (entry.pass ?? null) === (pass ?? null) && entry.node === node;
-  const findings = normalized.findings.filter(samePass);
+  const findings = normalized.findings.filter((entry) => samePass(entry) && !isWithdrawn(entry));
   const coverage = normalized.coverage.filter(samePass);
   const marked = coverage.some((entry) => entry.via === 'mark');
   let assessed = null;

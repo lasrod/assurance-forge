@@ -30,11 +30,12 @@
 
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, join, parse, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { claudeVersion, mcpClient, readTranscript, runClaude, summarizeTranscript } from '../lib/claude-session.mjs';
+import { claudeVersion, killTree, mcpClient, readTranscript, runClaude, summarizeTranscript } from '../lib/claude-session.mjs';
+import { copyCaseFolder, readSavedReview, runPool } from './scratch.mjs';
 import {
   expectedSccg,
   parseAgentDefinition,
@@ -197,9 +198,8 @@ async function treeRows(mcp) {
   return rows;
 }
 
-// The case's folder, copied whole, so the files its Solutions and Contexts
-// cite beside it and the cases it links are there to read. The case's own
-// saved review is left out: each review starts with none.
+// The case's folder is copied whole (copyCaseFolder), without any saved
+// review: each review starts with none.
 const CASE_FOLDER_MAX = 64 * 1024 * 1024;
 function folderSize(folder) {
   let size = 0;
@@ -210,13 +210,24 @@ function folderSize(folder) {
   }
   return size;
 }
-function copyCase(source, folder) {
-  const report = `${basename(source).replace(/\.sacm\.xmi$|\.xmi$|\.sacm$/, '')}.review.json`;
-  cpSync(dirname(source), folder, {
-    recursive: true,
-    filter: (path) => basename(path) !== '.git' && basename(path) !== report,
-  });
-  return join(folder, basename(source));
+const copyCase = copyCaseFolder;
+
+// The sessions running now, each killed with its children if the run ends
+// before they do.
+const live = new Set();
+const killLive = () => {
+  for (const child of live) killTree(child);
+  live.clear();
+};
+process.on('SIGINT', () => {
+  killLive();
+  process.exit(130);
+});
+
+// The name of the review saved beside the scratch case, as af-mcp's
+// open_case gives it: null when none was saved.
+async function savedReviewName(build, folder, instances, caseName) {
+  return withClient(build, folder, instances, async (mcp) => (await mcp.tool('open_case', { path: caseName })).review ?? null);
 }
 
 // One case on one commit: its nodes to review, by identifier and SACM id,
@@ -325,6 +336,8 @@ async function claudePass(build, dir, folder, instances, prompt, agent, tools, e
     transcriptPath,
     stderrPath: join(dir, 'claude-stderr.log'),
     timeoutMinutes: options.timeoutMinutes,
+    onSpawn: (child) => live.add(child),
+    onClose: (child) => live.delete(child),
   });
   return { ...ran, summary: summarizeTranscript(readTranscript(transcriptPath)) };
 }
@@ -359,12 +372,21 @@ async function runUnit(unit, context) {
     const ran = options.dryRun
       ? await dryPass(build, folder, instances, { caseName: plan.caseName, sacmId: node.sacmId, pass: pass.id })
       : await claudePass(build, dir, folder, instances, prompt, context.agents[unit.side], context.tools[unit.side], context.env);
-    const reportFile = readdirSync(folder).find((name) => name.endsWith('.review.json')) ?? null;
-    let normalized = null;
+    // The case's own review, by the name af-mcp gives it, and no other.
+    let reviewName = null;
     let reportError = null;
-    if (reportFile) {
+    try {
+      reviewName = await savedReviewName(build, folder, join(dir, 'check-instances'), plan.caseName);
+    } catch (error) {
+      reportError = `the check's own client: ${error.message}`;
+    }
+    const saved = readSavedReview(folder, reviewName);
+    const reportFile = saved.report ? saved.name : null;
+    reportError = reportError ?? saved.error;
+    let normalized = null;
+    if (saved.report) {
       try {
-        normalized = normalizeReport(readJson(join(folder, reportFile)));
+        normalized = normalizeReport(saved.report);
       } catch (error) {
         reportError = error.message;
       }
@@ -392,6 +414,7 @@ async function runUnit(unit, context) {
       reportError,
       shape: normalized?.shape ?? null,
       findings: normalized ? normalized.findings.filter((finding) => finding.node === node.sacmId && (finding.pass ?? null) === (pass.id ?? null)) : [],
+      withdrawn: normalized ? normalized.withdrawn.filter((finding) => finding.node === node.sacmId && (finding.pass ?? null) === (pass.id ?? null)).length : 0,
       marks: normalized ? normalized.coverage.filter((entry) => entry.node === node.sacmId && (entry.pass ?? null) === (pass.id ?? null)) : [],
     });
   }
@@ -410,6 +433,37 @@ async function runUnit(unit, context) {
   };
   writeJson(recordPath, record);
   return record;
+}
+
+function failedUnitRecord(unit, error) {
+  return {
+    case: unit.plan.caseName,
+    casePath: relative(repo, unit.plan.source).replaceAll('\\', '/'),
+    node: unit.node.identifier,
+    sacmId: unit.node.sacmId,
+    side: unit.side,
+    sha: unit.build.sha,
+    sccgVersion: unit.build.sccgVersion,
+    run: unit.run,
+    dryRun: options.dryRun,
+    finishedAt: new Date().toISOString(),
+    error: String(error?.message ?? error),
+    passes: unit.node.passes.map((pass) => ({
+      pass: pass.id,
+      outcome: 'error',
+      seconds: null,
+      turns: null,
+      costUsd: null,
+      model: null,
+      modelsUsed: [],
+      claudeCodeVersion: null,
+      toolsCalled: {},
+      refusals: [],
+      coverage: null,
+      findings: [],
+      marks: [],
+    })),
+  };
 }
 
 async function runAll() {
@@ -521,13 +575,18 @@ async function runAll() {
   log(`${order.length} unit(s), ${order.reduce((sum, unit) => sum + unit.node.passes.length, 0)} session(s), ${options.concurrency} at once, seed ${seed}${options.dryRun ? ', dry run' : `, ${options.model}`}`);
   const records = [];
   let stop = null;
-  let nextUnit = 0;
   const context = { agents, tools, env };
-  const worker = async () => {
-    while (!stop && nextUnit < order.length) {
-      const unit = order[nextUnit];
-      nextUnit += 1;
-      const record = await runUnit(unit, context);
+  const runOne = async (unit) => {
+    let record;
+    try {
+      record = await runUnit(unit, context);
+    } catch (error) {
+      // A unit that failed in the harness is recorded as an error, which a
+      // run going on tries again, and the other units go on.
+      record = failedUnitRecord(unit, error);
+      writeJson(join(out, unit.dir, 'record.json'), record);
+    }
+    {
       records.push(record);
       const line = record.passes.map((pass) => `${pass.pass ?? 'one'} ${pass.outcome} ${pass.seconds}s ${pass.turns ?? '-'}t ${pass.costUsd ?? '-'}$`).join(', ');
       log(`${unit.key}: ${line}`);
@@ -536,7 +595,7 @@ async function runAll() {
       if (wrongModel) stop = `a session ran on ${wrongModel.model}, not ${options.model}`;
     }
   };
-  await Promise.all(Array.from({ length: Math.min(options.concurrency, order.length) }, worker));
+  await runPool(order, options.concurrency, runOne, () => Boolean(stop));
 
   const versionAfter = options.dryRun ? 'dry-run' : claudeVersion(options.claude, env);
   const sessions = records.flatMap((record) => record.passes.map((pass) => ({ ...pass, dryRun: record.dryRun })));
@@ -679,5 +738,6 @@ try {
   process.exit(passed ? 0 : 1);
 } catch (error) {
   console.error(error.message ?? error);
+  killLive();
   process.exit(1);
 }

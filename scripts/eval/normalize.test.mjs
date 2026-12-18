@@ -102,3 +102,26 @@ test('a pass is covered by a finding, a mark, or every guideline assessed', () =
   assert.deepEqual(passCoverage(assessedOnly, { node: 'n2', pass: 'wording', guidelines: ['CL.1', 'CL.3'] }), { findings: 0, marked: false, assessed: 2, covered: true });
   assert.deepEqual(passCoverage(assessedOnly, { node: 'n2', pass: 'wording', guidelines: ['CL.1', 'CL.3', 'CL.5'] }), { findings: 0, marked: false, assessed: 2, covered: false });
 });
+
+test('a finding its reviewer withdrew is no finding and covers no pass', () => {
+  const withdrawn = {
+    ...before,
+    version: 11,
+    findings: [
+      { ...before.findings[1], status: { state: 'withdrawn' } },
+      { ...before.findings[0], id: 'F3', status: { state: 'amended' } },
+    ],
+    marks: [],
+  };
+  const read = normalizeReport(withdrawn);
+  assert.deepEqual(read.findings.map((finding) => finding.id), ['F3']);
+  assert.deepEqual(read.withdrawn.map((finding) => finding.id), ['F2']);
+  assert.deepEqual(passCoverage(read, { node: 'n2', pass: 'wording' }), { findings: 0, marked: false, assessed: null, covered: false });
+  // Even when handed a normalized report that still holds one.
+  const unfiltered = { ...read, findings: [...read.findings, ...read.withdrawn] };
+  assert.equal(passCoverage(unfiltered, { node: 'n2', pass: 'wording' }).covered, false);
+  // Per guideline too.
+  const after11 = normalizeReport({ ...after, findings: [{ ...after.findings[0], status: { state: 'withdrawn' } }] });
+  assert.deepEqual(after11.findings, []);
+  assert.equal(after11.withdrawn.length, 1);
+});

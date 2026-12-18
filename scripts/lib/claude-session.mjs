@@ -49,9 +49,11 @@ export function claudeVersion(claudeCommand = 'claude', env = process.env) {
 
 // Runs `claude` with `args` once, the prompt given in `args` or, through a
 // shim, on stdin. Its stream-json goes to `transcriptPath` and its stderr to
-// `stderrPath`. Killed with its children after `timeoutMinutes`.
+// `stderrPath`. Killed with its children after `timeoutMinutes`. `onSpawn`
+// is given the child as it starts, and `onClose` once it has ended, so a
+// caller can kill every session still running before it exits.
 // Resolves to { exitCode, timedOut, spawnError, seconds }.
-export async function runClaude({ claudeCommand = 'claude', args, prompt, cwd, env = process.env, transcriptPath, stderrPath, timeoutMinutes }) {
+export async function runClaude({ claudeCommand = 'claude', args, prompt, cwd, env = process.env, transcriptPath, stderrPath, timeoutMinutes, onSpawn, onClose }) {
   const claudePath = resolveCommand(claudeCommand);
   const throughShell = runsThroughShell(claudePath);
   const started = Date.now();
@@ -84,6 +86,7 @@ export async function runClaude({ claudeCommand = 'claude', args, prompt, cwd, e
         shell: throughShell,
       });
       if (throughShell) child.stdin.end(prompt);
+      onSpawn?.(child);
     } catch (error) {
       spawnError = String(error);
       done(null);
@@ -98,14 +101,14 @@ export async function runClaude({ claudeCommand = 'claude', args, prompt, cwd, e
     const timer = setTimeout(
       () => {
         timedOut = true;
-        if (process.platform === 'win32') spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore' });
-        else child.kill('SIGKILL');
+        killTree(child);
       },
       timeoutMinutes * 60 * 1000,
     );
     // 'close', not 'exit': it comes once claude's output has all been read.
     child.on('close', (code) => {
       clearTimeout(timer);
+      onClose?.(child);
       done(code);
     });
   });
@@ -114,6 +117,14 @@ export async function runClaude({ claudeCommand = 'claude', args, prompt, cwd, e
     await finished(stream).catch(() => undefined);
   }
   return { exitCode, timedOut, spawnError, seconds: (Date.now() - started) / 1000 };
+}
+
+// Kills a process and its children: on Windows a shim's cmd.exe, claude
+// and the af-mcp it started all go.
+export function killTree(child) {
+  if (!child?.pid || child.exitCode !== null) return;
+  if (process.platform === 'win32') spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore' });
+  else child.kill('SIGKILL');
 }
 
 // The transcript's events, one per line; a line cut short by a kill is left

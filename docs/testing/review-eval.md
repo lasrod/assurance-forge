@@ -99,9 +99,13 @@ two of one node at once.
   `save_review` at the end.
 - Each pass reviews its own scratch copy of the case's folder, so the
   files the case cites beside it and the cases it links can be read. The
-  copy leaves out the case's own saved review, so each review starts with
-  none. A folder over 64 MB is refused. The pass saves its own review
-  beside its copy. The skill's reviewers do not see each other's findings
+  copy leaves out every saved review (`*.review.json`), so each review
+  starts with none. A folder over 64 MB is refused. The pass saves its own
+  review beside its copy. The review read afterwards is the one af-mcp's
+  `open_case` names for the case, never another case's.
+- A unit that fails in the harness itself is recorded with an `error`
+  outcome, and the other units go on. When the run ends early, every
+  session still running is killed with its children, af-mcp included. The skill's reviewers do not see each other's findings
   either: a packet leaves out what the review under way has filed (MF17).
 
 **The protections.** These are the nightly agent run's:
@@ -186,7 +190,8 @@ into one:
 
 Each finding comes out with `guidelines` (always a list) and `guideline`
 (its one guideline, or null when it cites several, as a finding saved
-before 0.12 may; D2).
+before 0.12 may; D2). A finding its reviewer withdrew (state `withdrawn`,
+report version 11 on) is not counted as a finding and covers no pass.
 
 ## The pilot, 18 December 2026
 
