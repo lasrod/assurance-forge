@@ -1359,3 +1359,58 @@ fn a_path_in_japanese_text_is_read_between_full_width_marks() {
         ["Sn2", "Sn5"]
     );
 }
+
+/// A Solution with a name and, when given, a statement in English.
+fn named_solution(name: &str, statement: Option<&str>) -> Vec<String> {
+    let description = statement
+        .map(|text| {
+            format!(r#"<description xmi:id="d1"><content><value lang="en" content="{text}"/></content></description>"#)
+        })
+        .unwrap_or_default();
+    let document = parse(&format!(
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
+  <name content="Case"/>
+  <argumentPackage xmi:id="p"><name content="P"/>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G1"><name content="G1"/></argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn1"><name content="{name}"/>{description}</argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="AE1" source="Sn1" target="G1"><name content="AE1"/></argumentElement>
+  </argumentPackage>
+</sacm:AssuranceCasePackage>"#
+    ));
+    candidates(&document)
+        .into_iter()
+        .filter(|(check, _)| check == RESTATED)
+        .map(|(_, element)| element)
+        .collect()
+}
+
+#[test]
+fn ev10_reads_the_statement_alone_or_the_name_when_there_is_none() {
+    // V36: SELECTED_EVIDENCE's text is the statement (V20). The name's
+    // numbers are not added to the statement's: two numbers and a path
+    // are one signal.
+    assert_eq!(
+        named_solution(
+            "Rig tests: 3 rigs, 120 runs",
+            Some("3 rigs, 120 runs (tests/rigs.rs)")
+        ),
+        Vec::<String>::new()
+    );
+    // The statement alone holds two signals.
+    assert_eq!(
+        named_solution(
+            "Rig tests",
+            Some("3 rigs, 120 runs, 2 faults, 0 failures (tests/rigs.rs)")
+        ),
+        ["Sn1"]
+    );
+    // No statement: the name is the text.
+    assert_eq!(
+        named_solution(
+            "3 rigs, 120 runs, 2 faults, 0 failures (tests/rigs.rs)",
+            None
+        ),
+        ["Sn1"]
+    );
+}

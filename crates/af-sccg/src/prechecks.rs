@@ -292,10 +292,11 @@ pub fn cited(document: &Document, node: &Node) -> Cited {
 struct EvidenceItem {
     /// Its name and statement, in lower case, each language's apart.
     text: String,
-    /// Its texts as written, one for each language of its statement, its
-    /// name (when it is not its identifier again) before each: EV.10 counts
-    /// in one language's text, so a statement given in two languages does
-    /// not count its numbers twice.
+    /// The text SELECTED_EVIDENCE sends, as written, one for each language:
+    /// its statement, or its name when it has none (V20, V36). EV.10 reads
+    /// it alone, as SCCG's pre-check does, so a name is not read beside a
+    /// statement, and a statement given in two languages does not count its
+    /// numbers twice.
     written: Vec<String>,
     locations: Vec<String>,
     /// Each cited `Resource` that has a location: its values. An `href`
@@ -316,16 +317,15 @@ impl EvidenceItem {
         let (mut version, mut date) = (false, false);
         let (mut version_text, mut date_text): (Option<String>, Option<String>) = (None, None);
         if let Some(element) = document.get(&node.id) {
+            let named = element
+                .name()
+                .and_then(|name| af_terms::text::value_text(document, name));
             // Its name, when it is not its identifier again: an identifier's
             // parts are no words of the reference ("Sn_Current").
-            if let Some(name) = element
-                .name()
-                .and_then(|name| af_terms::text::value_text(document, name))
-                .filter(|name| *name != node.identifier)
-            {
+            if let Some(name) = named.filter(|name| *name != node.identifier) {
                 texts.push(name.to_owned());
             }
-            let name = texts.first().cloned();
+            let skip = texts.len();
             if let Some(content) = element
                 .descriptions()
                 .next()
@@ -339,14 +339,11 @@ impl EvidenceItem {
                         .map(str::to_owned),
                 );
             }
-            let statements = &texts[usize::from(name.is_some())..];
-            written = match (&name, statements.is_empty()) {
-                (Some(name), true) => vec![name.clone()],
-                (Some(name), false) => statements
-                    .iter()
-                    .map(|statement| format!("{name}\n{statement}"))
-                    .collect(),
-                (None, _) => statements.to_vec(),
+            let statements = &texts[skip..];
+            written = if statements.is_empty() {
+                named.map(str::to_owned).into_iter().collect()
+            } else {
+                statements.to_vec()
             };
             let hrefs = element.hrefs(ReferenceEnd::ReferencedArtifactElement);
             let cited = element.references(ReferenceEnd::ReferencedArtifactElement);
