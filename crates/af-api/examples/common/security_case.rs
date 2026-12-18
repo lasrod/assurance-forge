@@ -823,8 +823,8 @@ fn supply_chain() -> Node {
                         "The SCCG catalogue the review checks against is built in from its pinned version, and checked as its contract requires (DE3).",
                         vec![
                             Solution(
-                                "The test that the built-in catalogue is SCCG 0.11.0.",
-                                "crates/af-sccg/tests/catalogue.rs#sg1_the_built_in_catalogue_is_sccg_0_11_0",
+                                "The test that the built-in catalogue is the SCCG release the submodule is pinned to.",
+                                "crates/af-sccg/tests/catalogue.rs#sg1_the_built_in_catalogue_is_the_pinned_release",
                             ),
                             Solution(
                                 "The test that each check refuses what it is for.",

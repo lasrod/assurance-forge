@@ -121,6 +121,10 @@ function Value({ value, t, identifierOf }: { value: unknown; t: T; identifierOf:
     );
   }
   if (isElement(value)) {
+    // An item's own fields beside the element's (contract 4.0.0): a
+    // parent's relationship_type and module, a strategy's strategy_context.
+    const shown = new Set(['element_id', 'element_type', 'text', 'away']);
+    const more = Object.entries(value).filter(([key]) => !shown.has(key));
     return (
       <>
         <span className="datum-mono" title={value.element_id}>
@@ -140,6 +144,12 @@ function Value({ value, t, identifierOf }: { value: unknown; t: T; identifierOf:
           </span>
         )}{' '}
         {value.text}
+        {more.map(([key, inner]) => (
+          <span key={key}>
+            {' · '}
+            <span className="datum-mono">{key}</span>: <Value value={inner} t={t} identifierOf={identifierOf} />
+          </span>
+        ))}
       </>
     );
   }

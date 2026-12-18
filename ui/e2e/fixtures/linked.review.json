@@ -1,7 +1,7 @@
 {
   "format": "assurance-forge-review",
   "version": 9,
-  "sccgVersion": "0.11.0",
+  "sccgVersion": "0.12.0",
   "case": {
     "file": "linked-case.sacm.xmi",
     "digest": "sha256:7b404649b45f07f48f04f9e945179925159f49f933e91e34fcef1b2dcfd1859c",

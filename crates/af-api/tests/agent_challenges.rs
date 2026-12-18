@@ -1038,8 +1038,8 @@ fn issue_1026_the_tree_names_the_proposals_waiting_under_each_node() {
 fn issue_1024_the_sccg_resources_serve_the_profiles_as_the_review_reads_them() {
     // sccg://profile/<id> and sccg://catalogue give an Assumption's, a
     // Justification's and a Context's profile SU.1, once, as their packets
-    // and the guidelines tool do: one answer by resource as by tool. The
-    // others are as SCCG publishes them.
+    // and the guidelines tool do: one answer by resource as by tool. Since
+    // SCCG 0.12.0, every profile is as SCCG publishes it.
     let read = |uri: &str| -> serde_json::Value {
         let text =
             af_api::agent_resource(uri).unwrap_or_else(|refusal| panic!("{uri}: {refusal:?}"));
@@ -1068,10 +1068,13 @@ fn issue_1024_the_sccg_resources_serve_the_profiles_as_the_review_reads_them() {
         "justification_review",
         "context_review",
     ] {
-        assert_eq!(su1(&of(&published, id)), 0, "SCCG's {id} has SU.1 now");
+        // SCCG 0.12.0 publishes SU.1 there itself (SCCG #44): served once,
+        // as published. The stopgap that added it goes in #1397's L5.
+        assert_eq!(su1(&of(&published, id)), 1, "SCCG's {id}");
         let profile = read(&format!("sccg://profile/{id}"));
         assert_eq!(su1(&profile), 1, "{profile}");
         assert_eq!(profile, of(&catalogue, id), "{id}");
+        assert_eq!(profile, of(&published, id), "{id}");
     }
     for id in [
         "claim_review",

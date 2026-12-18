@@ -3063,7 +3063,7 @@
       </taggedValue>
       <description xmi:id="description_169">
         <content>
-          <value lang="en" content="The test that the built-in catalogue is SCCG 0.11.0." />
+          <value lang="en" content="The test that the built-in catalogue is the SCCG release the submodule is pinned to." />
         </content>
       </description>
     </argumentElement>
@@ -4262,7 +4262,7 @@
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_89">
       <name />
       <location>
-        <value lang="en" content="crates/af-sccg/tests/catalogue.rs#sg1_the_built_in_catalogue_is_sccg_0_11_0" />
+        <value lang="en" content="crates/af-sccg/tests/catalogue.rs#sg1_the_built_in_catalogue_is_the_pinned_release" />
       </location>
     </artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="resource_90">

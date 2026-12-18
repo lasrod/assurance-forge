@@ -21,7 +21,7 @@ async function select(page: Page, name: RegExp, id: string) {
   await expect.poll(async () => (await hook(page)).selected).toBe(id);
 }
 
-test('a claim: its role and profile on one line, and no list of its 33 guidelines', async ({ page }) => {
+test('a claim: its role and profile on one line, and no list of its 35 guidelines', async ({ page }) => {
   await opened(page, 'sacm_example_core_argument.sacm.xmi');
   await select(page, /SubClaim_Architecture/, 'cl_sub_1');
   await expect(page.getByTestId('element-sccg-role')).toHaveText('Claim');
@@ -29,7 +29,7 @@ test('a claim: its role and profile on one line, and no list of its 33 guideline
   await expect(page.getByTestId('element-sccg-role')).not.toHaveAttribute('aria-label');
   await expect(page.getByTestId('element-review').locator('.af-review-profile')).toContainText(/^SCCG role:\u00A0Claim/);
   await expect(page.getByTestId('element-sccg-profile')).toHaveText('Claim review');
-  await expect(page.getByTestId('element-sccg-guidelines')).toHaveText('33 guidelines');
+  await expect(page.getByTestId('element-sccg-guidelines')).toHaveText('35 guidelines');
   // The guidelines are in the filing picker and the Guidelines tab, not here.
   await expect(section(page).getByRole('button', { name: 'CL.1', exact: true })).toHaveCount(0);
   await expect(section(page).getByRole('group', { name: 'By hand' }).getByRole('button', { name: 'New finding…' })).toBeVisible();
@@ -83,5 +83,5 @@ test('in Japanese: the section’s words translated, the catalogue’s names as 
   await expect(section(page)).toContainText('レビュー');
   await expect(page.getByTestId('element-sccg-role')).toHaveText('主張');
   await expect(page.getByTestId('element-sccg-profile')).toHaveText('Claim review');
-  await expect(page.getByTestId('element-sccg-guidelines')).toHaveText('ガイドライン 33 件');
+  await expect(page.getByTestId('element-sccg-guidelines')).toHaveText('ガイドライン 35 件');
 });

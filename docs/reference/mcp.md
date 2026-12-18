@@ -2323,7 +2323,7 @@ Resource templates, read by id:
 
 ## 6. Every code an agent can meet
 
-The 378 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside it (MF15): af-mcp's own, the review's, the problems' and the editor's that `propose` can meet, by family. The core sends codes only; af-mcp adds the meaning, and a libSACM problem's meaning goes on with its template's words. AF-MCP-020, AF-MCP-021, AF-MCP-022 are said between af-mcp and the web page as it connects, and refuse no tool (WL5, WL6). AF-MCP-015 is no longer sent, kept with its meaning for an answer of an earlier build.
+The 379 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside it (MF15): af-mcp's own, the review's, the problems' and the editor's that `propose` can meet, by family. The core sends codes only; af-mcp adds the meaning, and a libSACM problem's meaning goes on with its template's words. AF-MCP-020, AF-MCP-021, AF-MCP-022 are said between af-mcp and the web page as it connects, and refuse no tool (WL5, WL6). AF-MCP-015 is no longer sent, kept with its meaning for an answer of an earlier build.
 
 ### AF-MCP (49)
 
@@ -2400,7 +2400,7 @@ The 378 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside
 | AF-REVIEW-016 | A proposal is open already, or none is. |
 | AF-REVIEW-017 | The proposal changes nothing. |
 | AF-REVIEW-018 | Findings are not filed or changed while a proposal is open. |
-| AF-REVIEW-019 | Not implemented: the node has several parents or strategies, or an ancestor several parents, so this package is not built. It tells the review nothing about the case. |
+| AF-REVIEW-019 | Not implemented: the node or an ancestor has several parents, so its inherited context is not built. It tells the review nothing about the case. |
 | AF-REVIEW-020 | Not implemented: the case has no place that holds this package, so it is not built. It tells the review nothing about the case. |
 | AF-REVIEW-021 | The node has no SCCG review profile, so it has no review packet. When an id follows the node's, the node is an away element: it repeats that element, of another module, which is developed and reviewed there; call review\_packet on that id. |
 | AF-REVIEW-022 | The pass has an open finding on this node, so it is not marked as having found nothing. Its id follows; when this session filed it in the review under way, element and review\_packet leave it out, and review lists it. |
@@ -2638,7 +2638,7 @@ The 378 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside
 | AF-GSN-032 | Information: the pattern's description has no intent, applicability or consequences, as the argument topic names (GSN v3 1:3.4). Set with setPatternText. |
 | AF-GSN-033 | The element is an instance of a pattern element (its abstractForm names an element of a pattern package of the case), and its texts still hold the tokens named, which that pattern declares as parameters: a parameter left unfilled (GSN v3 1:3.1.3). Replace each with its value: setText. No repair is offered. |
 
-### SCCG pre-checks (5)
+### SCCG pre-checks (6)
 
 | Code | Meaning |
 |---|---|
@@ -2647,6 +2647,7 @@ The 378 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside
 | check-evidence-citation-precision | The evidence cites a whole artifact: no section, table, figure or test identifier, no fragment, and no path of a source, test or data file inside a folder. A candidate finding under EV.4, for a reviewer to judge. |
 | check-evidence-control-attributes | The evidence gives no owner, version, status, date or location: a candidate finding under EV.7, for a reviewer to judge. |
 | check-evidence-state-fixed | The evidence cites content that may change, with no fixed version: a candidate finding under EV.8, for a reviewer to judge. With the arguments branch and location: the location is a repository's URL on that reference, read as a branch (not a commit, nor a tag with a version number), which moves with it; a tag or a commit in the URL fixes it. |
+| check-evidence-restated | The evidence's text restates the evidence (requirement identifiers, a file path, numbers) instead of naming and locating it: a candidate finding under EV.10, for a reviewer to judge. Not run yet by this version of Assurance Forge, so a packet reports it not\_run, never clear. |
 
 ### AF-REG (4)
 

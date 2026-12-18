@@ -942,8 +942,8 @@ description = "The Guidelines tab shows the Safety Case Core Guidelines built in
 status = "available"
 milestone = 3
 tests = [
-  "crates/af-sccg/tests/catalogue.rs::sg1_the_built_in_catalogue_is_sccg_0_11_0",
-  "ui/e2e/guidelines.spec.ts::the 45 guidelines by category, and one chosen shown whole",
+  "crates/af-sccg/tests/catalogue.rs::sg1_the_built_in_catalogue_is_the_pinned_release",
+  "ui/e2e/guidelines.spec.ts::the 46 guidelines by category, and one chosen shown whole",
   "ui/e2e/guidelines.spec.ts::by element role: a group for each role, a guideline under each that reviews it, the one chosen kept",
 ]
 docs = ["docs/roadmap/milestone-3-sccg.md"]
@@ -956,7 +956,7 @@ status = "available"
 milestone = 3
 tests = [
   "crates/af-sccg/tests/catalogue.rs::sg3_each_kind_of_node_has_its_role_and_profile",
-  "ui/e2e/element-guidelines.spec.ts::a claim: its role and profile on one line, and no list of its 33 guidelines",
+  "ui/e2e/element-guidelines.spec.ts::a claim: its role and profile on one line, and no list of its 35 guidelines",
 ]
 
 [[capability]]
