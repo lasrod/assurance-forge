@@ -2493,7 +2493,9 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
   /**
    * The evidence `evidence` stops citing the Artifact or Resource `element`,
    * which stays in the file (W104, #1380): one undo step, the canvas keeping
-   * its view and selection; `said` what the status says of it.
+   * its view and selection. `said`, what the status says of it, is said by
+   * `publish`, once the caller has moved the focus (a screen reader cuts
+   * short a status said before the focus moves); a refusal is said at once.
    */
   const stopCiting = useCallback(
     async (
@@ -2501,21 +2503,32 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       element: string,
       onShown: EditShown,
       said: Extract<DocumentState, { kind: 'evidenceUncited' }>,
-    ): Promise<{ outcome: TextOutcome; code: string | null }> => {
+    ): Promise<{ outcome: TextOutcome; code: string | null; publish: (() => void) | null }> => {
       let code: string | null = null;
+      let made: number | null = null;
+      // 'mark': an edit that says nothing of itself, its words left to `publish`.
       const outcome = await edit(
         async (on) => {
           const result = await on.stopCiting(evidence, element);
           if (result.result === 'refused') code = result.code;
+          if (result.result === 'applied') made = result.revision;
           return result;
         },
-        'location',
+        'mark',
         evidence,
         'solution',
         onShown,
-        said,
       );
-      return { outcome, code };
+      const revision = made;
+      // For the status line's Undo (UT3), with the revision it made; not
+      // said over a later edit's words.
+      const publish =
+        outcome === 'applied' && revision !== null
+          ? () => {
+              if (shown.current === revision) setState({ ...said, made: revision });
+            }
+          : null;
+      return { outcome, code, publish };
     },
     [edit],
   );

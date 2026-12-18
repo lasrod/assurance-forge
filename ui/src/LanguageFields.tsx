@@ -105,8 +105,9 @@ export interface TextInLanguagesProps {
    */
   after?: (labelId: string) => ReactNode;
   /**
-   * At the first field's label row's end, after its menu: a command on what
-   * holds the text, such as Stop citing a Resource (W104, #1380).
+   * At the first field's label row's end, where it has no menu of its own:
+   * a DATUM `FieldMenu` on what holds the text, such as Stop citing a
+   * Resource (W104, #1380).
    */
   labelAction?: ReactNode;
   'data-testid': string;
@@ -185,15 +186,9 @@ export function TextInLanguages({
       </FieldMenu>
     ) : null;
   // The first field's own menu, then the command on what holds the text.
-  const withAction = (menu: ReactNode): ReactNode =>
-    labelAction && !readOnly ? (
-      <>
-        {menu}
-        {labelAction}
-      </>
-    ) : (
-      menu
-    );
+  // Its own menu where it has one, else the menu on what holds the text:
+  // one menu at the label row's end.
+  const withAction = (menu: ReactNode): ReactNode => menu ?? (readOnly ? undefined : labelAction);
   const menus = !!languageMenu && !readOnly && fields.tagged && !languagesUnknown(languages);
   const menuOn = (on: 'english' | 'second' | LanguageRow): ReactNode => {
     if (!languageMenu || !menus) return null;
@@ -561,7 +556,7 @@ export interface NameInLanguagesProps {
   readOnly?: boolean;
   /** What the name is, behind a (?) after the label (an Artifact's, #1362). */
   help?: ReactNode;
-  /** At the label row's end: a command on what holds the name, such as Stop citing an Artifact (W104, #1380). */
+  /** At the label row's end: a DATUM `FieldMenu` on what holds the name, such as Stop citing an Artifact (W104, #1380). */
   labelAction?: ReactNode;
   'data-testid': string;
 }

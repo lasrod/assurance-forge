@@ -38,16 +38,19 @@ describe('Stop citing (W104, #1380)', () => {
     expect(citedName(row, 'ART_bare', false)).toEqual({ text: 'ART_bare', language: undefined });
   });
 
-  it('gives the button its name in both languages', () => {
-    expect(translate('en', 'stopCitingArtifact', { name: 'Brake test report' })).toBe('Stop citing artifact “Brake test report”');
-    expect(translate('ja', 'stopCitingResource', { name: 'data/field.csv' })).toBe('リソース「data/field.csv」の引用をやめる');
+  it('names the field menu and its item in both languages', () => {
+    expect(translate('en', 'citedMenu', { field: 'Artifact name' })).toBe('Actions for Artifact name');
+    expect(translate('ja', 'citedMenu', { field: '成果物名' })).toBe('成果物名の操作');
+    expect(translate('en', 'stopCiting')).toBe('Stop citing');
+    expect(translate('ja', 'stopCiting')).toBe('引用をやめる');
   });
 
-  it('moves the focus to the next element cited, none after the last', () => {
+  it('moves the focus to the next element cited, else the one before, else none', () => {
     const order = ['RES_named', 'RES_path', 'ART_report'];
     expect(nextCited(order, 'RES_named')).toBe('RES_path');
     expect(nextCited(order, 'RES_path')).toBe('ART_report');
-    expect(nextCited(order, 'ART_report')).toBeNull();
+    expect(nextCited(order, 'ART_report')).toBe('RES_path');
+    expect(nextCited(['RES_named'], 'RES_named')).toBeNull();
     expect(nextCited(order, 'gone')).toBeNull();
   });
 });
