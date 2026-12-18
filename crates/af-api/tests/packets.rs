@@ -61,20 +61,28 @@ fn pk6_the_packet_as_shown_and_as_json() {
         ("claim", "GSN Goal")
     );
     assert_eq!(g3.profile, "claim_review");
-    assert_eq!(g3.sccg_version, "0.11.0");
+    assert_eq!(g3.sccg_version, "0.12.0");
     assert_eq!(g3.passes.len(), 4);
     let strategy = g3
         .packages
         .iter()
         .find(|package| package.id == "STRATEGY")
         .unwrap_or_else(|| panic!("no STRATEGY"));
-    assert_eq!(strategy.state, "not_implemented");
-    assert_eq!(strategy.display_name, "Connecting strategy");
-    let reason = strategy
-        .reason
-        .clone()
-        .unwrap_or_else(|| panic!("no reason"));
-    assert_eq!(reason.code, "AF-REVIEW-019");
+    // Both of G3's Strategies, as SCCG 0.12.0 lists them.
+    assert_eq!(strategy.state, "available");
+    assert_eq!(strategy.display_name, "Connecting strategies");
+    let listed: Vec<&str> = strategy
+        .data
+        .as_ref()
+        .and_then(|data| data.get("strategy_elements"))
+        .and_then(|list| list.as_array())
+        .map(|list| {
+            list.iter()
+                .filter_map(|item| item["element_id"].as_str())
+                .collect()
+        })
+        .unwrap_or_default();
+    assert_eq!(listed, ["S2", "S3"]);
     let parent = g3
         .packages
         .iter()
@@ -82,7 +90,11 @@ fn pk6_the_packet_as_shown_and_as_json() {
         .unwrap_or_else(|| panic!("no PARENT"));
     assert_eq!(parent.state, "available");
     assert_eq!(
-        parent.data.as_ref().and_then(|data| data.get("element_id")),
+        parent
+            .data
+            .as_ref()
+            .and_then(|data| data.get("parent_elements"))
+            .map(|list| &list[0]["element_id"]),
         Some(&serde_json::json!("S1"))
     );
     // The JSON is the packet as the core built it, snake_case.
@@ -99,10 +111,10 @@ fn pk6_the_packet_as_shown_and_as_json() {
         .prechecks
         .first()
         .unwrap_or_else(|| panic!("no prechecks"));
-    // G3's STRATEGY is not implemented (two Strategies), so the check that
-    // expects it is not run, rather than said to be clear.
+    // G3's STRATEGY lists both its Strategies, so the check that expects
+    // it runs.
     assert_eq!(precheck.id, "check-explicit-strategy");
-    assert_eq!(precheck.result, "not_run");
+    assert_eq!(precheck.result, "clear");
     let g1 = packet(&core, "G1", None);
     assert_eq!(g1.prechecks[0].result, "clear");
 }

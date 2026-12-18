@@ -19,7 +19,7 @@ const VARIANT = /-(self|many|line|challenge|none|end|id|branch|agent)$/;
 const WORDED = Object.keys(PROBLEM_WORDS.en).filter((key) => !VARIANT.test(key));
 
 const catalogue: { prechecks: { id: string; display_name: string; related_guideline_ids: string[] }[] } = JSON.parse(
-  readFileSync(new URL('../../../external/safety-case-core-guidelines/dist/prechecks.json', import.meta.url), 'utf8'),
+  readFileSync(new URL('../../../external/safety-case-core-guidelines/dist/sccg.full.json', import.meta.url), 'utf8'),
 );
 
 describe('the kinds of problem (PF3)', () => {

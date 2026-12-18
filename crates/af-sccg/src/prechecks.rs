@@ -1,5 +1,8 @@
-//! SCCG 0.11.0's deterministic pre-checks (milestone 3, step 5, G4; SG6,
-//! SG7; V15 to V19 of the mapping record). Each result is a candidate, not a
+//! SCCG's deterministic pre-checks (milestone 3, step 5, G4; SG6, SG7; V15
+//! to V19 of the mapping record), as SCCG 0.12.0 reads them: the five of
+//! [`IMPLEMENTED`]. Its sixth, `check-evidence-restated` (EV.10), is lane
+//! L3 of #1397; a pre-check the catalogue has and this does not run is
+//! reported `not_run`, never clear. Each result is a candidate, not a
 //! finding: the catalogue's `interpretation` goes with it. Each check answers
 //! its `fires_when`, on the data the mapping record gives a carrier for, and
 //! reads every language's value of a text, so the result is the same in any
@@ -19,6 +22,16 @@ pub const EVIDENCE_TRACE: &str = "check-evidence-trace";
 pub const CITATION_PRECISION: &str = "check-evidence-citation-precision";
 pub const CONTROL_ATTRIBUTES: &str = "check-evidence-control-attributes";
 pub const STATE_FIXED: &str = "check-evidence-state-fixed";
+
+/// The pre-checks [`prechecks`] runs. One of the catalogue's that is not
+/// here has not run, and a packet says so (`not_run`), never `clear`.
+pub const IMPLEMENTED: [&str; 5] = [
+    EXPLICIT_STRATEGY,
+    EVIDENCE_TRACE,
+    CITATION_PRECISION,
+    CONTROL_ATTRIBUTES,
+    STATE_FIXED,
+];
 
 /// The fields EV.7 names, in its order.
 pub const CONTROL_FIELDS: [&str; 5] = ["owner", "version", "status", "date", "location"];
@@ -101,16 +114,18 @@ pub fn prechecks(document: &Document, view: &View, catalogue: &Catalogue) -> Vec
             Some(Role::Evidence) => {
                 let item = EvidenceItem::read(document, node);
                 let says = |terms: &[String]| item.says(terms);
-                // EV.4: it names an artifact, and no text of it, its
-                // location included, says where in the artifact; nor does
-                // every location it cites by a fragment (V17).
-                if item.cites && !says(&precision) && !item.located_within() {
+                // EV.4: no text of it, its location included, says where in
+                // the artifact, and neither a file path in its text nor
+                // every location it cites names a file that is itself the
+                // supporting portion (V17). Evidence citing nothing is
+                // taken to name an artifact, and is a candidate too.
+                if !says(&precision) && !item.names_portion_in_text() && !item.located_within() {
                     candidate(CITATION_PRECISION, &node.id, Vec::new(), None);
                 }
-                // EV.7: it cites an item, which carries none of the five,
-                // read or stated. Evidence citing nothing has no item.
+                // EV.7: its item carries none of the five, read or stated.
+                // Evidence citing nothing has an item with none of them.
                 let has_location = !item.locations.is_empty();
-                if item.cites && !has_location && !item.version && !item.date && !says(&control) {
+                if !has_location && !item.version && !item.date && !says(&control) {
                     candidate(CONTROL_ATTRIBUTES, &node.id, CONTROL_FIELDS.to_vec(), None);
                 }
                 // EV.8: a location on a branch, which moves whatever else
@@ -125,6 +140,7 @@ pub fn prechecks(document: &Document, view: &View, catalogue: &Catalogue) -> Vec
                 } else if item.says_in(&mutable, Parts::Named)
                     && !says(&fixing)
                     && !item.version
+                    && !item.date
                     && !item.pinned()
                 {
                     candidate(STATE_FIXED, &node.id, Vec::new(), None);
@@ -136,9 +152,11 @@ pub fn prechecks(document: &Document, view: &View, catalogue: &Catalogue) -> Vec
     found
 }
 
-/// AR.2 (V15): a `SupportedBy` line from the claim reaches a claim, with no
-/// Strategy between. A claim supported directly by evidence does not
-/// fire, as SCCG 0.11.0's `fires_when` says.
+/// AR.2 (V15): a `SupportedBy` line from the claim reaches a sub-claim,
+/// with no Strategy between. A sub-claim is a child whose role is a claim,
+/// or an away goal, which repeats one; a counter goal linked by
+/// supported-by is not one, and is left to the review (SCCG 0.12.0). A
+/// claim supported directly by evidence does not fire.
 fn supported_by_claim(view: &View, node: &Node) -> bool {
     view.edges.iter().any(|edge| {
         edge.kind == EdgeKind::SupportedBy
@@ -147,7 +165,10 @@ fn supported_by_claim(view: &View, node: &Node) -> bool {
                 .nodes
                 .iter()
                 .find(|child| child.id == edge.to)
-                .is_some_and(|child| child.kind == NodeKind::Goal)
+                .is_some_and(|child| {
+                    child.kind == NodeKind::Goal
+                        && (child.away.is_some() || role(view, child) == Some(Role::Claim))
+                })
     })
 }
 
@@ -167,10 +188,17 @@ fn supported_by_claim(view: &View, node: &Node) -> bool {
 /// goals is, the away goals that no node of the contract module supports,
 /// reached in turn through the away goals below them and the goals those
 /// cite in the participant modules (decided by the user on 6 December
-/// 2026, with the contracts plan's K2); one naming a contract module that
-/// is not drawn (AF-VIEW-022) stands for no goal and is not reached, as an
-/// away goal whose citation cannot be read is not. Each node is walked
-/// once, so a cycle of support, of citations or of references ends.
+/// 2026, with the contracts plan's K2). Where the trace needs an element of
+/// a module the case does not hold, an away goal of this file whose cited
+/// element is not drawn or a reference to a module that is not
+/// (AF-VIEW-022), it cannot
+/// be completed, and what it is below counts as reached: the claim is not a
+/// candidate (SCCG 0.12.0; D5 of the SCCG 0.12 plan, replacing part of
+/// V16's decision of 6 December 2026). An away goal read through to a
+/// linked file is not followed into it (the pre-checks have this file's
+/// view alone) and reaches nothing, as before; one into a file not read is
+/// drawn neutral and reached. Each node is walked once, so a cycle
+/// of support, of citations or of references ends.
 fn reaching_evidence<'v>(document: &Document, view: &'v View) -> HashSet<&'v str> {
     let mut parents: HashMap<&str, Vec<&str>> = HashMap::new();
     for edge in view
@@ -199,10 +227,26 @@ fn reaching_evidence<'v>(document: &Document, view: &'v View) -> HashSet<&'v str
         }
     }
     let mut reached: HashSet<&str> = HashSet::new();
+    let drawn: HashSet<&str> = view.nodes.iter().map(|node| node.id.as_str()).collect();
+    let unavailable = |node: &Node| match (&node.away, &node.reference) {
+        // In this file, its cited element kept out of the view. One read
+        // through to a linked file cites `part#id`, never a node of this
+        // view: the trace cannot follow it there, so it reaches nothing,
+        // as before SCCG 0.12.0 (a file not read is drawn neutral).
+        (Some(away), _) => {
+            node.kind == NodeKind::Goal
+                && away.file.is_none()
+                && !drawn.contains(away.cites.as_str())
+        }
+        (None, Some(reference)) => node.kind.is_reference() && !reference.opens,
+        (None, None) => false,
+    };
     let mut stack: Vec<&str> = view
         .nodes
         .iter()
-        .filter(|node| matches!(node.kind, NodeKind::Solution | NodeKind::Neutral))
+        .filter(|node| {
+            matches!(node.kind, NodeKind::Solution | NodeKind::Neutral) || unavailable(node)
+        })
         .map(|node| node.id.as_str())
         .collect();
     while let Some(at) = stack.pop() {
@@ -237,12 +281,11 @@ pub fn cited(document: &Document, node: &Node) -> Cited {
 
 /// What a piece of evidence says of what it cites (V17 to V19): every
 /// language's name and statement, its locations and other documents; and
-/// whether it cites anything, and whether a cited Artifact gives a version
+/// whether a cited Artifact gives a version
 /// or a date.
 struct EvidenceItem {
     /// Its name and statement, in lower case, each language's apart.
     text: String,
-    cites: bool,
     locations: Vec<String>,
     /// Each cited `Resource` that has a location: its values. An `href`
     /// is not here: its fragment names an element, not a part of one.
@@ -258,7 +301,7 @@ impl EvidenceItem {
         let mut texts: Vec<String> = Vec::new();
         let mut locations: Vec<String> = Vec::new();
         let mut resources: Vec<Vec<String>> = Vec::new();
-        let (mut version, mut date, mut cites) = (false, false, false);
+        let (mut version, mut date) = (false, false);
         let (mut version_text, mut date_text): (Option<String>, Option<String>) = (None, None);
         if let Some(element) = document.get(&node.id) {
             // Its name, when it is not its identifier again: an identifier's
@@ -285,7 +328,6 @@ impl EvidenceItem {
             }
             let hrefs = element.hrefs(ReferenceEnd::ReferencedArtifactElement);
             let cited = element.references(ReferenceEnd::ReferencedArtifactElement);
-            cites = !hrefs.is_empty() || !cited.is_empty();
             locations.extend(hrefs.iter().map(|href| href.as_str().to_owned()));
             for id in cited.iter() {
                 let Some(target) = document.get(id.as_str()) else {
@@ -327,7 +369,6 @@ impl EvidenceItem {
         }
         Self {
             text: texts.join("\n").to_lowercase(),
-            cites,
             locations,
             resources,
             version,
@@ -339,9 +380,12 @@ impl EvidenceItem {
 }
 
 impl EvidenceItem {
-    /// Whether it cites at least one located `Resource`, and each says
-    /// where in it by a fragment, or is itself a portion of what holds it,
-    /// in any of its languages (V17).
+    /// Whether it cites at least one located `Resource`, and each, in any
+    /// of its languages, points within what it locates by a fragment
+    /// (`points_within`: Forge's carrier of SCCG's `cited_section`, which
+    /// it has no other, so `https://wiki.example.org/hazards#HZ-3`) or
+    /// names a file that is itself the supporting portion (V17,
+    /// `names_portion`). A document's path with no fragment does neither.
     fn located_within(&self) -> bool {
         !self.resources.is_empty()
             && self.resources.iter().all(|values| {
@@ -349,6 +393,13 @@ impl EvidenceItem {
                     .iter()
                     .any(|value| points_within(value) || names_portion(value))
             })
+    }
+
+    /// Whether a file path in its text, as EV.10 defines one (a token with
+    /// a separator, `text_paths`), names a file that is itself the
+    /// supporting portion (`portion`).
+    fn names_portion_in_text(&self) -> bool {
+        text_paths(&self.text).any(portion)
     }
 
     /// Its first location on a branch of a hosted repository, as the URL
@@ -435,34 +486,97 @@ fn points_within(location: &str) -> bool {
     path && !fragment.is_empty() && !fragment.contains(char::is_whitespace) && !viewing
 }
 
-/// The extensions of the files that are an artifact portion by their path
-/// alone (EV.4; issue #1033): source code and its tests, test scenarios,
-/// and data. Each holds the support itself, not chapters about it. Any
-/// other file, a document, a page a server makes, an archive or a
-/// repository, is a whole that a fragment makes precise.
-const PORTIONS: [&str; 62] = [
-    // Source code and its tests.
-    "rs", "c", "h", "cc", "cpp", "cxx", "hpp", "hh", "hxx", "py", "ts", "tsx", "js", "jsx", "mjs",
-    "cjs", "java", "kt", "kts", "go", "cs", "fs", "swift", "scala", "rb", "m", "mm", "adb", "ads",
-    "f90", "vhd", "vhdl", "sv", "v", "sql", "sh", "ps1", "lua", "r", "jl", "hs", "ml", "erl", "ex",
-    "exs", "dart", "zig", // Test scenarios.
-    "feature", "robot", // Data.
-    "csv", "tsv", "json", "jsonl", "ndjson", "yaml", "yml", "toml", "xml", "arxml", "parquet",
-    "arff", "avro",
+/// The extensions of a document (SCCG 0.12.0's EV.4): a path to one cites
+/// the whole of it, unless a fragment after a `#` says where in it.
+const DOCUMENTS: [&str; 11] = [
+    "pdf", "doc", "docx", "odt", "rtf", "md", "txt", "html", "htm", "ppt", "pptx",
 ];
 
-/// Whether a location is the path alone of one source, test or data file
-/// inside a folder (`PORTIONS`): the portion of the folder or repository
-/// that supports the claim (EV.4's "artifact portion"; issue #1033). The
-/// path, without the prose punctuation around it, its query and its
-/// fragment, has no space. Its last part is a file's name, a stem and one
-/// of those extensions, and a named folder comes before it: not `.`, `..`,
-/// `~` or a drive. So `crates/sacm/tests/serde.rs` and `data/runs.csv`;
-/// not `reports/vr-04.pdf`, `docs/threat-model.md`, `bundle.zip` or
-/// `x/y.git`, which a fragment makes precise or which are wholes, not
-/// `serde.rs`, inside nothing named, and not a folder. A space is allowed
-/// only inside a folder's name of a path that starts as one (issue #1073,
-/// `one_spaced_path`), so `C:\My Cases\tests\core.rs` is one file and
+/// The extension of a file path's last part, as EV.10 defines a file path:
+/// after the last `/` or `\`, before any fragment after a `#`, a full stop
+/// followed by a letter and up to four further letters or digits. A URL's
+/// host is no file (`https://www.iso.org`), nor is a name with no separator
+/// that is one (`host_name`: `intranet.example.com`).
+fn extension(path: &str) -> Option<&str> {
+    let before = path.split('#').next().unwrap_or_default();
+    let before = match before.split_once("://") {
+        Some((_, after)) => host_and_rest(after).1,
+        None => before,
+    };
+    let last = before.rsplit(['/', '\\']).next().unwrap_or_default();
+    if !before.contains(['/', '\\']) && host_name(last) {
+        return None;
+    }
+    let (_, extension) = last.rsplit_once('.')?;
+    let mut chars = extension.chars();
+    let first = chars.next()?;
+    (first.is_ascii_alphabetic()
+        && extension.len() <= 5
+        && chars.all(|c| c.is_ascii_alphanumeric()))
+    .then_some(extension)
+}
+
+/// The top-level domains a host's name ends in that no file's extension
+/// is taken to be.
+const DOMAINS: [&str; 9] = [
+    "com", "org", "net", "edu", "gov", "mil", "int", "info", "biz",
+];
+
+/// Whether a name with no separator is a host's, not a file's: it starts
+/// with `www.`, or ends in a generic top-level domain (`DOMAINS`) after a
+/// label. A country's domain is not read as one: `.rs`, `.py` and `.md` are
+/// files' too.
+fn host_name(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    lower.starts_with("www.")
+        || lower
+            .rsplit_once('.')
+            .is_some_and(|(label, domain)| !label.is_empty() && DOMAINS.contains(&domain))
+}
+
+/// Whether a file path names a file that is itself the supporting portion
+/// (SCCG 0.12.0's EV.4): any file but a document, such as a test, a source
+/// file or a dataset; or a document whose fragment after a `#` says where
+/// in it (`points_within`). So `crates/sacm/tests/serde.rs`, `fuzz.rs`,
+/// `data/runs.csv` and `report.html#sec-6`; not `reports/vr-04.pdf` or a
+/// folder.
+fn portion(path: &str) -> bool {
+    portion_at(path, path)
+}
+
+/// `portion` of `path`, a document's fragment read from `location`, which
+/// `path` is the path of.
+fn portion_at(path: &str, location: &str) -> bool {
+    extension(path).is_some_and(|found| {
+        !DOCUMENTS.contains(&found.to_ascii_lowercase().as_str()) || points_within(location)
+    })
+}
+
+/// The file paths of a text, as EV.10 defines one: a token, a run between
+/// spaces with the brackets, quotes, backticks, commas, semicolons and
+/// colons around it and a final full stop removed, that holds a `/` or a
+/// `\` and ends in a file's extension (`extension`).
+fn text_paths(text: &str) -> impl Iterator<Item = &str> {
+    text.split_whitespace()
+        .map(|token| {
+            let token = token.trim_matches([
+                '(', ')', '[', ']', '{', '}', '<', '>', '"', '\'', '`', ',', ';', ':',
+            ]);
+            let token = token.strip_suffix('.').unwrap_or(token);
+            token.trim_matches([
+                '(', ')', '[', ']', '{', '}', '<', '>', '"', '\'', '`', ',', ';', ':',
+            ])
+        })
+        .filter(|token| token.contains(['/', '\\']) && extension(token).is_some())
+}
+
+/// Whether a cited location names a file that is itself the supporting
+/// portion (V17; SCCG 0.12.0's EV.4, which reads the location as a path
+/// whether or not it has a separator): the path, without the prose
+/// punctuation around it and its query (a URL's after its host), is one
+/// file's (`portion`). A space is allowed only inside a folder's name of a
+/// path that starts as one (issue #1073, `one_spaced_path`), so
+/// `C:\My Cases\tests\core.rs` is one file and
 /// `./reports/vr-04.pdf, tests/core.rs` is not.
 fn names_portion(location: &str) -> bool {
     let location = unpunctuated(location.trim());
@@ -475,16 +589,7 @@ fn names_portion(location: &str) -> bool {
     if path.contains(char::is_whitespace) && !one_spaced_path(whole, path) {
         return false;
     }
-    let Some((folders, name)) = path.rsplit_once(['/', '\\']) else {
-        return false;
-    };
-    let folder = folders
-        .split(['/', '\\'])
-        .any(|part| !part.is_empty() && !matches!(part, "." | ".." | "~") && !part.ends_with(':'));
-    let file = name.rsplit_once('.').is_some_and(|(stem, extension)| {
-        !stem.is_empty() && PORTIONS.contains(&extension.to_ascii_lowercase().as_str())
-    });
-    folder && file
+    portion_at(path, location)
 }
 
 /// Whether a path with a space in it (`path`, of the address `whole`, its

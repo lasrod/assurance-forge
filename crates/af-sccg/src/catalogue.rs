@@ -10,16 +10,29 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-/// The catalogue built in: SCCG 0.11.0, the submodule at its release (SG1).
+/// The catalogue built in: SCCG 0.12.0, the submodule at its release (SG1).
 const BUILT_IN: &str =
     include_str!("../../../external/safety-case-core-guidelines/dist/sccg.full.json");
 
-/// The major version of the contract this reads (`schema_version` 3.x.y).
-pub const CONTRACT_MAJOR: u32 = 3;
+/// The major version of the contract this reads (`schema_version` 4.x.y).
+pub const CONTRACT_MAJOR: u32 = 4;
 
 /// The states of a data package the contract defines, which a review
 /// packet uses by these ids.
-pub const AVAILABILITY_STATES: [&str; 4] = ["available", "not_implemented", "empty", "withheld"];
+pub const AVAILABILITY_STATES: [&str; 5] = [
+    "available",
+    "not_implemented",
+    "empty",
+    "withheld",
+    "partial",
+];
+
+/// The types a field can have besides an item type (`value_types`); each
+/// may also be a list, as `list of string`.
+pub const VALUE_TYPES: [&str; 3] = ["string", "boolean", "positive integer"];
+
+/// The assessment codes `review_result` must define.
+pub const ASSESSMENT_CODES: [&str; 4] = ["finding", "no_finding", "not_applicable", "cannot_judge"];
 
 /// The SCCG catalogue, as `dist/sccg.full.json` gives it.
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
@@ -34,7 +47,7 @@ pub struct Catalogue {
     pub selectable_elements: Vec<Selectable>,
     pub data_packages: Vec<DataPackage>,
     /// What each state of a data package means (`available`, `empty`,
-    /// `not_implemented`, `withheld`).
+    /// `not_implemented`, `withheld`, `partial`).
     pub availability_states: Vec<AvailabilityState>,
     pub prechecks: Vec<Precheck>,
     pub reference_sources: Vec<ReferenceSource>,
@@ -42,6 +55,52 @@ pub struct Catalogue {
     pub review_pass_instruction: Option<String>,
     pub review_pass_merge: String,
     pub when_unavailable: String,
+    /// How a review treats a package cut at its `max_items`, sent verbatim.
+    pub when_partial: String,
+    /// What the types of `field_types` are, as a sentence.
+    pub value_types: String,
+    /// The types of the items a list field holds, by id.
+    pub item_types: Vec<ItemType>,
+    /// What one review of one element returns: the instruction sent with
+    /// every request, and the codes and states it uses.
+    pub review_result: ReviewResult,
+}
+
+/// The type of an item of a list field, such as `parent_element`.
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
+pub struct ItemType {
+    pub id: String,
+    pub description: String,
+    /// The item type whose fields this one also has.
+    #[serde(default)]
+    pub extends: Option<String>,
+    pub fields: BTreeMap<String, ItemField>,
+}
+
+/// A field of an item type.
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
+pub struct ItemField {
+    pub meaning: String,
+    pub required: bool,
+    #[serde(rename = "type")]
+    pub field_type: String,
+}
+
+/// `review_result`: the instruction, and the ids a result uses.
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+pub struct ReviewResult {
+    /// Sent verbatim with every review request, with the codes.
+    pub instruction: String,
+    pub assessment_codes: Vec<Code>,
+    pub pass_states: Vec<Code>,
+    pub review_states: Vec<Code>,
+}
+
+/// An id of `review_result` and what it means.
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+pub struct Code {
+    pub id: String,
+    pub meaning: String,
 }
 
 /// Its title, copyright and licence: the attribution (SG9).
@@ -236,6 +295,13 @@ pub struct DataPackage {
     pub optional_fields: Vec<String>,
     /// What each field holds, by its name.
     pub field_meanings: BTreeMap<String, String>,
+    /// Each field's type: a value type, an item type's id, or a list of
+    /// either, as `list of parent_element`.
+    pub field_types: BTreeMap<String, String>,
+    /// The most items a list field is sent with; the rest are left out and
+    /// the package is `partial`.
+    #[serde(default)]
+    pub max_items: BTreeMap<String, u32>,
 }
 
 impl DataPackage {
@@ -313,9 +379,21 @@ pub enum CatalogueError {
     Replacement { retired: String, by: String },
     /// A `distinguish_from` naming a guideline not published.
     Distinguish { guideline: String, from: String },
+    /// A `max_items` for a field of the package that is not a list.
+    MaxItems { package: String, field: String },
+    /// A `field_types` entry, or an item type's field, whose type is neither
+    /// a value type nor an item type; or an item type extending none.
+    FieldType { owner: String, field: String },
+    /// A `review_result` without one of the four assessment codes.
+    AssessmentCode(String),
 }
 
 impl Catalogue {
+    /// The item type with this id.
+    pub fn item_type(&self, id: &str) -> Option<&ItemType> {
+        self.item_types.iter().find(|item| item.id == id)
+    }
+
     /// The data package with this id.
     pub fn data_package(&self, id: &str) -> Option<&DataPackage> {
         self.data_packages.iter().find(|package| package.id == id)
@@ -528,6 +606,17 @@ fn check(catalogue: &Catalogue) -> Result<(), CatalogueError> {
             });
         }
     }
+    types(catalogue)?;
+    for code in ASSESSMENT_CODES {
+        if !catalogue
+            .review_result
+            .assessment_codes
+            .iter()
+            .any(|known| known.id == code)
+        {
+            return Err(CatalogueError::AssessmentCode(code.to_owned()));
+        }
+    }
     for guideline in &catalogue.guidelines {
         if let Some(from) = guideline
             .distinguish_from
@@ -538,6 +627,65 @@ fn check(catalogue: &Catalogue) -> Result<(), CatalogueError> {
                 guideline: guideline.id.clone(),
                 from: from.id.clone(),
             });
+        }
+    }
+    Ok(())
+}
+
+/// Every type a package's `field_types` or an item type's field names is
+/// known, an item type extends one that is, and each `max_items` is for a
+/// list field of its package.
+fn types(catalogue: &Catalogue) -> Result<(), CatalogueError> {
+    let items: HashSet<&str> = catalogue
+        .item_types
+        .iter()
+        .map(|item| item.id.as_str())
+        .collect();
+    let known = |name: &str| {
+        let name = name.strip_prefix("list of ").unwrap_or(name);
+        VALUE_TYPES.contains(&name) || items.contains(name)
+    };
+    for package in &catalogue.data_packages {
+        for (field, name) in &package.field_types {
+            if !known(name) {
+                return Err(CatalogueError::FieldType {
+                    owner: package.id.clone(),
+                    field: field.clone(),
+                });
+            }
+        }
+        for field in package.max_items.keys() {
+            let list = package.has_field(field)
+                && package
+                    .field_types
+                    .get(field)
+                    .is_some_and(|name| name.starts_with("list of "));
+            if !list {
+                return Err(CatalogueError::MaxItems {
+                    package: package.id.clone(),
+                    field: field.clone(),
+                });
+            }
+        }
+    }
+    for item in &catalogue.item_types {
+        if item
+            .extends
+            .as_deref()
+            .is_some_and(|base| !items.contains(base))
+        {
+            return Err(CatalogueError::FieldType {
+                owner: item.id.clone(),
+                field: "extends".to_owned(),
+            });
+        }
+        for (field, definition) in &item.fields {
+            if !known(&definition.field_type) {
+                return Err(CatalogueError::FieldType {
+                    owner: item.id.clone(),
+                    field: field.clone(),
+                });
+            }
         }
     }
     Ok(())

@@ -699,7 +699,7 @@ Reads only. Grant over a link: none. Case needed: no. Modes: on a file: yes; ove
 
 Reads only. Grant over a link: read. Case needed: yes. Modes: on a file: yes; over a link: yes.
 
-> A node's review packet: its profile, passes, guidelines (each by its rule and review prompts; guidelines gives one whole), data packages and pre-checks, and the reference to file findings from it. With pass, only that pass and its guidelines, with the same reference; with passes\_only, only the node, its profile, its passes and the merge rule. A confidence claim's element names each assurance claim point that shows it (acp\_of). A defeated node is reviewed too: its element says defeated, and line\_defeated when every line under its one parent is; in a package's lists an element says defeated when its node is, and line\_defeated when the line that puts it in that list is. Its prior findings are earlier reviews': not what this session filed in the review under way, which review lists. That review ends when save\_review saves it or a new review request starts; a finding a person resolved or edited is a prior finding at once. An away element has none: it is reviewed where it belongs, and the refusal names the element it repeats. An ACP's description has none either (AF-REVIEW-040): read it with element. File from it as file\_finding says.
+> A node's review packet: its profile, passes, guidelines (each by its rule and review prompts; guidelines gives one whole), data packages and pre-checks, and the reference to file findings from it. With pass, only that pass and its guidelines, with the same reference; with passes\_only, only the node, its profile, its passes and the merge rule. PARENT lists every parent (parent\_elements) and STRATEGY every strategy (strategy\_elements), in argument order. A confidence claim's CONFIDENCE\_OF names each assurance claim point that shows it, as its element's acp\_of does. In any list an away element, or a module or contract reference, says cites: the element or module it stands for. A defeated node is reviewed too: its element says defeated; each parent in PARENT, and each strategy in STRATEGY, says line\_defeated when every line between it and the node is defeated; in a package's other lists an element says defeated when its node is, and line\_defeated when the line that puts it in that list is. Its prior findings are earlier reviews': not what this session filed in the review under way, which review lists. That review ends when save\_review saves it or a new review request starts; a finding a person resolved or edited is a prior finding at once. An away element has none: it is reviewed where it belongs, and the refusal names the element it repeats. An ACP's description has none either (AF-REVIEW-040): read it with element. File from it as file\_finding says.
 
 **Arguments**
 
@@ -2323,7 +2323,7 @@ Resource templates, read by id:
 
 ## 6. Every code an agent can meet
 
-The 378 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside it (MF15): af-mcp's own, the review's, the problems' and the editor's that `propose` can meet, by family. The core sends codes only; af-mcp adds the meaning, and a libSACM problem's meaning goes on with its template's words. AF-MCP-020, AF-MCP-021, AF-MCP-022 are said between af-mcp and the web page as it connects, and refuse no tool (WL5, WL6). AF-MCP-015 is no longer sent, kept with its meaning for an answer of an earlier build.
+The 379 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside it (MF15): af-mcp's own, the review's, the problems' and the editor's that `propose` can meet, by family. The core sends codes only; af-mcp adds the meaning, and a libSACM problem's meaning goes on with its template's words. AF-MCP-020, AF-MCP-021, AF-MCP-022 are said between af-mcp and the web page as it connects, and refuse no tool (WL5, WL6). AF-MCP-015 is no longer sent, kept with its meaning for an answer of an earlier build.
 
 ### AF-MCP (49)
 
@@ -2400,7 +2400,7 @@ The 378 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside
 | AF-REVIEW-016 | A proposal is open already, or none is. |
 | AF-REVIEW-017 | The proposal changes nothing. |
 | AF-REVIEW-018 | Findings are not filed or changed while a proposal is open. |
-| AF-REVIEW-019 | Not implemented: the node has several parents or strategies, or an ancestor several parents, so this package is not built. It tells the review nothing about the case. |
+| AF-REVIEW-019 | Not implemented: the node or an ancestor has several parents, so its inherited context is not built. It tells the review nothing about the case. |
 | AF-REVIEW-020 | Not implemented: the case has no place that holds this package, so it is not built. It tells the review nothing about the case. |
 | AF-REVIEW-021 | The node has no SCCG review profile, so it has no review packet. When an id follows the node's, the node is an away element: it repeats that element, of another module, which is developed and reviewed there; call review\_packet on that id. |
 | AF-REVIEW-022 | The pass has an open finding on this node, so it is not marked as having found nothing. Its id follows; when this session filed it in the review under way, element and review\_packet leave it out, and review lists it. |
@@ -2638,15 +2638,16 @@ The 378 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside
 | AF-GSN-032 | Information: the pattern's description has no intent, applicability or consequences, as the argument topic names (GSN v3 1:3.4). Set with setPatternText. |
 | AF-GSN-033 | The element is an instance of a pattern element (its abstractForm names an element of a pattern package of the case), and its texts still hold the tokens named, which that pattern declares as parameters: a parameter left unfilled (GSN v3 1:3.1.3). Replace each with its value: setText. No repair is offered. |
 
-### SCCG pre-checks (5)
+### SCCG pre-checks (6)
 
 | Code | Meaning |
 |---|---|
 | check-explicit-strategy | The element is supported directly by a sub-claim, with no strategy saying how: a candidate finding under AR.2, for a reviewer to judge. |
 | check-evidence-trace | The element has no evidence below it and is not marked undeveloped or to be supported by contract: a candidate finding under EV.1, for a reviewer to judge. |
-| check-evidence-citation-precision | The evidence cites a whole artifact: no section, table, figure or test identifier, no fragment, and no path of a source, test or data file inside a folder. A candidate finding under EV.4, for a reviewer to judge. |
+| check-evidence-citation-precision | The evidence cites a whole artifact: no section, table, figure or test identifier, no fragment, and no path of a file other than a document (pdf, doc, docx, odt, rtf, md, txt, html, htm, ppt or pptx). A candidate finding under EV.4, for a reviewer to judge. |
 | check-evidence-control-attributes | The evidence gives no owner, version, status, date or location: a candidate finding under EV.7, for a reviewer to judge. |
-| check-evidence-state-fixed | The evidence cites content that may change, with no fixed version: a candidate finding under EV.8, for a reviewer to judge. With the arguments branch and location: the location is a repository's URL on that reference, read as a branch (not a commit, nor a tag with a version number), which moves with it; a tag or a commit in the URL fixes it. |
+| check-evidence-state-fixed | The evidence cites content that may change, with no fixed version or date: a candidate finding under EV.8, for a reviewer to judge. With the arguments branch and location: the location is a repository's URL on that reference, read as a branch (not a commit, nor a tag with a version number), which moves with it; a tag or a commit in the URL fixes it. |
+| check-evidence-restated | The evidence's text restates the evidence (requirement identifiers, a file path, numbers) instead of naming and locating it: a candidate finding under EV.10, for a reviewer to judge. Not run yet by this version of Assurance Forge, so a packet reports it not\_run, never clear. |
 
 ### AF-REG (4)
 

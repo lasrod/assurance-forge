@@ -4184,13 +4184,17 @@ pub struct PacketPackageShown {
     /// The catalogue's name for it.
     pub display_name: String,
     pub required: bool,
-    /// `available`, `empty` or `not_implemented` (PK3).
+    /// `available`, `partial`, `empty` or `not_implemented` (PK3).
     pub state: String,
     /// Its fields, under the catalogue's names; null when not implemented.
     #[cfg_attr(feature = "typescript", ts(type = "Record<string, unknown> | null"))]
     pub data: Option<serde_json::Value>,
     /// Why it is not implemented: an `AF-REVIEW-*` code and what it names.
     pub reason: Option<PacketReason>,
+    /// For a `partial` package, how many items each list cut at the
+    /// catalogue's `max_items` left out, by the field's name.
+    #[cfg_attr(feature = "typescript", ts(type = "Record<string, number>"))]
+    pub omitted: std::collections::BTreeMap<String, usize>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]

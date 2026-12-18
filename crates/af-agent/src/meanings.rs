@@ -272,7 +272,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-REVIEW-019",
-        "Not implemented: the node has several parents or strategies, or an ancestor several parents, so this package is not built. It tells the review nothing about the case.",
+        "Not implemented: the node or an ancestor has several parents, so its inherited context is not built. It tells the review nothing about the case.",
     ),
     (
         "AF-REVIEW-020",
@@ -718,7 +718,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "check-evidence-citation-precision",
-        "The evidence cites a whole artifact: no section, table, figure or test identifier, no fragment, and no path of a source, test or data file inside a folder. A candidate finding under EV.4, for a reviewer to judge.",
+        "The evidence cites a whole artifact: no section, table, figure or test identifier, no fragment, and no path of a file other than a document (pdf, doc, docx, odt, rtf, md, txt, html, htm, ppt or pptx). A candidate finding under EV.4, for a reviewer to judge.",
     ),
     (
         "check-evidence-control-attributes",
@@ -726,7 +726,11 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "check-evidence-state-fixed",
-        "The evidence cites content that may change, with no fixed version: a candidate finding under EV.8, for a reviewer to judge. With the arguments branch and location: the location is a repository's URL on that reference, read as a branch (not a commit, nor a tag with a version number), which moves with it; a tag or a commit in the URL fixes it.",
+        "The evidence cites content that may change, with no fixed version or date: a candidate finding under EV.8, for a reviewer to judge. With the arguments branch and location: the location is a repository's URL on that reference, read as a branch (not a commit, nor a tag with a version number), which moves with it; a tag or a commit in the URL fixes it.",
+    ),
+    (
+        "check-evidence-restated",
+        "The evidence's text restates the evidence (requirement identifiers, a file path, numbers) instead of naming and locating it: a candidate finding under EV.10, for a reviewer to judge. Not run yet by this version of Assurance Forge, so a packet reports it not_run, never clear.",
     ),
     // The evidence register.
     (

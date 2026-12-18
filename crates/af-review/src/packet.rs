@@ -8,10 +8,11 @@
 //! catalogue, and holds no time and no sentence of the application's own.
 //!
 //! A package the case has no carrier for is `not_implemented` with a code,
-//! never `empty`; so is one that would have to choose one of several parents
-//! or strategies (PK5).
+//! never `empty`. `PARENT` and `STRATEGY` list every parent and strategy
+//! (contract 4.0.0); `INHERITED_CONTEXT` is still not implemented for an
+//! ancestor of several parents (PK5) until it walks every path (#1397, L2).
 
-use std::collections::{BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use af_gsn::view::{Edge, EdgeKind, Node, NodeKind, View};
 use af_sccg::catalogue::{AvailabilityState, DataPackage, Guideline, Profile, WhenAbsent};
@@ -23,14 +24,16 @@ use serde_json::{Map, Value, json};
 
 use crate::{Case, Refusal, Review, Status};
 
-/// Not implemented: the node has several parents or strategies, or an
-/// ancestor several parents (PK5).
+/// Not implemented: `INHERITED_CONTEXT` of a node or an ancestor with
+/// several parents (PK5). `PARENT` and `STRATEGY` no longer give it (SCCG
+/// 0.12.0 lists every parent and strategy); a review file saved before may
+/// still name it for them.
 pub const SEVERAL: &str = "AF-REVIEW-019";
 /// Not implemented: the case has no carrier for the package (PK2).
 pub const NO_CARRIER: &str = "AF-REVIEW-020";
 /// No packet: the node has no profile (V14).
 pub const NO_PACKET: &str = "AF-REVIEW-021";
-/// The package of the user's intent, which no profile of 0.11.0 names.
+/// The package of the user's intent, which no profile of 0.12.0 names.
 const INTENT: &str = "USER_REVIEW_INTENT";
 /// Of every packet, whether its profile names it or not (#1040).
 const HISTORY: &str = "CHANGE_HISTORY";
@@ -50,6 +53,8 @@ pub struct Packet {
     pub profile: PacketProfile,
     /// The catalogue's rule for a package that is not available, verbatim.
     pub when_unavailable: String,
+    /// The catalogue's rule for a package cut at its `max_items`, verbatim.
+    pub when_partial: String,
     /// What each state of a package means, verbatim.
     pub availability_states: Vec<AvailabilityState>,
     /// How the passes' findings are merged, verbatim.
@@ -76,9 +81,8 @@ pub struct Selected {
     /// For a confidence claim drawn as a node, each assurance claim point
     /// that shows it (E11): the asserted relationship whose `metaClaim`
     /// names the claim, GSN v3 §1:5's "assertion" the claim is about.
-    /// Absent for any other node. SCCG names no package or field for it
-    /// (V33), so it is sent here, beside the node, not as its `PARENT` or
-    /// its context.
+    /// Absent for any other node. SCCG 0.12.0 sends the same as the package
+    /// `CONFIDENCE_OF` (V33); this stays beside it until #1397's L2.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub acp_of: Vec<AcpOf>,
     /// GSN's defeated decorator is on it (GSN v3 §1:6.2.4; challenges plan
@@ -86,15 +90,10 @@ pub struct Selected {
     /// the element it repeats. It is still reviewed (DF10), and the
     /// reviewer is told, as the diagram shows it. SCCG names no field for
     /// it, so it is sent here, beside the node, as `acp_of` is. Absent when
-    /// it is not defeated.
+    /// it is not defeated. A defeated line to a parent is marked on that
+    /// parent in `PARENT` (`line_defeated`, V21).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub defeated: bool,
-    /// The node has one parent, as `PARENT` names it (V21), and every line
-    /// that puts it under that parent is defeated (DF4): a support or
-    /// context line from it, or the node's own challenge of it. `PARENT`'s
-    /// own fields carry no mark (PK2), so it is sent here. Absent when not.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub line_defeated: bool,
 }
 
 /// An assurance claim point that shows the packet's node (V33): the
@@ -133,11 +132,13 @@ pub struct PacketPass {
     pub guideline_ids: Vec<String>,
 }
 
-/// The state of a package (PK3), as the catalogue names it.
+/// The state of a package (PK3), as the catalogue names it: `partial` when
+/// a list of it was cut at the catalogue's `max_items` for it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Availability {
     Available,
+    Partial,
     Empty,
     NotImplemented,
 }
@@ -159,6 +160,10 @@ pub struct PacketPackage {
     pub data: Option<Map<String, Value>>,
     /// Why it is not implemented.
     pub reason: Option<Reason>,
+    /// For a `partial` package, how many items each list cut at its
+    /// `max_items` left out, by the field's name; none for any other.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub omitted: BTreeMap<String, usize>,
     /// The profile's exception for it when it is not available.
     pub when_absent: Option<WhenAbsent>,
 }
@@ -244,13 +249,13 @@ pub fn packet(
             element_type: element_type(case, node_role).unwrap_or_default(),
             acp_of,
             defeated: at.defeated,
-            line_defeated: line_to_parent_defeated(case.view, &at.id),
         },
         profile: PacketProfile {
             id: profile.id.clone(),
             display_name: profile.display_name.clone(),
         },
         when_unavailable: catalogue.when_unavailable.clone(),
+        when_partial: catalogue.when_partial.clone(),
         availability_states: catalogue.availability_states.clone(),
         review_pass_merge: catalogue.review_pass_merge.clone(),
         passes: passes(&profile, catalogue.review_pass_instruction.as_deref()),
@@ -452,12 +457,15 @@ impl<'a> Builder<'a> {
     }
 
     /// The package `id` in its state (PK3): available when every required
-    /// field is there and one field is populated, empty when none is.
+    /// field is there and one field is populated, empty when none is;
+    /// partial when a list was cut at its `max_items`, its first items kept
+    /// in the field's order and the count left out in `omitted`.
     fn package(&self, profile: &Profile, id: &str, required: bool, built: Built) -> PacketPackage {
         let definition = self.case.catalogue.data_package(id);
+        let mut omitted: BTreeMap<String, usize> = BTreeMap::new();
         let (state, data, reason) = match built {
             Built::Not(reason) => (Availability::NotImplemented, None, Some(reason)),
-            Built::Fields(fields) => {
+            Built::Fields(mut fields) => {
                 let missing: Vec<String> = definition
                     .map(|definition| {
                         definition
@@ -469,7 +477,20 @@ impl<'a> Builder<'a> {
                     })
                     .unwrap_or_default();
                 if missing.is_empty() {
-                    let state = if fields.values().any(populated) {
+                    // Each list cut at the catalogue's most for it, its first
+                    // items kept in the field's own order (SCCG 0.12.0).
+                    for (field, most) in definition.iter().flat_map(|found| &found.max_items) {
+                        if let Some(Value::Array(items)) = fields.get_mut(field) {
+                            let most = *most as usize;
+                            if items.len() > most {
+                                omitted.insert(field.clone(), items.len() - most);
+                                items.truncate(most);
+                            }
+                        }
+                    }
+                    let state = if !omitted.is_empty() {
+                        Availability::Partial
+                    } else if fields.values().any(populated) {
                         Availability::Available
                     } else {
                         Availability::Empty
@@ -489,7 +510,7 @@ impl<'a> Builder<'a> {
                 }
             }
         };
-        let when_absent = (state != Availability::Available)
+        let when_absent = matches!(state, Availability::Empty | Availability::NotImplemented)
             .then(|| {
                 profile
                     .when_absent
@@ -504,6 +525,7 @@ impl<'a> Builder<'a> {
             state,
             data,
             reason,
+            omitted,
             when_absent,
         }
     }
@@ -519,6 +541,7 @@ impl<'a> Builder<'a> {
             "DIRECT_CONTEXT" => self.direct_context(),
             "INHERITED_CONTEXT" => self.inherited_context(),
             "STRATEGY" => self.strategy(),
+            "CONFIDENCE_OF" => self.confidence_of(),
             "EVIDENCE_ITEM" => self.evidence_item(),
             "EVIDENCE_PATH" => self.evidence_path(),
             INTENT => fields([(
@@ -544,6 +567,24 @@ impl<'a> Builder<'a> {
             .acps
             .iter()
             .filter(|acp| acp.claim == self.node.id)
+    }
+
+    /// The `from` ends, each once, of the assurance claim points whose
+    /// confidence claim is `claim`, on a line an ACP is drawn on (E11).
+    fn acp_froms(&self, claim: &str) -> Vec<String> {
+        let mut froms: Vec<String> = Vec::new();
+        for acp in self.case.view.acps.iter().filter(|acp| acp.claim == claim) {
+            let drawn = self.case.view.edges.iter().any(|edge| {
+                edge.relationship == acp.relationship
+                    && edge.from == acp.from
+                    && edge.to == acp.to
+                    && matches!(edge.kind, EdgeKind::SupportedBy | EdgeKind::InContextOf)
+            });
+            if drawn && !froms.iter().any(|had| had == &acp.from) {
+                froms.push(acp.from.clone());
+            }
+        }
+        froms
     }
 
     /// Each assurance claim point that shows the node, with its line (V33).
@@ -577,6 +618,10 @@ impl<'a> Builder<'a> {
     /// element has no field for it (`selectable_elements` names no away
     /// element; SCCG issue #29), and a field under another name is not
     /// read by the review, so it is sent beside the three published ones.
+    /// Both it and a module or contract reference carry `cites` (SCCG
+    /// 0.12.0's `child_element` and `path_element`): the element it stands
+    /// for, or the module or contract module a reference names (its
+    /// argument package or binding).
     /// A defeated node, or an away element of one, is marked `defeated`
     /// the same way (DF3, DF7, DF10): the diagram draws GSN's cross on it.
     fn element(&self, node: &Node) -> Value {
@@ -590,6 +635,7 @@ impl<'a> Builder<'a> {
                 "element_id": node.id,
                 "element_type": self.node(&away.cites).map_or(Value::Null, |cited| self.type_of(cited)),
                 "text": text(node),
+                "cites": away.cites,
                 "away": {
                     "cites": away.cites,
                     "module": away.module,
@@ -597,6 +643,11 @@ impl<'a> Builder<'a> {
                 },
             }),
         };
+        if let Some(reference) = &node.reference
+            && let Some(map) = element.as_object_mut()
+        {
+            map.insert("cites".to_owned(), json!(reference.names));
+        }
         if node.defeated
             && let Some(map) = element.as_object_mut()
         {
@@ -617,17 +668,6 @@ impl<'a> Builder<'a> {
             map.insert("line_defeated".to_owned(), json!(true));
         }
         element
-    }
-
-    /// An element as a package's own fields give it (`PARENT`,
-    /// `STRATEGY`): the three SCCG publishes, without an away element's
-    /// mark or its defeat, which are no fields of the package (PK2). A
-    /// counter goal that challenges an away goal has it as its parent.
-    fn fields_of(&self, node: &Node) -> Map<String, Value> {
-        let mut map = self.element(node).as_object().cloned().unwrap_or_default();
-        map.remove("away");
-        map.remove("defeated");
-        map
     }
 
     fn type_of(&self, node: &Node) -> Value {
@@ -653,28 +693,60 @@ impl<'a> Builder<'a> {
         Built::Fields(map)
     }
 
+    /// Every element the node is directly attached to, once, in argument
+    /// order (V21): each as an element, with `relationship_type`, `module`
+    /// in a case of several modules, and `line_defeated` where every line
+    /// that puts the node under it is defeated (DF4). A challenge's parent
+    /// is what it challenges. Empty at the top, and at the top of a
+    /// confidence argument, which `CONFIDENCE_OF` ties to the case.
     fn parent(&self) -> Built {
-        match parents(self.case.view, &self.node.id).as_slice() {
-            [] => fields([
-                ("element_id", json!("")),
-                ("element_type", json!("")),
-                ("text", json!("")),
-            ]),
-            [(parent, kind)] => match self.node(parent) {
-                Some(parent) => {
-                    let mut map = self.fields_of(parent);
-                    map.insert("relationship_type".to_owned(), json!(kind));
-                    Built::Fields(map)
-                }
-                None => no_carrier("PARENT"),
-            },
-            several => Built::Not(Reason {
-                code: SEVERAL,
-                arguments: std::iter::once("PARENT".to_owned())
-                    .chain(several.iter().map(|(id, _)| id.clone()))
-                    .collect(),
-            }),
+        let view = self.case.view;
+        let modular = modular(view);
+        let found = in_argument_order(view, parents(view, &self.node.id));
+        // A parent the view draws no node for is not dropped: the list
+        // would claim fewer parents than the case has (PK2).
+        if found.iter().any(|(id, _)| self.node(id).is_none()) {
+            return no_carrier("PARENT");
         }
+        let elements: Vec<Value> = found
+            .into_iter()
+            .filter_map(|(id, kind)| {
+                let parent = self.node(&id)?;
+                let mut element = self.element(parent);
+                if let Some(map) = element.as_object_mut() {
+                    map.insert("relationship_type".to_owned(), json!(kind));
+                    if modular && let Some(module) = &parent.module {
+                        map.insert("module".to_owned(), json!(module));
+                    }
+                    if lines_to_parent_defeated(view, &self.node.id, &id) {
+                        map.insert("line_defeated".to_owned(), json!(true));
+                    }
+                }
+                Some(element)
+            })
+            .collect();
+        fields([("parent_elements", Value::Array(elements))])
+    }
+
+    /// Each assurance claim point that names the node as its confidence
+    /// claim (V33): `CONFIDENCE_OF`'s `assurance_claim_points`, each with
+    /// its relationship's kind and ends. Forge draws an ACP only on a
+    /// relationship (E11), so `from` is always there. Empty for any other
+    /// node.
+    fn confidence_of(&self) -> Built {
+        let points: Vec<Value> = self
+            .acp_of()
+            .into_iter()
+            .map(|acp| {
+                json!({
+                    "relationship_type": acp.relationship_type,
+                    "from": acp.from,
+                    "to": acp.to,
+                    "relationship": acp.relationship,
+                })
+            })
+            .collect();
+        fields([("assurance_claim_points", Value::Array(points))])
     }
 
     fn children(&self) -> Built {
@@ -737,51 +809,111 @@ impl<'a> Builder<'a> {
     }
 
     /// The contexts and assumptions of each ancestor, nearest first, up a
-    /// chain of single parents (PK5).
+    /// chain of single parents (PK5), each an `inherited_element`: its
+    /// `distance`, the fewest links up to the ancestor it is attached to
+    /// (1 for the parent), and `through`, the parent whose way up reaches
+    /// it. At the top of a confidence argument, where the claim has no
+    /// parent, the walk starts at each assurance claim point's `from` end,
+    /// in `CONFIDENCE_OF`'s order, which stands in for the parent (SCCG
+    /// 0.12.0). Not implemented (`AF-REVIEW-019`) where the node or an
+    /// ancestor has several parents: that walk is lane L2's.
     fn inherited_context(&self) -> Built {
         let view = self.case.view;
-        let (mut contexts, mut assumptions) = (Vec::new(), Vec::new());
-        let mut seen: HashSet<&str> = HashSet::from([self.node.id.as_str()]);
-        let mut at = self.node.id.clone();
-        loop {
-            let up = parents(view, &at);
-            let parent = match up.as_slice() {
-                [] => break,
-                [(parent, _)] => parent.clone(),
-                several => {
-                    return Built::Not(Reason {
-                        code: SEVERAL,
-                        arguments: std::iter::once("INHERITED_CONTEXT".to_owned())
-                            .chain(std::iter::once(at.clone()))
-                            .chain(several.iter().map(|(id, _)| id.clone()))
-                            .collect(),
-                    });
-                }
-            };
-            let Some(ancestor) = self.node(&parent) else {
-                break;
-            };
-            if !seen.insert(ancestor.id.as_str()) {
-                // A cycle: each ancestor once.
-                break;
-            }
-            let (found, assumed, _) = self.context_of(&parent);
-            // Each once, at its nearest ancestor; never the node itself.
-            let selected = json!(self.node.id);
-            let pairs: [(&mut Vec<Value>, Vec<Value>); 2] =
-                [(&mut contexts, found), (&mut assumptions, assumed)];
-            for (list, more) in pairs {
-                for each in more {
-                    if each["element_id"] != selected
-                        && !list
-                            .iter()
-                            .any(|had| had["element_id"] == each["element_id"])
+        let up = parents(view, &self.node.id);
+        let starts: Vec<String> = match up.as_slice() {
+            [] => {
+                let mut froms: Vec<String> = Vec::new();
+                for acp in self.acp_of() {
+                    if let Some(from) = acp.from["element_id"].as_str()
+                        && !froms.iter().any(|had| had == from)
                     {
+                        froms.push(from.to_owned());
+                    }
+                }
+                froms
+            }
+            [(parent, _)] => vec![parent.clone()],
+            several => return several_parents(&self.node.id, several),
+        };
+        let selected = json!(self.node.id);
+        let (mut contexts, mut assumptions): (Vec<Value>, Vec<Value>) = (Vec::new(), Vec::new());
+        for start in &starts {
+            let mut seen: HashSet<&str> = HashSet::from([self.node.id.as_str()]);
+            let mut at = start.clone();
+            let mut distance: u64 = 1;
+            while let Some(ancestor) = self.node(&at) {
+                if !seen.insert(ancestor.id.as_str()) {
+                    // A cycle: each ancestor once.
+                    break;
+                }
+                let (found, assumed, _) = self.context_of(&at);
+                let pairs: [(&mut Vec<Value>, Vec<Value>); 2] =
+                    [(&mut contexts, found), (&mut assumptions, assumed)];
+                for (list, more) in pairs {
+                    for mut each in more {
+                        // Never the node itself.
+                        if each["element_id"] == selected {
+                            continue;
+                        }
+                        // Each once, at its nearest ancestor, through
+                        // every start whose way up reaches it.
+                        if let Some(had) = list
+                            .iter_mut()
+                            .find(|had| had["element_id"] == each["element_id"])
+                        {
+                            if had["distance"].as_u64().is_some_and(|d| d > distance) {
+                                had["distance"] = json!(distance);
+                            }
+                            if let Some(through) = had["through"].as_array_mut()
+                                && !through.contains(&json!(start))
+                            {
+                                through.push(json!(start));
+                            }
+                            continue;
+                        }
+                        if let Some(map) = each.as_object_mut() {
+                            map.insert("distance".to_owned(), json!(distance));
+                            map.insert("through".to_owned(), json!([start]));
+                        }
                         list.push(each);
                     }
                 }
+                match parents(view, &at).as_slice() {
+                    // A confidence claim above the node stands, as the
+                    // node itself does, on its claim points' `from` ends:
+                    // everything below a confidence argument reads the
+                    // scope of what it is about (SCCG 0.12.0).
+                    [] => match self.acp_froms(&at).as_slice() {
+                        [] => break,
+                        [from] => at = from.clone(),
+                        several => {
+                            let several: Vec<(String, &'static str)> =
+                                several.iter().map(|from| (from.clone(), "acp")).collect();
+                            return several_parents(&at, &several);
+                        }
+                    },
+                    [(parent, _)] => at = parent.clone(),
+                    several => return several_parents(&at, several),
+                }
+                distance += 1;
             }
-            at = parent;
+        }
+        // Nearest first by distance, then in argument order (SCCG
+        // 0.12.0): walks from several starts append in walk order, and a
+        // distance lowered later does not move an item.
+        let position = |item: &Value| {
+            view.nodes
+                .iter()
+                .position(|node| item["element_id"] == node.id.as_str())
+                .unwrap_or(usize::MAX)
+        };
+        for list in [&mut contexts, &mut assumptions] {
+            list.sort_by_key(|item| {
+                (
+                    item["distance"].as_u64().unwrap_or(u64::MAX),
+                    position(item),
+                )
+            });
         }
         fields([
             ("ancestor_context", Value::Array(contexts)),
@@ -789,32 +921,59 @@ impl<'a> Builder<'a> {
         ])
     }
 
-    /// For a claim, the Strategy its support lines reach; for any other
-    /// node, a parent that is a Strategy (PK5 for several).
+    /// For a claim, every Strategy its support lines reach; for any other
+    /// node, every parent that is a Strategy (V25): `strategy_elements`, in
+    /// argument order, each with its `strategy_context`, sent even when it
+    /// is empty, and marked as `CHILDREN` and `PARENT` mark an element:
+    /// `defeated`, its `away` mark, and `line_defeated` where every line
+    /// between the node and the strategy is defeated (DF4, DF10).
     fn strategy(&self) -> Built {
         let view = self.case.view;
-        let candidates: Vec<&Node> = if matches!(self.role, Role::Claim | Role::Challenge) {
+        let claim = matches!(self.role, Role::Claim | Role::Challenge);
+        let found: Vec<(String, &'static str)> = if claim {
             view.edges
                 .iter()
                 .filter(|edge| edge.kind == EdgeKind::SupportedBy && edge.from == self.node.id)
-                .filter_map(|edge| self.node(&edge.to))
-                .filter(|node| node.kind == NodeKind::Strategy)
+                .map(|edge| (edge.to.clone(), "SupportedBy"))
                 .collect()
         } else {
             parents(view, &self.node.id)
-                .iter()
-                .filter_map(|(id, _)| self.node(id))
-                .filter(|node| node.kind == NodeKind::Strategy)
-                .collect()
         };
-        match candidates.as_slice() {
-            [] => fields([
-                ("element_id", json!("")),
-                ("element_type", json!("")),
-                ("text", json!("")),
-            ]),
-            [strategy] => {
-                let mut map = self.fields_of(strategy);
+        let mut seen: HashSet<String> = HashSet::new();
+        let found: Vec<(String, &'static str)> = found
+            .into_iter()
+            .filter(|(id, _)| seen.insert(id.clone()))
+            .collect();
+        let elements: Vec<Value> = in_argument_order(view, found)
+            .into_iter()
+            .filter_map(|(id, _)| self.node(&id))
+            .filter(|node| node.kind == NodeKind::Strategy)
+            .map(|strategy| {
+                let mut map = self
+                    .element(strategy)
+                    .as_object()
+                    .cloned()
+                    .unwrap_or_default();
+                // As CHILDREN and PARENT mark a line (DF4, DF10): every
+                // line between the node and the strategy is defeated.
+                let defeated = if claim {
+                    let lines: Vec<&Edge> = view
+                        .edges
+                        .iter()
+                        .filter(|edge| {
+                            edge.kind == EdgeKind::SupportedBy
+                                && edge.from == self.node.id
+                                && edge.to == strategy.id
+                                && !edge.to_relationship
+                        })
+                        .collect();
+                    !lines.is_empty() && lines.iter().all(|edge| edge.defeated)
+                } else {
+                    lines_to_parent_defeated(view, &self.node.id, &strategy.id)
+                };
+                if defeated {
+                    map.insert("line_defeated".to_owned(), json!(true));
+                }
                 let (contexts, assumptions, justifications) = self.context_of(&strategy.id);
                 let attached: Vec<Value> = contexts
                     .into_iter()
@@ -822,15 +981,10 @@ impl<'a> Builder<'a> {
                     .chain(justifications)
                     .collect();
                 map.insert("strategy_context".to_owned(), Value::Array(attached));
-                Built::Fields(map)
-            }
-            several => Built::Not(Reason {
-                code: SEVERAL,
-                arguments: std::iter::once("STRATEGY".to_owned())
-                    .chain(several.iter().map(|node| node.id.clone()))
-                    .collect(),
-            }),
-        }
+                Value::Object(map)
+            })
+            .collect();
+        fields([("strategy_elements", Value::Array(elements))])
     }
 
     /// Evidence's own: the node and what it cites (V4, V18). Not
@@ -1021,11 +1175,23 @@ impl<'a> Builder<'a> {
             &mut path,
             &mut evidence,
         );
+        // Each a `path_element`: `cites` as every element has it, and the
+        // module it is in where the case has modules, as PARENT names it.
+        let modular = modular(view);
         let elements = |ids: &[&str]| -> Value {
             Value::Array(
                 ids.iter()
                     .filter_map(|id| self.node(id))
-                    .map(|node| self.element(node))
+                    .map(|node| {
+                        let mut element = self.element(node);
+                        if modular
+                            && let Some(module) = &node.module
+                            && let Some(map) = element.as_object_mut()
+                        {
+                            map.insert("module".to_owned(), json!(module));
+                        }
+                        element
+                    })
                     .collect(),
             )
         };
@@ -1160,6 +1326,9 @@ impl<'a> Builder<'a> {
                         crate::ProposalStatus::Rejected { .. } => "rejected",
                     },
                     "commands": commands,
+                    // What it proposed, as whoever proposed it wrote it
+                    // (D7); "" where nobody said.
+                    "summary": proposal.why.clone().unwrap_or_default(),
                 })
             })
             .collect();
@@ -1178,6 +1347,7 @@ fn placeholder(id: &str, required: bool) -> PacketPackage {
         state: Availability::Empty,
         data: None,
         reason: None,
+        omitted: BTreeMap::new(),
         when_absent: None,
     }
 }
@@ -1241,25 +1411,45 @@ fn parents(view: &View, node: &str) -> Vec<(String, &'static str)> {
     found
 }
 
-/// Whether `node` has one parent (V21) and every line that puts it under
-/// that parent is defeated, as `parents` reads the lines.
-fn line_to_parent_defeated(view: &View, node: &str) -> bool {
-    let found = parents(view, node);
-    let [(parent, _)] = found.as_slice() else {
-        return false;
-    };
+/// `found` in argument order: the order of the view's nodes, which is the
+/// case's own, so the same case always gives the same list.
+fn in_argument_order(
+    view: &View,
+    mut found: Vec<(String, &'static str)>,
+) -> Vec<(String, &'static str)> {
+    found.sort_by_key(|(id, _)| {
+        view.nodes
+            .iter()
+            .position(|node| node.id == *id)
+            .unwrap_or(usize::MAX)
+    });
+    found
+}
+
+/// Whether the view's nodes are in more than one module: a case with
+/// modules, whose `PARENT` names each parent's.
+fn modular(view: &View) -> bool {
+    let mut modules = view.nodes.iter().filter_map(|node| node.module.as_deref());
+    modules
+        .next()
+        .is_some_and(|first| modules.any(|other| other != first))
+}
+
+/// Whether every line that puts `node` under `parent` is defeated, as
+/// `parents` reads the lines (DF4).
+fn lines_to_parent_defeated(view: &View, node: &str, parent: &str) -> bool {
     let lines: Vec<&Edge> = view
         .edges
         .iter()
         .filter(|edge| match edge.kind {
             EdgeKind::SupportedBy | EdgeKind::InContextOf => {
-                edge.to == node && edge.from == *parent && !edge.to_relationship
+                edge.to == node && edge.from == parent && !edge.to_relationship
             }
             EdgeKind::Challenge if edge.from == node => {
                 if edge.to_relationship {
-                    first_edge(view, &edge.to).is_some_and(|line| line.from == *parent)
+                    first_edge(view, &edge.to).is_some_and(|line| line.from == parent)
                 } else {
-                    edge.to == *parent
+                    edge.to == parent
                 }
             }
             _ => false,
@@ -1292,6 +1482,17 @@ fn fields<const N: usize>(pairs: [(&str, Value); N]) -> Built {
     )
 }
 
+/// `INHERITED_CONTEXT` not implemented: `at` has several parents (PK5).
+fn several_parents(at: &str, several: &[(String, &'static str)]) -> Built {
+    Built::Not(Reason {
+        code: SEVERAL,
+        arguments: std::iter::once("INHERITED_CONTEXT".to_owned())
+            .chain(std::iter::once(at.to_owned()))
+            .chain(several.iter().map(|(id, _)| id.clone()))
+            .collect(),
+    })
+}
+
 fn no_carrier(id: &str) -> Built {
     Built::Not(Reason {
         code: NO_CARRIER,
@@ -1311,7 +1512,10 @@ fn populated(value: &Value) -> bool {
 }
 
 /// Each pre-check run on the profile's selected element (PK4): not run when
-/// a package it expects is not implemented.
+/// a package it expects is not implemented, or when `af-sccg` does not
+/// implement the pre-check itself ([`af_sccg::prechecks::IMPLEMENTED`]), so
+/// a check that never ran is never reported clear. A check runs on the
+/// whole case, a package cut at its `max_items` or not.
 fn precheck_results(
     catalogue: &Catalogue,
     profile: &Profile,
@@ -1339,12 +1543,14 @@ fn precheck_results(
                 .any(|id| selected.contains(&id.as_str()))
         })
         .map(|precheck| {
-            let runnable = precheck.expected_data.iter().all(|id| {
-                built
-                    .iter()
-                    .find(|package| package.id == *id)
-                    .is_some_and(|package| package.state != Availability::NotImplemented)
-            });
+            let implemented = af_sccg::prechecks::IMPLEMENTED.contains(&precheck.id.as_str());
+            let runnable = implemented
+                && precheck.expected_data.iter().all(|id| {
+                    built
+                        .iter()
+                        .find(|package| package.id == *id)
+                        .is_some_and(|package| package.state != Availability::NotImplemented)
+                });
             let fired = candidates
                 .iter()
                 .find(|candidate| candidate.check == precheck.id && candidate.element == node.id);

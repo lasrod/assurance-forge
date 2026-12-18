@@ -1,4 +1,4 @@
-//! SCCG 0.11.0's pre-checks (SG6, SG7; V15 to V19 of the mapping record)
+//! SCCG 0.12.0's pre-checks (SG6, SG7; V15 to V19 of the mapping record)
 //! against `testdata/sacm/prechecks.sacm.xmi`: each fires where its
 //! `fires_when` says, and stays silent where it does not.
 
@@ -65,7 +65,12 @@ fn each_check_fires_where_it_says_and_nowhere_else() {
         [
             // Sn2: a whole report, nothing controlled.
             row("check-evidence-citation-precision", "Sn2", "EV.4"),
+            // Sn5: "Engineering judgement", citing nothing. SCCG 0.12.0
+            // takes it to name an artifact, with nothing precise and
+            // nothing controlled.
+            row("check-evidence-citation-precision", "Sn5", "EV.4"),
             row("check-evidence-control-attributes", "Sn2", "EV.7"),
+            row("check-evidence-control-attributes", "Sn5", "EV.7"),
             // Sn3: a live wiki page.
             row("check-evidence-state-fixed", "Sn3", "EV.8"),
             // G3: nothing below it, not undeveloped.
@@ -283,9 +288,12 @@ fn a_source_test_or_data_file_in_a_folder_is_precise_for_ev4() {
         "C:\\cases\\tests\\core.c",
         "./xtask/tests/workflows.rs?plain=1",
         "src/brake/Main.java",
-        "features/braking.feature",
-        "data/runs/2026-11.parquet",
         "(crates/sacm/tests/serde.rs).",
+        // SCCG 0.12.0 reads the location as a path with or without a
+        // separator: a bare file name is a file too.
+        "w3c_xml_conformance.rs",
+        "./w3c_xml_conformance.rs",
+        "~/w3c_xml_conformance.rs",
     ];
     assert_eq!(ev4_on(&precise), Vec::<String>::new());
 }
@@ -298,11 +306,13 @@ fn all_fire(locations: &[&str]) {
 }
 
 #[test]
-fn a_web_page_or_an_office_file_is_a_whole_for_ev4() {
-    // V17, issue #1033: only a source, test or data file is a portion; a
-    // page a server makes, or a document of any other format, is a whole
-    // that a fragment would make precise.
-    all_fire(&[
+fn a_file_that_is_not_a_document_is_precise_for_ev4() {
+    // SCCG 0.12.0 (V17, D5 of the SCCG 0.12 plan, replacing #1033's list of
+    // portions): any file is the supporting portion but a document, one of
+    // the eleven extensions EV.4 names. A page a server makes, an office
+    // file of another format, an archive and a repository are files, so
+    // each is silent.
+    let precise = [
         "intranet/reports/braking.aspx",
         "wiki/pages/view.php",
         "app/results/run.jsp",
@@ -313,17 +323,23 @@ fn a_web_page_or_an_office_file_is_a_whole_for_ev4() {
         "docs/report.xps",
         "archive/page.mht",
         "slides/review.key",
-    ]);
-}
-
-#[test]
-fn an_archive_or_a_repository_is_a_whole_for_ev4() {
-    // V17, issue #1033: what holds many files is the whole, not a portion.
-    all_fire(&[
+        "results/runs.xlsx",
         "https://github.com/x/y.git",
         "releases/v1/evidence-bundle.zip",
         "releases/v1/evidence.tar.gz",
+    ];
+    assert_eq!(ev4_on(&precise), Vec::<String>::new());
+}
+
+#[test]
+fn a_name_with_no_files_extension_is_no_file_for_ev4() {
+    // SCCG 0.12.0 (V17): a file's extension, as EV.10 defines a path, is a
+    // letter and up to four further letters or digits. Longer or starting
+    // with a digit, the name is no file's, so it cites nothing precise.
+    all_fire(&[
         "releases/v1/evidence.7z",
+        "features/braking.feature",
+        "data/runs/2026-11.parquet",
     ]);
 }
 
@@ -364,19 +380,14 @@ fn a_path_with_a_space_in_a_folder_name_is_one_file_for_ev4() {
 }
 
 #[test]
-fn a_document_a_bare_file_name_or_a_folder_is_a_whole_for_ev4() {
-    // V17, issue #1033: a report, a page or a spreadsheet has sections,
-    // pages or sheets, and its path alone cites the whole of it; a bare file
-    // name is inside nothing named; a folder, a page with no file name and
-    // a path in prose name no one file. Each fires.
+fn a_document_or_a_folder_is_a_whole_for_ev4() {
+    // SCCG 0.12.0 (V17): a document's path alone cites the whole of it; a
+    // folder, a page with no file name and a path in prose name no one
+    // file. Each fires.
     let whole = [
         "reports/vr-04.pdf",
         "docs/threat-model.md",
         "docs/security/report.HTML",
-        "results/runs.xlsx",
-        "w3c_xml_conformance.rs",
-        "./w3c_xml_conformance.rs",
-        "~/w3c_xml_conformance.rs",
         "crates/sacm/tests/",
         "https://wiki.example.org/braking",
         "the fuzz targets and crates/sacm/tests/serde.rs",
@@ -674,8 +685,9 @@ fn v16_ev_1_follows_a_module_reference_into_the_module() {
 #[test]
 fn v16_ev_1_a_contract_reference_to_an_empty_contract_module_reaches_nothing() {
     // The contract module holds no goal: the reference stands for none, and
-    // G3 and G2, which rest on it alone, have no evidence, as a goal under
-    // an away goal whose citation cannot be read has none.
+    // G3 and G2, which rest on it alone, have no evidence. The module is
+    // drawn, so the trace is complete: unlike one the case does not hold
+    // (`ev_1_a_trace_the_case_cannot_complete_makes_no_candidate`).
     assert_eq!(referenced(&[]), ["G2", "G3", "SG1"]);
 }
 
@@ -911,9 +923,10 @@ fn a_location_on_a_branch_is_an_ev8_candidate_and_one_on_a_tag_or_a_commit_is_no
 fn a_query_or_a_fragment_is_no_ev8_marker_and_prose_still_is() {
     // Issue #1000 (V19): `#page=12` is a PDF's open parameter (RFC 8118),
     // and `?page=2` a query's: neither names a live page, so Sn1 to Sn4 are
-    // no EV.8 candidates. Sn5 and Sn6 say "page" in their own prose, Sn5's
-    // statement and Sn6's location beside its path: EV.8's marker, read as
-    // SCCG gives it. Sn7 says it with a revision, which fixes it. Sn8 cites
+    // no EV.8 candidates. Sn5 and Sn6 name a mutable source in their own
+    // prose, Sn5's statement ("latest") and Sn6's location beside its path
+    // ("team page", which SCCG 0.12.0 gives in place of "page"): EV.8's
+    // markers, read as SCCG gives them. Sn7 says it with a revision, which fixes it. Sn8 cites
     // a wiki by its host, which the fragment beside it does not change. Sn9
     // asks for the latest build by a query's value, which is read.
     let solution = |id: &str, statement: &str, cites: &str| {
@@ -944,7 +957,7 @@ fn a_query_or_a_fragment_is_no_ev8_marker_and_prose_still_is() {
         resource("R3", "https://example.org/results?page=2"),
         resource("R4", r"C:\reports\vr-04.pdf#page=3&amp;zoom=100"),
         resource("R5", "reports/vr-04.pdf"),
-        resource("R6", "reports/vr-04.pdf, page 3"),
+        resource("R6", "reports/vr-04.pdf, team page 3"),
         resource("R7", "https://wiki.example.org/braking#page=2"),
         resource("R8", "https://ci.example.org/braking/report?build=latest"),
     ]
@@ -969,4 +982,207 @@ fn a_query_or_a_fragment_is_no_ev8_marker_and_prose_still_is() {
         .map(|(_, element)| element)
         .collect();
     assert_eq!(found, ["Sn5", "Sn6", "Sn8", "Sn9"]);
+}
+
+#[test]
+fn ev_1_a_trace_the_case_cannot_complete_makes_no_candidate() {
+    // SCCG 0.12.0 (V16; D5 of the SCCG 0.12 plan): G is supported by a
+    // contract reference whose contract module the view does not draw
+    // (R15 keeps a binding in an assurance case package's binding out,
+    // AF-VIEW-022). The trace needs a module the case does not hold, so it
+    // cannot be completed, and G is no candidate.
+    let text = r#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
+  <name content="Case"/>
+  <argumentPackage xmi:id="a"><name content="A"/>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="g"><name content="g"/></argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="h"><name content="h"/></argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="ref" referencedArtifactElement="hidden"><name content=""/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="ev" source="ref" target="g"><name content=""/></argumentElement>
+  </argumentPackage>
+  <assuranceCasePackage xmi:id="other"><name content="Other"/></assuranceCasePackage>
+  <assuranceCasePackage xmi:type="sacm:AssuranceCasePackageBinding" xmi:id="acb" participantPackage="case other"><name content="ACB"/>
+    <argumentPackage xmi:type="sacm:ArgumentPackageBinding" xmi:id="hidden" participantPackage="a a"><name content="Hidden"/>
+      <argumentElement xmi:type="sacm:Claim" xmi:id="inside" isCitation="true" citedElement="h" assertionDeclaration="asCited"><name content=""/></argumentElement>
+    </argumentPackage>
+  </assuranceCasePackage>
+</sacm:AssuranceCasePackage>"#;
+    let document = xmi::read(text.as_bytes(), &ReadOptions::default())
+        .unwrap_or_else(|error| panic!("setup: {error:?}"))
+        .into_document();
+    let shown = view(&document, "en");
+    let reference = shown
+        .nodes
+        .iter()
+        .find(|node| node.id == "ref")
+        .unwrap_or_else(|| panic!("setup: ref"));
+    assert!(
+        reference
+            .reference
+            .as_ref()
+            .is_some_and(|named| !named.opens),
+        "setup: a contract reference that does not open"
+    );
+    let traced: Vec<String> = candidates(&document)
+        .into_iter()
+        .filter(|(check, _)| check == EVIDENCE_TRACE)
+        .map(|(_, element)| element)
+        .collect();
+    // h, below nothing, is still one.
+    assert_eq!(traced, ["h"]);
+}
+
+#[test]
+fn ev_8_a_date_in_the_item_fixes_a_live_page() {
+    // SCCG 0.12.0 (V19): a version or a date in the evidence item fixes the
+    // reference as a fixing marker in its text does. Sn1's wiki page has a
+    // dated Artifact; Sn2's has none.
+    let document = parse(
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
+  <name content="Case"/>
+  <argumentPackage xmi:id="p"><name content="P"/>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G1"><name content="G1"/></argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn1" referencedArtifactElement="R1 A1">
+      <name content="Sn1"/>
+      <description xmi:id="d1"><content><value lang="en" content="Brake requirements on the team wiki"/></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn2" referencedArtifactElement="R1">
+      <name content="Sn2"/>
+      <description xmi:id="d2"><content><value lang="en" content="Brake requirements on the team wiki"/></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="AE1" source="Sn1 Sn2" target="G1"><name content="AE1"/></argumentElement>
+  </argumentPackage>
+  <artifactPackage xmi:id="ap"><name content="Artifacts"/>
+    <artifactElement xmi:type="sacm:Artifact" xmi:id="A1" date="2026-03-01"><name content="Requirements"/></artifactElement>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="R1"><name content="Page"/><location xmi:id="l1"><value lang="en" content="https://wiki.example.com/brake/requirements"/></location></artifactElement>
+  </artifactPackage>
+</sacm:AssuranceCasePackage>"#,
+    );
+    let fixed: Vec<String> = candidates(&document)
+        .into_iter()
+        .filter(|(check, _)| check == "check-evidence-state-fixed")
+        .map(|(_, element)| element)
+        .collect();
+    assert_eq!(fixed, ["Sn2"]);
+}
+
+#[test]
+fn a_fragment_on_a_location_that_is_no_file_is_precise_for_ev4() {
+    // V17: SCCG 0.12.0 names a document's fragment and says nothing of a
+    // location with no file's extension; Forge has no carrier for
+    // `cited_section` but the fragment, so one that points within a page
+    // still says where the support is. Each is silent; the page alone and
+    // a viewer's parameter fire.
+    assert_eq!(
+        ev4_on(&[
+            "https://wiki.example.org/hazards#HZ-3",
+            "https://github.com/x/y/blob/v1/README#install",
+            "docs/hazards#HZ-3",
+        ]),
+        Vec::<String>::new()
+    );
+    all_fire(&[
+        "https://wiki.example.org/hazards",
+        "https://wiki.example.org/hazards.pdf#zoom=100",
+    ]);
+}
+
+#[test]
+fn a_host_is_no_file_for_ev4() {
+    // V17: a URL's host and a name with no separator that is a host's end
+    // in a top-level domain, not a file's extension. Each cites a whole
+    // site, so each fires, in the location and in the text.
+    all_fire(&[
+        "https://www.iso.org",
+        "https://www.iso.org/",
+        "intranet.example.com",
+        "www.example.se",
+        "https://intranet.example.com?lang=en",
+    ]);
+    let texts = [
+        "Braking standard at https://www.iso.org",
+        "Braking standard on https://intranet.example.com/.",
+    ];
+    let nodes: String = texts
+        .iter()
+        .enumerate()
+        .map(|(at, text)| {
+            let n = at + 1;
+            format!(
+                r#"<argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn{n}"><name content="Sn{n}"/><description xmi:id="d{n}"><content><value lang="en" content="{text}"/></content></description></argumentElement>
+"#
+            )
+        })
+        .collect();
+    let document = parse(&format!(
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
+  <name content="Case"/>
+  <argumentPackage xmi:id="p"><name content="P"/>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G1"><name content="G1"/></argumentElement>
+    {nodes}
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="AE1" source="Sn1 Sn2" target="G1"><name content="AE1"/></argumentElement>
+  </argumentPackage>
+</sacm:AssuranceCasePackage>"#
+    ));
+    let fired: Vec<String> = candidates(&document)
+        .into_iter()
+        .filter(|(check, _)| check == "check-evidence-citation-precision")
+        .map(|(_, element)| element)
+        .collect();
+    assert_eq!(fired, ["Sn1", "Sn2"]);
+}
+
+#[test]
+fn ev_1_an_away_goal_into_a_linked_file_reaches_nothing() {
+    // V16: G0 is supported by an away goal citing X of a linked file that
+    // was read. The pre-checks have this file's view alone and cannot
+    // follow the citation into it, so the away goal reaches nothing, as
+    // before SCCG 0.12.0: G0 is a candidate, however X is supported there.
+    // (A file not read is drawn neutral and reached: no candidate.)
+    let case = parse(
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
+  <name content="Case"/>
+  <argumentPackage xmi:id="p"><name content="P"/>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G0"><name content="G0"/></argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="away_X" isCitation="true" assertionDeclaration="asCited"><name content="X"/>
+      <citedElement href="other.sacm.xmi#X"/>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="AI1" source="away_X" target="G0"><name content="AI1"/></argumentElement>
+  </argumentPackage>
+</sacm:AssuranceCasePackage>"#,
+    );
+    let other = parse(
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="other">
+  <name content="Other"/>
+  <argumentPackage xmi:id="q"><name content="Q"/>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="X"><name content="X"/></argumentElement>
+  </argumentPackage>
+</sacm:AssuranceCasePackage>"#,
+    );
+    let catalogue = built_in().unwrap_or_else(|error| panic!("{error:?}"));
+    let traced = |shown: &af_gsn::view::View| -> Vec<String> {
+        prechecks(&case, shown, catalogue)
+            .into_iter()
+            .filter(|candidate| candidate.check == EVIDENCE_TRACE)
+            .map(|candidate| candidate.element)
+            .collect()
+    };
+    let other_view = view(&other, "en");
+    let mut linked = af_gsn::view::Linked::default();
+    linked.read("other.sacm.xmi", &other, &other_view);
+    let read = af_gsn::view::view_linked(&case, "en", &linked);
+    let away = read
+        .nodes
+        .iter()
+        .find(|node| node.id == "away_X")
+        .and_then(|node| node.away.as_ref())
+        .unwrap_or_else(|| panic!("setup: away_X read through"));
+    assert_eq!(away.file.as_deref(), Some("other.sacm.xmi"), "setup");
+    assert_eq!(traced(&read), ["G0"]);
+    // Not read: drawn neutral, so the trace cannot be completed.
+    assert_eq!(traced(&view(&case, "en")), Vec::<String>::new());
 }

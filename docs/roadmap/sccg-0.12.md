@@ -242,16 +242,36 @@ Each lane is one PR that leaves main green. Sizes include tests: S is under
      `parent_elements`, `strategy_elements` (several of each, so
      AF-REVIEW-019 stops firing for them), and `CONFIDENCE_OF` from `acp_of`
      (`acp_of` stays until L2).
-   - Unimplemented pre-checks reported `not_run`.
+   - Every package marked `available` or `empty` is true to contract 4.0.0
+     (review of #1411): `INHERITED_CONTEXT` items carry `distance` and
+     `through` along one chain of parents, and at the top of a confidence
+     argument from each assurance claim point's `from` end; `STRATEGY`
+     items carry `line_defeated`; `cites` on an away element and a module
+     or contract reference, `module` on `EVIDENCE_PATH` items in a case of
+     modules; a proposal's `summary` (D7); `PARENT` is `not_implemented`
+     (AF-REVIEW-020) when a parent has no node, never short.
+   - G2's size limits: each list cut at the catalogue's `max_items` in its
+     order, the package `partial` with `omitted`, and `when_partial` on the
+     packet; the pre-checks still read the whole case.
+   - G3's readings of the five pre-checks Forge runs (AR.2, EV.1, EV.4,
+     EV.7, EV.8), tested on SCCG's conformance cases for them
+     (`crates/af-sccg/tests/conformance.rs`), so the packet and the Problems
+     panel give the same results.
+   - EV.10's pre-check, which Forge does not run yet, reported `not_run`.
    - A nothing-found mark whose pass's guidelines differ in the current
      catalogue is stale (R1).
    - The counts and fixtures the new content changes.
 2. **After L1, in parallel:**
    - **L2, packets (L)**: the rest of G2. If it grows, split it in two, one
      after the other:
-     - L2a: INHERITED_CONTEXT and the size limits;
-     - L2b: `cites`, the field types and the schema check.
-   - **L3, pre-checks (M–L)**: G3.
+     - L2a: INHERITED_CONTEXT over several parents (every path, so
+       AF-REVIEW-019 leaves; L1 already sends `distance` and `through`
+       along one chain and from the ACP stand-in, and cuts lists at their
+       `max_items`);
+     - L2b: the field types and the schema check (L1 already sends
+       `cites`, and `module` on `EVIDENCE_PATH`).
+   - **L3, pre-checks (S–M)**: G3's EV.10 alone, `check-evidence-restated`
+     (L1 runs the other five by 0.12.0's readings).
    - **L4, conformance harness (L)**: G6, starting with a full gaps list.
      It merges early, and L2 and L3 then remove entries.
    - **L5, stopgaps (S)**: G4. It merges before L2, since both touch

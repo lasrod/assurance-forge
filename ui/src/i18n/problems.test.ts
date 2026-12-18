@@ -314,7 +314,7 @@ describe('the problems of the registers and the glossary (step 4)', () => {
     expect(wordProblem(onBranch, 'ja')).toContain('ブランチ「main」');
     expect(problemTip(onBranch, 'en')).toContain('v0.7.0');
     const byWords = problem({ source: 'guidelines', severity: 'info', code: 'check-evidence-state-fixed', requirement: 'EV.8', elements: sn1 });
-    expect(wordProblem(byWords, 'en')).toBe('Solution Sn1 cites content that may change, with no fixed version: a candidate for EV.8.');
+    expect(wordProblem(byWords, 'en')).toBe('Solution Sn1 cites content that may change, with no fixed version or date: a candidate for EV.8.');
     expect(problemTip(byWords, 'en')).toBeNull();
   });
 

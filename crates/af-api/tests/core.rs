@@ -107,14 +107,16 @@ fn opening_the_core_sample_gives_its_counts_and_diagram() {
     // Assumption as an inference's premise (AF-GSN-004) and an undeveloped
     // Goal that is supported (AF-GSN-010); and, as information, its two
     // pieces of evidence with no location (AF-REG-002) and its texts with
-    // no language (AF-LANG-001, #1307).
+    // no language (AF-LANG-001, #1307). The two cite nothing, which SCCG
+    // 0.12.0 takes to name an artifact with nothing precise (EV.4) and
+    // nothing controlled (EV.7): four more (#1397).
     let diagnostics = core
         .problems()
         .map(|problems| problems.counts)
         .unwrap_or_default();
     assert_eq!(
         (diagnostics.errors, diagnostics.warnings, diagnostics.infos),
-        (1, 1, 3)
+        (1, 1, 7)
     );
     assert_eq!((nodes, edges, view_codes), (8, 7, 0));
 
@@ -3015,9 +3017,9 @@ fn the_sccg_catalogue_is_given_with_no_case_open() {
             guidelines.sccg_version.as_str(),
             guidelines.schema_version.as_str()
         ),
-        ("0.11.0", "3.1.0")
+        ("0.12.0", "4.0.0")
     );
-    assert_eq!(guidelines.guidelines.len(), 45);
+    assert_eq!(guidelines.guidelines.len(), 46);
     assert_eq!(guidelines.licence.id, "CC-BY-4.0");
     // Each profile with its role; a guideline with the roles that review it.
     let roles = |profile: &str| {

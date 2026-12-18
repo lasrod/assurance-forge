@@ -1003,7 +1003,23 @@ fn issue_1024_su1_is_added_where_the_profile_lacks_it_and_never_twice() {
     assert!(!challenged(built_in, Role::Challenge));
     let claim = review_profile(built_in, Role::Claim).unwrap_or_else(|| panic!("claim"));
     assert!(matches!(claim, std::borrow::Cow::Borrowed(_)));
-    // A catalogue whose assumption profile has passes, none with SU.1.
+    // SCCG 0.12.0 gives each of them SU.1 itself: the profile is SCCG's,
+    // with SU.1 once.
+    for role in [Role::Assumption, Role::Justification, Role::Context] {
+        let profile = review_profile(built_in, role).unwrap_or_else(|| panic!("{role:?}"));
+        assert!(matches!(profile, std::borrow::Cow::Borrowed(_)), "{role:?}");
+        assert_eq!(
+            profile
+                .guideline_ids
+                .iter()
+                .filter(|id| *id == "SU.1")
+                .count(),
+            1,
+            "{role:?}"
+        );
+    }
+    // A catalogue whose assumption profile has passes, none with SU.1, as
+    // 0.11.0's had no SU.1.
     let mut json: serde_json::Value =
         serde_json::from_str(af_sccg::built_in_source()).unwrap_or_else(|error| panic!("{error}"));
     let profiles = json["review_profiles"]
@@ -1013,6 +1029,9 @@ fn issue_1024_su1_is_added_where_the_profile_lacks_it_and_never_twice() {
         .iter_mut()
         .find(|profile| profile["id"] == "assumption_review")
         .unwrap_or_else(|| panic!("assumption_review"));
+    if let Some(ids) = assumption["guideline_ids"].as_array_mut() {
+        ids.retain(|id| id != "SU.1");
+    }
     let ids = assumption["guideline_ids"].clone();
     assumption["review_passes"] = serde_json::json!([
         { "id": "all", "display_name": "All", "question": "Is it sound?", "guideline_ids": ids }

@@ -1,6 +1,6 @@
 // Review packets (milestone 4, step 3, G3; PK6, PK7, PK8): a node's packet
 // from Element Properties, each package with its state and what it holds,
-// several parents or strategies not implemented, the pre-checks, Copy as
+// several parents and strategies listed, the pre-checks, Copy as
 // JSON with the user's intent; a pass marked as having found nothing, taken
 // away by a finding filed in it, stale when the node changes; the closing
 // question and the recovery copy counting marks; and Japanese.
@@ -48,7 +48,7 @@ test('the top claim’s packet: its profile, passes, packages and pre-checks', a
   await opened(page);
   await packetOf(page, /\bG1( ?[,、]|$)/, 'G1');
   await expect(page.getByRole('dialog')).toContainText('Review packet of Goal G1');
-  await expect(dialog(page).getByTestId('packet-profile')).toContainText('Claim review · GSN Goal · SCCG 0.11.0');
+  await expect(dialog(page).getByTestId('packet-profile')).toContainText('Claim review · GSN Goal · SCCG 0.12.0');
   await expect(dialog(page).getByTestId('packet-pass')).toHaveCount(4);
   await expect(packetPass(page, 'wording')).toContainText('Not reviewed');
   // The selected claim, as the case has it.
@@ -71,18 +71,23 @@ test('the top claim’s packet: its profile, passes, packages and pre-checks', a
   await close(page);
 });
 
-test('several parents or strategies are not implemented, and a check that needs one is not run', async ({ page }) => {
+test('several parents and strategies are listed, and a check not run says so', async ({ page }) => {
   await opened(page);
   await packetOf(page, /\bG4( ?[,、]|$)/, 'G4');
-  await expect(pkg(page, 'PARENT')).toHaveAttribute('data-state', 'not_implemented');
-  await expect(pkg(page, 'PARENT').getByTestId('packet-package-reason')).toHaveText(
-    'The case has several here (S2, S3); SCCG’s package holds one, so none is chosen.',
-  );
+  // SCCG 0.12.0 lists every parent, each with its relationship.
+  await expect(pkg(page, 'PARENT')).toHaveAttribute('data-state', 'available');
+  await expect(pkg(page, 'PARENT')).toContainText('S2');
+  await expect(pkg(page, 'PARENT')).toContainText('S3');
+  await expect(pkg(page, 'PARENT')).toContainText('relationship_type: SupportedBy');
+  // Its inherited context is not yet walked over every path (#1397, L2).
   await expect(pkg(page, 'INHERITED_CONTEXT').getByTestId('packet-package-reason')).toContainText('G4 has several parents (S2, S3)');
   await close(page);
   await packetOf(page, /\bG3( ?[,、]|$)/, 'G3');
-  await expect(pkg(page, 'STRATEGY')).toHaveAttribute('data-state', 'not_implemented');
-  await expect(dialog(page).locator('[data-testid="packet-precheck"]').first()).toHaveAttribute('data-result', 'not_run');
+  await expect(pkg(page, 'STRATEGY')).toHaveAttribute('data-state', 'available');
+  await expect(pkg(page, 'STRATEGY')).toContainText('S2');
+  await expect(pkg(page, 'STRATEGY')).toContainText('S3');
+  await expect(pkg(page, 'STRATEGY')).toContainText('strategy_context');
+  await expect(dialog(page).locator('[data-testid="packet-precheck"][data-result="not_run"]')).toHaveCount(0);
   await close(page);
   // Evidence: what it cites, and a whole report as a candidate.
   await packetOf(page, /\bSn1( ?[,、]|$)/, 'Sn1');
@@ -92,6 +97,8 @@ test('several parents or strategies are not implemented, and a check that needs 
   await packetOf(page, /\bSn2( ?[,、]|$)/, 'Sn2');
   await expect(dialog(page).locator('[data-testid="packet-precheck"][data-result="candidate"]')).toHaveCount(2);
   await expect(dialog(page).getByTestId('packet-prechecks')).toContainText('Missing: owner, version, status, date, location');
+  // EV.10's pre-check, which the application does not run yet: not run, never clear.
+  await expect(dialog(page).locator('[data-testid="packet-precheck"][data-result="not_run"]')).toHaveCount(1);
 });
 
 test('Copy as JSON copies the packet as built, with what to look at', async ({ page, context, browserName }) => {
@@ -247,8 +254,8 @@ test('in Japanese', async ({ page }) => {
   await packetOf(page, /\bG4( ?[,、]|$)/, 'G4');
   await expect(page.getByRole('dialog')).toContainText('ゴール G4 のレビューパケット');
   await expect(pkg(page, 'SELECTED_CLAIM')).toContainText('各センサーは 80 m 以内の停止車両を検知する。');
-  await expect(pkg(page, 'PARENT').getByTestId('packet-package-state')).toHaveText('未実装');
-  await expect(pkg(page, 'PARENT').getByTestId('packet-package-reason')).toContainText('ケースには複数あります（S2、S3）');
+  await expect(pkg(page, 'PARENT')).toHaveAttribute('data-state', 'available');
+  await expect(pkg(page, 'INHERITED_CONTEXT').getByTestId('packet-package-state')).toHaveText('未実装');
   await packetPass(page, 'wording').getByTestId('packet-mark').click();
   await expect(packetPass(page, 'wording').getByTestId('packet-pass-standing')).toHaveText('指摘なし');
   await close(page);
