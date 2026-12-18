@@ -359,10 +359,11 @@ fn pk2_the_carriers_of_the_top_claim() {
         "GSN Assumption"
     );
     assert_eq!(state(&g1, "INHERITED_CONTEXT"), Availability::Empty);
-    // The way down to every piece of evidence, in the argument's order.
+    // The way down to every piece of evidence, nearest first, then in the
+    // argument's order (SCCG 0.12.0).
     assert_eq!(
         ids(field(&g1, "EVIDENCE_PATH", "path_elements")),
-        ["S1", "G2", "G3", "S2", "G4", "S3", "G6"]
+        ["S1", "G2", "G3", "S2", "S3", "G4", "G6"]
     );
     assert_eq!(
         ids(field(&g1, "EVIDENCE_PATH", "evidence_items")),
@@ -1317,6 +1318,44 @@ fn pk2_a_support_cycle_with_no_evidence_is_no_path_to_evidence() {
     assert_eq!(ids(field(&g1, "EVIDENCE_PATH", "evidence_items")), ["Sn1"]);
     let g2 = held.built("G2");
     assert_eq!(state(&g2, "EVIDENCE_PATH"), Availability::Empty);
+}
+
+#[test]
+fn pk2_the_evidence_path_is_nearest_first_so_a_cut_keeps_the_nearest() {
+    // Sn2 is G1's own evidence, after the Strategy in the argument's order;
+    // Sn1 is two goals down. SCCG 0.12.0's EVIDENCE_PATH is nearest first
+    // by the fewest links down, then in argument order (#1397, L4: its
+    // conformance case scale-wide-300), not in the order a walk meets them.
+    let held = Held::new(
+        parse(
+            r#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
+  <name content="Case"/>
+  <argumentPackage xmi:id="p"><name content="P"/>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G1"><name content="G1"/></argumentElement>
+    <argumentElement xmi:type="sacm:ArgumentReasoning" xmi:id="S1"><name content="S1"/></argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G2"><name content="G2"/></argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G3"><name content="G3"/></argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn1"><name content="Sn1"/></argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn2"><name content="Sn2"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I1" source="G2" target="G1" reasoning="S1"><name content="I1"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I2" source="G3" target="G2"><name content="I2"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="E1" source="Sn1" target="G3"><name content="E1"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="E2" source="Sn2" target="G1"><name content="E2"/></argumentElement>
+  </argumentPackage>
+</sacm:AssuranceCasePackage>"#,
+        ),
+        "en",
+    );
+    let g1 = held.built("G1");
+    assert_eq!(
+        ids(field(&g1, "EVIDENCE_PATH", "evidence_items")),
+        ["Sn2", "Sn1"]
+    );
+    assert_eq!(
+        ids(field(&g1, "EVIDENCE_PATH", "path_elements")),
+        ["S1", "G2", "G3"]
+    );
 }
 
 #[test]
