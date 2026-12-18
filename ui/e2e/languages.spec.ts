@@ -302,6 +302,64 @@ test('Enter on a name with its language refused and kept sends nothing again; ch
   await expect(name).not.toHaveAttribute('aria-invalid');
 });
 
+/** How many names this page has sent to the core. */
+const namesSent = (page: Page) => page.evaluate(() => (window.__assuranceForgeSent ?? []).filter((call) => call.method === 'setText').length);
+
+test('Enter on a name with its language refused as the field was left sends nothing again: the field says why (#1300, lasrod/datum-ui#255)', async ({ page }) => {
+  await opened(page, SEVERAL);
+  await listenToStatus(page);
+  await select(page, 'G1');
+  const name = page.getByTestId('element-name');
+  await name.fill(UNHELD);
+  await name.press('Tab');
+  await expect(status(page)).toHaveText(`Nothing changed. ${UNHELD_REASON}`);
+  await expect(name).toHaveAttribute('aria-invalid', 'true');
+  expect(await namesSent(page)).toBe(1);
+  expect(await errorsHeard(page)).toEqual([]);
+  // Back in the field, Enter on the same name: answered at the field, not sent to the core.
+  await name.focus();
+  await name.press('Enter');
+  await expect.poll(() => errorsHeard(page)).toEqual([`Error: ${UNHELD_REASON}`]);
+  await expect(name).toHaveValue(UNHELD);
+  await expect(name).toHaveAttribute('aria-invalid', 'true');
+  await expect(name).toHaveAccessibleDescription(UNHELD_ERROR);
+  // And again: DATUM's field now remembers the refusal, and says nothing more.
+  await name.press('Enter');
+  await name.press('Tab');
+  await expect(name).not.toBeFocused();
+  expect(await namesSent(page)).toBe(1);
+  expect(await errorsHeard(page)).toEqual([`Error: ${UNHELD_REASON}`]);
+  expect(await revision(page)).toBe(1);
+});
+
+test('Enter on a name with its language refused and kept, in a panel drawn anew, sends nothing again (#1300, #1251)', async ({ page }) => {
+  await opened(page, SEVERAL);
+  await listenToStatus(page);
+  await select(page, 'G1');
+  const name = page.getByTestId('element-name');
+  await name.fill(UNHELD);
+  await name.press('Enter');
+  await expect(name).toHaveAttribute('aria-invalid', 'true');
+  await expect.poll(() => errorsHeard(page)).toEqual([`Error: ${UNHELD_REASON}`]);
+  expect(await namesSent(page)).toBe(1);
+  // A narrower tier: DATUM's Workspace draws the panel anew (#1251), and its field remembers nothing.
+  await name.evaluate((element) => element.setAttribute('data-before', ''));
+  await page.setViewportSize({ width: 1000, height: 900 });
+  await expect(page.locator('[data-before]')).toHaveCount(0);
+  await expect(name).toHaveValue(UNHELD);
+  await name.focus();
+  await name.press('Enter');
+  await name.press('Enter');
+  await name.press('Tab');
+  await expect(name).not.toBeFocused();
+  await expect(name).toHaveValue(UNHELD);
+  await expect(name).toHaveAttribute('aria-invalid', 'true');
+  await expect(name).toHaveAccessibleDescription(UNHELD_ERROR);
+  expect(await namesSent(page)).toBe(1);
+  expect(await nothingChanged(page)).toEqual([]);
+  expect(await revision(page)).toBe(1);
+});
+
 test('a name refused after more was typed keeps what was typed since, and the status line says the refusal (#1300)', async ({ page }) => {
   // The answer comes after the typing.
   await page.setViewportSize({ width: 1280, height: 900 });
