@@ -97,6 +97,9 @@ function recorder() {
   const shapes: { x: number; y: number }[][] = [];
   /** Each point a path moves or draws a line to, in order, across paths. */
   const vertices: Point[] = [];
+  /** Each rounded rectangle and each ellipse added to a path. */
+  const rounds: { x: number; y: number; width: number; height: number; radii: number | number[] }[] = [];
+  const ellipses: { x: number; y: number; rx: number; ry: number; start: number; end: number }[] = [];
   let alpha = 1;
   let dash: number[] = [];
   let lineWidth = 1;
@@ -141,6 +144,10 @@ function recorder() {
             framed.push({ x, y, width, height });
           };
         if (name === 'rect') return (x: number, y: number, width: number, height: number) => paths.push({ x, y, width, height });
+        if (name === 'roundRect')
+          return (x: number, y: number, width: number, height: number, radii: number | number[]) => rounds.push({ x, y, width, height, radii });
+        if (name === 'ellipse')
+          return (x: number, y: number, rx: number, ry: number, _rotation: number, start: number, end: number) => ellipses.push({ x, y, rx, ry, start, end });
         if (name === 'arc') return (x: number, y: number, radius: number, start: number, end: number) => arcs.push({ x, y, radius, start, end });
         if (name === 'fillRect') return (x: number, y: number, width: number, height: number) => rects.push({ style: fillStyle, x, y, width, height });
         return () => undefined;
@@ -155,7 +162,7 @@ function recorder() {
       },
     },
   ) as unknown as CanvasRenderingContext2D;
-  return { context, texts, fonts, fills, strokes, widths, dashes, rects, paths, outlines, arcs, alphas, shapes, framed, vertices };
+  return { context, texts, fonts, fills, strokes, widths, dashes, rects, paths, outlines, arcs, alphas, shapes, framed, vertices, rounds, ellipses };
 }
 
 const palette: Palette = {
@@ -480,7 +487,8 @@ describe('selected and hovered', () => {
       hovered: null,
     });
     expect(selected.fills).toEqual(['#def']);
-    expect(selected.strokes).toEqual(['#00f']);
+    // The outline and the line inside it (#1391).
+    expect(selected.strokes).toEqual(['#00f', '#00f']);
 
     const hovered = recorder();
     draw(hovered.context, diagram, { scale: 1, offsetX: 0, offsetY: 0 }, palette, families, { width: 800, height: 600, dpr: 1 }, {
@@ -491,37 +499,89 @@ describe('selected and hovered', () => {
     expect(hovered.strokes).toEqual(['#000']);
   });
 
-  it('outline the selected node heavier in normal colours too, not by its colour alone (WCAG 1.4.1, #1296)', () => {
+  it('double the selected node\'s outline in normal colours too, not by its colour alone (WCAG 1.4.1, #1296, #1391)', () => {
     const size = { width: 800, height: 600, dpr: 1 };
-    // At 200%, in CSS px: the outline is as wide on screen at every zoom.
+    // At 200%, in CSS px: each line is as wide on screen at every zoom.
     const zoomed = { scale: 2, offsetX: 0, offsetY: 0 };
+    /** The widths of the node's strokes on screen: its outline, and the line inside it when doubled. */
     const outline = (marks: Marks, colours: Palette = palette, drawing: Diagram = diagram) => {
       const drawn = recorder();
       draw(drawn.context, drawing, zoomed, colours, families, size, marks);
-      return drawn.widths[0] * zoomed.scale;
+      return drawn.widths.map((width) => width * zoomed.scale);
     };
-    expect(outline({ selected: null, hovered: null })).toBe(1);
-    expect(outline({ selected: null, hovered: 'G1' })).toBe(1);
-    expect(outline({ selected: 'G1', hovered: null })).toBe(2);
-    expect(outline({ selected: 'G1', hovered: 'G1' })).toBe(2);
-    // As forced colours draw it already.
-    expect(outline({ selected: 'G1', hovered: null }, { ...palette, forced: true })).toBe(2);
-    expect(outline({ selected: null, hovered: null }, { ...palette, forced: true })).toBe(1);
+    expect(outline({ selected: null, hovered: null })).toEqual([1]);
+    expect(outline({ selected: null, hovered: 'G1' })).toEqual([1]);
+    expect(outline({ selected: 'G1', hovered: null })).toEqual([1, 1]);
+    expect(outline({ selected: 'G1', hovered: 'G1' })).toEqual([1, 1]);
+    // In forced colours the same, in the selection's colour (Highlight).
+    expect(outline({ selected: 'G1', hovered: null }, { ...palette, forced: true })).toEqual([1, 1]);
+    expect(outline({ selected: null, hovered: null }, { ...palette, forced: true })).toEqual([1]);
     // While a move is chosen the node moved keeps the plain outline, and a
-    // place it may go has the heavier one: they still differ by weight.
+    // place it may go has the heavier one: they still differ by weight. In
+    // forced colours the node moved stays doubled.
     const both = { ...diagram, nodes: [node('G1', 0), node('G2', 250)] };
     const moving = { selected: 'G1', hovered: null, move: { source: 'G1', allowed: new Set(['G2']) } };
-    expect(outline(moving, palette, both)).toBe(1);
-    const drawn = recorder();
-    draw(drawn.context, both, zoomed, palette, families, size, moving);
-    expect(drawn.widths[1] * zoomed.scale).toBe(2);
-    // A choice's solid diamond would not show a heavier outline: selected,
-    // it keeps the plain one, ringed instead (below), and the heavier still
-    // says hovered (#1353).
+    expect(outline(moving, palette, both)).toEqual([1, 2]);
+    expect(outline(moving, { ...palette, forced: true }, both)).toEqual([1, 1, 2]);
+    // A choice's solid diamond would show neither a heavier outline nor a
+    // line inside: selected, it keeps the plain one, ringed instead (below),
+    // and the heavier still says hovered (#1353).
     const rect = { x: 82, y: 100, width: 36, height: 20 };
     const choice = { nodes: [{ ...node('ch', 0), kind: 'choice', shape: { type: 'diamond', rect }, text: [], bounds: rect }], edges: [], bounds: rect } as Diagram;
-    expect(outline({ selected: 'ch', hovered: null }, palette, choice)).toBe(1);
-    expect(outline({ selected: null, hovered: 'ch' }, palette, choice)).toBe(2);
+    expect(outline({ selected: 'ch', hovered: null }, palette, choice)[0]).toBe(1);
+    expect(outline({ selected: null, hovered: 'ch' }, palette, choice)).toEqual([2]);
+  });
+
+  it('draws the line inside along each shape, as far in, and none in a shape too small for it (#1391)', () => {
+    const size = { width: 800, height: 600, dpr: 1 };
+    const view = { scale: 1, offsetX: 0, offsetY: 0 };
+    const rect = { x: 10, y: 20, width: 120, height: 60 };
+    const drawnAs = (shape: DiagramNode['shape'], selected: string | null = 'G1', scale = 1) => {
+      const drawn = recorder();
+      draw(drawn.context, { ...diagram, nodes: [{ ...node('G1', 0), shape, bounds: shape.rect }] }, { ...view, scale }, palette, families, size, { selected, hovered: null });
+      return drawn;
+    };
+    // The outline's middle on x.5 (one row), the line's 2px further in on every side.
+    const round = drawnAs({ type: 'roundedRectangle', rect, radius: 8 });
+    expect(round.rounds).toEqual([
+      { x: 10.5, y: 20.5, width: 120, height: 60, radii: 8 },
+      { x: 12.5, y: 22.5, width: 116, height: 56, radii: 6 },
+    ]);
+    const top = drawnAs({ type: 'roundedTop', rect, radius: 8 });
+    expect(top.rounds[1]).toEqual({ x: 12.5, y: 22.5, width: 116, height: 56, radii: [6, 6, 0, 0] });
+    const ellipse = drawnAs({ type: 'ellipse', rect });
+    expect(ellipse.ellipses[1]).toMatchObject({ x: 70.5, y: 50.5, rx: 58, ry: 28 });
+    const dome = drawnAs({ type: 'dome', rect, dome: 20 });
+    expect(dome.ellipses[1]).toMatchObject({ x: 70.5, y: 40.5, rx: 58, ry: 18 });
+    expect(dome.shapes.at(-1)!.slice(-2)).toEqual([
+      { x: 128.5, y: 78.5 },
+      { x: 12.5, y: 78.5 },
+    ]);
+    // A parallelogram's level sides as far in as a rectangle's, its slanted ones 2px in along their normal.
+    const slanted = drawnAs({ type: 'parallelogram', rect, skew: 20 });
+    const inner = slanted.shapes.filter((points) => points.length === 4)[1];
+    expect(inner[0].y).toBeCloseTo(22.5, 9);
+    expect(inner[2].y).toBeCloseTo(78.5, 9);
+    const [a, d] = [{ x: 30.5, y: 20.5 }, { x: 10.5, y: 80.5 }];
+    const across = Math.abs((d.x - a.x) * (inner[3].y - a.y) - (d.y - a.y) * (inner[3].x - a.x)) / Math.hypot(d.x - a.x, d.y - a.y);
+    expect(across).toBeCloseTo(2, 9);
+    // A reference's inside its rectangle alone, not its tab.
+    const tab = { x: 10, y: 8, width: 40, height: 12 };
+    const reference = drawnAs({ type: 'moduleReference', rect, tab });
+    expect(reference.paths).toEqual([
+      { x: 10.5, y: 20.5, width: 120, height: 60 },
+      { x: 10.5, y: 8.5, width: 40, height: 12 },
+      { x: 12.5, y: 22.5, width: 116, height: 56 },
+    ]);
+    // A neutral node's line dashed as its outline is.
+    const neutral = drawnAs({ type: 'neutral', rect });
+    expect(neutral.strokes).toHaveLength(2);
+    expect(neutral.dashes.filter((dash) => dash.length > 0)).toEqual([[4, 3]]);
+    // Not selected, or 8px or less on screen: the outline alone.
+    expect(drawnAs({ type: 'rectangle', rect }, null).strokes).toHaveLength(1);
+    expect(drawnAs({ type: 'rectangle', rect: { ...rect, height: 8 } }).strokes).toHaveLength(1);
+    expect(drawnAs({ type: 'rectangle', rect }, 'G1', 8 / 60).strokes).toHaveLength(1);
+    expect(drawnAs({ type: 'rectangle', rect }, 'G1', 9 / 60).strokes).toHaveLength(2);
   });
 
   it('draws the nodes a Case Explorer row names in full and the rest faint, none as selected (#1309)', () => {
@@ -1344,26 +1404,55 @@ describe('lines on device pixels', () => {
     }
   });
 
-  it('keeps every row of the plain outline under the selected one, so selecting only adds weight (#1296)', () => {
-    const placed: Diagram = { ...diagram, nodes: [{ ...node('G1', 10.3), shape: { type: 'rectangle', rect: { x: 10.3, y: 0.45, width: 200.2, height: 80.6 } } }] };
-    for (const dpr of ratios) {
-      for (const scale of zooms) {
-        const rows = (marks: Marks) => {
-          const drawn = recorder();
-          draw(drawn.context, placed, { scale, offsetX, offsetY }, palette, families, { width: 800, height: 600, dpr }, marks);
-          const width = drawn.widths[0] * scale * dpr;
-          const { x, y } = drawn.paths[0];
-          return { left: sides(x, offsetX, scale, dpr, width), top: sides(y, offsetY, scale, dpr, width) };
-        };
-        const plain = rows({ selected: null, hovered: null });
-        const selected = rows({ selected: 'G1', hovered: null });
-        const at = `dpr ${dpr}, zoom ${scale}`;
-        for (const side of ['left', 'top'] as const) {
-          // Both crisp: the heavier outline is on whole pixels too.
-          expect([...plain[side], ...selected[side]].every(whole), `${at}: ${side}`).toBe(true);
-          expect(selected[side][0], at).toBeLessThanOrEqual(plain[side][0] + 1e-6);
-          expect(selected[side][1], at).toBeGreaterThanOrEqual(plain[side][1] - 1e-6);
-          expect(selected[side][1] - selected[side][0], at).toBeCloseTo(2 * (plain[side][1] - plain[side][0]), 6);
+  it('doubles a selected outline as DATUM does: two lines of a 1px line\'s rows, as many between, inside the same outline, on whole pixels (#1391)', () => {
+    // At 1, 1.5 and 2 the two lines and the ground between are 1, 2 and 2 device rows each.
+    const expected = new Map([
+      [1, 1],
+      [1.25, 1],
+      [1.5, 2],
+      [2, 2],
+      [3, 3],
+    ]);
+    for (const rect of [
+      { x: 10.3, y: 0.45, width: 200.2, height: 80.6 },
+      { x: 10.7, y: 0.2, width: 100, height: 100.4 },
+    ]) {
+      const placed: Diagram = { ...diagram, nodes: [{ ...node('G1', 0), shape: { type: 'rectangle', rect }, bounds: rect }] };
+      for (const dpr of ratios) {
+        for (const scale of zooms) {
+          const drawnWith = (marks: Marks, colours: Palette = palette) => {
+            const drawn = recorder();
+            draw(drawn.context, placed, { scale, offsetX, offsetY }, colours, families, { width: 800, height: 600, dpr }, marks);
+            return drawn;
+          };
+          const plain = drawnWith({ selected: null, hovered: null });
+          for (const colours of [palette, { ...palette, forced: true }]) {
+            const selected = drawnWith({ selected: 'G1', hovered: null }, colours);
+            const at = `${JSON.stringify(rect)}, dpr ${dpr}, zoom ${scale}, forced ${colours.forced}`;
+            // Two strokes, both in the selection's colour.
+            expect(selected.strokes, at).toEqual([palette.selectedLine, palette.selectedLine]);
+            const [outline, inner] = selected.paths;
+            const [outlineRows, innerRows] = selected.widths.map((width) => width * scale * dpr);
+            const rows = expected.get(dpr)!;
+            expect(outlineRows, at).toBeCloseTo(rows, 9);
+            expect(innerRows, at).toBeCloseTo(rows, 9);
+            // The footprint unchanged: the outline where the plain one is, as wide.
+            expect(outline, at).toEqual(plain.paths[0]);
+            expect(selected.widths[0], at).toBe(plain.widths[0]);
+            // Each side of each line on whole device pixels, and the ground
+            // between the two as many rows as a line, on all four sides.
+            const lineSides = (box: Rect, width: number) => ({
+              left: sides(box.x, offsetX, scale, dpr, width),
+              top: sides(box.y, offsetY, scale, dpr, width),
+              right: sides(box.x + box.width, offsetX, scale, dpr, width),
+              bottom: sides(box.y + box.height, offsetY, scale, dpr, width),
+            });
+            const out = lineSides(outline, outlineRows);
+            const into = lineSides(inner, innerRows);
+            for (const side of ['left', 'top', 'right', 'bottom'] as const) expect([...out[side], ...into[side]].every(whole), `${at}: ${side}`).toBe(true);
+            const gaps = [into.left[0] - out.left[1], into.top[0] - out.top[1], out.right[0] - into.right[1], out.bottom[0] - into.bottom[1]];
+            for (const gap of gaps) expect(gap, `${at}: ${gaps.join(' ')}`).toBeCloseTo(rows, 6);
+          }
         }
       }
     }

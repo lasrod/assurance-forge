@@ -264,10 +264,21 @@ test('the Argument Navigator and the drawing share the selection, and a link ope
   await expect(row(0)).toHaveAttribute('aria-selected', 'true');
   await expect(row(deep)).toHaveAttribute('aria-selected', 'false');
   await expect(reader.locator('#case .afv-details').getByRole('heading')).toContainText(top.identifier);
+  // Its outline doubled (#1391): the outline again, and a line inside it.
   const mark = reader.locator('#case .afv-selection');
-  await expect(mark).toBeVisible();
-  expect(Number(await mark.getAttribute('x'))).toBeCloseTo(top.bounds[0] - 3, 1);
-  expect(Number(await mark.getAttribute('y'))).toBeCloseTo(top.bounds[1] - 3, 1);
+  await expect(mark).toHaveCount(2);
+  await expect(mark.first()).toBeVisible();
+  const [outer, inner] = await mark.evaluateAll((marks) =>
+    marks.map((each) => {
+      const { x, y, width, height } = (each as SVGGraphicsElement).getBBox();
+      return { x, y, width, height };
+    }),
+  );
+  expect(inner.x).toBeGreaterThan(outer.x);
+  expect(inner.y).toBeGreaterThan(outer.y);
+  expect(inner.x + inner.width).toBeLessThan(outer.x + outer.width);
+  expect(outer.x).toBeGreaterThanOrEqual(top.bounds[0] - 0.01);
+  expect(outer.y).toBeGreaterThanOrEqual(top.bounds[1] - 0.01);
   await expect
     .poll(async () => {
       const [x, y, width, height] = await viewBox(reader);

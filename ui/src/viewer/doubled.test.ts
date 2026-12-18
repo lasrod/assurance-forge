@@ -1,0 +1,72 @@
+import { describe, expect, it } from 'vitest';
+import { focusBox, inset, selectionMarks } from './doubled';
+
+const attributes = (values: Record<string, string>) => (name: string) => values[name] ?? null;
+
+describe("the interactive page's selection (#1391)", () => {
+  it('keeps 1px of ground between the drawn outline and the 1px line inside, at every zoom', () => {
+    // At 100% and below, the outline is 1px or less on screen: the line's middle 2px from its middle.
+    expect(inset(1)).toBe(2);
+    expect(inset(0.5)).toBe(4);
+    // At 200% the outline is 2px wide: 1px to its inner edge, then 1px of ground, then half the line.
+    expect(inset(2) * 2).toBe(2.5);
+  });
+
+  it("doubles a rectangle's outline inside it, its rounded corners rounded as far in", () => {
+    const rect = { x: '10', y: '20', width: '120', height: '60' };
+    expect(selectionMarks('rect', attributes(rect), 'af-shape', 1)).toEqual([
+      { tag: 'rect', attributes: rect },
+      { tag: 'rect', attributes: { x: '12', y: '22', width: '116', height: '56' } },
+    ]);
+    const round = { ...rect, rx: '8', ry: '8' };
+    expect(selectionMarks('rect', attributes(round), 'af-shape', 1)[1].attributes).toEqual({ x: '12', y: '22', width: '116', height: '56', rx: '6', ry: '6' });
+    // A neutral node's line inside alone, dashed.
+    expect(selectionMarks('rect', attributes(rect), 'af-shape af-neutral', 1)).toEqual([
+      { tag: 'rect', attributes: { x: '12', y: '22', width: '116', height: '56' }, dashed: true },
+    ]);
+    // 8px or less on screen: the outline alone, 2px, as the page has no selected fill; dashed for a neutral node.
+    expect(selectionMarks('rect', attributes(rect), 'af-shape', 8 / 60)).toEqual([{ tag: 'rect', attributes: rect, heavy: true }]);
+    expect(selectionMarks('rect', attributes(rect), 'af-shape af-neutral', 8 / 60)).toEqual([{ tag: 'rect', attributes: rect, heavy: true, dashed: true }]);
+  });
+
+  it("doubles an ellipse, a parallelogram and af-layout's two paths", () => {
+    expect(selectionMarks('ellipse', attributes({ cx: '70', cy: '50', rx: '60', ry: '30' }), 'af-shape', 1)[1].attributes).toEqual({ cx: '70', cy: '50', rx: '58', ry: '28' });
+    const slanted = selectionMarks('polygon', attributes({ points: '30,20 130,20 110,80 10,80' }), 'af-shape', 1)[1];
+    const points = slanted.attributes.points.split(' ').map((pair) => pair.split(',').map(Number));
+    expect(points[0][1]).toBeCloseTo(22, 3);
+    expect(points[2][1]).toBeCloseTo(78, 3);
+    // A rounded top (an away context): its sides and radius 2 in.
+    const top = selectionMarks('path', attributes({ d: 'M10,28A8,8 0 0 1 18,20L122,20A8,8 0 0 1 130,28L130,80L10,80Z' }), 'af-shape', 1)[1];
+    expect(top.attributes.d).toBe('M12,28A6,6 0 0 1 18,22L122,22A6,6 0 0 1 128,28L128,78L12,78Z');
+    // A dome (an away assumption): about the same centre, each radius 2 in.
+    const dome = selectionMarks('path', attributes({ d: 'M10,40A60,20 0 0 1 130,40L130,80L10,80Z' }), 'af-shape', 1)[1];
+    expect(dome.attributes.d).toBe('M12,40A58,18 0 0 1 128,40L128,78L12,78Z');
+    // A path af-layout does not draw: the outline alone.
+    expect(selectionMarks('path', attributes({ d: 'M0,0L10,10Z' }), 'af-shape', 1)).toHaveLength(1);
+  });
+
+  it("rings a choice's solid diamond instead, 2px of ground from it", () => {
+    const [ring, ...rest] = selectionMarks('polygon', attributes({ points: '100,100 136,110 100,120 64,110' }), 'af-shape af-choice', 1);
+    expect(rest).toEqual([]);
+    expect(ring.ring).toBe(true);
+    const [top] = ring.attributes.points.split(' ').map((pair) => pair.split(',').map(Number));
+    // Its middle 0.5 + 2 + 1 out from the diamond's side, along the side's normal.
+    const side = Math.hypot(36, 10);
+    expect(((100 - top[1]) * 36) / side).toBeCloseTo(3.5, 2);
+  });
+
+  it('keeps the focus ring 3px clear of the outline, or of a choice\'s ring, at every zoom', () => {
+    const box = [10, 20, 120, 60] as const;
+    // At 100%: half the 1px outline, 3px of ground, half the 2px ring.
+    expect(focusBox(box, [], 1)).toEqual([5.5, 15.5, 129, 69]);
+    // At 25%, as many CSS px: 4.5px is 18 units.
+    expect(focusBox(box, [], 0.25)).toEqual([-8, 2, 156, 96]);
+    // At 200%, the outline 2px wide: 1 + 3 + 1 = 5px, 2.5 units.
+    expect(focusBox(box, [], 2)).toEqual([7.5, 17.5, 125, 65]);
+    // A choice's ring reaches past its diamond's box: the ring goes round it, 3px clear of its outer edge.
+    const [ring] = selectionMarks('polygon', attributes({ points: '100,100 136,110 100,120 64,110' }), 'af-shape af-choice', 1);
+    const placed = focusBox([64, 100, 72, 20], [ring], 1);
+    const top = Math.min(...ring.attributes.points.split(' ').map((pair) => Number(pair.split(',')[1])));
+    expect(placed[1]).toBeCloseTo(top - 1 - 3 - 1, 6);
+  });
+});
