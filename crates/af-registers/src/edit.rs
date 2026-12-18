@@ -536,6 +536,14 @@ pub fn plain_artifact(document: &Document, id: &str) -> bool {
         })
 }
 
+/// Whether a pattern's copy holds the element `id`, which no edit of the
+/// case changes (pattern templates plan, TP14; AF-EDIT-103): W52 and W103
+/// refuse to remove what one holds, as the edit would be refused, and its
+/// problem, the pattern's, offers no repair (af-api, TP14).
+pub fn in_pattern_copy(document: &Document, id: &str) -> bool {
+    af_terms::scope::pattern_package_id(document, id).is_some()
+}
+
 /// A package interface or binding, of any kind of package.
 fn is_interface_or_binding(kind: SacmKind) -> bool {
     matches!(
@@ -593,8 +601,9 @@ pub fn hrefs(document: &Document) -> Hrefs {
 }
 
 /// Why the element `id`, which must be a `kind`, cannot be removed with
-/// what it holds: `not` when it is no `kind`, `cited` when anything outside
-/// it refers to it or to what it holds, or XMI metadata names one of them.
+/// what it holds: `not` when it is no `kind`; AF-EDIT-103 when a pattern's
+/// copy holds it ([`in_pattern_copy`]); `cited` when anything outside it
+/// refers to it or to what it holds, or XMI metadata names one of them.
 fn removal(
     document: &Document,
     id: &str,
@@ -605,6 +614,9 @@ fn removal(
     let Some(element) = document.get(id).filter(|element| element.kind() == kind) else {
         return Some(not);
     };
+    if in_pattern_copy(document, id) {
+        return Some(Refusal::InPatternPackage);
+    }
     let inside = |holder: SacmElement<'_>| {
         holder.id().as_str() == id || holder.ancestors().any(|above| above.id().as_str() == id)
     };

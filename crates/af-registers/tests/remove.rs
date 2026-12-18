@@ -393,3 +393,32 @@ fn w52_an_href_into_another_file_still_offers_the_resource() {
     assert_eq!(resource_removal(&document, "R_lone"), None);
     remove_resource(&mut document, "R_lone").unwrap_or_else(|error| panic!("{error:?}"));
 }
+
+#[test]
+fn af_edit_103_a_resource_a_patterns_copy_holds_is_not_removed() {
+    // A pattern's copy is changed by no edit of the case (TP14): the check
+    // says so, AF-EDIT-103, as the edit does. Its problem is the pattern's,
+    // still listed, which af-api offers no repair (use_pattern.rs).
+    let text = CASE.replace(
+        "</sacm:AssuranceCasePackage>",
+        r#"  <assuranceCasePackage xmi:id="pat" isAbstract="true"><name content="Pattern"/><artifactPackage xmi:id="pa"><name content="PA"/><artifactElement xmi:type="sacm:Resource" xmi:id="R_pat"><name content="Template log"/></artifactElement></artifactPackage></assuranceCasePackage>
+</sacm:AssuranceCasePackage>"#,
+    );
+    let mut document = read(text.as_bytes());
+    assert!(
+        af_registers::edit::in_pattern_copy(&document, "R_pat"),
+        "setup"
+    );
+    assert_eq!(uncited(&document), ["R_lone", "R_pat"]);
+    let before = document.clone();
+    assert_eq!(
+        resource_removal(&document, "R_pat"),
+        Some(Refusal::InPatternPackage)
+    );
+    assert_eq!(
+        refused(remove_resource(&mut document, "R_pat")),
+        Refusal::InPatternPackage
+    );
+    assert!(document == before, "the document changed");
+    assert_eq!(resource_removal(&document, "R_lone"), None);
+}

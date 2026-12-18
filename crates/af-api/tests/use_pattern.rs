@@ -359,10 +359,18 @@ fn a_problem_inside_the_copy_offers_no_repair() {
         .clone();
     sacm::edit::apply(
         &mut document,
-        sacm::edit::CreateResource::new(artifacts, sacm::model::LangString::new("Unused"))
+        sacm::edit::CreateResource::new(artifacts.clone(), sacm::model::LangString::new("Unused"))
             .with_location(sacm::model::LangString::new("docs/unused.md")),
     )
     .expect("a resource");
+    // And an Artifact there that nothing cites (AF-REG-005, #1407).
+    let artifact = sacm::edit::apply(
+        &mut document,
+        sacm::edit::CreateArtifact::new(artifacts, sacm::model::LangString::new("Unused report")),
+    )
+    .expect("an artifact")
+    .created_ids()[0]
+        .clone();
     let written =
         sacm::xmi::write(&document, &sacm::xmi::WriteOptions::default()).expect("written");
     let mut core = Core::without_fonts(Style::default(), "en");
@@ -382,6 +390,17 @@ fn a_problem_inside_the_copy_offers_no_repair() {
         .find(|problem| problem.code == "AF-REG-003")
         .expect("the copy's uncited resource");
     assert!(uncited.repairs.is_empty(), "{:?}", uncited.repairs);
+    let unused = problems
+        .iter()
+        .find(|problem| problem.code == "AF-REG-005")
+        .expect("the copy's uncited artifact");
+    assert!(unused.repairs.is_empty(), "{:?}", unused.repairs);
+    // Asked anyway, as an agent may, the removal is refused as the copy's.
+    let revision = core.revision();
+    assert!(matches!(
+        core.remove_artifact(artifact.as_str(), revision),
+        af_api::contract::EditResult::Refused { code } if code == "AF-EDIT-103"
+    ));
 }
 
 fn fonts() -> Fonts {

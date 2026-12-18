@@ -481,3 +481,34 @@ fn af_evid_015_an_artifact_an_xpointer_here_may_cite_is_neither_reported_nor_rem
     );
     assert!(document == before, "Sn9 was left citing nothing");
 }
+
+#[test]
+fn af_edit_103_an_artifact_a_patterns_copy_holds_is_not_removed() {
+    // A pattern's copy is changed by no edit of the case (TP14): the check
+    // says so, AF-EDIT-103, as the edit does. Its problem is the pattern's,
+    // still listed, which af-api offers no repair (use_pattern.rs).
+    let text = CASE.replace(
+        "</sacm:AssuranceCasePackage>",
+        r#"  <assuranceCasePackage xmi:id="pat" isAbstract="true"><name content="Pattern"/><artifactPackage xmi:id="pa"><name content="PA"/><artifactElement xmi:type="sacm:Artifact" xmi:id="A_pat"><name content="Template report"/></artifactElement></artifactPackage></assuranceCasePackage>
+</sacm:AssuranceCasePackage>"#,
+    );
+    let mut document = read(text.as_bytes());
+    assert!(
+        af_registers::edit::in_pattern_copy(&document, "A_pat"),
+        "setup"
+    );
+    assert!(!af_registers::edit::in_pattern_copy(&document, "A_lone"));
+    assert_eq!(uncited(&document), ["A_lone", "A_pat"]);
+    let before = document.clone();
+    assert_eq!(
+        artifact_removal(&document, "A_pat"),
+        Some(Refusal::InPatternPackage)
+    );
+    assert_eq!(
+        refused(remove_artifact(&mut document, "A_pat")),
+        Refusal::InPatternPackage
+    );
+    assert_eq!(Refusal::InPatternPackage.code(), "AF-EDIT-103");
+    assert!(document == before, "the document changed");
+    assert_eq!(artifact_removal(&document, "A_lone"), None);
+}
