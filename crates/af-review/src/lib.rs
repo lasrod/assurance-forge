@@ -359,6 +359,10 @@ pub enum Change {
     Pass,
 }
 
+/// A guideline a version added to a pass: the profile, the pass (`None`
+/// for a profile without passes), the guideline.
+pub type Added = (&'static str, Option<&'static str>, &'static str);
+
 /// The SCCG versions whose passes this knows, oldest first, the built-in
 /// catalogue's last; and, for each but the first, what it added to a pass
 /// of a profile as the application reviews it ([`review_profile`]): the
@@ -367,7 +371,7 @@ pub enum Change {
 /// SU.1 in the assumption, justification and context profiles is not here:
 /// the application gave them SU.1 before (#1024), so their pass is as it
 /// was. A mark of a version not here is of a pass not known, so stale.
-pub const PASS_HISTORY: [(&str, &[(&str, Option<&str>, &str)]); 2] = [
+pub const PASS_HISTORY: [(&str, &[Added]); 2] = [
     ("0.11.0", &[]),
     (
         "0.12.0",
