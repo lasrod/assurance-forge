@@ -27,7 +27,7 @@ const dialog = (page: Page) => page.getByRole('dialog');
 const explorer = (page: Page) => page.getByRole('tree', { name: /^(Case Explorer|ケースエクスプローラー)$/ });
 const shown = async (page: Page) => (await hook(page)).diagram?.package ?? null;
 const revision = async (page: Page) => (await hook(page))?.revision;
-const moduleField = (page: Page) => dialog(page).getByTestId('away-module').getByRole('button');
+const moduleField = (page: Page) => dialog(page).getByTestId('away-module').locator('button.datum-select');
 const rows = (page: Page) => dialog(page).getByTestId('away-elements').getByRole('grid').locator('tbody [role="row"]');
 const listbox = (page: Page) => page.getByRole('listbox');
 
@@ -206,8 +206,8 @@ test('with an interface, the add-away dialog offers only what it publishes, and 
   await published.getByRole('button', { name: 'About the elements listed' }).click();
   await expect(await toggletipSaid(published)).toHaveText('Only its public elements are listed.');
   await page.keyboard.press('Escape');
-  // The label seen beside it focuses the select, as the select's own does.
-  await dialog(page).locator('.af-away-module-legend').getByText('Module', { exact: true }).click();
+  // The label beside it is the select's own: pressed, it focuses the select.
+  await dialog(page).getByTestId('away-module').locator('.datum-field-label').getByText('Module', { exact: true }).click();
   await expect(moduleField(page)).toBeFocused();
   // Steering has none: all its goals, and no word of an interface.
   await moduleField(page).click();

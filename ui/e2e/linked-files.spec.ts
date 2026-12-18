@@ -212,7 +212,7 @@ async function citeLinked(page: Page, language: 'en' | 'ja') {
     const rows = dialog.locator('tbody [role="row"]');
     await expect(rows).toHaveCount(1);
     await expect(rows.nth(0)).toContainText('SG2');
-    await dialog.getByTestId('away-module').getByRole('button').click();
+    await dialog.getByTestId('away-module').locator('button.datum-select').click();
     const options = page.getByRole('listbox');
     await expect(options.getByRole('group', { name: words.group })).toBeVisible();
     await expect(options.getByRole('option')).toHaveText([new RegExp(`^${words.all}`), new RegExp(words.module)]);

@@ -22,7 +22,7 @@ const nodes = async (page: Page) => (await hook(page)).diagram!.diagram.nodes.le
 const revision = async (page: Page) => (await hook(page))?.revision;
 
 /** The dialog's parts: the module select, the filter, the table and its count. */
-const moduleField = (page: Page) => dialog(page).getByTestId('away-module').getByRole('button');
+const moduleField = (page: Page) => dialog(page).getByTestId('away-module').locator('button.datum-select');
 const filter = (page: Page) => dialog(page).getByTestId('away-filter');
 const table = (page: Page) => dialog(page).getByTestId('away-elements').getByRole('grid');
 const rows = (page: Page) => table(page).locator('tbody [role="row"]');
