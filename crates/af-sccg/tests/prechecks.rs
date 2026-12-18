@@ -1190,6 +1190,11 @@ fn ev_1_an_away_goal_into_a_linked_file_reaches_nothing() {
 /// One Solution per statement, given in each language with its value, and
 /// a claim with the first statement; the Solutions EV.10 fires on (V36).
 fn ev10_on(statements: &[&[(&str, &str)]]) -> Vec<String> {
+    fired_on(RESTATED, statements)
+}
+
+/// `ev10_on`'s case, citing nothing; the Solutions `check` fires on.
+fn fired_on(check: &str, statements: &[&[(&str, &str)]]) -> Vec<String> {
     let escaped = |text: &str| {
         text.replace('&', "&amp;")
             .replace('"', "&quot;")
@@ -1228,7 +1233,7 @@ fn ev10_on(statements: &[&[(&str, &str)]]) -> Vec<String> {
     ));
     candidates(&document)
         .into_iter()
-        .filter(|(check, _)| check == RESTATED)
+        .filter(|(fired, _)| fired == check)
         .map(|(_, element)| element)
         .collect()
 }
@@ -1311,6 +1316,34 @@ fn ev10_reads_evidence_only_and_each_language_on_its_own() {
                 ),
             ],
         ]),
+        ["Sn2"]
+    );
+}
+
+#[test]
+fn a_path_in_japanese_text_is_read_without_spaces_or_full_width_marks() {
+    // No space around the path, a full-width bracket, an ideographic comma
+    // or full stop, or prose run into it: the path is still a token.
+    assert_eq!(
+        ev10_on(&[
+            &[("ja", "SR-12とSR-14の試験（tests/edit.rs）")],
+            &[("ja", "SR-12、SR-14の試験はtests/edit.rsで確認。")],
+            &[("ja", "SR-12とSR-14の試験「tests/edit.rs」、")],
+            // One identifier and the path: one signal.
+            &[("ja", "SR-12の試験（tests/edit.rs）")],
+        ]),
+        ["Sn1", "Sn2", "Sn3"]
+    );
+    // EV.4: a test file named in 「」 is the portion cited; the same text
+    // naming no file cites a whole artifact.
+    assert_eq!(
+        fired_on(
+            "check-evidence-citation-precision",
+            &[
+                &[("ja", "ブレーキの試験結果は「tests/brake.rs」を参照。")],
+                &[("ja", "ブレーキの試験結果を参照。")],
+            ]
+        ),
         ["Sn2"]
     );
 }

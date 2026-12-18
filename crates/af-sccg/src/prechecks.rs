@@ -584,9 +584,15 @@ fn portion_at(path: &str, location: &str) -> bool {
 /// The file paths of a text, as EV.10 defines one: a token, a run between
 /// spaces with the brackets, quotes, backticks, commas, semicolons and
 /// colons around it and a final full stop removed, that holds a `/` or a
-/// `\` and ends in a file's extension (`extension`).
+/// `\` and ends in a file's extension (`extension`). Japanese writes no
+/// space around a path: a full-width bracket or ideographic punctuation
+/// (`（`, `「`, `。`, `、`) ends a token as a space does, and so does the
+/// place where text other than ASCII meets a path's ASCII, so
+/// `試験（tests/edit.rs）` and `試験tests/edit.rsで確認` hold `tests/edit.rs`
+/// (`tokens`).
 fn text_paths(text: &str) -> impl Iterator<Item = &str> {
-    text.split_whitespace()
+    tokens(text)
+        .into_iter()
         .map(|token| {
             let token = token.trim_matches([
                 '(', ')', '[', ']', '{', '}', '<', '>', '"', '\'', '`', ',', ';', ':',
@@ -597,6 +603,39 @@ fn text_paths(text: &str) -> impl Iterator<Item = &str> {
             ])
         })
         .filter(|token| token.contains(['/', '\\']) && extension(token).is_some())
+}
+
+/// The runs of `text` that `text_paths` reads as tokens: split at a space,
+/// at a character other than ASCII that is no letter or digit (full-width
+/// brackets and ideographic punctuation, which are left out), and where an
+/// ASCII character meets one that is not. In ASCII text, these are the runs
+/// between spaces, as EV.10 defines a token.
+fn tokens(text: &str) -> Vec<&str> {
+    let mut found = Vec::new();
+    let mut start: Option<usize> = None;
+    let mut ascii = true;
+    for (at, c) in text.char_indices() {
+        let separator = c.is_whitespace() || (!c.is_ascii() && !c.is_alphanumeric());
+        if separator {
+            if let Some(from) = start.take() {
+                found.push(&text[from..at]);
+            }
+            continue;
+        }
+        match start {
+            Some(from) if c.is_ascii() != ascii => {
+                found.push(&text[from..at]);
+                start = Some(at);
+            }
+            Some(_) => {}
+            None => start = Some(at),
+        }
+        ascii = c.is_ascii();
+    }
+    if let Some(from) = start {
+        found.push(&text[from..]);
+    }
+    found
 }
 
 /// EV.10's thresholds (`tool.thresholds`), which `check-evidence-restated`
