@@ -422,3 +422,38 @@ describe('the wheel (#1318)', () => {
     host.remove();
   });
 });
+
+describe("the focus ring and a selected choice's ring (#1391)", () => {
+  it('goes outside the ring while the choice is selected, and back round the node once it is not', () => {
+    const data = diagram();
+    const choice: TreeElement = {
+      name: 'g',
+      attributes: { id: 'af-c1', class: 'af-node' },
+      children: [
+        { name: 'polygon', attributes: { class: 'af-shape af-choice', points: '50,0 100,25 50,50 0,25' }, children: [] },
+        { name: 'text', attributes: { class: 'af-meta af-mono', x: '104', y: '30' }, children: ['1 of 3'] },
+      ],
+    };
+    const drawing = data.drawing.children[2] as TreeElement;
+    drawing.children = [...drawing.children, choice];
+    data.nodes = [...data.nodes, node('c1', 'C1', { kind: 'choice', bounds: [0, 0, 100, 50] })];
+    data.outline = [...data.outline, { node: 3, level: 1, reference: false }];
+    const host = document.createElement('div');
+    document.body.append(host);
+    const viewer = mount(host, data, pageFor(document), { elementId: null, prefix: 'af-diagram-9-', headings: false, wheelMoves: false });
+    // The Navigator has the focus, on the choice's row.
+    (host.querySelector('[role=treeitem][data-row="3"]') as HTMLElement).focus();
+    const ring = host.querySelector('.afv-ring')!;
+    const top = () => Number(ring.getAttribute('y'));
+    expect(ring.classList.contains('afv-hide')).toBe(false);
+    const plain = top();
+    viewer.update({ selected: 'C1' });
+    expect(host.querySelectorAll('.afv-selection')).toHaveLength(1);
+    // Further out than round the node alone: outside the choice's ring.
+    expect(top()).toBeLessThan(plain - 1);
+    viewer.update({ selected: null });
+    expect(host.querySelectorAll('.afv-selection')).toHaveLength(0);
+    expect(top()).toBeCloseTo(plain, 6);
+    host.remove();
+  });
+});

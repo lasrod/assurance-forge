@@ -1311,7 +1311,7 @@ function ia(e, t, n, i, o, r, c, f, h) {
     const [g, w, b, F] = l;
     a.setAttribute("x", String(g - d)), a.setAttribute("y", String(w - d)), a.setAttribute("width", String(b + 2 * d)), a.setAttribute("height", String(F + 2 * d)), a.classList.remove("afv-hide");
   }, Be = () => {
-    U.setAttribute("viewBox", Ui(k, C)), ct(), Wt(), $t.textContent = re(u.zoomLevel, { percent: Math.round(k.scale * 100) });
+    U.setAttribute("viewBox", Ui(k, C)), ct(), $t.textContent = re(u.zoomLevel, { percent: Math.round(k.scale * 100) });
   }, q = (a, l = !1) => {
     k = a, me = l, r.view = k, r.fitted = me, Be();
   }, lt = (a) => m[a].bounds;
@@ -1329,11 +1329,13 @@ function ia(e, t, n, i, o, r, c, f, h) {
       g.setAttribute("class", ["afv-selection", ...w].join(" ")), a.append(g);
     }
   }, ct = () => {
-    if (it.replaceChildren(), je.replaceChildren(), Ae === null) return;
-    const a = Ae;
-    Vt(it, a), m.forEach((l, d) => {
-      d !== a && l.id === m[a].id && S[d] && Vt(je, d);
-    });
+    if (it.replaceChildren(), je.replaceChildren(), Ae !== null) {
+      const a = Ae;
+      Vt(it, a), m.forEach((l, d) => {
+        d !== a && l.id === m[a].id && S[d] && Vt(je, d);
+      });
+    }
+    Wt();
   }, Fe = () => {
     const a = new Set(Nt(M, te));
     ne.forEach((l, d) => {

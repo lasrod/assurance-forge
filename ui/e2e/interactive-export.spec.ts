@@ -642,4 +642,42 @@ test("a selected choice is ringed, the ring open short of its label at every zoo
     expect(right, `step ${step}, zoom ${scale}`).toBeLessThanOrEqual(label - 3 / scale + 0.01);
   }
   expect(await ring.evaluate((element) => element.tagName)).toBe('path');
+
+  // From the Navigator, keys on it: the focus ring placed outside the choice's ring once the choice is
+  // selected, and round the node alone once the selection is gone.
+  await tools.getByRole('button', { name: 'Fit to view' }).click();
+  const data = dataOf(file.html);
+  const index = Number(await choice.getAttribute('data-node'));
+  const own = data.outline.findIndex((each) => each.node === index && !each.reference);
+  expect(own).toBeGreaterThan(0);
+  const row = (at: number) => reader.locator(`#case [role=treeitem][data-row="${at}"]`);
+  await row(own - 1).click();
+  await expect(ring).toHaveCount(2);
+  await reader.keyboard.press('ArrowDown');
+  await expect(row(own)).toBeFocused();
+  await reader.keyboard.press('Enter');
+  await expect(row(own)).toHaveAttribute('aria-selected', 'true');
+  await expect(ring).toHaveCount(1);
+  /** The clear CSS px between the focus ring's inner side and what is drawn round the node, on each side. */
+  const clear = () =>
+    reader.evaluate(() => {
+      const svg = document.querySelector('#case .afv-stage svg') as SVGSVGElement;
+      const scale = svg.getScreenCTM()!.a;
+      const box = (selector: string) => (svg.querySelector(selector) as SVGGraphicsElement).getBBox();
+      const focus = box('.afv-ring');
+      const marked = svg.querySelector('.afv-selection') ? box('.afv-selection') : null;
+      return { focus: { x: focus.x, y: focus.y, width: focus.width, height: focus.height }, marked: marked && { x: marked.x, y: marked.y, width: marked.width, height: marked.height }, scale };
+    });
+  const selected = await clear();
+  // The ring's inner side (1px in from its middle) at least 3px plus half the choice's 2px ring from the ring's middle.
+  expect((selected.marked!.y - selected.focus.y) * selected.scale).toBeGreaterThanOrEqual(1 + 3 + 1 - 0.01);
+  expect((selected.marked!.x - selected.focus.x) * selected.scale).toBeGreaterThanOrEqual(1 + 3 + 1 - 0.01);
+  // Another row selected by keys: the choice's ring gone, and the focus ring round its node at the plain distance.
+  await reader.keyboard.press('ArrowUp');
+  await reader.keyboard.press('Enter');
+  await expect(row(own - 1)).toHaveAttribute('aria-selected', 'true');
+  await reader.keyboard.press('ArrowDown');
+  const after = await clear();
+  const bounds = data.nodes[index].bounds;
+  expect(after.focus.y).toBeCloseTo(bounds[1] - (Math.max(1, after.scale) / 2 + 3 + 1) / after.scale, 3);
 });

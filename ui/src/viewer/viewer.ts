@@ -648,7 +648,6 @@ function mountView(
   const apply = () => {
     svg.setAttribute('viewBox', viewBox(view, size));
     markSelection();
-    placeRing();
     zoomLevel.textContent = fill(words.zoomLevel, { percent: Math.round(view.scale * 100) });
   };
   const moveTo = (next: View, keepFit = false) => {
@@ -679,16 +678,21 @@ function mountView(
       into.append(element);
     }
   };
-  /** The selection's marks again: after a selection, and as the zoom changes, since its lines are 1px on the screen. */
+  /**
+   * The selection's marks again: after a selection or its clearing, and as the zoom changes, since its lines
+   * are 1px on the screen; then the focus ring, which is placed outside a choice's ring.
+   */
   const markSelection = () => {
     selectionMark.replaceChildren();
     copyMarks.replaceChildren();
-    if (marked === null) return;
-    const index = marked;
-    markNode(selectionMark, index);
-    nodes.forEach((node, other) => {
-      if (other !== index && node.id === nodes[index].id && visible[other]) markNode(copyMarks, other);
-    });
+    if (marked !== null) {
+      const index = marked;
+      markNode(selectionMark, index);
+      nodes.forEach((node, other) => {
+        if (other !== index && node.id === nodes[index].id && visible[other]) markNode(copyMarks, other);
+      });
+    }
+    placeRing();
   };
 
   /** The rows as they are: those under a collapsed row hidden, each branch saying whether it is expanded, the tab stop on `at`, and the ring in the drawing round its node while the tree has the focus. */
