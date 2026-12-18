@@ -70,6 +70,8 @@ describe('the messages of a pattern file (#838)', () => {
     // are counted on any file open (#1151).
     'agentsFindingsCapTip',
     'proposalChangeRenameCase',
+    // The case's own description (W102, #1358), set in a case alone.
+    'proposalChangeDescribeCase',
     'proposalChangeRemovePattern',
     'AF-OPEN-002',
     'newCase',
@@ -98,6 +100,9 @@ describe('the messages of a pattern file (#838)', () => {
     'AF-EDIT-109',
     'AF-EDIT-130',
     'AF-EDIT-131',
+    // The case's own description (W102, #1358) is the case package's: a
+    // pattern's is set with its other topics (W77).
+    'AF-EDIT-139',
     'mdSccg',
   ];
   it('has a pattern form for every message that says "case", but those that do not name the file and the open phase', () => {

@@ -323,8 +323,8 @@ test('a file with no argument elements says so in each panel, in a few words', a
   <argumentPackage xmi:id="p"><name content="P"/></argumentPackage>
 </sacm:AssuranceCasePackage>`;
   for (const [language, said] of [
-    ['en', ['The file has no argument elements to show.', 'Nothing is selected.', 'The case has no terms.', 'The case has no evidence.', 'Nothing to review yet.']],
-    ['ja', ['このファイルに表示できる論証要素はありません。', '何も選択されていません。', 'このケースに用語はありません。', 'このケースには証拠がありません。', 'レビューするものはまだありません。']],
+    ['en', ['The file has no argument elements to show.', 'Assurance case', 'The case has no terms.', 'The case has no evidence.', 'Nothing to review yet.']],
+    ['ja', ['このファイルに表示できる論証要素はありません。', 'アシュアランスケース', 'このケースに用語はありません。', 'このケースには証拠がありません。', 'レビューするものはまだありません。']],
   ] as const) {
     await page.goto(`/?lang=${language}`);
     await page.getByTestId('open-file').setInputFiles({ name: 'empty.sacm.xmi', mimeType: 'application/xml', buffer: Buffer.from(xml) });
@@ -332,7 +332,8 @@ test('a file with no argument elements says so in each panel, in a few words', a
     const [navigatorEmpty, nothingSelected, noTerms, noEvidence, noReview] = said;
     await expect(page.locator('.af-dock-empty').filter({ hasText: navigatorEmpty })).toBeVisible();
     await expect(page.getByRole('tree', { name: /^(Argument Navigator|論証ナビゲーター)$/ })).toHaveCount(0);
-    await expect(page.locator('.af-dock-empty').filter({ hasText: nothingSelected })).toBeVisible();
+    // Nothing selected: the case open, whose description may be written (#1358).
+    await expect(page.getByTestId('package-type')).toHaveText(nothingSelected);
     // The bottom tabs: each says it is empty, and nothing more.
     for (const [tab, text] of [
       [/^(Glossary|用語集)$/, noTerms],

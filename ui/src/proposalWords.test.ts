@@ -445,6 +445,11 @@ describe('a module added, renamed or removed in words (W57 to W59)', () => {
     expect(changeWords(change('setCaseName', [pkg('case')], { texts: ['制動'] }), ja, noTerms)).toBe('ケース名を変更');
     const named = proposal('P1', [change('setCaseName', [pkg('case')], { texts: ['制動'], textLanguages: ['ja'] })]);
     expect(proposalLines(named, en, noTerms)).toEqual([{ parts: ['Renames the case'], quotes: [{ text: '制動', language: 'ja' }] }]);
+    // A module's, a contract module's or the case's description (W102): the text quoted in its language.
+    expect(changeWords(change('setPackageDescription', [pkg('pkg_b', 'Braking')], { texts: ['How it brakes.'] }), en, noTerms)).toBe('Sets the description of the module Braking');
+    expect(changeWords(change('setPackageDescription', [pkg('case')], { texts: ['制動。'] }), ja, noTerms)).toBe('ケースの説明を設定');
+    const described = proposal('P2', [change('setPackageDescription', [pkg('case')], { texts: ['制動。'], textLanguages: ['ja'] })]);
+    expect(proposalLines(described, en, noTerms)).toEqual([{ parts: ['Sets the description of the case'], quotes: [{ text: '制動。', language: 'ja' }] }]);
     // A pattern's copy (W82), by its pattern's name, quoted, and version as the core reads them.
     const copy = [pkg('pattern_commands')];
     expect(changeWords(change('removePattern', copy, { texts: ['Argument over each command', '1.1'] }), en, noTerms)).toBe(

@@ -33,6 +33,7 @@ import { TextProperty } from './TextProperty';
 import { LabelledRow } from './LabelledRow';
 import { NameInLanguages, TextInLanguages } from './LanguageFields';
 import { FurtherDescriptions, type FurtherDescriptionEdits } from './FurtherDescriptions';
+import { PackageProperties, type PackageShown } from './PackageProperties';
 import type { LanguageAction, LanguageSource } from './languages';
 import { LANGUAGES_UNKNOWN, languagesUnknown, textFields } from './languages';
 import { FIELDS_OF } from './keptDraft';
@@ -2283,6 +2284,7 @@ export function ElementProperties({
   second,
   onStatementLanguage,
   furtherDescriptions,
+  shownPackage,
 }: {
   details: Details | null;
   /** What is selected: details of another element are shown, inert, until its own come. */
@@ -2313,11 +2315,16 @@ export function ElementProperties({
   onStatementLanguage?: OnStatementLanguage;
   /** A node's further descriptions added, edited and removed (#1364); absent where nothing is edited. */
   furtherDescriptions?: FurtherDescriptionEdits;
+  /** With nothing selected: the module, contract module or case whose diagram is open (#1358); null for none. */
+  shownPackage?: PackageShown | null;
 }) {
   // A cleared declaration's section stays open: the details come again
   // after the edit, and the section with them (#940).
   const [openLine, setOpenLine] = useState<string | null>(null);
-  if (!details) return <p className="datum-meta af-dock-empty">{t('elementPropertiesEmpty')}</p>;
+  if (!details) {
+    if (selected === null && shownPackage) return <PackageProperties shown={shownPackage} languages={languages ?? LANGUAGES_UNKNOWN} t={t} />;
+    return <p className="datum-meta af-dock-empty">{t('elementPropertiesEmpty')}</p>;
+  }
   return details.type === 'element' ? (
     <ElementSection
       details={details.element}

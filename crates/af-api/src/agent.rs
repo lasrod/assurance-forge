@@ -343,6 +343,7 @@ fn changed(command: &af_session::Command) -> Vec<Changed<'_>> {
         | C::RemoveResource { resource: element }
         | C::RenameModule { element, .. }
         | C::SetCaseName { element, .. }
+        | C::SetPackageDescription { element, .. }
         | C::RemoveModule { element }
         | C::RemovePattern { element }
         | C::SetTermCategories { element, .. }

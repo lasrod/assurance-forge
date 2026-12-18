@@ -1129,7 +1129,8 @@ pub(crate) fn proposal(
                 | Command::SetPatternText { text, .. }
                 | Command::SetTermText { text, .. }
                 | Command::SetEvidenceLocation { text, .. }
-                | Command::SetEvidenceArtifact { text, .. } => vec![text.clone()],
+                | Command::SetEvidenceArtifact { text, .. }
+                | Command::SetPackageDescription { text, .. } => vec![text.clone()],
                 Command::AddTerm { name, text, .. } => vec![name.clone(), text.clone()],
                 Command::DeclareParameter {
                     token, definition, ..
@@ -1276,6 +1277,10 @@ pub(crate) fn proposal(
                     _ => None,
                 }],
                 Command::SetEvidenceLocation { language, .. } => vec![named(language)],
+                // A package's description, as a statement is written (W102).
+                Command::SetPackageDescription {
+                    element, language, ..
+                } => vec![described_language(element, language)],
                 // A further description is written as a statement is (W98,
                 // LG1): into its value in the language, which keeps its own
                 // tag; its place is in no language.

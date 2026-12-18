@@ -239,6 +239,10 @@ function wordsWith(change: ProposalChange, t: T, termName: TermName, node: NodeW
     case 'setCaseName':
       // The case itself (W93): the words quote its new name, in its language.
       return t('proposalChangeRenameCase');
+    case 'setPackageDescription':
+      // A module or contract module by its module identifier (MX5); the
+      // case, which has none, as the case (W102). The words quote the text.
+      return a?.identifier ? t('proposalChangeDescribeModule', { module: module(a) }) : t('proposalChangeDescribeCase');
     case 'removeModule':
       return t('proposalChangeRemoveModule', { module: module(a) });
     case 'usePattern': {

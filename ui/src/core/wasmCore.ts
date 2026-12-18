@@ -119,6 +119,7 @@ const FORWARDED: Record<Forwarded, true> = {
   addContractModule: true,
   renameModule: true,
   setCaseName: true,
+  setPackageDescription: true,
   removeModule: true,
   removePattern: true,
   problems: true,

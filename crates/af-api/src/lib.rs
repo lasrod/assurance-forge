@@ -1691,6 +1691,18 @@ impl Core {
                     })
                     .flatten(),
                 the_case: commands::is_the_case(element),
+                // W102 (#1358): a module's, a contract module's or the
+                // case's description, in each language it holds.
+                description: commands::describable(open.session.document(), element).then(|| {
+                    convert::lang_text(
+                        open.session.document(),
+                        &commands::package_description_values(
+                            open.session.document(),
+                            element.id().as_str(),
+                        ),
+                        &self.language,
+                    )
+                }),
                 case_module: case_modules.contains(element.id().as_str()),
                 // #1309: an interface's row shows its module, its public
                 // elements marked: a module with an argument view of the
@@ -7420,6 +7432,32 @@ impl Core {
             return refused(NOTHING_OPEN);
         };
         match open.session.set_case_name(id, name, language.as_deref()) {
+            Ok(Some(record)) => self.changed(&record, None),
+            Ok(None) => EditResult::Unchanged,
+            Err(commands::AddError::Refused(refusal)) => refused(refusal.code()),
+            Err(commands::AddError::Edit(error)) => not_made(&error),
+        }
+    }
+
+    /// Sets the description of the module, contract module or case `id`
+    /// to `text` in `language`, one of the case's two
+    /// ([`Core::edit_languages`]; else `AF-EDIT-127`), as a statement is
+    /// written (W102, #1358): one SACM edit and one undo step. An empty
+    /// text removes that language's, and the description with its last.
+    /// `AF-EDIT-139` for any other element; `Unchanged` when it says that
+    /// already.
+    pub fn set_package_description(&mut self, id: &str, text: &str, language: &str) -> EditResult {
+        if let Some(refused) = self.read_only_refusal() {
+            return refused;
+        }
+        let language = match self.written_in(language) {
+            Ok(language) => language,
+            Err(refusal) => return refusal,
+        };
+        let Some(open) = self.open.as_mut() else {
+            return refused(NOTHING_OPEN);
+        };
+        match open.session.set_package_description(id, text, &language) {
             Ok(Some(record)) => self.changed(&record, None),
             Ok(None) => EditResult::Unchanged,
             Err(commands::AddError::Refused(refusal)) => refused(refusal.code()),

@@ -516,5 +516,14 @@
     ],
     "element": "RES_old",
     "evidence": "Sn1"
+  },
+  {
+    "command": "setPackageDescription",
+    "created": [
+      "new56"
+    ],
+    "element": "CP1",
+    "language": "en",
+    "text": "The braking system's case"
   }
 ]

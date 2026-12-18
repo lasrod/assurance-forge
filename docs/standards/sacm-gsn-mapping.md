@@ -1795,6 +1795,21 @@ second language only (LG2). One held in neither, and every one of a node whose
 statement it does not make, is reported where no command makes it and takes
 no place among the node's.
 
+### The description of a module, a contract module and the case
+
+With nothing selected, Element Properties shows the module, contract module
+or case whose diagram is open, and its description is written there in
+English and the case's second language, as a node's statement is (#1358).
+GSN v3 §2:5.2.6 asks a module to carry "a description of the nature of the
+argument contained within the argument module"; Table 1:4-3 draws a
+module's and a contract's on its symbol, which the architecture view reads
+(T3). GSN has no element for the case as a whole: its description is
+SACM's alone, shown in Element Properties and drawn nowhere.
+
+| Rule | Changed | SACM operations | Status | Evidence |
+|---|---|---|---|---|
+| W102 | The description of a module, a contract module or the case | As W17 writes a statement, in the package's first `description`: `SetContent` writing the value in the language chosen, English or the case's second language (LG2, LG4; another refused, AF-EDIT-127), or adding it beside the others (LG1), every other value kept; a value with no language read as English (#1307) written as English and tagged so. With no `description`: `CreateDescription` with one value tagged with the language; an empty text then makes nothing. An empty text removes the value in the language, and the `description` with its last (`DeleteElement`, #1307), refused while a further description follows it (AF-EDIT-138), as W17's; one named by metadata or a part is refused (AF-EDIT-089, AF-EDIT-015). A value that is an `ExpressionLangString` is refused (AF-EDIT-014). One `sacm::edit::batch`, one undo step; the same text changes nothing. **Which packages:** an `ArgumentPackage` (a module, a module of modules and a module inside one), an `ArgumentPackageBinding` the view draws as a contract module (R30), and the case's own `AssuranceCasePackage` (W93). Refused (AF-EDIT-139) for an `ArgumentPackageInterface`, a pattern's copy in a case and what it holds (TP14), every package of a pattern file, whose root's description is the pattern's intent (W77), and any other element; in a file open read-only, AF-EDIT-126. The editor's `setPackageDescription`; an agent's `propose` takes the same command | Decided by the maintainer on 18 December 2026 (#1358, option A of the designer's write-up): written in Element Properties with nothing selected, with the same fields as a statement, a package with none showing the empty fields; a contract module's diagram shows the contract module | SACM 2.3 §8.6: every `ModelElement` has `description` (0..*); §11.4 `ArgumentPackage`, §11.5 `ArgumentPackageBinding` and §9.2 `AssuranceCasePackage` are ModelElements. GSN v3 §2:5.2.6 and Table 1:4-3 (a module's and a contract's description, optional); §1:4.6.3 item 1 (a module interface holds the module's description, which this does not write). The mapping is the one T3 reads (Module = `ArgumentPackage`, ContractModule = `ArgumentPackageBinding` [M]); nothing new is mapped. `crates/af-gsn/tests/package_description.rs`, `crates/af-api/tests/package_description.rs`, `ui/e2e/package-description.spec.ts`, and the rebuild of the samples' 13 module, contract module and case descriptions (`setPackageDescription`) |
+
 ### W2: a Strategy is added alone
 
 GSN builds a Strategy before the goals it organises. SACM cannot hold that
@@ -2652,6 +2667,7 @@ was refused. Nothing changes.
 | AF-EDIT-129 | The case's texts with no language are to be tagged with a language that would be its third: it holds a second already, and the language is neither English nor that one (W92, LG2, #1219) |
 | AF-EDIT-130 | The element whose name is to be set as the case's is no `AssuranceCasePackage` at the top of the file, or is a pattern's, whose name is set with the pattern's other topics (W93, W77) |
 | AF-EDIT-131 | The case is to be given an empty name (W93) |
+| AF-EDIT-139 | The element whose description is to be set is no module, contract module or case: an interface, a pattern's copy or what it holds, a package of a pattern file, or no package (W102) |
 
 `af-terms` sends its own codes for a change of the glossary that was refused
 (W40 to W43). Nothing changes.

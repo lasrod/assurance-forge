@@ -327,7 +327,8 @@ async function pixel(page: Page, at: { x: number; y: number }) {
 test('Select: a click outlines the node, and Element Properties shows what it is', async ({ page }) => {
   await opened(page, '&lang=en&theme=light');
   const properties = page.getByRole('region', { name: 'Element Properties' });
-  await expect(properties).toContainText('Nothing is selected.');
+  // Nothing selected: the case open, its kind and description (#1358).
+  await expect(properties.getByTestId('package-type')).toHaveText('Assurance case');
   const node = await nodeCentre(page, 'cl_sub_2');
   // A point inside the node, clear of its text: just inside its top left corner.
   const { diagram, viewport: view } = await hook(page);
@@ -375,13 +376,15 @@ test('Clear: a click on empty canvas or Esc clears the selection', async ({ page
   const empty = await emptyPoint(page);
   await page.mouse.click(empty.x, empty.y);
   await expect.poll(async () => (await hook(page)).selected).toBeNull();
-  await expect(properties).toContainText('Nothing is selected.');
+  // Nothing selected: the case open, its kind and description (#1358).
+  await expect(properties.getByTestId('package-type')).toHaveText('Assurance case');
 
   await page.mouse.click(node.x, node.y);
   await expect.poll(async () => (await hook(page)).selected).toBe('cl_top');
   await page.keyboard.press('Escape');
   await expect.poll(async () => (await hook(page)).selected).toBeNull();
-  await expect(properties).toContainText('Nothing is selected.');
+  // Nothing selected: the case open, its kind and description (#1358).
+  await expect(properties.getByTestId('package-type')).toHaveText('Assurance case');
 });
 
 test('Hover: the node under the pointer is highlighted and the cursor changes', async ({ page }) => {

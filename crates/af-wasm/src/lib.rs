@@ -1383,6 +1383,19 @@ impl WasmCore {
         )
     }
 
+    /// Sets the description of the module, contract module or case `id` to
+    /// `text` in `language`, one of `editLanguages` (W102, #1358).
+    /// `EditResult` as JSON.
+    #[wasm_bindgen(js_name = setPackageDescription)]
+    pub fn set_package_description(
+        &mut self,
+        id: &str,
+        text: &str,
+        language: &str,
+    ) -> Result<String, JsError> {
+        json(&self.core.set_package_description(id, text, language))
+    }
+
     /// Removes the argument package or contract module `id` (W59, W73), as
     /// asked at `revision`.
     /// `EditResult` as JSON.

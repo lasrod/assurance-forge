@@ -4173,6 +4173,20 @@ fn set_case_name(
         .set_case_name(&id, &name, language.as_deref(), revision))
 }
 
+/// Sets the description of a module, contract module or the case in
+/// `language`, one of `edit_languages` (W102, #1358).
+#[tauri::command]
+fn set_package_description(
+    id: String,
+    text: String,
+    language: String,
+    state: Shared<'_>,
+) -> Result<af_api::contract::EditResult, String> {
+    Ok(lock(&state)?
+        .core
+        .set_package_description(&id, &text, &language))
+}
+
 #[tauri::command]
 fn remove_module(
     id: String,
@@ -4805,6 +4819,7 @@ pub fn run(args: Args) -> i32 {
             add_contract_module,
             rename_module,
             set_case_name,
+            set_package_description,
             remove_module,
             remove_pattern,
             term_uses,

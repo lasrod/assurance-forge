@@ -201,6 +201,13 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
+  /* Rename… under the open diagram's name (#1358): the row's width, so a
+     longer label (Japanese) is never cut at the label column. */
+  .af-text-property[data-testid='package-name-row'] > button {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
+
   .af-support {
     min-inline-size: 0;
   }

@@ -509,10 +509,12 @@ fn rb4_a_shared_resource_no_step_makes_is_reported_for_each_citer_not_cited() {
 #[test]
 fn rb4_a_modules_and_the_cases_second_description_is_reported() {
     // The module's first description empty, its second holding a text; the
-    // case with two descriptions: both are described, and the descriptions
-    // after the first are constructs of their own (#1358, #1364).
+    // case with two descriptions. The first of each is made as Element
+    // Properties writes it (W102, #1358), and none is reported; the
+    // descriptions after the first are constructs of their own, which no
+    // command makes for a package (#1364).
     let document = case(&format!(
-        r#"  <description xmi:id="d_case"><content><value lang="en" content="The case." /></content></description>
+        r#"  <description xmi:id="d_case"><content><value lang="en" content="The case." /><value lang="ja" content="ケース。" /></content></description>
   <description xmi:id="d_case2"><content><value lang="en" content="More of the case." /></content></description>
   <argumentPackage xmi:id="pkg_1">
     <name content="One" />
@@ -522,21 +524,29 @@ fn rb4_a_modules_and_the_cases_second_description_is_reported() {
   </argumentPackage>"#,
         element("Claim", "G1"),
     ));
+    let plan = af_rebuild::plan(&document);
+    let made: Vec<String> = plan
+        .steps
+        .iter()
+        .filter(|step| af_rebuild::command_kind(&step.command) == "setPackageDescription")
+        .map(|step| step.construct.clone())
+        .collect();
+    assert_eq!(made, ["description@en case_1", "description@ja case_1"]);
     let report = af_rebuild::rebuild(&document);
     let constructs: Vec<&str> = report
         .issues
         .iter()
         .map(|issue| issue.construct.as_str())
         .collect();
-    for construct in [
-        "description pkg_1",
-        "descriptions pkg_1",
-        "description case_1",
-        "descriptions case_1",
+    for (construct, count) in [
+        ("description pkg_1", 0),
+        ("descriptions pkg_1", 1),
+        ("description case_1", 0),
+        ("descriptions case_1", 1),
     ] {
         assert_eq!(
             constructs.iter().filter(|c| **c == construct).count(),
-            1,
+            count,
             "{construct}: {:?}",
             report.issues
         );

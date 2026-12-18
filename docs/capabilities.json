@@ -1934,13 +1934,15 @@
     {
       "id": "AF-MOD-101",
       "title": "Modules",
-      "description": "A module is added beside another from the Case Explorer, renamed, and removed while it holds nothing.",
+      "description": "A module is added beside another from the Case Explorer, renamed, and removed while it holds nothing. With nothing selected, Element Properties shows the module, contract module or case open, and its description is written there in both languages.",
       "status": "available",
       "milestone": "later",
       "tests": [
         "crates/af-gsn/tests/module.rs::a_module_is_added_beside_the_one_shown_empty_and_named_as_typed",
         "crates/af-gsn/tests/module.rs::a_module_that_holds_anything_or_that_anything_refers_into_is_not_removed",
-        "ui/e2e/modules.spec.ts::a new module is added beside the one shown, shown empty, and taken back by one undo"
+        "ui/e2e/modules.spec.ts::a new module is added beside the one shown, shown empty, and taken back by one undo",
+        "crates/af-gsn/tests/package_description.rs::w102_a_module_without_a_description_is_given_one_in_each_language",
+        "ui/e2e/package-description.spec.ts::a module’s description is written in one edit, drawn on its symbol, and taken back by one undo"
       ],
       "docs": [
         "docs/roadmap/modular-extension.md"

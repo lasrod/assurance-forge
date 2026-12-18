@@ -164,17 +164,6 @@ pub fn cited_through(document: &Document, id: &str) -> String {
     at
 }
 
-/// A description's text, when it holds one, a term's included (L8): what no
-/// command sets.
-/// Whether any description of `element` holds a text, or names a term:
-/// a second description, after an empty first, is a description too.
-fn described(element: SacmElement<'_>) -> bool {
-    texts::every_description(element)
-        .iter()
-        .any(|texts| !texts.is_empty())
-        || texts::any_description_names_a_term(element)
-}
-
 struct Planner<'a> {
     document: &'a Document,
     view: View,
@@ -335,13 +324,7 @@ impl Planner<'_> {
                 };
                 self.step(format!("module {id}"), command, Made::Module(id.clone()));
             }
-            if described(package) {
-                self.unplanned(
-                    format!("description {id}"),
-                    Why::NoCommand,
-                    "the description of an argument package",
-                );
-            }
+            self.package_description(package, &id);
             self.further_descriptions(package, &id);
         }
     }
@@ -532,6 +515,45 @@ impl Planner<'_> {
 
     /// A module's, a contract module's or the case's descriptions after the
     /// first, which no command makes, as a node's (#1364).
+    /// The description of a module, a contract module or the case (W102,
+    /// #1358), as a user writes it in Element Properties with nothing
+    /// selected: the first value of each language of its first
+    /// description, English first, then the second language, then any
+    /// other, which an edit refuses (LG2). One naming a term is not
+    /// planned, as a node's is not.
+    fn package_description(&mut self, element: SacmElement<'_>, id: &str) {
+        if texts::any_description_names_a_term(element) {
+            self.unplanned(
+                format!("description {id}"),
+                Why::NotPlanned,
+                "a description that is a term (an ExpressionLangString, L8): terms are not rebuilt yet",
+            );
+            return;
+        }
+        let mut described: Vec<(String, Vec<String>)> =
+            texts::statement(element).into_iter().collect();
+        let second = self.plan.second.clone();
+        described.sort_by_key(|(language, _)| {
+            let key = texts::language_key(language);
+            (
+                key != ENGLISH,
+                Some(key) != second.as_deref().map(texts::language_key),
+            )
+        });
+        for (language, mut values) in described {
+            let text = values.remove(0);
+            self.step(
+                format!("description@{} {id}", texts::language_key(&language)),
+                Command::SetPackageDescription {
+                    element: id.to_owned(),
+                    text,
+                    language,
+                },
+                Made::Nothing,
+            );
+        }
+    }
+
     fn further_descriptions(&mut self, element: SacmElement<'_>, id: &str) {
         if texts::descriptions(element) > 1 {
             self.unplanned(
@@ -1105,13 +1127,7 @@ impl Planner<'_> {
             Command::AddContractModule { name, participants },
             Made::Module(id.clone()),
         );
-        if described(binding) {
-            self.unplanned(
-                format!("description {id}"),
-                Why::NoCommand,
-                "the description of a contract module",
-            );
-        }
+        self.package_description(binding, &id);
         self.further_descriptions(binding, &id);
         // Its top away goals, on its canvas (W72).
         let tops: Vec<Node> = self
@@ -1679,13 +1695,7 @@ impl Planner<'_> {
                 Made::Nothing,
             );
         }
-        if described(root) {
-            self.unplanned(
-                format!("description {id}"),
-                Why::NoCommand,
-                "the description of the case",
-            );
-        }
+        self.package_description(root, &id);
         self.further_descriptions(root, &id);
     }
 }
