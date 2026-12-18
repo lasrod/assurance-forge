@@ -280,6 +280,10 @@ Each lane is one PR that leaves main green. Sizes include tests: S is under
        is no file path, as V17 reads it (SCCG's wording reads it as one).
        None of the samples, the example projects or `docs/assurance/`
        holds a candidate, so no problem count changed.
+     - Known gap: a path in Japanese text is found when a space, a
+       full-width bracket or ideographic punctuation is around it, not when
+       prose runs into it (`試験はtests/edit.rsで確認`); asked of SCCG in
+       its issue #60 (V36).
    - **L4, conformance harness (L)**: G6, starting with a full gaps list.
      It merges early, and L2 and L3 then remove entries.
      - Built 18 December 2026: `crates/af-review/tests/conformance.rs`

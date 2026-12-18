@@ -586,10 +586,10 @@ fn text_paths(text: &str) -> impl Iterator<Item = &str> {
     path_spans(text).into_iter().map(|span| &text[span])
 }
 
-/// What ends a piece of text besides a space (`path_spans`): full-width
-/// brackets and ideographic punctuation. `・`, dashes, combining marks and
-/// every other character stay inside a piece.
-const PIECE_ENDS: [char; 21] = [
+/// What ends a token besides a space (`path_spans`): full-width brackets
+/// and ideographic punctuation, which Japanese writes around a path where
+/// English writes spaces. Every other character stays inside a token.
+const TOKEN_ENDS: [char; 21] = [
     '（', '）', '「', '」', '『', '』', '【', '】', '〔', '〕', '〈', '〉', '《', '》', '。', '、',
     '，', '；', '：', '！', '？',
 ];
@@ -601,112 +601,34 @@ const TOKEN_EDGES: [char; 14] = [
 ];
 
 /// Where the file paths of a text are, as byte ranges of it: EV.10's
-/// definition, read also where Japanese writes no space around a path.
-/// The text is split into pieces at spaces and at `PIECE_ENDS`, and each
-/// piece loses EV.10's punctuation at its edges and a final full stop, so
-/// in ASCII text a piece is EV.10's token. A piece holds a path only when
-/// it holds a `/` or `\` (`path_in`).
+/// tokens, runs between spaces with the brackets, quotes, backticks,
+/// commas, semicolons and colons around them and a final full stop
+/// removed, that hold a `/` or a `\` and end in a file's extension
+/// (`extension`), each whole, as SCCG reads them (D5). The one addition is
+/// that a full-width bracket or ideographic punctuation (`TOKEN_ENDS`) ends
+/// a token as a space does, so `（tests/edit.rs）` and `、tests/edit.rs。`
+/// hold a path. Prose run into a path with no space
+/// (`試験はtests/edit.rsで確認`, `試験(tests/edit.rs)で確認`) makes the
+/// token no path: a known limit, raised with SCCG (issue #60 there).
 fn path_spans(text: &str) -> Vec<std::ops::Range<usize>> {
     let mut spans = Vec::new();
-    let mut start: Option<usize> = None;
-    // A piece: its punctuation taken off its edges, and its path's span
-    // made one of `text`.
-    let piece = |from: usize, to: usize, spans: &mut Vec<std::ops::Range<usize>>| {
-        let whole = &text[from..to];
-        let lead = whole.len() - whole.trim_start_matches(TOKEN_EDGES).len();
-        let trimmed = whole.trim_matches(TOKEN_EDGES);
+    let mut at = 0;
+    for token in text.split(|c: char| c.is_whitespace() || TOKEN_ENDS.contains(&c)) {
+        let from = at;
+        at += token.len()
+            + text[at + token.len()..]
+                .chars()
+                .next()
+                .map_or(0, char::len_utf8);
+        let lead = token.len() - token.trim_start_matches(TOKEN_EDGES).len();
+        let trimmed = token.trim_matches(TOKEN_EDGES);
         let trimmed = trimmed.strip_suffix('.').unwrap_or(trimmed);
         let trimmed = trimmed.trim_end_matches(TOKEN_EDGES);
-        for span in path_in(trimmed) {
-            spans.push(from + lead + span.start..from + lead + span.end);
+        if trimmed.contains(['/', '\\']) && extension(trimmed).is_some() {
+            spans.push(from + lead..from + lead + trimmed.len());
         }
-    };
-    for (at, c) in text.char_indices() {
-        if c.is_whitespace() || PIECE_ENDS.contains(&c) {
-            if let Some(from) = start.take() {
-                piece(from, at, &mut spans);
-            }
-        } else if start.is_none() {
-            start = Some(at);
-        }
-    }
-    if let Some(from) = start {
-        piece(from, text.len(), &mut spans);
     }
     spans
-}
-
-/// The file paths in a piece of text (`path_spans`), as byte ranges of it,
-/// found from left to right. From where the scan is, a path starts at its
-/// next separator, taking in the run of ASCII characters just before it
-/// (`試験はtests/…` starts at `tests`), or, when the text before it ends in
-/// none, everything from where the scan is (`資料/a.rs`). Moving right, it
-/// takes in every character, folder names in any script included, until it
-/// closes at an extension: a `.`, a run of ASCII letters and digits, then
-/// the piece's end, a character other than ASCII (prose, `edit.rsで確認`),
-/// or a `#` fragment, which runs to the piece's end or the first character
-/// other than ASCII. A run followed by another ASCII character is no
-/// extension (`a.rs-old`, or a folder's `v1.2/`), and the path goes on; a
-/// `#` anywhere else is text (`課題#12`). The scan goes on after each
-/// path's end. What is cut so must have a file's extension (`extension`),
-/// so a host is still no file (`https://intranet.example.comの資料`). In
-/// ASCII text a piece holds at most one path, the whole of it.
-fn path_in(piece: &str) -> Vec<std::ops::Range<usize>> {
-    let mut spans = Vec::new();
-    let mut from = 0;
-    while let Some(separator) = piece[from..].find(['/', '\\']).map(|at| from + at) {
-        let before = &piece[from..separator];
-        let start = from
-            + if before.ends_with(|c: char| c.is_ascii()) {
-                before
-                    .char_indices()
-                    .rev()
-                    .find(|(_, c)| !c.is_ascii())
-                    .map_or(0, |(at, c)| at + c.len_utf8())
-            } else {
-                0
-            };
-        let Some(end) = closing(piece, separator) else {
-            // No extension to the piece's end: no later path either.
-            break;
-        };
-        let start = start
-            + (piece[start..end].len() - piece[start..end].trim_start_matches(TOKEN_EDGES).len());
-        if start < end && extension(&piece[start..end]).is_some() {
-            spans.push(start..end);
-        }
-        from = end;
-    }
-    spans
-}
-
-/// Where a path that reaches `at` in `piece` closes (`path_in`): after the
-/// first extension right of `at`, with its `#` fragment.
-fn closing(piece: &str, mut at: usize) -> Option<usize> {
-    while let Some(dot) = piece[at..].find('.').map(|found| at + found) {
-        let run = dot
-            + 1
-            + piece[dot + 1..]
-                .find(|c: char| !c.is_ascii_alphanumeric())
-                .unwrap_or(piece.len() - dot - 1);
-        at = run.max(dot + 1);
-        if run == dot + 1 {
-            continue;
-        }
-        match piece[run..].chars().next() {
-            None => return Some(run),
-            Some('#') => {
-                return Some(
-                    run + piece[run..]
-                        .find(|c: char| !c.is_ascii())
-                        .unwrap_or(piece.len() - run),
-                );
-            }
-            Some(c) if !c.is_ascii() => return Some(run),
-            Some(_) => {}
-        }
-    }
-    None
 }
 
 /// EV.10's thresholds (`tool.thresholds`), which `check-evidence-restated`
@@ -1254,42 +1176,29 @@ mod tests {
         numbers, path_spans, points_within, references, text_paths,
     };
 
-    /// The file path of each text, as `path_spans` cuts it.
+    /// The file paths of each text, as `path_spans` finds them: whole
+    /// tokens, a full-width bracket or ideographic punctuation ending one.
     #[test]
-    fn a_path_in_text_is_cut_as_one_definition_says() {
+    fn a_path_in_text_is_a_whole_token() {
         for (text, expected) in [
-            ("docs/設計・仕様.md", vec!["docs/設計・仕様.md"]),
-            ("data/cafe´.csv", vec!["data/cafe´.csv"]),
-            ("data/cafe\u{301}.csv", vec!["data/cafe\u{301}.csv"]),
-            ("reports/2024–05/runs.csv", vec!["reports/2024–05/runs.csv"]),
-            ("試験はtests/edit.rsで確認", vec!["tests/edit.rs"]),
-            ("試験はtests/edit.rs", vec!["tests/edit.rs"]),
-            ("tests/ブレーキ.rs", vec!["tests/ブレーキ.rs"]),
-            ("data/données.csv", vec!["data/données.csv"]),
-            ("資料/a.rs", vec!["資料/a.rs"]),
+            // Works: full-width marks around the path.
+            ("試験（tests/edit.rs）", vec!["tests/edit.rs"]),
+            ("試験は「tests/brake.rs」を参照", vec!["tests/brake.rs"]),
+            ("試験は、tests/edit.rs。", vec!["tests/edit.rs"]),
             (
-                "SR-12、SR-14の試験はtests/edit.rsで確認。",
-                vec!["tests/edit.rs"],
+                "「tests/ブレーキ.rs」と「data/données.csv」",
+                vec!["tests/ブレーキ.rs", "data/données.csv"],
             ),
-            (
-                "試験（tests/edit.rs）、「docs/a.pdf#p3」",
-                vec!["tests/edit.rs", "docs/a.pdf#p3"],
-            ),
+            ("（docs/設計・仕様.md）", vec!["docs/設計・仕様.md"]),
+            // A whole token, as SCCG reads it: what is run into it is its.
+            ("SR-12とSR-14の資料/a.rs", vec!["SR-12とSR-14の資料/a.rs"]),
+            // The known limit: prose run into the path with no space.
+            ("試験はtests/edit.rsで確認", vec![]),
+            ("試験(tests/edit.rs)で確認", vec![]),
+            // No separator: no path.
+            ("安全分析_1.0版.xlsx", vec![]),
             ("intranet.example.comの資料", vec![]),
-            ("https://intranet.example.comの資料", vec![]),
             ("tests/a.rs-old", vec![]),
-            ("資料/設計/a.rsを参照", vec!["資料/設計/a.rs"]),
-            (
-                "tests/a.rsでSR-12とSR-14をtests/b.rsで確認",
-                vec!["tests/a.rs", "tests/b.rs"],
-            ),
-            (
-                "tests/a.rsとdocs/b.pdfを参照",
-                vec!["tests/a.rs", "docs/b.pdf"],
-            ),
-            ("課題#12はtests/a.rsで確認", vec!["tests/a.rs"]),
-            ("docs/v1.2/a.md#s-3を参照", vec!["docs/v1.2/a.md#s-3"]),
-            ("a.rs", vec![]),
         ] {
             let found: Vec<&str> = path_spans(text)
                 .into_iter()
@@ -1305,7 +1214,8 @@ mod tests {
     #[test]
     fn in_ascii_text_the_paths_are_evs_tokens() {
         let text = "W3C tests: every case (crates/sacm/tests/w3c.rs), see a/b.rs#L4; \
-             c\\d.py. https://www.iso.org x/y.rs-old \"docs/HA-01.pdf\" [r/s.md].";
+             c\\d.py. https://www.iso.org x/y.rs-old \"docs/HA-01.pdf\" [r/s.md] \
+             index.html#/req/SR-12, spec.html#/req/x.";
         let tokens: Vec<&str> = text
             .split_whitespace()
             .map(|token| {
@@ -1322,7 +1232,9 @@ mod tests {
                 "a/b.rs#L4",
                 "c\\d.py",
                 "docs/HA-01.pdf",
-                "r/s.md"
+                "r/s.md",
+                "index.html#/req/SR-12",
+                "spec.html#/req/x"
             ]
         );
         assert_eq!(text_paths(text).collect::<Vec<_>>(), tokens);
