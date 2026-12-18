@@ -1481,6 +1481,9 @@ impl Planner<'_> {
         // are made: a location or an Artifact set with none named sets the
         // one the evidence cites, so a citation made first would be set.
         let mut made: HashSet<String> = HashSet::new();
+        // A Resource its first citer's location set did not make: a term
+        // (L8), or no text. A later citer has nothing to cite.
+        let mut unmade: HashSet<String> = HashSet::new();
         for piece in evidence {
             if self
                 .node(&piece.id)
@@ -1490,8 +1493,19 @@ impl Planner<'_> {
             }
             let mut cites: Vec<String> = Vec::new();
             for location in &piece.locations {
-                if !made.insert(location.resource.clone()) {
+                if made.contains(&location.resource) {
                     cites.push(location.resource.clone());
+                    continue;
+                }
+                if unmade.contains(&location.resource) {
+                    self.unplanned(
+                        format!("location {} {}", piece.id, location.resource),
+                        Why::NoCommand,
+                        format!(
+                            "the Resource {} another piece of evidence cites, which no step made: a location set makes one of the evidence's own (W45)",
+                            location.resource
+                        ),
+                    );
                     continue;
                 }
                 if texts::location_names_a_term(self.document, &location.resource) {
@@ -1502,6 +1516,12 @@ impl Planner<'_> {
                     );
                 }
                 let texts = texts::location(self.document, &location.resource);
+                // Made only by a step: a later citer cites it then, not before.
+                if texts.is_empty() {
+                    unmade.insert(location.resource.clone());
+                } else {
+                    made.insert(location.resource.clone());
+                }
                 let mut first = true;
                 for (language, mut values) in texts {
                     let text = values.remove(0);

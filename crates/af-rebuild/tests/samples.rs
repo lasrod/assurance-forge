@@ -453,6 +453,60 @@ fn rb4_a_piece_citing_a_shared_element_first_makes_its_own_before_citing() {
 }
 
 #[test]
+fn rb4_a_shared_resource_no_step_makes_is_reported_for_each_citer_not_cited() {
+    // R1's location is a term (L8): Sn1's location set makes nothing, so
+    // Sn2 has nothing to cite, and says so rather than a citation the
+    // rebuilt file refuses (AF-EVID-011) (#1404 review).
+    let document = case(&format!(
+        r#"  <terminologyPackage xmi:id="tp_1">
+    <name content="Terms" />
+    <terminologyElement xmi:type="sacm:Term" xmi:id="term_rig" value="rigs/hil-04"><name content="HIL rig" /></terminologyElement>
+  </terminologyPackage>
+  <argumentPackage xmi:id="pkg_1">
+    <name content="One" />
+{}
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn1" referencedArtifactElement="R1"><description xmi:id="d_Sn1"><content><value lang="en" content="Report one." /></content></description></argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn2" referencedArtifactElement="R1"><description xmi:id="d_Sn2"><content><value lang="en" content="Report two." /></content></description></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="e1" source="Sn1 Sn2" target="G1" />
+  </argumentPackage>
+  <artifactPackage xmi:id="art_1">
+    <artifactElement xmi:type="sacm:Resource" xmi:id="R1"><location xmi:id="l_R1"><value xmi:type="sacm:ExpressionLangString" lang="en" expression="term_rig" /></location></artifactElement>
+  </artifactPackage>"#,
+        element("Claim", "G1"),
+    ));
+    let plan = af_rebuild::plan(&document);
+    assert!(
+        plan.steps
+            .iter()
+            .all(|step| !step.construct.starts_with("cite ")),
+        "{:?}",
+        plan.steps
+            .iter()
+            .map(|step| &step.construct)
+            .collect::<Vec<_>>()
+    );
+    let report = af_rebuild::rebuild(&document);
+    let mut issues: Vec<(&str, af_rebuild::Kind)> = report
+        .issues
+        .iter()
+        .map(|issue| (issue.construct.as_str(), issue.kind))
+        .filter(|(construct, _)| construct.contains("R1"))
+        .collect();
+    issues.sort_unstable_by_key(|(construct, _)| *construct);
+    assert_eq!(
+        issues,
+        [
+            // Sn1's location, not made, differs as a term location does.
+            ("location Sn1 R1", af_rebuild::Kind::Different),
+            ("location Sn2 R1", af_rebuild::Kind::NoCommand),
+            ("term location Sn1 R1", af_rebuild::Kind::NotPlanned),
+        ],
+        "{:?}",
+        report.issues
+    );
+}
+
+#[test]
 fn rb4_a_modules_and_the_cases_second_description_is_reported() {
     // The module's first description empty, its second holding a text; the
     // case with two descriptions: both are described, and the descriptions
