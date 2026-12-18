@@ -243,3 +243,27 @@ fn w102_an_agent_proposes_removing_an_artifact_and_the_user_accepts_it() {
         "{said}"
     );
 }
+
+#[test]
+fn w102_a_case_linked_with_another_file_reports_no_artifact_and_refuses_the_removal() {
+    // Sn3 cites a report in another file, which may cite this case's
+    // artifacts back by href, read or not: nothing here can show it does
+    // not (SF5).
+    let linked = CASE.replace(
+        r#"<argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="AE1""#,
+        r#"<argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn3"><name content="Sn3"/><referencedArtifactElement href="standards.sacm.xmi#iso26262"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="AE1""#,
+    );
+    let mut core = Core::without_fonts(Style::default(), "en");
+    assert!(matches!(
+        core.open(linked.as_bytes()),
+        OpenResult::Opened { .. }
+    ));
+    assert!(uncited(&mut core).is_empty());
+    let revision = core.revision();
+    assert!(matches!(
+        core.remove_artifact("A_lone", revision),
+        EditResult::Refused { code } if code == "AF-EVID-015"
+    ));
+    assert_eq!(core.revision(), revision);
+}

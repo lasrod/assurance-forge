@@ -85,6 +85,11 @@ pub enum Refusal {
     /// holds, so removing it would change what that says; or XMI metadata
     /// names one of them, which would then name nothing (W102, #1380).
     ArtifactCited,
+    /// Another file may cite the `Artifact`, which cannot be checked from
+    /// here (modular-files plan SF5): it is in an `ArtifactPackageInterface`,
+    /// published to other modules, or the file is linked with others
+    /// ([`linked_with_others`]) (W102, #1380).
+    ArtifactShared,
 }
 
 impl Refusal {
@@ -105,6 +110,7 @@ impl Refusal {
             Refusal::AlreadyCited => "AF-EVID-012",
             Refusal::NotArtifact => "AF-EVID-013",
             Refusal::ArtifactCited => "AF-EVID-014",
+            Refusal::ArtifactShared => "AF-EVID-015",
             // One rule for every edit, whichever command made it.
             Refusal::InPatternPackage => "AF-EDIT-103",
         }
@@ -430,7 +436,9 @@ pub fn resource_removal(document: &Document, resource: &str) -> Option<Refusal> 
 /// Why the `Artifact` `artifact` cannot be removed (W102, #1380), or `None`
 /// when it can: AF-EVID-013 when it is no `Artifact`; AF-EVID-014 when
 /// anything outside it refers to it or to what it holds, or XMI metadata
-/// names one of those ids, as [`resource_removal`] asks of a `Resource`.
+/// names one of those ids, as [`resource_removal`] asks of a `Resource`;
+/// AF-EVID-015 when another file may cite it ([`shared`]), which this file
+/// cannot show it does not.
 pub fn artifact_removal(document: &Document, artifact: &str) -> Option<Refusal> {
     removal(
         document,
@@ -439,6 +447,46 @@ pub fn artifact_removal(document: &Document, artifact: &str) -> Option<Refusal> 
         Refusal::NotArtifact,
         Refusal::ArtifactCited,
     )
+    .or_else(|| shared(document).then_some(Refusal::ArtifactShared))
+}
+
+/// Whether another file may cite an element of this one without this file
+/// knowing (W102; modular-files plan SF5): the file is linked with others
+/// ([`linked_with_others`]), which takes in an `Artifact` held in an
+/// `ArtifactPackageInterface`, published to other modules. A citation from
+/// another file is read nowhere here, so no element can be shown unused.
+pub fn shared(document: &Document) -> bool {
+    linked_with_others(document)
+}
+
+/// Whether the file is one of several files of a case (modular-files plan
+/// SF1 b): it names an element of another file by an `href`, on any
+/// reference or as a proxy child, which that file may cite back; or it
+/// declares a package interface or binding, which publishes its elements
+/// to other modules or binds them.
+pub fn linked_with_others(document: &Document) -> bool {
+    document.elements().any(|element| {
+        matches!(
+            element.kind(),
+            SacmKind::AssuranceCasePackageInterface
+                | SacmKind::AssuranceCasePackageBinding
+                | SacmKind::TerminologyPackageInterface
+                | SacmKind::TerminologyPackageBinding
+                | SacmKind::ArgumentPackageInterface
+                | SacmKind::ArgumentPackageBinding
+                | SacmKind::ArtifactPackageInterface
+                | SacmKind::ArtifactPackageBinding
+        ) || element
+            .proxies()
+            .iter()
+            .any(|proxy| !proxy.href().document().is_empty())
+            || ReferenceEnd::ALL.iter().any(|&end| {
+                element
+                    .hrefs(end)
+                    .iter()
+                    .any(|href| !href.document().is_empty())
+            })
+    })
 }
 
 /// Why the element `id`, which must be a `kind`, cannot be removed with

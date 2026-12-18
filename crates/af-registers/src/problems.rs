@@ -29,7 +29,9 @@ pub enum Rule {
     ResourceUncited,
     /// AF-REG-005: an `Artifact` nothing in the file refers to: no
     /// evidence cites it, and no relationship or other element names it
-    /// (#1380). Removing a Solution never removes what it cited, so this
+    /// (#1380); and that no other file may cite unseen: not one in an
+    /// `ArtifactPackageInterface`, and none in a file linked with others
+    /// (`edit::shared`, SF5). Removing a Solution never removes what it cited, so this
     /// is what it leaves. AF-REG-004, retired (#1329), is not reused.
     ArtifactUncited,
 }
@@ -99,6 +101,7 @@ pub fn evidence(document: &Document, view: &View) -> Vec<Finding> {
             });
         }
     }
+    let shared = crate::edit::shared(document);
     found.extend(
         document
             .elements()
@@ -108,6 +111,9 @@ pub fn evidence(document: &Document, view: &View) -> Vec<Finding> {
                 _ => None,
             })
             .filter(|(element, _)| document.referrers(element.id().as_str()).is_empty())
+            // W102: an Artifact another file may cite is not shown unused
+            // when this file cannot show it is (SF5).
+            .filter(|(_, rule)| *rule != Rule::ArtifactUncited || !shared)
             .map(|(element, rule)| Finding {
                 rule,
                 element: element.id().as_str().to_owned(),

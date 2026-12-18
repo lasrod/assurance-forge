@@ -266,3 +266,87 @@ fn w102_the_check_agrees_with_the_delete_for_every_artifact_in_testdata() {
         "{checked} checked, {cited} cited"
     );
 }
+
+/// The case with `extra` put at the end of its artifact package.
+fn with(extra: &str) -> Document {
+    let text = CASE.replace(
+        r#"<artifactElement xmi:type="sacm:ArtifactAssetRelationship""#,
+        &format!(r#"{extra}<artifactElement xmi:type="sacm:ArtifactAssetRelationship""#),
+    );
+    read(text.as_bytes())
+}
+
+#[test]
+fn af_evid_015_an_artifact_published_in_an_interface_is_neither_reported_nor_removed() {
+    // Published to other modules, which may cite it from their own files:
+    // nothing here can show that none does (SF5).
+    let mut document = with(
+        r#"<artifactElement xmi:type="sacm:ArtifactPackageInterface" xmi:id="api" implements="a"><name content="API"/><artifactElement xmi:type="sacm:Artifact" xmi:id="A_pub"><name content="Published report"/></artifactElement></artifactElement>"#,
+    );
+    let before = document.clone();
+    assert!(document.contains("A_pub"), "setup");
+    // The interface makes the file one linked with others, so A_lone is not
+    // reported either.
+    assert_eq!(uncited(&document), Vec::<String>::new());
+    for id in ["A_pub", "A_lone"] {
+        assert_eq!(
+            artifact_removal(&document, id),
+            Some(Refusal::ArtifactShared),
+            "{id}"
+        );
+        assert_eq!(
+            refused(remove_artifact(&mut document, id)),
+            Refusal::ArtifactShared,
+            "{id}"
+        );
+    }
+    assert_eq!(Refusal::ArtifactShared.code(), "AF-EVID-015");
+    assert!(document == before, "the document changed");
+}
+
+#[test]
+fn af_evid_015_no_artifact_of_a_file_linked_with_others_is_reported_or_removed() {
+    // Sn9 cites a report in another file, which may cite this one's
+    // artifacts back by href: none can be shown unused from here.
+    let text = CASE.replace(
+        r#"<argumentElement xmi:type="sacm:AssertedEvidence""#,
+        r#"<argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn9"><name content="Standard"/><referencedArtifactElement href="standards.sacm.xmi#iso26262"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence""#,
+    );
+    let mut document = read(text.as_bytes());
+    let before = document.clone();
+    assert!(af_registers::edit::linked_with_others(&document));
+    assert_eq!(uncited(&document), Vec::<String>::new());
+    assert_eq!(
+        artifact_removal(&document, "A_lone"),
+        Some(Refusal::ArtifactShared)
+    );
+    assert_eq!(
+        refused(remove_artifact(&mut document, "A_lone")),
+        Refusal::ArtifactShared
+    );
+    assert!(document == before, "the document changed");
+    // One something here refers to says so first.
+    assert_eq!(
+        artifact_removal(&document, "A_cited"),
+        Some(Refusal::ArtifactCited)
+    );
+    // The file alone links nothing, and offers it.
+    assert!(!af_registers::edit::linked_with_others(&case()));
+}
+
+#[test]
+fn af_evid_015_a_file_declaring_an_argument_interface_is_linked_with_others() {
+    let text = CASE.replace(
+        r#"<argumentElement xmi:type="sacm:AssertedEvidence""#,
+        r#"<argumentElement xmi:type="sacm:ArgumentPackageInterface" xmi:id="api_p" implements="p"><name content="P API"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence""#,
+    );
+    let document = read(text.as_bytes());
+    assert!(af_registers::edit::linked_with_others(&document));
+    assert_eq!(uncited(&document), Vec::<String>::new());
+    assert_eq!(
+        artifact_removal(&document, "A_lone"),
+        Some(Refusal::ArtifactShared)
+    );
+}
