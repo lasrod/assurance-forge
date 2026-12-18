@@ -75,7 +75,7 @@ test('a row’s context menu hides every problem of its kind, without choosing t
   expect((await hook(page)).selected).toBe('Sn9');
   await expect(line(page)).toContainText('Showing 14 of 17.');
   await expect(hiddenKinds(page)).toHaveText(/^Hidden kinds\s*1$/);
-  await expect(said(page)).toHaveText('AF-GLOS-003 hidden. Showing 14 of 17.');
+  await expect(said(page)).toHaveText('“A word the glossary does not define” hidden (AF-GLOS-003). Showing 14 of 17.');
   // The counts are of the whole list.
   await expect(toggle(page, 'Information')).toHaveText(/15$/);
   // Kept for the user, and for the next file, where the kind has none: the line is not there.
@@ -117,7 +117,7 @@ test('the Hidden kinds menu lists each kind by its words and code, most problems
   await expect(rows(page)).toHaveCount(12);
   await expect(hiddenKinds(page)).toHaveText(/^Hidden kinds\s*2$/);
   await expect(hiddenKinds(page)).toBeFocused();
-  await expect(said(page)).toHaveText('AF-GLOS-002 shown again. Showing 12 of 17.');
+  await expect(said(page)).toHaveText('“A term with no definition” shown again (AF-GLOS-002). Showing 12 of 17.');
   // Show all kinds brings back the kinds alone; Show all, the severities too (Q4).
   await toggle(page, 'Warnings').click();
   await hiddenKinds(page).click();
@@ -127,8 +127,11 @@ test('the Hidden kinds menu lists each kind by its words and code, most problems
   await expect(hiddenKinds(page)).toHaveCount(0);
   // The button gone, the focus goes to Show all, which a severity still needs.
   await expect(line(page).getByRole('button', { name: 'Show all' })).toBeFocused();
-  await line(page).getByRole('button', { name: 'Show all' }).click();
+  // Show all, from the keyboard: everything back, said, and the focus on the list, never the page.
+  await page.keyboard.press('Enter');
   await expect(rows(page)).toHaveCount(17);
+  await expect(said(page)).toHaveText('All problems shown. Showing 17 of 17.');
+  await expect(list(page).getByRole('option').and(page.locator('[tabindex="0"]'))).toBeFocused();
 });
 
 test('from the keyboard: Shift+F10 opens the row’s menu, the focus goes on to the next row, and the kind comes back from the line (PF2)', async ({ page }) => {
@@ -170,6 +173,11 @@ test('the chosen row’s ⋯ holds the same menu, after the list in the Tab orde
   await row(page, 'Solution Sn2 has no location').click();
   await page.keyboard.press('Tab');
   const more = page.getByRole('button', { name: /^More for this problem: Solution Sn2 has no location/ });
+  await expect(more).toBeFocused();
+  // Shift+F10 on it opens the same menu; Escape gives the focus back to it.
+  await page.keyboard.press('Shift+F10');
+  await expect(page.getByRole('menuitem', { name: /Hide problems like this/ })).toBeFocused();
+  await page.keyboard.press('Escape');
   await expect(more).toBeFocused();
   await page.keyboard.press('Enter');
   const item = page.getByRole('menuitem', { name: /Hide problems like this/ });

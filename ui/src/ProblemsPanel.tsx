@@ -207,12 +207,16 @@ export function ProblemsPanel({
   // The rows the list shows, by their places in the whole list: an option's
   // `data-index` is its place among them.
   const shownRows = useRef<readonly string[]>([]);
+  // The chosen row, while the list shows it: the row its ⋯ is for.
+  const chosenShown = useRef<string | null>(null);
   const rowMenu = useContextMenu({
     onOpen: (request) => {
-      // The row under the pointer, or the one with the focus; none on the
-      // row's ⋯ or elsewhere, where the browser's own menu stays.
+      // The row under the pointer, or the one with the focus, or the
+      // chosen row's, from its ⋯; none elsewhere, where the browser's own
+      // menu stays. The ⋯ under the pointer alone is no row's here.
       const option = request.target.closest<HTMLElement>('[role="option"]');
-      const row = option ? shownRows.current[Number(option.dataset.index)] : undefined;
+      const onMore = request.target.closest('.datum-list-row-action:not([data-hover])') !== null;
+      const row = option ? shownRows.current[Number(option.dataset.index)] : onMore ? (chosenShown.current ?? undefined) : undefined;
       if (row === undefined) return false;
       setMenuAt({ revision: shownRevision.current ?? -1, row });
       return true;
@@ -300,6 +304,7 @@ export function ProblemsPanel({
   const menuRow = menuAt?.revision === problems.revision ? menuAt.row : null;
   // A row the filters hide is not chosen.
   const value = chosenRow !== null && rows.some((row) => row.value === chosenRow) ? chosenRow : null;
+  chosenShown.current = value;
   // The row Tab reaches in the list: the chosen one, else the first.
   const tabStop = value ?? rows[0]?.value ?? null;
   // Its meta is its code and requirement, then, where its words leave the
@@ -371,7 +376,8 @@ export function ProblemsPanel({
   const change = (next: ProblemFilters, words: MessageKey, code: string, first: 'list' | 'showAll') => {
     onFilters(next);
     const count = all.filter((problem) => shown(problem, next)).length;
-    setSaid((now) => ({ text: t(words, { code, shown: count, total: all.length }), key: (now?.key ?? 0) + 1 }));
+    const kind = code === '' ? '' : problemKind(code, language);
+    setSaid((now) => ({ text: t(words, { kind, code, shown: count, total: all.length }), key: (now?.key ?? 0) + 1 }));
     setRegain((now) => ({ first, key: (now?.key ?? 0) + 1 }));
   };
   // Once its menu has closed and given the focus back: a focus that would
@@ -476,7 +482,7 @@ export function ProblemsPanel({
                 <MenuItem id={SHOW_ALL_KINDS}>{t('problemShowAllKinds')}</MenuItem>
               </Menu>
             )}
-            <Button data-testid="problems-show-all" onClick={() => onFilters(DEFAULT_FILTERS)}>
+            <Button data-testid="problems-show-all" onClick={() => change(DEFAULT_FILTERS, 'problemsAllShown', '', 'list')}>
               {t('problemsShowAll')}
             </Button>
           </span>
