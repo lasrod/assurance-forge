@@ -436,6 +436,50 @@ test('a name with its language refused and kept is no longer marked once it is t
   expect(await namesCounted(page)).toBe(2);
 });
 
+test('a name with its language refused and kept is never applied as its panel goes, after the case has changed (#1300)', async ({ page }) => {
+  await refuseNameSent(page, 1);
+  await opened(page, SEVERAL);
+  await select(page, 'G1');
+  const name = page.getByTestId('element-name');
+  await name.fill('Braking is safe');
+  await name.press('Enter');
+  await expect(name).toHaveAttribute('aria-invalid', 'true');
+  // The case changes, then another node is chosen: the name kept goes with its panel, not applied.
+  await typeIn(page, 'element-statement', 'The vehicle stops within the stated distance.');
+  await expect.poll(() => revision(page)).toBe(2);
+  await select(page, 'G2');
+  await page.waitForTimeout(300);
+  expect(await namesCounted(page)).toBe(1);
+  expect(await revision(page)).toBe(2);
+  await select(page, 'G1');
+  expect(await namesCounted(page)).toBe(1);
+  expect(await revision(page)).toBe(2);
+});
+
+test('a name with its language refused and kept, brought back after the case changed, is not marked and Enter asks again (#1300)', async ({ page }) => {
+  await refuseNameSent(page, 1);
+  await opened(page, SEVERAL);
+  await select(page, 'G1');
+  const name = page.getByTestId('element-name');
+  await name.fill('Braking is safe');
+  await name.press('Enter');
+  await expect(name).toHaveAttribute('aria-invalid', 'true');
+  // Another node, changed while the name kept is away from the page.
+  await select(page, 'G2');
+  await typeIn(page, 'element-statement', 'The braking is tested.');
+  await expect.poll(() => revision(page)).toBe(2);
+  await select(page, 'G1');
+  await expect(name).toHaveValue('Braking is safe');
+  await expect(name).not.toHaveAttribute('aria-invalid');
+  expect(await namesCounted(page)).toBe(1);
+  await name.focus();
+  await name.press('Enter');
+  await expect.poll(() => revision(page)).toBe(3);
+  expect(await namesCounted(page)).toBe(2);
+  await expect(name).toHaveValue('Braking is safe');
+  await expect(name).not.toHaveAttribute('aria-invalid');
+});
+
 test('a name refused after more was typed keeps what was typed since, and the status line says the refusal (#1300)', async ({ page }) => {
   // The answer comes after the typing.
   await page.setViewportSize({ width: 1280, height: 900 });

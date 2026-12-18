@@ -649,31 +649,33 @@ export function NameInLanguages({
   const keptNow = useRef(kept);
   keptNow.current = kept;
   const sameName = (a: ChoiceFieldValue<string> | undefined, b: ChoiceFieldValue<string>) => a !== undefined && a.text === b.text && a.choice === b.choice;
-  // A refusal is an answer about the case as it stood. Once the case has
-  // changed (an edit elsewhere, an Undo, a proposal taken), the name kept is
-  // no longer marked: it stays as a draft, not sent, for Enter or leaving to
-  // ask again, or goes if it is now the name stored. DATUM's field
-  // remembers a refusal it was told against the stored value alone, which
-  // may not have changed (lasrod/datum-ui#278): it is drawn anew to forget
-  // it (`asked`), with the focus kept.
-  const [asked, setAsked] = useState(0);
+  // A refusal is an answer about the case at the revision the core judged
+  // it against (`of`). Once a later revision is shown (an edit elsewhere,
+  // an Undo, a proposal taken), or the name kept is the name stored, it is
+  // stale: still shown, never sent unasked, but no longer marked, and
+  // Enter asks the core again. It stays a refusal all its life, so a field
+  // that goes holds it and never applies it. DATUM's field remembers a
+  // refusal against the stored value alone, which may not have changed,
+  // and gives the owner no way to withdraw it (lasrod/datum-ui#278): it is
+  // drawn anew once the refusal is stale (`asked`), with the focus kept.
+  const staleNow = (refusal: RefusedName) => sameName(refusal.next, stored) || (revision !== null && refusal.of !== null && revision > refusal.of);
+  const live = kept && !staleNow(kept) ? kept : null;
+  const asked = useRef('live');
   const refocus = useRef(false);
-  useEffect(() => {
-    const now = keptNow.current;
-    if (!now || now.of === revision) return;
-    setKept(null);
-    if (!sameName(now.next, stored)) setDraft(now.next);
-    else if (newest.current && sameName(newest.current, now.next)) setDraft(undefined);
+  if (kept && !live && asked.current !== `stale ${kept.of}`) {
     refocus.current = fieldRef.current?.contains(document.activeElement) ?? false;
-    setAsked((n) => n + 1);
-  }, [revision]); // eslint-disable-line react-hooks/exhaustive-deps
+    asked.current = `stale ${kept.of}`;
+  }
   useLayoutEffect(() => {
     if (!refocus.current) return;
     refocus.current = false;
     const field = input();
     field?.focus();
     field?.setSelectionRange(field.value.length, field.value.length);
-  }, [asked]);
+  });
+  // The newest revision this field's own names made: a name sent after one
+  // is judged against it, though it may not be shown yet.
+  const made = useRef<number | null>(null);
   // Answers why the name was refused, when the core said: DATUM's field
   // keeps the draft, marked, and says the reason under it (#1300).
   const commit = async (next: ChoiceFieldValue<string>): Promise<string | void> => {
@@ -699,7 +701,8 @@ export function NameInLanguages({
     }
     const refused = keptNow.current;
     const focused = fieldRef.current?.contains(document.activeElement) ?? false;
-    if (refused && sameName(refused.next, next)) return focused ? refused.reason : undefined;
+    // Stale, it is asked again, but only by Enter: leaving the field is no new decision.
+    if (refused && sameName(refused.next, next) && (!focused || !staleNow(refused))) return focused ? refused.reason : undefined;
     const before = { text: name ?? '', lang: nameLanguage ?? null };
     const on: SentName = { next, value: { text, choice: next.choice }, of: revision, made: null, answer: Promise.resolve('refused') };
     // Whether a refusal can be kept: the field is on the page and seen, its
@@ -718,6 +721,7 @@ export function NameInLanguages({
       next.choice,
       (revision) => {
         on.made = revision;
+        made.current = Math.max(made.current ?? revision, revision);
       },
       takes,
     );
@@ -737,7 +741,9 @@ export function NameInLanguages({
       if (keptNow.current && sameName(keptNow.current.next, next)) setKept(null);
       return;
     }
-    setKept({ next, reason: answered.reason, of: shownAt.current });
+    // Judged against the revision it was sent on, or a newer one an earlier name of this field made.
+    const judged = on.of === null ? made.current : made.current === null ? on.of : Math.max(on.of, made.current);
+    setKept({ next, reason: answered.reason, of: judged });
     if (answered.said === false) return;
     // Said at the field: DATUM's field keeps its draft, marked, and says the
     // reason, if it holds the draft as it hears it. It let it go when the
@@ -854,7 +860,7 @@ export function NameInLanguages({
         </FieldLabel>
         <div className="af-name-field" ref={fieldRef}>
           <ChoiceField<string>
-            key={asked}
+            key={asked.current}
             id={id}
             choiceLegend={t('nameLanguage')}
             options={options}
@@ -868,7 +874,7 @@ export function NameInLanguages({
               const focused = fieldRef.current?.contains(document.activeElement) ?? false;
               if (kept && (next !== undefined ? !sameName(next, kept.next) : focused)) setKept(null);
             }}
-            error={kept?.reason}
+            error={live?.reason}
             onCommit={(next) => (there.current ? commit(next) : undefined)}
             readOnly={readOnly || waiting}
             aria-describedby={`${id}-hint`}
