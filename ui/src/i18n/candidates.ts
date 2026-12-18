@@ -17,18 +17,18 @@ const en: Words = {
   'check-explicit-strategy': 'Supported directly by a sub-claim, with no strategy saying how.',
   'check-evidence-trace': 'Has no evidence below it and is not marked undeveloped or to be supported by contract.',
   'check-evidence-citation-precision':
-    'Cites a whole artifact with no section, table, figure, test identifier or fragment, or source, test or data file path.',
+    'Cites a whole artifact: no section, table, figure, test identifier or fragment, and no non-document file path.',
   'check-evidence-control-attributes': 'Gives no owner, version, status, date or location.',
-  'check-evidence-state-fixed': 'Cites content that may change, with no fixed version.',
+  'check-evidence-state-fixed': 'Cites content that may change, with no fixed version or date.',
   'check-evidence-state-fixed-branch': 'Cites a location on the branch “{branch}”, which moves.',
 };
 
 const ja: Words = {
   'check-explicit-strategy': '戦略を介さずに下位の主張で直接支持されています。',
   'check-evidence-trace': '配下に証拠がなく、未展開の印も契約による支持予定の印もありません。',
-  'check-evidence-citation-precision': '節・表・図・試験 ID・フラグメントも、ソース・試験・データファイルのパスも示さずに成果物全体を引用しています。',
+  'check-evidence-citation-precision': '節・表・図・試験 ID・フラグメントも、文書以外のファイルのパスも示さずに成果物全体を引用しています。',
   'check-evidence-control-attributes': '所有者・版・状態・日付・場所のいずれも示していません。',
-  'check-evidence-state-fixed': '版を固定せずに、変わりうる内容を引用しています。',
+  'check-evidence-state-fixed': '版も日付も固定せずに、変わりうる内容を引用しています。',
   'check-evidence-state-fixed-branch': 'ブランチ「{branch}」上の場所を引用しており、その内容は固定されていません。',
 };
 

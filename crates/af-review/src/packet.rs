@@ -12,7 +12,7 @@
 //! (contract 4.0.0); `INHERITED_CONTEXT` is still not implemented for an
 //! ancestor of several parents (PK5) until it walks every path (#1397, L2).
 
-use std::collections::{BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use af_gsn::view::{Edge, EdgeKind, Node, NodeKind, View};
 use af_sccg::catalogue::{AvailabilityState, DataPackage, Guideline, Profile, WhenAbsent};
@@ -31,11 +31,6 @@ use crate::{Case, Refusal, Review, Status};
 pub const SEVERAL: &str = "AF-REVIEW-019";
 /// Not implemented: the case has no carrier for the package (PK2).
 pub const NO_CARRIER: &str = "AF-REVIEW-020";
-/// Not implemented: a list of the package is longer than the catalogue's
-/// `max_items` for it, and Forge does not yet cut it and send the package
-/// `partial` (#1397, L2). Its arguments: the package, the field, the
-/// items, the most.
-pub const TOO_MANY: &str = "AF-REVIEW-060";
 /// No packet: the node has no profile (V14).
 pub const NO_PACKET: &str = "AF-REVIEW-021";
 /// The package of the user's intent, which no profile of 0.12.0 names.
@@ -58,6 +53,8 @@ pub struct Packet {
     pub profile: PacketProfile,
     /// The catalogue's rule for a package that is not available, verbatim.
     pub when_unavailable: String,
+    /// The catalogue's rule for a package cut at its `max_items`, verbatim.
+    pub when_partial: String,
     /// What each state of a package means, verbatim.
     pub availability_states: Vec<AvailabilityState>,
     /// How the passes' findings are merged, verbatim.
@@ -135,13 +132,13 @@ pub struct PacketPass {
     pub guideline_ids: Vec<String>,
 }
 
-/// The state of a package (PK3), as the catalogue names it. Forge does not
-/// yet cut a list at its `max_items`, so it sends no package `partial`
-/// (#1397, L2).
+/// The state of a package (PK3), as the catalogue names it: `partial` when
+/// a list of it was cut at the catalogue's `max_items` for it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Availability {
     Available,
+    Partial,
     Empty,
     NotImplemented,
 }
@@ -163,6 +160,10 @@ pub struct PacketPackage {
     pub data: Option<Map<String, Value>>,
     /// Why it is not implemented.
     pub reason: Option<Reason>,
+    /// For a `partial` package, how many items each list cut at its
+    /// `max_items` left out, by the field's name; none for any other.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub omitted: BTreeMap<String, usize>,
     /// The profile's exception for it when it is not available.
     pub when_absent: Option<WhenAbsent>,
 }
@@ -254,6 +255,7 @@ pub fn packet(
             display_name: profile.display_name.clone(),
         },
         when_unavailable: catalogue.when_unavailable.clone(),
+        when_partial: catalogue.when_partial.clone(),
         availability_states: catalogue.availability_states.clone(),
         review_pass_merge: catalogue.review_pass_merge.clone(),
         passes: passes(&profile, catalogue.review_pass_instruction.as_deref()),
@@ -455,13 +457,15 @@ impl<'a> Builder<'a> {
     }
 
     /// The package `id` in its state (PK3): available when every required
-    /// field is there and one field is populated, empty when none is; not
-    /// implemented when a list is over its `max_items` (`AF-REVIEW-060`).
+    /// field is there and one field is populated, empty when none is;
+    /// partial when a list was cut at its `max_items`, its first items kept
+    /// in the field's order and the count left out in `omitted`.
     fn package(&self, profile: &Profile, id: &str, required: bool, built: Built) -> PacketPackage {
         let definition = self.case.catalogue.data_package(id);
+        let mut omitted: BTreeMap<String, usize> = BTreeMap::new();
         let (state, data, reason) = match built {
             Built::Not(reason) => (Availability::NotImplemented, None, Some(reason)),
-            Built::Fields(fields) => {
+            Built::Fields(mut fields) => {
                 let missing: Vec<String> = definition
                     .map(|definition| {
                         definition
@@ -472,31 +476,21 @@ impl<'a> Builder<'a> {
                             .collect()
                     })
                     .unwrap_or_default();
-                // A list over its `max_items` is not sent whole as if it fit
-                // (contract 4.0.0): until L2 cuts it and says `partial`, the
-                // package is not implemented, with the field and its count.
-                let over = definition.and_then(|definition| {
-                    definition.max_items.iter().find_map(|(field, most)| {
-                        let items = fields.get(field)?.as_array()?.len();
-                        (items > *most as usize).then(|| (field.clone(), items, *most))
-                    })
-                });
-                if let Some((field, items, most)) = over {
-                    (
-                        Availability::NotImplemented,
-                        None,
-                        Some(Reason {
-                            code: TOO_MANY,
-                            arguments: vec![
-                                id.to_owned(),
-                                field,
-                                items.to_string(),
-                                most.to_string(),
-                            ],
-                        }),
-                    )
-                } else if missing.is_empty() {
-                    let state = if fields.values().any(populated) {
+                if missing.is_empty() {
+                    // Each list cut at the catalogue's most for it, its first
+                    // items kept in the field's own order (SCCG 0.12.0).
+                    for (field, most) in definition.iter().flat_map(|found| &found.max_items) {
+                        if let Some(Value::Array(items)) = fields.get_mut(field) {
+                            let most = *most as usize;
+                            if items.len() > most {
+                                omitted.insert(field.clone(), items.len() - most);
+                                items.truncate(most);
+                            }
+                        }
+                    }
+                    let state = if !omitted.is_empty() {
+                        Availability::Partial
+                    } else if fields.values().any(populated) {
                         Availability::Available
                     } else {
                         Availability::Empty
@@ -516,7 +510,7 @@ impl<'a> Builder<'a> {
                 }
             }
         };
-        let when_absent = (state != Availability::Available)
+        let when_absent = matches!(state, Availability::Empty | Availability::NotImplemented)
             .then(|| {
                 profile
                     .when_absent
@@ -531,6 +525,7 @@ impl<'a> Builder<'a> {
             state,
             data,
             reason,
+            omitted,
             when_absent,
         }
     }
@@ -1322,6 +1317,7 @@ fn placeholder(id: &str, required: bool) -> PacketPackage {
         state: Availability::Empty,
         data: None,
         reason: None,
+        omitted: BTreeMap::new(),
         when_absent: None,
     }
 }
@@ -1486,11 +1482,10 @@ fn populated(value: &Value) -> bool {
 }
 
 /// Each pre-check run on the profile's selected element (PK4): not run when
-/// a package it expects is not implemented, when `af-sccg` does not
-/// implement the pre-check itself ([`af_sccg::prechecks::IMPLEMENTED`]), or
-/// implements it by a rule SCCG 0.12.0 changed
-/// ([`af_sccg::prechecks::CHANGED_IN_0_12`]), so a check that never ran by
-/// the catalogue's rule is never reported clear.
+/// a package it expects is not implemented, or when `af-sccg` does not
+/// implement the pre-check itself ([`af_sccg::prechecks::IMPLEMENTED`]), so
+/// a check that never ran is never reported clear. A check runs on the
+/// whole case, a package cut at its `max_items` or not.
 fn precheck_results(
     catalogue: &Catalogue,
     profile: &Profile,
@@ -1518,10 +1513,7 @@ fn precheck_results(
                 .any(|id| selected.contains(&id.as_str()))
         })
         .map(|precheck| {
-            // Run as the catalogue reads it: implemented, and not one whose
-            // rule 0.12.0 changed (`CHANGED_IN_0_12`, until L3).
-            let implemented = af_sccg::prechecks::IMPLEMENTED.contains(&precheck.id.as_str())
-                && !af_sccg::prechecks::CHANGED_IN_0_12.contains(&precheck.id.as_str());
+            let implemented = af_sccg::prechecks::IMPLEMENTED.contains(&precheck.id.as_str());
             let runnable = implemented
                 && precheck.expected_data.iter().all(|id| {
                     built

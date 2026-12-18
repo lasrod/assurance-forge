@@ -547,6 +547,7 @@ pub(crate) fn packet(
                     code: reason.code.to_owned(),
                     arguments: reason.arguments.clone(),
                 }),
+                omitted: package.omitted.clone(),
             })
             .collect(),
         prechecks: packet

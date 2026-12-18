@@ -33,10 +33,10 @@ describe('a pre-check candidate in words beside its node (#1119)', () => {
   it('says what is wrong, without the node or the guideline, where the Problems panel says both', () => {
     const whole = candidate('check-evidence-citation-precision');
     expect(wordCandidate(whole, 'en')).toBe(
-      'Cites a whole artifact with no section, table, figure, test identifier or fragment, or source, test or data file path.',
+      'Cites a whole artifact: no section, table, figure, test identifier or fragment, and no non-document file path.',
     );
     expect(wordProblem(whole, 'en')).toMatch(/^Solution Sn2 cites a whole artifact.*: a candidate for EV\.4\.$/);
-    expect(wordCandidate(whole, 'ja')).toBe('節・表・図・試験 ID・フラグメントも、ソース・試験・データファイルのパスも示さずに成果物全体を引用しています。');
+    expect(wordCandidate(whole, 'ja')).toBe('節・表・図・試験 ID・フラグメントも、文書以外のファイルのパスも示さずに成果物全体を引用しています。');
   });
 
   it('has such words, one sentence in each language, for every pre-check the Problems panel words', () => {
@@ -75,7 +75,7 @@ describe('a pre-check candidate in words beside its node (#1119)', () => {
     });
     expect(wordCandidate(onBranch, 'en')).toBe('Cites a location on the branch “main”, which moves.');
     expect(wordCandidate(onBranch, 'ja')).toBe('ブランチ「main」上の場所を引用しており、その内容は固定されていません。');
-    expect(wordCandidate(candidate('check-evidence-state-fixed', { requirement: 'EV.8' }), 'en')).toBe('Cites content that may change, with no fixed version.');
+    expect(wordCandidate(candidate('check-evidence-state-fixed', { requirement: 'EV.8' }), 'en')).toBe('Cites content that may change, with no fixed version or date.');
     // A branch's name as it is, a `$` in it too.
     const odd = candidate('check-evidence-state-fixed', { requirement: 'EV.8', arguments: [{ name: 'branch', value: { type: 'text', value: 'fix$&x$$' } }] });
     expect(wordCandidate(odd, 'en')).toBe('Cites a location on the branch “fix$&x$$”, which moves.');

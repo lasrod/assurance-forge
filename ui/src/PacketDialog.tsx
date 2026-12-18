@@ -64,10 +64,6 @@ function reasonText(packageShown: PacketPackageShown, t: T, identifierOf: Identi
       ? t('packetSeveralAncestors', { node: identifierOf(reason.arguments[1] ?? ''), ids: named(reason.arguments.slice(2)) })
       : t('packetSeveral', { ids: named(reason.arguments.slice(1)) });
   }
-  if (reason.code === 'AF-REVIEW-060') {
-    const [, field = '', items = '', most = ''] = reason.arguments;
-    return t('packetTooMany', { field, items, most });
-  }
   return reason.arguments.length > 1 ? t('packetMissingFields', { fields: reason.arguments.slice(1).join(t('listSeparator')) }) : t('packetNoCarrier');
 }
 
@@ -75,6 +71,8 @@ function stateText(state: string, t: T): string {
   switch (state) {
     case 'available':
       return t('packetAvailable');
+    case 'partial':
+      return t('packetPartial');
     case 'empty':
       return t('packetEmpty');
     default:
@@ -399,13 +397,18 @@ export function PacketDialog({
                         {stateText(shown.state, t)}
                       </span>
                     </p>
-                    {shown.data && shown.state === 'available' && (
+                    {shown.data && (shown.state === 'available' || shown.state === 'partial') && (
                       <dl className="af-packet-fields">
                         {Object.entries(shown.data).map(([field, value]) => (
                           <div key={field}>
                             <dt className="datum-mono">{field}</dt>
                             <dd>
                               <Value value={value} t={t} identifierOf={identifierOf} />
+                              {shown.omitted[field] !== undefined && (
+                                <p className="datum-meta" data-testid="packet-omitted">
+                                  {t('packetOmitted', { left: String(shown.omitted[field]) })}
+                                </p>
+                              )}
                             </dd>
                           </div>
                         ))}

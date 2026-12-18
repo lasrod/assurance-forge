@@ -107,14 +107,16 @@ fn opening_the_core_sample_gives_its_counts_and_diagram() {
     // Assumption as an inference's premise (AF-GSN-004) and an undeveloped
     // Goal that is supported (AF-GSN-010); and, as information, its two
     // pieces of evidence with no location (AF-REG-002) and its texts with
-    // no language (AF-LANG-001, #1307).
+    // no language (AF-LANG-001, #1307). The two cite nothing, which SCCG
+    // 0.12.0 takes to name an artifact with nothing precise (EV.4) and
+    // nothing controlled (EV.7): four more (#1397).
     let diagnostics = core
         .problems()
         .map(|problems| problems.counts)
         .unwrap_or_default();
     assert_eq!(
         (diagnostics.errors, diagnostics.warnings, diagnostics.infos),
-        (1, 1, 3)
+        (1, 1, 7)
     );
     assert_eq!((nodes, edges, view_codes), (8, 7, 0));
 

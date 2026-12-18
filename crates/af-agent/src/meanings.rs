@@ -279,10 +279,6 @@ pub const MEANINGS: &[(&str, &str)] = &[
         "Not implemented: the case has no place that holds this package, so it is not built. It tells the review nothing about the case.",
     ),
     (
-        "AF-REVIEW-060",
-        "Not implemented: a list of this package (the field named) holds more items than SCCG's most for it, and cutting it is not built yet, so it is not sent. It tells the review nothing about the case.",
-    ),
-    (
         "AF-REVIEW-021",
         "The node has no SCCG review profile, so it has no review packet. When an id follows the node's, the node is an away element: it repeats that element, of another module, which is developed and reviewed there; call review_packet on that id.",
     ),
@@ -722,7 +718,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "check-evidence-citation-precision",
-        "The evidence cites a whole artifact: no section, table, figure or test identifier, no fragment, and no path of a source, test or data file inside a folder. A candidate finding under EV.4, for a reviewer to judge.",
+        "The evidence cites a whole artifact: no section, table, figure or test identifier, no fragment, and no path of a file other than a document (pdf, doc, docx, odt, rtf, md, txt, html, htm, ppt or pptx). A candidate finding under EV.4, for a reviewer to judge.",
     ),
     (
         "check-evidence-control-attributes",
@@ -730,7 +726,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "check-evidence-state-fixed",
-        "The evidence cites content that may change, with no fixed version: a candidate finding under EV.8, for a reviewer to judge. With the arguments branch and location: the location is a repository's URL on that reference, read as a branch (not a commit, nor a tag with a version number), which moves with it; a tag or a commit in the URL fixes it.",
+        "The evidence cites content that may change, with no fixed version or date: a candidate finding under EV.8, for a reviewer to judge. With the arguments branch and location: the location is a repository's URL on that reference, read as a branch (not a commit, nor a tag with a version number), which moves with it; a tag or a commit in the URL fixes it.",
     ),
     (
         "check-evidence-restated",

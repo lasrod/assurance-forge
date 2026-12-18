@@ -65,10 +65,9 @@ test('the top claim’s packet: its profile, passes, packages and pre-checks', a
   // No carrier in SACM for these.
   await expect(pkg(page, 'EVIDENCE_BASIS')).toHaveAttribute('data-state', 'not_implemented');
   await expect(pkg(page, 'EVIDENCE_BASIS').getByTestId('packet-package-reason')).toHaveText('The case has no place for this in SACM, so it is not sent.');
-  // The pre-checks, both not run: SCCG 0.12.0 changed their rules, which
-  // the application does not run yet (#1397, L3); never clear.
+  // The pre-checks, both clear.
   await expect(dialog(page).getByTestId('packet-precheck')).toHaveCount(2);
-  await expect(dialog(page).locator('[data-testid="packet-precheck"][data-result="not_run"]')).toHaveCount(2);
+  await expect(dialog(page).locator('[data-testid="packet-precheck"][data-result="clear"]')).toHaveCount(2);
   await close(page);
 });
 
@@ -88,18 +87,18 @@ test('several parents and strategies are listed, and a check not run says so', a
   await expect(pkg(page, 'STRATEGY')).toContainText('S2');
   await expect(pkg(page, 'STRATEGY')).toContainText('S3');
   await expect(pkg(page, 'STRATEGY')).toContainText('strategy_context');
-  await expect(dialog(page).locator('[data-testid="packet-precheck"][data-result="clear"]')).toHaveCount(0);
+  await expect(dialog(page).locator('[data-testid="packet-precheck"][data-result="not_run"]')).toHaveCount(0);
   await close(page);
-  // Evidence: what it cites.
+  // Evidence: what it cites, and a whole report as a candidate.
   await packetOf(page, /\bSn1( ?[,、]|$)/, 'Sn1');
   await expect(pkg(page, 'EVIDENCE_ITEM')).toContainText('reports/vr-04-rev-c.pdf');
   await expect(pkg(page, 'EVIDENCE_ITEM')).toContainText('2026-05-02');
   await close(page);
   await packetOf(page, /\bSn2( ?[,、]|$)/, 'Sn2');
-  // Each evidence check is not run, never clear: EV.10's is new, and SCCG
-  // 0.12.0 changed the others' rules (#1397, L3).
-  await expect(dialog(page).getByTestId('packet-precheck')).toHaveCount(4);
-  await expect(dialog(page).locator('[data-testid="packet-precheck"][data-result="not_run"]')).toHaveCount(4);
+  await expect(dialog(page).locator('[data-testid="packet-precheck"][data-result="candidate"]')).toHaveCount(2);
+  await expect(dialog(page).getByTestId('packet-prechecks')).toContainText('Missing: owner, version, status, date, location');
+  // EV.10's pre-check, which the application does not run yet: not run, never clear.
+  await expect(dialog(page).locator('[data-testid="packet-precheck"][data-result="not_run"]')).toHaveCount(1);
 });
 
 test('Copy as JSON copies the packet as built, with what to look at', async ({ page, context, browserName }) => {

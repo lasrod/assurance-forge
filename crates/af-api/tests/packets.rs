@@ -111,13 +111,12 @@ fn pk6_the_packet_as_shown_and_as_json() {
         .prechecks
         .first()
         .unwrap_or_else(|| panic!("no prechecks"));
-    // G3's STRATEGY lists both its Strategies; the check that expects it
-    // is not run all the same, as SCCG 0.12.0 changed its rule and af-sccg
-    // runs 0.11.0's until #1397's L3 (`CHANGED_IN_0_12`).
+    // G3's STRATEGY lists both its Strategies, so the check that expects
+    // it runs.
     assert_eq!(precheck.id, "check-explicit-strategy");
-    assert_eq!(precheck.result, "not_run");
+    assert_eq!(precheck.result, "clear");
     let g1 = packet(&core, "G1", None);
-    assert_eq!(g1.prechecks[0].result, "not_run");
+    assert_eq!(g1.prechecks[0].result, "clear");
 }
 
 #[test]

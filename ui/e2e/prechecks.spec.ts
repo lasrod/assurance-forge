@@ -21,7 +21,8 @@ async function opened(page: Page, query = '&lang=en') {
 test('the candidates are information, by check and guideline, each check a kind hidden on its own', async ({ page }) => {
   await opened(page);
   await page.getByTestId('problem-counts').click();
-  await expect(row(page, 'candidate for')).toHaveCount(5);
+  // Sn5, "Engineering judgement", cites nothing: under SCCG 0.12.0 a candidate for EV.4 and EV.7 too.
+  await expect(row(page, 'candidate for')).toHaveCount(7);
   await expect(row(page, 'Goal G2 is supported directly by a sub-claim')).toContainText('check-explicit-strategy · AR.2');
   await expect(row(page, 'Goal G3 has no evidence below it')).toContainText('check-evidence-trace · EV.1');
   await expect(row(page, 'Solution Sn2 cites a whole artifact')).toContainText('EV.4');
@@ -33,7 +34,7 @@ test('the candidates are information, by check and guideline, each check a kind 
   // A check's kind hides its candidates alone (PF2), under the catalogue's name for it.
   await row(page, 'Goal G3 has no evidence below it').click({ button: 'right' });
   await page.getByRole('menuitem', { name: /Hide problems like this/ }).click();
-  await expect(row(page, 'candidate for')).toHaveCount(4);
+  await expect(row(page, 'candidate for')).toHaveCount(6);
   await expect(row(page, 'candidate for EV.1')).toHaveCount(0);
   await page.getByTestId('problems-hidden-kinds').click();
   await expect(page.getByRole('menuitem', { name: /^Claim has no evidence path \(EV\.1 candidate\)/ })).toContainText('check-evidence-trace · 1 problem');

@@ -3128,7 +3128,7 @@ export type PacketPackageShown = { id: string,
  */
 displayName: string, required: boolean, 
 /**
- * `available`, `empty` or `not_implemented` (PK3).
+ * `available`, `partial`, `empty` or `not_implemented` (PK3).
  */
 state: string, 
 /**
@@ -3138,7 +3138,12 @@ data: Record<string, unknown> | null,
 /**
  * Why it is not implemented: an `AF-REVIEW-*` code and what it names.
  */
-reason: PacketReason | null, };
+reason: PacketReason | null, 
+/**
+ * For a `partial` package, how many items each list cut at the
+ * catalogue's `max_items` left out, by the field's name.
+ */
+omitted: Record<string, number>, };
 
 export type PacketReason = { code: string, arguments: Array<string>, };
 
