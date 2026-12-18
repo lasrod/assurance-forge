@@ -59,6 +59,7 @@ import type {
   PatternTopic,
   CseRegister,
   EvidenceRegister,
+  CitableEvidence,
   Glossary,
   Guidelines,
   TermUses,
@@ -247,6 +248,13 @@ type Said =
   | { kind: 'locationChanged'; shared?: string[] }
   /** An evidence's version or date changed (W53): with `shared`, every evidence whose artifact it is, its own first. */
   | { kind: 'artifactChanged'; field: ArtifactField; shared?: string[] }
+  /**
+   * An Artifact or Resource the file holds cited by the evidence `identifier`
+   * (W101, #1380): its kind, and what names it, its name in its language,
+   * else a Resource's location, else its id (`language` undefined); with
+   * `shared`, the other evidence citing it, which an edit of it changes too (EV8).
+   */
+  | { kind: 'evidenceCited'; identifier: string; resource: boolean; name: string; language?: string | null; shared: readonly string[] }
   /** A Resource nothing cited removed: its name, or null when it has none. */
   | { kind: 'resourceRemoved'; name: string | null; language?: string | null }
   /**
@@ -2403,6 +2411,51 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     [edit],
   );
   /**
+   * What a piece of evidence may cite (W101, #1380), at the revision shown;
+   * null when nothing is open or the document changed before it came.
+   */
+  const citableEvidence = useCallback(async (): Promise<CitableEvidence | null> => {
+    const on = coreRef.current;
+    const revision = shown.current;
+    if (!on || revision === null) return null;
+    try {
+      const answer = await on.citableEvidence();
+      if (!answer || answer.revision !== revision || shown.current !== revision) return null;
+      return answer;
+    } catch {
+      return null;
+    }
+  }, []);
+  /**
+   * The evidence `evidence` cites the Artifact or Resource `element` the
+   * file holds already (W101): one undo step, the canvas keeping its view
+   * and selection; `said` what the status says of it.
+   */
+  const citeEvidence = useCallback(
+    async (
+      evidence: string,
+      element: string,
+      onShown: EditShown,
+      said: Extract<DocumentState, { kind: 'evidenceCited' }>,
+    ): Promise<{ outcome: TextOutcome; code: string | null }> => {
+      let code: string | null = null;
+      const outcome = await edit(
+        async (on) => {
+          const result = await on.citeEvidence(evidence, element);
+          if (result.result === 'refused') code = result.code;
+          return result;
+        },
+        'location',
+        evidence,
+        'solution',
+        onShown,
+        said,
+      );
+      return { outcome, code };
+    },
+    [edit],
+  );
+  /**
    * Removes the Resource `resource`, which nothing cites, with what it holds
    * (W52), as its problem of `revision` offered; `name` is its name, if it
    * has one, for the status, in `language`. The canvas keeps its view and
@@ -3315,6 +3368,8 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     setPatternText,
     setLocation,
     setArtifact,
+    citableEvidence,
+    citeEvidence,
     removeResource,
     addTerm,
     setTermText,

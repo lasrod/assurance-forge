@@ -161,6 +161,12 @@ describe('a proposal’s changes in words (PP10)', () => {
     expect(changeWords(removed, ja, noTerms)).toBe('どこからも引用されていないリソース（RES_old）を削除');
   });
 
+  it('names what the evidence cites by its id, which nothing draws (W101, #1380)', () => {
+    const cited = change('citeEvidence', [node('Sn2'), node('ART_report', null)]);
+    expect(changeWords(cited, en, noTerms)).toBe('Makes the evidence Sn2 cite an artifact or resource the file holds (ART_report)');
+    expect(changeWords(cited, ja, noTerms)).toBe('エビデンス Sn2 にファイルの成果物またはリソース（ART_report）を引用させる');
+  });
+
   it('says which of the version and the date of what the evidence cites is set (W53)', () => {
     const version = change('setEvidenceArtifact', [node('Sn2')], { artifactField: 'version', texts: ['rev C'] });
     const date = change('setEvidenceArtifact', [node('Sn2')], { artifactField: 'date', texts: ['2026-12-03'] });

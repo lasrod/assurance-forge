@@ -1474,10 +1474,10 @@ impl Planner<'_> {
 
     fn evidence(&mut self) {
         let evidence = af_registers::evidence::evidence(self.document, &self.view, ENGLISH);
-        // A Resource or an Artifact another piece of evidence cites, made
+        // A Resource or an Artifact another piece of evidence cites is made
         // by its first: a location, or an Artifact's name, version or date
-        // set makes one for the evidence it is set on (W45, W53), and no
-        // command cites one made (#1380).
+        // set makes one for the evidence it is set on (W45, W53). Each
+        // later one cites it as it is (W101, #1380).
         let mut made: HashSet<String> = HashSet::new();
         for piece in evidence {
             if self
@@ -1488,14 +1488,7 @@ impl Planner<'_> {
             }
             for location in &piece.locations {
                 if !made.insert(location.resource.clone()) {
-                    self.unplanned(
-                        format!("location {} {}", piece.id, location.resource),
-                        Why::NoCommand,
-                        format!(
-                            "the Resource {} another piece of evidence cites: a location set makes one of the evidence's own (W45)",
-                            location.resource
-                        ),
-                    );
+                    self.cite(&piece.id, &location.resource);
                     continue;
                 }
                 if texts::location_names_a_term(self.document, &location.resource) {
@@ -1537,23 +1530,19 @@ impl Planner<'_> {
             // none named would set the first.
             let mut cites_one = false;
             for artifact in &piece.artifacts {
+                if made.contains(&artifact.artifact) {
+                    // Cited, the evidence cites one: a later one made with
+                    // none named would set it instead.
+                    self.cite(&piece.id, &artifact.artifact);
+                    cites_one = true;
+                    continue;
+                }
                 if cites_one {
                     self.unplanned(
                         format!("artifact {} {}", piece.id, artifact.artifact),
                         Why::NoCommand,
                         format!(
                             "a second Artifact the evidence cites, {}: an Artifact is made only for evidence that cites none (W53)",
-                            artifact.artifact
-                        ),
-                    );
-                    continue;
-                }
-                if !made.insert(artifact.artifact.clone()) {
-                    self.unplanned(
-                        format!("artifact {} {}", piece.id, artifact.artifact),
-                        Why::NoCommand,
-                        format!(
-                            "the Artifact {} another piece of evidence cites: its name, version or date set makes one of the evidence's own (W53), and no command cites one made (#1380)",
                             artifact.artifact
                         ),
                     );
@@ -1605,6 +1594,7 @@ impl Planner<'_> {
                     continue;
                 }
                 cites_one = true;
+                made.insert(artifact.artifact.clone());
                 let mut first = true;
                 for (field, text, word) in fields {
                     let Some((text, language)) = text.filter(|(text, _)| !text.is_empty()) else {
@@ -1630,6 +1620,19 @@ impl Planner<'_> {
                 }
             }
         }
+    }
+
+    /// W101: the evidence `evidence` cites `element`, which an earlier
+    /// step made for another piece of evidence.
+    fn cite(&mut self, evidence: &str, element: &str) {
+        self.step(
+            format!("cite {evidence} {element}"),
+            Command::CiteEvidence {
+                evidence: evidence.to_owned(),
+                element: element.to_owned(),
+            },
+            Made::Nothing,
+        );
     }
 
     fn case(&mut self) {

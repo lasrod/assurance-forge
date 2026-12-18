@@ -398,8 +398,9 @@ fn rb3_what_is_below_an_element_not_made_is_reported_there() {
 #[test]
 fn rb4_each_artifact_and_resource_of_a_piece_of_evidence_is_its_own_construct() {
     // Sn1 cites A1 (version 3), A2 (no version) and R1; Sn2 cites A1 and
-    // R1 too (EV8). Each is named by the Artifact or the Resource, so the
-    // three things no command makes are three constructs.
+    // R1 too (EV8). Each is named by the Artifact or the Resource. Sn2 cites
+    // A1 and R1 as Sn1 made them (W101, #1380), so the one thing no command
+    // makes is Sn1's second Artifact.
     let document = case(&format!(
         r#"  <argumentPackage xmi:id="pkg_1">
     <name content="One" />
@@ -422,12 +423,7 @@ fn rb4_each_artifact_and_resource_of_a_piece_of_evidence_is_its_own_construct() 
         .map(|issue| issue.construct.as_str())
         .collect();
     constructs.sort_unstable();
-    assert_eq!(
-        constructs,
-        ["artifact Sn1 A2", "artifact Sn2 A1", "location Sn2 R1"],
-        "{:?}",
-        report.issues
-    );
+    assert_eq!(constructs, ["artifact Sn1 A2"], "{:?}", report.issues);
 }
 
 #[test]

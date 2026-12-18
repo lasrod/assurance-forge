@@ -17,7 +17,7 @@ import { passStanding, standingText, type PassStanding } from './PacketDialog';
 import { citesCell } from './EvidencePanel';
 import { IN_NO_LANGUAGE, caseText, langOf, shownLanguage } from './caseText';
 import { distinctAddresses } from './AddressText';
-import { AgentIcon, Button, Checkbox, Consequence, ExternalLink, FieldAction, FieldLabelRow, HelpTip, PropertyGrid, PropertyRow, ReferenceLink, Section, SegmentedControl, languageName } from './design';
+import { AgentIcon, Button, Checkbox, Consequence, ExternalLink, FieldAction, FieldLabelRow, HelpTip, Popover, PropertyGrid, PropertyRow, ReferenceLink, Section, SegmentedControl, languageName } from './design';
 import type { AddressOpener } from './openAddress';
 import { citerNames, heldLineName, publicOffered, reasonPhrase, refusalText } from './addMenu';
 import { definitionOf } from './terms';
@@ -499,6 +499,75 @@ export interface EvidenceShown {
   onArtifact: (evidence: string, artifact: string | null, field: ArtifactField, text: string, shared?: string[], language?: string, onMade?: (revision: number) => void) => Promise<TextOutcome>;
   /** Opens a web address a location holds (#1038, CS7). */
   opener: AddressOpener;
+  /** Opens Cite existing evidence… for the Solution `evidence` (W101, #1380); none where nothing is edited. */
+  onCite?: (evidence: string) => void;
+  /** Selects the evidence `id` another citer is, from "Shared with" (#1380). */
+  onShowEvidence?: (id: string) => void;
+}
+
+/** A piece of evidence that shares what this one cites (EV8): its id, which selects it, and its identifier. */
+export interface Citer {
+  id: string;
+  identifier: string;
+}
+
+/** How many citers "Shared with" names before "and N more" (#1380). */
+export const SHARED_SHOWN = 5;
+
+/**
+ * Under a shared Artifact's or Resource's fields (EV8): each other citer a
+ * link that selects it, the first five, then "and N more", which opens the
+ * whole list (#1380).
+ */
+export function SharedWith({ citers, onShow, t, ...rest }: { citers: readonly Citer[]; onShow?: (id: string) => void; t: T; 'data-testid': string }) {
+  const link = (citer: Citer) =>
+    onShow ? (
+      <ReferenceLink mono inline onClick={() => onShow(citer.id)} data-testid="shared-citer">
+        {citer.identifier}
+      </ReferenceLink>
+    ) : (
+      <span className="datum-mono">{citer.identifier}</span>
+    );
+  const shown = citers.slice(0, SHARED_SHOWN);
+  const more = citers.length - shown.length;
+  const list = (
+    <>
+      {shown.map((citer, index) => (
+        <Fragment key={citer.id}>
+          {index > 0 && t('listSeparator')}
+          {link(citer)}
+        </Fragment>
+      ))}
+      {more > 0 && (
+        <>
+          {' '}
+          <Popover
+            label={t('sharedWithAll')}
+            trigger={
+              <ReferenceLink inline data-testid="shared-more">
+                {t('sharedWithMore', { count: more })}
+              </ReferenceLink>
+            }
+          >
+            <ul className="af-shared-all" data-testid="shared-all">
+              {citers.map((citer) => (
+                <li key={citer.id}>{link(citer)}</li>
+              ))}
+            </ul>
+          </Popover>
+        </>
+      )}
+    </>
+  );
+  // The sentence's words around the list, in the interface's order.
+  const [before, after] = t('sharedWith', { identifiers: '\u0000' }).split('\u0000');
+  return (
+    <p className="datum-meta af-location-shared" data-testid={rest['data-testid']}>
+      {before}
+      {list}
+      {after}
+    </p>
+  );
 }
 
 /** The name, version and date of an Artifact the evidence cites (null for a first one, made by the first set), and the others citing it. */
@@ -509,7 +578,7 @@ export interface ArtifactFields {
   nameLanguage: string | null;
   version: string;
   date: string;
-  sharedWith: string[];
+  sharedWith: Citer[];
 }
 
 /**
@@ -528,7 +597,7 @@ export function artifactFields(row: EvidenceRow, rows: readonly EvidenceRow[]): 
     date: artifact.date ?? '',
     sharedWith: rows
       .filter((other) => other.id !== row.id && other.artifacts.some((cited) => cited.artifact === artifact.artifact))
-      .map((other) => other.identifier),
+      .map((other) => ({ id: other.id, identifier: other.identifier })),
   }));
 }
 
@@ -538,7 +607,7 @@ export interface LocationField {
   text: string;
   /** The location in each language (LG2; SACM 2.3 §12.10): empty for none. */
   texts: LangText;
-  sharedWith: string[];
+  sharedWith: Citer[];
 }
 
 /**
@@ -556,7 +625,7 @@ export function locationFields(row: EvidenceRow, rows: readonly EvidenceRow[]): 
     texts: row.locations.find((location) => location.resource === resource)?.texts ?? { values: [], shown: null },
     sharedWith: rows
       .filter((other) => other.id !== row.id && other.cites.some((cited) => cited.class === 'Resource' && cited.id === resource))
-      .map((other) => other.identifier),
+      .map((other) => ({ id: other.id, identifier: other.identifier })),
   }));
 }
 
@@ -572,6 +641,8 @@ function EvidenceSection({
   revision,
   onLocation,
   onArtifact,
+  onCite,
+  onShowEvidence,
   onUndo,
   opener,
   waiting,
@@ -583,6 +654,8 @@ function EvidenceSection({
   revision: number | null;
   onLocation: EvidenceShown['onLocation'];
   onArtifact: EvidenceShown['onArtifact'];
+  onCite?: EvidenceShown['onCite'];
+  onShowEvidence?: EvidenceShown['onShowEvidence'];
   onUndo: OnUndo;
   opener: AddressOpener;
   /** Another element is selected, whose details are still being read: nothing is typed in. */
@@ -593,7 +666,7 @@ function EvidenceSection({
   const fields = locationFields(row, rows);
   const dated = artifactFields(row, rows);
   // What a change to a shared field changes too, said when it is made (EV8).
-  const shared = (others: string[]) => (others.length > 0 ? [row.identifier, ...others] : undefined);
+  const shared = (others: readonly Citer[]) => (others.length > 0 ? [row.identifier, ...others.map((other) => other.identifier)] : undefined);
   // As a location's: the fields of evidence that cites no Artifact are keyed
   // "new", and so is the Artifact the first set makes, so the others keep
   // what is typed in them while the name, version or date makes it.
@@ -657,11 +730,7 @@ function EvidenceSection({
                 ))}
               </ul>
             )}
-            {field.sharedWith.length > 0 && (
-              <p className="datum-meta af-location-shared" data-testid="location-shared">
-                {t('sharedWith', { identifiers: field.sharedWith.join(t('listSeparator')) })}
-              </p>
-            )}
+            {field.sharedWith.length > 0 && <SharedWith citers={field.sharedWith} onShow={onShowEvidence} t={t} data-testid="location-shared" />}
           </Fragment>
           );
         })}
@@ -706,11 +775,7 @@ function EvidenceSection({
               mono
               data-testid="element-date"
             />
-            {pair.sharedWith.length > 0 && (
-              <p className="datum-meta af-location-shared" data-testid="artifact-shared">
-                {t('sharedWith', { identifiers: pair.sharedWith.join(t('listSeparator')) })}
-              </p>
-            )}
+            {pair.sharedWith.length > 0 && <SharedWith citers={pair.sharedWith} onShow={onShowEvidence} t={t} data-testid="artifact-shared" />}
           </Fragment>
         ))}
         <LabelledRow label={t('evidenceCites')}>
@@ -718,6 +783,14 @@ function EvidenceSection({
             {citesCell(row, t)}
           </p>
         </LabelledRow>
+        {/* Citing what the file holds already (W101, #1380), last: what is typed above makes. */}
+        {onCite && (
+          <div className="af-cite-existing">
+            <Button onClick={() => onCite(row.id)} data-testid="cite-existing">
+              {t('citeEvidence')}
+            </Button>
+          </div>
+        )}
       </div>
     </Section>
   );
@@ -2032,7 +2105,7 @@ function ElementSection({
           )}
         </div>
       </Section>
-      {!readOnly && evidence.row && evidence.row.id === details.id && <EvidenceSection row={evidence.row} rows={evidence.rows} revision={evidence.revision} onLocation={evidence.onLocation} onArtifact={evidence.onArtifact} onUndo={onUndo} opener={evidence.opener} waiting={behind} languages={languages} t={t} />}
+      {!readOnly && evidence.row && evidence.row.id === details.id && <EvidenceSection row={evidence.row} rows={evidence.rows} revision={evidence.revision} onLocation={evidence.onLocation} onArtifact={evidence.onArtifact} onCite={evidence.onCite} onShowEvidence={evidence.onShowEvidence} onUndo={onUndo} opener={evidence.opener} waiting={behind} languages={languages} t={t} />}
       {terms.terms && terms.terms.length > 0 && <TermsSection {...terms} terms={terms.terms} details={details} behind={behind} t={t} />}
       {(!readOnly || fileReadOnly) && (
         <ReviewSection details={details} guidelines={guidelines} t={t} language={language} proposeReason={fileReadOnly ? t('AF-EDIT-126') : undefined} />

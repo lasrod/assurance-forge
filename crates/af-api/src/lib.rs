@@ -5504,6 +5504,58 @@ impl Core {
         }
     }
 
+    /// What a piece of evidence may cite (W101, #1380): every `Artifact`
+    /// and `Resource` of the open file, with the evidence citing each;
+    /// locations in the interface language. `None` when nothing is open.
+    pub fn citable_evidence(&self) -> Option<contract::CitableEvidence> {
+        let open = self.open.as_ref()?;
+        let rows =
+            af_registers::evidence::citable(open.session.document(), &open.view, &self.language)
+                .into_iter()
+                .map(|row| contract::CitableRow {
+                    id: row.id,
+                    class: row.class.to_owned(),
+                    name: row.name,
+                    name_language: row.name_language,
+                    location: row.location,
+                    version: row.version,
+                    date: row.date,
+                    cited_by: row
+                        .cited_by
+                        .into_iter()
+                        .map(|node| contract::EvidenceNode {
+                            id: node.id,
+                            identifier: node.identifier,
+                        })
+                        .collect(),
+                })
+                .collect();
+        Some(contract::CitableEvidence {
+            revision: self.revision,
+            language: self.language.clone(),
+            rows,
+        })
+    }
+
+    /// The evidence `evidence` cites the `Artifact` or `Resource` `element`
+    /// the file holds already, after what it cites already (W101, #1380):
+    /// nothing about the element changes. Refused for what is no Solution
+    /// or an away one (AF-EVID-001), no `Artifact` or `Resource` of the file
+    /// (AF-EVID-011), and one it cites already (AF-EVID-012).
+    pub fn cite_evidence(&mut self, evidence: &str, element: &str) -> EditResult {
+        if let Some(refused) = self.read_only_refusal() {
+            return refused;
+        }
+        let Some(open) = self.open.as_mut() else {
+            return refused(NOTHING_OPEN);
+        };
+        match open.session.cite_evidence(&open.view, evidence, element) {
+            Ok(record) => self.changed(&record, None),
+            Err(af_registers::edit::LocationError::Refused(refusal)) => refused(refusal.code()),
+            Err(af_registers::edit::LocationError::Edit(error)) => not_made(&error),
+        }
+    }
+
     /// Removes the `Resource` `resource`, which nothing cites, with what it
     /// holds (W52), as asked at `revision`: asked at another, it is refused
     /// (AF-EDIT-009). The repair of its AF-REG-003 problem.

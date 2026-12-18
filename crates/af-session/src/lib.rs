@@ -787,6 +787,15 @@ pub enum Command {
         #[schemars(with = "String")]
         language: Option<String>,
     },
+    /// The evidence `evidence` cites the `Artifact` or `Resource`
+    /// `element`, which the file holds already, after what it cites already
+    /// (W101): a report another Solution cites, or one nothing cites now.
+    /// Nothing about the element changes, and a later change of its name,
+    /// version, date or location changes it for every piece of evidence
+    /// citing it (EV8). Refused for what is no Solution or is an away one
+    /// (AF-EVID-001), for what is no `Artifact` or `Resource` of the file
+    /// (AF-EVID-011), and for one the evidence cites already (AF-EVID-012).
+    CiteEvidence { evidence: String, element: String },
     /// Add an empty argument package named `name` beside the argument
     /// package `beside`, or where W57 puts one when it is null.
     AddModule {
@@ -1165,6 +1174,7 @@ impl Command {
             Command::SetEvidenceArtifact {
                 evidence, artifact, ..
             } => std::iter::once(evidence).chain(artifact).collect(),
+            Command::CiteEvidence { evidence, element } => vec![evidence, element],
             Command::UsePattern {
                 goal,
                 package,
@@ -1732,6 +1742,10 @@ impl Session {
                 )
                 .map_err(location)?
             }
+            Command::CiteEvidence { evidence, element } => Some(
+                self.cite_evidence(&view, evidence, element)
+                    .map_err(location)?,
+            ),
             Command::AddModule { beside, name } => {
                 Some(gsn(self.add_module(beside.as_deref(), name))?.1)
             }
@@ -3774,6 +3788,28 @@ impl Session {
         Ok(set
             .map(|dated| self.made(before, command, &dated.mutation))
             .transpose()?)
+    }
+
+    /// The evidence `evidence` cites the `Artifact` or `Resource` `element`
+    /// the file holds already (W101).
+    ///
+    /// # Errors
+    ///
+    /// What [`registers::cite`] refuses; the document and the revision are
+    /// then unchanged.
+    pub fn cite_evidence(
+        &mut self,
+        view: &View,
+        evidence: &str,
+        element: &str,
+    ) -> Result<ChangeRecord, LocationError> {
+        let before = self.document.clone();
+        let citation = registers::cite(&mut self.document, view, evidence, element)?;
+        let command = Command::CiteEvidence {
+            evidence: evidence.to_owned(),
+            element: element.to_owned(),
+        };
+        Ok(self.made(before, command, &citation.mutation)?)
     }
 
     /// Removes the `Resource` `resource`, which nothing cites, with what it

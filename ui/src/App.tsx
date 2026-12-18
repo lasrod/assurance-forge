@@ -25,6 +25,7 @@ import type { AcceptedSaved, AcpChoice, ArtifactField, AcpGoal, AcpKind, AcpMark
 import { acpGoalItems, acpItems, addItems, awayItems, challengeItems, citerNames, contractOffered, heldAddItems, heldLineName, heldText, kindName, reasonPhrase, publicOffered, refusalText, type ContractOffer, type PublicOffer } from './addMenu';
 import { AwayDialog, type AwayAsk } from './AwayDialog';
 import { ConnectDialog, joinAsked, oneLine, type ConnectAsk, type ConnectMode, type ConnectRow } from './ConnectDialog';
+import { CiteEvidenceDialog, citableName, type CiteAsk } from './CiteEvidenceDialog';
 import { ReferenceDialog, referenceOffered, type ReferenceAsk } from './ReferenceDialog';
 import { boundsOf, copyToShow, edgeKey, findEdge, type ProblemMarkSeverity, type ProposedMarks, type RequestedMarks } from './canvas/draw';
 import { behindSelection, declarationWords, ElementProperties, SECOND_FIELD, type EvidenceShown, type MarkOutcome, type MarksShown } from './ElementProperties';
@@ -199,6 +200,8 @@ const CONNECT = 'connect';
 const CONNECT_PROMPTS: Record<ConnectMode, MessageKey> = { other: 'connectPrompt', first: 'connectFirstPrompt', child: 'connectChildPrompt' };
 /** The menu item that connects an element under the node (W96; #1324): chosen as a move is. */
 const CONNECT_CHILD = 'connectChild';
+/** Cite existing evidence… on a Solution's menu (#1380, W101). */
+const CITE_EVIDENCE = 'citeEvidence';
 /** The kind question's items, where either line is allowed (#1324). */
 const JOIN_SUPPORT = 'joinSupport';
 const JOIN_CONTEXT = 'joinContext';
@@ -622,6 +625,20 @@ function message(state: DocumentState, t: T, language: Language): StatusWords {
     case 'artifactChanged':
       if (state.shared) return { text: t(ARTIFACT_CHANGED[state.field].shared, { identifiers: nameList(language, state.shared) }) };
       return { text: t(ARTIFACT_CHANGED[state.field].one) };
+    // Cited (W101, #1380): with the others citing it, whom an edit of it changes too (EV8).
+    case 'evidenceCited': {
+      const key: MessageKey = state.resource
+        ? state.shared.length > 0
+          ? 'evidenceCitedResourceShared'
+          : 'evidenceCitedResource'
+        : state.shared.length > 0
+          ? 'evidenceCitedArtifactShared'
+          : 'evidenceCitedArtifact';
+      return {
+        text: t(key, { identifier: state.identifier, name: slot(0), identifiers: nameList(language, [...state.shared]) }),
+        quoted: [{ text: state.name, language: state.language }],
+      };
+    }
     case 'resourceRemoved':
       return state.name === null ? { text: t('resourceRemovedUnnamed') } : nameWords(t, 'resourceRemoved', state.name, state.language);
     case 'moduleAdded':
@@ -2064,6 +2081,23 @@ export function App({
     () => addressOpener(core?.openProductAddress ?? null, doc.say, { browser: t('opensInBrowser'), tab: t('opensInTab') }),
     [core, doc.say, t],
   );
+  // Cite existing evidence… (#1380, W101): the dialog's ask, while open.
+  const [citeAsk, setCiteAsk] = useState<CiteAsk | null>(null);
+  // Asked once more while the list is read: the latest ask wins.
+  const citeRequest = useRef(0);
+  /** Opens Cite existing evidence… for the Solution `id`, with what the file holds now. */
+  const openCite = useCallback(
+    async (id: string) => {
+      const request = ++citeRequest.current;
+      const listed = await doc.citableEvidence();
+      if (!listed || request !== citeRequest.current) return;
+      const identifier = outline.find((row) => row.id === id)?.identifier ?? evidence?.rows.find((row) => row.id === id)?.identifier ?? id;
+      setCiteAsk({ evidence: id, identifier, revision: listed.revision, rows: listed.rows });
+    },
+    [doc, outline, evidence],
+  );
+  // What the dialog lists is of its revision: another edit closes it.
+  if (citeAsk && diagram && citeAsk.revision !== diagram.revision) setCiteAsk(null);
   // The selected Solution's row, whose locations Element Properties edits (EV10).
   const selectedEvidence: EvidenceShown = {
     opener,
@@ -2072,6 +2106,8 @@ export function App({
     revision: evidence?.revision ?? null,
     onLocation: (id, resource, text, shared, language) => doc.setLocation(id, resource, t('evidence'), text, followEdit, shared, language),
     onArtifact: (id, artifact, field, text, shared, language, onMade) => doc.setArtifact(id, artifact, t('evidence'), field, text, followEdit, shared, language, onMade),
+    onCite: (id) => void openCite(id),
+    onShowEvidence: (id) => showNodeLatest.current(id),
   };
   // Which panels are on, each the user's choice from View ▸ Panels, kept as
   // the layout is and never in a file. Claims and evidence is off until the
@@ -3326,6 +3362,10 @@ export function App({
     }
     if (id === CONNECT_CHILD) {
       if (menu.parent) void startConnect(menu.parent, 'child');
+      return;
+    }
+    if (id === CITE_EVIDENCE) {
+      if (menu.parent) void openCite(menu.parent);
       return;
     }
     // The line that places the node's row, as Alt+↑ selects it (#1291).
@@ -5381,6 +5421,7 @@ export function App({
                       onShow={showNode}
                       // A file never edited offers no location to edit (#972).
                       onEdit={fileReadOnly === null ? editLocation : undefined}
+                      onCite={fileReadOnly === null ? (id) => void openCite(id) : undefined}
                       opener={opener}
                       sort={evidenceSort}
                       onSort={setEvidenceSort}
@@ -5822,6 +5863,10 @@ export function App({
             )}
             {/* From the parent's side (W96; #1324): a Goal or a Strategy of this case. */}
             {addMenu?.parent && !moving && !addMenu.reviewOnly && childConnectable(addMenu.parent) && <MenuItem id={CONNECT_CHILD}>{t('connectChild')}</MenuItem>}
+            {/* A Solution of this case cites what the file holds (W101, #1380); an away one's evidence is the cited one's. */}
+            {addMenu?.parent && !moving && !addMenu.reviewOnly && menuNode?.kind === 'solution' && menuNode.away === null && (
+              <MenuItem id={CITE_EVIDENCE}>{t('citeEvidence')}</MenuItem>
+            )}
             {/* Offered while an agent can be reached (DL16), as the MCP menu is. */}
             {addMenu?.parent && !moving && (!addMenu.reviewOnly || addMenu.askable) && agentsReach && !proposalOpen && menuNode?.kind !== 'neutral' && menuNode?.kind !== 'choice' && (
               <MenuItem id={ASK_REVIEW} icon={<AgentIcon aria-hidden="true" />} textValue={t('askReview')}>
@@ -6106,6 +6151,27 @@ export function App({
               const answer = await addAwayWith(ask.parent, ask.kind, cites, asContext, ask.revision, ask.about, followAdded(), asContext ? [] : ask.choice.described);
               if (answer.outcome === 'refused') return answer.code ? refusalText(answer.code, ask.about, t) : t('editRefused', { reason: '' });
               setAwayAsk(null);
+              return null;
+            }}
+          />
+        )}
+        {hasFile && (
+          <CiteEvidenceDialog
+            ask={citeAsk}
+            t={t}
+            onCancel={() => setCiteAsk(null)}
+            onDone={async (ask, row) => {
+              const named = citableName(row);
+              const answer = await doc.citeEvidence(ask.evidence, row.id, followEdit, {
+                kind: 'evidenceCited',
+                identifier: ask.identifier,
+                resource: row.class === 'Resource',
+                name: named.text,
+                language: named.language,
+                shared: row.citedBy.map((node) => node.identifier),
+              });
+              if (answer.outcome === 'refused') return answer.code ? refusalText(answer.code, 'solution', t) : t('editRefused', { reason: '' });
+              setCiteAsk(null);
               return null;
             }}
           />

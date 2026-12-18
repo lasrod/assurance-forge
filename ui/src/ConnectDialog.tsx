@@ -50,7 +50,7 @@ export interface ConnectAsk {
  * Text as the filter compares it: full-width letters and digits as their
  * ASCII, and case ignored the same way in every locale.
  */
-function folded(text: string): string {
+export function folded(text: string): string {
   return text.normalize('NFKC').toLowerCase();
 }
 

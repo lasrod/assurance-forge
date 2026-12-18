@@ -16,6 +16,10 @@
 //! changed or cleared in the one the evidence cites, or given to a new one
 //! it cites, and never removed with it (W53, the name W53 as #1362 extends
 //! it).
+//!
+//! An `Artifact` or a `Resource` the file holds already is cited by a
+//! further piece of evidence as it is, nothing about it changed (W101,
+//! #1380).
 
 use std::fmt;
 
@@ -70,6 +74,11 @@ pub enum Refusal {
     /// so the language is the caller's to say. A name that has text keeps
     /// its own language without one.
     NameLanguage,
+    /// The element to cite is no `Artifact` or `Resource` of the open file,
+    /// or is one a pattern's copy holds (W101, #1380).
+    NotCitable,
+    /// The evidence cites the element already (W101, #1380).
+    AlreadyCited,
 }
 
 impl Refusal {
@@ -86,6 +95,8 @@ impl Refusal {
             Refusal::ArtifactNotCited => "AF-EVID-008",
             Refusal::ChooseArtifact => "AF-EVID-009",
             Refusal::NameLanguage => "AF-EVID-010",
+            Refusal::NotCitable => "AF-EVID-011",
+            Refusal::AlreadyCited => "AF-EVID-012",
             // One rule for every edit, whichever command made it.
             Refusal::InPatternPackage => "AF-EDIT-103",
         }
@@ -765,4 +776,66 @@ fn first_artifact(
         unreachable!("a batch that succeeded made the Artifact");
     };
     Ok(Dated { artifact, mutation })
+}
+
+/// What a citation changed (W101).
+#[derive(Clone, Debug)]
+pub struct Citation {
+    /// The SACM id of the `Artifact` or `Resource` now cited.
+    pub element: String,
+    pub mutation: BatchMutation,
+}
+
+/// Whether `element` is an `Artifact` or a `Resource` a piece of evidence
+/// may cite (W101): one of the open file, held by no pattern's copy, which
+/// no edit of the case reaches (TP14).
+pub fn citable(document: &Document, element: &str) -> bool {
+    document.get(element).is_some_and(|found| {
+        matches!(found.kind(), SacmKind::Artifact | SacmKind::Resource)
+            && af_terms::scope::pattern_package_id(document, element).is_none()
+    })
+}
+
+/// W101: the evidence `evidence` cites the `Artifact` or `Resource`
+/// `element`, which the file holds already: `AddReference` of it to the
+/// reference's `referencedArtifactElement`, after what it cites already.
+/// Nothing else changes: the element, and every other piece of evidence
+/// citing it, stay as they are, and an edit of it later changes it for each
+/// (EV8).
+///
+/// # Errors
+///
+/// AF-EVID-001 when `evidence` is no Solution of `view`, or an away one
+/// (V1: its evidence is the cited one's); AF-EVID-011 when `element` is no
+/// `Artifact` or `Resource` of the file, or is one a pattern's copy holds;
+/// AF-EVID-012 when the evidence cites it already.
+pub fn cite(
+    document: &mut Document,
+    view: &View,
+    evidence: &str,
+    element: &str,
+) -> Result<Citation, LocationError> {
+    let reference = solution(document, view, evidence)?;
+    if !citable(document, element) {
+        return Err(Refusal::NotCitable.into());
+    }
+    if reference
+        .references(ReferenceEnd::ReferencedArtifactElement)
+        .iter()
+        .any(|cited| cited.as_str() == element)
+    {
+        return Err(Refusal::AlreadyCited.into());
+    }
+    let mutation = edit::batch(document, |tx| -> Result<(), BatchError> {
+        tx.apply(AddReference::new(
+            evidence,
+            ReferenceEnd::ReferencedArtifactElement,
+            element,
+        ))?;
+        Ok(())
+    })?;
+    Ok(Citation {
+        element: element.to_owned(),
+        mutation,
+    })
 }

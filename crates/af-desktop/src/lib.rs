@@ -3973,6 +3973,22 @@ fn set_evidence_artifact(
 }
 
 #[tauri::command]
+fn citable_evidence(
+    state: Shared<'_>,
+) -> Result<Option<af_api::contract::CitableEvidence>, String> {
+    Ok(lock(&state)?.core.citable_evidence())
+}
+
+#[tauri::command]
+fn cite_evidence(
+    evidence: String,
+    element: String,
+    state: Shared<'_>,
+) -> Result<af_api::contract::EditResult, String> {
+    Ok(lock(&state)?.core.cite_evidence(&evidence, &element))
+}
+
+#[tauri::command]
 fn remove_resource(
     resource: String,
     revision: u32,
@@ -4763,6 +4779,8 @@ pub fn run(args: Args) -> i32 {
             evidence,
             set_evidence_location,
             set_evidence_artifact,
+            citable_evidence,
+            cite_evidence,
             remove_resource,
             cse,
             glossary_uses,

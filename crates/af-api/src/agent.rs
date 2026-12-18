@@ -352,6 +352,9 @@ fn changed(command: &af_session::Command) -> Vec<Changed<'_>> {
         | C::SetEvidenceArtifact {
             evidence: element, ..
         }
+        | C::CiteEvidence {
+            evidence: element, ..
+        }
         | C::AddTermContext { node: element, .. }
         | C::AddAway {
             parent: element, ..

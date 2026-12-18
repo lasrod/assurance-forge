@@ -1118,6 +1118,23 @@ impl WasmCore {
         ))
     }
 
+    /// `CitableEvidence` as JSON: every `Artifact` and `Resource` a piece
+    /// of evidence may cite (W101); `None` when nothing is open.
+    #[wasm_bindgen(js_name = citableEvidence)]
+    pub fn citable_evidence(&self) -> Result<Option<String>, JsError> {
+        self.core
+            .citable_evidence()
+            .map(|citable| json(&citable))
+            .transpose()
+    }
+
+    /// The evidence `evidence` cites the `Artifact` or `Resource` `element`
+    /// the file holds already (W101). `EditResult` as JSON.
+    #[wasm_bindgen(js_name = citeEvidence)]
+    pub fn cite_evidence(&mut self, evidence: &str, element: &str) -> Result<String, JsError> {
+        json(&self.core.cite_evidence(evidence, element))
+    }
+
     /// Removes the `Resource` `resource`, which nothing cites, as asked at
     /// `revision` (W52). `EditResult` as JSON.
     #[wasm_bindgen(js_name = removeResource)]

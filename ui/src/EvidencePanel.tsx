@@ -9,12 +9,12 @@
 // link out (#1038, CS8): a click opens it and chooses its row, and F2 on a
 // row reaches its links.
 
-import { Fragment, useMemo, type ReactNode } from 'react';
+import { Fragment, useMemo, useState, type ReactNode } from 'react';
 import { AddressText } from './AddressText';
 import { caseText, langOf, quoting, shownLanguage, slot } from './caseText';
 import type { AddressOpener } from './openAddress';
 import type { EvidenceAway, EvidenceCited, EvidenceRegister, EvidenceRow, EvidenceTarget } from './core/Core';
-import { CircleMinus, Table, type TableColumn, type TableSort } from './design';
+import { CircleMinus, ContextMenu, MenuItem, Table, useContextMenu, type TableColumn, type TableSort } from './design';
 import type { Language, MessageKey } from './i18n/messages';
 import { actionable, type Freshness } from './checking';
 import { CheckingSlot, checkingClass } from './CheckingNote';
@@ -179,6 +179,7 @@ export function EvidencePanel({
   onEdit,
   opener,
   freshness = 'current',
+  onCite,
 }: {
   register: EvidenceRegister | null;
   language: Language;
@@ -199,6 +200,11 @@ export function EvidencePanel({
   opener: AddressOpener;
   /** Whether the register is of the revision on screen: while it is made again, a row is not edited from it (RS10). */
   freshness?: Freshness;
+  /**
+   * A row's menu (a right-click, Shift+F10 or the Menu key): Cite existing
+   * evidence… for its Solution (W101, #1380). None in a file never edited.
+   */
+  onCite?: (id: string) => void;
 }) {
   const columns = useMemo<TableColumn<EvidenceRow>[]>(
     () => [
@@ -247,11 +253,23 @@ export function EvidencePanel({
   const keys = useMemo(() => sortKeys(t), [t]);
   const rows = useMemo(() => sortedRows(register?.rows ?? [], sort, keys, language), [register, sort, keys, language]);
   const chosen = selected !== null && rows.some((row) => row.id === selected) ? selected : null;
+  // The row the menu is of: the one under the pointer, or with the focus.
+  const [menuRow, setMenuRow] = useState<EvidenceRow | null>(null);
+  const rowMenu = useContextMenu({
+    onOpen: (request) => {
+      if (!onCite) return false;
+      const id = request.target.closest<HTMLElement>('[data-id]')?.dataset.id;
+      const row = rows.find((each) => each.id === id);
+      if (!row) return false;
+      setMenuRow(row);
+      return true;
+    },
+  });
   // Not read yet, or not read at all: nothing is said, rather than that the
   // case has no evidence.
   if (!register) return <div className="af-evidence" data-testid="evidence-panel" />;
   return (
-    <div className="af-evidence" data-testid="evidence-panel">
+    <div className="af-evidence" data-testid="evidence-panel" {...rowMenu.triggerProps}>
       <Table
         className={checkingClass(freshness)}
         label={t('evidence')}
@@ -275,8 +293,21 @@ export function EvidencePanel({
         sortedLabel={(column, direction) => t('evidenceSorted', { column, direction: t(direction === 'ascending' ? 'sortAscending' : 'sortDescending') })}
       />
       <CheckingSlot freshness={freshness} t={t} under />
+      {/* Beside the table, not in it: the menu's keys must not reach the table. */}
+      <ContextMenu
+        label={menuRow ? t('evidenceRowMenu', { identifier: menuRow.identifier }) : t('evidence')}
+        {...rowMenu.menuProps}
+        onAction={(id) => {
+          if (String(id) === CITE && menuRow && onCite && actionable(freshness)) onCite(menuRow.id);
+        }}
+      >
+        {menuRow && <MenuItem id={CITE}>{t('citeEvidence')}</MenuItem>}
+      </ContextMenu>
     </div>
   );
 }
 
 const rowId = (row: EvidenceRow) => row.id;
+
+/** The one item of a row's menu: Cite existing evidence… (#1380). */
+const CITE = 'cite';
