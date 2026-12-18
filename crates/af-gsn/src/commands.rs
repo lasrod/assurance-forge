@@ -41,6 +41,10 @@
 //! add, edit and remove a node's further descriptions, those after the
 //! first, which the diagram does not draw (W97 to W99, #1364);
 //! [`further_descriptions`] reads them.
+//! [`module_targets`] and [`move_to_module`] move a node, with what is
+//! under it only through it, into another module (W105, #1359): the one
+//! gesture by which the editor makes a line between two modules (MX12 a,
+//! amended).
 //! [`set_case_name`] sets the case's own name, the one an export is titled
 //! by (W93).
 //! [`away_choices`] and [`add_away`] add an away goal, assumption,
@@ -113,6 +117,7 @@ mod instantiate;
 mod module;
 mod module_reference;
 mod move_node;
+mod move_to_module;
 mod multiplicity;
 pub(crate) mod named;
 mod new_case;
@@ -168,6 +173,9 @@ pub use instantiate::{Instantiation, branch_pattern, instantiate, instantiate_to
 pub use module::{add_module, add_module_inside, module_removal, remove_module, rename_module};
 pub use module_reference::{ReferenceChoice, add_module_reference, referable, reference_choice};
 pub use move_node::{MoveTarget, MoveTargets, Moved, move_node, move_targets};
+pub use move_to_module::{
+    ModuleTarget, ModuleTargets, MovedToModule, module_targets, move_to_module,
+};
 pub use multiplicity::{BALLS, BallGone, Balls, balls, label_removal, label_settable, set_ball};
 pub use named::{Named, named};
 pub use new_case::{NewCase, PatternNamed, new_case, new_pattern};
@@ -695,6 +703,24 @@ pub enum Refusal {
     /// copy or what it holds, an element of a pattern file, whose root's
     /// description is the pattern's (W77), or no package.
     NotDescribable,
+    /// AF-EDIT-140: the module a node is moved into has a node with the
+    /// identifier of one that moves: "each argument module has its own
+    /// namespace for identifiers" (GSN v3 §1:4.2.2; W105, #1359).
+    ModuleIdentifierTaken,
+    /// AF-EDIT-141: the node, or one that would move with it, is public:
+    /// its module's interface cites it (R26), and would then publish an
+    /// element of another module (W105, #1359).
+    MovePublic,
+    /// AF-EDIT-142: an away element would cite an element of its own
+    /// module (R22): one of the module a node is moved into cites a node
+    /// that moves, or one that moves cites an element of that module
+    /// (W105, #1359).
+    AwayOwnModule,
+    /// AF-EDIT-143: a module or contract reference names a module whose
+    /// referenced goals the move would change (its top goals, with no
+    /// interface): the reference would then stand for other goals, which
+    /// the evidence trace and the review packets follow (V16; W105, #1359).
+    ReferencedGoalsChange,
 }
 
 impl Refusal {
@@ -827,6 +853,10 @@ impl Refusal {
             Refusal::NoStatement => "AF-EDIT-137",
             Refusal::DescriptionsFollow => "AF-EDIT-138",
             Refusal::NotDescribable => "AF-EDIT-139",
+            Refusal::ModuleIdentifierTaken => "AF-EDIT-140",
+            Refusal::MovePublic => "AF-EDIT-141",
+            Refusal::AwayOwnModule => "AF-EDIT-142",
+            Refusal::ReferencedGoalsChange => "AF-EDIT-143",
         }
     }
 }

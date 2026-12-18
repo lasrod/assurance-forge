@@ -34,6 +34,7 @@ import type {
   ImportOpened,
   ImportQuestions,
   KeepResult,
+  ModuleTargets,
   MoveTargets,
   MultiplicityChoices,
   MultiplicityKind,
@@ -863,6 +864,19 @@ export interface Core {
    * the node moved.
    */
   moveNode(id: string, to: string | null, revision: number): Promise<EditResult>;
+  /**
+   * Which modules the node with this SACM id may be moved into, with what
+   * is under it only through it (W105, #1359): every module, with the code
+   * of why it cannot take the node, or null; or the code of why the node
+   * cannot be moved at all. Null when nothing is open.
+   */
+  moduleTargets(id: string): Promise<ModuleTargets | null>;
+  /**
+   * Moves the node with this SACM id into the module `module`, as the
+   * targets of `revision` said: refused (AF-EDIT-009) when the document has
+   * changed since. `element` is the node moved.
+   */
+  moveToModule(id: string, module: string, revision: number): Promise<EditResult>;
   /**
    * Where the node with this SACM id may be given another parent (W47 to
    * W50): for every node of the diagram, the code of why not, or null; or

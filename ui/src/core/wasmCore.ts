@@ -160,6 +160,8 @@ const FORWARDED: Record<Forwarded, true> = {
   stopCiting: true,
   moveTargets: true,
   moveNode: true,
+  moduleTargets: true,
+  moveToModule: true,
   connectTargets: true,
   connectNode: true,
   connectChildren: true,

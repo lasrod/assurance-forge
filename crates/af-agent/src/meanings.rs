@@ -959,6 +959,23 @@ pub const MEANINGS: &[(&str, &str)] = &[
         "AF-EDIT-139",
         "setPackageDescription sets the description of a module (an argument package, a module of modules among them), a contract module or the case's own package, which case_overview gives with their ids, and the element named is none of these: an interface, a pattern's copy or what it holds, a node, or a package of a pattern file, whose description is the pattern's, set with setPatternText (topic Intent).",
     ),
+    // A node moved into another module (W105, #1359).
+    (
+        "AF-EDIT-140",
+        "The module the node is to move into already has a node with the identifier of the node or of one that moves with it, and each module has its own namespace of identifiers (GSN v3 1:4.2.2). Renumber or rename one of them first (setText, field Identifier), or choose another module.",
+    ),
+    (
+        "AF-EDIT-141",
+        "The node, or one that would move with it (what is drawn under it only through it), is public: its module's interface cites it, and would then publish an element of another module. Clear its public mark first (setPublic false), where no away element cites it, then move it.",
+    ),
+    (
+        "AF-EDIT-143",
+        "A module or contract reference names a module, with no interface, whose top goals the move would change: the node would become one of the chosen module's top goals, or stop being one of its own module's. The reference would then stand for other goals than it does, which its evidence trace and review packets follow. Choose another module, or change the reference first.",
+    ),
+    (
+        "AF-EDIT-142",
+        "After the move an away element would cite an element of its own module: an away element of the module chosen cites the node or one that moves with it, or one that moves is an away element citing an element of that module. An away element repeats an element of another module only. Remove that away element first, or choose another module.",
+    ),
     (
         "AF-EDIT-061",
         "The module holds elements, a link to an element of another file, or content Assurance Forge does not read, so it is not removed: only an empty module is.",

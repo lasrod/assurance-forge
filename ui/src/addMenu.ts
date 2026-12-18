@@ -69,7 +69,7 @@ const HELD_REASONS: Record<LineHolding, MessageKey> = {
 };
 
 /** `items` as a list in words: "G5 and G6", "G5, G6 and G7". */
-function listed(items: readonly string[], t: T): string {
+export function listed(items: readonly string[], t: T): string {
   if (items.length < 2) return items.join('');
   return `${items.slice(0, -1).join(t('heldList'))}${t('heldListLast')}${items[items.length - 1]}`;
 }

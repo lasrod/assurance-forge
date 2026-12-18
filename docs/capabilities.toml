@@ -1751,7 +1751,7 @@ docs = ["docs/roadmap/gsn-coverage.md"]
 [[capability]]
 id = "AF-MOD-101"
 title = "Modules"
-description = "A module is added beside another from the Case Explorer, renamed, and removed while it holds nothing. With nothing selected, Element Properties shows the module, contract module or case open, and its description is written there in both languages."
+description = "A module is added beside another from the Case Explorer, renamed, and removed while it holds nothing. With nothing selected, Element Properties shows the module, contract module or case open, and its description is written there in both languages. Move to Module… moves a node, with what is under it only through it, into another module, each module that cannot take it listed with why."
 status = "available"
 milestone = "later"
 tests = [
@@ -1760,6 +1760,9 @@ tests = [
   "ui/e2e/modules.spec.ts::a new module is added beside the one shown, shown empty, and taken back by one undo",
   "crates/af-gsn/tests/package_description.rs::w102_a_module_without_a_description_is_given_one_in_each_language",
   "ui/e2e/package-description.spec.ts::a module’s description is written in one edit, drawn on its symbol, and taken back by one undo",
+  "crates/af-gsn/tests/move_to_module.rs::what_moves_is_the_node_and_what_is_under_it_only_through_it",
+  "crates/af-gsn/tests/move_to_module.rs::the_dialog_lists_every_module_with_why_one_cannot_take_it",
+  "ui/e2e/move-to-module.spec.ts::the modules are listed, each that cannot take the node with its reason; the node and what is under it only through it move in one undo step",
 ]
 docs = ["docs/roadmap/modular-extension.md"]
 

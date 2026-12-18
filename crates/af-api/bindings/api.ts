@@ -2086,6 +2086,61 @@ nodes: Array<MoveTarget>,
  */
 lines: Array<MoveLine>, };
 
+export type ModuleTarget = { 
+/**
+ * Its SACM id: an argument package or a contract module.
+ */
+package: string, 
+/**
+ * Its module identifier (MX5), as the Case Explorer names it.
+ */
+identifier: string, 
+/**
+ * Why the node cannot be moved into it (`AF-EDIT-019` its own,
+ * `AF-EDIT-080` a contract module, `AF-EDIT-086` a module of modules,
+ * `AF-EDIT-103` a pattern's copy, `AF-EDIT-140` an identifier it
+ * has, `AF-EDIT-142` an away element that would cite its own module,
+ * `AF-EDIT-143` a module reference that would stand for other goals,
+ * `AF-EDIT-076` a module reference that would name its own module),
+ * or null when it can.
+ */
+refusal: string | null, 
+/**
+ * With `AF-EDIT-142`: the identifier of an away element that would
+ * cite its own module, which the reason names; null otherwise.
+ */
+away: string | null, 
+/**
+ * With `AF-EDIT-143`: the identifier of a module reference that would
+ * stand for other goals, which the reason names; null otherwise.
+ */
+reference: string | null, };
+
+export type ModuleTargets = { revision: number, 
+/**
+ * The SACM id of the node to move.
+ */
+id: string, 
+/**
+ * Why the node cannot be moved into any module (`AF-EDIT-011`,
+ * `AF-EDIT-079`, `AF-EDIT-103`, `AF-EDIT-005`, `AF-EDIT-141`), or
+ * null when it can. `modules` is then empty.
+ */
+refusal: string | null, 
+/**
+ * The SACM id of the module it is in; null when refused.
+ */
+from: string | null, 
+/**
+ * The nodes that move: the node first, then what is under it only
+ * through it.
+ */
+nodes: Array<string>, 
+/**
+ * Every module of the case, in document order.
+ */
+modules: Array<ModuleTarget>, };
+
 export type ConnectTarget = { 
 /**
  * The module identifier (MX5) of the module that holds the node, where

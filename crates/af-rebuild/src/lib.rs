@@ -41,6 +41,7 @@ pub const INTERFACE_COMMANDS: &[(&str, &str, &str)] = &[
         "set_description_text",
     ),
     ("connect", "connectNode", "connect_node"),
+    ("moveToModule", "moveToModule", "move_to_module"),
     ("remove", "remove", "remove"),
     ("addModule", "addModule", "add_module"),
     ("addModuleInside", "addModuleInside", "add_module_inside"),

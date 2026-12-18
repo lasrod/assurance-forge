@@ -3137,6 +3137,27 @@ fn move_node(
     Ok(lock(&state)?.core.move_node(&id, to.as_deref(), revision))
 }
 
+/// Which modules the node `id` may be moved into (W105, #1359).
+#[tauri::command]
+fn module_targets(
+    id: String,
+    state: Shared<'_>,
+) -> Result<Option<af_api::contract::ModuleTargets>, String> {
+    Ok(lock(&state)?.core.module_targets(&id))
+}
+
+/// Moves the node `id`, with what is under it only through it, into the
+/// module `module` (W105, #1359).
+#[tauri::command]
+fn move_to_module(
+    id: String,
+    module: String,
+    revision: u32,
+    state: Shared<'_>,
+) -> Result<af_api::contract::EditResult, String> {
+    Ok(lock(&state)?.core.move_to_module(&id, &module, revision))
+}
+
 #[tauri::command]
 fn connect_targets(
     id: String,
@@ -4761,6 +4782,8 @@ pub fn run(args: Args) -> i32 {
             remove,
             move_targets,
             move_node,
+            module_targets,
+            move_to_module,
             save_review,
             save_review_as,
             open_review_dialog,

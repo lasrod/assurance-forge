@@ -240,6 +240,9 @@
     gap: var(--datum-space-4);
   }
 
+  /* Move to Module… (W105, #1359): a list of module names, narrower than
+     the away dialog's table of statements; why a module cannot take the
+     node under its name. */
   /* "this Solution" under a row's citers in Cite existing evidence… (#1380). */
   .af-cite-own {
     display: block;
@@ -1827,6 +1830,11 @@
     inline-size: min(52rem, calc(100vw - 2 * var(--datum-space-24)));
   }
 
+  /* Move to Module… (W105, #1359): module names only, so narrower. */
+  .datum-dialog.af-move-module-dialog {
+    inline-size: min(32rem, calc(100vw - 2 * var(--datum-space-24)));
+  }
+
   .af-away-add {
     display: grid;
     gap: var(--datum-space-12);
@@ -1843,6 +1851,22 @@
     display: grid;
     gap: var(--datum-space-12);
     min-inline-size: 0;
+  }
+
+  /* Move to Module… (#1359): the module, the count under it, then a refusal. */
+  .af-move-module {
+    display: grid;
+    gap: var(--datum-space-12);
+    min-inline-size: 0;
+  }
+
+  .af-move-module p {
+    margin: 0;
+  }
+
+  .af-move-module-field {
+    display: grid;
+    gap: var(--datum-space-4);
   }
 
   .af-reference-add p {

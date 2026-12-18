@@ -21,11 +21,12 @@ import { DiagramCanvas, useKept, ZOOM_STEP, type LinkPointed, type ProblemPointe
 import type { DragEnd } from './canvas/drag';
 import { useViewport } from './canvas/useViewport';
 import type { TextOutcome } from './textDraft';
-import type { AcceptedSaved, AcpChoice, ArtifactField, AcpGoal, AcpKind, AcpMark, AddChoice, CseClaim, AwayChoices, LinkedFile, LinkResult, BallGone, Core, DiagramEdge, DiagramNode, EditLanguages, EditResult, ElementKind, LineEnds, MoveTargets, MultiplicityChoices, MultiplicityKind, NodeKind, OutlineRow, Package, PacketResult, Problem, ReviewResult, TextField, TextStyle } from './core/Core';
+import type { AcceptedSaved, AcpChoice, ArtifactField, AcpGoal, AcpKind, AcpMark, AddChoice, CseClaim, AwayChoices, LinkedFile, LinkResult, BallGone, Core, DiagramEdge, DiagramNode, EditLanguages, EditResult, ElementKind, LineEnds, ModuleTargets, MoveTargets, MultiplicityChoices, MultiplicityKind, NodeKind, OutlineRow, Package, PacketResult, Problem, ReviewResult, TextField, TextStyle } from './core/Core';
 import { acpGoalItems, acpItems, addItems, awayItems, challengeItems, citerNames, contractOffered, heldAddItems, heldLineName, heldText, kindName, reasonPhrase, publicOffered, refusalText, type ContractOffer, type PublicOffer } from './addMenu';
 import { AwayDialog, type AwayAsk } from './AwayDialog';
 import { ConnectDialog, joinAsked, oneLine, type ConnectAsk, type ConnectMode, type ConnectRow } from './ConnectDialog';
 import { CiteEvidenceDialog, citableName, type CiteAsk } from './CiteEvidenceDialog';
+import { moveMenuReason, MoveToModuleDialog, type MoveToModuleAsk } from './MoveToModuleDialog';
 import { ReferenceDialog, referenceOffered, type ReferenceAsk } from './ReferenceDialog';
 import { boundsOf, copyToShow, edgeKey, findEdge, type ProblemMarkSeverity, type ProposedMarks, type RequestedMarks } from './canvas/draw';
 import { behindSelection, declarationWords, ElementProperties, SECOND_FIELD, type EvidenceShown, type MarkOutcome, type MarksShown } from './ElementProperties';
@@ -203,6 +204,8 @@ const CONNECT_PROMPTS: Record<ConnectMode, MessageKey> = { other: 'connectPrompt
 const CONNECT_CHILD = 'connectChild';
 /** Cite existing evidence… on a Solution's menu (#1380, W101). */
 const CITE_EVIDENCE = 'citeEvidence';
+/** Move to Module… on a node's menu (W105, #1359). */
+const MOVE_TO_MODULE = 'moveToModule';
 /** The kind question's items, where either line is allowed (#1324). */
 const JOIN_SUPPORT = 'joinSupport';
 const JOIN_CONTEXT = 'joinContext';
@@ -551,6 +554,13 @@ function message(state: DocumentState, t: T, language: Language): StatusWords {
       if (state.described.length > 0) said.push(t('premisesKeptDescription', { identifiers: state.described.join(t('listSeparator')) }));
       return { text: said.join(t('sentenceJoin')) };
     }
+    case 'movedToModule':
+      return {
+        text:
+          state.more > 0
+            ? t('movedToModuleWithMore', { kind: kindName(state.moved, t), identifier: state.identifier, count: state.more, module: state.module })
+            : t('movedToModule', { kind: kindName(state.moved, t), identifier: state.identifier, module: state.module }),
+      };
     case 'connected': {
       const said = [t(state.first ? 'connectedFirst' : 'connected', { kind: kindName(state.connected, t), identifier: state.identifier, to: state.to })];
       if (state.described.length > 0) said.push(t('premisesKeptDescription', { identifiers: state.described.join(t('listSeparator')) }));
@@ -2293,6 +2303,19 @@ export function App({
   // A contract relates two or more of the case's own modules (W71): with
   // fewer, New Contract Module… is unavailable and says why (#1308).
   const contractReason = contractMenuReason(argumentPackages);
+  // Element Properties names a node's module in a case of several (W105,
+  // #1359), by its module identifier: its name, or its id where the name is
+  // another module's too, or another module's id (MX5).
+  const moduleNames = useMemo(() => {
+    if (argumentPackages < 2) return null;
+    const modules = packages.filter((item) => item.kind === 'ArgumentPackage' && !item.pattern);
+    const ids = new Set(modules.map((item) => item.id));
+    const counts = new Map<string, number>();
+    for (const item of modules) if (item.name) counts.set(item.name, (counts.get(item.name) ?? 0) + 1);
+    return new Map(
+      modules.map((item) => [item.id, item.name && counts.get(item.name) === 1 && !ids.has(item.name) ? item.name : item.id]),
+    );
+  }, [packages, argumentPackages]);
   const selectedMarks: MarksShown = {
     onUndeveloped: setUndeveloped,
     onContract: setSupportedByContract,
@@ -2418,6 +2441,13 @@ export function App({
     askable?: boolean;
     /** A support or context line's menu offers Remove Line, which says why when it cannot. */
     removable?: boolean;
+    /**
+     * In a case of more than one module, the modules the node may be moved
+     * into (W105, #1359), or why it cannot be moved into any; 'checking'
+     * while the core is asked, which does not hold the menu back; null when
+     * it did not answer, or answered of another revision.
+     */
+    moduleMove?: ModuleTargets | 'checking' | 'failed';
     /** A support or context line's balls (W55), each with why it cannot be chosen. */
     multiplicity?: MultiplicityChoices | null;
     /**
@@ -2510,6 +2540,11 @@ export function App({
   if (joinAsk && (!moving || joinAsk.current.targets.revision !== shownRevision)) setJoinAsk(null);
   // The same chosen from a list (#1324): open while the connection is.
   const [connectAsk, setConnectAsk] = useState<ConnectAsk | null>(null);
+  // Move to Module… (W105, #1359): the dialog's ask, while open; another edit closes it.
+  const [moveModuleAsk, setMoveModuleAsk] = useState<MoveToModuleAsk | null>(null);
+  if (moveModuleAsk && shownRevision !== null && moveModuleAsk.targets.revision !== shownRevision) setMoveModuleAsk(null);
+  // A move made from the dialog: the focus goes to the canvas that shows the node moved.
+  const moduleMade = useRef(false);
   // A connection made from the list: the focus goes to the canvas that shows it, not the banner gone.
   const connectMade = useRef(false);
   /**
@@ -2889,6 +2924,23 @@ export function App({
           setAddMenu(menu);
           return;
         }
+        // W105 (#1359): where it may be moved, in a case of several
+        // modules. Asked beside the menu, not before it: Move to Module…
+        // is unavailable, checking, until the answer is in, which then
+        // changes it in place.
+        let moduleMove: ModuleTargets | 'checking' | 'failed' | undefined;
+        if (argumentPackages > 1 && about !== 'choice') {
+          moduleMove = 'checking';
+          void core
+            .moduleTargets(parent)
+            .catch(() => null)
+            .then((targets) => {
+              moduleMove = targets && targets.revision === answer.revision ? targets : 'failed';
+              const answered = moduleMove;
+              if (request !== menuRequest.current) return;
+              setAddMenu((open) => (open && open.parent === parent && open.revision === answer.revision && open.moduleMove === 'checking' ? { ...open, moduleMove: answered } : open));
+            });
+        }
         // A Goal's menu also sets or clears its undeveloped mark, where it
         // can be; any GSN element's its uninstantiated mark (W54), saying
         // why when it cannot be.
@@ -2899,6 +2951,7 @@ export function App({
             !dragged.current &&
             setAddMenu({
               ...menu,
+              moduleMove,
               undeveloped:
                 details && about === 'goal' && details.undevelopedRefusal === null
                   ? { marked: details.undeveloped, identifier: details.identifier, contract: details.supportedByContract }
@@ -2914,7 +2967,7 @@ export function App({
               choiceRemoval: choiceRemovalOffered(details),
             }),
           () => {
-            if (request === menuRequest.current) setAddMenu(menu);
+            if (request === menuRequest.current) setAddMenu({ ...menu, moduleMove });
           },
         );
       });
@@ -3404,6 +3457,18 @@ export function App({
     }
     if (id === MOVE) {
       if (menu.parent) void startMove(menu.parent, false);
+      return;
+    }
+    if (id === MOVE_TO_MODULE) {
+      const targets = menu.moduleMove;
+      if (menu.parent && targets && targets !== 'checking' && targets !== 'failed' && targets.refusal === null) {
+        const identifierOf = (id: string) => outline.find((row) => row.id === id && !row.reference)?.identifier ?? null;
+        const identifier = identifierOf(menu.parent) ?? menu.parent;
+        // What moves, by identifier, where the outline has each.
+        const names = targets.nodes.map(identifierOf).filter((name): name is string => name !== null);
+        moduleMade.current = false;
+        setMoveModuleAsk({ targets, identifier, names, about: menu.about });
+      }
       return;
     }
     if (id === CONNECT) {
@@ -5340,6 +5405,7 @@ export function App({
                       onStatementLanguage={readOnlyView ? undefined : statementLanguage}
                       furtherDescriptions={readOnlyView ? undefined : furtherDescriptions}
                       shownPackage={openShown}
+                      moduleNames={moduleNames}
                       second={
                         readOnlyView
                           ? undefined
@@ -5957,6 +6023,17 @@ export function App({
             {/* A choice is not moved, connected or reviewed: it is the
                 reasoning of the lines below its Goal (AF-EDIT-114). */}
             {addMenu?.parent && !moving && !addMenu.reviewOnly && addMenu.about !== 'choice' && <MenuItem id={MOVE}>{t('move')}</MenuItem>}
+            {/* W105 (#1359): into another module, in a case of several; why not, where it cannot be. */}
+            {addMenu?.parent && !moving && !addMenu.reviewOnly && addMenu.moduleMove && (
+              <MenuItem
+                id={MOVE_TO_MODULE}
+                unavailable={moveMenuReason(addMenu.moduleMove, addMenu.about, t, reasonPhrase) !== null}
+                reason={moveMenuReason(addMenu.moduleMove, addMenu.about, t, reasonPhrase) ?? undefined}
+                data-testid="move-to-module-item"
+              >
+                {t('moveToModule')}
+              </MenuItem>
+            )}
             {/* Offered only where W47 may allow it: not on a Strategy, a
                 node of no known kind or a challenger; under none, its first
                 parent (#1324). */}
@@ -6270,6 +6347,21 @@ export function App({
               });
               if (answer.outcome === 'refused') return answer.code ? refusalText(answer.code, 'solution', t) : t('editRefused', { reason: '' });
               setCiteAsk(null);
+              return null;
+            }}
+          />
+        )}
+        {hasFile && (
+          <MoveToModuleDialog
+            ask={moveModuleAsk}
+            t={t}
+            onCancel={() => setMoveModuleAsk(null)}
+            focusAfter={() => (moduleMade.current ? document.querySelector<HTMLElement>('.af-canvas-host') : null)}
+            onDone={async (ask, module) => {
+              const answer = await doc.moveToModule(ask.targets, module.package, { kind: ask.about ?? 'goal', identifier: ask.identifier }, module.identifier, followEdit);
+              if (answer.outcome === 'refused') return answer.code ? refusalText(answer.code, ask.about, t) : t('editRefused', { reason: '' });
+              moduleMade.current = true;
+              setMoveModuleAsk(null);
               return null;
             }}
           />

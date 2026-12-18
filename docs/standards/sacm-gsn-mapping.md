@@ -2035,6 +2035,27 @@ The tests are `crates/af-gsn/tests/module.rs` and `ui/e2e/modules.spec.ts`.
 | W58 | A module's name | `SetName` as W16 sets a node's name: the value replaced and its language kept, without the space around it. Only an `ArgumentPackage`, or a contract module (W73) (AF-EDIT-060); refused as W57 refuses a name (AF-EDIT-058, AF-EDIT-059), and for a name that is an `ExpressionLangString` (AF-EDIT-014). Its own name or id is not another module's. Nothing else changes: an away element's compartment, the A6 mark and an ACP's `[package]` label read the new name at the next revision (MX5, MX4) | Decided (MX15 a); built (M2) | W16, W57 |
 | W59 | Removing a module | `DeleteElement` of the `ArgumentPackage` (`PackageDeletePolicy::DeleteRecursively`), with its own description, notes, implementation constraints and tagged values. Only an `ArgumentPackage`, or a contract module (W73) (AF-EDIT-060). Refused while it holds anything else (AF-EDIT-061): an argument element, an interface or a package, a link to an element of another file (a proxy), or content libSACM preserves without reading it; while anything outside it refers to it or to what it holds (AF-EDIT-062), by any reference libSACM indexes (`Document::referrers`), as W43 refuses a term: an `ArtifactReference` naming it (a module reference, MX17), an interface's `implements`, a citation; the deletion is also planned (`edit::check`), and a reference it is refused for is AF-EDIT-062, XMI metadata naming it or what it holds AF-EDIT-089 (#799); and while it is the only element at the top of the file (AF-EDIT-063), which libSACM does not write. When it is the package shown, the whole case is shown after it | Decided (MX15 a); built (M2) | MX15: "remove one that holds nothing". What it holds is an argument, removed node by node with what each removal takes (W18); what another element names would be left naming nothing (SACM-REF-001) |
 
+### A node moved to another module
+
+How **Move to Module…** (モジュールへ移動…) on a node's menu moves it, with
+what is drawn under it only through it, into another module of the case:
+decided by the maintainer on 18 December 2026 (#1359, option A of the
+designer's write-up), amending MX12 (a) of the
+[modular plan](../roadmap/modular-extension.md): the editor makes a line
+between two modules by this move only, and every other change of parent keeps
+AF-EDIT-020 (W22, W48, W96). `af-gsn` (`commands::module_targets`, which the
+dialog asks, and `move_to_module`) applies it as one `sacm::edit::batch`, one
+undo step; it is a session command (`moveToModule`), so an agent's `propose`
+takes it too. A GSN module is an `ArgumentPackage` (mapping table [M]), and a
+line between elements of two packages is read and drawn as MX12 (a) reads it
+(A6): nothing here is a mapping of its own. The tests are
+`crates/af-gsn/tests/move_to_module.rs`, `crates/af-session/tests/move_to_module.rs`,
+`crates/af-api/tests/move_to_module.rs` and `ui/e2e/move-to-module.spec.ts`.
+
+| Rule | Changed | SACM operations | Status | Evidence |
+|---|---|---|---|---|
+| W105 | A node, with what is drawn under it only through it, moved into another module (#1359) | **What moves:** the node, and each node of its module drawn under it (by `SupportedBy`, `InContextOf` or a challenge) that every line into it reaches from what moves, found as a removal's spread is (W18), so a node also reached another way stays; with the relationships whose reasoning (a Strategy) moves, or whose every source moves, and the placeholders and ACP descriptions (R17) only those name. A line the module holds from nodes of other modules only to a node that moves goes with it, so the module holds no line between two modules it is neither of. A goal of the module made as an ACP's confidence argument (A9) on a line that moves goes with it, with what is under it only through it, when only lines that move name it so and no line reaches it. A node in a third module is not taken. **Writes:** `sacm::edit::MoveElement` of each into the chosen `ArgumentPackage`, in document order, its id kept and every reference to it untouched: each line stays, and the line to the parent, held by the moved node's module where the relationship moves with it (as 29 of the 30 sample cases of #1359 hold it), joins the two modules (MX12 (a)). **Which modules:** each `ArgumentPackage` of the case the view draws as a module or a contract module, in document order, each that cannot take the node listed with its reason. **Refused:** a node that is public, or one under it that moves (AF-EDIT-141, R26: its interface citation would publish nothing); a moved node an away element of the chosen module cites, or a moved away element that cites the chosen module (AF-EDIT-142: it would cite its own module, R22); an identifier the chosen module already has among its nodes (AF-EDIT-140, GSN v3 §1:4.2.2); a module of modules (AF-EDIT-086), a contract module (AF-EDIT-080), a pattern's copy (AF-EDIT-103), the module it is in (AF-EDIT-019), an element that is no module (AF-EDIT-060); a moved module reference that names the chosen module, or an argument that leads back to it, as AF-GSN-019 reads it (`wellformed::refers_back`, AF-EDIT-076); a move that changes the top goals of a module with no interface that a module or contract reference names, its own or the chosen one or one holding either, so that the reference would stand for other goals (V16), naming the reference (AF-EDIT-143); a node of a contract module (AF-EDIT-079) or of a pattern's copy (AF-EDIT-103); a choice (AF-EDIT-114, W83) and a node drawn neutral (AF-EDIT-002), as Move refuses them (W21); no node (AF-EDIT-011). The editor's `moveToModule`; an agent's `propose` takes the same command | Decided by the maintainer on 18 December 2026 (#1359): the node and what is under it only through it; the line to the parent the moved node's module's; a public node, and one an away element of the chosen module cites, refused, saying which | GSN v3 §1:4.1.1: a goal structure "can be partitioned into separate, but interrelated, modules"; §1:4.2.2: identifiers are unique within a module. SACM 2.3 §11.4: an `ArgumentPackage` holds any `ArgumentationElement`; §11.13: an `AssertedRelationship` has `source[1..*]` and `target[1]`, with no rule that they share a package. libSACM 0.7.3 `edit::MoveElement` keeps the id and every reference |
+
 ### An away element added
 
 How the add menu adds an away goal, assumption or justification under a
@@ -2579,7 +2600,7 @@ was refused. Nothing changes.
 | AF-EDIT-017 | The node is joined in a way a move does not carry (W21), a connection does not copy (W47), or a repair does not mend (W28) |
 | AF-EDIT-018 | The place is the node itself, or under it (W22, W48) |
 | AF-EDIT-019 | The node is there already (W22, W48) |
-| AF-EDIT-020 | The place is in another argument package (W22, W48) |
+| AF-EDIT-020 | The place is in another argument package (W22, W48, W96): a line between two modules is made only by W105 |
 | AF-EDIT-021 | Only a Goal is marked undeveloped (W26) |
 | AF-EDIT-022 | The Goal is supported: an undeveloped element has no support (W26) |
 | AF-EDIT-023 | The element is not joined in a way a repair mends (W28) |
@@ -2677,6 +2698,10 @@ was refused. Nothing changes.
 | AF-EDIT-130 | The element whose name is to be set as the case's is no `AssuranceCasePackage` at the top of the file, or is a pattern's, whose name is set with the pattern's other topics (W93, W77) |
 | AF-EDIT-131 | The case is to be given an empty name (W93) |
 | AF-EDIT-139 | The element whose description is to be set is no module, contract module or case: an interface, a pattern's copy or what it holds, a package of a pattern file, or no package (W102) |
+| AF-EDIT-140 | A node to be moved has the identifier of a node the chosen module already has (W105, GSN v3 §1:4.2.2) |
+| AF-EDIT-141 | A node to be moved is public: an interface of its module cites it (W105, R26) |
+| AF-EDIT-142 | Moved, an away element would cite its own module: one in the chosen module cites a node to be moved, or one to be moved cites the chosen module (W105, R22) |
+| AF-EDIT-143 | Moved, the node would change the top goals of a module with no interface that a module or contract reference names, so the reference would stand for other goals (W105, V16) |
 
 `af-terms` sends its own codes for a change of the glossary that was refused
 (W40 to W43). Nothing changes.

@@ -124,6 +124,9 @@ function wordsWith(change: ProposalChange, t: T, termName: TermName, node: NodeW
       return t('proposalChangeRemove', { node: node(a) });
     case 'move':
       return b ? t('proposalChangeMove', { node: node(a), to: node(b) }) : t('proposalChangeMoveTop', { node: node(a) });
+    case 'moveToModule':
+      // The node, and the module it goes into by its identifier (W105, #1359).
+      return t('proposalChangeMoveToModule', { node: node(a), module: module(b) });
     case 'connect':
       // The node, and the node it is now also under; as context, its first (W47; #1324).
       return t(change.asContext ? 'proposalChangeConnectContext' : 'proposalChangeConnect', { node: node(a), to: node(b) });
