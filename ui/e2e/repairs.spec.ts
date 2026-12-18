@@ -263,7 +263,7 @@ test('a resource nothing cites is removed in Japanese too', async ({ page }) => 
 test('a Solution removed leaves its artifact, which its problem removes, and undo brings it back (W102, #1380)', async ({ page }) => {
   // A file linked with no other (W102): evidence.sacm.xmi cites another file, so none of its artifacts is shown unused.
   await opened(page, 'review-packets.sacm.xmi');
-  const audit = rows(page).filter({ hasText: 'The artifact “Sensor test report” is cited by nothing.' });
+  const audit = rows(page).filter({ hasText: 'Nothing in this file cites the artifact “Sensor test report”.' });
   await expect(audit).toHaveCount(0);
   // Sn2, the only evidence citing the report, removed: the report stays.
   const box = (await page.locator('canvas.af-canvas').boundingBox())!;
@@ -282,7 +282,8 @@ test('a Solution removed leaves its artifact, which its problem removes, and und
   await expect(offered(page).getByRole('button')).toHaveText('Remove the artifact');
   await offered(page).getByRole('button').click();
   await expect.poll(async () => (await hook(page))?.revision).toBe(3);
-  await expect(status(page)).toHaveText('Artifact “Sensor test report” removed.');
+  // What another file citing it by reference is left with, said with what was done.
+  await expect(status(page)).toHaveText('Artifact “Sensor test report” removed. Another file that cites it by reference now names nothing.');
   await expect(audit).toHaveCount(0);
 
   await page.keyboard.press('ControlOrMeta+z');

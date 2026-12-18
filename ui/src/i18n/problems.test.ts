@@ -258,11 +258,12 @@ describe('the problems of the registers and the glossary (step 4)', () => {
       elements: [element('ART_old', null, null)],
       arguments: [{ name: 'name', value: { type: 'text', value: 'Old report' } }],
     });
-    expect(wordProblem(named, 'en')).toBe('The artifact “Old report” is cited by nothing.');
-    expect(wordProblem(named, 'ja')).toBe('成果物「Old report」はどこからも引用されていません。');
+    // This file only: another file may cite it by reference, which nothing here reads (#1407).
+    expect(wordProblem(named, 'en')).toBe('Nothing in this file cites the artifact “Old report”.');
+    expect(wordProblem(named, 'ja')).toBe('このファイルには成果物「Old report」を引用しているものがありません。');
     const unnamed = problem({ source: 'evidence', code: 'AF-REG-005', elements: [element('ART_x', null, null)] });
-    expect(wordProblem(unnamed, 'en')).toBe('An unnamed artifact (ART_x) is cited by nothing.');
-    expect(wordProblem(unnamed, 'ja')).toBe('名前のない成果物（ART_x）はどこからも引用されていません。');
+    expect(wordProblem(unnamed, 'en')).toBe('Nothing in this file cites an unnamed artifact (ART_x).');
+    expect(wordProblem(unnamed, 'ja')).toBe('このファイルには名前のない成果物（ART_x）を引用しているものがありません。');
   });
 
   it('holds the place of a case’s text the core gives a language, with that language (#1190)', () => {

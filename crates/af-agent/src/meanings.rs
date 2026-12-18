@@ -743,7 +743,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-REG-005",
-        "An artifact is cited by nothing: no Solution cites it, and nothing else in the case refers to it, as removing the last Solution that cited it leaves it; its name, where it has one, is the argument. removeArtifact removes it. Not reported for an artifact another file may cite: one in an artifact package interface, or any in a case linked with other files.",
+        "Nothing in this file cites the artifact: no Solution of it cites it, and nothing else in it refers to it, as removing the last Solution that cited it leaves it; its name, where it has one, is the argument. Another file may still cite it by reference, which is not read from here: removeArtifact removes it, and such a file then names nothing. Not reported in a case linked with other files (one that names an element of another file, or declares a package interface or binding).",
     ),
     // The uninstantiated mark refused (W54), as propose's refusal names it.
     (

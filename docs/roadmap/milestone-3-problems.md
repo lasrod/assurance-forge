@@ -139,7 +139,11 @@ sources that report through them):
   `Artifact` the last citer leaves is reported, with its removal as the
   repair (W102), refused as W52's is. Information, as AF-REG-003. It takes
   the next code never used: AF-REG-004 was retired (#1329) and is not
-  reused.
+  reused. It says what this file knows: "Nothing in this file cites the
+  artifact …", never that nothing cites it, as another file may cite it
+  by reference, which is not read from here (modular-files SF5). Its
+  repair's status adds that such a file then names nothing. A file linked
+  with others raises none (W102, AF-EVID-015).
 - AF-GLOS-003 is the C++ application's rule, but information, as a guess.
   Each word is reported once per node. A word that is the GSN identifier of
   a node of the case ("G1") is not an acronym. Full-width letters are not

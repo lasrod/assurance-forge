@@ -963,7 +963,7 @@
     {
       "id": "AF-ENG-115",
       "title": "Cite existing evidence",
-      "description": "A Solution cites an artifact or a resource the file holds already, chosen from a filtered list of every one with who cites it, from Element Properties, the node's menu or the evidence register; an agent proposes the same. Each citer of shared evidence is a link to it. Removing a Solution keeps what it cites: an artifact nothing cites any more is a problem whose repair removes it, refused while anything still refers to it.",
+      "description": "A Solution cites an artifact or a resource the file holds already, chosen from a filtered list of every one with who cites it, from Element Properties, the node's menu or the evidence register; an agent proposes the same. Each citer of shared evidence is a link to it. Removing a Solution keeps what it cites: an artifact nothing in the file cites any more is a problem whose repair removes it, refused while anything still refers to it or the file is linked with others.",
       "status": "available",
       "milestone": 3,
       "tests": [

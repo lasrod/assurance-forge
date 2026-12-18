@@ -164,8 +164,8 @@ describe('a proposal’s changes in words (PP10)', () => {
 
   it('names an artifact removed by its id, which nothing draws (W102, #1380)', () => {
     const removed = change('removeArtifact', [node('ART_old', null)]);
-    expect(changeWords(removed, en, noTerms)).toBe('Removes an artifact nothing cites (ART_old)');
-    expect(changeWords(removed, ja, noTerms)).toBe('どこからも引用されていない成果物（ART_old）を削除');
+    expect(changeWords(removed, en, noTerms)).toBe('Removes an artifact nothing in this file cites (ART_old)');
+    expect(changeWords(removed, ja, noTerms)).toBe('このファイルで引用されていない成果物（ART_old）を削除');
   });
 
   it('names what the evidence cites by its id, which nothing draws (W101, #1380)', () => {

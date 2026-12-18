@@ -267,3 +267,19 @@ fn w102_a_case_linked_with_another_file_reports_no_artifact_and_refuses_the_remo
     ));
     assert_eq!(core.revision(), revision);
 }
+
+#[test]
+fn w102_an_agent_reads_that_nothing_in_this_file_cites_it_not_that_nothing_does() {
+    // A file others cite by reference but that links none itself reads as
+    // alone: the words say only what this file knows (#1407).
+    let said = af_agent::meanings::meaning("AF-REG-005").unwrap_or_default();
+    assert!(
+        said.starts_with("Nothing in this file cites the artifact"),
+        "{said}"
+    );
+    assert!(
+        said.contains("Another file may still cite it by reference"),
+        "{said}"
+    );
+    assert!(!said.contains("cited by nothing"), "{said}");
+}
