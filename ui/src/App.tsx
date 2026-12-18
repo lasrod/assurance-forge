@@ -2443,9 +2443,11 @@ export function App({
     removable?: boolean;
     /**
      * In a case of more than one module, the modules the node may be moved
-     * into (W105, #1359), or why it cannot be moved into any.
+     * into (W105, #1359), or why it cannot be moved into any; 'checking'
+     * while the core is asked, which does not hold the menu back; null when
+     * it did not answer.
      */
-    moduleMove?: ModuleTargets | null;
+    moduleMove?: ModuleTargets | 'checking' | null;
     /** A support or context line's balls (W55), each with why it cannot be chosen. */
     multiplicity?: MultiplicityChoices | null;
     /**
@@ -2922,19 +2924,34 @@ export function App({
           setAddMenu(menu);
           return;
         }
+        // W105 (#1359): where it may be moved, in a case of several
+        // modules. Asked beside the menu, not before it: Move to Module…
+        // is unavailable, checking, until the answer is in, which then
+        // changes it in place.
+        let moduleMove: ModuleTargets | 'checking' | null | undefined;
+        if (argumentPackages > 1 && about !== 'choice') {
+          moduleMove = 'checking';
+          void core
+            .moduleTargets(parent)
+            .catch(() => null)
+            .then((targets) => {
+              moduleMove = targets && targets.revision === answer.revision ? targets : null;
+              const answered = moduleMove;
+              if (request !== menuRequest.current) return;
+              setAddMenu((open) => (open && open.parent === parent && open.revision === answer.revision && open.moduleMove === 'checking' ? { ...open, moduleMove: answered } : open));
+            });
+        }
         // A Goal's menu also sets or clears its undeveloped mark, where it
         // can be; any GSN element's its uninstantiated mark (W54), saying
         // why when it cannot be.
-        // W105 (#1359): where it may be moved, in a case of several modules.
-        const moduleMove = argumentPackages > 1 && about !== 'choice' ? core.moduleTargets(parent).catch(() => null) : Promise.resolve(null);
-        void Promise.all([core.element(parent), moduleMove]).then(
-          ([details, modules]) =>
+        void core.element(parent).then(
+          (details) =>
             // Not if another menu was asked for, or a move began, meanwhile.
             request === menuRequest.current &&
             !dragged.current &&
             setAddMenu({
               ...menu,
-              moduleMove: modules && modules.revision === answer.revision ? modules : null,
+              moduleMove,
               undeveloped:
                 details && about === 'goal' && details.undevelopedRefusal === null
                   ? { marked: details.undeveloped, identifier: details.identifier, contract: details.supportedByContract }
@@ -2950,7 +2967,7 @@ export function App({
               choiceRemoval: choiceRemovalOffered(details),
             }),
           () => {
-            if (request === menuRequest.current) setAddMenu(menu);
+            if (request === menuRequest.current) setAddMenu({ ...menu, moduleMove });
           },
         );
       });
@@ -3444,10 +3461,13 @@ export function App({
     }
     if (id === MOVE_TO_MODULE) {
       const targets = menu.moduleMove;
-      if (menu.parent && targets && targets.refusal === null) {
-        const identifier = outline.find((row) => row.id === menu.parent)?.identifier ?? menu.parent;
+      if (menu.parent && targets && targets !== 'checking' && targets.refusal === null) {
+        const identifierOf = (id: string) => outline.find((row) => row.id === id && !row.reference)?.identifier ?? null;
+        const identifier = identifierOf(menu.parent) ?? menu.parent;
+        // What moves, by identifier, where the outline has each.
+        const names = targets.nodes.map(identifierOf).filter((name): name is string => name !== null);
         moduleMade.current = false;
-        setMoveModuleAsk({ targets, identifier, about: menu.about });
+        setMoveModuleAsk({ targets, identifier, names, about: menu.about });
       }
       return;
     }
@@ -6007,8 +6027,15 @@ export function App({
             {addMenu?.parent && !moving && !addMenu.reviewOnly && addMenu.moduleMove && (
               <MenuItem
                 id={MOVE_TO_MODULE}
-                unavailable={addMenu.moduleMove.refusal !== null}
-                reason={addMenu.moduleMove.refusal ? reasonPhrase(addMenu.moduleMove.refusal, addMenu.about, t) : undefined}
+                unavailable={addMenu.moduleMove === 'checking' || addMenu.moduleMove.refusal !== null}
+                reason={
+                  addMenu.moduleMove === 'checking'
+                    ? t('checking')
+                    : addMenu.moduleMove.refusal
+                      ? reasonPhrase(addMenu.moduleMove.refusal, addMenu.about, t)
+                      : undefined
+                }
+                data-testid="move-to-module-item"
               >
                 {t('moveToModule')}
               </MenuItem>

@@ -1,14 +1,14 @@
 // Move to Module… (W105, #1359): a node, with what is drawn under it only
-// through it, moved into another module of the case, chosen from a list of
-// the modules as the away dialog lists its elements. Every module is listed,
-// in the case's order; one that cannot take the node stays listed, and says
-// why, and the Move action is unavailable on it. The move is one undo step;
-// a refusal is shown and the dialog stays.
+// through it, moved into another module of the case, chosen from a select of
+// the modules, as the module reference dialog chooses one. Every module is
+// listed, in the case's order; one that cannot take the node stays listed,
+// unavailable, with why. The move is one undo step; a refusal is shown and
+// the dialog stays.
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { ModuleTarget, ModuleTargets, NodeKind } from './core/Core';
-import { refusalText } from './addMenu';
-import { Button, Dialog, Table, type TableColumn } from './design';
+import { listed, refusalText } from './addMenu';
+import { Button, Dialog, HelpTip, Select, type SelectItem } from './design';
 import { DialogForm } from './DialogForm';
 import type { MessageKey } from './i18n/messages';
 
@@ -19,6 +19,8 @@ export interface MoveToModuleAsk {
   targets: ModuleTargets;
   /** The node's identifier, which the title names. */
   identifier: string;
+  /** The identifiers of what moves, `targets.nodes` in its order. */
+  names: string[];
   /** The node's kind, which the status names. */
   about: NodeKind | null;
 }
@@ -37,40 +39,31 @@ const REASONS: Record<string, MessageKey> = {
 /** Why `module` cannot take the node, in words; null when it can. */
 export function moduleReason(module: ModuleTarget, about: NodeKind | null, t: T): string | null {
   if (module.refusal === null) return null;
+  // The away element that would cite its own module, by its identifier.
+  if (module.refusal === 'AF-EDIT-142' && module.away) return t('moveToModuleAwayNamed', { identifier: module.away });
   const short = REASONS[module.refusal];
   return short ? t(short) : refusalText(module.refusal, about, t);
 }
 
-/** The module chosen first: the first that can take the node, else the first listed. */
+/** The module chosen first: the first that can take the node, else none. */
 export function firstModule(modules: readonly ModuleTarget[]): string | null {
-  return (modules.find((module) => module.refusal === null) ?? modules[0])?.package ?? null;
+  return modules.find((module) => module.refusal === null)?.package ?? null;
 }
 
-/** What moves, said under the list: the node alone, or with how many under it. */
+/** The select's entries: every module, one that cannot take the node unavailable with why. */
+export function moduleOptions(modules: readonly ModuleTarget[], about: NodeKind | null, t: T): SelectItem<string>[] {
+  return modules.map((module) => {
+    const reason = moduleReason(module, about, t);
+    return reason === null ? { value: module.package, label: module.identifier } : { value: module.package, label: module.identifier, unavailable: reason };
+  });
+}
+
+/** What moves, said under the select: named when three or fewer, else the node and how many under it. */
 export function movingText(ask: MoveToModuleAsk, t: T): string {
   const more = ask.targets.nodes.length - 1;
-  return more > 0 ? t('moveToModuleCount', { identifier: ask.identifier, count: more }) : t('moveToModuleAlone', { identifier: ask.identifier });
-}
-
-function columnsOf(t: T, about: NodeKind | null): TableColumn<ModuleTarget>[] {
-  const module = (row: ModuleTarget): ReactNode => {
-    const reason = moduleReason(row, about, t);
-    return (
-      <>
-        <span>{row.identifier}</span>
-        {reason !== null && <span className="af-away-none af-move-module-reason">{reason}</span>}
-      </>
-    );
-  };
-  return [
-    {
-      id: 'module',
-      header: t('moveToModuleModule'),
-      icon: () => <span className="af-away-radio" aria-hidden="true" />,
-      cell: module,
-      rowHeader: true,
-    },
-  ];
+  if (more <= 0) return t('moveToModuleAlone', { identifier: ask.identifier });
+  if (ask.names.length === ask.targets.nodes.length && ask.names.length <= 3) return t('moveToModuleNamed', { names: listed(ask.names, t) });
+  return t('moveToModuleCount', { identifier: ask.identifier, count: more });
 }
 
 export function MoveToModuleDialog(props: {
@@ -102,50 +95,34 @@ function MoveToModuleDialogBody({
   focusAfter?: () => HTMLElement | null;
 }) {
   const about = ask?.about ?? null;
-  const modules = useMemo(() => ask?.targets.modules ?? [], [ask]);
+  const modules = ask?.targets.modules ?? [];
   const [moduleId, setModuleId] = useState<string | null>(() => firstModule(modules));
-  const chosen = modules.find((module) => module.package === moduleId) ?? null;
+  const chosen = modules.find((module) => module.package === moduleId && module.refusal === null) ?? null;
   const action = useRef<HTMLButtonElement>(null);
-  const list = useRef<HTMLDivElement>(null);
-  // The list has the focus when the dialog opens, on its chosen row, so the
-  // arrows choose and Enter moves: the dialog has no field to start in.
+  const field = useRef<HTMLDivElement>(null);
+  // The select has the focus when the dialog opens, so the arrows choose:
+  // the dialog has no text field to start in.
   const open = ask !== null;
   useEffect(() => {
     if (!open) return;
-    const frame = requestAnimationFrame(() => list.current?.querySelector<HTMLElement>('[role="grid"] [tabindex="0"]')?.focus());
+    const frame = requestAnimationFrame(() => field.current?.querySelector<HTMLElement>('button.datum-select')?.focus());
     return () => cancelAnimationFrame(frame);
   }, [open]);
-  // The core's refusal, an error; apart from why the module chosen cannot take it, which is no error.
   const [refusal, setRefusal] = useState<string | null>(null);
-  const [unavailable, setUnavailable] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const columns = useMemo(() => columnsOf(t, about), [t, about]);
-  const why = chosen === null ? t('moveToModuleNone') : (moduleReason(chosen, about, t) ?? '');
-  const missing = chosen === null || chosen.refusal !== null;
-  const clear = () => {
-    setRefusal(null);
-    setUnavailable(null);
-  };
-  const move = (module: ModuleTarget | null) => {
-    if (!ask || !module || busy) return;
-    // One that cannot take it: said where the choice is, nothing sent.
-    const reason = moduleReason(module, about, t);
-    if (reason !== null) {
-      setRefusal(null);
-      setUnavailable(reason);
-      return;
-    }
-    setUnavailable(null);
+  const move = () => {
+    if (!ask || !chosen || busy) return;
     setBusy(true);
-    void onDone(ask, module).then((reason) => {
+    void onDone(ask, chosen).then((reason) => {
       setBusy(false);
       setRefusal(reason);
     });
   };
   return (
     <Dialog
-      className="af-away-dialog af-move-module-dialog"
+      className="af-move-module-dialog"
       title={ask ? t('moveToModuleTitle', { identifier: ask.identifier }) : ''}
+      toggletip={<HelpTip label={t('moveToModuleAbout')} text={t('moveToModuleTip')} data-testid="move-module-tip" />}
       open={ask !== null}
       focusAfter={focusAfter}
       onOpenChange={(next) => {
@@ -154,39 +131,43 @@ function MoveToModuleDialogBody({
       actions={(close) => (
         <>
           <Button onClick={close}>{t('cancel')}</Button>
-          <Button ref={action} variant="primary" unavailable={missing} reason={why} loading={busy} onClick={() => move(chosen)} data-testid="move-module-confirm">
+          <Button ref={action} variant="primary" unavailable={chosen === null} reason={t('moveToModuleNone')} loading={busy} onClick={move} data-testid="move-module-confirm">
             {t('moveToModuleAction')}
           </Button>
         </>
       )}
     >
-      <DialogForm action={action} missing={missing} className="af-away-add" onDone={() => move(chosen)} data-testid="move-module-dialog">
-        <div ref={list} className="af-away-table af-move-module-table" data-testid="move-module-list">
-          <Table
-            label={t('moveToModuleTable')}
-            columns={columns}
-            rows={modules}
-            getRowId={(row) => row.package}
-            selected={chosen?.package ?? null}
-            onSelect={(id) => {
+      <DialogForm action={action} missing={chosen === null} className="af-move-module" onDone={move} data-testid="move-module-dialog">
+        {/* Enter on the closed select moves, as Enter in a field does the
+            dialog's action (#1244); with its list open, Enter chooses. */}
+        <div
+          ref={field}
+          className="af-move-module-field"
+          data-testid="move-module-select"
+          onKeyDownCapture={(event) => {
+            const target = event.target as HTMLElement;
+            if (event.key !== 'Enter' || event.nativeEvent.isComposing || !target.matches('button.datum-select[aria-expanded="false"]')) return;
+            event.preventDefault();
+            event.stopPropagation();
+            if (chosen) move();
+            else action.current?.focus();
+          }}
+        >
+          <Select
+            label={t('moveToModuleModule')}
+            options={moduleOptions(modules, about, t)}
+            value={moduleId ?? ''}
+            onChange={(id) => {
               setModuleId(id);
-              clear();
+              setRefusal(null);
             }}
-            onAction={(id) => move(modules.find((module) => module.package === id) ?? null)}
-            actionHint={t('moveToModuleActionHint')}
-            emptyLabel={t('moveToModuleNone')}
           />
+          {ask && (
+            <p className="datum-meta" data-testid="move-module-count">
+              {movingText(ask, t)}
+            </p>
+          )}
         </div>
-        {ask && (
-          <p className="datum-meta af-away-count" role="status" data-testid="move-module-count">
-            {movingText(ask, t)}
-          </p>
-        )}
-        {unavailable && (
-          <p className="datum-meta" role="status" data-testid="move-module-unavailable">
-            {unavailable}
-          </p>
-        )}
         {refusal && (
           <p className="af-away-refusal" role="alert" data-testid="move-module-refusal">
             {refusal}

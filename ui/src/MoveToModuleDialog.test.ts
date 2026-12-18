@@ -1,19 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import type { ModuleTarget, ModuleTargets } from './core/Core';
-import { firstModule, moduleReason, movingText } from './MoveToModuleDialog';
+import { firstModule, moduleOptions, moduleReason, movingText } from './MoveToModuleDialog';
 import { translate, type MessageKey } from './i18n/messages';
 
 const en = (key: MessageKey, values?: Record<string, string | number>) => translate('en', key, values);
 const ja = (key: MessageKey, values?: Record<string, string | number>) => translate('ja', key, values);
 
-const module = (pkg: string, refusal: string | null = null): ModuleTarget => ({ package: pkg, identifier: pkg.toUpperCase(), refusal });
+const module = (pkg: string, refusal: string | null = null, away: string | null = null): ModuleTarget => ({ package: pkg, identifier: pkg.toUpperCase(), refusal, away });
 
 const targets = (nodes: string[], modules: ModuleTarget[]): ModuleTargets => ({ revision: 3, id: nodes[0] ?? 'G2', refusal: null, from: 'p', nodes, modules });
 
 describe('Move to Module… (W105, #1359)', () => {
-  it('chooses the first module that can take the node, else the first listed', () => {
+  it('chooses the first module that can take the node, else none', () => {
     expect(firstModule([module('p', 'AF-EDIT-019'), module('m', 'AF-EDIT-086'), module('q')])).toBe('q');
-    expect(firstModule([module('p', 'AF-EDIT-019'), module('m', 'AF-EDIT-086')])).toBe('p');
+    expect(firstModule([module('p', 'AF-EDIT-019'), module('m', 'AF-EDIT-086')])).toBeNull();
     expect(firstModule([])).toBeNull();
   });
 
@@ -30,11 +30,27 @@ describe('Move to Module… (W105, #1359)', () => {
     expect(moduleReason(module('b', 'AF-EDIT-142'), 'goal', ja)).toBe('外部要素が自身のモジュールを引用することになります');
   });
 
-  it('says what moves: the node alone, or with how many under it', () => {
-    const ask = (nodes: string[]) => ({ targets: targets(nodes, []), identifier: 'G2', about: 'goal' as const });
+  it('names the away element that would cite its own module', () => {
+    expect(moduleReason(module('v', 'AF-EDIT-142', 'BG2'), 'goal', en)).toBe('Away element BG2 would cite its own module');
+    expect(moduleReason(module('v', 'AF-EDIT-142', 'BG2'), 'goal', ja)).toBe('外部要素 BG2 が自身のモジュールを引用することになります');
+  });
+
+  it('lists every module, one that cannot take it unavailable with why', () => {
+    expect(moduleOptions([module('v', 'AF-EDIT-142', 'BG2'), module('b', 'AF-EDIT-019'), module('s')], 'goal', en)).toEqual([
+      { value: 'v', label: 'V', unavailable: 'Away element BG2 would cite its own module' },
+      { value: 'b', label: 'B', unavailable: 'It is in this module' },
+      { value: 's', label: 'S' },
+    ]);
+  });
+
+  it('says what moves: named when three or fewer, else the node and how many under it', () => {
+    const ask = (nodes: string[], names = nodes) => ({ targets: targets(nodes, []), identifier: 'G2', names, about: 'goal' as const });
     expect(movingText(ask(['G2']), en)).toBe('Only G2 is moved');
-    expect(movingText(ask(['G2', 'Sn1']), en)).toBe('G2 and the element under it are moved');
-    expect(movingText(ask(['G2', 'Sn1', 'C1']), en)).toBe('G2 and 2 elements under it are moved');
-    expect(movingText(ask(['G2', 'Sn1', 'C1']), ja)).toBe('G2 とその下の 2 個の要素が移動します');
+    expect(movingText(ask(['G2', 'Sn1']), en)).toBe('G2 and Sn1 are moved');
+    expect(movingText(ask(['G2', 'Sn1', 'C1']), en)).toBe('G2, Sn1 and C1 are moved');
+    expect(movingText(ask(['G2', 'Sn1', 'C1']), ja)).toBe('G2、Sn1、C1 が移動します');
+    expect(movingText(ask(['G2', 'Sn1', 'C1', 'A1']), en)).toBe('G2 and 3 elements under it are moved');
+    // One with no identifier to name: counted, not named.
+    expect(movingText(ask(['G2', 'Sn1'], ['G2']), en)).toBe('G2 and the element under it are moved');
   });
 });

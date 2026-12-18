@@ -1,6 +1,7 @@
-// Move to Module… on a node (W105 of the mapping record, #1359): the case's
-// modules listed as the away dialog lists them, each that cannot take the
-// node unavailable with its reason; the node and what is under it only
+// Move to Module… on a node (W105 of the mapping record, #1359): unavailable,
+// checking, until the core answers, then offered or saying why not; the
+// case's modules in a select, each that cannot take the node unavailable
+// with its reason; the node and what is under it only
 // through it moved in one undo step, by the pointer or the keyboard, the
 // focus back on the canvas; the status, Element Properties' Module row and
 // the module diagrams then name its new module.
@@ -16,7 +17,8 @@ const host = (page: Page) => page.locator('.af-canvas-host');
 const status = (page: Page) => page.getByTestId('status');
 const menu = (page: Page) => page.getByRole('menu');
 const dialog = (page: Page) => page.getByRole('dialog');
-const rows = (page: Page) => dialog(page).getByTestId('move-module-list').getByRole('grid').locator('tbody [role="row"]');
+const moduleField = (page: Page) => dialog(page).getByTestId('move-module-select').getByRole('button');
+const options = (page: Page) => page.getByRole('listbox').getByRole('option');
 const confirm = (page: Page) => dialog(page).getByTestId('move-module-confirm');
 const explorer = (page: Page) => page.getByRole('tree', { name: /^(Case Explorer|ケースエクスプローラー)$/ });
 const moduleRow = (page: Page) => page.getByTestId('element-module');
@@ -53,27 +55,32 @@ async function walkTo(page: Page, id: string) {
   expect((await hook(page)).active).toBe(id);
 }
 
-/** Each row's text: the module identifier, and the reason it cannot take the node. */
-async function rowTexts(page: Page) {
-  const texts: string[] = [];
-  for (const row of await rows(page).all()) texts.push((await row.innerText()).replace(/\s+/g, ' ').trim());
-  return texts;
+/** Each option's text, and whether it is unavailable. */
+async function optionStates(page: Page) {
+  const states: [string, boolean][] = [];
+  for (const option of await options(page).all()) states.push([(await option.innerText()).replace(/\s+/g, ' ').trim(), (await option.getAttribute('aria-disabled')) === 'true']);
+  return states;
 }
 
 test('the modules are listed, each that cannot take the node with its reason; the node and what is under it only through it move in one undo step', async ({ page }) => {
   await opened(page);
-  await (await menuOf(page, 'BG2')).getByRole('menuitem', { name: 'Move to Module…' }).click();
+  const item = (await menuOf(page, 'BG2')).getByRole('menuitem', { name: 'Move to Module…' });
+  // Offered once the core has answered: unavailable, checking, until then.
+  await expect(item).not.toHaveAttribute('aria-disabled', 'true');
+  await item.click();
   await expect(dialog(page)).toBeVisible();
-  await expect(dialog(page).getByRole('heading')).toHaveText('Move BG2 to a module');
-  // Vehicle cites it (R27), Braking holds it: neither can take it.
-  expect(await rowTexts(page)).toEqual(['Vehicle An away element would cite its own module', 'Braking It is in this module', 'Steering']);
-  // The one that can is chosen first; the solution under BG2 alone moves with it.
-  await expect(rows(page).nth(2)).toHaveAttribute('aria-selected', 'true');
-  await expect(dialog(page).getByTestId('move-module-count')).toHaveText('BG2 and the element under it are moved');
-  // A module that cannot take it: Move says why, and does nothing.
-  await rows(page).nth(0).click();
-  await expect(confirm(page)).toHaveAttribute('aria-disabled', 'true');
-  await rows(page).nth(2).click();
+  await expect(dialog(page).getByRole('heading')).toContainText('Move BG2 to a module');
+  // The one that can take it is chosen first; what moves is named.
+  await expect(moduleField(page)).toContainText('Steering');
+  await expect(dialog(page).getByTestId('move-module-count')).toHaveText('BG2 and BSn1 are moved');
+  // Vehicle cites it (R22), Braking holds it: neither can be chosen, each says why.
+  await moduleField(page).click();
+  expect(await optionStates(page)).toEqual([
+    ['Vehicle Away element BG2 would cite its own module', true],
+    ['Braking It is in this module', true],
+    ['Steering', false],
+  ]);
+  await options(page).filter({ hasText: 'Steering' }).click();
   await confirm(page).click();
   await expect(dialog(page)).toBeHidden();
   await expect(status(page)).toHaveText('Goal BG2 and the element under it moved to module Steering.');
@@ -119,14 +126,24 @@ test('from the keyboard: Shift+F10, arrows choose, Enter moves and the focus is 
   for (let step = 0; step < 30 && !(await item.evaluate((element) => element === document.activeElement)); step += 1) await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Enter');
   await expect(dialog(page)).toBeVisible();
-  // The list has the focus; ↑ to Braking, where it is, then ↓ back to Steering, and Enter.
-  await expect(rows(page).nth(2)).toHaveAttribute('aria-selected', 'true');
-  const grid = dialog(page).getByTestId('move-module-list').getByRole('grid');
-  await expect.poll(() => grid.evaluate((element) => element.contains(document.activeElement))).toBe(true);
-  await page.keyboard.press('ArrowUp');
-  await expect(rows(page).nth(1)).toHaveAttribute('aria-selected', 'true');
+  // The select has the focus, on Steering. The arrows open its list and
+  // move through it: Braking, where it is, can be reached and read but not
+  // chosen; Enter chooses Steering, and Enter on the select then moves.
+  await expect(moduleField(page)).toBeFocused();
+  await expect(moduleField(page)).toContainText('Steering');
   await page.keyboard.press('ArrowDown');
-  await expect(rows(page).nth(2)).toHaveAttribute('aria-selected', 'true');
+  await expect(options(page)).toHaveCount(3);
+  await page.keyboard.press('ArrowUp');
+  await expect(options(page).nth(1)).toBeFocused();
+  await expect(options(page).nth(1)).toHaveAttribute('aria-disabled', 'true');
+  await page.keyboard.press('Enter');
+  await expect(options(page)).toHaveCount(3);
+  await page.keyboard.press('ArrowDown');
+  await expect(options(page).nth(2)).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(options(page)).toHaveCount(0);
+  await expect(moduleField(page)).toContainText('Steering');
+  await expect(moduleField(page)).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(dialog(page)).toBeHidden();
   await expect.poll(() => revision(page)).toBe(2);
@@ -139,8 +156,18 @@ test('in Japanese: the menu item, the dialog and the status', async ({ page }) =
   await opened(page, '&lang=ja');
   await (await menuOf(page, 'BG2')).getByRole('menuitem', { name: 'モジュールへ移動…' }).click();
   await expect(dialog(page)).toBeVisible();
-  await rows(page).nth(2).click();
+  await expect(dialog(page).getByTestId('move-module-count')).toHaveText('BG2、BSn1 が移動します');
   await confirm(page).click();
   await expect(dialog(page)).toBeHidden();
   await expect(status(page)).toContainText('モジュール Steering へ移動しました。');
+});
+
+test('a public node: the menu item is unavailable and says why', async ({ page }) => {
+  await opened(page);
+  const item = (await menuOf(page, 'BG1')).getByRole('menuitem', { name: 'Move to Module…' });
+  await expect(item).toHaveAttribute('aria-disabled', 'true');
+  await expect(item).toHaveAccessibleDescription(/public/);
+  await page.keyboard.press('Escape');
+  await expect(dialog(page)).toHaveCount(0);
+  expect(await revision(page)).toBe(1);
 });
