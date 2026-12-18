@@ -8,6 +8,7 @@ import {
   keptLayout,
   listedPanels,
   loadPanels,
+  loadProblemFilters,
   panelOn,
   readDevelopment,
   readSharedOnce,
@@ -132,12 +133,55 @@ describe('the panels a user turns on and off (CS11, amended 4 December 2026)', (
   });
 });
 
-describe('readProblemFilters (PL8)', () => {
-  it('keeps what is turned off, and drops what is no filter', () => {
-    expect(DEFAULT_FILTERS).toEqual({ severities: [], sources: [] });
-    expect(readProblemFilters({ severities: ['info', 'nonsense'], sources: ['glossary', 3] })).toEqual({ severities: ['info'], sources: ['glossary'] });
-    expect(readProblemFilters({ severities: 'info' })).toEqual({ severities: [], sources: [] });
+describe('readProblemFilters (PL8, PF4)', () => {
+  it('keeps the severities turned off and the kinds hidden, and drops what is no filter', () => {
+    expect(DEFAULT_FILTERS).toEqual({ severities: [], kinds: [] });
+    expect(readProblemFilters({ severities: ['info', 'nonsense'], kinds: ['SACM-MULT-001', 3, 'SACM-MULT-001', 'not a code', 'x'.repeat(65)] })).toEqual({
+      severities: ['info'],
+      kinds: ['SACM-MULT-001'],
+    });
+    expect(readProblemFilters({ severities: 'info', kinds: 'AF-GSN-001' })).toEqual({ severities: [], kinds: [] });
     expect(readProblemFilters(null)).toEqual(DEFAULT_FILTERS);
+  });
+});
+
+describe('loadProblemFilters (PF4)', () => {
+  function storage(entries: Record<string, string>) {
+    const stored: Record<string, string> = { ...entries };
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => stored[key] ?? null,
+      setItem: (key: string, value: string) => (stored[key] = value),
+      removeItem: (key: string) => delete stored[key],
+    });
+    return stored;
+  }
+
+  it('drops the sources kept before, once, keeping the severities and hiding no kind', () => {
+    const stored = storage({ 'assurance-forge.problem-filters.v1': JSON.stringify({ severities: ['info'], sources: ['guidelines', 'file'] }) });
+    expect(loadProblemFilters()).toEqual({ severities: ['info'], kinds: [] });
+    expect(stored).toEqual({ 'assurance-forge.problem-filters.v2': JSON.stringify({ severities: ['info'], kinds: [] }) });
+    // Read again: what was made, and nothing more.
+    expect(loadProblemFilters()).toEqual({ severities: ['info'], kinds: [] });
+    vi.unstubAllGlobals();
+  });
+
+  it('reads the kinds kept, and leaves an earlier form alone once there are some', () => {
+    const v1 = JSON.stringify({ severities: ['error'], sources: ['file'] });
+    const stored = storage({
+      'assurance-forge.problem-filters.v1': v1,
+      'assurance-forge.problem-filters.v2': JSON.stringify({ severities: [], kinds: ['AF-VIEW-003'] }),
+    });
+    expect(loadProblemFilters()).toEqual({ severities: [], kinds: ['AF-VIEW-003'] });
+    expect(stored['assurance-forge.problem-filters.v1']).toBe(v1);
+    vi.unstubAllGlobals();
+  });
+
+  it('is everything shown with nothing kept, or what is kept unreadable', () => {
+    storage({});
+    expect(loadProblemFilters()).toEqual(DEFAULT_FILTERS);
+    storage({ 'assurance-forge.problem-filters.v1': '{not json' });
+    expect(loadProblemFilters()).toEqual(DEFAULT_FILTERS);
+    vi.unstubAllGlobals();
   });
 });
 

@@ -193,14 +193,15 @@ tests = [
 [[capability]]
 id = "AF-METH-001"
 title = "Problems panel"
-description = "The Problems panel lists what is wrong with the case by severity and source, marks it on the diagram, and follows each edit."
+description = "The Problems panel lists what is wrong with the case, filtered by severity and with any kind of problem hidden, marks it on the diagram, and follows each edit."
 status = "available"
 milestone = 1
 tests = [
   "crates/af-problems/tests/problems.rs::the_list_is_ordered_by_severity_then_source_and_the_same_each_time",
   "ui/e2e/problems.spec.ts::the list follows an edit and its undo",
   "ui/e2e/problem-marks.spec.ts::a node with an error or a warning is marked in its worst severity; information marks nothing",
-  "ui/e2e/problem-filters.spec.ts::each severity and source is a toggle with its count, all on at first",
+  "ui/e2e/problem-filters.spec.ts::each severity is a toggle with its count, all on at first; no source is offered (PF1)",
+  "ui/e2e/problem-filters.spec.ts::a row’s context menu hides every problem of its kind, without choosing the row; the line names the kind (PF2, PF3)",
 ]
 docs = ["docs/roadmap/milestone-1-problems.md"]
 
@@ -947,7 +948,7 @@ status = "available"
 milestone = 3
 tests = [
   "crates/af-sccg/tests/prechecks.rs::each_check_fires_where_it_says_and_nowhere_else",
-  "ui/e2e/prechecks.spec.ts::the candidates are information in a Guidelines source, by check and guideline",
+  "ui/e2e/prechecks.spec.ts::the candidates are information, by check and guideline, each check a kind hidden on its own",
   "ui/e2e/findings.spec.ts::a candidate is filed as a finding with its guideline and words",
 ]
 

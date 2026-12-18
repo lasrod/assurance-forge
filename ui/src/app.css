@@ -329,17 +329,22 @@
     color: var(--datum-text-secondary);
   }
 
-  /* The Problems panel's filters (PL8): severities, then sources, each a
-     toggle with its count; they wrap in a narrow dock. */
-  .af-problem-filters {
+  /* The Problems panel's filters (PL8, PF1), and under them while they
+     hide anything the line that says so (PF3): one block that stays at the
+     top while the list scrolls, its one rule under it. */
+  .af-problem-head {
     position: sticky;
     top: 0;
     z-index: 1;
+    border-bottom: 1px solid var(--datum-line-divider);
+    background: var(--datum-surface-panel);
+  }
+
+  /* The severities, each a toggle with its count; they wrap in a narrow dock. */
+  .af-problem-filters {
     flex-wrap: wrap;
     /* Its end is the rows' end, where "Checking…" stands. */
     padding: var(--datum-space-4) var(--datum-space-12) var(--datum-space-4) var(--datum-space-8);
-    border-bottom: 1px solid var(--datum-line-divider);
-    background: var(--datum-surface-panel);
   }
 
   .af-problem-filters .datum-button[data-severity='error'] svg {
@@ -348,6 +353,28 @@
 
   .af-problem-filters .datum-button[data-severity='warning'] svg {
     color: var(--datum-status-warning);
+  }
+
+  /* The count line's controls at its end: Hidden kinds, then Show all (PF3). */
+  .af-problem-filtered-actions {
+    display: inline-flex;
+    flex: none;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: var(--datum-space-8);
+  }
+
+  /* A hidden kind's severity in the Hidden kinds menu, in the colours the rows use. */
+  .af-kind-mark[data-severity='error'] {
+    color: var(--datum-status-error);
+  }
+
+  .af-kind-mark[data-severity='warning'] {
+    color: var(--datum-status-warning);
+  }
+
+  .af-kind-mark[data-severity='info'] {
+    color: var(--datum-status-info);
   }
 
   .af-filter-count {

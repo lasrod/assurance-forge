@@ -140,8 +140,9 @@ test('the marks follow the filters: a kind turned off takes its marks away', asy
   await page.mouse.click(at.x, at.y);
   await expect(list(page).getByRole('option', { selected: true })).toContainText('Goal cl_sub_2 is marked undeveloped');
   await expect(toggle(page, 'Errors')).toHaveAttribute('aria-pressed', 'false');
-  // The source off: no mark at all; on again, they are back.
-  await toggle(page, 'Argument').click();
+  // The warning's kind hidden (PF2): no mark at all; shown again, they are back.
+  await list(page).getByRole('option').filter({ hasText: 'AF-GSN-010' }).click({ button: 'right' });
+  await page.getByRole('menuitem', { name: /Hide problems like this/ }).click();
   await expect.poll(() => amber('cl_sub_2')).toBeLessThan(40);
   await page.getByTestId('problems-filtered').getByRole('button', { name: 'Show all' }).click();
   await expect.poll(() => red('cl_sub_1')).toBeGreaterThan(60);
