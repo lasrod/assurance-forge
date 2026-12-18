@@ -3,17 +3,19 @@
 // checks them without af-mcp or a model.
 
 import { createHash } from 'node:crypto';
-import { cpSync, existsSync, readdirSync, readFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 
 // The case's folder, copied whole, so the files its Solutions and Contexts
 // cite beside it and the cases it links are there to read. No saved review
 // of any case in it is copied: a review starts empty, with no prior
 // findings, whatever the case's suffix (.sacm.xmi, .sacm.xml, .sacm, .xmi).
+const inCaseCopy = (name) => name !== '.git' && !name.endsWith('.review.json');
+
 export function copyCaseFolder(source, folder) {
   cpSync(dirname(source), folder, {
     recursive: true,
-    filter: (path) => basename(path) !== '.git' && !basename(path).endsWith('.review.json'),
+    filter: (path) => inCaseCopy(basename(path)),
   });
   return join(folder, basename(source));
 }
@@ -55,14 +57,16 @@ export async function runPool(items, concurrency, work, stopped = () => false) {
   return results;
 }
 
-// A folder's SHA-256 over every file in it, by its path inside the folder
-// and its bytes, in path order: any file added, removed, renamed or changed
-// changes it.
+// A folder's SHA-256 over every file in it that a case copy holds (no
+// .git, no saved review), by its path inside the folder and its bytes, in
+// path order: any such file added, removed, renamed or changed changes it.
+// The live folder and its copy therefore hash alike.
 export function folderDigest(folder) {
   const hash = createHash('sha256');
   const files = [];
   const walk = (at, prefix) => {
     for (const entry of readdirSync(at, { withFileTypes: true })) {
+      if (!inCaseCopy(entry.name)) continue;
       const path = join(at, entry.name);
       const name = prefix ? `${prefix}/${entry.name}` : entry.name;
       if (entry.isDirectory()) walk(path, name);
@@ -79,14 +83,56 @@ export function folderDigest(folder) {
   return hash.digest('hex');
 }
 
-// The case's folder frozen once for the whole run, into `into`, with no
-// saved review: every pass copies its case from there, never from the
-// checkout, so a branch switch or an edit during a night changes nothing.
-// Made when missing; kept when there. Its digest must be `expected` when
-// one is given (a run going on), or it is refused.
+// The case's folder frozen for the whole run into `into`, with no saved
+// review: every pass copies its case from there, never from the checkout.
+// - With no digest pinned yet (`expected` null), it is frozen afresh from
+//   the checkout, whatever an earlier attempt left in `into`.
+// - With one pinned, the checkout and the copy must both still hash to it:
+//   a case edited or switched since the run began is refused, never used.
 export function freezeCase(source, into, expected = null) {
-  if (!existsSync(into)) copyCaseFolder(source, into);
+  const live = folderDigest(dirname(source));
+  if (expected === null) {
+    rmSync(into, { recursive: true, force: true });
+    copyCaseFolder(source, into);
+  } else {
+    if (live !== expected) throw new Error(`the case folder ${dirname(source)} changed since the run began (its SHA-256 is ${live}, not ${expected}); restore it or use a new output folder`);
+    if (!existsSync(into)) copyCaseFolder(source, into);
+  }
   const digest = folderDigest(into);
-  if (expected && digest !== expected) throw new Error(`${into} is not the case folder the run began with (its SHA-256 is ${digest}, not ${expected}); use a new output folder`);
+  if (digest !== live) throw new Error(`${into} is not a copy of ${dirname(source)}`);
+  if (expected !== null && digest !== expected) throw new Error(`${into} is not the case folder the run began with (its SHA-256 is ${digest}, not ${expected}); use a new output folder`);
   return { source: join(into, basename(source)), digest };
+}
+
+// Written whole or not at all: to <path>.tmp, then renamed over <path>, so
+// a kill mid-write never leaves a cut file.
+export function writeTextAtomic(path, text) {
+  mkdirSync(dirname(path), { recursive: true });
+  const temporary = `${path}.tmp`;
+  writeFileSync(temporary, text);
+  renameSync(temporary, path);
+}
+export const writeJsonAtomic = (path, value) => writeTextAtomic(path, `${JSON.stringify(value, null, 2)}\n`);
+
+// A JSON file read so that damage never crashes the reader: `missing` when
+// there is none, `damaged` with why when it does not parse or is not what
+// `valid` accepts, else `value`.
+export function readJsonSafe(path, valid = () => true) {
+  if (!existsSync(path)) return { state: 'missing' };
+  let value;
+  try {
+    value = JSON.parse(readFileSync(path, 'utf8'));
+  } catch (error) {
+    return { state: 'damaged', why: error.message };
+  }
+  if (!valid(value)) return { state: 'damaged', why: 'not the shape expected' };
+  return { state: 'ok', value };
+}
+
+// A damaged file set aside beside itself, as <path>.damaged-<time>, so what
+// it held can still be read and the work is done again.
+export function setAside(path) {
+  const aside = `${path}.damaged-${Date.now()}`;
+  renameSync(path, aside);
+  return aside;
 }

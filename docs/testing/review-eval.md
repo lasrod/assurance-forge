@@ -25,7 +25,9 @@ node scripts/eval/review-eval.mjs all <out> --baseline <sha> --candidate <sha> \
   [--budget-usd 1] [--timeout-minutes 15] [--seed n] [--expect-sccg 0.11.0,0.12.0]
 ```
 
-The stages can also run one at a time: `build`, then `run`, then `report`.
+The stages can also run one at a time: `build`, then `run`, then `report`,
+each with the same arguments. `all` runs the report only when the build and
+the run succeeded.
 
 - **`--dry-run`** runs every stage without a model. A scripted MCP client
   stands in for each session: it opens the case, reads the packet, marks the
@@ -37,13 +39,33 @@ The stages can also run one at a time: `build`, then `run`, then `report`.
   Without a `#`, every node with a review profile is reviewed.
 - **`--model`** must be a model's full id, as the stream-json `init` event
   gives it (`claude-sonnet-5-5` on 18 December 2026), never an alias such as
-  `sonnet`. An alias can move to a newer model between two nights.
+  `sonnet`. An alias can move to a newer model between two nights. Every
+  stage of a real run needs it, the build and the report too, because each
+  checks it against the manifest's pin.
 - **`<out>` is outside any project.** Claude Code reads `CLAUDE.md` and
   `.claude/` from the folders above the one a session starts in. The run
   therefore refuses an `<out>` inside a git checkout, or below a `CLAUDE.md`,
   a `CLAUDE.local.md` or a `.claude/` folder other than the user's own.
   Otherwise the reviewers would read Assurance Forge's development
   instructions.
+- **The manifest comes first.** On a new `<out>`, the first thing written
+  is `manifest.json` with the arguments' pins and each case's hashes. Every
+  stage then compares its arguments with those pins before it writes
+  anything, and refuses a difference: another commit, case, node list,
+  number of runs, model, limit, concurrency, seed, expected SCCG version or
+  prompt, or a dry run on a real one. The build refuses a build that is
+  not the one pinned. The run refuses `builds.json` when it is not the
+  pinned build, a Claude Code version other than the pinned one, and a plan
+  other than the pinned one. The run stage alone never starts an `<out>`;
+  the build does. To change any of these, use a new `<out>`.
+- **Fail closed.** A tool error (a JSON-RPC error, an answer with no
+  result), a packet with no passes, a pass with no guidelines, and a review
+  report or record missing a field that is counted stop the stage or are
+  counted as failures. None is read with a default.
+- **Written whole.** Every file is written to `<file>.tmp` and then renamed,
+  so a kill never leaves a file cut short. A record that still does not
+  read, or is not its unit's, is set aside as `record.json.damaged-<time>`
+  and its unit is run again. The report counts it as missing.
 - **Stopping and going on.** A unit whose `record.json` exists is not run
   again, so a run stopped part way goes on where it stopped.
   - A unit's `record.json` is written after each pass, so an interruption
@@ -63,11 +85,8 @@ The stages can also run one at a time: `build`, then `run`, then `report`.
     so it pins nothing.
   - Any other outcome is a result of the review and is kept: `incomplete`,
     `not-saved`, `timed-out`, `over-budget` and `over-turns`.
-  - The run refuses an `<out>` whose manifest pins other commits, cases,
-    runs, model, prompt, limits or concurrency. To change any of these, use
-    a new `<out>`.
 - **The exit code** is 0 only when the pins hold and every session
-  completed; 1 otherwise, and 2 on a usage error.
+  completed; 1 otherwise or when a stage is refused, and 2 on a usage error.
 - **The night.** Do not run it between 01:30 and 03:00, when the
   [nightly run](nightly.md) runs.
 
@@ -90,15 +109,21 @@ Each af-mcp is then asked for its `status`. The run stops unless:
 When the two commits are the same (the self-comparison), both must report
 0.11.0. `--expect-sccg` overrides the versions expected.
 
+The first build that passes pins each commit's build in the manifest: its
+submodule commit, the versions it reports, the hashes of af-mcp and of
+`pass-reviewer.md`, and the session's tools. A build run again must match
+those pins before `builds.json` is written.
+
 ### run
 
-**The cases, frozen.** Before anything is planned, each case's folder is
-copied once into `<out>/cases/`, without any saved review, and hashed
-(file by file, with their paths). Every pass copies its case from there,
+**The cases, frozen.** On a new `<out>`, each case's folder is hashed
+(file by file, with their paths, leaving out `.git` and every saved
+review), the hashes are pinned in the manifest, and the folder is then
+copied once into `<out>/cases/`. Every pass copies its case from there,
 and the check that a session left the case unchanged compares against it.
-A branch switch or an edit in the checkout during the night therefore
-changes nothing. A run going on must find the copy with the hash the
-manifest recorded, or it refuses.
+Every later stage checks both the checkout and the copy against the pinned
+hash, and refuses either one changed: a branch switch or an edit in the
+checkout since the run began, even after a plan that failed, is never used.
 
 **The plan.** A scripted client of each commit opens the case and lists
 every node of its tree. `argument_tree` lists at most six levels below its
@@ -112,8 +137,12 @@ commit in one run.
   of: `AF-REVIEW-021` (no SCCG profile: a neutral node, a choice, an away
   element, a module or contract reference) or `AF-REVIEW-040` (an ACP's
   description). Any other refusal stops the run.
-- The run refuses to start when the two commits plan different nodes of
-  a case.
+- A packet with no passes, a pass with no guidelines, or a pass without an
+  id beside others stops the plan; it is never planned as one pass.
+- The run refuses to start when the two commits plan different nodes, SACM
+  ids, passes or guidelines of a case.
+- The plan is pinned in the manifest before the first session, and a run
+  going on must plan the same, unit for unit.
 
 **One session per pass.** Each pass of a unit is one `claude -p` session,
 run as the review skill runs its pass reviewers: one after another, never
@@ -187,21 +216,23 @@ model's, and only that one is pinned.
 
 Scores against the answer keys come with the scorer (L9's third PR). The
 report reads only the units the manifest plans. It refuses to compare when
-a pin fails or a planned unit has no record, and it counts the sessions
-that did not complete.
+a pin fails, the run stage has not finished, or a planned unit has no
+record or a damaged one, and it counts the sessions that did not complete.
 
 ## What it writes
 
 | Path | What |
 |---|---|
 | `builds.json`, `builds/<sha>/` | Each commit's worktree, target folder, af-mcp and its hash, its submodule commit, and the SCCG and Assurance Forge versions it reports |
-| `manifest.json` | The pins (see below), the plan and the order |
+| `manifest.json` | The pins (see below), the plan and the order, written first and then by each stage |
+| `cases/<case>-<hash>/` | Each case's folder, frozen |
 | `prompt-template.txt` | The prompt template, as hashed in the manifest |
 | `runs/<case>-<hash>/<node>-<hash>/<side>/run<k>/record.json` | One unit, its folders named by the case path and node identifier made safe, with the first 8 digits of each name's SHA-256 so that two names never share one. For each pass: its outcome, seconds, turns, notional cost, model, Claude Code version, tools called, refusals, whether the case changed, and the findings and marks it saved, read by the report reader |
 | `runs/…/pass-<id>/` | That pass's `transcript.jsonl` (stream-json), `claude-stderr.log`, `mcp.json`, `agents.json`, `prompt.txt`, and the scratch case with its saved review under `case/` |
 | `report.md`, `report.json` | The report |
 
-**`manifest.json` pins:**
+**`manifest.json` pins** (`pins` holds those the arguments give, compared
+by every stage):
 
 - both commits, with their submodule commits as recorded and as checked out;
 - the SCCG and Assurance Forge versions each af-mcp reported, and its hash;
@@ -211,7 +242,9 @@ that did not complete.
 - the hash of the prompt template and of each case (the answer keys
   come with the seeded cases);
 - the date, the seed, the concurrency, the number of runs, and the budget
-  and time limit per session.
+  and time limit per session;
+- the plan: each commit's nodes, passes and guidelines, and the units in
+  their order.
 
 ## The report reader
 
@@ -224,6 +257,11 @@ into one:
   assessment for each guideline of a pass (D3). This reader is written
   from SCCG 0.12.0's review_result and is provisional until L6c fixes the
   report's shape. L6 corrects it in `READERS` alone.
+
+Both readers fail closed: a report without its `findings` or `marks` list,
+a finding without its id, node, pass, guidelines, problem or state, and an
+assessment code the reader does not know are refused, and the pass is
+recorded `check-failed`.
 
 Each finding comes out with `guidelines` (always a list) and `guideline`
 (its one guideline, or null when it cites several, as a finding saved

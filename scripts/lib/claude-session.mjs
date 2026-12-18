@@ -179,6 +179,9 @@ export function refusalCode(text) {
 
 // What the transcript says: the session's init (model, Claude Code version),
 // its result (turns, cost), the tools called and each refusal.
+// A transcript may be cut short by a kill or a limit: what it does not hold
+// is null on purpose, never a default, and the outcome (eval-lib
+// passOutcome) and the pins read null as "not known".
 export function summarizeTranscript(events) {
   const init = events.find((event) => event.type === 'system' && event.subtype === 'init') ?? null;
   const final = events.findLast((event) => event.type === 'result') ?? null;
@@ -267,13 +270,29 @@ export function mcpClient({ command, args = [], env = process.env, clientName = 
       });
       write({ jsonrpc: '2.0', id, method, params });
     });
+  // Fails closed: a JSON-RPC error, an answer with no result, or a result
+  // whose text is missing or not JSON is thrown, never read as null.
   const tool = async (name, toolArgs) => {
     const answer = await send('tools/call', { name, arguments: toolArgs });
-    const result = answer.result ?? {};
-    const value = JSON.parse(result.content?.[0]?.text ?? 'null');
+    if (answer.error !== undefined) {
+      const error = new Error(`${name}: JSON-RPC error ${answer.error?.code}: ${answer.error?.message}`);
+      error.rpc = answer.error;
+      error.code = undefined;
+      throw error;
+    }
+    const result = answer.result;
+    if (result === null || typeof result !== 'object') throw new Error(`${name}: the answer has no result`);
+    const text = Array.isArray(result.content) ? result.content[0]?.text : undefined;
+    if (typeof text !== 'string') throw new Error(`${name}: the answer has no text`);
+    let value;
+    try {
+      value = JSON.parse(text);
+    } catch {
+      throw new Error(`${name}: the answer's text is not JSON`);
+    }
     if (result.isError) {
-      const error = new Error(`${name} refused: ${value?.code ?? JSON.stringify(answer.error ?? value)}`);
-      error.code = value?.code ?? null;
+      const error = new Error(`${name} refused: ${value?.code ?? text.slice(0, 200)}`);
+      error.code = typeof value?.code === 'string' ? value.code : null;
       throw error;
     }
     return value;
@@ -281,7 +300,7 @@ export function mcpClient({ command, args = [], env = process.env, clientName = 
   return {
     async start() {
       const answer = await send('initialize', { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: clientName, version: '1.0.0' } });
-      if (!answer.result) throw new Error(`initialize: ${JSON.stringify(answer.error)}`);
+      if (answer.error !== undefined || answer.result === null || typeof answer.result !== 'object') throw new Error(`initialize: ${JSON.stringify(answer.error ?? answer)}`);
       write({ jsonrpc: '2.0', method: 'notifications/initialized' });
     },
     tool,

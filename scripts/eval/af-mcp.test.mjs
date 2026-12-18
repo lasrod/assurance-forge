@@ -8,7 +8,7 @@ import { dirname, join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { mcpClient } from '../lib/claude-session.mjs';
-import { allTreeRows } from './eval-lib.mjs';
+import { allTreeRows, planNodes } from './eval-lib.mjs';
 
 const afMcp = process.env.AF_MCP;
 const samples = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', 'testdata', 'sacm');
@@ -29,6 +29,12 @@ test('every node of a sample deeper than argument_tree lists at once', { skip: a
     // Each row's level is one more than its parent's or less: none skipped.
     for (let at = 1; at < rows.length; at += 1) assert.ok(rows[at].level <= rows[at - 1].level + 1, `row ${at}`);
     assert.equal(rows.length, 88);
+    // Every node plans from its real packet, which fails closed on a
+    // packet without passes or a pass without guidelines: none is refused.
+    const { nodes, skipped } = await planNodes({ path: 'oasc', wanted: [], rows, packet: (id) => client.tool('review_packet', { node: id, passes_only: true }) });
+    assert.ok(nodes.length > 0);
+    assert.ok(nodes.every((node) => node.passes.length > 0 && node.passes.every((pass) => pass.guidelines.length > 0)));
+    assert.ok(skipped.every((entry) => ['AF-REVIEW-021', 'AF-REVIEW-040'].includes(entry.why)));
   } finally {
     client.stop();
     rmSync(folder, { recursive: true, force: true });

@@ -126,7 +126,9 @@ export function parseArguments(argv) {
   }
   if (!options.baseline) throw new UsageError('--baseline <sha> is missing');
   if (!options.candidate) throw new UsageError('--candidate <sha> is missing');
-  if (!options.dryRun && ['run', 'all'].includes(stage) && !isFullModelId(options.model)) {
+  // Every stage pins the model in the manifest or checks it against the
+  // pinned one, so every stage of a real run names it.
+  if (!options.dryRun && !isFullModelId(options.model)) {
     throw new UsageError(`--model must be a model's full id, such as claude-sonnet-5-5, not an alias (${JSON.stringify(options.model)})`);
   }
   return options;
@@ -148,7 +150,7 @@ export function expectedSccg(options) {
 export function pinFailures({ expected, builds, model, claudeVersions, sessions = [] }) {
   const failures = [];
   for (const side of ['baseline', 'candidate']) {
-    const reported = builds[side]?.sccgVersion ?? null;
+    const reported = builds[side].sccgVersion;
     if (reported !== expected[side]) failures.push(`the ${side} reports SCCG ${reported ?? 'nothing'}, not ${expected[side]}`);
   }
   const versions = [...new Set(claudeVersions.filter((version) => version !== undefined))];
@@ -159,8 +161,8 @@ export function pinFailures({ expected, builds, model, claudeVersions, sessions 
     // A dry run's scripted sessions, and a session stopped before its init
     // event, say no model or version: they pin nothing.
     if (session.dryRun || (session.model == null && session.claudeCodeVersion == null)) continue;
-    models.add(session.model ?? null);
-    codeVersions.add(session.claudeCodeVersion ?? null);
+    models.add(session.model);
+    codeVersions.add(session.claudeCodeVersion);
   }
   for (const seen of models) {
     if (seen !== model) failures.push(`a session ran on model ${JSON.stringify(seen)}, not ${JSON.stringify(model)}`);
@@ -227,11 +229,14 @@ export function parseAgentDefinition(text) {
     const at = line.indexOf(':');
     if (at > 0) fields[line.slice(0, at).trim()] = line.slice(at + 1).trim();
   }
-  const tools = (fields.tools ?? '')
+  if (!fields.name || !fields.description || !fields.tools) throw new Error('the agent definition lacks its name, description or tools');
+  const tools = fields.tools
     .split(',')
     .map((tool) => tool.trim())
     .filter(Boolean);
-  return { name: fields.name, description: fields.description, model: fields.model, tools, body: match[2].trim() };
+  const body = match[2].trim();
+  if (tools.length === 0 || body === '') throw new Error('the agent definition names no tools or has no prompt');
+  return { name: fields.name, description: fields.description, model: fields.model, tools, body };
 }
 
 // The pass reviewer's tools as this eval's af-mcp names them, with the two
@@ -304,25 +309,147 @@ export const RETRIED_OUTCOMES = ['not-started', 'no-result', 'error', 'check-fai
 // AF-REVIEW-040, an ACP's description. Any other refusal is an error.
 export const NO_PACKET_CODES = ['AF-REVIEW-021', 'AF-REVIEW-040'];
 
-// Each case whose two sides plan other nodes, as a sentence: the two
-// commits must review the same nodes to be compared.
+// Each difference between the two sides' plans, as a sentence: the two
+// commits must review the same nodes, by identifier and SACM id, in the
+// same passes with the same guidelines, to be compared.
 export function planFailures(plans) {
   const failures = [];
   const byCase = new Map();
   for (const { side, spec, plan } of plans) {
     if (!byCase.has(spec.path)) byCase.set(spec.path, {});
-    byCase.get(spec.path)[side] = plan.nodes.map((node) => node.identifier).sort();
+    byCase.get(spec.path)[side] = new Map(plan.nodes.map((node) => [node.identifier, node]));
   }
+  const passKey = (pass) => `${pass.id === null ? '(the one pass)' : pass.id}[${pass.guidelines.join(',')}]`;
   for (const [path, sides] of byCase) {
-    const baseline = sides.baseline ?? [];
-    const candidate = sides.candidate ?? [];
-    const onlyBaseline = baseline.filter((identifier) => !candidate.includes(identifier));
-    const onlyCandidate = candidate.filter((identifier) => !baseline.includes(identifier));
-    if (onlyBaseline.length || onlyCandidate.length) {
-      failures.push(`${path}: the two sides plan other nodes (baseline only: ${onlyBaseline.join(', ') || 'none'}; candidate only: ${onlyCandidate.join(', ') || 'none'})`);
+    if (!sides.baseline || !sides.candidate) {
+      failures.push(`${path}: planned on one side only`);
+      continue;
+    }
+    for (const identifier of new Set([...sides.baseline.keys(), ...sides.candidate.keys()])) {
+      const baseline = sides.baseline.get(identifier);
+      const candidate = sides.candidate.get(identifier);
+      if (!baseline || !candidate) {
+        failures.push(`${path} ${identifier}: planned on the ${baseline ? 'baseline' : 'candidate'} only`);
+        continue;
+      }
+      if (baseline.sacmId !== candidate.sacmId) failures.push(`${path} ${identifier}: SACM id ${baseline.sacmId} on the baseline, ${candidate.sacmId} on the candidate`);
+      const before = baseline.passes.map(passKey).join(' ');
+      const after = candidate.passes.map(passKey).join(' ');
+      if (before !== after) failures.push(`${path} ${identifier}: passes ${before} on the baseline, ${after} on the candidate`);
     }
   }
   return failures;
+}
+
+// One case's nodes to review, from its tree's rows and each node's packet
+// (`packet(sacmId)` answers review_packet with passes_only). Fails closed:
+// a packet without a non-empty `passes` array, a pass without its
+// guidelines, or an id-less pass beside others is refused, never planned as
+// a default. A node is skipped only on a refusal in NO_PACKET_CODES.
+export async function planNodes({ path, wanted, rows, packet }) {
+  const byIdentifier = new Map();
+  for (const row of rows) {
+    if (row.reference || row.away || row.names) continue;
+    if (typeof row.node.identifier !== 'string' || row.node.identifier === '') throw new Error(`${path}: node ${row.node.id} has no identifier`);
+    if (!byIdentifier.has(row.node.identifier)) byIdentifier.set(row.node.identifier, row.node);
+  }
+  const nodes = [];
+  const skipped = [];
+  for (const identifier of wanted.length ? wanted : [...byIdentifier.keys()]) {
+    const node = byIdentifier.get(identifier);
+    if (!node) throw new Error(`${path} has no node ${identifier}`);
+    let answer;
+    try {
+      answer = await packet(node.id);
+    } catch (error) {
+      if (wanted.length || !NO_PACKET_CODES.includes(error.code)) throw new Error(`${path} ${identifier}: ${error.message}`);
+      skipped.push({ identifier, why: error.code });
+      continue;
+    }
+    const passes = answer?.packet?.passes;
+    if (!Array.isArray(passes) || passes.length === 0) throw new Error(`${path} ${identifier}: the packet has no passes`);
+    const planned = passes.map((pass) => {
+      if (pass?.id !== null && (typeof pass?.id !== 'string' || pass.id === '')) throw new Error(`${path} ${identifier}: a pass's id is ${JSON.stringify(pass?.id)}`);
+      if (!Array.isArray(pass.guideline_ids) || pass.guideline_ids.length === 0 || !pass.guideline_ids.every((id) => typeof id === 'string')) {
+        throw new Error(`${path} ${identifier}: pass ${pass.id ?? '(the one pass)'} names no guidelines`);
+      }
+      return { id: pass.id, guidelines: [...pass.guideline_ids] };
+    });
+    if (planned.length > 1 && planned.some((pass) => pass.id === null)) throw new Error(`${path} ${identifier}: a pass with no id beside others`);
+    // `kind` is shown, never compared: absent is said as null.
+    nodes.push({ identifier, sacmId: node.id, kind: node.kind ?? null, passes: planned });
+  }
+  return { nodes, skipped };
+}
+
+// The pins the arguments decide, known before anything is built or run:
+// the commits by full id, the cases asked for, the runs, the model, the
+// limits and the prompt. Every stage compares them with the manifest's and
+// refuses a difference before it writes anything.
+export function argumentPins(options, shas, promptTemplateSha256) {
+  return {
+    baseline: shas.baseline,
+    candidate: shas.candidate,
+    expectedSccg: expectedSccg(options),
+    cases: options.cases.map((spec) => ({ path: spec.path, nodes: spec.nodes })),
+    runs: options.runs,
+    model: options.dryRun ? null : options.model,
+    dryRun: options.dryRun,
+    concurrency: options.concurrency,
+    budgetUsdPerSession: options.budgetUsd,
+    timeoutMinutesPerSession: options.timeoutMinutes,
+    seed: options.seed,
+    promptTemplateSha256,
+  };
+}
+
+// The names of the pins that differ. A seed not asked for (null) takes the
+// pinned one.
+export function pinDifferences(pinned, asked) {
+  const differ = [];
+  for (const name of Object.keys(asked)) {
+    if (name === 'seed' && asked.seed === null) continue;
+    if (JSON.stringify(pinned?.[name]) !== JSON.stringify(asked[name])) differ.push(name);
+  }
+  return differ;
+}
+
+// Every field a pass's entry in a record has, as checkPass writes it and
+// failedPasses fills it in: a record lacking one is damaged, never read
+// with a default.
+export const PASS_FIELDS = [
+  'pass', 'outcome', 'seconds', 'turns', 'costUsd', 'model', 'modelsUsed', 'claudeCodeVersion', 'exitCode', 'timedOut', 'spawnError',
+  'resultSubtype', 'caseChanged', 'toolsCalled', 'refusals', 'coverage', 'report', 'reportError', 'shape', 'findings', 'withdrawn', 'marks',
+];
+
+const validPass = (pass) =>
+  pass !== null &&
+  typeof pass === 'object' &&
+  PASS_FIELDS.every((name) => name in pass) &&
+  (pass.pass === null || typeof pass.pass === 'string') &&
+  typeof pass.outcome === 'string' &&
+  Array.isArray(pass.findings) &&
+  Array.isArray(pass.refusals) &&
+  Array.isArray(pass.marks) &&
+  Array.isArray(pass.modelsUsed) &&
+  pass.toolsCalled !== null &&
+  typeof pass.toolsCalled === 'object' &&
+  typeof pass.timedOut === 'boolean';
+
+// A unit's record as the run writes it: anything else is damaged.
+export function validRecord(record) {
+  return (
+    record !== null &&
+    typeof record === 'object' &&
+    typeof record.node === 'string' &&
+    typeof record.side === 'string' &&
+    typeof record.casePath === 'string' &&
+    typeof record.case === 'string' &&
+    Number.isInteger(record.run) &&
+    typeof record.dryRun === 'boolean' &&
+    Array.isArray(record.passes) &&
+    record.passes.every(validPass)
+  );
 }
 
 // What a run going on does with a pass recorded before: keep its result,
@@ -346,8 +473,13 @@ export async function allTreeRows(tree, maxDepth) {
     let cursor;
     do {
       const answer = await tree(cursor ? { ...args, cursor } : args);
-      rows.push(...(answer.rows ?? []));
-      cursor = answer.next ?? undefined;
+      if (!Array.isArray(answer?.rows)) throw new Error('argument_tree answered no rows');
+      for (const row of answer.rows) {
+        if (typeof row?.node?.id !== 'string' || typeof row.level !== 'number') throw new Error(`argument_tree answered a row without a node id or level: ${JSON.stringify(row).slice(0, 200)}`);
+      }
+      rows.push(...answer.rows);
+      // No `next` (absent or null) is the last page.
+      cursor = typeof answer.next === 'string' ? answer.next : undefined;
     } while (cursor);
     return rows;
   };
@@ -365,25 +497,7 @@ export async function allTreeRows(tree, maxDepth) {
   return rows;
 }
 
-// Whether a run may go on in an output folder whose manifest is `previous`:
-// the same commits and builds, cases, runs, model, prompt and limits.
-export function sameRunSettings(previous, next) {
-  const pinned = (manifest) =>
-    JSON.stringify({
-      sides: manifest.sides,
-      cases: manifest.cases,
-      runs: manifest.runs,
-      model: manifest.model,
-      dryRun: manifest.dryRun,
-      promptTemplateSha256: manifest.promptTemplateSha256,
-      budgetUsdPerSession: manifest.budgetUsdPerSession,
-      timeoutMinutesPerSession: manifest.timeoutMinutesPerSession,
-      concurrency: manifest.concurrency,
-    });
-  return pinned(previous) === pinned(next);
-}
-
-const samePassId = (a, b) => (a ?? null) === (b ?? null);
+const samePassId = (a, b) => a === b;
 
 // Whether a unit is done: every pass it plans has a result that a run going
 // on keeps. A record written part way through (after each pass) is not.
@@ -398,7 +512,7 @@ export function unitDone(plannedPasses, record) {
 // A unit's passes as recorded so far: the passes finished in this attempt,
 // then for each other planned pass what an earlier attempt recorded, in the
 // planned order. A pass with neither is left out, and a run going on runs it.
-export function mergedPasses(plannedPasses, finished, earlier = []) {
+export function mergedPasses(plannedPasses, finished, earlier) {
   const merged = [];
   for (const pass of plannedPasses) {
     const entry = finished.find((done) => samePassId(done.pass, pass.id)) ?? earlier.find((done) => samePassId(done.pass, pass.id));
@@ -410,7 +524,7 @@ export function mergedPasses(plannedPasses, finished, earlier = []) {
 // The passes of a unit the harness failed part way through: those it
 // finished kept as they are, and each other an `error`, which a run going
 // on runs again.
-export function failedPasses(plannedPasses, recorded = []) {
+export function failedPasses(plannedPasses, recorded) {
   return plannedPasses.map(
     (pass) =>
       recorded.find((done) => samePassId(done.pass, pass.id)) ?? {
@@ -422,10 +536,19 @@ export function failedPasses(plannedPasses, recorded = []) {
         model: null,
         modelsUsed: [],
         claudeCodeVersion: null,
+        exitCode: null,
+        timedOut: false,
+        spawnError: null,
+        resultSubtype: null,
+        caseChanged: false,
         toolsCalled: {},
         refusals: [],
         coverage: null,
+        report: null,
+        reportError: null,
+        shape: null,
         findings: [],
+        withdrawn: 0,
         marks: [],
       },
   );

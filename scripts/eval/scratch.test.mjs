@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { copyCaseFolder, folderDigest, freezeCase, readSavedReview, runPool } from './scratch.mjs';
+import { copyCaseFolder, folderDigest, freezeCase, readJsonSafe, readSavedReview, runPool, setAside, writeJsonAtomic } from './scratch.mjs';
 
 const scratch = () => mkdtempSync(join(tmpdir(), 'review-eval-test-'));
 
@@ -69,7 +69,7 @@ test('the pool starts nothing more once stopped', async () => {
   assert.deepEqual(started, [1, 2]);
 });
 
-test("a case is frozen once: later edits to the checkout reach no pass, and a changed copy is refused", () => {
+test("a case is frozen once: later edits to the checkout are refused, never used, and a changed copy is refused", () => {
   const root = scratch();
   try {
     const live = join(root, 'live');
@@ -81,14 +81,48 @@ test("a case is frozen once: later edits to the checkout reach no pass, and a ch
     const first = freezeCase(join(live, 'c.sacm.xmi'), into);
     assert.equal(first.source, join(into, 'c.sacm.xmi'));
     assert.ok(!existsSync(join(into, 'c.review.json')));
-    // A branch switch or an edit in the checkout during the night.
+    // The live folder and its copy hash alike: no saved review counts.
+    assert.equal(first.digest, folderDigest(live));
+    // The pinned folder again: the same copy.
+    assert.equal(freezeCase(join(live, 'c.sacm.xmi'), into, first.digest).digest, first.digest);
+    // A branch switch or an edit in the checkout since the run began: refused.
     writeFileSync(join(live, 'c.sacm.xmi'), 'version 2');
-    const again = freezeCase(join(live, 'c.sacm.xmi'), into, first.digest);
-    assert.equal(again.digest, first.digest);
-    assert.equal(readFileSync(again.source, 'utf8'), 'version 1');
+    assert.throws(() => freezeCase(join(live, 'c.sacm.xmi'), into, first.digest), /changed since the run began/);
+    assert.equal(readFileSync(join(into, 'c.sacm.xmi'), 'utf8'), 'version 1');
+    writeFileSync(join(live, 'c.sacm.xmi'), 'version 1');
     // The copy itself changed: refused.
     writeFileSync(join(into, 'evidence', 'r.md'), 'edited');
-    assert.throws(() => freezeCase(join(live, 'c.sacm.xmi'), into, first.digest), /not the case folder the run began with/);
+    assert.throws(() => freezeCase(join(live, 'c.sacm.xmi'), into, first.digest), /not a copy of/);
+    // With nothing pinned yet, what an earlier attempt left is frozen afresh.
+    writeFileSync(join(live, 'c.sacm.xmi'), 'version 3');
+    const fresh = freezeCase(join(live, 'c.sacm.xmi'), into);
+    assert.equal(readFileSync(fresh.source, 'utf8'), 'version 3');
+    assert.equal(readFileSync(join(into, 'evidence', 'r.md'), 'utf8'), 'cited');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+// A truncated record.json (#1415, fifth review): read as damaged, set aside.
+test('a JSON file is written whole, and one cut short reads as damaged and is set aside', () => {
+  const root = scratch();
+  try {
+    const path = join(root, 'run1', 'record.json');
+    writeJsonAtomic(path, { node: 'G1', passes: [] });
+    assert.deepEqual(readdirSync(join(root, 'run1')), ['record.json']);
+    assert.deepEqual(readJsonSafe(path), { state: 'ok', value: { node: 'G1', passes: [] } });
+    assert.deepEqual(readJsonSafe(join(root, 'none.json')), { state: 'missing' });
+    // Not what the reader accepts.
+    assert.equal(readJsonSafe(path, (value) => Array.isArray(value)).state, 'damaged');
+    // Cut short, as a kill during a plain write leaves it.
+    const text = readFileSync(path, 'utf8');
+    writeFileSync(path, text.slice(0, text.length / 2));
+    const read = readJsonSafe(path);
+    assert.equal(read.state, 'damaged');
+    const aside = setAside(path);
+    assert.ok(!existsSync(path));
+    assert.match(aside, /record\.json\.damaged-\d+$/);
+    assert.equal(readFileSync(aside, 'utf8'), text.slice(0, text.length / 2));
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

@@ -33,7 +33,6 @@ const after = {
     { node: 'n2', pass: 'wording', guideline: 'CL.5', assessment: 'finding' },
     { node: 'n2', pass: 'wording', guideline: 'CL.1', assessment: 'no_finding' },
     { node: 'n2', pass: 'wording', guideline: 'CL.3', assessment: 'cannot_judge' },
-    { node: 'n2', pass: 'wording', guideline: 'CL.9', assessment: 'something new' },
   ],
   marks: [{ node: 'n2', pass: 'structure' }],
 };
@@ -68,7 +67,6 @@ test('a report with one guideline per finding and assessments reads per guidelin
       ['wording', 'CL.5', 'finding', 'assessment'],
       ['wording', 'CL.1', 'no_finding', 'assessment'],
       ['wording', 'CL.3', 'cannot_judge', 'assessment'],
-      ['wording', 'CL.9', 'unknown', 'assessment'],
       ['structure', null, 'no_finding', 'mark'],
     ],
   );
@@ -124,4 +122,25 @@ test('a finding its reviewer withdrew is no finding and covers no pass', () => {
   const after11 = normalizeReport({ ...after, findings: [{ ...after.findings[0], status: { state: 'withdrawn' } }] });
   assert.deepEqual(after11.findings, []);
   assert.equal(after11.withdrawn.length, 1);
+});
+
+// Fail closed (#1415, fifth review): a field the eval counts by is never
+// read with a default.
+test('a report missing what the eval counts by is refused, never defaulted', () => {
+  const without = (entry, name) => Object.fromEntries(Object.entries(entry).filter(([key]) => key !== name));
+  assert.throws(() => normalizeReport(without(before, 'findings')), /no findings list/);
+  assert.throws(() => normalizeReport(without(before, 'marks')), /no marks list/);
+  assert.throws(() => normalizeReport(without(before, 'version')), /no version/);
+  for (const name of ['id', 'node', 'pass', 'guidelines', 'problem', 'status']) {
+    assert.throws(() => normalizeReport({ ...before, findings: [without(before.findings[0], name)] }), /the review report has/, name);
+  }
+  assert.throws(() => normalizeReport({ ...before, findings: [{ ...before.findings[0], guidelines: [] }] }), /citing no guideline/);
+  assert.throws(() => normalizeReport({ ...before, findings: [{ ...before.findings[0], status: {} }] }), /without its state/);
+  assert.throws(() => normalizeReport({ ...before, marks: [without(before.marks[0], 'pass')] }), /mark without its node or pass/);
+  // The per-guideline shape: an unknown assessment code, or none, is refused.
+  assert.throws(() => normalizeReport({ ...after, assessments: [{ node: 'n2', pass: 'wording', guideline: 'CL.9', assessment: 'something new' }] }), /does not know/);
+  assert.throws(() => normalizeReport({ ...after, assessments: [{ node: 'n2', pass: 'wording', guideline: 'CL.9' }] }), /does not know/);
+  assert.throws(() => normalizeReport({ ...after, assessments: [{ node: 'n2', pass: 'wording', assessment: 'finding' }] }), /without its node, pass or guideline/);
+  assert.throws(() => normalizeReport(without(after, 'marks')), /no marks list/);
+  assert.throws(() => passCoverage(normalizeReport(before), { node: 'n1', pass: undefined }), /a pass is its id or null/);
 });

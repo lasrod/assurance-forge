@@ -19,6 +19,17 @@
 
 const ASSESSMENTS = new Set(['finding', 'no_finding', 'not_applicable', 'cannot_judge']);
 
+// Fails closed: a report missing a field the eval counts by (a finding's
+// id, node, pass, guidelines, problem or state; a mark's or assessment's
+// node, pass and guideline; an assessment's code) is refused, never read
+// with a default. Fields only shown (the identifier, the statement, the
+// repair) are null when absent.
+const refuse = (why, entry) => {
+  throw new Error(`the review report ${why}: ${JSON.stringify(entry).slice(0, 200)}`);
+};
+const isPass = (entry) => entry !== null && typeof entry === 'object' && 'pass' in entry && (entry.pass === null || typeof entry.pass === 'string');
+const isList = (value) => Array.isArray(value) && value.length > 0 && value.every((item) => typeof item === 'string');
+
 const statement = (filedAgainst) => {
   const texts = filedAgainst?.statement;
   if (!Array.isArray(texts)) return null;
@@ -26,36 +37,44 @@ const statement = (filedAgainst) => {
 };
 
 function finding(raw, guidelines) {
+  if (typeof raw?.id !== 'string' || typeof raw.node !== 'string') refuse('has a finding without its id or node', raw);
+  if (!isPass(raw)) refuse(`has finding ${raw.id} without its pass`, raw);
+  if (!isList(guidelines)) refuse(`has finding ${raw.id} citing no guideline`, raw);
+  if (typeof raw.problem !== 'string') refuse(`has finding ${raw.id} without its problem`, raw);
+  if (typeof raw.status?.state !== 'string') refuse(`has finding ${raw.id} without its state`, raw);
   return {
-    id: raw.id ?? null,
-    node: raw.node ?? null,
+    id: raw.id,
+    node: raw.node,
     identifier: raw.filedAgainst?.identifier ?? null,
     role: raw.filedAgainst?.role ?? null,
     statement: statement(raw.filedAgainst),
-    pass: raw.pass ?? null,
+    pass: raw.pass,
     guidelines,
     guideline: guidelines.length === 1 ? guidelines[0] : null,
-    problem: raw.problem ?? '',
+    problem: raw.problem,
     repair: raw.repair ?? null,
-    state: raw.status?.state ?? null,
+    state: raw.status.state,
     sccgVersion: raw.sccgVersion ?? null,
   };
 }
 
+function mark(raw) {
+  if (typeof raw?.node !== 'string' || !isPass(raw)) refuse('has a mark without its node or pass', raw);
+  return { node: raw.node, identifier: raw.filedAgainst?.identifier ?? null, pass: raw.pass, guideline: null, assessment: 'no_finding', via: 'mark' };
+}
+
+const list = (report, name) => {
+  if (!Array.isArray(report[name])) refuse(`has no ${name} list`, { [name]: report[name] });
+  return report[name];
+};
+
 // Before 0.12: `guidelines` lists, and `marks` per pass.
 const passMarks = {
   shape: 'pass-marks',
-  reads: (report) => !Array.isArray(report.assessments) && (report.findings ?? []).every((raw) => raw.guideline === undefined),
+  reads: (report) => !('assessments' in report) && list(report, 'findings').every((raw) => raw?.guideline === undefined),
   read(report) {
-    const findings = (report.findings ?? []).map((raw) => finding(raw, Array.isArray(raw.guidelines) ? raw.guidelines : []));
-    const coverage = (report.marks ?? []).map((mark) => ({
-      node: mark.node ?? null,
-      identifier: mark.filedAgainst?.identifier ?? null,
-      pass: mark.pass ?? null,
-      guideline: null,
-      assessment: 'no_finding',
-      via: 'mark',
-    }));
+    const findings = list(report, 'findings').map((raw) => finding(raw, raw.guidelines));
+    const coverage = list(report, 'marks').map(mark);
     return { findings, coverage };
   },
 };
@@ -63,36 +82,28 @@ const passMarks = {
 // After L6 (provisional, from SCCG 0.12.0's review_result): a finding with
 // one `guideline` (or, as saved before 0.12, a `guidelines` list), and
 // `assessments`, one per guideline of a pass. A pass mark stays shorthand
-// for no_finding on each of its guidelines (D3) and is read as such.
+// for no_finding on each of its guidelines (D3) and is read as such. An
+// assessment code it does not know is refused: L6 adds it here.
 const perGuideline = {
   shape: 'per-guideline',
-  reads: (report) => Array.isArray(report.assessments) || (report.findings ?? []).some((raw) => typeof raw.guideline === 'string'),
+  reads: (report) => 'assessments' in report || list(report, 'findings').some((raw) => raw?.guideline !== undefined),
   read(report) {
-    const findings = (report.findings ?? []).map((raw) =>
-      finding(raw, typeof raw.guideline === 'string' ? [raw.guideline] : Array.isArray(raw.guidelines) ? raw.guidelines : []),
-    );
+    const findings = list(report, 'findings').map((raw) => finding(raw, typeof raw?.guideline === 'string' ? [raw.guideline] : raw?.guidelines));
     const coverage = [];
-    for (const assessment of report.assessments ?? []) {
-      const code = assessment.assessment ?? assessment.code ?? null;
+    for (const assessment of list(report, 'assessments')) {
+      if (typeof assessment?.node !== 'string' || !isPass(assessment) || typeof assessment.guideline !== 'string') refuse('has an assessment without its node, pass or guideline', assessment);
+      const code = assessment.assessment;
+      if (!ASSESSMENTS.has(code)) refuse(`has an assessment ${JSON.stringify(code)} this reader does not know`, assessment);
       coverage.push({
-        node: assessment.node ?? null,
+        node: assessment.node,
         identifier: assessment.filedAgainst?.identifier ?? null,
-        pass: assessment.pass ?? null,
-        guideline: assessment.guideline ?? null,
-        assessment: ASSESSMENTS.has(code) ? code : 'unknown',
+        pass: assessment.pass,
+        guideline: assessment.guideline,
+        assessment: code,
         via: 'assessment',
       });
     }
-    for (const mark of report.marks ?? []) {
-      coverage.push({
-        node: mark.node ?? null,
-        identifier: mark.filedAgainst?.identifier ?? null,
-        pass: mark.pass ?? null,
-        guideline: null,
-        assessment: 'no_finding',
-        via: 'mark',
-      });
-    }
+    for (const raw of list(report, 'marks')) coverage.push(mark(raw));
     return { findings, coverage };
   },
 };
@@ -108,11 +119,12 @@ export function normalizeReport(report, readers = READERS) {
   }
   const reader = readers.find((candidate) => candidate.reads(report));
   if (!reader) throw new Error(`no reader for review report version ${report.version}`);
+  if (typeof report.version !== 'number' || typeof report.sccgVersion !== 'string') throw new Error('the review report has no version or sccgVersion');
   const { findings: all, coverage } = reader.read(report);
   return {
     shape: reader.shape,
-    version: report.version ?? null,
-    sccgVersion: report.sccgVersion ?? null,
+    version: report.version,
+    sccgVersion: report.sccgVersion,
     findings: all.filter((entry) => !isWithdrawn(entry)),
     withdrawn: all.filter(isWithdrawn),
     coverage,
@@ -124,7 +136,8 @@ export function normalizeReport(report, readers = READERS) {
 // pass is covered, by a finding, a mark, or an assessment of every
 // guideline the pass names when `guidelines` is given.
 export function passCoverage(normalized, { node, pass, guidelines = null }) {
-  const samePass = (entry) => (entry.pass ?? null) === (pass ?? null) && entry.node === node;
+  if (pass !== null && typeof pass !== 'string') throw new Error(`a pass is its id or null, not ${JSON.stringify(pass)}`);
+  const samePass = (entry) => entry.pass === pass && entry.node === node;
   const findings = normalized.findings.filter((entry) => samePass(entry) && !isWithdrawn(entry));
   const coverage = normalized.coverage.filter(samePass);
   const marked = coverage.some((entry) => entry.via === 'mark');

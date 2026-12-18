@@ -1,8 +1,13 @@
 // node --test scripts/eval/eval-lib.test.mjs
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { mcpClient } from '../lib/claude-session.mjs';
 import {
   allTreeRows,
+  argumentPins,
   expectedSccg,
   failedPasses,
   folderName,
@@ -14,15 +19,18 @@ import {
   passOutcome,
   passPrompt,
   NO_PACKET_CODES,
+  PASS_FIELDS,
+  pinDifferences,
   pinFailures,
   planFailures,
+  planNodes,
   resumeAction,
   RETRIED_OUTCOMES,
-  sameRunSettings,
   schedule,
   sessionTools,
   unitDone,
   UsageError,
+  validRecord,
 } from './eval-lib.mjs';
 
 const A = 'aaaaaaa1111';
@@ -101,9 +109,11 @@ test('a session runs only on a model named by its full id', () => {
   assert.throws(() => parseArguments([...base, '--model', 'sonnet']), /full id/);
   assert.throws(() => parseArguments([...base, '--model', 'claude-sonnet']), /full id/);
   assert.throws(() => parseArguments(['all', 'out', '--baseline', A, '--candidate', B, '--model', 'opus']), /full id/);
-  // Neither a build, a report nor a dry run reaches a model.
-  assert.doesNotThrow(() => parseArguments(['build', 'out', '--baseline', A, '--candidate', B]));
-  assert.doesNotThrow(() => parseArguments(['report', 'out', '--baseline', A, '--candidate', B]));
+  // Every stage pins the model or checks it against the pin: a build and a
+  // report name it too. A dry run reaches no model.
+  assert.throws(() => parseArguments(['build', 'out', '--baseline', A, '--candidate', B]), /full id/);
+  assert.throws(() => parseArguments(['report', 'out', '--baseline', A, '--candidate', B]), /full id/);
+  assert.doesNotThrow(() => parseArguments(['build', 'out', '--baseline', A, '--candidate', B, '--model', 'claude-sonnet-5-5']));
   assert.doesNotThrow(() => parseArguments([...base, '--dry-run']));
   assert.ok(isFullModelId('claude-sonnet-5-5'));
   assert.ok(isFullModelId('claude-sonnet-4-5-20250929'));
@@ -187,6 +197,13 @@ test("the pass reviewer's definition reads, and its session gets af-mcp's names 
   assert.equal(agent.body, 'You review one pass.');
   assert.deepEqual(sessionTools(agent), ['mcp__assurance-forge__status', 'mcp__assurance-forge__review_packet', 'mcp__assurance-forge__open_case', 'mcp__assurance-forge__save_review']);
   assert.throws(() => parseAgentDefinition('no front matter'), /front matter/);
+  // Fail closed: no name, description, tools or prompt is refused.
+  for (const line of ['name: pass-reviewer', 'description: Reviews one pass.', 'tools: ']) {
+    const start = definition.indexOf(line.split(':')[0]);
+    const end = definition.indexOf('\n', start);
+    assert.throws(() => parseAgentDefinition(definition.slice(0, start) + definition.slice(end + 1)), /lacks its name, description or tools/, line);
+  }
+  assert.throws(() => parseAgentDefinition(definition.replace('You review one pass.', '')), /no prompt/);
   assert.ok(parseAgentDefinition(definition.replaceAll('\n', '\r\n')).body.startsWith('You review'));
 });
 
@@ -216,34 +233,50 @@ test('only a session that did not run as a review is tried again', () => {
   for (const kept of ['completed', 'incomplete', 'not-saved', 'timed-out', 'over-budget', 'over-turns']) assert.ok(!RETRIED_OUTCOMES.includes(kept));
 });
 
-test('a run goes on only with the same commits, cases, runs, model, prompt and limits', () => {
-  const manifest = {
-    sides: { baseline: { sha: 'a' }, candidate: { sha: 'b' } },
-    cases: [{ path: 'c', nodes: ['G1'], sha256: 'h' }],
-    runs: 5,
+// Another candidate on a finished <out> (#1415, fifth review): every stage
+// compares the arguments with the manifest's pins before it writes.
+test('a stage goes on only with the arguments the manifest pins', () => {
+  const options = parseArguments([...base, '--model', 'claude-sonnet-5-5', '--seed', '7']);
+  const shas = { baseline: 'a'.repeat(40), candidate: 'b'.repeat(40) };
+  const pinned = argumentPins(options, shas, 'p');
+  assert.deepEqual(pinned, {
+    baseline: shas.baseline,
+    candidate: shas.candidate,
+    expectedSccg: { baseline: '0.11.0', candidate: '0.12.0' },
+    cases: [{ path: 'testdata/sacm/sacm_example_core_argument.sacm.xmi', nodes: [] }],
+    runs: 1,
     model: 'claude-sonnet-5-5',
     dryRun: false,
-    promptTemplateSha256: 'p',
+    concurrency: 2,
     budgetUsdPerSession: 1,
     timeoutMinutesPerSession: 15,
-    concurrency: 2,
-    date: 'then',
-    seed: 1,
-  };
-  assert.ok(sameRunSettings(manifest, { ...manifest, date: 'now', seed: 2 }));
-  for (const [field, value] of [
-    ['sides', { baseline: { sha: 'a' }, candidate: { sha: 'c' } }],
-    ['cases', [{ path: 'c', nodes: ['G1', 'G2'], sha256: 'h' }]],
-    ['runs', 3],
-    ['model', 'claude-opus-5-5'],
-    ['dryRun', true],
-    ['promptTemplateSha256', 'q'],
-    ['budgetUsdPerSession', 0.3],
-    ['timeoutMinutesPerSession', 10],
-    ['concurrency', 1],
+    seed: 7,
+    promptTemplateSha256: 'p',
+  });
+  assert.deepEqual(pinDifferences(pinned, argumentPins(options, shas, 'p')), []);
+  assert.deepEqual(pinDifferences(pinned, argumentPins(options, { ...shas, candidate: 'c'.repeat(40) }, 'p')), ['candidate']);
+  assert.deepEqual(pinDifferences(pinned, argumentPins(options, shas, 'q')), ['promptTemplateSha256']);
+  for (const [extra, name] of [
+    [['--runs', '3'], 'runs'],
+    [['--model', 'claude-opus-5-5'], 'model'],
+    [['--cases', 'testdata/sacm/sacm_example_core_argument.sacm.xmi#G1'], 'cases'],
+    [['--concurrency', '1'], 'concurrency'],
+    [['--budget-usd', '0.3'], 'budgetUsdPerSession'],
+    [['--timeout-minutes', '10'], 'timeoutMinutesPerSession'],
+    [['--seed', '8'], 'seed'],
+    [['--expect-sccg', '0.11.0,0.11.0'], 'expectedSccg'],
   ]) {
-    assert.ok(!sameRunSettings(manifest, { ...manifest, [field]: value }), field);
+    const other = parseArguments([...base, '--model', 'claude-sonnet-5-5', '--seed', '7', ...extra]);
+    assert.deepEqual(pinDifferences(pinned, argumentPins(other, shas, 'p')), [name], name);
   }
+  // A dry run is another run.
+  assert.ok(pinDifferences(pinned, argumentPins(parseArguments([...base, '--dry-run', '--seed', '7']), shas, 'p')).includes('dryRun'));
+  // A seed not given takes the pinned one.
+  assert.deepEqual(pinDifferences(pinned, argumentPins(parseArguments([...base, '--model', 'claude-sonnet-5-5']), shas, 'p')), []);
+  // A manifest missing a pin differs in it.
+  const { runs, ...withoutRuns } = pinned;
+  assert.equal(runs, 1);
+  assert.deepEqual(pinDifferences(withoutRuns, pinned), ['runs']);
 });
 
 test("the harness's own failure after a session is check-failed, tried again; a review not saved is the reviewer's", () => {
@@ -260,13 +293,105 @@ test('only a node with no packet is skipped', () => {
   assert.deepEqual(NO_PACKET_CODES, ['AF-REVIEW-021', 'AF-REVIEW-040']);
 });
 
-test('the two sides must plan the same nodes of each case', () => {
-  const plan = (side, path, identifiers) => ({ side, spec: { path }, plan: { nodes: identifiers.map((identifier) => ({ identifier })) } });
-  assert.deepEqual(planFailures([plan('baseline', 'a', ['G1', 'S1']), plan('candidate', 'a', ['S1', 'G1'])]), []);
-  assert.deepEqual(planFailures([plan('baseline', 'a', ['G1', 'S1']), plan('candidate', 'a', ['G1', 'D1'])]), [
-    'a: the two sides plan other nodes (baseline only: S1; candidate only: D1)',
+const node = (identifier, passes = [['wording', ['CL.1']]], sacmId = identifier.toLowerCase()) => ({ identifier, sacmId, passes: passes.map(([id, guidelines]) => ({ id, guidelines })) });
+const sidePlan = (side, path, nodes) => ({ side, spec: { path }, plan: { nodes } });
+
+test('the two sides must plan the same nodes, passes and guidelines of each case', () => {
+  assert.deepEqual(planFailures([sidePlan('baseline', 'a', [node('G1'), node('S1')]), sidePlan('candidate', 'a', [node('S1'), node('G1')])]), []);
+  assert.deepEqual(planFailures([sidePlan('baseline', 'a', [node('G1'), node('S1')]), sidePlan('candidate', 'a', [node('G1'), node('D1')])]), [
+    'a S1: planned on the baseline only',
+    'a D1: planned on the candidate only',
   ]);
-  assert.equal(planFailures([plan('baseline', 'a', ['G1']), plan('candidate', 'a', ['G1']), plan('baseline', 'b', ['G2']), plan('candidate', 'b', [])]).length, 1);
+  assert.equal(planFailures([sidePlan('baseline', 'a', [node('G1')]), sidePlan('candidate', 'a', [node('G1')]), sidePlan('baseline', 'b', [node('G2')]), sidePlan('candidate', 'b', [])]).length, 1);
+  // The same node with another pass, another guideline, another order or another SACM id.
+  const two = [['wording', ['CL.1']], ['structure', ['AR.2']]];
+  for (const [other, why] of [
+    [node('G1', [['wording', ['CL.1']]]), /passes wording\[CL.1\] structure\[AR.2\] on the baseline, wording\[CL.1\] on the candidate/],
+    [node('G1', [['wording', ['CL.1', 'CL.2']], ['structure', ['AR.2']]]), /CL.1,CL.2/],
+    [node('G1', [['structure', ['AR.2']], ['wording', ['CL.1']]]), /passes/],
+    [node('G1', [[null, ['CL.1']]]), /the one pass/],
+    [node('G1', two, 'other'), /SACM id g1 on the baseline, other on the candidate/],
+  ]) {
+    const failures = planFailures([sidePlan('baseline', 'a', [node('G1', two)]), sidePlan('candidate', 'a', [other])]);
+    assert.equal(failures.length, 1, String(why));
+    assert.match(failures[0], why);
+  }
+  assert.deepEqual(planFailures([sidePlan('baseline', 'a', [node('G1')])]), ['a: planned on one side only']);
+});
+
+const rows = [
+  { node: { id: 'g1', identifier: 'G1', kind: 'goal' }, level: 1 },
+  { node: { id: 's1', identifier: 'S1', kind: 'strategy' }, level: 2 },
+  { node: { id: 'g1', identifier: 'G1' }, level: 3, reference: true },
+];
+const packetOf = (answers) => async (id) => {
+  const answer = answers[id];
+  if (answer instanceof Error) throw answer;
+  return answer;
+};
+const refusal = (code) => Object.assign(new Error(`review_packet refused: ${code}`), { code });
+
+test('a node is planned with the passes its packet gives, and only a node with no packet is skipped', async () => {
+  const plan = await planNodes({
+    path: 'c',
+    wanted: [],
+    rows,
+    packet: packetOf({ g1: { packet: { passes: [{ id: null, guideline_ids: ['CL.1'] }] } }, s1: refusal('AF-REVIEW-021') }),
+  });
+  assert.deepEqual(plan, { nodes: [{ identifier: 'G1', sacmId: 'g1', kind: 'goal', passes: [{ id: null, guidelines: ['CL.1'] }] }], skipped: [{ identifier: 'S1', why: 'AF-REVIEW-021' }] });
+  // Named in --cases, a node with no packet stops the plan.
+  await assert.rejects(planNodes({ path: 'c', wanted: ['S1'], rows, packet: packetOf({ s1: refusal('AF-REVIEW-021') }) }), /c S1: review_packet refused/);
+  await assert.rejects(planNodes({ path: 'c', wanted: ['X9'], rows, packet: packetOf({}) }), /c has no node X9/);
+});
+
+// A packet with no passes (#1415, fifth review): refused, never planned as
+// "the one pass".
+test('a packet without passes, or a pass without guidelines, is refused, never planned with a default', async () => {
+  const plan = (answer) => planNodes({ path: 'c', wanted: ['G1'], rows, packet: packetOf({ g1: answer }) });
+  for (const [answer, why] of [
+    [{}, /the packet has no passes/],
+    [{ packet: {} }, /the packet has no passes/],
+    [{ packet: { passes: [] } }, /the packet has no passes/],
+    [{ packet: { passes: [{ id: 'wording' }] } }, /names no guidelines/],
+    [{ packet: { passes: [{ id: 'wording', guideline_ids: [] }] } }, /names no guidelines/],
+    [{ packet: { passes: [{ guideline_ids: ['CL.1'] }] } }, /a pass's id is undefined/],
+    [{ packet: { passes: [{ id: '', guideline_ids: ['CL.1'] }] } }, /a pass's id is ""/],
+    [{ packet: { passes: [{ id: null, guideline_ids: ['CL.1'] }, { id: 'wording', guideline_ids: ['CL.2'] }] } }, /no id beside others/],
+  ]) {
+    await assert.rejects(plan(answer), why, JSON.stringify(answer));
+  }
+  // Another refusal than "no packet", or an error with no code, stops it too.
+  await assert.rejects(planNodes({ path: 'c', wanted: [], rows, packet: packetOf({ g1: refusal('AF-MCP-011') }) }), /AF-MCP-011/);
+  await assert.rejects(planNodes({ path: 'c', wanted: [], rows, packet: packetOf({ g1: new Error('boom') }) }), /boom/);
+  // A row whose node has no identifier.
+  await assert.rejects(planNodes({ path: 'c', wanted: [], rows: [{ node: { id: 'x' }, level: 1 }], packet: packetOf({}) }), /node x has no identifier/);
+});
+
+// A JSON-RPC error on review_packet (#1415, fifth review): thrown by the
+// client, and the plan stops; it was read as a packet with no passes.
+test('a JSON-RPC error on review_packet stops the plan', async () => {
+  const folder = mkdtempSync(join(tmpdir(), 'fake-mcp-'));
+  const script = join(folder, 'server.mjs');
+  writeFileSync(
+    script,
+    `import { createInterface } from 'node:readline';
+createInterface({ input: process.stdin }).on('line', (line) => {
+  const message = JSON.parse(line);
+  if (message.id === undefined) return;
+  if (message.method === 'initialize') return console.log(JSON.stringify({ jsonrpc: '2.0', id: message.id, result: {} }));
+  console.log(JSON.stringify({ jsonrpc: '2.0', id: message.id, error: { code: -32602, message: 'AF-MCP-011', data: {} } }));
+});
+`,
+  );
+  const client = mcpClient({ command: process.execPath, args: [script] });
+  try {
+    await client.start();
+    await assert.rejects(client.tool('review_packet', { node: 'g1', passes_only: true }), (error) => error.code === undefined && error.rpc.code === -32602 && /JSON-RPC error -32602: AF-MCP-011/.test(error.message));
+    await assert.rejects(planNodes({ path: 'c', wanted: [], rows, packet: (id) => client.tool('review_packet', { node: id, passes_only: true }) }), /c G1: review_packet: JSON-RPC error/);
+  } finally {
+    client.stop();
+    rmSync(folder, { recursive: true, force: true });
+  }
 });
 
 test('a session stopped before its init event pins nothing, and is tried again', () => {
@@ -366,8 +491,8 @@ test("a unit's record keeps the passes finished before, in the planned order", (
   const earlier = [done('wording'), done('structure', 'error')];
   const now = [done('structure')];
   assert.deepEqual(mergedPasses(planned, now, earlier), [done('wording'), done('structure')]);
-  assert.deepEqual(mergedPasses(planned, [done('sufficiency'), done('wording', 'incomplete')]), [done('wording', 'incomplete'), done('sufficiency')]);
-  assert.deepEqual(mergedPasses(planned, []), []);
+  assert.deepEqual(mergedPasses(planned, [done('sufficiency'), done('wording', 'incomplete')], []), [done('wording', 'incomplete'), done('sufficiency')]);
+  assert.deepEqual(mergedPasses(planned, [], []), []);
 });
 
 test('a unit the harness failed keeps its finished passes, and marks only the others as errors', () => {
@@ -381,7 +506,7 @@ test('a unit the harness failed keeps its finished passes, and marks only the ot
     ],
   );
   assert.deepEqual(
-    failedPasses(planned).map((pass) => pass.outcome),
+    failedPasses(planned, []).map((pass) => pass.outcome),
     ['error', 'error', 'error'],
   );
   // A run going on keeps the finished two, and runs the third again.
@@ -389,4 +514,34 @@ test('a unit the harness failed keeps its finished passes, and marks only the ot
     passes.map((pass) => resumeAction(pass)),
     ['keep', 'keep', 'run'],
   );
+});
+
+// A truncated or edited record.json (#1415, fifth review): damaged, never
+// read with a default.
+test("a record lacking a field a pass's entry has is damaged", () => {
+  const pass = Object.fromEntries(PASS_FIELDS.map((name) => [name, null]));
+  Object.assign(pass, { pass: 'wording', outcome: 'completed', findings: [], refusals: [], marks: [], modelsUsed: [], toolsCalled: {}, timedOut: false });
+  const record = { case: 'c.sacm.xmi', casePath: 'testdata/c.sacm.xmi', node: 'G1', side: 'baseline', run: 1, dryRun: false, passes: [pass] };
+  assert.ok(validRecord(record));
+  // failedPasses writes the same fields.
+  assert.ok(validRecord({ ...record, passes: failedPasses([{ id: 'wording' }, { id: null }], []) }));
+  for (const name of PASS_FIELDS) {
+    const { [name]: _, ...without } = pass;
+    assert.ok(!validRecord({ ...record, passes: [without] }), name);
+  }
+  for (const name of ['case', 'casePath', 'node', 'side', 'run', 'dryRun', 'passes']) {
+    const { [name]: _, ...without } = record;
+    assert.ok(!validRecord(without), name);
+  }
+  assert.ok(!validRecord({ ...record, passes: [{ ...pass, pass: undefined }] }));
+  assert.ok(!validRecord({ ...record, passes: [{ ...pass, findings: null }] }));
+  assert.ok(!validRecord(null));
+});
+
+test('a tree answer without rows, or a row without its node or level, is refused', async () => {
+  await assert.rejects(allTreeRows(async () => ({}), 6), /answered no rows/);
+  await assert.rejects(allTreeRows(async () => ({ rows: [{ level: 1 }] }), 6), /without a node id or level/);
+  await assert.rejects(allTreeRows(async () => ({ rows: [{ node: { id: 'a' } }] }), 6), /without a node id or level/);
+  // No next, or a null one, is the last page.
+  assert.equal((await allTreeRows(async () => ({ rows: [{ node: { id: 'a' }, level: 1 }], next: null }), 6)).length, 1);
 });

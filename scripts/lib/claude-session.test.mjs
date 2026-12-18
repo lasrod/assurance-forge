@@ -65,6 +65,10 @@ createInterface({ input: process.stdin }).on('line', (line) => {
   if (message.method === 'initialize') return console.log(JSON.stringify({ jsonrpc: '2.0', id: message.id, result: {} }));
   const name = message.params.name;
   if (name === 'crash') process.exit(3);
+  if (name === 'rpc-error') return console.log(JSON.stringify({ jsonrpc: '2.0', id: message.id, error: { code: -32602, message: 'AF-MCP-011' } }));
+  if (name === 'no-result') return console.log(JSON.stringify({ jsonrpc: '2.0', id: message.id }));
+  if (name === 'no-text') return console.log(JSON.stringify({ jsonrpc: '2.0', id: message.id, result: { content: [] } }));
+  if (name === 'not-json') return console.log(JSON.stringify({ jsonrpc: '2.0', id: message.id, result: { content: [{ type: 'text', text: 'oops' }] } }));
   if (name === 'refuse') return console.log(JSON.stringify({ jsonrpc: '2.0', id: message.id, result: { isError: true, content: [{ type: 'text', text: JSON.stringify({ code: 'AF-REVIEW-021' }) }] } }));
   console.log(JSON.stringify({ jsonrpc: '2.0', id: message.id, result: { content: [{ type: 'text', text: JSON.stringify({ sccg_version: '0.11.0' }) }] } }));
 });
@@ -77,6 +81,11 @@ test('the scripted client answers, and throws a refusal with its code', async ()
     await client.start();
     assert.deepEqual(await client.tool('status', {}), { sccg_version: '0.11.0' });
     await assert.rejects(client.tool('refuse', {}), (error) => error.code === 'AF-REVIEW-021' && /refused: AF-REVIEW-021/.test(error.message));
+    // Fails closed: none of these is read as a value or as a refusal with a code.
+    await assert.rejects(client.tool('rpc-error', {}), (error) => error.code === undefined && error.rpc.message === 'AF-MCP-011' && /JSON-RPC error -32602/.test(error.message));
+    await assert.rejects(client.tool('no-result', {}), (error) => error.code === undefined && /has no result/.test(error.message));
+    await assert.rejects(client.tool('no-text', {}), /has no text/);
+    await assert.rejects(client.tool('not-json', {}), /not JSON/);
   } finally {
     client.stop();
     rmSync(folder, { recursive: true, force: true });
