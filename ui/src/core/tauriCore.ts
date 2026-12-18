@@ -256,6 +256,7 @@ export async function createTauriCore(fonts: FontBytes, language: string): Promi
     setEvidenceArtifact: (evidence, artifact, newPackageName, field, text, language) =>
       invoke<EditResult>('set_evidence_artifact', { evidence, artifact, newPackageName, field, text, language }),
     removeResource: (resource, revision) => invoke<EditResult>('remove_resource', { resource, revision }),
+    removeArtifact: (artifact, revision) => invoke<EditResult>('remove_artifact', { artifact, revision }),
     citableEvidence: () => invoke<CitableEvidence | null>('citable_evidence'),
     citeEvidence: (evidence, element) => invoke<EditResult>('cite_evidence', { evidence, element }),
     moveTargets: (id) => invoke<MoveTargets | null>('move_targets', { id }),

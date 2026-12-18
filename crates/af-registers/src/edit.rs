@@ -10,7 +10,7 @@
 //! cites (EV7). Clearing removes a value, never the `Resource` (EV9).
 //!
 //! A `Resource` nothing refers to (AF-REG-003) is removed, with what it
-//! holds, as its own edit (W52).
+//! holds, as its own edit (W52); so is an `Artifact` (AF-REG-005, W102).
 //!
 //! A name, a version and a date are an `Artifact`'s (§8.6, §12.7): set,
 //! changed or cleared in the one the evidence cites, or given to a new one
@@ -79,6 +79,12 @@ pub enum Refusal {
     NotCitable,
     /// The evidence cites the element already (W101, #1380).
     AlreadyCited,
+    /// The id is of no `Artifact` (W102, #1380).
+    NotArtifact,
+    /// Something in the file refers to the `Artifact`, or to something it
+    /// holds, so removing it would change what that says; or XMI metadata
+    /// names one of them, which would then name nothing (W102, #1380).
+    ArtifactCited,
 }
 
 impl Refusal {
@@ -97,6 +103,8 @@ impl Refusal {
             Refusal::NameLanguage => "AF-EVID-010",
             Refusal::NotCitable => "AF-EVID-011",
             Refusal::AlreadyCited => "AF-EVID-012",
+            Refusal::NotArtifact => "AF-EVID-013",
+            Refusal::ArtifactCited => "AF-EVID-014",
             // One rule for every edit, whichever command made it.
             Refusal::InPatternPackage => "AF-EDIT-103",
         }
@@ -410,31 +418,58 @@ fn make_package(tx: &mut edit::Batch<'_>, name: &str) -> Result<ElementId, Batch
 /// problems list asks it of every `Resource` nothing cites, each time it
 /// is rebuilt.
 pub fn resource_removal(document: &Document, resource: &str) -> Option<Refusal> {
-    let Some(element) = document
-        .get(resource)
-        .filter(|element| element.kind() == SacmKind::Resource)
-    else {
-        return Some(Refusal::NotResource);
+    removal(
+        document,
+        resource,
+        SacmKind::Resource,
+        Refusal::NotResource,
+        Refusal::ResourceCited,
+    )
+}
+
+/// Why the `Artifact` `artifact` cannot be removed (W102, #1380), or `None`
+/// when it can: AF-EVID-013 when it is no `Artifact`; AF-EVID-014 when
+/// anything outside it refers to it or to what it holds, or XMI metadata
+/// names one of those ids, as [`resource_removal`] asks of a `Resource`.
+pub fn artifact_removal(document: &Document, artifact: &str) -> Option<Refusal> {
+    removal(
+        document,
+        artifact,
+        SacmKind::Artifact,
+        Refusal::NotArtifact,
+        Refusal::ArtifactCited,
+    )
+}
+
+/// Why the element `id`, which must be a `kind`, cannot be removed with
+/// what it holds: `not` when it is no `kind`, `cited` when anything outside
+/// it refers to it or to what it holds, or XMI metadata names one of them.
+fn removal(
+    document: &Document,
+    id: &str,
+    kind: SacmKind,
+    not: Refusal,
+    cited: Refusal,
+) -> Option<Refusal> {
+    let Some(element) = document.get(id).filter(|element| element.kind() == kind) else {
+        return Some(not);
     };
     let inside = |holder: SacmElement<'_>| {
-        holder.id().as_str() == resource
-            || holder
-                .ancestors()
-                .any(|above| above.id().as_str() == resource)
+        holder.id().as_str() == id || holder.ancestors().any(|above| above.id().as_str() == id)
     };
-    let cited = std::iter::once(element)
+    let referred = std::iter::once(element)
         .chain(element.descendants().map(|(below, _)| below))
         .flat_map(held_ids)
-        .any(|id| {
+        .any(|held| {
             document
-                .referrers(id.as_str())
+                .referrers(held.as_str())
                 .iter()
                 .any(|referrer| !inside(referrer.holder()))
         });
     // #802: what nothing refers to may still be named by XMI metadata,
     // which refuses the delete too. Asked only of what the index leaves.
     let named = || af_gsn::commands::named(document, element.id()) != Named::Not;
-    (cited || named()).then_some(Refusal::ResourceCited)
+    (referred || named()).then_some(cited)
 }
 
 /// The ids an element holds that a reference can name: its own, and its
@@ -477,23 +512,53 @@ pub fn remove_resource(
     if let Some(refusal) = resource_removal(document, resource) {
         return Err(refusal.into());
     }
+    removed(document, resource, Refusal::ResourceCited)
+}
+
+/// W102 (#1380): removes the `Artifact` `artifact`, which nothing cites,
+/// with what it holds: its name, version, date, descriptions, notes,
+/// constraints, tagged values and properties. The package it is in stays,
+/// empty or not, and nothing else changes.
+///
+/// # Errors
+///
+/// As [`artifact_removal`] says, XMI metadata naming an id it holds
+/// included (AF-EVID-014).
+pub fn remove_artifact(
+    document: &mut Document,
+    artifact: &str,
+) -> Result<BatchMutation, LocationError> {
+    if let Some(refusal) = artifact_removal(document, artifact) {
+        return Err(refusal.into());
+    }
+    removed(document, artifact, Refusal::ArtifactCited)
+}
+
+/// The element `id` deleted with all it holds, as one batch; a delete
+/// libSACM refuses because something refers to what it removes is `cited`.
+fn removed(
+    document: &mut Document,
+    id: &str,
+    cited: Refusal,
+) -> Result<BatchMutation, LocationError> {
     edit::batch(document, |tx| -> Result<(), BatchError> {
-        tx.apply(deletion(resource))?;
+        tx.apply(deletion(id))?;
         Ok(())
     })
     .map_err(|error| {
         if cites(error.error()) {
-            LocationError::Refused(Refusal::ResourceCited)
+            LocationError::Refused(cited)
         } else {
             LocationError::Edit(error)
         }
     })
 }
 
-/// The delete of W52: the element with all it holds, refused while
-/// anything outside refers to it (libSACM's default reference policy).
-fn deletion(resource: &str) -> DeleteElement {
-    DeleteElement::new(resource).with_package_policy(PackageDeletePolicy::DeleteRecursively)
+/// The delete of W52 and W102: the element with all it holds, refused
+/// while anything outside refers to it (libSACM's default reference
+/// policy).
+fn deletion(id: &str) -> DeleteElement {
+    DeleteElement::new(id).with_package_policy(PackageDeletePolicy::DeleteRecursively)
 }
 
 /// Whether libSACM refused a delete because something outside refers to

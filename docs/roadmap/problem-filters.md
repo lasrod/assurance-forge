@@ -23,7 +23,7 @@ what:
 | Source | What it holds |
 |---|---|
 | Diagram | What the file holds that the diagram does not draw, or draws neutral (AF-VIEW-*), all information |
-| Evidence | Evidence that supports nothing, evidence with no location, a resource nothing cites (AF-REG-001 to 003) |
+| Evidence | Evidence that supports nothing, evidence with no location, a resource nothing cites (AF-REG-001 to 003), an artifact nothing cites (AF-REG-005, #1380) |
 | Guidelines | SCCG's pre-checks: candidates for a reviewer, not defects |
 | Claims and evidence | One problem, AF-REG-004: a Goal with nothing under it, not marked undeveloped |
 

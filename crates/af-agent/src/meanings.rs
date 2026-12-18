@@ -741,6 +741,10 @@ pub const MEANINGS: &[(&str, &str)] = &[
         "AF-REG-003",
         "A resource is cited by nothing; its name, where it has one, is the argument.",
     ),
+    (
+        "AF-REG-005",
+        "An artifact is cited by nothing: no Solution cites it, and nothing else in the case refers to it, as removing the last Solution that cited it leaves it; its name, where it has one, is the argument. removeArtifact removes it.",
+    ),
     // The uninstantiated mark refused (W54), as propose's refusal names it.
     (
         "AF-EDIT-050",
@@ -1199,8 +1203,8 @@ pub const MEANINGS: &[(&str, &str)] = &[
         "AF-EDIT-108",
         "The pattern package holds a link to an element of another file, or content Assurance Forge does not read, so it is not removed: that would be lost unseen.",
     ),
-    // A command of the evidence refused (W45, W46, W52, W53), as propose's
-    // refusal names it.
+    // A command of the evidence refused (W45, W46, W52, W53, W101, W102),
+    // as propose's refusal names it.
     (
         "AF-EVID-001",
         "The element is not a node drawn as a Solution, so it has no location, artifact name, version or date; or it is an away solution, whose evidence is that of the solution it cites, given there.",
@@ -1248,6 +1252,14 @@ pub const MEANINGS: &[(&str, &str)] = &[
     (
         "AF-EVID-012",
         "The Solution cites that Artifact or Resource already: nothing is cited twice.",
+    ),
+    (
+        "AF-EVID-013",
+        "The element is not an artifact (a SACM Artifact), so it is not removed as one.",
+    ),
+    (
+        "AF-EVID-014",
+        "Something in the case refers to the artifact, or to something it holds, so it is not removed: remove what refers to it first. Or XMI metadata in the file names one of them, which no command changes: the artifact then stays.",
     ),
     // The glossary.
     (

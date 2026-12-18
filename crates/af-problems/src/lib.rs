@@ -86,8 +86,8 @@ pub struct Problem {
     pub line: Option<u32>,
     pub column: Option<u32>,
     /// The `lang` of each argument that quotes a case's text, by the
-    /// argument's name (WCAG 3.1.2, #1190): a resource's name (AF-REG-003),
-    /// a glossary finding's text. None for a text with no language, which
+    /// argument's name (WCAG 3.1.2, #1190): a resource's or an artifact's
+    /// name (AF-REG-003, AF-REG-005), a glossary finding's text. None for a text with no language, which
     /// is read as English (#1307); `""` for a term's text, which is in no
     /// language (LG7). An argument not listed is in the interface's words,
     /// or an identifier.
@@ -548,17 +548,21 @@ fn prechecks(document: &Document, view: &View) -> Vec<Problem> {
 }
 
 /// A finding of a register (PL3): a warning or information, about one
-/// element. An element the diagram does not draw, a `Resource`, is named by
-/// its name (T2) as `name`, when it has one.
+/// element. An element the diagram does not draw, a `Resource` or an
+/// `Artifact`, is named by its name (T2) as `name`, when it has one.
 fn register(
     document: &Document,
     source: Source,
     finding: af_registers::problems::Finding,
 ) -> Problem {
-    let named = (finding.rule == af_registers::problems::Rule::ResourceUncited)
-        .then(|| document.get(&finding.element))
-        .flatten()
-        .and_then(|element| element.name());
+    let named = matches!(
+        finding.rule,
+        af_registers::problems::Rule::ResourceUncited
+            | af_registers::problems::Rule::ArtifactUncited
+    )
+    .then(|| document.get(&finding.element))
+    .flatten()
+    .and_then(|element| element.name());
     let name = named
         // A name that is a term reads as the term (L8).
         .and_then(|name| af_terms::text::value_text(document, name))

@@ -154,6 +154,7 @@ const FORWARDED: Record<Forwarded, true> = {
   removeChoice: true,
   setEvidenceArtifact: true,
   removeResource: true,
+  removeArtifact: true,
   citableEvidence: true,
   citeEvidence: true,
   moveTargets: true,

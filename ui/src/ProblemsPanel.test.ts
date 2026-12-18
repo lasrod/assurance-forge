@@ -68,6 +68,15 @@ describe('the repair of a resource nothing cites (W52)', () => {
     expect(repairText(repair, named, ja)).toBe('リソースを削除');
   });
 
+  it('words the removal of an artifact nothing cites in both languages (W102, #1380)', () => {
+    const repair = { kind: 'removeArtifact', artifact: 'ART_old', refusal: null } as const;
+    expect(repairText(repair, named, en)).toBe('Remove the artifact');
+    expect(repairText(repair, named, ja)).toBe('成果物を削除');
+    expect(en('artifactRemoved', { name: 'Old report' })).toBe('Artifact “Old report” removed.');
+    expect(ja('artifactRemoved', { name: 'Old report' })).toBe('成果物「Old report」を削除しました。');
+    expect(en('AF-EVID-014')).toBe('Something in the file refers to this artifact, or to something it holds, so it is not removed.');
+  });
+
   it('words the repairs of a pattern’s parameters in both languages (T3, TP5)', () => {
     const declare = { kind: 'declareParameter', token: '{item}', refusal: null } as const;
     expect(repairText(declare, named, en)).toBe('Declare {item} as a parameter');

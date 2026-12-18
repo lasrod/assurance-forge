@@ -1,0 +1,268 @@
+//! An `Artifact` nothing cites (AF-REG-005; W102 of
+//! `docs/standards/sacm-gsn-mapping.md`; issue #1380): removing a Solution
+//! never removes what it cites, so the `Artifact` it leaves is a problem,
+//! whose repair removes it with what it holds, the package staying, and is
+//! refused while anything still refers to it. Each change is checked to
+//! write strictly, read back as made and leave the file valid.
+
+use af_gsn::view::view;
+use af_registers::edit::{LocationError, Refusal, artifact_removal, remove_artifact};
+use af_registers::problems::{Rule, evidence as evidence_problems};
+use sacm::edit::{self, AddReference, CreateDescription, CreateProperty};
+use sacm::model::{Document, LangString, ReferenceEnd};
+use sacm::xmi::{self, Mode, ReadOptions, WriteOptions};
+
+/// `A_cited` is cited by a piece of evidence; `A_lone` by nothing; `A_from`
+/// and `A_to` only by an `ArtifactAssetRelationship` between them.
+const CASE: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
+  <name content="Case"/>
+  <argumentPackage xmi:id="p"><name content="P"/>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G1"><name content="Safe"/></argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn1" referencedArtifactElement="A_cited"><name content="Tests"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="AE1" source="Sn1" target="G1"><name content="AE1"/></argumentElement>
+  </argumentPackage>
+  <artifactPackage xmi:id="a"><name content="A"/>
+    <artifactElement xmi:type="sacm:Artifact" xmi:id="A_cited" version="2"><name content="Test report"/></artifactElement>
+    <artifactElement xmi:type="sacm:Artifact" xmi:id="A_lone" version="1"><name content="Old report"/></artifactElement>
+    <artifactElement xmi:type="sacm:Artifact" xmi:id="A_from"><name content="Plan"/></artifactElement>
+    <artifactElement xmi:type="sacm:Artifact" xmi:id="A_to"><name content="Review"/></artifactElement>
+    <artifactElement xmi:type="sacm:ArtifactAssetRelationship" xmi:id="rel" source="A_from" target="A_to"><name content="Reviewed by"/></artifactElement>
+  </artifactPackage>
+</sacm:AssuranceCasePackage>"#;
+
+fn read(bytes: &[u8]) -> Document {
+    match xmi::read(bytes, &ReadOptions::default().with_mode(Mode::Strict)) {
+        Ok(output) => {
+            assert!(
+                output.diagnostics().is_empty(),
+                "{:?}",
+                output.diagnostics()
+            );
+            output.into_document()
+        }
+        Err(error) => panic!("a strict read refused it: {error:?}"),
+    }
+}
+
+/// The document written strictly and read back, checked valid and the same.
+fn strict(document: &Document) -> Document {
+    let written = xmi::write(document, &WriteOptions::default().with_mode(Mode::Strict))
+        .unwrap_or_else(|error| panic!("a strict write refused it: {error:?}"));
+    let back = read(written.as_bytes());
+    assert_eq!(sacm::validation::validate(&back), []);
+    assert!(back == *document, "it did not read back as made");
+    back
+}
+
+/// The case, with a description and a property written for `A_lone`.
+fn case() -> Document {
+    let mut document = read(CASE.as_bytes());
+    let en = |text: &str| LangString::new(text).with_lang("en");
+    let applied = edit::apply(
+        &mut document,
+        CreateDescription::new("A_lone", en("The report before the rig changed")).with_id("d_lone"),
+    )
+    .and_then(|_| {
+        edit::apply(
+            &mut document,
+            CreateProperty::new("A_lone", en("Signed")).with_id("q_lone"),
+        )
+    });
+    assert!(applied.is_ok(), "setup: {applied:?}");
+    strict(&document)
+}
+
+fn uncited(document: &Document) -> Vec<String> {
+    let drawn = view(document, "en");
+    evidence_problems(document, &drawn)
+        .into_iter()
+        .filter(|finding| finding.rule == Rule::ArtifactUncited)
+        .map(|finding| finding.element)
+        .collect()
+}
+
+fn refused(result: Result<sacm::edit::BatchMutation, LocationError>) -> Refusal {
+    match result {
+        Err(LocationError::Refused(refusal)) => refusal,
+        other => panic!("expected a refusal, got {other:?}"),
+    }
+}
+
+#[test]
+fn af_reg_005_names_an_artifact_nothing_cites_and_no_other() {
+    let document = case();
+    // Neither the cited one nor the two a relationship names.
+    assert_eq!(uncited(&document), ["A_lone"]);
+    assert_eq!(Rule::ArtifactUncited.code(), "AF-REG-005");
+    assert!(!Rule::ArtifactUncited.is_warning());
+}
+
+#[test]
+fn af_reg_005_follows_a_removed_citation() {
+    // The Solution that cited it gone, as a Solution's removal leaves its
+    // evidence (#1380, 5 a): the Artifact it cited is now cited by nothing.
+    let mut document = case();
+    let gone = edit::apply(&mut document, sacm::edit::DeleteElement::new("AE1"))
+        .and_then(|_| edit::apply(&mut document, sacm::edit::DeleteElement::new("Sn1")));
+    assert!(gone.is_ok(), "setup: {gone:?}");
+    assert_eq!(uncited(&document), ["A_cited", "A_lone"]);
+}
+
+#[test]
+fn w102_an_artifact_nothing_cites_is_removed_with_what_it_holds() {
+    let mut document = case();
+    assert_eq!(artifact_removal(&document, "A_lone"), None);
+    let mutation = remove_artifact(&mut document, "A_lone")
+        .unwrap_or_else(|error| panic!("refused: {error:?}"));
+    // The Artifact, its description and its property, in one batch, and
+    // nothing else.
+    let deleted: Vec<&str> = mutation
+        .deleted_ids()
+        .iter()
+        .map(|id| id.as_str())
+        .collect();
+    assert_eq!(deleted, ["A_lone", "d_lone", "q_lone"]);
+    assert!(mutation.created_ids().is_empty());
+    for gone in ["A_lone", "d_lone", "q_lone"] {
+        assert!(!document.contains(gone), "{gone} is still there");
+    }
+    for kept in ["a", "A_cited", "A_from", "A_to", "rel", "Sn1"] {
+        assert!(document.contains(kept), "{kept} went too");
+    }
+    assert!(uncited(&document).is_empty());
+    strict(&document);
+}
+
+#[test]
+fn af_evid_014_an_artifact_something_refers_to_is_not_removed() {
+    let mut document = case();
+    let before = document.clone();
+    for id in ["A_cited", "A_from", "A_to"] {
+        assert_eq!(
+            artifact_removal(&document, id),
+            Some(Refusal::ArtifactCited),
+            "{id}"
+        );
+        assert_eq!(
+            refused(remove_artifact(&mut document, id)),
+            Refusal::ArtifactCited,
+            "{id}"
+        );
+    }
+    assert_eq!(Refusal::ArtifactCited.code(), "AF-EVID-014");
+    assert!(document == before, "the document changed");
+}
+
+#[test]
+fn af_evid_014_an_artifact_whose_property_something_cites_is_not_removed() {
+    // Nothing cites the Artifact itself, so AF-REG-005 lists it; but a
+    // reference cites its property, which would go with it.
+    let mut document = case();
+    let cited = edit::apply(
+        &mut document,
+        AddReference::new("Sn1", ReferenceEnd::ReferencedArtifactElement, "q_lone"),
+    );
+    assert!(cited.is_ok(), "setup: {cited:?}");
+    let before = document.clone();
+    assert_eq!(uncited(&document), ["A_lone"]);
+    assert_eq!(
+        artifact_removal(&document, "A_lone"),
+        Some(Refusal::ArtifactCited)
+    );
+    assert_eq!(
+        refused(remove_artifact(&mut document, "A_lone")),
+        Refusal::ArtifactCited
+    );
+    assert!(document == before, "the document changed");
+}
+
+#[test]
+fn af_evid_014_xmi_metadata_naming_it_refuses_the_removal() {
+    let base = case();
+    let written = xmi::write(&base, &WriteOptions::default())
+        .unwrap_or_else(|error| panic!("setup: not written: {error:?}"));
+    let body = written
+        .find("?>")
+        .map_or(written.as_str(), |at| &written[at + 2..])
+        .trim_start();
+    for named in ["A_lone", "d_lone", "q_lone"] {
+        let text = format!(
+            r#"<xmi:XMI xmlns:xmi="http://www.omg.org/spec/XMI/20131001"><xmi:Add addition="{named}"/>{body}</xmi:XMI>"#
+        );
+        let mut document = read(text.as_bytes());
+        let before = document.clone();
+        assert_eq!(uncited(&document), ["A_lone"], "{named}");
+        assert_eq!(
+            artifact_removal(&document, "A_lone"),
+            Some(Refusal::ArtifactCited),
+            "{named}: the check"
+        );
+        assert_eq!(
+            refused(remove_artifact(&mut document, "A_lone")),
+            Refusal::ArtifactCited,
+            "{named}: the removal"
+        );
+        assert!(document == before, "{named}: changed");
+    }
+}
+
+#[test]
+fn af_evid_013_only_an_artifact_is_removed_as_one() {
+    let mut document = case();
+    let before = document.clone();
+    for id in ["rel", "Sn1", "a", "nothing"] {
+        assert_eq!(
+            artifact_removal(&document, id),
+            Some(Refusal::NotArtifact),
+            "{id}"
+        );
+        assert_eq!(
+            refused(remove_artifact(&mut document, id)),
+            Refusal::NotArtifact,
+            "{id}"
+        );
+    }
+    assert_eq!(Refusal::NotArtifact.code(), "AF-EVID-013");
+    assert!(document == before, "the document changed");
+}
+
+#[test]
+fn w102_the_check_agrees_with_the_delete_for_every_artifact_in_testdata() {
+    let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/sacm");
+    let mut checked = 0;
+    let mut cited = 0;
+    let entries = std::fs::read_dir(&folder).unwrap_or_else(|error| panic!("{error}"));
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if !path.to_string_lossy().ends_with(".sacm.xmi") {
+            continue;
+        }
+        let bytes = std::fs::read(&path).unwrap_or_else(|error| panic!("{error}"));
+        let Ok(output) = xmi::read(&bytes, &ReadOptions::default()) else {
+            continue;
+        };
+        let document = output.into_document();
+        let artifacts: Vec<String> = document
+            .elements()
+            .filter(|element| element.kind() == sacm::model::ElementKind::Artifact)
+            .map(|element| element.id().as_str().to_owned())
+            .collect();
+        for artifact in artifacts {
+            let said = artifact_removal(&document, &artifact);
+            let mut removed = document.clone();
+            let done = match remove_artifact(&mut removed, &artifact) {
+                Ok(_) => None,
+                Err(LocationError::Refused(refusal)) => Some(refusal),
+                Err(other) => panic!("{}: {artifact}: {other:?}", path.display()),
+            };
+            assert_eq!(said, done, "{}: {artifact}", path.display());
+            checked += 1;
+            cited += usize::from(said.is_some());
+        }
+    }
+    assert!(
+        checked > 10 && cited > 0,
+        "{checked} checked, {cited} cited"
+    );
+}

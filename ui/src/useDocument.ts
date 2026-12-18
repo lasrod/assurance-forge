@@ -259,6 +259,8 @@ type Said =
   | { kind: 'evidenceCited'; identifier: string; resource: boolean; name: string; language?: string | null; shared: readonly string[] }
   /** A Resource nothing cited removed: its name, or null when it has none. */
   | { kind: 'resourceRemoved'; name: string | null; language?: string | null }
+  /** An Artifact nothing cited removed (W102): its name, or null when it has none. */
+  | { kind: 'artifactRemoved'; name: string | null; language?: string | null }
   /**
    * A module added, renamed or removed (W57 to W59): its name, the new one
    * for a rename. It says which module, as its identifier does (MX5), so it
@@ -2495,6 +2497,17 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     [edit],
   );
   /**
+   * Removes the Artifact `artifact`, which nothing cites, with what it holds
+   * (W102, #1380), as its problem of `revision` offered; `name` is its name,
+   * if it has one, for the status, in `language`. The canvas keeps its view
+   * and selection.
+   */
+  const removeArtifact = useCallback(
+    (artifact: string, revision: number, name: string | null, onShown: EditShown, language?: string | null) =>
+      edit((on) => on.removeArtifact(artifact, revision), 'mark', null, null, onShown, { kind: 'artifactRemoved', name, language }),
+    [edit],
+  );
+  /**
    * Adds a term written `text`, named `name`, to `packageId` or the file's
    * one (W40); `newGlossary` when the file has none, and the status says one
    * was made for it.
@@ -3398,6 +3411,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     citableEvidence,
     citeEvidence,
     removeResource,
+    removeArtifact,
     addTerm,
     setTermText,
     setTermCategories,

@@ -251,6 +251,20 @@ describe('the problems of the registers and the glossary (step 4)', () => {
     expect(wordProblem(unnamed, 'en')).toBe('A resource (RES_x) is cited by nothing.');
   });
 
+  it('words an Artifact nothing cites by its name, or else its id, as the dialog names one (#1380)', () => {
+    const named = problem({
+      source: 'evidence',
+      code: 'AF-REG-005',
+      elements: [element('ART_old', null, null)],
+      arguments: [{ name: 'name', value: { type: 'text', value: 'Old report' } }],
+    });
+    expect(wordProblem(named, 'en')).toBe('The artifact “Old report” is cited by nothing.');
+    expect(wordProblem(named, 'ja')).toBe('成果物「Old report」はどこからも引用されていません。');
+    const unnamed = problem({ source: 'evidence', code: 'AF-REG-005', elements: [element('ART_x', null, null)] });
+    expect(wordProblem(unnamed, 'en')).toBe('An unnamed artifact (ART_x) is cited by nothing.');
+    expect(wordProblem(unnamed, 'ja')).toBe('名前のない成果物（ART_x）はどこからも引用されていません。');
+  });
+
   it('holds the place of a case’s text the core gives a language, with that language (#1190)', () => {
     const acronym = problem({
       source: 'glossary',

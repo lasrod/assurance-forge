@@ -259,3 +259,31 @@ test('a resource nothing cites is removed in Japanese too', async ({ page }) => 
   await expect(status(page)).toHaveText('リソースを削除しました。');
   await expect(unnamed).toHaveCount(0);
 });
+
+test('a Solution removed leaves its artifact, which its problem removes, and undo brings it back (W102, #1380)', async ({ page }) => {
+  await opened(page, 'evidence.sacm.xmi');
+  const audit = rows(page).filter({ hasText: 'The artifact “Independent audit” is cited by nothing.' });
+  await expect(audit).toHaveCount(0);
+  // CE1, the only evidence citing the audit, removed: the audit stays.
+  const box = (await page.locator('canvas.af-canvas').boundingBox())!;
+  const state = await hook(page);
+  const bounds = state.diagram!.diagram.nodes.find((node) => node.id === 'CE1')!.bounds;
+  const view = state.viewport!;
+  await page.mouse.click(box.x + (bounds.x + bounds.width / 2) * view.scale + view.offsetX, box.y + (bounds.y + bounds.height / 2) * view.scale + view.offsetY);
+  await expect.poll(async () => (await hook(page)).selected).toBe('CE1');
+  await page.locator('.af-canvas-host').focus();
+  await page.keyboard.press('Delete');
+  await expect.poll(async () => (await hook(page))?.revision).toBe(2);
+  await expect(audit).toHaveCount(1);
+
+  // Chosen, it selects nothing the diagram draws, and offers its removal.
+  await audit.click();
+  await expect(offered(page).getByRole('button')).toHaveText('Remove the artifact');
+  await offered(page).getByRole('button').click();
+  await expect.poll(async () => (await hook(page))?.revision).toBe(3);
+  await expect(status(page)).toHaveText('Artifact “Independent audit” removed.');
+  await expect(audit).toHaveCount(0);
+
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(audit).toHaveCount(1);
+});

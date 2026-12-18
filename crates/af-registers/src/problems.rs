@@ -1,6 +1,6 @@
 //! The registers' problems (milestone 3, step 4; PL1 to PL3 and PL11 of
-//! `docs/roadmap/milestone-3-problems.md`): AF-REG-001 to 003 of the
-//! evidence register. The CSE register's AF-REG-004, a Goal with nothing
+//! `docs/roadmap/milestone-3-problems.md`): AF-REG-001 to 003 and 005 of
+//! the evidence register. The CSE register's AF-REG-004, a Goal with nothing
 //! under it, is gone (PF6 of `docs/roadmap/problem-filters.md`, #1329):
 //! SCCG's EV.1 pre-check reports a claim so, and GSN's AF-GSN-037 a counter
 //! goal.
@@ -27,6 +27,11 @@ pub enum Rule {
     NoLocation,
     /// AF-REG-003: a `Resource` nothing in the file refers to.
     ResourceUncited,
+    /// AF-REG-005: an `Artifact` nothing in the file refers to: no
+    /// evidence cites it, and no relationship or other element names it
+    /// (#1380). Removing a Solution never removes what it cited, so this
+    /// is what it leaves. AF-REG-004, retired (#1329), is not reused.
+    ArtifactUncited,
 }
 
 impl Rule {
@@ -35,6 +40,7 @@ impl Rule {
             Self::EvidenceForNothing => "AF-REG-001",
             Self::NoLocation => "AF-REG-002",
             Self::ResourceUncited => "AF-REG-003",
+            Self::ArtifactUncited => "AF-REG-005",
         }
     }
 
@@ -51,10 +57,10 @@ pub struct Finding {
     pub element: String,
 }
 
-/// The evidence register's findings (AF-REG-001 to 003): for each piece of
-/// evidence in document order, whether it is evidence for nothing, then
-/// whether it has no location; then each `Resource` nothing refers to, in
-/// document order.
+/// The evidence register's findings (AF-REG-001 to 003 and 005): for each
+/// piece of evidence in document order, whether it is evidence for nothing,
+/// then whether it has no location; then each `Resource` and each
+/// `Artifact` nothing refers to, in document order.
 pub fn evidence(document: &Document, view: &View) -> Vec<Finding> {
     // The language reads no location's presence: T3 falls back to any value.
     let mut found: Vec<Finding> = Vec::new();
@@ -96,10 +102,14 @@ pub fn evidence(document: &Document, view: &View) -> Vec<Finding> {
     found.extend(
         document
             .elements()
-            .filter(|element| element.kind() == SacmKind::Resource)
-            .filter(|element| document.referrers(element.id().as_str()).is_empty())
-            .map(|element| Finding {
-                rule: Rule::ResourceUncited,
+            .filter_map(|element| match element.kind() {
+                SacmKind::Resource => Some((element, Rule::ResourceUncited)),
+                SacmKind::Artifact => Some((element, Rule::ArtifactUncited)),
+                _ => None,
+            })
+            .filter(|(element, _)| document.referrers(element.id().as_str()).is_empty())
+            .map(|(element, rule)| Finding {
+                rule,
                 element: element.id().as_str().to_owned(),
             }),
     );

@@ -9,7 +9,7 @@
 //! - [`cse`]: each pairing of a piece of evidence with a claim it supports or
 //!   challenges, the relationship that carries it and its assurance claim
 //!   points (CS1 to CS4; V5 to V8).
-//! - [`problems`]: the registers' problems, AF-REG-001 to 004 (step 4).
+//! - [`problems`]: the registers' problems, AF-REG-001 to 003 and 005 (step 4).
 //!
 //! It reads the GSN view and the document, and changes the document only
 //! through `sacm::edit`; it does no I/O.

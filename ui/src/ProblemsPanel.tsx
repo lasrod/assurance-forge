@@ -659,7 +659,7 @@ export function repairRefusal(repair: ProblemRepair, proposalOpen: boolean): str
   return repair.kind === 'makeContext' ? null : repair.refusal;
 }
 
-/** The name an AF-REG-003 problem gives its resource, or null when it has none. */
+/** The name an AF-REG-003 or AF-REG-005 problem gives its resource or artifact, or null when it has none. */
 export function problemName(problem: Problem): string | null {
   const named = problem.arguments.find((argument) => argument.name === 'name')?.value;
   return named?.type === 'text' && named.value !== '' ? named.value : null;
@@ -739,6 +739,9 @@ function repairPlain(repair: Exclude<ProblemRepair, { kind: 'renumber' }>, named
     case 'removeResource':
       // Nothing draws a resource: it is named as its problem names it.
       return t('repairRemoveResource');
+    case 'removeArtifact':
+      // Nor an artifact (W102, #1380).
+      return t('repairRemoveArtifact');
     case 'declareParameter':
       return t('repairDeclareParameter', { token: repair.token });
     case 'removeParameter':

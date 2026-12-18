@@ -351,3 +351,45 @@ fn issue_1190_a_term_quoted_by_its_id_carries_no_language() {
     );
     assert_eq!(problem.languages, []);
 }
+
+/// #1380: an `Artifact` nothing refers to is AF-REG-005, information, named
+/// by its name with the name's language, or by nothing when it has none;
+/// one a piece of evidence cites, or that only a relationship names, is
+/// not.
+#[test]
+fn issue_1380_an_artifact_cited_by_nothing_is_named_by_its_name() {
+    let document = parse(
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
+  <name content="Case"/>
+  <argumentPackage xmi:id="p"><name content="P"/>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G1"><name content="G1"/></argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn1" referencedArtifactElement="A_cited RES_cited"><name content="Sn1"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="AE1" source="Sn1" target="G1"><name content="AE1"/></argumentElement>
+  </argumentPackage>
+  <artifactPackage xmi:id="ap"><name content="Artifacts"/>
+    <artifactElement xmi:type="sacm:Artifact" xmi:id="A_cited"><name content="Test report"/></artifactElement>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="RES_cited"><name content="Run"/><location><value lang="en" content="runs/1.log"/></location></artifactElement>
+    <artifactElement xmi:type="sacm:Artifact" xmi:id="A_old"><name lang="de" content="Alter Bericht"/></artifactElement>
+    <artifactElement xmi:type="sacm:Artifact" xmi:id="A_unnamed"><name content=""/></artifactElement>
+    <artifactElement xmi:type="sacm:Artifact" xmi:id="A_from"><name content="Plan"/></artifactElement>
+    <artifactElement xmi:type="sacm:Artifact" xmi:id="A_to"><name content="Review"/></artifactElement>
+    <artifactElement xmi:type="sacm:ArtifactAssetRelationship" xmi:id="rel" source="A_from" target="A_to"><name content="Reviewed by"/></artifactElement>
+  </artifactPackage>
+</sacm:AssuranceCasePackage>"#,
+    );
+    let found = listed(&document, "en");
+    assert_eq!(
+        of(&found, Source::Evidence),
+        [
+            row("AF-REG-005", &["A_old"], Some("Alter Bericht")),
+            row("AF-REG-005", &["A_unnamed"], None),
+        ]
+    );
+    let old = found
+        .iter()
+        .find(|problem| problem.code == "AF-REG-005")
+        .expect("AF-REG-005");
+    assert_eq!(old.severity, Severity::Info);
+    assert_eq!(old.languages, [("name".to_owned(), Some("de".to_owned()))]);
+}

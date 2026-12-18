@@ -108,7 +108,7 @@ sources that report through them):
 | PL10 | Glossary problems are raised only in a case with a glossary (a `TerminologyPackage` with a term) | A case that keeps no glossary is not asked to. Without one, every capitalised word would be an undefined acronym |
 | PL11 | Evidence linked to nothing is reported once, by the evidence register. The CSE register's "evidence for nothing" is that problem, and is not raised twice | One fact, one problem. The evidence register is always on, so the problem does not wait for the CSE tab |
 | PL12 | The list does not depend on the interface language: a rule that reads text reads every language's value of it | PL7: every user sees the same list for the same file. T3 falls back to another language's text, so "none in this language" is not "none" |
-| PL13 | A problem about a term (AF-GLOS-001, AF-GLOS-002) offers **Open in Glossary** above the list while it is chosen, which opens the term there as a term on the canvas does (L5). Choosing it, or one about a `Resource` (AF-REG-003), selects nothing, as the diagram draws neither; any other shows the first node it names (P7) | The term is fixed where it is edited. Opening it on choosing would take the dock from the list as the arrows pass it, so it is an action, as a repair is |
+| PL13 | A problem about a term (AF-GLOS-001, AF-GLOS-002) offers **Open in Glossary** above the list while it is chosen, which opens the term there as a term on the canvas does (L5). Choosing it, or one about a `Resource` (AF-REG-003) or an `Artifact` (AF-REG-005), selects nothing, as the diagram draws none of them; any other shows the first node it names (P7) | The term is fixed where it is edited. Opening it on choosing would take the dock from the list as the arrows pass it, so it is an action, as a repair is |
 
 ### The rules (PL3)
 
@@ -117,6 +117,7 @@ sources that report through them):
 | AF-REG-001 | Evidence | Warning | A node drawn as a Solution supports and challenges nothing (V2 is empty), and is the source of no relationship in the file, drawn or not, itself or through an away solution that cites it (V32; modular plan MX20, M5): it is evidence for nothing | The node |
 | AF-REG-002 | Evidence | Information | A piece of evidence has no location: its reference cites no `Resource` with a location (EV6) and no other document (`href`) | The node |
 | AF-REG-003 | Evidence | Information | A `Resource` that nothing in the file refers to, by any reference libSACM knows (an evidence's citation, an `ArtifactAssetRelationship`, a tagged value) | The `Resource`, by its name when it has one |
+| AF-REG-005 | Evidence | Information | An `Artifact` that nothing in the file refers to, as AF-REG-003 asks of a `Resource` (#1380) | The `Artifact`, by its name when it has one |
 | AF-GLOS-001 | Glossary | Warning | Two or more terms have the same text (L2), so an occurrence of it (L3) could be any of them. One problem per text | Every term with that text |
 | AF-GLOS-002 | Glossary | Information | A term has no definition in any language: its `description` is empty or absent (L2, PL12) | The term, by its label, else its id |
 | AF-GLOS-003 | Glossary | Information | A node's statement, in any of its languages, has an acronym that no term's text is and no occurrence (L3) covers: a run of two or more ASCII capital letters, digits, `_` and `-`, with at least one letter, not beginning or ending with `_` or `-`, and with no other letter or digit on either side, Han, hiragana and katakana excepted | The node, and the word |
@@ -132,6 +133,13 @@ sources that report through them):
   (EV9), which may hold a description of its own. It offers the
   `Resource`'s removal as its repair (W52, issue #674), refused while
   anything refers to it or to what it holds.
+- AF-REG-005 is AF-REG-003 for an `Artifact` (#1380, decided by the
+  maintainer on 18 December 2026, point 5): removing a Solution never
+  removes what it cites, which another Solution may cite too (W101), so an
+  `Artifact` the last citer leaves is reported, with its removal as the
+  repair (W102), refused as W52's is. Information, as AF-REG-003. It takes
+  the next code never used: AF-REG-004 was retired (#1329) and is not
+  reused.
 - AF-GLOS-003 is the C++ application's rule, but information, as a guess.
   Each word is reported once per node. A word that is the GSN identifier of
   a node of the case ("G1") is not an acronym. Full-width letters are not

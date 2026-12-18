@@ -1142,6 +1142,13 @@ impl WasmCore {
         json(&self.core.remove_resource(resource, revision))
     }
 
+    /// Removes the `Artifact` `artifact`, which nothing cites, as asked at
+    /// `revision` (W102, #1380). `EditResult` as JSON.
+    #[wasm_bindgen(js_name = removeArtifact)]
+    pub fn remove_artifact(&mut self, artifact: &str, revision: u32) -> Result<String, JsError> {
+        json(&self.core.remove_artifact(artifact, revision))
+    }
+
     /// Adds a term written `text`, named `name`, to the package `package`
     /// or the file's one; a package made for it is named `new_package_name`.
     /// `EditResult` as JSON.
