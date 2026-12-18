@@ -1,7 +1,7 @@
 //! Review packets (milestone 4, step 3, G1): a node's packet built from the
 //! catalogue and the case (PK1), every package under the catalogue's field
 //! names in the state its rule gives (PK2, PK3), the pre-checks for the node
-//! (PK4), several parents or strategies not implemented (PK5), the marks of
+//! (PK4), every parent and strategy listed (V21, V25), the marks of
 //! a pass that found nothing (PK7), and the checks of a finding filed from a
 //! packet (PK9). The case is `testdata/sacm/review-packets.sacm.xmi`.
 
@@ -122,6 +122,36 @@ fn ids(value: &Value) -> Vec<&str> {
                 .collect()
         })
         .unwrap_or_default()
+}
+
+/// The parents `PARENT` lists, each as (id, relationship), in its order.
+fn parents(packet: &Packet) -> Vec<(String, String)> {
+    field(packet, "PARENT", "parent_elements")
+        .as_array()
+        .map(|items| {
+            items
+                .iter()
+                .map(|item| {
+                    (
+                        item["element_id"].as_str().unwrap_or_default().to_owned(),
+                        item["relationship_type"]
+                            .as_str()
+                            .unwrap_or_default()
+                            .to_owned(),
+                    )
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn parent_is(packet: &Packet, id: &str, relationship: &str) {
+    assert_eq!(
+        parents(packet),
+        [(id.to_owned(), relationship.to_owned())],
+        "{}",
+        packet.element.element_id
+    );
 }
 
 fn state(packet: &Packet, id: &str) -> Availability {
@@ -305,11 +335,19 @@ fn pk2_the_carriers_of_the_top_claim() {
     assert_eq!(field(&g1, "SELECTED_CLAIM", "undeveloped"), false);
     // A top claim has no parent: a fact about the case, so empty.
     assert_eq!(state(&g1, "PARENT"), Availability::Empty);
+    assert_eq!(field(&g1, "PARENT", "parent_elements"), &json!([]));
     // Its Strategy, with the justification attached to it.
     assert_eq!(state(&g1, "STRATEGY"), Availability::Available);
-    assert_eq!(field(&g1, "STRATEGY", "element_id"), "S1");
-    assert_eq!(field(&g1, "STRATEGY", "element_type"), "GSN Strategy");
-    assert_eq!(ids(field(&g1, "STRATEGY", "strategy_context")), ["J1"]);
+    let strategies = field(&g1, "STRATEGY", "strategy_elements");
+    assert_eq!(ids(strategies), ["S1"]);
+    assert_eq!(strategies[0]["element_type"], "GSN Strategy");
+    assert_eq!(ids(&strategies[0]["strategy_context"]), ["J1"]);
+    // Not a confidence claim: nothing is its confidence argument's.
+    assert_eq!(state(&g1, "CONFIDENCE_OF"), Availability::Empty);
+    assert_eq!(
+        field(&g1, "CONFIDENCE_OF", "assurance_claim_points"),
+        &json!([])
+    );
     assert_eq!(ids(field(&g1, "CHILDREN", "child_elements")), ["S1"]);
     assert_eq!(
         ids(field(&g1, "DIRECT_CONTEXT", "context_elements")),
@@ -363,8 +401,13 @@ fn pk2_challenges_are_below_a_claim_and_ancestors_give_their_context() {
         &json!(["SupportedBy", "Challenges"])
     );
     // Its parent is the Strategy it is under, by support.
-    assert_eq!(field(&g2, "PARENT", "element_id"), "S1");
-    assert_eq!(field(&g2, "PARENT", "relationship_type"), "SupportedBy");
+    parent_is(&g2, "S1", "SupportedBy");
+    // A case of one module names no module.
+    assert!(
+        field(&g2, "PARENT", "parent_elements")[0]
+            .get("module")
+            .is_none()
+    );
     // G1's context and assumption, through S1, which has none of its own
     // (a justification is not inherited).
     assert_eq!(
@@ -384,13 +427,13 @@ fn pk2_challenges_are_below_a_claim_and_ancestors_give_their_context() {
     let cg1 = held.built("CG1");
     assert_eq!(cg1.profile.id, "challenge_review");
     assert_eq!(cg1.element.element_type, "GSN Counter Claim");
-    assert_eq!(field(&cg1, "PARENT", "element_id"), "G2");
-    assert_eq!(field(&cg1, "PARENT", "relationship_type"), "Challenges");
+    parent_is(&cg1, "G2", "Challenges");
     // A justification hangs from its Strategy, which is its STRATEGY.
     let j1 = held.built("J1");
-    assert_eq!(field(&j1, "PARENT", "element_id"), "S1");
-    assert_eq!(field(&j1, "PARENT", "relationship_type"), "InContextOf");
-    assert_eq!(field(&j1, "STRATEGY", "element_id"), "S1");
+    parent_is(&j1, "S1", "InContextOf");
+    let strategies = field(&j1, "STRATEGY", "strategy_elements");
+    assert_eq!(ids(strategies), ["S1"]);
+    assert_eq!(ids(&strategies[0]["strategy_context"]), ["J1"]);
 }
 
 #[test]
@@ -424,46 +467,61 @@ fn pk2_evidence_gives_its_location_version_and_date() {
 }
 
 #[test]
-fn pk5_several_parents_or_strategies_are_not_implemented_and_none_is_chosen() {
+fn v21_v25_every_parent_and_strategy_is_listed_in_argument_order() {
     let held = Held::sample();
-    // G4 is under S2 and S3.
+    // G4 is under S2 and S3: both, in the argument's order, each by its
+    // relationship (SCCG 0.12.0's `parent_elements`).
     let g4 = held.built("G4");
+    assert_eq!(state(&g4, "PARENT"), Availability::Available);
     assert_eq!(
-        reason(&g4, "PARENT"),
-        (
-            "AF-REVIEW-019",
-            vec!["PARENT".to_owned(), "S2".to_owned(), "S3".to_owned()]
-        )
+        parents(&g4),
+        [
+            ("S2".to_owned(), "SupportedBy".to_owned()),
+            ("S3".to_owned(), "SupportedBy".to_owned())
+        ]
     );
+    // Its ancestors are not one chain: INHERITED_CONTEXT still is not
+    // implemented until it walks every path (#1397, L2).
     assert_eq!(
         state(&g4, "INHERITED_CONTEXT"),
         Availability::NotImplemented
     );
     assert_eq!(reason(&g4, "INHERITED_CONTEXT").0, "AF-REVIEW-019");
-    // G3 is developed through both.
+    // G3 is developed through both Strategies: both listed, each with its
+    // context, sent even when empty.
     let g3 = held.built("G3");
-    assert_eq!(
-        reason(&g3, "STRATEGY"),
-        (
-            "AF-REVIEW-019",
-            vec!["STRATEGY".to_owned(), "S2".to_owned(), "S3".to_owned()]
-        )
-    );
-    // But its own parent and ancestors are one chain.
-    assert_eq!(field(&g3, "PARENT", "element_id"), "S1");
+    assert_eq!(state(&g3, "STRATEGY"), Availability::Available);
+    let strategies = field(&g3, "STRATEGY", "strategy_elements");
+    assert_eq!(ids(strategies), ["S2", "S3"]);
+    for strategy in strategies.as_array().into_iter().flatten() {
+        assert!(strategy["strategy_context"].is_array(), "{strategy}");
+    }
+    parent_is(&g3, "S1", "SupportedBy");
     // C2 is the context of G2 and G3.
     let c2 = held.built("C2");
     assert_eq!(
-        reason(&c2, "PARENT"),
-        (
-            "AF-REVIEW-019",
-            vec!["PARENT".to_owned(), "G2".to_owned(), "G3".to_owned()]
-        )
+        parents(&c2),
+        [
+            ("G2".to_owned(), "InContextOf".to_owned()),
+            ("G3".to_owned(), "InContextOf".to_owned())
+        ]
     );
+    // No package of any node gives AF-REVIEW-019 but INHERITED_CONTEXT.
+    for node in NODES {
+        for each in &held.built(node).data_packages {
+            if each
+                .reason
+                .as_ref()
+                .is_some_and(|reason| reason.code == "AF-REVIEW-019")
+            {
+                assert_eq!(each.id, "INHERITED_CONTEXT", "{node}");
+            }
+        }
+    }
     // G6, below only S3, has one parent, and its ancestors are one chain
     // through G3 to G1.
     let g6 = held.built("G6");
-    assert_eq!(field(&g6, "PARENT", "element_id"), "S3");
+    parent_is(&g6, "S3", "SupportedBy");
     assert_eq!(
         ids(field(&g6, "INHERITED_CONTEXT", "ancestor_context")),
         ["C2", "C1"]
@@ -481,7 +539,7 @@ fn pk4_the_prechecks_of_the_node_with_their_interpretation() {
             .collect()
     };
     let o = |id: &str, outcome| (id.to_owned(), outcome);
-    use PrecheckOutcome::{Candidate, Clear};
+    use PrecheckOutcome::{Candidate, Clear, NotRun};
     // A claim gets the claim checks; G7 is supported directly by a
     // sub-claim and reaches no evidence.
     assert_eq!(
@@ -506,13 +564,23 @@ fn pk4_the_prechecks_of_the_node_with_their_interpretation() {
             o("check-evidence-citation-precision", Candidate),
             o("check-evidence-control-attributes", Candidate),
             o("check-evidence-state-fixed", Clear),
+            // SCCG 0.12.0's EV.10 pre-check, which af-sccg does not run yet
+            // (#1397, L3): not run, never clear.
+            o("check-evidence-restated", NotRun),
         ]
     );
     assert_eq!(
         results("Sn3")[2],
         o("check-evidence-state-fixed", Candidate)
     );
-    assert!(results("Sn1").iter().all(|(_, outcome)| *outcome == Clear));
+    assert!(results("Sn1").iter().all(|(id, outcome)| {
+        *outcome
+            == if af_sccg::prechecks::IMPLEMENTED.contains(&id.as_str()) {
+                Clear
+            } else {
+                NotRun
+            }
+    }));
     let sn2 = held.built("Sn2");
     let control = &sn2.prechecks[1];
     assert_eq!(
@@ -597,10 +665,10 @@ fn pk2_the_intent_and_the_history_are_the_users_and_the_reviews() {
 }
 
 /// An Assumption, a Justification and a Context are challenged (#1024):
-/// SCCG 0.11.0's profiles for them have no SU.1, so their packets get it,
-/// whole, in the profile's one pass, after the profile's own guidelines of
-/// its category's place; never twice, and the profile's own once SCCG adds
-/// it. A counter goal's profile is left as SCCG publishes it.
+/// SCCG 0.11.0's profiles for them had no SU.1, so their packets got it;
+/// 0.12.0's have it, so their packets carry it once, as the profile lists
+/// it, whole, in the profile's one pass. A counter goal's profile is left as
+/// SCCG publishes it.
 #[test]
 fn issue_1024_an_assumption_justification_and_context_packet_carry_su1() {
     let held = Held::sample();
@@ -633,9 +701,13 @@ fn issue_1024_an_assumption_justification_and_context_packet_carry_su1() {
                 .find(|guideline| guideline.id == "SU.1"),
             catalogue().guideline("SU.1")
         );
-        // The profile's own guidelines, in its order, with SU.1 among them.
-        let own: Vec<&str> = sent.iter().copied().filter(|id| *id != "SU.1").collect();
-        assert_eq!(own, profile.guideline_ids, "{node}");
+        // The profile's own guidelines, in its order, with SU.1 among them:
+        // SCCG 0.12.0 lists it, so the packet's are exactly the profile's.
+        assert!(
+            profile.guideline_ids.iter().any(|id| id == "SU.1"),
+            "{node}"
+        );
+        assert_eq!(sent, profile.guideline_ids, "{node}");
         if !profile.guideline_ids.iter().any(|id| id == "SU.1") {
             // Before the first of the profile's guidelines that the
             // catalogue lists after it (SU.2 of an assumption's, RD.1 of a
@@ -1543,10 +1615,10 @@ fn pk1_an_away_element_has_no_packet_and_says_what_it_repeats() {
 }
 
 #[test]
-fn pk2_an_away_parent_gives_only_the_fields_sccg_publishes() {
+fn pk2_an_away_parent_is_listed_with_its_module_and_mark() {
     // A counter goal challenging an away goal has it as its parent; the
-    // package's own fields are SCCG's three and the relationship, never
-    // the away mark, which is a list element's extra data.
+    // package's fields are SCCG's, and the parent, an item of its list,
+    // carries the away mark as any list's element does.
     let challenged = MODULAR.replace(
         "    <argumentElement xmi:type=\"sacm:AssertedInference\" xmi:id=\"inf_vehicle\"",
         "    <argumentElement xmi:type=\"sacm:Claim\" xmi:id=\"CG1\"><name content=\"Doubt\" /></argumentElement>\n    \
@@ -1556,9 +1628,14 @@ fn pk2_an_away_parent_gives_only_the_fields_sccg_publishes() {
     assert_ne!(challenged, MODULAR, "setup");
     let held = Held::new(parse(&challenged), "en");
     let cg1 = held.built("CG1");
-    assert_eq!(field(&cg1, "PARENT", "element_id"), "away_goal_cited");
-    assert_eq!(field(&cg1, "PARENT", "element_type"), "GSN Goal");
-    assert_eq!(field(&cg1, "PARENT", "relationship_type"), "Challenges");
+    parent_is(&cg1, "away_goal_cited", "Challenges");
+    let parent = &field(&cg1, "PARENT", "parent_elements")[0];
+    assert_eq!(parent["element_type"], "GSN Goal");
+    // A case of several modules names each parent's module.
+    assert!(parent["module"].is_string(), "{parent}");
+    // The parent is a list's item now (contract 4.0.0): the away mark goes
+    // with it, as with any list's.
+    assert!(parent.get("away").is_some(), "{parent}");
     let catalogue = catalogue();
     for each in &cg1.data_packages {
         let definition = catalogue
@@ -1618,12 +1695,13 @@ fn df10_a_defeated_node_is_reviewed_and_its_packet_says_what_is_defeated() {
     // Its challenge CH1 stands: the counter goal is listed as it was.
     let challengers = field(&g2, "CHILDREN", "child_elements");
     assert!(entry(challengers, "CG1").get("line_defeated").is_none());
-    // A package's own fields hold no mark of SCCG's not naming (PK2): the
-    // counter goal's PARENT is the defeated goal, without the word.
+    // The counter goal's parent is the defeated goal, marked as any list's
+    // element is; its challenge stands, so its line is not.
     let cg1 = held.built("CG1");
-    assert_eq!(field(&cg1, "PARENT", "element_id"), "G2");
-    let parent = package(&cg1, "PARENT").data.clone().unwrap_or_default();
-    assert!(parent.get("defeated").is_none(), "{parent:?}");
+    parent_is(&cg1, "G2", "Challenges");
+    let parent = &field(&cg1, "PARENT", "parent_elements")[0];
+    assert_eq!(parent["defeated"], true, "{parent}");
+    assert!(parent.get("line_defeated").is_none(), "{parent}");
     // A defeated assumption and justification too.
     assert!(held.built("A1").element.defeated);
     assert!(held.built("J1").element.defeated);
@@ -1643,15 +1721,29 @@ fn df10_a_defeated_node_is_reviewed_and_its_packet_says_what_is_defeated() {
     let assumptions = field(&g1, "DIRECT_CONTEXT", "assumptions");
     assert_eq!(entry(assumptions, "A1")["defeated"], true);
     assert!(entry(assumptions, "A1").get("line_defeated").is_none());
-    // A node under its one parent by a defeated line only: G4, under G1 by
-    // I2; the counter goal CG3, whose challenge CH4 of G6 is defeated. Its
-    // packet says so beside the node; PARENT's fields carry no mark (PK2).
+    // A node under a parent by a defeated line only: G4, under G1 by I2;
+    // the counter goal CG3, whose challenge CH4 of G6 is defeated. PARENT
+    // marks that parent (V21).
+    let line_defeated = |node: &str| -> Vec<bool> {
+        field(&held.built(node), "PARENT", "parent_elements")
+            .as_array()
+            .map(|items| {
+                items
+                    .iter()
+                    .map(|item| item.get("line_defeated") == Some(&json!(true)))
+                    .collect()
+            })
+            .unwrap_or_default()
+    };
     let g4 = held.built("G4");
-    assert!(g4.element.line_defeated);
-    assert_eq!(field(&g4, "PARENT", "element_id"), "G1");
-    assert!(held.built("CG3").element.line_defeated);
-    assert!(!g2.element.line_defeated && !g1.element.line_defeated);
-    assert!(!held.built("CG1").element.line_defeated);
+    parent_is(&g4, "G1", "SupportedBy");
+    assert_eq!(line_defeated("G4"), [true]);
+    assert_eq!(line_defeated("CG3"), [true]);
+    assert_eq!(line_defeated("G2"), [false]);
+    assert!(line_defeated("G1").is_empty());
+    assert_eq!(line_defeated("CG1"), [false]);
+    let element = serde_json::to_value(&g4.element).unwrap_or_default();
+    assert!(element.get("line_defeated").is_none(), "{element}");
     // G6: its evidence's line E1 is defeated, and so is the challenge CH4.
     let g6 = held.built("G6");
     let children = field(&g6, "CHILDREN", "child_elements");
@@ -1668,4 +1760,119 @@ fn df10_a_defeated_node_is_reviewed_and_its_packet_says_what_is_defeated() {
     let children = field(&v1, "CHILDREN", "child_elements");
     assert_eq!(entry(children, "AG2")["defeated"], true);
     assert!(entry(children, "AG2").get("away").is_some());
+}
+
+/// A pre-check the catalogue publishes that af-sccg does not run is
+/// `not_run` on every node it applies to, never `clear` (#1397, L1): a
+/// result nobody computed is not a clean one.
+#[test]
+fn pk4_a_precheck_not_implemented_is_not_run_never_clear() {
+    let held = Held::sample();
+    let catalogue = catalogue();
+    let unimplemented: Vec<&str> = catalogue
+        .prechecks
+        .iter()
+        .map(|precheck| precheck.id.as_str())
+        .filter(|id| !af_sccg::prechecks::IMPLEMENTED.contains(id))
+        .collect();
+    assert_eq!(unimplemented, ["check-evidence-restated"]);
+    let mut seen = 0;
+    for node in NODES {
+        for result in &held.built(node).prechecks {
+            if unimplemented.contains(&result.precheck_id.as_str()) {
+                seen += 1;
+                assert_eq!(result.result, PrecheckOutcome::NotRun, "{node}");
+            }
+        }
+    }
+    // Run on the sample's Solutions: the check is not silent here.
+    assert!(seen >= 3, "{seen}");
+}
+
+/// R1 of `docs/roadmap/sccg-0.12.md`: a nothing-found mark made against
+/// SCCG 0.11.0 covers only the guidelines its pass had then. Where 0.12.0
+/// added one to the pass (EV.10 to a claim's structure, SU.7 to its
+/// sufficiency, EV.10 to a strategy's and evidence's one pass), the mark is
+/// stale; a pass 0.12.0 left as it was keeps its mark; a mark of a version
+/// not known is stale.
+#[test]
+fn r1_a_mark_is_stale_when_its_pass_gained_guidelines_since() {
+    let held = Held::sample();
+    let mut review = Review::new();
+    let mut marked = |node: &str, pass: Option<&str>, version: &str| {
+        let mut mark = review
+            .mark_nothing_found(held.case(), node, pass, None, 1.0)
+            .unwrap_or_else(|refusal| panic!("{node} {pass:?}: {refusal:?}"))
+            .clone();
+        mark.sccg_version = version.to_owned();
+        review.mark_state(held.case(), &mark)
+    };
+    let stale = State::Stale(vec![Change::Pass]);
+    assert_eq!(marked("G1", Some("structure"), "0.11.0"), stale);
+    assert_eq!(marked("G1", Some("sufficiency"), "0.11.0"), stale);
+    assert_eq!(marked("G1", Some("wording"), "0.11.0"), State::Current);
+    assert_eq!(marked("G1", Some("reasoning"), "0.11.0"), State::Current);
+    assert_eq!(marked("S1", None, "0.11.0"), stale);
+    assert_eq!(marked("Sn1", None, "0.11.0"), stale);
+    // SU.1 was the application's in these before SCCG published it (#1024).
+    assert_eq!(marked("A1", None, "0.11.0"), State::Current);
+    assert_eq!(marked("C1", None, "0.11.0"), State::Current);
+    // Made against this catalogue: current; against one not known: stale.
+    assert_eq!(marked("G1", Some("structure"), "0.12.0"), State::Current);
+    assert_eq!(marked("G1", Some("wording"), "0.10.0"), stale);
+    assert_eq!(marked("G1", Some("wording"), "0.13.0"), stale);
+}
+
+/// What `PASS_HISTORY` says each version added is in the pass of the
+/// built-in catalogue it names, and the built-in catalogue is its last
+/// version: a new SCCG version fails this until its additions are entered.
+#[test]
+fn r1_the_pass_history_ends_at_the_built_in_catalogue_and_matches_it() {
+    use af_review::{PASS_HISTORY, review_profile};
+    let catalogue = catalogue();
+    assert_eq!(
+        PASS_HISTORY.last().map(|(version, _)| *version),
+        Some(catalogue.sccg_version.as_str())
+    );
+    for (_, added) in PASS_HISTORY {
+        for (profile_id, pass, guideline) in added {
+            let profile = catalogue
+                .review_profiles
+                .iter()
+                .find(|profile| profile.id == *profile_id)
+                .unwrap_or_else(|| panic!("no {profile_id}"));
+            use af_sccg::Role;
+            let role = [
+                Role::Claim,
+                Role::Strategy,
+                Role::Evidence,
+                Role::Context,
+                Role::Assumption,
+                Role::Justification,
+                Role::Challenge,
+            ]
+            .into_iter()
+            .find(|role| {
+                af_sccg::profile_of(catalogue, *role).is_some_and(|found| found.id == profile.id)
+            })
+            .unwrap_or_else(|| panic!("no role of {profile_id}"));
+            let reviewed = review_profile(catalogue, role).unwrap_or_else(|| panic!("{role:?}"));
+            let ids = match pass {
+                None => {
+                    assert!(reviewed.review_passes.is_empty(), "{profile_id}");
+                    reviewed.guideline_ids.clone()
+                }
+                Some(pass) => reviewed
+                    .review_passes
+                    .iter()
+                    .find(|each| each.id == *pass)
+                    .map(|each| each.guideline_ids.clone())
+                    .unwrap_or_else(|| panic!("{profile_id} has no {pass}")),
+            };
+            assert!(
+                ids.iter().any(|id| id == guideline),
+                "{profile_id} {pass:?} {guideline}"
+            );
+        }
+    }
 }

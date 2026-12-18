@@ -353,7 +353,51 @@ pub enum Change {
     /// node's role.
     Profile { id: String },
     /// Its guidelines are in another pass of the profile now, or in several.
+    /// For a mark: its pass is not the profile's, or holds guidelines it did
+    /// not hold in the catalogue the mark was made against (R1 of
+    /// `docs/roadmap/sccg-0.12.md`).
     Pass,
+}
+
+/// The SCCG versions whose passes this knows, oldest first, the built-in
+/// catalogue's last; and, for each but the first, what it added to a pass
+/// of a profile as the application reviews it ([`review_profile`]): the
+/// profile, the pass (`None` for a profile without passes), the guideline.
+/// SCCG 0.12.0 moved and retired none (`docs/roadmap/sccg-0.12.md`). Its
+/// SU.1 in the assumption, justification and context profiles is not here:
+/// the application gave them SU.1 before (#1024), so their pass is as it
+/// was. A mark of a version not here is of a pass not known, so stale.
+pub const PASS_HISTORY: [(&str, &[(&str, Option<&str>, &str)]); 2] = [
+    ("0.11.0", &[]),
+    (
+        "0.12.0",
+        &[
+            ("claim_review", Some("structure"), "EV.10"),
+            ("claim_review", Some("sufficiency"), "SU.7"),
+            ("strategy_review", None, "EV.10"),
+            ("evidence_review", None, "EV.10"),
+        ],
+    ),
+];
+
+/// Whether the pass `pass` of `profile` holds guidelines now, in the
+/// catalogue of version `now`, that it did not in version `then` (R1).
+/// Unknown versions are taken to differ, as nothing says they do not.
+pub fn pass_changed_since(then: &str, now: &str, profile: &str, pass: Option<&str>) -> bool {
+    if then == now {
+        return false;
+    }
+    let at = |version: &str| PASS_HISTORY.iter().position(|(each, _)| *each == version);
+    let (Some(from), Some(to)) = (at(then), at(now)) else {
+        return true;
+    };
+    if from > to {
+        return true;
+    }
+    PASS_HISTORY[from + 1..=to]
+        .iter()
+        .flat_map(|(_, added)| added.iter())
+        .any(|(each, at_pass, _)| *each == profile && *at_pass == pass)
 }
 
 /// A finding against the case as it is (FI4).
@@ -618,8 +662,10 @@ impl Review {
             changes.push(Change::Statement);
         }
         if !changes.contains(&Change::Role) {
-            let passes: Vec<Option<String>> = role(case.view, node)
-                .and_then(|found| review_profile(case.catalogue, found))
+            let profile =
+                role(case.view, node).and_then(|found| review_profile(case.catalogue, found));
+            let passes: Vec<Option<String>> = profile
+                .as_ref()
                 .map(|profile| {
                     if profile.review_passes.is_empty() {
                         vec![None]
@@ -632,7 +678,18 @@ impl Review {
                     }
                 })
                 .unwrap_or_default();
-            if !passes.contains(&mark.pass) {
+            // A pass that holds a guideline now it did not when marked: the
+            // mark found nothing under guidelines it was never given (R1).
+            if !passes.contains(&mark.pass)
+                || profile.is_some_and(|profile| {
+                    pass_changed_since(
+                        &mark.sccg_version,
+                        &case.catalogue.sccg_version,
+                        &profile.id,
+                        mark.pass.as_deref(),
+                    )
+                })
+            {
                 changes.push(Change::Pass);
             }
         }

@@ -1,5 +1,8 @@
-//! SCCG 0.11.0's deterministic pre-checks (milestone 3, step 5, G4; SG6,
-//! SG7; V15 to V19 of the mapping record). Each result is a candidate, not a
+//! SCCG's deterministic pre-checks (milestone 3, step 5, G4; SG6, SG7; V15
+//! to V19 of the mapping record), as SCCG 0.11.0 read them: the five of
+//! [`IMPLEMENTED`]. SCCG 0.12.0's readings and its sixth pre-check,
+//! `check-evidence-restated`, are lane L3 of #1397; a pre-check the
+//! catalogue has and this does not run is reported `not_run`, never clear. Each result is a candidate, not a
 //! finding: the catalogue's `interpretation` goes with it. Each check answers
 //! its `fires_when`, on the data the mapping record gives a carrier for, and
 //! reads every language's value of a text, so the result is the same in any
@@ -19,6 +22,16 @@ pub const EVIDENCE_TRACE: &str = "check-evidence-trace";
 pub const CITATION_PRECISION: &str = "check-evidence-citation-precision";
 pub const CONTROL_ATTRIBUTES: &str = "check-evidence-control-attributes";
 pub const STATE_FIXED: &str = "check-evidence-state-fixed";
+
+/// The pre-checks [`prechecks`] runs. One of the catalogue's that is not
+/// here has not run, and a packet says so (`not_run`), never `clear`.
+pub const IMPLEMENTED: [&str; 5] = [
+    EXPLICIT_STRATEGY,
+    EVIDENCE_TRACE,
+    CITATION_PRECISION,
+    CONTROL_ATTRIBUTES,
+    STATE_FIXED,
+];
 
 /// The fields EV.7 names, in its order.
 pub const CONTROL_FIELDS: [&str; 5] = ["owner", "version", "status", "date", "location"];

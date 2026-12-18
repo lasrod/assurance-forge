@@ -1,4 +1,4 @@
-//! The built-in catalogue (SG1, SG2): SCCG 0.11.0, read and checked; each
+//! The built-in catalogue (SG1, SG2): SCCG 0.12.0, read and checked; each
 //! check refusing an altered copy; and the role and profile of each kind of
 //! node (SG3).
 
@@ -16,19 +16,19 @@ fn catalogue() -> &'static af_sccg::Catalogue {
 }
 
 #[test]
-fn sg1_the_built_in_catalogue_is_sccg_0_11_0() {
+fn sg1_the_built_in_catalogue_is_sccg_0_12_0() {
     let catalogue = catalogue();
     assert_eq!(
         (
             catalogue.sccg_version.as_str(),
             catalogue.schema_version.as_str()
         ),
-        ("0.11.0", "3.1.0")
+        ("0.12.0", "4.0.0")
     );
-    assert_eq!(catalogue.guidelines.len(), 45);
+    assert_eq!(catalogue.guidelines.len(), 46);
     assert_eq!(catalogue.categories.len(), 6);
     assert_eq!(catalogue.review_profiles.len(), 7);
-    assert_eq!(catalogue.prechecks.len(), 5);
+    assert_eq!(catalogue.prechecks.len(), 6);
     let retired: Vec<&str> = catalogue
         .retired_guidelines
         .iter()
@@ -95,9 +95,15 @@ fn sg2_each_check_refuses_what_it_is_for() {
     assert!(read(BUILT_IN).is_ok());
     // Another contract major, or a version that is not x.y.z.
     assert_eq!(
-        read(&altered(|value| value["schema_version"] = json!("4.0.0"))),
-        Err(CatalogueError::Contract("4.0.0".to_owned()))
+        read(&altered(|value| value["schema_version"] = json!("5.0.0"))),
+        Err(CatalogueError::Contract("5.0.0".to_owned()))
     );
+    assert_eq!(
+        read(&altered(|value| value["schema_version"] = json!("3.1.0"))),
+        Err(CatalogueError::Contract("3.1.0".to_owned()))
+    );
+    // A later minor or patch of major 4 is read.
+    assert!(read(&altered(|value| value["schema_version"] = json!("4.2.7"))).is_ok());
     assert!(matches!(
         read(&altered(|value| value["schema_version"] = json!("3"))),
         Err(CatalogueError::Contract(_))
@@ -331,12 +337,12 @@ fn mx20_an_away_element_has_no_role() {
 fn sg2_the_c_plus_plus_loaders_other_refusals() {
     // A version whose parts are not all numbers.
     assert!(matches!(
-        read(&altered(|value| value["schema_version"] = json!("3.x.y"))),
+        read(&altered(|value| value["schema_version"] = json!("4.x.y"))),
         Err(CatalogueError::Contract(_))
     ));
     assert!(matches!(
         read(&altered(
-            |value| value["schema_version"] = json!("3.1.0-rc1")
+            |value| value["schema_version"] = json!("4.0.0-rc1")
         )),
         Err(CatalogueError::Contract(_))
     ));
@@ -446,12 +452,17 @@ fn pk2_the_packages_are_read_whole_and_checked() {
     let parent = catalogue
         .data_package("PARENT")
         .unwrap_or_else(|| panic!("no PARENT"));
+    assert_eq!(parent.required_fields, ["parent_elements"]);
+    assert!(parent.optional_fields.is_empty());
+    assert!(parent.has_field("parent_elements") && !parent.has_field("relationship_type"));
     assert_eq!(
-        parent.required_fields,
-        ["element_id", "element_type", "text"]
+        parent
+            .field_types
+            .get("parent_elements")
+            .map(String::as_str),
+        Some("list of parent_element")
     );
-    assert_eq!(parent.optional_fields, ["relationship_type"]);
-    assert!(parent.has_field("relationship_type") && !parent.has_field("parent"));
+    assert_eq!(parent.max_items.get("parent_elements"), Some(&20));
     let states: Vec<&str> = catalogue
         .availability_states
         .iter()
@@ -459,9 +470,15 @@ fn pk2_the_packages_are_read_whole_and_checked() {
         .collect();
     assert_eq!(
         states,
-        ["available", "not_implemented", "empty", "withheld"]
+        [
+            "available",
+            "not_implemented",
+            "empty",
+            "withheld",
+            "partial"
+        ]
     );
-    // No profile of 0.11.0 has an exception to `when_unavailable`.
+    // No profile of 0.12.0 has an exception to `when_unavailable`.
     assert!(
         catalogue
             .review_profiles
@@ -472,22 +489,22 @@ fn pk2_the_packages_are_read_whole_and_checked() {
     // A field given twice, or with no meaning.
     assert_eq!(
         read(&altered(|value| {
-            package(value, "PARENT")["optional_fields"] = json!(["relationship_type", "text"]);
+            package(value, "PARENT")["optional_fields"] = json!(["parent_elements"]);
         })),
         Err(CatalogueError::PackageField {
             package: "PARENT".to_owned(),
-            field: "text".to_owned(),
+            field: "parent_elements".to_owned(),
         })
     );
     assert_eq!(
         read(&altered(|value| {
             if let Some(meanings) = package(value, "PARENT")["field_meanings"].as_object_mut() {
-                meanings.remove("relationship_type");
+                meanings.remove("parent_elements");
             }
         })),
         Err(CatalogueError::PackageField {
             package: "PARENT".to_owned(),
-            field: "relationship_type".to_owned(),
+            field: "parent_elements".to_owned(),
         })
     );
     // A `when_absent` for a package the profile does not require, or naming
@@ -525,4 +542,154 @@ fn pk2_the_packages_are_read_whole_and_checked() {
         })),
         Err(CatalogueError::AvailabilityState("empty".to_owned()))
     );
+}
+
+#[test]
+fn g1_contract_4_keys_are_read() {
+    let catalogue = catalogue();
+    assert!(
+        catalogue
+            .when_partial
+            .contains("pre-checks run on the whole case")
+    );
+    assert!(catalogue.value_types.contains("positive integer"));
+    let parent = catalogue
+        .item_type("parent_element")
+        .unwrap_or_else(|| panic!("no parent_element"));
+    assert_eq!(parent.extends.as_deref(), Some("element"));
+    assert!(parent.fields["relationship_type"].required);
+    assert!(!parent.fields["module"].required);
+    let strategy = catalogue
+        .item_type("strategy_element")
+        .unwrap_or_else(|| panic!("no strategy_element"));
+    assert_eq!(
+        strategy.fields["strategy_context"].field_type,
+        "list of element"
+    );
+    let codes: Vec<&str> = catalogue
+        .review_result
+        .assessment_codes
+        .iter()
+        .map(|code| code.id.as_str())
+        .collect();
+    assert_eq!(
+        codes,
+        ["finding", "no_finding", "not_applicable", "cannot_judge"]
+    );
+    let passes: Vec<&str> = catalogue
+        .review_result
+        .pass_states
+        .iter()
+        .map(|state| state.id.as_str())
+        .collect();
+    assert_eq!(passes, ["completed", "failed"]);
+    assert_eq!(catalogue.review_result.review_states.len(), 3);
+    assert!(!catalogue.review_result.instruction.is_empty());
+    // The new package and the profiles that require it.
+    let confidence = catalogue
+        .data_package("CONFIDENCE_OF")
+        .unwrap_or_else(|| panic!("no CONFIDENCE_OF"));
+    assert_eq!(confidence.required_fields, ["assurance_claim_points"]);
+}
+
+#[test]
+fn g1_contract_4_checks_refuse_what_they_are_for() {
+    // A `max_items` for a field that is not a list, or not the package's.
+    assert_eq!(
+        read(&altered(|value| {
+            package(value, "SELECTED_CLAIM")["max_items"] = json!({"text": 3});
+        })),
+        Err(CatalogueError::MaxItems {
+            package: "SELECTED_CLAIM".to_owned(),
+            field: "text".to_owned(),
+        })
+    );
+    assert_eq!(
+        read(&altered(|value| {
+            package(value, "PARENT")["max_items"] = json!({"parents": 3});
+        })),
+        Err(CatalogueError::MaxItems {
+            package: "PARENT".to_owned(),
+            field: "parents".to_owned(),
+        })
+    );
+    // A field type that is neither a value type nor an item type, alone or
+    // in a list; in a package or in an item type.
+    assert_eq!(
+        read(&altered(|value| {
+            package(value, "PARENT")["field_types"]["parent_elements"] =
+                json!("list of parent_thing");
+        })),
+        Err(CatalogueError::FieldType {
+            owner: "PARENT".to_owned(),
+            field: "parent_elements".to_owned(),
+        })
+    );
+    assert_eq!(
+        read(&altered(|value| {
+            package(value, "SELECTED_CLAIM")["field_types"]["undeveloped"] = json!("bool");
+        })),
+        Err(CatalogueError::FieldType {
+            owner: "SELECTED_CLAIM".to_owned(),
+            field: "undeveloped".to_owned(),
+        })
+    );
+    assert_eq!(
+        read(&altered(|value| {
+            if let Some(item) = value["item_types"]
+                .as_array_mut()
+                .and_then(|items| items.iter_mut().find(|item| item["id"] == "term"))
+            {
+                item["fields"]["term"]["type"] = json!("text");
+            }
+        })),
+        Err(CatalogueError::FieldType {
+            owner: "term".to_owned(),
+            field: "term".to_owned(),
+        })
+    );
+    assert_eq!(
+        read(&altered(|value| {
+            if let Some(item) = value["item_types"]
+                .as_array_mut()
+                .and_then(|items| items.iter_mut().find(|item| item["id"] == "parent_element"))
+            {
+                item["extends"] = json!("node");
+            }
+        })),
+        Err(CatalogueError::FieldType {
+            owner: "parent_element".to_owned(),
+            field: "extends".to_owned(),
+        })
+    );
+    // `review_result` without one of the four assessment codes.
+    assert_eq!(
+        read(&altered(|value| {
+            if let Some(codes) = value["review_result"]["assessment_codes"].as_array_mut() {
+                codes.retain(|code| code["id"] != "cannot_judge");
+            }
+        })),
+        Err(CatalogueError::AssessmentCode("cannot_judge".to_owned()))
+    );
+    // The `partial` state missing from the registry.
+    assert_eq!(
+        read(&altered(|value| {
+            if let Some(states) = value["availability_states"].as_array_mut() {
+                states.retain(|state| state["id"] != "partial");
+            }
+        })),
+        Err(CatalogueError::AvailabilityState("partial".to_owned()))
+    );
+    // Contract 4's keys are required.
+    for key in ["when_partial", "item_types", "review_result", "value_types"] {
+        assert!(
+            matches!(
+                read(&altered(|value| {
+                    value.as_object_mut().map(|object| object.remove(key));
+                })),
+                Err(CatalogueError::Unreadable(_))
+            ),
+            "{key}"
+        );
+    }
 }

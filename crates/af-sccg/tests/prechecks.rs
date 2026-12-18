@@ -1,4 +1,4 @@
-//! SCCG 0.11.0's pre-checks (SG6, SG7; V15 to V19 of the mapping record)
+//! SCCG 0.12.0's pre-checks (SG6, SG7; V15 to V19 of the mapping record)
 //! against `testdata/sacm/prechecks.sacm.xmi`: each fires where its
 //! `fires_when` says, and stays silent where it does not.
 
@@ -911,9 +911,10 @@ fn a_location_on_a_branch_is_an_ev8_candidate_and_one_on_a_tag_or_a_commit_is_no
 fn a_query_or_a_fragment_is_no_ev8_marker_and_prose_still_is() {
     // Issue #1000 (V19): `#page=12` is a PDF's open parameter (RFC 8118),
     // and `?page=2` a query's: neither names a live page, so Sn1 to Sn4 are
-    // no EV.8 candidates. Sn5 and Sn6 say "page" in their own prose, Sn5's
-    // statement and Sn6's location beside its path: EV.8's marker, read as
-    // SCCG gives it. Sn7 says it with a revision, which fixes it. Sn8 cites
+    // no EV.8 candidates. Sn5 and Sn6 name a mutable source in their own
+    // prose, Sn5's statement ("latest") and Sn6's location beside its path
+    // ("team page", which SCCG 0.12.0 gives in place of "page"): EV.8's
+    // markers, read as SCCG gives them. Sn7 says it with a revision, which fixes it. Sn8 cites
     // a wiki by its host, which the fragment beside it does not change. Sn9
     // asks for the latest build by a query's value, which is read.
     let solution = |id: &str, statement: &str, cites: &str| {
@@ -944,7 +945,7 @@ fn a_query_or_a_fragment_is_no_ev8_marker_and_prose_still_is() {
         resource("R3", "https://example.org/results?page=2"),
         resource("R4", r"C:\reports\vr-04.pdf#page=3&amp;zoom=100"),
         resource("R5", "reports/vr-04.pdf"),
-        resource("R6", "reports/vr-04.pdf, page 3"),
+        resource("R6", "reports/vr-04.pdf, team page 3"),
         resource("R7", "https://wiki.example.org/braking#page=2"),
         resource("R8", "https://ci.example.org/braking/report?build=latest"),
     ]

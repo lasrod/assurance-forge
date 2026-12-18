@@ -8,8 +8,9 @@
 //! catalogue, and holds no time and no sentence of the application's own.
 //!
 //! A package the case has no carrier for is `not_implemented` with a code,
-//! never `empty`; so is one that would have to choose one of several parents
-//! or strategies (PK5).
+//! never `empty`. `PARENT` and `STRATEGY` list every parent and strategy
+//! (contract 4.0.0); `INHERITED_CONTEXT` is still not implemented for an
+//! ancestor of several parents (PK5) until it walks every path (#1397, L2).
 
 use std::collections::{BTreeSet, HashSet};
 
@@ -23,14 +24,16 @@ use serde_json::{Map, Value, json};
 
 use crate::{Case, Refusal, Review, Status};
 
-/// Not implemented: the node has several parents or strategies, or an
-/// ancestor several parents (PK5).
+/// Not implemented: `INHERITED_CONTEXT` of a node or an ancestor with
+/// several parents (PK5). `PARENT` and `STRATEGY` no longer give it (SCCG
+/// 0.12.0 lists every parent and strategy); a review file saved before may
+/// still name it for them.
 pub const SEVERAL: &str = "AF-REVIEW-019";
 /// Not implemented: the case has no carrier for the package (PK2).
 pub const NO_CARRIER: &str = "AF-REVIEW-020";
 /// No packet: the node has no profile (V14).
 pub const NO_PACKET: &str = "AF-REVIEW-021";
-/// The package of the user's intent, which no profile of 0.11.0 names.
+/// The package of the user's intent, which no profile of 0.12.0 names.
 const INTENT: &str = "USER_REVIEW_INTENT";
 /// Of every packet, whether its profile names it or not (#1040).
 const HISTORY: &str = "CHANGE_HISTORY";
@@ -76,9 +79,8 @@ pub struct Selected {
     /// For a confidence claim drawn as a node, each assurance claim point
     /// that shows it (E11): the asserted relationship whose `metaClaim`
     /// names the claim, GSN v3 §1:5's "assertion" the claim is about.
-    /// Absent for any other node. SCCG names no package or field for it
-    /// (V33), so it is sent here, beside the node, not as its `PARENT` or
-    /// its context.
+    /// Absent for any other node. SCCG 0.12.0 sends the same as the package
+    /// `CONFIDENCE_OF` (V33); this stays beside it until #1397's L2.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub acp_of: Vec<AcpOf>,
     /// GSN's defeated decorator is on it (GSN v3 §1:6.2.4; challenges plan
@@ -86,15 +88,10 @@ pub struct Selected {
     /// the element it repeats. It is still reviewed (DF10), and the
     /// reviewer is told, as the diagram shows it. SCCG names no field for
     /// it, so it is sent here, beside the node, as `acp_of` is. Absent when
-    /// it is not defeated.
+    /// it is not defeated. A defeated line to a parent is marked on that
+    /// parent in `PARENT` (`line_defeated`, V21).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub defeated: bool,
-    /// The node has one parent, as `PARENT` names it (V21), and every line
-    /// that puts it under that parent is defeated (DF4): a support or
-    /// context line from it, or the node's own challenge of it. `PARENT`'s
-    /// own fields carry no mark (PK2), so it is sent here. Absent when not.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub line_defeated: bool,
 }
 
 /// An assurance claim point that shows the packet's node (V33): the
@@ -133,7 +130,9 @@ pub struct PacketPass {
     pub guideline_ids: Vec<String>,
 }
 
-/// The state of a package (PK3), as the catalogue names it.
+/// The state of a package (PK3), as the catalogue names it. Forge does not
+/// yet cut a list at its `max_items`, so it sends no package `partial`
+/// (#1397, L2).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Availability {
@@ -244,7 +243,6 @@ pub fn packet(
             element_type: element_type(case, node_role).unwrap_or_default(),
             acp_of,
             defeated: at.defeated,
-            line_defeated: line_to_parent_defeated(case.view, &at.id),
         },
         profile: PacketProfile {
             id: profile.id.clone(),
@@ -519,6 +517,7 @@ impl<'a> Builder<'a> {
             "DIRECT_CONTEXT" => self.direct_context(),
             "INHERITED_CONTEXT" => self.inherited_context(),
             "STRATEGY" => self.strategy(),
+            "CONFIDENCE_OF" => self.confidence_of(),
             "EVIDENCE_ITEM" => self.evidence_item(),
             "EVIDENCE_PATH" => self.evidence_path(),
             INTENT => fields([(
@@ -653,28 +652,54 @@ impl<'a> Builder<'a> {
         Built::Fields(map)
     }
 
+    /// Every element the node is directly attached to, once, in argument
+    /// order (V21): each as an element, with `relationship_type`, `module`
+    /// in a case of several modules, and `line_defeated` where every line
+    /// that puts the node under it is defeated (DF4). A challenge's parent
+    /// is what it challenges. Empty at the top, and at the top of a
+    /// confidence argument, which `CONFIDENCE_OF` ties to the case.
     fn parent(&self) -> Built {
-        match parents(self.case.view, &self.node.id).as_slice() {
-            [] => fields([
-                ("element_id", json!("")),
-                ("element_type", json!("")),
-                ("text", json!("")),
-            ]),
-            [(parent, kind)] => match self.node(parent) {
-                Some(parent) => {
-                    let mut map = self.fields_of(parent);
+        let view = self.case.view;
+        let modular = modular(view);
+        let elements: Vec<Value> = in_argument_order(view, parents(view, &self.node.id))
+            .into_iter()
+            .filter_map(|(id, kind)| {
+                let parent = self.node(&id)?;
+                let mut element = self.element(parent);
+                if let Some(map) = element.as_object_mut() {
                     map.insert("relationship_type".to_owned(), json!(kind));
-                    Built::Fields(map)
+                    if modular && let Some(module) = &parent.module {
+                        map.insert("module".to_owned(), json!(module));
+                    }
+                    if lines_to_parent_defeated(view, &self.node.id, &id) {
+                        map.insert("line_defeated".to_owned(), json!(true));
+                    }
                 }
-                None => no_carrier("PARENT"),
-            },
-            several => Built::Not(Reason {
-                code: SEVERAL,
-                arguments: std::iter::once("PARENT".to_owned())
-                    .chain(several.iter().map(|(id, _)| id.clone()))
-                    .collect(),
-            }),
-        }
+                Some(element)
+            })
+            .collect();
+        fields([("parent_elements", Value::Array(elements))])
+    }
+
+    /// Each assurance claim point that names the node as its confidence
+    /// claim (V33): `CONFIDENCE_OF`'s `assurance_claim_points`, each with
+    /// its relationship's kind and ends. Forge draws an ACP only on a
+    /// relationship (E11), so `from` is always there. Empty for any other
+    /// node.
+    fn confidence_of(&self) -> Built {
+        let points: Vec<Value> = self
+            .acp_of()
+            .into_iter()
+            .map(|acp| {
+                json!({
+                    "relationship_type": acp.relationship_type,
+                    "from": acp.from,
+                    "to": acp.to,
+                    "relationship": acp.relationship,
+                })
+            })
+            .collect();
+        fields([("assurance_claim_points", Value::Array(points))])
     }
 
     fn children(&self) -> Built {
@@ -789,31 +814,32 @@ impl<'a> Builder<'a> {
         ])
     }
 
-    /// For a claim, the Strategy its support lines reach; for any other
-    /// node, a parent that is a Strategy (PK5 for several).
+    /// For a claim, every Strategy its support lines reach; for any other
+    /// node, every parent that is a Strategy (V25): `strategy_elements`, in
+    /// argument order, each with its `strategy_context`, sent even when it
+    /// is empty.
     fn strategy(&self) -> Built {
         let view = self.case.view;
-        let candidates: Vec<&Node> = if matches!(self.role, Role::Claim | Role::Challenge) {
-            view.edges
-                .iter()
-                .filter(|edge| edge.kind == EdgeKind::SupportedBy && edge.from == self.node.id)
-                .filter_map(|edge| self.node(&edge.to))
-                .filter(|node| node.kind == NodeKind::Strategy)
-                .collect()
-        } else {
-            parents(view, &self.node.id)
-                .iter()
-                .filter_map(|(id, _)| self.node(id))
-                .filter(|node| node.kind == NodeKind::Strategy)
-                .collect()
-        };
-        match candidates.as_slice() {
-            [] => fields([
-                ("element_id", json!("")),
-                ("element_type", json!("")),
-                ("text", json!("")),
-            ]),
-            [strategy] => {
+        let found: Vec<(String, &'static str)> =
+            if matches!(self.role, Role::Claim | Role::Challenge) {
+                view.edges
+                    .iter()
+                    .filter(|edge| edge.kind == EdgeKind::SupportedBy && edge.from == self.node.id)
+                    .map(|edge| (edge.to.clone(), "SupportedBy"))
+                    .collect()
+            } else {
+                parents(view, &self.node.id)
+            };
+        let mut seen: HashSet<String> = HashSet::new();
+        let found: Vec<(String, &'static str)> = found
+            .into_iter()
+            .filter(|(id, _)| seen.insert(id.clone()))
+            .collect();
+        let elements: Vec<Value> = in_argument_order(view, found)
+            .into_iter()
+            .filter_map(|(id, _)| self.node(&id))
+            .filter(|node| node.kind == NodeKind::Strategy)
+            .map(|strategy| {
                 let mut map = self.fields_of(strategy);
                 let (contexts, assumptions, justifications) = self.context_of(&strategy.id);
                 let attached: Vec<Value> = contexts
@@ -822,15 +848,10 @@ impl<'a> Builder<'a> {
                     .chain(justifications)
                     .collect();
                 map.insert("strategy_context".to_owned(), Value::Array(attached));
-                Built::Fields(map)
-            }
-            several => Built::Not(Reason {
-                code: SEVERAL,
-                arguments: std::iter::once("STRATEGY".to_owned())
-                    .chain(several.iter().map(|node| node.id.clone()))
-                    .collect(),
-            }),
-        }
+                Value::Object(map)
+            })
+            .collect();
+        fields([("strategy_elements", Value::Array(elements))])
     }
 
     /// Evidence's own: the node and what it cites (V4, V18). Not
@@ -1241,25 +1262,45 @@ fn parents(view: &View, node: &str) -> Vec<(String, &'static str)> {
     found
 }
 
-/// Whether `node` has one parent (V21) and every line that puts it under
-/// that parent is defeated, as `parents` reads the lines.
-fn line_to_parent_defeated(view: &View, node: &str) -> bool {
-    let found = parents(view, node);
-    let [(parent, _)] = found.as_slice() else {
-        return false;
-    };
+/// `found` in argument order: the order of the view's nodes, which is the
+/// case's own, so the same case always gives the same list.
+fn in_argument_order(
+    view: &View,
+    mut found: Vec<(String, &'static str)>,
+) -> Vec<(String, &'static str)> {
+    found.sort_by_key(|(id, _)| {
+        view.nodes
+            .iter()
+            .position(|node| node.id == *id)
+            .unwrap_or(usize::MAX)
+    });
+    found
+}
+
+/// Whether the view's nodes are in more than one module: a case with
+/// modules, whose `PARENT` names each parent's.
+fn modular(view: &View) -> bool {
+    let mut modules = view.nodes.iter().filter_map(|node| node.module.as_deref());
+    modules
+        .next()
+        .is_some_and(|first| modules.any(|other| other != first))
+}
+
+/// Whether every line that puts `node` under `parent` is defeated, as
+/// `parents` reads the lines (DF4).
+fn lines_to_parent_defeated(view: &View, node: &str, parent: &str) -> bool {
     let lines: Vec<&Edge> = view
         .edges
         .iter()
         .filter(|edge| match edge.kind {
             EdgeKind::SupportedBy | EdgeKind::InContextOf => {
-                edge.to == node && edge.from == *parent && !edge.to_relationship
+                edge.to == node && edge.from == parent && !edge.to_relationship
             }
             EdgeKind::Challenge if edge.from == node => {
                 if edge.to_relationship {
-                    first_edge(view, &edge.to).is_some_and(|line| line.from == *parent)
+                    first_edge(view, &edge.to).is_some_and(|line| line.from == parent)
                 } else {
-                    edge.to == *parent
+                    edge.to == parent
                 }
             }
             _ => false,
@@ -1311,7 +1352,9 @@ fn populated(value: &Value) -> bool {
 }
 
 /// Each pre-check run on the profile's selected element (PK4): not run when
-/// a package it expects is not implemented.
+/// a package it expects is not implemented, or when `af-sccg` does not
+/// implement the pre-check itself ([`af_sccg::prechecks::IMPLEMENTED`]), so
+/// a check that never ran is never reported clear.
 fn precheck_results(
     catalogue: &Catalogue,
     profile: &Profile,
@@ -1339,12 +1382,14 @@ fn precheck_results(
                 .any(|id| selected.contains(&id.as_str()))
         })
         .map(|precheck| {
-            let runnable = precheck.expected_data.iter().all(|id| {
-                built
-                    .iter()
-                    .find(|package| package.id == *id)
-                    .is_some_and(|package| package.state != Availability::NotImplemented)
-            });
+            let implemented = af_sccg::prechecks::IMPLEMENTED.contains(&precheck.id.as_str());
+            let runnable = implemented
+                && precheck.expected_data.iter().all(|id| {
+                    built
+                        .iter()
+                        .find(|package| package.id == *id)
+                        .is_some_and(|package| package.state != Availability::NotImplemented)
+                });
             let fired = candidates
                 .iter()
                 .find(|candidate| candidate.check == precheck.id && candidate.element == node.id);
