@@ -195,13 +195,10 @@
     gap: var(--datum-space-4);
   }
 
-  /* The Support choice (UT7): its label row and (?) over the choice, which
-     takes the width. The (?)'s 24px target, hung as DATUM hangs it over a
-     control, ends 4px under the 16px line; the choice starts 1px after it,
-     clear of 2.5.8's circle on its 23px segments (#1292). */
+  /* The Support choice (UT7): its legend and (?), DATUM's, over the choice,
+     which takes the width. */
   .af-text-property[data-testid='element-support'] {
     grid-template-columns: minmax(0, 1fr);
-    gap: calc(var(--datum-space-4) + 1px);
   }
 
   .af-support {
@@ -2127,6 +2124,8 @@
   /* The label at the size of the other labels beside it, (?) or none. */
   .af-text-property > .af-field-label-row,
   .af-text-property > .af-field-label-row > .datum-field-label,
+  .af-support > .datum-segmented-group > legend,
+  .af-support > .datum-segmented-group > legend > .datum-field-label,
   .af-text-property .af-language-row > .datum-field-label-row,
   .af-text-property .af-language-row .datum-field-label,
   .af-text-property .datum-field-label-status {

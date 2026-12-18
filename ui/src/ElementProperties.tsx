@@ -1537,10 +1537,12 @@ function ElementSection({
     onKeyUp: () => {
       arrowed.current = false;
     },
-    // Focus gone elsewhere settles it; gone nowhere (WebKit, on a press on
-    // another option), the click decides, or the keys' rest does.
+    // Focus gone elsewhere, the (?) in the legend included, settles it; gone
+    // nowhere (WebKit, on a press on another option), the click decides, or
+    // the keys' rest does.
     onBlur: (event: FocusEvent) => {
-      if (heldNow.current && event.relatedTarget !== null && !event.currentTarget.contains(event.relatedTarget as Node)) settle();
+      const to = event.relatedTarget as Element | null;
+      if (heldNow.current && to !== null && !(event.currentTarget.contains(to) && to.matches('input[type=radio]'))) settle();
     },
   };
   const supportValue = held && held.id === details.id ? held.value : support;
@@ -1976,17 +1978,13 @@ function ElementSection({
               of its own, or with a mark out of date, which is cleared here. */}
           {supportRow && (
             <div className="af-text-property" data-testid="element-support" {...markFocus}>
-              {/* Drawn as a label over its control, so the (?) keeps clear of the choice (#1292). */}
-              <FieldLabelRow>
-                {/* The group's name is its legend; this is what is seen. */}
-                <span className="af-text-label" aria-hidden>
-                  {t('support')}
-                </span>
-                <HelpTip label={t(tip.label)} text={t(tip.text)} tone={tip.tone} warningLead={t('warningLead')} data-testid="element-support-tip" />
-              </FieldLabelRow>
               <div ref={supportGroup} className="af-support" {...supportKeys}>
+                {/* The (?) is DATUM's, after the shown legend and out of the group's name. Its 24px target ends on
+                    the segments' top edge, as DATUM hangs it: both are 24px, so 2.5.8 holds by size (#1292, #1395). */}
                 <SegmentedControl<Support>
                   legend={t('support')}
+                  showLegend
+                  toggletip={<HelpTip label={t(tip.label)} text={t(tip.text)} tone={tip.tone} warningLead={t('warningLead')} data-testid="element-support-tip" />}
                   value={supportValue}
                   onChange={supportChanged}
                   options={[
