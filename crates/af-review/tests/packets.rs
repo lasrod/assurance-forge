@@ -2086,3 +2086,47 @@ fn l1_an_away_element_and_a_reference_cite_what_they_stand_for() {
     let reference = item(field(&g2, "EVIDENCE_PATH", "path_elements"), "ref_contract");
     assert!(reference["cites"].is_string(), "{reference}");
 }
+
+/// A confidence claim walked from several assurance claim points' `from`
+/// ends lists what it inherits nearest first by distance, then in argument
+/// order, whichever end was walked first (SCCG 0.12.0's `INHERITED_CONTEXT`).
+#[test]
+fn l1_inherited_context_from_several_starts_is_nearest_first() {
+    let held = Held::new(
+        parse(
+            r#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
+  <name content="Case"/>
+  <argumentPackage xmi:id="p"><name content="P"/>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G1"><name content="G1"/></argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G2"><name content="G2"/></argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G3"><name content="G3"/></argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G5"><name content="G5"/></argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="C1"><name content="C1"/></argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="C9"><name content="C9"/></argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn1"><name content="Sn1"/></argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn5"><name content="Sn5"/></argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="ACP"><name content="ACP"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I1" source="G3" target="G1"><name content="I1"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I2" source="G2" target="G3"><name content="I2"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="X1" source="C1" target="G1"><name content="X1"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="X9" source="C9" target="G5"><name content="X9"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="E1" source="Sn1" target="G2" metaClaim="ACP"><name content="E1"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="E5" source="Sn5" target="G5" metaClaim="ACP"><name content="E5"/></argumentElement>
+  </argumentPackage>
+</sacm:AssuranceCasePackage>"#,
+        ),
+        "en",
+    );
+    let acp = held.built("ACP");
+    // Walked from G2 first: C1 is three links up (G2, G3, G1); from G5,
+    // C9 is one.
+    let points = field(&acp, "CONFIDENCE_OF", "assurance_claim_points");
+    assert_eq!(points[0]["from"]["element_id"], "G2", "{points}");
+    let items = field(&acp, "INHERITED_CONTEXT", "ancestor_context");
+    assert_eq!(ids(items), ["C9", "C1"]);
+    assert_eq!(item(items, "C9")["distance"], 1);
+    assert_eq!(item(items, "C9")["through"], json!(["G5"]));
+    assert_eq!(item(items, "C1")["distance"], 3);
+    assert_eq!(item(items, "C1")["through"], json!(["G2"]));
+}

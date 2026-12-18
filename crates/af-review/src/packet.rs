@@ -844,6 +844,23 @@ impl<'a> Builder<'a> {
                 distance += 1;
             }
         }
+        // Nearest first by distance, then in argument order (SCCG
+        // 0.12.0): walks from several starts append in walk order, and a
+        // distance lowered later does not move an item.
+        let position = |item: &Value| {
+            view.nodes
+                .iter()
+                .position(|node| item["element_id"] == node.id.as_str())
+                .unwrap_or(usize::MAX)
+        };
+        for list in [&mut contexts, &mut assumptions] {
+            list.sort_by_key(|item| {
+                (
+                    item["distance"].as_u64().unwrap_or(u64::MAX),
+                    position(item),
+                )
+            });
+        }
         fields([
             ("ancestor_context", Value::Array(contexts)),
             ("ancestor_assumptions", Value::Array(assumptions)),
