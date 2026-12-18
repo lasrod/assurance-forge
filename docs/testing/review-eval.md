@@ -38,10 +38,25 @@ The stages can also run one at a time: `build`, then `run`, then `report`.
 - **`--model`** must be a model's full id, as the stream-json `init` event
   gives it (`claude-sonnet-5-5` on 18 December 2026), never an alias such as
   `sonnet`. An alias can move to a newer model between two nights.
+- **`<out>` is outside any project.** Claude Code reads `CLAUDE.md` and
+  `.claude/` from the folders above the one a session starts in. The run
+  therefore refuses an `<out>` inside a git checkout, or below a `CLAUDE.md`,
+  a `CLAUDE.local.md` or a `.claude/` folder other than the user's own.
+  Otherwise the reviewers would read Assurance Forge's development
+  instructions.
 - **Stopping and going on.** A unit whose `record.json` exists is not run
-  again, so a run stopped part way goes on where it stopped. To start over,
-  use a new `<out>`. The run refuses an `<out>` whose manifest pins other
-  commits, another model or another prompt.
+  again, so a run stopped part way goes on where it stopped.
+  - A unit with a session that did not start, or that ended in an error of
+    claude's own (`not-started`, `no-result`, `error`: the plan's limit, the
+    network), is run again. The earlier attempt is kept beside it as
+    `run<k>.attempt-<time>`.
+  - Any other outcome is a result of the review and is kept: `incomplete`,
+    `not-saved`, `timed-out`, `over-budget` and `over-turns`.
+  - The run refuses an `<out>` whose manifest pins other commits, cases,
+    runs, model, prompt, limits or concurrency. To change any of these, use
+    a new `<out>`.
+- **The exit code** is 0 only when the pins hold and every session
+  completed; 1 otherwise, and 2 on a usage error.
 - **The night.** Do not run it between 01:30 and 03:00, when the
   [nightly run](nightly.md) runs.
 
@@ -82,8 +97,11 @@ two of one node at once.
 - The prompt says which case to open, gives the node's identifier, its
   SACM id and the pass (all that the skill gives a reviewer), and asks for
   `save_review` at the end.
-- Each pass reviews its own scratch copy of the case and saves its own
-  review beside it. The skill's reviewers do not see each other's findings
+- Each pass reviews its own scratch copy of the case's folder, so the
+  files the case cites beside it and the cases it links can be read. The
+  copy leaves out the case's own saved review, so each review starts with
+  none. A folder over 64 MB is refused. The pass saves its own review
+  beside its copy. The skill's reviewers do not see each other's findings
   either: a packet leaves out what the review under way has filed (MF17).
 
 **The protections.** These are the nightly agent run's:
@@ -127,7 +145,9 @@ model's, and only that one is pinned.
 - every pass on a row of its own.
 
 Scores against the answer keys come with the scorer (L9's third PR). The
-report refuses to compare when a pin fails.
+report reads only the units the manifest plans. It refuses to compare when
+a pin fails or a planned unit has no record, and it counts the sessions
+that did not complete.
 
 ## What it writes
 
@@ -180,35 +200,39 @@ on three nodes:
 Both sides were origin/main at `bd89d85c` (SCCG 0.11.0), since #1411 had
 not merged. Each node was reviewed once, two sessions at once, with
 `claude-sonnet-5-5` on Claude Code 2.1.322. All 12 sessions completed, with
-no refusals and no case changed.
+no refusals and no case changed. The figures below are from the runner as
+merged. An earlier run of the same pilot, before the review fixes, gave
+13.0 s, 5.8 turns and 0.062 USD per pass.
 
-| Node, pass | Seconds (baseline, candidate) | Turns | Notional USD (baseline, candidate) | Findings, by guidelines cited |
+| Node, pass | Seconds (baseline, candidate) | Turns (baseline, candidate) | Notional USD (baseline, candidate) | Findings, by guidelines cited (baseline; candidate) |
 |---|---|---|---|---|
-| `cl_top` wording | 10.1, 10.9 | 5 | 0.045, 0.046 | CL.5 |
-| `cl_top` structure | 11.1, 9.9 | 5 | 0.049, 0.049 | AR.6 |
-| `cl_top` sufficiency | 15.3, 15.3 | 6 | 0.059, 0.062 | SU.1; SU.2 |
-| `cl_top` reasoning | 12.2, 11.9 | 5 | 0.051, 0.051 | LF.5 |
-| `ar_1` (one pass) | 14.2, 13.6 | 6 | 0.052, 0.051 | AR.2; SU.1+SU.2 |
-| `ev_1` (one pass) | 15.8, 16.0 | 8 | 0.113, 0.113 | baseline EV.7+EV.8; EV.4; EV.5+EV.6. Candidate EV.4+EV.7+EV.8; EV.5+EV.6+LF.2; EV.2 |
+| `cl_top` wording | 10.5, 11.1 | 5, 5 | 0.045, 0.047 | CL.5; CL.5 |
+| `cl_top` structure | 10.5, 9.0 | 5, 5 | 0.046, 0.045 | nothing found; nothing found |
+| `cl_top` sufficiency | 15.0, 14.1 | 6, 6 | 0.060, 0.058 | SU.1, SU.2; SU.1, SU.2+RD.3 |
+| `cl_top` reasoning | 13.2, 13.1 | 5, 5 | 0.049, 0.051 | LF.5; LF.5 |
+| `ar_1` (one pass) | 14.4, 12.5 | 6, 5 | 0.051, 0.046 | AR.2, SU.2; AR.2+SU.1 |
+| `ev_1` (one pass) | 18.3, 16.0 | 9, 7 | 0.075, 0.067 | EV.7+EV.8, EV.4, EV.5+EV.6, EV.2; EV.4+EV.7+EV.8, EV.5+EV.6 |
 
-**Per pass:** 13.0 s on average (median 12.9), 5.8 turns, and 0.062 USD
-notional. All 12 sessions together took 0.74 USD notional and about a
-minute and a half of wall time.
+**Per pass:** 13.1 s on average (median 13.2), 5.8 turns, and 0.053 USD
+notional. All 12 sessions together came to 0.64 USD notional and 84 s of
+wall time.
 
 **The notional cost** is Claude Code's `total_cost_usd`, what the tokens
 would cost at API prices. On the maintainer's plan the sessions count
 against the plan's limits instead.
 
-**Run-to-run variation** shows even here. On the same commit, the two
-reviews of `ev_1` filed three findings each, but grouped the guidelines
-differently, and one cited LF.2 and EV.2 where the other did not. That
-noise is why the design compares many runs with statistics, and first
-compares the baseline with itself.
+**Run-to-run variation** shows even here. Both sides were the same commit,
+yet the baseline filed 10 findings and the candidate 7. `ev_1` got four
+findings in one review and two in the other, with the guidelines grouped
+differently. `cl_top`'s structure pass found nothing in both reviews here,
+but AR.6 in both reviews of the earlier run. That noise is why the design
+compares many runs with statistics, and first compares the baseline with
+itself.
 
 **The full eval, projected.** About 4,000 sessions at these figures would
-be about 250 USD notional. Two at once, they would take about 7 hours of
-wall time, so they fit in one or two nights. T1's small seeded nodes may run
-shorter than this, and T3's real cases longer.
+come to 210 to 250 USD notional. Two at once, they would take about 7 hours
+of wall time, so they fit in one or two nights. T1's small seeded nodes may
+run shorter than this, and T3's real cases longer.
 
 ## The files
 

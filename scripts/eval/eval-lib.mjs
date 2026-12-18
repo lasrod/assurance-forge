@@ -276,3 +276,27 @@ export function passOutcome({ dryRun = false, exitCode, timedOut, spawnError, fi
   if (!saved) return 'not-saved';
   return covered ? 'completed' : 'incomplete';
 }
+
+// The outcomes of a session that did not run as a review: it did not start,
+// or claude ended in an error of its own (the plan's limit, the network).
+// A unit with one is run again when the run goes on; any other outcome is
+// a result of the review, and kept.
+export const RETRIED_OUTCOMES = ['not-started', 'no-result', 'error'];
+
+// Whether a run may go on in an output folder whose manifest is `previous`:
+// the same commits and builds, cases, runs, model, prompt and limits.
+export function sameRunSettings(previous, next) {
+  const pinned = (manifest) =>
+    JSON.stringify({
+      sides: manifest.sides,
+      cases: manifest.cases,
+      runs: manifest.runs,
+      model: manifest.model,
+      dryRun: manifest.dryRun,
+      promptTemplateSha256: manifest.promptTemplateSha256,
+      budgetUsdPerSession: manifest.budgetUsdPerSession,
+      timeoutMinutesPerSession: manifest.timeoutMinutesPerSession,
+      concurrency: manifest.concurrency,
+    });
+  return pinned(previous) === pinned(next);
+}

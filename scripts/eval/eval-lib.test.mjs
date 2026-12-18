@@ -10,6 +10,8 @@ import {
   passOutcome,
   passPrompt,
   pinFailures,
+  RETRIED_OUTCOMES,
+  sameRunSettings,
   schedule,
   sessionTools,
   UsageError,
@@ -199,4 +201,39 @@ test("a pass's outcome", () => {
   assert.equal(passOutcome({ ...ok, final: { subtype: 'error_max_turns', is_error: true } }), 'over-turns');
   assert.equal(passOutcome({ ...ok, exitCode: 1 }), 'error');
   assert.equal(passOutcome({ ...ok, dryRun: true, final: null }), 'completed');
+});
+
+test('only a session that did not run as a review is tried again', () => {
+  assert.deepEqual(RETRIED_OUTCOMES, ['not-started', 'no-result', 'error']);
+  for (const kept of ['completed', 'incomplete', 'not-saved', 'timed-out', 'over-budget', 'over-turns']) assert.ok(!RETRIED_OUTCOMES.includes(kept));
+});
+
+test('a run goes on only with the same commits, cases, runs, model, prompt and limits', () => {
+  const manifest = {
+    sides: { baseline: { sha: 'a' }, candidate: { sha: 'b' } },
+    cases: [{ path: 'c', nodes: ['G1'], sha256: 'h' }],
+    runs: 5,
+    model: 'claude-sonnet-5-5',
+    dryRun: false,
+    promptTemplateSha256: 'p',
+    budgetUsdPerSession: 1,
+    timeoutMinutesPerSession: 15,
+    concurrency: 2,
+    date: 'then',
+    seed: 1,
+  };
+  assert.ok(sameRunSettings(manifest, { ...manifest, date: 'now', seed: 2 }));
+  for (const [field, value] of [
+    ['sides', { baseline: { sha: 'a' }, candidate: { sha: 'c' } }],
+    ['cases', [{ path: 'c', nodes: ['G1', 'G2'], sha256: 'h' }]],
+    ['runs', 3],
+    ['model', 'claude-opus-5-5'],
+    ['dryRun', true],
+    ['promptTemplateSha256', 'q'],
+    ['budgetUsdPerSession', 0.3],
+    ['timeoutMinutesPerSession', 10],
+    ['concurrency', 1],
+  ]) {
+    assert.ok(!sameRunSettings(manifest, { ...manifest, [field]: value }), field);
+  }
 });

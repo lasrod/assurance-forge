@@ -18,19 +18,21 @@
 //   one after another, each saving its review. The two commits' units
 //   alternate in a shuffled order. Each unit writes
 //   runs/<case>/<node>/<side>/run<k>/record.json. A record already there is
-//   kept, so a run stopped part way goes on where it stopped.
+//   kept, so a run stopped part way goes on where it stopped; one with a
+//   session that did not start or ended in an error is run again.
 // report: report.md and report.json from the records; it refuses to compare
 //   when the model or Claude Code version differs between sessions.
 // --dry-run: a scripted MCP client in place of the model, which marks every
 //   pass as having found nothing; it checks the harness, not a review.
 //
 // Exits 0 when the stage did what it was asked, 1 when a pin or a session
-// failed, 2 on a usage error.
+// failed, 2 on a usage error or an output folder inside a project.
 
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { basename, dirname, join, relative, resolve } from 'node:path';
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { basename, dirname, join, parse, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { claudeVersion, mcpClient, readTranscript, runClaude, summarizeTranscript } from '../lib/claude-session.mjs';
 import {
@@ -40,9 +42,11 @@ import {
   passOutcome,
   passPrompt,
   pinFailures,
+  RETRIED_OUTCOMES,
   PROMPT_TEMPLATE,
   safeName,
   schedule,
+  sameRunSettings,
   sessionTools,
   USAGE,
   UsageError,
@@ -64,6 +68,25 @@ try {
 }
 const out = resolve(options.out);
 const SIDES = ['baseline', 'candidate'];
+
+// A session's folder is under <out>, and Claude Code reads CLAUDE.md and
+// .claude/ from the folders above the one it starts in: <out> must be in
+// no repository and below no such file, or the reviewers would read
+// Assurance Forge's own development instructions.
+function outsideProjects(folder) {
+  const home = resolve(homedir());
+  for (let at = folder; ; at = dirname(at)) {
+    if (existsSync(join(at, '.git'))) return `${at} is a git checkout`;
+    for (const name of ['CLAUDE.md', 'CLAUDE.local.md']) if (existsSync(join(at, name))) return `${join(at, name)} exists`;
+    if (at !== home && existsSync(join(at, '.claude'))) return `${join(at, '.claude')} exists`;
+    if (at === parse(at).root) return null;
+  }
+}
+const outsideWhy = outsideProjects(out);
+if (outsideWhy) {
+  console.error(`refused: the output folder must be outside any project, and ${outsideWhy}`);
+  process.exit(2);
+}
 
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
 const sha256File = (path) => sha256(readFileSync(path));
@@ -174,14 +197,36 @@ async function treeRows(mcp) {
   return rows;
 }
 
+// The case's folder, copied whole, so the files its Solutions and Contexts
+// cite beside it and the cases it links are there to read. The case's own
+// saved review is left out: each review starts with none.
+const CASE_FOLDER_MAX = 64 * 1024 * 1024;
+function folderSize(folder) {
+  let size = 0;
+  for (const entry of readdirSync(folder, { withFileTypes: true })) {
+    const path = join(folder, entry.name);
+    if (entry.isDirectory()) size += entry.name === '.git' ? 0 : folderSize(path);
+    else size += statSync(path).size;
+  }
+  return size;
+}
+function copyCase(source, folder) {
+  const report = `${basename(source).replace(/\.sacm\.xmi$|\.xmi$|\.sacm$/, '')}.review.json`;
+  cpSync(dirname(source), folder, {
+    recursive: true,
+    filter: (path) => basename(path) !== '.git' && basename(path) !== report,
+  });
+  return join(folder, basename(source));
+}
+
 // One case on one commit: its nodes to review, by identifier and SACM id,
 // and each one's passes as that commit's packet gives them.
 async function planCase(build, spec, scratch) {
   const source = resolve(repo, spec.path);
   const caseName = basename(source);
   const folder = join(scratch, 'case');
-  mkdirSync(folder, { recursive: true });
-  copyFileSync(source, join(folder, caseName));
+  if (folderSize(dirname(source)) > CASE_FOLDER_MAX) throw new Error(`${dirname(source)} is over 64 MB; put the case in a folder of its own`);
+  copyCase(source, folder);
   return withClient(build, folder, join(scratch, 'instances'), async (mcp) => {
     await mcp.tool('open_case', { path: caseName });
     const rows = (await treeRows(mcp)).filter((row) => !row.reference && !row.away && !row.names);
@@ -203,7 +248,7 @@ async function planCase(build, spec, scratch) {
         skipped.push({ identifier, why: error.message });
       }
     }
-    return { caseName, source, nodes, skipped };
+    return { caseName, source, folderName: safeName(spec.path), nodes, skipped };
   });
 }
 
@@ -289,19 +334,26 @@ async function claudePass(build, dir, folder, instances, prompt, agent, tools, e
 // each pass a reviewer that has not seen the others' work.
 async function runUnit(unit, context) {
   const { build, plan, node } = unit;
-  const unitDir = join(out, 'runs', safeName(plan.caseName), safeName(node.identifier), unit.side, `run${unit.run}`);
+  const unitDir = join(out, unit.dir);
   const recordPath = join(unitDir, 'record.json');
-  if (existsSync(recordPath)) return readJson(recordPath);
+  if (existsSync(recordPath)) {
+    const kept = readJson(recordPath);
+    // A session that did not start, or ended in an error of its own (the
+    // plan's limit, the network), is tried again; one that ran and did
+    // badly is a result, and is kept.
+    if (!kept.passes.some((pass) => RETRIED_OUTCOMES.includes(pass.outcome))) return kept;
+    const aside = `${unitDir}.attempt-${kept.finishedAt.replace(/[^0-9]/g, '')}`;
+    renameSync(unitDir, aside);
+    log(`${unit.key}: tried again; the earlier attempt is in ${relative(out, aside)}`);
+  }
   rmSync(unitDir, { recursive: true, force: true });
   const passes = [];
   for (const pass of node.passes) {
     const dir = join(unitDir, `pass-${safeName(pass.id)}`);
     const folder = join(dir, 'case');
     const instances = join(dir, 'instances');
-    mkdirSync(folder, { recursive: true });
     mkdirSync(instances, { recursive: true });
-    const scratchCase = join(folder, plan.caseName);
-    copyFileSync(plan.source, scratchCase);
+    const scratchCase = copyCase(plan.source, folder);
     const original = readFileSync(scratchCase);
     const prompt = passPrompt({ caseName: plan.caseName, identifier: node.identifier, sacmId: node.sacmId, pass: pass.id });
     const ran = options.dryRun
@@ -394,10 +446,21 @@ async function runAll() {
       log(`${side}: ${spec.path}, ${plan.nodes.length} node(s), ${plan.nodes.reduce((sum, node) => sum + node.passes.length, 0)} pass(es)${plan.skipped.length ? `, ${plan.skipped.length} without a review` : ''}`);
     }
   }
+  const seen = new Set();
+  for (const { side, spec, plan } of plans) {
+    for (const node of plan.nodes) {
+      const key = `${side}/${spec.path}/${node.identifier}`;
+      if (seen.has(key)) throw new Error(`${spec.path} ${node.identifier} is named twice in --cases`);
+      seen.add(key);
+    }
+  }
   const units = [];
   for (const { side, plan } of plans) {
     for (const node of plan.nodes) {
-      for (let run = 1; run <= options.runs; run += 1) units.push({ side, build: builds[side], plan, node, run, key: `${plan.caseName}/${node.identifier}/${side}/run${run}` });
+      for (let run = 1; run <= options.runs; run += 1) {
+        const dir = ['runs', plan.folderName, safeName(node.identifier), side, `run${run}`].join('/');
+        units.push({ side, build: builds[side], plan, node, run, key: dir.slice('runs/'.length), dir });
+      }
     }
   }
   const manifestPath = join(out, 'manifest.json');
@@ -444,11 +507,12 @@ async function runAll() {
     keys: [],
     plan: plans.map(({ side, spec, plan }) => ({ side, case: spec.path, nodes: plan.nodes, skipped: plan.skipped })),
     order: order.map((unit) => unit.key),
+    units: order.map((unit) => unit.dir),
     finished: null,
     pinFailures: [],
   };
-  if (previous && (previous.promptTemplateSha256 !== manifest.promptTemplateSha256 || JSON.stringify(previous.sides) !== JSON.stringify(manifest.sides) || previous.model !== manifest.model)) {
-    console.error(`refused: ${manifestPath} pins another commit, model or prompt; use a new output folder`);
+  if (previous && !sameRunSettings(previous, manifest)) {
+    console.error(`refused: ${manifestPath} pins other commits, cases, runs, model, prompt or limits; use a new output folder`);
     return false;
   }
   writeFileSync(join(out, 'prompt-template.txt'), `${PROMPT_TEMPLATE}\n`);
@@ -485,23 +549,14 @@ async function runAll() {
   const failedSessions = sessions.filter((session) => session.outcome !== 'completed').length;
   if (manifest.pinFailures.length) for (const failure of manifest.pinFailures) console.error(`pin failed: ${failure}`);
   if (failedSessions) console.error(`${failedSessions} of ${sessions.length} session(s) did not complete`);
-  return manifest.pinFailures.length === 0;
+  return manifest.pinFailures.length === 0 && failedSessions === 0;
 }
 
 // ===== report =====
 
-function allRecords() {
-  const records = [];
-  const walk = (dir) => {
-    if (!existsSync(dir)) return;
-    for (const name of readdirSync(dir)) {
-      const path = join(dir, name);
-      if (name === 'record.json') records.push(readJson(path));
-      else if (statSync(path).isDirectory() && !['case', 'work', 'instances'].includes(name)) walk(path);
-    }
-  };
-  walk(join(out, 'runs'));
-  return records;
+// The records of the units the manifest plans, and no others.
+function plannedRecords(manifest) {
+  return manifest.units.map((dir) => join(out, dir, 'record.json')).filter((path) => existsSync(path)).map(readJson);
 }
 
 const mean = (values) => {
@@ -523,7 +578,8 @@ function report() {
   const manifestPath = join(out, 'manifest.json');
   if (!existsSync(manifestPath)) throw new Error(`no ${manifestPath}: run the run stage first`);
   const manifest = readJson(manifestPath);
-  const records = allRecords();
+  const records = plannedRecords(manifest);
+  const missing = manifest.units.length - records.length;
   const sessions = records.flatMap((record) => record.passes.map((pass) => ({ ...pass, side: record.side, node: record.node, case: record.case, run: record.run, dryRun: record.dryRun })));
   const builds = readJson(join(out, 'builds.json'));
   const failures = pinFailures({
@@ -559,8 +615,11 @@ function report() {
       refusals: own.flatMap((session) => session.refusals.map((refusal) => refusal.code ?? 'no code')),
     };
   }
+  if (missing) failures.push(`${missing} of ${manifest.units.length} planned unit(s) have no record`);
+  const notCompleted = sessions.filter((session) => session.outcome !== 'completed').length;
   const result = {
     comparable: failures.length === 0,
+    sessionsNotCompleted: notCompleted,
     pinFailures: failures,
     model: manifest.model,
     claudeCodeVersion: manifest.claudeCodeVersion,
@@ -575,6 +634,7 @@ function report() {
     '',
     `${manifest.dryRun ? 'A dry run (a scripted client, no model). ' : ''}Model \`${manifest.model ?? '-'}\`, Claude Code ${manifest.claudeCodeVersion}; ${manifest.runs} run(s) per node, ${manifest.concurrency} at once, at most ${manifest.budgetUsdPerSession} USD a session; seed ${manifest.seed}.`,
     '',
+    ...(notCompleted ? [`**${notCompleted} session(s) did not complete**: see their rows below.`, ''] : []),
     failures.length ? `**Not comparable:**\n\n${failures.map((failure) => `- ${failure}`).join('\n')}` : 'The pins hold: the two sides may be compared.',
     '',
     '| | Baseline | Candidate |',
@@ -605,8 +665,8 @@ function report() {
     '',
   ];
   writeFileSync(join(out, 'report.md'), lines.join('\n'));
-  log(`report: ${join(out, 'report.md')}${failures.length ? ' (not comparable)' : ''}`);
-  return failures.length === 0;
+  log(`report: ${join(out, 'report.md')}${failures.length ? ' (not comparable)' : ''}${notCompleted ? `, ${notCompleted} session(s) not completed` : ''}`);
+  return failures.length === 0 && notCompleted === 0;
 }
 
 // ===== main =====
