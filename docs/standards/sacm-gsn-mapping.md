@@ -532,7 +532,8 @@ which reads preserved content by value
   `isMany` or `isOptional` is R18's ball on its line, and both at once no
   ball, with AF-VIEW-016. An attribute is read as an XML Schema boolean; one
   that is not, or not of its element's class, is not drawn, and libSACM's
-  SACM-XMI-003 names it. An away element shows what it cites (R19). An
+  SACM-XMI-003 names it as a Warning; libSACM names one that is drawn too,
+  as Information (#1023, below). An away element shows what it cites (R19). An
   undeveloped Strategy is not reported as supporting nothing (AF-GSN-008):
   GSN v3 Table 1:2-1 puts the mark on a Strategy for that.
 - **A Context, a Choice and an AwayContext**, which have no SACM class, are
@@ -558,6 +559,34 @@ which reads preserved content by value
   reported with AF-GSN-007, as in any SACM file: the mapping table makes a
   Strategy the reasoning of an inference, and its fold (above) is an edit,
   refused on a read-only file. The import (GM5) is where it is folded.
+
+**Which findings mark a node (decided by the maintainer on 18 December
+2026, #1023).** The general rule: **a finding about the file's format,
+whose consequence the reader fully accounts for in what it draws, is
+Information. A finding about the argument, or about content that is lost or
+not drawn, keeps its severity.** On a file open read-only as a GSN Metamodel
+file, these are therefore Information (`af_problems::gsn_metamodel_problems`),
+listed in Problems with their element and line, shown by the filters, and
+marking no node (PL4):
+
+- SACM-XMI-010/xsi-type, on every element: EMF types each element so;
+- SACM-XMI-003/subclass-type-kept, an element's GSN class kept as its
+  subclass, which R1 draws it by;
+- SACM-XMI-003/attribute-kept, when the attribute is one the attribute table
+  reads and the view draws, a boolean on its own class
+  (`af_gsn::metamodel::draws_attribute`);
+- SACM-REF-003/preserved-target, when the line's end is a Context, Choice or
+  AwayContext the view draws: the node says why with its own code
+  (AF-VIEW-028 to AF-VIEW-030).
+
+Everything else keeps libSACM's severity: an attribute the view does not
+read, or reads as no boolean, or does not draw beside another (a Goal's
+`undeveloped` beside its `toBeSupportedByContract`, a line's `isMany`
+beside its `isOptional`), is content not drawn and stays a Warning; so do
+the file-level notes (SACM-XMI-015, SACM-XMI-017) and the kept elements
+(SACM-XMI-003/element-kept). AF-GSN-007, about the argument, stays an
+Error. libSACM and the codes are unchanged; the same findings of any other
+file keep their severity.
 
 `crates/af-api/tests/gsn_metamodel.rs`, `af-mcp`'s `stdio.rs` and
 `ui/e2e/gsn-metamodel.spec.ts`, on `testdata/sacm/gsn-metamodel.xmi` and

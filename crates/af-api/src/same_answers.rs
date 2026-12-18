@@ -117,6 +117,7 @@ fn every_problem_list_has_the_repairs_it_had_before_the_index() {
                 &open.read,
                 open.session.document(),
                 &open.view,
+                open.read_only,
                 core.revision,
                 &open.review,
             )

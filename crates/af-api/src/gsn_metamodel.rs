@@ -194,6 +194,24 @@ fn swap_ends(document: &mut Document) -> Result<(), NotTurned> {
     Ok(())
 }
 
+/// The problems of `document`, `read` what libSACM reported reading it and
+/// `view` its view: for a file open read-only as a GSN Metamodel file
+/// (`read_only`), the notes about its format the view fully accounts for
+/// are Information (`af_problems::gsn_metamodel_problems`, #1023); for any
+/// other file, every finding keeps its severity.
+pub(crate) fn listed(
+    read: &[sacm::diagnostic::Diagnostic],
+    document: &Document,
+    view: &af_gsn::view::View,
+    read_only: bool,
+) -> Vec<af_problems::Problem> {
+    if read_only {
+        af_problems::gsn_metamodel_problems(read, document, view)
+    } else {
+        af_problems::problems(read, document, view)
+    }
+}
+
 /// AF-IMPORT-007: nothing to import: no file is open, or the one open is
 /// no GSN Metamodel file (GF-2).
 pub const IMPORT_NOTHING: &str = "AF-IMPORT-007";
@@ -315,7 +333,7 @@ fn declares_gsn(bytes: &[u8]) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::declares_gsn;
+    use super::{declares_gsn, listed, read};
 
     fn testdata(name: &str) -> Vec<u8> {
         let path = format!("{}/../../testdata/sacm/{name}", env!("CARGO_MANIFEST_DIR"));
@@ -330,5 +348,50 @@ mod tests {
         let cse = testdata("cse.sacm.xmi");
         assert!(String::from_utf8_lossy(&cse).contains("{http://acwg.org/3.0/gsn}"));
         assert!(!declares_gsn(&cse));
+    }
+
+    /// #1023: the notes about the format are Information only on a file
+    /// open read-only as a GSN Metamodel file: the same findings, of any
+    /// other file, keep libSACM's severity.
+    #[test]
+    fn the_format_notes_are_information_only_on_a_read_only_file() {
+        let Ok(Some(gsn)) = read(&testdata("gsn-metamodel.xmi")) else {
+            panic!("setup: not a GSN Metamodel file");
+        };
+        let view = af_gsn::view::view(&gsn.document, "en");
+        let severities = |read_only: bool| {
+            let mut found: Vec<(String, af_problems::Severity)> =
+                listed(&gsn.diagnostics, &gsn.document, &view, read_only)
+                    .into_iter()
+                    .filter_map(|problem| Some((problem.template?, problem.severity)))
+                    .filter(|(template, _)| {
+                        [
+                            "SACM-XMI-010/xsi-type",
+                            "SACM-XMI-003/subclass-type-kept",
+                            "SACM-XMI-003/attribute-kept",
+                            "SACM-REF-003/preserved-target",
+                        ]
+                        .contains(&template.as_str())
+                    })
+                    .collect();
+            found.sort();
+            found
+        };
+        let editable = severities(false);
+        let read_only = severities(true);
+        assert_eq!(editable.len(), read_only.len());
+        assert!(editable.len() > 10, "{editable:?}");
+        assert!(
+            editable
+                .iter()
+                .all(|(_, severity)| *severity == af_problems::Severity::Warning),
+            "{editable:?}"
+        );
+        assert!(
+            read_only
+                .iter()
+                .all(|(_, severity)| *severity == af_problems::Severity::Info),
+            "{read_only:?}"
+        );
     }
 }

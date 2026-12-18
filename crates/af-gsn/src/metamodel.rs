@@ -202,6 +202,49 @@ pub fn attributes(element: SacmElement<'_>) -> Attributes {
     }
 }
 
+/// Whether the view draws the GSN attribute `name` held with `element`
+/// (`view::gsn_attributes`), so that its being kept is a note about the
+/// file's format the view fully accounts for (#1023): `element` is read as
+/// a GSN class whose attributes [`attributes`] reads, `name` is one of that
+/// class's, its value is a boolean, and nothing else held with it stops it
+/// being drawn: a Goal's `undeveloped` beside its `toBeSupportedByContract`
+/// (R29 excludes it), a line's `isMany` beside its `isOptional`
+/// (AF-VIEW-016), or any attribute of a citation, which shows what it
+/// cites instead (R19).
+pub fn draws_attribute(element: SacmElement<'_>, name: &str) -> bool {
+    let Some(class) = gsn_class(element) else {
+        return false;
+    };
+    let read: &[&str] = match class {
+        "Goal" => &[
+            "undeveloped",
+            "uninstantiated",
+            "toBeSupportedByContract",
+            "isPublic",
+        ],
+        "Strategy" => &["undeveloped", "uninstantiated"],
+        "Solution" => &["uninstantiated", "isPublic"],
+        "SupportedBy" | "InContextOf" => &["isMany", "isOptional"],
+        _ => &[],
+    };
+    if !read.contains(&name) || element.is_citation() {
+        return false;
+    }
+    let held: Vec<PreservedAttribute<'_>> = element
+        .preserved_attributes()
+        .filter(|attribute| attribute.namespace().is_none())
+        .collect();
+    let Some(value) = flag(&held, name) else {
+        return false;
+    };
+    let set = attributes(element);
+    match name {
+        "undeveloped" => !(value && set.supported_by_contract),
+        "isMany" | "isOptional" => !(set.many && set.optional),
+        _ => true,
+    }
+}
+
 /// The value of the attribute `name` among `attributes` as an XML Schema
 /// boolean (`true`, `false`, `1`, `0`, with white space about it); `None`
 /// when it is not there or not one.

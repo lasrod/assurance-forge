@@ -5221,7 +5221,12 @@ impl Core {
             // The document's problems, kept while only the review changes:
             // a finding filed makes the review's part alone again.
             let listed = kept(&open.kept.listed, || {
-                Some(af_problems::problems(&open.read, document, &open.view))
+                Some(gsn_metamodel::listed(
+                    &open.read,
+                    document,
+                    &open.view,
+                    open.read_only,
+                ))
             })
             .unwrap_or_default();
             let mut list = problem_list(listed, document, &open.view, revision, &open.review);

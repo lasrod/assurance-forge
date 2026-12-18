@@ -102,6 +102,94 @@ pub struct Problem {
 /// AF-GSN-037 when it is a counter goal (PF6 and PF7 of
 /// `docs/roadmap/problem-filters.md`, #1329).
 pub fn problems(read: &[Diagnostic], document: &Document, view: &View) -> Vec<Problem> {
+    sorted(found(read, document, view))
+}
+
+/// [`problems`] of a file opened read-only as a GSN Metamodel file (GF-1,
+/// GM4), `read` its tolerant read: each finding about the file's format
+/// whose consequence the view fully accounts for in what it draws is
+/// Information (decided by the maintainer on 18 December 2026, #1023):
+///
+/// - each element typed with `xsi:type` (SACM-XMI-010/xsi-type);
+/// - each element's GSN class kept as its subclass
+///   (SACM-XMI-003/subclass-type-kept), which the view draws it by;
+/// - each GSN attribute kept that the view draws, a boolean on its own
+///   class (SACM-XMI-003/attribute-kept,
+///   [`af_gsn::metamodel::draws_attribute`]);
+/// - each line into a Context, Choice or AwayContext the view draws, which
+///   libSACM keeps and so does not check (SACM-REF-003/preserved-target);
+///   the node says why with its own code (AF-VIEW-028 to AF-VIEW-030).
+///
+/// Every other finding keeps its severity: one about the argument, such as
+/// AF-GSN-007 for a Strategy between two Goals, or about content that is
+/// lost or not drawn, such as an attribute the view does not read.
+pub fn gsn_metamodel_problems(
+    read: &[Diagnostic],
+    document: &Document,
+    view: &View,
+) -> Vec<Problem> {
+    let mut list = found(read, document, view);
+    let drawn_foreign: Vec<&str> =
+        af_gsn::metamodel::kept(document, af_terms::text::DEFAULT_LANGUAGE)
+            .into_iter()
+            .map(|kept| kept.id)
+            .filter(|id| view.nodes.iter().any(|node| node.id == *id))
+            .collect();
+    for problem in &mut list {
+        if problem.severity != Severity::Info && format_note(problem, document, &drawn_foreign) {
+            problem.severity = Severity::Info;
+        }
+    }
+    sorted(list)
+}
+
+/// Whether `problem` is one of the notes about a GSN Metamodel file's
+/// format that [`gsn_metamodel_problems`] makes Information; `drawn_foreign`
+/// the ids of the Contexts, Choices and AwayContexts the view draws.
+fn format_note(problem: &Problem, document: &Document, drawn_foreign: &[&str]) -> bool {
+    let element = || {
+        problem
+            .elements
+            .first()
+            .and_then(|id| document.get(id.as_str()))
+    };
+    let text = |name: &str| {
+        problem
+            .arguments
+            .iter()
+            .find(|(argument, _)| argument == name)
+            .and_then(|(_, value)| match value {
+                Value::Text(text) => Some(text.as_str()),
+                Value::Count(_) => None,
+            })
+    };
+    match (problem.source, problem.template.as_deref()) {
+        (Source::Read, Some("SACM-XMI-010/xsi-type")) => true,
+        (Source::Read, Some("SACM-XMI-003/subclass-type-kept")) => {
+            element().is_some_and(|element| af_gsn::metamodel::gsn_class(element).is_some())
+        }
+        (Source::Read, Some("SACM-XMI-003/attribute-kept")) => {
+            match (element(), text("attribute")) {
+                (Some(element), Some(name)) => af_gsn::metamodel::draws_attribute(element, name),
+                _ => false,
+            }
+        }
+        (Source::Sacm, Some("SACM-REF-003/preserved-target")) => {
+            text("target").is_some_and(|target| drawn_foreign.contains(&target))
+        }
+        _ => false,
+    }
+}
+
+/// `list` in the order the list shows (P6): by severity, then by source;
+/// within a severity and source, the order found.
+fn sorted(mut list: Vec<Problem>) -> Vec<Problem> {
+    list.sort_by_key(|problem| (problem.severity, problem.source));
+    list
+}
+
+/// Every problem of [`problems`], in the order each source found them.
+fn found(read: &[Diagnostic], document: &Document, view: &View) -> Vec<Problem> {
     let validation = sacm::validation::validate(document);
     let nodes: Vec<af_terms::problems::Node<'_>> = view
         .nodes
@@ -136,7 +224,7 @@ pub fn problems(read: &[Diagnostic], document: &Document, view: &View) -> Vec<Pr
                 .collect::<Vec<_>>()
         })
         .collect();
-    let mut list: Vec<Problem> = wellformed::check(document, view)
+    wellformed::check(document, view)
         .into_iter()
         .map(|finding| gsn(document, view, finding))
         .chain(copies)
@@ -160,10 +248,7 @@ pub fn problems(read: &[Diagnostic], document: &Document, view: &View) -> Vec<Pr
                 .map(glossary),
         )
         .chain(prechecks(document, view))
-        .collect();
-    // Stable: within a severity and source, the order found.
-    list.sort_by_key(|problem| (problem.severity, problem.source));
-    list
+        .collect()
 }
 
 /// A GSN finding of `view`, the view of `document`, as a problem: with its

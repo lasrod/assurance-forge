@@ -796,3 +796,174 @@ fn a_read_only_files_copy_offers_its_review_to_an_editable_file() {
     };
     assert_eq!(xmi, before);
 }
+
+/// The problems of `core` that are errors or warnings, by code and template,
+/// with the ids they name.
+fn marking(core: &mut Core) -> Vec<(String, Option<String>, Vec<String>)> {
+    core.problems()
+        .expect("problems")
+        .problems
+        .into_iter()
+        .filter(|problem| format!("{:?}", problem.severity) != "Info")
+        .map(|problem| {
+            let ids = problem.elements.iter().map(|element| element.id.clone());
+            (problem.code, problem.template, ids.collect())
+        })
+        .collect()
+}
+
+/// The nodes of the diagram of `core` that an error or a warning names, as
+/// the canvas marks them (PL4), and how many nodes it draws.
+fn marked_nodes(core: &mut Core) -> (Vec<String>, usize) {
+    let drawn: Vec<String> = core
+        .diagram()
+        .expect("open")
+        .diagram
+        .nodes
+        .iter()
+        .map(|node| node.id.clone())
+        .collect();
+    let marking = marking(core);
+    let mut marked: Vec<String> = drawn
+        .iter()
+        .filter(|id| marking.iter().any(|(_, _, ids)| ids.contains(id)))
+        .cloned()
+        .collect();
+    marked.sort();
+    (marked, drawn.len())
+}
+
+/// `sacm/<name>` with `from` replaced by `to`, once, opened.
+fn opened_changed(name: &str, from: &str, to: &str) -> Core {
+    let text = String::from_utf8(testdata(&format!("sacm/{name}"))).expect("setup: UTF-8");
+    assert!(text.contains(from), "setup: {from}");
+    let fonts = af_layout::Fonts::new(
+        testdata("fonts/IBMPlexSans-Regular.ttf"),
+        testdata("fonts/IBMPlexSans-SemiBold.ttf"),
+        testdata("fonts/AFTestSansJP-Regular.ttf"),
+        testdata("fonts/AFTestSansJP-SemiBold.ttf"),
+        testdata("fonts/IBMPlexMono-Regular.ttf"),
+    )
+    .unwrap_or_else(|error| panic!("setup: {error:?}"));
+    let mut core = Core::new(fonts, Style::default(), "en");
+    let opened = core.open(text.replacen(from, to, 1).as_bytes());
+    assert!(matches!(opened, OpenResult::Opened { .. }), "{opened:?}");
+    core
+}
+
+/// #1023: on a file open read-only as a GSN Metamodel file, the notes about
+/// its format that the view fully accounts for are Information, and mark no
+/// node: of the three samples, only the Strategies are marked, for
+/// AF-GSN-007, which is about the argument and stays an Error. The notes
+/// stay in the list, with their element and line.
+#[test]
+fn only_the_strategies_of_a_gsn_metamodel_file_are_marked() {
+    for (name, nodes, strategy) in [
+        ("sacm/gsn-metamodel.xmi", 8, "S1"),
+        ("sacm/gsn-metamodel-attributes.xmi", 9, "S2"),
+        ("sacm/gsn-metamodel-import.xmi", 14, "S1"),
+    ] {
+        let mut core = opened_from(name);
+        assert_eq!(
+            marked_nodes(&mut core),
+            (vec![strategy.to_owned()], nodes),
+            "{name}"
+        );
+        let problems = core.problems().expect("problems").problems;
+        for template in [
+            "SACM-XMI-010/xsi-type",
+            "SACM-XMI-003/subclass-type-kept",
+            "SACM-REF-003/preserved-target",
+        ] {
+            let notes: Vec<_> = problems
+                .iter()
+                .filter(|problem| problem.template.as_deref() == Some(template))
+                .collect();
+            assert!(!notes.is_empty(), "{name}: {template}");
+            for note in notes {
+                assert_eq!(format!("{:?}", note.severity), "Info", "{name}: {template}");
+                assert!(!note.elements.is_empty(), "{name}: {template}");
+                if template != "SACM-REF-003/preserved-target" {
+                    assert!(note.line.is_some(), "{name}: {template}");
+                }
+            }
+        }
+        let kept = problems
+            .iter()
+            .filter(|problem| problem.template.as_deref() == Some("SACM-XMI-003/attribute-kept"));
+        for note in kept {
+            assert_eq!(format!("{:?}", note.severity), "Info", "{name}");
+        }
+        let errors: Vec<(&str, &str)> = problems
+            .iter()
+            .filter(|problem| format!("{:?}", problem.severity) == "Error")
+            .map(|problem| (problem.code.as_str(), problem.elements[0].id.as_str()))
+            .collect();
+        assert!(!errors.is_empty(), "{name}");
+        assert!(
+            errors
+                .iter()
+                .all(|error| *error == ("AF-GSN-007", strategy)),
+            "{name}: {errors:?}"
+        );
+    }
+}
+
+/// #1023: an attribute the view does not read, or reads as no boolean, is
+/// content not drawn: its SACM-XMI-003 keeps libSACM's Warning, and marks
+/// its node.
+#[test]
+fn an_attribute_the_view_does_not_draw_keeps_its_warning() {
+    let kept_on = |core: &mut Core, id: &str| {
+        marking(core)
+            .into_iter()
+            .filter(|(_, template, ids)| {
+                template.as_deref() == Some("SACM-XMI-003/attribute-kept")
+                    && ids.first().map(String::as_str) == Some(id)
+            })
+            .count()
+    };
+    // A Solution has no `undeveloped` (v2.2 Figure 2).
+    let mut core = opened_changed(
+        "gsn-metamodel.xmi",
+        r#"xsi:type="gsn_:Solution" xmi:id="Sn1""#,
+        r#"xsi:type="gsn_:Solution" xmi:id="Sn1" undeveloped="true""#,
+    );
+    assert_eq!(kept_on(&mut core, "Sn1"), 1);
+    assert_eq!(marked_nodes(&mut core).0, ["S1", "Sn1"]);
+    // `isPublic` on a Goal, but no boolean.
+    let mut core = opened_changed(
+        "gsn-metamodel-attributes.xmi",
+        r#"isPublic="true">"#,
+        r#"isPublic="yes">"#,
+    );
+    assert_eq!(kept_on(&mut core, "G1"), 1);
+    assert_eq!(marked_nodes(&mut core).0, ["G1", "S2"]);
+    // A Goal's `undeveloped` beside its `toBeSupportedByContract`, which
+    // excludes it (R29): not drawn.
+    let mut core = opened_changed(
+        "gsn-metamodel-attributes.xmi",
+        r#"toBeSupportedByContract="true">"#,
+        r#"toBeSupportedByContract="true" undeveloped="true">"#,
+    );
+    assert_eq!(kept_on(&mut core, "G3"), 1);
+    assert_eq!(marked_nodes(&mut core).0, ["G3", "S2"]);
+}
+
+/// #1023: a line into an element libSACM keeps that is not a Context, a
+/// Choice or an AwayContext is not drawn into one: its SACM-REF-003 keeps
+/// libSACM's Warning.
+#[test]
+fn a_line_into_other_kept_content_keeps_its_warning() {
+    let mut core = opened_changed(
+        "gsn-metamodel.xmi",
+        r#"xsi:type="gsn_:Context" xmi:id="C1""#,
+        r#"xsi:type="gsn_:Note" xmi:id="C1""#,
+    );
+    let preserved: Vec<Vec<String>> = marking(&mut core)
+        .into_iter()
+        .filter(|(_, template, _)| template.as_deref() == Some("SACM-REF-003/preserved-target"))
+        .map(|(_, _, ids)| ids)
+        .collect();
+    assert_eq!(preserved, [["r7".to_owned(), "C1".to_owned()]]);
+}
