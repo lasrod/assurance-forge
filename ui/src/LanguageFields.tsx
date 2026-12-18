@@ -536,8 +536,6 @@ interface KeptName {
 interface RefusedName {
   next: ChoiceFieldValue<string>;
   reason: string;
-  /** The revision it was refused at: a later one is a new question, and the name may be taken. */
-  of: number | null;
 }
 
 /**
@@ -649,33 +647,6 @@ export function NameInLanguages({
   const keptNow = useRef(kept);
   keptNow.current = kept;
   const sameName = (a: ChoiceFieldValue<string> | undefined, b: ChoiceFieldValue<string>) => a !== undefined && a.text === b.text && a.choice === b.choice;
-  // A refusal is an answer about the case at the revision the core judged
-  // it against (`of`). Once a later revision is shown (an edit elsewhere,
-  // an Undo, a proposal taken), or the name kept is the name stored, it is
-  // stale: still shown, never sent unasked, but no longer marked, and
-  // Enter asks the core again. It stays a refusal all its life, so a field
-  // that goes holds it and never applies it. DATUM's field remembers a
-  // refusal against the stored value alone, which may not have changed,
-  // and gives the owner no way to withdraw it (lasrod/datum-ui#278): it is
-  // drawn anew once the refusal is stale (`asked`), with the focus kept.
-  const staleNow = (refusal: RefusedName) => sameName(refusal.next, stored) || (revision !== null && refusal.of !== null && revision > refusal.of);
-  const live = kept && !staleNow(kept) ? kept : null;
-  const asked = useRef('live');
-  const refocus = useRef(false);
-  if (kept && !live && asked.current !== `stale ${kept.of}`) {
-    refocus.current = fieldRef.current?.contains(document.activeElement) ?? false;
-    asked.current = `stale ${kept.of}`;
-  }
-  useLayoutEffect(() => {
-    if (!refocus.current) return;
-    refocus.current = false;
-    const field = input();
-    field?.focus();
-    field?.setSelectionRange(field.value.length, field.value.length);
-  });
-  // The newest revision this field's own names made: a name sent after one
-  // is judged against it, though it may not be shown yet.
-  const made = useRef<number | null>(null);
   // Answers why the name was refused, when the core said: DATUM's field
   // keeps the draft, marked, and says the reason under it (#1300).
   const commit = async (next: ChoiceFieldValue<string>): Promise<string | void> => {
@@ -684,25 +655,17 @@ export function NameInLanguages({
     // refused sends nothing, and not said again. DATUM's field, answered
     // nothing, lets its draft and its mark go, but the name kept is still
     // its draft and its error (`kept`), which say nothing as they are given.
-    // Enter on it unchanged sends nothing either. DATUM's field commits a
-    // refused draft again only once it has changed (lasrod/datum-ui#255),
-    // but it remembers only a refusal it was answered with a reason: not
-    // one refused as the field was left and said by the status line, nor
-    // one kept for a field drawn anew in its place (#1251). Such a name,
-    // committed with the focus in the field, is answered with its reason,
-    // which the field then says and remembers, and the core is not asked.
+    // Enter sends it again, which can now be taken: DATUM's field commits on
+    // Enter with the focus in it, and as it is left without (#1300), except
+    // a draft it was itself answered with a refusal for and that has not
+    // changed since (lasrod/datum-ui#255).
+    const refused = keptNow.current;
+    const focused = fieldRef.current?.contains(document.activeElement) ?? false;
+    if (refused && sameName(refused.next, next) && !focused) return;
     const text = next.text.trim();
     // Against the name as it will stand: the one before, typed back while another is on its way, is sent too.
     const standing = sent.current.at(-1)?.value ?? applied;
-    if (text === standing.text.trim() && next.choice === standing.choice) {
-      // Now the name stored (an Undo, a proposal taken): no longer refused.
-      if (keptNow.current && sameName(keptNow.current.next, next)) setKept(null);
-      return;
-    }
-    const refused = keptNow.current;
-    const focused = fieldRef.current?.contains(document.activeElement) ?? false;
-    // Stale, it is asked again, but only by Enter: leaving the field is no new decision.
-    if (refused && sameName(refused.next, next) && (!focused || !staleNow(refused))) return focused ? refused.reason : undefined;
+    if (text === standing.text.trim() && next.choice === standing.choice) return;
     const before = { text: name ?? '', lang: nameLanguage ?? null };
     const on: SentName = { next, value: { text, choice: next.choice }, of: revision, made: null, answer: Promise.resolve('refused') };
     // Whether a refusal can be kept: the field is on the page and seen, its
@@ -721,7 +684,6 @@ export function NameInLanguages({
       next.choice,
       (revision) => {
         on.made = revision;
-        made.current = Math.max(made.current ?? revision, revision);
       },
       takes,
     );
@@ -741,9 +703,7 @@ export function NameInLanguages({
       if (keptNow.current && sameName(keptNow.current.next, next)) setKept(null);
       return;
     }
-    // Judged against the revision it was sent on, or a newer one an earlier name of this field made.
-    const judged = on.of === null ? made.current : made.current === null ? on.of : Math.max(on.of, made.current);
-    setKept({ next, reason: answered.reason, of: judged });
+    setKept({ next, reason: answered.reason });
     if (answered.said === false) return;
     // Said at the field: DATUM's field keeps its draft, marked, and says the
     // reason, if it holds the draft as it hears it. It let it go when the
@@ -860,7 +820,6 @@ export function NameInLanguages({
         </FieldLabel>
         <div className="af-name-field" ref={fieldRef}>
           <ChoiceField<string>
-            key={asked.current}
             id={id}
             choiceLegend={t('nameLanguage')}
             options={options}
@@ -874,7 +833,7 @@ export function NameInLanguages({
               const focused = fieldRef.current?.contains(document.activeElement) ?? false;
               if (kept && (next !== undefined ? !sameName(next, kept.next) : focused)) setKept(null);
             }}
-            error={live?.reason}
+            error={kept?.reason}
             onCommit={(next) => (there.current ? commit(next) : undefined)}
             readOnly={readOnly || waiting}
             aria-describedby={`${id}-hint`}
