@@ -1,0 +1,100 @@
+{
+  "case": "testdata/review-eval/warehouse-forklift/warehouse-forklift.sacm.xmi",
+  "answers": "testdata/review-eval-answers/warehouse-forklift.answers.json",
+  "answersSha256": "512627ccc23b6ccc0015545084ef5e4a0462140cafd786ef437e6068d8f5eba4",
+  "caseSha256": "bc5c12d5332fbb2b633f14f3c9290dd33e235892046499a1bdfbd4f97dc0f338",
+  "catalogueVersion": "0.12.0",
+  "catalogueSha256": "f0f77fa71f48d85e8d70ef7e601522aab5143ab6a2ef8e575ef548c9fd4eaa33",
+  "hashedAt": "prompt",
+  "outcome": "judged",
+  "judge": 2,
+  "model": "claude-opus-5-5",
+  "claudeCodeVersion": "2.1.322",
+  "billingSource": "none",
+  "date": "2026-12-18T23:25:40.794Z",
+  "exitCode": 0,
+  "seconds": 28.917,
+  "turns": 1,
+  "notionalCostUsd": 0.07560929999999999,
+  "verdict": {
+    "defects": [
+      {
+        "id": "D1",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G2 sits at the same level as its siblings under S1. S1 names this branch 'pedestrian protection', yet G2 states a test-level threshold (180 ms) and scenario IDs. G7 and G8 below it already carry that precision. This is the AR.4 bad pattern, and the narrowing from protection to detection latency also gives a natural AR.5 reading. Findings will likely say 'level', 'precision', 'threshold' or 'too specific'."
+      },
+      {
+        "id": "D2",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G3 mirrors the AR.7 bad example: the dependencies 'valid load sensing' and 'nominal mast hydraulics' are buried in the claim text, and no assumption or context element states them. Findings will naturally use 'qualifier', 'assumption', 'dependency' or 'context'."
+      },
+      {
+        "id": "D3",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G4 mirrors the AR.6 bad example: 'speed control performance' and 'acceptable' have no definition, criterion or context. Findings will say 'undefined', 'defined', 'term' or 'measure'."
+      },
+      {
+        "id": "D4",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G5 is the AR.1 bad template almost verbatim: one statement carries the claim, the strategy, the context and the support. Findings will use 'strategy', 'role(s)', 'separate' or 'context element'."
+      },
+      {
+        "id": "D5",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G6 mirrors the RD.1 bad example: in one sentence it mixes the claim, the scope ('while charging'), a dependency ('working charger interlock') and evidential reasoning ('because tests passed'). Findings will say 'mixes', 'roles', 'assumption', 'context' or 'separate'."
+      }
+    ],
+    "otherNodes": [
+      {
+        "node": "S1",
+        "guidelines": [
+          "AR.2",
+          "SU.1"
+        ],
+        "severity": "minor",
+        "comment": "The decomposition rule (safety functions in FSC-AF200) is visible. Nothing states why the five functions cover every hazard in HL-AF200, which is what C1 makes the parent mean. A reviewer may ask for the rationale for this breakdown."
+      },
+      {
+        "node": "Sn3",
+        "guidelines": [
+          "EV.5",
+          "LF.5"
+        ],
+        "severity": "minor",
+        "comment": "The cited tests cover only load stability and lowering speed, yet they support the broad claim 'load handling is acceptably safe'. A reviewer may question whether this evidence is sufficient, separately from the qualifier defect on G3."
+      },
+      {
+        "node": "Sn7",
+        "guidelines": [
+          "EV.5",
+          "EV.7"
+        ],
+        "severity": "minor",
+        "comment": "This is a systemic nitpick that applies equally to Sn8, Sn3, Sn4, Sn5 and Sn6. The evidence sections give version, date and location but no owner or approval status, and no solution states a sufficiency basis. The claims and table locations match closely, so these are arguable."
+      }
+    ],
+    "verdict": "pass",
+    "summary": "All five planted defects are present and match their named guidelines (AR.4, AR.7, AR.6, AR.1, RD.1) closely. Each would very likely be flagged on its own node, and the match vocabulary fits. The clean nodes C1, G7 and G8 hold up. The remaining findings are arguable nitpicks: S1 does not state why its breakdown covers the hazard log, Sn3's evidence is narrow for its claim, and the solutions give no owner, status or sufficiency basis. None of these is clearly defective."
+  },
+  "flags": []
+}

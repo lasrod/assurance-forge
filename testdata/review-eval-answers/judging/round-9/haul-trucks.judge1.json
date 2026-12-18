@@ -1,0 +1,81 @@
+{
+  "case": "testdata/review-eval/haul-trucks/haul-trucks.sacm.xmi",
+  "answers": "testdata/review-eval-answers/haul-trucks.answers.json",
+  "answersSha256": "f53fe8474f5505edd6724ce57cbbd7321fe0b0bef5a9ca5ba57d140c01a421bb",
+  "caseSha256": "f2da24e679c13539802e9a095b3a4b88e343a58d069f27d3d6d48b3ab594f693",
+  "catalogueVersion": "0.12.0",
+  "catalogueSha256": "f0f77fa71f48d85e8d70ef7e601522aab5143ab6a2ef8e575ef548c9fd4eaa33",
+  "hashedAt": "prompt",
+  "outcome": "judged",
+  "judge": 1,
+  "model": "claude-opus-5-5",
+  "claudeCodeVersion": "2.1.322",
+  "billingSource": "none",
+  "date": "2026-12-18T23:24:17.971Z",
+  "exitCode": 0,
+  "seconds": 21.276,
+  "turns": 1,
+  "notionalCostUsd": 0.2430756,
+  "verdict": {
+    "defects": [
+      {
+        "id": "D1",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "C1 rests on three unbounded evaluative qualifiers: 'good weather', 'adequate visibility' and 'safe speeds'. CL.5 names context elements that leave nominal-style conditions without a definition. C1 sits directly beside the well-bounded C2, so the contrast makes it easy to spot. A finding would naturally use words such as 'vague', 'unbounded', 'qualifier', 'measurable' or 'threshold'."
+      },
+      {
+        "id": "D2",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "A1 is almost word for word the bad example of SU.10. It names no infrastructure, no behaviour and no failure being assumed away, so nobody can check or monitor it. A finding would naturally use words such as 'broad', 'vague', 'specific', 'scope' or 'checkable'."
+      },
+      {
+        "id": "D3",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "A3 claims a rarity: rockfall over 0.5 m occurs less than once a month. Only operation can confirm that rate, yet it is supported only by design-time geotechnical data. The case acknowledges no uncertainty and defines no monitoring or re-assessment trigger, which is exactly the SU.4 pattern. A4 and J2 nearby show what monitoring looks like, so the gap stands out. A finding would naturally use 'monitor', 'in operation', 'field data' or 're-evaluate'."
+      }
+    ],
+    "otherNodes": [
+      {
+        "node": "S1",
+        "guidelines": [
+          "AR.2",
+          "SU.1"
+        ],
+        "severity": "minor",
+        "comment": "S1 states its decomposition rule: by safety functions in FSC-HT5. It does not say why localization, obstacle detection and the remote stop are enough to show that residual risk is within AC-HT-01. It also gives no justification that the breakdown is complete. Arguable, because citing FSC-HT5 gives the rule a documented basis."
+      },
+      {
+        "node": "G3",
+        "guidelines": [
+          "AR.6",
+          "AR.5"
+        ],
+        "severity": "minor",
+        "comment": "Unlike its siblings G2 ('throughout the Ridge pit') and G4 ('site limit'), G3 states no operating scope. The scope inherited from C2 at G1 arguably covers it, so this is a nitpick."
+      },
+      {
+        "node": "Sn3",
+        "guidelines": [
+          "EV.5"
+        ],
+        "severity": "minor",
+        "comment": "Sn3 shows detection 'within the range of AC-OBS-02', while G3 claims AC-OBS-02 is met. A reviewer might ask whether range is the whole criterion. This is arguable."
+      }
+    ],
+    "verdict": "pass",
+    "summary": "All three planted defects are present and match their named guidelines. Each would be flagged on its own node, and the finding would plausibly use the key's match words. The nodes the key lists as clean hold up: C2 bounds the scope and 'acceptably safe'; A2 with J2 follows the SU.2 good example; C3 is a proper definition; A4 is bounded and monitored. The goals and solutions are bounded, and the solutions cite a version, a date and a precise location. Only minor, arguable findings remain, on S1's sufficiency rationale, G3's implicit scope and the range wording in Sn3."
+  },
+  "flags": []
+}

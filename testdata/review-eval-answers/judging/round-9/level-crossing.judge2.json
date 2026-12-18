@@ -1,0 +1,91 @@
+{
+  "case": "testdata/review-eval/level-crossing/level-crossing.sacm.xmi",
+  "answers": "testdata/review-eval-answers/level-crossing.answers.json",
+  "answersSha256": "2eb07802dec4847e54e13c27264659897172c9d1fcf9fcc73264203a1f49449a",
+  "caseSha256": "36637011160c5e1f0307338b0f810b6834e6968219afef12aa76472056dde1ef",
+  "catalogueVersion": "0.12.0",
+  "catalogueSha256": "f0f77fa71f48d85e8d70ef7e601522aab5143ab6a2ef8e575ef548c9fd4eaa33",
+  "hashedAt": "prompt",
+  "outcome": "judged",
+  "judge": 2,
+  "model": "claude-opus-5-5",
+  "claudeCodeVersion": "2.1.322",
+  "billingSource": "none",
+  "date": "2026-12-18T23:25:11.868Z",
+  "exitCode": 0,
+  "seconds": 21.816,
+  "turns": 1,
+  "notionalCostUsd": 0.057845099999999997,
+  "verdict": {
+    "defects": [
+      {
+        "id": "D1",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G2 'Train detection timing is acceptable' is linked only to Sn1, an unversioned whole 'System validation report' with no section, test or sub-claim. This matches the EV.1 bad example almost word for word. A reviewer would say the trace to the relevant test or section is unidentified, and EV.4 and EV.7 findings on Sn1 also fall within countOn."
+      },
+      {
+        "id": "D2",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G3 makes test report BCT-14 the subject of the claim and says it 'proves' barrier control is 'safe'. This is the EV.3 bad example pattern. Sn2 (lowering times and sequences) shows how far the claim overreaches. Findings would use 'document', 'subject', 'overreach' or 'establish'."
+      },
+      {
+        "id": "D3",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G4 has no children and no context. It rests on a free-text explanation of relay wiring with no design basis (circuit diagram or schematic) identified. This is the EV.9 bad example pattern. Findings would say 'undocumented', 'no evidence', 'undeveloped' or 'schematic'."
+      },
+      {
+        "id": "D4",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G5 restates the FAT's selection (212 of 230), its timing, its 18 exclusions and the annex. This is the EV.10 bad example pattern applied to a goal. CL.3 and AR.4 are also plausible, and both are covered. Findings would say 'restates', 'counts', 'details' or 'belongs in the report'."
+      },
+      {
+        "id": "D5",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "Sn6 shows only that barrier drive fault handling requirements are documented in FHR-02. It does not show that the fault handling is implemented or verified, so it does not support G6's claim of acceptability. This is the LF.2 bad example. Findings would use 'irrelevant', 'verified', 'implementation' or 'testing'."
+      }
+    ],
+    "otherNodes": [
+      {
+        "node": "S1",
+        "guidelines": [
+          "AR.2",
+          "AR.5"
+        ],
+        "severity": "minor",
+        "comment": "S1 says it decomposes by 'safety functions' but lists 'the barrier drive', which is a component, not a function. Its scope also overlaps 'failure handling' (G5) and 'fault handling in the barrier drive' (G6). It gives no reason why these topics are enough to support G1."
+      },
+      {
+        "node": "G6",
+        "guidelines": [
+          "CL.5",
+          "AR.6"
+        ],
+        "severity": "minor",
+        "comment": "'Acceptable' is not bounded or defined for barrier drive fault handling. C1 defines only 'acceptably safe' at G1. This is separate from the LF.2 defect but arguable, since G2 has the same wording."
+      }
+    ],
+    "verdict": "pass",
+    "summary": "All five planted defects are present, fit the guidelines the key names, would be flagged on their countOn nodes, and are matched by the key's patterns. No unplanted node is clearly defective. Minor nitpicks are possible on S1 (a component listed as a function, overlap between G5 and G6) and on G6 (unbounded 'acceptable')."
+  },
+  "flags": []
+}

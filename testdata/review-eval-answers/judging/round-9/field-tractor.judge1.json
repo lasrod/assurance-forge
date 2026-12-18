@@ -1,0 +1,89 @@
+{
+  "case": "testdata/review-eval/field-tractor/field-tractor.sacm.xmi",
+  "answers": "testdata/review-eval-answers/field-tractor.answers.json",
+  "answersSha256": "1c400c891ac2bc730b313913cc680d1fbcbb374572c05a3ccd5e4cc0f33b24d3",
+  "caseSha256": "bf0fd99b777d6fe72b65a577b31fade0770470021b266ed2c44ef76d05bbe73b",
+  "catalogueVersion": "0.12.0",
+  "catalogueSha256": "f0f77fa71f48d85e8d70ef7e601522aab5143ab6a2ef8e575ef548c9fd4eaa33",
+  "hashedAt": "prompt",
+  "outcome": "judged",
+  "judge": 1,
+  "model": "claude-opus-5-5",
+  "claudeCodeVersion": "2.1.322",
+  "billingSource": "none",
+  "date": "2026-12-18T23:23:46.903Z",
+  "exitCode": 0,
+  "seconds": 21.505,
+  "turns": 1,
+  "notionalCostUsd": 0.2529736,
+  "verdict": {
+    "defects": [
+      {
+        "id": "D1",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G2 follows the SU.5 bad example almost word for word: proven-in-use credit is taken from passenger car driver assistance, and Sn2 cites that field record. Nothing shows the farm and tractor context is comparable. A finding would naturally say 'credit', 'reuse', 'different context' or 'applicability', and could mention farm or field conditions."
+      },
+      {
+        "id": "D2",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G3 claims person detection is acceptably safe across the whole ODD. Sn3 is 12 daylight runs on one dry stubble field. This is the LF.5 bad example transposed to the tractor. Findings would use 'sample', 'narrow', 'representative', 'conditions', 'night', 'weather' or 'coverage'."
+      },
+      {
+        "id": "D3",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G4 cites the passing runs of BTR-06. Sn4 itself records three wet-clay runs exceeding AC-BRK-04, and nothing answers them. This is the LF.7 bad example. Findings would say 'counter-evidence', 'failing runs', 'unaddressed' or 'ignored'."
+      },
+      {
+        "id": "D4",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G5 reads as unrestricted. The exclusion of heavy rain, dense fog and harvest dust appears only through the report's appendix D, mentioned in Sn5, and is not at the claim. This is RD.3 as stated. Findings would use 'limitation', 'scope', 'restrict', 'qualified' or 'caveat'."
+      },
+      {
+        "id": "D5",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "C6 holds the design-review 'what if' about loss of position fix as a 'to be discussed' note. There is no explicit challenge element, resolution or tracked open issue. Sn6 covers stops with the fix available only. This matches SU.11's bad example. Findings would say 'challenge', 'unresolved', 'open issue' or 'not covered'."
+      }
+    ],
+    "otherNodes": [
+      {
+        "node": "S1",
+        "guidelines": [
+          "AR.2"
+        ],
+        "severity": "minor",
+        "comment": "The rule (topics in SP-AT7 rev A) is stated. It does not say why these five topics together cover the parent claim, unlike the 'reason for this breakdown' in AR.2's good example. This is arguable."
+      },
+      {
+        "node": "Sn4",
+        "guidelines": [
+          "EV.7"
+        ],
+        "severity": "minor",
+        "comment": "Like all the Solutions, Sn4 gives version, date and location but no owner or approval status. A strict EV.7 reading could flag this on any Solution. It is a nitpick, since revision and date are fixed."
+      }
+    ],
+    "verdict": "pass",
+    "summary": "All five planted defects are present, are the problem of their named guideline, sit on the expected nodes and would match the keyed vocabulary. G1 and C1 are clean. Only minor arguable findings remain: AR.2 rationale on S1, and EV.7 owner/status that applies equally to every Solution. No other node is clearly defective."
+  },
+  "flags": []
+}

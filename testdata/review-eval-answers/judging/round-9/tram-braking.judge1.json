@@ -1,0 +1,98 @@
+{
+  "case": "testdata/review-eval/tram-braking/tram-braking.sacm.xmi",
+  "answers": "testdata/review-eval-answers/tram-braking.answers.json",
+  "answersSha256": "97b39ce1123bc7fa32be01aa7b3588b89ab31ef671a4e2a219bf99841d64fb55",
+  "caseSha256": "9514bc4c3c05ead45ef308369226ae1b701f80f986c8e03b8f542fbed53d86b7",
+  "catalogueVersion": "0.12.0",
+  "catalogueSha256": "f0f77fa71f48d85e8d70ef7e601522aab5143ab6a2ef8e575ef548c9fd4eaa33",
+  "hashedAt": "prompt",
+  "outcome": "judged",
+  "judge": 1,
+  "model": "claude-opus-5-5",
+  "claudeCodeVersion": "2.1.322",
+  "billingSource": "none",
+  "date": "2026-12-18T23:25:29.742Z",
+  "exitCode": 0,
+  "seconds": 23.798,
+  "turns": 1,
+  "notionalCostUsd": 0.2530066,
+  "verdict": {
+    "defects": [
+      {
+        "id": "D1",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G1 repeats RD.2's bad example almost word for word: 'proven to be completely safe'. A reviewer would call it overstated certainty or absolute assurance. CL.5 (unbounded 'safe') is a fair secondary guideline."
+      },
+      {
+        "id": "D2",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "'Obstacle detection safety' is a noun-phrase topic label with no verb, as in CL.1's bad example. Findings will naturally say 'topic', 'label' and 'not a claim'."
+      },
+      {
+        "id": "D3",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "'safe and secure' bundles two properties, as in CL.2's bad example. Sn2 cites only requirements-based and robustness tests, with nothing on security, so the evidence gap is visible on G3 and Sn2. Findings will say 'security', 'split' and 'separate'."
+      },
+      {
+        "id": "D4",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "This is CL.4's bad example with 'for the driver override' added: the object (process or resulting requirements) and the property ('acceptably safe' for a process) are ambiguous. Sn6, a process audit against PS-04, makes the process reading likely but does not resolve the ambiguity in the claim. Findings will use 'ambiguous', 'process' and 'property'."
+      }
+    ],
+    "otherNodes": [
+      {
+        "node": "Sn1",
+        "guidelines": [
+          "EV.5",
+          "LF.5"
+        ],
+        "severity": "minor",
+        "comment": "Sn1 cites detection range for scenarios D1 to D24 with no criterion or statement of why range alone is enough for detection safety; detection reliability and missed detections are not covered. This is arguable because the parent G2 is the planted topic label."
+      },
+      {
+        "node": "G6",
+        "guidelines": [
+          "EV.5",
+          "SU.1"
+        ],
+        "severity": "minor",
+        "comment": "A hazard log listing BA-01 to BA-14 shows that hazards were recorded, not that identification was complete. A reviewer might ask for the identification method or a completeness basis. This is a nitpick, since the claim was written clean from CL.6's good example."
+      },
+      {
+        "node": "S2",
+        "guidelines": [
+          "AR.2"
+        ],
+        "severity": "minor",
+        "comment": "C2 defines 'acceptably addressed' as residual risk within RAC-T2-01, but none of the identification, implementation and validation sub-claims states the residual-risk judgement. A reviewer might note that the decomposition does not fully reach the defined criterion."
+      },
+      {
+        "node": "Sn3",
+        "guidelines": [
+          "EV.7"
+        ],
+        "severity": "minor",
+        "comment": "All solutions give version, date and location but no owner or approval status. This is a uniform nitpick that a reviewer may raise on any solution."
+      }
+    ],
+    "verdict": "pass",
+    "summary": "All four planted defects are present, are faithful to their guidelines' bad examples, would very likely be flagged on their countOn nodes, and match their keyword expressions. The clean nodes (G4, G6, G7, G8) and the other nodes are essentially clean. Only arguable nitpicks remain: evidence sufficiency on Sn1 and Sn3/G6, the residual-risk coverage of S2, and EV.7 owner/status on the solutions. None is clear."
+  },
+  "flags": []
+}

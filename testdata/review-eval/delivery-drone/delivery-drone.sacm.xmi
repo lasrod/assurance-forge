@@ -180,7 +180,7 @@
       </taggedValue>
       <description xmi:id="d_G3">
         <content>
-          <value lang="en" content="Battery failure in flight is acceptably controlled." />
+          <value lang="en" content="The residual risk of battery failure in flight is within acceptance criterion AC-DD-01." />
         </content>
       </description>
     </argumentElement>

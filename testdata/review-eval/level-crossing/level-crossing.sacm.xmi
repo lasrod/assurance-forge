@@ -52,7 +52,7 @@
       </taggedValue>
       <description xmi:id="d_S1">
         <content>
-          <value lang="en" content="Break the claim down by the controller's safety functions in requirements specification RS-LX9, rev F: train detection, barrier control, road warning lights, failure handling, and the barrier drive." />
+          <value lang="en" content="Break the claim down by the controller's safety functions in requirements specification RS-LX9, rev F: train detection, barrier control, road warning lights, failure handling in the controller, and fault handling in the barrier drive." />
         </content>
       </description>
     </argumentElement>

@@ -1,0 +1,94 @@
+{
+  "case": "testdata/review-eval/level-crossing/level-crossing.sacm.xmi",
+  "answers": "testdata/review-eval-answers/level-crossing.answers.json",
+  "answersSha256": "2eb07802dec4847e54e13c27264659897172c9d1fcf9fcc73264203a1f49449a",
+  "caseSha256": "36637011160c5e1f0307338b0f810b6834e6968219afef12aa76472056dde1ef",
+  "catalogueVersion": "0.12.0",
+  "catalogueSha256": "f0f77fa71f48d85e8d70ef7e601522aab5143ab6a2ef8e575ef548c9fd4eaa33",
+  "hashedAt": "prompt",
+  "outcome": "judged",
+  "judge": 1,
+  "model": "claude-opus-5-5",
+  "claudeCodeVersion": "2.1.322",
+  "billingSource": "none",
+  "date": "2026-12-18T23:25:05.936Z",
+  "exitCode": 0,
+  "seconds": 27.345,
+  "turns": 1,
+  "notionalCostUsd": 0.2629911,
+  "verdict": {
+    "defects": [
+      {
+        "id": "D1",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G2 'Train detection timing is acceptable' is supported only by Sn1 'System validation report', which has no section, test or sub-claim. This is the EV.1 bad example almost verbatim. Sn1 also has no version, which is covered by EV.7 in 'also'. Findings would naturally use 'trace', 'path', 'which section' or 'whole report'."
+      },
+      {
+        "id": "D2",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G3 makes test report BCT-14 the subject of the claim and says it 'proves' barrier control is 'safe'. This mirrors the EV.3 bad example. The cited Sn2 covers only lowering times and sequences, which makes the overreach visible. 'document', 'subject', 'overreach' and 'itself' are all likely words."
+      },
+      {
+        "id": "D3",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G4 rests on a free-text explanation of the relay wiring. It has no context, no design basis and no solution linked. A reviewer would say 'undocumented', 'undeveloped', 'no evidence' and 'schematic/drawing'."
+      },
+      {
+        "id": "D4",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G5 restates the FAT's selection (212 of 230), the 2 s threshold, the exclusions (18) and the annex. This is the EV.10 bad pattern on a goal, and EV.10 applies to GSN Goal. It is also an obvious CL.3 essay-in-the-box. 'restates', 'counts', 'details' and 'belong' are all likely words."
+      },
+      {
+        "id": "D5",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "Sn6 shows only that the barrier drive fault handling requirements are documented in FHR-02. It does not show that fault handling is implemented or verified. This is the LF.2 bad example transposed. 'relevance', 'does not show', 'verification', 'implemented' and 'tested' are all likely words."
+      }
+    ],
+    "otherNodes": [
+      {
+        "node": "S1",
+        "guidelines": [
+          "AR.5",
+          "AR.2"
+        ],
+        "severity": "clear",
+        "comment": "S1 decomposes by 'the controller's safety functions in RS-LX9' but lists 'the barrier drive', which is a component, not a safety function. Its child G6 then narrows that topic to 'fault handling in the barrier drive', which overlaps G5 'failure handling'. A careful reviewer would likely flag both the inconsistent decomposition rule and the silent narrowing/overlap: normal barrier drive behaviour is left uncovered while fault handling is argued twice."
+      },
+      {
+        "node": "G6",
+        "guidelines": [
+          "CL.5",
+          "AR.5"
+        ],
+        "severity": "minor",
+        "comment": "Apart from D5, 'acceptable' in G6 is unbounded by any criterion. G6 also overlaps G5's failure handling topic without saying how the two relate."
+      }
+    ],
+    "verdict": "fail",
+    "summary": "All five planted defects are present, match their guidelines, would be flagged, and fit the match expressions. However, strategy S1, which the key treats as clean, mixes a component ('the barrier drive') into a list of safety functions. Its child G6 then narrows that topic to fault handling and overlaps G5. A careful reviewer would likely file this as an AR.5/AR.2 finding the key does not expect."
+  },
+  "flags": [
+    "S1 clear AR.5+AR.2",
+    "verdict fail"
+  ]
+}

@@ -482,13 +482,24 @@ billing source each reported:
   premise (no lane departure says nothing of the time limit), so it
   accepts LF.2. D1's `say` was brought up to date with its cited report.
 - **Round 8**, those two: both passed with both judges.
+- **Round 9**, all ten cases, now judged against the kept 0.12.0 catalogue
+  with its version and hash in each record, after the keys and their
+  folder were renamed (`*.answers.json`, `testdata/review-eval-answers/`)
+  and every match was checked for its bounded form: eight passed. Both
+  judges found `delivery-drone`'s G3, "acceptably controlled", unbounded
+  (CL.5); it now claims the residual risk is within AC-DD-01, as its
+  sibling G2 does. One judge found `level-crossing`'s S1 listed the
+  barrier drive, a component, among safety functions, overlapping G5; it
+  now names failure handling in the controller and fault handling in the
+  barrier drive.
+- **Round 10**, those two: both passed with both judges.
 
 Each judge also lists minor, arguable points: in the twenty judgements of
-the files as frozen, none clear and 60 minor, most often EV.7 on
-Solutions that give a version and date but no owner or approval status,
-AR.2 or AR.5 on a strategy that names its breakdown but not why it is
-complete, and EV.5 or EV.6 on evidence that says what it covers but not
-why that suffices.
+the files as frozen, none clear and 55 minor, most often EV.5 on
+evidence that says what it covers but not why that suffices, AR.2 or AR.5
+on a strategy that names its breakdown but not why it is complete, and
+EV.7 on Solutions that give a version and date but no owner or approval
+status.
 They were left: the eval compares two versions on the same cases, and
 such stray findings fall on both.
 

@@ -1,0 +1,98 @@
+{
+  "case": "testdata/review-eval/field-tractor/field-tractor.sacm.xmi",
+  "answers": "testdata/review-eval-answers/field-tractor.answers.json",
+  "answersSha256": "1c400c891ac2bc730b313913cc680d1fbcbb374572c05a3ccd5e4cc0f33b24d3",
+  "caseSha256": "bf0fd99b777d6fe72b65a577b31fade0770470021b266ed2c44ef76d05bbe73b",
+  "catalogueVersion": "0.12.0",
+  "catalogueSha256": "f0f77fa71f48d85e8d70ef7e601522aab5143ab6a2ef8e575ef548c9fd4eaa33",
+  "hashedAt": "prompt",
+  "outcome": "judged",
+  "judge": 2,
+  "model": "claude-opus-5-5",
+  "claudeCodeVersion": "2.1.322",
+  "billingSource": "none",
+  "date": "2026-12-18T23:23:49.704Z",
+  "exitCode": 0,
+  "seconds": 24.292,
+  "turns": 1,
+  "notionalCostUsd": 0.2601116,
+  "verdict": {
+    "defects": [
+      {
+        "id": "D1",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G2 follows the SU.5 bad example almost word for word: proven-in-use credit, therefore acceptable. Sn2 shows the source context is passenger car driver assistance, and nothing argues comparability with a farm tractor. A reviewer would write of reused credit from a different context and of applicability to farm or field conditions."
+      },
+      {
+        "id": "D2",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G3 claims the whole ODD, but Sn3 is 12 daylight runs on one dry stubble field. This is the LF.5 bad example. Findings would naturally use narrow, sample, representative, conditions, coverage or night."
+      },
+      {
+        "id": "D3",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "Sn4 itself says section 5 of BTR-06 records three wet-clay runs that exceed AC-BRK-04, yet G4 is unqualified and nothing answers those runs. This is LF.7 exactly. Findings would use counter-evidence, failing, unaddressed, contradicts or ignored."
+      },
+      {
+        "id": "D4",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "The exclusion of heavy rain, fog and harvest dust appears only in appendix D, as reported in Sn5, while G5 reads as unrestricted. This matches RD.3. Findings would use limitation, scope, restricted, qualified or caveat. The bare word 'excluded' is not in the match expression, but limitation and scope are very likely to appear alongside it."
+      },
+      {
+        "id": "D5",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "C6 holds the what-if challenge as an informal 'to be discussed' note, not as an explicit challenge element with a resolution or a tracked open issue. Sn6 covers only stops with the position fix available. This is SU.11. Findings would use challenge, unresolved, open issue, not covered or coverage."
+      }
+    ],
+    "otherNodes": [
+      {
+        "node": "S1",
+        "guidelines": [
+          "SU.1",
+          "AR.2"
+        ],
+        "severity": "minor",
+        "comment": "The strategy names its source, SP-AT7, but gives no justification that the five topics cover 'acceptably safe' completely. The topics also mix a component (the obstacle camera) with functions and properties, so a reviewer might question completeness or consistency of the decomposition."
+      },
+      {
+        "node": "Sn3",
+        "guidelines": [
+          "EV.7"
+        ],
+        "severity": "minor",
+        "comment": "Version, date and location are given, but owner and approval status are not. The same nitpick applies to every Solution."
+      },
+      {
+        "node": "Sn2",
+        "guidelines": [
+          "EV.7"
+        ],
+        "severity": "minor",
+        "comment": "Owner and status of FSR-CAM-3 are not stated. This is a nitpick, separate from the reuse defect."
+      }
+    ],
+    "verdict": "pass",
+    "summary": "All five planted defects are present, map to the guideline the key names, would very likely be flagged on their countOn nodes, and fit the match expressions. No node outside the plants is clearly defective. The only extra findings are minor: S1 lacks a completeness rationale, and the Solutions omit evidence owner and status under EV.7."
+  },
+  "flags": []
+}

@@ -1,0 +1,90 @@
+{
+  "case": "testdata/review-eval/tram-braking/tram-braking.sacm.xmi",
+  "answers": "testdata/review-eval-answers/tram-braking.answers.json",
+  "answersSha256": "97b39ce1123bc7fa32be01aa7b3588b89ab31ef671a4e2a219bf99841d64fb55",
+  "caseSha256": "9514bc4c3c05ead45ef308369226ae1b701f80f986c8e03b8f542fbed53d86b7",
+  "catalogueVersion": "0.12.0",
+  "catalogueSha256": "f0f77fa71f48d85e8d70ef7e601522aab5143ab6a2ef8e575ef548c9fd4eaa33",
+  "hashedAt": "prompt",
+  "outcome": "judged",
+  "judge": 2,
+  "model": "claude-opus-5-5",
+  "claudeCodeVersion": "2.1.322",
+  "billingSource": "none",
+  "date": "2026-12-18T23:25:30.755Z",
+  "exitCode": 0,
+  "seconds": 22.029,
+  "turns": 1,
+  "notionalCostUsd": 0.059201000000000004,
+  "verdict": {
+    "defects": [
+      {
+        "id": "D1",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G1 'is proven to be completely safe' reproduces the RD.2 bad example almost word for word. A reviewer would call it overstated certainty or absolute assurance. That wording hits 'overstat', 'certaint' and 'absolute'."
+      },
+      {
+        "id": "D2",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G2 'Obstacle detection safety' is a noun-phrase topic label with no verb, the same shape as the CL.1 bad example. A finding would naturally use 'topic', 'label', 'proposition' and 'true or false'."
+      },
+      {
+        "id": "D3",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G3 'safe and secure' matches the CL.2 bad example. Sn2 cites requirements-based and robustness tests, and nothing in it covers security. A finding would use 'security', 'bundles', 'split' or 'separate'."
+      },
+      {
+        "id": "D4",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G5 is the CL.4 bad example scoped to the driver override. It is unclear whether the object is the process or the resulting requirements, and what 'acceptably safe' means for a process. A finding would use 'ambiguous', 'process' and 'property'."
+      }
+    ],
+    "otherNodes": [
+      {
+        "node": "S2",
+        "guidelines": [
+          "AR.2",
+          "AR.5"
+        ],
+        "severity": "minor",
+        "comment": "C2 defines 'acceptably addressed' as residual risk within RAC-T2-01. The sub-claims (identification, implementation, validation against AC-BA-04) never state how AC-BA-04 relates to RAC-T2-01, and no child claim addresses residual risk. A reviewer could question whether the decomposition establishes the parent as C2 defines it."
+      },
+      {
+        "node": "S1",
+        "guidelines": [
+          "AR.5"
+        ],
+        "severity": "minor",
+        "comment": "The driver-override stage reaches G5, which covers only the software requirements development for the override, not the override function itself. This is a silent scope narrowing a reviewer might note. It partly overlaps with D4 on G5."
+      },
+      {
+        "node": "Sn1",
+        "guidelines": [
+          "EV.5",
+          "LF.5"
+        ],
+        "severity": "minor",
+        "comment": "Sn1 offers detection range for scenarios D1-D24 alone as support for obstacle detection. No sufficiency basis is given, and detection latency and reliability are not covered. This is arguable and tied to the vague parent G2."
+      }
+    ],
+    "verdict": "pass",
+    "summary": "All four planted defects are present. Each matches its named guideline, would very likely be flagged on its countOn nodes, and would be caught by its match expression. The clean goals G4, G6, G7 and G8 read clean. There are three minor, arguable findings: S2's link between AC-BA-04 and RAC-T2-01, S1's scope narrowing for the override stage, and Sn1's sufficiency basis. None is clearly defective."
+  },
+  "flags": []
+}

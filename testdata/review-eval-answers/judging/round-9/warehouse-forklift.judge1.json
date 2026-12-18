@@ -1,0 +1,107 @@
+{
+  "case": "testdata/review-eval/warehouse-forklift/warehouse-forklift.sacm.xmi",
+  "answers": "testdata/review-eval-answers/warehouse-forklift.answers.json",
+  "answersSha256": "512627ccc23b6ccc0015545084ef5e4a0462140cafd786ef437e6068d8f5eba4",
+  "caseSha256": "bc5c12d5332fbb2b633f14f3c9290dd33e235892046499a1bdfbd4f97dc0f338",
+  "catalogueVersion": "0.12.0",
+  "catalogueSha256": "f0f77fa71f48d85e8d70ef7e601522aab5143ab6a2ef8e575ef548c9fd4eaa33",
+  "hashedAt": "prompt",
+  "outcome": "judged",
+  "judge": 1,
+  "model": "claude-opus-5-5",
+  "claudeCodeVersion": "2.1.322",
+  "billingSource": "none",
+  "date": "2026-12-18T23:25:38.255Z",
+  "exitCode": 0,
+  "seconds": 29.005,
+  "turns": 1,
+  "notionalCostUsd": 0.2693821,
+  "verdict": {
+    "defects": [
+      {
+        "id": "D1",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "S1 promises a 'pedestrian protection' sibling to G3–G6, but G2 is instead a test-level claim (180 ms, PD-01 to PD-40). This matches AR.4's bad example: evidence-facing precision placed high in the argument. It also narrows scope silently (AR.5). A reviewer would likely use 'level', 'precision', 'threshold' or 'too specific'."
+      },
+      {
+        "id": "D2",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G3 copies the AR.7 bad pattern almost word for word: 'with valid load sensing and nominal mast hydraulics' are dependencies buried in the claim. Findings would naturally say 'qualifiers', 'buried', 'assumptions', 'context' or 'dependencies'."
+      },
+      {
+        "id": "D3",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G4 mirrors the AR.6 bad example. No context defines 'speed control performance' or 'acceptable', and C1 covers only G1's 'acceptably safe'. Findings would use 'undefined', 'defined', 'term' or 'measure'."
+      },
+      {
+        "id": "D4",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G5 follows the AR.1 bad template: one sentence carries strategy, context (ISO 3691-4) and support. The fault is obvious. Findings would mention 'strategy', 'roles', 'separate' or 'split'."
+      },
+      {
+        "id": "D5",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "G6 follows the RD.1 bad example exactly: claim, scope (while charging), dependency (working charger interlock) and evidence ('because tests passed') sit in one sentence. Findings would say 'mixes', 'roles', 'context', 'assumption' or 'separate'."
+      }
+    ],
+    "otherNodes": [
+      {
+        "node": "S1",
+        "guidelines": [
+          "AR.2",
+          "AR.5"
+        ],
+        "severity": "minor",
+        "comment": "C1 defines G1 through residual risk of every hazard in HL-AF200. S1 breaks the claim down by FSC safety functions, but nothing shows that these five functions cover every hazard in the log. There is also no reason given for this breakdown. A reviewer might ask for that link."
+      },
+      {
+        "node": "Sn3",
+        "guidelines": [
+          "EV.5",
+          "LF.2"
+        ],
+        "severity": "minor",
+        "comment": "Stability and lowering-speed tests are offered as the only support for 'load handling is acceptably safe', with no stated sufficiency basis. This is arguable and largely a knock-on effect of the parent goal's breadth."
+      },
+      {
+        "node": "Sn5",
+        "guidelines": [
+          "EV.5"
+        ],
+        "severity": "minor",
+        "comment": "A circuit verification report alone supports 'emergency stop safety is acceptable', with no stated sufficiency basis. This is arguable and tied to G5's defective wording."
+      },
+      {
+        "node": "Sn7",
+        "guidelines": [
+          "EV.7"
+        ],
+        "severity": "minor",
+        "comment": "The evidence section gives version, date and location but no owner or approval status. This applies equally to every Solution and is a nitpick given the case format."
+      }
+    ],
+    "verdict": "pass",
+    "summary": "All five planted defects are present and correspond closely to the bad examples of their named guidelines. Each would be flagged on its node, and the match expressions cover the vocabulary a reviewer would naturally use. The clean nodes C1, G7 and G8 hold up. The remaining nodes attract only arguable findings: hazard-to-function coverage in S1, evidence sufficiency on Sn3 and Sn5, and missing owner/status in the evidence metadata. None is clearly defective."
+  },
+  "flags": []
+}

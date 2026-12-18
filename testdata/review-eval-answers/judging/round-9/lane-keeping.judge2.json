@@ -1,0 +1,117 @@
+{
+  "case": "testdata/review-eval/lane-keeping/lane-keeping.sacm.xmi",
+  "answers": "testdata/review-eval-answers/lane-keeping.answers.json",
+  "answersSha256": "cad6e296643ce998fe04d9f9ce2245f6cec867b58a281923f3aa53026138cb93",
+  "caseSha256": "03da10270c042b728d82e83503e9e47701e5e2bd1632d60fbf2f734f96064b46",
+  "catalogueVersion": "0.12.0",
+  "catalogueSha256": "f0f77fa71f48d85e8d70ef7e601522aab5143ab6a2ef8e575ef548c9fd4eaa33",
+  "hashedAt": "prompt",
+  "outcome": "judged",
+  "judge": 2,
+  "model": "claude-opus-5-5",
+  "claudeCodeVersion": "2.1.322",
+  "billingSource": "none",
+  "date": "2026-12-18T23:25:08.717Z",
+  "exitCode": 0,
+  "seconds": 37.965,
+  "turns": 1,
+  "notionalCostUsd": 0.0926069,
+  "verdict": {
+    "defects": [
+      {
+        "id": "D1",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "Sn1 reads 'See validation report VR-LKA3' and locates the whole PDF with no section or table. This is the EV.4 bad example almost verbatim. A finding would naturally say 'whole report', 'no section' or 'precise'."
+      },
+      {
+        "id": "D2",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "Sn2 cites a live Confluence page with no version and no date. This is the EV.8 bad example. A finding would say 'live', 'mutable', 'version' or 'change'."
+      },
+      {
+        "id": "D3",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "Sn4 gives a precise location (LKT-18, section 5.2) but says nothing about what it shows for LK-01 to LK-60. This mirrors the EV.6 bad example. The missing owner and approval status (EV.7) would also be noticed, but EV.7 is listed in 'also'."
+      },
+      {
+        "id": "D4",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "Sn5 cites 'Engineer working file WF-27' with no version, which is exactly the EV.2 bad example. A finding would likely say 'evidence type', 'uncontrolled', 'not approved' or 'draft'."
+      },
+      {
+        "id": "D5",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "Sn6 cites PVR-08 section 3 against G4's vague 'acceptable', with no coverage, threshold or limitation stated. This is the EV.5 bad example. Vagueness findings on G4 (AR.6 or CL.5) count through AR.6 and would hit 'criteri', 'basis' or 'adequa'."
+      },
+      {
+        "id": "D6",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "Sn7 infers low risk from 'no lane departure in simulated runs' alone, with no validity argument for the simulation. This is the SU.7 bad example. The premise is also irrelevant to the time-limit claim (LF.2, listed in 'also'). Findings would use 'alone', 'validated', 'validity' or 'credibility'."
+      },
+      {
+        "id": "D7",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "Sn8 cites a whole .zip archive of logs and names no run or file. The archive is many files, so the 0.12 precise-path reading does not save it. The missing version and owner (EV.7) is equally salient but is listed in 'also'. A finding would say 'archive', 'whole', 'runs' or 'which log'."
+      },
+      {
+        "id": "D8",
+        "present": "yes",
+        "guidelineProblem": "yes",
+        "betterGuideline": null,
+        "wouldFlag": "yes",
+        "matchOk": "yes",
+        "comment": "Sn9 cites a team-wiki summary with no version, date, owner or status. This is the EV.7 bad example almost verbatim."
+      }
+    ],
+    "otherNodes": [
+      {
+        "node": "G3",
+        "guidelines": [
+          "AR.5",
+          "LF.5"
+        ],
+        "severity": "minor",
+        "comment": "S1 decomposes by the hazard 'failure to keep the lane' across the motorway ODD. G3 narrows that hazard to test scenarios LK-01 to LK-60 without saying the scope narrowed or why those scenarios represent the ODD. This is arguable, since an evidence-facing precise claim is acceptable under AR.4."
+      },
+      {
+        "node": "S1",
+        "guidelines": [
+          "SU.1"
+        ],
+        "severity": "minor",
+        "comment": "The strategy does not say why the HA-LKA3 hazard list is complete enough for the hazard breakdown to support G1. This is a nitpick, since the hazard analysis is named and versioned."
+      }
+    ],
+    "verdict": "pass",
+    "summary": "All eight planted defects:\n- are present as written;\n- fit their named guidelines, mostly as near-verbatim bad examples;\n- would be flagged;\n- would match the key's word list.\n\nThe clean nodes Sn3 and Sn10 are genuinely clean: owner, revision, date, status and a precise location are all given. The only other-node concerns are minor: G3's silent narrowing to test scenarios, and S1's unargued completeness of the hazard list."
+  },
+  "flags": []
+}
