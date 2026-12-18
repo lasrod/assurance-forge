@@ -2663,7 +2663,7 @@ held: HeldLine | null, } | { "kind": "clearUndeveloped", element: string, refusa
  * The Goal's identifier (T1), for the words: the problem names only
  * the Strategy.
  */
-goalIdentifier: string | null, refusal: string | null, } | { "kind": "removeResource", resource: string, refusal: string | null, } | { "kind": "declareParameter", token: string, refusal: string | null, } | { "kind": "removeParameter", term: string, token: string, refusal: string | null, } | { "kind": "tagUntagged", };
+goalIdentifier: string | null, refusal: string | null, } | { "kind": "removeResource", resource: string, refusal: string | null, } | { "kind": "removeArtifact", artifact: string, refusal: string | null, } | { "kind": "declareParameter", token: string, refusal: string | null, } | { "kind": "removeParameter", term: string, token: string, refusal: string | null, } | { "kind": "tagUntagged", };
 
 export type EditResult = { "result": "applied", revision: number, 
 /**

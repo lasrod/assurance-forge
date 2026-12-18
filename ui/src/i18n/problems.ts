@@ -69,6 +69,8 @@ const en: Words = {
   'AF-REG-003': 'The resource “{name}” is cited by nothing.',
   'AF-LANG-001': 'The case has texts with no language, so they are treated as English.',
   'AF-REG-003-id': 'A resource ({a}) is cited by nothing.',
+  'AF-REG-005': 'Nothing in this file cites the artifact “{name}”.',
+  'AF-REG-005-id': 'Nothing in this file cites an unnamed artifact ({a}).',
   'AF-GLOS-001': '{count} terms have the text “{text}”, so where it is used it could mean any of them.',
   'AF-GLOS-002': 'The term “{text}” has no definition.',
   'AF-GLOS-003': '{a} uses “{text}”, which the glossary does not define.',
@@ -178,6 +180,8 @@ const ja: Words = {
   'AF-REG-003': 'リソース「{name}」はどこからも引用されていません。',
   'AF-LANG-001': 'ケースに言語のないテキストがあるため、英語として扱っています。',
   'AF-REG-003-id': 'リソース（{a}）はどこからも引用されていません。',
+  'AF-REG-005': 'このファイルには成果物「{name}」を引用しているものがありません。',
+  'AF-REG-005-id': 'このファイルには名前のない成果物（{a}）を引用しているものがありません。',
   'AF-GLOS-001': '{count} 個の用語が「{text}」という語を持つため、使われた箇所でどれを指すか決まりません。',
   'AF-GLOS-002': '用語「{text}」に定義がありません。',
   'AF-GLOS-003': '{a} が使う「{text}」は用語集で定義されていません。',
@@ -480,7 +484,9 @@ function variant(problem: WordedProblem, hasEnd: boolean): string {
   if (problem.code === 'AF-GSN-034' && problem.arguments.some((argument) => argument.name === 'line'))
     return many ? 'AF-GSN-034-line' : 'AF-GSN-034-challenge';
   if (problem.code === 'AF-VIEW-009' && hasEnd) return 'AF-VIEW-009-end';
-  if (problem.code === 'AF-REG-003' && !problem.arguments.some((argument) => argument.name === 'name')) return 'AF-REG-003-id';
+  // A Resource or an Artifact with no name (#1380): by its id, as the dialog names one.
+  if ((problem.code === 'AF-REG-003' || problem.code === 'AF-REG-005') && !problem.arguments.some((argument) => argument.name === 'name'))
+    return `${problem.code}-id`;
   // A location on a branch (EV.8, #998): which branch, and to pin it.
   if (problem.code === 'check-evidence-state-fixed' && problem.arguments.some((argument) => argument.name === 'branch')) return 'check-evidence-state-fixed-branch';
   if ((problem.code === 'AF-REVIEW-101' || problem.code === 'AF-REVIEW-102') && problem.arguments.some((argument) => argument.name === 'client')) return `${problem.code}-agent`;

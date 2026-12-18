@@ -760,6 +760,9 @@ pub enum Command {
     /// Remove the `Resource` `resource`, which nothing cites, with what it
     /// holds (W52).
     RemoveResource { resource: String },
+    /// Remove the `Artifact` `artifact`, which nothing cites, with what it
+    /// holds (W103, #1380).
+    RemoveArtifact { artifact: String },
     /// Set the name, the version or the date of the `Artifact` `artifact`
     /// the evidence `evidence` cites, or of the only one it cites, or of a
     /// new one when it cites none, which then holds that alone; an empty
@@ -1097,6 +1100,7 @@ impl Command {
             | Command::SetCategoryName { element, .. }
             | Command::RemoveCategory { element }
             | Command::RemoveResource { resource: element }
+            | Command::RemoveArtifact { artifact: element }
             | Command::RenameModule { element, .. }
             | Command::SetCaseName { element, .. }
             | Command::SetPackageDescription { element, .. }
@@ -1742,6 +1746,9 @@ impl Session {
             }
             Command::RemoveResource { resource } => {
                 Some(self.remove_resource(resource).map_err(location)?)
+            }
+            Command::RemoveArtifact { artifact } => {
+                Some(self.remove_artifact(artifact).map_err(location)?)
             }
             Command::SetEvidenceArtifact {
                 evidence,
@@ -3879,6 +3886,22 @@ impl Session {
         let mutation = registers::remove_resource(&mut self.document, resource)?;
         let command = Command::RemoveResource {
             resource: resource.to_owned(),
+        };
+        Ok(self.made(before, command, &mutation)?)
+    }
+
+    /// Removes the `Artifact` `artifact`, which nothing cites, with what it
+    /// holds (W103, #1380).
+    ///
+    /// # Errors
+    ///
+    /// What [`registers::remove_artifact`] refuses; the document and the
+    /// revision are then unchanged.
+    pub fn remove_artifact(&mut self, artifact: &str) -> Result<ChangeRecord, LocationError> {
+        let before = self.document.clone();
+        let mutation = registers::remove_artifact(&mut self.document, artifact)?;
+        let command = Command::RemoveArtifact {
+            artifact: artifact.to_owned(),
         };
         Ok(self.made(before, command, &mutation)?)
     }

@@ -525,5 +525,12 @@
     "element": "CP1",
     "language": "en",
     "text": "The braking system's case"
+  },
+  {
+    "artifact": "A_old",
+    "command": "removeArtifact",
+    "created": [
+      "new57"
+    ]
   }
 ]

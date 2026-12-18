@@ -295,6 +295,8 @@ const di = {
   "AF-REG-003": "The resource “{name}” is cited by nothing.",
   "AF-LANG-001": "The case has texts with no language, so they are treated as English.",
   "AF-REG-003-id": "A resource ({a}) is cited by nothing.",
+  "AF-REG-005": "Nothing in this file cites the artifact “{name}”.",
+  "AF-REG-005-id": "Nothing in this file cites an unnamed artifact ({a}).",
   "AF-GLOS-001": "{count} terms have the text “{text}”, so where it is used it could mean any of them.",
   "AF-GLOS-002": "The term “{text}” has no definition.",
   "AF-GLOS-003": "{a} uses “{text}”, which the glossary does not define.",
@@ -402,6 +404,8 @@ const di = {
   "AF-REG-003": "リソース「{name}」はどこからも引用されていません。",
   "AF-LANG-001": "ケースに言語のないテキストがあるため、英語として扱っています。",
   "AF-REG-003-id": "リソース（{a}）はどこからも引用されていません。",
+  "AF-REG-005": "このファイルには成果物「{name}」を引用しているものがありません。",
+  "AF-REG-005-id": "このファイルには名前のない成果物（{a}）を引用しているものがありません。",
   "AF-GLOS-001": "{count} 個の用語が「{text}」という語を持つため、使われた箇所でどれを指すか決まりません。",
   "AF-GLOS-002": "用語「{text}」に定義がありません。",
   "AF-GLOS-003": "{a} が使う「{text}」は用語集で定義されていません。",
@@ -555,7 +559,7 @@ function wi(e, t) {
 }
 function Si(e, t) {
   const n = e.elements.length > 1;
-  return (e.code === "AF-GSN-001" || e.code === "AF-GSN-025") && !n ? `${e.code}-self` : e.code === "AF-GSN-007" && n ? "AF-GSN-007-many" : e.code === "AF-GSN-027" && n ? "AF-GSN-027-many" : e.code === "AF-GSN-033" && e.arguments.some((i) => i.name === "tokens" && String(i.value.value).includes(" {")) ? "AF-GSN-033-many" : e.code === "AF-GSN-030" ? e.elements.length === 0 ? "AF-GSN-030-none" : n ? "AF-GSN-030-many" : e.code : e.code === "AF-GSN-034" && e.arguments.some((i) => i.name === "line") ? n ? "AF-GSN-034-line" : "AF-GSN-034-challenge" : e.code === "AF-VIEW-009" && t ? "AF-VIEW-009-end" : e.code === "AF-REG-003" && !e.arguments.some((i) => i.name === "name") ? "AF-REG-003-id" : e.code === "check-evidence-state-fixed" && e.arguments.some((i) => i.name === "branch") ? "check-evidence-state-fixed-branch" : (e.code === "AF-REVIEW-101" || e.code === "AF-REVIEW-102") && e.arguments.some((i) => i.name === "client") ? `${e.code}-agent` : e.code;
+  return (e.code === "AF-GSN-001" || e.code === "AF-GSN-025") && !n ? `${e.code}-self` : e.code === "AF-GSN-007" && n ? "AF-GSN-007-many" : e.code === "AF-GSN-027" && n ? "AF-GSN-027-many" : e.code === "AF-GSN-033" && e.arguments.some((i) => i.name === "tokens" && String(i.value.value).includes(" {")) ? "AF-GSN-033-many" : e.code === "AF-GSN-030" ? e.elements.length === 0 ? "AF-GSN-030-none" : n ? "AF-GSN-030-many" : e.code : e.code === "AF-GSN-034" && e.arguments.some((i) => i.name === "line") ? n ? "AF-GSN-034-line" : "AF-GSN-034-challenge" : e.code === "AF-VIEW-009" && t ? "AF-VIEW-009-end" : (e.code === "AF-REG-003" || e.code === "AF-REG-005") && !e.arguments.some((i) => i.name === "name") ? `${e.code}-id` : e.code === "check-evidence-state-fixed" && e.arguments.some((i) => i.name === "branch") ? "check-evidence-state-fixed-branch" : (e.code === "AF-REVIEW-101" || e.code === "AF-REVIEW-102") && e.arguments.some((i) => i.name === "client") ? `${e.code}-agent` : e.code;
 }
 function nn(e, t) {
   const n = t.arguments.filter((i) => !Ai.has(i.name)).filter((i) => i.value.type === "count" || i.value.value.length <= 80).map((i) => `${i.name}: ${String(i.value.value)}`);

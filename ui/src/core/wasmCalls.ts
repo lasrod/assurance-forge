@@ -443,6 +443,7 @@ export function createWasmCalls(
     setEvidenceArtifact: async (evidence, artifact, newPackageName, field, text, language) =>
       answered<EditResult>(core.setEvidenceArtifact(evidence, artifact ?? undefined, newPackageName, field, text, language)),
     removeResource: async (resource, revision) => answered<EditResult>(core.removeResource(resource, revision)),
+    removeArtifact: async (artifact, revision) => answered<EditResult>(core.removeArtifact(artifact, revision)),
     citableEvidence: async () => checked(() => parse<CitableEvidence>(core.citableEvidence())),
     citeEvidence: async (evidence, element) => answered<EditResult>(core.citeEvidence(evidence, element)),
     moveTargets: async (id) => parse<MoveTargets>(core.moveTargets(id)),

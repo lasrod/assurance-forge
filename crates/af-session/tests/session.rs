@@ -1499,3 +1499,71 @@ fn a_document_taken_whole_keeps_the_ids_reserved() {
         assert_ne!(again, first);
     }
 }
+
+/// A case whose `Artifact` `A_lone` nothing cites (#1380).
+fn uncited_artifact_sample() -> Document {
+    let text = r#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
+  <name content="Case"/>
+  <argumentPackage xmi:id="p"><name content="P"/>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G1"><name content="Safe"/></argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn1" referencedArtifactElement="A_cited"><name content="Tests"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="AE1" source="Sn1" target="G1"><name content="AE1"/></argumentElement>
+  </argumentPackage>
+  <artifactPackage xmi:id="a"><name content="A"/>
+    <artifactElement xmi:type="sacm:Artifact" xmi:id="A_cited"><name content="Test report"/></artifactElement>
+    <artifactElement xmi:type="sacm:Artifact" xmi:id="A_lone" version="1"><name content="Old report"/><description xmi:id="d_lone"><content><value lang="en" content="Before the rig changed."/></content></description></artifactElement>
+  </artifactPackage>
+</sacm:AssuranceCasePackage>"#;
+    match xmi::read(
+        text.as_bytes(),
+        &ReadOptions::default().with_mode(Mode::Strict),
+    ) {
+        Ok(output) => output.into_document(),
+        Err(error) => panic!("setup: {error:?}"),
+    }
+}
+
+#[test]
+fn an_artifact_removed_is_one_command_that_undo_restores_exactly() {
+    let original = uncited_artifact_sample();
+    let mut session = Session::new(original.clone(), 1);
+    let record = session
+        .remove_artifact("A_lone")
+        .unwrap_or_else(|error| panic!("{error}"));
+    assert_eq!(session.revision(), 2);
+    assert_eq!(
+        record.command,
+        Command::RemoveArtifact {
+            artifact: "A_lone".to_owned()
+        }
+    );
+    assert_eq!(record.deleted, ["A_lone", "d_lone"]);
+    assert!(record.created.is_empty());
+    assert!(!session.document().contains("A_lone"));
+    assert!(!session.document().contains("d_lone"));
+    // One undo step gives back the very document, what it held too.
+    assert!(session.undo().is_some());
+    assert!(*session.document() == original, "undo did not restore it");
+    assert!(session.redo().is_some());
+    assert!(!session.document().contains("A_lone"));
+    // Run again from its record, as a proposal is: the same change.
+    let mut again = Session::new(original.clone(), 1);
+    let ran = again.run(&record.command, "en");
+    assert!(matches!(ran, Ok(Some(_))), "{ran:?}");
+    assert!(*again.document() == *session.document());
+
+    // A refusal records nothing: the Artifact is gone now, and the cited
+    // one is referred to.
+    let records = session.records().len();
+    let gone = session.run(&record.command, "en");
+    assert_eq!(gone, Err(af_session::RunError::Refused("AF-EVID-013")));
+    let cited = session.run(
+        &Command::RemoveArtifact {
+            artifact: "A_cited".to_owned(),
+        },
+        "en",
+    );
+    assert_eq!(cited, Err(af_session::RunError::Refused("AF-EVID-014")));
+    assert_eq!(session.records().len(), records);
+}

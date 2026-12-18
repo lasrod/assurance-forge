@@ -3095,6 +3095,13 @@ pub enum ProblemRepair {
         resource: String,
         refusal: Option<String>,
     },
+    /// Remove the `Artifact` `artifact`, which nothing cites, with what it
+    /// holds: `Core::remove_artifact` (W103, #1380).
+    #[serde(rename_all = "camelCase")]
+    RemoveArtifact {
+        artifact: String,
+        refusal: Option<String>,
+    },
     /// Declare `token` a parameter of the pattern:
     /// `Core::declare_parameter` (W79). AF-GSN-027's repair (TP5).
     #[serde(rename_all = "camelCase")]
@@ -3720,7 +3727,7 @@ pub enum ProblemSource {
     Read,
     /// What the diagram does not draw, or draws neutral.
     Diagram,
-    /// The evidence register's (AF-REG-001 to 003).
+    /// The evidence register's (AF-REG-001 to 003, and 005).
     Evidence,
     /// The glossary's, in a case with one (AF-GLOS-001 to 003).
     Glossary,

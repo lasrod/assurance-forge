@@ -5588,6 +5588,26 @@ impl Core {
         }
     }
 
+    /// Removes the `Artifact` `artifact`, which nothing cites, with what it
+    /// holds (W103, #1380), as asked at `revision`: asked at another, it is
+    /// refused (AF-EDIT-009). The repair of its AF-REG-005 problem.
+    pub fn remove_artifact(&mut self, artifact: &str, revision: u32) -> EditResult {
+        if let Some(refused) = self.read_only_refusal() {
+            return refused;
+        }
+        let Some(open) = self.open.as_mut() else {
+            return refused(NOTHING_OPEN);
+        };
+        if revision != self.revision {
+            return refused(OUT_OF_DATE);
+        }
+        match open.session.remove_artifact(artifact) {
+            Ok(record) => self.changed(&record, None),
+            Err(af_registers::edit::LocationError::Refused(refusal)) => refused(refusal.code()),
+            Err(af_registers::edit::LocationError::Edit(error)) => not_made(&error),
+        }
+    }
+
     /// The CSE register (CA-2, CA-3): each claim with its evidence and its
     /// argument, in the view's order; texts in the interface language.
     /// `None` when nothing is open.
@@ -8217,11 +8237,19 @@ pub(crate) fn problem_list(
                         }
                     }),
                 });
-            // W52: a Resource nothing cites is removed.
-            let uncited = (problem.source == af_problems::Source::Evidence
-                && problem.code == af_registers::problems::Rule::ResourceUncited.code()
-                && !read_only)
-                .then(|| problem.elements.first().cloned())
+            // W52, W103: a Resource or an Artifact nothing cites is removed.
+            let uncited = (problem.source == af_problems::Source::Evidence && !read_only)
+                .then(|| {
+                    use af_registers::problems::Rule;
+                    let artifact = if problem.code == Rule::ResourceUncited.code() {
+                        false
+                    } else if problem.code == Rule::ArtifactUncited.code() {
+                        true
+                    } else {
+                        return None;
+                    };
+                    Some((problem.elements.first().cloned()?, artifact))
+                })
                 .flatten();
             let mut problem = convert::problem(problem, severity, view);
             if let Some(finding) = finding {
@@ -8241,11 +8269,29 @@ pub(crate) fn problem_list(
             if problem.code == af_problems::UNTAGGED {
                 problem.repairs = vec![contract::ProblemRepair::TagUntagged {}];
             }
-            if let Some(resource) = uncited {
-                let refusal = af_registers::edit::resource_removal(document, &resource)
-                    .map(|refusal| refusal.code().to_owned());
-                problem.repairs =
-                    vec![contract::ProblemRepair::RemoveResource { resource, refusal }];
+            if let Some((element, artifact)) = uncited {
+                problem.repairs = vec![if artifact {
+                    // AF-REG-005 is raised only in a file that names
+                    // nothing by an href, and AF-REG-003 only in one with
+                    // no XPointer into itself: `af_registers::problems`
+                    // asked it of this same document, so the hrefs are not
+                    // read again here (#1407).
+                    let refusal =
+                        af_registers::edit::artifact_removal_with(document, &element, || false)
+                            .map(|refusal| refusal.code().to_owned());
+                    contract::ProblemRepair::RemoveArtifact {
+                        artifact: element,
+                        refusal,
+                    }
+                } else {
+                    let refusal =
+                        af_registers::edit::resource_removal_with(document, &element, || false)
+                            .map(|refusal| refusal.code().to_owned());
+                    contract::ProblemRepair::RemoveResource {
+                        resource: element,
+                        refusal,
+                    }
+                }];
             }
             problem
         })

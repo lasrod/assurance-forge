@@ -644,6 +644,8 @@ function message(state: DocumentState, t: T, language: Language): StatusWords {
     }
     case 'resourceRemoved':
       return state.name === null ? { text: t('resourceRemovedUnnamed') } : nameWords(t, 'resourceRemoved', state.name, state.language);
+    case 'artifactRemoved':
+      return state.name === null ? { text: t('artifactRemovedUnnamed') } : nameWords(t, 'artifactRemoved', state.name, state.language);
     case 'moduleAdded':
       return { text: t('moduleAdded', { name: state.name }) };
     case 'moduleAddedInside':
@@ -2189,7 +2191,13 @@ export function App({
   const { moveTargets, move: moveWith, moveRefused, setUndeveloped: setUndevelopedWith, setUninstantiated: setUninstantiatedWith, setPublic: setPublicWith, clearAwayText: clearAwayTextWith, repair: repairWith, renumber: renumberWith } = doc;
   const { setSupportedByContract: setSupportedByContractWith } = doc;
   const { connectTargets, connect: connectWith, connectChildren, connectChild: connectChildWith } = doc;
-  const { foldStrategy: foldStrategyWith, removeResource: removeResourceWith, addChoice: addChoiceWith, removeChoice: removeChoiceWith } = doc;
+  const {
+    foldStrategy: foldStrategyWith,
+    removeResource: removeResourceWith,
+    removeArtifact: removeArtifactWith,
+    addChoice: addChoiceWith,
+    removeChoice: removeChoiceWith,
+  } = doc;
   const { acpChoices, addAcp: addAcpWith, acpRemoval, removeAcp: removeAcpWith, linkAcp: linkAcpWith } = doc;
   const { lineRemoval, removeLine: removeLineWith } = doc;
   const { multiplicityChoices, setMultiplicity: setMultiplicityWith } = doc;
@@ -4270,11 +4278,11 @@ export function App({
     setProblemReveal({ revision: listed.revision, row: worst.row });
     showPanel('problems');
   };
-  // A problem chosen (PL13): one about a term or a Resource names nothing
-  // the diagram draws, so nothing is selected (a term's is opened from the
-  // panel); any other is shown on the diagram (P7).
+  // A problem chosen (PL13): one about a term, a Resource or an Artifact
+  // names nothing the diagram draws, so nothing is selected (a term's is
+  // opened from the panel); any other is shown on the diagram (P7).
   const showProblem = (id: string, problem: Problem) => {
-    if (!['AF-GLOS-001', 'AF-GLOS-002', 'AF-GSN-028', 'AF-REG-003'].includes(problem.code)) showNode(id);
+    if (!['AF-GLOS-001', 'AF-GLOS-002', 'AF-GSN-028', 'AF-REG-003', 'AF-REG-005'].includes(problem.code)) showNode(id);
   };
   const termKey = (pointed: TermPointed) => `${pointed.node}:${pointed.occurrence}`;
   const pointTerm = (pointed: TermPointed | null) => {
@@ -5410,6 +5418,8 @@ export function App({
                         if (repair.kind === 'renumber') return renumberWith(repair.nodes, revision, repair.given.map((node) => node.identifier), followEdit);
                         if (repair.kind === 'removeResource')
                           return removeResourceWith(repair.resource, revision, problemName(problem), followEdit, problemNameLanguage(problem));
+                        if (repair.kind === 'removeArtifact')
+                          return removeArtifactWith(repair.artifact, revision, problemName(problem), followEdit, problemNameLanguage(problem));
                         // G5-Q1: a ball on the line into a choice is named by the Goal above it.
                         const choiceAbove = (to: string, from: string) =>
                           outline.some((row) => row.id === to && row.kind === 'choice') ? (outline.find((row) => row.id === from)?.identifier ?? from) : null;

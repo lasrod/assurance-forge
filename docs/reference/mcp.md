@@ -1615,7 +1615,7 @@ Something done as asked that may be a slip: its code and arguments.
 
 ## 4. The commands `propose` takes
 
-`propose` takes 57 commands: the editor's own (`af_session::Command`), described from their Rust types (DL9), less Undo, Redo, Restore and Accept, which a proposal does not hold (PP1). Each is an object with `command`, its name, and exactly the fields listed; a field may be null only where it says so. A requested change. It serializes with its kind as `command`, so a review proposal can be kept in a recovery copy (PP11).
+`propose` takes 58 commands: the editor's own (`af_session::Command`), described from their Rust types (DL9), less Undo, Redo, Restore and Accept, which a proposal does not hold (PP1). Each is an object with `command`, its name, and exactly the fields listed; a field may be null only where it says so. A requested change. It serializes with its kind as `command`, so a review proposal can be kept in a recovery copy (PP11).
 
 Every command also takes `created` (array of string, optional): The ids this command creates, in order, copied from a preview's `created` for this command. A later command may name a new element only by an id given here, or by a local name (`as`); an add gives the node it adds first; a usePattern gives its pattern package last, the copy it made or took.
 
@@ -2012,6 +2012,13 @@ Remove the `Resource` `resource`, which nothing cites, with what it holds (W52).
 - `as` (string, optional): A local name for the first element this command creates (the node an add adds), within this proposal: a later command of it names that element by the name after a `$` (`$g1` for an `as` of `g1`), wherever it takes an element's id, with no preview needed. A name is given once, before it is used, and only on a command that creates something. The answer's `named` gives the id each stands for.
 - `resource` (string, required): named in the description above.
 
+### `removeArtifact`
+
+Remove the `Artifact` `artifact`, which nothing cites, with what it holds (W103, #1380).
+
+- `artifact` (string, required): named in the description above.
+- `as` (string, optional): A local name for the first element this command creates (the node an add adds), within this proposal: a later command of it names that element by the name after a `$` (`$g1` for an `as` of `g1`), wherever it takes an element's id, with no preview needed. A name is given once, before it is used, and only on a command that creates something. The answer's `named` gives the id each stands for.
+
 ### `setEvidenceArtifact`
 
 Set the name, the version or the date of the `Artifact` `artifact` the evidence `evidence` cites, or of the only one it cites, or of a new one when it cites none, which then holds that alone; an empty text clears it, and never removes the `Artifact` (W53). The name says which document is cited ("Brake test report"), and is never the Solution's own name copied.
@@ -2308,7 +2315,7 @@ Resource templates, read by id:
 
 ## 6. Every code an agent can meet
 
-The 371 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside it (MF15): af-mcp's own, the review's, the problems' and the editor's that `propose` can meet, by family. The core sends codes only; af-mcp adds the meaning, and a libSACM problem's meaning goes on with its template's words. AF-MCP-020, AF-MCP-021, AF-MCP-022 are said between af-mcp and the web page as it connects, and refuse no tool (WL5, WL6). AF-MCP-015 is no longer sent, kept with its meaning for an answer of an earlier build.
+The 376 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside it (MF15): af-mcp's own, the review's, the problems' and the editor's that `propose` can meet, by family. The core sends codes only; af-mcp adds the meaning, and a libSACM problem's meaning goes on with its template's words. AF-MCP-020, AF-MCP-021, AF-MCP-022 are said between af-mcp and the web page as it connects, and refuse no tool (WL5, WL6). AF-MCP-015 is no longer sent, kept with its meaning for an answer of an earlier build.
 
 ### AF-MCP (49)
 
@@ -2633,15 +2640,16 @@ The 371 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside
 | check-evidence-control-attributes | The evidence gives no owner, version, status, date or location: a candidate finding under EV.7, for a reviewer to judge. |
 | check-evidence-state-fixed | The evidence cites content that may change, with no fixed version: a candidate finding under EV.8, for a reviewer to judge. With the arguments branch and location: the location is a repository's URL on that reference, read as a branch (not a commit, nor a tag with a version number), which moves with it; a tag or a commit in the URL fixes it. |
 
-### AF-REG (3)
+### AF-REG (4)
 
 | Code | Meaning |
 |---|---|
 | AF-REG-001 | The evidence supports and challenges nothing. |
 | AF-REG-002 | The evidence has no location: it cites no resource with a location, and no other document. |
-| AF-REG-003 | A resource is cited by nothing; its name, where it has one, is the argument. |
+| AF-REG-003 | A resource is cited by nothing; its name, where it has one, is the argument. Not reported in a case that names an element by an XPointer into this same file, which is not evaluated and may cite it. |
+| AF-REG-005 | Nothing in this file cites the artifact: no Solution of it cites it, and nothing else in it refers to it, as removing the last Solution that cited it leaves it; its name, where it has one, is the argument. Another file may still cite it by reference, which is not read from here: removeArtifact removes it, and such a file then names nothing. Reported only for an artifact of a plain artifact package: not a citation, not in a package interface or binding, nor in a package one names; and not in a case that names an element by an href, which is never resolved: of another file, which may cite it back, or an XPointer into this file, which may cite it. |
 
-### AF-EVID (12)
+### AF-EVID (16)
 
 | Code | Meaning |
 |---|---|
@@ -2657,6 +2665,10 @@ The 371 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside
 | AF-EVID-010 | setEvidenceArtifact with field Name gives a name where there was none, a new Artifact's or one whose name holds no text, and names no language, or an empty one. Give language: the one the name is written in, English or the case's second language (case\_overview's edit\_languages); never guess it. A name that has text keeps its own language when none is given. |
 | AF-EVID-011 | citeEvidence names what is no Artifact or Resource of the open file, or one a pattern's copy holds: name an Artifact or a Resource the case holds, by its SACM id, such as one element tells another Solution cites. |
 | AF-EVID-012 | The Solution cites that Artifact or Resource already: nothing is cited twice. |
+| AF-EVID-013 | The element is not an artifact (a SACM Artifact), so it is not removed as one. |
+| AF-EVID-014 | Something in the case refers to the artifact, or to something it holds, so it is not removed: remove what refers to it first. Or XMI metadata in the file names one of them, which no command changes: the artifact then stays. |
+| AF-EVID-015 | The artifact may take part in how modules link, or something this file does not read may cite it, so it is not removed: it is a citation; or it is held, at any depth, in a package interface or binding; or its package is one an interface or binding names, as it implements or joins it; or the case names an element by an href, which is never resolved: of another file, which may cite it back, or an XPointer into this file, which may cite it and is not evaluated. Only an artifact of a plain artifact package, in a case that names nothing by an href, is removed as one nothing cites. |
+| AF-EVID-016 | The case names an element by an XPointer into this same file, which is not evaluated and may cite the resource, so it is not removed. |
 
 ### AF-GLOS (3)
 
