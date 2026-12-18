@@ -171,9 +171,11 @@ fn format_note(
             })
     };
     match (problem.source, problem.template.as_deref()) {
-        (Source::Read, Some("SACM-XMI-010/xsi-type")) => true,
+        // Every form of it, on an element, a name, a text, a value of either,
+        // or a proxy: each is read as xmi:type, and nothing is lost.
+        (Source::Read, Some(template)) if template.starts_with("SACM-XMI-010/xsi-type") => true,
         (Source::Read, Some("SACM-XMI-003/subclass-type-kept")) => {
-            element().is_some_and(|element| af_gsn::metamodel::gsn_class(element).is_some())
+            element().is_some_and(|element| af_gsn::metamodel::draws_class(element, view))
         }
         (Source::Read, Some("SACM-XMI-003/attribute-kept")) => {
             match (element(), text("attribute")) {
@@ -183,8 +185,26 @@ fn format_note(
                 _ => false,
             }
         }
+        // A line's end, drawn as a line into the node: not, say, the
+        // reasoning of a line, or what an away element cites.
         (Source::Sacm, Some("SACM-REF-003/preserved-target")) => {
-            text("target").is_some_and(|target| drawn_foreign.contains(&target))
+            let (Some(line), Some(target)) = (element(), text("target")) else {
+                return false;
+            };
+            let id = line.id().as_str();
+            af_gsn::metamodel::is_gsn_line(line)
+                && matches!(text("end"), Some("source" | "target"))
+                && drawn_foreign.contains(&target)
+                && view.edges.iter().any(|edge| {
+                    edge.relationship == id
+                        && !edge.to_relationship
+                        && matches!(
+                            edge.kind,
+                            af_gsn::view::EdgeKind::SupportedBy
+                                | af_gsn::view::EdgeKind::InContextOf
+                        )
+                        && (edge.from == target || edge.to == target)
+                })
         }
         _ => false,
     }

@@ -854,21 +854,22 @@ fn opened_changed(name: &str, from: &str, to: &str) -> Core {
 /// #1023: on a file open read-only as a GSN Metamodel file, the notes about
 /// its format that the view fully accounts for are Information, and mark no
 /// node: of the three samples, only the Strategies are marked, for
-/// AF-GSN-007, which is about the argument and stays an Error. The notes
-/// stay in the list, with their element and line.
+/// AF-GSN-007, which is about the argument and stays an Error, and AA1 of
+/// the attributes sample, an AwayAssumption that is no citation, which the
+/// view draws neutral (AF-VIEW-001), not as its class: its class kept is
+/// content not drawn, and keeps its Warning. The notes stay in the list,
+/// with their element and line.
 #[test]
 fn only_the_strategies_of_a_gsn_metamodel_file_are_marked() {
-    for (name, nodes, strategy) in [
-        ("sacm/gsn-metamodel.xmi", 8, "S1"),
-        ("sacm/gsn-metamodel-attributes.xmi", 9, "S2"),
-        ("sacm/gsn-metamodel-import.xmi", 14, "S1"),
+    for (name, nodes, strategy, neutral) in [
+        ("sacm/gsn-metamodel.xmi", 8, "S1", None),
+        ("sacm/gsn-metamodel-attributes.xmi", 9, "S2", Some("AA1")),
+        ("sacm/gsn-metamodel-import.xmi", 14, "S1", None),
     ] {
         let mut core = opened_from(name);
-        assert_eq!(
-            marked_nodes(&mut core),
-            (vec![strategy.to_owned()], nodes),
-            "{name}"
-        );
+        let mut marked: Vec<String> = neutral.into_iter().map(str::to_owned).collect();
+        marked.push(strategy.to_owned());
+        assert_eq!(marked_nodes(&mut core), (marked, nodes), "{name}");
         let problems = core.problems().expect("problems").problems;
         for template in [
             "SACM-XMI-010/xsi-type",
@@ -881,7 +882,20 @@ fn only_the_strategies_of_a_gsn_metamodel_file_are_marked() {
                 .collect();
             assert!(!notes.is_empty(), "{name}: {template}");
             for note in notes {
-                assert_eq!(format!("{:?}", note.severity), "Info", "{name}: {template}");
+                let about = note.elements.first().map(|element| element.id.as_str());
+                let expected = if template == "SACM-XMI-003/subclass-type-kept"
+                    && about.is_some()
+                    && about == neutral
+                {
+                    "Warning"
+                } else {
+                    "Info"
+                };
+                assert_eq!(
+                    format!("{:?}", note.severity),
+                    expected,
+                    "{name}: {template}"
+                );
                 assert!(!note.elements.is_empty(), "{name}: {template}");
                 if template != "SACM-REF-003/preserved-target" {
                     assert!(note.line.is_some(), "{name}: {template}");
@@ -938,7 +952,7 @@ fn an_attribute_the_view_does_not_draw_keeps_its_warning() {
         r#"isPublic="yes">"#,
     );
     assert_eq!(kept_on(&mut core, "G1"), 1);
-    assert_eq!(marked_nodes(&mut core).0, ["G1", "S2"]);
+    assert_eq!(marked_nodes(&mut core).0, ["AA1", "G1", "S2"]);
     // A Goal's `undeveloped` beside its `toBeSupportedByContract`, which
     // excludes it (R29): not drawn.
     let mut core = opened_changed(
@@ -947,7 +961,7 @@ fn an_attribute_the_view_does_not_draw_keeps_its_warning() {
         r#"toBeSupportedByContract="true" undeveloped="true">"#,
     );
     assert_eq!(kept_on(&mut core, "G3"), 1);
-    assert_eq!(marked_nodes(&mut core).0, ["G3", "S2"]);
+    assert_eq!(marked_nodes(&mut core).0, ["AA1", "G3", "S2"]);
 }
 
 /// #1023: a line into an element libSACM keeps that is not a Context, a
@@ -1014,4 +1028,92 @@ fn an_attribute_the_view_drew_otherwise_keeps_its_warning() {
         "r4 is drawn"
     );
     assert_eq!(kept(&mut core, "r4"), 1);
+}
+
+/// The templates of the problems of `core`, with their severity and the id
+/// each is first about.
+fn graded(core: &mut Core, template: &str) -> Vec<(String, String)> {
+    core.problems()
+        .expect("problems")
+        .problems
+        .into_iter()
+        .filter(|problem| problem.template.as_deref() == Some(template))
+        .map(|problem| {
+            let first = problem.elements.first().map(|element| element.id.clone());
+            (format!("{:?}", problem.severity), first.unwrap_or_default())
+        })
+        .collect()
+}
+
+/// #1023: a line into a Context is Information only as a line's end the
+/// view draws into it: the same id as a line's reasoning is drawn nowhere,
+/// and keeps libSACM's Warning.
+#[test]
+fn a_reference_to_a_context_that_is_no_line_drawn_keeps_its_warning() {
+    let mut core = opened_changed(
+        "gsn-metamodel.xmi",
+        r#"xmi:id="r2" assertionDeclaration="asserted""#,
+        r#"xmi:id="r2" assertionDeclaration="asserted" reasoning="C1""#,
+    );
+    let preserved = graded(&mut core, "SACM-REF-003/preserved-target");
+    assert!(
+        preserved.contains(&("Warning".to_owned(), "r2".to_owned())),
+        "{preserved:?}"
+    );
+    // r7, the InContextOf drawn from G1 into C1, is still Information.
+    assert!(
+        preserved.contains(&("Info".to_owned(), "r7".to_owned())),
+        "{preserved:?}"
+    );
+}
+
+/// #1023: an element's GSN class kept is Information only when the view
+/// draws it as that class: an away goal whose citation names nothing is
+/// drawn neutral, and keeps libSACM's Warning, marking its node.
+#[test]
+fn a_class_the_view_draws_otherwise_keeps_its_warning() {
+    let mut core = opened_changed(
+        "gsn-metamodel.xmi",
+        "  </argumentPackage>",
+        r#"    <argumentElement xsi:type="gsn_:AwayGoal" xmi:id="AG1" assertionDeclaration="asserted" isCitation="true" citedElement="Nowhere"><name content="AG1"/></argumentElement>
+  </argumentPackage>"#,
+    );
+    let drawn = core.diagram().expect("open").diagram;
+    let ag1 = drawn
+        .nodes
+        .iter()
+        .find(|node| node.id == "AG1")
+        .expect("AG1 is drawn");
+    assert_eq!(format!("{:?}", ag1.kind), "Neutral");
+    let kept = graded(&mut core, "SACM-XMI-003/subclass-type-kept");
+    assert!(
+        kept.contains(&("Warning".to_owned(), "AG1".to_owned())),
+        "{kept:?}"
+    );
+    assert!(
+        kept.contains(&("Info".to_owned(), "G1".to_owned())),
+        "{kept:?}"
+    );
+    assert!(marked_nodes(&mut core).0.contains(&"AG1".to_owned()));
+}
+
+/// #1023: every form of SACM-XMI-010 is read as xmi:type, with nothing lost:
+/// one on a proxy to another file, an element of a module held in another
+/// file (SACM23-XMI-029), is Information as one on an element is. Typed
+/// with a SACM class: libSACM keeps one typed with a declared GSN class
+/// whole (LIB-COMPAT-017), as SACM-XMI-003.
+#[test]
+fn an_xsi_type_on_a_proxy_is_information() {
+    let mut core = opened_changed(
+        "gsn-metamodel.xmi",
+        "  </argumentPackage>",
+        r#"    <argumentElement xsi:type="sacm:Claim" href="other.xmi#G9"/>
+  </argumentPackage>"#,
+    );
+    let on_proxy = graded(&mut core, "SACM-XMI-010/xsi-type-on-proxy");
+    assert!(!on_proxy.is_empty());
+    assert!(
+        on_proxy.iter().all(|(severity, _)| severity == "Info"),
+        "{on_proxy:?}"
+    );
 }

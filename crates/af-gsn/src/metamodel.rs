@@ -203,6 +203,54 @@ pub fn attributes(element: SacmElement<'_>) -> Attributes {
 }
 
 /// Whether `view`, the view of the document that holds `element`, draws
+/// `element` as the GSN class it was read as, so that its class being kept
+/// as its subclass is a note about the file's format the view fully
+/// accounts for (#1023). Read from what the view drew: a Goal, Strategy,
+/// Solution, Assumption or Justification is a node of that kind, an away
+/// one an away element of it (R19, R25), a module or contract module
+/// reference a node of that kind (R27, R28), a SupportedBy or InContextOf a
+/// line of that kind, and a Module or ContractModule the module of a node
+/// drawn. One drawn neutral, such as an away element whose citation does
+/// not resolve, or not drawn at all, is not.
+pub fn draws_class(element: SacmElement<'_>, view: &crate::view::View) -> bool {
+    use crate::view::{EdgeKind, NodeKind};
+    let Some(class) = gsn_class(element) else {
+        return false;
+    };
+    let id = element.id().as_str();
+    let node = || view.nodes.iter().find(|node| node.id == id);
+    let core = |kind: NodeKind| node().is_some_and(|node| node.kind == kind && node.away.is_none());
+    let away = |kind: NodeKind| node().is_some_and(|node| node.kind == kind && node.away.is_some());
+    let line = |kind: EdgeKind| {
+        view.edges
+            .iter()
+            .any(|edge| edge.relationship == id && !edge.to_relationship && edge.kind == kind)
+    };
+    match class {
+        "Goal" => core(NodeKind::Goal),
+        "Strategy" => core(NodeKind::Strategy),
+        "Solution" => core(NodeKind::Solution),
+        "Assumption" => core(NodeKind::Assumption),
+        "Justification" => core(NodeKind::Justification),
+        "AwayGoal" => away(NodeKind::Goal),
+        "AwaySolution" => away(NodeKind::Solution),
+        "AwayAssumption" => away(NodeKind::Assumption),
+        "AwayJustification" => away(NodeKind::Justification),
+        "ModuleReference" => node().is_some_and(|node| node.kind == NodeKind::ModuleReference),
+        "ContractModuleReference" => {
+            node().is_some_and(|node| node.kind == NodeKind::ContractReference)
+        }
+        "SupportedBy" => line(EdgeKind::SupportedBy),
+        "InContextOf" => line(EdgeKind::InContextOf),
+        "Module" | "ContractModule" => view
+            .nodes
+            .iter()
+            .any(|node| node.module.as_deref() == Some(id) || node.contract.as_deref() == Some(id)),
+        _ => false,
+    }
+}
+
+/// Whether `view`, the view of the document that holds `element`, draws
 /// the GSN attribute `name` held with it, so that its being kept is a note
 /// about the file's format the view fully accounts for (#1023). Read from
 /// what the view drew, not from its rules: `name` is one of the attributes

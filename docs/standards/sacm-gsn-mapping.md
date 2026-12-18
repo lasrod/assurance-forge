@@ -567,25 +567,36 @@ Information. A finding about the argument, or about content that is lost or
 not drawn, keeps its severity.** On a file open read-only as a GSN Metamodel
 file, these are therefore Information (`af_problems::gsn_metamodel_problems`),
 listed in Problems with their element and line, shown by the filters, and
-marking no node (PL4):
+marking no node (PL4). Each check but the first reads what the view drew,
+never its rules:
 
-- SACM-XMI-010/xsi-type, on every element: EMF types each element so;
-- SACM-XMI-003/subclass-type-kept, an element's GSN class kept as its
-  subclass, which R1 draws it by;
+- SACM-XMI-010 in every form (`xsi-type`, and `-on-name`, `-on-name-value`,
+  `-on-text`, `-on-text-value`, `-on-proxy`): each is read as `xmi:type`,
+  and nothing is lost;
+- SACM-XMI-003/subclass-type-kept, when the view draws the element as its
+  GSN class (`af_gsn::metamodel::draws_class`): a node of the kind R1
+  gives the class, an away element of it for an away class, a module or
+  contract reference node, a line of a SupportedBy's or InContextOf's
+  kind, and for a Module or ContractModule a node drawn in it;
 - SACM-XMI-003/attribute-kept, when the attribute is one the attribute table
-  reads, a boolean on its own class, and the view drew what it says: the
-  node or line it is held with is drawn with that decoration or ball, read
-  from the view, not from its rules (`af_gsn::metamodel::draws_attribute`);
-- SACM-REF-003/preserved-target, when the line's end is a Context, Choice or
-  AwayContext the view draws: the node says why with its own code
+  reads, a boolean on its own class, and the node or line it is held with
+  is drawn with that decoration or ball
+  (`af_gsn::metamodel::draws_attribute`);
+- SACM-REF-003/preserved-target, when the reference is a SupportedBy's or
+  InContextOf's end that the view draws as a line into a Context, Choice
+  or AwayContext it draws: the node says why with its own code
   (AF-VIEW-028 to AF-VIEW-030).
 
-Everything else keeps libSACM's severity: an attribute the view does not
-read, or reads as no boolean, or that the view drew otherwise (a Goal's
-`undeveloped` that R29 clears, by the attribute or by SACM's tag; a line's
-`isMany` beside its `isOptional`; the ball of a line not drawn, or another
-tag's), is content not drawn and stays a Warning; so do
-the file-level notes (SACM-XMI-015, SACM-XMI-017) and the kept elements
+Everything else keeps libSACM's severity, as content not drawn: an element
+drawn neutral, such as an away element whose citation does not resolve
+(AF-VIEW-004, AF-VIEW-019 to AF-VIEW-021) or an away class that is no
+citation (AF-VIEW-001, AA1 of `gsn-metamodel-attributes.xmi`), or not drawn
+at all; an attribute the view does not read, reads as no boolean, or drew
+otherwise (a Goal's `undeveloped` that R29 clears, by the attribute or by
+SACM's tag; a line's `isMany` beside its `isOptional`; the ball of a line
+not drawn, or another tag's); a reference to a Context that is no line drawn
+into it (a line's reasoning, what an away element cites). So do the
+file-level notes (SACM-XMI-015, SACM-XMI-017) and the kept elements
 (SACM-XMI-003/element-kept). AF-GSN-007, about the argument, stays an
 Error. libSACM and the codes are unchanged; the same findings of any other
 file keep their severity.
