@@ -17,7 +17,7 @@ import { passStanding, standingText, type PassStanding } from './PacketDialog';
 import { citesCell } from './EvidencePanel';
 import { IN_NO_LANGUAGE, caseText, langOf, shownLanguage } from './caseText';
 import { distinctAddresses } from './AddressText';
-import { AgentIcon, Button, Checkbox, Consequence, ExternalLink, FieldAction, FieldLabelRow, HelpTip, Popover, PropertyGrid, PropertyRow, ReferenceLink, Section, SegmentedControl, languageName } from './design';
+import { AgentIcon, Button, Checkbox, Consequence, ExternalLink, FieldAction, FieldLabelRow, FieldMenu, HelpTip, MenuItem, Popover, PropertyGrid, PropertyRow, ReferenceLink, Section, SegmentedControl, Unlink, languageName } from './design';
 import type { AddressOpener } from './openAddress';
 import { citerNames, heldLineName, publicOffered, reasonPhrase, refusalText } from './addMenu';
 import { definitionOf } from './terms';
@@ -504,6 +504,54 @@ export interface EvidenceShown {
   onCite?: (evidence: string) => void;
   /** Selects the evidence `id` another citer is, from "Shared with" (#1380). */
   onShowEvidence?: (id: string) => void;
+  /**
+   * The evidence `evidence` stops citing the Artifact or Resource `element`,
+   * which stays in the file (W104, #1380); `said` what the status says of
+   * it. None where nothing is edited.
+   */
+  onStopCiting?: (evidence: string, element: string, said: StopCitingSaid) => Promise<{ outcome: TextOutcome; code: string | null; publish: (() => void) | null }>;
+}
+
+/** What the status says of a citation stopped (W104): who cites it still, and how it is named. */
+export interface StopCitingSaid {
+  kind: 'evidenceUncited';
+  identifier: string;
+  resource: boolean;
+  name: string;
+  language?: string | null;
+  still: readonly string[];
+}
+
+/**
+ * How a cited element is named on its Stop citing button and in the status
+ * (W104), as Cite existing evidence… names it: its name, in its language,
+ * else a Resource's location, else its id.
+ */
+export function citedName(row: EvidenceRow, element: string, resource: boolean): { text: string; language: string | null | undefined } {
+  if (resource) {
+    const cited = row.cites.find((each) => each.id === element);
+    const name = cited?.name?.trim();
+    if (name) return { text: name, language: cited?.nameLanguage };
+    const location = row.locations.find((each) => each.resource === element)?.text.trim();
+    if (location) return { text: location, language: undefined };
+    return { text: element, language: undefined };
+  }
+  const artifact = row.artifacts.find((each) => each.artifact === element);
+  const name = artifact?.name?.trim();
+  if (name) return { text: name, language: artifact?.nameLanguage };
+  return { text: element, language: undefined };
+}
+
+/**
+ * Which cited element's first field takes the focus once `gone` is no
+ * longer cited (W104): the next one shown, Resources first and then
+ * Artifacts as the section draws them, else the one before it; null for
+ * none left, when Cite existing evidence… takes it.
+ */
+export function nextCited(order: readonly string[], gone: string): string | null {
+  const at = order.indexOf(gone);
+  if (at < 0) return null;
+  return order[at + 1] ?? order[at - 1] ?? null;
 }
 
 /** A piece of evidence that shares what this one cites (EV8): its id, which selects it, and its identifier. */
@@ -658,7 +706,7 @@ export function locationFields(row: EvidenceRow, rows: readonly EvidenceRow[]): 
  * under it each web address the stored location holds, a link that opens
  * it (#1038, CS7, replacing EV12); and what it cites.
  */
-function EvidenceSection({
+export function EvidenceSection({
   row,
   rows,
   revision,
@@ -666,6 +714,7 @@ function EvidenceSection({
   onArtifact,
   onCite,
   onShowEvidence,
+  onStopCiting,
   onUndo,
   opener,
   waiting,
@@ -679,6 +728,7 @@ function EvidenceSection({
   onArtifact: EvidenceShown['onArtifact'];
   onCite?: EvidenceShown['onCite'];
   onShowEvidence?: EvidenceShown['onShowEvidence'];
+  onStopCiting?: EvidenceShown['onStopCiting'];
   onUndo: OnUndo;
   opener: AddressOpener;
   /** Another element is selected, whose details are still being read: nothing is typed in. */
@@ -721,10 +771,104 @@ function EvidenceSection({
     if (field.resource === null) made.current = { row: row.id, before: new Set(fields.flatMap((each) => (each.resource ? [each.resource] : []))), made: null };
     return onLocation(row.id, field.resource, text, shared(field.sharedWith), language);
   };
+  // Stop citing (W104, #1380): the elements cited, in the order drawn, and
+  // where the focus goes once the one stopped is gone from them: the next
+  // one's first field, else the one before it, else Cite existing
+  // evidence…, which follows them. The status is said once the focus has
+  // moved, a frame later, so a screen reader does not cut it short.
+  const order = [...fields.flatMap((field) => (field.resource ? [field.resource] : [])), ...dated.flatMap((pair) => (pair.artifact ? [pair.artifact] : []))];
+  const section = useRef<HTMLDivElement>(null);
+  const stopped = useRef<{ row: string; gone: string; next: string | null; publish: (() => void) | null; moved: boolean } | null>(null);
+  const publishSoon = (publish: () => void) => requestAnimationFrame(() => publish());
+  // The section goes (another node selected) before the answer comes, or
+  // with it waiting for its fields: what it says is said now, and a later
+  // answer, finding none waiting, says it itself.
+  useEffect(
+    () => () => {
+      const after = stopped.current;
+      stopped.current = null;
+      if (after?.publish) after.publish();
+    },
+    [],
+  );
+  useEffect(() => {
+    const after = stopped.current;
+    if (!after || after.moved) return;
+    if (after.row !== row.id) {
+      stopped.current = null;
+      if (after.publish) after.publish();
+      return;
+    }
+    if (order.includes(after.gone)) return;
+    after.moved = true;
+    const here = section.current;
+    // Unless the person has moved on meanwhile, out of the section.
+    const at = document.activeElement;
+    if (here && (!at || at === document.body || here.contains(at))) {
+      const resourceAt = after.next === null ? -1 : fields.findIndex((field) => field.resource === after.next);
+      const artifactAt = after.next === null ? -1 : dated.findIndex((pair) => pair.artifact === after.next);
+      const field =
+        resourceAt >= 0
+          ? here.querySelectorAll<HTMLElement>('[data-testid="element-location"]')[resourceAt]
+          : artifactAt >= 0
+            ? here.querySelectorAll<HTMLElement>('[data-testid="element-artifact-name"]')[artifactAt]
+            : undefined;
+      (field ?? here.querySelector<HTMLElement>('[data-testid="cite-existing"]'))?.focus();
+    }
+    // The answer may come after the fields are drawn: it says it then.
+    if (after.publish) {
+      stopped.current = null;
+      publishSoon(after.publish);
+    }
+  });
+  const stopMenu = (element: string, resource: boolean, still: readonly Citer[], field: string) => {
+    if (!onStopCiting) return undefined;
+    const named = citedName(row, element, resource);
+    const stop = () => {
+      stopped.current = { row: row.id, gone: element, next: nextCited(order, element), publish: null, moved: false };
+      void onStopCiting(row.id, element, {
+        kind: 'evidenceUncited',
+        identifier: row.identifier,
+        resource,
+        name: named.text,
+        language: named.language,
+        still: still.map((other) => other.identifier),
+      }).then((answer) => {
+        const after = stopped.current;
+        if (!after || after.gone !== element) {
+          // Another stop since, or the Solution left: said now.
+          if (answer.publish) answer.publish();
+          return;
+        }
+        // Refused, the menu stays, and the refusal is said.
+        if (answer.outcome !== 'applied' || !answer.publish) {
+          stopped.current = null;
+          return;
+        }
+        if (after.moved) {
+          stopped.current = null;
+          publishSoon(answer.publish);
+        } else after.publish = answer.publish;
+      });
+    };
+    // DATUM's field menu, as a further description's (decisions/0066 of DATUM).
+    return (
+      <FieldMenu
+        label={t('citedMenu', { field })}
+        onAction={(chosen) => {
+          if (chosen === 'stop') stop();
+        }}
+      >
+        <MenuItem id="stop" icon={<Unlink aria-hidden size="1em" />} textValue={t('stopCiting')}>
+          {t('stopCiting')}
+        </MenuItem>
+      </FieldMenu>
+    );
+  };
   return (
     <Section title={t('sectionEvidence')}>
       {/* Keyed by the evidence, so a draft never moves to another. */}
-      <div className="af-text-properties" key={row.id} {...{ [FIELDS_OF]: row.id }} data-testid="element-evidence">
+      <div className="af-text-properties" key={row.id} ref={section} {...{ [FIELDS_OF]: row.id }} data-testid="element-evidence">
         {fields.map((field, index) => {
           const label = fields.length > 1 ? t('locationNumbered', { n: index + 1 }) : t('propertyLocation');
           // The stored location's addresses, which open: the field above is
@@ -745,6 +889,7 @@ function EvidenceSection({
               hint={`${t('fieldHint')} ${t('locationHint')}`}
               help={index === 0 ? <HelpTip label={t('locationAbout')} text={t('locationOpens')} data-testid="element-location-tip" /> : undefined}
               mono
+              labelAction={field.resource ? stopMenu(field.resource, true, field.sharedWith, label) : undefined}
               data-testid="element-location"
             />
             {links.length > 0 && (
@@ -776,6 +921,7 @@ function EvidenceSection({
               onUndo={onUndo}
               hint={t('fieldHint')}
               help={index === 0 ? <HelpTip label={t('artifactNameAbout')} text={t('artifactNameIs')} data-testid="element-artifact-name-tip" /> : undefined}
+              labelAction={pair.artifact ? stopMenu(pair.artifact, false, pair.sharedWith, dated.length > 1 ? t('artifactNameNumbered', { n: index + 1 }) : t('artifactName')) : undefined}
               data-testid="element-artifact-name"
             />
             <TextProperty
@@ -2131,7 +2277,7 @@ function ElementSection({
           )}
         </div>
       </Section>
-      {!readOnly && evidence.row && evidence.row.id === details.id && <EvidenceSection row={evidence.row} rows={evidence.rows} revision={evidence.revision} onLocation={evidence.onLocation} onArtifact={evidence.onArtifact} onCite={evidence.onCite} onShowEvidence={evidence.onShowEvidence} onUndo={onUndo} opener={evidence.opener} waiting={behind} languages={languages} t={t} />}
+      {!readOnly && evidence.row && evidence.row.id === details.id && <EvidenceSection row={evidence.row} rows={evidence.rows} revision={evidence.revision} onLocation={evidence.onLocation} onArtifact={evidence.onArtifact} onCite={evidence.onCite} onShowEvidence={evidence.onShowEvidence} onStopCiting={evidence.onStopCiting} onUndo={onUndo} opener={evidence.opener} waiting={behind} languages={languages} t={t} />}
       {terms.terms && terms.terms.length > 0 && <TermsSection {...terms} terms={terms.terms} details={details} behind={behind} t={t} />}
       {(!readOnly || fileReadOnly) && (
         <ReviewSection details={details} guidelines={guidelines} t={t} language={language} proposeReason={fileReadOnly ? t('AF-EDIT-126') : undefined} />

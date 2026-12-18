@@ -643,6 +643,59 @@ fn w101_a_citation_is_one_command_that_undo_restores_exactly() {
 }
 
 #[test]
+fn w104_a_stopped_citation_is_one_command_that_undo_restores_exactly() {
+    let original = evidence_sample();
+    let mut session = Session::new(original.clone(), 1);
+    let now = view(session.document(), "en");
+    // Sn4 stops citing the Resource Sn5 cites too: only its reference changes.
+    let record = match session.stop_citing(&now, "Sn4", "RES_shared") {
+        Ok(record) => record,
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(session.revision(), 2);
+    assert!(record.created.is_empty());
+    assert!(record.deleted.is_empty());
+    assert_eq!(record.changed, ["Sn4"]);
+    assert_eq!(
+        record.command,
+        Command::StopCiting {
+            evidence: "Sn4".to_owned(),
+            element: "RES_shared".to_owned(),
+        }
+    );
+    assert!(session.document().get("RES_shared").is_some());
+    let after = session.document().clone();
+    // One undo step restores it exactly.
+    assert!(session.undo().is_some());
+    assert!(*session.document() == original, "undo did not restore it");
+    assert_eq!(session.revision(), 3);
+    assert!(session.undo().is_none(), "more than one step");
+    assert!(session.redo().is_some());
+    assert!(*session.document() == after);
+    assert!(session.undo().is_some());
+    // Run again from its record, as a proposal is: the same change.
+    let ran = session.run(&record.command, "en");
+    assert!(matches!(ran, Ok(Some(_))), "{ran:?}");
+    assert!(*session.document() == after);
+    // Stopped again, it is refused (AF-EVID-017), and nothing is recorded.
+    let records = session.records().len();
+    let revision = session.revision();
+    let ran = session.run(&record.command, "en");
+    assert!(
+        matches!(ran, Err(af_session::RunError::Refused("AF-EVID-017"))),
+        "{ran:?}"
+    );
+    assert_eq!(session.records().len(), records);
+    assert_eq!(session.revision(), revision);
+    // Through JSON, as a proposal holds it.
+    let json = serde_json::to_value(&record.command).expect("written");
+    assert_eq!(
+        json,
+        serde_json::json!({"command": "stopCiting", "evidence": "Sn4", "element": "RES_shared"})
+    );
+}
+
+#[test]
 fn issue_1362_an_artifact_name_is_one_command_in_its_language_that_undo_restores() {
     use af_registers::edit::ArtifactPlace;
     use af_session::ArtifactField;

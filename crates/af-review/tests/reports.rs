@@ -594,11 +594,15 @@ fn every_command() -> Vec<Command> {
         Command::RemoveArtifact {
             artifact: s("A_old"),
         },
+        Command::StopCiting {
+            evidence: s("Sn1"),
+            element: s("RES_old"),
+        },
     ]
 }
 
 /// How many commands a proposal may hold.
-const RUNNABLE: usize = 58;
+const RUNNABLE: usize = 59;
 
 /// The place of `command` among them; Undo, Redo, Restore, Relink and
 /// Accept have none. No `_` arm: a new command must be placed.
@@ -662,6 +666,7 @@ fn listed(command: &Command) -> usize {
         Command::CiteEvidence { .. } => 55,
         Command::SetPackageDescription { .. } => 56,
         Command::RemoveArtifact { .. } => 57,
+        Command::StopCiting { .. } => 58,
         Command::Restore
         | Command::Relink { .. }
         | Command::Accept { .. }

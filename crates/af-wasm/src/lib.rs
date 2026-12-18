@@ -1135,6 +1135,13 @@ impl WasmCore {
         json(&self.core.cite_evidence(evidence, element))
     }
 
+    /// The evidence `evidence` stops citing the `Artifact` or `Resource`
+    /// `element`, which stays in the file (W104). `EditResult` as JSON.
+    #[wasm_bindgen(js_name = stopCiting)]
+    pub fn stop_citing(&mut self, evidence: &str, element: &str) -> Result<String, JsError> {
+        json(&self.core.stop_citing(evidence, element))
+    }
+
     /// Removes the `Resource` `resource`, which nothing cites, as asked at
     /// `revision` (W52). `EditResult` as JSON.
     #[wasm_bindgen(js_name = removeResource)]

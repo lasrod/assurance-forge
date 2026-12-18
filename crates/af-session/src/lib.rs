@@ -799,6 +799,16 @@ pub enum Command {
     /// (AF-EVID-001), for what is no `Artifact` or `Resource` of the file
     /// (AF-EVID-011), and for one the evidence cites already (AF-EVID-012).
     CiteEvidence { evidence: String, element: String },
+    /// The evidence `evidence` stops citing the `Artifact` or `Resource`
+    /// `element` (W104): only its reference to it goes, never the element,
+    /// which stays in the file as it is, still cited by every other piece of
+    /// evidence citing it. One nothing in the file cites any more is then a
+    /// problem (AF-REG-003, AF-REG-005) whose repair removes it. Refused for
+    /// what is no Solution or is an away one (AF-EVID-001), for an element it
+    /// does not cite directly (AF-EVID-017), for one that is no `Artifact` or
+    /// `Resource` of the file, such as a `Technique` it cites (AF-EVID-018),
+    /// and inside a pattern's copy (AF-EDIT-103).
+    StopCiting { evidence: String, element: String },
     /// Add an empty argument package named `name` beside the argument
     /// package `beside`, or where W57 puts one when it is null.
     AddModule {
@@ -1201,7 +1211,8 @@ impl Command {
             Command::SetEvidenceArtifact {
                 evidence, artifact, ..
             } => std::iter::once(evidence).chain(artifact).collect(),
-            Command::CiteEvidence { evidence, element } => vec![evidence, element],
+            Command::CiteEvidence { evidence, element }
+            | Command::StopCiting { evidence, element } => vec![evidence, element],
             Command::UsePattern {
                 goal,
                 package,
@@ -1774,6 +1785,10 @@ impl Session {
             }
             Command::CiteEvidence { evidence, element } => Some(
                 self.cite_evidence(&view, evidence, element)
+                    .map_err(location)?,
+            ),
+            Command::StopCiting { evidence, element } => Some(
+                self.stop_citing(&view, evidence, element)
                     .map_err(location)?,
             ),
             Command::AddModule { beside, name } => {
@@ -3872,6 +3887,28 @@ impl Session {
             element: element.to_owned(),
         };
         Ok(self.made(before, command, &citation.mutation)?)
+    }
+
+    /// The evidence `evidence` stops citing the `Artifact` or `Resource`
+    /// `element`, which stays in the file (W104).
+    ///
+    /// # Errors
+    ///
+    /// What [`registers::stop_citing`] refuses; the document and the
+    /// revision are then unchanged.
+    pub fn stop_citing(
+        &mut self,
+        view: &View,
+        evidence: &str,
+        element: &str,
+    ) -> Result<ChangeRecord, LocationError> {
+        let before = self.document.clone();
+        let uncited = registers::stop_citing(&mut self.document, view, evidence, element)?;
+        let command = Command::StopCiting {
+            evidence: evidence.to_owned(),
+            element: element.to_owned(),
+        };
+        Ok(self.made(before, command, &uncited.mutation)?)
     }
 
     /// Removes the `Resource` `resource`, which nothing cites, with what it

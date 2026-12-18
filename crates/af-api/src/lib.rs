@@ -5568,6 +5568,26 @@ impl Core {
         }
     }
 
+    /// The evidence `evidence` stops citing the `Artifact` or `Resource`
+    /// `element` (W104, #1380): only the citation goes, never the element,
+    /// and every other piece of evidence citing it still does. Refused for
+    /// what is no Solution or an away one (AF-EVID-001), an element it does
+    /// not cite directly (AF-EVID-017), one that is no `Artifact` or
+    /// `Resource` (AF-EVID-018), and inside a pattern's copy (AF-EDIT-103).
+    pub fn stop_citing(&mut self, evidence: &str, element: &str) -> EditResult {
+        if let Some(refused) = self.read_only_refusal() {
+            return refused;
+        }
+        let Some(open) = self.open.as_mut() else {
+            return refused(NOTHING_OPEN);
+        };
+        match open.session.stop_citing(&open.view, evidence, element) {
+            Ok(record) => self.changed(&record, None),
+            Err(af_registers::edit::LocationError::Refused(refusal)) => refused(refusal.code()),
+            Err(af_registers::edit::LocationError::Edit(error)) => not_made(&error),
+        }
+    }
+
     /// Removes the `Resource` `resource`, which nothing cites, with what it
     /// holds (W52), as asked at `revision`: asked at another, it is refused
     /// (AF-EDIT-009). The repair of its AF-REG-003 problem.

@@ -1809,8 +1809,9 @@ pub struct Element {
     pub marks: Vec<Mark>,
     /// For a node drawn as a Solution, what it cites directly, by SACM id:
     /// the ids `setEvidenceLocation` and `setEvidenceArtifact` name when it
-    /// cites several (AF-EVID-004, AF-EVID-009), and `citeEvidence` names for
-    /// another Solution to cite the same (W101). Absent for any other node.
+    /// cites several (AF-EVID-004, AF-EVID-009), `citeEvidence` names for
+    /// another Solution to cite the same (W101), and `stopCiting` names for
+    /// this one to cite no longer (W104). Absent for any other node.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub evidence: Option<Cites>,
     /// For an away goal, assumption, justification, solution or context

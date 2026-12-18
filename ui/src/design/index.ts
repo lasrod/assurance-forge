@@ -117,6 +117,8 @@ export {
   Shapes,
   Trash2,
   TriangleAlert,
+  // Stop citing (W104, #1380): a link ended, never a deletion.
+  Unlink,
   X,
 } from 'lucide-react';
 // The one mark on every command that hands work to the user's own agent

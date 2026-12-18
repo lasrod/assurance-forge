@@ -467,6 +467,11 @@ export interface Core {
    * the element changes.
    */
   citeEvidence(evidence: string, element: string): Promise<EditResult>;
+  /**
+   * The evidence `evidence` stops citing the Artifact or Resource
+   * `element` (W104, #1380): only the citation goes, never the element.
+   */
+  stopCiting(evidence: string, element: string): Promise<EditResult>;
   /** The CSE register: each pairing of a piece of evidence with a claim it supports or challenges; null when nothing is open. */
   cse(): Promise<CseRegister | null>;
   /** The case's glossary: every terminology package and its terms; null when nothing is open. */

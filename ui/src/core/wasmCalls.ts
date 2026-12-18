@@ -446,6 +446,7 @@ export function createWasmCalls(
     removeArtifact: async (artifact, revision) => answered<EditResult>(core.removeArtifact(artifact, revision)),
     citableEvidence: async () => checked(() => parse<CitableEvidence>(core.citableEvidence())),
     citeEvidence: async (evidence, element) => answered<EditResult>(core.citeEvidence(evidence, element)),
+    stopCiting: async (evidence, element) => answered<EditResult>(core.stopCiting(evidence, element)),
     moveTargets: async (id) => parse<MoveTargets>(core.moveTargets(id)),
     moveNode: async (id, to, revision) => answered<EditResult>(core.moveNode(id, to ?? undefined, revision)),
     connectTargets: async (id) => parse<ConnectTargets>(core.connectTargets(id)),

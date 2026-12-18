@@ -3989,6 +3989,15 @@ fn cite_evidence(
 }
 
 #[tauri::command]
+fn stop_citing(
+    evidence: String,
+    element: String,
+    state: Shared<'_>,
+) -> Result<af_api::contract::EditResult, String> {
+    Ok(lock(&state)?.core.stop_citing(&evidence, &element))
+}
+
+#[tauri::command]
 fn remove_resource(
     resource: String,
     revision: u32,
@@ -4804,6 +4813,7 @@ pub fn run(args: Args) -> i32 {
             set_evidence_artifact,
             citable_evidence,
             cite_evidence,
+            stop_citing,
             remove_resource,
             remove_artifact,
             cse,

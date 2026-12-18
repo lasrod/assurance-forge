@@ -19,7 +19,8 @@
 //!
 //! An `Artifact` or a `Resource` the file holds already is cited by a
 //! further piece of evidence as it is, nothing about it changed (W101,
-//! #1380).
+//! #1380); and a piece of evidence stops citing one, which stays in the
+//! file, nothing about it changed either (W104, #1380).
 
 use std::fmt;
 
@@ -28,8 +29,8 @@ use af_gsn::view::{NodeKind, View};
 use af_terms::text::{self, DEFAULT_LANGUAGE, Written};
 use sacm::edit::{
     self, AddReference, BatchError, BatchMutation, CreateArtifact, CreateArtifactPackage,
-    CreateResource, DeleteElement, EditError, Operation, PackageDeletePolicy, SetDate, SetLocation,
-    SetName, SetVersion,
+    CreateResource, DeleteElement, EditError, Operation, PackageDeletePolicy, RemoveReference,
+    SetDate, SetLocation, SetName, SetVersion,
 };
 use sacm::model::{
     Document, ElementId, ElementKind as SacmKind, LangString, MultiLangString, ReferenceEnd,
@@ -95,6 +96,14 @@ pub enum Refusal {
     /// libSACM never evaluates, so it may cite the `Resource` or what it
     /// holds unseen ([`Hrefs::xpointer`]) (W52, #1407).
     ResourceXPointer,
+    /// The element named is not one the evidence cites directly, so there
+    /// is no citation of it to stop (W104, #1380).
+    NotCitedBy,
+    /// The element the evidence cites is no `Artifact` or `Resource` of
+    /// the file, such as an `Activity`, `Event`, `Participant` or
+    /// `Technique`, or names nothing: only a citation of an `Artifact` or a
+    /// `Resource` is stopped (W104, #1380).
+    NotEvidenceCited,
 }
 
 impl Refusal {
@@ -117,6 +126,8 @@ impl Refusal {
             Refusal::ArtifactCited => "AF-EVID-014",
             Refusal::ArtifactShared => "AF-EVID-015",
             Refusal::ResourceXPointer => "AF-EVID-016",
+            Refusal::NotCitedBy => "AF-EVID-017",
+            Refusal::NotEvidenceCited => "AF-EVID-018",
             // One rule for every edit, whichever command made it.
             Refusal::InPatternPackage => "AF-EDIT-103",
         }
@@ -1063,6 +1074,70 @@ pub fn cite(
         Ok(())
     })?;
     Ok(Citation {
+        element: element.to_owned(),
+        mutation,
+    })
+}
+
+/// What a stopped citation changed (W104).
+#[derive(Clone, Debug)]
+pub struct Uncited {
+    /// The SACM id of the `Artifact` or `Resource` no longer cited.
+    pub element: String,
+    pub mutation: BatchMutation,
+}
+
+/// W104: the evidence `evidence` stops citing the `Artifact` or `Resource`
+/// `element`: `RemoveReference` of it from the reference's
+/// `referencedArtifactElement`, every occurrence of it there. Nothing else
+/// changes: the element stays in the file, as it is, and every other piece
+/// of evidence citing it still does. One that nothing cites any more is a
+/// problem, AF-REG-003 or AF-REG-005, whose repair removes it (W52, W103).
+///
+/// # Errors
+///
+/// AF-EDIT-103 when a pattern's copy holds `evidence` (TP14), which no
+/// edit of the case changes; AF-EVID-001 when it is no Solution of `view`,
+/// or an away one (V1: its evidence is the cited one's); AF-EVID-017 when
+/// it does not cite `element` directly; AF-EVID-018 when `element` is no
+/// `Artifact` or `Resource` of the file, such as a `Technique` it cites.
+pub fn stop_citing(
+    document: &mut Document,
+    view: &View,
+    evidence: &str,
+    element: &str,
+) -> Result<Uncited, LocationError> {
+    // A pattern's copy is drawn on its own canvas, never in the case's
+    // view, so its Solution is named for what it is before it is looked
+    // for there.
+    if in_pattern_copy(document, evidence) {
+        return Err(Refusal::InPatternPackage.into());
+    }
+    let reference = solution(document, view, evidence)?;
+    if !reference
+        .references(ReferenceEnd::ReferencedArtifactElement)
+        .iter()
+        .any(|cited| cited.as_str() == element)
+    {
+        return Err(Refusal::NotCitedBy.into());
+    }
+    // `referencedArtifactElement` may name any `ArtifactElement`: an
+    // `Activity`, `Event`, `Participant` or `Technique` too (§11.9).
+    if !document
+        .get(element)
+        .is_some_and(|found| matches!(found.kind(), SacmKind::Artifact | SacmKind::Resource))
+    {
+        return Err(Refusal::NotEvidenceCited.into());
+    }
+    let mutation = edit::batch(document, |tx| -> Result<(), BatchError> {
+        tx.apply(RemoveReference::new(
+            evidence,
+            ReferenceEnd::ReferencedArtifactElement,
+            element,
+        ))?;
+        Ok(())
+    })?;
+    Ok(Uncited {
         element: element.to_owned(),
         mutation,
     })

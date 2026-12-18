@@ -174,6 +174,12 @@ describe('a proposal’s changes in words (PP10)', () => {
     expect(changeWords(cited, ja, noTerms)).toBe('エビデンス Sn2 にファイルの成果物またはリソース（ART_report）を引用させる');
   });
 
+  it('names what the evidence stops citing by its id, which stays in the file (W104, #1380)', () => {
+    const stopped = change('stopCiting', [node('Sn2'), node('ART_report', null)]);
+    expect(changeWords(stopped, en, noTerms)).toBe('Makes the evidence Sn2 stop citing an artifact or resource, which stays in the file (ART_report)');
+    expect(changeWords(stopped, ja, noTerms)).toBe('エビデンス Sn2 による成果物またはリソース（ART_report）の引用をやめる。それはファイルに残る');
+  });
+
   it('says which of the version and the date of what the evidence cites is set (W53)', () => {
     const version = change('setEvidenceArtifact', [node('Sn2')], { artifactField: 'version', texts: ['rev C'] });
     const date = change('setEvidenceArtifact', [node('Sn2')], { artifactField: 'date', texts: ['2026-12-03'] });

@@ -1,7 +1,7 @@
 //! A piece of evidence citing an `Artifact` or a `Resource` the file holds
 //! already (W101, issue #1380): the list of what may be cited, the citation
 //! read back by the register, one undo step, the refusals, and an agent's
-//! proposal of it.
+//! proposal of it; and a piece of evidence that stops citing one (W104).
 
 use af_agent::{Answer, ProposeRequest, ProposedCommand, Request};
 use af_api::contract::{CitableRow, EditResult, EvidenceNode, OpenResult, WriteResult};
@@ -178,6 +178,77 @@ fn w101_an_agent_proposes_a_citation_and_the_user_accepts_it() {
     let id = filed.proposal.unwrap_or_else(|| panic!("no proposal"));
     applied(core.accept_proposal(&id, None, None, 1_764_000_000_001.0));
     assert_eq!(cites(&core, "Sn4"), ["RES_shared", "ART_audit"]);
+    applied(core.undo());
+    assert_eq!(written(&mut core), before);
+}
+
+#[test]
+fn w104_a_stopped_citation_keeps_the_element_and_the_other_citer_and_is_one_undo_step() {
+    let mut core = opened();
+    let before = written(&mut core);
+    let at = core.revision();
+    applied(core.stop_citing("Sn4", "RES_shared"));
+    assert_eq!(core.revision(), at + 1);
+    assert_eq!(cites(&core, "Sn4"), Vec::<String>::new());
+    assert_eq!(cites(&core, "Sn5"), ["RES_shared"]);
+    // Kept, with its location, and still listed to cite again.
+    let shared = row(&core, "RES_shared");
+    assert_eq!(
+        shared.location.as_deref(),
+        Some("field/2026/braking-events.csv")
+    );
+    assert_eq!(shared.cited_by, [node("Sn5")]);
+    applied(core.undo());
+    assert_eq!(written(&mut core), before);
+}
+
+#[test]
+fn w104_refusals_change_nothing() {
+    let mut core = opened();
+    let before = written(&mut core);
+    refused(core.stop_citing("G1", "ART_report"), "AF-EVID-001");
+    refused(core.stop_citing("Sn1", "RES_shared"), "AF-EVID-017");
+    refused(core.stop_citing("Sn1", "nothing"), "AF-EVID-017");
+    assert_eq!(written(&mut core), before);
+}
+
+#[test]
+fn w104_an_agent_proposes_a_stopped_citation_and_the_user_accepts_it() {
+    let mut core = opened();
+    let before = written(&mut core);
+    let Ok(Answer::Overview(overview)) = core.answer(Request::CaseOverview, context()) else {
+        panic!("overview");
+    };
+    let command = ProposedCommand(
+        serde_json::json!({
+            "command": "stopCiting", "evidence": "Sn1", "element": "RES_report"
+        })
+        .as_object()
+        .cloned()
+        .unwrap_or_default(),
+    );
+    let filed = core
+        .answer(
+            Request::Propose(ProposeRequest {
+                commands: vec![command],
+                answers: None,
+                state: overview.of.state,
+                preview: Some(false),
+                reviewer: None,
+                after: None,
+                new_pattern: None,
+                why: None,
+            }),
+            context(),
+        )
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    let Answer::Proposed(filed) = filed else {
+        panic!("not proposed");
+    };
+    let id = filed.proposal.unwrap_or_else(|| panic!("no proposal"));
+    applied(core.accept_proposal(&id, None, None, 1_764_000_000_001.0));
+    assert_eq!(cites(&core, "Sn1"), ["ART_report"]);
+    assert_eq!(row(&core, "RES_report").cited_by, []);
     applied(core.undo());
     assert_eq!(written(&mut core), before);
 }

@@ -642,6 +642,21 @@ function message(state: DocumentState, t: T, language: Language): StatusWords {
         quoted: [{ text: state.name, language: state.language }],
       };
     }
+    // No longer cited (W104, #1380): by whom it still is, or by no Solution, whose problem then follows.
+    case 'evidenceUncited': {
+      const still = state.still.length > 0;
+      const key: MessageKey = state.resource
+        ? still
+          ? 'evidenceUncitedResourceStill'
+          : 'evidenceUncitedResource'
+        : still
+          ? 'evidenceUncitedArtifactStill'
+          : 'evidenceUncitedArtifact';
+      return {
+        text: t(key, { identifier: state.identifier, name: slot(0), identifiers: nameList(language, [...state.still]) }),
+        quoted: [{ text: state.name, language: state.language }],
+      };
+    }
     case 'resourceRemoved':
       return state.name === null ? { text: t('resourceRemovedUnnamed') } : nameWords(t, 'resourceRemoved', state.name, state.language);
     case 'artifactRemoved':
@@ -2118,6 +2133,7 @@ export function App({
     onArtifact: (id, artifact, field, text, shared, language, onMade) => doc.setArtifact(id, artifact, t('evidence'), field, text, followEdit, shared, language, onMade),
     onCite: (id) => void openCite(id),
     onShowEvidence: (id) => showCiterLatest.current(id),
+    onStopCiting: (id, element, said) => doc.stopCiting(id, element, followEdit, said),
   };
   // Which panels are on, each the user's choice from View ▸ Panels, kept as
   // the layout is and never in a file. Claims and evidence is off until the
