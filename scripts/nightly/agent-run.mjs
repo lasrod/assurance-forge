@@ -211,7 +211,7 @@ const result = {
   case: caseName,
   node,
   model,
-  apiKeySource: summary.apiKeySource,
+  billingSource: summary.billingSource,
   exitCode,
   timedOut,
   seconds,

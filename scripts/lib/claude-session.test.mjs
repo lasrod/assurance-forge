@@ -184,15 +184,15 @@ createInterface({ input: process.stdin }).on('line', (line) => {
 // event's apiKeySource must be the plan's `none`.
 test("a session's apiKeySource is read, and anything but none is a billing failure", () => {
   const init = (extra) => [{ type: 'system', subtype: 'init', model: 'claude-sonnet-5-5', claude_code_version: '2.1.322', ...extra }];
-  assert.equal(summarizeTranscript(init({ apiKeySource: 'none' })).apiKeySource, 'none');
+  assert.equal(summarizeTranscript(init({ apiKeySource: 'none' })).billingSource, 'none');
   assert.equal(billingFailure(summarizeTranscript(init({ apiKeySource: 'none' }))), null);
   assert.match(billingFailure(summarizeTranscript(init({ apiKeySource: 'ANTHROPIC_API_KEY' }))), /apiKeySource "ANTHROPIC_API_KEY", not "none"/);
   // An init that does not say is not the plan either.
-  assert.equal(summarizeTranscript(init({})).apiKeySource, null);
+  assert.equal(summarizeTranscript(init({})).billingSource, null);
   assert.match(billingFailure(summarizeTranscript(init({}))), /apiKeySource null/);
   // Shown by its label only: a value Claude Code does not name is not kept.
-  assert.equal(summarizeTranscript(init({ apiKeySource: 'sk-ant-something' })).apiKeySource, 'another source');
-  assert.equal(summarizeTranscript(init({ apiKeySource: '/login managed key' })).apiKeySource, '/login managed key');
+  assert.equal(summarizeTranscript(init({ apiKeySource: 'sk-ant-something' })).billingSource, 'another source');
+  assert.equal(summarizeTranscript(init({ apiKeySource: '/login managed key' })).billingSource, '/login managed key');
   // A session that never reached its init made no model call.
   assert.equal(billingFailure(summarizeTranscript([])), null);
 });

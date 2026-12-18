@@ -87,15 +87,17 @@ export const PLAN_API_KEY_SOURCE = 'none';
 const API_KEY_SOURCES = [PLAN_API_KEY_SOURCE, 'ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'apiKeyHelper', '/login managed key'];
 export function apiKeySourceLabel(source) {
   if (source === null || source === undefined) return null;
-  return API_KEY_SOURCES.find((known) => known === source) ?? 'another source';
+  // By index, so what is kept is always one of our own strings.
+  const at = API_KEY_SOURCES.indexOf(source);
+  return at >= 0 ? API_KEY_SOURCES[at] : 'another source';
 }
 
 // Why a session's billing is not the plan, or null when it is or when the
 // session never reached its init event (then it made no model call).
 export function billingFailure(summary) {
   if (summary.model === null && summary.claudeCodeVersion === null) return null;
-  if (summary.apiKeySource === PLAN_API_KEY_SOURCE) return null;
-  return `a session reported apiKeySource ${JSON.stringify(summary.apiKeySource)}, not ${JSON.stringify(PLAN_API_KEY_SOURCE)}: it bills an API account, not the Claude plan`;
+  if (summary.billingSource === PLAN_API_KEY_SOURCE) return null;
+  return `a session reported apiKeySource ${JSON.stringify(summary.billingSource)}, not ${JSON.stringify(PLAN_API_KEY_SOURCE)}: it bills an API account, not the Claude plan`;
 }
 
 // `onInit(init, child)` is called with the session's init event as soon as
@@ -255,7 +257,7 @@ export function summarizeTranscript(events) {
     claudeCodeVersion: init?.claude_code_version ?? null,
     // Null with no init event, or an init that does not say: either way
     // not the plan's `none` (billingFailure).
-    apiKeySource: init === null ? null : apiKeySourceLabel(init.apiKeySource),
+    billingSource: init === null ? null : apiKeySourceLabel(init.apiKeySource),
     final,
     turns: final?.num_turns ?? null,
     costUsd: final?.total_cost_usd ?? null,

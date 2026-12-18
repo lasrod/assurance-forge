@@ -208,7 +208,7 @@ seed is in the manifest. `--concurrency` units run at once: 2 by default,
   event, before its first turn, and the run stops. The manifest's `billing`
   line is written only after the check passes, from what the sessions
   reported. The pilot's sessions all reported `none`. The nightly's agent
-  run records `apiKeySource` too, and fails on any other value.
+  run records it too (`billingSource`), and fails on any other value.
 
 The run also fails when a planned unit ends with no record, for example
 when even its failure could not be written.
@@ -251,7 +251,7 @@ by every stage):
 - the SCCG and Assurance Forge versions each af-mcp reported, and its hash;
 - the hash and tool list of each commit's `pass-reviewer.md`;
 - the model asked for and the models seen;
-- the billing observed (`billing`, `apiKeySourcesSeen`);
+- the billing observed (`billing`, and `billingSourcesSeen`: each session's `apiKeySource` as a known label);
 - `claude --version` before and after the run;
 - the hash of the prompt template and of each case (the answer keys
   come with the seeded cases);

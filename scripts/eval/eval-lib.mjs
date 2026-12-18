@@ -446,7 +446,7 @@ export function pinDifferences(pinned, asked) {
 // failedPasses fills it in: a record lacking one is damaged, never read
 // with a default.
 export const PASS_FIELDS = [
-  'pass', 'outcome', 'seconds', 'turns', 'costUsd', 'model', 'modelsUsed', 'claudeCodeVersion', 'apiKeySource', 'exitCode', 'timedOut', 'spawnError',
+  'pass', 'outcome', 'seconds', 'turns', 'costUsd', 'model', 'modelsUsed', 'claudeCodeVersion', 'billingSource', 'exitCode', 'timedOut', 'spawnError',
   'resultSubtype', 'caseChanged', 'toolsCalled', 'refusals', 'coverage', 'report', 'reportError', 'shape', 'findings', 'withdrawn', 'marks',
 ];
 
@@ -564,7 +564,7 @@ export function failedPasses(plannedPasses, recorded) {
         model: null,
         modelsUsed: [],
         claudeCodeVersion: null,
-        apiKeySource: null,
+        billingSource: null,
         exitCode: null,
         timedOut: false,
         spawnError: null,

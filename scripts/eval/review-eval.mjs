@@ -347,7 +347,7 @@ async function dryPass(build, folder, instances, { caseName, sacmId, pass }) {
     timedOut: false,
     spawnError: null,
     seconds: (Date.now() - started) / 1000,
-    summary: { model: null, modelsUsed: [], claudeCodeVersion: null, apiKeySource: null, final: null, turns: null, costUsd: null, toolsCalled, refusals: error ? [{ code: null, text: error }] : [] },
+    summary: { model: null, modelsUsed: [], claudeCodeVersion: null, billingSource: null, final: null, turns: null, costUsd: null, toolsCalled, refusals: error ? [{ code: null, text: error }] : [] },
   };
 }
 
@@ -403,7 +403,7 @@ async function claudePass(build, dir, folder, instances, prompt, agent, tools, e
     // A session billing an API account, or on another model, is stopped at
     // its init event, before its first turn, and so is the whole run.
     onInit: (init) => {
-      const billing = billingFailure({ model: init.model ?? null, claudeCodeVersion: init.claude_code_version ?? null, apiKeySource: apiKeySourceLabel(init.apiKeySource) });
+      const billing = billingFailure({ model: init.model ?? null, claudeCodeVersion: init.claude_code_version ?? null, billingSource: apiKeySourceLabel(init.apiKeySource) });
       if (billing) stopRun(billing);
       else if (init.model !== options.model) stopRun(`a session ran on ${JSON.stringify(init.model)}, not ${options.model}`);
     },
@@ -452,7 +452,7 @@ async function checkPass({ build, plan, node, pass, unitDir, dir, folder, ran })
     turns: summary.turns,
     costUsd: summary.costUsd,
     model: summary.model,
-    apiKeySource: summary.apiKeySource,
+    billingSource: summary.billingSource,
     modelsUsed: summary.modelsUsed,
     claudeCodeVersion: summary.claudeCodeVersion,
     exitCode: ran.exitCode,
@@ -482,7 +482,7 @@ function ranBefore(dir, before) {
   const transcript = join(dir, 'transcript.jsonl');
   const summary = existsSync(transcript)
     ? summarizeTranscript(readTranscript(transcript))
-    : { model: before.model, modelsUsed: before.modelsUsed, claudeCodeVersion: before.claudeCodeVersion, apiKeySource: before.apiKeySource, final: null, turns: before.turns, costUsd: before.costUsd, toolsCalled: before.toolsCalled, refusals: before.refusals };
+    : { model: before.model, modelsUsed: before.modelsUsed, claudeCodeVersion: before.claudeCodeVersion, billingSource: before.billingSource, final: null, turns: before.turns, costUsd: before.costUsd, toolsCalled: before.toolsCalled, refusals: before.refusals };
   return { exitCode: before.exitCode, timedOut: before.timedOut, spawnError: before.spawnError, seconds: before.seconds, summary };
 }
 
@@ -708,7 +708,7 @@ async function runAll(manifest) {
   // The billing line from what the sessions said, once none billed an API
   // account; null (not known) otherwise, with the failure in pinFailures.
   const reached = sessions.filter((session) => !session.dryRun && (session.model !== null || session.claudeCodeVersion !== null));
-  manifest.apiKeySourcesSeen = [...new Set(reached.map((session) => session.apiKeySource))];
+  manifest.billingSourcesSeen = [...new Set(reached.map((session) => session.billingSource))];
   const billed = reached.some((session) => billingFailure(session) !== null);
   manifest.billing = options.dryRun
     ? 'none: a dry run, with no model session'
@@ -917,7 +917,7 @@ function createManifest(asked) {
     // Written by the run stage from what the sessions report (apiKeySource),
     // never claimed before.
     billing: null,
-    apiKeySourcesSeen: null,
+    billingSourcesSeen: null,
     // Each case as frozen in <out>/cases/: its file's hash and its whole
     // folder's (scratch.mjs folderDigest).
     cases,
