@@ -383,15 +383,40 @@ export function frozenFiles(keys) {
 }
 
 // What differs between these files and what frozen.json froze: a file it
-// does not list, or one whose hash is not the one frozen. hash(path) gives
-// a file's SHA-256 now.
-export function frozenProblems(files, frozen, hash) {
+// does not list, one whose hash is not the one frozen, and one it froze
+// that is gone. hash(path) gives a file's SHA-256 now, and throws for a
+// file not on disk. scope says which of frozen.json's entries the files
+// should cover (frozenScope): an entry in it that is not among the files
+// was deleted, and is reported too.
+export function frozenProblems(files, frozen, hash, scope = { files: [], folders: [] }) {
   const problems = [];
+  const gone = (path) => `${path}, which ${FROZEN} froze, is not there`;
   for (const path of files) {
+    let now;
+    try {
+      now = hash(path);
+    } catch {
+      problems.push(Object.hasOwn(frozen, path) ? gone(path) : `${path} is not there, nor in ${FROZEN}`);
+      continue;
+    }
     if (!Object.hasOwn(frozen, path)) problems.push(`${path} is not in ${FROZEN}`);
-    else if (hash(path) !== frozen[path]) problems.push(`${path} is not the file ${FROZEN} froze`);
+    else if (now !== frozen[path]) problems.push(`${path} is not the file ${FROZEN} froze`);
+  }
+  const listed = new Set(files);
+  for (const path of Object.keys(frozen).sort()) {
+    if (listed.has(path)) continue;
+    if (scope.files.includes(path) || scope.folders.some((folder) => path.startsWith(`${folder}/`))) problems.push(gone(path));
   }
   return problems;
+}
+
+// What of frozen.json these answer files should cover: the profiles, each
+// answer file, and every file under its case's folder.
+export function frozenScope(keys) {
+  return {
+    files: [BASELINE_PROFILES, WRITTEN_PROFILES, ...keys.map(({ path }) => path)],
+    folders: [...new Set(keys.map(({ key }) => dirname(key.case)))],
+  };
 }
 
 // ===== the repository's files =====

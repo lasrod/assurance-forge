@@ -7,12 +7,14 @@
 // The catalogue comes from the SCCG submodule:
 // git submodule update --init external/safety-case-core-guidelines
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, relative } from 'node:path';
 import { test } from 'node:test';
-import { CASES_FOLDER, FROZEN, JUDGING, WRITTEN_PROFILES, caseNodes, addedSince, caseTexts, catalogueThere, fileSha256, frozenFiles, frozenProblems, judgeFlags, judgingProblems, keyProblems, keysInFolder, matchForm, matchProblems, readBaseline, readWritten, readCase, readCaseTexts, readCatalogue, readKeys, repo, repoPath, uncovered } from './keys.mjs';
+import { createHash } from 'node:crypto';
+import { CASES_FOLDER, FROZEN, JUDGING, WRITTEN_PROFILES, caseNodes, addedSince, caseTexts, catalogueThere, fileSha256, frozenFiles, frozenProblems, frozenScope, judgeFlags, judgingProblems, keyProblems, keysInFolder, matchForm, matchProblems, readBaseline, readWritten, readCase, readCaseTexts, readCatalogue, readKeys, repo, repoPath, uncovered } from './keys.mjs';
 
+const fileSha256Of = (file) => createHash('sha256').update(readFileSync(file)).digest('hex');
 const catalogue = catalogueThere() ? readCatalogue() : null;
 const baseline = readBaseline();
 const written = readWritten();
@@ -327,10 +329,38 @@ test('frozenProblems names a file frozen.json does not list and one that differs
 test('the runner refuses a seeded case or key that is not as frozen, before it writes its manifest', () => {
   const source = readFileSync(join(repo, 'scripts/eval/review-eval.mjs'), 'utf8');
   const body = source.slice(source.indexOf('function createManifest('), source.indexOf('function freezeCases('));
-  const check = body.indexOf('frozenProblems(frozenFiles(pinned), readFrozen(), fileSha256)');
+  const check = body.indexOf('frozenProblems(frozenFiles(pinned), readFrozen(), fileSha256, frozenScope(pinned))');
   assert.ok(check > 0, 'createManifest checks the pinned keys, their case folders and the profiles against frozen.json');
   assert.ok(check < body.indexOf('writeJson(MANIFEST'), 'the check comes before the manifest is written');
   // What it checks covers the profiles, each key and every file of its case's folder.
   const files = frozenFiles(readKeys());
   for (const path of [readKeys()[0].path, readKeys()[0].key.case, 'testdata/review-eval-answers/sccg-written-profiles.json', 'testdata/review-eval-answers/sccg-baseline-profiles.json']) assert.ok(files.includes(path), path);
+});
+
+test('a frozen file deleted from a case folder, or a deleted profile file, is reported', () => {
+  // A temporary copy of one case folder, its paths kept as in the repository.
+  const { path, key } = readKeys()[0];
+  const folder = dirname(key.case);
+  const root = mkdtempSync(join(tmpdir(), 'review-eval-frozen-'));
+  try {
+    cpSync(join(repo, folder), join(root, folder), { recursive: true });
+    const frozen = JSON.parse(readFileSync(join(repo, FROZEN), 'utf8')).files;
+    const onDisk = (base) => readdirSync(join(root, base), { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile()).map((entry) => relative(root, join(entry.parentPath, entry.name)).replaceAll('\\', '/')).sort();
+    // The repository's own files outside the copy hash as they are; the copy's from the copy.
+    const hash = (file) => (file.startsWith(`${folder}/`) ? fileSha256Of(join(root, file)) : fileSha256(file));
+    const scope = frozenScope([{ path, key }]);
+    const files = () => [...scope.files, ...onDisk(folder)];
+    assert.deepEqual(frozenProblems(files(), frozen, hash, scope), []);
+    const pdf = onDisk(folder).find((file) => file.endsWith('.pdf'));
+    assert.ok(pdf, 'the case cites a PDF');
+    rmSync(join(root, pdf));
+    assert.deepEqual(frozenProblems(files(), frozen, hash, scope), [`${pdf}, which ${FROZEN} froze, is not there`]);
+    // A profile file that is gone is reported, not thrown.
+    const noProfile = (file) => (file === scope.files[0] ? (() => { throw new Error('ENOENT'); })() : hash(file));
+    assert.ok(frozenProblems(files(), frozen, noProfile, scope).includes(`${scope.files[0]}, which ${FROZEN} froze, is not there`));
+    // Without the scope, a deleted file goes unseen: the scope is what finds it.
+    assert.deepEqual(frozenProblems(files(), frozen, hash), []);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });

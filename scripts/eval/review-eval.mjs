@@ -45,7 +45,7 @@ import { homedir } from 'node:os';
 import { basename, dirname, join, parse, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { billingSourceLabel, billingFailure, claudeVersion, killTree, mcpClient, planOnlyEnv, readTranscript, runClaude, summarizeTranscript } from '../lib/claude-session.mjs';
-import { CASES_FOLDER, FROZEN, ANSWERS_SUFFIX, ANSWERS_FOLDER, fileSha256, frozenFiles, frozenProblems, keysInFolder, readFrozen, readKeys, repoPath } from './keys.mjs';
+import { CASES_FOLDER, FROZEN, ANSWERS_SUFFIX, ANSWERS_FOLDER, fileSha256, frozenFiles, frozenProblems, frozenScope, keysInFolder, readFrozen, readKeys, repoPath } from './keys.mjs';
 import { copyCaseFolder, folderDigest, freezeCase, readJsonSafe, readSavedReview, runPool, setAside, writeJsonAtomic, writeTextAtomic } from './scratch.mjs';
 import {
   allTreeRows,
@@ -931,7 +931,7 @@ function createManifest(asked) {
   // against must be what frozen.json holds, or the run is refused.
   const pinned = keys.filter(({ key }) => cases.some((entry) => entry.path === key.case));
   if (pinned.length) {
-    const stale = frozenProblems(frozenFiles(pinned), readFrozen(), fileSha256);
+    const stale = frozenProblems(frozenFiles(pinned), readFrozen(), fileSha256, frozenScope(pinned));
     if (stale.length) throw new Refusal(`${stale.join('; ')}: a seeded case or key is run only as ${FROZEN} froze it; a change to one is reviewed and frozen again (node scripts/eval/freeze-keys.mjs)`);
   }
   const manifest = {

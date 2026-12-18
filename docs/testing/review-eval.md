@@ -537,7 +537,9 @@ judges passed them. `scripts/eval/keys.test.mjs`, in CI's Scripts job
 The runner checks the same hashes. Before it writes a new output folder's
 manifest, it refuses a run when any pinned key, any file of a pinned
 case's folder or either kept profile file is not in `frozen.json` or
-differs from it: a key is only scored as it was judged and frozen.
+differs from it, and when a file `frozen.json` froze in a pinned case's
+folder, or either profile file, is gone: a key is only scored as it was
+judged and frozen.
 
 To change a case or a key, change it, run the judges on it again, and
 freeze again, all in one reviewed change. The judges write into a new
