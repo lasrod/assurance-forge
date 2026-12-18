@@ -185,8 +185,7 @@ test('every target in the panels, menus and dialogs is 24px or clear of its neig
   await expect(page.getByRole('menu', { name: 'Export' })).toBeVisible();
   expect(await undersized(page), 'the Export submenu').toEqual([]);
 
-  // Diagram as SVG…: Split's (?) between What to draw and the choice. (What
-  // to draw wrapped onto two rows fails: lasrod/datum-ui#246.)
+  // Diagram as SVG…: Split's (?) between What to draw and the choice.
   await page.getByRole('menuitem', { name: 'Diagram as SVG…' }).click();
   await expect(page.getByRole('dialog')).toBeVisible();
   expect(await undersized(page), 'Diagram as SVG…').toEqual([]);

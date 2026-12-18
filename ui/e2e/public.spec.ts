@@ -27,7 +27,7 @@ const dialog = (page: Page) => page.getByRole('dialog');
 const explorer = (page: Page) => page.getByRole('tree', { name: /^(Case Explorer|ケースエクスプローラー)$/ });
 const shown = async (page: Page) => (await hook(page)).diagram?.package ?? null;
 const revision = async (page: Page) => (await hook(page))?.revision;
-const moduleField = (page: Page) => dialog(page).getByTestId('away-module').getByRole('button');
+const moduleField = (page: Page) => dialog(page).getByTestId('away-module').getByRole('button', { name: /(Module|モジュール)$/ });
 const rows = (page: Page) => dialog(page).getByTestId('away-elements').getByRole('grid').locator('tbody [role="row"]');
 const listbox = (page: Page) => page.getByRole('listbox');
 
@@ -197,7 +197,8 @@ test('the first public mark of a module with no interface is made at once, and t
 test('with an interface, the add-away dialog offers only what it publishes, and says so', async ({ page }) => {
   await opened(page);
   await (await menuOf(page, 'G1')).getByRole('menuitem', { name: 'Add Away Goal…' }).click();
-  await expect(moduleField(page)).toHaveAccessibleName(/Braking.*Module/);
+  // The (?) is beside the select, not part of its name.
+  await expect(moduleField(page)).toHaveAccessibleName('Braking Module');
   // BG1 is published; BG2 is not, so it is not listed.
   await expect(rows(page)).toHaveCount(1);
   await expect(rows(page).nth(0)).toContainText('BG1');
@@ -206,8 +207,8 @@ test('with an interface, the add-away dialog offers only what it publishes, and 
   await published.getByRole('button', { name: 'About the elements listed' }).click();
   await expect(await toggletipSaid(published)).toHaveText('Only its public elements are listed.');
   await page.keyboard.press('Escape');
-  // The label seen beside it focuses the select, as the select's own does.
-  await dialog(page).locator('.af-away-module-legend').getByText('Module', { exact: true }).click();
+  // The label beside it is the select's own: pressed, it focuses the select.
+  await dialog(page).getByTestId('away-module').locator('.datum-field-label').getByText('Module', { exact: true }).click();
   await expect(moduleField(page)).toBeFocused();
   // Steering has none: all its goals, and no word of an interface.
   await moduleField(page).click();
@@ -215,6 +216,7 @@ test('with an interface, the add-away dialog offers only what it publishes, and 
   await expect(rows(page)).toHaveCount(1);
   await expect(rows(page).nth(0)).toContainText('SG1');
   await expect(dialog(page).getByTestId('away-published-hint')).toHaveCount(0);
+  await expect(moduleField(page)).toHaveAccessibleName('Steering Module');
   await dialog(page).getByRole('button', { name: 'Cancel' }).click();
   await expect(dialog(page)).toBeHidden();
 

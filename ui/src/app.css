@@ -189,32 +189,10 @@
   }
 
   /* A mark set in Element Properties, with its (?) beside it (UT2, UT8). */
-  .af-mark-row,
-  .af-mark-legend {
+  .af-mark-row {
     display: flex;
     align-items: center;
     gap: var(--datum-space-4);
-  }
-
-  /* A hand-made legend over a choice (Diagram as SVG…'s Split, the
-     add-away dialog's Module), for want of a (?) on DATUM's legend
-     (lasrod/datum-ui#247). The (?)'s target is a list row tall, 24px (WCAG
-     2.5.8, #1292), so it overhangs the legend's line: centred on the line
-     itself, not on its text's middle, which sits lower, so that it ends
-     clear of the control under it. */
-  .af-mark-legend > .af-help-tip {
-    display: flex;
-    align-items: center;
-  }
-
-  /* Split: a 14px legend, its choice 4px under it, level with Look's beside
-     it. The (?) overhangs the line by 5px; raised 2px, it ends 1px clear of
-     the choice, whose 23px segments 2.5.8's 24px circle overhangs by 0.5px.
-     The glyph rises with it: DATUM raises only the hit area, by a property
-     of its own (lasrod/datum-ui#247; the 23px segments are
-     lasrod/datum-ui#246). */
-  .af-export-svg-split-group > .af-mark-legend > .af-help-tip {
-    translate: 0 -2px;
   }
 
   /* The Support choice (UT7): its label row and (?) over the choice, which
@@ -1566,19 +1544,10 @@
     color: var(--datum-text-secondary);
   }
 
-  /* Diagram as SVG…'s Split: its legend drawn with a (?) beside it, over the
-     choice, as DATUM draws a shown legend (U6 of docs/roadmap/ui-text.md). */
-  .af-export-svg-split-group {
-    display: inline-grid;
-    gap: var(--datum-space-4);
-    max-inline-size: 100%;
-    min-inline-size: 0;
-  }
-
-  /* The (?) is taller than the legend's line: it overhangs, so the choice
-     lines up with the groups beside it. */
-  .af-export-svg-split-group > .af-mark-legend {
-    block-size: 1lh;
+  /* Split and Look share a line: space between them, so their segments'
+     boundaries do not meet and read as one control. */
+  .af-export-svg-split {
+    margin-inline-end: var(--datum-space-16);
   }
 
   /* Diagram as SVG… split at nodes the user picks (X2): the picture of the
@@ -1833,11 +1802,6 @@
     grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
     gap: var(--datum-space-16);
     align-items: end;
-  }
-
-  /* Module's label, drawn with the (?) beside it when the select's own is hidden (DA2). */
-  .af-away-module-legend {
-    margin-block-end: var(--datum-space-4);
   }
 
   /* A caution that stays on screen (UT10): its warning sign, in DATUM's

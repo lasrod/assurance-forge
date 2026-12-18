@@ -267,7 +267,6 @@ function AwayDialogBody({
   const [elementId, setElementId] = useState<string | null>(() => rows[0]?.element.id ?? null);
   const chosen = rows.find((row) => row.element.id === elementId) ?? null;
   const [asContext, setAsContext] = useState(join.asContext);
-  const moduleSelect = useRef<HTMLDivElement>(null);
   const action = useRef<HTMLButtonElement>(null);
   const published = interfaceHint(modules, moduleId, t);
   const [refusal, setRefusal] = useState<string | null>(null);
@@ -322,35 +321,20 @@ function AwayDialogBody({
       {/* Enter in the filter adds the element chosen. */}
       <DialogForm action={action} missing={chosen === null} className="af-away-add" onDone={() => add(chosen?.element.id ?? null)} data-testid="away-dialog">
         <div className="af-away-bar">
-          <div>
-            {/* MX6: with an interface, only what it publishes is cited;
-                said behind a (?) by Module, which still names the select;
-                pressed, the label seen focuses it as the select's own does. */}
-            {published && (
-              <span className="af-mark-legend af-away-module-legend">
-                <span
-                  className="datum-field-label"
-                  aria-hidden
-                  onClick={() => moduleSelect.current?.querySelector<HTMLButtonElement>('.datum-select')?.focus()}
-                >
-                  {t('awayModule')}
-                </span>
-                <HelpTip label={t('awayPublishedAbout')} text={published} data-testid="away-published-hint" />
-              </span>
-            )}
-            <div ref={moduleSelect} data-testid="away-module">
-              <Select
-                label={t('awayModule')}
-                hideLabel={published !== null}
-                options={options}
-                value={moduleId}
-                onChange={(id) => {
-                  setModuleId(id);
-                  keepOrFirst(awayFilter(awayModuleRows(modules, id), text));
-                  setRefusal(null);
-                }}
-              />
-            </div>
+          {/* MX6: with an interface, only what it publishes is cited;
+              said behind DATUM's (?) by Module, out of the select's name. */}
+          <div data-testid="away-module">
+            <Select
+              label={t('awayModule')}
+              toggletip={published === null ? undefined : <HelpTip label={t('awayPublishedAbout')} text={published} data-testid="away-published-hint" />}
+              options={options}
+              value={moduleId}
+              onChange={(id) => {
+                setModuleId(id);
+                keepOrFirst(awayFilter(awayModuleRows(modules, id), text));
+                setRefusal(null);
+              }}
+            />
           </div>
           <Field
             label={t('awayFilter')}

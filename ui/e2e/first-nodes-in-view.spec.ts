@@ -87,7 +87,7 @@ async function menuOf(page: Page, id: string | null) {
 async function addAway(page: Page, on: string, item: 'Add Away Goal…' | 'Add Away Context…', identifier: string) {
   const menu = await menuOf(page, on);
   await menu.getByRole('menuitem', { name: item }).click();
-  await dialog(page).getByTestId('away-module').getByRole('button').click();
+  await dialog(page).getByTestId('away-module').getByRole('button', { name: /(Module|モジュール)$/ }).click();
   await page.getByRole('listbox').getByRole('option', { name: /^Braking/ }).click();
   await awayRows(page).filter({ hasText: identifier }).click();
   await dialog(page).getByTestId('away-confirm').click();

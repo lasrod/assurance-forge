@@ -144,7 +144,7 @@ test('a contract module is made between two modules, given away elements, emptie
   await expect(menu.getByRole('menuitem', { name: /^Add Away/ })).toHaveText(['Add Away Goal…', 'Add Away Context…', 'Add Away Assumption…']);
   await expect(menu.getByRole('menuitem', { name: /^Add (Goal|Strategy|Solution)/ })).toHaveCount(0);
   await menu.getByRole('menuitem', { name: 'Add Away Goal…' }).click();
-  await dialog(page).getByTestId('away-module').getByRole('button').click();
+  await dialog(page).getByTestId('away-module').getByRole('button', { name: /(Module|モジュール)$/ }).click();
   await page.getByRole('listbox').getByRole('option', { name: /^Braking/ }).click();
   await rows(page).filter({ hasText: 'BG1' }).click();
   await dialog(page).getByTestId('away-confirm').click();
@@ -152,7 +152,7 @@ test('a contract module is made between two modules, given away elements, emptie
   await expect.poll(() => revision(page)).toBe(4);
   menu = await menuOf(page, top);
   await menu.getByRole('menuitem', { name: 'Add Away Context…' }).click();
-  await dialog(page).getByTestId('away-module').getByRole('button').click();
+  await dialog(page).getByTestId('away-module').getByRole('button', { name: /(Module|モジュール)$/ }).click();
   await page.getByRole('listbox').getByRole('option', { name: /^Braking/ }).click();
   await rows(page).filter({ hasText: 'BC1' }).click();
   await dialog(page).getByTestId('away-confirm').click();

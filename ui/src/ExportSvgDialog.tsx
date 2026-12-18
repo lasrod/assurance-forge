@@ -175,28 +175,24 @@ export function ExportSvgDialog({
         onChange={setScope}
         className="af-export-svg-scope"
       />
-      {/* Split's legend is drawn here with its (?), outside the group, so the tip is not part of the group's name. */}
-      <div className="af-export-svg-split-group">
-        <span className="af-mark-legend datum-field-label">
-          <span aria-hidden>{t('exportSplitLegend')}</span>
-          <HelpTip label={t('exportSplitAbout')} text={t('exportSplitHint')} data-testid="export-split-tip" />
-        </span>
-        <SegmentedControl<SplitChoice>
-          legend={t('exportSplitLegend')}
-          name="export-svg-split"
-          options={[
-            { value: 'one', label: t('exportSplitNone') },
-            {
-              value: 'split',
-              label: t('exportSplitAt'),
-              unavailable: scope !== 'shown' ? t('exportSplitOnlyShown') : offered.length === 0 ? t('exportSplitNothingToCut') : undefined,
-            },
-          ]}
-          value={splitting ? 'split' : 'one'}
-          onChange={(choice) => setSplit((now) => ({ ...now, on: choice === 'split' }))}
-          className="af-export-svg-split"
-        />
-      </div>
+      {/* Split's (?) is DATUM's, beside the legend and out of the group's name. */}
+      <SegmentedControl<SplitChoice>
+        legend={t('exportSplitLegend')}
+        showLegend
+        toggletip={<HelpTip label={t('exportSplitAbout')} text={t('exportSplitHint')} data-testid="export-split-tip" />}
+        name="export-svg-split"
+        options={[
+          { value: 'one', label: t('exportSplitNone') },
+          {
+            value: 'split',
+            label: t('exportSplitAt'),
+            unavailable: scope !== 'shown' ? t('exportSplitOnlyShown') : offered.length === 0 ? t('exportSplitNothingToCut') : undefined,
+          },
+        ]}
+        value={splitting ? 'split' : 'one'}
+        onChange={(choice) => setSplit((now) => ({ ...now, on: choice === 'split' }))}
+        className="af-export-svg-split"
+      />
       {scope === 'shown' && dropped > 0 && (
         <p className="datum-meta" role="status" data-testid="export-split-dropped">
           {t('exportSplitDropped', { count: dropped })}
