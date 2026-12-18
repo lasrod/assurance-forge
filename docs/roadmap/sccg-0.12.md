@@ -268,7 +268,43 @@ Each lane is one PR that leaves main green. Sizes include tests: S is under
      interface, and the nightly's agent check;
    - L6d (S–M): the result export, if wanted.
 4. **L7, the Confidence Argument (M–L)**, after L2 and D4.
-5. **L9, the eval on the `cpp` branch (M)**, independent (D8).
+5. **L9, the review-quality eval on main (L–XL)**, independent (D8): does
+   SCCG 0.12 review as well as or better than 0.11? Claude Code reviews the
+   same cases over af-mcp on two commits, the parent of #1411's merge (SCCG
+   0.11) and 0.12, with no API key ([the review eval](../testing/review-eval.md)).
+   Five PRs:
+   1. **The runner** (`scripts/eval/review-eval.mjs`): builds, pins, one
+      session per pass, the report reader for both report shapes, and a
+      pilot that measures the time and cost.
+   2. **The seeded cases and their keys**: about 50 planted defects and 25
+      clean nodes from SCCG 0.12.0's bad and good examples, keys drafted by
+      an agent, checked by an AI judge, and frozen by hash before any run;
+      a CI check that the keys name real nodes and guidelines.
+   3. **The scorer and its statistics.**
+   4. **Judging and the spot-check pack.**
+   5. **The docs, the self-comparison, then the baseline run.**
+
+   Decided by the maintainer on 18 December 2026 (#1397):
+   - **The bar.** 0.12 is as good as 0.11 only if, at 90 % confidence, it
+     finds no more than 5 points fewer planted defects, raises no more than
+     0.10 more false findings per clean node, and files on the right node no
+     more than 5 points less often. Inconclusive means more runs, never a
+     pass. The baseline is first compared with itself, to check that the
+     margins are wider than the noise.
+   - **The answer keys** are drafted by an agent from SCCG 0.12.0's
+     examples, checked by an AI judge and frozen by hash; the reviewing
+     agent never sees them.
+   - **The model.** Sonnet by its full id for every run, and one Opus run
+     on the planted cases to confirm the verdict.
+   - **The gate.** A quick run after L1, a full run after L2 and L3, the
+     deciding run after L6c. "Worse" or "inconclusive" blocks calling 0.12
+     done and reopens D1, D2 or D5.
+   - **Taken as recommended:** T1 seeded, T2 the challenge trial's planted
+     case, T3 sampled real cases; 5 runs per node and 5 more where the
+     commits differ, 3 for T3; two blind Opus judges, then 10 to 15 spot
+     checks by the maintainer, each with its diagram; D5's changed
+     readings scored apart; a night task of its own after the nightly, two
+     sessions at once, a cost cap per session.
 
 ## 4. Decisions for the maintainer
 
@@ -354,7 +390,7 @@ The options as first written:
   must not change silently.
 - **R3 The nightly.**
   - Its checkout updates the submodule (`run.ps1:499`).
-  - Under D3 (a), `agent-run.mjs:327–336` checks every guideline of each
+  - Under D3 (a), `agent-run.mjs:178–186` checks every guideline of each
     pass, not one finding or mark per pass.
   - The agent run's budget cap may get tight; run it by hand before L6c
     merges.

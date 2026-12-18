@@ -24,12 +24,10 @@
 // mcp.json, prompt.txt, the scratch case and its report under case/, and
 // result.json. Exits 0 when passed, 1 when not, 2 when it could not run.
 
-import { spawn, spawnSync } from 'node:child_process';
-import { copyFileSync, createWriteStream, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { basename, delimiter, dirname, extname, isAbsolute, join, resolve } from 'node:path';
-import { createInterface } from 'node:readline';
-import { finished } from 'node:stream/promises';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { mcpClient as scriptedClient, readTranscript, runClaude, summarizeTranscript } from '../lib/claude-session.mjs';
 
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const args = process.argv.slice(2);
@@ -121,181 +119,32 @@ const claudeArgs = [
   '--verbose',
 ];
 
-// Found as Windows finds it: claude.exe from the native installer, or an
-// npm shim (claude.cmd), which only a shell runs.
-function resolveCommand(name) {
-  if (process.platform !== 'win32' || isAbsolute(name)) return name;
-  const extensions = ['.exe', '.cmd', '.bat', '.com'];
-  for (const folder of (process.env.PATH ?? '').split(delimiter).filter(Boolean)) {
-    for (const extension of extname(name) ? [''] : extensions) {
-      const candidate = join(folder, `${name}${extension}`);
-      if (existsSync(candidate)) return candidate;
-    }
-  }
-  return name;
-}
-const claudePath = resolveCommand(claudeCommand);
-
-// One argument as Windows programs read their command line: a backslash
-// doubled before a quote and at the end, a quote escaped, all in quotes.
-function quoteForWindows(argument) {
-  const escaped = argument.replace(/(\\*)"/g, '$1$1\\"').replace(/(\\+)$/, '$1$1');
-  return `"${escaped}"`;
-}
-const throughShell = process.platform === 'win32' && /\.(cmd|bat)$/i.test(claudePath);
-
-const started = Date.now();
 const transcriptPath = join(out, 'transcript.jsonl');
-const transcript = createWriteStream(transcriptPath);
-const stderrLog = createWriteStream(join(out, 'claude-stderr.log'));
-let timedOut = false;
-let spawnError = null;
-const exitCode = await new Promise((resolveExit) => {
-  let settled = false;
-  const done = (code) => {
-    if (!settled) {
-      settled = true;
-      resolveExit(code);
-    }
-  };
-  let child;
-  try {
-    // A shim runs in cmd.exe, which ends an argument at a line break: the
-    // prompt goes on stdin there (claude -p reads it from there), and the
-    // other arguments are quoted as cmd.exe needs.
-    const spawnArgs = throughShell
-      ? claudeArgs.filter((argument) => argument !== prompt).map(quoteForWindows)
-      : claudeArgs;
-    // Through the shell, one command line already quoted (Node no longer
-    // takes arguments with shell: true).
-    const [command, commandArgs] = throughShell ? [[`"${claudePath}"`, ...spawnArgs].join(' '), []] : [claudePath, spawnArgs];
-    child = spawn(command, commandArgs, {
-      cwd: work,
-      env: process.env,
-      stdio: [throughShell ? 'pipe' : 'ignore', 'pipe', 'pipe'],
-      windowsHide: true,
-      shell: throughShell,
-    });
-    if (throughShell) child.stdin.end(prompt);
-  } catch (error) {
-    spawnError = String(error);
-    done(null);
-    return;
-  }
-  child.on('error', (error) => {
-    spawnError = String(error);
-    done(null);
-  });
-  child.stdout.pipe(transcript);
-  child.stderr.pipe(stderrLog);
-  const timer = setTimeout(
-    () => {
-      timedOut = true;
-      if (process.platform === 'win32') spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore' });
-      else child.kill('SIGKILL');
-    },
-    timeoutMinutes * 60 * 1000,
-  );
-  // 'close', not 'exit': it comes once claude's output has all been read.
-  child.on('close', (code) => {
-    clearTimeout(timer);
-    done(code);
-  });
+const { exitCode, timedOut, spawnError, seconds: elapsed } = await runClaude({
+  claudeCommand,
+  args: claudeArgs,
+  prompt,
+  cwd: work,
+  env: process.env,
+  transcriptPath,
+  stderrPath: join(out, 'claude-stderr.log'),
+  timeoutMinutes,
 });
-for (const stream of [transcript, stderrLog]) {
-  if (!stream.writableEnded) stream.end();
-  await finished(stream).catch(() => undefined);
-}
-const seconds = Math.round((Date.now() - started) / 1000);
+const seconds = Math.round(elapsed);
 
 // ===== What the transcript says =====
 
-const events = [];
-if (existsSync(transcriptPath)) {
-  for (const line of readFileSync(transcriptPath, 'utf8').split('\n')) {
-    if (!line.trim()) continue;
-    try {
-      events.push(JSON.parse(line));
-    } catch {
-      // A line cut short by a kill; the rest is still read.
-    }
-  }
-}
-const final = events.findLast((event) => event.type === 'result') ?? null;
-const toolsCalled = {};
-const refusals = [];
-const textOf = (content) =>
-  typeof content === 'string' ? content : Array.isArray(content) ? content.map((part) => (typeof part === 'string' ? part : (part?.text ?? ''))).join('') : '';
-for (const event of events) {
-  const content = event.message?.content;
-  if (!Array.isArray(content)) continue;
-  for (const part of content) {
-    if (part?.type === 'tool_use') toolsCalled[part.name] = (toolsCalled[part.name] ?? 0) + 1;
-    if (part?.type === 'tool_result' && part.is_error) {
-      const text = textOf(part.content);
-      let code = null;
-      try {
-        code = JSON.parse(text)?.code ?? null;
-      } catch {
-        code = /"code"\s*:\s*"([A-Z]+(?:-[A-Z]+)*-\d{3})"/.exec(text)?.[1] ?? null;
-      }
-      refusals.push({ code, text: code ? undefined : text.slice(0, 300) });
-    }
-  }
-}
+const { final, toolsCalled, refusals } = summarizeTranscript(readTranscript(transcriptPath));
 
 // ===== What af-mcp says, asked by a client of our own =====
 
-function mcpClient() {
-  const child = spawn(resolve(afMcp), ['--allow', caseDir], {
+const mcpClient = () =>
+  scriptedClient({
+    command: afMcp,
+    args: ['--allow', caseDir],
     env: { ...process.env, ASSURANCE_FORGE_INSTANCES: instances },
-    stdio: ['pipe', 'pipe', 'ignore'],
-    windowsHide: true,
+    clientName: 'nightly-check',
   });
-  const waiting = new Map();
-  let next = 0;
-  createInterface({ input: child.stdout }).on('line', (line) => {
-    let message;
-    try {
-      message = JSON.parse(line);
-    } catch {
-      return;
-    }
-    const resolver = waiting.get(message.id);
-    if (resolver) {
-      waiting.delete(message.id);
-      resolver(message);
-    }
-  });
-  const write = (message) => child.stdin.write(`${JSON.stringify(message)}\n`);
-  const send = (method, params) =>
-    new Promise((done, fail) => {
-      next += 1;
-      const id = next;
-      const timer = setTimeout(() => fail(new Error(`${method}: no answer in 60 s`)), 60_000);
-      waiting.set(id, (message) => {
-        clearTimeout(timer);
-        done(message);
-      });
-      write({ jsonrpc: '2.0', id, method, params });
-    });
-  const tool = async (name, toolArgs) => {
-    const answer = await send('tools/call', { name, arguments: toolArgs });
-    const result = answer.result ?? {};
-    const value = JSON.parse(result.content?.[0]?.text ?? 'null');
-    if (result.isError) throw new Error(`${name} refused: ${value?.code ?? JSON.stringify(answer.error ?? value)}`);
-    return value;
-  };
-  return {
-    async start() {
-      const answer = await send('initialize', { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'nightly-check', version: '1.0.0' } });
-      if (!answer.result) throw new Error(`initialize: ${JSON.stringify(answer.error)}`);
-      write({ jsonrpc: '2.0', method: 'notifications/initialized' });
-    },
-    tool,
-    stop: () => child.kill(),
-  };
-}
 
 const failures = [];
 let passes = [];

@@ -1,0 +1,222 @@
+# The review-quality eval
+
+Does Assurance Forge review as well on SCCG 0.12 as it did on 0.11, or
+better? The eval answers that for the SCCG 0.12 work ([lane L9](../roadmap/sccg-0.12.md),
+#1397). Claude Code reviews the same cases over af-mcp on two commits, and
+the reviews are compared:
+
+- the **baseline** is the parent of #1411's merge (SCCG 0.11);
+- the **candidate** is 0.12.
+
+It runs on the maintainer's machine, on their own Claude plan. There is no
+API key, and Assurance Forge calls no provider (RA1). It never runs in CI;
+only the tests of its pure parts do (the **Scripts** job,
+`node --test "scripts/**/*.test.mjs"`).
+
+This page describes the runner, the first of L9's five PRs. The seeded
+cases and their answer keys, the scorer, the judging and the verdict follow
+in the next four.
+
+## Running it
+
+```bash
+node scripts/eval/review-eval.mjs all <out> --baseline <sha> --candidate <sha> \
+  --model claude-sonnet-5-5 [--cases <path[#ID+ID],...>] [--runs 5] [--concurrency 2] \
+  [--budget-usd 1] [--timeout-minutes 15] [--seed n] [--expect-sccg 0.11.0,0.12.0]
+```
+
+The stages can also run one at a time: `build`, then `run`, then `report`.
+
+- **`--dry-run`** runs every stage without a model. A scripted MCP client
+  stands in for each session: it opens the case, reads the packet, marks the
+  pass as having found nothing and saves. This checks the harness in about a
+  minute, most of it the build. It does not check a review.
+- **`--cases`** takes paths from the repository root. Each path may name its
+  nodes by identifier after a `#`, such as
+  `testdata/sacm/sacm_example_core_argument.sacm.xmi#cl_top+ar_1+ev_1`.
+  Without a `#`, every node with a review profile is reviewed.
+- **`--model`** must be a model's full id, as the stream-json `init` event
+  gives it (`claude-sonnet-5-5` on 18 December 2026), never an alias such as
+  `sonnet`. An alias can move to a newer model between two nights.
+- **Stopping and going on.** A unit whose `record.json` exists is not run
+  again, so a run stopped part way goes on where it stopped. To start over,
+  use a new `<out>`. The run refuses an `<out>` whose manifest pins other
+  commits, another model or another prompt.
+- **The night.** Do not run it between 01:30 and 03:00, when the
+  [nightly run](nightly.md) runs.
+
+`<out>/builds/<sha>/src` is a git worktree of the repository. Remove it with
+`git worktree remove --force <out>/builds/<sha>/src` once the eval is done.
+
+## What it does
+
+### build
+
+Each commit gets a worktree of its own under `<out>/builds/<sha>/`, with its
+SCCG submodule checked out, and af-mcp is built there into a target folder
+of its own. One commit compared with itself is built once.
+
+Each af-mcp is then asked for its `status`. The run stops unless:
+
+- the baseline reports `sccg_version` 0.11.0;
+- the candidate reports 0.12.0.
+
+When the two commits are the same (the self-comparison), both must report
+0.11.0. `--expect-sccg` overrides the versions expected.
+
+### run
+
+**The plan.** A scripted client of each commit opens the case and lists its
+nodes. It reads each node's passes from that commit's packet
+(`review_packet` with `passes_only`). A unit is one node's review on one
+commit in one run.
+
+**One session per pass.** Each pass of a unit is one `claude -p` session,
+run as the review skill runs its pass reviewers: one after another, never
+two of one node at once.
+
+- The session is that commit's own pass reviewer:
+  `distribution/claude-code/agents/pass-reviewer.md`, given as
+  `--agents <file> --agent pass-reviewer`. Its prompt is the agent's body.
+  Its tools are the agent's tools, plus `open_case` and `save_review`.
+- The prompt says which case to open, gives the node's identifier, its
+  SACM id and the pass (all that the skill gives a reviewer), and asks for
+  `save_review` at the end.
+- Each pass reviews its own scratch copy of the case and saves its own
+  review beside it. The skill's reviewers do not see each other's findings
+  either: a packet leaves out what the review under way has filed (MF17).
+
+**The protections.** These are the nightly agent run's:
+
+- af-mcp is allowed only the pass's own scratch folder (`--allow`);
+- `ASSURANCE_FORGE_INSTANCES` is an empty folder, so a desktop
+  application the maintainer has open is never found;
+- `--strict-mcp-config`, `--tools ""` (no built-in tool),
+  `--disable-slash-commands`, `--setting-sources project` and
+  `--no-session-persistence`;
+- `--max-budget-usd` per session, and a time limit after which the
+  session is killed with its children;
+- `DISABLE_AUTOUPDATER=1`, so Claude Code stays the same version for the
+  whole run.
+
+**The order.** The units of each commit are shuffled, and the two commits
+then alternate, so drift in the model over a night falls on both alike. The
+seed is in the manifest. `--concurrency` units run at once: 2 by default,
+4 at most.
+
+**The pins.** The run refuses to compare when:
+
+- either commit reports another SCCG version;
+- `claude --version` differs before and after the run;
+- a session's model, from its stream-json `init` event, is not the one
+  asked for (the run stops at the first one);
+- the sessions ran on several Claude Code versions.
+
+The result's `modelUsage` also lists the small model Claude Code uses for
+its own background work (`claude-haiku-5-5`). The review is the main
+model's, and only that one is pinned.
+
+### report
+
+`report.md` and `report.json` give, per commit:
+
+- the sessions' outcomes;
+- the time, turns and notional cost per pass;
+- the findings and the guidelines they cite;
+- the passes marked as having found nothing;
+- every pass on a row of its own.
+
+Scores against the answer keys come with the scorer (L9's third PR). The
+report refuses to compare when a pin fails.
+
+## What it writes
+
+| Path | What |
+|---|---|
+| `builds.json`, `builds/<sha>/` | Each commit's worktree, target folder, af-mcp and its hash, its submodule commit, and the SCCG and Assurance Forge versions it reports |
+| `manifest.json` | The pins (see below), the plan and the order |
+| `prompt-template.txt` | The prompt template, as hashed in the manifest |
+| `runs/<case>/<node>/<side>/run<k>/record.json` | One unit. For each pass: its outcome, seconds, turns, notional cost, model, Claude Code version, tools called, refusals, whether the case changed, and the findings and marks it saved, read by the report reader |
+| `runs/…/pass-<id>/` | That pass's `transcript.jsonl` (stream-json), `claude-stderr.log`, `mcp.json`, `agents.json`, `prompt.txt`, and the scratch case with its saved review under `case/` |
+| `report.md`, `report.json` | The report |
+
+**`manifest.json` pins:**
+
+- both commits, with their submodule commits as recorded and as checked out;
+- the SCCG and Assurance Forge versions each af-mcp reported, and its hash;
+- the hash and tool list of each commit's `pass-reviewer.md`;
+- the model asked for and the models seen;
+- `claude --version` before and after the run;
+- the hash of the prompt template and of each case (the answer keys
+  come with the seeded cases);
+- the date, the seed, the concurrency, the number of runs, and the budget
+  and time limit per session.
+
+## The report reader
+
+`scripts/eval/normalize.mjs` reads both shapes of the saved review report
+into one:
+
+- **pass marks**, before SCCG 0.12's review_result: a finding cites a list
+  of guidelines, and a pass that found nothing has a mark;
+- **per guideline**, once L6 lands: one guideline per finding (D1), and an
+  assessment for each guideline of a pass (D3). This reader is written
+  from SCCG 0.12.0's review_result and is provisional until L6c fixes the
+  report's shape. L6 corrects it in `READERS` alone.
+
+Each finding comes out with `guidelines` (always a list) and `guideline`
+(its one guideline, or null when it cites several, as a finding saved
+before 0.12 may; D2).
+
+## The pilot, 18 December 2026
+
+The pilot ran one small case, `testdata/sacm/sacm_example_core_argument.sacm.xmi`,
+on three nodes:
+
+- `cl_top`, a goal with four passes;
+- `ar_1`, a strategy with one pass;
+- `ev_1`, a solution with one pass.
+
+Both sides were origin/main at `bd89d85c` (SCCG 0.11.0), since #1411 had
+not merged. Each node was reviewed once, two sessions at once, with
+`claude-sonnet-5-5` on Claude Code 2.1.322. All 12 sessions completed, with
+no refusals and no case changed.
+
+| Node, pass | Seconds (baseline, candidate) | Turns | Notional USD (baseline, candidate) | Findings, by guidelines cited |
+|---|---|---|---|---|
+| `cl_top` wording | 10.1, 10.9 | 5 | 0.045, 0.046 | CL.5 |
+| `cl_top` structure | 11.1, 9.9 | 5 | 0.049, 0.049 | AR.6 |
+| `cl_top` sufficiency | 15.3, 15.3 | 6 | 0.059, 0.062 | SU.1; SU.2 |
+| `cl_top` reasoning | 12.2, 11.9 | 5 | 0.051, 0.051 | LF.5 |
+| `ar_1` (one pass) | 14.2, 13.6 | 6 | 0.052, 0.051 | AR.2; SU.1+SU.2 |
+| `ev_1` (one pass) | 15.8, 16.0 | 8 | 0.113, 0.113 | baseline EV.7+EV.8; EV.4; EV.5+EV.6. Candidate EV.4+EV.7+EV.8; EV.5+EV.6+LF.2; EV.2 |
+
+**Per pass:** 13.0 s on average (median 12.9), 5.8 turns, and 0.062 USD
+notional. All 12 sessions together took 0.74 USD notional and about a
+minute and a half of wall time.
+
+**The notional cost** is Claude Code's `total_cost_usd`, what the tokens
+would cost at API prices. On the maintainer's plan the sessions count
+against the plan's limits instead.
+
+**Run-to-run variation** shows even here. On the same commit, the two
+reviews of `ev_1` filed three findings each, but grouped the guidelines
+differently, and one cited LF.2 and EV.2 where the other did not. That
+noise is why the design compares many runs with statistics, and first
+compares the baseline with itself.
+
+**The full eval, projected.** About 4,000 sessions at these figures would
+be about 250 USD notional. Two at once, they would take about 7 hours of
+wall time, so they fit in one or two nights. T1's small seeded nodes may run
+shorter than this, and T3's real cases longer.
+
+## The files
+
+- `scripts/eval/review-eval.mjs`: the stages.
+- `scripts/eval/eval-lib.mjs`: the arguments, the pins, the order and the
+  pass reviewer's definition.
+- `scripts/eval/normalize.mjs`: the report reader.
+- `scripts/lib/claude-session.mjs`: starting Claude Code with Windows
+  quoting, reading its stream-json, and the scripted MCP client. It is
+  shared with the nightly's [agent run](nightly.md#the-real-agent-run).
+- `scripts/**/*.test.mjs`: their tests.

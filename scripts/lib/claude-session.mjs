@@ -1,0 +1,227 @@
+// What the nightly's real-agent check (scripts/nightly/agent-run.mjs) and the
+// review-quality eval (scripts/eval/review-eval.mjs) share: starting Claude
+// Code headless with Windows quoting, reading its stream-json transcript for
+// the model, turns, cost and refusals, and a scripted MCP client of our own
+// that asks af-mcp directly, with no model.
+
+import { spawn, spawnSync } from 'node:child_process';
+import { createWriteStream, existsSync, readFileSync } from 'node:fs';
+import { delimiter, extname, isAbsolute, join, resolve } from 'node:path';
+import { createInterface } from 'node:readline';
+import { finished } from 'node:stream/promises';
+
+// Found as Windows finds it: claude.exe from the native installer, or an
+// npm shim (claude.cmd), which only a shell runs.
+export function resolveCommand(name) {
+  if (process.platform !== 'win32' || isAbsolute(name)) return name;
+  const extensions = ['.exe', '.cmd', '.bat', '.com'];
+  for (const folder of (process.env.PATH ?? '').split(delimiter).filter(Boolean)) {
+    for (const extension of extname(name) ? [''] : extensions) {
+      const candidate = join(folder, `${name}${extension}`);
+      if (existsSync(candidate)) return candidate;
+    }
+  }
+  return name;
+}
+
+// One argument as Windows programs read their command line: a backslash
+// doubled before a quote and at the end, a quote escaped, all in quotes.
+export function quoteForWindows(argument) {
+  const escaped = argument.replace(/(\\*)"/g, '$1$1\\"').replace(/(\\+)$/, '$1$1');
+  return `"${escaped}"`;
+}
+
+const runsThroughShell = (path) => process.platform === 'win32' && /\.(cmd|bat)$/i.test(path);
+
+// `claude --version`, as the session will run it: "2.1.322 (Claude Code)".
+export function claudeVersion(claudeCommand = 'claude', env = process.env) {
+  const path = resolveCommand(claudeCommand);
+  const shell = runsThroughShell(path);
+  const answer = spawnSync(shell ? `"${path}" --version` : path, shell ? [] : ['--version'], {
+    encoding: 'utf8',
+    env,
+    shell,
+    windowsHide: true,
+  });
+  if (answer.status !== 0) return null;
+  return answer.stdout.trim() || null;
+}
+
+// Runs `claude` with `args` once, the prompt given in `args` or, through a
+// shim, on stdin. Its stream-json goes to `transcriptPath` and its stderr to
+// `stderrPath`. Killed with its children after `timeoutMinutes`.
+// Resolves to { exitCode, timedOut, spawnError, seconds }.
+export async function runClaude({ claudeCommand = 'claude', args, prompt, cwd, env = process.env, transcriptPath, stderrPath, timeoutMinutes }) {
+  const claudePath = resolveCommand(claudeCommand);
+  const throughShell = runsThroughShell(claudePath);
+  const started = Date.now();
+  const transcript = createWriteStream(transcriptPath);
+  const stderrLog = createWriteStream(stderrPath);
+  let timedOut = false;
+  let spawnError = null;
+  const exitCode = await new Promise((resolveExit) => {
+    let settled = false;
+    const done = (code) => {
+      if (!settled) {
+        settled = true;
+        resolveExit(code);
+      }
+    };
+    let child;
+    try {
+      // A shim runs in cmd.exe, which ends an argument at a line break: the
+      // prompt goes on stdin there (claude -p reads it from there), and the
+      // other arguments are quoted as cmd.exe needs.
+      const spawnArgs = throughShell ? args.filter((argument) => argument !== prompt).map(quoteForWindows) : args;
+      // Through the shell, one command line already quoted (Node no longer
+      // takes arguments with shell: true).
+      const [command, commandArgs] = throughShell ? [[`"${claudePath}"`, ...spawnArgs].join(' '), []] : [claudePath, spawnArgs];
+      child = spawn(command, commandArgs, {
+        cwd,
+        env,
+        stdio: [throughShell ? 'pipe' : 'ignore', 'pipe', 'pipe'],
+        windowsHide: true,
+        shell: throughShell,
+      });
+      if (throughShell) child.stdin.end(prompt);
+    } catch (error) {
+      spawnError = String(error);
+      done(null);
+      return;
+    }
+    child.on('error', (error) => {
+      spawnError = String(error);
+      done(null);
+    });
+    child.stdout.pipe(transcript);
+    child.stderr.pipe(stderrLog);
+    const timer = setTimeout(
+      () => {
+        timedOut = true;
+        if (process.platform === 'win32') spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore' });
+        else child.kill('SIGKILL');
+      },
+      timeoutMinutes * 60 * 1000,
+    );
+    // 'close', not 'exit': it comes once claude's output has all been read.
+    child.on('close', (code) => {
+      clearTimeout(timer);
+      done(code);
+    });
+  });
+  for (const stream of [transcript, stderrLog]) {
+    if (!stream.writableEnded) stream.end();
+    await finished(stream).catch(() => undefined);
+  }
+  return { exitCode, timedOut, spawnError, seconds: (Date.now() - started) / 1000 };
+}
+
+// The transcript's events, one per line; a line cut short by a kill is left
+// out and the rest still read.
+export function readTranscript(path) {
+  const events = [];
+  if (!existsSync(path)) return events;
+  for (const line of readFileSync(path, 'utf8').split('\n')) {
+    if (!line.trim()) continue;
+    try {
+      events.push(JSON.parse(line));
+    } catch {
+      // cut short
+    }
+  }
+  return events;
+}
+
+const textOf = (content) =>
+  typeof content === 'string' ? content : Array.isArray(content) ? content.map((part) => (typeof part === 'string' ? part : (part?.text ?? ''))).join('') : '';
+
+// A refused tool call's code: af-mcp answers a refusal as JSON with `code`.
+export function refusalCode(text) {
+  try {
+    return JSON.parse(text)?.code ?? null;
+  } catch {
+    return /"code"\s*:\s*"([A-Z]+(?:-[A-Z]+)*-\d{3})"/.exec(text)?.[1] ?? null;
+  }
+}
+
+// What the transcript says: the session's init (model, Claude Code version),
+// its result (turns, cost), the tools called and each refusal.
+export function summarizeTranscript(events) {
+  const init = events.find((event) => event.type === 'system' && event.subtype === 'init') ?? null;
+  const final = events.findLast((event) => event.type === 'result') ?? null;
+  const toolsCalled = {};
+  const refusals = [];
+  for (const event of events) {
+    const content = event.message?.content;
+    if (!Array.isArray(content)) continue;
+    for (const part of content) {
+      if (part?.type === 'tool_use') toolsCalled[part.name] = (toolsCalled[part.name] ?? 0) + 1;
+      if (part?.type === 'tool_result' && part.is_error) {
+        const text = textOf(part.content);
+        const code = refusalCode(text);
+        refusals.push({ code, text: code ? undefined : text.slice(0, 300) });
+      }
+    }
+  }
+  return {
+    model: init?.model ?? null,
+    // Every model the session used, background ones too.
+    modelsUsed: final?.modelUsage ? Object.keys(final.modelUsage) : [],
+    claudeCodeVersion: init?.claude_code_version ?? null,
+    final,
+    turns: final?.num_turns ?? null,
+    costUsd: final?.total_cost_usd ?? null,
+    toolsCalled,
+    refusals,
+  };
+}
+
+// A scripted MCP client: af-mcp started as a child of ours, with `args` and
+// `env`, asked over stdio with no model.
+export function mcpClient({ command, args = [], env = process.env, clientName = 'scripted-check' }) {
+  const child = spawn(resolve(command), args, { env, stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true });
+  const waiting = new Map();
+  let next = 0;
+  createInterface({ input: child.stdout }).on('line', (line) => {
+    let message;
+    try {
+      message = JSON.parse(line);
+    } catch {
+      return;
+    }
+    const resolver = waiting.get(message.id);
+    if (resolver) {
+      waiting.delete(message.id);
+      resolver(message);
+    }
+  });
+  const write = (message) => child.stdin.write(`${JSON.stringify(message)}\n`);
+  const send = (method, params) =>
+    new Promise((done, fail) => {
+      next += 1;
+      const id = next;
+      const timer = setTimeout(() => fail(new Error(`${method}: no answer in 60 s`)), 60_000);
+      waiting.set(id, (message) => {
+        clearTimeout(timer);
+        done(message);
+      });
+      write({ jsonrpc: '2.0', id, method, params });
+    });
+  const tool = async (name, toolArgs) => {
+    const answer = await send('tools/call', { name, arguments: toolArgs });
+    const result = answer.result ?? {};
+    const value = JSON.parse(result.content?.[0]?.text ?? 'null');
+    if (result.isError) throw new Error(`${name} refused: ${value?.code ?? JSON.stringify(answer.error ?? value)}`);
+    return value;
+  };
+  return {
+    async start() {
+      const answer = await send('initialize', { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: clientName, version: '1.0.0' } });
+      if (!answer.result) throw new Error(`initialize: ${JSON.stringify(answer.error)}`);
+      write({ jsonrpc: '2.0', method: 'notifications/initialized' });
+    },
+    tool,
+    send,
+    stop: () => child.kill(),
+  };
+}
