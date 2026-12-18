@@ -10,62 +10,12 @@
 # here, on one listed that passes, and on one listed that no case has.
 # A lane that closes a gap takes its entry off in the same change.
 #
-# lane: the plan's lane that closes it (L2a, L2b, L3, L6, L7); `defect`
+# lane: the plan's lane that closes it (L2a, L2b, L6, L7); `defect`
 # with its `issue`; `sccg` where SCCG's case looks wrong (to be raised
 # with SCCG); `out-of-scope` for what Forge does not do (CAE).
 #
 # The payload schema check of every package (D6) is not run yet: lane L2b
 # adds it.
-
-# L3: check-evidence-restated (EV.10) is not run by Forge yet.
-
-[[gap]]
-case = "ev10-claim-is-not-checked"
-item = "check-evidence-restated"
-lane = "L3"
-reason = "EV.10's pre-check is not run yet"
-
-[[gap]]
-case = "ev10-digits-in-identifiers-paths-and-words"
-item = "check-evidence-restated"
-lane = "L3"
-reason = "EV.10's pre-check is not run yet"
-
-[[gap]]
-case = "ev10-named-and-located"
-item = "check-evidence-restated"
-lane = "L3"
-reason = "EV.10's pre-check is not run yet"
-
-[[gap]]
-case = "ev10-numbers-and-identifiers-without-a-path"
-item = "check-evidence-restated"
-lane = "L3"
-reason = "EV.10's pre-check is not run yet"
-
-[[gap]]
-case = "ev10-one-identifier-and-a-path"
-item = "check-evidence-restated"
-lane = "L3"
-reason = "EV.10's pre-check is not run yet"
-
-[[gap]]
-case = "ev10-repeated-identifier-counts-once"
-item = "check-evidence-restated"
-lane = "L3"
-reason = "EV.10's pre-check is not run yet"
-
-[[gap]]
-case = "ev10-restated-test-suite"
-item = "check-evidence-restated"
-lane = "L3"
-reason = "EV.10's pre-check is not run yet"
-
-[[gap]]
-case = "ev10-two-identifiers-and-a-path"
-item = "check-evidence-restated"
-lane = "L3"
-reason = "EV.10's pre-check is not run yet"
 
 # L7: the Confidence Argument, an ACP's description (D4).
 

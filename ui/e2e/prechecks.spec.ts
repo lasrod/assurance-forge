@@ -40,6 +40,23 @@ test('the candidates are information, by check and guideline, each check a kind 
   await expect(page.getByRole('menuitem', { name: /^Claim has no evidence path \(EV\.1 candidate\)/ })).toContainText('check-evidence-trace · 1 problem');
 });
 
+test('evidence whose text restates its work product is a candidate for EV.10 (#1397)', async ({ page }) => {
+  await opened(page);
+  await page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem', { name: /\bSn1( ?[,、]|$)/ }).click();
+  await expect.poll(async () => (await hook(page)).selected).toBe('Sn1');
+  await expect(page.getByTestId('element-sccg-candidates')).toHaveCount(0);
+  // Two requirement identifiers beside a file path: two of EV.10's three signals.
+  await page.getByTestId('element-statement').fill('Validation report VR-04, section 6.3, for BR-1 and BR-2 (reports/vr-04.pdf).');
+  await page.locator('.af-canvas-host').focus();
+  await expect.poll(async () => (await hook(page))?.revision).toBe(2);
+  const candidates = page.getByTestId('element-sccg-candidates');
+  await expect(candidates.getByRole('listitem')).toHaveCount(1);
+  await expect(candidates).toContainText('Restates its work product, with identifiers, a file path or numbers, instead of naming and locating it.');
+  await page.getByTestId('problem-counts').click();
+  await expect(row(page, 'candidate for')).toHaveCount(8);
+  await expect(row(page, 'Solution Sn1 restates its work product')).toContainText('check-evidence-restated · EV.10');
+});
+
 test('choosing a candidate selects its node, says what it means, and opens its guideline', async ({ page }) => {
   await opened(page);
   await page.getByTestId('problem-counts').click();

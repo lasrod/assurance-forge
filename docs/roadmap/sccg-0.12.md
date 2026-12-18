@@ -145,7 +145,7 @@ Found while planning:
     - a meaning in `af-agent/src/meanings.rs`;
     - a new mapping row, V36;
     - Information severity through `af-problems/src/lib.rs:520–529`.
-- **Until G3 lands**, `precheck_results` (packet.rs:1315–1374) reports a
+- **Until G3 lands** (L3, built), `precheck_results` (packet.rs:1315–1374) reports a
   pre-check `af-sccg` does not implement as `not_run`, never `clear`
   (`af_sccg::prechecks::IMPLEMENTED`, in L1).
 
@@ -272,6 +272,18 @@ Each lane is one PR that leaves main green. Sizes include tests: S is under
        `cites`, and `module` on `EVIDENCE_PATH`).
    - **L3, pre-checks (S–M)**: G3's EV.10 alone, `check-evidence-restated`
      (L1 runs the other five by 0.12.0's readings).
+     - Built 18 December 2026: `af_sccg::prechecks` runs it (V36), and
+       `IMPLEMENTED` holds all six, so no packet reports `not_run`. The
+       eight `ev10-*` cases pass and their gaps are gone. Each language's
+       statement is read apart, so a translation does not count numbers
+       twice; a letter is ASCII's, as SCCG's oracle reads it; a URL's host
+       is no file path, as V17 reads it (SCCG's wording reads it as one).
+       None of the samples, the example projects or `docs/assurance/`
+       holds a candidate, so no problem count changed.
+     - Known gap: a path in Japanese text is found when a space, a
+       full-width bracket or ideographic punctuation is around it, not when
+       prose runs into it (`試験はtests/edit.rsで確認`); asked of SCCG in
+       its issue #60 (V36).
    - **L4, conformance harness (L)**: G6, starting with a full gaps list.
      It merges early, and L2 and L3 then remove entries.
      - Built 18 December 2026: `crates/af-review/tests/conformance.rs`
