@@ -41,8 +41,10 @@ import {
   parseAgentDefinition,
   parseArguments,
   passOutcome,
+  NO_PACKET_CODES,
   passPrompt,
   pinFailures,
+  planFailures,
   RETRIED_OUTCOMES,
   PROMPT_TEMPLATE,
   safeName,
@@ -223,6 +225,14 @@ process.on('SIGINT', () => {
   killLive();
   process.exit(130);
 });
+// Whatever escapes, the sessions running do not outlive the run.
+for (const event of ['uncaughtException', 'unhandledRejection']) {
+  process.on(event, (error) => {
+    console.error(`${event}: ${error?.stack ?? error}`);
+    killLive();
+    process.exit(1);
+  });
+}
 
 // The name of the review saved beside the scratch case, as af-mcp's
 // open_case gives it: null when none was saved.
@@ -254,9 +264,10 @@ async function planCase(build, spec, scratch) {
         const passes = (answer.packet?.passes ?? []).map((pass) => ({ id: pass.id ?? null, guidelines: pass.guideline_ids?.length ? pass.guideline_ids : null }));
         nodes.push({ identifier, sacmId: node.id, kind: node.kind ?? null, passes: passes.length ? passes : [{ id: null, guidelines: null }] });
       } catch (error) {
-        // A neutral node, an ACP's description: no review here.
-        if (spec.nodes.length) throw new Error(`${spec.path} ${identifier}: ${error.message}`);
-        skipped.push({ identifier, why: error.message });
+        // A node with no review here (a neutral node, an ACP's
+        // description) is skipped; any other failure stops the plan.
+        if (spec.nodes.length || !NO_PACKET_CODES.includes(error.code)) throw new Error(`${spec.path} ${identifier}: ${error.message}`);
+        skipped.push({ identifier, why: error.code });
       }
     }
     return { caseName, source, folderName: safeName(spec.path), nodes, skipped };
@@ -380,22 +391,29 @@ async function runUnit(unit, context) {
     } catch (error) {
       reportError = `the check's own client: ${error.message}`;
     }
+    // A failure here is the harness's own (its client, a report named but
+    // unreadable, the reader), never counted against the reviewer.
+    let checkFailed = reportError !== null;
     const saved = readSavedReview(folder, reviewName);
     const reportFile = saved.report ? saved.name : null;
-    reportError = reportError ?? saved.error;
+    if (saved.error) {
+      reportError = reportError ?? saved.error;
+      checkFailed = true;
+    }
     let normalized = null;
     if (saved.report) {
       try {
         normalized = normalizeReport(saved.report);
       } catch (error) {
         reportError = error.message;
+        checkFailed = true;
       }
     }
     const coverage = normalized ? passCoverage(normalized, { node: node.sacmId, pass: pass.id, guidelines: pass.guidelines }) : null;
     const { summary } = ran;
     passes.push({
       pass: pass.id,
-      outcome: passOutcome({ dryRun: options.dryRun, exitCode: ran.exitCode, timedOut: ran.timedOut, spawnError: ran.spawnError, final: summary.final, saved: Boolean(normalized), covered: coverage?.covered ?? false }),
+      outcome: passOutcome({ dryRun: options.dryRun, exitCode: ran.exitCode, timedOut: ran.timedOut, spawnError: ran.spawnError, final: summary.final, checkFailed, saved: Boolean(normalized), covered: coverage?.covered ?? false }),
       seconds: Math.round(ran.seconds * 10) / 10,
       turns: summary.turns,
       costUsd: summary.costUsd,
@@ -507,6 +525,11 @@ async function runAll() {
       if (seen.has(key)) throw new Error(`${spec.path} ${node.identifier} is named twice in --cases`);
       seen.add(key);
     }
+  }
+  const planned = planFailures(plans);
+  if (planned.length) {
+    for (const failure of planned) console.error(`refused: ${failure}`);
+    return false;
   }
   const units = [];
   for (const { side, plan } of plans) {

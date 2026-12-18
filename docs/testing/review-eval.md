@@ -46,9 +46,10 @@ The stages can also run one at a time: `build`, then `run`, then `report`.
   instructions.
 - **Stopping and going on.** A unit whose `record.json` exists is not run
   again, so a run stopped part way goes on where it stopped.
-  - A unit with a session that did not start, or that ended in an error of
-    claude's own (`not-started`, `no-result`, `error`: the plan's limit, the
-    network), is run again. The earlier attempt is kept beside it as
+  - A unit is run again when one of its sessions did not start, ended in
+    an error of claude's own (`not-started`, `no-result`, `error`: the
+    plan's limit, the network), or could not be checked by the harness
+    afterwards (`check-failed`: its client or the report reader failed). The earlier attempt is kept beside it as
     `run<k>.attempt-<time>`.
   - Any other outcome is a result of the review and is kept: `incomplete`,
     `not-saved`, `timed-out`, `over-budget` and `over-turns`.
@@ -85,6 +86,13 @@ When the two commits are the same (the self-comparison), both must report
 nodes. It reads each node's passes from that commit's packet
 (`review_packet` with `passes_only`). A unit is one node's review on one
 commit in one run.
+
+- A node is skipped only when its packet is refused as one there is none
+  of: `AF-REVIEW-021` (no SCCG profile: a neutral node, a choice, an away
+  element, a module or contract reference) or `AF-REVIEW-040` (an ACP's
+  description). Any other refusal stops the run.
+- The run refuses to start when the two commits plan different nodes of
+  a case.
 
 **One session per pass.** Each pass of a unit is one `claude -p` session,
 run as the review skill runs its pass reviewers: one after another, never

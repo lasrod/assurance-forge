@@ -9,7 +9,9 @@ import {
   parseCaseSpec,
   passOutcome,
   passPrompt,
+  NO_PACKET_CODES,
   pinFailures,
+  planFailures,
   RETRIED_OUTCOMES,
   sameRunSettings,
   schedule,
@@ -204,7 +206,7 @@ test("a pass's outcome", () => {
 });
 
 test('only a session that did not run as a review is tried again', () => {
-  assert.deepEqual(RETRIED_OUTCOMES, ['not-started', 'no-result', 'error']);
+  assert.deepEqual(RETRIED_OUTCOMES, ['not-started', 'no-result', 'error', 'check-failed']);
   for (const kept of ['completed', 'incomplete', 'not-saved', 'timed-out', 'over-budget', 'over-turns']) assert.ok(!RETRIED_OUTCOMES.includes(kept));
 });
 
@@ -236,4 +238,27 @@ test('a run goes on only with the same commits, cases, runs, model, prompt and l
   ]) {
     assert.ok(!sameRunSettings(manifest, { ...manifest, [field]: value }), field);
   }
+});
+
+test("the harness's own failure after a session is check-failed, tried again; a review not saved is the reviewer's", () => {
+  const ok = { exitCode: 0, timedOut: false, spawnError: null, final: { subtype: 'success', is_error: false }, saved: false, covered: false };
+  assert.equal(passOutcome({ ...ok, checkFailed: true }), 'check-failed');
+  assert.equal(passOutcome(ok), 'not-saved');
+  assert.ok(RETRIED_OUTCOMES.includes('check-failed'));
+  assert.ok(!RETRIED_OUTCOMES.includes('not-saved'));
+  // claude's own error comes first: it is tried again either way.
+  assert.equal(passOutcome({ ...ok, exitCode: 1, checkFailed: true }), 'error');
+});
+
+test('only a node with no packet is skipped', () => {
+  assert.deepEqual(NO_PACKET_CODES, ['AF-REVIEW-021', 'AF-REVIEW-040']);
+});
+
+test('the two sides must plan the same nodes of each case', () => {
+  const plan = (side, path, identifiers) => ({ side, spec: { path }, plan: { nodes: identifiers.map((identifier) => ({ identifier })) } });
+  assert.deepEqual(planFailures([plan('baseline', 'a', ['G1', 'S1']), plan('candidate', 'a', ['S1', 'G1'])]), []);
+  assert.deepEqual(planFailures([plan('baseline', 'a', ['G1', 'S1']), plan('candidate', 'a', ['G1', 'D1'])]), [
+    'a: the two sides plan other nodes (baseline only: S1; candidate only: D1)',
+  ]);
+  assert.equal(planFailures([plan('baseline', 'a', ['G1']), plan('candidate', 'a', ['G1']), plan('baseline', 'b', ['G2']), plan('candidate', 'b', [])]).length, 1);
 });

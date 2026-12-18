@@ -263,8 +263,10 @@ export function passPrompt({ caseName, identifier, sacmId, pass }) {
 export const safeName = (text) => String(text ?? 'one').replace(/[^A-Za-z0-9._-]/g, '_');
 
 // How a pass session ended: completed when the review saved holds a finding
-// or a nothing-found mark of that node in that pass.
-export function passOutcome({ dryRun = false, exitCode, timedOut, spawnError, final, saved, covered }) {
+// or a nothing-found mark of that node in that pass. `check-failed` is the
+// harness's own failure after the session (its client, or the report
+// reader): not the reviewer's, so it is tried again.
+export function passOutcome({ dryRun = false, exitCode, timedOut, spawnError, final, checkFailed = false, saved, covered }) {
   if (spawnError) return 'not-started';
   if (timedOut) return 'timed-out';
   if (!dryRun) {
@@ -273,15 +275,43 @@ export function passOutcome({ dryRun = false, exitCode, timedOut, spawnError, fi
     if (final.subtype === 'error_max_turns') return 'over-turns';
     if (final.is_error || exitCode !== 0) return 'error';
   }
+  if (checkFailed) return 'check-failed';
   if (!saved) return 'not-saved';
   return covered ? 'completed' : 'incomplete';
 }
 
 // The outcomes of a session that did not run as a review: it did not start,
-// or claude ended in an error of its own (the plan's limit, the network).
-// A unit with one is run again when the run goes on; any other outcome is
-// a result of the review, and kept.
-export const RETRIED_OUTCOMES = ['not-started', 'no-result', 'error'];
+// claude ended in an error of its own (the plan's limit, the network), or
+// the harness failed to check it. A unit with one is run again when the run
+// goes on; any other outcome is a result of the review, and kept.
+export const RETRIED_OUTCOMES = ['not-started', 'no-result', 'error', 'check-failed'];
+
+// review_packet's refusals for a node that has no review here, as af-mcp
+// gives them on the samples: AF-REVIEW-021, no SCCG profile (a neutral
+// node, a choice, an away element, a module or contract reference), and
+// AF-REVIEW-040, an ACP's description. Any other refusal is an error.
+export const NO_PACKET_CODES = ['AF-REVIEW-021', 'AF-REVIEW-040'];
+
+// Each case whose two sides plan other nodes, as a sentence: the two
+// commits must review the same nodes to be compared.
+export function planFailures(plans) {
+  const failures = [];
+  const byCase = new Map();
+  for (const { side, spec, plan } of plans) {
+    if (!byCase.has(spec.path)) byCase.set(spec.path, {});
+    byCase.get(spec.path)[side] = plan.nodes.map((node) => node.identifier).sort();
+  }
+  for (const [path, sides] of byCase) {
+    const baseline = sides.baseline ?? [];
+    const candidate = sides.candidate ?? [];
+    const onlyBaseline = baseline.filter((identifier) => !candidate.includes(identifier));
+    const onlyCandidate = candidate.filter((identifier) => !baseline.includes(identifier));
+    if (onlyBaseline.length || onlyCandidate.length) {
+      failures.push(`${path}: the two sides plan other nodes (baseline only: ${onlyBaseline.join(', ') || 'none'}; candidate only: ${onlyCandidate.join(', ') || 'none'})`);
+    }
+  }
+  return failures;
+}
 
 // Whether a run may go on in an output folder whose manifest is `previous`:
 // the same commits and builds, cases, runs, model, prompt and limits.

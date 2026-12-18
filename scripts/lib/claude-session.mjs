@@ -188,11 +188,23 @@ export function summarizeTranscript(events) {
 }
 
 // A scripted MCP client: af-mcp started as a child of ours, with `args` and
-// `env`, asked over stdio with no model.
+// `env`, asked over stdio with no model. A server that does not start, or
+// exits or breaks its pipe, fails every request waiting at once, and every
+// later one: it never crashes the caller and never leaves it waiting out the
+// 60 s. A refusal is thrown with its `code`.
 export function mcpClient({ command, args = [], env = process.env, clientName = 'scripted-check' }) {
   const child = spawn(resolve(command), args, { env, stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true });
   const waiting = new Map();
   let next = 0;
+  let gone = null;
+  const failAll = (why) => {
+    gone ??= why;
+    for (const [, entry] of waiting) entry.fail(new Error(gone));
+    waiting.clear();
+  };
+  child.on('error', (error) => failAll(`af-mcp: ${error.message}`));
+  child.stdin.on('error', (error) => failAll(`af-mcp's input: ${error.message}`));
+  child.on('exit', (code, signal) => failAll(`af-mcp exited (${signal ?? code})`));
   createInterface({ input: child.stdout }).on('line', (line) => {
     let message;
     try {
@@ -200,21 +212,36 @@ export function mcpClient({ command, args = [], env = process.env, clientName = 
     } catch {
       return;
     }
-    const resolver = waiting.get(message.id);
-    if (resolver) {
+    const entry = waiting.get(message.id);
+    if (entry) {
       waiting.delete(message.id);
-      resolver(message);
+      entry.done(message);
     }
   });
-  const write = (message) => child.stdin.write(`${JSON.stringify(message)}\n`);
+  const write = (message) => {
+    if (!gone && child.stdin.writable) child.stdin.write(`${JSON.stringify(message)}\n`);
+  };
   const send = (method, params) =>
     new Promise((done, fail) => {
+      if (gone) {
+        fail(new Error(gone));
+        return;
+      }
       next += 1;
       const id = next;
-      const timer = setTimeout(() => fail(new Error(`${method}: no answer in 60 s`)), 60_000);
-      waiting.set(id, (message) => {
-        clearTimeout(timer);
-        done(message);
+      const timer = setTimeout(() => {
+        waiting.delete(id);
+        fail(new Error(`${method}: no answer in 60 s`));
+      }, 60_000);
+      waiting.set(id, {
+        done: (message) => {
+          clearTimeout(timer);
+          done(message);
+        },
+        fail: (error) => {
+          clearTimeout(timer);
+          fail(error);
+        },
       });
       write({ jsonrpc: '2.0', id, method, params });
     });
@@ -222,7 +249,11 @@ export function mcpClient({ command, args = [], env = process.env, clientName = 
     const answer = await send('tools/call', { name, arguments: toolArgs });
     const result = answer.result ?? {};
     const value = JSON.parse(result.content?.[0]?.text ?? 'null');
-    if (result.isError) throw new Error(`${name} refused: ${value?.code ?? JSON.stringify(answer.error ?? value)}`);
+    if (result.isError) {
+      const error = new Error(`${name} refused: ${value?.code ?? JSON.stringify(answer.error ?? value)}`);
+      error.code = value?.code ?? null;
+      throw error;
+    }
     return value;
   };
   return {

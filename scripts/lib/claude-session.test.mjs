@@ -1,7 +1,10 @@
 // node --test scripts/lib/claude-session.test.mjs
 import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
-import { quoteForWindows, refusalCode, summarizeTranscript } from './claude-session.mjs';
+import { mcpClient, quoteForWindows, refusalCode, summarizeTranscript } from './claude-session.mjs';
 
 test('an argument is quoted as Windows programs read it', () => {
   assert.equal(quoteForWindows('plain'), '"plain"');
@@ -45,4 +48,59 @@ test('a transcript cut short has no model and no result', () => {
   assert.equal(summary.final, null);
   assert.equal(summary.turns, null);
   assert.deepEqual(summary.modelsUsed, []);
+});
+
+// A stand-in for af-mcp: a Node script the client starts as its server.
+function fakeServer(source) {
+  const folder = mkdtempSync(join(tmpdir(), 'fake-mcp-'));
+  const script = join(folder, 'server.mjs');
+  writeFileSync(script, source);
+  return { folder, script };
+}
+const answering = `
+import { createInterface } from 'node:readline';
+createInterface({ input: process.stdin }).on('line', (line) => {
+  const message = JSON.parse(line);
+  if (message.id === undefined) return;
+  if (message.method === 'initialize') return console.log(JSON.stringify({ jsonrpc: '2.0', id: message.id, result: {} }));
+  const name = message.params.name;
+  if (name === 'crash') process.exit(3);
+  if (name === 'refuse') return console.log(JSON.stringify({ jsonrpc: '2.0', id: message.id, result: { isError: true, content: [{ type: 'text', text: JSON.stringify({ code: 'AF-REVIEW-021' }) }] } }));
+  console.log(JSON.stringify({ jsonrpc: '2.0', id: message.id, result: { content: [{ type: 'text', text: JSON.stringify({ sccg_version: '0.11.0' }) }] } }));
+});
+`;
+
+test('the scripted client answers, and throws a refusal with its code', async () => {
+  const { folder, script } = fakeServer(answering);
+  const client = mcpClient({ command: process.execPath, args: [script] });
+  try {
+    await client.start();
+    assert.deepEqual(await client.tool('status', {}), { sccg_version: '0.11.0' });
+    await assert.rejects(client.tool('refuse', {}), (error) => error.code === 'AF-REVIEW-021' && /refused: AF-REVIEW-021/.test(error.message));
+  } finally {
+    client.stop();
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
+
+test('a server that exits fails every request at once, and every later one', async () => {
+  const { folder, script } = fakeServer(answering);
+  const client = mcpClient({ command: process.execPath, args: [script] });
+  try {
+    await client.start();
+    const started = Date.now();
+    await assert.rejects(Promise.all([client.tool('crash', {}), client.tool('status', {})]), /exited/);
+    await assert.rejects(client.tool('status', {}), /exited/);
+    assert.ok(Date.now() - started < 10_000, 'not left waiting out the 60 s');
+  } finally {
+    client.stop();
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
+
+test('a server that does not start fails start(), and crashes nothing', async () => {
+  const client = mcpClient({ command: join(tmpdir(), 'no-such-af-mcp-here.exe') });
+  await assert.rejects(client.start(), /af-mcp/);
+  await assert.rejects(client.tool('status', {}), /af-mcp/);
+  client.stop();
 });
