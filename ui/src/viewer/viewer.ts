@@ -664,7 +664,10 @@ function mountView(
   /** The selection's marks on the node at `index` at the zoom now: its outline doubled, or a choice ringed (#1391). */
   const marksOf = (index: number): Mark[] => {
     const shape = elements[index]?.querySelector('.af-shape');
-    return shape ? selectionMarks(shape.tagName.toLowerCase(), (name) => shape.getAttribute(name), shape.getAttribute('class') ?? '', view.scale) : [];
+    if (!shape) return [];
+    // A choice's label beside its diamond, "1 of 3", which its ring stays clear of (#1353).
+    const label = shape.classList.contains('af-choice') ? Number(elements[index]?.querySelector('text.af-meta')?.getAttribute('x') ?? 'NaN') : NaN;
+    return selectionMarks(shape.tagName.toLowerCase(), (name) => shape.getAttribute(name), shape.getAttribute('class') ?? '', view.scale, Number.isFinite(label) ? label : null);
   };
   /** The selection's marks on the node at `index`, into `into`. */
   const markNode = (into: SVGGElement, index: number) => {

@@ -609,3 +609,37 @@ test('a Japanese name is drawn in one face whatever its language, not one the br
   };
   for (const name of names) await expect.poll(() => drawn(name), name).toEqual([`IBM Plex Sans JP: ${name.length}`]);
 });
+
+test("a selected choice is ringed, the ring open short of its label at every zoom, as the canvas draws it (#1391, #1353)", async ({ page, context }, info) => {
+  // The pattern with a choice, opened as a case.
+  const text = readFileSync('../testdata/sacm/pattern-choice.sacm.xmi', 'utf8').replace(' isAbstract="true"', '');
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto('/?lang=en');
+  await page.getByTestId('open-file').setInputFiles({ name: 'pattern-choice.sacm.xmi', mimeType: 'application/xml', buffer: Buffer.from(text) });
+  await expect.poll(async () => (await hook(page))?.revision).toBe(1);
+  const file = await exported(page, info);
+  const reader = await context.newPage();
+  await reader.setViewportSize({ width: 1280, height: 800 });
+  await openedFromDisk(reader, file.path);
+  const choice = reader.locator('#case [data-node]').filter({ has: reader.locator('.af-choice') }).first();
+  await choice.locator('.af-choice').click();
+  const ring = reader.locator('#case .afv-selection');
+  await expect(ring).toHaveCount(1);
+  const label = Number(await choice.locator('text.af-meta').getAttribute('x'));
+  expect(Number.isFinite(label)).toBe(true);
+  /** The furthest right the ring's middle goes, and how many CSS px one unit of the drawing is. */
+  const reach = () =>
+    ring.evaluate((element) => {
+      const svg = (element as SVGGraphicsElement).ownerSVGElement!;
+      const box = (element as SVGGraphicsElement).getBBox();
+      return { right: box.x + box.width, scale: svg.getScreenCTM()!.a };
+    });
+  // Zoomed out until the ring would reach the label, it stops 2px of ground and half its 2px short of it.
+  const tools = reader.getByRole('group', { name: 'Diagram controls' });
+  for (let step = 0; step < 8; step += 1) {
+    await tools.getByRole('button', { name: 'Zoom out' }).click();
+    const { right, scale } = await reach();
+    expect(right, `step ${step}, zoom ${scale}`).toBeLessThanOrEqual(label - 3 / scale + 0.01);
+  }
+  expect(await ring.evaluate((element) => element.tagName)).toBe('path');
+});

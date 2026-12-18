@@ -532,7 +532,7 @@ describe('selected and hovered', () => {
     expect(outline({ selected: null, hovered: 'ch' }, palette, choice)).toEqual([2]);
   });
 
-  it('draws the line inside along each shape, as far in, and none in a shape too small for it (#1391)', () => {
+  it('draws the line inside along each shape, as far in, and a heavy outline in place of it in a shape too small for it (#1391)', () => {
     const size = { width: 800, height: 600, dpr: 1 };
     const view = { scale: 1, offsetX: 0, offsetY: 0 };
     const rect = { x: 10, y: 20, width: 120, height: 60 };
@@ -577,11 +577,17 @@ describe('selected and hovered', () => {
     const neutral = drawnAs({ type: 'neutral', rect });
     expect(neutral.strokes).toHaveLength(2);
     expect(neutral.dashes.filter((dash) => dash.length > 0)).toEqual([[4, 3]]);
-    // Not selected, or 8px or less on screen: the outline alone.
-    expect(drawnAs({ type: 'rectangle', rect }, null).strokes).toHaveLength(1);
-    expect(drawnAs({ type: 'rectangle', rect: { ...rect, height: 8 } }).strokes).toHaveLength(1);
-    expect(drawnAs({ type: 'rectangle', rect }, 'G1', 8 / 60).strokes).toHaveLength(1);
-    expect(drawnAs({ type: 'rectangle', rect }, 'G1', 9 / 60).strokes).toHaveLength(2);
+    // Not selected: the outline alone, 1px.
+    expect(drawnAs({ type: 'rectangle', rect }, null).widths).toEqual([1]);
+    // 8px or less on screen: no line inside, and the outline 2px instead, so
+    // the selection is still not told by colour alone (WCAG 1.4.1).
+    const onScreen = (drawn: ReturnType<typeof recorder>, scale: number) => drawn.widths.map((width) => width * scale);
+    expect(onScreen(drawnAs({ type: 'rectangle', rect: { ...rect, height: 8 } }), 1)).toEqual([2]);
+    expect(onScreen(drawnAs({ type: 'rectangle', rect }, 'G1', 8 / 60), 8 / 60)).toEqual([2]);
+    expect(onScreen(drawnAs({ type: 'ellipse', rect }, 'G1', 8 / 60), 8 / 60)).toEqual([2]);
+    expect(onScreen(drawnAs({ type: 'rectangle', rect }, 'G1', 9 / 60), 9 / 60)).toEqual([1, 1]);
+    // Unselected that small, the plain 1px.
+    expect(onScreen(drawnAs({ type: 'rectangle', rect }, null, 8 / 60), 8 / 60)).toEqual([1]);
   });
 
   it('draws the nodes a Case Explorer row names in full and the rest faint, none as selected (#1309)', () => {
@@ -1339,7 +1345,7 @@ describe('lines on device pixels', () => {
     }
   });
 
-  it('keeps the focus ring and a proposal outline as far from the node outline on every side', () => {
+  it('keeps the focus ring and a proposal outline as far from the node outline on every side, a small selected one heavy (#1391)', () => {
     // Sides at fractional device positions, which round apart one by one.
     for (const rect of [
       { x: 10.2, y: 10.7, width: 100.4, height: 100 },
@@ -1347,24 +1353,34 @@ describe('lines on device pixels', () => {
     ]) {
       const placed: Diagram = { ...diagram, nodes: [{ ...node('G1', 0), shape: { type: 'rectangle', rect }, bounds: rect }] };
       for (const dpr of [1, 1.5, 2]) {
-        for (const selected of [null, 'G1']) {
+        // At 7%, the node is 7px on screen: too small for the line inside, its selected outline is 2px.
+        for (const [scale, selected] of [
+          [1, null],
+          [1, 'G1'],
+          [0.07, null],
+          [0.07, 'G1'],
+        ] as const) {
+          /** Device px per unit of the drawing. */
+          const k = scale * dpr;
           const drawn = recorder();
           const marks: Marks = { selected, hovered: null, focus: 'G1', proposed: { added: new Set(['G1']), changed: new Set() } };
-          draw(drawn.context, placed, { scale: 1, offsetX: 0, offsetY: 0 }, palette, families, { width: 800, height: 600, dpr }, marks);
+          draw(drawn.context, placed, { scale, offsetX: 0, offsetY: 0 }, palette, families, { width: 800, height: 600, dpr }, marks);
           // The ring first (beneath the diagram), then the outline; the proposal's last.
           const [ring, outline] = drawn.paths;
-          const [ringRows, outlineRows] = [drawn.widths[0] * dpr, drawn.widths[1] * dpr];
+          const [ringRows, outlineRows] = [drawn.widths[0] * k, drawn.widths[1] * k];
+          // Selected: 1px with the line inside it, or 2px when too small for it.
+          expect(outlineRows, `outline at ${scale}, dpr ${dpr}`).toBeCloseTo(strokeRows(selected && scale < 1 ? 2 : 1, dpr), 9);
           const proposal = drawn.framed[0];
           // strokeRect strokes no path the recorder sees: its width is a 2px line's.
           const proposalRows = strokeRows(2, dpr);
           /** The clear device px between the outline's outer sides and a ring's inner sides: left, top, right, bottom. */
           const gaps = (around: { x: number; y: number; width: number; height: number }, rows: number) => [
-            outline.x * dpr - outlineRows / 2 - (around.x * dpr + rows / 2),
-            outline.y * dpr - outlineRows / 2 - (around.y * dpr + rows / 2),
-            (around.x + around.width) * dpr - rows / 2 - ((outline.x + outline.width) * dpr + outlineRows / 2),
-            (around.y + around.height) * dpr - rows / 2 - ((outline.y + outline.height) * dpr + outlineRows / 2),
+            outline.x * k - outlineRows / 2 - (around.x * k + rows / 2),
+            outline.y * k - outlineRows / 2 - (around.y * k + rows / 2),
+            (around.x + around.width) * k - rows / 2 - ((outline.x + outline.width) * k + outlineRows / 2),
+            (around.y + around.height) * k - rows / 2 - ((outline.y + outline.height) * k + outlineRows / 2),
           ];
-          const at = `${JSON.stringify(rect)}, dpr ${dpr}, selected ${selected}`;
+          const at = `${JSON.stringify(rect)}, dpr ${dpr}, zoom ${scale}, selected ${selected}`;
           for (const [what, sides] of [
             ['ring', gaps(ring, ringRows)],
             ['proposal', gaps(proposal, proposalRows)],

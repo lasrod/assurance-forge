@@ -48,6 +48,37 @@ const pointsOf = (text: string) =>
     .map(([x, y]) => ({ x, y }));
 const written = (points: { x: number; y: number }[]) => points.map((point) => `${number(point.x)},${number(point.y)}`).join(' ');
 
+/** The points of a path of straight lines, `M x,y L x,y …`. */
+function pathPoints(d: string): { x: number; y: number }[] {
+  const values = (d.match(/-?\d+(?:\.\d+)?(?:e-?\d+)?/gi) ?? []).map(Number);
+  const points: { x: number; y: number }[] = [];
+  for (let index = 0; index + 1 < values.length; index += 2) points.push({ x: values[index], y: values[index + 1] });
+  return points;
+}
+
+/**
+ * The closed convex polygon `points` with what lies right of `limit` cut
+ * away, as an open line round the rest, from where it enters to where it
+ * leaves; null when none of it is right of `limit`.
+ */
+function cutBefore(points: readonly { x: number; y: number }[], limit: number): { x: number; y: number }[] | null {
+  const start = points.findIndex((point) => point.x > limit);
+  if (start < 0) return null;
+  const count = points.length;
+  const line: { x: number; y: number }[] = [];
+  for (let step = 0; step < count; step += 1) {
+    const a = points[(start + step) % count];
+    const b = points[(start + step + 1) % count];
+    const [inA, inB] = [a.x <= limit, b.x <= limit];
+    if (inA) line.push(a);
+    if (inA !== inB) {
+      const t = (limit - a.x) / (b.x - a.x);
+      line.push({ x: limit, y: a.y + (b.y - a.y) * t });
+    }
+  }
+  return line;
+}
+
 function roomy(width: number, height: number, scale: number): boolean {
   return width * scale > LEAST && height * scale > LEAST;
 }
@@ -63,8 +94,8 @@ export function focusBox(box: readonly [number, number, number, number], marks: 
   let [left, top, right, bottom] = [box[0], box[1], box[0] + box[2], box[1] + box[3]];
   let edge = Math.max(1, scale) / 2;
   for (const mark of marks) {
-    if (!mark.ring || mark.tag !== 'polygon') continue;
-    for (const point of pointsOf(mark.attributes.points)) {
+    if (!mark.ring) continue;
+    for (const point of mark.tag === 'polygon' ? pointsOf(mark.attributes.points) : pathPoints(mark.attributes.d)) {
       left = Math.min(left, point.x);
       top = Math.min(top, point.y);
       right = Math.max(right, point.x);
@@ -82,9 +113,11 @@ export function focusBox(box: readonly [number, number, number, number], marks: 
  * a unit of the drawing: the outline again, which forced colours draw in
  * the selection's colour, and the line inside it; a choice's ring alone;
  * the outline alone, 2px, where the shape is too small on screen to hold a
- * line inside, or is not one af-layout draws.
+ * line inside, or is not one af-layout draws. A choice's label beside it
+ * starting at `label` (its x) is kept clear: the ring is open there, cut
+ * `RING.gap` short of it, as the canvas cuts it (#1353).
  */
-export function selectionMarks(tag: string, attribute: (name: string) => string | null, classes: string, scale: number): Mark[] {
+export function selectionMarks(tag: string, attribute: (name: string) => string | null, classes: string, scale: number, label: number | null = null): Mark[] {
   if (tag !== 'rect' && tag !== 'ellipse' && tag !== 'polygon' && tag !== 'path') return [];
   const read = (name: string) => Number(attribute(name) ?? 'NaN');
   const names = tag === 'rect' ? ['x', 'y', 'width', 'height', 'rx', 'ry'] : tag === 'ellipse' ? ['cx', 'cy', 'rx', 'ry'] : tag === 'polygon' ? ['points'] : ['d'];
@@ -100,7 +133,11 @@ export function selectionMarks(tag: string, attribute: (name: string) => string 
     if (points.length < 3 || points.some((point) => !Number.isFinite(point.x) || !Number.isFinite(point.y))) return [outline];
     if (kinds.includes('af-choice')) {
       const away = (Math.max(1, scale) / 2 + RING.gap + RING.width / 2) / scale;
-      return [{ tag: 'polygon', attributes: { points: written(outsetPolygon(points, away)) }, ring: true }];
+      const ring = outsetPolygon(points, away);
+      // The ring's middle stops half its width further back, so no part of its stroke passes the cut.
+      const open = label === null ? null : cutBefore(ring, label - (RING.gap + RING.width / 2) / scale);
+      if (open === null) return [{ tag: 'polygon', attributes: { points: written(ring) }, ring: true }];
+      return open.length < 2 ? [] : [{ tag: 'path', attributes: { d: `M${written(open).replaceAll(' ', 'L')}` }, ring: true }];
     }
     const xs = points.map((point) => point.x);
     const ys = points.map((point) => point.y);

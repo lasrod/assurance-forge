@@ -55,6 +55,23 @@ describe("the interactive page's selection (#1391)", () => {
     expect(((100 - top[1]) * 36) / side).toBeCloseTo(3.5, 2);
   });
 
+  it("opens a choice's ring short of its label, as the canvas does, so zoomed out it does not run into it (#1353)", () => {
+    const diamond = attributes({ points: '100,100 136,110 100,120 64,110' });
+    // At 100%, the label at 140 is clear of the ring: the ring closed.
+    expect(selectionMarks('polygon', diamond, 'af-shape af-choice', 1, 160)[0].tag).toBe('polygon');
+    // At 25% the ring reaches past the label's start: it stops 2px (8 units) of ground short of it, its 2px stroke included.
+    const [ring] = selectionMarks('polygon', diamond, 'af-shape af-choice', 0.25, 140);
+    expect(ring.tag).toBe('path');
+    expect(ring.ring).toBe(true);
+    expect(ring.attributes.d).not.toMatch(/Z/i);
+    const xs = (ring.attributes.d.match(/-?\d+(?:\.\d+)?/g) ?? []).map(Number).filter((_, index) => index % 2 === 0);
+    expect(Math.max(...xs)).toBeCloseTo(140 - (2 + 1) / 0.25, 3);
+    // It still goes round the left of the diamond, and the focus ring round what is drawn.
+    expect(Math.min(...xs)).toBeLessThan(64);
+    const placed = focusBox([64, 100, 96, 20], [ring], 0.25);
+    expect(placed[0]).toBeCloseTo(Math.min(...xs) - (1 + 3 + 1) / 0.25, 3);
+  });
+
   it('keeps the focus ring 3px clear of the outline, or of a choice\'s ring, at every zoom', () => {
     const box = [10, 20, 120, 60] as const;
     // At 100%: half the 1px outline, 3px of ground, half the 2px ring.

@@ -894,7 +894,7 @@ export function draw(
   // review request's outline, where it has one.
   const focusedNode = marks.focus && !focusedLine ? diagram.nodes.find((node) => drawnKey(node) === marks.focus) : undefined;
   if (focusedNode && overlaps(focusedNode.bounds, visible))
-    drawNodeRing(context, focusedNode, palette, snap, scale, outlineWidth(focusedNode, palette, marks), ringBeyond(focusedNode.id, marks, move !== null, focusedNode));
+    drawNodeRing(context, focusedNode, palette, snap, scale, outlineWidth(focusedNode, palette, marks, scale), ringBeyond(focusedNode.id, marks, move !== null, focusedNode));
   // The nodes a Case Explorer row names, and the lines between them, in full (#1309).
   const chosen = !move && marks.chosen && marks.chosen.size > 0 ? marks.chosen : null;
   if (move) context.globalAlpha = FAINT;
@@ -948,7 +948,7 @@ function drawProposedMarks(
   context.lineWidth = snap.width(2);
   // Placed from the node's snapped outline, as far from it on every side
   // (#1090), and outside a selected choice's ring (#1353).
-  const around = (node: DiagramNode) => snap.around(node.shape.rect, outlineWidth(node, palette, marks), PROPOSED_GAP + ringRoom(node, marks).box, 2);
+  const around = (node: DiagramNode) => snap.around(node.shape.rect, outlineWidth(node, palette, marks, scale), PROPOSED_GAP + ringRoom(node, marks).box, 2);
   for (const node of diagram.nodes) {
     const added = proposed.added.has(node.id);
     if (!added && !proposed.changed.has(node.id)) continue;
@@ -1008,7 +1008,7 @@ function drawRequestedMarks(
     // Placed from the node's snapped outline, as far from it on every side
     // (#1090), and outside a selected choice's ring (#1353), its mark on that corner.
     const out = REQUESTED_GAP + ringRoom(node, marks).box;
-    const { x, y, width, height } = snap.around(node.shape.rect, outlineWidth(node, palette, marks), out, 2);
+    const { x, y, width, height } = snap.around(node.shape.rect, outlineWidth(node, palette, marks, scale), out, 2);
     context.beginPath();
     context.roundRect(x, y, width, height, radius);
     context.stroke();
@@ -1098,7 +1098,7 @@ function drawCutMarks(
   for (const node of diagram.nodes) {
     if (!cuts.chosen.has(node.id) || !overlaps(node.bounds, visible)) continue;
     // Placed from the node's snapped outline, as far from it on every side (#1090).
-    const ring = snap.around(node.shape.rect, outlineWidth(node, palette, marks), REQUESTED_GAP, 2);
+    const ring = snap.around(node.shape.rect, outlineWidth(node, palette, marks, scale), REQUESTED_GAP, 2);
     context.beginPath();
     context.roundRect(ring.x, ring.y, ring.width, ring.height, REQUESTED_RADIUS / scale);
     context.stroke();
@@ -1314,7 +1314,7 @@ export const NODE_OUTLINE = { plain: 1, heavy: 2 } as const;
  * node's footprint does not change.
  */
 export const DOUBLED = { line: 1, gap: 1 } as const;
-/** The least a shape is on screen, each way, to be drawn doubled: smaller, its fill says selected. */
+/** The least a shape is on screen, each way, to be drawn doubled: smaller, its outline is heavy instead. */
 const DOUBLED_LEAST = 8;
 /**
  * A line's width in CSS px: plain, under the pointer, and selected. Heavier
@@ -1795,16 +1795,24 @@ function drawAway(context: CanvasRenderingContext2D, node: DiagramNode, palette:
  * (#1353), not knocked out as DATUM's solid shape is: on a small diamond a
  * line knocked out would read as GSN's hollow undeveloped decorator, a
  * departure recorded with DATUM (datum-ui#290). In forced colours, the
- * heavy one as well. The marks about a node
- * are placed from it (#1090).
+ * heavy one as well. A node to be doubled that is too small on screen at
+ * `scale` to hold a line inside (`roomForDoubled`) takes the heavy outline
+ * instead, so its selection is still not told by colour alone (WCAG 1.4.1).
+ * The marks about a node are placed from it (#1090).
  */
-function outlineWidth(node: DiagramNode, palette: Palette, marks: Marks): number {
+function outlineWidth(node: DiagramNode, palette: Palette, marks: Marks, scale: number): number {
   const target = marks.move?.allowed.has(node.id) ?? false;
   const selected = marks.move ? marks.move.source === node.id : marks.selected === node.id;
   const hovered = marks.hovered === node.id && (!marks.move || target);
   const solid = node.shape.type === 'diamond';
-  const heavier = selected && solid && palette.forced;
+  const heavier = (selected && solid && palette.forced) || (doubled(node, palette, marks) && !roomForDoubled(node, scale));
   return target ? (hovered ? 3 : 2) : heavier || (solid && hovered) ? NODE_OUTLINE.heavy : NODE_OUTLINE.plain;
+}
+
+/** Whether a node's shape is large enough on screen at `scale` to hold the line inside its outline: more than `DOUBLED_LEAST` px each way. */
+function roomForDoubled(node: DiagramNode, scale: number): boolean {
+  const { width, height } = node.shape.rect;
+  return width * scale > DOUBLED_LEAST && height * scale > DOUBLED_LEAST;
 }
 
 /**
@@ -1825,12 +1833,13 @@ function doubled(node: DiagramNode, palette: Palette, marks: Marks): boolean {
  * whole device rows (`Snap.inside`), so its straight sides are on whole
  * pixels and as far in on each. A reference's line is inside its rectangle
  * alone, as its tabs are small. False, and no path, for a choice's diamond
- * and for a shape too small on screen to hold it.
+ * and for a shape too small on screen to hold it, which takes the heavy
+ * outline instead (`outlineWidth`).
  */
 function doubledPath(context: CanvasRenderingContext2D, node: DiagramNode, snap: Snap, scale: number, outline: number): boolean {
   const shape = node.shape;
   if (shape.type === 'diamond') return false;
-  if (shape.rect.width * scale <= DOUBLED_LEAST || shape.rect.height * scale <= DOUBLED_LEAST) return false;
+  if (!roomForDoubled(node, scale)) return false;
   const outer = snap.rect(shape.rect, outline);
   const { x, y, width, height } = snap.inside(shape.rect, outline, DOUBLED.gap, DOUBLED.line);
   // From the outline's middle to the line's, in diagram units.
@@ -1904,7 +1913,7 @@ function drawNode(
   const selected = marks.move ? marks.move.source === node.id : marks.selected === node.id;
   const hovered = marks.hovered === node.id && (!marks.move || target);
   const solid = node.shape.type === 'diamond';
-  const outline = outlineWidth(node, palette, marks);
+  const outline = outlineWidth(node, palette, marks, scale);
   // Its sides on the device's pixels for the outline's width (#1090).
   shapePath(context, node, snap, outline);
   context.fillStyle = solid ? (selected ? palette.selectedLine : palette.line) : selected ? palette.selectedFill : hovered ? palette.hover : palette.fill;
