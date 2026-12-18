@@ -467,8 +467,8 @@ fn a_copy_and_a_report_of_the_build_before_challenges_still_read() {
 fn cr6_a_node_whose_profile_has_no_su1_is_not_counted_in_a_challenge_request() {
     // review-packets.sacm.xmi: CG1 is a counter goal, whose profile
     // (challenge_review) has no SU.1; G1's (claim_review) and Sn1's
-    // (evidence_review) have it, and A1's, J1's and C1's are given it
-    // (#1024).
+    // (evidence_review) have it, and so, since SCCG 0.12.0, do A1's, J1's
+    // and C1's (#1024).
     let mut core = opened_with(&testdata("review-packets.sacm.xmi"));
     let nodes = ["G1", "A1", "J1", "C1", "Sn1", "CG1"]
         .map(str::to_owned)

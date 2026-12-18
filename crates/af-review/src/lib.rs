@@ -41,9 +41,9 @@ pub use amend::{
     unknown_identifiers,
 };
 pub use challenge::{
-    CHALLENGE_GUIDELINE, CHALLENGE_OPEN, CHALLENGE_PASS, CHALLENGED_TOO, DOUBT_NEEDED, Doubt,
-    NO_CHALLENGE_GUIDELINE, NOT_CHALLENGEABLE, OUTCOME_NOT_OF_FINDING, Origin, Outcome,
-    RECORDED_ALREADY, REFUTED_WITHOUT_NOTE, Refutation, challenged, review_profile,
+    CHALLENGE_GUIDELINE, CHALLENGE_OPEN, DOUBT_NEEDED, Doubt, NO_CHALLENGE_GUIDELINE,
+    NOT_CHALLENGEABLE, OUTCOME_NOT_OF_FINDING, Origin, Outcome, RECORDED_ALREADY,
+    REFUTED_WITHOUT_NOTE, Refutation, challenged,
 };
 pub use packet::{
     ANOTHER_VERSION, AcpOf, Availability, NO_CARRIER, NO_PACKET, NOT_IN_THE_PASS,
@@ -65,7 +65,7 @@ pub use request::{
 
 use af_gsn::view::{Node, View};
 use af_sccg::catalogue::Profile;
-use af_sccg::{Catalogue, role};
+use af_sccg::{Catalogue, profile_of, role};
 use sacm::model::Document;
 use serde::{Deserialize, Serialize};
 
@@ -365,12 +365,12 @@ pub type Added = (&'static str, Option<&'static str>, &'static str);
 
 /// The SCCG versions whose passes this knows, oldest first, the built-in
 /// catalogue's last; and, for each but the first, what it added to a pass
-/// of a profile as the application reviews it ([`review_profile`]): the
-/// profile, the pass (`None` for a profile without passes), the guideline.
-/// SCCG 0.12.0 moved and retired none (`docs/roadmap/sccg-0.12.md`). Its
-/// SU.1 in the assumption, justification and context profiles is not here:
-/// the application gave them SU.1 before (#1024), so their pass is as it
-/// was. A mark of a version not here is of a pass not known, so stale.
+/// of a profile as the application reviewed it: the profile, the pass
+/// (`None` for a profile without passes), the guideline. SCCG 0.12.0 moved
+/// and retired none (`docs/roadmap/sccg-0.12.md`). Its SU.1 in the
+/// assumption, justification and context profiles is not here: under
+/// 0.11.0 the application added SU.1 to them itself (#1024), so their pass
+/// is as it was. A mark of a version not here is of a pass not known, so stale.
 pub const PASS_HISTORY: [(&str, &[Added]); 2] = [
     ("0.11.0", &[]),
     (
@@ -585,7 +585,7 @@ impl Review {
         let filed_against = FiledAgainst::read(case, at_node)
             .ok_or_else(|| Refusal::new(NO_PROFILE, vec![node.to_owned()]))?;
         let profile = role(case.view, at_node)
-            .and_then(|found| review_profile(case.catalogue, found))
+            .and_then(|found| profile_of(case.catalogue, found))
             .ok_or_else(|| Refusal::new(NO_PROFILE, vec![node.to_owned()]))?;
         let known = if profile.review_passes.is_empty() {
             pass.is_none()
@@ -666,8 +666,7 @@ impl Review {
             changes.push(Change::Statement);
         }
         if !changes.contains(&Change::Role) {
-            let profile =
-                role(case.view, node).and_then(|found| review_profile(case.catalogue, found));
+            let profile = role(case.view, node).and_then(|found| profile_of(case.catalogue, found));
             let passes: Vec<Option<String>> = profile
                 .as_ref()
                 .map(|profile| {
@@ -1338,7 +1337,7 @@ fn checked(
     asked: &[String],
 ) -> Result<(Vec<String>, Option<String>), Refusal> {
     let profile = role(case.view, node)
-        .and_then(|role| review_profile(case.catalogue, role))
+        .and_then(|role| profile_of(case.catalogue, role))
         .ok_or_else(|| Refusal::new(NO_PROFILE, vec![node.id.clone()]))?;
     if asked.is_empty() {
         return Err(Refusal::new(NO_GUIDELINE, Vec::new()));
@@ -1375,7 +1374,7 @@ fn checked(
         .filter(|id| asked.contains(id))
         .cloned()
         .collect();
-    Ok((guidelines.clone(), pass(&profile, &guidelines)?))
+    Ok((guidelines.clone(), pass(profile, &guidelines)?))
 }
 
 /// The one pass of `profile` that carries every guideline of `guidelines`,

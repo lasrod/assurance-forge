@@ -274,17 +274,14 @@ fn pk2_every_field_sent_is_one_the_catalogue_publishes_and_every_required_one_is
             .iter()
             .find(|profile| profile.id == built.profile.id)
             .unwrap_or_else(|| panic!("no profile"));
-        // Every package the profile names, in its order, required first;
-        // then the history, where the profile does not name it (#1040).
-        let mut expected: Vec<&str> = profile
+        // Every package the profile names, in its order, required first,
+        // and no other: the history too is the profile's (#1040, G4).
+        let expected: Vec<&str> = profile
             .required_data
             .iter()
             .chain(&profile.optional_data)
             .map(String::as_str)
             .collect();
-        if !expected.contains(&"CHANGE_HISTORY") {
-            expected.push("CHANGE_HISTORY");
-        }
         let sent: Vec<&str> = built
             .data_packages
             .iter()
@@ -666,9 +663,10 @@ fn pk2_the_intent_and_the_history_are_the_users_and_the_reviews() {
 }
 
 /// An Assumption, a Justification and a Context are challenged (#1024):
-/// SCCG 0.11.0's profiles for them had no SU.1, so their packets got it;
-/// 0.12.0's have it, so their packets carry it once, as the profile lists
-/// it, whole, in the profile's one pass. A counter goal's profile is left as
+/// SCCG 0.11.0's profiles for them had no SU.1, so the application added it
+/// to their packets; 0.12.0's have it, so their packets carry it from the
+/// catalogue, once, as the profile lists it, whole, in the profile's one
+/// pass. A counter goal's profile is left as
 /// SCCG publishes it.
 #[test]
 fn issue_1024_an_assumption_justification_and_context_packet_carry_su1() {
@@ -709,20 +707,6 @@ fn issue_1024_an_assumption_justification_and_context_packet_carry_su1() {
             "{node}"
         );
         assert_eq!(sent, profile.guideline_ids, "{node}");
-        if !profile.guideline_ids.iter().any(|id| id == "SU.1") {
-            // Before the first of the profile's guidelines that the
-            // catalogue lists after it (SU.2 of an assumption's, RD.1 of a
-            // context's).
-            let at = sent.iter().position(|id| *id == "SU.1").unwrap_or(0);
-            let order = |id: &str| {
-                catalogue()
-                    .guidelines
-                    .iter()
-                    .position(|guideline| guideline.id == id)
-            };
-            assert!(sent[..at].iter().all(|id| order(id) < order("SU.1")));
-            assert!(sent[at + 1..].iter().all(|id| order(id) > order("SU.1")));
-        }
         // The one pass carries it: a challenge cites it there, with no pass.
         let challenge_pass: Vec<Option<&str>> = built
             .passes
@@ -752,11 +736,11 @@ fn ok_check(held: &Held, built: &Packet, node: &str) {
         .unwrap_or_else(|refusal| panic!("{node}: {refusal:?}"));
 }
 
-/// A profile that does not name the history still gets it (#1040): SCCG's
-/// `context_review` lists no `CHANGE_HISTORY`, and a context's packet then
+/// A context's packet lists its prior findings (#1040): SCCG 0.11.0's
+/// `context_review` listed no `CHANGE_HISTORY`, and a context's packet then
 /// hid its open prior findings from an agent told to cite them or say they
-/// no longer apply. It is sent after the profile's packages, as optional,
-/// before the intent.
+/// no longer apply. SCCG 0.12.0's names it, as optional, and the packet
+/// sends it from the catalogue, in the profile's place, before the intent.
 #[test]
 fn issue_1040_a_context_packet_lists_its_prior_findings() {
     let held = Held::sample();
@@ -794,17 +778,13 @@ fn issue_1040_a_context_packet_lists_its_prior_findings() {
         .iter()
         .map(|each| (each.id.as_str(), each.required))
         .collect();
-    let profiles = profile.required_data.len() + profile.optional_data.len();
-    // Appended only while the profile does not name it; once SCCG adds it
-    // (safety-case-core-guidelines#31), it is sent in the profile's place.
-    let appended = !profile
-        .required_data
-        .iter()
-        .chain(&profile.optional_data)
-        .any(|id| id == "CHANGE_HISTORY");
-    if appended {
-        assert_eq!(sent[profiles], ("CHANGE_HISTORY", false));
-    }
+    let at = profile.required_data.len()
+        + profile
+            .optional_data
+            .iter()
+            .position(|id| id == "CHANGE_HISTORY")
+            .unwrap_or_else(|| panic!("context_review names no CHANGE_HISTORY"));
+    assert_eq!(sent[at], ("CHANGE_HISTORY", false));
     assert_eq!(sent.last(), Some(&("USER_REVIEW_INTENT", false)));
     assert_eq!(
         sent.iter()
@@ -812,6 +792,99 @@ fn issue_1040_a_context_packet_lists_its_prior_findings() {
             .count(),
         1
     );
+}
+
+/// The guard of G4 (#1397): Forge sends what the catalogue's profiles name
+/// and adds nothing, so the catalogue must give SU.1 wherever a challenge
+/// reaches (#1024) and `CHANGE_HISTORY` in every profile, which a packet
+/// needs for its prior findings (#1040, AF-REVIEW-022).
+#[test]
+fn g4_the_catalogue_gives_su1_and_the_history_where_forge_relies_on_them() {
+    let catalogue = catalogue();
+    for profile in &catalogue.review_profiles {
+        assert!(
+            profile
+                .required_data
+                .iter()
+                .chain(&profile.optional_data)
+                .any(|id| id == "CHANGE_HISTORY"),
+            "{} names no CHANGE_HISTORY",
+            profile.id
+        );
+    }
+    for id in [
+        "claim_review",
+        "strategy_review",
+        "evidence_review",
+        "assumption_review",
+        "justification_review",
+        "context_review",
+    ] {
+        let profile = catalogue
+            .review_profiles
+            .iter()
+            .find(|profile| profile.id == id)
+            .unwrap_or_else(|| panic!("no {id}"));
+        assert!(
+            profile.guideline_ids.iter().any(|each| each == "SU.1"),
+            "{id} has no SU.1"
+        );
+    }
+}
+
+/// The packet follows the catalogue's own profiles (#1397, G4): a profile
+/// that leaves out `CHANGE_HISTORY` or SU.1 gives a packet without them,
+/// as SCCG publishes it; the application adds neither.
+#[test]
+fn g4_a_profile_without_the_history_or_su1_gives_a_packet_without_them() {
+    let mut json: Value =
+        serde_json::from_str(af_sccg::built_in_source()).unwrap_or_else(|error| panic!("{error}"));
+    let context = json["review_profiles"]
+        .as_array_mut()
+        .and_then(|profiles| {
+            profiles
+                .iter_mut()
+                .find(|profile| profile["id"] == "context_review")
+        })
+        .unwrap_or_else(|| panic!("context_review"));
+    for list in ["optional_data", "guideline_ids"] {
+        if let Some(ids) = context[list].as_array_mut() {
+            ids.retain(|id| id != "CHANGE_HISTORY" && id != "SU.1");
+        }
+    }
+    let without = af_sccg::read(&json.to_string()).unwrap_or_else(|error| panic!("{error:?}"));
+    let held = Held::sample();
+    let terms = glossary(&held.document, held.language);
+    let review = Review::new();
+    let built = packet(
+        Case {
+            document: &held.document,
+            view: &held.view,
+            catalogue: &without,
+        },
+        Sources {
+            glossary: &terms,
+            review: &review,
+            current: &BTreeSet::new(),
+        },
+        "C1",
+        None,
+    )
+    .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    assert_eq!(built.profile.id, "context_review");
+    assert!(
+        !built
+            .data_packages
+            .iter()
+            .any(|each| each.id == "CHANGE_HISTORY")
+    );
+    assert!(
+        !built
+            .guidelines
+            .iter()
+            .any(|guideline| guideline.id == "SU.1")
+    );
+    assert!(built.passes.iter().all(|pass| pass.id.is_none()));
 }
 
 /// An agent's word that a prior finding no longer applies is in the packet
@@ -1867,7 +1940,7 @@ fn r1_a_mark_is_stale_when_its_pass_gained_guidelines_since() {
 /// version: a new SCCG version fails this until its additions are entered.
 #[test]
 fn r1_the_pass_history_ends_at_the_built_in_catalogue_and_matches_it() {
-    use af_review::{PASS_HISTORY, review_profile};
+    use af_review::PASS_HISTORY;
     let catalogue = catalogue();
     assert_eq!(
         PASS_HISTORY.last().map(|(version, _)| *version),
@@ -1895,7 +1968,8 @@ fn r1_the_pass_history_ends_at_the_built_in_catalogue_and_matches_it() {
                 af_sccg::profile_of(catalogue, *role).is_some_and(|found| found.id == profile.id)
             })
             .unwrap_or_else(|| panic!("no role of {profile_id}"));
-            let reviewed = review_profile(catalogue, role).unwrap_or_else(|| panic!("{role:?}"));
+            let reviewed =
+                af_sccg::profile_of(catalogue, role).unwrap_or_else(|| panic!("{role:?}"));
             let ids = match pass {
                 None => {
                     assert!(reviewed.review_passes.is_empty(), "{profile_id}");

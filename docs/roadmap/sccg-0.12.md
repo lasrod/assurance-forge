@@ -294,6 +294,15 @@ Each lane is one PR that leaves main green. Sizes include tests: S is under
        within each module.
    - **L5, stopgaps (S)**: G4. It merges before L2, since both touch
      packet.rs:407–417.
+     - Built 18 December 2026: `review_profile`, `CHALLENGED_TOO`,
+       `CHALLENGE_PASS`, `reviewed_catalogue` and the `CHANGE_HISTORY`
+       addition are gone. The review, the packet, the `guidelines` tool, the
+       `sccg://` resources and `Core::guidelines` read each profile as
+       published (`af_sccg::profile_of`). Two tests in
+       `af-review/tests/packets.rs` guard it: the catalogue gives SU.1 and
+       `CHANGE_HISTORY` where Forge relies on them, and a profile without
+       them gives a packet without them. No conformance gap moved: the
+       stopgaps had added nothing to 0.12.0's profiles.
    - **L8, attestation (S)**: G7.
 
    L2 and L3 both touch `meanings.rs` and the mapping record, in different

@@ -1119,9 +1119,9 @@ fn in_profile(
     let profile = ROLES
         .iter()
         .find(|each| each.as_str() == role)
-        .and_then(|each| crate::review_profile(catalogue, *each))
+        .and_then(|each| af_sccg::profile_of(catalogue, *each))
         .ok_or_else(|| OutOfProfile::Role(role.to_owned()))?;
-    if has_pass(&profile, pass) {
+    if has_pass(profile, pass) {
         Ok(())
     } else {
         Err(OutOfProfile::Pass(pass.unwrap_or_default().to_owned()))
