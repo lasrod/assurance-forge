@@ -1340,8 +1340,12 @@ fn a_path_in_japanese_text_is_read_without_spaces_or_full_width_marks() {
             // Only the path is blanked: the identifiers run into the prose
             // before it are still counted.
             &[("ja", "SR-12とSR-14の試験はtests/edit.rsで確認")],
+            // Two paths in one piece, identifiers between them.
+            &[("ja", "tests/a.rsでSR-12とSR-14をtests/b.rsで確認")],
         ]),
-        ["Sn1", "Sn2", "Sn3", "Sn5", "Sn6", "Sn7", "Sn8", "Sn9"]
+        [
+            "Sn1", "Sn10", "Sn2", "Sn3", "Sn5", "Sn6", "Sn7", "Sn8", "Sn9"
+        ]
     );
     // EV.4: a test file named in 「」 is the portion cited; the same text
     // naming no file cites a whole artifact.
@@ -1355,6 +1359,10 @@ fn a_path_in_japanese_text_is_read_without_spaces_or_full_width_marks() {
                 &[("en", "Runs in data/données.csv.")],
                 &[("ja", "資料/a.rsの試験。")],
                 &[("ja", "試験はtests/edit.rsを参照")],
+                // A test file beside a document: the test is precise.
+                &[("ja", "tests/a.rsとdocs/b.pdfを参照")],
+                // A `#` in prose is no fragment.
+                &[("ja", "課題#12はtests/a.rsで確認")],
             ]
         ),
         ["Sn2"]

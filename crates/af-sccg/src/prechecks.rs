@@ -617,7 +617,7 @@ fn path_spans(text: &str) -> Vec<std::ops::Range<usize>> {
         let trimmed = whole.trim_matches(TOKEN_EDGES);
         let trimmed = trimmed.strip_suffix('.').unwrap_or(trimmed);
         let trimmed = trimmed.trim_end_matches(TOKEN_EDGES);
-        if let Some(span) = path_in(trimmed) {
+        for span in path_in(trimmed) {
             spans.push(from + lead + span.start..from + lead + span.end);
         }
     };
@@ -636,50 +636,77 @@ fn path_spans(text: &str) -> Vec<std::ops::Range<usize>> {
     spans
 }
 
-/// The file path in a piece of text (`path_spans`), as a byte range of it.
-/// Its end: after the last full stop that follows the piece's last
-/// separator (before any `#`), the run of ASCII letters and digits. Prose
-/// other than ASCII after the run is not the path's (`edit.rsで確認`); an
-/// ASCII character after it, but a `#` fragment's, makes no path
-/// (`a.rs-old`). A fragment goes on to the piece's end or to the first
-/// character other than ASCII. Its start: where the run of ASCII characters
-/// ends the part of the piece before its first separator starts
-/// (`試験はtests/…` starts at `tests`); else the piece's start (`資料/a.rs`).
-/// What is cut so must then have a file's extension (`extension`), so a
-/// host is still no file (`https://intranet.example.comの資料`).
-fn path_in(piece: &str) -> Option<std::ops::Range<usize>> {
-    let first = piece.find(['/', '\\'])?;
-    let body = piece.find('#').unwrap_or(piece.len());
-    let last = piece[..body].rfind(['/', '\\'])?;
-    let dot = last + piece[last..body].rfind('.')?;
-    let run = dot
-        + 1
-        + piece[dot + 1..body]
-            .find(|c: char| !c.is_ascii_alphanumeric())
-            .unwrap_or(body - dot - 1);
-    let end = match piece[run..].chars().next() {
-        None => run,
-        Some('#') => {
-            run + piece[run..]
-                .find(|c: char| !c.is_ascii())
-                .unwrap_or(piece.len() - run)
+/// The file paths in a piece of text (`path_spans`), as byte ranges of it,
+/// found from left to right. From where the scan is, a path starts at its
+/// next separator, taking in the run of ASCII characters just before it
+/// (`試験はtests/…` starts at `tests`), or, when the text before it ends in
+/// none, everything from where the scan is (`資料/a.rs`). Moving right, it
+/// takes in every character, folder names in any script included, until it
+/// closes at an extension: a `.`, a run of ASCII letters and digits, then
+/// the piece's end, a character other than ASCII (prose, `edit.rsで確認`),
+/// or a `#` fragment, which runs to the piece's end or the first character
+/// other than ASCII. A run followed by another ASCII character is no
+/// extension (`a.rs-old`, or a folder's `v1.2/`), and the path goes on; a
+/// `#` anywhere else is text (`課題#12`). The scan goes on after each
+/// path's end. What is cut so must have a file's extension (`extension`),
+/// so a host is still no file (`https://intranet.example.comの資料`). In
+/// ASCII text a piece holds at most one path, the whole of it.
+fn path_in(piece: &str) -> Vec<std::ops::Range<usize>> {
+    let mut spans = Vec::new();
+    let mut from = 0;
+    while let Some(separator) = piece[from..].find(['/', '\\']).map(|at| from + at) {
+        let before = &piece[from..separator];
+        let start = from
+            + if before.ends_with(|c: char| c.is_ascii()) {
+                before
+                    .char_indices()
+                    .rev()
+                    .find(|(_, c)| !c.is_ascii())
+                    .map_or(0, |(at, c)| at + c.len_utf8())
+            } else {
+                0
+            };
+        let Some(end) = closing(piece, separator) else {
+            // No extension to the piece's end: no later path either.
+            break;
+        };
+        let start = start
+            + (piece[start..end].len() - piece[start..end].trim_start_matches(TOKEN_EDGES).len());
+        if start < end && extension(&piece[start..end]).is_some() {
+            spans.push(start..end);
         }
-        Some(c) if !c.is_ascii() => run,
-        Some(_) => return None,
-    };
-    let before = &piece[..first];
-    let start = if before.ends_with(|c: char| c.is_ascii()) {
-        before
-            .char_indices()
-            .rev()
-            .find(|(_, c)| !c.is_ascii())
-            .map_or(0, |(at, c)| at + c.len_utf8())
-    } else {
-        0
-    };
-    let start =
-        start + (piece[start..end].len() - piece[start..end].trim_start_matches(TOKEN_EDGES).len());
-    (start < end && extension(&piece[start..end]).is_some()).then_some(start..end)
+        from = end;
+    }
+    spans
+}
+
+/// Where a path that reaches `at` in `piece` closes (`path_in`): after the
+/// first extension right of `at`, with its `#` fragment.
+fn closing(piece: &str, mut at: usize) -> Option<usize> {
+    while let Some(dot) = piece[at..].find('.').map(|found| at + found) {
+        let run = dot
+            + 1
+            + piece[dot + 1..]
+                .find(|c: char| !c.is_ascii_alphanumeric())
+                .unwrap_or(piece.len() - dot - 1);
+        at = run.max(dot + 1);
+        if run == dot + 1 {
+            continue;
+        }
+        match piece[run..].chars().next() {
+            None => return Some(run),
+            Some('#') => {
+                return Some(
+                    run + piece[run..]
+                        .find(|c: char| !c.is_ascii())
+                        .unwrap_or(piece.len() - run),
+                );
+            }
+            Some(c) if !c.is_ascii() => return Some(run),
+            Some(_) => {}
+        }
+    }
+    None
 }
 
 /// EV.10's thresholds (`tool.thresholds`), which `check-evidence-restated`
@@ -1251,6 +1278,17 @@ mod tests {
             ("intranet.example.comの資料", vec![]),
             ("https://intranet.example.comの資料", vec![]),
             ("tests/a.rs-old", vec![]),
+            ("資料/設計/a.rsを参照", vec!["資料/設計/a.rs"]),
+            (
+                "tests/a.rsでSR-12とSR-14をtests/b.rsで確認",
+                vec!["tests/a.rs", "tests/b.rs"],
+            ),
+            (
+                "tests/a.rsとdocs/b.pdfを参照",
+                vec!["tests/a.rs", "docs/b.pdf"],
+            ),
+            ("課題#12はtests/a.rsで確認", vec!["tests/a.rs"]),
+            ("docs/v1.2/a.md#s-3を参照", vec!["docs/v1.2/a.md#s-3"]),
             ("a.rs", vec![]),
         ] {
             let found: Vec<&str> = path_spans(text)
