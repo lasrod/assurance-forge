@@ -338,7 +338,7 @@ Reads only. Grant over a link: read. Case needed: yes. Modes: on a file: yes; ov
 - `confidence_for` (array of [`Acp`](#acp-type), may be absent): The assurance claim points whose confidence argument this node is part of (GSN v3 §1:5.1.1): the confidence claim an ACP names, or a node under it by support or context lines. Derived from the ACPs, nothing stored. Absent for a node of the risk argument only, and for an ACP's description, which `acp_of` covers.
 - `contract_module` ([`Names`](#names-type), may be absent): For a node of a contract module (GSN v3 §1:4.7; contracts plan CA5): that contract module, an argument package binding relating the interfaces of two or more modules. Its away elements cite what those interfaces publish, and an away goal there may be supported by others (§1:4.3.2). Absent for a node of an ordinary module.
 - `defeated` (boolean, may be absent, default false): GSN's defeated decorator, the cross over the node (GSN v3 §1:6.2.4; challenges plan DF3, DF7, DF10): a challenge of the goal, assumption or justification succeeded, and it no longer holds. For an away element, the defeat of the element it repeats. Its kind and its undeveloped mark above are those the defeat replaced. It is still reviewed. `propose` marks and clears it with `setDefeated`, on a node a challenge targets.
-- `evidence` ([`Cites`](#cites-type), may be absent): For a node drawn as a Solution, what it cites directly, by SACM id: the ids `setEvidenceLocation` and `setEvidenceArtifact` name when it cites several (AF-EVID-004, AF-EVID-009), and `citeEvidence` names for another Solution to cite the same (W101). Absent for any other node.
+- `evidence` ([`Cites`](#cites-type), may be absent): For a node drawn as a Solution, what it cites directly, by SACM id: the ids `setEvidenceLocation` and `setEvidenceArtifact` name when it cites several (AF-EVID-004, AF-EVID-009), `citeEvidence` names for another Solution to cite the same (W101), and `stopCiting` names for this one to cite no longer (W104). Absent for any other node.
 - `findings` (array of [`Finding`](#finding-type), always)
 - `further_descriptions` (array of string, may be absent): Its further descriptions, those after the statement (#1364), in the file's order, each in the language read as the statement is: the first is the one `setDescriptionText` and `removeDescription` name by index 1. Not drawn on the diagram; the user sees them in Element Properties. An away element's are the element's it cites. Absent when it has none.
 - `marks` (array of [`Mark`](#mark-type), always)
@@ -1615,7 +1615,7 @@ Something done as asked that may be a slip: its code and arguments.
 
 ## 4. The commands `propose` takes
 
-`propose` takes 58 commands: the editor's own (`af_session::Command`), described from their Rust types (DL9), less Undo, Redo, Restore and Accept, which a proposal does not hold (PP1). Each is an object with `command`, its name, and exactly the fields listed; a field may be null only where it says so. A requested change. It serializes with its kind as `command`, so a review proposal can be kept in a recovery copy (PP11).
+`propose` takes 59 commands: the editor's own (`af_session::Command`), described from their Rust types (DL9), less Undo, Redo, Restore and Accept, which a proposal does not hold (PP1). Each is an object with `command`, its name, and exactly the fields listed; a field may be null only where it says so. A requested change. It serializes with its kind as `command`, so a review proposal can be kept in a recovery copy (PP11).
 
 Every command also takes `created` (array of string, optional): The ids this command creates, in order, copied from a preview's `created` for this command. A later command may name a new element only by an id given here, or by a local name (`as`); an add gives the node it adds first; a usePattern gives its pattern package last, the copy it made or took.
 
@@ -2039,6 +2039,14 @@ The evidence `evidence` cites the `Artifact` or `Resource` `element`, which the 
 - `element` (string, required): named in the description above.
 - `evidence` (string, required): named in the description above.
 
+### `stopCiting`
+
+The evidence `evidence` stops citing the `Artifact` or `Resource` `element` (W104): only its reference to it goes, never the element, which stays in the file as it is, still cited by every other piece of evidence citing it. One nothing in the file cites any more is then a problem (AF-REG-003, AF-REG-005) whose repair removes it. Refused for what is no Solution or is an away one (AF-EVID-001), for an element it does not cite directly (AF-EVID-017), for one that is no `Artifact` or `Resource` of the file, such as a `Technique` it cites (AF-EVID-018), and inside a pattern's copy (AF-EDIT-103).
+
+- `as` (string, optional): A local name for the first element this command creates (the node an add adds), within this proposal: a later command of it names that element by the name after a `$` (`$g1` for an `as` of `g1`), wherever it takes an element's id, with no preview needed. A name is given once, before it is used, and only on a command that creates something. The answer's `named` gives the id each stands for.
+- `element` (string, required): named in the description above.
+- `evidence` (string, required): named in the description above.
+
 ### `addModule`
 
 Add an empty argument package named `name` beside the argument package `beside`, or where W57 puts one when it is null.
@@ -2315,7 +2323,7 @@ Resource templates, read by id:
 
 ## 6. Every code an agent can meet
 
-The 377 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside it (MF15): af-mcp's own, the review's, the problems' and the editor's that `propose` can meet, by family. The core sends codes only; af-mcp adds the meaning, and a libSACM problem's meaning goes on with its template's words. AF-MCP-020, AF-MCP-021, AF-MCP-022 are said between af-mcp and the web page as it connects, and refuse no tool (WL5, WL6). AF-MCP-015 is no longer sent, kept with its meaning for an answer of an earlier build.
+The 379 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside it (MF15): af-mcp's own, the review's, the problems' and the editor's that `propose` can meet, by family. The core sends codes only; af-mcp adds the meaning, and a libSACM problem's meaning goes on with its template's words. AF-MCP-020, AF-MCP-021, AF-MCP-022 are said between af-mcp and the web page as it connects, and refuse no tool (WL5, WL6). AF-MCP-015 is no longer sent, kept with its meaning for an answer of an earlier build.
 
 ### AF-MCP (49)
 
@@ -2650,7 +2658,7 @@ The 377 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside
 | AF-REG-003 | A resource is cited by nothing; its name, where it has one, is the argument. Not reported in a case that names an element by an XPointer into this same file, which is not evaluated and may cite it. |
 | AF-REG-005 | Nothing in this file cites the artifact: no Solution of it cites it, and nothing else in it refers to it, as removing the last Solution that cited it leaves it; its name, where it has one, is the argument. Another file may still cite it by reference, which is not read from here: removeArtifact removes it, and such a file then names nothing. Reported only for an artifact of a plain artifact package: not a citation, not in a package interface or binding, nor in a package one names; and not in a case that names an element by an href, which is never resolved: of another file, which may cite it back, or an XPointer into this file, which may cite it. |
 
-### AF-EVID (16)
+### AF-EVID (18)
 
 | Code | Meaning |
 |---|---|
@@ -2670,6 +2678,8 @@ The 377 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside
 | AF-EVID-014 | Something in the case refers to the artifact, or to something it holds, so it is not removed: remove what refers to it first. Or XMI metadata in the file names one of them, which no command changes: the artifact then stays. |
 | AF-EVID-015 | The artifact may take part in how modules link, or something this file does not read may cite it, so it is not removed: it is a citation; or it is held, at any depth, in a package interface or binding; or its package is one an interface or binding names, as it implements or joins it; or the case names an element by an href, which is never resolved: of another file, which may cite it back, or an XPointer into this file, which may cite it and is not evaluated. Only an artifact of a plain artifact package, in a case that names nothing by an href, is removed as one nothing cites. |
 | AF-EVID-016 | The case names an element by an XPointer into this same file, which is not evaluated and may cite the resource, so it is not removed. |
+| AF-EVID-017 | stopCiting names an element the Solution does not cite directly, so there is no citation of it to stop: name an Artifact or a Resource from that Solution's evidence, by the id element gives. |
+| AF-EVID-018 | stopCiting names what the Solution cites but is no Artifact or Resource of the open file, such as an Activity, Event, Participant or Technique, or an id that names nothing: only a citation of an Artifact or a Resource is stopped. |
 
 ### AF-GLOS (3)
 
