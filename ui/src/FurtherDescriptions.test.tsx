@@ -118,8 +118,11 @@ describe('further descriptions in Element Properties (#1364)', () => {
     // The first has the (?) that says where they are shown; the others none.
     expect(host.querySelectorAll('[data-testid="element-description-tip"]')).toHaveLength(1);
     // Each removes from its own menu.
-    expect(testid('element-description-2-menu')?.getAttribute('aria-label')).toBe('Actions for Description 2, all its languages');
-    expect(testid('element-description-3-menu')?.getAttribute('aria-label')).toBe('Actions for Description 3, all its languages');
+    // DATUM's field menu, at the end of each first field's label row (decisions/0066).
+    const triggers = [...host.querySelectorAll<HTMLElement>('.datum-field-label-row > .datum-field-label-action')];
+    expect(triggers.map((trigger) => trigger.getAttribute('aria-label'))).toEqual(['Actions for Description 2, all its languages', 'Actions for Description 3, all its languages']);
+    // Add a description is DATUM's text action, a button.
+    expect(testid('element-description-add')?.matches('button.datum-field-action')).toBe(true);
   });
 
   it('labels them in Japanese', () => {
@@ -220,7 +223,7 @@ describe('further descriptions in Element Properties (#1364)', () => {
   it('shows them read only, with no field, menu or add, where they are not edited', () => {
     show(details([SECOND]), { edited: false });
     expect(host.querySelector('input, textarea')).toBeNull();
-    expect(testid('element-description-2-menu')).toBeNull();
+    expect(host.querySelector('.datum-field-label-action')).toBeNull();
     expect(testid('element-description-add')).toBeNull();
     expect(host.textContent).toContain('Top-level safety claim');
     expect(host.textContent).toContain('最上位の安全主張');

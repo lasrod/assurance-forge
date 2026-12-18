@@ -92,6 +92,8 @@ test('an English-only case in the English interface is edited as before: one unt
   await expect(page.getByRole('radiogroup', { name: 'Name language' })).toHaveCount(0);
   // With no second language, one is offered under the first text (#1322).
   await expect(page.getByTestId('element-add-language')).toHaveText('Add a language…');
+  // DATUM's text action under the field, described by its label (#1393).
+  await expect(page.getByTestId('element-add-language')).toHaveAccessibleDescription('Description');
   await typeIn(page, 'element-statement', 'The vehicle stops within the stated distance.');
   await expect.poll(() => revision(page)).toBe(2);
   await expect(page.getByTestId('element-statement')).toHaveValue('The vehicle stops within the stated distance.');

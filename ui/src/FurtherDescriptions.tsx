@@ -12,11 +12,11 @@
 // with every field empty, or Escape there, the set goes and nothing was
 // made. The "⋯" on a description's first field removes it whole, with no
 // confirmation (Undo brings it back); the focus goes to the next one, or to
-// the add button.
+// Add a description.
 
 import { useEffect, useLayoutEffect, useRef, useState, type FocusEvent, type KeyboardEvent } from 'react';
 import type { EditLanguages, ElementDetails, LangText, NodeKind } from './core/Core';
-import { Button, HelpTip } from './design';
+import { FieldAction, HelpTip } from './design';
 import { TextInLanguages } from './LanguageFields';
 import { languagesUnknown, primary } from './languages';
 import type { MessageKey } from './i18n/messages';
@@ -280,7 +280,7 @@ export function FurtherDescriptions({
       ]}
       {!pending && addable && (
         <div className="af-add-description">
-          <Button
+          <FieldAction
             onClick={() => {
               if (behind) return;
               adding.current = null;
@@ -292,7 +292,7 @@ export function FurtherDescriptions({
             data-testid={ADD_DESCRIPTION}
           >
             {t('descriptionAdd')}
-          </Button>
+          </FieldAction>
         </div>
       )}
     </div>

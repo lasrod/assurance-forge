@@ -17,7 +17,7 @@ import { passStanding, standingText, type PassStanding } from './PacketDialog';
 import { citesCell } from './EvidencePanel';
 import { IN_NO_LANGUAGE, caseText, langOf, shownLanguage } from './caseText';
 import { distinctAddresses } from './AddressText';
-import { AgentIcon, Button, Checkbox, Consequence, ExternalLink, FieldLabelRow, HelpTip, PropertyGrid, PropertyRow, ReferenceLink, Section, SegmentedControl, languageName } from './design';
+import { AgentIcon, Button, Checkbox, Consequence, ExternalLink, FieldAction, FieldLabelRow, HelpTip, PropertyGrid, PropertyRow, ReferenceLink, Section, SegmentedControl, languageName } from './design';
 import type { AddressOpener } from './openAddress';
 import { citerNames, heldLineName, publicOffered, reasonPhrase, refusalText } from './addMenu';
 import { definitionOf } from './terms';
@@ -1827,19 +1827,20 @@ function ElementSection({
                     ? { onAction: (source, action, shownNow) => onStatementLanguage(details.id, details.kind, source, action, shownNow), onUndo, revision }
                     : undefined
                 }
+                // While the case has no second language, under its first
+                // text: the dialog of Edit ▸ Second language… (#1322), as
+                // DATUM's text action under a field, described by its label.
+                after={
+                  second && !readOnly && !languagesUnknown(languages) && languages.second === null
+                    ? (labelId) => (
+                        <FieldAction onClick={second.onAdd} aria-describedby={labelId} data-testid="element-add-language">
+                          {t('secondLanguageAdd')}
+                        </FieldAction>
+                      )
+                    : undefined
+                }
                 data-testid="element-statement"
               />
-              {/* While the case has no second language, under its first
-                  text: the dialog of Edit ▸ Second language… (#1322). DATUM
-                  has no action in a field's row; a secondary button's
-                  edge lines up with the field's. */}
-              {second && !readOnly && !languagesUnknown(languages) && languages.second === null && (
-                <div className="af-add-language">
-                  <Button onClick={second.onAdd} data-testid="element-add-language">
-                    {t('secondLanguageAdd')}
-                  </Button>
-                </div>
-              )}
               {second && (
                 <Consequence
                   open={second.chosen !== null && languages.second !== null}

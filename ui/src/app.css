@@ -2020,15 +2020,6 @@
     margin-block-start: var(--datum-space-12);
   }
 
-  /* Add a language… under a case's first text while it has one language
-     (#1322): with the text it adds a field to, the row gap's 4px under it,
-     its edge on the field's (DATUM has no action in a field's row yet,
-     lasrod/datum-ui#250). */
-  .af-add-language {
-    grid-column: 1 / -1;
-    justify-self: start;
-  }
-
   /* A node's further descriptions (#1364), under its statement in the
      same grid: each text's fields as the statement's, the row gap and 12px
      apart, with no rule or heading between them (.af-language-group); Add
@@ -2043,10 +2034,14 @@
     margin-block-start: var(--datum-space-12);
   }
 
+  /* DATUM's text action at the list's end (#1393), as far from what comes
+     after as from the last description, so it ends the list. DATUM's
+     FieldAction is for a command under a field; one that adds to a list
+     of fields is raised with DATUM (lasrod/datum-ui#288). */
   .af-add-description {
     grid-column: 1 / -1;
     justify-self: start;
-    margin-block-start: var(--datum-space-12);
+    margin-block: var(--datum-space-12);
   }
 
   /* A location's links and what else cites it belong to its fields: 8px
@@ -2177,34 +2172,6 @@
   .af-name-field {
     min-inline-size: 0;
     --datum-choice-field-text-min: 18em;
-  }
-
-  /* A statement's field or row with its language menu (#1307): "⋯" at the
-     label row's end, over the field's own row, which leaves it room. DATUM
-     has no action in a field's label row yet (lasrod/datum-ui#250). The
-     button keeps the label's line height: it reaches into the 4px gap
-     above and below it, not past it. */
-  .af-language-field {
-    display: grid;
-    grid-column: 1 / -1;
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-
-  .af-language-field > .af-text-property {
-    grid-row: 1;
-    grid-column: 1 / -1;
-  }
-
-  .af-language-field > .af-language-menu {
-    grid-row: 1;
-    grid-column: 2;
-    align-self: start;
-    z-index: 1;
-    margin-block: calc((1lh - var(--datum-control-height)) / 2);
-  }
-
-  .af-language-field .datum-field-label-row {
-    padding-inline-end: calc(var(--datum-control-height) + var(--datum-space-4));
   }
 
   /* A value in another language, read only: as it is written. */
