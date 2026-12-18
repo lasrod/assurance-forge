@@ -69,6 +69,17 @@ goals were reported by AF-REG-004 alone (#1329).
    Chromium tests, the accessibility audit (controls change), and the design
    review. A changelog fragment.
 
+Step 1 was proposed on 17 December 2026 and its five questions decided the
+same day (#1329): each code has a short wording of its own, in English and
+Japanese (`ui/src/i18n/problemKinds.ts`), a pre-check taking SCCG's
+catalogue name for it with its guideline; Hide problems like this is in a
+row's context menu (right-click, Shift+F10, the Menu key) and in the ⋯ of
+DATUM's row action on the chosen row; nothing is said on the first open
+after the source filters go; the line's Show all brings back severities and
+kinds, the Hidden kinds menu's Show all kinds the kinds alone; and the
+words on screen are "Hidden kinds" / 非表示の種類. Step 2 is built (#1372),
+and step 3 with this page's decisions.
+
 ## What is not done here
 
 | Left out | Why |

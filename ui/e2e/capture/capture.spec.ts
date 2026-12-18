@@ -256,10 +256,18 @@ test('12 the problem filters', async ({ page }) => {
   await page.getByTestId('problem-counts').click();
   await tallerDock(page);
   const toolbar = page.getByRole('toolbar', { name: 'Problem filters' });
-  await shot(page, 'app-12a-filters-all', 'The large case: every problem, with each severity and source and its count.');
+  await shot(page, 'app-12a-filters-all', 'The large case: every problem, with each severity and its count.');
   await toolbar.getByRole('button', { name: /^Information/ }).click();
   await expect(page.getByTestId('problems-filtered')).toBeVisible();
   await shot(page, 'app-12b-filters-no-information', 'The same with Information off: the errors and warnings alone, and how many of all are shown.');
+  await toolbar.getByRole('button', { name: /^Information/ }).click();
+  const rows = page.getByRole('listbox', { name: 'Problems' }).getByRole('option');
+  await rows.filter({ hasText: 'SACM-MULT-001' }).first().click({ button: 'right' });
+  await shot(page, 'app-12c-hide-kind', 'A row’s context menu: Hide problems like this, with the code and how many it hides.');
+  await page.getByRole('menuitem', { name: /Hide problems like this/ }).click();
+  await page.getByTestId('problems-hidden-kinds').click();
+  await shot(page, 'app-12d-hidden-kinds', 'SACM-MULT-001 hidden: the line says how many are shown, and Hidden kinds lists it, to show it again.');
+  await page.keyboard.press('Escape');
 });
 
 test('13 the problem marks on the diagram', async ({ page }) => {
@@ -279,9 +287,10 @@ test('13 the problem marks on the diagram', async ({ page }) => {
   await shot(page, 'app-13c-marks-large-dark', 'The large case at fit in the dark theme: the marks at their smallest, 8 px, at 10%.');
   // The marks follow the filters: the file's warnings turned off.
   await page.getByTestId('problem-counts').click();
-  await page.getByRole('toolbar', { name: 'Problem filters' }).getByRole('button', { name: /^File/ }).click();
+  await page.getByRole('listbox', { name: 'Problems' }).getByRole('option').filter({ hasText: 'SACM-MULT-001' }).first().click({ button: 'right' });
+  await page.getByRole('menuitem', { name: /Hide problems like this/ }).click();
   await expect(page.getByTestId('problems-filtered')).toBeVisible();
-  await shot(page, 'app-13d-marks-follow-filters', 'The same with File turned off in the Problems panel: the 162 SACM-MULT-001 warnings hidden, and their marks with them.');
+  await shot(page, 'app-13d-marks-follow-filters', 'The same with SACM-MULT-001 hidden in the Problems panel: its 162 warnings hidden, and their marks with them.');
 });
 
 test('14 the SCCG guidelines', async ({ page }) => {

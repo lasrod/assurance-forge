@@ -7,6 +7,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { MESSAGES, type MessageKey } from './messages';
+import { PROBLEM_KINDS } from './problemKinds';
 import { PROBLEM_TIPS, PROBLEM_WORDS } from './problems';
 import { REFUSAL_REASONS } from './refusals';
 
@@ -45,6 +46,7 @@ const TABLES: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   MESSAGES: MESSAGES.en,
   PROBLEM_WORDS: PROBLEM_WORDS.en,
   PROBLEM_TIPS: PROBLEM_TIPS.en,
+  PROBLEM_KINDS: PROBLEM_KINDS.en,
   REFUSAL_REASONS: REFUSAL_REASONS.en,
 };
 

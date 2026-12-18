@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { Problem, ProblemRepair } from './core/Core';
 import { translate, type MessageKey } from './i18n/messages';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { problemElementName, problemName, repairRefusal, repairShown, repairText, revealWhenShown, shown, sourceFilter, toggled, type Frames } from './ProblemsPanel';
+import { hiddenKinds, hiding, problemElementName, problemName, repairRefusal, repairShown, repairText, revealWhenShown, showing, shown, toggled, type Frames } from './ProblemsPanel';
 
 const problem = (fields: Partial<Problem>): Problem => ({
   source: 'gsn',
@@ -19,29 +19,41 @@ const problem = (fields: Partial<Problem>): Problem => ({
   ...fields,
 });
 
-describe('the Problems panel filters (PL8)', () => {
-  it('names each source by where to look: the file holds what was read and what validation finds', () => {
-    expect(sourceFilter('gsn')).toBe('argument');
-    expect(sourceFilter('sacm')).toBe('file');
-    expect(sourceFilter('read')).toBe('file');
-    expect(sourceFilter('diagram')).toBe('diagram');
-    expect(sourceFilter('evidence')).toBe('evidence');
-    expect(sourceFilter('glossary')).toBe('glossary');
+describe('the Problems panel filters (PL8, PF1 to PF3)', () => {
+  it('shows a problem only when its severity is on and its kind, its code, is not hidden', () => {
+    const info = problem({ source: 'glossary', severity: 'info', code: 'AF-GLOS-002' });
+    expect(shown(info, { severities: [], kinds: [] })).toBe(true);
+    expect(shown(info, { severities: ['info'], kinds: [] })).toBe(false);
+    expect(shown(info, { severities: [], kinds: ['AF-GLOS-002'] })).toBe(false);
+    // Another kind of the same source stays: a kind is a code, not a checker.
+    expect(shown(problem({ source: 'glossary', code: 'AF-GLOS-003' }), { severities: [], kinds: ['AF-GLOS-002'] })).toBe(true);
   });
 
-  it('shows a problem only when its severity and its source are both on', () => {
-    const info = problem({ source: 'glossary', severity: 'info' });
-    expect(shown(info, { severities: [], sources: [] })).toBe(true);
-    expect(shown(info, { severities: ['info'], sources: [] })).toBe(false);
-    expect(shown(info, { severities: [], sources: ['glossary'] })).toBe(false);
-    expect(shown(problem({ source: 'read' }), { severities: [], sources: ['file'] })).toBe(false);
+  it('turns a severity off, and on again, keeping the kinds hidden', () => {
+    const off = toggled({ severities: [], kinds: ['SACM-MULT-001'] }, 'info');
+    expect(off).toEqual({ severities: ['info'], kinds: ['SACM-MULT-001'] });
+    expect(toggled(off, 'info')).toEqual({ severities: [], kinds: ['SACM-MULT-001'] });
   });
 
-  it('turns one filter off, and on again', () => {
-    const off = toggled({ severities: [], sources: [] }, { severity: 'info' });
-    expect(off).toEqual({ severities: ['info'], sources: [] });
-    expect(toggled(off, { severity: 'info' })).toEqual({ severities: [], sources: [] });
-    expect(toggled(off, { source: 'evidence' })).toEqual({ severities: ['info'], sources: ['evidence'] });
+  it('hides a kind once, and shows it again alone', () => {
+    const one = hiding({ severities: ['info'], kinds: [] }, 'SACM-MULT-001');
+    expect(one).toEqual({ severities: ['info'], kinds: ['SACM-MULT-001'] });
+    expect(hiding(one, 'SACM-MULT-001')).toBe(one);
+    const two = hiding(one, 'AF-VIEW-003');
+    expect(showing(two, 'SACM-MULT-001')).toEqual({ severities: ['info'], kinds: ['AF-VIEW-003'] });
+  });
+
+  it('lists the hidden kinds with the most problems here first, and those with none here last', () => {
+    const problems = [
+      problem({ code: 'AF-VIEW-003', severity: 'info' }),
+      problem({ code: 'SACM-MULT-001', severity: 'warning' }),
+      problem({ code: 'SACM-MULT-001', severity: 'warning' }),
+    ];
+    expect(hiddenKinds(problems, { severities: [], kinds: ['AF-GSN-001', 'AF-VIEW-003', 'SACM-MULT-001'] })).toEqual([
+      { code: 'SACM-MULT-001', count: 2, severity: 'warning' },
+      { code: 'AF-VIEW-003', count: 1, severity: 'info' },
+      { code: 'AF-GSN-001', count: 0, severity: null },
+    ]);
   });
 });
 

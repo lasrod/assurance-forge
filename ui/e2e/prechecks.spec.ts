@@ -1,6 +1,6 @@
 // SCCG's pre-checks (milestone 3, step 5, G4; SG6, SG7): their candidates
-// listed as information in a Guidelines source of the Problems panel, by the
-// check's id and its guideline, and in Element Properties for the node
+// listed as information in the Problems panel, by the check's id and its
+// guideline, each check a kind hidden on its own (PF2), and in Element Properties for the node
 // selected, each guideline opening in the Guidelines tab.
 
 import { expect, test, type Page } from '@playwright/test';
@@ -11,7 +11,6 @@ const SAMPLE = 'prechecks.sacm.xmi';
 const hook = (page: Page) => page.evaluate(() => window.__assuranceForge!);
 const list = (page: Page, name = 'Problems') => page.getByRole('listbox', { name });
 const row = (page: Page, text: string | RegExp, name?: string) => list(page, name).getByRole('option').filter({ hasText: text });
-const toggle = (page: Page, name: string) => page.getByRole('toolbar', { name: 'Problem filters' }).getByRole('button', { name: new RegExp(`^${name} \\d+$`) });
 
 async function opened(page: Page, query = '&lang=en') {
   await page.setViewportSize({ width: 1280, height: 900 });
@@ -19,10 +18,10 @@ async function opened(page: Page, query = '&lang=en') {
   await expect.poll(async () => (await hook(page))?.revision).toBe(1);
 }
 
-test('the candidates are information in a Guidelines source, by check and guideline', async ({ page }) => {
+test('the candidates are information, by check and guideline, each check a kind hidden on its own', async ({ page }) => {
   await opened(page);
   await page.getByTestId('problem-counts').click();
-  await expect(toggle(page, 'Guidelines')).toHaveText(/5$/);
+  await expect(row(page, 'candidate for')).toHaveCount(5);
   await expect(row(page, 'Goal G2 is supported directly by a sub-claim')).toContainText('check-explicit-strategy · AR.2');
   await expect(row(page, 'Goal G3 has no evidence below it')).toContainText('check-evidence-trace · EV.1');
   await expect(row(page, 'Solution Sn2 cites a whole artifact')).toContainText('EV.4');
@@ -31,9 +30,13 @@ test('the candidates are information in a Guidelines source, by check and guidel
   await expect(row(page, 'candidate for').first().getByRole('img', { name: 'Information' })).toBeVisible();
   // Information: the status bar's counts and the diagram's marks are not theirs.
   await expect(page.getByTestId('problem-counts')).toHaveText('0 errors, 0 warnings');
-  // The source filters them.
-  await toggle(page, 'Guidelines').click();
-  await expect(row(page, 'candidate for')).toHaveCount(0);
+  // A check's kind hides its candidates alone (PF2), under the catalogue's name for it.
+  await row(page, 'Goal G3 has no evidence below it').click({ button: 'right' });
+  await page.getByRole('menuitem', { name: /Hide problems like this/ }).click();
+  await expect(row(page, 'candidate for')).toHaveCount(4);
+  await expect(row(page, 'candidate for EV.1')).toHaveCount(0);
+  await page.getByTestId('problems-hidden-kinds').click();
+  await expect(page.getByRole('menuitem', { name: /^Claim has no evidence path \(EV\.1 candidate\)/ })).toContainText('check-evidence-trace · 1 problem');
 });
 
 test('choosing a candidate selects its node, says what it means, and opens its guideline', async ({ page }) => {

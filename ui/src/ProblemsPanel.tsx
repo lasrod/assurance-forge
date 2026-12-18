@@ -1,56 +1,85 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { quoting, slot, type Quoted } from './caseText';
 import { unslotted } from './slots';
-import type { Problem, ProblemElement, ProblemRepair, ProblemSeverity, ProblemSource, Problems } from './core/Core';
+import type { Problem, ProblemElement, ProblemRepair, ProblemSeverity, Problems } from './core/Core';
 import { heldText, refusalText } from './addMenu';
-import { Button, ChevronDown, CircleX, HelpTip, Info, ListBox, Menu, MenuItem, Toolbar, ToolbarGroup, TriangleAlert } from './design';
-import { SEVERITY_FILTERS, SOURCE_FILTERS, type ProblemFilters, type SeverityFilter, type SourceFilter } from './layout';
+import {
+  Button,
+  ChevronDown,
+  CircleX,
+  ContextMenu,
+  HelpTip,
+  Info,
+  ListBox,
+  Menu,
+  MenuItem,
+  MenuSection,
+  MenuSeparator,
+  Toolbar,
+  ToolbarGroup,
+  TriangleAlert,
+  useContextMenu,
+} from './design';
+import { DEFAULT_FILTERS, SEVERITY_FILTERS, type ProblemFilters, type SeverityFilter } from './layout';
 import type { Language, MessageKey } from './i18n/messages';
-import { problemMeta, problemTip } from './i18n/problems';
+import { problemMeta, problemTip, wordProblem } from './i18n/problems';
+import { problemKind } from './i18n/problemKinds';
 import { problemWords } from './problemWords';
 import { actionable, type Freshness } from './checking';
 import { CheckingNote, CheckingSlot, checkingClass } from './CheckingNote';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 
-/** Where a problem's source is looked for, as the filters name it (PL8). */
-export function sourceFilter(source: ProblemSource): SourceFilter {
-  switch (source) {
-    case 'gsn':
-      return 'argument';
-    case 'sacm':
-    case 'read':
-      return 'file';
-    default:
-      return source;
-  }
-}
-
-/** Whether the filters show a problem: its severity and its source both on. */
+/** Whether the filters show a problem: its severity on, and its kind, its code, not hidden (PL8, PF2). */
 export function shown(problem: Problem, filters: ProblemFilters): boolean {
-  return !filters.severities.includes(problem.severity) && !filters.sources.includes(sourceFilter(problem.source));
+  return !filters.severities.includes(problem.severity) && !filters.kinds.includes(problem.code);
 }
 
-/** `filters` with one severity or source turned on, or off. */
-export function toggled(filters: ProblemFilters, filter: { severity: SeverityFilter } | { source: SourceFilter }): ProblemFilters {
-  if ('severity' in filter) {
-    const off = filters.severities.includes(filter.severity);
-    return { ...filters, severities: off ? filters.severities.filter((each) => each !== filter.severity) : [...filters.severities, filter.severity] };
-  }
-  const off = filters.sources.includes(filter.source);
-  return { ...filters, sources: off ? filters.sources.filter((each) => each !== filter.source) : [...filters.sources, filter.source] };
+/** `filters` with one severity turned on, or off. */
+export function toggled(filters: ProblemFilters, severity: SeverityFilter): ProblemFilters {
+  const off = filters.severities.includes(severity);
+  return { ...filters, severities: off ? filters.severities.filter((each) => each !== severity) : [...filters.severities, severity] };
+}
+
+/** `filters` with the kind `code` hidden (PF2): every problem of that code. */
+export function hiding(filters: ProblemFilters, code: string): ProblemFilters {
+  return filters.kinds.includes(code) ? filters : { ...filters, kinds: [...filters.kinds, code] };
+}
+
+/** `filters` with the kind `code` shown again (PF3). */
+export function showing(filters: ProblemFilters, code: string): ProblemFilters {
+  return { ...filters, kinds: filters.kinds.filter((each) => each !== code) };
+}
+
+/** A kind hidden, as the Hidden kinds menu lists it: how many problems of it this list has, and their severity. */
+export interface HiddenKind {
+  code: string;
+  count: number;
+  /** The severity of its problems here; null when it has none here. */
+  severity: ProblemSeverity | null;
+}
+
+/**
+ * The kinds `filters` hides, those with the most problems in `problems`
+ * first, then those with none here, which can still be shown again from
+ * here (PF3). Equal counts keep the order they were hidden in.
+ */
+export function hiddenKinds(problems: readonly Problem[], filters: ProblemFilters): HiddenKind[] {
+  return filters.kinds
+    .map((code) => {
+      const of = problems.filter((problem) => problem.code === code);
+      return { code, count: of.length, severity: of[0]?.severity ?? null };
+    })
+    .sort((a, b) => b.count - a.count);
 }
 
 const SEVERITY_WORDS: Record<SeverityFilter, MessageKey> = { error: 'filterErrors', warning: 'filterWarnings', info: 'filterInfo' };
-const SOURCE_WORDS: Record<SourceFilter, MessageKey> = {
-  argument: 'filterArgument',
-  file: 'filterFile',
-  diagram: 'filterDiagram',
-  evidence: 'filterEvidence',
-  glossary: 'filterGlossary',
-  guidelines: 'filterGuidelines',
-  review: 'filterReview',
-};
+
+/** The one item of a row's menu: every problem of its code hidden (PF2). */
+const HIDE_KIND = 'hide-kind';
+/** The Hidden kinds menu's items: a kind shown again, by its code after this, or all of them. */
+const SHOW_KIND = 'show-kind:';
+const SHOW_ALL_KINDS = 'show-all-kinds';
 
 /** How many frames a problem asked for from the diagram waits for its row to be shown. */
 const REVEAL_FRAMES = 10;
@@ -162,9 +191,48 @@ export function ProblemsPanel({
   // asked at: its repairs are off until the list of the repaired revision
   // comes, so a second click does not ask again. Other problems keep theirs.
   const [repairing, setRepairing] = useState<{ revision: number; row: string } | null>(null);
-  // The sources turned on from here: each keeps its toggle, so the focus is
-  // not lost when one with no problems is turned on.
-  const [kept, setKept] = useState<ReadonlySet<SourceFilter>>(new Set());
+  // The row a context menu is open for, by its place in the whole list of
+  // its revision: it acts on that row without choosing it, so the diagram
+  // stays (PF2). Of another revision, it is no row.
+  const [menuAt, setMenuAt] = useState<{ revision: number; row: string } | null>(null);
+  const shownRevision = useRef<number | null>(null);
+  // What a kind hidden or shown again said, for a screen reader: a polite
+  // status, each time anew.
+  const [said, setSaid] = useState<{ text: string; key: number } | null>(null);
+  // Where the focus goes when a kind's change took its control away with
+  // it, once the list has settled: to the list first after a hide, to Show
+  // all first after a kind is shown again (#860's rule). Never taken from
+  // where the user has put it.
+  const [regain, setRegain] = useState<{ first: 'list' | 'showAll'; key: number } | null>(null);
+  // The rows the list shows, by their places in the whole list: an option's
+  // `data-index` is its place among them.
+  const shownRows = useRef<readonly string[]>([]);
+  const rowMenu = useContextMenu({
+    onOpen: (request) => {
+      // The row under the pointer, or the one with the focus; none on the
+      // row's ⋯ or elsewhere, where the browser's own menu stays.
+      const option = request.target.closest<HTMLElement>('[role="option"]');
+      const row = option ? shownRows.current[Number(option.dataset.index)] : undefined;
+      if (row === undefined) return false;
+      setMenuAt({ revision: shownRevision.current ?? -1, row });
+      return true;
+    },
+  });
+  useEffect(() => {
+    if (!regain) return;
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => {
+        const active = document.activeElement;
+        if (active && active !== document.body && active.isConnected) return;
+        const box = panel.current;
+        const list = box?.querySelector<HTMLElement>('[role="listbox"] [role="option"][tabindex="0"], [data-testid="problems-none-shown"]');
+        const showAll = box?.querySelector<HTMLElement>('[data-testid="problems-show-all"]');
+        const [first, second] = regain.first === 'list' ? [list, showAll] : [showAll, list];
+        (first ?? second)?.focus();
+      });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [regain]);
   // A problem asked for from the diagram: chosen, and brought into view.
   const [revealing, setRevealing] = useState<{ revision: number; row: string } | null>(null);
   // The revision a repair was asked at: when the list of the next comes,
@@ -227,6 +295,9 @@ export function ProblemsPanel({
   const chosenRow = chosen?.revision === problems.revision ? chosen.row : null;
   // Each row keeps its place in the whole list as its value.
   const rows = all.map((problem, index) => ({ problem, value: String(index) })).filter(({ problem }) => shown(problem, filters));
+  shownRows.current = rows.map((row) => row.value);
+  shownRevision.current = problems.revision;
+  const menuRow = menuAt?.revision === problems.revision ? menuAt.row : null;
   // A row the filters hide is not chosen.
   const value = chosenRow !== null && rows.some((row) => row.value === chosenRow) ? chosenRow : null;
   // The row Tab reaches in the list: the chosen one, else the first.
@@ -294,15 +365,51 @@ export function ProblemsPanel({
   const findingId = picked?.source === 'review' ? picked.arguments.find((each) => each.name === 'finding')?.value.value : undefined;
   // Each count is of the whole list, whatever the other filters (PL9).
   const severityCount = (severity: SeverityFilter) => all.filter((problem) => problem.severity === severity).length;
-  const sourceCount = (source: SourceFilter) => all.filter((problem) => sourceFilter(problem.source) === source).length;
-  // A source is offered while it has problems, or while it is off, so that
-  // it can be turned on again, or once it is turned on from here.
-  const sources = SOURCE_FILTERS.filter((source) => sourceCount(source) > 0 || filters.sources.includes(source) || kept.has(source));
-  const toggleSource = (source: SourceFilter) => {
-    if (filters.sources.includes(source)) setKept((now) => new Set(now).add(source));
-    onFilters(toggled(filters, { source }));
-  };
   const filtered = items.length < all.length;
+  const hidden = hiddenKinds(all, filters);
+  // A kind hidden, or shown again: the filters kept, and said politely.
+  const change = (next: ProblemFilters, words: MessageKey, code: string, first: 'list' | 'showAll') => {
+    onFilters(next);
+    const count = all.filter((problem) => shown(problem, next)).length;
+    setSaid((now) => ({ text: t(words, { code, shown: count, total: all.length }), key: (now?.key ?? 0) + 1 }));
+    setRegain((now) => ({ first, key: (now?.key ?? 0) + 1 }));
+  };
+  // Once its menu has closed and given the focus back: a focus that would
+  // go with the row, on the row or its ⋯, is put on the row first, so the
+  // list moves it to the row that takes its place, without choosing it
+  // (DATUM's decisions/0050). A focus elsewhere stays where it is.
+  const hide = (row: string) => {
+    const problem = all[Number(row)];
+    if (!problem) return;
+    const next = hiding(filters, problem.code);
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        const place = shownRows.current.indexOf(row);
+        const option = panel.current?.querySelector<HTMLElement>(`[role="listbox"] [role="option"][data-index="${place}"]`);
+        const active = document.activeElement;
+        const goes = !active || active === document.body || active === option || active.closest('.datum-list-row-action') !== null;
+        if (goes && option) option.focus({ preventScroll: true });
+        change(next, 'problemKindHidden', problem.code, 'list');
+      }),
+    );
+  };
+  // The menu of a row, from its context menu or its ⋯: the one command,
+  // which says what it hides and how many, as data, not as a hint.
+  const rowMenuItems = (row: string) => {
+    const problem = all[Number(row)];
+    if (!problem) return null;
+    const count = all.filter((each) => each.code === problem.code).length;
+    return (
+      <MenuItem id={HIDE_KIND} note={t('problemKindCount', { code: problem.code, count })} noteMono>
+        {t('problemHideKind')}
+      </MenuItem>
+    );
+  };
+  // A row's name for its menu, in words a screen reader says.
+  const rowName = (row: string) => {
+    const problem = all[Number(row)];
+    return t('problemMore', { problem: problem ? wordProblem(problem, language) : '' });
+  };
   return (
     // A box of no layout of its own, so the list can be found to give it the focus.
     <div className="af-problems-panel" ref={panel}>
@@ -317,26 +424,62 @@ export function ProblemsPanel({
                 pressed={!filters.severities.includes(severity)}
                 icon={<Icon aria-hidden size="1em" />}
                 data-severity={severity}
-                onClick={() => onFilters(toggled(filters, { severity }))}
+                onClick={() => onFilters(toggled(filters, severity))}
               >
                 {t(SEVERITY_WORDS[severity])} <span className="af-filter-count">{severityCount(severity)}</span>
               </Button>
             );
           })}
         </ToolbarGroup>
-        <ToolbarGroup>
-          {sources.map((source) => (
-            <Button key={source} variant="ghost" pressed={!filters.sources.includes(source)} onClick={() => toggleSource(source)}>
-              {t(SOURCE_WORDS[source])} <span className="af-filter-count">{sourceCount(source)}</span>
-            </Button>
-          ))}
-        </ToolbarGroup>
         <CheckingSlot freshness={freshness} t={t} />
       </Toolbar>
       {filtered && (
+        // How many are shown, what is hidden and the way back, in one line beside the list (PL9, PF3).
         <div className="af-problem-repair" data-testid="problems-filtered">
           <span>{t('problemsShowing', { shown: items.length, total: all.length })}</span>
-          <Button onClick={() => onFilters({ severities: [], sources: [] })}>{t('problemsShowAll')}</Button>
+          <span className="af-problem-filtered-actions">
+            {hidden.length > 0 && (
+              <Menu
+                label={t('problemHiddenKinds')}
+                trigger={
+                  <Button icon={<ChevronDown />} data-testid="problems-hidden-kinds">
+                    {t('problemHiddenKinds')} <span className="af-filter-count">{hidden.length}</span>
+                  </Button>
+                }
+                onAction={(id) => {
+                  const chosen = String(id);
+                  if (chosen === SHOW_ALL_KINDS) change({ ...filters, kinds: [] }, 'problemKindsShown', '', 'showAll');
+                  else if (chosen.startsWith(SHOW_KIND)) {
+                    const code = chosen.slice(SHOW_KIND.length);
+                    change(showing(filters, code), 'problemKindShown', code, 'showAll');
+                  }
+                }}
+              >
+                <MenuSection title={t('problemShowAgain')} label={t('problemShowAgain')}>
+                  {hidden.map((kind) => {
+                    const Icon = kind.severity ? MARKS[kind.severity].icon : null;
+                    return (
+                      <MenuItem
+                        key={kind.code}
+                        id={`${SHOW_KIND}${kind.code}`}
+                        textValue={problemKind(kind.code, language)}
+                        icon={Icon ? <Icon aria-hidden size="1em" className="af-kind-mark" data-severity={kind.severity} /> : undefined}
+                        note={t('problemKindCount', { code: kind.code, count: kind.count })}
+                        noteMono
+                      >
+                        {problemKind(kind.code, language)}
+                      </MenuItem>
+                    );
+                  })}
+                </MenuSection>
+                <MenuSeparator />
+                <MenuItem id={SHOW_ALL_KINDS}>{t('problemShowAllKinds')}</MenuItem>
+              </Menu>
+            )}
+            <Button data-testid="problems-show-all" onClick={() => onFilters(DEFAULT_FILTERS)}>
+              {t('problemsShowAll')}
+            </Button>
+          </span>
         </div>
       )}
       {precheck && prechecks && (
@@ -405,19 +548,43 @@ export function ProblemsPanel({
           {t('problemsNoneShown')}
         </p>
       ) : (
-        <ListBox
-          label={t('problems')}
-          className={checkingClass(freshness, 'af-problems')}
-          items={items}
-          value={value}
-          onChange={(row) => {
-            setChosen({ revision: problems.revision, row });
-            const problem = problems.problems[Number(row)];
-            const first = problem?.elements[0];
-            if (problem && first) onShow(first.id, problem);
-          }}
-        />
+        // The row's menu from a right-click, Shift+F10 or the Menu key (PF2);
+        // the chosen row's ⋯ holds the same, for touch and the Tab key.
+        <div className="af-problems-rows" {...rowMenu.triggerProps}>
+          <ListBox
+            label={t('problems')}
+            className={checkingClass(freshness, 'af-problems')}
+            items={items}
+            value={value}
+            onChange={(row) => {
+              setChosen({ revision: problems.revision, row });
+              const problem = problems.problems[Number(row)];
+              const first = problem?.elements[0];
+              if (problem && first) onShow(first.id, problem);
+            }}
+            rowAction={{
+              label: (item) => rowName(item.value),
+              children: (item) => rowMenuItems(item.value),
+              onAction: (id, row) => {
+                if (String(id) === HIDE_KIND) hide(row);
+              },
+            }}
+          />
+        </div>
       )}
+      {/* Beside the list, not in it: the menu's keys must not reach the list. */}
+      <ContextMenu
+        label={menuRow === null ? t('problems') : rowName(menuRow)}
+        {...rowMenu.menuProps}
+        onAction={(id) => {
+          if (String(id) === HIDE_KIND && menuRow !== null) hide(menuRow);
+        }}
+      >
+        {menuRow !== null && rowMenuItems(menuRow)}
+      </ContextMenu>
+      <span role="status" className="af-visually-hidden" data-testid="problems-said">
+        {said && <span key={said.key}>{said.text}</span>}
+      </span>
     </div>
   );
 }

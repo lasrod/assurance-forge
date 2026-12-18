@@ -69,7 +69,7 @@ function show(revision: number, problems: Problem[], freshness: Freshness = 'cur
         }}
         freshness={freshness}
         onOpenTerm={() => {}}
-        filters={{ severities: [], sources: [] }}
+        filters={{ severities: [], kinds: [] }}
         onFilters={() => {}}
       />,
     ),

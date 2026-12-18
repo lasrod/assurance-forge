@@ -277,38 +277,59 @@ export function saveSharedOnce(on: boolean) {
 
 /** A severity the Problems panel filters by (PL8). */
 export type SeverityFilter = 'error' | 'warning' | 'info';
-/** A source the Problems panel filters by: where to look, not which check found it (PL8). */
-export type SourceFilter = 'argument' | 'file' | 'diagram' | 'evidence' | 'glossary' | 'guidelines' | 'review';
 
 export const SEVERITY_FILTERS: readonly SeverityFilter[] = ['error', 'warning', 'info'];
-export const SOURCE_FILTERS: readonly SourceFilter[] = ['argument', 'file', 'diagram', 'evidence', 'glossary', 'guidelines', 'review'];
 
 /**
- * The Problems panel's filters, kept as the layout is (PL8): what is turned
- * off, so that everything is on at first and a source added later is too.
+ * The Problems panel's filters, kept as the layout is (PL8, PF4): the
+ * severities turned off, so that everything is on at first, and the kinds
+ * hidden, each a problem's code (PF2). Never in a file.
  */
 export interface ProblemFilters {
   severities: SeverityFilter[];
-  sources: SourceFilter[];
+  kinds: string[];
 }
 
-const FILTERS_KEY = 'assurance-forge.problem-filters.v1';
+/** Where they are kept. The first form held sources, which went with PF1. */
+const FILTERS_KEY = 'assurance-forge.problem-filters.v2';
+const SOURCE_FILTERS_KEY = 'assurance-forge.problem-filters.v1';
 
-export const DEFAULT_FILTERS: ProblemFilters = { severities: [], sources: [] };
+export const DEFAULT_FILTERS: ProblemFilters = { severities: [], kinds: [] };
 
-/** Stored filters, checked: what is no filter is dropped. */
+/** What a kind kept may be: a code as the core sends one, never anything longer. */
+const KIND = /^[A-Za-z][A-Za-z0-9-]{0,63}$/;
+
+/** The most kinds kept: far more than the codes there are. */
+const MOST_KINDS = 500;
+
+/** Stored filters, checked: what is no filter is dropped, a kind given twice is one. */
 export function readProblemFilters(value: unknown): ProblemFilters {
   const stored = value as Partial<Record<keyof ProblemFilters, unknown>> | null;
   if (!stored || typeof stored !== 'object') return DEFAULT_FILTERS;
-  const of = <F extends string>(list: unknown, known: readonly F[]): F[] =>
-    Array.isArray(list) ? known.filter((each) => list.includes(each)) : [];
-  return { severities: of(stored.severities, SEVERITY_FILTERS), sources: of(stored.sources, SOURCE_FILTERS) };
+  const severities = Array.isArray(stored.severities) ? SEVERITY_FILTERS.filter((each) => (stored.severities as unknown[]).includes(each)) : [];
+  const kinds = Array.isArray(stored.kinds)
+    ? [...new Set(stored.kinds.filter((each): each is string => typeof each === 'string' && KIND.test(each)))].slice(0, MOST_KINDS)
+    : [];
+  return { severities, kinds };
 }
 
+/**
+ * The filters kept. Those kept before the source filters went (PF4) keep
+ * their severities and lose their sources, once and saying nothing: the
+ * sources cannot be turned into kinds without guessing which were meant.
+ */
 export function loadProblemFilters(): ProblemFilters {
   try {
     const stored = localStorage.getItem(FILTERS_KEY);
     if (stored !== null) return readProblemFilters(JSON.parse(stored));
+    const before = localStorage.getItem(SOURCE_FILTERS_KEY);
+    if (before !== null) {
+      localStorage.removeItem(SOURCE_FILTERS_KEY);
+      const kept = readProblemFilters(JSON.parse(before));
+      const filters = { severities: kept.severities, kinds: [] };
+      saveProblemFilters(filters);
+      return filters;
+    }
   } catch {
     // No storage, or something unreadable in it: the default.
   }

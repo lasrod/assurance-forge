@@ -351,8 +351,8 @@
     color: var(--datum-text-secondary);
   }
 
-  /* The Problems panel's filters (PL8): severities, then sources, each a
-     toggle with its count; they wrap in a narrow dock. */
+  /* The Problems panel's filters (PL8, PF1): the severities, each a toggle
+     with its count; they wrap in a narrow dock. */
   .af-problem-filters {
     position: sticky;
     top: 0;
@@ -370,6 +370,28 @@
 
   .af-problem-filters .datum-button[data-severity='warning'] svg {
     color: var(--datum-status-warning);
+  }
+
+  /* The count line's controls at its end: Hidden kinds, then Show all (PF3). */
+  .af-problem-filtered-actions {
+    display: inline-flex;
+    flex: none;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: var(--datum-space-8);
+  }
+
+  /* A hidden kind's severity in the Hidden kinds menu, in the colours the rows use. */
+  .af-kind-mark[data-severity='error'] {
+    color: var(--datum-status-error);
+  }
+
+  .af-kind-mark[data-severity='warning'] {
+    color: var(--datum-status-warning);
+  }
+
+  .af-kind-mark[data-severity='info'] {
+    color: var(--datum-status-info);
   }
 
   .af-filter-count {
