@@ -202,6 +202,143 @@ pub fn attributes(element: SacmElement<'_>) -> Attributes {
     }
 }
 
+/// Whether `view`, the view of the document that holds `element`, draws
+/// `element` as the GSN class it was read as, so that its class being kept
+/// as its subclass is a note about the file's format the view fully
+/// accounts for (#1023). Read from what the view drew: a Goal, Strategy,
+/// Solution, Assumption or Justification is a node of that kind, an away
+/// one an away element of it (R19, R25), a module or contract module
+/// reference a node of that kind (R27, R28), a SupportedBy or InContextOf a
+/// line of that kind, and a Module or ContractModule the module of a node
+/// drawn. One drawn neutral, such as an away element whose citation does
+/// not resolve, or not drawn at all, is not.
+pub fn draws_class(element: SacmElement<'_>, view: &crate::view::View) -> bool {
+    use crate::view::{EdgeKind, NodeKind};
+    let Some(class) = gsn_class(element) else {
+        return false;
+    };
+    let id = element.id().as_str();
+    let node = || view.nodes.iter().find(|node| node.id == id);
+    let core = |kind: NodeKind| node().is_some_and(|node| node.kind == kind && node.away.is_none());
+    let away = |kind: NodeKind| node().is_some_and(|node| node.kind == kind && node.away.is_some());
+    let line = |kind: EdgeKind| {
+        view.edges
+            .iter()
+            .any(|edge| edge.relationship == id && !edge.to_relationship && edge.kind == kind)
+    };
+    match class {
+        "Goal" => core(NodeKind::Goal),
+        "Strategy" => core(NodeKind::Strategy),
+        "Solution" => core(NodeKind::Solution),
+        "Assumption" => core(NodeKind::Assumption),
+        "Justification" => core(NodeKind::Justification),
+        "AwayGoal" => away(NodeKind::Goal),
+        "AwaySolution" => away(NodeKind::Solution),
+        "AwayAssumption" => away(NodeKind::Assumption),
+        "AwayJustification" => away(NodeKind::Justification),
+        "ModuleReference" => node().is_some_and(|node| node.kind == NodeKind::ModuleReference),
+        "ContractModuleReference" => {
+            node().is_some_and(|node| node.kind == NodeKind::ContractReference)
+        }
+        "SupportedBy" => line(EdgeKind::SupportedBy),
+        "InContextOf" => line(EdgeKind::InContextOf),
+        "Module" | "ContractModule" => view
+            .nodes
+            .iter()
+            .any(|node| node.module.as_deref() == Some(id) || node.contract.as_deref() == Some(id)),
+        _ => false,
+    }
+}
+
+/// Whether `view`, the view of the document that holds `element`, draws
+/// the GSN attribute `name` held with it, so that its being kept is a note
+/// about the file's format the view fully accounts for (#1023). Read from
+/// what the view drew, not from its rules: `name` is one of the attributes
+/// [`attributes`] reads for `element`'s GSN class, as a boolean, on no
+/// citation (which shows what it cites instead, R19), and
+///
+/// - for a node's attribute (`undeveloped`, `uninstantiated`,
+///   `toBeSupportedByContract`, `isPublic`), `element` is drawn as a node
+///   whose decoration is what the attribute says: one that the view
+///   clears, such as an `undeveloped` R29 excludes, is not drawn;
+/// - for a line's (`isMany`, `isOptional`), `element` is drawn as a line
+///   whose ball is what the attribute says: one set beside the other
+///   (AF-VIEW-016), with no line drawn, or whose ball another tag gave
+///   (R18), is not drawn.
+pub fn draws_attribute(element: SacmElement<'_>, name: &str, view: &crate::view::View) -> bool {
+    let Some(class) = gsn_class(element) else {
+        return false;
+    };
+    let read: &[&str] = match class {
+        "Goal" => &[
+            "undeveloped",
+            "uninstantiated",
+            "toBeSupportedByContract",
+            "isPublic",
+        ],
+        "Strategy" => &["undeveloped", "uninstantiated"],
+        "Solution" => &["uninstantiated", "isPublic"],
+        "SupportedBy" | "InContextOf" => &["isMany", "isOptional"],
+        _ => &[],
+    };
+    if !read.contains(&name) || element.is_citation() {
+        return false;
+    }
+    let held: Vec<PreservedAttribute<'_>> = element
+        .preserved_attributes()
+        .filter(|attribute| attribute.namespace().is_none())
+        .collect();
+    let Some(value) = flag(&held, name) else {
+        return false;
+    };
+    let id = element.id().as_str();
+    match name {
+        "isMany" | "isOptional" => {
+            let set = attributes(element);
+            if set.many && set.optional {
+                return false;
+            }
+            let kind = if name == "isMany" {
+                crate::view::MultiplicityKind::Many
+            } else {
+                crate::view::MultiplicityKind::Optional
+            };
+            let lines: Vec<&crate::view::Edge> = view
+                .edges
+                .iter()
+                .filter(|edge| {
+                    edge.relationship == id
+                        && !edge.to_relationship
+                        && matches!(
+                            edge.kind,
+                            crate::view::EdgeKind::SupportedBy | crate::view::EdgeKind::InContextOf
+                        )
+                })
+                .collect();
+            !lines.is_empty()
+                && lines.iter().all(|edge| {
+                    edge.multiplicity
+                        .as_ref()
+                        .is_some_and(|ball| ball.kind == kind)
+                        == value
+                })
+        }
+        _ => view
+            .nodes
+            .iter()
+            .find(|node| node.id == id)
+            .is_some_and(|node| {
+                let drawn = match name {
+                    "undeveloped" => node.undeveloped,
+                    "uninstantiated" => node.uninstantiated,
+                    "toBeSupportedByContract" => node.supported_by_contract,
+                    _ => node.public,
+                };
+                drawn == value
+            }),
+    }
+}
+
 /// The value of the attribute `name` among `attributes` as an XML Schema
 /// boolean (`true`, `false`, `1`, `0`, with white space about it); `None`
 /// when it is not there or not one.

@@ -53,9 +53,10 @@ pub(crate) fn derive_problems(
     read: &[sacm::diagnostic::Diagnostic],
     document: &sacm::model::Document,
     view: &View,
+    read_only: bool,
     revision: u32,
     review: &af_review::Review,
 ) -> crate::contract::Problems {
-    let listed = af_problems::problems(read, document, view);
+    let listed = crate::gsn_metamodel::listed(read, document, view, read_only);
     crate::problem_list(listed, document, view, revision, review)
 }
