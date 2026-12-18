@@ -212,9 +212,10 @@ test('9 the claims and evidence register, off until turned on', async ({ page })
   );
   await tallerDock(page);
   const table = page.getByRole('grid', { name: 'Claims and evidence' });
-  await table.locator('tbody tr[data-id="AE1 G2 Sn1 G2"]').click();
+  // A row is a claim (#1373); its piece of evidence selects the line.
+  await table.locator('tbody tr[data-id="G2"]').getByRole('button', { name: 'Sn1', exact: true }).click();
   await expect.poll(async () => (await hook(page)).selected).toBe('AE1 G2 Sn1');
-  await shot(page, 'app-9b-cse-chosen', 'Turned on: the Claims and evidence tab of cse.sacm.xmi, the pairing Sn1 for G2 chosen, its line selected and the line in Element Properties, its SACM relationship closed as it starts.');
+  await shot(page, 'app-9b-cse-chosen', 'Turned on: the Claims and evidence tab of cse.sacm.xmi, the row of G2 chosen through its evidence Sn1, the line selected and in Element Properties, its SACM relationship closed as it starts.');
 });
 
 test('10 the claims and evidence register of a large case, and in Japanese', async ({ page }) => {
@@ -225,13 +226,13 @@ test('10 the claims and evidence register of a large case, and in Japanese', asy
   const table = page.getByRole('grid', { name: 'Claims and evidence' });
   await expect(table.locator('tbody tr[data-id]').first()).toBeVisible();
   const count = await table.locator('tbody tr[data-id]').count();
-  await shot(page, 'app-10a-cse-large', `The Claims and evidence tab of the large case: ${count} pairings, in document order.`);
+  await shot(page, 'app-10a-cse-large', `The Claims and evidence tab of the large case: ${count} claims, in document order.`);
   // The dock keeps the height it was given, as the tab stays on.
   await opened(page, 'cse.sacm.xmi', '&lang=ja&theme=light');
   await page.getByRole('tab', { name: '主張と証拠' }).click();
-  await page.getByRole('grid', { name: '主張と証拠' }).locator('tbody tr[data-id="I1 S1 Sn4 G1"]').click();
+  await page.getByRole('grid', { name: '主張と証拠' }).locator('tbody tr[data-id="G1"]').getByRole('button', { name: 'Sn4', exact: true }).click();
   await expect.poll(async () => (await hook(page)).selected).toBe('I1 S1 Sn4');
-  await shot(page, 'app-10b-cse-ja', 'cse.sacm.xmi in Japanese, the tab kept on from before (opened from its tab); the pairing through S1 chosen.');
+  await shot(page, 'app-10b-cse-ja', 'cse.sacm.xmi in Japanese, the tab kept on from before (opened from its tab); the row of G1 chosen through its evidence Sn4, by way of S1.');
 });
 
 test('11 the problems of the registers and the glossary', async ({ page }) => {
