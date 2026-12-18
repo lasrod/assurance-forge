@@ -31,6 +31,27 @@ export function quoteForWindows(argument) {
   return `"${escaped}"`;
 }
 
+// The variables that would send a session to the API, billed per token,
+// instead of the user's Claude plan: an API key or token, any other
+// ANTHROPIC_* setting (a base URL, a custom header), and a cloud provider.
+// The nightly and the eval run on the plan alone (RA1; the maintainer's
+// decision of 18 December 2026), so these never reach claude, af-mcp or a
+// scripted client, and no option lets them through.
+const PROVIDER_SWITCHES = ['CLAUDE_CODE_USE_BEDROCK', 'CLAUDE_CODE_USE_VERTEX', 'CLAUDE_CODE_USE_FOUNDRY'];
+export const isApiBillingVariable = (name) => /^ANTHROPIC_/i.test(name) || PROVIDER_SWITCHES.includes(name.toUpperCase());
+
+// `env` without those variables, and the names of those removed (never
+// their values).
+export function planOnlyEnv(env = process.env) {
+  const kept = {};
+  const removed = [];
+  for (const [name, value] of Object.entries(env)) {
+    if (isApiBillingVariable(name)) removed.push(name);
+    else kept[name] = value;
+  }
+  return { env: kept, removed: removed.sort() };
+}
+
 const runsThroughShell = (path) => process.platform === 'win32' && /\.(cmd|bat)$/i.test(path);
 
 // `claude --version`, as the session will run it: "2.1.322 (Claude Code)".
@@ -39,7 +60,7 @@ export function claudeVersion(claudeCommand = 'claude', env = process.env) {
   const shell = runsThroughShell(path);
   const answer = spawnSync(shell ? `"${path}" --version` : path, shell ? [] : ['--version'], {
     encoding: 'utf8',
-    env,
+    env: planOnlyEnv(env).env,
     shell,
     windowsHide: true,
   });
@@ -51,7 +72,8 @@ export function claudeVersion(claudeCommand = 'claude', env = process.env) {
 // shim, on stdin. Its stream-json goes to `transcriptPath` and its stderr to
 // `stderrPath`. Killed with its children after `timeoutMinutes`. `onSpawn`
 // is given the child as it starts, and `onClose` once it has ended, so a
-// caller can kill every session still running before it exits.
+// caller can kill every session still running before it exits. The
+// session never sees a variable that would bill the API (planOnlyEnv).
 // Resolves to { exitCode, timedOut, spawnError, seconds }.
 export async function runClaude({ claudeCommand = 'claude', args, prompt, cwd, env = process.env, transcriptPath, stderrPath, timeoutMinutes, onSpawn, onClose }) {
   const claudePath = resolveCommand(claudeCommand);
@@ -80,7 +102,7 @@ export async function runClaude({ claudeCommand = 'claude', args, prompt, cwd, e
       const [command, commandArgs] = throughShell ? [[`"${claudePath}"`, ...spawnArgs].join(' '), []] : [claudePath, spawnArgs];
       child = spawn(command, commandArgs, {
         cwd,
-        env,
+        env: planOnlyEnv(env).env,
         stdio: [throughShell ? 'pipe' : 'ignore', 'pipe', 'pipe'],
         windowsHide: true,
         shell: throughShell,
@@ -193,7 +215,7 @@ export function summarizeTranscript(events) {
 // later one: it never crashes the caller and never leaves it waiting out the
 // 60 s. A refusal is thrown with its `code`.
 export function mcpClient({ command, args = [], env = process.env, clientName = 'scripted-check' }) {
-  const child = spawn(resolve(command), args, { env, stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true });
+  const child = spawn(resolve(command), args, { env: planOnlyEnv(env).env, stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true });
   const waiting = new Map();
   let next = 0;
   let gone = null;

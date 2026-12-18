@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { mcpClient, quoteForWindows, refusalCode, summarizeTranscript } from './claude-session.mjs';
+import { isApiBillingVariable, mcpClient, planOnlyEnv, quoteForWindows, readTranscript, refusalCode, runClaude, summarizeTranscript } from './claude-session.mjs';
 
 test('an argument is quoted as Windows programs read it', () => {
   assert.equal(quoteForWindows('plain'), '"plain"');
@@ -103,4 +103,70 @@ test('a server that does not start fails start(), and crashes nothing', async ()
   await assert.rejects(client.start(), /af-mcp/);
   await assert.rejects(client.tool('status', {}), /af-mcp/);
   client.stop();
+});
+
+const billing = {
+  ANTHROPIC_API_KEY: 'sk-secret',
+  ANTHROPIC_AUTH_TOKEN: 'token-secret',
+  ANTHROPIC_BASE_URL: 'https://example.invalid',
+  anthropic_custom_headers: 'x',
+  CLAUDE_CODE_USE_BEDROCK: '1',
+  CLAUDE_CODE_USE_VERTEX: '1',
+  CLAUDE_CODE_USE_FOUNDRY: '1',
+};
+
+test('the variables that would bill the API are removed, by name only', () => {
+  const { env, removed } = planOnlyEnv({ ...billing, PATH: '/bin', DISABLE_AUTOUPDATER: '1', CLAUDE_CODE_OAUTH_TOKEN: 'plan' });
+  assert.deepEqual(env, { PATH: '/bin', DISABLE_AUTOUPDATER: '1', CLAUDE_CODE_OAUTH_TOKEN: 'plan' });
+  assert.deepEqual(removed, Object.keys(billing).sort());
+  assert.ok(!JSON.stringify(removed).includes('secret'));
+  assert.ok(isApiBillingVariable('ANTHROPIC_MODEL'));
+  assert.ok(!isApiBillingVariable('CLAUDE_CODE_OAUTH_TOKEN'));
+});
+
+// A stand-in that prints the names of the variables it was given.
+const printsEnv = `console.log(JSON.stringify({ type: 'env', names: Object.keys(process.env) }));`;
+
+test('a claude session never sees them, whatever its caller passes', async () => {
+  const { folder, script } = fakeServer(printsEnv);
+  try {
+    const transcriptPath = join(folder, 'transcript.jsonl');
+    const ran = await runClaude({
+      claudeCommand: process.execPath,
+      args: [script],
+      prompt: 'unused',
+      cwd: folder,
+      env: { ...process.env, ...billing },
+      transcriptPath,
+      stderrPath: join(folder, 'stderr.log'),
+      timeoutMinutes: 1,
+    });
+    assert.equal(ran.exitCode, 0);
+    const [{ names }] = readTranscript(transcriptPath);
+    for (const name of Object.keys(billing)) assert.ok(!names.some((seen) => seen.toUpperCase() === name.toUpperCase()), name);
+    assert.ok(names.some((seen) => seen.toUpperCase() === 'PATH'));
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
+
+test("nor does a scripted client's af-mcp", async () => {
+  const { folder, script } = fakeServer(`
+import { createInterface } from 'node:readline';
+createInterface({ input: process.stdin }).on('line', (line) => {
+  const message = JSON.parse(line);
+  if (message.id === undefined) return;
+  const result = message.method === 'initialize' ? {} : { content: [{ type: 'text', text: JSON.stringify(Object.keys(process.env)) }] };
+  console.log(JSON.stringify({ jsonrpc: '2.0', id: message.id, result }));
+});
+`);
+  const client = mcpClient({ command: process.execPath, args: [script], env: { ...process.env, ...billing } });
+  try {
+    await client.start();
+    const names = await client.tool('status', {});
+    for (const name of Object.keys(billing)) assert.ok(!names.some((seen) => seen.toUpperCase() === name.toUpperCase()), name);
+  } finally {
+    client.stop();
+    rmSync(folder, { recursive: true, force: true });
+  }
 });

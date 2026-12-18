@@ -34,10 +34,12 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, s
 import { homedir } from 'node:os';
 import { basename, dirname, join, parse, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { claudeVersion, killTree, mcpClient, readTranscript, runClaude, summarizeTranscript } from '../lib/claude-session.mjs';
+import { claudeVersion, killTree, mcpClient, planOnlyEnv, readTranscript, runClaude, summarizeTranscript } from '../lib/claude-session.mjs';
 import { copyCaseFolder, readSavedReview, runPool } from './scratch.mjs';
 import {
+  allTreeRows,
   expectedSccg,
+  folderName,
   parseAgentDefinition,
   parseArguments,
   passOutcome,
@@ -45,9 +47,8 @@ import {
   passPrompt,
   pinFailures,
   planFailures,
-  RETRIED_OUTCOMES,
+  resumeAction,
   PROMPT_TEMPLATE,
-  safeName,
   schedule,
   sameRunSettings,
   sessionTools,
@@ -188,17 +189,11 @@ async function build() {
 
 // ===== run =====
 
-// Every row of the case's argument tree, the cursor followed.
-async function treeRows(mcp) {
-  const rows = [];
-  let cursor;
-  do {
-    const answer = await mcp.tool('argument_tree', cursor ? { cursor } : {});
-    rows.push(...(answer.rows ?? []));
-    cursor = answer.next ?? undefined;
-  } while (cursor);
-  return rows;
-}
+// Every row of the case's argument tree, however deep: argument_tree lists
+// at most TREE_DEPTH levels below its start, so the walk asks again from
+// each row at the deepest level (af_agent::MAX_DEPTH).
+const TREE_DEPTH = 6;
+const treeRows = (mcp) => allTreeRows((args) => mcp.tool('argument_tree', args), TREE_DEPTH);
 
 // The case's folder is copied whole (copyCaseFolder), without any saved
 // review: each review starts with none.
@@ -270,7 +265,7 @@ async function planCase(build, spec, scratch) {
         skipped.push({ identifier, why: error.code });
       }
     }
-    return { caseName, source, folderName: safeName(spec.path), nodes, skipped };
+    return { caseName, source, folderName: folderName(spec.path), rows: rows.length, nodes, skipped };
   });
 }
 
@@ -353,88 +348,120 @@ async function claudePass(build, dir, folder, instances, prompt, agent, tools, e
   return { ...ran, summary: summarizeTranscript(readTranscript(transcriptPath)) };
 }
 
+// What af-mcp left after a pass's session, checked by the harness: the
+// case's own saved review, read and normalized. A failure here is the
+// harness's own (its client, a report named but unreadable, the reader),
+// never counted against the reviewer.
+async function checkPass({ build, plan, node, pass, unitDir, dir, folder, ran }) {
+  let reviewName = null;
+  let reportError = null;
+  try {
+    reviewName = await savedReviewName(build, folder, join(dir, 'check-instances'), plan.caseName);
+  } catch (error) {
+    reportError = `the check's own client: ${error.message}`;
+  }
+  let checkFailed = reportError !== null;
+  const saved = readSavedReview(folder, reviewName);
+  const reportFile = saved.report ? saved.name : null;
+  if (saved.error) {
+    reportError = reportError ?? saved.error;
+    checkFailed = true;
+  }
+  let normalized = null;
+  if (saved.report) {
+    try {
+      normalized = normalizeReport(saved.report);
+    } catch (error) {
+      reportError = error.message;
+      checkFailed = true;
+    }
+  }
+  const coverage = normalized ? passCoverage(normalized, { node: node.sacmId, pass: pass.id, guidelines: pass.guidelines }) : null;
+  const { summary } = ran;
+  const samePass = (entry) => entry.node === node.sacmId && (entry.pass ?? null) === (pass.id ?? null);
+  const initSeen = summary.model != null || summary.claudeCodeVersion != null;
+  const scratchCase = join(folder, plan.caseName);
+  return {
+    pass: pass.id,
+    outcome: passOutcome({ dryRun: options.dryRun, exitCode: ran.exitCode, timedOut: ran.timedOut, spawnError: ran.spawnError, final: summary.final, initSeen, checkFailed, saved: Boolean(normalized), covered: coverage?.covered ?? false }),
+    seconds: ran.seconds === null ? null : Math.round(ran.seconds * 10) / 10,
+    turns: summary.turns,
+    costUsd: summary.costUsd,
+    model: summary.model,
+    modelsUsed: summary.modelsUsed,
+    claudeCodeVersion: summary.claudeCodeVersion,
+    exitCode: ran.exitCode,
+    timedOut: ran.timedOut,
+    spawnError: ran.spawnError,
+    resultSubtype: summary.final?.subtype ?? null,
+    caseChanged: !existsSync(scratchCase) || !readFileSync(scratchCase).equals(readFileSync(plan.source)),
+    toolsCalled: summary.toolsCalled,
+    refusals: summary.refusals,
+    coverage,
+    report: reportFile ? relative(unitDir, join(folder, reportFile)).replaceAll('\\', '/') : null,
+    reportError,
+    shape: normalized?.shape ?? null,
+    findings: normalized ? normalized.findings.filter(samePass) : [],
+    withdrawn: normalized ? normalized.withdrawn.filter(samePass).length : 0,
+    marks: normalized ? normalized.coverage.filter(samePass) : [],
+  };
+}
+
+// A session recorded before, as checkPass needs it: from its transcript
+// where there is one, else (a dry run) from the record.
+function ranBefore(dir, before) {
+  const transcript = join(dir, 'transcript.jsonl');
+  const summary = existsSync(transcript)
+    ? summarizeTranscript(readTranscript(transcript))
+    : { model: before.model ?? null, modelsUsed: before.modelsUsed ?? [], claudeCodeVersion: before.claudeCodeVersion ?? null, final: null, turns: before.turns ?? null, costUsd: before.costUsd ?? null, toolsCalled: before.toolsCalled ?? {}, refusals: before.refusals ?? [] };
+  return { exitCode: before.exitCode ?? null, timedOut: before.timedOut ?? false, spawnError: before.spawnError ?? null, seconds: before.seconds ?? null, summary };
+}
+
 // One unit: one node's review on one commit in one run, pass by pass, each
 // pass a session on a scratch copy of its own, as the review skill gives
-// each pass a reviewer that has not seen the others' work.
+// each pass a reviewer that has not seen the others' work. A run going on
+// keeps each pass's result, checks again a pass the harness failed to
+// check (its session and saved review kept), and runs again only a session
+// that did not run as a review, or whose saved review is gone.
 async function runUnit(unit, context) {
   const { build, plan, node } = unit;
   const unitDir = join(out, unit.dir);
   const recordPath = join(unitDir, 'record.json');
-  if (existsSync(recordPath)) {
-    const kept = readJson(recordPath);
-    // A session that did not start, or ended in an error of its own (the
-    // plan's limit, the network), is tried again; one that ran and did
-    // badly is a result, and is kept.
-    if (!kept.passes.some((pass) => RETRIED_OUTCOMES.includes(pass.outcome))) return kept;
-    const aside = `${unitDir}.attempt-${kept.finishedAt.replace(/[^0-9]/g, '')}`;
-    renameSync(unitDir, aside);
-    log(`${unit.key}: tried again; the earlier attempt is in ${relative(out, aside)}`);
-  }
-  rmSync(unitDir, { recursive: true, force: true });
+  const previous = existsSync(recordPath) ? readJson(recordPath) : null;
+  if (previous && previous.passes.every((pass) => resumeAction(pass) === 'keep')) return previous;
+  if (!previous) rmSync(unitDir, { recursive: true, force: true });
   const passes = [];
   for (const pass of node.passes) {
-    const dir = join(unitDir, `pass-${safeName(pass.id)}`);
+    const dir = join(unitDir, `pass-${folderName(pass.id ?? 'one')}`);
     const folder = join(dir, 'case');
     const instances = join(dir, 'instances');
+    const before = previous?.passes.find((entry) => (entry.pass ?? null) === (pass.id ?? null)) ?? null;
+    const action = resumeAction(before);
+    if (action === 'keep') {
+      passes.push(before);
+      continue;
+    }
+    if (action === 'recheck') {
+      const checked = await checkPass({ build, plan, node, pass, unitDir, dir, folder, ran: ranBefore(dir, before) });
+      // Gone, the saved review cannot be checked: the session runs again.
+      if (checked.outcome !== 'not-saved') {
+        log(`${unit.key} ${pass.id ?? 'one'}: checked again, ${checked.outcome}`);
+        passes.push(checked);
+        continue;
+      }
+    }
+    if (existsSync(dir)) {
+      const aside = `${dir}.attempt-${Date.now()}`;
+      renameSync(dir, aside);
+      log(`${unit.key} ${pass.id ?? 'one'}: run again; the earlier attempt is in ${relative(out, aside)}`);
+    }
     mkdirSync(instances, { recursive: true });
-    const scratchCase = copyCase(plan.source, folder);
-    const original = readFileSync(scratchCase);
+    copyCase(plan.source, folder);
     const prompt = passPrompt({ caseName: plan.caseName, identifier: node.identifier, sacmId: node.sacmId, pass: pass.id });
     const ran = options.dryRun
       ? await dryPass(build, folder, instances, { caseName: plan.caseName, sacmId: node.sacmId, pass: pass.id })
       : await claudePass(build, dir, folder, instances, prompt, context.agents[unit.side], context.tools[unit.side], context.env);
-    // The case's own review, by the name af-mcp gives it, and no other.
-    let reviewName = null;
-    let reportError = null;
-    try {
-      reviewName = await savedReviewName(build, folder, join(dir, 'check-instances'), plan.caseName);
-    } catch (error) {
-      reportError = `the check's own client: ${error.message}`;
-    }
-    // A failure here is the harness's own (its client, a report named but
-    // unreadable, the reader), never counted against the reviewer.
-    let checkFailed = reportError !== null;
-    const saved = readSavedReview(folder, reviewName);
-    const reportFile = saved.report ? saved.name : null;
-    if (saved.error) {
-      reportError = reportError ?? saved.error;
-      checkFailed = true;
-    }
-    let normalized = null;
-    if (saved.report) {
-      try {
-        normalized = normalizeReport(saved.report);
-      } catch (error) {
-        reportError = error.message;
-        checkFailed = true;
-      }
-    }
-    const coverage = normalized ? passCoverage(normalized, { node: node.sacmId, pass: pass.id, guidelines: pass.guidelines }) : null;
-    const { summary } = ran;
-    passes.push({
-      pass: pass.id,
-      outcome: passOutcome({ dryRun: options.dryRun, exitCode: ran.exitCode, timedOut: ran.timedOut, spawnError: ran.spawnError, final: summary.final, checkFailed, saved: Boolean(normalized), covered: coverage?.covered ?? false }),
-      seconds: Math.round(ran.seconds * 10) / 10,
-      turns: summary.turns,
-      costUsd: summary.costUsd,
-      model: summary.model,
-      modelsUsed: summary.modelsUsed,
-      claudeCodeVersion: summary.claudeCodeVersion,
-      exitCode: ran.exitCode,
-      timedOut: ran.timedOut,
-      spawnError: ran.spawnError,
-      resultSubtype: summary.final?.subtype ?? null,
-      caseChanged: !readFileSync(scratchCase).equals(original),
-      toolsCalled: summary.toolsCalled,
-      refusals: summary.refusals,
-      coverage,
-      report: reportFile ? relative(unitDir, join(folder, reportFile)).replaceAll('\\', '/') : null,
-      reportError,
-      shape: normalized?.shape ?? null,
-      findings: normalized ? normalized.findings.filter((finding) => finding.node === node.sacmId && (finding.pass ?? null) === (pass.id ?? null)) : [],
-      withdrawn: normalized ? normalized.withdrawn.filter((finding) => finding.node === node.sacmId && (finding.pass ?? null) === (pass.id ?? null)).length : 0,
-      marks: normalized ? normalized.coverage.filter((entry) => entry.node === node.sacmId && (entry.pass ?? null) === (pass.id ?? null)) : [],
-    });
+    passes.push(await checkPass({ build, plan, node, pass, unitDir, dir, folder, ran }));
   }
   const record = {
     case: plan.caseName,
@@ -494,7 +521,10 @@ async function runAll() {
   }
   const expected = expectedSccg(options);
   // The auto-updater off, so Claude Code is the same version all run.
-  const env = { ...process.env, DISABLE_AUTOUPDATER: '1' };
+  // The plan alone, never the API: the variables that would bill it are
+  // removed, and the manifest names them (never their values).
+  const { env, removed: removedEnv } = planOnlyEnv({ ...process.env, DISABLE_AUTOUPDATER: '1' });
+  if (removedEnv.length) log(`left out of every session, so it runs on the Claude plan: ${removedEnv.join(', ')}`);
   const versionBefore = options.dryRun ? 'dry-run' : claudeVersion(options.claude, env);
   const early = pinFailures({ expected, builds, model: options.model, claudeVersions: [versionBefore] });
   if (early.length) {
@@ -515,7 +545,7 @@ async function runAll() {
     for (const side of SIDES) {
       const plan = await planCase(builds[side], spec, join(out, 'plan', `${at}-${side}`));
       plans.push({ side, spec, plan });
-      log(`${side}: ${spec.path}, ${plan.nodes.length} node(s), ${plan.nodes.reduce((sum, node) => sum + node.passes.length, 0)} pass(es)${plan.skipped.length ? `, ${plan.skipped.length} without a review` : ''}`);
+      log(`${side}: ${spec.path}, ${plan.rows} row(s) in its tree, ${plan.nodes.length} node(s) planned, ${plan.nodes.reduce((sum, node) => sum + node.passes.length, 0)} pass(es)${plan.skipped.length ? `, ${plan.skipped.length} without a review` : ''}`);
     }
   }
   const seen = new Set();
@@ -535,7 +565,7 @@ async function runAll() {
   for (const { side, plan } of plans) {
     for (const node of plan.nodes) {
       for (let run = 1; run <= options.runs; run += 1) {
-        const dir = ['runs', plan.folderName, safeName(node.identifier), side, `run${run}`].join('/');
+        const dir = ['runs', plan.folderName, folderName(node.identifier), side, `run${run}`].join('/');
         units.push({ side, build: builds[side], plan, node, run, key: dir.slice('runs/'.length), dir });
       }
     }
@@ -559,6 +589,8 @@ async function runAll() {
     modelSeen: null,
     claudeCodeVersion: versionBefore,
     autoUpdater: 'off (DISABLE_AUTOUPDATER=1)',
+    billing: 'the Claude plan; no API key or provider reaches a session',
+    environmentRemoved: removedEnv,
     expectedSccg: expected,
     sides: Object.fromEntries(
       SIDES.map((side) => [

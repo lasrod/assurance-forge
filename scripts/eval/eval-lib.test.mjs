@@ -2,7 +2,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
+  allTreeRows,
   expectedSccg,
+  folderName,
   isFullModelId,
   parseAgentDefinition,
   parseArguments,
@@ -12,6 +14,7 @@ import {
   NO_PACKET_CODES,
   pinFailures,
   planFailures,
+  resumeAction,
   RETRIED_OUTCOMES,
   sameRunSettings,
   schedule,
@@ -261,4 +264,85 @@ test('the two sides must plan the same nodes of each case', () => {
     'a: the two sides plan other nodes (baseline only: S1; candidate only: D1)',
   ]);
   assert.equal(planFailures([plan('baseline', 'a', ['G1']), plan('candidate', 'a', ['G1']), plan('baseline', 'b', ['G2']), plan('candidate', 'b', [])]).length, 1);
+});
+
+test('a session stopped before its init event pins nothing, and is tried again', () => {
+  const stopped = { model: null, claudeCodeVersion: null, outcome: 'not-started' };
+  assert.deepEqual(pinFailures({ expected, builds, model, claudeVersions: [version], sessions: [session, stopped] }), []);
+  const ok = { exitCode: null, timedOut: true, spawnError: null, final: null, saved: false, covered: false };
+  assert.equal(passOutcome({ ...ok, initSeen: false }), 'not-started');
+  assert.equal(passOutcome({ ...ok, initSeen: true }), 'timed-out');
+  assert.ok(RETRIED_OUTCOMES.includes('not-started'));
+  assert.ok(!RETRIED_OUTCOMES.includes('timed-out'));
+  // One that started on another model still fails the pin.
+  assert.equal(pinFailures({ expected, builds, model, claudeVersions: [version], sessions: [{ model: 'claude-opus-5-5', claudeCodeVersion: null }] }).length, 1);
+});
+
+test('a run going on keeps results, checks again what the harness failed to check, and reruns the rest', () => {
+  assert.equal(resumeAction(null), 'run');
+  assert.equal(resumeAction({ outcome: 'completed' }), 'keep');
+  assert.equal(resumeAction({ outcome: 'incomplete' }), 'keep');
+  assert.equal(resumeAction({ outcome: 'check-failed' }), 'recheck');
+  assert.equal(resumeAction({ outcome: 'error' }), 'run');
+  assert.equal(resumeAction({ outcome: 'not-started' }), 'run');
+});
+
+test('two names never share a folder', () => {
+  const names = ['G 1', 'G_1', 'G1\u00e5', 'G1\u00e4', 'testdata/a.sacm.xmi', 'testdata_a.sacm.xmi', 'x'.repeat(60), `${'x'.repeat(60)}y`];
+  const folders = names.map(folderName);
+  assert.equal(new Set(folders).size, names.length);
+  for (const folder of folders) assert.match(folder, /^[A-Za-z0-9._-]{1,40}-[0-9a-f]{8}$/);
+  assert.equal(folderName('G1'), folderName('G1'));
+});
+
+// A tree as argument_tree gives it: rows `depth` levels below the start
+// at most, the rest left out without a word, two rows a page.
+function fakeTree(parents) {
+  const children = new Map();
+  for (const [id, parent] of Object.entries(parents)) {
+    if (!children.has(parent)) children.set(parent, []);
+    children.get(parent).push(id);
+  }
+  const outline = [];
+  const visit = (id, level) => {
+    outline.push({ node: { id }, level });
+    for (const child of children.get(id) ?? []) visit(child, level + 1);
+  };
+  for (const root of children.get(null) ?? []) visit(root, 1);
+  const calls = [];
+  const tree = async ({ from, depth = 3, cursor }) => {
+    calls.push({ from, depth });
+    let rows;
+    if (from === undefined) rows = outline.filter((row) => row.level <= 1 + depth);
+    else {
+      const start = outline.findIndex((row) => row.node.id === from);
+      const base = outline[start].level - 1;
+      rows = [];
+      for (let at = start; at < outline.length; at += 1) {
+        if (at > start && outline[at].level <= base + 1) break;
+        if (outline[at].level <= base + 1 + depth) rows.push({ ...outline[at], level: outline[at].level - base });
+      }
+    }
+    const offset = cursor ? Number(cursor) : 0;
+    return { rows: rows.slice(offset, offset + 2), next: offset + 2 < rows.length ? String(offset + 2) : null };
+  };
+  return { tree, outline, calls };
+}
+
+test('every node of a tree deeper than argument_tree lists is found, in order and at its level', async () => {
+  // A chain 15 deep with a branch at level 9, and a second root.
+  const parents = { n1: null, r2: null };
+  for (let at = 2; at <= 15; at += 1) parents[`n${at}`] = `n${at - 1}`;
+  parents.b9 = 'n8';
+  parents.b10 = 'b9';
+  const { tree, outline } = fakeTree(parents);
+  const rows = await allTreeRows(tree, 6);
+  assert.deepEqual(
+    rows.map((row) => [row.node.id, row.level]),
+    outline.map((row) => [row.node.id, row.level]),
+  );
+  assert.equal(Math.max(...rows.map((row) => row.level)), 15);
+  // Asked at depth 3, as before this fix, the deep nodes were missing.
+  const shallow = (await tree({ depth: 3 })).rows.length;
+  assert.ok(shallow < outline.length);
 });

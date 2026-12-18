@@ -3,6 +3,8 @@
 // run in, and the pass reviewer's definition read from a commit's own
 // distribution/. No I/O here, so node --test checks them alone.
 
+import { createHash } from 'node:crypto';
+
 export const STAGES = ['build', 'run', 'report', 'all'];
 export const DEFAULT_CASES = ['testdata/sacm/sacm_example_core_argument.sacm.xmi'];
 // SCCG of the parent of #1411's merge, and of 0.12 itself.
@@ -154,7 +156,9 @@ export function pinFailures({ expected, builds, model, claudeVersions, sessions 
   const models = new Set();
   const codeVersions = new Set();
   for (const session of sessions) {
-    if (session.dryRun) continue;
+    // A dry run's scripted sessions, and a session stopped before its init
+    // event, say no model or version: they pin nothing.
+    if (session.dryRun || (session.model == null && session.claudeCodeVersion == null)) continue;
     models.add(session.model ?? null);
     codeVersions.add(session.claudeCodeVersion ?? null);
   }
@@ -262,13 +266,21 @@ export function passPrompt({ caseName, identifier, sacmId, pass }) {
 // '_' and '-' kept, anything else '_'.
 export const safeName = (text) => String(text ?? 'one').replace(/[^A-Za-z0-9._-]/g, '_');
 
+// A folder name for a case path, a node identifier or a pass id: its safe
+// form, cut to 40 characters, and the first 8 hexadecimal digits of the
+// SHA-256 of the name as given, so two names never share a folder (G 1 and
+// G_1, G1å and G1ä).
+export const folderName = (text) => `${safeName(text).slice(0, 40)}-${createHash('sha256').update(String(text ?? '')).digest('hex').slice(0, 8)}`;
+
 // How a pass session ended: completed when the review saved holds a finding
 // or a nothing-found mark of that node in that pass. `check-failed` is the
 // harness's own failure after the session (its client, or the report
 // reader): not the reviewer's, so it is tried again.
-export function passOutcome({ dryRun = false, exitCode, timedOut, spawnError, final, checkFailed = false, saved, covered }) {
+// A session stopped before its init event (`initSeen` false) never began
+// reviewing: it is not-started, and tried again.
+export function passOutcome({ dryRun = false, exitCode, timedOut, spawnError, final, initSeen = true, checkFailed = false, saved, covered }) {
   if (spawnError) return 'not-started';
-  if (timedOut) return 'timed-out';
+  if (timedOut) return dryRun || initSeen ? 'timed-out' : 'not-started';
   if (!dryRun) {
     if (!final) return 'no-result';
     if (final.subtype === 'error_max_budget_usd') return 'over-budget';
@@ -311,6 +323,46 @@ export function planFailures(plans) {
     }
   }
   return failures;
+}
+
+// What a run going on does with a pass recorded before: keep its result,
+// check its saved review again with the session kept (check-failed: the
+// harness failed, not the session), or run the session again.
+export function resumeAction(before) {
+  if (!before) return 'run';
+  if (!RETRIED_OUTCOMES.includes(before.outcome)) return 'keep';
+  return before.outcome === 'check-failed' ? 'recheck' : 'run';
+}
+
+// Every row of an argument tree, however deep. `tree(args)` answers
+// argument_tree: `{ rows, next }`, each row with `node.id` and `level` (1
+// at the start), and rows deeper than `depth` below the start left out
+// without a word. Each row at the deepest level listed may have more under
+// it, so the walk asks again from it. References are not walked: what is
+// under one is listed where it stands.
+export async function allTreeRows(tree, maxDepth) {
+  const page = async (args) => {
+    const rows = [];
+    let cursor;
+    do {
+      const answer = await tree(cursor ? { ...args, cursor } : args);
+      rows.push(...(answer.rows ?? []));
+      cursor = answer.next ?? undefined;
+    } while (cursor);
+    return rows;
+  };
+  const rows = [];
+  const walk = async (args, offset) => {
+    const listed = await page(args);
+    const start = args.from ? 1 : 0;
+    for (const row of listed.slice(start)) {
+      const level = row.level + offset;
+      rows.push({ ...row, level });
+      if (row.level === maxDepth + 1 && !row.reference && !row.away && !row.names) await walk({ from: row.node.id, depth: maxDepth }, level - 1);
+    }
+  };
+  await walk({ depth: maxDepth }, 0);
+  return rows;
 }
 
 // Whether a run may go on in an output folder whose manifest is `previous`:

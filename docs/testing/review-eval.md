@@ -46,11 +46,16 @@ The stages can also run one at a time: `build`, then `run`, then `report`.
   instructions.
 - **Stopping and going on.** A unit whose `record.json` exists is not run
   again, so a run stopped part way goes on where it stopped.
-  - A unit is run again when one of its sessions did not start, ended in
-    an error of claude's own (`not-started`, `no-result`, `error`: the
-    plan's limit, the network), or could not be checked by the harness
-    afterwards (`check-failed`: its client or the report reader failed). The earlier attempt is kept beside it as
-    `run<k>.attempt-<time>`.
+  - A pass's session is run again when it did not start, was stopped
+    before its first event (both `not-started`), or ended in an error of
+    claude's own (`no-result`, `error`: the plan's limit, the network).
+    The earlier attempt is kept beside it as `pass-<id>.attempt-<time>`.
+  - A pass the harness failed to check afterwards (`check-failed`: its
+    client or the report reader failed) keeps its session. Only the check
+    is repeated, on the saved review. The session is run again only when
+    that review is gone.
+  - A session stopped before its first event names no model or version,
+    so it pins nothing.
   - Any other outcome is a result of the review and is kept: `incomplete`,
     `not-saved`, `timed-out`, `over-budget` and `over-turns`.
   - The run refuses an `<out>` whose manifest pins other commits, cases,
@@ -82,8 +87,11 @@ When the two commits are the same (the self-comparison), both must report
 
 ### run
 
-**The plan.** A scripted client of each commit opens the case and lists its
-nodes. It reads each node's passes from that commit's packet
+**The plan.** A scripted client of each commit opens the case and lists
+every node of its tree. `argument_tree` lists at most six levels below its
+start, so the client asks again from each row at the deepest level. On
+OASC, a single call at the default depth gave 15 of its 88 rows. The run
+logs the rows and the nodes planned for each case. It reads each node's passes from that commit's packet
 (`review_packet` with `passes_only`). A unit is one node's review on one
 commit in one run.
 
@@ -127,7 +135,15 @@ two of one node at once.
 - `--max-budget-usd` per session, and a time limit after which the
   session is killed with its children;
 - `DISABLE_AUTOUPDATER=1`, so Claude Code stays the same version for the
-  whole run.
+  whole run;
+- **the Claude plan only, never the API.** Every variable that would bill
+  the API is removed from the environment of each session, af-mcp and the
+  scripted clients: `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, any other
+  `ANTHROPIC_*`, and `CLAUDE_CODE_USE_BEDROCK`, `_VERTEX` and `_FOUNDRY`.
+  The manifest's `environmentRemoved` lists the names removed, never their
+  values. No option lets them through. The shared spawn code does this, so
+  the nightly's agent run gets the same protection, and the judges (L9's
+  fourth PR) will too.
 
 **The order.** The units of each commit are shuffled, and the two commits
 then alternate, so drift in the model over a night falls on both alike. The
@@ -168,7 +184,7 @@ that did not complete.
 | `builds.json`, `builds/<sha>/` | Each commit's worktree, target folder, af-mcp and its hash, its submodule commit, and the SCCG and Assurance Forge versions it reports |
 | `manifest.json` | The pins (see below), the plan and the order |
 | `prompt-template.txt` | The prompt template, as hashed in the manifest |
-| `runs/<case>/<node>/<side>/run<k>/record.json` | One unit. For each pass: its outcome, seconds, turns, notional cost, model, Claude Code version, tools called, refusals, whether the case changed, and the findings and marks it saved, read by the report reader |
+| `runs/<case>-<hash>/<node>-<hash>/<side>/run<k>/record.json` | One unit, its folders named by the case path and node identifier made safe, with the first 8 digits of each name's SHA-256 so that two names never share one. For each pass: its outcome, seconds, turns, notional cost, model, Claude Code version, tools called, refusals, whether the case changed, and the findings and marks it saved, read by the report reader |
 | `runs/…/pass-<id>/` | That pass's `transcript.jsonl` (stream-json), `claude-stderr.log`, `mcp.json`, `agents.json`, `prompt.txt`, and the scratch case with its saved review under `case/` |
 | `report.md`, `report.json` | The report |
 
@@ -256,4 +272,6 @@ run shorter than this, and T3's real cases longer.
 - `scripts/lib/claude-session.mjs`: starting Claude Code with Windows
   quoting, reading its stream-json, and the scripted MCP client. It is
   shared with the nightly's [agent run](nightly.md#the-real-agent-run).
-- `scripts/**/*.test.mjs`: their tests.
+- `scripts/**/*.test.mjs`: their tests. `scripts/eval/af-mcp.test.mjs`
+  needs a real af-mcp and is skipped without one: run it with
+  `AF_MCP=<target>/debug/af-mcp` set.
