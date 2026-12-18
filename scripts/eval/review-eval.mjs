@@ -44,7 +44,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, s
 import { homedir } from 'node:os';
 import { basename, dirname, join, parse, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { apiKeySourceLabel, billingFailure, claudeVersion, killTree, mcpClient, planOnlyEnv, readTranscript, runClaude, summarizeTranscript } from '../lib/claude-session.mjs';
+import { billingSourceLabel, billingFailure, claudeVersion, killTree, mcpClient, planOnlyEnv, readTranscript, runClaude, summarizeTranscript } from '../lib/claude-session.mjs';
 import { copyCaseFolder, folderDigest, freezeCase, readJsonSafe, readSavedReview, runPool, setAside, writeJsonAtomic, writeTextAtomic } from './scratch.mjs';
 import {
   allTreeRows,
@@ -403,7 +403,7 @@ async function claudePass(build, dir, folder, instances, prompt, agent, tools, e
     // A session billing an API account, or on another model, is stopped at
     // its init event, before its first turn, and so is the whole run.
     onInit: (init) => {
-      const billing = billingFailure({ model: init.model ?? null, claudeCodeVersion: init.claude_code_version ?? null, billingSource: apiKeySourceLabel(init.apiKeySource) });
+      const billing = billingFailure({ model: init.model ?? null, claudeCodeVersion: init.claude_code_version ?? null, billingSource: billingSourceLabel(init.apiKeySource) });
       if (billing) stopRun(billing);
       else if (init.model !== options.model) stopRun(`a session ran on ${JSON.stringify(init.model)}, not ${options.model}`);
     },
