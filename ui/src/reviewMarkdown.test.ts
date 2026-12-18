@@ -387,6 +387,7 @@ describe('reviewMarkdown', () => {
       artifactField: null,
       multiplicity: null,
       asContext: false,
+      theCase: false,
       texts: [],
       textLanguages: [],
       elements,

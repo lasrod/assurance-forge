@@ -1414,6 +1414,15 @@ pub(crate) fn proposal(
                         ..
                     }
                 ),
+                // The case's own package is in the case before the proposal:
+                // no change makes one. A package an earlier change makes is a
+                // module or a contract module.
+                the_case: match &step.command {
+                    Command::SetPackageDescription { element, .. } => made_on
+                        .get(element)
+                        .is_some_and(af_gsn::commands::is_the_case),
+                    _ => false,
+                },
                 texts,
                 text_languages,
                 // An add names its parent alone, not the package a top-level

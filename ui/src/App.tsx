@@ -3126,16 +3126,23 @@ export function App({
   // Counts the asks, so that an ask once the details are already the
   // node's, which changes nothing else, still moves the focus.
   const [detailsAsked, setDetailsAsked] = useState(0);
+  // Whether Element Properties shows what is open when nothing is
+  // selected (#1358), and the frame that waits to focus its description.
+  const packageShownRef = useRef(false);
+  const packageFocusFrame = useRef(0);
   const focusDetails = useCallback(() => {
     if (!selected) {
       // Nothing selected (#1358): the description of what is open, once
-      // the panel shows it.
+      // the panel shows it. Where nothing is shown (a pattern file, a
+      // pattern's copy), a hidden panel stays hidden.
+      if (!packageShownRef.current) return;
       showPanelRef.current('elementProperties');
+      cancelAnimationFrame(packageFocusFrame.current);
       let frames = 10;
       const attempt = () => {
-        if (!focusDetailsField() && --frames > 0) requestAnimationFrame(attempt);
+        if (!focusDetailsField() && --frames > 0) packageFocusFrame.current = requestAnimationFrame(attempt);
       };
-      requestAnimationFrame(attempt);
+      packageFocusFrame.current = requestAnimationFrame(attempt);
       return;
     }
     detailsFocus.current = selected;
@@ -3146,6 +3153,8 @@ export function App({
   useEffect(() => {
     if (detailsFocus.current !== null && selected !== detailsFocus.current) detailsFocus.current = null;
   }, [selected]);
+  // A selection made while the description waits: the focus is not put there.
+  useEffect(() => () => cancelAnimationFrame(packageFocusFrame.current), [selected]);
   useEffect(() => {
     const wanted = detailsFocus.current;
     if (wanted === null || !details) return;
@@ -3974,6 +3983,7 @@ export function App({
             ),
         }
       : null;
+  packageShownRef.current = openShown !== null;
   // An element asked for in another diagram than the one shown: that
   // diagram is shown, and the element selected there, its name or text
   // ready to type when asked.

@@ -148,3 +148,21 @@ test('in Japanese the case’s fields are labelled and say their language', asyn
   await expect(second(page)).toHaveValue('モジュールで構成したケース。');
   await expect(english(page)).toHaveValue(/^A case of modules for the architecture view/);
 });
+
+test('in a pattern file, Enter on the canvas with nothing selected leaves a hidden Element Properties hidden', async ({ page }) => {
+  await opened(page, 'pattern-file.sacm.xmi');
+  await page.getByRole('menuitem', { name: 'View', exact: true }).click();
+  const shown = page.getByRole('menu', { name: 'View' }).getByRole('group', { name: 'Panels' }).getByRole('menuitemcheckbox', { name: 'Element Properties', exact: true });
+  await expect(shown).toHaveAttribute('aria-checked', 'true');
+  await shown.click();
+  await page.keyboard.press('Escape');
+  const region = page.getByRole('region', { name: 'Element Properties' });
+  await expect(region).toHaveCount(0);
+  await page.locator('.af-canvas-host').focus();
+  await page.keyboard.press('Escape');
+  await expect.poll(async () => (await hook(page)).selected).toBeNull();
+  await page.keyboard.press('Enter');
+  // The frames the description would be waited for pass: nothing comes back.
+  await page.evaluate(() => new Promise((done) => setTimeout(done, 300)));
+  await expect(region).toHaveCount(0);
+});

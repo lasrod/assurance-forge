@@ -3374,6 +3374,13 @@ multiplicity: MultiplicityKind | null,
  */
 asContext: boolean, 
 /**
+ * A `setPackageDescription` sets the case's own description (W102),
+ * as the case the proposal runs on holds it; false for a module or a
+ * contract module, one an earlier change makes included, and for
+ * every other change.
+ */
+theCase: boolean, 
+/**
  * The words it writes, for the change in words to quote, in the order
  * of the command's fields: a node's or a term's text set, a term's name
  * and text, a category's name, a location of evidence, the name of the

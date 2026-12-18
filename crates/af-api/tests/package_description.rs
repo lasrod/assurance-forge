@@ -157,14 +157,24 @@ fn context() -> AgentContext<'static> {
 }
 
 fn propose(core: &mut Core, command: &serde_json::Value) -> Result<af_agent::Proposed, Refusal> {
+    propose_all(core, std::slice::from_ref(command))
+}
+
+fn propose_all(
+    core: &mut Core,
+    commands: &[serde_json::Value],
+) -> Result<af_agent::Proposed, Refusal> {
     let state = match core.answer(Request::CaseOverview, context()) {
         Ok(Answer::Overview(overview)) => overview.of.state,
         other => panic!("{other:?}"),
     };
     let asked = af_agent::ProposeRequest {
-        commands: vec![af_agent::ProposedCommand(
-            command.as_object().cloned().unwrap_or_default(),
-        )],
+        commands: commands
+            .iter()
+            .map(|command| {
+                af_agent::ProposedCommand(command.as_object().cloned().unwrap_or_default())
+            })
+            .collect(),
         answers: None,
         state,
         preview: Some(false),
@@ -222,4 +232,37 @@ fn w102_an_agents_description_is_refused_as_a_persons_is() {
         ["1".to_owned(), "AF-EDIT-139".to_owned()]
     );
     assert!(af_agent::meanings::meaning("AF-EDIT-139").is_some());
+}
+
+/// The change in words says a module or the case from the core's word, not
+/// from whether the package has an identifier yet: a module the proposal
+/// makes has none until it is accepted.
+#[test]
+fn w102_a_proposals_description_is_the_cases_only_for_the_case() {
+    let mut core = opened(CASE.as_bytes());
+    let commands = [
+        serde_json::json!({ "command": "addModule", "beside": "vehicle", "name": "Steering", "as": "m" }),
+        serde_json::json!({ "command": "setPackageDescription", "element": "$m",
+            "text": "Steering.", "language": "en" }),
+        serde_json::json!({ "command": "setPackageDescription", "element": "braking",
+            "text": "Braking.", "language": "en" }),
+        serde_json::json!({ "command": "setPackageDescription", "element": "case",
+            "text": "The case.", "language": "en" }),
+    ];
+    propose_all(&mut core, &commands).expect("filed");
+    let filed = proposal(&core);
+    let the_case: Vec<_> = filed
+        .changes
+        .iter()
+        .map(|change| (change.command.as_str(), change.the_case))
+        .collect();
+    assert_eq!(
+        the_case,
+        [
+            ("addModule", false),
+            ("setPackageDescription", false),
+            ("setPackageDescription", false),
+            ("setPackageDescription", true),
+        ]
+    );
 }

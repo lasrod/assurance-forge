@@ -63,7 +63,7 @@ export function PackageProperties({ shown, languages, t }: { shown: PackageShown
               {name || item.id}
             </p>
             {shown.onRename && (
-              <Button onClick={shown.onRename} unavailable={readOnly} reason={readOnly ? t('AF-EDIT-126') : undefined} data-testid="package-rename">
+              <Button className="af-package-rename" onClick={shown.onRename} unavailable={readOnly} reason={readOnly ? t('AF-EDIT-126') : undefined} data-testid="package-rename">
                 {t(renameWords(item))}
               </Button>
             )}
