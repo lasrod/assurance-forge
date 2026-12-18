@@ -1,0 +1,367 @@
+# SCCG 0.12.0: contract 4.0.0 (#1397)
+
+Status: **decided**, 18 December 2026. SCCG 0.12.0 was released that day
+(tag commit b6ab371c), with contract `schema_version` 4.0.0. Forge builds in
+0.11.0 (contract 3.1.0) from `external/safety-case-core-guidelines` and
+refuses any major but 3 (`crates/af-sccg/src/catalogue.rs:18,373`). The
+sources are SCCG's `tool-integration.md` ("Changes in contract 4.0.0",
+"Changes in content 0.12.0"), its `conformance/README.md`, and #1397 with its
+comments (SCCG #43, #44, #51, #52, #53).
+
+Found while planning:
+
+- `af-sccg-review-eval` exists only on the `cpp` branch
+  (`src/eval/sccg_review_eval.cpp`). It reads `sccg.full.json` from
+  `AF_SCCG_DIST_DIR` and refuses any contract major but its own, and that
+  branch's submodule is at 0.10.0. The paper's baseline depends on it (D8).
+- The release checks out: `gh attestation verify` on its `sccg.full.json`
+  passes with the signer workflow and `--source-ref refs/tags/0.12.0`. The
+  file's SHA-256 is the same as the tag's `dist/sccg.full.json` and as
+  `SHA256SUMS`.
+- 0.12.0 retires and moves no guideline. The profiles only gain guidelines:
+  - `claim_review`: EV.10 and SU.7;
+  - `strategy_review` and `evidence_review`: EV.10;
+  - the assumption, justification and context profiles: SU.1;
+  - `context_review` also gains `CHANGE_HISTORY` (optional), and the claim
+    and justification profiles gain `CONFIDENCE_OF` (required).
+- Moving the submodule alone breaks the packets as well as the loader: the
+  new required `PARENT` and `STRATEGY` fields and `CONFIDENCE_OF` would come
+  out as `not_implemented`, and EV.10 would be reported `clear` without
+  running. So the first PR is larger than a bump.
+
+## 1. What changes
+
+### G1 The loader (`af-sccg`)
+
+- Accept major 4: `CONTRACT_MAJOR` (catalogue.rs:18). The test refusing
+  4.0.0 (`tests/catalogue.rs:98`) refuses 5.0.0 instead.
+- `partial` joins `AVAILABILITY_STATES` (catalogue.rs:22).
+- New keys read into `Catalogue` (catalogue.rs:25–45): `when_partial`,
+  `value_types`, `item_types`, and `review_result` (`instruction`,
+  `assessment_codes`, `pass_states`, `review_states`).
+- New per-package keys read into `DataPackage` (catalogue.rs:226–239):
+  `field_types`, `max_items`.
+- New checks, each a `CatalogueError`:
+  - every `max_items` key is a list field;
+  - `review_result` holds the four assessment codes;
+  - every type a `field_types` entry names is a value type or an
+    `item_types` id.
+- `review_profile_diagram_layout` was never read; nothing to remove.
+- The doc comments naming 0.11.0 (catalogue.rs:13, lib.rs:4) and
+  `THIRD-PARTY-NOTICES.md:24` are updated.
+
+### G2 Packets (`crates/af-review/src/packet.rs`)
+
+- **PARENT** (`parent()` :656–678) has one field, `parent_elements`: every
+  parent from `parents()` (:1214), in argument order. Today `parents()` gives
+  edge order, so it sorts by `view.nodes` index.
+  - Each parent carries `relationship_type`, and `module` in a case with
+    modules.
+  - A challenge's parent is the element it challenges.
+  - `line_to_parent_defeated` (:1246) becomes a `line_defeated` mark on each
+    parent.
+- **STRATEGY** (`strategy()` :794–834) has one field, `strategy_elements`.
+  Each carries `strategy_context`, sent even when it is empty.
+- **AF-REVIEW-019 is retired** (`SEVERAL`, :28; PK5; V21, V24, V25), with
+  its meaning and `PacketDialog.tsx:61`.
+- **INHERITED_CONTEXT** (`inherited_context()` :741–790) walks every upward
+  path, breadth first.
+  - Each item gets `distance`, the fewest links up, and `through`, the
+    selected node's parents that reach that ancestor.
+  - Items are ordered nearest first, then in argument order.
+  - A cycle ends the walk.
+  - At the top of a confidence argument, each ACP's `from` end stands in for
+    a parent (V33).
+- **cites and module** (`element()` :582–606):
+  - An away element, or a module or contract reference, gets a top-level
+    `cites` (and `module`) in place of the nested `away.cites`.
+    `module_name` stays as a Forge field.
+  - `element_type` is always a string. `type_of` gives `null` today for a
+    reference or an unresolved away element (:591, :633); it sends the GSN
+    name instead, such as "GSN Module Reference".
+  - `EVIDENCE_PATH` elements carry `module`.
+- **Size limits**: each list is cut at the catalogue's `max_items`, in the
+  field's published order.
+  - `Availability` (:139) gains `Partial`.
+  - `PacketPackage` gains `omitted: {field: count}`.
+  - `Packet` carries `when_partial` verbatim, beside `when_unavailable`
+    (:52).
+  - Pre-checks still run on the whole case.
+- **Field types**:
+  - a term's `definition` is `""` when it has none (:1055; `af-terms` holds
+    an `Option`);
+  - a proposal's `summary` (:1155–1163 sends none) is decided in D7;
+  - `prior_finding` already matches (:1076).
+- **CONFIDENCE_OF** is a package built from `acp_of()` (:550). Each
+  `assurance_claim_point` carries `relationship_type`, `from` and `to`.
+  `Selected.acp_of` (:76–83, V33) goes. Forge's ACPs are always on a
+  relationship, so `from` is always present.
+- **GSN Confidence Argument**: an ACP's description, refused today with
+  AF-REVIEW-040 (lib.rs:109; V14), gets role `justification` and type
+  `GSN Confidence Argument`. Lane L7, decision D4.
+- **Payload schema**: the packet tests check each package's `data` against
+  `dist/data_package_payloads.schema.json` at `definitions/<id>` (D6).
+
+### G3 Pre-checks (`crates/af-sccg/src/prechecks.rs`; V15–V19)
+
+- **AR.2, counter claim** (`supported_by_claim` :142–152): only a child
+  whose role is `Claim` counts. A counter goal linked by supported-by no
+  longer makes the claim fire; an away Goal still counts. Fixture:
+  `ar2-supported-by-a-counter-claim`.
+- **EV.1** (`reaching_evidence` :174–216) already follows only
+  `SupportedBy`, so `ev1-evidence-attached-as-context` passes.
+  - **New**: an away goal whose cited element is not in the case, or a
+    reference to a module that is not drawn (AF-VIEW-022), makes the claim
+    not a candidate. Today it is one (doc comment :170–172).
+  - This reverses part of V16's decision of 6 December (D5). Fixture:
+    `ev1-citation-not-available`.
+- **EV.4** (:107, `located_within` :345, `PORTIONS` :443–452):
+  - Drop `item.cites &&`.
+  - A file path in the text counts, as EV.10 defines a path (it needs a
+    separator); a location counts with or without one.
+  - A file is precise unless its extension is a document's (pdf, doc, docx,
+    odt, rtf, md, txt, html, htm, ppt, pptx); a document still needs a `#`
+    fragment (`points_within` :421 is kept).
+  - The `PORTIONS` allow-list and the named-folder rule go, which changes
+    Forge's own tests `an_archive_or_a_repository_is_a_whole_for_ev4` and
+    `a_document_a_bare_file_name_or_a_folder_is_a_whole_for_ev4`
+    (tests/prechecks.rs:320, 367). See D5. Fixtures: `ev4-*`.
+- **EV.7** (:113): drop `item.cites &&`. Evidence citing nothing is a
+  candidate unless its text states an attribute. Fixtures:
+  `ev4-no-artifact-named`, `ev7-draft-with-version`.
+- **EV.8** (:125–130):
+  - Add `&& !item.date`.
+  - The markers come from the catalogue, so `page` leaving and `web page` /
+    `team page` arriving need no code.
+  - The `?page=` / `#page=` handling (#1000) stays.
+  - The wording in `ui/src/i18n/candidates.ts:22` (en, ja) becomes "no fixed
+    version or date".
+- **EV.10, new: `check-evidence-restated`**:
+  - It reads an evidence element's text and finds the three signals exactly
+    as `fires_when` defines a token, a path, an identifier and a number.
+  - Its thresholds come from EV.10's `tool.thresholds`.
+  - It needs:
+    - wording in `candidates.ts` (en, ja);
+    - a meaning in `af-agent/src/meanings.rs`;
+    - a new mapping row, V36;
+    - Information severity through `af-problems/src/lib.rs:520–529`.
+- **Until G3 lands**, `precheck_results` (packet.rs:1315–1374) reports a
+  pre-check `af-sccg` does not implement as `not_run`, never `clear`
+  (`af_sccg::prechecks::IMPLEMENTED`, in L1).
+
+### G4 Profiles: the stopgaps of #1024 and #1040 go
+
+SCCG now publishes SU.1 in the assumption, justification and context
+profiles, and `CHANGE_HISTORY` in `context_review`. These go:
+
+- `review_profile`'s addition of SU.1 and `CHALLENGE_PASS`
+  (`crates/af-review/src/challenge.rs:75–126`);
+- `reviewed_catalogue` (`crates/af-api/src/agent.rs:3366–3445`), so the
+  resources serve the catalogue as published;
+- the matching patches at `af-api/src/agent.rs:3485`, `af-api/src/lib.rs:5892`
+  and `:7850–7862`;
+- the `CHANGE_HISTORY` addition (packet.rs:35–36, :407–417);
+- their text in PK1 and V29.
+
+`challenged()` keeps reading SU.1 from the profile. A guard test checks that
+the catalogue gives SU.1 and `CHANGE_HISTORY` wherever Forge relies on them.
+
+### G5 review_result
+
+- **The instruction**: `review_result.instruction` is sent verbatim, with
+  the four codes and their meanings, in every packet. It goes in a new
+  `review_result` block that `of_pass` and `passes_only` keep.
+- **One guideline per finding**: `Finding.guidelines`
+  (`crates/af-review/src/lib.rs:252`) is a list today.
+  - New filings cite one guideline. This affects `checked()` (:1274–1318),
+    FI1, FI3, RA3 and PK9's `check_from_packet` (packet.rs:307).
+  - Saved findings: D1 and D2.
+- **Coverage per guideline**: the pass-level `Mark` (lib.rs:375–391, PK7)
+  becomes, or gains, one assessment per guideline: `no_finding`,
+  `not_applicable`, or `cannot_judge` with the package and its state (D3).
+  A completed pass assesses each of its guidelines once.
+- **Result export, optional**: `af_review::result` builds a
+  `review_result.schema.json` object for one node and profile.
+
+### G6 Conformance fixtures
+
+- A test reads `external/safety-case-core-guidelines/conformance/{cases,generated}/*.json`
+  and writes each case as SACM XMI, in the style of `citing()` in
+  `crates/af-sccg/tests/prechecks.rs:561`, with node order as argument
+  order:
+  - modules as `argumentPackage`s;
+  - `cites` as citations;
+  - `cites_module` as module or contract references;
+  - `acps` as `metaClaim`s.
+- It compares:
+  - `prechecks`: only the checks in `covers`, exactly;
+  - `packets`: state, `omitted`, ids, `order: exact`, `details`;
+  - `ambiguous` cases: either answer.
+
+  It also checks every package of every node against the payload schema.
+- What Forge does not yet match is listed in
+  `testdata/sccg/conformance-gaps.toml`, each entry with its ruling. The test
+  fails on an unlisted gap and on a listed one that has gone, as
+  `testdata/rebuild/gaps.toml` works.
+- Cases with CAE nodes are listed there as out of scope; Forge is GSN.
+
+### G7 Verifying the release
+
+- `cargo xtask sccg-verify` does four things:
+  1. reads the submodule's tag;
+  2. downloads `sccg.full.json` and `SHA256SUMS` with `gh release download`;
+  3. runs `gh attestation verify --repo lasrod/safety-case-core-guidelines
+     --signer-workflow lasrod/safety-case-core-guidelines/.github/workflows/release.yml
+     --source-ref refs/tags/<tag>`;
+  4. checks the SHA-256 against `SHA256SUMS` and the submodule's
+     `dist/sccg.full.json`.
+- CI runs it when `external/safety-case-core-guidelines` changes
+  (`ci.yml:68` already detects the path).
+- It is recorded as an SG1 amendment in `docs/roadmap/milestone-3-sccg.md`.
+
+## 2. Where each group shows
+
+| Group | An agent over MCP (`cargo xtask mcp-reference` each time) | The user | Tests |
+|---|---|---|---|
+| G1 | `guidelines` and `sccg://` resources give 0.12.0: EV.10, SU.7, `review_result` | The Guidelines panel at 0.12.0; a claim reviewed against 35 guidelines | `af-sccg/tests/catalogue.rs`: major 4 read, 5 refused, new refusals; guideline counts in `af-review/tests/packets.rs` and `af-api/tests` |
+| G2 | `review_packet`: `parent_elements`, `strategy_elements`, `distance` and `through`, `cites` and `module`, `partial` with `omitted` and `when_partial`, `CONFIDENCE_OF` instead of `element.acp_of`. AF-REVIEW-019 leaves the meanings | The packet dialog (development mode) lists several parents and strategies, says "via S1, 2 links up" and "Partial: 12 left out"; no AF-REVIEW-019 | `packets.rs`: several parents, shared evidence, a cycle, the ACP stand-in, cuts, schema check of every package; `af-mcp/tests/stdio.rs` |
+| G3 | `problems` and the packets' pre-checks: `check-evidence-restated` and its meaning; changed results on Solutions | Problems (Information): EV.10, more EV.4 and EV.7 on Solutions citing nothing, EV.8's wording | `af-sccg/tests/prechecks.rs`: each of the six readings and EV.10; `af-problems/tests`; `candidates.test.ts` |
+| G4 | `sccg://profile/*` exactly as published; no `challenge` pass | Nothing visibly changes | The #1024 tests reworded to "from the catalogue"; a guard test |
+| G5 | `review_packet.review_result`; `file_finding` with one guideline; per-guideline assessments (D3) in `review`, `element` and `review_changes`; the skill and `pass-reviewer.md`; the server instructions | The finding dialog picks one guideline; older findings tagged; pass rows show "7 of 9 assessed"; the Review tab; the Markdown export | `findings.rs`, `reports.rs` (v14), `af-api/tests/recovery.rs` (v17), `af-agent/tests/tools.rs`, e2e for the dialog |
+| G6 | — | — | The harness; the gaps file shrinks with G2 and G3 |
+| G7 | — | — | An xtask test with a recorded download; the CI job |
+
+## 3. Lanes
+
+Each lane is one PR that leaves main green. Sizes include tests: S is under
+300 lines, M 300–800, L 800–2,000, XL more.
+
+1. **L1, submodule and loader (M–L), first and alone.**
+   - The submodule moves to 0.12.0; G1.
+   - The smallest part of G2 that keeps the required packages available:
+     `parent_elements`, `strategy_elements` (several of each, so
+     AF-REVIEW-019 stops firing for them), and `CONFIDENCE_OF` from `acp_of`
+     (`acp_of` stays until L2).
+   - Unimplemented pre-checks reported `not_run`.
+   - A nothing-found mark whose pass's guidelines differ in the current
+     catalogue is stale (R1).
+   - The counts and fixtures the new content changes.
+2. **After L1, in parallel:**
+   - **L2, packets (L)**: the rest of G2. If it grows, split it in two, one
+     after the other:
+     - L2a: INHERITED_CONTEXT and the size limits;
+     - L2b: `cites`, the field types and the schema check.
+   - **L3, pre-checks (M–L)**: G3.
+   - **L4, conformance harness (L)**: G6, starting with a full gaps list.
+     It merges early, and L2 and L3 then remove entries.
+   - **L5, stopgaps (S)**: G4. It merges before L2, since both touch
+     packet.rs:407–417.
+   - **L8, attestation (S)**: G7.
+
+   L2 and L3 both touch `meanings.rs` and the mapping record, in different
+   rows.
+3. **L6, review_result (XL, after D1–D3)**, in order:
+   - L6a (S): the instruction and codes in the packet, the skill and the
+     pass reviewer; it can merge any time after L1;
+   - L6b (M): one guideline per filing, and how older findings are shown;
+   - L6c (L): per-guideline assessments, report v14, recovery v17, the
+     interface, and the nightly's agent check;
+   - L6d (S–M): the result export, if wanted.
+4. **L7, the Confidence Argument (M–L)**, after L2 and D4.
+5. **L9, the eval on the `cpp` branch (M)**, independent (D8).
+
+## 4. Decisions for the maintainer
+
+Answered on 18 December 2026:
+
+- **D3: (a)**, coverage per guideline, with `mark_nothing_found` kept as
+  shorthand.
+- **D4: (a)**, an ACP's description is reviewed as SCCG publishes it.
+- **D8: no C++.** The C++ application is being left, so `af-sccg-review-eval`
+  on `cpp` is not migrated. The baseline runs on main: a new eval in the
+  Rust workspace, or a run through af-mcp and a headless agent. Which one is
+  to be designed (L9).
+- **D1: (a)**, a new finding cites one guideline. **D2: (a)**, saved
+  findings citing several are read as they are and shown as from before
+  SCCG 0.12; an edit chooses one. **D5: (a)**, SCCG's readings of EV.4 and
+  EV.1 are followed. All three as recommended, decided before a study: the
+  evals on 0.12.0 show whether Forge reviews as well as or better than on
+  0.11.0, and a decision is reopened if they show it does not.
+- **D6 and D7 are engineering choices**, taken as recommended unless the
+  study shows otherwise. D6: the tests check each packet against SCCG's
+  published schema with a test-only library. D7: a proposal's `summary` in
+  a packet is the proposal's own `why`.
+
+The options as first written:
+
+
+- **D1 New findings cite one guideline.** Recommended: (a).
+  - (a) `file_finding` and `amend_finding` take one `guideline` in place of
+    `guidelines`; a list of more than one is refused with a new code. The
+    finding dialog becomes a single choice.
+  - (b) Accept a list, and have the core split it into one finding per
+    guideline.
+  - (c) Keep the list. Forge's findings are then not SCCG results.
+- **D2 Saved findings with several guidelines.** Recommended: (a).
+  - (a) Read them as they are, keeping the list, and show them as citing N
+    guidelines from before SCCG 0.12. An edit must choose one.
+  - (b) Split them on load into new findings. That changes the ids that
+    proposals, citations and requests refer to.
+  - (c) Keep only the first guideline.
+- **D3 Coverage per guideline.** Recommended: (a).
+  - (a) Store one assessment per guideline (`no_finding`, `not_applicable`,
+    or `cannot_judge` with the package and its state) through a new tool,
+    `assess`. `mark_nothing_found` stays as shorthand for `no_finding` on
+    every guideline of a pass. The interface shows "n of m guidelines
+    assessed".
+  - (b) Keep the pass marks only.
+  - (c) As (a), without the shorthand.
+- **D4 An ACP's description gets a packet**, as SCCG now publishes it (role
+  `justification`, type `GSN Confidence Argument`), and AF-REVIEW-040 is
+  retired. Element Properties of an ACP then gets a Review section, designed
+  first. Recommended: (a), as published; the alternative, (b), keeps
+  refusing it and records that Forge does not review it.
+- **D5 SCCG's readings where they overturn Forge's own**: EV.4 for archives
+  and bare file names, and EV.1 for a module that is not available (against
+  V16). Recommended: (a), follow SCCG, so the pre-check ids reported are
+  SCCG's; the alternative, (b), keeps Forge's stricter reading as a listed
+  gap.
+- **D6 Checking the payload schema**: recommended, a dev-dependency only
+  (`jsonschema` without default features, or `boon`), checked against
+  `deny.toml` and kept out of the wasm build. The alternative is
+  hand-written shape checks.
+- **D7 A proposal's `summary`**: recommended, its `why` where it has one,
+  otherwise `""`, so the core writes no sentence.
+- **D8 The baseline eval.** Recommended: (a) for 0.12.0, then (b) as the
+  follow-up.
+  - (a) Migrate `af-sccg-review-eval` on `cpp` to contract 4 and the new
+    packet shapes, keeping its record format.
+  - (b) Run the paper's baseline on main through af-mcp and a headless
+    agent, as `scripts/nightly/agent-run.mjs` does, with no provider call in
+    Forge (RA1).
+
+## 5. Risks
+
+- **R1 Saved review files.**
+  - Findings record `sccg_version` 0.11.0. They read fine: 0.12.0 retires
+    and moves no guideline, so they stay current.
+  - Nothing-found marks are stale only by node and pass (lib.rs:615–645), not
+    by catalogue, so a 0.11.0 mark on a claim's structure or sufficiency pass
+    would wrongly cover EV.10 or SU.7. L1 makes such a mark stale.
+  - Report v14 and recovery v17 are written only when they hold assessments.
+- **R2 The paper's baseline** (safety-case-core-guidelines-paper#15) depends
+  on an eval main does not have (D8). Its record format and catalogue path
+  must not change silently.
+- **R3 The nightly.**
+  - Its checkout updates the submodule (`run.ps1:499`).
+  - Under D3 (a), `agent-run.mjs:327–336` checks every guideline of each
+    pass, not one finding or mark per pass.
+  - The agent run's budget cap may get tight; run it by hand before L6c
+    merges.
+- **R4 Problems.** EV.4, EV.7 and EV.10 add Information rows on existing
+  cases and samples. Expected counts change in tests, in e2e and in the
+  `docs/af` kits.
+- **R5 Performance.** INHERITED_CONTEXT on every path, and cut lists, change
+  a packet's cost on cases of 5,000 nodes. L2 measures it with the bench.
+- **R6 The MCP schema.** Renaming `file_finding.guidelines` breaks prompts
+  written against it. The new refusal code's meaning names `guideline`.
