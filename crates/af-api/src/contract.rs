@@ -2468,6 +2468,9 @@ pub struct ModuleTarget {
     /// `AF-EDIT-076` a module reference that would name its own module),
     /// or null when it can.
     pub refusal: Option<String>,
+    /// With `AF-EDIT-142`: the identifier of an away element that would
+    /// cite its own module, which the reason names; null otherwise.
+    pub away: Option<String>,
 }
 
 /// Which modules the node `id` may be moved into, at `revision` (W105,

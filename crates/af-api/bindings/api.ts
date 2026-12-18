@@ -2103,7 +2103,12 @@ identifier: string,
  * `AF-EDIT-076` a module reference that would name its own module),
  * or null when it can.
  */
-refusal: string | null, };
+refusal: string | null, 
+/**
+ * With `AF-EDIT-142`: the identifier of an away element that would
+ * cite its own module, which the reason names; null otherwise.
+ */
+away: string | null, };
 
 export type ModuleTargets = { revision: number, 
 /**

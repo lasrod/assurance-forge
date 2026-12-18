@@ -301,12 +301,15 @@ fn a_node_an_away_element_of_the_module_cites_is_refused_there() {
         .find(|module| module.package == "q")
         .expect("listed");
     assert_eq!(q.refusal, Some(Refusal::AwayOwnModule));
+    // The reason names it: the away element repeats `g3`'s identifier.
+    assert_eq!(q.away.as_deref(), Some("g3"));
     let mm = targets
         .modules
         .iter()
         .find(|module| module.package == "mm")
         .expect("listed");
     assert_eq!(mm.refusal, None, "another module takes it");
+    assert_eq!(mm.away, None);
     let before = document.clone();
     assert_eq!(
         refused(move_to_module(&mut document, &shown, "s1", "q")),
@@ -440,4 +443,74 @@ fn a_module_of_a_patterns_copy_is_listed_and_refused() {
         refused(move_to_module(&mut document, &shown, "s1", "pm")),
         Refusal::InPatternPackage
     );
+}
+
+/// Module `q` with a choice: `hg` supported through the choice `ch` by
+/// `ha` and `hb` (PT10 b); and `gone`, a Claim drawn neutral.
+fn case_with_a_choice() -> Document {
+    let role = r#"<taggedValue xmi:id="role"><key><value content="assuranceForge.gsn.role"/></key><content><value content="Choice"/></content></taggedValue>"#;
+    let q_more = [
+        element("Claim", "hg", ""),
+        element("Claim", "ha", ""),
+        element("Claim", "hb", ""),
+        format!(
+            r#"<argumentElement xmi:type="sacm:ArgumentReasoning" xmi:id="ch"><name content="ch"/>{role}</argumentElement>"#
+        ),
+        element(
+            "AssertedInference",
+            "hi",
+            r#" source="ha hb" target="hg" reasoning="ch""#,
+        ),
+        element("Claim", "gone", r#" assertionDeclaration="defeated""#),
+    ]
+    .concat();
+    case_with(&q_more)
+}
+
+#[test]
+fn a_choice_is_refused_as_move_refuses_it() {
+    // W83: a choice stays with the Goal its alternatives support; Move
+    // refuses it, and so does Move to Module… (#1359).
+    let mut document = case_with_a_choice();
+    let shown = view(&document, "en");
+    let choice = shown
+        .nodes
+        .iter()
+        .find(|node| node.id == "ch")
+        .expect("ch drawn");
+    assert_eq!(choice.kind, af_gsn::view::NodeKind::Choice);
+    assert_eq!(
+        module_targets(&document, &shown, "ch").err(),
+        Some(Refusal::AtChoice)
+    );
+    let before = bytes(&document);
+    assert_eq!(
+        refused(move_to_module(&mut document, &shown, "ch", "p")),
+        Refusal::AtChoice
+    );
+    assert_eq!(bytes(&document), before);
+}
+
+#[test]
+fn a_node_drawn_neutral_is_refused_as_move_refuses_it() {
+    // W21: a node whose kind the reading rules could not name is not
+    // moved, by Move or by Move to Module… (#1359).
+    let mut document = case_with_a_choice();
+    let shown = view(&document, "en");
+    let gone = shown
+        .nodes
+        .iter()
+        .find(|node| node.id == "gone")
+        .expect("gone drawn");
+    assert_eq!(gone.kind, af_gsn::view::NodeKind::Neutral);
+    assert_eq!(
+        module_targets(&document, &shown, "gone").err(),
+        Some(Refusal::KindUnknown)
+    );
+    let before = bytes(&document);
+    assert_eq!(
+        refused(move_to_module(&mut document, &shown, "gone", "p")),
+        Refusal::KindUnknown
+    );
+    assert_eq!(bytes(&document), before);
 }

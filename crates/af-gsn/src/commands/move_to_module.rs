@@ -29,8 +29,8 @@ use sacm::model::{AbstractClass, Document, ElementId, ElementKind as SacmKind, R
 
 use super::{AddError, Refusal};
 use crate::view::{
-    Code, EdgeKind, Node, NodeKind, View, holds_modules, in_hidden_holder, is_contract_module,
-    module_identifier,
+    Code, EdgeKind, ModuleNames, Node, NodeKind, View, holds_modules, in_hidden_holder,
+    is_contract_module,
 };
 
 /// One module of the case, and whether it can take the node.
@@ -40,6 +40,9 @@ pub struct ModuleTarget {
     pub package: String,
     /// Its module identifier (MX5).
     pub identifier: String,
+    /// With [`Refusal::AwayOwnModule`]: the identifier of an away element
+    /// that would cite its own module, for the reason to name it.
+    pub away: Option<String>,
     /// Why the node cannot be moved into it, or `None` when it can.
     pub refusal: Option<Refusal>,
 }
@@ -73,7 +76,10 @@ pub struct MovedToModule {
 /// # Errors
 ///
 /// Why the node cannot be moved at all: [`Refusal::NotANode`] for an id
-/// the view draws as no node; [`Refusal::InContractModule`] for a node of a
+/// the view draws as no node; [`Refusal::AtChoice`] for a choice, which
+/// stays with the Goal its alternatives support (W83), and
+/// [`Refusal::KindUnknown`] for a node drawn neutral, as Move refuses
+/// them (W21); [`Refusal::InContractModule`] for a node of a
 /// contract module (W74), [`Refusal::InPatternPackage`] for one of a
 /// pattern's copy (TP14), [`Refusal::NoPackage`] for one in no module, and
 /// [`Refusal::MovePublic`] when it, or a node that goes with it, is public
@@ -84,12 +90,22 @@ pub fn module_targets(
     id: &str,
 ) -> Result<ModuleTargets, Refusal> {
     let plan = Plan::of(document, view, id)?;
+    let fit = Fit::of(&plan, view);
+    let names = ModuleNames::new(document);
     let modules = modules(document)
         .into_iter()
-        .map(|package| ModuleTarget {
-            identifier: module_identifier(document, &package).unwrap_or_else(|| package.clone()),
-            refusal: plan.takes(document, view, &package).err(),
-            package,
+        .map(|package| {
+            let refusal = plan.takes(document, &fit, &package).err();
+            ModuleTarget {
+                identifier: document
+                    .get(&package)
+                    .map_or_else(|| package.clone(), |module| names.identifier(module)),
+                away: (refusal == Some(Refusal::AwayOwnModule))
+                    .then(|| fit.own_citation.get(&package).cloned())
+                    .flatten(),
+                refusal,
+                package,
+            }
         })
         .collect();
     Ok(ModuleTargets {
@@ -126,7 +142,7 @@ pub fn move_to_module(
     if !modules(document).iter().any(|package| package == module) {
         return Err(AddError::Refused(Refusal::NotAModule));
     }
-    plan.takes(document, view, module)
+    plan.takes(document, &Fit::of(&plan, view), module)
         .map_err(AddError::Refused)?;
     let elements = plan.elements(document);
     let target = ElementId::from(module);
@@ -179,6 +195,15 @@ impl Plan {
             .map(|node| (node.id.as_str(), node))
             .collect();
         let node = *by_id.get(id).ok_or(Refusal::NotANode)?;
+        // As Move refuses them (W21, W83): a node drawn neutral, whose kind
+        // the reading rules could not name, and a choice, which stays with
+        // the Goal its alternatives support.
+        if node.kind == NodeKind::Neutral {
+            return Err(Refusal::KindUnknown);
+        }
+        if node.kind == NodeKind::Choice {
+            return Err(Refusal::AtChoice);
+        }
         let element = document.get(id).ok_or(Refusal::NotANode)?;
         if pattern_package_of(document, element).is_some() {
             return Err(Refusal::InPatternPackage);
@@ -195,8 +220,10 @@ impl Plan {
 
         // What each node is drawn under, as a removal reads it (W18): the
         // node an edge leaves, or, for a challenge, what it challenges, a
-        // node or a relationship.
+        // node or a relationship; and, the other way, what is drawn under
+        // each.
         let mut parents: HashMap<&str, Vec<&str>> = HashMap::new();
+        let mut children: HashMap<&str, Vec<&str>> = HashMap::new();
         for edge in &view.edges {
             let (child, parent) = if edge.kind == EdgeKind::Challenge {
                 (edge.from.as_str(), edge.to.as_str())
@@ -205,6 +232,7 @@ impl Plan {
             };
             if child != parent {
                 parents.entry(child).or_default().push(parent);
+                children.entry(parent).or_default().push(child);
             }
         }
         let placeholders: HashSet<&str> = view
@@ -215,34 +243,38 @@ impl Plan {
             .collect();
 
         // The node, then each node of its module all of whose parents move,
-        // until no more do; the relationships with them worked out again
-        // each round, as a challenge of a line moves when the line does.
+        // until no more do, with the relationships that move with them
+        // grown as they grow, as a challenge of a line moves when the line
+        // does. Each node or relationship that starts to move is looked at
+        // once: what refers to it, and what is drawn under it.
         let mut nodes: Vec<&str> = vec![id];
         let mut moving: HashSet<&str> = HashSet::from([id]);
-        let mut relationships = moved_relationships(document, &moving, &placeholders, &from);
-        loop {
-            let mut grew = false;
-            for candidate in &view.nodes {
-                let candidate = candidate.id.as_str();
+        let mut relationships: HashSet<String> = HashSet::new();
+        let mut queue: Vec<String> = vec![id.to_owned()];
+        while let Some(next) = queue.pop() {
+            let grown = grow_relationships(
+                document,
+                &moving,
+                &mut relationships,
+                &next,
+                &placeholders,
+                &from,
+            );
+            queue.extend(grown);
+            for candidate in children.get(next.as_str()).into_iter().flatten().copied() {
                 if moving.contains(candidate) || !mine(candidate) {
                     continue;
                 }
-                let Some(above) = parents.get(candidate) else {
-                    continue;
-                };
+                let above = parents.get(candidate).map_or(&[][..], Vec::as_slice);
                 if above
                     .iter()
                     .all(|parent| moving.contains(parent) || relationships.contains(*parent))
                 {
                     nodes.push(candidate);
                     moving.insert(candidate);
-                    grew = true;
+                    queue.push(candidate.to_owned());
                 }
             }
-            if !grew {
-                break;
-            }
-            relationships = moved_relationships(document, &moving, &placeholders, &from);
         }
 
         // R26: a public node is cited by its module's interface, which would
@@ -291,8 +323,9 @@ impl Plan {
         })
     }
 
-    /// Whether the nodes may go into `module`, as [`move_to_module`] says.
-    fn takes(&self, document: &Document, view: &View, module: &str) -> Result<(), Refusal> {
+    /// Whether the nodes may go into `module`, as [`move_to_module`] says,
+    /// with `fit` worked out for this plan once for every module.
+    fn takes(&self, document: &Document, fit: &Fit, module: &str) -> Result<(), Refusal> {
         if module == self.from {
             return Err(Refusal::AlreadyThere);
         }
@@ -308,51 +341,17 @@ impl Plan {
         if holds_modules(package) {
             return Err(Refusal::HoldsModules);
         }
-        let moving: HashSet<&str> = self.nodes.iter().map(String::as_str).collect();
-        // GSN v3 §1:4.2.2: "each argument module has its own namespace for
-        // identifiers", so the module may not have one of those that move,
-        // counted as AF-GSN-009 counts them (MX22).
-        let counted = |node: &&Node| {
-            !matches!(node.kind, NodeKind::Neutral | NodeKind::Choice)
-                && node.away.is_none()
-                && node.reference.is_none()
-        };
-        let taken: HashSet<&str> = view
-            .nodes
-            .iter()
-            .filter(counted)
-            .filter(|node| node.module.as_deref() == Some(module))
-            .map(|node| node.identifier.as_str())
-            .collect();
-        if view.nodes.iter().filter(counted).any(|node| {
-            moving.contains(node.id.as_str()) && taken.contains(node.identifier.as_str())
+        if fit.identifiers.get(module).is_some_and(|taken| {
+            fit.moving_identifiers
+                .iter()
+                .any(|identifier| taken.contains(identifier))
         }) {
             return Err(Refusal::ModuleIdentifierTaken);
         }
-        // R22: an away element cites an element of another module. One of
-        // the module that cites a node that moves, or one that moves and
-        // cites an element of the module, would cite its own module.
-        let own_citation = view.nodes.iter().any(|node| {
-            node.away.as_ref().is_some_and(|away| {
-                away.file.is_none()
-                    && ((node.module.as_deref() == Some(module)
-                        && moving.contains(away.cites.as_str()))
-                        || (moving.contains(node.id.as_str()) && away.package == module))
-            })
-        });
-        if own_citation {
+        if fit.own_citation.contains_key(module) {
             return Err(Refusal::AwayOwnModule);
         }
-        // A module reference that moves into the module it names would
-        // name its own module (W68).
-        let own_reference = view.nodes.iter().any(|node| {
-            moving.contains(node.id.as_str())
-                && node
-                    .reference
-                    .as_ref()
-                    .is_some_and(|reference| reference.names == module)
-        });
-        if own_reference {
+        if fit.own_reference.contains(module) {
             return Err(Refusal::ReferenceNotElsewhere);
         }
         Ok(())
@@ -387,65 +386,129 @@ impl Plan {
     }
 }
 
+/// What decides whether a module may take a plan's nodes, read from the
+/// view once for every module.
+struct Fit {
+    /// GSN v3 §1:4.2.2: "each argument module has its own namespace for
+    /// identifiers". Each module's identifiers, counted as AF-GSN-009
+    /// counts them (MX22).
+    identifiers: HashMap<String, HashSet<String>>,
+    /// The identifiers of the nodes that move, counted alike.
+    moving_identifiers: Vec<String>,
+    /// R22: an away element cites an element of another module. The
+    /// modules where one would then cite its own module: one of the module
+    /// cites a node that moves, or one that moves cites the module.
+    /// Each with the identifier of the first such away element.
+    own_citation: HashMap<String, String>,
+    /// W68: the modules a module reference that moves names, which it
+    /// would then be in.
+    own_reference: HashSet<String>,
+}
+
+impl Fit {
+    fn of(plan: &Plan, view: &View) -> Fit {
+        let moving: HashSet<&str> = plan.nodes.iter().map(String::as_str).collect();
+        let counted = |node: &Node| {
+            !matches!(node.kind, NodeKind::Neutral | NodeKind::Choice)
+                && node.away.is_none()
+                && node.reference.is_none()
+        };
+        let mut fit = Fit {
+            identifiers: HashMap::new(),
+            moving_identifiers: Vec::new(),
+            own_citation: HashMap::new(),
+            own_reference: HashSet::new(),
+        };
+        for node in &view.nodes {
+            let moves = moving.contains(node.id.as_str());
+            if counted(node) {
+                if let Some(module) = &node.module {
+                    fit.identifiers
+                        .entry(module.clone())
+                        .or_default()
+                        .insert(node.identifier.clone());
+                }
+                if moves {
+                    fit.moving_identifiers.push(node.identifier.clone());
+                }
+            }
+            if let Some(away) = node.away.as_ref().filter(|away| away.file.is_none()) {
+                if moving.contains(away.cites.as_str()) {
+                    if let Some(module) = &node.module {
+                        fit.own_citation
+                            .entry(module.clone())
+                            .or_insert_with(|| node.identifier.clone());
+                    }
+                }
+                if moves {
+                    fit.own_citation
+                        .entry(away.package.clone())
+                        .or_insert_with(|| node.identifier.clone());
+                }
+            }
+            if let Some(reference) = node.reference.as_ref().filter(|_| moves) {
+                fit.own_reference.insert(reference.names.clone());
+            }
+        }
+        fit
+    }
+}
+
 /// Whether the element `id` is held in the module `module`, nearest first.
 fn in_module(document: &Document, id: &str, module: &str) -> bool {
     crate::view::argument_package_of(document, id).as_deref() == Some(module)
 }
 
-/// The relationships of the module `from` that move with the nodes
-/// `moving`: one whose reasoning, a Strategy, moves; one with no reasoning
-/// whose every source moves or is a placeholder (W20), at least one
-/// moving; and, worked out again until no more do, one whose sources are
-/// such relationships, such as a challenge of a line that moves.
-fn moved_relationships(
+/// Adds to `moved` the relationships of the module `from` that move now
+/// that `id`, a node or a relationship, does, and answers them: one whose
+/// reasoning, a Strategy, moves; one with no reasoning whose every source
+/// moves or is a placeholder (W20), at least one moving; and, as each is
+/// added, one whose sources are such relationships, such as a challenge of
+/// a line that moves. A relationship can only start to move when one of
+/// its ends does, so looking at what refers to each that starts to move,
+/// once, finds them all.
+fn grow_relationships(
     document: &Document,
     moving: &HashSet<&str>,
+    moved: &mut HashSet<String>,
+    id: &str,
     placeholders: &HashSet<&str>,
     from: &str,
-) -> HashSet<String> {
-    let mut moved: HashSet<String> = HashSet::new();
-    loop {
-        let mut grew = false;
-        let mut queue: Vec<&str> = moving.iter().copied().collect();
-        queue.extend(moved.iter().map(String::as_str));
-        let mut found: Vec<String> = Vec::new();
-        for id in queue {
-            for referrer in document.referrers(id) {
-                let relationship = referrer.holder();
-                let relationship_id = relationship.id().as_str();
-                if !relationship
-                    .kind()
-                    .is_a(AbstractClass::AssertedRelationship)
-                    || moved.contains(relationship_id)
-                    || found.iter().any(|each| each == relationship_id)
-                    || !in_module(document, relationship_id, from)
-                {
-                    continue;
+) -> Vec<String> {
+    let mut grown: Vec<String> = Vec::new();
+    let mut queue: Vec<String> = vec![id.to_owned()];
+    while let Some(next) = queue.pop() {
+        for referrer in document.referrers(next.as_str()) {
+            let relationship = referrer.holder();
+            let relationship_id = relationship.id().as_str();
+            if !relationship
+                .kind()
+                .is_a(AbstractClass::AssertedRelationship)
+                || moved.contains(relationship_id)
+                || !in_module(document, relationship_id, from)
+            {
+                continue;
+            }
+            let goes =
+                |end: &ElementId| moving.contains(end.as_str()) || moved.contains(end.as_str());
+            let takes = match relationship.reasoning() {
+                Some(reasoning) => goes(reasoning),
+                None => {
+                    let sources = relationship.sources();
+                    sources.iter().any(goes)
+                        && sources
+                            .iter()
+                            .all(|source| goes(source) || placeholders.contains(source.as_str()))
                 }
-                let goes =
-                    |end: &ElementId| moving.contains(end.as_str()) || moved.contains(end.as_str());
-                let takes = match relationship.reasoning() {
-                    Some(reasoning) => goes(reasoning),
-                    None => {
-                        let sources = relationship.sources();
-                        sources.iter().any(goes)
-                            && sources.iter().all(|source| {
-                                goes(source) || placeholders.contains(source.as_str())
-                            })
-                    }
-                };
-                if takes {
-                    found.push(relationship_id.to_owned());
-                }
+            };
+            if takes {
+                moved.insert(relationship_id.to_owned());
+                queue.push(relationship_id.to_owned());
+                grown.push(relationship_id.to_owned());
             }
         }
-        for relationship in found {
-            grew |= moved.insert(relationship);
-        }
-        if !grew {
-            return moved;
-        }
     }
+    grown
 }
 
 /// `nodes`, listed from the node chosen down, each after a node it is drawn

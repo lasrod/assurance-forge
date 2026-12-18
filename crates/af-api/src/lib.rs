@@ -2926,6 +2926,7 @@ impl Core {
                         package: module.package,
                         identifier: module.identifier,
                         refusal: module.refusal.map(code),
+                        away: module.away,
                     })
                     .collect(),
             },
