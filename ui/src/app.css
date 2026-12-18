@@ -2023,12 +2023,6 @@
     margin-block-start: var(--datum-space-12);
   }
 
-  /* DATUM's text action under a single line, in its field's column, as
-     the line's refusal is (Add a language… is under prose, #1322). */
-  .af-text-property:not([data-multiline]) > .datum-field-action {
-    grid-column: -2 / -1;
-  }
-
   /* A node's further descriptions (#1364), under its statement in the
      same grid: each text's fields as the statement's, the row gap and 12px
      apart, with no rule or heading between them (.af-language-group); Add
@@ -2043,10 +2037,14 @@
     margin-block-start: var(--datum-space-12);
   }
 
+  /* DATUM's text action at the list's end (#1393), as far from what comes
+     after as from the last description, so it ends the list. DATUM's
+     FieldAction is for a command under a field; one that adds to a list
+     of fields is raised with DATUM (lasrod/datum-ui#288). */
   .af-add-description {
     grid-column: 1 / -1;
     justify-self: start;
-    margin-block-start: var(--datum-space-12);
+    margin-block: var(--datum-space-12);
   }
 
   /* A location's links and what else cites it belong to its fields: 8px

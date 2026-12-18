@@ -103,7 +103,6 @@ export {
   ChevronUp,
   CircleMinus,
   CircleX,
-  Ellipsis,
   FilePlus,
   FileText,
   FolderOpen,
