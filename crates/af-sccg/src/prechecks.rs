@@ -189,11 +189,15 @@ fn supported_by_claim(view: &View, node: &Node) -> bool {
 /// reached in turn through the away goals below them and the goals those
 /// cite in the participant modules (decided by the user on 6 December
 /// 2026, with the contracts plan's K2). Where the trace needs an element of
-/// a module the case does not hold, an away goal whose cited element is not
-/// drawn or a reference to a module that is not (AF-VIEW-022), it cannot
+/// a module the case does not hold, an away goal of this file whose cited
+/// element is not drawn or a reference to a module that is not
+/// (AF-VIEW-022), it cannot
 /// be completed, and what it is below counts as reached: the claim is not a
 /// candidate (SCCG 0.12.0; D5 of the SCCG 0.12 plan, replacing part of
-/// V16's decision of 6 December 2026). Each node is walked once, so a cycle
+/// V16's decision of 6 December 2026). An away goal read through to a
+/// linked file is not followed into it (the pre-checks have this file's
+/// view alone) and reaches nothing, as before; one into a file not read is
+/// drawn neutral and reached. Each node is walked once, so a cycle
 /// of support, of citations or of references ends.
 fn reaching_evidence<'v>(document: &Document, view: &'v View) -> HashSet<&'v str> {
     let mut parents: HashMap<&str, Vec<&str>> = HashMap::new();
@@ -225,7 +229,15 @@ fn reaching_evidence<'v>(document: &Document, view: &'v View) -> HashSet<&'v str
     let mut reached: HashSet<&str> = HashSet::new();
     let drawn: HashSet<&str> = view.nodes.iter().map(|node| node.id.as_str()).collect();
     let unavailable = |node: &Node| match (&node.away, &node.reference) {
-        (Some(away), _) => node.kind == NodeKind::Goal && !drawn.contains(away.cites.as_str()),
+        // In this file, its cited element kept out of the view. One read
+        // through to a linked file cites `part#id`, never a node of this
+        // view: the trace cannot follow it there, so it reaches nothing,
+        // as before SCCG 0.12.0 (a file not read is drawn neutral).
+        (Some(away), _) => {
+            node.kind == NodeKind::Goal
+                && away.file.is_none()
+                && !drawn.contains(away.cites.as_str())
+        }
         (None, Some(reference)) => node.kind.is_reference() && !reference.opens,
         (None, None) => false,
     };
@@ -368,15 +380,19 @@ impl EvidenceItem {
 }
 
 impl EvidenceItem {
-    /// Whether it cites at least one located `Resource`, and each names a
-    /// file that is itself the supporting portion, in any of its languages
-    /// (V17, `names_portion`).
+    /// Whether it cites at least one located `Resource`, and each, in any
+    /// of its languages, points within what it locates by a fragment
+    /// (`points_within`: Forge's carrier of SCCG's `cited_section`, which
+    /// it has no other, so `https://wiki.example.org/hazards#HZ-3`) or
+    /// names a file that is itself the supporting portion (V17,
+    /// `names_portion`). A document's path with no fragment does neither.
     fn located_within(&self) -> bool {
         !self.resources.is_empty()
-            && self
-                .resources
-                .iter()
-                .all(|values| values.iter().any(|value| names_portion(value)))
+            && self.resources.iter().all(|values| {
+                values
+                    .iter()
+                    .any(|value| points_within(value) || names_portion(value))
+            })
     }
 
     /// Whether a file path in its text, as EV.10 defines one (a token with
@@ -478,10 +494,19 @@ const DOCUMENTS: [&str; 11] = [
 
 /// The extension of a file path's last part, as EV.10 defines a file path:
 /// after the last `/` or `\`, before any fragment after a `#`, a full stop
-/// followed by a letter and up to four further letters or digits.
+/// followed by a letter and up to four further letters or digits. A URL's
+/// host is no file (`https://www.iso.org`), nor is a name with no separator
+/// that is one (`host_name`: `intranet.example.com`).
 fn extension(path: &str) -> Option<&str> {
     let before = path.split('#').next().unwrap_or_default();
+    let before = match before.split_once("://") {
+        Some((_, after)) => host_and_rest(after).1,
+        None => before,
+    };
     let last = before.rsplit(['/', '\\']).next().unwrap_or_default();
+    if !before.contains(['/', '\\']) && host_name(last) {
+        return None;
+    }
     let (_, extension) = last.rsplit_once('.')?;
     let mut chars = extension.chars();
     let first = chars.next()?;
@@ -489,6 +514,24 @@ fn extension(path: &str) -> Option<&str> {
         && extension.len() <= 5
         && chars.all(|c| c.is_ascii_alphanumeric()))
     .then_some(extension)
+}
+
+/// The top-level domains a host's name ends in that no file's extension
+/// is taken to be.
+const DOMAINS: [&str; 9] = [
+    "com", "org", "net", "edu", "gov", "mil", "int", "info", "biz",
+];
+
+/// Whether a name with no separator is a host's, not a file's: it starts
+/// with `www.`, or ends in a generic top-level domain (`DOMAINS`) after a
+/// label. A country's domain is not read as one: `.rs`, `.py` and `.md` are
+/// files' too.
+fn host_name(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    lower.starts_with("www.")
+        || lower
+            .rsplit_once('.')
+            .is_some_and(|(label, domain)| !label.is_empty() && DOMAINS.contains(&domain))
 }
 
 /// Whether a file path names a file that is itself the supporting portion
