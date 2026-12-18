@@ -967,3 +967,51 @@ fn a_line_into_other_kept_content_keeps_its_warning() {
         .collect();
     assert_eq!(preserved, [["r7".to_owned(), "C1".to_owned()]]);
 }
+
+/// #1023: an attribute is Information only when the view drew it, read
+/// from what the view drew, not from its rules: a Goal's `undeveloped` the
+/// view clears, since the SACM tag of R29 marks the Goal to be supported by
+/// contract, and the ball of a line the view does not draw, each keep
+/// libSACM's Warning.
+#[test]
+fn an_attribute_the_view_drew_otherwise_keeps_its_warning() {
+    let kept = |core: &mut Core, id: &str| {
+        marking(core)
+            .into_iter()
+            .filter(|(_, template, ids)| {
+                template.as_deref() == Some("SACM-XMI-003/attribute-kept")
+                    && ids.first().map(String::as_str) == Some(id)
+            })
+            .count()
+    };
+    // G2's `undeveloped`, declared `needsSupport` with R29's tag: drawn to
+    // be supported by contract, not undeveloped.
+    let mut core = opened_changed(
+        "gsn-metamodel.xmi",
+        r#"xmi:id="G2" assertionDeclaration="asserted" undeveloped="true">
+      <name content="G2"/>"#,
+        r#"xmi:id="G2" assertionDeclaration="needsSupport" undeveloped="true">
+      <name content="G2"/>
+      <taggedValue xmi:id="tv_G2_contract"><key><value content="assuranceForge.gsn.supportedByContract"/></key><content><value content="true"/></content></taggedValue>"#,
+    );
+    let g2 = core.element("G2").expect("G2 is drawn");
+    assert!(g2.supported_by_contract && !g2.undeveloped);
+    assert_eq!(kept(&mut core, "G2"), 1);
+    assert!(marked_nodes(&mut core).0.contains(&"G2".to_owned()));
+    // r4's `isMany`, its premise naming nothing: no line is drawn, so no
+    // ball. Its warning is about the line, which marks no node.
+    let mut core = opened_changed(
+        "gsn-metamodel.xmi",
+        r#"xmi:id="r4" assertionDeclaration="asserted" source="G3" target="Sn1""#,
+        r#"xmi:id="r4" assertionDeclaration="asserted" isMany="true" source="G3" target="Nowhere""#,
+    );
+    let drawn = core.diagram().expect("open").diagram;
+    assert!(
+        drawn
+            .edges
+            .iter()
+            .all(|edge| !(edge.from == "G3" && edge.to == "Sn1")),
+        "r4 is drawn"
+    );
+    assert_eq!(kept(&mut core, "r4"), 1);
+}

@@ -136,7 +136,9 @@ pub fn gsn_metamodel_problems(
             .filter(|id| view.nodes.iter().any(|node| node.id == *id))
             .collect();
     for problem in &mut list {
-        if problem.severity != Severity::Info && format_note(problem, document, &drawn_foreign) {
+        if problem.severity != Severity::Info
+            && format_note(problem, document, view, &drawn_foreign)
+        {
             problem.severity = Severity::Info;
         }
     }
@@ -144,9 +146,14 @@ pub fn gsn_metamodel_problems(
 }
 
 /// Whether `problem` is one of the notes about a GSN Metamodel file's
-/// format that [`gsn_metamodel_problems`] makes Information; `drawn_foreign`
-/// the ids of the Contexts, Choices and AwayContexts the view draws.
-fn format_note(problem: &Problem, document: &Document, drawn_foreign: &[&str]) -> bool {
+/// format that [`gsn_metamodel_problems`] makes Information; `view` the
+/// view of `document`, `drawn_foreign` the ids of the Contexts, Choices and AwayContexts the view draws.
+fn format_note(
+    problem: &Problem,
+    document: &Document,
+    view: &View,
+    drawn_foreign: &[&str],
+) -> bool {
     let element = || {
         problem
             .elements
@@ -170,7 +177,9 @@ fn format_note(problem: &Problem, document: &Document, drawn_foreign: &[&str]) -
         }
         (Source::Read, Some("SACM-XMI-003/attribute-kept")) => {
             match (element(), text("attribute")) {
-                (Some(element), Some(name)) => af_gsn::metamodel::draws_attribute(element, name),
+                (Some(element), Some(name)) => {
+                    af_gsn::metamodel::draws_attribute(element, name, view)
+                }
                 _ => false,
             }
         }

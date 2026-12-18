@@ -573,16 +573,18 @@ marking no node (PL4):
 - SACM-XMI-003/subclass-type-kept, an element's GSN class kept as its
   subclass, which R1 draws it by;
 - SACM-XMI-003/attribute-kept, when the attribute is one the attribute table
-  reads and the view draws, a boolean on its own class
-  (`af_gsn::metamodel::draws_attribute`);
+  reads, a boolean on its own class, and the view drew what it says: the
+  node or line it is held with is drawn with that decoration or ball, read
+  from the view, not from its rules (`af_gsn::metamodel::draws_attribute`);
 - SACM-REF-003/preserved-target, when the line's end is a Context, Choice or
   AwayContext the view draws: the node says why with its own code
   (AF-VIEW-028 to AF-VIEW-030).
 
 Everything else keeps libSACM's severity: an attribute the view does not
-read, or reads as no boolean, or does not draw beside another (a Goal's
-`undeveloped` beside its `toBeSupportedByContract`, a line's `isMany`
-beside its `isOptional`), is content not drawn and stays a Warning; so do
+read, or reads as no boolean, or that the view drew otherwise (a Goal's
+`undeveloped` that R29 clears, by the attribute or by SACM's tag; a line's
+`isMany` beside its `isOptional`; the ball of a line not drawn, or another
+tag's), is content not drawn and stays a Warning; so do
 the file-level notes (SACM-XMI-015, SACM-XMI-017) and the kept elements
 (SACM-XMI-003/element-kept). AF-GSN-007, about the argument, stays an
 Error. libSACM and the codes are unchanged; the same findings of any other
