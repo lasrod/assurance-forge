@@ -11,6 +11,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
 import { consequence, toggletipSaid } from './patterns';
+import { exactly } from './waits';
 import { wholeCase } from './wholeCase';
 
 const SAMPLE = 'modular-contract.sacm.xmi';
@@ -161,6 +162,13 @@ test('the arrow keys pass options without marking them: the choice is made where
   await page.waitForTimeout(1000);
   expect(await revision(page)).toBe(6);
   expect(await marks(page, 'G3')).toEqual(['contract']);
+  // Leaving for the (?) in the legend, inside the group, makes the choice at
+  // once too, before the keys' rest would at 800 ms (#1395).
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('Shift+Tab');
+  await expect(page.getByTestId('element-support-tip').getByRole('button')).toBeFocused();
+  await expect.poll(() => revision(page), { timeout: exactly(500) }).toBe(7);
+  await expect.poll(() => marks(page, 'G3')).toEqual(['undeveloped']);
 });
 
 test('a contract mark out of date on a supported goal keeps the choice, with a warning, to clear it', async ({ page }) => {
@@ -232,9 +240,11 @@ test('By contract is unavailable on a goal of a contract module, saying why', as
 test('the choice speaks Japanese', async ({ page }) => {
   await opened(page, SAMPLE, 'ja');
   await select(page, 'G2');
-  // The legend is the group's name, and the same word is what is seen.
+  // The legend is seen and is the group's name, the (?) out of it.
   // DATUM joins the (?) to the word before it.
-  await expect(support(page)).toHaveText('支持\u2060支持なし未展開契約による');
+  await expect(support(page)).toHaveText('支持\u2060なし未展開契約による');
+  await expect(support(page).getByRole('radiogroup')).toHaveAccessibleName('支持');
+  await expect(page.getByTestId('element-support-tip').getByRole('button')).toHaveAccessibleName('支持について');
   await option(page, '未展開').check();
   await expect(popup(page)).toContainText('G2 を、契約による支持予定の印に代えて未展開にしました。');
   await expect(page.getByTestId('status-undo')).toHaveText('元に戻す');

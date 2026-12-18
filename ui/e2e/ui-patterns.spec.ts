@@ -59,10 +59,11 @@ test.describe('the toggletip (UT2)', () => {
     await select(page, 'G3');
     const help = support(page).getByRole('button', { name: 'About Support' });
     const said = await helpSaid(page);
-    // No standing sentence: the meaning is behind the (?). (The legend, which
-    // names the group, is there for a screen reader beside the word seen.)
-    // DATUM joins the (?) to the word before it, so it never wraps alone.
-    await expect(support(page)).toHaveText('Support\u2060SupportNoneUndevelopedBy contract');
+    // No standing sentence: the meaning is behind the (?). The legend is seen
+    // and names the group, the (?) out of its name (#1395). DATUM joins the
+    // (?) to the word before it, so it never wraps alone.
+    await expect(support(page)).toHaveText('Support\u2060NoneUndevelopedBy contract');
+    await expect(support(page).getByRole('radiogroup')).toHaveAccessibleName('Support');
     // Tab reaches it, before the choice.
     await option(page, 'Undeveloped').focus();
     await page.keyboard.press('Shift+Tab');
