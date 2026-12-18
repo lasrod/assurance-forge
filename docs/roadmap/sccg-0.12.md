@@ -255,7 +255,7 @@ Each lane is one PR that leaves main green. Sizes include tests: S is under
      packet; the pre-checks still read the whole case.
    - G3's readings of the five pre-checks Forge runs (AR.2, EV.1, EV.4,
      EV.7, EV.8), tested on SCCG's conformance cases for them
-     (`crates/af-sccg/tests/conformance.rs`), so the packet and the Problems
+     (`crates/af-sccg/tests/conformance.rs`, which L4 replaced), so the packet and the Problems
      panel give the same results.
    - EV.10's pre-check, which Forge does not run yet, reported `not_run`.
    - A nothing-found mark whose pass's guidelines differ in the current
@@ -274,6 +274,24 @@ Each lane is one PR that leaves main green. Sizes include tests: S is under
      (L1 runs the other five by 0.12.0's readings).
    - **L4, conformance harness (L)**: G6, starting with a full gaps list.
      It merges early, and L2 and L3 then remove entries.
+     - Built 18 December 2026: `crates/af-review/tests/conformance.rs`
+       compares all 59 cases (54 written, 5 generated) by 137 items, each
+       pre-check a case covers and each packet expectation. 114 pass;
+       `testdata/sccg/conformance-gaps.toml` lists the other 23. L3 has 8
+       (EV.10 is not run) and L7 has 3 (an ACP on an element, with its
+       description). One is a defect: an evidence item's owner has no
+       carrier (#1416). Ten are `sccg`: packages a profile does not name,
+       `omitted` leaving out cut fields, a challenger missing from
+       CHILDREN, and a Strategy supported by a module reference. One is
+       `out-of-scope` (CAE).
+     - L2a and L2b have none yet. The cases of several parents ask
+       INHERITED_CONTEXT of evidence, which `evidence_review` does not name.
+       The schema check (D6) is L2b's.
+     - It fixed one defect: `EVIDENCE_PATH` is nearest first, then in
+       argument order (V27), so a cut keeps the nearest.
+     - Where a case's modules interleave (`scale-modules-10`), each module's
+       nodes are written together. Argument order there is the case's order
+       within each module.
    - **L5, stopgaps (S)**: G4. It merges before L2, since both touch
      packet.rs:407–417.
    - **L8, attestation (S)**: G7.

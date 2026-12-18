@@ -1,0 +1,167 @@
+# What Forge does not yet answer as SCCG 0.12.0's conformance cases expect
+# (G6 of docs/roadmap/sccg-0.12.md, lane L4 of #1397).
+#
+# The test (crates/af-review/tests/conformance.rs) writes every case of
+# external/safety-case-core-guidelines/conformance/{cases,generated} as SACM
+# and compares each item: each pre-check the case covers (the item is the
+# check's id), each packet expectation ("<PACKAGE> of <element>", with
+# " (2)" for a second one), "case" when it cannot be read, and "cae" when
+# CAE nodes were left out. It fails on an item that fails and is not listed
+# here, on one listed that passes, and on one listed that no case has.
+# A lane that closes a gap takes its entry off in the same change.
+#
+# lane: the plan's lane that closes it (L2a, L2b, L3, L6, L7); `defect`
+# with its `issue`; `sccg` where SCCG's case looks wrong (to be raised
+# with SCCG); `out-of-scope` for what Forge does not do (CAE).
+#
+# The payload schema check of every package (D6) is not run yet: lane L2b
+# adds it.
+
+# L3: check-evidence-restated (EV.10) is not run by Forge yet.
+
+[[gap]]
+case = "ev10-claim-is-not-checked"
+item = "check-evidence-restated"
+lane = "L3"
+reason = "EV.10's pre-check is not run yet"
+
+[[gap]]
+case = "ev10-digits-in-identifiers-paths-and-words"
+item = "check-evidence-restated"
+lane = "L3"
+reason = "EV.10's pre-check is not run yet"
+
+[[gap]]
+case = "ev10-named-and-located"
+item = "check-evidence-restated"
+lane = "L3"
+reason = "EV.10's pre-check is not run yet"
+
+[[gap]]
+case = "ev10-numbers-and-identifiers-without-a-path"
+item = "check-evidence-restated"
+lane = "L3"
+reason = "EV.10's pre-check is not run yet"
+
+[[gap]]
+case = "ev10-one-identifier-and-a-path"
+item = "check-evidence-restated"
+lane = "L3"
+reason = "EV.10's pre-check is not run yet"
+
+[[gap]]
+case = "ev10-repeated-identifier-counts-once"
+item = "check-evidence-restated"
+lane = "L3"
+reason = "EV.10's pre-check is not run yet"
+
+[[gap]]
+case = "ev10-restated-test-suite"
+item = "check-evidence-restated"
+lane = "L3"
+reason = "EV.10's pre-check is not run yet"
+
+[[gap]]
+case = "ev10-two-identifiers-and-a-path"
+item = "check-evidence-restated"
+lane = "L3"
+reason = "EV.10's pre-check is not run yet"
+
+# L7: the Confidence Argument, an ACP's description (D4).
+
+[[gap]]
+case = "acp-text-on-an-element"
+item = "SELECTED_JUSTIFICATION of CA1"
+lane = "L7"
+reason = "An ACP's description is not reviewed as a justification yet, and this ACP is on an element, where Forge draws none (E11): CA1 is read as a goal"
+
+[[gap]]
+case = "acp-text-on-an-element"
+item = "CONFIDENCE_OF of CA1"
+lane = "L7"
+reason = "An ACP on an element (Sn3) has no carrier: Forge draws ACPs on relationships only (E11), so CA1 names no claim point"
+
+[[gap]]
+case = "acp-text-on-an-element"
+item = "INHERITED_CONTEXT of CA1"
+lane = "L7"
+reason = "With no claim point (E11), CA1 has no `from` end to inherit Sn3's context through"
+
+# Defects: no lane plans them.
+
+[[gap]]
+case = "ev7-one-attribute-carried"
+item = "check-evidence-control-attributes"
+lane = "defect"
+issue = 1416
+reason = "An evidence item's owner has no SACM carrier (V18), so a recorded owner still makes an EV.7 candidate"
+
+# SCCG: the case looks wrong, or asks what Forge's packet cannot be.
+
+[[gap]]
+case = "profiles-structural-packages"
+item = "CHILDREN of G2"
+lane = "sccg"
+reason = "CC1 challenges G2, and the same case gives G2 as CC1's PARENT, yet CHILDREN of G2 leaves CC1 out. Forge lists a challenger as a child, relationship type Challenges (V22)"
+
+[[gap]]
+case = "profiles-structural-packages"
+item = "INHERITED_CONTEXT of Sn1"
+lane = "sccg"
+reason = "evidence_review names no INHERITED_CONTEXT, so no packet of evidence sends it"
+
+[[gap]]
+case = "shared-evidence-two-scopes"
+item = "INHERITED_CONTEXT of Sn1"
+lane = "sccg"
+reason = "evidence_review names no INHERITED_CONTEXT, so no packet of evidence sends it"
+
+[[gap]]
+case = "scale-deep-chain-200"
+item = "INHERITED_CONTEXT of SnEnd"
+lane = "sccg"
+reason = "evidence_review names no INHERITED_CONTEXT, so no packet of evidence sends it"
+
+[[gap]]
+case = "scale-shared-50"
+item = "INHERITED_CONTEXT of SnShared"
+lane = "sccg"
+reason = "evidence_review names no INHERITED_CONTEXT, so no packet of evidence sends it"
+
+[[gap]]
+case = "scale-shared-50"
+item = "INHERITED_CONTEXT of SnShared (2)"
+lane = "sccg"
+reason = "evidence_review names no INHERITED_CONTEXT, so no packet of evidence sends it"
+
+[[gap]]
+case = "scale-deep-chain-200"
+item = "EVIDENCE_PATH of G0"
+lane = "sccg"
+reason = "path_elements is cut at its max_items of 200 (201 left out), so the package is partial; SCCG's reading counts only evidence_items toward the state"
+
+[[gap]]
+case = "scale-wide-300"
+item = "EVIDENCE_PATH of G0"
+lane = "sccg"
+reason = "path_elements is cut at its max_items too (101 left out); SCCG's omitted names only evidence_items"
+
+[[gap]]
+case = "scale-wide-300"
+item = "CHILDREN of S0"
+lane = "sccg"
+reason = "relationship_types has a max_items and is cut with child_elements (200 left out); SCCG's omitted names only child_elements"
+
+[[gap]]
+case = "scale-modules-10"
+item = "EVIDENCE_PATH of G0"
+lane = "sccg"
+reason = "Strategy S0 is supported by module reference R3, which GSN v3 does not allow (Table 1:4-2 has no strategy-to-module_reference; AF-GSN-006) and SACM cannot carry: in a Strategy's inference R3 is drawn neutral, so M3Sn is not reached"
+
+# Out of scope.
+
+[[gap]]
+case = "ar2-claim-to-sub-claim"
+item = "cae"
+lane = "out-of-scope"
+reason = "Forge is GSN: the case's CAE nodes and what it expects of them are left out; its GSN part is compared"

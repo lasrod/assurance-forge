@@ -1011,9 +1011,10 @@ impl<'a> Builder<'a> {
         Built::Fields(map)
     }
 
-    /// The nodes on the support paths from the node down to Solutions, in
-    /// the argument's order from the node, and the Solutions reached (V16,
-    /// V27). At an away goal the path goes on from the goal it cites, in
+    /// The nodes on the support paths from the node down to Solutions, and
+    /// the Solutions reached (V16, V27), each list nearest first by the
+    /// fewest links down, then in argument order (SCCG 0.12.0), so a cut at
+    /// `max_items` keeps the nearest. At an away goal the path goes on from the goal it cites, in
     /// its own module, as EV.1's trace does (V16): the away goal, then the
     /// goal cited and what is below it. At a module reference it goes on
     /// from the goals it stands for (`referenced_goals`; decided by the user
@@ -1175,6 +1176,23 @@ impl<'a> Builder<'a> {
             &mut path,
             &mut evidence,
         );
+        // Nearest first, then in argument order (SCCG 0.12.0): the walk
+        // finds them depth first.
+        let depth = depths_down(document, view, self.node.id.as_str());
+        let position: BTreeMap<&str, usize> = view
+            .nodes
+            .iter()
+            .enumerate()
+            .map(|(index, node)| (node.id.as_str(), index))
+            .collect();
+        let key = |id: &&str| {
+            (
+                depth.get(*id).copied().unwrap_or(usize::MAX),
+                position.get(*id).copied().unwrap_or(usize::MAX),
+            )
+        };
+        path.sort_by_key(key);
+        evidence.sort_by_key(key);
         // Each a `path_element`: `cites` as every element has it, and the
         // module it is in where the case has modules, as PARENT names it.
         let modular = modular(view);
@@ -1424,6 +1442,60 @@ fn in_argument_order(
             .unwrap_or(usize::MAX)
     });
     found
+}
+
+/// The fewest links down from `from` to each node `EVIDENCE_PATH`'s walk
+/// reaches, by the walk's own steps: a support line that is not defeated,
+/// an away goal on to the goal it cites, and a module or contract
+/// reference on to the goals it stands for.
+fn depths_down<'v>(
+    document: &sacm::model::Document,
+    view: &'v View,
+    from: &'v str,
+) -> BTreeMap<&'v str, usize> {
+    let mut depth: BTreeMap<&'v str, usize> = BTreeMap::from([(from, 0)]);
+    let mut frontier: Vec<&'v str> = vec![from];
+    let mut level = 0;
+    while !frontier.is_empty() {
+        level += 1;
+        let mut following: Vec<&'v str> = Vec::new();
+        for at in frontier {
+            let mut below: Vec<&'v str> = view
+                .edges
+                .iter()
+                .filter(|edge| {
+                    edge.kind == EdgeKind::SupportedBy && edge.from == at && !edge.defeated
+                })
+                .map(|edge| edge.to.as_str())
+                .collect();
+            if at != from
+                && let Some(node) = view.nodes.iter().find(|node| node.id == at)
+            {
+                if let Some(away) = &node.away
+                    && node.kind == NodeKind::Goal
+                {
+                    below.push(away.cites.as_str());
+                }
+                if node.kind.is_reference()
+                    && let Some(reference) = &node.reference
+                {
+                    below.extend(af_gsn::view::referenced_goals(
+                        document,
+                        view,
+                        &reference.names,
+                    ));
+                }
+            }
+            for each in below {
+                if !depth.contains_key(each) {
+                    depth.insert(each, level);
+                    following.push(each);
+                }
+            }
+        }
+        frontier = following;
+    }
+    depth
 }
 
 /// Whether the view's nodes are in more than one module: a case with
