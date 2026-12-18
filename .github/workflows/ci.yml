@@ -37,6 +37,7 @@ jobs:
       ui: ${{ steps.filter.outputs.ui }}
       website: ${{ steps.filter.outputs.website }}
       assurance: ${{ steps.filter.outputs.assurance }}
+      scripts: ${{ steps.filter.outputs.scripts }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -52,6 +53,7 @@ jobs:
             echo "website=true" >> "$GITHUB_OUTPUT"
             echo "packages=true" >> "$GITHUB_OUTPUT"
             echo "assurance=true" >> "$GITHUB_OUTPUT"
+            echo "scripts=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           changed=$(git diff --name-only "origin/${{ github.base_ref }}...HEAD")
@@ -63,6 +65,7 @@ jobs:
           website=false
           packages=false
           assurance=false
+          scripts=false
           # distribution/ and what the bundle and the plugin carry beside af-mcp;
           # ui/src/core/, which af-rebuild's RB2 test reads (#1328).
           if echo "$changed" | grep -qE '^(crates/|Cargo\.(toml|lock)$|\.cargo/|rust-toolchain\.toml$|rustfmt\.toml$|testdata/|distribution/|ui/src/core/|LICENSE\.md$|THIRD-PARTY-NOTICES\.md$|assets/|external/safety-case-core-guidelines$|\.github/workflows/ci\.yml$)'; then rust=true; fi
@@ -91,6 +94,10 @@ jobs:
           # run in the Rust job when that runs, and in a job of their own
           # when only these changed.
           if echo "$changed" | grep -qE '^(docs/|ui/|\.github/|crates/|fuzz/|changes/|deploy/|\.cargo/|Cargo\.(toml|lock)$|deny\.toml$|osv-scanner\.toml$|rust-toolchain\.toml$|[^/]+\.md$|external/safety-case-core-guidelines$)'; then assurance=true; fi
+          # The nightly's and the review eval's scripts, whose pure parts
+          # have tests of their own (docs/testing/review-eval.md).
+          if echo "$changed" | grep -qE '^(scripts/|\.github/workflows/ci\.yml$)'; then scripts=true; fi
+          echo "scripts=$scripts" >> "$GITHUB_OUTPUT"
           echo "rust=$rust" >> "$GITHUB_OUTPUT"
           echo "assurance=$assurance" >> "$GITHUB_OUTPUT"
           echo "packages=$packages" >> "$GITHUB_OUTPUT"
@@ -310,6 +317,22 @@ jobs:
       - run: node --test ui/website/website.test.mjs
       - run: pnpm --dir ui/website install --frozen-lockfile --ignore-workspace
       - run: node ui/website/files.mjs --check
+
+  # The scripts' own tests: the session code the nightly's agent run and
+  # the review eval share, and the eval's arguments, pins and report
+  # reader. The eval itself never runs in CI: it needs a real agent.
+  scripts:
+    name: Scripts (node --test)
+    needs: changes
+    if: needs.changes.outputs.scripts == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: node --test "scripts/**/*.test.mjs"
 
   # Goal G9's check: the desktop application builds on Windows, and starts
   # with the sample. The release build embeds a placeholder page, as the

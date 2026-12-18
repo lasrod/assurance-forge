@@ -1,0 +1,984 @@
+// The SCCG review-quality eval (#1397, lane L9; docs/testing/review-eval.md):
+// the same review cases, reviewed by Claude Code over af-mcp on two commits,
+// the baseline (SCCG 0.11) and the candidate (0.12), with no API key and no
+// provider call from Assurance Forge (RA1).
+//
+//   node scripts/eval/review-eval.mjs <build|run|report|all> <out>
+//     --baseline <sha> --candidate <sha> [--cases <path[#ID+ID],...>]
+//     [--runs n] [--model <full id>] [--concurrency 2] [--budget-usd 1]
+//     [--timeout-minutes 15] [--seed n] [--expect-sccg 0.11.0,0.12.0]
+//     [--claude claude] [--dry-run]
+//
+// build: each commit in a worktree and target folder of its own under
+//   <out>/builds/, af-mcp built there, and the SCCG version it reports
+//   through `status` checked against the one expected.
+// run: one `claude -p` session per review pass, on a scratch copy of the
+//   case of its own, with the pass reviewer of that commit's
+//   distribution/claude-code/agents/pass-reviewer.md; the passes of a node
+//   one after another, each saving its review. The two commits' units
+//   alternate in a shuffled order. Each unit writes
+//   runs/<case>/<node>/<side>/run<k>/record.json. A record already there is
+//   kept, so a run stopped part way goes on where it stopped; one with a
+//   session that did not start or ended in an error is run again.
+// report: report.md and report.json from the records; it refuses to compare
+//   when the model or Claude Code version differs between sessions.
+// all: build, run, then report, each only if the one before succeeded.
+//
+// <out>/manifest.json comes first and pins everything: the arguments, the
+// commits and the cases frozen into <out>/cases/ are written to it before
+// anything else, and every stage compares the arguments it is given with
+// the pinned ones, and the builds and the plan with theirs, refusing a
+// difference before it writes. Every file is written whole (to .tmp, then
+// renamed); a record that does not read is set aside and its unit run
+// again, and the report counts it as missing.
+// --dry-run: a scripted MCP client in place of the model, which marks every
+//   pass as having found nothing; it checks the harness, not a review.
+//
+// Exits 0 when the stage did what it was asked, 1 when a pin or a session
+// failed or the stage was refused, 2 on a usage error or an output folder
+// inside a project.
+
+import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { basename, dirname, join, parse, relative, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { billingSourceLabel, billingFailure, claudeVersion, killTree, mcpClient, planOnlyEnv, readTranscript, runClaude, summarizeTranscript } from '../lib/claude-session.mjs';
+import { copyCaseFolder, folderDigest, freezeCase, readJsonSafe, readSavedReview, runPool, setAside, writeJsonAtomic, writeTextAtomic } from './scratch.mjs';
+import {
+  allTreeRows,
+  argumentPins,
+  failedPasses,
+  folderName,
+  mergedPasses,
+  parseAgentDefinition,
+  parseArguments,
+  passOutcome,
+  NO_PACKET_CODES,
+  passPrompt,
+  pinDifferences,
+  pinFailures,
+  planFailures,
+  planNodes,
+  resumeAction,
+  PROMPT_TEMPLATE,
+  schedule,
+  sessionTools,
+  unitDone,
+  USAGE,
+  UsageError,
+  validRecord,
+} from './eval-lib.mjs';
+import { normalizeReport, passCoverage } from './normalize.mjs';
+
+const repo = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
+const SERVER = 'assurance-forge';
+const PASS_REVIEWER = 'distribution/claude-code/agents/pass-reviewer.md';
+const SCCG_SUBMODULE = 'external/safety-case-core-guidelines';
+
+let options;
+try {
+  options = parseArguments(process.argv.slice(2));
+} catch (error) {
+  if (!(error instanceof UsageError)) throw error;
+  console.error(`${error.message}\n${USAGE}`);
+  process.exit(2);
+}
+const out = resolve(options.out);
+const SIDES = ['baseline', 'candidate'];
+
+// A session's folder is under <out>, and Claude Code reads CLAUDE.md and
+// .claude/ from the folders above the one it starts in: <out> must be in
+// no repository and below no such file, or the reviewers would read
+// Assurance Forge's own development instructions.
+function outsideProjects(folder) {
+  const home = resolve(homedir());
+  for (let at = folder; ; at = dirname(at)) {
+    if (existsSync(join(at, '.git'))) return `${at} is a git checkout`;
+    for (const name of ['CLAUDE.md', 'CLAUDE.local.md']) if (existsSync(join(at, name))) return `${join(at, name)} exists`;
+    if (at !== home && existsSync(join(at, '.claude'))) return `${join(at, '.claude')} exists`;
+    if (at === parse(at).root) return null;
+  }
+}
+const outsideWhy = outsideProjects(out);
+if (outsideWhy) {
+  console.error(`refused: the output folder must be outside any project, and ${outsideWhy}`);
+  process.exit(2);
+}
+
+const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
+const sha256File = (path) => sha256(readFileSync(path));
+// Every file is written whole or not at all.
+const writeJson = writeJsonAtomic;
+const MANIFEST = join(out, 'manifest.json');
+const BUILDS = join(out, 'builds.json');
+const MANIFEST_FORMAT = 'assurance-forge-review-eval';
+const MANIFEST_VERSION = 3;
+
+// A stage that will not go on: said as `refused: ...`, exit 1.
+class Refusal extends Error {}
+
+const log = (line) => console.log(`[${new Date().toISOString().slice(11, 19)}] ${line}`);
+
+function git(args, cwd = repo) {
+  const answer = spawnSync('git', args, { cwd, encoding: 'utf8', windowsHide: true });
+  if (answer.status !== 0) throw new Error(`git ${args.join(' ')}: ${answer.stderr.trim()}`);
+  return answer.stdout.trim();
+}
+
+const exe = process.platform === 'win32' ? '.exe' : '';
+
+// A fresh af-mcp of a build, allowed `folder` alone, with an empty folder
+// for the desktop application to be looked for in.
+function client(build, folder, instances) {
+  mkdirSync(instances, { recursive: true });
+  return mcpClient({
+    command: build.afMcp,
+    args: ['--allow', folder],
+    env: { ...process.env, ASSURANCE_FORGE_INSTANCES: instances },
+    clientName: 'review-eval',
+  });
+}
+
+async function withClient(build, folder, instances, work) {
+  const mcp = client(build, folder, instances);
+  try {
+    await mcp.start();
+    return await work(mcp);
+  } finally {
+    mcp.stop();
+  }
+}
+
+// ===== build =====
+
+async function buildOne(sha) {
+  const dir = join(out, 'builds', sha.slice(0, 12));
+  const src = join(dir, 'src');
+  const target = join(dir, 'target');
+  if (!existsSync(src)) {
+    mkdirSync(dir, { recursive: true });
+    git(['worktree', 'add', '--detach', src, sha]);
+  }
+  if (git(['rev-parse', 'HEAD'], src) !== sha) throw new Error(`${src} is not at ${sha}`);
+  git(['submodule', 'update', '--init', SCCG_SUBMODULE], src);
+  log(`building af-mcp at ${sha.slice(0, 12)} into ${target}`);
+  const cargo = spawnSync('cargo', ['build', '-p', 'af-mcp'], {
+    cwd: src,
+    env: { ...process.env, CARGO_TARGET_DIR: target },
+    stdio: 'inherit',
+    windowsHide: true,
+  });
+  if (cargo.status !== 0) throw new Error(`cargo build -p af-mcp failed at ${sha}`);
+  const afMcp = join(target, 'debug', `af-mcp${exe}`);
+  const probe = join(dir, 'probe');
+  mkdirSync(join(probe, 'allowed'), { recursive: true });
+  const status = await withClient({ afMcp }, join(probe, 'allowed'), join(probe, 'instances'), (mcp) => mcp.tool('status', {}));
+  if (typeof status.sccg_version !== 'string' || typeof status.server_version !== 'string') {
+    throw new Error(`af-mcp at ${sha} answered status without sccg_version or server_version: ${JSON.stringify(status).slice(0, 200)}`);
+  }
+  const passReviewer = join(src, PASS_REVIEWER);
+  return {
+    sha,
+    // The submodule commit the tree records, and the one checked out.
+    sccgSubmodule: git(['rev-parse', `HEAD:${SCCG_SUBMODULE}`], src),
+    sccgSubmoduleCheckedOut: git(['rev-parse', 'HEAD'], join(src, SCCG_SUBMODULE)),
+    sccgVersion: status.sccg_version,
+    serverVersion: status.server_version,
+    src,
+    afMcp,
+    afMcpSha256: sha256File(afMcp),
+    passReviewer,
+    passReviewerSha256: sha256File(passReviewer),
+    // Read here, so a definition that does not parse stops the build.
+    sessionTools: sessionTools(parseAgentDefinition(readFileSync(passReviewer, 'utf8')), SERVER),
+  };
+}
+
+// What the manifest pins of a build: everything but its paths on disk.
+const SIDE_PINS = ['sha', 'sccgSubmodule', 'sccgSubmoduleCheckedOut', 'sccgVersion', 'serverVersion', 'afMcpSha256', 'passReviewerSha256', 'sessionTools'];
+const sidePins = (build) => Object.fromEntries(SIDE_PINS.map((name) => [name, build[name]]));
+const differingPins = (pinned, build) => SIDE_PINS.filter((name) => JSON.stringify(pinned[name]) !== JSON.stringify(build[name]));
+
+async function build(manifest) {
+  const full = Object.fromEntries(SIDES.map((side) => [side, manifest.pins[side]]));
+  const made = new Map();
+  for (const sha of new Set(Object.values(full))) made.set(sha, await buildOne(sha));
+  const builds = Object.fromEntries(SIDES.map((side) => [side, made.get(full[side])]));
+  const expected = manifest.pins.expectedSccg;
+  for (const side of SIDES) log(`${side} ${builds[side].sha.slice(0, 12)}: SCCG ${builds[side].sccgVersion}, Assurance Forge ${builds[side].serverVersion}`);
+  const wrong = SIDES.filter((side) => builds[side].sccgVersion !== expected[side]);
+  if (wrong.length) {
+    // Neither pinned nor recorded: the run stage finds no build to use.
+    for (const side of wrong) console.error(`the ${side} reports SCCG ${builds[side].sccgVersion}, not ${expected[side]}`);
+    return false;
+  }
+  // A build again must be the build pinned: the same af-mcp, pass reviewer
+  // and catalogue, byte for byte.
+  if (manifest.sides !== null) {
+    for (const side of SIDES) {
+      const differ = differingPins(manifest.sides[side], builds[side]);
+      if (differ.length) throw new Refusal(`the ${side} built again differs from the build ${MANIFEST} pins in ${differ.join(', ')}; use a new output folder`);
+    }
+  } else {
+    manifest.sides = Object.fromEntries(SIDES.map((side) => [side, sidePins(builds[side])]));
+    writeJson(MANIFEST, manifest);
+  }
+  writeJson(BUILDS, builds);
+  return true;
+}
+
+// The builds of builds.json, each the build the manifest pins, with its
+// af-mcp and pass reviewer still the files hashed.
+function pinnedBuilds(manifest) {
+  if (manifest.sides === null) throw new Refusal(`${MANIFEST} pins no builds yet: run the build stage first`);
+  const valid = (value) => value !== null && typeof value === 'object' && SIDES.every((side) => value[side] && typeof value[side].afMcp === 'string' && typeof value[side].passReviewer === 'string');
+  const read = readJsonSafe(BUILDS, valid);
+  if (read.state !== 'ok') throw new Refusal(`${BUILDS} is ${read.state === 'missing' ? 'not there' : `damaged (${read.why})`}: run the build stage again`);
+  const builds = read.value;
+  for (const side of SIDES) {
+    const differ = differingPins(manifest.sides[side], builds[side]);
+    if (differ.length) throw new Refusal(`builds.json's ${side} differs from the build ${MANIFEST} pins in ${differ.join(', ')}: run the build stage again`);
+    if (!existsSync(builds[side].afMcp) || sha256File(builds[side].afMcp) !== manifest.sides[side].afMcpSha256) throw new Refusal(`the ${side}'s af-mcp changed since it was built: run the build stage again`);
+    if (!existsSync(builds[side].passReviewer) || sha256File(builds[side].passReviewer) !== manifest.sides[side].passReviewerSha256) throw new Refusal(`the ${side}'s pass reviewer changed since it was built: run the build stage again`);
+  }
+  return builds;
+}
+
+// ===== run =====
+
+// Every row of the case's argument tree, however deep: argument_tree lists
+// at most TREE_DEPTH levels below its start, so the walk asks again from
+// each row at the deepest level (af_agent::MAX_DEPTH).
+const TREE_DEPTH = 6;
+const treeRows = (mcp) => allTreeRows((args) => mcp.tool('argument_tree', args), TREE_DEPTH);
+
+// The case's folder is copied whole (copyCaseFolder), without any saved
+// review: each review starts with none.
+const CASE_FOLDER_MAX = 64 * 1024 * 1024;
+function folderSize(folder) {
+  let size = 0;
+  for (const entry of readdirSync(folder, { withFileTypes: true })) {
+    const path = join(folder, entry.name);
+    if (entry.isDirectory()) size += entry.name === '.git' ? 0 : folderSize(path);
+    else size += statSync(path).size;
+  }
+  return size;
+}
+const copyCase = copyCaseFolder;
+
+// The sessions running now, each killed with its children if the run ends
+// before they do.
+const live = new Set();
+const killLive = () => {
+  for (const child of live) killTree(child);
+  live.clear();
+};
+// Why the run stops early, once something says it must: no unit starts
+// after it, no pass of a unit under way, and the sessions running are
+// killed at once.
+let stopReason = null;
+const stopRun = (why) => {
+  if (stopReason === null) {
+    stopReason = why;
+    console.error(`stopping the run: ${why}`);
+  }
+  killLive();
+};
+process.on('SIGINT', () => {
+  killLive();
+  process.exit(130);
+});
+// Whatever escapes, the sessions running do not outlive the run.
+for (const event of ['uncaughtException', 'unhandledRejection']) {
+  process.on(event, (error) => {
+    console.error(`${event}: ${error?.stack ?? error}`);
+    killLive();
+    process.exit(1);
+  });
+}
+
+// The name of the review saved beside the scratch case, as af-mcp's
+// open_case gives it: null when none was saved.
+async function savedReviewName(build, folder, instances, caseName) {
+  return withClient(build, folder, instances, async (mcp) => {
+    const answer = await mcp.tool('open_case', { path: caseName });
+    if (!('review' in answer) || (answer.review !== null && typeof answer.review !== 'string')) throw new Error(`open_case answered no review name: ${JSON.stringify(answer).slice(0, 200)}`);
+    return answer.review;
+  });
+}
+
+// One case on one commit: its nodes to review, by identifier and SACM id,
+// and each one's passes as that commit's packet gives them.
+async function planCase(build, spec, source, scratch) {
+  const caseName = basename(source);
+  const folder = join(scratch, 'case');
+  rmSync(scratch, { recursive: true, force: true });
+  copyCase(source, folder);
+  return withClient(build, folder, join(scratch, 'instances'), async (mcp) => {
+    await mcp.tool('open_case', { path: caseName });
+    const rows = await treeRows(mcp);
+    const { nodes, skipped } = await planNodes({ path: spec.path, wanted: spec.nodes, rows, packet: (id) => mcp.tool('review_packet', { node: id, passes_only: true }) });
+    return { caseName, source, casePath: spec.path, folderName: folderName(spec.path), rows: rows.length, nodes, skipped };
+  });
+}
+
+// The scripted pass of a dry run: what a reviewer that found nothing does.
+async function dryPass(build, folder, instances, { caseName, sacmId, pass }) {
+  const started = Date.now();
+  const toolsCalled = {};
+  const call = async (mcp, name, args) => {
+    toolsCalled[name] = (toolsCalled[name] ?? 0) + 1;
+    return mcp.tool(name, args);
+  };
+  let error = null;
+  await withClient(build, folder, instances, async (mcp) => {
+    await call(mcp, 'open_case', { path: caseName });
+    const packet = await call(mcp, 'review_packet', pass ? { node: sacmId, pass } : { node: sacmId });
+    if (typeof packet.packet_ref !== 'string') throw new Error(`review_packet answered no packet_ref: ${JSON.stringify(packet).slice(0, 200)}`);
+    await call(mcp, 'mark_nothing_found', pass ? { packet: packet.packet_ref, pass } : { packet: packet.packet_ref });
+    await call(mcp, 'save_review', {});
+  }).catch((caught) => {
+    error = caught instanceof Error ? caught.message : String(caught);
+  });
+  return {
+    exitCode: error ? 1 : 0,
+    timedOut: false,
+    spawnError: null,
+    seconds: (Date.now() - started) / 1000,
+    summary: { model: null, modelsUsed: [], claudeCodeVersion: null, billingSource: null, final: null, turns: null, costUsd: null, toolsCalled, refusals: error ? [{ code: null, text: error }] : [] },
+  };
+}
+
+async function claudePass(build, dir, folder, instances, prompt, agent, tools, env) {
+  const work = join(dir, 'work');
+  mkdirSync(work, { recursive: true });
+  const config = join(dir, 'mcp.json');
+  writeJson(config, { mcpServers: { [SERVER]: { command: resolve(build.afMcp), args: ['--allow', folder], env: { ASSURANCE_FORGE_INSTANCES: instances } } } });
+  const agents = join(dir, 'agents.json');
+  writeJson(agents, { 'pass-reviewer': { description: agent.description, prompt: agent.body, tools } });
+  writeTextAtomic(join(dir, 'prompt.txt'), `${prompt}\n`);
+  const transcriptPath = join(dir, 'transcript.jsonl');
+  const args = [
+    '-p',
+    prompt,
+    '--model',
+    options.model,
+    // The session is the commit's pass reviewer: its prompt and its tools.
+    '--agents',
+    agents,
+    '--agent',
+    'pass-reviewer',
+    '--mcp-config',
+    config,
+    '--strict-mcp-config',
+    '--allowedTools',
+    tools.join(','),
+    // No built-in tool: the reviewer reaches the case through af-mcp alone.
+    '--tools',
+    '',
+    '--disable-slash-commands',
+    // The user's own settings, hooks and plugins stay out of the run.
+    '--setting-sources',
+    'project',
+    '--no-session-persistence',
+    '--max-budget-usd',
+    String(options.budgetUsd),
+    '--output-format',
+    'stream-json',
+    '--verbose',
+  ];
+  const ran = await runClaude({
+    claudeCommand: options.claude,
+    args,
+    prompt,
+    cwd: work,
+    env,
+    transcriptPath,
+    stderrPath: join(dir, 'claude-stderr.log'),
+    timeoutMinutes: options.timeoutMinutes,
+    onSpawn: (child) => live.add(child),
+    onClose: (child) => live.delete(child),
+    // A session billing an API account, or on another model, is stopped at
+    // its init event, before its first turn, and so is the whole run.
+    onInit: (init) => {
+      const billing = billingFailure({ model: init.model ?? null, claudeCodeVersion: init.claude_code_version ?? null, billingSource: billingSourceLabel(init.apiKeySource) });
+      if (billing) stopRun(billing);
+      else if (init.model !== options.model) stopRun(`a session ran on ${JSON.stringify(init.model)}, not ${options.model}`);
+    },
+  });
+  return { ...ran, summary: summarizeTranscript(readTranscript(transcriptPath)) };
+}
+
+// What af-mcp left after a pass's session, checked by the harness: the
+// case's own saved review, read and normalized. A failure here is the
+// harness's own (its client, a report named but unreadable, the reader),
+// never counted against the reviewer.
+async function checkPass({ build, plan, node, pass, unitDir, dir, folder, ran }) {
+  let reviewName = null;
+  let reportError = null;
+  try {
+    reviewName = await savedReviewName(build, folder, join(dir, 'check-instances'), plan.caseName);
+  } catch (error) {
+    reportError = `the check's own client: ${error.message}`;
+  }
+  let checkFailed = reportError !== null;
+  const saved = readSavedReview(folder, reviewName);
+  const reportFile = saved.report ? saved.name : null;
+  if (saved.error) {
+    reportError = reportError ?? saved.error;
+    checkFailed = true;
+  }
+  let normalized = null;
+  if (saved.report) {
+    try {
+      normalized = normalizeReport(saved.report);
+    } catch (error) {
+      reportError = error.message;
+      checkFailed = true;
+    }
+  }
+  // Null where no report was read: what follows says so, never "covered".
+  const coverage = normalized ? passCoverage(normalized, { node: node.sacmId, pass: pass.id, guidelines: pass.guidelines }) : null;
+  const { summary } = ran;
+  const samePass = (entry) => entry.node === node.sacmId && entry.pass === pass.id;
+  const initSeen = summary.model != null || summary.claudeCodeVersion != null;
+  const scratchCase = join(folder, plan.caseName);
+  return {
+    pass: pass.id,
+    outcome: passOutcome({ dryRun: options.dryRun, exitCode: ran.exitCode, timedOut: ran.timedOut, spawnError: ran.spawnError, final: summary.final, initSeen, checkFailed, saved: normalized !== null, covered: coverage !== null && coverage.covered }),
+    seconds: ran.seconds === null ? null : Math.round(ran.seconds * 10) / 10,
+    turns: summary.turns,
+    costUsd: summary.costUsd,
+    model: summary.model,
+    billingSource: summary.billingSource,
+    modelsUsed: summary.modelsUsed,
+    claudeCodeVersion: summary.claudeCodeVersion,
+    exitCode: ran.exitCode,
+    timedOut: ran.timedOut,
+    spawnError: ran.spawnError,
+    // Shown only: a dry run, or a session with no result event, has none.
+    resultSubtype: summary.final === null ? null : (summary.final.subtype ?? null),
+    caseChanged: !existsSync(scratchCase) || !readFileSync(scratchCase).equals(readFileSync(plan.source)),
+    toolsCalled: summary.toolsCalled,
+    refusals: summary.refusals,
+    coverage,
+    report: reportFile ? relative(unitDir, join(folder, reportFile)).replaceAll('\\', '/') : null,
+    reportError,
+    shape: normalized === null ? null : normalized.shape,
+    findings: normalized ? normalized.findings.filter(samePass) : [],
+    withdrawn: normalized ? normalized.withdrawn.filter(samePass).length : 0,
+    marks: normalized ? normalized.coverage.filter(samePass) : [],
+  };
+}
+
+// A session recorded before, as checkPass needs it: from its transcript
+// where there is one, else (a dry run, or a transcript gone) from the
+// record, which validRecord has checked holds every field. With no
+// transcript there is no result event: a real session's then reads as
+// no-result, and runs again.
+function ranBefore(dir, before) {
+  const transcript = join(dir, 'transcript.jsonl');
+  const summary = existsSync(transcript)
+    ? summarizeTranscript(readTranscript(transcript))
+    : { model: before.model, modelsUsed: before.modelsUsed, claudeCodeVersion: before.claudeCodeVersion, billingSource: before.billingSource, final: null, turns: before.turns, costUsd: before.costUsd, toolsCalled: before.toolsCalled, refusals: before.refusals };
+  return { exitCode: before.exitCode, timedOut: before.timedOut, spawnError: before.spawnError, seconds: before.seconds, summary };
+}
+
+// A unit's record as the run wrote it, or null: one that does not read, or
+// is not this unit's, is set aside as damaged and the unit runs again.
+function readRecord(unit, recordPath) {
+  const read = readJsonSafe(recordPath, (record) => validRecord(record) && sameUnit(unit, record));
+  if (read.state === 'ok') return read.value;
+  if (read.state === 'damaged') {
+    const aside = setAside(recordPath);
+    log(`${unit.key}: record.json is damaged (${read.why}); set aside as ${relative(out, aside)}, and the unit runs again`);
+  }
+  return null;
+}
+const sameUnit = (unit, record) => record.side === unit.side && record.casePath === unit.plan.casePath && record.node === unit.node.identifier && record.run === unit.run;
+
+// One unit: one node's review on one commit in one run, pass by pass, each
+// pass a session on a scratch copy of its own, as the review skill gives
+// each pass a reviewer that has not seen the others' work. A run going on
+// keeps each pass's result, checks again a pass the harness failed to
+// check (its session and saved review kept), and runs again only a session
+// that did not run as a review, or whose saved review is gone.
+async function runUnit(unit, context) {
+  const { build, plan, node } = unit;
+  const unitDir = join(out, unit.dir);
+  const recordPath = join(unitDir, 'record.json');
+  const previous = readRecord(unit, recordPath);
+  if (unitDone(node.passes, previous)) return previous;
+  // Never deleted: a pass finished before is kept as recorded, and one
+  // left unfinished is set aside below.
+  const passes = [];
+  const record = () => ({
+    case: plan.caseName,
+    casePath: plan.casePath,
+    node: node.identifier,
+    sacmId: node.sacmId,
+    side: unit.side,
+    sha: build.sha,
+    sccgVersion: build.sccgVersion,
+    run: unit.run,
+    dryRun: options.dryRun,
+    finishedAt: new Date().toISOString(),
+    passes: mergedPasses(node.passes, passes, previous === null ? [] : previous.passes),
+  });
+  // Written after each pass, so an interruption loses at most the pass
+  // under way.
+  const pushPass = (entry) => {
+    passes.push(entry);
+    writeJson(recordPath, record());
+  };
+  for (const pass of node.passes) {
+    // A run stopping starts no further session; the passes not run stay
+    // unrecorded, and a run going on runs them.
+    if (stopReason !== null) break;
+    const dir = join(unitDir, `pass-${folderName(pass.id === null ? 'one' : pass.id)}`);
+    const folder = join(dir, 'case');
+    const instances = join(dir, 'instances');
+    // Undefined when the record has no entry for the pass: run it.
+    const before = previous === null ? null : (previous.passes.find((entry) => entry.pass === pass.id) ?? null);
+    const action = resumeAction(before);
+    if (action === 'keep') {
+      passes.push(before);
+      continue;
+    }
+    if (action === 'recheck') {
+      const checked = await checkPass({ build, plan, node, pass, unitDir, dir, folder, ran: ranBefore(dir, before) });
+      // Gone, the saved review cannot be checked: the session runs again.
+      if (checked.outcome !== 'not-saved') {
+        log(`${unit.key} ${pass.id ?? 'one'}: checked again, ${checked.outcome}`);
+        pushPass(checked);
+        continue;
+      }
+    }
+    if (existsSync(dir)) {
+      const aside = `${dir}.attempt-${Date.now()}`;
+      renameSync(dir, aside);
+      log(`${unit.key} ${pass.id ?? 'one'}: run again; the earlier attempt is in ${relative(out, aside)}`);
+    }
+    mkdirSync(instances, { recursive: true });
+    copyCase(plan.source, folder);
+    const prompt = passPrompt({ caseName: plan.caseName, identifier: node.identifier, sacmId: node.sacmId, pass: pass.id });
+    const ran = options.dryRun
+      ? await dryPass(build, folder, instances, { caseName: plan.caseName, sacmId: node.sacmId, pass: pass.id })
+      : await claudePass(build, dir, folder, instances, prompt, context.agents[unit.side], context.tools[unit.side], context.env);
+    pushPass(await checkPass({ build, plan, node, pass, unitDir, dir, folder, ran }));
+  }
+  const done = record();
+  writeJson(recordPath, done);
+  return done;
+}
+
+// A unit the harness failed part way through: the passes it finished, as
+// recorded after each, kept; each other pass an error, run again by a run
+// going on.
+function failedUnitRecord(unit, error) {
+  const recorded = readRecord(unit, join(out, unit.dir, 'record.json'));
+  return {
+    case: unit.plan.caseName,
+    casePath: unit.plan.casePath,
+    node: unit.node.identifier,
+    sacmId: unit.node.sacmId,
+    side: unit.side,
+    sha: unit.build.sha,
+    sccgVersion: unit.build.sccgVersion,
+    run: unit.run,
+    dryRun: options.dryRun,
+    finishedAt: new Date().toISOString(),
+    error: error instanceof Error ? error.message : String(error),
+    passes: failedPasses(unit.node.passes, recorded === null ? [] : recorded.passes),
+  };
+}
+
+async function runAll(manifest) {
+  const { pins } = manifest;
+  const builds = pinnedBuilds(manifest);
+  // The auto-updater off, so Claude Code is the same version all run.
+  // The plan alone, never the API: the variables that would bill it are
+  // removed, and the manifest names them (never their values).
+  const { env, removed: removedEnv } = planOnlyEnv({ ...process.env, DISABLE_AUTOUPDATER: '1' });
+  if (removedEnv.length) log(`left out of every session, so it runs on the Claude plan: ${removedEnv.join(', ')}`);
+  const versionBefore = options.dryRun ? 'dry-run' : claudeVersion(options.claude, env);
+  if (manifest.claudeCodeVersion !== null && manifest.claudeCodeVersion !== versionBefore) {
+    throw new Refusal(`${MANIFEST} pins Claude Code ${manifest.claudeCodeVersion}, and claude --version now says ${versionBefore}; use a new output folder`);
+  }
+  const early = pinFailures({ expected: pins.expectedSccg, builds: manifest.sides, model: pins.model, claudeVersions: [versionBefore] });
+  if (early.length) throw new Refusal(early.join('; '));
+
+  // pinnedBuilds checked each pass reviewer against its hash.
+  const agents = {};
+  const tools = {};
+  for (const side of SIDES) {
+    agents[side] = parseAgentDefinition(readFileSync(builds[side].passReviewer, 'utf8'));
+    tools[side] = manifest.sides[side].sessionTools;
+  }
+
+  // The plan: each case's nodes and passes, as each commit gives them,
+  // from the cases frozen in <out>/cases/.
+  const plans = [];
+  for (const [at, entry] of manifest.cases.entries()) {
+    const spec = { path: entry.path, nodes: entry.nodes };
+    for (const side of SIDES) {
+      const plan = await planCase(builds[side], spec, frozenSource(entry), join(out, 'plan', `${at}-${side}`));
+      plans.push({ side, spec, plan });
+      log(`${side}: ${spec.path}, ${plan.rows} row(s) in its tree, ${plan.nodes.length} node(s) planned, ${plan.nodes.reduce((sum, node) => sum + node.passes.length, 0)} pass(es)${plan.skipped.length ? `, ${plan.skipped.length} without a review` : ''}`);
+    }
+  }
+  const seen = new Set();
+  for (const { side, spec, plan } of plans) {
+    for (const node of plan.nodes) {
+      const key = `${side}/${spec.path}/${node.identifier}`;
+      if (seen.has(key)) throw new Refusal(`${spec.path} ${node.identifier} is named twice in --cases`);
+      seen.add(key);
+    }
+  }
+  const planned = planFailures(plans);
+  if (planned.length) throw new Refusal(planned.join('; '));
+  const plan = plans.map(({ side, spec, plan: one }) => ({ side, case: spec.path, nodes: one.nodes, skipped: one.skipped }));
+
+  const units = [];
+  for (const { side, plan: one } of plans) {
+    for (const node of one.nodes) {
+      for (let run = 1; run <= pins.runs; run += 1) {
+        const dir = ['runs', one.folderName, folderName(node.identifier), side, `run${run}`].join('/');
+        units.push({ side, build: builds[side], plan: one, node, run, key: dir.slice('runs/'.length), dir });
+      }
+    }
+  }
+  const order = schedule(units, pins.seed);
+  const pinnedUnits = order.map((unit) => ({ dir: unit.dir, side: unit.side, case: unit.plan.casePath, node: unit.node.identifier, run: unit.run }));
+
+  // The plan is pinned before the first session; a run going on must plan
+  // the same, unit for unit.
+  if (manifest.plan === null) {
+    manifest.plan = plan;
+    manifest.units = pinnedUnits;
+    manifest.claudeCodeVersion = versionBefore;
+    manifest.environmentRemoved = removedEnv;
+    writeTextAtomic(join(out, 'prompt-template.txt'), `${PROMPT_TEMPLATE}\n`);
+    writeJson(MANIFEST, manifest);
+  } else if (JSON.stringify(manifest.plan) !== JSON.stringify(plan) || JSON.stringify(manifest.units) !== JSON.stringify(pinnedUnits)) {
+    throw new Refusal(`the cases plan other nodes or passes than ${MANIFEST} pins; use a new output folder`);
+  }
+
+  log(`${order.length} unit(s), ${order.reduce((sum, unit) => sum + unit.node.passes.length, 0)} session(s), ${pins.concurrency} at once, seed ${pins.seed}${options.dryRun ? ', dry run' : `, ${pins.model}`}`);
+  const records = [];
+  const context = { agents, tools, env };
+  const runOne = async (unit) => {
+    let record;
+    try {
+      record = await runUnit(unit, context);
+    } catch (error) {
+      // A unit that failed in the harness is recorded as an error, which a
+      // run going on tries again, and the other units go on.
+      record = failedUnitRecord(unit, error);
+      writeJson(join(out, unit.dir, 'record.json'), record);
+    }
+    records.push(record);
+    const line = record.passes.map((pass) => `${pass.pass === null ? 'one' : pass.pass} ${pass.outcome} ${pass.seconds}s ${pass.turns ?? '-'}t ${pass.costUsd ?? '-'}$`).join(', ');
+    log(`${unit.key}: ${line}`);
+    // A session on another model than the one pinned, or billing an API
+    // account, stops the run (onInit has already, for a live session).
+    for (const pass of record.passes) {
+      if (options.dryRun) break;
+      const billing = billingFailure(pass);
+      if (billing) stopRun(billing);
+      else if (pass.model !== null && pass.model !== pins.model) stopRun(`a session ran on ${pass.model}, not ${pins.model}`);
+    }
+  };
+  const results = await runPool(order, pins.concurrency, runOne, () => stopReason !== null);
+  // A unit whose failure could not even be recorded: the stage fails, and
+  // a run going on runs it again (it has no record).
+  const unrecorded = results.filter((result) => result.error !== null);
+  for (const { item, error } of unrecorded) console.error(`${item.key}: no record written: ${error instanceof Error ? error.message : String(error)}`);
+
+  const versionAfter = options.dryRun ? 'dry-run' : claudeVersion(options.claude, env);
+  const sessions = records.flatMap((record) => record.passes.map((pass) => ({ ...pass, dryRun: record.dryRun })));
+  manifest.modelSeen = [...new Set(sessions.map((session) => session.model).filter((model) => model !== null))];
+  manifest.claudeCodeVersionAfter = versionAfter;
+  manifest.pinFailures = pinFailures({ expected: pins.expectedSccg, builds: manifest.sides, model: pins.model, claudeVersions: [versionBefore, versionAfter], sessions });
+  if (stopReason) manifest.pinFailures.push(stopReason);
+  if (unrecorded.length) manifest.pinFailures.push(`${unrecorded.length} unit(s) failed with no record written`);
+  if (stopReason === null && records.length !== order.length) manifest.pinFailures.push(`${order.length - records.length} of ${order.length} planned unit(s) have no record`);
+  // The billing line from what the sessions said, once none billed an API
+  // account; null (not known) otherwise, with the failure in pinFailures.
+  const reached = sessions.filter((session) => !session.dryRun && (session.model !== null || session.claudeCodeVersion !== null));
+  manifest.billingSourcesSeen = [...new Set(reached.map((session) => session.billingSource))];
+  const billed = reached.some((session) => billingFailure(session) !== null);
+  manifest.billing = options.dryRun
+    ? 'none: a dry run, with no model session'
+    : billed
+      ? null
+      : `the Claude plan: ${reached.length} session(s) reported apiKeySource "none", and none another`;
+  manifest.finished = new Date().toISOString();
+  writeJson(MANIFEST, manifest);
+  const failedSessions = sessions.filter((session) => session.outcome !== 'completed').length;
+  for (const failure of manifest.pinFailures) console.error(`pin failed: ${failure}`);
+  if (failedSessions) console.error(`${failedSessions} of ${sessions.length} session(s) did not complete`);
+  return manifest.pinFailures.length === 0 && failedSessions === 0;
+}
+
+// ===== report =====
+
+// The record of each unit the manifest plans: one that is not there, does
+// not read, or is not its unit's is counted, never read with a default.
+function plannedRecords(manifest) {
+  const records = [];
+  let missing = 0;
+  const damaged = [];
+  for (const unit of manifest.units) {
+    const read = readJsonSafe(join(out, unit.dir, 'record.json'), validRecord);
+    if (read.state === 'missing') missing += 1;
+    else if (read.state === 'damaged') damaged.push(`${unit.dir} (${read.why})`);
+    else if (read.value.side !== unit.side || read.value.casePath !== unit.case || read.value.node !== unit.node || read.value.run !== unit.run) damaged.push(`${unit.dir} (another unit's record)`);
+    else records.push({ unit, record: read.value });
+  }
+  return { records, missing, damaged };
+}
+
+const mean = (values) => {
+  const known = values.filter((value) => typeof value === 'number');
+  return known.length ? known.reduce((sum, value) => sum + value, 0) / known.length : null;
+};
+const median = (values) => {
+  const known = values.filter((value) => typeof value === 'number').sort((a, b) => a - b);
+  if (!known.length) return null;
+  const middle = Math.floor(known.length / 2);
+  return known.length % 2 ? known[middle] : (known[middle - 1] + known[middle]) / 2;
+};
+// The sum of the values known: a dry run's sessions, and one stopped
+// before its result, have no cost.
+const knownSum = (values) => values.filter((value) => typeof value === 'number').reduce((sum, value) => sum + value, 0);
+const round = (value, places = 2) => (value === null ? null : Math.round(value * 10 ** places) / 10 ** places);
+
+// The first report: what ran, what each pass cost, and what each side
+// filed. The scores against the answer keys come with the scorer (L9's
+// third PR).
+function report(manifest) {
+  const { pins } = manifest;
+  if (manifest.sides === null || manifest.plan === null) throw new Refusal(`${MANIFEST} pins no plan yet: run the run stage first`);
+  const { records: found, missing, damaged } = plannedRecords(manifest);
+  const records = found.map(({ record }) => record);
+  const sessions = records.flatMap((record) => record.passes.map((pass) => ({ ...pass, side: record.side, node: record.node, case: record.case, run: record.run, dryRun: record.dryRun })));
+  const failures = pinFailures({
+    expected: pins.expectedSccg,
+    builds: manifest.sides,
+    model: pins.model,
+    claudeVersions: manifest.finished === null ? [manifest.claudeCodeVersion] : [manifest.claudeCodeVersion, manifest.claudeCodeVersionAfter],
+    sessions,
+  });
+  if (manifest.finished === null) failures.push('the run stage has not finished');
+  const sides = {};
+  for (const side of SIDES) {
+    const own = sessions.filter((session) => session.side === side);
+    const outcomes = {};
+    for (const session of own) outcomes[session.outcome] = (outcomes[session.outcome] ?? 0) + 1;
+    const guidelines = {};
+    for (const session of own) for (const finding of session.findings) for (const guideline of finding.guidelines) guidelines[guideline] = (guidelines[guideline] ?? 0) + 1;
+    sides[side] = {
+      sha: manifest.sides[side].sha,
+      sccgVersion: manifest.sides[side].sccgVersion,
+      units: records.filter((record) => record.side === side).length,
+      sessions: own.length,
+      outcomes,
+      perPass: {
+        secondsMean: round(mean(own.map((session) => session.seconds)), 1),
+        secondsMedian: round(median(own.map((session) => session.seconds)), 1),
+        turnsMean: round(mean(own.map((session) => session.turns)), 1),
+        costUsdMean: round(mean(own.map((session) => session.costUsd)), 4),
+        costUsdTotal: round(knownSum(own.map((session) => session.costUsd)), 4),
+      },
+      findings: own.reduce((sum, session) => sum + session.findings.length, 0),
+      passesMarkedNothingFound: own.filter((session) => session.coverage !== null && session.coverage.marked).length,
+      guidelinesCited: guidelines,
+      // A refusal with no code (a dry run's harness error) is said so.
+      refusals: own.flatMap((session) => session.refusals.map((refusal) => refusal.code ?? 'no code')),
+    };
+  }
+  if (missing) failures.push(`${missing} of ${manifest.units.length} planned unit(s) have no record`);
+  if (damaged.length) failures.push(`${damaged.length} planned unit(s) have a damaged record, counted as missing (a run going on sets each aside and runs it again): ${damaged.join(', ')}`);
+  // A record written part way through a unit lacks the passes not yet run.
+  let missingPasses = 0;
+  for (const { unit, record } of found) {
+    const planned = manifest.plan.find((entry) => entry.side === unit.side && entry.case === unit.case)?.nodes.find((node) => node.identifier === unit.node);
+    if (planned === undefined) throw new Refusal(`${MANIFEST} plans unit ${unit.dir} and no node for it: use a new output folder`);
+    missingPasses += planned.passes.filter((pass) => !record.passes.some((entry) => entry.pass === pass.id)).length;
+  }
+  if (missingPasses) failures.push(`${missingPasses} planned pass(es) of recorded units have no result`);
+  const notCompleted = sessions.filter((session) => session.outcome !== 'completed').length;
+  const result = {
+    comparable: failures.length === 0,
+    sessionsNotCompleted: notCompleted,
+    pinFailures: failures,
+    model: pins.model,
+    claudeCodeVersion: manifest.claudeCodeVersion,
+    dryRun: pins.dryRun,
+    sides,
+    sessions: sessions.map(({ findings, marks, toolsCalled, ...rest }) => ({ ...rest, findings: findings.map((finding) => ({ id: finding.id, guidelines: finding.guidelines, problem: finding.problem })), tools: toolsCalled })),
+  };
+  writeJson(join(out, 'report.json'), result);
+
+  const lines = [
+    '# SCCG review-quality eval',
+    '',
+    `${pins.dryRun ? 'A dry run (a scripted client, no model). ' : ''}Model \`${pins.model ?? '-'}\`, Claude Code ${manifest.claudeCodeVersion}; ${pins.runs} run(s) per node, ${pins.concurrency} at once, at most ${pins.budgetUsdPerSession} USD a session; seed ${pins.seed}.`,
+    '',
+    ...(notCompleted ? [`**${notCompleted} session(s) did not complete**: see their rows below.`, ''] : []),
+    failures.length ? `**Not comparable:**\n\n${failures.map((failure) => `- ${failure}`).join('\n')}` : 'The pins hold: the two sides may be compared.',
+    '',
+    '| | Baseline | Candidate |',
+    '|---|---|---|',
+    `| Commit | \`${sides.baseline.sha.slice(0, 12)}\` | \`${sides.candidate.sha.slice(0, 12)}\` |`,
+    `| SCCG | ${sides.baseline.sccgVersion} | ${sides.candidate.sccgVersion} |`,
+    `| Units (node reviews) | ${sides.baseline.units} | ${sides.candidate.units} |`,
+    `| Pass sessions | ${sides.baseline.sessions} | ${sides.candidate.sessions} |`,
+    `| Outcomes | ${JSON.stringify(sides.baseline.outcomes)} | ${JSON.stringify(sides.candidate.outcomes)} |`,
+    `| Seconds per pass, mean (median) | ${sides.baseline.perPass.secondsMean} (${sides.baseline.perPass.secondsMedian}) | ${sides.candidate.perPass.secondsMean} (${sides.candidate.perPass.secondsMedian}) |`,
+    `| Turns per pass, mean | ${sides.baseline.perPass.turnsMean ?? '-'} | ${sides.candidate.perPass.turnsMean ?? '-'} |`,
+    `| Notional cost per pass, mean USD | ${sides.baseline.perPass.costUsdMean ?? '-'} | ${sides.candidate.perPass.costUsdMean ?? '-'} |`,
+    `| Notional cost in all, USD | ${sides.baseline.perPass.costUsdTotal} | ${sides.candidate.perPass.costUsdTotal} |`,
+    `| Findings | ${sides.baseline.findings} | ${sides.candidate.findings} |`,
+    `| Passes marked nothing found | ${sides.baseline.passesMarkedNothingFound} | ${sides.candidate.passesMarkedNothingFound} |`,
+    `| Guidelines cited | ${JSON.stringify(sides.baseline.guidelinesCited)} | ${JSON.stringify(sides.candidate.guidelinesCited)} |`,
+    '',
+    '## Each pass',
+    '',
+    '| Case | Node | Side | Run | Pass | Outcome | s | Turns | USD | Findings (guidelines) |',
+    '|---|---|---|---|---|---|---|---|---|---|',
+    ...sessions
+      .sort((a, b) => `${a.case}/${a.node}/${a.pass}/${a.side}/${a.run}`.localeCompare(`${b.case}/${b.node}/${b.pass}/${b.side}/${b.run}`))
+      .map(
+        (session) =>
+          `| ${session.case} | ${session.node} | ${session.side} | ${session.run} | ${session.pass === null ? 'one' : session.pass} | ${session.outcome} | ${session.seconds} | ${session.turns ?? '-'} | ${session.costUsd === null ? '-' : round(session.costUsd, 4)} | ${session.findings.map((finding) => finding.guidelines.join('+')).join(', ') || (session.coverage !== null && session.coverage.marked ? 'nothing found' : '-')} |`,
+      ),
+    '',
+  ];
+  writeTextAtomic(join(out, 'report.md'), lines.join('\n'));
+  log(`report: ${join(out, 'report.md')}${failures.length ? ' (not comparable)' : ''}${notCompleted ? `, ${notCompleted} session(s) not completed` : ''}`);
+  return failures.length === 0 && notCompleted === 0;
+}
+
+// ===== the manifest =====
+
+const validManifest = (value) =>
+  value !== null &&
+  typeof value === 'object' &&
+  value.format === MANIFEST_FORMAT &&
+  value.version === MANIFEST_VERSION &&
+  value.pins !== null &&
+  typeof value.pins === 'object' &&
+  Array.isArray(value.cases) &&
+  (value.sides === null || typeof value.sides === 'object') &&
+  (value.plan === null || (Array.isArray(value.plan) && Array.isArray(value.units))) &&
+  'claudeCodeVersion' in value &&
+  'finished' in value;
+
+// The manifest in <out>, checked against the arguments before any stage
+// writes: one that does not read, or pins other arguments, is refused.
+function openManifest() {
+  const shas = Object.fromEntries(SIDES.map((side) => [side, git(['rev-parse', `${options[side]}^{commit}`])]));
+  const asked = argumentPins(options, shas, sha256(PROMPT_TEMPLATE));
+  const read = readJsonSafe(MANIFEST, validManifest);
+  if (read.state === 'damaged') {
+    const older = readJsonSafe(MANIFEST, (value) => value?.format === MANIFEST_FORMAT && value.version !== MANIFEST_VERSION);
+    if (older.state === 'ok') throw new Refusal(`${MANIFEST} is of manifest version ${older.value.version}, not ${MANIFEST_VERSION}; use a new output folder`);
+    throw new Refusal(`${MANIFEST} is damaged (${read.why}); use a new output folder`);
+  }
+  if (read.state === 'missing') return { manifest: null, asked };
+  const differ = pinDifferences(read.value.pins, asked);
+  if (differ.length) throw new Refusal(`${MANIFEST} differs from these arguments in ${differ.join(', ')}; give the same arguments, or use a new output folder`);
+  return { manifest: read.value, asked };
+}
+
+// The case's folder may hold no more than this: it is copied for each pass.
+function caseEntry(spec) {
+  const source = resolve(repo, spec.path);
+  if (!existsSync(source)) throw new Refusal(`${spec.path} is not there`);
+  if (folderSize(dirname(source)) > CASE_FOLDER_MAX) throw new Refusal(`${dirname(source)} is over 64 MB; put the case in a folder of its own`);
+  return { path: spec.path, nodes: spec.nodes, copy: `cases/${folderName(spec.path)}`, sha256: sha256File(source), folderSha256: folderDigest(dirname(source)) };
+}
+
+// The first write to a new <out>: the pins, the cases' hashes among them,
+// before anything is frozen, built or planned.
+function createManifest(asked) {
+  const cases = options.cases.map(caseEntry);
+  const manifest = {
+    format: MANIFEST_FORMAT,
+    version: MANIFEST_VERSION,
+    date: new Date().toISOString(),
+    // A seed not asked for is drawn once, and pinned.
+    pins: { ...asked, seed: asked.seed ?? Math.floor(Math.random() * 2 ** 31) + 1 },
+    autoUpdater: 'off (DISABLE_AUTOUPDATER=1)',
+    // Written by the run stage from what the sessions report (apiKeySource),
+    // never claimed before.
+    billing: null,
+    billingSourcesSeen: null,
+    // Each case as frozen in <out>/cases/: its file's hash and its whole
+    // folder's (scratch.mjs folderDigest).
+    cases,
+    // The answer keys come with the seeded cases (L9's second PR).
+    keys: [],
+    // Pinned by the build stage.
+    sides: null,
+    // Pinned by the run stage, before its first session.
+    plan: null,
+    units: null,
+    claudeCodeVersion: null,
+    environmentRemoved: null,
+    // Each run stage's end.
+    modelSeen: null,
+    claudeCodeVersionAfter: null,
+    finished: null,
+    pinFailures: [],
+  };
+  writeJson(MANIFEST, manifest);
+  return manifest;
+}
+
+// Each case's folder frozen into <out>/cases/: afresh on a new <out>, and
+// otherwise checked, with the checkout, against the pinned hashes.
+function freezeCases(manifest, first) {
+  for (const entry of manifest.cases) {
+    const source = resolve(repo, entry.path);
+    const frozen = freezeCase(source, join(out, entry.copy), first ? null : entry.folderSha256);
+    if (frozen.digest !== entry.folderSha256 || sha256File(frozen.source) !== entry.sha256) {
+      throw new Refusal(`the case folder of ${entry.path} changed while it was frozen; use a new output folder`);
+    }
+  }
+}
+const frozenSource = (entry) => join(out, entry.copy, basename(entry.path));
+
+// ===== main =====
+
+try {
+  const { manifest: pinned, asked } = openManifest();
+  let manifest = pinned;
+  let passed = true;
+  if (options.stage === 'report') {
+    if (manifest === null) throw new Refusal(`no ${MANIFEST}: nothing has run here`);
+    passed = report(manifest);
+  } else {
+    if (manifest === null) {
+      // Only a build starts an output folder: the run stage needs its pins.
+      if (options.stage === 'run') throw new Refusal(`no ${MANIFEST}: run the build stage first`);
+      manifest = createManifest(asked);
+      freezeCases(manifest, true);
+    } else {
+      freezeCases(manifest, false);
+    }
+    if (options.stage === 'build' || options.stage === 'all') passed = await build(manifest);
+    if (passed && (options.stage === 'run' || options.stage === 'all')) passed = await runAll(manifest);
+    // The report of `all` only once the build and the run succeeded.
+    if (passed && options.stage === 'all') passed = report(manifest);
+  }
+  process.exit(passed ? 0 : 1);
+} catch (error) {
+  console.error(error instanceof Refusal ? `refused: ${error.message}` : (error instanceof Error ? error.message : String(error)));
+  killLive();
+  process.exit(1);
+}
