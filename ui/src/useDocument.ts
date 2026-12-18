@@ -44,6 +44,7 @@ import type {
   Package,
   Problems,
   RecentFile,
+  ModuleTargets,
   MoveTargets,
   ConnectTarget,
   ConnectTargets,
@@ -187,6 +188,8 @@ type Said =
   | { kind: 'removed'; removed: NodeKind; identifier: string; more: number; acps: string[]; publications: string[]; sharedAgain: string[]; described: string[] }
   /** A node moved; to the top level (`to` null), the ball on its line went with the line (W21, W55). */
   | { kind: 'moved'; moved: NodeKind; identifier: string; to: string | null; ball: BallGone | null; described: string[] }
+  /** A node moved into another module (W105, #1359), with `more` nodes under it only through it: the module's identifier. */
+  | { kind: 'movedToModule'; moved: NodeKind; identifier: string; module: string; more: number }
   /** A node given another parent, or its first (`first`, #1324): the identifiers of both. */
   | { kind: 'connected'; connected: NodeKind; identifier: string; to: string; described: string[]; first?: boolean }
   /** A counter goal or counter evidence moved: what it challenges now. */
@@ -1908,6 +1911,37 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     [edit],
   );
   /**
+   * Moves the node `targets` is of, with what is under it only through it,
+   * into the module `module`, named `moduleName` (W105, #1359), as the core
+   * said at its revision; the core refuses it if that is not current. The
+   * node moved stays selected. Answers the outcome and a refusal's code.
+   */
+  const moveToModule = useCallback(
+    async (
+      targets: ModuleTargets,
+      module: string,
+      moved: { kind: NodeKind; identifier: string },
+      moduleName: string,
+      onShown: EditShown,
+    ): Promise<{ outcome: TextOutcome; code: string | null }> => {
+      let code: string | null = null;
+      const outcome = await edit(
+        async (on) => {
+          const result = await on.moveToModule(targets.id, module, targets.revision);
+          if (result.result === 'refused') code = result.code;
+          return result;
+        },
+        'move',
+        targets.id,
+        moved.kind,
+        onShown,
+        { kind: 'movedToModule', moved: moved.kind, identifier: moved.identifier, module: moduleName, more: targets.nodes.length - 1 },
+      );
+      return { outcome, code };
+    },
+    [edit],
+  );
+  /**
    * The core's answer of where a connection may be made (W47 to W50, W96),
    * in the shape of a move's places (no top level, no lines), with the
    * revision it is of; null if the document changed before it came, or if
@@ -3433,6 +3467,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     removeLine,
     linkAcp,
     moveTargets,
+    moveToModule,
     connectTargets,
     connectChildren,
     connectChild,

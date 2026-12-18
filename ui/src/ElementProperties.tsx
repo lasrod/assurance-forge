@@ -1554,6 +1554,7 @@ function ElementSection({
   second,
   onStatementLanguage,
   furtherDescriptions,
+  moduleNames,
 }: {
   details: ElementDetails;
   /** The revision the details are of. */
@@ -1577,6 +1578,8 @@ function ElementSection({
   onStatementLanguage?: OnStatementLanguage;
   /** A node's further descriptions added, edited and removed (#1364); absent where nothing is edited. */
   furtherDescriptions?: FurtherDescriptionEdits;
+  /** In a case of several modules, each module's identifier by its SACM id: the Module row (W105, #1359). */
+  moduleNames?: ReadonlyMap<string, string> | null;
 }) {
   // The statement's field in the second language, where a choice of it is
   // said (#1322): found as each render leaves the panel.
@@ -2016,6 +2019,13 @@ function ElementSection({
                 mono
                 data-testid="element-identifier"
               />
+              {/* The module it is held in, in a case of several (W105,
+                  #1359): what Move to Module… changes. */}
+              {!reference && details.package && moduleNames?.has(details.package) && (
+                <LabelledRow label={t('propertyModule')} data-testid="element-module">
+                  <p className="af-text-value">{moduleNames.get(details.package)}</p>
+                </LabelledRow>
+              )}
               {/* A module reference: the module it names; a contract
                   reference: its contract module (R30). Each opens, unless the
                   view does not draw it (AF-VIEW-022). */}
@@ -2431,6 +2441,7 @@ export function ElementProperties({
   onStatementLanguage,
   furtherDescriptions,
   shownPackage,
+  moduleNames,
 }: {
   details: Details | null;
   /** What is selected: details of another element are shown, inert, until its own come. */
@@ -2463,6 +2474,8 @@ export function ElementProperties({
   furtherDescriptions?: FurtherDescriptionEdits;
   /** With nothing selected: the module, contract module or case whose diagram is open (#1358); null for none. */
   shownPackage?: PackageShown | null;
+  /** In a case of several modules, each module's identifier by its SACM id (W105, #1359). */
+  moduleNames?: ReadonlyMap<string, string> | null;
 }) {
   // A cleared declaration's section stays open: the details come again
   // after the edit, and the section with them (#940).
@@ -2490,6 +2503,7 @@ export function ElementProperties({
       second={second}
       onStatementLanguage={onStatementLanguage}
       furtherDescriptions={furtherDescriptions}
+      moduleNames={moduleNames}
     />
   ) : (
     <RelationshipSection selected={details} t={t} onClearDeclaration={onClearDeclaration} openLine={openLine} onOpenLine={setOpenLine} />

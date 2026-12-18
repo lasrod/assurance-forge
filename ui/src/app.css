@@ -240,6 +240,13 @@
     gap: var(--datum-space-4);
   }
 
+  /* Move to Module… (W105, #1359): a list of module names, narrower than
+     the away dialog's table of statements; why a module cannot take the
+     node under its name. */
+  .af-move-module-reason {
+    display: block;
+  }
+
   /* "this Solution" under a row's citers in Cite existing evidence… (#1380). */
   .af-cite-own {
     display: block;
@@ -1827,6 +1834,11 @@
     inline-size: min(52rem, calc(100vw - 2 * var(--datum-space-24)));
   }
 
+  /* Move to Module… (W105, #1359): module names only, so narrower. */
+  .datum-dialog.af-move-module-dialog {
+    inline-size: min(32rem, calc(100vw - 2 * var(--datum-space-24)));
+  }
+
   .af-away-add {
     display: grid;
     gap: var(--datum-space-12);
@@ -1899,9 +1911,17 @@
     background: var(--datum-surface-raised);
   }
 
+  /* The modules of a case are few: the list is as tall as its rows, up to
+     the away table's height, so no empty block sits above the count. */
+  .af-away-table.af-move-module-table {
+    block-size: auto;
+    max-block-size: clamp(8rem, 40dvh, 17rem);
+  }
+
   /* A row's radio mark, before its identifier: the rows are one choice.
      The Identifier heading starts where the identifiers do. */
-  .af-away-table .datum-table-heading[data-column='identifier'] {
+  .af-away-table .datum-table-heading[data-column='identifier'],
+  .af-move-module-table .datum-table-heading[data-column='module'] {
     padding-inline-start: calc(0.875rem + var(--datum-space-8));
   }
 
