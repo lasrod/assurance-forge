@@ -32,9 +32,9 @@ pub enum Rule {
     ResourceUncited,
     /// AF-REG-005: an `Artifact` nothing in the file refers to: no
     /// evidence cites it, and no relationship or other element names it
-    /// (#1380); and that no other file may cite unseen: not one an
-    /// `ArtifactPackageInterface` publishes (`edit::published`), and none
-    /// in a file that names anything by an `href` (`edit::Hrefs::any`):
+    /// (#1380); and that takes no part in how modules link and no other
+    /// file may cite unseen: only an `edit::plain_artifact`, and none in a
+    /// file that names anything by an `href` (`edit::Hrefs::any`):
     /// another file (SF5), or an `XPointer` into this one, which libSACM
     /// never evaluates. Removing a Solution never removes what it cited, so this is
     /// what it leaves. AF-REG-004, retired (#1329), is not reused.
@@ -114,10 +114,15 @@ pub fn evidence(document: &Document, view: &View) -> Vec<Finding> {
             _ => None,
         })
         .filter(|(element, _)| document.referrers(element.id().as_str()).is_empty())
+        // W103: only an Artifact that takes no part in how modules link,
+        // the same predicate its removal asks.
+        .filter(|(element, rule)| {
+            *rule != Rule::ArtifactUncited
+                || crate::edit::plain_artifact(document, element.id().as_str())
+        })
         .collect();
-    // W103: an Artifact something unread may cite is not shown unused, as
-    // this file cannot show it is: one an interface publishes, or any in a
-    // file that names something by an href, into another file (SF5) or an
+    // W103: nor one in a file that names something by an href, which this
+    // file cannot show cites nothing: into another file (SF5) or an
     // XPointer into this one. W52: nor a Resource in a file with such an
     // XPointer. That reads every element, so it is asked once, and only
     // when something here is cited by nothing.
@@ -129,10 +134,8 @@ pub fn evidence(document: &Document, view: &View) -> Vec<Finding> {
     found.extend(
         uncited
             .into_iter()
-            .filter(|(element, rule)| match rule {
-                Rule::ArtifactUncited => {
-                    !(hrefs.any || crate::edit::published(document, element.id().as_str()))
-                }
+            .filter(|(_, rule)| match rule {
+                Rule::ArtifactUncited => !hrefs.any,
                 _ => !hrefs.xpointer,
             })
             .map(|(element, rule)| Finding {

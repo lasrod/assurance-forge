@@ -743,7 +743,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-REG-005",
-        "Nothing in this file cites the artifact: no Solution of it cites it, and nothing else in it refers to it, as removing the last Solution that cited it leaves it; its name, where it has one, is the argument. Another file may still cite it by reference, which is not read from here: removeArtifact removes it, and such a file then names nothing. Not reported for one an artifact package interface publishes, nor in a case that names an element by an href, which is never resolved: of another file, which may cite it back, or an XPointer into this file, which may cite it.",
+        "Nothing in this file cites the artifact: no Solution of it cites it, and nothing else in it refers to it, as removing the last Solution that cited it leaves it; its name, where it has one, is the argument. Another file may still cite it by reference, which is not read from here: removeArtifact removes it, and such a file then names nothing. Reported only for an artifact of a plain artifact package: not a citation, not in a package interface or binding, nor in a package one names; and not in a case that names an element by an href, which is never resolved: of another file, which may cite it back, or an XPointer into this file, which may cite it.",
     ),
     // The uninstantiated mark refused (W54), as propose's refusal names it.
     (
@@ -1263,7 +1263,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-EVID-015",
-        "Something this file does not read may cite the artifact, so it is not removed: it is in an artifact package interface, published to other modules; or the case names an element by an href, which is never resolved: one of another file, which may cite it back, or an XPointer into this file, which may cite it and is not evaluated. An interface or binding that names nothing by an href links none.",
+        "The artifact may take part in how modules link, or something this file does not read may cite it, so it is not removed: it is a citation; or it is held, at any depth, in a package interface or binding; or its package is one an interface or binding names, as it implements or joins it; or the case names an element by an href, which is never resolved: of another file, which may cite it back, or an XPointer into this file, which may cite it and is not evaluated. Only an artifact of a plain artifact package, in a case that names nothing by an href, is removed as one nothing cites.",
     ),
     (
         "AF-EVID-016",

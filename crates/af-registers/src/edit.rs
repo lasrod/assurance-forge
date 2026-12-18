@@ -85,11 +85,11 @@ pub enum Refusal {
     /// holds, so removing it would change what that says; or XMI metadata
     /// names one of them, which would then name nothing (W103, #1380).
     ArtifactCited,
-    /// Another file may cite the `Artifact`, which cannot be checked from
-    /// here (modular-files plan SF5): it is in an `ArtifactPackageInterface`,
-    /// published to other modules, or the file names something by an
-    /// `href`, which libSACM never resolves ([`Hrefs::any`]) (W103,
-    /// #1380).
+    /// The `Artifact` may take part in how modules link, or something this
+    /// file cannot read may cite it (modular-files plan SF5), so removing it
+    /// could change what this file cannot show: it is not one
+    /// [`plain_artifact`] allows, or the file names something by an
+    /// `href`, which libSACM never resolves ([`Hrefs::any`]) (W103, #1380).
     ArtifactShared,
     /// The file names something by an `XPointer` into itself, which
     /// libSACM never evaluates, so it may cite the `Resource` or what it
@@ -458,18 +458,18 @@ pub fn resource_removal_with(
 /// when it can: AF-EVID-013 when it is no `Artifact`; AF-EVID-014 when
 /// anything outside it refers to it or to what it holds, or XMI metadata
 /// names one of those ids, as [`resource_removal`] asks of a `Resource`;
-/// AF-EVID-015 when something this file cannot read may cite it, which
-/// this file cannot show it does not: an interface publishes it
-/// ([`published`]), or the file names something by an `href`
-/// ([`Hrefs::any`]).
+/// AF-EVID-015 when it is not a [`plain_artifact`], or the file names
+/// something by an `href` ([`Hrefs::any`]): it may take part in how modules
+/// link, or something this file cannot read may cite it.
 pub fn artifact_removal(document: &Document, artifact: &str) -> Option<Refusal> {
     artifact_removal_with(document, artifact, || hrefs(document).any)
 }
 
 /// [`artifact_removal`], told whether the file names something by an
 /// `href` by `hrefs`, asked only when nothing here refers to the `Artifact`
-/// and it is not one an interface publishes: the problems list works it
-/// out once for the whole list ([`hrefs`] reads every element).
+/// and it is a [`plain_artifact`]: the problems list works it out once for
+/// the whole list ([`hrefs`] reads every element), and asks the same two
+/// questions, so the problem and its removal never disagree.
 pub fn artifact_removal_with(
     document: &Document,
     artifact: &str,
@@ -482,7 +482,7 @@ pub fn artifact_removal_with(
         Refusal::NotArtifact,
         Refusal::ArtifactCited,
     )
-    .or_else(|| (published(document, artifact) || hrefs()).then_some(Refusal::ArtifactShared))
+    .or_else(|| (!plain_artifact(document, artifact) || hrefs()).then_some(Refusal::ArtifactShared))
 }
 
 /// How many times [`hrefs`] has read the file, for a test
@@ -490,15 +490,65 @@ pub fn artifact_removal_with(
 #[cfg(feature = "scan-count")]
 pub static SCANS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
-/// Whether the element `id` is held in an `ArtifactPackageInterface`,
-/// which publishes it to other modules, so that another file may cite it
-/// without this file knowing (W103; modular-files plan SF5).
-pub fn published(document: &Document, id: &str) -> bool {
-    document.get(id).is_some_and(|element| {
-        element
-            .ancestors()
-            .any(|above| above.kind() == SacmKind::ArtifactPackageInterface)
-    })
+/// Whether `id` is an `Artifact` that takes no part in how modules link,
+/// the only kind AF-REG-005 reports and W103 removes; every other is
+/// neither (AF-EVID-015). It is one that:
+///
+/// - is no citation (`isCitation` false), which stands for an element of
+///   another module;
+/// - is held by a plain `ArtifactPackage`, in no package interface or
+///   binding at any depth, which publish or join modules;
+/// - is in no package that an interface or binding, or anything in one,
+///   names: `implements`, a participant, or any other reference, which
+///   would publish or join what the package holds.
+///
+/// Said positively, so that a modular shape not listed here is never
+/// reported (W103; modular-files plan SF5).
+pub fn plain_artifact(document: &Document, id: &str) -> bool {
+    let Some(element) = document.get(id) else {
+        return false;
+    };
+    if element.kind() != SacmKind::Artifact || element.is_citation() {
+        return false;
+    }
+    if element.parent().map(SacmElement::kind) != Some(SacmKind::ArtifactPackage) {
+        return false;
+    }
+    let modular = |above: SacmElement<'_>| {
+        std::iter::once(above)
+            .chain(above.ancestors())
+            .any(|holder| is_interface_or_binding(holder.kind()))
+    };
+    if element
+        .ancestors()
+        .any(|above| is_interface_or_binding(above.kind()))
+    {
+        return false;
+    }
+    !element
+        .ancestors()
+        .filter(|above| above.kind().is_package())
+        .any(|package| {
+            document
+                .referrers(package.id().as_str())
+                .iter()
+                .any(|referrer| modular(referrer.holder()))
+        })
+}
+
+/// A package interface or binding, of any kind of package.
+fn is_interface_or_binding(kind: SacmKind) -> bool {
+    matches!(
+        kind,
+        SacmKind::AssuranceCasePackageInterface
+            | SacmKind::AssuranceCasePackageBinding
+            | SacmKind::TerminologyPackageInterface
+            | SacmKind::TerminologyPackageBinding
+            | SacmKind::ArgumentPackageInterface
+            | SacmKind::ArgumentPackageBinding
+            | SacmKind::ArtifactPackageInterface
+            | SacmKind::ArtifactPackageBinding
+    )
 }
 
 /// What the file names by an `href`, on any reference end or as a proxy

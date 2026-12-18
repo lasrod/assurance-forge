@@ -276,32 +276,91 @@ fn with(extra: &str) -> Document {
     read(text.as_bytes())
 }
 
-#[test]
-fn af_evid_015_an_artifact_published_in_an_interface_is_neither_reported_nor_removed() {
-    // Published to other modules, which may cite it from their own files:
-    // nothing here can show that none does (SF5).
-    let mut document = with(
-        r#"<artifactElement xmi:type="sacm:ArtifactPackageInterface" xmi:id="api" implements="a"><name content="API"/><artifactElement xmi:type="sacm:Artifact" xmi:id="A_pub"><name content="Published report"/></artifactElement></artifactElement>"#,
-    );
+/// `artifact` is neither reported nor removed, with AF-EVID-015, and the
+/// document is unchanged; `A_lone`, a plain one, is still reported and
+/// removed (W103's positive rule, #1407).
+fn only_the_plain_one(mut document: Document, artifact: &str) {
+    assert!(document.contains(artifact), "setup: {artifact}");
+    assert!(document.referrers(artifact).is_empty(), "setup: {artifact}");
+    assert!(!af_registers::edit::hrefs(&document).any, "setup");
+    assert!(!af_registers::edit::plain_artifact(&document, artifact));
+    assert!(af_registers::edit::plain_artifact(&document, "A_lone"));
+    assert_eq!(uncited(&document), ["A_lone"], "{artifact}");
     let before = document.clone();
-    assert!(document.contains("A_pub"), "setup");
-    // The interface names no other file, so the file links none: A_lone,
-    // outside it, is still reported, and offered (#1407).
-    assert!(!af_registers::edit::hrefs(&document).any);
-    assert_eq!(uncited(&document), ["A_lone"]);
-    assert_eq!(artifact_removal(&document, "A_lone"), None);
     assert_eq!(
-        artifact_removal(&document, "A_pub"),
-        Some(Refusal::ArtifactShared)
+        artifact_removal(&document, artifact),
+        Some(Refusal::ArtifactShared),
+        "{artifact}"
     );
     assert_eq!(
-        refused(remove_artifact(&mut document, "A_pub")),
-        Refusal::ArtifactShared
+        refused(remove_artifact(&mut document, artifact)),
+        Refusal::ArtifactShared,
+        "{artifact}"
     );
     assert_eq!(Refusal::ArtifactShared.code(), "AF-EVID-015");
-    assert!(document == before, "the document changed");
+    assert!(document == before, "{artifact}: the document changed");
+    assert_eq!(artifact_removal(&document, "A_lone"), None);
     remove_artifact(&mut document, "A_lone").unwrap_or_else(|error| panic!("{error:?}"));
-    assert!(!document.contains("A_lone") && document.contains("A_pub"));
+    assert!(!document.contains("A_lone") && document.contains(artifact));
+}
+
+#[test]
+fn af_evid_015_an_artifact_in_an_interface_or_a_binding_is_neither_reported_nor_removed() {
+    // Held, at any depth, by what publishes or joins modules.
+    for (kind, id) in [
+        ("ArtifactPackageInterface", "A_pub"),
+        ("ArtifactPackageBinding", "A_bound"),
+    ] {
+        let document = with(&format!(
+            r#"<artifactElement xmi:type="sacm:{kind}" xmi:id="mod"><name content="M"/><artifactElement xmi:type="sacm:ArtifactPackage" xmi:id="inner"><name content="I"/><artifactElement xmi:type="sacm:Artifact" xmi:id="{id}"><name content="Held"/></artifactElement></artifactElement></artifactElement>"#
+        ));
+        only_the_plain_one(document, id);
+    }
+}
+
+#[test]
+fn af_evid_015_a_citation_artifact_is_neither_reported_nor_removed() {
+    // A citation stands for an element of another module: in a binding,
+    // as a module's link is made, or in a plain package.
+    let bound = with(
+        r#"<artifactElement xmi:type="sacm:ArtifactPackageBinding" xmi:id="bind"><name content="B"/><artifactElement xmi:type="sacm:Artifact" xmi:id="A_cit" isCitation="true" citedElement="A_to"><name content="Cited"/></artifactElement></artifactElement>"#,
+    );
+    only_the_plain_one(bound, "A_cit");
+    let plain = with(
+        r#"<artifactElement xmi:type="sacm:Artifact" xmi:id="A_cit" isCitation="true" citedElement="A_to"><name content="Cited"/></artifactElement>"#,
+    );
+    only_the_plain_one(plain, "A_cit");
+}
+
+#[test]
+fn af_evid_015_an_artifact_in_a_package_an_interface_or_binding_names_is_neither_reported_nor_removed()
+ {
+    // Package b is published by an interface that implements it, or joined
+    // by a binding that names it: what it holds takes part in the link.
+    for named in [
+        r#"<artifactPackage xmi:type="sacm:ArtifactPackageInterface" xmi:id="api" implements="b"><name content="API"/></artifactPackage>"#,
+        r#"<artifactPackage xmi:type="sacm:ArtifactPackageBinding" xmi:id="bind" participantPackage="b"><name content="B"/></artifactPackage>"#,
+        // Named from inside an interface, by something it holds.
+        r#"<artifactPackage xmi:type="sacm:ArtifactPackageInterface" xmi:id="api" implements="a"><name content="API"/><artifactElement xmi:type="sacm:ArtifactPackageBinding" xmi:id="bind" participantPackage="b"><name content="B"/></artifactElement></artifactPackage>"#,
+    ] {
+        let text = CASE.replace(
+            "</sacm:AssuranceCasePackage>",
+            &format!(
+                r#"  <artifactPackage xmi:id="b"><name content="B"/><artifactElement xmi:type="sacm:Artifact" xmi:id="A_b"><name content="Supplier report"/></artifactElement></artifactPackage>
+  {named}
+</sacm:AssuranceCasePackage>"#
+            ),
+        );
+        let document = read(text.as_bytes());
+        if named.contains(r#"implements="a""#) {
+            // That interface implements a, so A_lone is published too.
+            assert!(!af_registers::edit::plain_artifact(&document, "A_b"));
+            assert!(!af_registers::edit::plain_artifact(&document, "A_lone"));
+            assert!(uncited(&document).is_empty());
+            continue;
+        }
+        only_the_plain_one(document, "A_b");
+    }
 }
 
 #[test]
@@ -343,7 +402,7 @@ fn w103_a_one_file_modular_case_made_public_still_reports_and_removes_its_artifa
     let text = CASE.replace(
         r#"<argumentElement xmi:type="sacm:AssertedEvidence""#,
         r#"<argumentElement xmi:type="sacm:ArgumentPackageInterface" xmi:id="api_p" implements="p"><name content="P API"/></argumentElement>
-    <argumentElement xmi:type="sacm:ArgumentPackageBinding" xmi:id="bind" participantPackage="p a"><name content="B"/></argumentElement>
+    <argumentElement xmi:type="sacm:ArgumentPackageBinding" xmi:id="bind" participantPackage="p"><name content="B"/></argumentElement>
     <argumentElement xmi:type="sacm:AssertedEvidence""#,
     );
     let mut document = match xmi::read(text.as_bytes(), &ReadOptions::default()) {

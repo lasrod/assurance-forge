@@ -117,7 +117,7 @@ sources that report through them):
 | AF-REG-001 | Evidence | Warning | A node drawn as a Solution supports and challenges nothing (V2 is empty), and is the source of no relationship in the file, drawn or not, itself or through an away solution that cites it (V32; modular plan MX20, M5): it is evidence for nothing | The node |
 | AF-REG-002 | Evidence | Information | A piece of evidence has no location: its reference cites no `Resource` with a location (EV6) and no other document (`href`) | The node |
 | AF-REG-003 | Evidence | Information | A `Resource` that nothing in the file refers to, by any reference libSACM knows (an evidence's citation, an `ArtifactAssetRelationship`, a tagged value), in a file with no `XPointer` into itself, which libSACM never evaluates (W52, #1407) | The `Resource`, by its name when it has one |
-| AF-REG-005 | Evidence | Information | An `Artifact` that nothing in the file refers to, as AF-REG-003 asks of a `Resource` (#1380), and that no other file may cite unseen: not one an `ArtifactPackageInterface` publishes, and none in a file that names anything by an `href`, into another file or an `XPointer` into itself; an interface or binding naming nothing by an `href` links none (W103) | The `Artifact`, by its name when it has one |
+| AF-REG-005 | Evidence | Information | An `Artifact` that nothing in the file refers to, as AF-REG-003 asks of a `Resource` (#1380), that takes no part in how modules link: no citation, held by a plain `ArtifactPackage`, in no interface or binding at any depth, and in no package one names; and that no other file may cite unseen: none in a file that names anything by an `href`, into another file or an `XPointer` into itself; an interface or binding naming nothing by an `href` links none (W103) | The `Artifact`, by its name when it has one |
 | AF-GLOS-001 | Glossary | Warning | Two or more terms have the same text (L2), so an occurrence of it (L3) could be any of them. One problem per text | Every term with that text |
 | AF-GLOS-002 | Glossary | Information | A term has no definition in any language: its `description` is empty or absent (L2, PL12) | The term, by its label, else its id |
 | AF-GLOS-003 | Glossary | Information | A node's statement, in any of its languages, has an acronym that no term's text is and no occurrence (L3) covers: a run of two or more ASCII capital letters, digits, `_` and `-`, with at least one letter, not beginning or ending with `_` or `-`, and with no other letter or digit on either side, Han, hiragana and katakana excepted | The node, and the word |
@@ -144,8 +144,10 @@ sources that report through them):
   by reference, which is not read from here (modular-files SF5). Its
   repair's status adds that such a file then names nothing. A file that
   names anything by `href` raises none: into another file, or an `XPointer`
-  into itself, which libSACM never evaluates; nor does an `Artifact` an
-  interface publishes (W103, AF-EVID-015). An interface Make Public writes
+  into itself, which libSACM never evaluates; nor does an `Artifact` that
+  takes part in how modules link: a citation, one in an interface or
+  binding, or one in a package an interface or binding names (W103,
+  AF-EVID-015). An interface Make Public writes
   in the same file links none, so a one-file modular case keeps it. A file
   with such an `XPointer` raises no AF-REG-003 either (W52, AF-EVID-016,
   #1407).
