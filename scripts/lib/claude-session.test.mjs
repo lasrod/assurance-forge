@@ -190,6 +190,9 @@ test("a session's apiKeySource is read, and anything but none is a billing failu
   // An init that does not say is not the plan either.
   assert.equal(summarizeTranscript(init({})).apiKeySource, null);
   assert.match(billingFailure(summarizeTranscript(init({}))), /apiKeySource null/);
+  // Shown by its label only: a value Claude Code does not name is not kept.
+  assert.equal(summarizeTranscript(init({ apiKeySource: 'sk-ant-something' })).apiKeySource, 'another source');
+  assert.equal(summarizeTranscript(init({ apiKeySource: '/login managed key' })).apiKeySource, '/login managed key');
   // A session that never reached its init made no model call.
   assert.equal(billingFailure(summarizeTranscript([])), null);
 });

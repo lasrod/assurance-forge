@@ -81,6 +81,15 @@ export function claudeVersion(claudeCommand = 'claude', env = process.env) {
 // token, which the eval and the nightly never do (RA1).
 export const PLAN_API_KEY_SOURCE = 'none';
 
+// The sources Claude Code names, kept and shown as these labels only: a
+// value it does not name is `another source`, so nothing it says there is
+// ever written out or logged as it came.
+const API_KEY_SOURCES = [PLAN_API_KEY_SOURCE, 'ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'apiKeyHelper', '/login managed key'];
+export function apiKeySourceLabel(source) {
+  if (source === null || source === undefined) return null;
+  return API_KEY_SOURCES.find((known) => known === source) ?? 'another source';
+}
+
 // Why a session's billing is not the plan, or null when it is or when the
 // session never reached its init event (then it made no model call).
 export function billingFailure(summary) {
@@ -246,7 +255,7 @@ export function summarizeTranscript(events) {
     claudeCodeVersion: init?.claude_code_version ?? null,
     // Null with no init event, or an init that does not say: either way
     // not the plan's `none` (billingFailure).
-    apiKeySource: init === null ? null : (init.apiKeySource ?? null),
+    apiKeySource: init === null ? null : apiKeySourceLabel(init.apiKeySource),
     final,
     turns: final?.num_turns ?? null,
     costUsd: final?.total_cost_usd ?? null,
